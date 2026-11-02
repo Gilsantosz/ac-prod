@@ -1,4 +1,5 @@
 import '@/styles/settings-quality.css';
+import '@/styles/report-delivery-v3.css';
 import WhatsAppReportControls from './WhatsAppReportControls';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -9,11 +10,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useSearchParams } from 'react-router-dom';
 import { useReportContacts, useReportGroupMembers } from '@/hooks/useReportContacts';
 import EmailScheduleForm from './EmailScheduleForm';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
 import ReportAutomationControl from './ReportAutomationControl';
 import { toast } from 'sonner';
-import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Mail, Trash2, Edit3 } from 'lucide-react';
+import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Mail, Trash2, Edit3, MessageCircle } from 'lucide-react';
 import TelegramReportControls from './TelegramReportControls';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useCells } from '@/hooks/useCells';
@@ -62,14 +62,14 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
   const { activeCells } = useCells();
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(initialGroup ? {...emptySchedule,name:`Resumo diário · ${initialGroup.name}`,recipient_group_ids:[initialGroup.id]} : emptySchedule);
-  const [showForm, setShowForm] = useState(Boolean(initialGroup));
+  const [showForm, setShowForm] = useState(true);
   const contacts=useReportContacts();
   const memberQuery=useReportGroupMembers(contacts.data?.groups || []);
   const [deleting,setDeleting]=useState(null);
   const [testingId, setTestingId] = useState(null);
 
   // Queries
-  const { data: schedules = [], isLoading } = useQuery({
+  const { data: schedules = [], isLoading, error: schedulesError, refetch: refetchSchedules } = useQuery({
     queryKey: ['reportSchedules', getWorkspaceContext()?.id],
     queryFn: () => base44.entities.ReportSchedule.list('-created_at'),
   });
@@ -139,7 +139,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
       name: s.name,
       report_type: initialReportTypes[0] || 'daily_production',
       report_types: initialReportTypes,
-      time_local: s.time_local.slice(0, 5),
+      time_local: (s.time_local || '07:00').slice(0, 5),
       frequency: s.frequency,
       format: s.format,
       cell_filter: s.cell_filter || [],
@@ -155,6 +155,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
   };
 
   const handleSendTest = async (id) => {
+    if (testingId) return;
     setTestingId(id);
     try {
       // Invoca a edge function de envio de relatórios em modo de teste
@@ -174,12 +175,13 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
   return (
     <div className="reference-report-workspace reference-report-email">
       <section className="reference-report-config reference-surface space-y-4">{channelSelector}<div className="flex flex-wrap items-center justify-between gap-3"><h3 className="flex items-center gap-2 text-balance font-semibold"><Mail className="size-4 text-primary"/>E-mail · {getWorkspaceContext()?.name}</h3><div className="flex flex-wrap gap-2"><Button onClick={()=>{setForm(emptySchedule);setEditing(null);setShowForm(true);}}><Plus className="mr-2 size-4"/>Novo envio por e-mail</Button>{onManageContacts && <Button variant="outline" onClick={onManageContacts}>Destinatários</Button>}{onManageGroups && <Button variant="outline" onClick={onManageGroups}>Grupos de contatos</Button>}</div></div>
-      <Dialog open={showForm} onOpenChange={open=>!saveSchedule.isPending && setShowForm(open)}><DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] min-w-0 max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>{editing?'Editar envio por e-mail':'Novo envio por e-mail'}</DialogTitle><DialogDescription>Escolha os contatos e as opções deste setor. Cada destinatário recebe somente as células permitidas.</DialogDescription></DialogHeader>{contacts.isPending?<p>Carregando contatos…</p>:contacts.error?<div className="space-y-3"><p role="alert">{contacts.error.message}</p><Button onClick={()=>contacts.refetch()}>Tentar novamente</Button></div>:<EmailScheduleForm form={form} setForm={setForm} data={contacts.data} members={memberQuery.data || []} membersKnown={!contacts.data.groups?.length || memberQuery.isSuccess} activeCells={activeCells} types={REPORT_TYPES} frequencies={FREQUENCIES} formats={FORMATS} busy={saveSchedule.isPending} error={saveSchedule.error?.message} onCancel={()=>{setShowForm(false);setEditing(null);}} onSave={()=>saveSchedule.mutate(form)}/>}</DialogContent></Dialog>
+      {showForm && <div className="report-inline-form space-y-4"><div className="border-t pt-4"><h3 className="font-bold">{editing ? 'Editar envio por e-mail' : 'Configuração do envio (E-mail)'}</h3><p className="mt-1 text-xs text-muted-foreground">Escolha os contatos e as opções deste setor.</p></div>{contacts.isPending?<p>Carregando contatos…</p>:contacts.error?<div className="space-y-3"><p role="alert">{contacts.error.message}</p><Button onClick={()=>contacts.refetch()}>Tentar novamente</Button></div>:<EmailScheduleForm form={form} setForm={setForm} data={contacts.data} members={memberQuery.data || []} membersKnown={!contacts.data.groups?.length || memberQuery.isSuccess} activeCells={activeCells} types={REPORT_TYPES} frequencies={FREQUENCIES} formats={FORMATS} busy={saveSchedule.isPending} error={saveSchedule.error?.message} onCancel={()=>{setShowForm(false);setEditing(null);}} onSave={()=>saveSchedule.mutate(form)}/>}</div>}
 
-      <p className="text-xs text-muted-foreground">Configure destinatários, frequência e horário pelo formulário. A gravação continua dependendo de Salvar envio.</p></section>
-      <section className="reference-report-preview reference-surface space-y-4" aria-label="Prévia da configuração de e-mail"><h3 className="text-sm font-bold">Prévia do envio por e-mail</h3><p className="text-xs text-muted-foreground">Configuração em revisão; nenhum envio é disparado por esta prévia.</p><dl className="space-y-3 text-sm">{[['Nome', form.name || 'Selecione Editar em um agendamento'], ['Relatório', (form.report_types || []).map(id => REPORT_TYPES.find(type => type.value === id)?.label || id).join(', ')], ['Frequência', FREQUENCIES.find(item => item.value === form.frequency)?.label], ['Horário de Brasília', form.time_local?.slice(0, 5)], ['Formato', FORMATS.find(item => item.value === form.format)?.label], ['Destinatários selecionados', (form.recipient_profile_ids?.length || 0) + (form.recipient_contact_ids?.length || 0) + (form.recipient_group_ids?.length || 0)]].map(([label,value]) => <div key={label} className="border-b border-border/50 pb-2"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-semibold">{value}</dd></div>)}</dl></section>
+
+</section>
+      <section className="reference-report-preview reference-surface space-y-4" aria-label="Prévia da configuração de e-mail"><h3 className="text-sm font-bold">Prévia do envio por e-mail</h3><p className="text-xs text-muted-foreground">Configuração em revisão; nenhum envio é disparado por esta prévia.</p><dl className="space-y-3 text-sm">{[['Nome', form.name || 'Preencha o nome do envio'], ['Relatório', (form.report_types || []).map(id => REPORT_TYPES.find(type => type.value === id)?.label || id).join(', ')], ['Frequência', FREQUENCIES.find(item => item.value === form.frequency)?.label], ['Horário de Brasília', form.time_local?.slice(0, 5)], ['Formato', FORMATS.find(item => item.value === form.format)?.label], ['Destinatários selecionados', (form.recipient_profile_ids?.length || 0) + (form.recipient_contact_ids?.length || 0) + (form.recipient_group_ids?.length || 0)]].map(([label,value]) => <div key={label} className="border-b border-border/50 pb-2"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-semibold">{value}</dd></div>)}</dl></section>
       <section className="reference-report-active reference-surface space-y-4"><h3 className="text-sm font-bold">Agendamentos de e-mail</h3>
-      {isLoading ? (
+      {schedulesError ? <div role="alert" className="space-y-3 text-sm"><p>Não foi possível carregar os agendamentos de e-mail.</p><Button variant="outline" onClick={() => refetchSchedules()}>Tentar novamente</Button></div> : isLoading ? (
         <div className="flex justify-center items-center py-12">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
@@ -222,7 +224,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
                     </span>
                     <span className="flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-primary" />
-                      {s.time_local.slice(0, 5)} (Brasília)
+                      {s.time_local?.slice(0, 5) || '—'} (Brasília)
                     </span>
                   </div>
 
@@ -259,7 +261,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
                       size="sm"
                       className="h-8 gap-1 text-xs"
                       onClick={() => handleSendTest(s.id)}
-                      disabled={testingId === s.id}
+                      disabled={Boolean(testingId)}
                     >
                       {testingId === s.id ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -303,6 +305,6 @@ export default function ReportSchedulesManager({initialGroup=null,onManageContac
   const [params,setParams]=useSearchParams();
   const channel=['email','whatsapp'].includes(params.get('channel'))?params.get('channel'):'telegram';
   const context=getWorkspaceContext();
-  const channelSelector = <div className="reference-channel-selector space-y-3"><h3 className="text-sm font-bold">Canal de entrega</h3><p className="text-xs text-muted-foreground">E-mail, Telegram e WhatsApp no mesmo painel.</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-secondary/20"><TabsTrigger value="telegram" className="gap-1 text-xs"><Send className="h-4 w-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-1 text-xs"><Mail className="h-4 w-4"/>E-mail</TabsTrigger><TabsTrigger value="whatsapp" className="gap-1 text-xs">WhatsApp</TabsTrigger></TabsList></Tabs><p className="text-xs text-muted-foreground">Cada canal mantém sua configuração e seus envios. O WhatsApp automático aguarda conexão empresarial.</p></div>;
+  const channelSelector = <div className="reference-channel-selector space-y-3"><h3 className="text-sm font-bold">Canal de entrega</h3><p className="text-xs text-muted-foreground">E-mail, Telegram e WhatsApp no mesmo painel.</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-secondary/20"><TabsTrigger value="telegram" className="gap-1 text-xs"><Send className="h-4 w-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-1 text-xs"><Mail className="h-4 w-4"/>E-mail</TabsTrigger><TabsTrigger value="whatsapp" className="gap-1 text-xs"><MessageCircle className="h-4 w-4"/>WhatsApp</TabsTrigger></TabsList></Tabs><p className="text-xs text-muted-foreground">Cada canal mantém sua configuração e seus envios. O WhatsApp automático aguarda conexão empresarial.</p></div>;
   return <div className="reference-reports space-y-4">{channel==='whatsapp'?<WhatsAppReportControls key={context?.id} workspace channelSelector={channelSelector} onManageContacts={onManageContacts}/>:channel==='telegram'?<TelegramReportControls key={`${context?.id}:${initialGroup?.id || ''}`} workspace channelSelector={channelSelector} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:<EmailReportSchedulesManager key={`${context?.id}:${initialGroup?.id || ''}`} channelSelector={channelSelector} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>}</div>;
 }

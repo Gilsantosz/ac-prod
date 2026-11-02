@@ -75,18 +75,16 @@ for (const [width,theme] of [[1440,'light'],[390,'dark']]) test(`standby compone
       emptyShipping=true;
       await page.goto('__standby_design_view?component=ShippingPage&empty=1');
       await page.getByRole('button').filter({hasText:cover.cover_code}).click();
-      await page.getByRole('button',{name:'Iniciar Expedição',exact:true}).click();
-      await expect(page.getByLabel('Transportadora',{exact:true})).toBeVisible();
+      await expect(page.getByRole('button',{name:'Iniciar Expedição',exact:true})).toBeDisabled();
+      await expect(page.getByLabel('Transportadora',{exact:true})).toHaveCount(0);
       await expect(page.getByText('Carga 100% Conferida!',{exact:true})).toHaveCount(0);
       await expect(page.getByText('Inicie a conferência da expedição para consultar os volumes faltantes.',{exact:true})).toBeVisible();
-      await page.getByLabel('Transportadora',{exact:true}).fill('Transportadora sintética');
-      await page.screenshot({path:`${output}/ShippingTransportForm-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
-      await page.getByRole('button',{name:'Cancelar',exact:true}).click();
-      await expect(page.getByLabel('Transportadora',{exact:true})).toHaveCount(0);
+      await page.screenshot({path:`${output}/ShippingReadOnlyEmpty-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
       expect(writes).toEqual([]);emptyShipping=false;
     }
     await page.unroute('**/__standby_design_view*');
   }
   expect(writes).toEqual([]);expect(errors).toEqual([]);
-  await writeFile(`${output}/results-${width}-${theme}.json`,JSON.stringify({phase,width,theme,synthetic_component_harness:true,public_routes_remain_in_standby:true,writes,errors},null,2));
+  await writeFile(`${output}/results-${width}-${theme}.json`,JSON.stringify({phase,width,theme,synthetic_component_harness:true,packaging_shipping_read_only:true,writes,errors},null,2));
 });
+

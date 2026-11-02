@@ -1,0 +1,62 @@
+# Atualização visual — referências de configurações, qualidade e operação
+
+## Objetivo
+
+Aplicar as referências fornecidas às telas reais do LeoFlow, mantendo dados autorizados, persistência existente, responsividade e tema escuro. As imagens orientam a hierarquia, os cartões, as tabelas, as cores e as ações; números de exemplo não são usados como dados de produção.
+
+## Telas entregues
+
+| Área | Comportamento |
+| --- | --- |
+| Configurações | Navegação por contexto, acesso e sessões, atalhos e salvamento existentes. |
+| Alertas e automações | Listagem compacta, busca por regra/condição/célula, editor e estados explícitos. |
+| Logs do sistema | Filtros, ações identificadas por cor, detalhes expansíveis e busca por UUID válido. |
+| Integridade e rastreabilidade | Filtros de lote/peça/data/validação, detalhes, paginação e exportação. |
+| Downloads e backups | Consulta paginada, tipo, tamanho, retenção, situação e integração Drive. |
+| Referências de pessoas | Empregadores, calendários, competências/habilitações e homologação. |
+| Operadores | Quatro indicadores, filtros, ordenação, lista/cartões e ações autorizadas. |
+| Seleção de setor | Identidade LSM/CS, células e autorização provenientes do contexto real. |
+| Envio de relatórios | Canal, formulário, prévia confirmada e envios configurados em três áreas. |
+| Prévia operacional | Indicadores, leitura operacional, recomendações, eficiência por célula e lotes paginados. |
+| Controle estatístico | Cartas p e u com amostras reais, média ponderada e limites por tamanho da amostra. |
+| Não conformidades | Filtros, estados, expansão do plano 5W2H e ações existentes. |
+| Catálogo 6M | Cartões por categoria e editor lateral conectado ao catálogo. |
+| Apontamento MES | Contexto, formulário, resumo da hora, histórico e correção/duplicação. |
+| Embalagem | Consulta de capas/lotes, volumes e peças; paginação real da fila. |
+| Expedição | Consulta de cargas, transporte e conferência; paginação real da fila. |
+
+## Regras de integração
+
+- As operações físicas de embalagem e expedição continuam no Promob. As rotas foram reativadas para consulta no LeoFlow, com permissão de visualização e bloqueio explícito de todos os handlers de gravação, inclusive para administrador.
+- A criação de NC segue o fluxo de coleta existente e suas permissões. Nenhum endpoint ou modelo de dados foi inventado.
+- A meta de rejeição aparece como não definida quando não existe configuração. A interface de backups não inventa cota de armazenamento; o tamanho mostrado corresponde à página identificada.
+- Google Drive depende da configuração e do OAuth já existentes. O estado habilitado não é apresentado como prova de autenticação.
+- Um novo agendamento de relatório é preparado sem disparar mensagens. Envio e ativação continuam sujeitos às ações e confirmações existentes.
+- Nenhuma migração, mudança de RLS ou novo recurso pago faz parte desta atualização.
+- O trabalho independente do bloco 2 permanece em sua própria branch/PR.
+
+## Correções de comportamento
+
+- Backups além dos primeiros 100 registros podem ser consultados; totais do Drive usam contagens exatas em vez de uma amostra de 1.000 linhas.
+- Falhas de consulta permanecem visíveis e não são convertidas em totais fictícios.
+- Estados de integridade desconhecidos são neutros, sem indicação falsa de aprovação.
+- Downloads e exportações recusam a conclusão após mudança do setor autorizado.
+- Exportações HTML e PDF não cortam linhas silenciosamente. O PDF aplica o limite explícito de 5.000 linhas já utilizado pelo sistema; formatos tabulares permanecem disponíveis para recortes maiores.
+- O formulário MES preserva campos após falha e impede repetição de envio enquanto está salvando.
+- Indicadores de turno consideram o fuso e turnos que atravessam a meia-noite. Eles descrevem o horário cadastrado, sem simular registro de presença.
+
+## Verificação
+
+Testes unitários e de integração cobrem as alterações de consultas, permissões, estados, formulários, cálculos e exportações. Os cenários de navegador usam somente identidades e registros sintéticos, com requisições ao backend interceptadas. Há capturas desktop de 1.440 px em tema claro e celular de 390 px em tema escuro, verificações de overflow horizontal e de erros JavaScript.
+
+Comandos de verificação:
+
+```sh
+npm run lint
+npm run typecheck
+npm run build
+npm run test:unit
+npx playwright test tests/e2e/admin-reference-v3.spec.js tests/e2e/people-reference-v3.spec.js tests/e2e/quality-reference-v3.spec.js tests/e2e/operations-reference-v3.spec.js --project=chromium
+```
+
+A publicação segue os gates existentes do repositório e do Cloudflare. A verificação final compara o commit publicado em `/build-info.json` e abre as rotas no sistema real, sem enviar mensagens, gerar backups, criar lançamentos ou alterar cadastros durante a conferência.

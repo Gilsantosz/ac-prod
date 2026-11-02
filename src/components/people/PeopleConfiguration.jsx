@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Save, Loader2, Users, ShieldCheck } from "lucide-react";
+import { Plus, Save, Loader2, Building2, CalendarDays, Settings2, Search, ShieldCheck, Info, Edit2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,6 +28,7 @@ import {
   canEditPeopleEntity,
 } from "./peoplePresentation";
 import "./peopleDesign.css";
+import "@/styles/people-reference-v3.css";
 
 export default function PeopleConfiguration({ workspace }) {
   return workspace ? (
@@ -42,13 +43,26 @@ function Configuration({ providedWorkspace }) {
     from: `${today.slice(0, 7)}-01`,
     to: monthLast(today),
     enabled: !providedWorkspace,
+    capacity: false,
+    goals: false,
   });
   const workspace = providedWorkspace || localWorkspace;
   const [editor, setEditor] = useState(null);
+  const [search, setSearch] = useState('');
+  const [employerFilter, setEmployerFilter] = useState('all');
+  const [activeSection, setActiveSection] = useState('employers');
   const data = workspace.data || {};
   const hr = data.permissions?.manage_hr_records === true;
   const scheduling = hr || data.permissions?.manage_schedules === true;
   const scope = getWorkspaceContext();
+  const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+  const term = normalize(search.trim());
+  const matches = (...values) => !term || values.some(value => normalize(value).includes(term));
+  const employers = (data.employers || []).filter(row => (employerFilter === 'all' || row.id === employerFilter) && matches(row.name, row.establishment_name, row.corporate_registration));
+  const calendars = (data.calendars || []).filter(row => matches(row.name, row.timezone));
+  const skills = (data.skills || []).filter(row => matches(row.name));
+  const employeeSkills = (data.employee_skills || []).filter(row => matches(data.employees?.find(employee => employee.id === row.employee_id)?.name, data.skills?.find(skill => skill.id === row.skill_id)?.name));
+  const sections = [['employers', 'Empregadores e estabelecimentos', Building2], ['calendars', 'Calendários aplicáveis', CalendarDays], ['skills', 'Competências e habilitações', Settings2], ['approvals', 'Homologação e aprovações', ShieldCheck]];
   if (workspace.isLoading)
     return (
       <p
@@ -76,26 +90,23 @@ function Configuration({ providedWorkspace }) {
       </Notice>
     );
   return (
-    <div className="people-reference-configuration space-y-5">
-      <div>
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <Users className="size-5 text-blue-600" />
-          Pessoas e capacidade · {scope?.name}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Referências do setor, competências e liberação responsável das
-          aprovações.
-        </p>
-      </div>
+    <div className="people-reference-configuration people-reference-v3 space-y-5">
+      <header className="people-reference-v3-heading">
+        <div><p className="people-v3-eyebrow">Configurações / Pessoas {scope?.name ? `· ${scope.name}` : ''}</p><h2>Referências de pessoas</h2><p>Cadastre e mantenha as referências utilizadas na gestão de pessoas.</p></div>
+        <div className="people-reference-v3-filters"><label><Search aria-hidden="true" /><Input aria-label="Buscar referências de pessoas" placeholder="Buscar referências..." value={search} onChange={event => setSearch(event.target.value)} /></label><select aria-label="Filtrar empregadores por unidade" value={employerFilter} onChange={event => setEmployerFilter(event.target.value)}><option value="all">Todas as unidades</option>{(data.employers || []).map(row => <option key={row.id} value={row.id}>{row.establishment_name || row.name}</option>)}</select></div>
+      </header>
+      <nav className="people-reference-v3-nav" aria-label="Referências de pessoas">{sections.map(([id, label, Icon]) => <button type="button" key={id} aria-current={activeSection === id ? 'location' : undefined} onClick={() => { setActiveSection(id); document.getElementById(`people-reference-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}><Icon aria-hidden="true" />{label}</button>)}</nav>
       {!hr && (
         <Notice
           title="Autorização específica de RH necessária"
           text="A gestão de cadastros laborais e a homologação exigem a permissão de RH. Ser administrador não atribui essa finalidade automaticamente."
         />
       )}
+      <div id="people-reference-employers" className="people-reference-v3-section">
       <PeoplePanel
         title="Empregadores e estabelecimentos"
-        description="Escolha o empregador ao cadastrar o identificador corporativo de RH."
+        visualKind="employer"
+        description="Cadastre os empregadores, seus estabelecimentos e o fuso utilizado pela equipe."
         actions={
           hr && (
             <Button
@@ -110,9 +121,13 @@ function Configuration({ providedWorkspace }) {
         }
       >
         <PeopleTable
-          rows={data.employers || []}
+          key={`employers:${search}:${employerFilter}`}
+          rows={employers}
+          pageSize={5}
+          empty="Nenhum empregador encontrado para os filtros selecionados."
           columns={[
             { key: "name", label: "Empregador" },
+            { key: "corporate_registration", label: "CNPJ / Documento" },
             { key: "establishment_name", label: "Estabelecimento" },
             { key: "timezone", label: "Fuso" },
             {
@@ -145,11 +160,15 @@ function Configuration({ providedWorkspace }) {
               : []),
           ]}
         />
+        <p className="people-reference-v3-info"><Info aria-hidden="true" />O empregador e o estabelecimento são referências cadastrais. A qualificação e o acesso operacional são verificados nos respectivos cadastros.</p>
       </PeoplePanel>
+      </div>
       <div className="people-reference-configuration-grid">
+      <div id="people-reference-calendars" className="people-reference-v3-section">
       <PeoplePanel
         title="Calendários aplicáveis"
-        description="Datas de trabalho, feriados e repousos são cadastrados explicitamente. A escala industrial não substitui o calendário individual."
+        visualKind="calendar"
+        description="Defina os calendários e jornadas utilizados pela equipe."
         actions={
           hr && (
             <Button
@@ -164,10 +183,12 @@ function Configuration({ providedWorkspace }) {
         }
       >
         <PeopleTable
-          rows={data.calendars || []}
+          key={`calendars:${search}`}
+          rows={calendars}
+          pageSize={5}
+          empty="Nenhum calendário encontrado."
           columns={[
             { key: "name", label: "Calendário" },
-            { key: "timezone", label: "Fuso" },
             {
               key: "days",
               label: "Dias cadastrados",
@@ -187,11 +208,12 @@ function Configuration({ providedWorkspace }) {
                       <Button
                         size="sm"
                         variant="outline"
+                        aria-label={`Editar calendário ${row.name}`}
                         onClick={() =>
                           setEditor({ entity: "calendar", record: row })
                         }
                       >
-                        Editar calendário
+                        <Edit2 className="size-3.5" aria-hidden="true" />
                       </Button>
                     ),
                   },
@@ -200,9 +222,12 @@ function Configuration({ providedWorkspace }) {
           ]}
         />
       </PeoplePanel>
+      </div>
+      <div id="people-reference-skills" className="people-reference-v3-section">
       <PeoplePanel
         title="Competências e habilitações"
-        description="Habilitação tem vigência e responsável. Acesso a célula ou máquina não equivale a treinamento."
+        visualKind="skill"
+        description="Cadastre competências e acompanhe as habilitações e vigências."
         actions={
           scheduling && (
             <div className="flex flex-wrap gap-2">
@@ -227,7 +252,10 @@ function Configuration({ providedWorkspace }) {
         }
       >
         <PeopleTable
-          rows={data.skills || []}
+          key={`skills:${search}`}
+          rows={skills}
+          pageSize={5}
+          empty="Nenhuma competência encontrada."
           columns={[
             { key: "name", label: "Competência" },
             {
@@ -256,8 +284,11 @@ function Configuration({ providedWorkspace }) {
               : []),
           ]}
         />
-        <PeopleTable
-          rows={data.employee_skills || []}
+        <details className="people-reference-v3-qualifications"><summary>Habilitações por colaborador <span>{employeeSkills.length}</span></summary><PeopleTable
+          key={`employee-skills:${search}`}
+          rows={employeeSkills}
+          pageSize={5}
+          empty="Nenhuma habilitação encontrada."
           columns={[
             {
               key: "employee",
@@ -311,11 +342,15 @@ function Configuration({ providedWorkspace }) {
                 ]
               : []),
           ]}
-        />
+        /></details>
       </PeoplePanel>
+      </div>
+      <div id="people-reference-approvals" className="people-reference-v3-section">
       {data.permissions?.manage_configuration && (
         <ConfigurationControls key={scope?.generation} workspace={workspace} />
       )}
+      {!data.permissions?.manage_configuration && <PeoplePanel title={<><span className="people-reference-approval-icon"><ShieldCheck aria-hidden="true" /></span>Homologação e aprovações</>} description="Parâmetros e declarações responsáveis."><Notice title="Visualização de referências" text="A edição das homologações está disponível aos responsáveis autorizados pela gestão de pessoas." /></PeoplePanel>}
+      </div>
       </div>
       {editor?.entity === "calendar" && hr ? (
         <PeopleCalendarEditor
@@ -367,9 +402,14 @@ function ConfigurationControls({ workspace }) {
   ];
   return (
     <PeoplePanel
-      title="Homologação e aprovações"
-      description="A aprovação exige todas as referências homologadas e permissões específicas do responsável."
+      title={<><span className="people-reference-approval-icon"><ShieldCheck aria-hidden="true" /></span>Homologação e aprovações</>}
+      description="Parâmetros e declarações responsáveis do setor."
     >
+      <PeopleTable pageSize={5} rows={flags.map(([id, name]) => ({ id, name, enabled: Boolean(form[id]) }))} columns={[
+        { key: 'name', label: 'Parâmetro' },
+        { key: 'enabled', label: 'Situação', render: row => <PeopleStatus status={row.enabled ? 'active' : 'inactive'}>{row.enabled ? 'Habilitado' : 'Pendente'}</PeopleStatus> },
+      ]} />
+      <details className="people-reference-v3-qualifications"><summary>Editar homologação e aprovações</summary>
       <form
         className="space-y-4 p-4"
         onSubmit={async (event) => {
@@ -476,6 +516,7 @@ function ConfigurationControls({ workspace }) {
           Salvar configuração
         </Button>
       </form>
+      </details>
     </PeoplePanel>
   );
 }

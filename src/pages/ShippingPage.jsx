@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -7,9 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/components/reports/standbyOperations.css';
+import '@/styles/operations-reference-v3.css';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import {
   Truck, CheckCircle, RefreshCw, Package, Clock, Plus,
-  QrCode, Play, AlertCircle, Layers, Check
+  QrCode, Play, AlertCircle, Layers, Check, Search, Info, Lock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -19,7 +21,6 @@ import {
   releaseShipment,
   getShipmentProgress
 } from '@/lib/shipmentService';
-import { getCustomerCovers } from '@/lib/customerCoverService';
 import { Label } from '@/components/ui/label';
 
 // Função para gerar feedback sonoro nativo via Web Audio API
@@ -51,8 +52,9 @@ const playBeep = (type) => {
   }
 };
 
-export default function ShippingPage() {
+export default function ShippingPage({ readOnly = true }) {
   const qc = useQueryClient();
+  const scopeId = getWorkspaceContext()?.id || 'legacy';
   const [activeTab, setActiveTab] = useState('covers'); // 'covers' | 'lots'
   const [selectedLotId, setSelectedLotId] = useState(null);
   const [selectedCoverId, setSelectedCoverId] = useState(null);
@@ -61,6 +63,7 @@ export default function ShippingPage() {
   const [isScanning, setIsScanning] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [scanFeedback, setScanFeedback] = useState(null);
+  const [queueSearch, setQueueSearch] = useState('');
   const scannerInputRef = useRef(null);
 
   const [form, setForm] = useState({
@@ -68,9 +71,11 @@ export default function ShippingPage() {
   });
 
   // 1. Query: Lotes MES prontos ou aguardando expedição
-  const { data: lots = [], isLoading: isLoadingLots, refetch: refetchLots } = useQuery({
-    queryKey: ['mes-shipping-lots'],
-    queryFn: async () => {
+  const { data: lotPages, isLoading: isLoadingLots, error: lotsError, refetch: refetchLots, fetchNextPage: moreLots, hasNextPage: hasMoreLots, isFetchingNextPage: loadingMoreLots } = useInfiniteQuery({
+    queryKey: ['mes-shipping-lots', scopeId],
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => last.length === 200 ? pages.length : undefined,
+    queryFn: async ({ pageParam }) => {
       const { data, error } = await supabase
         .from('production_lots')
         .select(`
@@ -86,29 +91,42 @@ export default function ShippingPage() {
             customer_name
           )
         `)
-        .order('created_at', { ascending: false });
+        .in('status', ['packed', 'waiting_shipping', 'completed'])
+        .order('created_at', { ascending: false }).range(pageParam * 200, pageParam * 200 + 199);
       if (error) throw error;
       return data || [];
-    }
+    },
+    enabled: activeTab === 'lots', staleTime: 30000,
   });
 
+  const lots = lotPages?.pages.flat() || [];
+
   const readyToShip = lots.filter(l =>
-    l.status === 'packed' || l.status === 'waiting_shipping' || l.status === 'completed'
+    [l.lot_code, l.production_orders?.customer_name, l.production_orders?.order_code].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(queueSearch.toLocaleLowerCase('pt-BR')))
   );
 
   // 2. Query: Capas de cliente
-  const { data: covers = [], isLoading: isLoadingCovers, refetch: refetchCovers } = useQuery({
-    queryKey: ['mes-shipping-covers'],
-    queryFn: () => getCustomerCovers(),
+  const { data: coverPages, isLoading: isLoadingCovers, error: coversError, refetch: refetchCovers, fetchNextPage: moreCovers, hasNextPage: hasMoreCovers, isFetchingNextPage: loadingMoreCovers } = useInfiniteQuery({
+    queryKey: ['mes-shipping-covers', scopeId],
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => last.length === 200 ? pages.length : undefined,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await supabase.from('v_customer_cover_summary').select('*').in('status', ['packed', 'shipped']).order('cover_code', { ascending: true }).range(pageParam * 200, pageParam * 200 + 199);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: activeTab === 'covers', staleTime: 30000,
   });
+  const covers = coverPages?.pages.flat() || [];
 
   const readyCovers = covers.filter(c =>
-    c.status === 'packed' || c.status === 'shipped'
+    (c.status === 'packed' || c.status === 'shipped')
+    && [c.cover_code, c.customer_name_exact, c.general_lot_code].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(queueSearch.toLocaleLowerCase('pt-BR')))
   );
 
   // 3. Query: Expedições associadas ao lote/capa ativo
   const { data: shipments = [], isLoading: isLoadingShipments, refetch: refetchShipments } = useQuery({
-    queryKey: ['shipments', activeTab === 'covers' ? selectedCoverId : selectedLotId, activeTab],
+    queryKey: ['shipments', activeTab === 'covers' ? selectedCoverId : selectedLotId, activeTab, scopeId],
     queryFn: async () => {
       const targetId = activeTab === 'covers' ? selectedCoverId : selectedLotId;
       if (!targetId) return [];
@@ -127,8 +145,8 @@ export default function ShippingPage() {
   });
 
   // 4. Query: Progresso da conferência da expedição selecionada
-  const { data: progress, isLoading: isLoadingProgress, refetch: refetchProgress } = useQuery({
-    queryKey: ['shipment-progress', activeShipmentId],
+  const { data: progress, isLoading: isLoadingProgress, error: progressError, refetch: refetchProgress } = useQuery({
+    queryKey: ['shipment-progress', activeShipmentId, scopeId],
     queryFn: () => getShipmentProgress(activeShipmentId),
     enabled: !!activeShipmentId,
   });
@@ -172,6 +190,7 @@ export default function ShippingPage() {
 
   const handleCreateShipment = async (e) => {
     e.preventDefault();
+    if (readOnly) return;
     const target = activeTab === 'covers' ? selectedCover : selectedLot;
     if (!target) return;
 
@@ -218,6 +237,7 @@ export default function ShippingPage() {
 
   const handleScanSubmit = async (e) => {
     e.preventDefault();
+    if (readOnly || isScanning) return;
     const barcode = barcodeInput.trim();
     if (!barcode || !activeShipmentId) return;
 
@@ -245,6 +265,7 @@ export default function ShippingPage() {
   };
 
   const handleReleaseShipment = async () => {
+    if (readOnly) return;
     if (!activeShipmentId) return;
 
     try {
@@ -274,7 +295,8 @@ export default function ShippingPage() {
 
   // Listagem de volumes e peças para o checklist
   const volumes = progress?.items || [];
-  const missingVolumes = volumes.filter(v => v.status === 'pending');
+  const missingVolumes = volumes.filter(v => !['scanned', 'exception'].includes(v.status));
+  const itemCode = item => item.packing_volumes?.volume_code || item.traceability_code || item.production_pieces?.piece_uid || 'Sem código';
 
   const scopeTabs = (
       <div className="standby-operation-tabs">
@@ -308,7 +330,9 @@ export default function ShippingPage() {
   return (
     <div className="lf-reference-page standby-operation-page standby-shipping">
 
-      <PageHeader eyebrow="Expedição" title="Expedição de Cargas" description="Confira os volumes e os dados de transporte antes da liberação." icon={Truck} actions={scopeTabs} />
+      <PageHeader eyebrow="Expedição" title="Expedição de Cargas" description="Confira os volumes e os dados de transporte antes da liberação." icon={Truck} actions={<>{scopeTabs}<Button variant="outline" onClick={() => { if (activeTab === 'covers') refetchCovers(); else refetchLots(); if (activeShipmentId) refetchProgress(); }}><RefreshCw className="size-4" />Atualizar</Button></>} />
+      {readOnly && <div className="lf-operation-notice" role="status"><Info /><div><strong>Expedição pelo Promob · consulta no LeoFlow</strong><p>Consulte as cargas e os registros de conferência disponíveis. Novos despachos e liberações permanecem na operação do Promob.</p></div></div>}
+      {(lotsError || coversError || progressError) && <div className="lf-operation-error" role="alert">Não foi possível carregar os registros. Atualize a consulta para tentar novamente.</div>}
 
       {/* ── Layout Operacional 3 Colunas ─────────────────────── */}
       <div className="standby-operation-grid">
@@ -316,8 +340,9 @@ export default function ShippingPage() {
         {/* Coluna 1: Lotes / Capas Prontas para Expedição */}
         <div className="standby-operation-queue space-y-3">
           <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-            {activeTab === 'covers' ? 'Capas Embaladas' : 'Lotes Embalados'}
+            Itens embalados na fila
           </h3>
+          <div className="lf-operation-search"><Search /><Input aria-label="Buscar pedido, cliente ou item" placeholder="Buscar por pedido, cliente ou item..." value={queueSearch} onChange={event => setQueueSearch(event.target.value)} /></div>
 
           {activeTab === 'covers' ? (
             isLoadingCovers ? (
@@ -426,6 +451,8 @@ export default function ShippingPage() {
               </div>
             )
           )}
+          {(activeTab === 'covers' ? hasMoreCovers : hasMoreLots) && <div className="lf-operation-load-more"><p>A busca considera os registros carregados.</p><Button variant="outline" disabled={loadingMoreCovers || loadingMoreLots} onClick={() => activeTab === 'covers' ? moreCovers() : moreLots()}>{loadingMoreCovers || loadingMoreLots ? 'Carregando...' : 'Carregar mais registros'}</Button></div>}
+
         </div>
 
         {/* Coluna 2: Checklist de Carga & Scanner */}
@@ -459,6 +486,7 @@ export default function ShippingPage() {
                 {shipments.length === 0 && !showForm && (
                   <Button
                     onClick={() => setShowForm(true)}
+                    disabled={readOnly}
                     className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-9 rounded-xl gap-1.5"
                   >
                     <Plus className="w-4 h-4" /> Iniciar Expedição
@@ -467,7 +495,7 @@ export default function ShippingPage() {
               </div>
 
               {/* Formulário de Criação de Checklist */}
-              {showForm && (
+              {showForm && !readOnly && (
                 <form onSubmit={handleCreateShipment} className="bg-secondary/25 border p-4 rounded-xl space-y-3 animate-in slide-in-from-top-2">
                   <h5 className="text-xs font-bold text-foreground uppercase tracking-wider">Dados do Transporte ({activeTab === 'covers' ? 'Capa de Cliente' : 'Lote Produtivo'})</h5>
                   <div className="grid grid-cols-2 gap-3">
@@ -518,26 +546,7 @@ export default function ShippingPage() {
                 <div className="space-y-4">
 
                   {/* Dados de Entrega */}
-                  <div className="bg-secondary/20 border p-3.5 rounded-xl text-xs grid grid-cols-2 sm:grid-cols-4 gap-3 text-muted-foreground">
-                    <div>
-                      <span className="font-bold text-foreground block">Expedição</span>
-                      <span className="font-mono">{activeShipment.shipment_code.substring(0, 15)}</span>
-                    </div>
-                    <div>
-                      <span className="font-bold text-foreground block">Motorista</span>
-                      <span>{activeShipment.driver || 'Não informado'}</span>
-                    </div>
-                    <div>
-                      <span className="font-bold text-foreground block">Veículo</span>
-                      <span className="uppercase">{activeShipment.vehicle || 'Não informado'}</span>
-                    </div>
-                    <div>
-                      <span className="font-bold text-foreground block">Status</span>
-                      <Badge variant={activeShipment.status === 'shipped' ? 'default' : 'outline'} className="text-[9px] h-4 mt-0.5">
-                        {activeShipment.status === 'shipped' ? 'Expedido' : 'Conferindo'}
-                      </Badge>
-                    </div>
-                  </div>
+                  <div className="lf-operation-transport"><h3>Dados do transporte</h3><label>Transportadora<input readOnly value={activeShipment.carrier || 'Não informada'} /></label><label>Placa do veículo<input readOnly value={activeShipment.vehicle || 'Não informada'} /></label><label>Motorista<input readOnly value={activeShipment.driver || 'Não informado'} /></label><label>Identificação da carga<input readOnly value={activeShipment.shipment_code || 'Não informada'} /></label></div>
 
                   {/* Progresso de Conferência */}
                   {progress && (
@@ -568,7 +577,7 @@ export default function ShippingPage() {
                             value={barcodeInput}
                             onChange={(e) => setBarcodeInput(e.target.value)}
                             className="pl-9 h-9 text-xs font-mono uppercase bg-secondary/30 border-border/60 focus:border-[#76FB91]/60 focus:ring-1 focus:ring-[#76FB91]/20 rounded-xl"
-                            disabled={isScanning}
+                            disabled={readOnly || isScanning}
                             autoFocus
                           />
                         </div>
@@ -577,7 +586,7 @@ export default function ShippingPage() {
                           aria-label="Conferir volume informado"
                           size="sm"
                           className="bg-primary hover:bg-primary/90 text-primary-foreground h-9 px-4 rounded-xl font-bold"
-                          disabled={isScanning || !barcodeInput.trim()}
+                          disabled={readOnly || isScanning || !barcodeInput.trim()}
                         >
                           {isScanning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                         </Button>
@@ -622,8 +631,8 @@ export default function ShippingPage() {
                             )}
                           >
                             <div className="truncate">
-                              <span className="font-bold">Vol. {v.volume_code?.split('-V')[1] || v.id.substring(0, 5)}</span>
-                              <span className="text-[10px] text-muted-foreground block font-mono">{v.volume_code}</span>
+                              <span className="font-bold">Vol. {itemCode(v)}</span>
+                              <span className="text-[10px] text-muted-foreground block font-mono">{itemCode(v)}</span>
                             </div>
                             <Badge className={cn(
                               'text-[9px] font-bold px-1.5 py-0.5 rounded border-0',
@@ -650,7 +659,7 @@ export default function ShippingPage() {
 
                       <Button
                         onClick={handleReleaseShipment}
-                        disabled={progress.percent < 100 || activeShipment.status === 'shipped'}
+                        disabled={readOnly || progress.total === 0 || progress.percent < 100 || activeShipment.status === 'shipped'}
                         className={cn(
                           'gap-2 rounded-xl h-10 font-bold px-5 text-white',
                           progress.percent === 100
@@ -685,6 +694,8 @@ export default function ShippingPage() {
             </p>
           ) : !activeShipment || !progress ? (
             <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">Inicie a conferência da expedição para consultar os volumes faltantes.</p>
+          ) : progress.total === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum item registrado nesta conferência.</p>
           ) : missingVolumes.length === 0 ? (
             <div className="text-center py-10 text-emerald-500 bg-emerald-500/5 border border-emerald-500/20 rounded-xl space-y-2">
               <CheckCircle className="w-8 h-8 mx-auto opacity-75" />
@@ -699,17 +710,19 @@ export default function ShippingPage() {
                   className="p-3 bg-rose-500/5 border border-rose-500/15 text-rose-700 dark:text-rose-400 rounded-xl text-xs space-y-1 animate-in fade-in"
                 >
                   <div className="flex justify-between items-start">
-                    <span className="font-bold">Vol. {v.volume_code?.split('-V')[1] || v.id.substring(0, 5)}</span>
+                    <span className="font-bold">Vol. {itemCode(v)}</span>
                     <Badge variant="outline" className="text-[9px] border-rose-200 text-rose-600 bg-rose-50">Falta</Badge>
                   </div>
-                  <p className="text-[10px] text-muted-foreground font-mono">{v.volume_code}</p>
+                  <p className="text-[10px] text-muted-foreground font-mono">{itemCode(v)}</p>
                 </div>
               ))}
             </div>
           )}
+          <section className="lf-operation-shipping-checklist" aria-label="Checklist de expedição"><h3>Checklist de expedição<span>{progress ? `${progress.scanned}/${progress.total}` : '—'}</span></h3><ul><li><CheckCircle /><span>Volumes conferidos</span><strong>{progress ? `${progress.scanned}/${progress.total}` : 'Sem conferência'}</strong></li><li><Package /><span>Identificação da carga</span><strong>{activeShipment?.shipment_code ? 'Conferida' : 'Pendente'}</strong></li><li><Truck /><span>Dados do transporte</span><strong>{activeShipment?.carrier && activeShipment?.driver && activeShipment?.vehicle ? 'Preenchidos' : 'Pendentes'}</strong></li></ul><Button disabled={readOnly || !progress?.total || progress?.percent < 100 || activeShipment?.status === 'shipped'} onClick={handleReleaseShipment}><Lock className="size-4" />Liberar carga para expedição</Button></section>
         </div>
       </div>
-      <details className="standby-operation-context"><summary>Indicadores da fila e fluxo de produção</summary><div className="standby-operation-metrics"><ReferenceMetric label="Aguardando expedição" value={kpis.waiting} icon={Layers} tone="blue" /><ReferenceMetric label="Em conferência" value={kpis.inProgress} icon={Clock} tone="amber" /><ReferenceMetric label="Cargas bloqueadas" value={kpis.blocked} icon={AlertCircle} tone="rose" /><ReferenceMetric label="Liberadas hoje" value={kpis.releasedToday} icon={CheckCircle} tone="green" /></div><p>PCP → Produção → Embalagem → Expedição → Concluído</p></details>
+      {!readOnly && <details className="standby-operation-context"><summary>Indicadores da fila e fluxo de produção</summary><div className="standby-operation-metrics"><ReferenceMetric label="Aguardando expedição" value={kpis.waiting} icon={Layers} tone="blue" /><ReferenceMetric label="Em conferência" value={kpis.inProgress} icon={Clock} tone="amber" /><ReferenceMetric label="Cargas bloqueadas" value={kpis.blocked} icon={AlertCircle} tone="rose" /><ReferenceMetric label="Liberadas hoje" value={kpis.releasedToday} icon={CheckCircle} tone="green" /></div><p>PCP → Produção → Embalagem → Expedição → Concluído</p></details>}
     </div>
   );
 }
+

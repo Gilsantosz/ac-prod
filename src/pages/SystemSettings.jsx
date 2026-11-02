@@ -37,6 +37,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import '@/styles/settings-quality.css';
+import '@/styles/admin-reference-v3.css';
 
 const PANEL_CLASS = 'reference-surface hover:translate-y-0';
 const SystemLogs = lazy(() => import('@/pages/SystemLogs'));
@@ -744,11 +745,12 @@ export default function SystemSettings() {
   }
   return (
     <div className="reference-page reference-settings p-4 sm:p-6 lg:p-8 space-y-5">
-      <PageHeader
+      {tab === 'session' && <PageHeader
+        eyebrow="Configurações do sistema"
         title="Configurações"
         description="Acesse as configurações, os logs e os backups autorizados para sua conta."
         icon={Settings}
-      />
+      />}
       <Tabs
         value={tab}
         onValueChange={(value) =>
@@ -766,7 +768,7 @@ export default function SystemSettings() {
             <TabsTrigger value="alerts"><AlertCircle className="mr-2 h-4 w-4" />Alertas e automações</TabsTrigger>
             <TabsTrigger value="people"><Layers className="mr-2 h-4 w-4" />Pessoas e capacidade</TabsTrigger>
           </>}
-          {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.label}</TabsTrigger>)}
+          {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.icon && <page.icon className="mr-2 h-4 w-4" aria-hidden="true" />}{page.label}</TabsTrigger>)}
         </TabsList>
         {isAdmin && <><TabsContent
           value="session"

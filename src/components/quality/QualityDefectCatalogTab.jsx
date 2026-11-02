@@ -1,256 +1,133 @@
-import { useState, useEffect } from 'react';
-import { Plus, Edit2, CheckCircle2, XCircle, ShieldAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Pencil, CheckCircle2, AlertTriangle, ShieldAlert, X, RefreshCw, Search, Layers, Circle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
-  DialogDescription, DialogFooter
-} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/lib/AuthContext';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { getDefectCatalog, saveDefectInCatalog, SIX_M_CATEGORIES } from '@/lib/qualityService';
 import { toast } from 'sonner';
 
+export const QUALITY_SEVERITIES = {
+  low: { label: 'Baixa', tone: 'green' }, medium: { label: 'Média', tone: 'amber' },
+  high: { label: 'Alta', tone: 'red' }, critical: { label: 'Crítica', tone: 'red' },
+};
+
+export function nextDefectCode(defects) {
+  const largest = defects.reduce((max, defect) => {
+    const match = /^DEF-(\d+)$/i.exec(String(defect.code || ''));
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+  return `DEF-${String(largest + 1).padStart(3, '0')}`;
+}
+
 export default function QualityDefectCatalogTab({ userPermissions = {} }) {
-  const [defects, setDefects] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [editModal, setEditModal] = useState(false);
-  const [currentDefect, setCurrentDefect] = useState({
-    code: '',
-    name: '',
-    description: '',
-    category: 'Geral',
-    six_m_category: 'Método',
-    default_severity: 'medium',
-    display_order: 0,
-    active: true
+  const { user } = useAuth();
+  const { context } = useSectorWorkspace();
+  const queryClient = useQueryClient();
+  const [category, setCategory] = useState('all');
+  const [search, setSearch] = useState('');
+  const [currentDefect, setCurrentDefect] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const saveLock = useRef(false), nameInput = useRef(null), editorTrigger = useRef(null);
+  const { data: defects = [], isPending: loading, error, isFetching, refetch } = useQuery({
+    queryKey: ['quality-defect-catalog', context?.id, context?.generation, user?.id, user?.permission_version],
+    queryFn: () => getDefectCatalog({ activeOnly: false }), retry: false,
+    staleTime: 30_000, refetchOnWindowFocus: false,
   });
-
-  const loadCatalog = async () => {
-    try {
-      setLoading(true);
-      const data = await getDefectCatalog({ activeOnly: false });
-      setDefects(data);
-    } catch (error) {
-      console.error('Erro ao carregar catálogo:', error);
-      toast.error('Falha ao carregar catálogo de defeitos.');
-    } finally {
-      setLoading(false);
-    }
+  const selectedId = currentDefect?.id;
+  const editorOpen = Boolean(currentDefect);
+  useEffect(() => { if (editorOpen) nameInput.current?.focus(); }, [selectedId, editorOpen]);
+  const closeEditor = () => {
+    if (saveLock.current) return;
+    setCurrentDefect(null); setSaveError(''); editorTrigger.current?.focus();
   };
-
-  useEffect(() => {
-    loadCatalog();
-  }, []);
-
-  const handleOpenNew = () => {
-    const nextNum = defects.length + 1;
-    setCurrentDefect({
-      code: `DEF-${String(nextNum).padStart(3, '0')}`,
-      name: '',
-      description: '',
-      category: 'Geral',
-      six_m_category: 'Método',
-      default_severity: 'medium',
-      display_order: nextNum,
-      active: true
+  const openEditor = (defect, event) => {
+    editorTrigger.current = event.currentTarget;
+    setSaveError('');
+    setCurrentDefect(defect ? { ...defect } : {
+      code: nextDefectCode(defects), name: '', description: '', category: 'Geral',
+      six_m_category: category === 'all' ? 'Método' : category,
+      default_severity: 'medium', display_order: Math.max(0, ...defects.map(item => Number(item.display_order) || 0)) + 1, active: true,
     });
-    setEditModal(true);
   };
-
-  const handleOpenEdit = (defect) => {
-    setCurrentDefect({ ...defect });
-    setEditModal(true);
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (!currentDefect.code || !currentDefect.name) {
-      toast.error('Código e Nome do defeito são obrigatórios.');
-      return;
-    }
-
+  const setField = (field, value) => setCurrentDefect(current => ({ ...current, [field]: value }));
+  const handleSave = async event => {
+    event.preventDefault();
+    if (saveLock.current || !userPermissions.manage_quality) return;
+    saveLock.current = true; setSaving(true); setSaveError('');
     try {
       await saveDefectInCatalog(currentDefect);
-      toast.success('Defeito salvo com sucesso no catálogo!');
-      setEditModal(false);
-      loadCatalog();
-    } catch (error) {
-      console.error('Erro ao salvar defeito:', error);
-      toast.error(error.message || 'Falha ao salvar defeito.');
-    }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['quality-defect-catalog'] }),
+        queryClient.invalidateQueries({ queryKey: ['quality-metrics'] }),
+      ]);
+      setCurrentDefect(null); editorTrigger.current?.focus();
+      toast.success('Defeito salvo no catálogo.');
+    } catch (failure) {
+      const message = failure.code === '23505'
+        ? 'Este código já está cadastrado. Atualize o catálogo ou escolha outro código.'
+        : failure.message || 'Não foi possível salvar o defeito.';
+      setSaveError(message); toast.error(message);
+    } finally { saveLock.current = false; setSaving(false); }
   };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card border border-border/60 p-4 rounded-2xl shadow-sm">
-        <div>
-          <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-amber-500" />
-            Catálogo Normalizado de Defeitos 6M
-          </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Fonte única de verdade para os motivos de refugo, não conformidades e diagnósticos de Ishikawa.
-          </p>
-        </div>
-
-        {userPermissions.manage_quality && (
-          <Button
-            type="button"
-            onClick={handleOpenNew}
-            className="h-9 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            Novo Defeito
-          </Button>
-        )}
-      </div>
-
-      {loading ? (
-        <div className="py-8 text-center text-xs text-muted-foreground">Carregando catálogo de defeitos...</div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {defects.map((def) => (
-            <div key={def.id} className="bg-card border border-border/60 rounded-2xl p-3.5 space-y-2 shadow-sm hover:border-amber-500/40 transition-colors">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono font-extrabold text-xs text-foreground">{def.code}</span>
-                    <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-600 border-amber-500/20 font-bold">
-                      6M: {def.six_m_category}
-                    </Badge>
-                  </div>
-                  <h4 className="font-bold text-sm text-foreground mt-1">{def.name}</h4>
-                </div>
-
-                {userPermissions.manage_quality && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleOpenEdit(def)}
-                    className="h-8 w-8 p-0 text-muted-foreground rounded-lg"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </Button>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between text-xs pt-2 border-t border-border/40 text-muted-foreground">
-                <span>Severidade Padrão: <strong className="text-foreground capitalize">{def.default_severity}</strong></span>
-                <span className="flex items-center gap-1">
-                  {def.active ? (
-                    <span className="text-emerald-600 font-bold flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Ativo</span>
-                  ) : (
-                    <span className="text-slate-400 flex items-center gap-1"><XCircle className="w-3.5 h-3.5" /> Inativo</span>
-                  )}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Modal de Cadastro / Edição */}
-      <Dialog open={editModal} onOpenChange={setEditModal}>
-        <DialogContent className="sm:max-w-[480px] rounded-2xl p-6 bg-card border border-border/80 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-extrabold flex items-center gap-2 text-amber-600">
-              <ShieldAlert className="w-5 h-5" />
-              {currentDefect.id ? 'Editar Defeito do Catálogo' : 'Cadastrar Novo Defeito'}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Configure as propriedades e a categorização Ishikawa 6M do defeito.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSave} className="space-y-4 py-2 text-xs">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="def-code" className="font-bold text-muted-foreground">Código *</Label>
-                <Input
-                  id="def-code"
-                  value={currentDefect.code}
-                  onChange={(e) => setCurrentDefect({ ...currentDefect, code: e.target.value })}
-                  placeholder="DEF-001"
-                  className="h-10 text-xs rounded-xl font-mono"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="def-sixm" className="font-bold text-muted-foreground">Categoria 6M *</Label>
-                <select
-                  id="def-sixm"
-                  value={currentDefect.six_m_category}
-                  onChange={(e) => setCurrentDefect({ ...currentDefect, six_m_category: e.target.value })}
-                  className="w-full h-10 rounded-xl border border-input bg-background px-3 text-xs font-medium focus-visible:outline-none"
-                >
-                  {SIX_M_CATEGORIES.map(m => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="def-name" className="font-bold text-muted-foreground">Nome do Defeito *</Label>
-              <Input
-                id="def-name"
-                value={currentDefect.name}
-                onChange={(e) => setCurrentDefect({ ...currentDefect, name: e.target.value })}
-                placeholder="Ex: MDF riscado na superfície"
-                className="h-10 text-xs rounded-xl"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="def-sev" className="font-bold text-muted-foreground">Severidade Padrão</Label>
-                <select
-                  id="def-sev"
-                  value={currentDefect.default_severity}
-                  onChange={(e) => setCurrentDefect({ ...currentDefect, default_severity: e.target.value })}
-                  className="w-full h-10 rounded-xl border border-input bg-background px-3 text-xs font-medium focus-visible:outline-none"
-                >
-                  <option value="low">Baixa</option>
-                  <option value="medium">Média</option>
-                  <option value="high">Alta</option>
-                  <option value="critical">Crítica</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="def-order" className="font-bold text-muted-foreground">Ordem de Exibição</Label>
-                <Input
-                  id="def-order"
-                  type="number"
-                  value={currentDefect.display_order}
-                  onChange={(e) => setCurrentDefect({ ...currentDefect, display_order: parseInt(e.target.value) || 0 })}
-                  className="h-10 text-xs rounded-xl"
-                />
-              </div>
-            </div>
-
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setEditModal(false)}
-                className="text-xs font-semibold rounded-xl"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                className="text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl"
-              >
-                Salvar Defeito
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
+  const term = search.trim().toLocaleLowerCase('pt-BR');
+  const visible = defects.filter(defect =>
+    (category === 'all' || defect.six_m_category === category) &&
+    (!term || [defect.code, defect.name, defect.description].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(term)))
   );
+  return <section className="quality-catalog" aria-label="Catálogo de defeitos 6M">
+    <div className="quality-catalog-toolbar">
+      <p>Defeitos de qualidade organizados por categoria 6M. Cadastre, edite e mantenha o catálogo atualizado.</p>
+      <div className="quality-catalog-actions">
+        <label className="quality-search"><Search aria-hidden="true" /><Input aria-label="Buscar no catálogo de defeitos" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar código ou defeito..." /></label>
+        <Button variant="outline" aria-label="Atualizar catálogo" disabled={isFetching} onClick={() => refetch()}><RefreshCw className={isFetching ? 'animate-spin' : ''} /></Button>
+        {userPermissions.manage_quality && <Button onClick={event => openEditor(null, event)} disabled={loading || Boolean(error) || saving}><Plus className="h-4 w-4" /> Novo Defeito</Button>}
+      </div>
+    </div>
+    <div className="quality-category-tabs" role="group" aria-label="Categorias 6M">
+      {['all', ...SIX_M_CATEGORIES].map(value => <button key={value} type="button" aria-pressed={category === value} onClick={() => setCategory(value)}>
+        {value === 'all' ? 'Todos' : value}<span>{value === 'all' ? defects.length : defects.filter(defect => defect.six_m_category === value).length}</span>
+      </button>)}
+    </div>
+    {loading ? <p role="status" className="quality-empty"><RefreshCw className="animate-spin" /> Carregando catálogo de defeitos...</p>
+      : error ? <div role="alert" className="quality-error"><AlertTriangle /><div><strong>Não foi possível carregar o catálogo</strong><p>{error.message}</p></div><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>
+      : <div className={`quality-catalog-workspace ${currentDefect ? 'has-editor' : ''}`}>
+        <div className="quality-defect-grid">
+          {!visible.length && <div className="quality-empty"><Layers /><p>{defects.length ? 'Nenhum defeito corresponde aos filtros.' : 'Nenhum defeito cadastrado. Use Novo Defeito para começar.'}</p></div>}
+          {visible.map(defect => {
+            const severity = QUALITY_SEVERITIES[defect.default_severity] || { label: 'Não definida', tone: 'muted' };
+            return <article key={defect.id} className="quality-defect-card" data-selected={Boolean(currentDefect?.id && currentDefect.id === defect.id)}>
+              <div className="quality-defect-card-heading"><div><span className="quality-defect-code">{defect.code}</span><h3>{defect.name}</h3></div>
+                {userPermissions.manage_quality && <Button variant="outline" size="icon" aria-label={`Editar defeito ${defect.name}`} aria-pressed={Boolean(currentDefect?.id && currentDefect.id === defect.id)} disabled={saving} onClick={event => openEditor(defect, event)}><Pencil className="h-4 w-4" /></Button>}
+              </div>
+              <p className="quality-defect-category">{defect.six_m_category || 'Categoria não definida'}</p>
+              <div className="quality-defect-badges"><span className="quality-pill" data-tone={severity.tone}><AlertTriangle />{severity.label}</span><span className="quality-pill" data-tone={defect.active !== false ? 'green' : 'muted'}><Circle fill="currentColor" />{defect.active !== false ? 'Ativo' : 'Inativo'}</span></div>
+            </article>;
+          })}
+        </div>
+        {currentDefect && <aside className="quality-defect-editor" aria-labelledby="quality-defect-editor-title" onKeyDown={event => { if (event.key === 'Escape') closeEditor(); }}>
+          <header><div><h2 id="quality-defect-editor-title">{currentDefect.id ? 'Editar defeito' : 'Novo defeito'}</h2><p>As alterações serão usadas nos próximos registros de qualidade.</p></div><Button variant="ghost" size="icon" disabled={saving} aria-label="Fechar editor de defeito" onClick={closeEditor}><X /></Button></header>
+          <form onSubmit={handleSave}>
+            <fieldset disabled={saving}>
+              <div className="quality-editor-fields">
+                <div><Label htmlFor="def-code">Código *</Label><Input id="def-code" value={currentDefect.code || ''} onChange={event => setField('code', event.target.value)} maxLength={80} required /></div>
+                <div><Label htmlFor="def-sixm">Categoria 6M *</Label><select id="def-sixm" value={currentDefect.six_m_category || 'Método'} onChange={event => setField('six_m_category', event.target.value)}>{SIX_M_CATEGORIES.map(value => <option key={value}>{value}</option>)}</select></div>
+                <div className="quality-editor-full"><Label htmlFor="def-name">Nome do Defeito *</Label><Input ref={nameInput} id="def-name" value={currentDefect.name || ''} onChange={event => setField('name', event.target.value)} maxLength={200} required /></div>
+                <div><Label htmlFor="def-sev">Severidade Padrão *</Label><select id="def-sev" value={currentDefect.default_severity || 'medium'} onChange={event => setField('default_severity', event.target.value)}>{Object.entries(QUALITY_SEVERITIES).map(([value, severity]) => <option key={value} value={value}>{severity.label}</option>)}</select></div>
+                <div><Label htmlFor="def-order">Ordem de Exibição *</Label><Input id="def-order" type="number" min="0" step="1" value={currentDefect.display_order ?? 0} onChange={event => setField('display_order', event.target.value)} required /></div>
+                <div className="quality-editor-full"><Label htmlFor="def-description">Descrição e orientação para identificação</Label><Textarea id="def-description" value={currentDefect.description || ''} onChange={event => setField('description', event.target.value)} rows={4} maxLength={4000} placeholder="Descreva os sinais que ajudam a reconhecer este defeito." /></div>
+              </div>
+              <label className="quality-active-toggle"><input type="checkbox" role="switch" checked={currentDefect.active !== false} onChange={event => setField('active', event.target.checked)} /><span aria-hidden="true" /><span>Ativo no catálogo</span></label>
+            </fieldset>
+            {saveError && <p role="alert" className="quality-save-error">{saveError}</p>}
+            <footer><Button type="button" variant="outline" disabled={saving} onClick={closeEditor}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}{saving ? 'Salvando...' : 'Salvar Defeito'}</Button></footer>
+          </form>
+        </aside>}
+      </div>}
+    {!userPermissions.manage_quality && <p className="quality-readonly"><ShieldAlert /> Você tem acesso de consulta ao catálogo.</p>}
+  </section>;
 }

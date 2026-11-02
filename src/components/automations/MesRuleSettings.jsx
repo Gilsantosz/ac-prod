@@ -41,6 +41,8 @@ export default function MesRuleSettings() {
       stages.indexOf(a.stage) - stages.indexOf(b.stage) ||
       a.name.localeCompare(b.name, 'pt-BR')
   );
+  const normalizeSearch = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+  const visibleRules = rules.filter(rule => (filter === 'all' || (filter === 'active' && rule.active) || (filter === 'paused' && !rule.active) || (filter === 'native' && rule.native_key) || (filter === 'custom' && !rule.native_key)) && normalizeSearch(`${rule.name} ${rule.cell || ''} ${MES_RULE_KINDS[rule.kind]} ${describeMesRule(rule)}`).includes(normalizeSearch(search)));
   const selectedEditor = editor?.id ? rules.find(rule => rule.id === editor.id) || editor : editor || rules[0] || null;
   const closeEditor = () => { setEditor(null); setConfirmedUpdate(null); setEditorRevision(value => value + 1); };
   const refresh = async () => {
@@ -49,6 +51,7 @@ export default function MesRuleSettings() {
     });
   };
   const save = async (form) => {
+    if (busy) throw new Error('Aguarde o salvamento em andamento.');
     if (!scope || getWorkspaceContext() !== scope) throw workspaceError();
     setBusy(true);
     try {
@@ -176,11 +179,10 @@ export default function MesRuleSettings() {
           </Button>
         </div>
       </div>
-      <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm leading-relaxed text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
-        As regras nativas já usam os limites atuais do sistema. Alterações valem
+      <div className="admin-rules-help"><details><summary>Como os alertas são verificados</summary><p className="mt-2">As regras nativas já usam os limites atuais do sistema. Alterações valem
         na próxima verificação completa. Pausar interrompe novas detecções e
         preserva o histórico. A verificação automática acontece a cada 5 min com
-        uma sessão ativa da gestão autorizada.
+        uma sessão ativa da gestão autorizada.</p></details>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
             size="sm"
@@ -204,7 +206,7 @@ export default function MesRuleSettings() {
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
           aria-label="Buscar regra de alerta"
-          placeholder="Buscar por nome ou condição…"
+          placeholder="Buscar regra por nome, condição ou célula…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="sm:max-w-xl"
@@ -222,14 +224,15 @@ export default function MesRuleSettings() {
           <option value="custom">Personalizadas</option>
         </select>
       </div>
-      <div className="reference-rules-workspace"><div className="reference-rule-list lf-reference-table-wrap" aria-label="Lista de regras MES"><table><thead><tr>{['Regra', 'Célula', 'Condição', 'Estado', 'Ações'].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>
-        {rules.filter(rule => (filter === 'all' || (filter === 'active' && rule.active) || (filter === 'paused' && !rule.active) || (filter === 'native' && rule.native_key) || (filter === 'custom' && !rule.native_key)) && `${rule.name} ${MES_RULE_KINDS[rule.kind]} ${describeMesRule(rule)}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(rule => <tr key={rule.id} className={`border-t border-border/50 ${selectedEditor?.id === rule.id ? 'bg-primary/5' : ''}`}>
+      <div className="reference-rules-workspace"><div className="reference-rule-list lf-reference-table-wrap" aria-label="Lista de regras MES"><table><thead><tr>{['Regra', 'Célula', 'Condição', 'Ação', 'Estado', ''].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>
+        {visibleRules.map(rule => <tr key={rule.id} className={`border-t border-border/50 ${selectedEditor?.id === rule.id ? 'bg-primary/5' : ''}`}>
           <td><button type="button" disabled={busy} className="text-left text-xs font-semibold hover:text-primary" onClick={() => setEditor(rule)}>{rule.name}</button><p className="mt-1 text-[10px] text-muted-foreground">{rule.native_key ? 'Nativa' : 'Personalizada'} · {MES_RULE_SEVERITIES[rule.severity]}</p></td>
           <td><Badge variant="outline">{rule.cell || 'Todas as aplicáveis'}</Badge></td><td className="max-w-xs text-xs text-muted-foreground">{describeMesRule(rule)}</td>
-          <td><Button size="sm" variant={rule.active ? 'outline' : 'default'} disabled={busy} onClick={() => toggle(rule)} aria-label={`${rule.active ? 'Pausar' : 'Ativar'} ${rule.name}`}>{rule.active ? 'Pausar' : 'Ativar'}</Button></td>
+          <td className="text-xs text-muted-foreground">Registrar alerta MES</td><td><div className="admin-rule-state"><button type="button" className="admin-rule-toggle" aria-pressed={Boolean(rule.active)} disabled={busy} onClick={() => toggle(rule)} aria-label={`${rule.active ? 'Pausar' : 'Ativar'} ${rule.name}`}><span /></button><span>{rule.active ? 'Ativa' : 'Pausada'}</span></div></td>
           <td><div className="flex gap-1"><Button size="icon" variant="ghost" disabled={busy} aria-label={`Editar ${rule.name}`} onClick={() => setEditor(rule)}><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" disabled={busy} aria-label={`Duplicar ${rule.name}`} onClick={() => setEditor({ ...rule, id: undefined, native_key: null, name: `${rule.name} (cópia)`, active: false })}><Copy className="h-4 w-4" /></Button></div></td>
         </tr>)}
-      </tbody></table>
+        {!config.isPending && !config.isError && !visibleRules.length && <tr><td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">Nenhuma regra encontrada. Ajuste a busca ou crie uma nova regra.</td></tr>}
+      </tbody></table><p className="px-4 py-3 border-t text-xs text-muted-foreground">{visibleRules.length} de {rules.length} regras cadastradas</p>
       </div><aside className="min-w-0">{selectedEditor ? (
         <MesRuleEditor
           embedded

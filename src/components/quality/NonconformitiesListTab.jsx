@@ -1,8 +1,8 @@
-import { Fragment, useDeferredValue, useState } from 'react';
+import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, Filter, CheckCircle2, Plus, ChevronDown, ChevronUp, FileText,
+import { Search, CheckCircle2, Plus, ChevronDown, ChevronUp, FileText, Circle, Trash2, RotateCw, Package, LockKeyhole,
   AlertTriangle, Loader2, RefreshCw, Layers
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -22,17 +22,27 @@ import {
   NC_STATUS_LABELS
 } from '@/lib/qualityService';
 import { toast } from 'sonner';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import QualityActionPlan from './QualityActionPlan';
 
-export default function NonconformitiesListTab({ userPermissions = {}, dateFrom = '', dateTo = '' }) {
+const PAGE_SIZE = 25;
+const SEVERITY = { low: ['Baixa', 'green'], medium: ['Média', 'blue'], high: ['Alta', 'amber'], critical: ['Crítica', 'red'] };
+const DISPOSITIONS = [['all', 'Todos', Layers], ['scrap', 'Refugo', Trash2], ['rework', 'Retrabalho', RotateCw], ['replacement', 'Reposição', Package], ['use_as_is', 'Uso Como Está', CheckCircle2], ['hold', 'Quarentena', LockKeyhole]];
+
+export default function NonconformitiesListTab({ userPermissions = {}, dateFrom = '', dateTo = '', cellName = null, summaryRows }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
+  const { context: sector } = useSectorWorkspace();
+  const [page, setPage] = useState(0);
+  const [savingAction, setSavingAction] = useState(false);
+  const actionLock = useRef(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [dispositionFilter, setDispositionFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [expandedNcId, setExpandedNcId] = useState(null);
   const deferredSearch = useDeferredValue(search.trim());
   const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+  useEffect(() => { setPage(0); setExpandedNcId(null); }, [dateFrom, dateTo, cellName, sector?.id]);
 
   // Modal 5W2H
   const [actionModal, setActionModal] = useState(null);
@@ -53,13 +63,14 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['quality-nonconformities', user?.id, user?.permission_version, searchParams.get('sector'), statusFilter, dispositionFilter, deferredSearch, dateFrom, dateTo],
+    queryKey: ['quality-nonconformities', user?.id, user?.permission_version, sector?.id, sector?.generation, statusFilter, dispositionFilter, deferredSearch, dateFrom, dateTo, cellName, page],
     queryFn: () => getNonconformities({
         status: statusFilter !== 'all' ? statusFilter : null,
         disposition: dispositionFilter !== 'all' ? dispositionFilter : null,
         search: deferredSearch || null,
         dateFrom: dateFrom || null,
         dateTo: dateTo || null,
+        cellName, limit: PAGE_SIZE, offset: page * PAGE_SIZE,
       }),
     enabled: !invalidDates,
     staleTime: 10_000,
@@ -70,6 +81,14 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
 
   const ncs = ncResult?.nonconformities || [];
   const totalNcs = ncResult?.count || 0;
+  const firstRow = totalNcs ? page * PAGE_SIZE + 1 : 0;
+  const facetRows = (summaryRows || []).filter(nc => (statusFilter === 'all' || nc.status === statusFilter) && (!deferredSearch || [nc.nc_code, nc.defect_name, nc.lot_code, nc.order_number, nc.customer_name].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(deferredSearch.toLocaleLowerCase('pt-BR')))));
+  const openAction = (nc, action) => {
+    setExpandedNcId(nc.id);
+    setActionModal(nc);
+    setActionForm(action ? { ...action, when_deadline: action.when_deadline?.slice(0, 10) || '' } : { what: '', why: '', who_owner_name: '', when_deadline: '', how: '', action_type: 'corrective' });
+  };
+  const resetPage = () => { setPage(0); setExpandedNcId(null); };
 
   const refreshQualityData = async () => {
     await Promise.all([
@@ -94,11 +113,14 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
 
   const handleSaveAction = async (e) => {
     e.preventDefault();
+    if (actionLock.current || !userPermissions.manage_quality) return;
     if (!actionForm.what) {
       toast.error('O campo "O que será feito (What)" é obrigatório.');
       return;
     }
 
+    actionLock.current = true;
+    setSavingAction(true);
     try {
       await saveQualityAction({
         id: actionForm.id,
@@ -123,61 +145,19 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
     } catch (error) {
       console.error('Erro ao salvar plano de ação:', error);
       toast.error(error.message || 'Falha ao salvar plano de ação.');
-    }
+    } finally { actionLock.current = false; setSavingAction(false); }
   };
 
   return (
     <div className="space-y-4">
-      {/* Filtros e Busca */}
-      <div className="bg-card border border-border/60 rounded-2xl p-4 space-y-3 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative min-w-[260px] flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-muted-foreground" />
-            <Input
-              placeholder="Buscar por código NC, defeito, lote, pedido..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 h-10 text-xs rounded-xl"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Filter className="w-3.5 h-3.5 text-muted-foreground" />
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Situação das não conformidades">{[['all','Todas'],['open','Abertas'],['contained','Contidas'],['analysis','Em análise'],['closed','Encerradas']].map(([value,label]) => <Button key={value} type="button" size="sm" variant={statusFilter === value ? 'default' : 'outline'} className="h-9 rounded-lg text-xs" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}>{label}</Button>)}</div>
-
-            <select
-              aria-label="Disposição das não conformidades"
-              value={dispositionFilter}
-              onChange={(e) => setDispositionFilter(e.target.value)}
-              className="h-9 rounded-xl border border-input bg-background px-3 font-medium focus-visible:outline-none"
-            >
-              <option value="all">Todas as Disposições</option>
-              <option value="scrap">Refugo</option>
-              <option value="rework">Retrabalho</option>
-              <option value="replacement">Reposição</option>
-              <option value="use_as_is">Uso Como Está</option>
-              <option value="hold">Quarentena</option>
-            </select>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => refetch()}
-              disabled={isFetching || invalidDates}
-              className="h-9 rounded-xl gap-1.5 text-xs font-bold"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-              Atualizar
-            </Button>
-          </div>
+      <div className="quality-nc-filterbar">
+        <label className="quality-search"><Search aria-hidden="true" /><Input aria-label="Buscar não conformidades" placeholder="Buscar por código NC, defeito, lote ou pedido..." value={search} onChange={event => { setSearch(event.target.value); resetPage(); }} /></label>
+        <div className="quality-status-filters" role="group" aria-label="Situação das não conformidades">{[['all','Todas'],['open','Abertas'],['contained','Contidas'],['analysis','Em análise'],['closed','Encerradas']].map(([value,label]) => <button key={value} type="button" aria-pressed={statusFilter === value} data-tone={value === 'closed' ? 'green' : value === 'contained' ? 'purple' : value === 'analysis' ? 'amber' : 'blue'} onClick={() => { setStatusFilter(value); resetPage(); }}><CheckCircle2 />{label}</button>)}
+          <select aria-label="Outras situações das não conformidades" value={['action_plan','verification','cancelled'].includes(statusFilter) ? statusFilter : ''} onChange={event => { setStatusFilter(event.target.value || 'all'); resetPage(); }}><option value="">Outras situações</option>{['action_plan','verification','cancelled'].map(status => <option key={status} value={status}>{NC_STATUS_LABELS[status].label}</option>)}</select>
         </div>
-        <div className="flex items-center justify-between border-t border-border/40 pt-3 text-[11px] text-muted-foreground">
-          <span>{totalNcs.toLocaleString('pt-BR')} não conformidade(s) encontrada(s)</span>
-          <span>Atualização automática a cada 20 segundos</span>
-        </div>
+        {userPermissions.manage_quality && userPermissions.traceability_collect && <Button asChild className="gap-2"><Link to="/coleta" title="Na coleta, localize a peça e use Rejeitar para registrar a não conformidade vinculada ao lote e à célula."><Plus className="h-4 w-4" />Nova NC na coleta</Link></Button>}
       </div>
-
+      <div className="quality-nc-dispositions"><div role="group" aria-label="Disposição das não conformidades">{DISPOSITIONS.map(([value,label,Icon]) => <button key={value} type="button" aria-pressed={dispositionFilter === value} onClick={() => { setDispositionFilter(value); resetPage(); }}><Icon />{label}{Array.isArray(summaryRows) && <span>{value === 'all' ? facetRows.length : facetRows.filter(nc => nc.disposition === value).length}</span>}</button>)}</div><div className="quality-live-status"><Circle fill="currentColor" />Atualização automática<Button type="button" variant="ghost" size="icon" aria-label="Atualizar não conformidades" disabled={isFetching || invalidDates} onClick={() => refetch()}><RefreshCw className={isFetching ? 'animate-spin' : ''} /></Button></div></div>
       {/* Lista de Não Conformidades */}
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
@@ -205,100 +185,40 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
           Nenhuma Não Conformidade encontrada para os filtros selecionados.
         </div>
       ) : (
-        <div className="lf-reference-table-wrap"><table aria-label="Não conformidades e ações 5W2H" className="min-w-[900px]"><thead><tr>{['NC / detecção', 'Defeito', 'Lote / pedido', 'Posto / operador', 'Situação / disposição', 'Ações'].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>
-          {ncs.map((nc) => {
-            const statusConfig = NC_STATUS_LABELS[nc.status] || { label: nc.status, color: 'bg-slate-500/10 text-slate-600' };
-            const dispConfig = NC_DISPOSITION_LABELS[nc.disposition] || { label: nc.disposition, color: 'bg-slate-500/10 text-slate-600' };
-            const isExpanded = expandedNcId === nc.id;
-
+        <div className="quality-nc-table-wrap"><table aria-label="Não conformidades e ações 5W2H" className="quality-nc-table"><thead><tr>{['', 'Código NC', 'Defeito / Descrição', 'Severidade', 'Lote / Pedido', 'Posto / Operador', 'Status', 'Ações'].map((label,index) => <th key={index}>{label}</th>)}</tr></thead><tbody>
+          {ncs.map(nc => {
+            const status = NC_STATUS_LABELS[nc.status] || { label: nc.status, color: '' };
+            const disposition = NC_DISPOSITION_LABELS[nc.disposition];
+            const severity = SEVERITY[nc.severity] || ['Não definida','muted'];
+            const expanded = expandedNcId === nc.id;
             return <Fragment key={nc.id}>
-              <tr className="border-t border-border/50"><td><p className="font-mono font-bold">{nc.nc_code}</p><p className="text-[10px] text-muted-foreground">{new Date(nc.detected_at || nc.created_at).toLocaleString('pt-BR')}</p></td>
-                <td><p className="font-semibold">{nc.defect_name}</p><p className="text-[10px] text-muted-foreground">Severidade: {nc.severity}</p></td>
-                <td><p className="font-mono font-semibold">{nc.lot_code || 'LOTE N/A'}</p><p className="text-[10px] text-muted-foreground">{nc.order_number ? `Pedido: ${nc.order_number}` : ''} {nc.customer_name ? `· ${nc.customer_name}` : ''}</p></td>
-                <td><p className="font-semibold">{nc.cell_name || 'Célula N/A'}</p><p className="text-[10px] text-muted-foreground">{nc.operator_name || 'N/A'}</p></td>
-                <td><div className="flex flex-wrap gap-1"><Badge variant="outline" className={`text-[10px] ${statusConfig.color}`}>{statusConfig.label}</Badge><Badge variant="outline" className={`text-[10px] ${dispConfig.color}`}>{dispConfig.label}</Badge></div></td>
-                <td><Button type="button" variant="outline" size="sm" aria-expanded={isExpanded} aria-label={`${isExpanded ? 'Recolher' : 'Detalhes da'} NC ${nc.nc_code}`} onClick={() => setExpandedNcId(isExpanded ? null : nc.id)}>{isExpanded ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}{isExpanded ? 'Recolher' : 'Detalhes'}</Button></td></tr>
-              {isExpanded && <tr className="border-t border-border/50 bg-secondary/10"><td colSpan={6}><div className="space-y-3 p-2">
-                {/* Planos de Ação 5W2H Existentes */}
-                {isExpanded && nc.actions && nc.actions.length > 0 && (
-                  <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-2 text-xs">
-                    <p className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5" />
-                      Planos de Ação 5W2H Registrados ({nc.actions.length}):
-                    </p>
-                    <div className="space-y-1.5">
-                      {nc.actions.map(act => (
-                        <div key={act.id} className="bg-background/80 p-2 rounded-lg border border-border/40 text-[11px] space-y-0.5">
-                          <p className="font-bold text-foreground">[{act.action_type.toUpperCase()}] What: {act.what}</p>
-                          <p>Status: {act.status} · {act.efficacy_verified ? 'Eficácia verificada' : 'Eficácia pendente'}</p>
-                          <p>{act.result_notes}</p>
-                          {act.where_location && <p>Local: {act.where_location}</p>}
-                          {act.how_much != null && <p>Custo estimado: {Number(act.how_much).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
-                          {(userPermissions.manage_quality) && nc.status !== 'closed' && <Button variant="outline" size="sm" onClick={() => { setActionModal(nc); setActionForm({ ...act, when_deadline: act.when_deadline?.slice(0, 10) || '' }); }}>Atualizar ação</Button>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Expansão e Ações */}
-                {isExpanded && <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/40 text-xs">
-                  <p className="text-muted-foreground text-[11px]">
-                    {nc.notes ? `Obs: ${nc.notes}` : ''}
-                  </p>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      asChild
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-xs font-bold rounded-xl flex items-center gap-1.5 border-border/60"
-                    >
-                      <Link to={`/coleta?code=${encodeURIComponent(nc.piece_uid || nc.piece_code || nc.piece_id || nc.nc_code)}`}>
-                        <Layers className="w-3.5 h-3.5 text-[#2d9c4a]" />
-                        Rastreabilidade
-                      </Link>
-                    </Button>
-
-                    {userPermissions.manage_quality && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setActionModal(nc);
-                          setActionForm({ what: '', why: '', who_owner_name: '', when_deadline: '', how: '', action_type: 'corrective' });
-                        }}
-                        className="h-8 text-xs font-bold rounded-xl flex items-center gap-1.5"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Nova Ação 5W2H
-                      </Button>
-                    )}
-
-                    {nc.status !== 'closed' && (userPermissions.close_quality_nonconformities ?? userPermissions.manage_quality) && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => handleCloseNc(nc)}
-                        className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl flex items-center gap-1.5"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Encerrar NC
-                      </Button>
-                    )}
-                  </div>
-                </div>}
-              </div></td></tr>}
+              <tr className="quality-nc-row" data-expanded={expanded}>
+                <td><Button type="button" variant="ghost" size="icon" aria-expanded={expanded} aria-label={`${expanded ? 'Recolher' : 'Detalhes da'} NC ${nc.nc_code}`} onClick={() => setExpandedNcId(expanded ? null : nc.id)}>{expanded ? <ChevronUp /> : <ChevronDown />}</Button></td>
+                <td><strong>{nc.nc_code}</strong><small>{new Date(nc.detected_at || nc.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></td>
+                <td><strong>{nc.defect_name}</strong><small>{nc.notes || `${nc.quantity || 1} unidade(s) · ${disposition?.label || 'Disposição não informada'}`}</small></td>
+                <td><span className="quality-pill" data-tone={severity[1]}><AlertTriangle />{severity[0]}</span></td>
+                <td><strong>{nc.lot_code || '—'}</strong><small>{nc.order_number ? `Pedido ${nc.order_number}` : 'Pedido não informado'}</small></td>
+                <td><strong>{nc.cell_name || '—'}</strong><small>{nc.operator_name || 'Operador não informado'}</small></td>
+                <td><Badge variant="outline" className={status.color}>{status.label}</Badge></td>
+                <td>{userPermissions.manage_quality && nc.status !== 'closed' && nc.status !== 'cancelled' ? <Button variant="outline" size="sm" onClick={() => openAction(nc)}><Plus className="h-4 w-4" />Ação</Button> : <Button variant="outline" size="sm" onClick={() => setExpandedNcId(expanded ? null : nc.id)}>Ver</Button>}</td>
+              </tr>
+              {expanded && <tr className="quality-nc-expanded"><td colSpan={8}>
+                <QualityActionPlan nc={nc} editable={userPermissions.manage_quality && !['closed', 'cancelled'].includes(nc.status)} onEdit={action => openAction(nc, action)} />
+                <div className="quality-nc-context-actions"><span>{nc.customer_name || ''}{disposition ? ` · ${disposition.label}` : ''}</span><div>
+                  <Button type="button" asChild variant="outline" size="sm"><Link to={`/coleta?code=${encodeURIComponent(nc.piece_uid || nc.piece_code || nc.piece_id || nc.nc_code)}`}><Layers className="h-4 w-4" />Rastreabilidade</Link></Button>
+                  {userPermissions.manage_quality && !['closed','cancelled'].includes(nc.status) && <Button variant="outline" size="sm" onClick={() => openAction(nc)}><Plus className="h-4 w-4" />Nova Ação 5W2H</Button>}
+                  {nc.status !== 'closed' && nc.status !== 'cancelled' && (userPermissions.close_quality_nonconformities ?? userPermissions.manage_quality) && <Button size="sm" onClick={() => handleCloseNc(nc)}><CheckCircle2 className="h-4 w-4" />Encerrar NC</Button>}
+                </div></div>
+              </td></tr>}
             </Fragment>;
           })}
         </tbody></table></div>
       )}
+      {!isError && <div className="quality-pagination"><p>Mostrando {firstRow} a {Math.min(page * PAGE_SIZE + ncs.length, totalNcs)} de {totalNcs.toLocaleString('pt-BR')} registros</p><div><Button variant="outline" disabled={!page || isFetching} onClick={() => { setPage(value => value - 1); setExpandedNcId(null); }}>Anterior</Button><span>Página {page + 1} de {Math.max(1, Math.ceil(totalNcs / PAGE_SIZE))}</span><Button variant="outline" disabled={(page + 1) * PAGE_SIZE >= totalNcs || isFetching} onClick={() => { setPage(value => value + 1); setExpandedNcId(null); }}>Próxima</Button></div></div>}
 
       {/* Modal 5W2H */}
       {actionModal && (
-        <Dialog open={!!actionModal} onOpenChange={(open) => !open && setActionModal(null)}>
+        <Dialog open={!!actionModal} onOpenChange={(open) => !open && !savingAction && setActionModal(null)}>
           <DialogContent className="leoflow-design-dialog max-h-[90dvh] overflow-y-auto sm:max-w-2xl rounded-xl p-6 bg-card border border-border/80 shadow-2xl">
             <DialogHeader>
               <DialogTitle className="text-base font-extrabold flex items-center gap-2 text-amber-600">
@@ -310,10 +230,11 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSaveAction} className="space-y-3 py-2 text-xs">
+            <form onSubmit={handleSaveAction} className="space-y-3 py-2 text-xs"><fieldset disabled={savingAction} className="space-y-3">
               <div className="space-y-1">
-                <Label className="font-bold text-muted-foreground">Tipo de Ação</Label>
+                <Label htmlFor="quality-action-action_type" className="font-bold text-muted-foreground">Tipo de Ação</Label>
                 <select
+                  id="quality-action-action_type"
                   value={actionForm.action_type}
                   onChange={(e) => setActionForm({ ...actionForm, action_type: e.target.value })}
                   className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-medium focus-visible:outline-none"
@@ -325,8 +246,9 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
               </div>
 
               <div className="space-y-1">
-                <Label className="font-bold text-muted-foreground">O que será feito (What) *</Label>
+                <Label htmlFor="quality-action-what" className="font-bold text-muted-foreground">O que será feito (What) *</Label>
                 <Input
+                  id="quality-action-what"
                   value={actionForm.what}
                   onChange={(e) => setActionForm({ ...actionForm, what: e.target.value })}
                   placeholder="Ex: Ajustar gabarito de furação da máquina CNC-02"
@@ -336,8 +258,9 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
               </div>
 
               <div className="space-y-1">
-                <Label className="font-bold text-muted-foreground">Por que será feito (Why)</Label>
+                <Label htmlFor="quality-action-why" className="font-bold text-muted-foreground">Por que será feito (Why)</Label>
                 <Input
+                  id="quality-action-why"
                   value={actionForm.why}
                   onChange={(e) => setActionForm({ ...actionForm, why: e.target.value })}
                   placeholder="Ex: Eliminar folga que causa deslocamento do furo"
@@ -347,9 +270,10 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <Label className="font-bold text-muted-foreground">Quem fará (Who)</Label>
+                  <Label htmlFor="quality-action-who_owner_name" className="font-bold text-muted-foreground">Quem fará (Who)</Label>
                   <Input
-                    value={actionForm.who_owner_name}
+                    id="quality-action-who_owner_name"
+                  value={actionForm.who_owner_name}
                     onChange={(e) => setActionForm({ ...actionForm, who_owner_name: e.target.value })}
                     required placeholder="Nome do responsável"
                     className="h-9 text-xs rounded-xl"
@@ -357,10 +281,11 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="font-bold text-muted-foreground">Prazo (When)</Label>
+                  <Label htmlFor="quality-action-when_deadline" className="font-bold text-muted-foreground">Prazo (When)</Label>
                   <Input
                     type="date" required
-                    value={actionForm.when_deadline}
+                    id="quality-action-when_deadline"
+                  value={actionForm.when_deadline}
                     onChange={(e) => setActionForm({ ...actionForm, when_deadline: e.target.value })}
                     className="h-9 text-xs rounded-xl"
                   />
@@ -372,8 +297,9 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
                 <div className="space-y-1"><Label htmlFor="quality-action-cost">Quanto (How much)</Label><Input id="quality-action-cost" type="number" min="0" step="0.01" value={actionForm.how_much ?? ''} onChange={e => setActionForm({ ...actionForm, how_much: e.target.value })} placeholder="Custo estimado" /></div>
               </div>
               <div className="space-y-1">
-                <Label className="font-bold text-muted-foreground">Como será feito (How)</Label>
+                <Label htmlFor="quality-action-how" className="font-bold text-muted-foreground">Como será feito (How)</Label>
                 <Textarea
+                  id="quality-action-how"
                   value={actionForm.how}
                   onChange={(e) => setActionForm({ ...actionForm, how: e.target.value })}
                   placeholder="Passo a passo da implementação..."
@@ -407,9 +333,9 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
                   type="submit"
                   className="text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl"
                 >
-                  Salvar Plano de Ação
+                  {savingAction ? 'Salvando...' : 'Salvar Plano de Ação'}
                 </Button>
-              </DialogFooter>
+              </DialogFooter></fieldset>
             </form>
           </DialogContent>
         </Dialog>

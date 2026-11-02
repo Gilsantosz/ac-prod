@@ -99,7 +99,7 @@ describe('controle granular de acesso às páginas', () => {
   });
 
   it('mantém as páginas em standby fora da navegação e bloqueia acessos diretos e aliases', () => {
-    const standbyPaths = ['/baixa-manual', '/embalagem', '/expedicao'];
+    const standbyPaths = ['/baixa-manual'];
     const admin = { role: 'admin', permissions: {} };
 
     standbyPaths.forEach((path) => {
@@ -111,8 +111,18 @@ describe('controle granular de acesso às páginas', () => {
     });
 
     expect(isRouteOnStandby('/entrada-manual')).toBe(true);
-    expect(isRouteOnStandby('/rastreabilidade/embalagem')).toBe(true);
-    expect(isRouteOnStandby('/rastreabilidade/expedicao')).toBe(true);
+
+  });
+
+  it.each([['/embalagem', 'view_packaging'], ['/expedicao', 'view_shipping']])('reativa %s apenas para consulta autorizada', (path, permission) => {
+    const reader = { role: 'viewer', permissions: { [permission]: true } };
+    expect(isRouteOnStandby(path)).toBe(false);
+    expect(isRouteOnStandby(`/rastreabilidade${path}`)).toBe(false);
+    expect(canUserViewRoute(reader, path)).toBe(true);
+    expect(canUserEditRoute(reader, path)).toBe(false);
+    expect(canUserEditRoute({ role: 'admin' }, path)).toBe(false);
+    expect(canUserViewRoute({ role: 'viewer', permissions: { [permission]: false } }, path)).toBe(false);
+    expect(activeAppRoutes.some(route => route.path === path && route.group === 'consultation')).toBe(true);
   });
 
   it('preserva compatibilidade com a permissão operacional antiga', () => {

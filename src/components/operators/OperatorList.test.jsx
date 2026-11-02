@@ -13,8 +13,14 @@ describe('operator list view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Acessos de Ana Souza' })); expect(history).toHaveBeenCalledWith('ana');
   });
   it('respects read-only permissions', () => {
-    render(<OperatorList operators={[operator]} context={null} machines={[]} canEdit={false} onHistory={vi.fn()} />);
+    const edit = vi.fn(), toggle = vi.fn(), unlock = vi.fn(), remove = vi.fn();
+    render(<OperatorList operators={[operator]} context={null} machines={[]} canEdit={false} canDelete onEdit={edit} onToggleActive={toggle} onUnlock={unlock} onDelete={remove} onHistory={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Editar Ana Souza' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Desativar Ana Souza' })).toBeDisabled();
+    // State changes moved into the actions menu; read-only users cannot open it.
+    expect(screen.queryByRole('button', { name: 'Mais ações para Ana Souza' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Desativar operador' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Ana Souza' }));
+    for (const mutation of [edit, toggle, unlock, remove]) expect(mutation).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Acessos de Ana Souza' })).toBeEnabled();
   });
 });

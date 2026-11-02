@@ -91,7 +91,8 @@ test('todas as páginas operacionais e administrativas renderizam o componente r
   for(const [path,tab] of SETTINGS_REDIRECT_ROUTES) {
     await test.step(`${path} abre a aba de configurações`,async()=>{
       await page.goto(`${path.slice(1)}?source=route-smoke`);
-      await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toBeVisible();
+      const titles = { 'integrity-logs': 'Logs de Integridade e Rastreabilidade', 'system-logs': 'Logs do Sistema', backups: 'Downloads & Backups' };
+      await expect(page.getByRole('heading',{name:titles[tab],exact:true})).toBeVisible();
       await expect(page).toHaveURL(url=>url.pathname==='/ac-prod/configuracoes'
         && url.searchParams.get('tab')===tab && url.searchParams.get('source')==='route-smoke');
       evidence.push({path,settingsRedirectVerified:true,tab});
@@ -208,4 +209,5 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     await page.evaluate(()=>clearInterval(window.__pcpSmokeTicker)).catch(()=>{});
   }
 });
+
 

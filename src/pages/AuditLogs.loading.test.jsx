@@ -26,6 +26,7 @@ describe('logs respondem com páginas delimitadas e erros visíveis',()=>{
  it('debounces search, paginates and fetches metadata only when a row is opened',async()=>{
   const {user}=setup(SystemLogs);await screen.findByText('Pessoa sintética');expect(mocks.details).not.toHaveBeenCalled();
   await user.click(screen.getByText('Pessoa sintética'));
+  await user.click(await screen.findByText('Dados da operação'));
   expect(await screen.findByText(/Detalhe carregado sob demanda/)).toBeVisible();expect(mocks.details).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole('button',{name:'Próxima',exact:true}));
   await waitFor(()=>expect(mocks.system).toHaveBeenLastCalledWith(expect.objectContaining({page:1})));

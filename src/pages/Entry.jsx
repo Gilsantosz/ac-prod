@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { PlusCircle, LogOut, History } from 'lucide-react';
+import { PlusCircle, LogOut, History, Pencil, Copy, ChevronRight, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useCells } from '@/hooks/useCells';
 import { isCritical } from '@/lib/productionMetrics';
@@ -50,19 +50,19 @@ function getTodayStr() {
   return format(new Date(), 'yyyy-MM-dd');
 }
 
-function RecentEntryPreview({ entries, onShowAll }) {
+function RecentEntryPreview({ entries, onShowAll, onCorrect, onDuplicate }) {
   const auditLabels = { valid: 'Registrado', corrected: 'Corrigido', cancelled: 'Cancelado', reversed: 'Estornado', pending_review: 'Sob revisão' };
   const quantity = value => value == null ? '—' : Number(value).toLocaleString('pt-BR');
   return <section className="mes-entry-recent-preview" aria-label="Histórico recente do apontamento">
     <header><div><h2><History className="size-4" aria-hidden="true" />Histórico recente</h2><p>Últimos registros carregados</p></div><Button size="sm" variant="ghost" onClick={onShowAll}>Ver todos</Button></header>
     {entries.length ? <div className="mes-entry-preview-table"><table><thead><tr>{['Hora', 'Produzido', 'Refugos', 'Parada', 'Situação'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{entries.slice(0, 5).map(entry => <tr key={entry.id}><td><strong>{entry.hour || '—'}</strong><small>{entry.date || 'Data não informada'}</small></td><td>{quantity(entry.produced)}</td><td>{quantity(entry.scrap)}</td><td>{quantity(entry.downtime)}{entry.downtime != null ? ' min' : ''}</td><td><span data-status={entry.approval_status || 'unknown'}>{auditLabels[entry.approval_status] || 'Registro'}</span></td></tr>)}</tbody></table></div> : <p className="mes-entry-preview-empty">Nenhum apontamento carregado. Os registros aparecem aqui após a confirmação.</p>}
-    <div className="mes-entry-history-help"><h3>Conferência e tratamento</h3><p>Abra o histórico completo para filtrar, exportar e acessar correção, ocorrência ou estorno de cada registro autorizado.</p><Button variant="outline" size="sm" onClick={onShowAll}>Abrir central de apontamentos</Button></div>
+    <div className="mes-entry-history-help"><h3>Ações e tratamento</h3><button type="button" disabled={!entries.length} onClick={() => onCorrect(entries[0])}><span className="mes-entry-action-icon" data-tone="amber"><Pencil /></span><span><strong>Corrigir apontamento</strong><small>Revise o lançamento e registre o motivo.</small></span><ChevronRight /></button><button type="button" disabled={!entries.length} onClick={() => onDuplicate(entries[0])}><span className="mes-entry-action-icon" data-tone="blue"><Copy /></span><span><strong>Duplicar apontamento</strong><small>Preencha um novo lançamento para conferir.</small></span><ChevronRight /></button></div>
   </section>;
 }
 
 export default function Entry() {
   const { user } = useAuth();
-  const { isLoggedIn, logout } = useOperatorSession();
+  const { isLoggedIn, logout, session: operatorSession } = useOperatorSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const { getShiftHours } = useCells();
@@ -89,12 +89,14 @@ export default function Entry() {
   const [occurrenceSuggestion, setOccurrenceSuggestion] = useState(null);
   const [occurrenceDialogOpen, setOccurrenceDialogOpen] = useState(false);
   const [occurrenceLoading, setOccurrenceLoading] = useState(false);
+  const [savingEntry, setSavingEntry] = useState(false);
+  const [entryDraft, setEntryDraft] = useState(null);
 
   // Modo ativo das Abas MES
   const modeParam = searchParams.get('modo');
   const activeMode = (modeParam === 'coleta' || modeParam === 'collection')
     ? 'collection'
-    : (modeParam || 'collection');
+    : (['quick', 'complete', 'history'].includes(modeParam) ? modeParam : 'quick');
 
   const handleModeChange = (mode) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -161,6 +163,7 @@ export default function Entry() {
 
   // Processa e salva lançamentos normais
   const handleSubmit = async (data) => {
+    if (savingEntry) return false;
     // 1. Processar e validar
     const result = processManualProductionEntry(data, {
       user,
@@ -177,14 +180,15 @@ export default function Entry() {
       } else {
         toast.error(result.message || 'Erro de validação');
       }
-      return;
+      return false;
     }
 
     // 2. Salvar
-    await saveEntry(result.payload, result.suggestedOccurrences);
+    return saveEntry(result.payload, result.suggestedOccurrences);
   };
 
   const saveEntry = async (normalizedPayload, suggestedOccurrences = []) => {
+    setSavingEntry(true);
     try {
       await save(normalizedPayload);
       if (online) {
@@ -200,8 +204,12 @@ export default function Entry() {
       } else {
         toast.info('Sem conexão — registro salvo e será sincronizado ao reconectar');
       }
+      return true;
     } catch (err) {
       toast.error('Erro ao salvar apontamento: ' + err.message);
+      return false;
+    } finally {
+      setSavingEntry(false);
     }
   };
 
@@ -355,6 +363,12 @@ export default function Entry() {
   );
 
   const validMatchingActiveEntries = matchingActiveEntries.filter(e => e.approval_status === 'valid' || !e.approval_status);
+  const contextRecentEntries = entries.filter(entry => entry.date === activeContext.date
+    && (!activeContext.cell || entry.cell === activeContext.cell)
+    && entry.shift === activeContext.shift);
+  const operationalUser = operatorSession?.name
+    ? { ...user, name: operatorSession.name, cell: operatorSession.selected_cell_name || user?.cell }
+    : (user || {});
 
   const totalProduced = validMatchingActiveEntries.reduce((sum, e) => sum + (Number(e.produced) || 0), 0);
   const totalScrap = validMatchingActiveEntries.reduce((sum, e) => sum + (Number(e.scrap) || 0), 0);
@@ -362,33 +376,41 @@ export default function Entry() {
 
   const firstWithTarget = validMatchingActiveEntries.find(e => Number(e.target) > 0);
   const [suggestedTarget, setSuggestedTarget] = useState(0);
+  const activeShiftHours = getShiftHours(activeContext.cell, activeContext.shift) || 8;
 
   useEffect(() => {
+    let cancelled = false;
     async function fetchGoal() {
+      setSuggestedTarget(0);
       if (!activeContext.cell || !activeContext.date) return;
-      const goals = await base44.entities.DailyGoal.filter({
-        date: activeContext.date,
-        shift: activeContext.shift,
-        cell: activeContext.cell,
-      });
-      const goal = goals?.[0];
-      const h = getShiftHours(activeContext.cell, activeContext.shift) || 8;
-      if (goal && Number(goal.target) > 0 && h > 0) {
-        setSuggestedTarget(Math.round(Number(goal.target) / h));
-      } else {
-        setSuggestedTarget(0);
+      try {
+        const goals = await base44.entities.DailyGoal.filter({ date: activeContext.date, shift: activeContext.shift, cell: activeContext.cell });
+        if (cancelled) return;
+        const goal = goals?.[0];
+        setSuggestedTarget(goal && Number(goal.target) > 0 && activeShiftHours > 0 ? Math.round(Number(goal.target) / activeShiftHours) : 0);
+      } catch {
+        if (!cancelled) setSuggestedTarget(0);
       }
     }
     fetchGoal();
-  }, [activeContext, getShiftHours]);
+    return () => { cancelled = true; };
+  }, [activeContext.cell, activeContext.date, activeContext.shift, activeShiftHours]);
 
   const activeTarget = firstWithTarget ? Number(firstWithTarget.target) : suggestedTarget;
   const activeEfficiency = calculateHourEfficiency(totalProduced, activeTarget, validMatchingActiveEntries.length);
 
   // Handler de correção na lista/resumo
   const triggerCorrection = (entry) => {
+    if (!entry) return;
     setCorrectionEntry(entry);
     setCorrectionDialogOpen(true);
+  };
+
+  const prepareDuplicate = (entry) => {
+    if (!entry) return;
+    setEntryDraft({ ...entry, draftKey: Date.now() });
+    handleModeChange('quick');
+    toast.info('Dados copiados para o formulário. Confira a hora e registre quando estiver pronto.');
   };
 
   // Handler de ocorrência na lista/resumo
@@ -448,10 +470,12 @@ export default function Entry() {
       <div className="mes-entry-workspace lf-reference-page">
         <PageHeader
           title="Apontamento MES"
-          subtitle="Painel de lançamento manual, coletores, ocorrências e auditoria."
+          eyebrow="Produção"
+          description="Registre a produção da célula em tempo real."
           icon={PlusCircle}
           actions={
             <div className="flex items-center gap-3">
+              <Button variant="outline" size="sm" onClick={() => queryClient.invalidateQueries({ queryKey: ['production'] })}><RefreshCw className="size-4" />Atualizar</Button>
               <SyncStatus online={online} pending={pending} syncing={syncing} />
               {isLoggedIn && (
                 <Button
@@ -470,7 +494,7 @@ export default function Entry() {
 
         {/* Card de Contexto Ativo */}
         <ProductionContextCard
-          user={user || {}}
+          user={operationalUser}
           cellName={activeContext.cell}
           shift={activeContext.shift}
           date={activeContext.date}
@@ -488,9 +512,10 @@ export default function Entry() {
             <div className="mes-entry-columns">
               <div className="mes-entry-form-column">
                 <ManualQuickEntryForm
-                user={user || {}}
+                user={operationalUser}
                 onSubmit={handleSubmit}
-                saving={false}
+                saving={savingEntry}
+                draft={entryDraft}
                 onContextChange={setActiveContext}
               />
             </div>
@@ -506,13 +531,15 @@ export default function Entry() {
                 scrap={totalScrap}
                 downtime={totalDowntime}
                 entriesCount={validMatchingActiveEntries.length}
+                latestEntry={validMatchingActiveEntries[0]}
+                onDuplicate={() => prepareDuplicate(validMatchingActiveEntries[0])}
                 isClosed={isHourClosed}
                 onCloseHour={handleCloseHour}
                 onCorrect={() => validMatchingActiveEntries[0] && triggerCorrection(validMatchingActiveEntries[0])}
                 onAddOccurrence={() => validMatchingActiveEntries[0] && triggerOccurrence(validMatchingActiveEntries[0])}
               />
             </div>
-            <RecentEntryPreview entries={entries} onShowAll={() => handleModeChange('history')} />
+            <RecentEntryPreview entries={contextRecentEntries} onShowAll={() => handleModeChange('history')} onCorrect={triggerCorrection} onDuplicate={prepareDuplicate} />
           </div>
         </TabsContent>
 
@@ -521,9 +548,9 @@ export default function Entry() {
           <div className="mes-entry-columns">
             <div className="mes-entry-form-column">
               <ManualCompleteEntryForm
-                user={user || {}}
+                user={operationalUser}
                 onSubmit={handleSubmit}
-                saving={false}
+                saving={savingEntry}
                 onContextChange={setActiveContext}
               />
             </div>
@@ -539,13 +566,15 @@ export default function Entry() {
                 scrap={totalScrap}
                 downtime={totalDowntime}
                 entriesCount={validMatchingActiveEntries.length}
+                latestEntry={validMatchingActiveEntries[0]}
+                onDuplicate={() => prepareDuplicate(validMatchingActiveEntries[0])}
                 isClosed={isHourClosed}
                 onCloseHour={handleCloseHour}
                 onCorrect={() => validMatchingActiveEntries[0] && triggerCorrection(validMatchingActiveEntries[0])}
                 onAddOccurrence={() => validMatchingActiveEntries[0] && triggerOccurrence(validMatchingActiveEntries[0])}
               />
             </div>
-            <RecentEntryPreview entries={entries} onShowAll={() => handleModeChange('history')} />
+            <RecentEntryPreview entries={contextRecentEntries} onShowAll={() => handleModeChange('history')} onCorrect={triggerCorrection} onDuplicate={prepareDuplicate} />
           </div>
         </TabsContent>
 
@@ -601,3 +630,4 @@ export default function Entry() {
     </OperationalLoginGate>
   );
 }
+

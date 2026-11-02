@@ -1,8 +1,12 @@
 import '@/styles/settings-quality.css';
+import '@/styles/admin-reference-v3.css';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
+import { BACKUP_PAGE_SIZE, readBackupFilesPage, formatBackupSize, googleDriveFileUrl } from '@/lib/backupFilesService';
 import { auditLog, AUDIT_ACTIONS } from '@/lib/auditLog';
 import { useAuth } from '@/lib/AuthContext';
 import {
@@ -21,7 +25,7 @@ import ScopedPcpResetDialog from '@/components/backups/ScopedPcpResetDialog';
 import {
   HardDrive, Download, RefreshCw, FileText, FileJson, Archive,
   Shield, CheckCircle, Database, Cloud, CloudUpload,
-  ExternalLink, Save, AlertOctagon
+  ExternalLink, Save, AlertOctagon, Search, ChevronLeft, ChevronRight, Info
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -38,11 +42,14 @@ const FILE_TYPE_INFO = {
 
 export default function DownloadsBackups({ embedded = false }) {
   const { user } = useAuth();
+  const scope = getWorkspaceContext();
+  const [page, setPage] = useState(0);
+  const [downloadingId, setDownloadingId] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [debouncedSearch,setDebouncedSearch] = useState('');
-  useEffect(()=>{const timer=setTimeout(()=>setDebouncedSearch(search),300);return()=>clearTimeout(timer);},[search]);
+  useEffect(()=>{const timer=setTimeout(()=>{setDebouncedSearch(search);setPage(0);},300);return()=>clearTimeout(timer);},[search]);
   const [generating, setGenerating] = useState(false);
   const [driveEnabled, setDriveEnabled] = useState(false);
   const [driveFolderId, setDriveFolderId] = useState('');
@@ -56,52 +63,40 @@ export default function DownloadsBackups({ embedded = false }) {
 
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
-  const { data: backupFiles = [], isLoading, refetch } = useQuery({
-    queryKey: ['backup-files', debouncedSearch, typeFilter],
+  const { data: filePage, isLoading, isFetching, error: filesError, refetch } = useQuery({
+    queryKey: ['backup-files', scope?.id, scope?.generation, user?.id, debouncedSearch, typeFilter, page],
+    queryFn: ({ signal }) => readBackupFilesPage({ search: debouncedSearch, type: typeFilter, page, signal }),
+    enabled: activeTab === 'files' && Boolean(scope?.id),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const backupFiles = filePage?.rows || [];
+
+  const { data: policies = [], isLoading: loadingPolicies, error: policiesError, refetch: refetchPolicies } = useQuery({
+    queryKey: ['backup-policies', scope?.id, user?.id],
     queryFn: async () => {
-      let query = supabase
-        .from('backup_files')
-        .select(`
-          *,
-          production_orders (order_code, customer_name),
-          production_lots (lot_code)
-        `)
-        .order('generated_at', { ascending: false })
-        .limit(100);
-
-      if (typeFilter) query = query.eq('file_type', typeFilter);
-      if (debouncedSearch) {
-        query = query.or(
-          `file_name.ilike.%${debouncedSearch}%,production_orders.order_code.ilike.%${debouncedSearch}%,production_orders.customer_name.ilike.%${debouncedSearch}%`
-        );
-      }
-
-      const { data, error } = await query;
+      const { data, error } = await supabase.from('backup_policies').select('*').order('created_at');
       if (error) throw error;
       return data || [];
     },
-    enabled: activeTab === 'files',
-    staleTime: 30_000,
-  });
-
-  const { data: policies = [] } = useQuery({
-    queryKey: ['backup-policies'],
-    queryFn: () => supabase.from('backup_policies').select('*').order('created_at').then(r => r.data || []),
-    enabled: activeTab === 'policies',
+    enabled: activeTab === 'policies' && Boolean(scope?.id),
     staleTime: 5 * 60_000,
   });
 
-  const { data: driveStatus = EMPTY_DRIVE_STATUS, isFetched: driveStatusFetched, refetch: refetchDriveStatus } = useQuery({
-    queryKey: ['google-drive-archive-status'],
+  const { data: driveStatus = EMPTY_DRIVE_STATUS, isFetched: driveStatusFetched, error: driveError, refetch: refetchDriveStatus } = useQuery({
+    queryKey: ['google-drive-archive-status', scope?.id, user?.id],
     queryFn: fetchGoogleDriveArchiveStatus,
-    enabled: activeTab === 'drive' || activeTab === 'files',
+    enabled: Boolean(scope?.id),
     staleTime: 60_000,
     retry: false,
   });
 
   // ─── Download de arquivo ──────────────────────────────────────
   const downloadFile = async (file) => {
+    if (downloadingId) return;
+    setDownloadingId(file.id);
     try {
+      const confirmScope = beginWorkspaceExport();
       let data;
       if (file.status === 'archived' && file.external_storage_provider === 'google_drive') {
         data = await downloadGoogleDriveBackup(file.id);
@@ -110,11 +105,13 @@ export default function DownloadsBackups({ embedded = false }) {
         if (result.error) throw result.error;
         data = result.data;
       }
+      confirmScope();
+      if (!(data instanceof Blob)) throw new Error('O arquivo não foi recebido em um formato válido. Tente novamente.');
 
       await auditLog(AUDIT_ACTIONS.BACKUP_DOWNLOAD, 'backup_file', file.id, {
         fileName: file.file_name, path: file.storage_path,
       });
-
+      confirmScope();
       const url = URL.createObjectURL(data);
       const a = document.createElement('a');
       a.href = url;
@@ -124,16 +121,18 @@ export default function DownloadsBackups({ embedded = false }) {
       toast.success(`📥 Download iniciado: ${file.file_name}`);
     } catch (e) {
       toast.error(`Falha no download: ${e.message}`);
-    }
+    } finally { setDownloadingId(null); }
   };
 
   // ─── Gerar backup manual de todas as OPs ─────────────────────
   const generateFullBackup = async () => {
+    if (generating || !isAdmin) return;
     setGenerating(true);
     try {
       const resp = await supabase.functions.invoke('generate-productive-backup', {
         body: { type: 'full_snapshot', requestedBy: 'manual' },
       });
+      if (resp.error) throw resp.error;
       if (resp.data?.success) {
         toast.success('✅ Backup completo gerado com sucesso!');
         refetch();
@@ -148,13 +147,9 @@ export default function DownloadsBackups({ embedded = false }) {
     }
   };
 
-  // Stats
-  const totalSize = backupFiles.reduce((a, f) => a + (f.file_size || 0), 0);
-  const formatSize = (bytes) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024*1024) return `${(bytes/1024).toFixed(1)} KB`;
-    return `${(bytes/(1024*1024)).toFixed(1)} MB`;
-  };
+  // Page measurements are explicitly labeled: there is no storage quota in the API.
+  const totalSize = backupFiles.reduce((total, file) => total + (Number(file.file_size) || 0), 0);
+  const formatSize = formatBackupSize;
 
   const getExpiredInDays = (expiresAt) => {
     if (!expiresAt) return null;
@@ -171,6 +166,7 @@ export default function DownloadsBackups({ embedded = false }) {
   };
 
   const saveDriveSettings = async () => {
+    if (savingDrive) return;
     if (!isAdmin) {
       toast.error('Apenas administradores podem alterar a integração Google Drive.');
       return;
@@ -193,6 +189,7 @@ export default function DownloadsBackups({ embedded = false }) {
   };
 
   const runDriveSync = async (archiveLocal = false) => {
+    if (!isAdmin || syncingDrive || archivingDrive) return;
     if (!driveStatus.setting?.enabled) {
       toast.error('Ative o Google Drive antes de sincronizar.');
       return;
@@ -201,7 +198,15 @@ export default function DownloadsBackups({ embedded = false }) {
     else setSyncingDrive(true);
     try {
       const result = await syncGoogleDriveArchive({ archiveLocal, limit: 50 });
-      toast.success(result.message || 'Google Drive atualizado.');
+      const failed = Math.max(0, Number(result.failed) || 0);
+      if (failed > 0) {
+        const synced = Math.max(0, Number(result.synced) || 0);
+        toast.warning(`${synced} arquivo(s) sincronizados; ${failed} arquivo(s) falharam.`, {
+          description: 'Os arquivos com falha continuam pendentes. Confira o erro da integração e tente novamente.',
+        });
+      } else {
+        toast.success(result.message || 'Google Drive atualizado.');
+      }
       refetch();
       refetchDriveStatus();
     } catch (error) {
@@ -213,13 +218,15 @@ export default function DownloadsBackups({ embedded = false }) {
   };
 
   const openExternalFile = (url) => {
-    if (!url) return;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    const target = googleDriveFileUrl(url);
+    if (!target) { toast.error('O link deste arquivo no Drive é inválido.'); return; }
+    window.open(target, '_blank', 'noopener,noreferrer');
   };
 
   const driveBadge = (file) => {
     if (file.external_sync_status === 'error') return { label: 'Erro Drive', className: 'border-red-300 text-red-700 dark:text-red-400' };
-    if (file.status === 'archived') return { label: 'Arquivado Drive', className: 'border-emerald-300 text-emerald-700 dark:text-emerald-400' };
+    if (file.status === 'expired') return { label: 'Expirado', className: 'border-amber-300 text-amber-700 dark:text-amber-400' };
+    if (file.status === 'archived' && file.external_storage_provider === 'google_drive') return { label: 'Arquivado Drive', className: 'border-emerald-300 text-emerald-700 dark:text-emerald-400' };
     if (file.external_storage_provider === 'google_drive') return { label: 'No Drive', className: 'border-blue-300 text-blue-700 dark:text-blue-400' };
     return { label: 'Local', className: 'border-muted-foreground/30 text-muted-foreground' };
   };
@@ -234,10 +241,10 @@ export default function DownloadsBackups({ embedded = false }) {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="font-bold text-foreground flex items-center gap-2">
-                    <Cloud className="w-5 h-5 text-[#2d9c4a]" /> Arquivo Google Drive
+                    <Cloud className="w-5 h-5 text-[#2d9c4a]" /> Integração com Google Drive
                   </h3>
                   <p className="text-sm text-muted-foreground mt-1">
-                    Envie backups e ordens de produção para uma pasta do Drive. A credencial fica protegida na função do Supabase.
+                    Configure a pasta de destino para manter uma cópia dos arquivos produtivos no Google Drive.
                   </p>
                 </div>
                 <Badge variant="outline" className={cn(
@@ -250,12 +257,13 @@ export default function DownloadsBackups({ embedded = false }) {
                 </Badge>
               </div>
 
-              <div className="grid sm:grid-cols-[1fr_auto] gap-3 items-end">
+              <div className="grid gap-3 items-end">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Pasta no Google Drive
+                  <label htmlFor="backup-drive-folder" className="text-xs font-semibold text-muted-foreground">
+                    Pasta de destino
                   </label>
                   <input
+                    id="backup-drive-folder"
                     value={driveFolderId}
                     onChange={(event) => setDriveFolderId(event.target.value)}
                     placeholder="ID, link ou Backups Leo Flow/Ordens de Produção"
@@ -276,14 +284,14 @@ export default function DownloadsBackups({ embedded = false }) {
                 </Button>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={!isAdmin || connectingDrive} onClick={async () => {
+              <div className="grid gap-2">
+                <Button disabled={!isAdmin || connectingDrive} onClick={async () => {
                   setConnectingDrive(true);
                   try { window.location.assign(await connectGoogleDriveArchive()); }
                   catch (error) { toast.error(error.message); setConnectingDrive(false); }
                 }} className="gap-2">
                   {connectingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
-                  Conectar ou renovar Drive
+                  Conectar Drive
                 </Button>
                 <Button onClick={saveDriveSettings} disabled={!isAdmin || savingDrive} className="gap-2">
                   {savingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -316,13 +324,14 @@ export default function DownloadsBackups({ embedded = false }) {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <PageHeader
           title="Downloads & Backups"
-          description="Gerencie os backups produtivos com retenção de 1 ano. Todos os XMLs, JSONs e snapshots das ordens."
+          eyebrow="Configurações e dados"
+          description="Consulte arquivos, políticas de retenção e cópias no Google Drive."
           icon={HardDrive}
         />
         <Button
           className="gap-2"
           onClick={generateFullBackup}
-          disabled={generating}
+          disabled={generating || !isAdmin}
         >
           {generating
             ? <RefreshCw className="w-4 h-4 animate-spin" />
@@ -332,16 +341,16 @@ export default function DownloadsBackups({ embedded = false }) {
         </Button>
       </div>
 
-      {/* ── Stats de Armazenamento ────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard icon={HardDrive}   label="Arquivos no recorte" value={backupFiles.length} />
-        <StatCard icon={Archive}     label="Espaço Usado"   value={formatSize(totalSize)} />
-        <StatCard icon={CheckCircle} label="Disponíveis"    value={backupFiles.filter(f => f.status === 'available').length} accent="green" />
-        <StatCard icon={Cloud}        label="Google Drive"   value={driveStatusFetched ? driveStatus.totals.synced + driveStatus.totals.archived : '—'} accent="blue" />
+      <div className="admin-backup-metrics">
+        <ReferenceMetric icon={FileText} label={filePage?.total != null ? 'Total de arquivos' : 'Arquivos nesta página'} value={filesError ? '—' : filePage?.total ?? (isLoading ? '—' : backupFiles.length)} caption={search || typeFilter ? 'Nos filtros selecionados' : 'No setor selecionado'} tone="violet" />
+        <ReferenceMetric icon={Database} label="Tamanho nesta página" value={filesError || isLoading ? '—' : formatSize(totalSize)} caption="Soma dos arquivos exibidos" tone="blue" />
+        <ReferenceMetric icon={CheckCircle} label="Arquivos disponíveis" value={driveError || !driveStatusFetched ? '—' : driveStatus.totals.available} caption="Com cópia local disponível" tone="green" />
+        <ReferenceMetric icon={Cloud} label="Google Drive" value={driveError ? 'Indisponível' : !driveStatusFetched ? 'Verificando…' : driveStatus.setting?.enabled ? 'Habilitado' : 'Não configurado'} valueProps={{ className: 'drive-connection-value' }} caption={driveStatus.setting?.last_sync_at ? `Última sincronização: ${new Date(driveStatus.setting.last_sync_at).toLocaleDateString('pt-BR')}` : 'Conecte sua conta para sincronizar'} tone="blue" />
       </div>
+      {driveError && <div role="alert" className="admin-note rounded-xl border border-amber-300 p-3"><Info className="h-4 w-4" />Não foi possível consultar a integração com o Drive.<Button size="sm" variant="outline" onClick={() => refetchDriveStatus()}>Tentar novamente</Button></div>}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
-        <TabsList className="lf-reference-tabs">
+        <TabsList className="lf-reference-tabs backup-tab-strip">
           <TabsTrigger value="files" className="gap-2">
             <HardDrive className="w-4 h-4" /> Arquivos
           </TabsTrigger>
@@ -356,8 +365,9 @@ export default function DownloadsBackups({ embedded = false }) {
         {/* ── Aba: Arquivos ───────────────────────────────────── */}
         <TabsContent value="files" className="reference-backup-workspace"><section className="min-w-0 space-y-4" aria-label="Arquivos de backup">
           {/* Filtros */}
-          <div className="flex flex-wrap gap-3">
+          <div className="backup-toolbar">
             <div className="relative flex-1 min-w-48">
+              <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <input
                 aria-label="Buscar arquivo de backup"
                 value={search}
@@ -369,7 +379,7 @@ export default function DownloadsBackups({ embedded = false }) {
             <select
               aria-label="Tipo do arquivo de backup"
               value={typeFilter}
-              onChange={e => setTypeFilter(e.target.value)}
+              onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
               className="h-9 px-3 rounded-lg border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             >
               <option value="">Todos os tipos</option>
@@ -377,11 +387,14 @@ export default function DownloadsBackups({ embedded = false }) {
                 <option key={k} value={k}>{v.label}</option>
               ))}
             </select>
+            <Button variant="outline" disabled={isFetching} onClick={() => { refetch(); refetchDriveStatus(); }} className="gap-2"><RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />Atualizar</Button>
           </div>
 
           {/* Lista de arquivos */}
           <div className="lf-reference-table-wrap">
-            {isLoading ? (
+            {filesError ? (
+              <div role="alert" className="p-8 text-center space-y-3"><p>Não foi possível carregar os arquivos.</p><p className="text-sm text-muted-foreground">{filesError.message}</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>
+            ) : isLoading ? (
               <div className="flex items-center justify-center gap-3 py-12 text-muted-foreground">
                 <RefreshCw className="w-5 h-5 animate-spin" /> Carregando arquivos…
               </div>
@@ -392,11 +405,11 @@ export default function DownloadsBackups({ embedded = false }) {
                 <p className="text-xs mt-1">Os backups são gerados automaticamente ao importar ordens do Promob</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="admin-table-scroll">
                 <table className="w-full text-sm">
                   <thead className="bg-secondary/30 border-b border-border/60">
                     <tr>
-                      {['Arquivo', 'Pedido', 'Data', 'Tamanho', 'Expira', 'Status', 'Drive', ''].map(h => (
+                      {['Nome do arquivo', 'Tipo', 'Tamanho', 'Data', 'Situação', 'Ações'].map(h => (
                         <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                           {h}
                         </th>
@@ -417,75 +430,22 @@ export default function DownloadsBackups({ embedded = false }) {
                                 <TypeIcon className={cn('w-3.5 h-3.5', typeInfo.color)} />
                               </div>
                               <div>
-                                <p className="text-xs font-medium text-foreground">{file.file_name}</p>
-                                {file.production_lots && (
-                                  <p className="text-[10px] text-muted-foreground">{file.production_lots.lot_code}</p>
-                                )}
+                                <p className="text-xs font-semibold text-foreground backup-file-name">{file.file_name}</p>
+                                <p className="backup-file-meta">{[file.production_orders?.order_code, file.production_orders?.customer_name, file.production_lots?.lot_code].filter(Boolean).join(" · ") || "Backup produtivo"}</p>
+
                               </div>
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-xs text-muted-foreground">
-                            {file.production_orders?.order_code || '—'}
+                          <td className="px-4 py-3"><span className={cn('backup-file-type', typeInfo.color, typeInfo.bg)}>{typeInfo.label}</span></td>
+                          <td className="px-4 py-3 text-xs whitespace-nowrap">{formatSize(file.file_size)}</td>
+                          <td className="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground">{file.generated_at ? new Date(file.generated_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
+                            {daysLeft !== null && <p className="backup-file-meta">{daysLeft > 0 ? `Retenção: ${daysLeft} dias` : 'Prazo de retenção encerrado'}</p>}
                           </td>
-                          <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                            {file.generated_at ? new Date(file.generated_at).toLocaleString('pt-BR') : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-muted-foreground">
-                            {formatSize(file.file_size)}
-                          </td>
-                          <td className="px-4 py-3">
-                            {daysLeft !== null && (
-                              <span className={cn(
-                                'text-xs px-2 py-0.5 rounded-full',
-                                daysLeft > 365 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30'
-                                  : daysLeft > 30 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30'
-                                  : 'bg-red-100 text-red-700 dark:bg-red-900/30'
-                              )}>
-                                {daysLeft > 0
-                                  ? `${daysLeft} dias`
-                                  : 'Expirado'}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge variant={file.status === 'available' ? 'outline' : 'secondary'} className="text-[10px]">
-                              {file.status === 'available' ? '✓ Disponível'
-                               : file.status === 'archived' ? 'Arquivado'
-                               : file.status === 'expired' ? 'Expirado'
-                               : file.status}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge variant="outline" className={cn('text-[10px]', driveBadge(file).className)}>
-                              {driveBadge(file).label}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-1">
-                              {file.status === 'available' && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 w-7 p-0"
-                                  onClick={() => downloadFile(file)}
-                                  title="Baixar arquivo local"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                </Button>
-                              )}
-                              {file.external_web_url && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 w-7 p-0"
-                                  onClick={() => openExternalFile(file.external_web_url)}
-                                  title="Abrir no Google Drive"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                </Button>
-                              )}
-                            </div>
-                          </td>
+                          <td className="px-4 py-3"><Badge variant="outline" className={cn('text-[11px] whitespace-nowrap', driveBadge(file).className)}>{driveBadge(file).label}</Badge></td>
+                          <td className="px-4 py-3"><div className="flex items-center gap-2">
+                            {(file.status === 'available' || (file.status === 'archived' && file.external_storage_provider === 'google_drive')) && <Button size="sm" variant="outline" className="gap-1.5 h-8" onClick={() => downloadFile(file)} disabled={Boolean(downloadingId)} aria-label={`Baixar ${file.file_name}`}>{downloadingId === file.id ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}Baixar</Button>}
+                            {googleDriveFileUrl(file.external_web_url) && <Button size="sm" variant="outline" className="gap-1.5 h-8 whitespace-nowrap" onClick={() => openExternalFile(file.external_web_url)}><Cloud className="h-3.5 w-3.5 text-blue-500" />Abrir no Drive</Button>}
+                          </div></td>
                         </tr>
                       );
                     })}
@@ -494,6 +454,10 @@ export default function DownloadsBackups({ embedded = false }) {
               </div>
             )}
           </div>
+          <div className="admin-pagination text-xs text-muted-foreground">
+            <span>{backupFiles.length ? `${page * BACKUP_PAGE_SIZE + 1}–${page * BACKUP_PAGE_SIZE + backupFiles.length}` : '0'}{filePage?.total != null ? ` de ${filePage.total}` : ''} arquivos</span>
+            <div className="flex items-center gap-2"><Button variant="outline" size="sm" disabled={page === 0 || isFetching} onClick={() => setPage(value => value - 1)} aria-label="Página anterior de arquivos"><ChevronLeft className="h-4 w-4" /></Button><span aria-current="page">{page + 1}</span><Button variant="outline" size="sm" disabled={!filePage?.hasMore || isFetching} onClick={() => setPage(value => value + 1)} aria-label="Próxima página de arquivos"><ChevronRight className="h-4 w-4" /></Button></div>
+          </div>
         </section><aside className="reference-backup-sidebar min-w-0" aria-label="Integração Google Drive">{driveConfiguration}</aside></TabsContent>
 
         {/* ── Aba: Google Drive ─────────────────────────────────── */}
@@ -501,10 +465,10 @@ export default function DownloadsBackups({ embedded = false }) {
           <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-5">
             {driveConfiguration}
             <div className="grid grid-cols-2 gap-3">
-              <StatCard icon={HardDrive} label="Arquivos locais" value={driveStatus.totals.available} />
-              <StatCard icon={Cloud} label="Sincronizados" value={driveStatus.totals.synced} accent="blue" />
-              <StatCard icon={Archive} label="Arquivados" value={driveStatus.totals.archived} accent="green" />
-              <StatCard icon={Shield} label="Pendentes" value={driveStatus.totals.pending} />
+              <StatCard icon={HardDrive} label="Arquivos locais" value={driveError ? '—' : driveStatus.totals.available} />
+              <StatCard icon={Cloud} label="Sincronizados" value={driveError ? '—' : driveStatus.totals.synced} accent="blue" />
+              <StatCard icon={Archive} label="Arquivados" value={driveError ? '—' : driveStatus.totals.archived} accent="green" />
+              <StatCard icon={Shield} label="Pendentes" value={driveError ? '—' : driveStatus.totals.pending} />
             </div>
           </div>
 
@@ -549,7 +513,7 @@ export default function DownloadsBackups({ embedded = false }) {
 
         {/* ── Aba: Políticas ──────────────────────────────────── */}
         <TabsContent value="policies" className="space-y-4">
-          {policies.length === 0 ? (
+          {loadingPolicies ? <p className="p-6 text-muted-foreground">Carregando políticas…</p> : policiesError ? <div role="alert" className="p-6 space-y-3"><p>Não foi possível consultar as políticas de backup.</p><Button variant="outline" onClick={() => refetchPolicies()}>Tentar novamente</Button></div> : policies.length === 0 ? (
             <div className="text-center py-16 border border-dashed border-border/40 rounded-2xl text-muted-foreground">
               <Shield className="w-8 h-8 mx-auto mb-3 opacity-40" />
               <p>Nenhuma política de backup configurada</p>

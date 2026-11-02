@@ -173,8 +173,8 @@ const AuthenticatedApp = () => {
 
           <Route path="/coleta" element={<CollectionPage />} />
           <Route path="/baixa-manual" element={<ManualProductionEntryPage />} />
-          <Route path="/embalagem" element={<PackagingPage />} />
-          <Route path="/expedicao" element={<ShippingPage />} />
+          <Route path="/embalagem" element={<PackagingPage readOnly />} />
+          <Route path="/expedicao" element={<ShippingPage readOnly />} />
           <Route path="/alertas-mes" element={<MesAlertsPage />} />
           <Route path="/alertas-mes/dashboard" element={<MesAlertsDashboardPage />} />
           <Route path="/reposicao" element={<ReplacementPage />} />

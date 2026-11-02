@@ -11,6 +11,8 @@ import { supabase } from '@/lib/supabaseClient';
 import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
 import { normalizeAutomationRule } from '@/lib/automationRules';
 import '@/styles/settings-quality.css';
+import '@/styles/admin-reference-v3.css';
+import { BellRing, Settings2 } from 'lucide-react';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 function ProductionRules() {
@@ -40,6 +42,7 @@ function ProductionRules() {
       ).map(normalizeAutomationRule),
   });
   async function submit(payload) {
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -68,6 +71,7 @@ function ProductionRules() {
     }
   }
   async function toggle(rule) {
+    if (saving) return;
     setSaving(true);
     try {
       await base44.entities.AutomationRule.update(rule.id, {
@@ -123,10 +127,11 @@ export default function Automations() {
   const scope = getWorkspaceContext();
   return (
     <div className="reference-automations space-y-5">
+      <div><h2 className="text-2xl font-bold tracking-tight">Alertas e automações</h2><p className="mt-1 text-sm text-muted-foreground">Configure condições, células e ações para acompanhar a operação.</p></div>
       <Tabs defaultValue="mes">
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="mes">Alertas MES</TabsTrigger>
-          <TabsTrigger value="production">
+        <TabsList className="lf-reference-tabs h-auto flex-wrap">
+          <TabsTrigger value="mes" className="gap-2"><BellRing className="h-4 w-4" />Alertas MES</TabsTrigger>
+          <TabsTrigger value="production" className="gap-2"><Settings2 className="h-4 w-4" />
             Automações de apontamentos
           </TabsTrigger>
         </TabsList>
