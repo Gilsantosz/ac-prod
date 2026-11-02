@@ -252,7 +252,7 @@ function getIssueMessage(source) {
   );
 }
 
-export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false, contextScope = null, presentation = null }) {
+export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false, contextScope = null, presentation = null, heading = null, headerActions = null }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const workspace = useSectorWorkspace();
@@ -827,13 +827,14 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       )}
       {/* Cabeçalho */}
       <div className={cn("flex items-center justify-between gap-4 flex-wrap pb-2", presentation === 'reference' && "mes-operational-toolbar")}>
-        <div>
+        <div>{heading || <>
           <h3 className="text-lg font-bold text-foreground">Alertas de Rastreabilidade MES</h3>
           <p className="text-xs text-muted-foreground">
             Acompanhe peças paradas, falhas de coleta, lotes atrasados e retrabalhos pendentes no chão de fábrica.
           </p>
-        </div>
+        </>}</div>
         <div className="flex items-center gap-2 flex-wrap">
+          {headerActions}
           <Button variant="outline" className="gap-2 text-xs h-9" onClick={() => {
             void refetch();
             void qc.invalidateQueries({ queryKey: ['all-alerts-list', 'operational-summary', ...cacheScope] });
@@ -856,7 +857,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         </div>
       </div>
 
-      <AlertDiagnosticStatus diagnostic={diagnostic} />
+      {(presentation !== 'reference' || diagnostic.error) && <AlertDiagnosticStatus diagnostic={diagnostic} />}
       {facetsError && <p role="alert" className="text-sm text-destructive">Não foi possível atualizar os filtros. Tente atualizar novamente.</p>}
       {/* Painel de Filtros */}
       <div className={cn("bg-slate-50 dark:bg-slate-900/30 p-4 border border-border/50 rounded-2xl grid grid-cols-2 md:grid-cols-5 gap-3", presentation === 'reference' && "mes-operational-filters")}>
@@ -952,7 +953,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       <MesAlertOverview variant={presentation} summary={summary} ready={!summaryError && !summaryPending && !isError}
         onRetentions={() => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); }}
         onLot={lot => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); setFilterGeneralLot(lot || 'all'); }} />
-      <MesAlertRules />
+      {presentation === 'reference' ? <details className="mes-operational-info"><summary>Critérios e regras</summary><div><MesAlertRules />{!diagnostic.error && <AlertDiagnosticStatus diagnostic={diagnostic} />}</div></details> : <MesAlertRules />}
 
       {isLoading ? (
         <div className="flex items-center gap-3 p-8 justify-center text-sm text-muted-foreground">

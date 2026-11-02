@@ -2,12 +2,12 @@
   "phase": "after",
   "width": 1440,
   "theme": "light",
-  "contentHeight": 1349,
+  "contentHeight": 1347,
   "composition": {
-    "block1-search-band": 89,
+    "block1-search-band": 93,
     "block1-ongoing-panel": 150,
     "block1-target-panel": 197,
-    "block1-csv-panel": 132,
+    "block1-csv-panel": 126,
     "block1-categories": 241,
     "block1-piece-toolbar": 99
   },

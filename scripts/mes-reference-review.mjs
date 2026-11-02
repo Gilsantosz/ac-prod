@@ -92,15 +92,38 @@ try {
     await page.goto('http://127.0.0.1:4203');
     await page.getByRole('heading',{name:'Dashboard de Alertas MES',exact:true}).waitFor();
     await page.getByRole('button',{name:/^Alertas ativos/}).waitFor();
-    await page.waitForTimeout(1600);
+    if(phase==='after') { await page.waitForFunction(() => {
+      const paths=[...document.querySelectorAll('.mes-chart-grid .recharts-pie-sector path, .mes-chart-grid .recharts-line-curve')];
+      if(paths.length < 5) return false;
+      const signature=paths.map(node=>node.getAttribute('d')).join('|');
+      const previous=window.__mesReferenceChartState;
+      if(!previous || previous.signature!==signature) { window.__mesReferenceChartState={signature,since:performance.now()}; return false; }
+      return performance.now()-previous.since>450;
+    },null,{timeout:10000});
+    await page.locator('.mes-trend-card .recharts-line-dot').first().waitFor(); } else await page.waitForTimeout(2200);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'dashboard page overflow');
     await page.screenshot({path:path.join(artifacts,`dashboard-${width}-${theme}.png`),fullPage:true});
     if(phase==='after') {
       const table=page.getByRole('table',{name:'Últimos alertas MES'});
       assert.equal(await page.getByRole('button',{name:/^Alertas ativos/}).locator('.mes-kpi-content strong').innerText(),'35');
       assert.equal(await table.getByRole('columnheader').count(),10);
+      for(const [chartIndex,labels] of [[0,6],[2,7]]) {
+        const ticks=page.locator('.mes-chart-card').nth(chartIndex).locator('.recharts-yAxis .recharts-cartesian-axis-tick text');
+        assert.equal(await ticks.count(),labels,'Every category label must remain visible');
+        for(const tick of await ticks.all()) assert.ok(await tick.evaluate(node=>{const text=node.getBoundingClientRect(),svg=node.ownerSVGElement.getBoundingClientRect();return text.left>=svg.left-.5&&text.right<=svg.right+.5;}),'Category label must stay inside its chart');
+      }
       assert.equal(await table.getByRole('row').count(),6);
+      await page.getByText('Mais filtros',{exact:true}).click();
+      await page.getByLabel('Lote geral',{exact:true}).selectOption('CARGA-1');
+      await table.locator('[data-alert-id="00000"]').waitFor();
+      await page.getByLabel('Lote geral',{exact:true}).selectOption('');
+      await page.getByText('Mais filtros',{exact:true}).click();
       const pager=page.getByRole('navigation',{name:'Paginação dos últimos alertas MES'});
+      await pager.getByRole('button',{name:'Página 3',exact:true}).click();
+      await table.locator('[data-alert-id="00057"]').waitFor();
+      assert.equal(await pager.getByRole('button',{name:'Página 3',exact:true}).getAttribute('aria-current'),'page');
+      await pager.getByRole('button',{name:'Página 1',exact:true}).click();
+      await table.locator('[data-alert-id="00000"]').waitFor();
       await pager.getByRole('button',{name:'Próxima',exact:true}).click();
       await table.locator('[data-alert-id="00070"]').waitFor();
       for(let next=0;next<7;next++) await pager.getByRole('button',{name:'Próxima',exact:true}).click();

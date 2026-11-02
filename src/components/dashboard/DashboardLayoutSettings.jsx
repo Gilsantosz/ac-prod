@@ -41,15 +41,22 @@ export default function DashboardLayoutSettings({ panels, configuration, onApply
     <DialogContent className="leoflow-design-dialog productivity-layout-dialog">
       <DialogHeader><DialogTitle>Configurar painéis</DialogTitle><DialogDescription>Escolha quais painéis exibir e defina o tamanho de cada um. A organização é salva no seu perfil.</DialogDescription></DialogHeader>
       <DragDropContext onDragEnd={({ source, destination, draggableId }) => { if (destination && source.index !== destination.index) moveTo(draggableId, destination.index); }}>
-        <Droppable droppableId="dashboard-layout-panels">{provided => <div className="productivity-layout-list" aria-label="Organização dos painéis" ref={provided.innerRef} {...provided.droppableProps}>
-          {editableOrder.slice(0, 6).map(row)}
-          {editableOrder.length > 6 && <details className="productivity-layout-extra" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}><summary>Outros indicadores ({editableOrder.length - 6})</summary>{expanded && editableOrder.slice(6).map((id, index) => row(id, index + 6))}</details>}
-          {provided.placeholder}
+        <Droppable droppableId="dashboard-layout-panels">{provided => <div className="productivity-layout-organizer" aria-label="Organização dos painéis" ref={provided.innerRef} {...provided.droppableProps}>
+          <div className="productivity-layout-list">{editableOrder.slice(0, 6).map(row)}{provided.placeholder}</div>
+          <DialogFooter className="productivity-layout-footer">
+            <details className="productivity-layout-options" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+              <summary>Mais opções</summary>
+              <div className="productivity-layout-options-content">
+                <p className="productivity-layout-hint">Arraste pela alça ou use espaço e as setas. Alturas ajustadas no painel são preservadas.</p>
+                {normalColumns && <Button type="button" variant="link" className="productivity-layout-reset" onClick={() => setDraft(previous => ({ ...previous, resetGrid: true }))}>Restaurar grade de {normalColumns} colunas</Button>}
+                {draft.resetGrid && <p role="status" className="productivity-layout-hint">Ao salvar, a posição e a altura voltam ao padrão. Sua ordem, visibilidade e escolhas de largura total serão mantidas.</p>}
+                {editableOrder.length > 6 && <><p className="productivity-layout-extra-title">Outros indicadores ({editableOrder.length - 6})</p>{expanded && editableOrder.slice(6).map((id, index) => row(id, index + 6))}</>}
+              </div>
+            </details>
+            <Button type="button" variant="outline" onClick={() => changeOpen(false)}>Cancelar</Button><Button type="button" aria-label="Salvar configuração" disabled={disabled || saving || !onApply} onClick={() => { onApply(draft); setOpen(false); }}>Salvar</Button>
+          </DialogFooter>
         </div>}</Droppable>
       </DragDropContext>
-      <div className="productivity-layout-support"><p className="productivity-layout-hint">Arraste pela alça ou use espaço e as setas. Alturas ajustadas no painel são preservadas.</p>{normalColumns && <Button type="button" variant="link" className="productivity-layout-reset" onClick={() => setDraft(previous => ({ ...previous, resetGrid: true }))}>Restaurar grade de {normalColumns} colunas</Button>}</div>
-      {draft.resetGrid && <p role="status" className="productivity-layout-hint">Ao salvar, a posição e a altura voltam ao padrão. Sua ordem, visibilidade e escolhas de largura total serão mantidas.</p>}
-      <DialogFooter className="productivity-layout-footer"><Button type="button" variant="outline" onClick={() => changeOpen(false)}>Cancelar</Button><Button type="button" aria-label="Salvar configuração" disabled={disabled || saving || !onApply} onClick={() => { onApply(draft); setOpen(false); }}>Salvar</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
 }

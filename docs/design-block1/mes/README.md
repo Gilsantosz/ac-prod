@@ -1,17 +1,17 @@
 # Dashboard e central de alertas MES
 
-Base: `50d48531877a8258e36d12fe015f5cc2eb7c620b`, branch `codex/leoflow-reference-block1-20261102`. Referência recebida: [imagem 5](reference.png). Rotas: `/alertas-mes/dashboard` e `/alertas-mes`.
+Base: `50d48531877a8258e36d12fe015f5cc2eb7c620b`, branch `codex/leoflow-reference-block1-20261102`. Referência recebida: [imagem 5](reference.png). Rotas: `/alertas-mes/dashboard` e `/alertas-mes`. A revisão visual posterior à auditoria usa a fonte `bbd49efa13c78f23844604c85a20a294ad0e0438` como limite de preservação; a comparação antes/depois continua usando a base 50d4853.
 
 ## Auditoria e composição
 
 | Elemento da referência | Lacuna da base | Implementação |
 | --- | --- | --- |
 | Título, período, célula, tipo e atualizar na primeira faixa | Sem período; ações separadas dos filtros | Faixa compacta com período real de 7 dias por padrão, 14 dias, hoje e histórico completo; célula/tipo/atualizar preservados. |
-| Busca, situação, nível e responsável na segunda faixa | Sem situação; filtros ocupavam um painel extra | Busca real de pedido/cliente/descrição, situação e gravidade; lote geral adicional preservado. Responsável depende de atribuição explícita no resumo completo. |
+| Busca, situação, nível e responsável na segunda faixa | Sem situação; filtros ocupavam um painel extra | Busca real de pedido/cliente/descrição, situação e gravidade; lote geral preservado em “Mais filtros”. Responsável depende de atribuição explícita no resumo completo. |
 | Quatro indicadores com minicurvas | Os gráficos dividiam o mesmo grid dos indicadores; grandes espaços vazios | Quatro indicadores numa faixa própria e minicurvas derivadas dos grupos diários completos. Nenhuma porcentagem fictícia de comparação. |
 | Quatro gráficos alinhados | Barras verticais; células em lista; gráficos divididos em duas linhas; tendência única em área | Barras horizontais por tipo e célula, donut com legenda à direita e evolução com três séries. Todos os recortes e cliques continuam abrindo as ocorrências reais. |
-| Tabela com dez colunas e paginação | Seis colunas e corte fixo nas primeiras oito ocorrências | Data/hora, pedido, cliente, célula, tipo, descrição, situação, nível, responsável e ação; 5/10/20/40 linhas por página sobre a paginação real do servidor. |
-| Central operacional coerente | Cartões grandes, superfícies divergentes e assinatura interna sempre exposta | Mesma paleta e indicadores; filtros e ações preservados; cartões compactos, metadados em faixa, diagnóstico/histórico ao lado no desktop e abaixo no móvel. Assinatura disponível no disclosure “Identificação do alerta”. |
+| Tabela com dez colunas e paginação | Seis colunas e corte fixo nas primeiras oito ocorrências | Data/hora, pedido, cliente, célula, tipo, descrição, situação, nível, responsável e ação; Atalhos numerados 1/2/3 e 5/10/20/40 linhas por página sobre a paginação real do servidor. |
+| Central operacional coerente | Cartões grandes, superfícies divergentes e assinatura interna sempre exposta | Mesma paleta e indicadores; filtros e ações preservados; cabeçalho único com ações, cartões compactos, metadados em faixa, diagnóstico/histórico ao lado no desktop e abaixo no móvel. Assinatura disponível no disclosure “Identificação do alerta”. |
 
 No desktop, os quatro gráficos ficam na mesma faixa. Em 390 px, os indicadores ficam em duas colunas, os gráficos numa coluna e a tabela tem rolagem horizontal interna, mantendo as dez colunas e a ação de detalhes.
 
@@ -26,7 +26,7 @@ No desktop, os quatro gráficos ficam na mesma faixa. Em 390 px, os indicadores 
 
 ## Preservação
 
-[Recibo de integridade](preservation.json): arquivo `MesAlertFullDetailDialog.jsx`, todos os diálogos inline de detalhe/resolução da central, modal de recortes do dashboard, regras e política de consultas, rotas e proteção de acesso preservados byte a byte. Os handlers operacionais anteriores ao render também permanecem byte a byte iguais. Não há migrações, alteração de permissões ou integrações novas.
+[Recibo de integridade](preservation.json): arquivo `MesAlertFullDetailDialog.jsx`, todos os diálogos inline de detalhe/resolução da central, modal de recortes do dashboard, regras e política de consultas, rotas e proteção de acesso preservados byte a byte em relação à fonte auditada bbd49ef. O arquivo de rotas difere de 50d4853 pela ativação autorizada do acesso “Dashboard MES” no menu, com a mesma permissão `view_mes_alerts`; esta revisão visual não o modifica. Os handlers operacionais anteriores ao render também permanecem byte a byte iguais. Não há migrações, alteração de permissões ou integrações novas.
 
 A apresentação da central é opt-in (`presentation="reference"`); os usos embutidos e o modo `detailsOnly` conservam sua apresentação anterior. Abrir detalhes, detalhamento completo, resolução com observação, reposição, diagnóstico, histórico, filtros de pedido/lote e escopo por célula continuam usando os handlers existentes.
 
@@ -45,9 +45,9 @@ Todas as imagens usam dados sintéticos. Não são números de produção nem um
 | Central 390 claro | [antes completo](before/operational-390-light.png) | [depois completo](after/operational-390-light.png) · [primeira tela](after/operational-top-390-light.png) |
 | Central 390 escuro | [antes completo](before/operational-390-dark.png) | [depois completo](after/operational-390-dark.png) · [primeira tela](after/operational-top-390-dark.png) |
 
-Recibos: [base](before/results.json), [interface e comportamentos](after/results.json), [40 testes focais](unit-results.json), [7 testes de apresentação repetidos após o ajuste visual](presentation-unit-results.json), [smoke MES existente](legacy-smoke/results.json), [catálogo e hashes](evidence-manifest.json).
+Recibos: [base](before/results.json), [interface e comportamentos](after/results.json), [40 testes focais](unit-results.json), [7 testes de apresentação repetidos após o ajuste visual](presentation-unit-results.json), [19 testes da revisão de paridade](parity-unit-results.json), [smoke MES existente](legacy-smoke/results.json), [catálogo e hashes](evidence-manifest.json).
 
-O teste de interface verifica situação, período, responsável atribuído em fixture, busca vazia, limites da paginação, código rastreável/medidas/pedido no detalhe, duplicidade e abertura/cancelamento da resolução sem enviar. O smoke anterior mantém seus casos de cliques SVG, recortes, todas as páginas, detalhes, escopos e falha de leitura.
+A captura verifica os seis rótulos de tipo e sete de célula, sem cortes fora do SVG, e aguarda a geometria SVG estabilizar e os marcadores aparecerem; não usa uma espera fixa inferior à duração da animação. O teste de interface verifica situação, período, responsável atribuído em fixture, busca vazia, filtro de lote em “Mais filtros”, salto direto para a página 3, limites da paginação, código rastreável/medidas/pedido no detalhe, duplicidade e abertura/cancelamento da resolução sem enviar. O smoke anterior mantém seus casos de cliques SVG, recortes, todas as páginas, detalhes, escopos e falha de leitura.
 
 Reprodução local, sem dados reais:
 

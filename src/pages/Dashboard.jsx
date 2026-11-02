@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, isCancelledError } from '@tanstack/react-query';
 import { dashboardActorKey, refreshDashboardSources, useDashboardQuerySchedule } from '@/hooks/useDashboardQuerySchedule';
 import { format, subDays } from 'date-fns';
-import { Monitor, Minimize2, Maximize2, LayoutDashboard, Sun, Moon, ChevronLeft, ChevronRight, Pause, Play, RefreshCw, LogOut } from 'lucide-react';
+import { Monitor, Minimize2, Maximize2, LayoutDashboard, Sun, Moon, ChevronLeft, ChevronRight, Pause, Play, RefreshCw, LogOut, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/lib/AuthContext';
@@ -20,7 +20,7 @@ import DashboardProductivityPanel from '@/components/dashboard/DashboardProducti
 import DashboardExternalCompletionNotice from '@/components/dashboard/DashboardExternalCompletionNotice';
 import '@/styles/dashboard-modern.css';
 
-import ExecutiveDashboard from '@/components/reports/ExecutiveDashboard';
+import ExecutiveDashboard, { ExecutiveGoalCoverage } from '@/components/reports/ExecutiveDashboard';
 import { aggregateAnalysis } from '@/lib/operationalAnalysis';
 import { buildDashboardGoalAnalysis, aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
 import '@/components/reports/referenceReports.css';
@@ -383,7 +383,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const panels = useMemo(() => {
     const result = [
       { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
-      { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
+      { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart percentLegend grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
     ];
     if (canReadLots && origin === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel compact operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
 
@@ -444,6 +444,18 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   }, [kiosk, tvCycling, tvPages.length]);
   const displayedPanels = !selectedPeriod.valid ? [] : kiosk ? tvPages[currentTvPage] || [] : visiblePanels;
 
+  const indicatorSupport = (
+    <div className="productivity-meta">
+      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p></div>
+      <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
+        <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
+        {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
+        {!kiosk && <details className="productivity-help"><summary>Como organizar</summary><p>Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</p></details>}
+      </div>
+      <ExecutiveGoalCoverage analysis={selectedPeriod.valid ? analysis : null} />
+      </div>
+  );
+
   return (
     <div className={`lf-reference-page report-dashboard dashboard-modern productivity-dashboard ${kiosk ? 'dashboard-tv productivity-tv' : ''}`}>
       {!selectedPeriod.valid && <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-destructive">{selectedPeriod.error}</p>}
@@ -474,7 +486,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
             >
               <Monitor className="w-4 h-4" /> Modo TV
             </Button>
-            <details className="productivity-origin"><summary>Origem da produção</summary><div><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton /></div></details>
+            <Button variant="outline" className="productivity-refresh" aria-label="Atualizar produção e metas" title="Atualizar produção e metas" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}><RefreshCw className={manualRefreshing ? 'animate-spin' : ''} /></Button>
+            <details className="productivity-origin"><summary>Origem da produção</summary><div className="productivity-support-popover"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />{indicatorSupport}</div></details>
           </div>
         </>
       )}
@@ -485,7 +498,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
           <div className="productivity-tv-selectors">
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <KioskCellControl compact cells={cells} active={kioskCell} setActive={setKioskFilterCell} rotating={rotating} setRotating={setRotating} />
-            <div className="productivity-tv-layout"><label>Layout<select aria-label="Layout do modo TV" value={tvLayout} onChange={event => { setTvLayout(event.target.value); setTvPage(0); }}><option value="standard">Padrão TV</option><option value="single">Um painel por página</option><option value="all">Todos os painéis</option></select></label><DashboardLayoutSettings compact normalColumns={3} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} /></div>
+            <div className="productivity-tv-layout"><label>Layout<select aria-label="Layout do modo TV" value={tvLayout} onChange={event => { setTvLayout(event.target.value); setTvPage(0); }}><option value="standard">Padrão TV</option><option value="single">Um painel por página</option><option value="all">Todos os painéis</option></select></label><DashboardLayoutSettings compact normalColumns={3} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} /><details className="productivity-tv-info"><summary aria-label="Informações dos indicadores" title="Informações dos indicadores"><Info aria-hidden="true" /></summary><div className="productivity-support-popover">{indicatorSupport}</div></details></div>
           </div>
           <p className="productivity-tv-cycle">Alterna as páginas a cada 20 segundos.<span aria-live="polite" data-testid="tv-page-indicator">Painel {tvPages.length ? currentTvPage + 1 : 0} de {tvPages.length} · {format(new Date(`${filters.date}T12:00:00`), 'dd/MM/yyyy')}</span></p>
           <nav aria-label="Páginas do modo TV" className="productivity-tv-actions">
@@ -503,17 +516,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
       {selectedPeriod.valid && needsExternal && externalError && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
 
-      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
-      <div className="productivity-meta">
-      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p>{!kiosk && <Button variant="outline" size="sm" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}>Atualizar produção e metas</Button>}</div>
-      <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
-        <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
-        {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
-        {!kiosk && <details className="productivity-help"><summary>Como organizar</summary><p>Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</p></details>}
-      </div>
-
-      </div>
-      <div key="sortable-panels">
+      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} />}
+      <div key="sortable-panels" className="productivity-charts">
         <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>

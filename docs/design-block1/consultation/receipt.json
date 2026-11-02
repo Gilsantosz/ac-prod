@@ -2,66 +2,59 @@
   "base": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
   "branch": "codex/leoflow-reference-block1-20261102",
   "route": "/ac-prod/consulta-pedidos",
-  "environment": "127.0.0.1:4201; unique Vite cache /private/tmp/block1-vite-cache-4201; synthetic API only",
+  "environment": "127.0.0.1:4201; unique Vite cache /private/tmp/block1-vite-cache-4201-parity-bbd49ef; legacy feature flags false; synthetic API only. Separate paging v2 server 127.0.0.1:4211.",
   "reference": "codex-clipboard-9790d40f-1274-42d6-a447-05ef06898092.png",
   "unit": {
     "files": 10,
     "passed": 159,
     "failed": 0,
-    "duration_seconds": 63.79
+    "duration_seconds": 58.89,
+    "log": "checks.txt"
   },
   "browser": {
-    "passed": 2,
+    "passed": 6,
     "failed": 0,
-    "duration_seconds": 19.0,
+    "duration_seconds": 28.2,
     "viewports": [
-      1440
+      1440,
+      390
     ],
     "themes": [
       "light",
       "dark"
     ],
-    "scope": "Final copy-only refresh: CSV panel title override and lot/order metric label. Four-scenario palette and six-scenario interaction proofs remain applicable.",
-    "previous_palette_run": {
-      "passed": 4,
-      "failed": 0,
-      "duration_seconds": 36.1,
-      "viewports": [
-        1440,
-        390
-      ],
-      "themes": [
-        "light",
-        "dark"
-      ]
-    },
-    "previous_full_interaction_run": {
-      "passed": 6,
-      "failed": 0,
-      "duration_seconds": 38.3
-    }
+    "scope": "Final reference-parity composition, existing lot shortcuts and document/selection menu access",
+    "lookup_widths_1440": [
+      240,
+      220,
+      134,
+      288
+    ],
+    "document_menu_inside_viewport": true
   },
   "files": {
-    "src/pages/OrderConsultation.jsx": "2bea80dca35f350d681189f3910db68044e2318783fce90ecc17daed0f98896d",
+    "src/pages/OrderConsultation.jsx": "880997dc09d61697efc64c17ee1449951bacb6666e3ea61f21474c3a7e727cec",
     "src/components/consultation/QuickLotAccess.jsx": "788aed01aa49fe02434ac6b33317865349788abab0e23ede3aaf9e7932994822",
-    "src/components/consultation/ExternalPackagingPanel.jsx": "df26f106c3064762ee3cea7d671328c8f2f3809ed0ed060b987d9a61dbab62e9",
+    "src/components/consultation/ExternalPackagingPanel.jsx": "6263063aa22b5b6d1ef674307d0c4bcc65742dc17a75179e3cfdb32ff5381ceb",
     "src/components/consultation/ConsultationActionMenu.jsx": "be4055987f2a84b4f2a2fcde0fc77f71567e429716dcb9644bafd85af1921d8c",
-    "src/components/consultation/consultationBlock1.css": "9e3c8b7970d35c7f89ec20d8c27c89c532b06c6511c48c99515280977ea025aa",
+    "src/components/consultation/consultationBlock1.css": "63d10cc56d277c1bf9133ea8d4378e45011eee1e4cdd81d4d3bf2ab94a010457",
     "src/pages/OrderConsultation.ongoing-lots.test.jsx": "1e11c45081c2ae03b15d884a85766791015b23c397228c37ddbe58bd66e894b6",
     "tests/e2e/consultation-quick-lots.spec.js": "ffc7d6d7419820cfd4c422d2d490695decedee95de4c17488e7af973907a453b",
-    "tests/e2e/consultation-block1-reference.spec.js": "db5402bd91c96c863d222b018767786f16b4f85c6302dc7261cb97a481da94d1"
+    "tests/e2e/consultation-block1-reference.spec.js": "5a144591132dc1b4db5d610926bd477a9ddb49923761b42fd9c7c68e0757daa6",
+    "src/components/consultation/ConsultationReferenceIcon.jsx": "ce0d23f98d6578c986cde0784d83423df7f17d7053f09e6a5ee7caebbee480b2",
+    "src/components/consultation/ConsultationTableTags.jsx": "444b46008b9609d06740184c95b35bfaffd390aaaacac591307844bd9fb99d4f"
   },
   "screens": [
     {
       "phase": "after",
       "width": 1440,
       "theme": "dark",
-      "contentHeight": 1349,
+      "contentHeight": 1347,
       "composition": {
-        "block1-search-band": 89,
+        "block1-search-band": 93,
         "block1-ongoing-panel": 150,
         "block1-target-panel": 197,
-        "block1-csv-panel": 132,
+        "block1-csv-panel": 126,
         "block1-categories": 241,
         "block1-piece-toolbar": 99
       },
@@ -71,19 +64,18 @@
       ],
       "catalogReads": 1,
       "writes": [],
-      "errors": [],
-      "evidence_stage": "final copy"
+      "errors": []
     },
     {
       "phase": "after",
       "width": 1440,
       "theme": "light",
-      "contentHeight": 1349,
+      "contentHeight": 1347,
       "composition": {
-        "block1-search-band": 89,
+        "block1-search-band": 93,
         "block1-ongoing-panel": 150,
         "block1-target-panel": 197,
-        "block1-csv-panel": 132,
+        "block1-csv-panel": 126,
         "block1-categories": 241,
         "block1-piece-toolbar": 99
       },
@@ -93,19 +85,18 @@
       ],
       "catalogReads": 1,
       "writes": [],
-      "errors": [],
-      "evidence_stage": "final copy"
+      "errors": []
     },
     {
       "phase": "after",
       "width": 390,
       "theme": "dark",
-      "contentHeight": 3739,
+      "contentHeight": 3643,
       "composition": {
-        "block1-search-band": 263,
+        "block1-search-band": 273,
         "block1-ongoing-panel": 383,
-        "block1-target-panel": 501,
-        "block1-csv-panel": 305,
+        "block1-target-panel": 464,
+        "block1-csv-panel": 273,
         "block1-categories": 671,
         "block1-piece-toolbar": 268
       },
@@ -115,19 +106,18 @@
       ],
       "catalogReads": 1,
       "writes": [],
-      "errors": [],
-      "evidence_stage": "palette before final copy-only title adjustment"
+      "errors": []
     },
     {
       "phase": "after",
       "width": 390,
       "theme": "light",
-      "contentHeight": 3739,
+      "contentHeight": 3643,
       "composition": {
-        "block1-search-band": 263,
+        "block1-search-band": 273,
         "block1-ongoing-panel": 383,
-        "block1-target-panel": 501,
-        "block1-csv-panel": 305,
+        "block1-target-panel": 464,
+        "block1-csv-panel": 273,
         "block1-categories": 671,
         "block1-piece-toolbar": 268
       },
@@ -137,8 +127,7 @@
       ],
       "catalogReads": 1,
       "writes": [],
-      "errors": [],
-      "evidence_stage": "palette before final copy-only title adjustment"
+      "errors": []
     }
   ],
   "palette": {
@@ -158,7 +147,9 @@
     },
     "minimum_icon_on_tint_contrast_ratio": 3.83,
     "borders": "neutral irrespective of quantity; blue only for aria-pressed=true and focus-visible",
-    "business_logic_changed": false
+    "business_logic_changed": false,
+    "minimum_table_tag_text_contrast_ratio": 4.73,
+    "minimum_status_text_contrast_ratio": 4.56
   },
   "copy": {
     "csv_title_on_consultation": "Concilia\u00e7\u00e3o de faltantes por CSV",
@@ -166,5 +157,88 @@
     "original_lot_metric": "Pe\u00e7as do lote",
     "original_order_metric": "Pe\u00e7as do pedido",
     "handlers_changed": false
+  },
+  "revision_base": "bbd49efa13c78f23844604c85a20a294ad0e0438",
+  "paging_browser": {
+    "passed": 2,
+    "failed": 0,
+    "duration_seconds": 8.0,
+    "viewports": [
+      1280,
+      390
+    ],
+    "VITE_CONSULTATION_PAGING_V2": true,
+    "base_url": "http://127.0.0.1:4211/ac-prod/",
+    "cache_dir": "/private/tmp/block1-vite-cache-4211-parity-paging-bbd49ef",
+    "original_spec": "tests/e2e/consultation-paging.spec.js",
+    "scenarios": [
+      {
+        "width": 1280,
+        "intercepted_backend": true,
+        "integrated_capacity_evidence": false,
+        "interactions": [
+          {
+            "action": "select_all",
+            "milliseconds": 166
+          },
+          {
+            "action": "search",
+            "milliseconds": 240
+          }
+        ],
+        "browser": {
+          "long_tasks_ms": [
+            61
+          ],
+          "heap_bytes": 47400000,
+          "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.55 Safari/537.36"
+        },
+        "requests": 3,
+        "eager_full_reads": 0
+      },
+      {
+        "width": 390,
+        "intercepted_backend": true,
+        "integrated_capacity_evidence": false,
+        "interactions": [
+          {
+            "action": "select_all",
+            "milliseconds": 106
+          },
+          {
+            "action": "search",
+            "milliseconds": 221
+          }
+        ],
+        "browser": {
+          "long_tasks_ms": [
+            58
+          ],
+          "heap_bytes": 47400000,
+          "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.55 Safari/537.36"
+        },
+        "requests": 3,
+        "eager_full_reads": 0
+      }
+    ]
+  },
+  "reference_parity_revision": {
+    "lookup": "240/220/134/288 desktop widths; mobile reflow retained",
+    "header_order": [
+      "Consultar pelo celular",
+      "Atualizar"
+    ],
+    "filter_order": [
+      "Situa\u00e7\u00e3o",
+      "Categoria"
+    ],
+    "csv_rows": "heading/reconcile then statistics/download/disclosure",
+    "documents": "PDF/labels/organizer visible; original print in lot overflow",
+    "detail_action": "Eye and ChevronRight with unchanged aria-label and callback",
+    "tags": "Local data-category/data-packaging reference hues; all original tags retained",
+    "status": "Actual state labels unchanged; state dots/tints only",
+    "summary": "Neutral outer borders with original left accents; positive quantity is not selection",
+    "modal_jsx_unchanged": true,
+    "services_and_classification_unchanged": true
   }
 }

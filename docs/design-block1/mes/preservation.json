@@ -1,5 +1,5 @@
 {
-  "base": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "base": "bbd49efa13c78f23844604c85a20a294ad0e0438",
   "checks": [
     {
       "path": "src/components/traceability/MesAlertFullDetailDialog.jsx",
@@ -24,7 +24,7 @@
     {
       "path": "src/config/appRoutes.js",
       "byte_identical": true,
-      "sha256": "d8350071fd23ae4079e6a69dbc536f808101ee330c4d7913b98fabb51b05146f"
+      "sha256": "37fdd7cec02f723461890554ee5f9dab4153589aa3b79cc66acb75c6ecaab00a"
     },
     {
       "path": "src/components/ProtectedRoute.jsx",
@@ -49,5 +49,7 @@
       "byte_identical": true,
       "sha256": "aea73f4f173fbcb5c8214065729bbe80ec32c3d4c3f6bf8dcbb7be8b4a3d493b"
     }
-  ]
+  ],
+  "original_comparison_base": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "note": "The visual parity revision preserves this source baseline. appRoutes differs from original 50d4853 because the authorized PR300 navigation activation exposes Dashboard MES with the same view_mes_alerts permission; this revision does not edit it."
 }

@@ -8,7 +8,15 @@ const styles = {
   attainment: { icon: Gauge, tone: 'violet' }, downtime: { icon: Clock, tone: 'amber' },
 };
 
-export default function ExecutiveDashboard({ analysis }) {
+/** The same coverage disclosure can sit beside the dashboard controls. */
+export function ExecutiveGoalCoverage({ analysis }) {
+  if (!analysis?.goalCoverage) return null;
+  const unavailable = analysis.status !== 'ready';
+  const hasExternal = analysis.entries?.some(isAuditedCompletionEntry);
+  return <details className="report-support-context executive-kpi-coverage"><summary>{unavailable || analysis.goalCoverage.linked < analysis.goalCoverage.groups ? <Info aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}{unavailable ? 'Base aguardando confirmação' : `${analysis.goalCoverage.linked}/${analysis.goalCoverage.groups} grupos com meta compatível`}</summary><div className="space-y-2 pt-3 text-xs text-muted-foreground"><p>{analysis.goalCoverage.inherited} meta(s) herdadas do cadastro vigente. Confira os vínculos no cadastro de metas.</p>{analysis.units.map(unit => <p key={unit.key}>{unit.unitLabel}: {unit.attainment == null ? 'Sem base comparável completa.' : unit.attainment >= 100 ? `${formatMetric(Math.max(0, unit.produced - unit.target))} acima da meta.` : `Restam ${formatMetric(unit.gap)} para a meta.`}</p>)}{hasExternal && <p>Somente as paradas dos apontamentos. Baixas confirmadas não informam paradas.</p>}</div></details>;
+}
+
+export default function ExecutiveDashboard({ analysis, showCoverage = true }) {
   if (!analysis) return null;
   const linked = Boolean(analysis.goalCoverage);
   const unavailable = linked && analysis.status !== 'ready';
@@ -43,6 +51,6 @@ export default function ExecutiveDashboard({ analysis }) {
         </article>;
       })}
     </div>
-    {linked && <details className="report-support-context executive-kpi-coverage"><summary>{unavailable || analysis.goalCoverage.linked < analysis.goalCoverage.groups ? <Info aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}{unavailable ? 'Base aguardando confirmação' : `${analysis.goalCoverage.linked}/${analysis.goalCoverage.groups} grupos com meta compatível`}</summary><div className="space-y-2 pt-3 text-xs text-muted-foreground"><p>{analysis.goalCoverage.inherited} meta(s) herdadas do cadastro vigente. Confira os vínculos no cadastro de metas.</p>{analysis.units.map(unit => <p key={unit.key}>{unit.unitLabel}: {unit.attainment == null ? 'Sem base comparável completa.' : unit.attainment >= 100 ? `${formatMetric(Math.max(0, unit.produced - unit.target))} acima da meta.` : `Restam ${formatMetric(unit.gap)} para a meta.`}</p>)}{hasExternal && <p>Somente as paradas dos apontamentos. Baixas confirmadas não informam paradas.</p>}</div></details>}
+    {showCoverage && <ExecutiveGoalCoverage analysis={analysis} />}
   </section>;
 }

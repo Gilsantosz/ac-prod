@@ -8,7 +8,7 @@ import { formatMetric } from '@/lib/operationalAnalysis';
 
 const COLORS = ['#00afe3', '#39d4f4', '#a486fa', '#a744f5', '#10b995', '#427ff1', '#66778c', '#db4b98'];
 
-export default function ProductionMixChart({ grouped = [], unitLabel = '' }) {
+export default function ProductionMixChart({ grouped = [], unitLabel = '', percentLegend = false }) {
   const id = useId().replace(/:/g, '');
   const isAnimated = useChartMotion();
   const data = grouped.filter((group) => Number.isFinite(group.produced) && group.produced > 0).map((group, index) => ({ name: group.key, value: group.produced, color: COLORS[index % COLORS.length] }));
@@ -28,8 +28,8 @@ export default function ProductionMixChart({ grouped = [], unitLabel = '' }) {
         </ResponsiveContainer>
         <div className="production-mix-total" aria-hidden="true"><span>Total produzido</span><strong>{formatMetric(total)}</strong><span>{unitLabel}</span></div>
       </div>
-      <ul className="production-mix-legend" aria-label={`Distribuição de ${formatMetric(total)} ${unitLabel} por célula`}>
-        {data.map((item) => <li key={item.name}><span className="production-mix-dot" style={{ background: item.color }} /><span className="min-w-0 flex-1 break-words">{item.name}</span><span className="text-right tabular-nums"><strong>{formatMetric(item.value)} <small>{unitLabel}</small></strong><span>{formatMetric(item.value / total * 100)}%</span></span></li>)}
+      <ul className={`production-mix-legend${percentLegend ? ' is-percent-only' : ''}`}  aria-label={`Distribuição de ${formatMetric(total)} ${unitLabel} por célula`}>
+        {data.map((item) => <li key={item.name}><span className="production-mix-dot" style={{ background: item.color }} /><span className="min-w-0 flex-1 break-words">{item.name}</span><span className="text-right tabular-nums">{!percentLegend && <strong>{formatMetric(item.value)} <small>{unitLabel}</small></strong>}<span>{formatMetric(item.value / total * 100)}%</span></span></li>)}
       </ul>
     </div> : <div className="dashboard-chart-empty">Sem volume medido no recorte selecionado.</div>}
   </GlassChartCard>;

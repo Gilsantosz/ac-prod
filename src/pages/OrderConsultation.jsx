@@ -3,11 +3,13 @@ import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, FileDown, Printer, RotateCcw } from 'lucide-react';
+import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, FileDown, Printer, RotateCcw, Eye, ArrowRight, Camera } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import VisualIcon from '@/components/ui/VisualIcon';
+import ConsultationReferenceIcon from '@/components/consultation/ConsultationReferenceIcon';
+import ConsultationTableTags from '@/components/consultation/ConsultationTableTags';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { cn } from '@/lib/utils';
@@ -30,7 +32,7 @@ import { buildMissingConsultationSnapshot, physicalMissingConsultationRows } fro
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 import { retryConsultationRead, consultationReadRetryDelay } from '@/lib/consultationReadRetry';
 import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
-import ConsultationPieceDetailContent, { PieceIdentity, PieceTags } from '@/components/consultation/ConsultationPieceDetailContent';
+import ConsultationPieceDetailContent, { PieceIdentity } from '@/components/consultation/ConsultationPieceDetailContent';
 import { buildSelectedConsultationInput, consultationSelectionKey, toggleConsultationSelection } from '@/lib/consultationDocumentSelection.mjs';
 import { MAX_PIECE_LABELS } from '@/lib/pieceLabelModel';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
@@ -468,14 +470,15 @@ export default function OrderConsultation() {
     } finally { exportLock.current = false; setExporting(false); }
   };
 
+  const currentLotClient = data?.found ? [...new Set((detail.data?.rows || []).map(row => row.customer_name).filter(Boolean))].join(' · ') : '';
   return <div className="order-consultation-design lf-consultation-complete consultation-block1 mx-auto max-w-[1600px] space-y-3 p-4 pb-24 sm:p-5" data-testid="order-consultation-page">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         <VisualIcon kind="pieces" category="product" className="size-12 rounded-2xl" iconClassName="size-6" />
         <div><p className="block1-eyebrow">CONSULTAS</p><h1 className="font-display text-xl font-bold sm:text-2xl">Consulta de Lotes e Pedidos</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção.</p></div>
+          <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção. <span className="block1-sector-context">{sector?.name || 'Selecione o setor'}</span></p></div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">{validTarget && <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button>}<Button asChild variant="outline" className="min-h-11"><Link to="/consulta-mobile">Consultar pelo celular / câmera</Link></Button><Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Consulta de lotes</Badge></div>
+      <div className="block1-header-actions flex flex-wrap items-center gap-2"><Button asChild variant="outline" className="min-h-11"><Link aria-label="Consultar pelo celular / câmera" to="/consulta-mobile"><Camera aria-hidden="true" className="h-4 w-4" />Consultar pelo celular</Link></Button>{validTarget && <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button>}</div>
     </header>
 
     <section className="consultation-search-section block1-search-band rounded-xl border border-border/60 bg-card p-3 shadow-sm">
@@ -493,10 +496,10 @@ export default function OrderConsultation() {
       </form>
 
       <div className="block1-search-links">
-      {(validTarget || search) && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg"><PackageSearch className="h-4 w-4" />Ver lotes em andamento</Button>}
+      {(validTarget || search) && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg">Ver lotes em andamento<ArrowRight aria-hidden="true" className="h-4 w-4" /></Button>}
         <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p></details>
       </div>
-      <label className="block1-quick-select">Acesso rápido<select aria-label="Acesso rápido ao lote" value={kind === 'general_lot' && validTarget ? id : ''} onChange={event => { const option = ongoingData?.options.find(lot => lot.id === event.target.value); if (option) choose(option); }}><option value="">Selecione um lote do setor</option>{kind === 'general_lot' && validTarget && !ongoingData?.options.some(lot => lot.id === id) && <option value={id}>{data?.target?.code || currentQuickLot?.code || 'Lote atual'} · em visualização</option>}{(ongoingData?.options || []).map(lot => <option key={lot.id} value={lot.id}>{lot.code} · {lot.context || 'Disponível no setor'}</option>)}</select></label>
+      <label className="block1-quick-select">Acesso rápido<select aria-label="Acesso rápido ao lote" value={kind === 'general_lot' && validTarget ? id : ''} onChange={event => { const option = ongoingData?.options.find(lot => lot.id === event.target.value); if (option) choose(option); }}><option value="">Selecione um lote do setor</option>{kind === 'general_lot' && validTarget && !ongoingData?.options.some(lot => lot.id === id) && <option value={id}>{data?.target?.code || currentQuickLot?.code || 'Lote atual'} · {currentLotClient || 'em visualização'}</option>}{(ongoingData?.options || []).map(lot => <option key={lot.id} value={lot.id}>{lot.code} · {lot.id === id && currentLotClient || lot.context || 'Disponível no setor'}</option>)}</select></label>
 
     </section>
 
@@ -530,7 +533,7 @@ export default function OrderConsultation() {
       <QuickLotAccess options={ongoingData?.options || []}
         current={kind === 'general_lot' && validTarget && (data?.found || detail.isPending && (currentQuickLot || ongoingData?.options.some(lot => lot.id === id))) ? { kind, id, code: data?.target?.code || currentQuickLot?.code || ongoingData?.options.find(lot => lot.id === id)?.code,
           context: data?.target?.description || currentQuickLot?.context || ongoingData?.options.find(lot => lot.id === id)?.context,
-          client: [...new Set((detail.data?.rows || []).map(row => row.customer_name).filter(Boolean))].join(' · '),
+          client: currentLotClient,
           status: data?.target?.production_closed ? 'Produção encerrada' : data?.target?.archived ? 'Detalhes arquivados' : data?.found ? 'Consulta atual' : 'Carregando consulta' } : null}
         onChoose={option => choose(option, true)}
         renderActions={option => ongoingData?.options.some(lot => lot.id === option.id) ? <ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /> : null} />
@@ -561,9 +564,11 @@ export default function OrderConsultation() {
           </select>
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
+          <Button aria-label="Baixar PDF" variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF</Button>
+          <Button aria-label={`Etiquetas ${PIECE_LABEL_FORMAT.label}`} variant="outline" size="sm" disabled={!canExport || !(pagedReads ? data.filtered_records : printableRows.length) || population === 'replacement'} onClick={openLabels} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas</Button>
+          <ConsultationActionMenu label="Mais ações do lote">
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(true)} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir PDF</Button>
-          <Button variant="outline" size="sm" disabled={!canExport || !(pagedReads ? data.filtered_records : printableRows.length) || population === 'replacement'} onClick={openLabels} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas {PIECE_LABEL_FORMAT.label}</Button>
+          </ConsultationActionMenu>
           </div>
       <div className="flex flex-wrap items-center justify-end gap-2"><ConsultationCardOrganizer key={cards.scope} layout={cards.layout} onSave={cards.save} /></div>
         </div>
@@ -620,7 +625,7 @@ export default function OrderConsultation() {
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Peças que merecem atenção</h3><button type="button" onClick={() => applyCategory('all')} className="text-xs font-semibold text-primary underline-offset-4 hover:underline">Limpar filtros</button></div>
         <ConsultationCardGrid group="categories" order={cards.layout.categories} className="consultation-category-grid grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" onMove={(id, target) => cards.save(moveConsultationCard(cards.layout, 'categories', id, target))}>{code => { const label = CATEGORY_LABELS[code]; return <button type="button" key={code} aria-pressed={category===code} aria-label={`${label} ${number(summary.categories?.[code])}`} aria-describedby={CONSULTATION_PACKAGING[code] ? `packaging-${code}` : undefined}
           onClick={() => applyCategory(code)} className={cn('rounded-2xl border bg-card p-4 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', category===code ? 'border-primary ring-1 ring-primary/30' : summary.categories?.[code]>0 ? 'border-primary/40 bg-primary/5 hover:border-primary/60' : 'border-border/60 hover:border-primary/40')}>
-          <VisualIcon kind={code} category="product" className="mb-3" />
+          <ConsultationReferenceIcon kind={code} className="mb-3" />
           <span className="block text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-1 block text-2xl font-extrabold',summary.categories?.[code]>0 && 'text-primary')}>{number(summary.categories?.[code])}</span>
           {CONSULTATION_PACKAGING[code] && <span id={`packaging-${code}`} className="mt-2 flex items-start gap-1.5 text-[11px] font-medium"><VisualIcon kind={CONSULTATION_PACKAGING[code].code} category="product" className="size-5 rounded-md" iconClassName="size-3" /><span>{CONSULTATION_PACKAGING[code].label}</span></span>}
           {code==='large' && <span className="mt-2 block text-[11px] text-muted-foreground">Comprimento e largura</span>}
@@ -637,10 +642,11 @@ export default function OrderConsultation() {
         {pieceSearch && <Button type="button" variant="outline" onClick={() => applyPieceSearch('')}>Limpar busca</Button>}</div>
 
         </section>
-          <label className="block1-category-filter flex items-center gap-2 text-xs">Categoria<select aria-label="Categoria das peças" value={category} onChange={event => applyCategory(event.target.value, status)} className={selectClass}><option value="all">Todas</option><option value="special">Especiais</option>{Object.entries(CATEGORY_LABELS).map(([code, label]) => <option key={code} value={code}>{label} ({number(summary.categories?.[code])})</option>)}</select></label>
           <label className="flex items-center gap-2 text-xs">Situação<select aria-label="Situação" value={status} onChange={e => applyStatus(e.target.value)} className={selectClass}>
             <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
           </select></label>
+          <label className="block1-category-filter flex items-center gap-2 text-xs">Categoria<select aria-label="Categoria das peças" value={category} onChange={event => applyCategory(event.target.value, status)} className={selectClass}><option value="all">Todas</option><option value="special">Especiais</option>{Object.entries(CATEGORY_LABELS).map(([code, label]) => <option key={code} value={code}>{label} ({number(summary.categories?.[code])})</option>)}</select></label>
+
           <div aria-label="Seleção de peças" className="block1-selection">
             <p role="status" className="text-sm font-semibold">{number(selectedCount)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && !pagedReads && <p className="text-xs text-muted-foreground">Etiquetas: {number(selectedLabelRows.length)}. Peças físicas disponíveis para reposição: {number(selectedPhysicalRows.length)}.</p>}
             {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !(pagedReads ? selectedCount : selectedPhysicalRows.length) || (pagedReads ? selectedCount : selectedPhysicalRows.length) > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedRequest)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
@@ -669,15 +675,15 @@ export default function OrderConsultation() {
 
 
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
-          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação','Ações'].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
           <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
             <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canSelect} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
-            <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
-            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
+            <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
+            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
@@ -742,5 +748,5 @@ function LabelFeedChoice({ value, onChange, disabled }) {
   </label>;
 }
 function Metric({kind,label,value,note,onClick,highlight=false}) {
-  return <button type="button" onClick={onClick} className={cn('consultation-metric rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',highlight ? 'border-primary/40 bg-primary/5' : 'border-border/60')}><VisualIcon kind={kind} category="product" className="mb-3" /><span className="text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-2 block text-3xl font-extrabold tracking-tight',highlight && 'text-primary')}>{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
+  return <button type="button" onClick={onClick} className={cn('consultation-metric rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',highlight ? 'border-primary/40 bg-primary/5' : 'border-border/60')}><ConsultationReferenceIcon kind={kind} className="mb-3" /><span className="text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-2 block text-3xl font-extrabold tracking-tight',highlight && 'text-primary')}>{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
 }

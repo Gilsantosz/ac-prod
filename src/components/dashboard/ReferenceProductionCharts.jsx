@@ -13,7 +13,7 @@ export function ReferenceVolumeChart({ title, subtitle, grouped, unitLabel = '',
   const id = useId().replace(/:/g, '');
   const animated = useChartMotion();
   const data = grouped.map(group => ({ name: group.key, Produzido: group.produced, Meta: group.target }));
-  const marker = ({ x, y, width, height, payload }) => payload.Meta == null ? null : <rect data-goal-marker={payload.Meta}
+  const marker = ({ x, y, width, height, payload }) => columns || payload.Meta == null ? null : <rect data-goal-marker={payload.Meta}
     x={columns ? x - 2 : x + width - 2} y={columns ? y - 1 : y - 2}
     width={columns ? width + 4 : 3} height={columns ? 3 : height + 4} rx={1} fill="#a43cff" />;
   return <GlassChartCard title={title} subtitle={subtitle}>
@@ -25,7 +25,7 @@ export function ReferenceVolumeChart({ title, subtitle, grouped, unitLabel = '',
         <XAxis type={columns ? 'category' : 'number'} dataKey={columns ? 'name' : undefined} tickFormatter={columns ? undefined : number} tick={tick} axisLine={false} tickLine={false} />
         <YAxis type={columns ? 'number' : 'category'} dataKey={columns ? undefined : 'name'} tickFormatter={columns ? number : undefined} width={columns ? 48 : 86} tick={tick} axisLine={false} tickLine={false} />
         <Tooltip formatter={(value, name) => [`${number(value)} ${unitLabel}`, name]} contentStyle={tooltip} />
-        <Legend verticalAlign="top" align="left" height={30} iconType="circle" iconSize={9} wrapperStyle={{ fontSize: 11 }} />
+        {!columns && <Legend verticalAlign="top" align="left" height={30} iconType="circle" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
         <Bar dataKey="Produzido" fill={`url(#${id}-produced)`} radius={columns ? [3, 3, 0, 0] : [0, 1, 1, 0]} isAnimationActive={animated}>
           <LabelList dataKey="Produzido" position={columns ? 'top' : 'right'} formatter={number} className={columns ? '' : 'productivity-chart-value'} fill="hsl(var(--foreground))" fontSize={12} />
         </Bar>

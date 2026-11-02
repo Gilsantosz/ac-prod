@@ -1,10 +1,11 @@
+.lf-reference-page.lf-block1-history-page { gap: 8px; padding: 16px; }
 .lf-block1-history-page .lf-reference-header { align-items: start; margin-bottom: 0; }
 .lf-block1-history-page .lf-reference-heading-icon { background: hsl(var(--card)); color: hsl(var(--foreground)); }
 .lf-block1-history-page .lf-reference-filters { gap: 10px; }
 .lf-block1-history-page .lf-reference-filters :is(select,input) { height: 39px; min-width: 150px; padding: 0 13px; border: 1px solid hsl(var(--border)); border-radius: 11px; background: hsl(var(--card)); color: hsl(var(--foreground)); font-size: 12px; }
 .lf-block1-history-page .kanban-tabs { border-bottom: 1px solid hsl(var(--border)); }
 .lf-block1-history-page .lf-reference-tabs { border: 0; background: transparent; padding: 0; gap: 14px; }
-.lf-block1-history-page .lf-reference-tabs [role=tab] { min-height: 40px; padding: 8px 18px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: hsl(var(--muted-foreground)); background: transparent; box-shadow: none; }
+.lf-block1-history-page .lf-reference-tabs [role=tab] { min-height: 36px; padding: 6px 18px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: hsl(var(--muted-foreground)); background: transparent; box-shadow: none; }
 .lf-block1-history-page .lf-reference-tabs [role=tab][data-state=active] { border-bottom-color: #1684ff; color: #0878ee; background: transparent; box-shadow: none; }
 .lf-block1-history { grid-template-columns: minmax(240px, 27%) minmax(0, 1fr); gap: 14px; }
 .lf-block1-history :is(.lf-timeline-catalog,.lf-history-context,.lf-history-collection,.lf-history-event-panel) { border: 1px solid hsl(var(--border)/.65); border-radius: 14px; background: hsl(var(--card)); box-shadow: 0 2px 8px #183b5910; }
@@ -35,7 +36,7 @@
 .lf-history-collection h4 svg { width: 16px; height: 16px; }
 .lf-block1-history .lf-timeline-readings { max-height: 420px; }
 .lf-block1-history .lf-timeline-readings table { min-width: 650px; font-size: 10px; }
-.lf-block1-history .lf-timeline-readings :is(th,td) { padding: 8px 7px; }
+.lf-block1-history .lf-timeline-readings :is(th,td) { padding: 6px 7px; }
 .lf-block1-history .lf-timeline-readings th { font-size: 9px; font-weight: 650; background: hsl(var(--secondary)/.55); }
 .lf-block1-history .lf-timeline-readings td { font-size: 10px; color: hsl(var(--muted-foreground)); white-space: nowrap; }
 .lf-history-reading-result { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
@@ -48,7 +49,7 @@
 .lf-history-event-panel li { position: relative; display: grid; grid-template-columns: 12px 108px 16px minmax(0,1fr) 95px; align-items: center; gap: 8px; padding: 7px 0; font-size: 10px; }
 .lf-history-event-panel li:nth-child(even) { background: hsl(var(--secondary)/.35); }
 .lf-history-event-panel li:before { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: hsl(var(--border)); }
-.lf-history-event-dot { z-index: 1; width: 10px; height: 10px; border-radius: 50%; background: var(--history-stage); }
+.lf-history-event-dot { z-index: 1; width: 14px; height: 14px; border-radius: 50%; background: var(--history-stage); }
 .lf-history-event-panel li>svg { width: 14px; height: 14px; }
 .lf-history-event-panel time,.lf-history-event-operator { color: hsl(var(--muted-foreground)); }
 .lf-history-event-panel li small { display: block; margin-top: 3px; font-size: 9px; color: hsl(var(--muted-foreground)); }
@@ -65,8 +66,8 @@
 .lf-history-lot-name small,.lf-history-stage { font-size: 11px; }
 .lf-history-context dt { font-size: 11px; }
 .lf-history-context dd { font-size: 12px; }
-.lf-block1-history .lf-timeline-readings th { font-size: 10px; letter-spacing: normal; }
-.lf-block1-history .lf-timeline-readings td { font-size: 11px; }
+.lf-block1-history .lf-timeline-readings th { font-size: 11px; letter-spacing: normal; }
+.lf-block1-history .lf-timeline-readings td { font-size: 12px; }
 .lf-history-event-panel li { padding: 5px 0; font-size: 11px; }
 .lf-history-event-panel footer { display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:10px;color:hsl(var(--muted-foreground)); }
 .lf-history-event-panel footer button { display:flex;gap:8px;align-items:center;color:#087cf9;font-weight:650; }
@@ -81,3 +82,22 @@
 
 .lf-history-context h3 { flex-wrap:wrap; }
 .lf-history-order { margin-left:auto; font-size:10px; color:hsl(var(--muted-foreground)); font-weight:600; }
+
+@media(min-width:1051px) {
+  .lf-block1-history-page .lf-reference-filters select:first-child { width: 196px; }
+  .lf-block1-history-page .lf-reference-filters select:nth-child(2) { width: 182px; }
+  .lf-block1-history-page .lf-reference-filters input { width: 226px; }
+  .lf-history-event-panel li { grid-template-columns: 14px 108px 16px minmax(0,1fr) 95px; }
+}
+@media(min-width:768px) {
+  .lf-history-event-panel li { min-height: 30px; }
+  .lf-history-event-panel li:before { left: 6px; }
+  .lf-history-event-panel li>div { min-width: 0; }
+  .lf-history-event-panel li p { display: inline; }
+  .lf-history-event-panel li small { display: inline; margin: 0 0 0 8px; }
+}
+@media(max-width:767px) {
+  .lf-reference-page.lf-block1-history-page { padding: 12px; }
+  .lf-history-event-dot { width: 10px; height: 10px; }
+  .lf-block1-history .lf-timeline-readings td { font-size: 11px; }
+}

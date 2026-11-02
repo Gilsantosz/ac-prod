@@ -8,7 +8,7 @@
       "--workers=1",
       "--max-failures=1",
       "--reporter=line,json",
-      "--output=/private/tmp/block1-productivity-final"
+      "--output=/private/tmp/block1-productivity-parity-final"
     ],
     "configFile": "/private/tmp/leoflow-reference-block1-20261102/playwright.config.js",
     "rootDir": "/private/tmp/leoflow-reference-block1-20261102/tests/e2e",
@@ -27,7 +27,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "/private/tmp/block1-productivity-final",
+        "outputDir": "/private/tmp/block1-productivity-parity-final",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -87,12 +87,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 15321,
+                  "duration": 5532,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-02T15:05:26.156Z",
+                  "startTime": "2026-11-02T16:20:18.900Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -103,7 +103,7 @@
           "id": "8cef5fc2d209bc8f750b-8bb1def551c6725fc8f0",
           "file": "block1-productivity.spec.js",
           "line": 10,
-          "column": 80
+          "column": 96
         },
         {
           "title": "productivity reference after 1440 dark",
@@ -121,12 +121,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 14103,
+                  "duration": 6003,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-02T15:05:42.603Z",
+                  "startTime": "2026-11-02T16:20:24.935Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -137,7 +137,41 @@
           "id": "8cef5fc2d209bc8f750b-3d818a01357564651de5",
           "file": "block1-productivity.spec.js",
           "line": 10,
-          "column": 80
+          "column": 96
+        },
+        {
+          "title": "productivity reference after 390 light",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6094,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-02T16:20:30.951Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "8cef5fc2d209bc8f750b-14fb310be48f92527a4c",
+          "file": "block1-productivity.spec.js",
+          "line": 10,
+          "column": 96
         },
         {
           "title": "productivity reference after 390 dark",
@@ -155,12 +189,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 10192,
+                  "duration": 5426,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-02T15:05:56.739Z",
+                  "startTime": "2026-11-02T16:20:37.056Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -171,7 +205,7 @@
           "id": "8cef5fc2d209bc8f750b-974c335bc748ddad5db7",
           "file": "block1-productivity.spec.js",
           "line": 10,
-          "column": 80
+          "column": 96
         },
         {
           "title": "layout salva só ao confirmar, permite arrastar, ocultar, redimensionar e persiste ao reabrir",
@@ -189,12 +223,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 15089,
+                  "duration": 9572,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-02T15:06:06.946Z",
+                  "startTime": "2026-11-02T16:20:42.496Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -204,7 +238,7 @@
           ],
           "id": "8cef5fc2d209bc8f750b-d4fe7b4575aa7f881ff5",
           "file": "block1-productivity.spec.js",
-          "line": 52,
+          "line": 77,
           "column": 3
         },
         {
@@ -223,12 +257,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 14350,
+                  "duration": 7276,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-02T15:06:22.055Z",
+                  "startTime": "2026-11-02T16:20:52.082Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -238,7 +272,7 @@
           ],
           "id": "8cef5fc2d209bc8f750b-59b9d69cefd97abc1ef8",
           "file": "block1-productivity.spec.js",
-          "line": 106,
+          "line": 141,
           "column": 3
         },
         {
@@ -257,12 +291,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 11238,
+                  "duration": 5411,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-02T15:06:36.430Z",
+                  "startTime": "2026-11-02T16:20:59.373Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -272,7 +306,41 @@
           ],
           "id": "8cef5fc2d209bc8f750b-4cf133102adb5b16ad97",
           "file": "block1-productivity.spec.js",
-          "line": 143,
+          "line": 180,
+          "column": 3
+        },
+        {
+          "title": "TV comparação exata da referência 4 em 1298x732 claro",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3063,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-11-02T16:21:04.797Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "8cef5fc2d209bc8f750b-9d7872193bce38a0524a",
+          "file": "block1-productivity.spec.js",
+          "line": 232,
           "column": 3
         }
       ]
@@ -280,9 +348,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-02T15:05:25.094Z",
-    "duration": 83290.02699999999,
-    "expected": 6,
+    "startTime": "2026-11-02T16:20:18.330Z",
+    "duration": 50009.706,
+    "expected": 8,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

@@ -22,7 +22,7 @@ function RankedChart({ rows, onSelect, label }) {
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 23, bottom: 0, left: 0 }} barSize={17}>
           <XAxis type="number" hide />
-          <YAxis type="category" dataKey="name" width={108} tickFormatter={name => name.length > 19 ? `${name.slice(0, 18)}…` : name} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'var(--mes-muted)' }} />
+          <YAxis type="category" dataKey="name" width={108} interval={0} axisLine={false} tickLine={false} tick={({ x, y, payload }) => <text x={x - 3} y={y} dy={3} textAnchor="end" fontSize={10} fill="var(--mes-muted)">{String(payload.value).length > 16 ? `${String(payload.value).slice(0, 15)}…` : payload.value}</text>} />
           <Tooltip cursor={{ fill: 'var(--mes-hover)' }} content={<ChartTooltip />} />
           <Bar dataKey="count" name="Alertas" radius={[0, 3, 3, 0]} onClick={onSelect} label={{ position: 'right', fontSize: 10, fill: 'var(--mes-muted)' }}>
             {rows.map((row, index) => <Cell key={row.key} fill={colors[index % colors.length]} cursor="pointer" />)}
@@ -54,9 +54,9 @@ export default function MesDashboardCharts({ dashboard, onType, onStatus, onCell
         <XAxis dataKey="name" axisLine={false} tickLine={false} minTickGap={8} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
         <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
         <Tooltip content={<ChartTooltip />} />
-        <Line type="linear" dataKey="active" name="Ativos" stroke="#ff4562" strokeWidth={2} dot={{ r: 2 }} activeDot={{ r: 5 }} />
-        <Line type="linear" dataKey="critical" name="Críticos" stroke="#ffc52c" strokeWidth={2} dot={{ r: 2 }} />
-        <Line type="linear" dataKey="resolved" name="Resolvidos" stroke="#19c79b" strokeWidth={2} dot={{ r: 2 }} />
+        <Line type="linear" dataKey="active" name="Ativos" stroke="#ff4562" strokeWidth={2} dot={{ r: 3, fill: '#ff4562', stroke: '#ff4562' }} activeDot={{ r: 5 }} />
+        <Line type="linear" dataKey="critical" name="Críticos" stroke="#ffc52c" strokeWidth={2} dot={{ r: 3, fill: '#ffc52c', stroke: '#ffc52c' }} />
+        <Line type="linear" dataKey="resolved" name="Resolvidos" stroke="#19c79b" strokeWidth={2} dot={{ r: 3, fill: '#19c79b', stroke: '#19c79b' }} />
       </LineChart></ResponsiveContainer></div>
       <div className="mes-trend-legend"><span><i style={{ background: '#ff4562' }} />Ativos</span><span><i style={{ background: '#ffc52c' }} />Críticos</span><span><i style={{ background: '#19c79b' }} />Resolvidos</span></div>
     </section>

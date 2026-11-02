@@ -11,12 +11,18 @@
     "unchanged": true,
     "sha256": "a8039f610d8f8ee6126dc17821949de0f02f42f8792ba86c081dd9136f7adc5d"
   },
-  "src/pages/OrderConsultation.jsx dialogs tail": {
+  "src/pages/OrderConsultation.jsx dialog blocks": {
     "unchanged": true,
-    "sha256": "c89edca74049dee4750aa6eb7f80e96ccdccfa8a876a98265c3cb4d4a9705050"
+    "sha256": "c6fc80e004341d5878b7726c5c443715a2f4c6720e9aa3e22920fbf4b7283b76",
+    "scope": "Actual dialog JSX from replacement dialog through page end; presentation-only Metric helper excluded"
   },
-  "src/components/consultation/ExternalPackagingPanel.jsx dialogs tail": {
+  "src/components/consultation/ExternalPackagingPanel.jsx dialog blocks": {
     "unchanged": true,
-    "sha256": "c9a1beacd4c0d5f8ee11cd892d8aaa1c31f0266fcbb0e40dac83254100ba165a"
+    "sha256": "c9a1beacd4c0d5f8ee11cd892d8aaa1c31f0266fcbb0e40dac83254100ba165a",
+    "scope": "All dialog JSX through end of component"
+  },
+  "OrderConsultation LabelFeedChoice helper": {
+    "unchanged": true,
+    "sha256": "094dfd014770ad670400841af0cc1b168e78302b8a91059502cc308d898ca5de"
   }
 }

@@ -59,115 +59,115 @@
   "images": [
     {
       "path": "after/dashboard-1440-dark.png",
-      "bytes": 167594,
+      "bytes": 160236,
       "width": 1440,
       "height": 1000,
-      "sha256": "b82a1c3af784afffbab2084ea2cbccafc9a7ded491d4d4a3bf428134304a9d08"
+      "sha256": "0dd63d99203862fc2b0a403ace3f2c55fc41731756dcf4bf2ceb6afd3aa35864"
     },
     {
       "path": "after/dashboard-1440-light.png",
-      "bytes": 160809,
+      "bytes": 155187,
       "width": 1440,
       "height": 1000,
-      "sha256": "347dff13ad3e1853a1ffcd2ecc0c44e73d11088f756461fd0157d557f452fdb5"
+      "sha256": "8f8070b01af904a6039ea1e0b8ace1dc7cadb3e2736a10b42e77d9679fe67c99"
     },
     {
       "path": "after/dashboard-390-dark.png",
-      "bytes": 129051,
+      "bytes": 123340,
       "width": 390,
-      "height": 2087,
-      "sha256": "d7fda030bfa1fed25bd5b0cd46cc06bf5aad8a916a597975d7731b8987296ae3"
+      "height": 1884,
+      "sha256": "b8cecba935ff38c4e8affa5467ec7f78849eacb61638e7b396db82c6bd7be33a"
     },
     {
       "path": "after/dashboard-390-light.png",
-      "bytes": 129606,
+      "bytes": 117675,
       "width": 390,
-      "height": 2087,
-      "sha256": "e98e3d842530ce34efba743e377e258bc3fe9a83b9b1c343aae0216ba4d782a6"
+      "height": 1884,
+      "sha256": "734b103c2feda4ee25f1c85103b02e8674990313e92ed62f836efd1ae3f0b265"
     },
     {
       "path": "after/detail-1440-dark.png",
-      "bytes": 371550,
+      "bytes": 472415,
       "width": 1440,
       "height": 1000,
-      "sha256": "27468e66030f6ac15ee95ce455c8ad16b1f58056d87da4aa2e47b09f07ef938a"
+      "sha256": "61326931f71ce4b15c2b969b361098e3b1b275e4ebd77671233a0b41b597b354"
     },
     {
       "path": "after/detail-1440-light.png",
-      "bytes": 412567,
+      "bytes": 415511,
       "width": 1440,
       "height": 1000,
-      "sha256": "4d59788a2b458a5c7cf44cea264530a240e90c3b77aade17d58883810217a0be"
+      "sha256": "1bcff462b17f9cb4d1814b77d0d6ca31c37adff80bbf3cf2d9ba28a672b2a995"
     },
     {
       "path": "after/detail-390-dark.png",
-      "bytes": 203428,
+      "bytes": 146263,
       "width": 390,
       "height": 1000,
-      "sha256": "74ad4829ccb0895e246b43a439d62e23529f4fcd150a7aa3bc8afd516cada3f6"
+      "sha256": "cea4b7824bac0fa0beae48cfd388f24b8de7656bf219e19c045a8d00e48d1e6d"
     },
     {
       "path": "after/detail-390-light.png",
-      "bytes": 88429,
+      "bytes": 156989,
       "width": 390,
       "height": 1000,
-      "sha256": "1a6c34c2be93c617365e13ee76c1277dad95a0113c204358b6a8d18299993e61"
+      "sha256": "edff07d98aa964d052e8df1962b6b419817d258a1cc489eaca497cee2d6ea9a9"
     },
     {
       "path": "after/operational-1440-dark.png",
-      "bytes": 963742,
+      "bytes": 953471,
       "width": 1440,
-      "height": 7932,
-      "sha256": "166126df61e95b0f165356ae8289b491dbebd32e184dc1d0804a9703a1c1f63c"
+      "height": 7810,
+      "sha256": "ce6af211a522cdd234318458503a5b3c83201a86d5e8e8ba0dc2b35590ae83e4"
     },
     {
       "path": "after/operational-1440-light.png",
-      "bytes": 952040,
+      "bytes": 945285,
       "width": 1440,
-      "height": 7932,
-      "sha256": "d1531817b7e2663491c291a8fba18ba65f61031621a33d2f649147e666b56177"
+      "height": 7810,
+      "sha256": "104ebabf1ea937886fe8b834e92aba1768f605f46bf800614c88af8f5c3f2ee4"
     },
     {
       "path": "after/operational-390-dark.png",
-      "bytes": 869414,
+      "bytes": 845623,
       "width": 390,
-      "height": 11232,
-      "sha256": "351b409d5c4527eea3795e56a56d1d9f0f371d4f8c327c0c8058a2000efa6099"
+      "height": 10984,
+      "sha256": "2cb30eed13fb0e041f3f9d5ac0db10805c49918ee7eb4a2311ef2d6918dbdfac"
     },
     {
       "path": "after/operational-390-light.png",
-      "bytes": 840453,
+      "bytes": 819761,
       "width": 390,
-      "height": 11208,
-      "sha256": "5425bb9853dfa7f818b19b293273b0f05a50baa9403dc6edc50d1a355c81ded0"
+      "height": 10984,
+      "sha256": "458fc31ac0f32d6466c7dfab3da986c4f3b7311683f5a6322ff67dc0f91da7f7"
     },
     {
       "path": "after/operational-top-1440-dark.png",
-      "bytes": 164936,
+      "bytes": 168249,
       "width": 1440,
       "height": 1000,
-      "sha256": "b6b8439d9d37e9641184df473fab6b8b8a8d7f73f4659b94cd545545e1496264"
+      "sha256": "eaf9709e8487093f9219b93d05490215168c4971f1716dee6f37999d4a63a25d"
     },
     {
       "path": "after/operational-top-1440-light.png",
-      "bytes": 162361,
+      "bytes": 167232,
       "width": 1440,
       "height": 1000,
-      "sha256": "ad3ec10a3350f2a2b6f4a794fa98b1510a2124381b4ea6747c806ce00a21ce18"
+      "sha256": "eb48af95210f4a8efe1c6e2118682f19c057185b40ccf50c62d1f3fdc20de59d"
     },
     {
       "path": "after/operational-top-390-dark.png",
-      "bytes": 80234,
+      "bytes": 82338,
       "width": 390,
       "height": 1000,
-      "sha256": "6e92c9d6184932d441a000bcd081c07cfbbe7e7b8cdb3d744724be32fd7cd2cc"
+      "sha256": "6a0bd84cdea231d0ff4de77b6ac302d61a9f32311c3770576ad025bab9c49b08"
     },
     {
       "path": "after/operational-top-390-light.png",
-      "bytes": 79061,
+      "bytes": 80659,
       "width": 390,
       "height": 1000,
-      "sha256": "9a60420da7e774e23e2c43a55614c601b9c8a44b71252a390dd2a494f1e7b61c"
+      "sha256": "326af05c6711157ee4711a8be3ac07e54a375a1d1405937ff7f1540f2bae3d27"
     },
     {
       "path": "before/dashboard-1440-dark.png",
@@ -227,59 +227,59 @@
     },
     {
       "path": "legacy-smoke/central-detail-1280.png",
-      "bytes": 225290,
+      "bytes": 227579,
       "width": 1280,
       "height": 950,
-      "sha256": "ec4eb589cf483e7b00612771372872d9a4b3a425b2a776cf42e0b5cfbba0efba"
+      "sha256": "5f73dbf87ee097f46eeeafca049addce71d548d4d9835d6b271a46060fb26ee4"
     },
     {
       "path": "legacy-smoke/central-detail-390.png",
-      "bytes": 78069,
+      "bytes": 78842,
       "width": 390,
       "height": 950,
-      "sha256": "cb43dfc61e4d017158d0c0e600a10a6690d8e72366dd48af0a7e63c249457ae1"
+      "sha256": "4a01487f9833499e333c7f6cb127efa1b1b540240fe5a65816c15e226ac0fce5"
     },
     {
       "path": "legacy-smoke/dashboard-1280-dark.png",
-      "bytes": 141538,
+      "bytes": 140820,
       "width": 1280,
-      "height": 956,
-      "sha256": "7605ec95a28a9c763b933a923685249392dd4e0dc48d1d74e490a0c402ebc260"
+      "height": 950,
+      "sha256": "e3171506644ab125eaf8a5b4de74ce2b513a67378ea8275d0a8e8d8b11214dd2"
     },
     {
       "path": "legacy-smoke/dashboard-1280-light.png",
-      "bytes": 146952,
+      "bytes": 141278,
       "width": 1280,
-      "height": 956,
-      "sha256": "a5d61c94d32ff641941b1b2c5362d07ccbbdccf7ba5d1ab41b13097d05cbe8ff"
+      "height": 950,
+      "sha256": "9bbed43432f6a9aca13517de65a693dca6df3967c1a3b16f91509040176a3f67"
     },
     {
       "path": "legacy-smoke/dashboard-390-dark.png",
-      "bytes": 120718,
+      "bytes": 109697,
       "width": 390,
-      "height": 2087,
-      "sha256": "570b1495212ccb46ea28ee553b94405392fc070f01cd4dd37f57f6ee8ebf4411"
+      "height": 1884,
+      "sha256": "7c140e39124d900c8472e8b0ccbcb6eeb41dca5ed15cce3a9868766221372629"
     },
     {
       "path": "legacy-smoke/dashboard-390-light.png",
-      "bytes": 120447,
+      "bytes": 108167,
       "width": 390,
-      "height": 2087,
-      "sha256": "989dd80e9f9c7eefb95ee1cb2d6e46290873a6a6552494fe0ad1762a2febf583"
+      "height": 1884,
+      "sha256": "234943de504762a019351ac02519f557c96d78d6343561f5f6866826c52614e5"
     },
     {
       "path": "legacy-smoke/detail-1280.png",
-      "bytes": 275405,
+      "bytes": 271940,
       "width": 1280,
       "height": 950,
-      "sha256": "330f7af9830f98db79a992076f57b0b0e102bce533119eb339260a646b4d58fc"
+      "sha256": "ef07e32484c477145f7deb5368214a132a9c8a1e6a6b8c6371e37e13dc4c7d70"
     },
     {
       "path": "legacy-smoke/detail-390.png",
-      "bytes": 117726,
+      "bytes": 117489,
       "width": 390,
       "height": 950,
-      "sha256": "e710576c51e378a80ec4838997a8cabc989e1b44bd1eff06d4f549070692eeec"
+      "sha256": "ceefadbc9f93e5a020a96d44b8c7fff5cc283a15ab4706703dde0a3934c28f60"
     },
     {
       "path": "reference.png",
@@ -292,15 +292,15 @@
   "source_files": [
     {
       "path": "src/pages/MesAlertsDashboardPage.jsx",
-      "sha256": "30d36ef48c9b3ebd1b467502f0113f9e0d574730cb0ea6abc708106912220973"
+      "sha256": "bc61036e14be90a8e5199e49fd4f92f68a102acd688376265cd0da6de989162b"
     },
     {
       "path": "src/pages/MesAlertsPage.jsx",
-      "sha256": "5e7a78d5f34d87e72f9ba8226de22c5c7d378aba1aebcfb365d2bc20ce6d6576"
+      "sha256": "43541f474bf9f1fbd8c971990dc986d7a94334c4e4dc8096198c006081c4e674"
     },
     {
       "path": "src/components/traceability/MesDashboardCharts.jsx",
-      "sha256": "df08aded50a49e2ba7148f137de9053fa1e21b86eec00e11cf8eec2091908439"
+      "sha256": "12dc08634b13decb8bdd0279d52705706b592b127959a63964a75cacb29c0116"
     },
     {
       "path": "src/components/traceability/mesDashboardPresentation.js",
@@ -312,11 +312,11 @@
     },
     {
       "path": "src/components/traceability/OperationalAlertsPanel.jsx",
-      "sha256": "bad44f48522587d8fd0ef6068cca667bf032d5130bc019df6c7b4e6edf17af08"
+      "sha256": "fc7bd497fcf01fd61da0cf2736a923268e1878e7ce65265371fb56f7a8d088ab"
     },
     {
       "path": "src/styles/mes-reference.css",
-      "sha256": "f4edfa433a826e02485d37ceae8a518d2116e141436d833b29f1c7e6a35f2d9a"
+      "sha256": "acac968adf20fad3e9ea0f1acee3e0ee51c1d2d2ec098d4b1ef91edc0a559f1d"
     },
     {
       "path": "src/lib/mesAlertsDashboard.js",
@@ -332,11 +332,24 @@
     },
     {
       "path": "scripts/mes-reference-review.mjs",
-      "sha256": "08ea6822166f1e0c609f16b66b22ca6b6ee12c22d957c5cf1b4d210ec235b78f"
+      "sha256": "209bc43fc2ba7b6a28b218573342fa413c2f551ad2bc599048dc8dedc5564881"
     },
     {
       "path": "scripts/mes-alerts-dashboard-smoke.mjs",
-      "sha256": "e66acda307476a9922c42c7153df21746755257f3a983a14882083230fcf7037"
+      "sha256": "8924c5a95699fd82f18cd4653d7bf3564f70b8bca392dc8e33a4d243892010cd"
     }
-  ]
+  ],
+  "parity_revision_base": "bbd49efa13c78f23844604c85a20a294ad0e0438",
+  "parity_unit_tests": {
+    "passed": 19,
+    "failed": 0,
+    "success": true
+  },
+  "visual_checks": [
+    "All six type labels and seven cell labels rendered at both viewport widths",
+    "Every category label is inside its SVG bounds",
+    "SVG paths stable and line dots present before screenshot",
+    "Direct page 3 and general-lot filter remain operable"
+  ],
+  "final_source_refresh_note": "The coordinator updated only the sr-only pagination availability announcement after the visual capture; geometry is unchanged. Final hashes include that accessibility fix."
 }

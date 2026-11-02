@@ -7,7 +7,7 @@ test.use({ serviceWorkers: 'block', bypassCSP: true });
 const phase = process.env.BLOCK1_CAPTURE_PHASE || 'after';
 const output = `docs/design-block1/productivity/evidence/${phase}`;
 
-for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'dark']]) test(`productivity reference ${phase} ${width} ${theme}`, async ({ page, baseURL }) => {
+for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) test(`productivity reference ${phase} ${width} ${theme}`, async ({ page, baseURL }) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
   await page.addInitScript(value => localStorage.setItem('theme', value), theme);
@@ -19,11 +19,25 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'dark']]) t
   await expect(page.locator('[data-kpi="target"] .executive-kpi-value')).toHaveText('1.600');
   await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
   await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
+  if (phase === 'after' && width > 767) {
+    const gap = await page.locator('.productivity-charts').evaluate(element => element.getBoundingClientRect().top - document.querySelector('[data-testid=executive-kpis]').getBoundingClientRect().bottom);
+    expect(gap).toBeLessThanOrEqual(18);
+  }
+  if (phase === 'after') {
+    await page.locator('.productivity-origin >summary').click();
+    await expect(page.locator('.productivity-origin .executive-kpi-coverage >summary')).toHaveText('4/4 grupos com meta compatível');
+    await expect(page.locator('.productivity-origin').getByRole('status')).toContainText('Última consulta:');
+    await page.locator('.productivity-origin >summary').click();
+  }
   await page.mouse.move(width - 2, 2);
   await page.screenshot({ path: `${output}/dashboard-${width}-${theme}.png`, animations: 'disabled' });
   await page.getByRole('button', { name: 'Layout', exact: true }).click();
   await expect(page.getByRole('dialog', { name: /Configurar painéis/i })).toBeVisible();
   if (phase === 'after') {
+    await page.getByRole('dialog').evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+    const geometry = await page.getByRole('dialog').evaluate(element => { const rect = element.getBoundingClientRect(); return { width: rect.width, height: rect.height, blur: getComputedStyle(element.previousElementSibling).backdropFilter }; });
+    expect(geometry.blur).toBe('none');
+    if (width > 767) { expect(geometry.width).toBe(518); expect(geometry.height).toBeLessThanOrEqual(400); }
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Cancelar', exact: true })).toBeInViewport();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Salvar configuração', exact: true })).toBeInViewport();
   }
@@ -34,6 +48,17 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'dark']]) t
   await page.goto('quiosque');
   await expect(page.getByTestId('tv-brand-heading')).toHaveText('LSM');
   await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
+  if (phase === 'after') {
+    await page.locator('.productivity-tv-info >summary').click();
+    await expect(page.locator('.productivity-tv-info .executive-kpi-coverage >summary')).toHaveText('4/4 grupos com meta compatível');
+    await page.locator('.productivity-tv-info >summary').click();
+    if (width > 767) {
+      const bounds = await page.locator('.productivity-tv-shell').evaluate(element => ({ scroll: element.scrollHeight, viewport: innerHeight, bottom: Math.max(...[...element.querySelectorAll('.dashboard-sortable-panel')].map(panel => panel.getBoundingClientRect().bottom)), gap: element.querySelector('.dashboard-sortable-panel').getBoundingClientRect().top - element.querySelector('[data-testid=executive-kpis]').getBoundingClientRect().bottom }));
+      expect(bounds.scroll).toBeLessThanOrEqual(bounds.viewport + 1);
+      expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport - 10);
+      expect(bounds.gap).toBeLessThanOrEqual(18);
+    }
+  }
   if (phase === 'after') await expect.poll(() => page.locator('.production-mix-visual').evaluate(element => {
     const svg = element.querySelector('svg'), total = element.querySelector('.production-mix-total');
     if (!svg || !total) return 9999;
@@ -56,6 +81,11 @@ if (phase === 'after') {
     await page.goto('');
     const panels = page.locator('.dashboard-resizable-grid .dashboard-sortable-panel');
     await expect(panels).toHaveCount(5);
+    await expect(page.locator('[data-panel-id=shiftChart] .recharts-legend-wrapper')).toHaveCount(0);
+    await expect(page.locator('[data-panel-id=shiftChart] [data-goal-marker]')).toHaveCount(0);
+    await page.locator('[data-panel-id=shiftChart] .recharts-bar-rectangle').first().hover();
+    await expect(page.locator('[data-panel-id=shiftChart] .recharts-tooltip-wrapper')).toContainText('Meta');
+    await expect(page.locator('[data-panel-id=shiftChart] .recharts-tooltip-wrapper')).toContainText('1.350 peças');
     const boxes = await panels.evaluateAll(nodes => Object.fromEntries(nodes.map(node => { const box = node.getBoundingClientRect(); return [node.dataset.panelId, { x: Math.round(box.x), y: Math.round(box.y), height: box.height }]; })));
     expect(new Set(Object.values(boxes).map(item => item.x)).size).toBe(3);
     expect(boxes.hourly.height).toBeGreaterThan(boxes.cellChart.height * 1.9);
@@ -64,6 +94,11 @@ if (phase === 'after') {
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /Configurar painéis/i });
     await expect(dialog.locator('.productivity-layout-list >.productivity-layout-row')).toHaveCount(6);
+    await expect(dialog.locator('.productivity-layout-options')).not.toHaveAttribute('open');
+    await dialog.locator('.productivity-layout-options >summary').click();
+    await expect(dialog.getByRole('checkbox')).toHaveCount(10);
+    await expect(dialog.getByRole('button', { name: 'Restaurar grade de 3 colunas', exact: true })).toBeVisible();
+    await dialog.locator('.productivity-layout-options >summary').click();
     await dialog.getByRole('checkbox', { name: 'Mostrar Distribuição por célula', exact: true }).uncheck();
     await dialog.getByRole('radio', { name: 'Largura total de Comparativo por célula', exact: true }).check();
     expect(fixture.preferenceWrites).toEqual([]);
@@ -123,10 +158,12 @@ if (phase === 'after') {
     await expect(page.locator('.dashboard-resizable-grid .dashboard-sortable-panel')).toHaveCount(5);
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /Configurar painéis/i });
+    await dialog.locator('.productivity-layout-options >summary').click();
     await dialog.getByRole('button', { name: 'Restaurar grade de 3 colunas', exact: true }).click();
     await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
     expect(fixture.preferenceWrites).toEqual([]); expect(fixture.profile.dashboard_layout.grid).toEqual(grid);
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
+    await dialog.locator('.productivity-layout-options >summary').click();
     await dialog.getByRole('button', { name: 'Restaurar grade de 3 colunas', exact: true }).click();
     await dialog.getByRole('button', { name: 'Salvar configuração', exact: true }).click();
     await expect.poll(() => fixture.preferenceWrites.length).toBe(1);
@@ -192,4 +229,32 @@ if (phase === 'after') {
     await expect(page.getByRole('heading', { name: 'Painéis de Produtividade', exact: true })).toBeVisible();
     expect(fixture.preferenceWrites).toEqual([]); expect(fixture.businessWrites).toEqual([]); expect(fixture.state.mutations).toEqual([]);
   });
+  test('TV comparação exata da referência 4 em 1298x732 claro', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1298, height: 732 });
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    const errors = []; page.on('pageerror', error => errors.push(error.message));
+    const fixture = await productivityReferenceFixture(page, baseURL);
+    await page.goto('quiosque');
+    await expect(page.getByTestId('tv-brand-heading')).toHaveText('LSM');
+    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
+    await expect(page.locator('[data-kpi="target"] .executive-kpi-value')).toHaveText('1.600');
+    await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
+    await expect(page.locator('.productivity-tv-actions >button')).toHaveCount(6);
+    await expect(page.locator('.dashboard-sortable-panel')).toHaveCount(2);
+    const bounds = await page.locator('.productivity-tv-shell').evaluate(element => ({
+      width: innerWidth, height: innerHeight, scrollHeight: element.scrollHeight, scrollWidth: document.documentElement.scrollWidth,
+      chartTop: element.querySelector('.dashboard-sortable-panel').getBoundingClientRect().top,
+      kpiBottom: element.querySelector('[data-testid=executive-kpis]').getBoundingClientRect().bottom,
+      chartBottom: Math.max(...[...element.querySelectorAll('.dashboard-sortable-panel')].map(panel => panel.getBoundingClientRect().bottom)),
+    }));
+    expect(bounds.chartTop - bounds.kpiBottom).toBeLessThanOrEqual(18);
+    expect(bounds.chartBottom).toBeLessThanOrEqual(722);
+    expect(bounds.scrollHeight).toBeLessThanOrEqual(733);
+    expect(bounds.scrollWidth).toBeLessThanOrEqual(1298);
+    expect(fixture.businessWrites).toEqual([]); expect(fixture.preferenceWrites).toEqual([]); expect(fixture.state.mutations).toEqual([]); expect(errors).toEqual([]);
+    await page.mouse.move(1296, 2);
+    await page.screenshot({ path: `${output}/tv-1298-light-reference.png`, animations: 'disabled' });
+    await writeFile(`${output}/exact-reference-tv-1298-light.json`, JSON.stringify({ bounds, errors, businessWrites: fixture.businessWrites, preferenceWrites: fixture.preferenceWrites, standaloneKiosk: true }, null, 2));
+  });
+
 }

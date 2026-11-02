@@ -75,6 +75,7 @@ try {
     await page.getByText('Pedido PED-123 · Alerta 0',{exact:true}).waitFor({timeout:15000});
     const overview=page.getByRole('region',{name:'Resumo das peças e alertas'});
     assert.match(await overview.innerText(),/80/);
+    await page.getByText('Critérios e regras',{exact:true}).click();
     await page.getByText('Como interpretar os alertas e quais regras estão em uso',{exact:true}).click();
     await page.getByText(/Os prazos de retenção são horas corridas desde a última atualização da peça/).waitFor();
     await page.getByText('Como interpretar os alertas e quais regras estão em uso',{exact:true}).click();
@@ -116,7 +117,15 @@ try {
     assert.match(await page.getByRole('button',{name:/^Peças retidas/}).innerText(),/80/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page overflow');
     await page.locator('.recharts-pie-sector path').first().waitFor();
-    await page.waitForTimeout(1800); // Finish the chart entrance animation before visual review.
+    await page.waitForFunction(() => {
+      const paths=[...document.querySelectorAll('.mes-chart-grid .recharts-pie-sector path, .mes-chart-grid .recharts-line-curve')];
+      if(paths.length < 5) return false;
+      const signature=paths.map(node=>node.getAttribute('d')).join('|');
+      const previous=window.__mesReferenceChartState;
+      if(!previous || previous.signature!==signature) { window.__mesReferenceChartState={signature,since:performance.now()}; return false; }
+      return performance.now()-previous.since>450;
+    },null,{timeout:10000});
+    await page.locator('.mes-trend-card .recharts-line-dot').first().waitFor();
     for (const dark of [false,true]) {
       await page.evaluate(d=>document.documentElement.classList.toggle('dark',d),dark);
       await page.screenshot({path:path.join(artifacts,`dashboard-${width}-${dark?'dark':'light'}.png`),fullPage:true});
@@ -186,6 +195,7 @@ try {
     await page.evaluate(async()=>{window.mesFixture.fail=true;await window.mesClient.invalidateQueries({queryKey:['all-alerts-list']});});
     await page.getByText('Não foi possível carregar o dashboard de alertas.',{exact:true}).waitFor();
     assert.equal(await active.count(),0,'Do not show false totals after query failure');
+    await page.getByText('Critérios e regras',{exact:true}).click();
     await page.getByText('Como ler o período e a evolução dos alertas',{exact:true}).click();
     assert.equal(await page.locator('.mes-day-links').count(),0,'Do not invent zero daily groups after a failed summary');
     assert.deepEqual(errors,[]);

@@ -74,6 +74,19 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
   const composition = await content.evaluate(node => Object.fromEntries(['block1-search-band', 'block1-ongoing-panel', 'block1-target-panel', 'block1-csv-panel', 'block1-categories', 'block1-piece-toolbar'].map(name => [name, Math.round(node.querySelector(`.${name}`)?.getBoundingClientRect().height || 0)])));
   if (phase === 'after') {
     if (width === 1440) { expect(composition['block1-piece-toolbar']).toBeLessThanOrEqual(110); expect(composition['block1-ongoing-panel']).toBeLessThanOrEqual(170); }
+    if (width === 1440) {
+      const lookupWidths = await page.locator('.block1-search-band').evaluate(node => [...node.querySelectorAll('form > label, form > button, .block1-quick-select')].map(control => Math.round(control.getBoundingClientRect().width)));
+      expect(lookupWidths).toEqual([240, 220, 134, 288]);
+    }
+    const documentActions = page.getByRole('button', { name: 'Mais ações do lote', exact: true });
+    await documentActions.click();
+    await expect(page.getByRole('button', { name: 'Imprimir PDF', exact: true })).toBeVisible();
+    const documentMenu = page.locator('.block1-target-controls .block1-action-menu-content');
+    const menuBox = await documentMenu.boundingBox();
+    expect(menuBox.x).toBeGreaterThanOrEqual(0);
+    expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
+    await expect(documentActions).toBeFocused();
     const statistics = page.getByRole('group', { name: 'Estatísticas do arquivo vigente' });
     await expect(statistics).toContainText('2Faltantes declarados');
     await expect(statistics).toContainText('2Registros do arquivo');

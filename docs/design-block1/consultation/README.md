@@ -14,7 +14,7 @@ Implementação limitada à consulta (`/consulta-pedidos`), na base `50d48531877
 | Relação de peças | Busca, situação e seleção distribuídas por três faixas (~270 px) | Faixa de 99 px com busca, categoria, situação, quantidade selecionada e três ações principais; restantes ações no menu acessível |
 | Tabela | Identificação de pedido/rastreabilidade ocupava linhas altas | Mesmos dados em linhas compactas; desenho, códigos e modais de detalhe preservados integralmente |
 
-A captura desktop final mede **1.349 px**, incluindo **150 px** do novo catálogo. O mesmo cenário da base media cerca de **2.180 px**, sem o catálogo exposto. A referência tem cerca de 1.156 px e não contém esse catálogo. Valores e quantidades das capturas são sintéticos; não foram copiados da imagem para o produto.
+A captura desktop final mede **1.347 px**, incluindo **150 px** do novo catálogo. O mesmo cenário da base media cerca de **2.180 px**, sem o catálogo exposto. A referência tem cerca de 1.156 px e não contém esse catálogo. Valores e quantidades das capturas são sintéticos; não foram copiados da imagem para o produto.
 
 | Cenário | Antes | Depois | Menu de ações |
 | --- | --- | --- | --- |
@@ -44,16 +44,15 @@ As imagens `consultation-*` registram o viewport de 1.100 px; `content-*` regist
 
 O catálogo retorna código/contexto de arquivo. Não foi inventado cliente ou estado de produção para lotes ainda não abertos: o contexto disponível é mostrado e o estado diz “Disponível para consulta”. O lote acessado usa o cliente da composição autorizada e mostra encerramento/arquivamento quando informado pelo backend. O novo catálogo continua limitado à página existente de metadados; não foi feita leitura integral de todos os lotes.
 
-## Validação
+## Validação final da paridade
 
-- **159/159 testes Vitest, 10 arquivos**, em 63,79 s: consulta, categorias, medidas, códigos, documentos, reposição, CSV, baixa, seleção entre páginas, revisão otimista, paginação v2 e isolamento por setor/respostas tardias.
-- **6/6 testes Chromium**, em 38,3 s: quatro capturas/interações (1440 e 390, claro/escuro) e dois percursos existentes de atalhos. Conferem catálogo sempre exposto, seleção atual, cliente, UUIDs acessados, nenhuma releitura ao clicar no atual, limpar seleção na troca, contagens CSV, ações do menu, seleção de página/filtro, orientação do rolo, Escape/foco, Organizar/Cancelar e CSV/Escape.
-- Ajuste visual final: paleta local por categoria alinhada à referência (roxo, laranja, azul, verde, rosa, teal e cinza), com tints próprios por tema. Bordas neutras independentemente da quantidade; azul somente na seleção/foco. Contraste mínimo ícone/tint: **3,83:1**. **4/4 cenários Chromium repetidos** após esse ajuste, em 36,1 s; os 159 testes funcionais anteriores não foram repetidos por não haver mudança de lógica.
-- Fechamento de texto: “Conciliação de faltantes por CSV” na consulta via título opcional, mantendo o padrão legado nas outras chamadas; “Peças do lote” e “Peças do pedido” conforme o alvo. **2/2 cenários desktop claro/escuro repetidos** em 19,0 s. Capturas desktop refletem esses textos finais; capturas mobile são da rodada de paleta, anteriores somente a esse ajuste de texto.
-- ESLint focado e `git diff --check` aprovados.
-- [Preservação byte a byte](preservation.json), [recibo com hashes e resultados](receipt.json) e [saída final dos checks](checks.txt).
+- **159/159 testes Vitest, 10 arquivos**, em 58,89 s: consulta, categorias, medidas, códigos, documentos, reposição, CSV, baixa, seleção entre páginas, revisão otimista, paginação v2 e isolamento por setor/respostas tardias.
+- **6/6 testes Chromium**, em 28,2 s: quatro capturas/interações (1440 e 390, claro/escuro) e dois percursos existentes de atalhos. Conferem catálogo sempre exposto, seleção atual, cliente, UUIDs acessados, nenhuma releitura ao clicar no atual, limpeza na troca, contagens CSV, menus, seleção de página/filtro, orientação do rolo, Escape/foco, Organizar/Cancelar e CSV/Escape. Também medem 240/220/134/288 na busca desktop e verificam o menu documental dentro do viewport.
+- **2/2 testes existentes de paginação v2**, em 8,0 s, com a flag habilitada em servidor separado: seleção dos 123 itens, cursor 50, item 51 marcado, filtro do item 123 e zero leitura integral antecipada. Payloads/contagens/limites do spec foram preservados.
+- ESLint focado e `git diff --check` aprovados. Os registros das rodadas anteriores permanecem em `checks.txt`; os hashes/resultados em `receipt.json` correspondem a esta revisão final.
+- [Conferência visual por área](parity-audit.md), [preservação byte a byte](preservation.json), [recibo com hashes e resultados](receipt.json) e [saída final dos checks](checks.txt).
 
-Execução visual isolada em `http://127.0.0.1:4201/ac-prod/`, cache Vite `/private/tmp/block1-vite-cache-4201`, chave pública sintética `public-e2e-test-only`, flags legadas falsas e fixture PCP existente. A fixture intercepta a API Supabase, bloqueia WebSocket, devolve 403 para mutações e usa somente registros sintéticos. Os quatro cenários terminaram com uma leitura do catálogo, duas composições escolhidas, zero escritas e zero erros de página.
+Execução visual isolada em `http://127.0.0.1:4201/ac-prod/`, cache Vite `/private/tmp/block1-vite-cache-4201-parity-bbd49ef`, chave pública sintética `public-e2e-test-only`, flags legadas falsas e fixture PCP existente. A fixture intercepta a API Supabase, bloqueia WebSocket, devolve 403 para mutações e usa somente registros sintéticos. Os quatro cenários terminaram com uma leitura do catálogo, duas composições escolhidas, zero escritas e zero erros de página.
 
 Comandos reproduzíveis:
 
@@ -63,3 +62,7 @@ npx vitest run src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.
 ```
 
 Não houve alteração de serviço, banco, migração, plano, gate, primitive ou CSS compartilhado; nenhum commit, push ou acesso a dados de negócio de produção foi executado nesta frente. Publicação e validação integrada pertencem ao fluxo do agente principal.
+
+## Revisão final por comparação com a referência
+
+A composição foi conferida novamente por pares de imagens, com os ajustes de proporções, ordem, ícones, tags e barras documentais detalhados na [conferência de paridade](parity-audit.md). Esta rodada final passou em **159/159 unitários, 6/6 browsers de interface e 2/2 browsers de paginação v2**. Todas as capturas após a mudança, nos quatro tamanhos/temas, foram atualizadas. Os nomes acessíveis e handlers antigos foram preservados; impressão e atualização CSV continuam nos menus/disclosures existentes.

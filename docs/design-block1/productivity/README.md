@@ -34,6 +34,24 @@ Restaurar grade de 3 colunas é uma ação explícita dentro de Layout. Ela só 
 | Layout 390 escuro | [PNG](evidence/before/layout-390-dark.png) | [PNG](evidence/after/layout-390-dark.png) |
 | TV 390 escuro | [PNG](evidence/before/tv-390-dark.png) | [PNG](evidence/after/tv-390-dark.png) |
 
-44 testes unitários passaram em 9 arquivos; 6 casos de navegador passaram na execução final. O navegador verificou dados numéricos, cancelamento sem gravação, arraste pelo teclado, resize real por mouse e teclado, ocultação, largura total, persistência e recarregamento, migração legada e controles de TV. As capturas de 390 confirmam o footer do modal no viewport e ausência de overflow horizontal.
+89 testes unitários passaram em 11 arquivos, incluindo os 42 testes de metas vigentes. Os oito cenários passaram juntos na execução final (50,0 s), incluindo os seis cenários anteriores, 390 px claro e a TV no tamanho exato da referência 4. Nenhuma assertion de negócio foi removida. O navegador verificou dados numéricos, cancelamento sem gravação, arraste pelo teclado, resize real por mouse e teclado, ocultação, largura total, persistência e recarregamento, migração legada e controles de TV. As capturas de 390 confirmam o footer do modal no viewport e ausência de overflow horizontal.
 
 O fixture contém somente dados sintéticos e aplica o calendário explícito do sábado 31/10/2026. Os valores 1240 / 1600 / 77,5% / 18 min são calculados pelo código real. APIs remotas são interceptadas e gravações de negócio são rejeitadas. As únicas escritas permitidas são preferências de layout em memória. Nenhuma migração de banco, operação remota, commit ou publicação foi executada por este agente. Build, integração e publicação permanecem com o root.
+
+
+## Conferência final de paridade visual
+
+A revisão das imagens 2 e 4 identificou e corrigiu cinco diferenças de interface: backdrop escuro e desfocado; modal alongado; informações de apoio entre KPIs e gráficos; valores absolutos adicionais na legenda do donut; e legenda/marcadores adicionais no comparativo por turno. O modal desktop agora mede 518 px de largura e até 400 px de altura, com seis linhas e Cancelar/Salvar. Ajuda, restauração e quatro indicadores extras permanecem no disclosure Mais opções, fechado por padrão. O backdrop claro e sem blur é selecionado somente para este modal; a primitiva e os demais diálogos permanecem intactos.
+
+Os gráficos seguem diretamente os quatro KPIs. A cobertura de metas reutiliza o mesmo componente no disclosure, sem duplicar os cálculos; sua posição padrão permanece ativa nos outros consumidores. Status, unidades, ajuda e atualização continuam acessíveis. A legenda do donut mostra nome e percentual; a quantidade continua no tooltip. O comparativo por turno preserva a meta no tooltip, com 1.350 peças verificadas no navegador. A TV tem verificações novas para ausência de scroll interno e gráficos inteiros no viewport.
+
+As capturas finais foram abertas com view_image e comparadas com as referências, incluindo modal claro desktop, dashboard, TV claro/escuro e modal móvel claro/escuro. A referência 2 tem 1286 × 726 pixels e a 4 tem 1298 × 732; a evidência desktop usa 1440 × 1000. Diferenças de valores, seleção de setor/célula, quantidade de turnos/apontamentos e forma da curva horária seguem os dados sintéticos, sem forçar dados para imitar uma imagem.
+
+O tema claro móvel foi acrescentado nesta rodada. Não há captura anterior de 390 px claro nesta matriz; as três imagens abaixo documentam somente o estado final:
+
+- [Dashboard 390 claro](evidence/after/dashboard-390-light.png)
+- [Layout 390 claro](evidence/after/layout-390-light.png)
+- [TV 390 claro](evidence/after/tv-390-light.png)
+
+
+A [captura TV no tamanho exato da referência 4](evidence/after/tv-1298-light-reference.png) usa 1298 × 732, sem o shell da aplicação. O [recibo geométrico](evidence/after/exact-reference-tv-1298-light.json) confirma scrollHeight 732, largura 1298, fim dos KPIs em 345,5 px, início dos gráficos em 361,5 px (intervalo de 16 px) e fim em 713,5 px. A imagem foi inspecionada visualmente após a execução. O título da meta cabe em uma linha e os gráficos ficam inteiros. Nenhum dado foi alterado para reproduzir os valores ilustrativos dos seletores da referência.
