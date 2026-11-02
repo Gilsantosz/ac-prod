@@ -1,0 +1,17 @@
+{
+  "requested_by_user": "New pages must be activated in the frontend and visible in navigation",
+  "path": "/alertas-mes/dashboard",
+  "label": "Dashboard MES",
+  "canonical_route": true,
+  "sidebar_visible": true,
+  "hub_visible": true,
+  "permission": "view_mes_alerts",
+  "existing_alias_removed_only_to_register_canonical_path": true,
+  "central_route_preserved": "/alertas-mes",
+  "unit_tests_passed": 81,
+  "browser_navigation_passed": 1,
+  "direct_link_and_current_page_checked": true,
+  "only_current_dashboard_active": true,
+  "production_business_calls": 0,
+  "business_writes": 0
+}

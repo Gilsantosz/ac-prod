@@ -17,3 +17,7 @@ O preset dos Painéis tem três colunas e cinco gráficos: comparação/distribu
 O MES usa o período real de sete dias, agregados completos e paginação com contagem do servidor. O campo Responsável não é preenchido pelo produtor atual: a atribuição deve ser explícita para habilitar o filtro. As curvas mostram registros por dia classificados pela situação atual; não afirmam histórico de transições ou variações percentuais sem dados.
 
 A publicação deve seguir os gates oficiais do repositório e comprovar o SHA público. Capturas sintéticas não substituem essa comprovação ou um ensaio de capacidade. Os testes de capacidade continuam suspensos; não houve migração ou contratação nesta revisão.
+
+## Ativação no frontend
+
+A regra adicional do usuário foi aplicada: [Dashboard MES agora aparece no menu e nos atalhos](navigation/README.md), com a mesma permissão da central e rota direta preservada. Não é apenas um componente escondido.

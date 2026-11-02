@@ -1,0 +1,76 @@
+{
+  "head": "08603f6b86dd774f1075772d7702d861bb5a4279",
+  "modified_files": [
+    "tests/e2e/consultation-paging.spec.js"
+  ],
+  "spec_sha256": "f9cebefbf57d56c1588ba13b14f57410dd0a9156a6f11bcdb115f9e8d8b60ad8",
+  "original_assertions_and_fixture_unchanged": true,
+  "test_only_change": [
+    "Open real Mais a\u00e7\u00f5es da sele\u00e7\u00e3o menu",
+    "Close with Escape after selecting the filter"
+  ],
+  "command": "VITE_CONSULTATION_PAGING_V2=true PLAYWRIGHT_BASE_URL=http://127.0.0.1:4201/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/consultation-paging.spec.js --workers=1 --project=chromium",
+  "server": {
+    "url": "http://127.0.0.1:4201/ac-prod/",
+    "cacheDir": "/private/tmp/block1-vite-cache-4201-paging-08603f6",
+    "VITE_CONSULTATION_PAGING_V2": true,
+    "VITE_CONSULTATION_CACHE_V3": false,
+    "VITE_DURABLE_FILE_JOBS_V1": false,
+    "synthetic_api_only": true
+  },
+  "passed": 2,
+  "failed": 0,
+  "duration_seconds": 16.6,
+  "eslint": "passed",
+  "diff_check": "passed",
+  "scenarios": [
+    {
+      "width": 1280,
+      "intercepted_backend": true,
+      "integrated_capacity_evidence": false,
+      "interactions": [
+        {
+          "action": "select_all",
+          "milliseconds": 154
+        },
+        {
+          "action": "search",
+          "milliseconds": 301
+        }
+      ],
+      "browser": {
+        "long_tasks_ms": [
+          69
+        ],
+        "heap_bytes": 47400000,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.55 Safari/537.36"
+      },
+      "requests": 3,
+      "eager_full_reads": 0
+    },
+    {
+      "width": 390,
+      "intercepted_backend": true,
+      "integrated_capacity_evidence": false,
+      "interactions": [
+        {
+          "action": "select_all",
+          "milliseconds": 149
+        },
+        {
+          "action": "search",
+          "milliseconds": 270
+        }
+      ],
+      "browser": {
+        "long_tasks_ms": [
+          68
+        ],
+        "heap_bytes": 50400000,
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.55 Safari/537.36"
+      },
+      "requests": 3,
+      "eager_full_reads": 0
+    }
+  ]
+}
