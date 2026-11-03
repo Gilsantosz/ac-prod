@@ -155,6 +155,7 @@ jobs:
           node supabase/tests/replacement_station_queue_paging_v4.test.mjs
           node supabase/tests/external_packaging_planner_memoization.test.mjs
           node supabase/tests/external_packaging_age_guard_set_lookup.test.mjs
+          node tests/import-read-snapshot/database.mjs
       - name: Verificar equivalência dos cálculos e contratos de busca
         run: |
           node tests/people-capacity/operational-benchmark.mjs
@@ -640,3 +641,4 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
+
