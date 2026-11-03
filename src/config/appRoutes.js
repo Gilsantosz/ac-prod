@@ -25,7 +25,7 @@ export const routeGroups = {
 // Hidden pages remain in appRoutes without becoming extra navigation entries.
 export const SIDEBAR_ROUTE_ORDER = Object.freeze({
   operation: Object.freeze([
-    '/', '/coleta', '/rastreabilidade', '/pcp', '/pcp/historico', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
+    '/', '/coleta', '/rastreabilidade', '/pcp', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
   ]),
   consultation: Object.freeze([
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes', '/embalagem', '/expedicao',
@@ -182,7 +182,8 @@ export const appRoutes = [
     icon: ClipboardList,
     group: 'operation',
     permission: 'view_pcp',
-    showInSidebar: true,
+    showInSidebar: false,
+    showInAccessMatrix: true,
     showInDashboardHub: true,
     aliases: ['/integracoes/promob/historico'],
   },
@@ -551,7 +552,7 @@ export const routeAccessCatalog = appRoutes
   }));
 
 export const pageAccessCatalog = routeAccessCatalog.filter(
-  (route) => (route.showInSidebar || route.settingsTab) && !isRouteOnStandby(route.path)
+  (route) => (route.showInSidebar || route.showInAccessMatrix || route.settingsTab) && !isRouteOnStandby(route.path)
 );
 
 const normalizePath = (path = '/') => {

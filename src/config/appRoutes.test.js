@@ -132,7 +132,7 @@ describe('controle granular de acesso às páginas', () => {
       ['/baixa-manual', 'view_manual_production', 'register_manual_production'],
     ];
     for (const [path, view, edit] of pages) {
-      expect(activeAppRoutes.find(route => route.path === path)?.showInSidebar).toBe(true);
+      expect(activeAppRoutes.find(route => route.path === path)?.showInSidebar).toBe(path !== '/pcp/historico');
       expect(pageAccessCatalog.some(route => route.path === path)).toBe(true);
       expect(isRouteOnStandby(path)).toBe(false);
       expect(canUserViewRoute({ role: 'viewer', permissions: { [view]: false, [edit]: true } }, path)).toBe(false);

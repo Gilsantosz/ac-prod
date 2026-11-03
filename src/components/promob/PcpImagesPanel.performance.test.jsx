@@ -14,6 +14,19 @@ afterEach(cleanup);
 const props={preview,images,setImages:vi.fn(),busy:false,onBusyChange:vi.fn(),selectionMode:'current'};
 const details=()=>screen.getByText('Correspondências e cálculo de bordo B1').closest('details');
 
+it('opens the image folder picker without opening the plan picker or uploading',()=>{
+  render(<PcpImagesPanel {...props} images={[]}/>);
+  const folder=screen.getByLabelText('Selecionar pasta de imagens');
+  const individual=screen.getByLabelText('Selecionar imagens das peças');
+  const openFolder=vi.spyOn(folder,'click').mockImplementation(()=>{});
+  const openIndividual=vi.spyOn(individual,'click').mockImplementation(()=>{});
+  fireEvent.click(screen.getByRole('button',{name:'Selecionar pasta',exact:true}));
+  expect(openFolder).toHaveBeenCalledOnce();expect(openIndividual).not.toHaveBeenCalled();
+  expect(folder).toHaveAttribute('webkitdirectory');
+  expect(folder).toHaveAttribute('multiple');
+  expect(mocks.inspect).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();
+});
+
 it('indexes 1,000 images without starting pixel analysis or mounting the hidden gallery',async()=>{
   render(<PcpImagesPanel {...props}/>);
   expect(mocks.inspect).not.toHaveBeenCalled();

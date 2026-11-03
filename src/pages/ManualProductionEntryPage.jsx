@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Box, Check, Clock3, FileText, Grid2X2, Info, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,12 +15,23 @@ import { getOperatorAllowedCells } from '@/lib/operatorCellRules';
 import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
 import { canUserViewRoute } from '@/config/appRoutes';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { flushPendingMesInvalidation, MES_QUERY_KEYS } from '@/config/queryKeys';
+import { PRODUCTION_TABLE_QUERY_KEYS } from '@/lib/productionRealtimePolicy';
 import { fetchAvailableGeneralLots, fetchManualStageProgress, listManualEntries, registerManualQuantitativeEntry } from '@/lib/manualProductionService';
 import './manualProductionReference.css';
 
 const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 const STAGES = [['cut', 'Corte'], ['edge', 'Bordo'], ['drill', 'Furação'], ['cnc', 'Usinagem'], ['joinery', 'Marcenaria'], ['separation', 'Separação'], ['packaging', 'Embalagem']];
 const HISTORY_LIMIT = 30;
+// Reuse the table-to-query contract already consumed by production realtime.
+// A manual volume changes entries and the batch aggregate, never piece readings.
+const MANUAL_RESULT_QUERY_KEYS = [...new Map([
+  ...PRODUCTION_TABLE_QUERY_KEYS.production_entries,
+  ...PRODUCTION_TABLE_QUERY_KEYS.promob_import_batches,
+  ['active-general-lots-manual-volume'], ['productionDailyGoals'],
+  ['people-dashboard-sources', 'production'],
+].map(key => [JSON.stringify(key), key])).values()].filter(key =>
+  !Object.values(MES_QUERY_KEYS).some(existing => existing[0] === key[0]));
 const number = value => Number(value).toLocaleString('pt-BR');
 const todayInBrazil = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const emptyForm = (scope, operator = '') => ({ scope, batchId: '', cell: '', shift: SHIFTS[0], operator, quantity: '', notes: '' });
@@ -27,6 +39,7 @@ const entryLot = row => String(row.general_lot_code || row.production_lots?.gene
 const normalizeName = value => String(value || '').trim().toLocaleLowerCase('pt-BR');
 
 export default function ManualProductionEntryPage() {
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const { session: operatorSession } = useOperatorSession();
   const workspace = useSectorWorkspace();
@@ -69,7 +82,7 @@ export default function ManualProductionEntryPage() {
     setCatalog({ scope, status: 'loading', cells: [], lots: [] });
     if (!enabled) return () => controller.abort();
     Promise.all([
-      supabase.from('cells').select('id,name,type,active').eq('active', true).order('name').abortSignal(controller.signal),
+      supabase.from('cells').select('id,name,active').eq('active', true).order('name').abortSignal(controller.signal),
       supabase.from('production_stage_policies').select('*').order('display_order', { ascending: true }).abortSignal(controller.signal),
       fetchAvailableGeneralLots(50, { signal: controller.signal }),
     ]).then(([cellResult, policyResult, lots]) => {
@@ -177,6 +190,8 @@ export default function ManualProductionEntryPage() {
         date: currentFilter.date });
       if (!result?.success) throw new Error('O servidor não confirmou o lançamento. Mantenha os dados e tente novamente.');
       if (!currentRef.current(captured)) return;
+      flushPendingMesInvalidation(queryClient);
+      MANUAL_RESULT_QUERY_KEYS.forEach(queryKey => queryClient.invalidateQueries({ queryKey }));
       const message = `Baixa de ${number(quantity)} peças registrada no lote ${selectedLot.code}.`;
       setForm(previous => previous.scope === captured ? { ...previous, quantity: '', notes: '' } : previous);
       setSubmission({ scope, busy: false, error: '', success: message });
@@ -196,6 +211,7 @@ export default function ManualProductionEntryPage() {
     <header className="manual-reference-header"><div className="manual-reference-heading"><span className="manual-reference-app-icon"><Grid2X2 aria-hidden="true" /></span><div><span>Produção, apontamentos e baixas</span><h1>Baixas Manuais de Produção</h1></div></div><div className="manual-reference-header-filters"><select aria-label="Período do histórico"><option>Dia</option></select><span className="manual-reference-date"><Input aria-label="Data da baixa e do histórico" type="date" max={todayInBrazil()} value={currentFilter.date} disabled={currentSubmission.busy} onChange={event => { if (event.target.value) updateFilter({ date: event.target.value }); }} /><span aria-hidden="true">{currentFilter.date.split('-').reverse().join('/')}</span></span><select aria-label="Filtrar dia por turno" value={currentFilter.shift} onChange={event => updateFilter({ shift: event.target.value })}><option value="">Todos os turnos</option>{SHIFTS.map(value => <option key={value}>{value}</option>)}</select><select aria-label="Filtrar dia por célula" value={currentFilter.headerCell} onChange={event => updateFilter({ headerCell: event.target.value })}><option value="">Todas as células</option>{currentCatalog.cells.map(cell => <option key={cell.id}>{cell.name}</option>)}</select></div><p>Registre manualmente a produção concluída por célula. A baixa atualiza os indicadores da célula sem criar leituras individuais.</p></header>
     {!enabled ? <p role="alert" className="manual-reference-message">{!canView ? 'Seu perfil não tem acesso às baixas manuais.' : 'Selecione e confirme o setor para consultar e registrar baixas.'}</p> : <>
       {currentCatalog.status === 'loading' && <p role="status" className="manual-reference-message">Carregando lotes e células autorizadas…</p>}
+      {currentCatalog.status === 'ready' && currentCatalog.lots.length === 0 && <p role="status" className="manual-reference-message">Nenhum lote ativo disponível no setor {context.name || 'selecionado'}. Confira o setor escolhido e os lotes cadastrados no PCP.</p>}
       {currentCatalog.status === 'error' && <div role="alert" className="manual-reference-message"><p>{currentCatalog.error}</p><Button variant="outline" onClick={refresh}>Tentar carregar novamente</Button></div>}
       {!canEdit && <p role="status" className="manual-reference-message">Seu perfil possui acesso de consulta. O registro de baixas não está autorizado.</p>}
       {operatorSession && !operatorReady && currentCatalog.status === 'ready' && <p role="alert" className="manual-reference-message">Confirme a célula e o posto da sessão operacional antes de registrar a baixa.</p>}

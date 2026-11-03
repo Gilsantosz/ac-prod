@@ -1,3 +1,4 @@
+import { DismissibleDetails } from '@/components/ui/dismissible-details';
 import { CalendarDays } from 'lucide-react';
 import { peoplePlanningWindow, peopleDashboardWindow } from '@/lib/peopleDashboardNavigation';
 import { addCivilDays } from '@/lib/peopleCapacityDomain';
@@ -13,13 +14,13 @@ function CivilDateField({ id, label, value, min, onChange }) {
 export default function PeopleCapacityFilters({ filters, cells = [], employees, capacity = false }) {
   const today = civilToday();
   return <div className={`people-capacity-reference-filters${capacity ? ' is-capacity' : ''}`}>
-    <div className="people-reference-period"><label htmlFor="people-filter-from">Período</label><div>
-      <details className="people-reference-period-shortcuts"><summary aria-label="Escolher período"><CalendarDays aria-hidden="true" /></summary><div>
+    <div className="people-capacity-period"><label htmlFor="people-filter-from">Período</label><div>
+      <DismissibleDetails className="people-reference-period-shortcuts"><summary aria-label="Escolher período"><CalendarDays aria-hidden="true" /></summary><div onClick={event => { if (event.target.closest('button')) event.currentTarget.closest('details').open = false; }}>
         <button type="button" aria-pressed={filters.from === today && filters.to === today} onClick={()=>filters.setFilters({...peopleDashboardWindow(today,'today'),window:'today',detail:'',source_revision:''})}>Hoje</button>
         <button type="button" onClick={()=>filters.setFilters({from:civilToday(),to:addCivilDays(civilToday(),6),year:'',window:'week'})}>Semana</button>
         <button type="button" onClick={()=>filters.setFilters({from:`${civilToday().slice(0,7)}-01`,to:monthLast(civilToday()),year:'',window:'month'})}>Mês atual</button>
         <button type="button" onClick={()=>filters.setFilters({...peoplePlanningWindow(civilToday()),year:'',window:''})}>Próximos 12 meses</button>
-      </div></details><CivilDateField id="people-filter-from" label="De" value={filters.from} onChange={value=>filters.setFilter('from',value)} />
+      </div></DismissibleDetails><CivilDateField id="people-filter-from" label="De" value={filters.from} onChange={value=>filters.setFilter('from',value)} />
       <span aria-hidden="true">–</span><CivilDateField id="people-filter-to" label="Até" min={filters.from} value={filters.to} onChange={value=>filters.setFilter('to',value)} />
     </div></div>
     <div><label htmlFor="people-filter-cell">Célula</label><select id="people-filter-cell" value={filters.cells?.length > 1 ? '__selection' : cells.find(row => row.id === filters.cell)?.name || filters.cell}

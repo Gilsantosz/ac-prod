@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { activeAppRoutes, canUserViewRoute } from '@/config/appRoutes';
+import { activeAppRoutes, canUserViewRoute, getRouteAccess } from '@/config/appRoutes';
 import {
   activeSidebarPath, buildSidebarGroups, parseSidebarPreferences, readSidebarPreferences,
   sidebarPreferenceKey, writeSidebarPreferences,
@@ -7,7 +7,7 @@ import {
 
 const admin = { id: 'admin-1', role: 'admin', permissions: {} };
 const pages = {
-  operation: ['/', '/coleta', '/rastreabilidade', '/pcp', '/pcp/historico', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao'],
+  operation: ['/', '/coleta', '/rastreabilidade', '/pcp', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao'],
   consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes', '/embalagem', '/expedicao'],
   management: ['/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
@@ -16,11 +16,11 @@ const pages = {
 const allItems = groups => groups.flatMap(group => group.items);
 
 describe('organização e busca do menu lateral', () => {
-  it('apresenta as 36 páginas autorizadas nos cinco grupos e na ordem de uso aprovada', () => {
+  it('apresenta as 35 páginas autorizadas nos cinco grupos e na ordem de uso aprovada', () => {
     const groups = buildSidebarGroups(admin);
     expect(groups.map(group => group.label)).toEqual(['Operação', 'Consultas', 'Gestão', 'Pessoas e capacidade', 'Administração']);
     expect(Object.fromEntries(groups.map(group => [group.key, group.items.map(item => item.path)]))).toEqual(pages);
-    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(36);
+    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(35);
     expect(allItems(groups).map(item => item.path).sort()).toEqual(activeAppRoutes.filter(item => item.showInSidebar).map(item => item.path).sort());
     expect(groups.find(group => group.key === 'consultation').items.map(item => item.sidebarLabel)).toEqual([
       'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Acompanhamento', 'Embalagem', 'Expedição',
@@ -52,6 +52,20 @@ describe('organização e busca do menu lateral', () => {
     expect(buildSidebarGroups({ ...admin, active: false })).toEqual([]);
   });
 
+  it('mantém o histórico dentro do PCP e seus links diretos sem criar um segundo item no menu', () => {
+    const reader = { role: 'viewer', permissions: { view_pcp: true, manage_pcp: false } };
+    const paths = allItems(buildSidebarGroups(reader)).map(item => item.path);
+    expect(paths).toContain('/pcp');
+    expect(paths).not.toContain('/pcp/historico');
+    expect(allItems(buildSidebarGroups(admin, 'histórico de importações'))).toEqual([]);
+    for (const path of ['/pcp/historico', '/integracoes/promob/historico']) {
+      expect(canUserViewRoute(reader, path)).toBe(true);
+      expect(canUserViewRoute({ ...reader, permissions: { view_pcp: false } }, path)).toBe(false);
+      expect(getRouteAccess(path).path).toBe('/pcp/historico');
+      expect(activeSidebarPath(path)).toBe('/pcp');
+    }
+  });
+
   it('move Operadores para Pessoas sem exigir a permissão de pessoas ou concedê-la', () => {
     const user = { id: 'operator-view', role: 'operator', permissions: { view_operators: true, view_people_capacity: false } };
     const people = buildSidebarGroups(user).find(group => group.key === 'people');
@@ -76,7 +90,7 @@ describe('página selecionada e subrotas do menu', () => {
     ['/integracoes/promob', '/pcp'], ['/rotas-produtivas', '/pcp'],
     ['/rastreabilidade/marcenaria', '/marcenaria'], ['/rastreabilidade/alertas', '/alertas-mes'],
     ['/alertas-mes/dashboard', '/alertas-mes/dashboard'], ['/reposicao/posto', '/reposicao'],
-    ['/pcp/historico', '/pcp/historico'], ['/integracoes/promob/historico', '/pcp/historico'],
+    ['/pcp/historico', '/pcp'], ['/integracoes/promob/historico', '/pcp'],
     ['/relatorio-producao-manual', '/relatorio-producao-manual'], ['/entrada-manual', '/baixa-manual'],
     ['/coleta-rastreabilidade', '/coleta'], ['/logs-sistema', '/configuracoes'],
     ['/logs-integridade', '/configuracoes'], ['/downloads-backups', '/configuracoes'],

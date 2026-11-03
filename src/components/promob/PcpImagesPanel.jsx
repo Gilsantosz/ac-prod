@@ -322,8 +322,8 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     {images.length > 0 && !rows.length && <p className="text-xs text-muted-foreground">Aguardando o plano ou a escolha do lote para conferir as correspondências.</p>}
     {(matches.conflicts.length > 0 || matches.rejected.length > 0 || matches.unmatched.length > 0 && rows.length > 0) && <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">Há imagens com pendências. Confira as correspondências antes de enviar.</p>}
     <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-      {selectionMode === undefined && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => imageRef.current?.click()}><ImagePlus className="mr-2 size-4" />Selecionar imagens</Button>}
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => { setPickerOpen(true); folderRef.current?.click(); }}><FolderOpen className="mr-2 size-4" />Selecionar pasta</Button>
+      {selectionMode === undefined && <Button type="button" size="sm" className="pcp-select-images-button bg-blue-600 text-white hover:bg-blue-700" disabled={disabled} onClick={() => imageRef.current?.click()}><ImagePlus className="mr-2 size-4" />Selecionar imagens</Button>}
+      <Button type="button" size="sm" className="pcp-select-folder-button bg-blue-600 text-white hover:bg-blue-700" disabled={disabled} onClick={() => { setPickerOpen(true); folderRef.current?.click(); }}><FolderOpen className="mr-2 size-4" />Selecionar pasta</Button>
       {images.length > 0 && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => { setImages([]); setResult(null); }}>Limpar seleção ({images.length})</Button>}
     </div>
     <p className="text-xs text-muted-foreground">PNG, JPG, BMP e WebP · até 10 MB por imagem</p>
