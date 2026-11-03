@@ -1,0 +1,2571 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+stderr | src/components/users/UserList.sector.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ❯ src/components/users/UserList.sector.test.jsx (10 tests | 1 failed) 5095ms
+   ✓ hides other-sector badges and retains hidden assignments when editing a name  621ms
+   ✓ does not show foreign cells when the authorized account has no local cells 87ms
+   ✓ identifies administrators as global instead of claiming sector membership 92ms
+   ✓ preserves a legacy consultation denial when saving an existing user  310ms
+   ✓ saves consultation access independently of Kanban for an existing user  431ms
+   ✓ loads the saved phone and normalizes an edited Brazilian number  321ms
+   ✓ allows adding or removing a phone without enabling report delivery  309ms
+   ✓ rejects an invalid phone before submitting profile changes 276ms
+   ✓ waits for the server and keeps the edited phone when saving fails  510ms
+   × selects one account and protects the active draft until cancellation 2133ms
+     → Unable to find an accessible element with the role "combobox" and name "Filtrar contas por papel"
+
+Here are the accessible roles:
+
+  region:
+
+  Name "Detalhes e permissões do usuário selecionado":
+  <section
+    aria-label="Detalhes e permissões do usuário selecionado"
+    class="user-account-detail"
+  />
+
+  Name "Permissões por página":
+  <section
+    aria-label="Permissões por página"
+  />
+
+  Name "Escopos e permissões específicas":
+  <section
+    aria-label="Escopos e permissões específicas"
+    class="space-y-4"
+  />
+
+  --------------------------------------------------
+  heading:
+
+  Name "Editar colaborador":
+  <h4
+    class="flex items-center gap-2 font-semibold text-foreground"
+  />
+
+  --------------------------------------------------
+  button:
+
+  Name "Cancelar":
+  <button
+    class="inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-8 rounded-md px-3 gap-1.5 text-xs"
+  />
+
+  Name "Salvar alterações":
+  <button
+    class="inline-flex items-center justify-center whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 bg-primary text-primary-foreground shadow hover:bg-primary/90 h-8 rounded-md gap-1.5 px-4 text-xs font-bold"
+  />
+
+  Name "Corte CS":
+  <button
+    class="flex items-center justify-between rounded-lg border px-3 py-2 text-xs transition-colors border-primary bg-primary/10 font-semibold"
+    type="button"
+  />
+
+  Name "Visualizar Painéis":
+  <button
+    aria-label="Visualizar Painéis"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Coleta / Bipagem":
+  <button
+    aria-label="Visualizar Coleta / Bipagem"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Coleta / Bipagem":
+  <button
+    aria-label="Editar Coleta / Bipagem"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Kanban":
+  <button
+    aria-label="Visualizar Kanban"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Marcenaria":
+  <button
+    aria-label="Visualizar Marcenaria"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Marcenaria":
+  <button
+    aria-label="Editar Marcenaria"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar PCP / Retaguarda":
+  <button
+    aria-label="Visualizar PCP / Retaguarda"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar PCP / Retaguarda":
+  <button
+    aria-label="Editar PCP / Retaguarda"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Histórico de importações":
+  <button
+    aria-label="Visualizar Histórico de importações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Histórico de importações":
+  <button
+    aria-label="Editar Histórico de importações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Baixas Manuais de Produção":
+  <button
+    aria-label="Visualizar Baixas Manuais de Produção"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Baixas Manuais de Produção":
+  <button
+    aria-label="Editar Baixas Manuais de Produção"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Alertas MES":
+  <button
+    aria-label="Visualizar Alertas MES"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Alertas MES":
+  <button
+    aria-label="Editar Alertas MES"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Dashboard MES":
+  <button
+    aria-label="Visualizar Dashboard MES"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Reposição":
+  <button
+    aria-label="Visualizar Reposição"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Reposição":
+  <button
+    aria-label="Editar Reposição"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Consulta de Lotes e Pedidos":
+  <button
+    aria-label="Visualizar Consulta de Lotes e Pedidos"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Consulta pelo celular":
+  <button
+    aria-label="Visualizar Consulta pelo celular"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Etiquetas salvas":
+  <button
+    aria-label="Visualizar Etiquetas salvas"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Integridade do Lote":
+  <button
+    aria-label="Visualizar Integridade do Lote"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Integridade do Lote":
+  <button
+    aria-label="Editar Integridade do Lote"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Acompanhamento de Lotes":
+  <button
+    aria-label="Visualizar Acompanhamento de Lotes"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Resumo Diário":
+  <button
+    aria-label="Visualizar Resumo Diário"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Resumo Diário":
+  <button
+    aria-label="Editar Resumo Diário"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar OEE":
+  <button
+    aria-label="Visualizar OEE"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Relatório de produção manual":
+  <button
+    aria-label="Visualizar Relatório de produção manual"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Relatório de produção manual":
+  <button
+    aria-label="Editar Relatório de produção manual"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Relatórios":
+  <button
+    aria-label="Visualizar Relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Relatórios":
+  <button
+    aria-label="Editar Relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Ocorrências":
+  <button
+    aria-label="Visualizar Ocorrências"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Ocorrências":
+  <button
+    aria-label="Editar Ocorrências"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Qualidade":
+  <button
+    aria-label="Visualizar Qualidade"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Qualidade":
+  <button
+    aria-label="Editar Qualidade"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar IA Operacional":
+  <button
+    aria-label="Visualizar IA Operacional"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar IA Operacional":
+  <button
+    aria-label="Editar IA Operacional"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Gamificação":
+  <button
+    aria-label="Visualizar Gamificação"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Visão geral de pessoas":
+  <button
+    aria-label="Visualizar Visão geral de pessoas"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Visão geral de pessoas":
+  <button
+    aria-label="Editar Visão geral de pessoas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Férias e planejamento":
+  <button
+    aria-label="Visualizar Férias e planejamento"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Férias e planejamento":
+  <button
+    aria-label="Editar Férias e planejamento"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Calendário de pessoas":
+  <button
+    aria-label="Visualizar Calendário de pessoas"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Calendário de pessoas":
+  <button
+    aria-label="Editar Calendário de pessoas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Ausências":
+  <button
+    aria-label="Visualizar Ausências"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Ausências":
+  <button
+    aria-label="Editar Ausências"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Capacidade e cobertura":
+  <button
+    aria-label="Visualizar Capacidade e cobertura"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Capacidade e cobertura":
+  <button
+    aria-label="Editar Capacidade e cobertura"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Operadores":
+  <button
+    aria-label="Visualizar Operadores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Operadores":
+  <button
+    aria-label="Editar Operadores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Setores":
+  <button
+    aria-label="Visualizar Setores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Editar Setores":
+  <button
+    aria-label="Editar Setores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Células, Máquinas e Metas":
+  <button
+    aria-label="Visualizar Células, Máquinas e Metas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Células, Máquinas e Metas":
+  <button
+    aria-label="Editar Células, Máquinas e Metas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Usuários":
+  <button
+    aria-label="Visualizar Usuários"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Usuários":
+  <button
+    aria-label="Editar Usuários"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Envio de relatórios":
+  <button
+    aria-label="Visualizar Envio de relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Envio de relatórios":
+  <button
+    aria-label="Editar Envio de relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Configurações":
+  <button
+    aria-label="Visualizar Configurações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Editar Configurações":
+  <button
+    aria-label="Editar Configurações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Logs do Sistema":
+  <button
+    aria-label="Visualizar Logs do Sistema"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Backups & Drive":
+  <button
+    aria-label="Visualizar Backups & Drive"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Editar Backups & Drive":
+  <button
+    aria-label="Editar Backups & Drive"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Logs de Integridade":
+  <button
+    aria-label="Visualizar Logs de Integridade"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  --------------------------------------------------
+  textbox:
+
+  Name "Celular de contato / Telegram (opcional)":
+  <input
+    aria-describedby="edit-phone-help-second-account"
+    autocomplete="tel"
+    class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+    id="edit-phone-second-account"
+    placeholder="(11) 99999-9999"
+    type="tel"
+    value=""
+  />
+
+  Name "Nome completo":
+  <input
+    class="flex w-full rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm h-9 text-xs"
+    id="edit-name-second-account"
+    required=""
+    value="Rascunho local"
+  />
+
+  --------------------------------------------------
+  paragraph:
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+    id="edit-phone-help-second-account"
+  />
+
+  Name "":
+  <p
+    class="text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-sm font-semibold text-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+  />
+
+  --------------------------------------------------
+  combobox:
+
+  Name "":
+  <button
+    aria-autocomplete="none"
+    aria-controls="radix-:r1h:"
+    aria-expanded="false"
+    class="flex w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 shadow-sm ring-offset-background data-[placeholder]:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 h-9 text-xs"
+    data-state="closed"
+    dir="ltr"
+    role="combobox"
+    type="button"
+  />
+
+  --------------------------------------------------
+  group:
+
+  Name "Autorizações de pessoas e capacidade":
+  <fieldset
+    class="space-y-3 rounded-2xl border border-border p-4"
+  />
+
+  Name "Conciliação de embalagem por CSV":
+  <fieldset
+    class="space-y-3 rounded-2xl border border-border p-4"
+  />
+
+  --------------------------------------------------
+  checkbox:
+
+  Name "Gerenciar cadastros, direitos e ausências":
+  <button
+    aria-checked="false"
+    aria-label="Gerenciar cadastros, direitos e ausências"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Aprovar férias da equipe (superior responsável)":
+  <button
+    aria-checked="false"
+    aria-label="Aprovar férias da equipe (superior responsável)"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Gerenciar escalas, competências e modelos de capacidade":
+  <button
+    aria-checked="false"
+    aria-label="Gerenciar escalas, competências e modelos de capacidade"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Configurar e homologar o módulo de pessoas":
+  <button
+    aria-checked="false"
+    aria-label="Configurar e homologar o módulo de pessoas"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Conciliar faltantes, confirmar baixas externas e gerar reposições por CSV":
+  <button
+    aria-checked="true"
+    aria-label="Conciliar faltantes, confirmar baixas externas e gerar reposições por CSV"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-disabled=""
+    data-state="checked"
+    disabled=""
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <div
+      class="user-directory space-y-4"
+    >
+      <div
+        class="user-master-detail user-master-detail-editing"
+      >
+        <section
+          aria-label="Contas cadastradas"
+          class="user-account-list"
+        >
+          <div
+            class="user-list-filters"
+          >
+            <select
+              aria-label="Filtrar contas por papel"
+              disabled=""
+            >
+              <option
+                value="all"
+              >
+                Todos os papéis
+              </option>
+              <option
+                value="operator"
+              >
+                Operador / Usuário
+              </option>
+              <option
+                value="viewer"
+              >
+                Visualizador / Auditor
+              </option>
+              <option
+                value="supervisor"
+              >
+                Supervisor / Líder
+              </option>
+              <option
+                value="quality_manager"
+              >
+                Qualidade
+              </option>
+              <option
+                value="manager"
+              >
+                Gestor
+              </option>
+              <option
+                value="admin"
+              >
+                Administrador
+              </option>
+            </select>
+            <select
+              aria-label="Filtrar contas por situação"
+              disabled=""
+            >
+              <option
+                value="all"
+              >
+                Todas as situações
+              </option>
+              <option
+                value="active"
+              >
+                Ativos
+              </option>
+              <option
+                value="inactive"
+              >
+                Inativos
+              </option>
+            </select>
+            <select
+              aria-label="Filtrar contas por célula"
+              disabled=""
+            >
+              <option
+                value="all"
+              >
+                Todas as células
+              </option>
+              <option
+                value="Corte CS"
+              >
+                Corte CS
+              </option>
+            </select>
+            <span
+              role="status"
+            >
+              2
+               usuários
+            </span>
+            <select
+              aria-label="Ordenar contas"
+              disabled=""
+            >
+              <option
+                value="recent"
+              >
+                Mais recentes
+              </option>
+              <option
+                value="name"
+              >
+                Nome A–Z
+              </option>
+            </select>
+          </div>
+          <div
+            class="user-accounts-table-wrap"
+          >
+            <table
+              class="user-accounts-table"
+            >
+              <thead>
+                <tr>
+                  <th>
+                    Usuário
+                  </th>
+                  <th>
+                    Papel
+                  </th>
+                  <th>
+                    Situação
+                  </th>
+                  <th>
+                    Células autorizadas
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  data-selected="false"
+                >
+                  <td>
+                    <button
+                      aria-pressed="false"
+                      disabled=""
+                      type="button"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="user-account-avatar"
+                      >
+                        PS
+                      </span>
+                      <span>
+                        <strong>
+                          Pessoa sintética
+                        </strong>
+                        <small>
+                          synthetic@example.invalid
+                        </small>
+                      </span>
+                    </button>
+                  </td>
+                  <td>
+                    <span
+                      class="user-account-role"
+                      data-role="operator"
+                    >
+                      Operador
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      class="b3-state"
+                      data-active="true"
+                    >
+                      Ativo
+                    </span>
+                  </td>
+                  <td>
+                    <div
+                      class="b3-cell-tags"
+                    >
+                      <span>
+                        Corte CS
+                      </span>
+                    </div>
+     ...
+stderr | src/pages/Users.permissions.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/Users.permissions.test.jsx (2 tests) 317ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/users/UserList.sector.test.jsx > selects one account and protects the active draft until cancellation
+TestingLibraryElementError: Unable to find an accessible element with the role "combobox" and name "Filtrar contas por papel"
+
+Here are the accessible roles:
+
+  region:
+
+  Name "Detalhes e permissões do usuário selecionado":
+  <section
+    aria-label="Detalhes e permissões do usuário selecionado"
+    class="user-account-detail"
+  />
+
+  Name "Permissões por página":
+  <section
+    aria-label="Permissões por página"
+  />
+
+  Name "Escopos e permissões específicas":
+  <section
+    aria-label="Escopos e permissões específicas"
+    class="space-y-4"
+  />
+
+  --------------------------------------------------
+  heading:
+
+  Name "Editar colaborador":
+  <h4
+    class="flex items-center gap-2 font-semibold text-foreground"
+  />
+
+  --------------------------------------------------
+  button:
+
+  Name "Cancelar":
+  <button
+    class="inline-flex items-center justify-center whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-8 rounded-md px-3 gap-1.5 text-xs"
+  />
+
+  Name "Salvar alterações":
+  <button
+    class="inline-flex items-center justify-center whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 bg-primary text-primary-foreground shadow hover:bg-primary/90 h-8 rounded-md gap-1.5 px-4 text-xs font-bold"
+  />
+
+  Name "Corte CS":
+  <button
+    class="flex items-center justify-between rounded-lg border px-3 py-2 text-xs transition-colors border-primary bg-primary/10 font-semibold"
+    type="button"
+  />
+
+  Name "Visualizar Painéis":
+  <button
+    aria-label="Visualizar Painéis"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Coleta / Bipagem":
+  <button
+    aria-label="Visualizar Coleta / Bipagem"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Coleta / Bipagem":
+  <button
+    aria-label="Editar Coleta / Bipagem"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Kanban":
+  <button
+    aria-label="Visualizar Kanban"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Marcenaria":
+  <button
+    aria-label="Visualizar Marcenaria"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Marcenaria":
+  <button
+    aria-label="Editar Marcenaria"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar PCP / Retaguarda":
+  <button
+    aria-label="Visualizar PCP / Retaguarda"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar PCP / Retaguarda":
+  <button
+    aria-label="Editar PCP / Retaguarda"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Histórico de importações":
+  <button
+    aria-label="Visualizar Histórico de importações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Histórico de importações":
+  <button
+    aria-label="Editar Histórico de importações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Baixas Manuais de Produção":
+  <button
+    aria-label="Visualizar Baixas Manuais de Produção"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Baixas Manuais de Produção":
+  <button
+    aria-label="Editar Baixas Manuais de Produção"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Alertas MES":
+  <button
+    aria-label="Visualizar Alertas MES"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Alertas MES":
+  <button
+    aria-label="Editar Alertas MES"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Dashboard MES":
+  <button
+    aria-label="Visualizar Dashboard MES"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Reposição":
+  <button
+    aria-label="Visualizar Reposição"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Reposição":
+  <button
+    aria-label="Editar Reposição"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Consulta de Lotes e Pedidos":
+  <button
+    aria-label="Visualizar Consulta de Lotes e Pedidos"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Consulta pelo celular":
+  <button
+    aria-label="Visualizar Consulta pelo celular"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Etiquetas salvas":
+  <button
+    aria-label="Visualizar Etiquetas salvas"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Integridade do Lote":
+  <button
+    aria-label="Visualizar Integridade do Lote"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Integridade do Lote":
+  <button
+    aria-label="Editar Integridade do Lote"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Acompanhamento de Lotes":
+  <button
+    aria-label="Visualizar Acompanhamento de Lotes"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Resumo Diário":
+  <button
+    aria-label="Visualizar Resumo Diário"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Resumo Diário":
+  <button
+    aria-label="Editar Resumo Diário"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar OEE":
+  <button
+    aria-label="Visualizar OEE"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Relatório de produção manual":
+  <button
+    aria-label="Visualizar Relatório de produção manual"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Relatório de produção manual":
+  <button
+    aria-label="Editar Relatório de produção manual"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Relatórios":
+  <button
+    aria-label="Visualizar Relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Relatórios":
+  <button
+    aria-label="Editar Relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Ocorrências":
+  <button
+    aria-label="Visualizar Ocorrências"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Ocorrências":
+  <button
+    aria-label="Editar Ocorrências"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Qualidade":
+  <button
+    aria-label="Visualizar Qualidade"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Qualidade":
+  <button
+    aria-label="Editar Qualidade"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar IA Operacional":
+  <button
+    aria-label="Visualizar IA Operacional"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar IA Operacional":
+  <button
+    aria-label="Editar IA Operacional"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Gamificação":
+  <button
+    aria-label="Visualizar Gamificação"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Visualizar Visão geral de pessoas":
+  <button
+    aria-label="Visualizar Visão geral de pessoas"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Visão geral de pessoas":
+  <button
+    aria-label="Editar Visão geral de pessoas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Férias e planejamento":
+  <button
+    aria-label="Visualizar Férias e planejamento"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Férias e planejamento":
+  <button
+    aria-label="Editar Férias e planejamento"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Calendário de pessoas":
+  <button
+    aria-label="Visualizar Calendário de pessoas"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Calendário de pessoas":
+  <button
+    aria-label="Editar Calendário de pessoas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Ausências":
+  <button
+    aria-label="Visualizar Ausências"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Ausências":
+  <button
+    aria-label="Editar Ausências"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Capacidade e cobertura":
+  <button
+    aria-label="Visualizar Capacidade e cobertura"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  Name "Editar Capacidade e cobertura":
+  <button
+    aria-label="Editar Capacidade e cobertura"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Operadores":
+  <button
+    aria-label="Visualizar Operadores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Operadores":
+  <button
+    aria-label="Editar Operadores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Setores":
+  <button
+    aria-label="Visualizar Setores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Editar Setores":
+  <button
+    aria-label="Editar Setores"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Células, Máquinas e Metas":
+  <button
+    aria-label="Visualizar Células, Máquinas e Metas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Células, Máquinas e Metas":
+  <button
+    aria-label="Editar Células, Máquinas e Metas"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Usuários":
+  <button
+    aria-label="Visualizar Usuários"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Usuários":
+  <button
+    aria-label="Editar Usuários"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Envio de relatórios":
+  <button
+    aria-label="Visualizar Envio de relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Editar Envio de relatórios":
+  <button
+    aria-label="Editar Envio de relatórios"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted"
+    type="button"
+  />
+
+  Name "Visualizar Configurações":
+  <button
+    aria-label="Visualizar Configurações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Editar Configurações":
+  <button
+    aria-label="Editar Configurações"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Logs do Sistema":
+  <button
+    aria-label="Visualizar Logs do Sistema"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Backups & Drive":
+  <button
+    aria-label="Visualizar Backups & Drive"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Editar Backups & Drive":
+  <button
+    aria-label="Editar Backups & Drive"
+    aria-pressed="false"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-border bg-card text-muted-foreground hover:bg-muted cursor-not-allowed opacity-40"
+    disabled=""
+    type="button"
+  />
+
+  Name "Visualizar Logs de Integridade":
+  <button
+    aria-label="Visualizar Logs de Integridade"
+    aria-pressed="true"
+    class="mx-auto flex h-8 w-12 items-center justify-center rounded-lg border transition-colors border-primary bg-primary text-primary-foreground"
+    type="button"
+  />
+
+  --------------------------------------------------
+  textbox:
+
+  Name "Celular de contato / Telegram (opcional)":
+  <input
+    aria-describedby="edit-phone-help-second-account"
+    autocomplete="tel"
+    class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+    id="edit-phone-second-account"
+    placeholder="(11) 99999-9999"
+    type="tel"
+    value=""
+  />
+
+  Name "Nome completo":
+  <input
+    class="flex w-full rounded-md border border-input bg-transparent px-3 py-1 shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm h-9 text-xs"
+    id="edit-name-second-account"
+    required=""
+    value="Rascunho local"
+  />
+
+  --------------------------------------------------
+  paragraph:
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+    id="edit-phone-help-second-account"
+  />
+
+  Name "":
+  <p
+    class="text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-sm font-semibold text-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-sm font-medium text-foreground"
+  />
+
+  Name "":
+  <p
+    class="truncate text-[11px] text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+  />
+
+  Name "":
+  <p
+    class="text-xs text-muted-foreground"
+  />
+
+  --------------------------------------------------
+  combobox:
+
+  Name "":
+  <button
+    aria-autocomplete="none"
+    aria-controls="radix-:r1h:"
+    aria-expanded="false"
+    class="flex w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 shadow-sm ring-offset-background data-[placeholder]:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 h-9 text-xs"
+    data-state="closed"
+    dir="ltr"
+    role="combobox"
+    type="button"
+  />
+
+  --------------------------------------------------
+  group:
+
+  Name "Autorizações de pessoas e capacidade":
+  <fieldset
+    class="space-y-3 rounded-2xl border border-border p-4"
+  />
+
+  Name "Conciliação de embalagem por CSV":
+  <fieldset
+    class="space-y-3 rounded-2xl border border-border p-4"
+  />
+
+  --------------------------------------------------
+  checkbox:
+
+  Name "Gerenciar cadastros, direitos e ausências":
+  <button
+    aria-checked="false"
+    aria-label="Gerenciar cadastros, direitos e ausências"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Aprovar férias da equipe (superior responsável)":
+  <button
+    aria-checked="false"
+    aria-label="Aprovar férias da equipe (superior responsável)"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Gerenciar escalas, competências e modelos de capacidade":
+  <button
+    aria-checked="false"
+    aria-label="Gerenciar escalas, competências e modelos de capacidade"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Configurar e homologar o módulo de pessoas":
+  <button
+    aria-checked="false"
+    aria-label="Configurar e homologar o módulo de pessoas"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-state="unchecked"
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  Name "Conciliar faltantes, confirmar baixas externas e gerar reposições por CSV":
+  <button
+    aria-checked="true"
+    aria-label="Conciliar faltantes, confirmar baixas externas e gerar reposições por CSV"
+    class="peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+    data-disabled=""
+    data-state="checked"
+    disabled=""
+    role="checkbox"
+    type="button"
+    value="on"
+  />
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+<body>
+  <div>
+    <div
+      class="user-directory space-y-4"
+    >
+      <div
+        class="user-master-detail user-master-detail-editing"
+      >
+        <section
+          aria-label="Contas cadastradas"
+          class="user-account-list"
+        >
+          <div
+            class="user-list-filters"
+          >
+            <select
+              aria-label="Filtrar contas por papel"
+              disabled=""
+            >
+              <option
+                value="all"
+              >
+                Todos os papéis
+              </option>
+              <option
+                value="operator"
+              >
+                Operador / Usuário
+              </option>
+              <option
+                value="viewer"
+              >
+                Visualizador / Auditor
+              </option>
+              <option
+                value="supervisor"
+              >
+                Supervisor / Líder
+              </option>
+              <option
+                value="quality_manager"
+              >
+                Qualidade
+              </option>
+              <option
+                value="manager"
+              >
+                Gestor
+              </option>
+              <option
+                value="admin"
+              >
+                Administrador
+              </option>
+            </select>
+            <select
+              aria-label="Filtrar contas por situação"
+              disabled=""
+            >
+              <option
+                value="all"
+              >
+                Todas as situações
+              </option>
+              <option
+                value="active"
+              >
+                Ativos
+              </option>
+              <option
+                value="inactive"
+              >
+                Inativos
+              </option>
+            </select>
+            <select
+              aria-label="Filtrar contas por célula"
+              disabled=""
+            >
+              <option
+                value="all"
+              >
+                Todas as células
+              </option>
+              <option
+                value="Corte CS"
+              >
+                Corte CS
+              </option>
+            </select>
+            <span
+              role="status"
+            >
+              2
+               usuários
+            </span>
+            <select
+              aria-label="Ordenar contas"
+              disabled=""
+            >
+              <option
+                value="recent"
+              >
+                Mais recentes
+              </option>
+              <option
+                value="name"
+              >
+                Nome A–Z
+              </option>
+            </select>
+          </div>
+          <div
+            class="user-accounts-table-wrap"
+          >
+            <table
+              class="user-accounts-table"
+            >
+              <thead>
+                <tr>
+                  <th>
+                    Usuário
+                  </th>
+                  <th>
+                    Papel
+                  </th>
+                  <th>
+                    Situação
+                  </th>
+                  <th>
+                    Células autorizadas
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  data-selected="false"
+                >
+                  <td>
+                    <button
+                      aria-pressed="false"
+                      disabled=""
+                      type="button"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="user-account-avatar"
+                      >
+                        PS
+                      </span>
+                      <span>
+                        <strong>
+                          Pessoa sintética
+                        </strong>
+                        <small>
+                          synthetic@example.invalid
+                        </small>
+                      </span>
+                    </button>
+                  </td>
+                  <td>
+                    <span
+                      class="user-account-role"
+                      data-role="operator"
+                    >
+                      Operador
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      class="b3-state"
+                      data-active="true"
+                    >
+                      Ativo
+                    </span>
+                  </td>
+                  <td>
+                    <div
+                      class="b3-cell-tags"
+                    >
+                      <span>
+                        Corte CS
+                      </span>
+                    </div>
+     ...
+ ❯ Object.getElementError ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/components/users/UserList.sector.test.jsx:106:17
+    104|   expect(screen.getByText('Pessoa sintética', { exact: true }).closest…
+    105|   expect(onEditingChange).toHaveBeenLastCalledWith(true);
+    106|   expect(screen.getByRole('combobox', { name: 'Filtrar contas por pape…
+       |                 ^
+    107|   expect(screen.getByRole('combobox', { name: 'Filtrar contas por situ…
+    108|   expect(screen.getByRole('combobox', { name: 'Filtrar contas por célu…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 11 passed (12)
+   Start at  20:49:06
+   Duration  12.04s (transform 711ms, setup 729ms, collect 3.69s, tests 5.41s, environment 1.46s, prepare 206ms)
+

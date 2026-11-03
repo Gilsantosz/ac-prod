@@ -1,0 +1,19 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleVacationWorkflowEditor.test.jsx (14 tests) 1332ms
+   ✓ vacation planning, separate confirmation and revisioned editing > approves an emergency date without RH references or acquisition completion  411ms
+ ✓ src/lib/peopleVacationAutoPlanner.test.js (16 tests) 211ms
+ ✓ src/components/people/PeopleControlVacationEditor.test.jsx (8 tests) 696ms
+ ✓ src/components/people/peopleVacationPlanning.test.js (5 tests) 29ms
+ ✓ src/components/people/PeopleVacationAutoPlanner.test.jsx (8 tests) 504ms
+   ✓ vacation generator review and period colors > generates suggestions and explicit staffing impact without saving; invalidates them on a new revision  329ms
+ ✓ src/pages/people/Absences.reference.test.jsx (3 tests) 741ms
+   ✓ absence reference layout preserves authorized facts > keeps hour calculation explicit and opens the saved manual origin without a write  498ms
+ ✓ src/lib/peopleVacationReferenceData.test.js (5 tests) 17ms
+
+ Test Files  7 passed (7)
+      Tests  59 passed (59)
+   Start at  19:39:00
+   Duration  16.99s (transform 1.04s, setup 1.64s, collect 5.66s, tests 3.53s, environment 3.69s, prepare 741ms)
+

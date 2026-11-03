@@ -1,5 +1,5 @@
 import { CalendarDays } from 'lucide-react';
-import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
+import { peoplePlanningWindow, peopleDashboardWindow } from '@/lib/peopleDashboardNavigation';
 import { addCivilDays } from '@/lib/peopleCapacityDomain';
 import { civilDate, civilToday, monthLast } from './peoplePresentation';
 
@@ -11,9 +11,11 @@ function CivilDateField({ id, label, value, min, onChange }) {
 /** The two civil dates remain independently editable and keep the existing URL
  * filters, including multi-cell/shift deep links. */
 export default function PeopleCapacityFilters({ filters, cells = [], employees, capacity = false }) {
+  const today = civilToday();
   return <div className={`people-capacity-reference-filters${capacity ? ' is-capacity' : ''}`}>
     <div className="people-reference-period"><label htmlFor="people-filter-from">Período</label><div>
       <details className="people-reference-period-shortcuts"><summary aria-label="Escolher período"><CalendarDays aria-hidden="true" /></summary><div>
+        <button type="button" aria-pressed={filters.from === today && filters.to === today} onClick={()=>filters.setFilters({...peopleDashboardWindow(today,'today'),window:'today',detail:'',source_revision:''})}>Hoje</button>
         <button type="button" onClick={()=>filters.setFilters({from:civilToday(),to:addCivilDays(civilToday(),6),year:'',window:'week'})}>Semana</button>
         <button type="button" onClick={()=>filters.setFilters({from:`${civilToday().slice(0,7)}-01`,to:monthLast(civilToday()),year:'',window:'month'})}>Mês atual</button>
         <button type="button" onClick={()=>filters.setFilters({...peoplePlanningWindow(civilToday()),year:'',window:''})}>Próximos 12 meses</button>

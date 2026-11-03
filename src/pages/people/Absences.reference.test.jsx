@@ -1,4 +1,5 @@
 import {render,screen,fireEvent} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,it,expect,vi} from 'vitest';
 import Absences from './Absences';
@@ -18,6 +19,16 @@ describe('absence reference layout preserves authorized facts',()=>{
    expect(link).toHaveAttribute('href',expect.stringContaining('date=2026-11-04'));
    expect(link).toHaveAttribute('href',expect.stringContaining('sector=LSM'));
   }
+ });
+ it('opens manual-origin metadata in a portal without changing the original origin link',async()=>{
+  mount();
+  await userEvent.click(screen.getAllByRole('button',{name:'Mais informações de Bruno',exact:true})[0]);
+  const info=await screen.findByRole('dialog',{name:'Informações de Bruno',exact:true});
+  expect(info.closest('.people-panel')).toBeNull();
+  expect(info).toHaveAttribute('data-ui-layer','popup');
+  expect(info).toHaveTextContent('Relatório manual · Revisão 3');
+  expect(info).toHaveTextContent('Corte · 1º Turno');
+  expect(screen.getAllByRole('link',{name:'Abrir relatório de origem',exact:true})[0]).toHaveAttribute('href',expect.stringContaining('date=2026-11-04'));
  });
  it('resolves only a selected absence present in the current authorized dataset',()=>{
   mount('/ausencias?from=2026-11-01&to=2026-11-30&absence=hr-1');

@@ -33,5 +33,33 @@
       "passed": true
     },
     "source_frozen": true
+  },
+  "release_refinements": {
+    "history_and_menu_units": 25,
+    "portal_browser": 2,
+    "users_units": 12,
+    "sector_browser": 1,
+    "people_affected_browser": 6,
+    "all_passed": true,
+    "full_people_browser": "required_on_official_ci",
+    "app_fixes": [
+      "fixed_history_range_controls",
+      "unclipped_vacation_and_absence_menus",
+      "restored_today_shortcut"
+    ]
+  },
+  "application_refinement_sha256": {
+    "src/components/people/PeopleCapacityFilters.jsx": "7cb2b136cfcca15aea085a32e17d1a94541d7fcca879cde6c79933e6fbbd9fb1",
+    "src/components/people/PeopleVacationReferenceFilters.jsx": "f8477c484398d619e934e83cc0d58b10a0e0a86a53326d65d201d73ae0e47e77",
+    "src/components/people/peopleVacationReferences.css": "9b9ed61174e624cbc653d9cfb0b7a96a770cff802e260bf0e40c1ef15969202d",
+    "src/pages/people/Absences.jsx": "724d42490066dcb354aaf9faa1c6c544d68cc7297b17362cda064fbfc2ab277d",
+    "src/pages/people/VacationPlanning.jsx": "b72c6b862b57ab0d19006c26c7496b3226d5a9e38f7ddcd517a6222acc3daf7d"
+  },
+  "final_source_static_checks": {
+    "lint": true,
+    "types": true,
+    "build": true,
+    "page_loading": true,
+    "checked_at": "2026-11-03T00:16:29.132878+00:00"
   }
 }

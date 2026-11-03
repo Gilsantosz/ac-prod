@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
 import { vacationCoverage } from "@/lib/peopleVacationReferenceData";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import "@/components/people/peopleVacationReferences.css";
 import { LazyPeopleControlVacationEditor as PeopleControlVacationEditor, LazyPeopleVacationAutoPlanner as PeopleVacationAutoPlanner } from '@/components/people/peopleLazy';
 import { Umbrella, Plus, Pencil, Trash2, CalendarCheck, Share2, Users, CalendarDays, CheckCircle2, AlertTriangle, MoreHorizontal, BarChart3 } from "lucide-react";
@@ -116,7 +117,7 @@ function Planning() {
       description="Planeje os períodos de férias da equipe, identifique conflitos e encaminhe para o responsável."
       icon={tab==='generator'?CalendarDays:Umbrella}
       className={`people-vacation-reference ${tab === 'generator' ? 'people-vacation-generator-page' : ''}`}
-      filters={<PeopleVacationReferenceFilters filters={filters} search={tab==='generator'?undefined:search} onSearch={tab==='generator'?undefined:setSearch} year={tab==='generator'} />}
+      filters={<PeopleVacationReferenceFilters filters={filters} search={tab==='generator'?undefined:search} onSearch={tab==='generator'?undefined:setSearch} year={tab==='generator'} fixedRange={fixedRange} fixedRangeLabel={history?'Histórico completo':'Férias em andamento'} />}
       workspace={workspace}
       actions={
         controlManage && (
@@ -326,32 +327,30 @@ function Planning() {
                       render: (row) => (
                         <div className="people-vacation-actions">
                           {canApprove && ['draft','requested','in_review','under_review'].includes(row.status) ? <Button variant="outline" className="people-vacation-primary-action" onClick={()=>beginVacation({record:row,prepare:true})}>{coverageById.get(row.id)?.status==='conflict'?'Revisar':'Aprovar e lançar'}</Button> : <Button variant="outline" className="people-vacation-primary-action" onClick={()=>setViewing(row)}>Visualizar</Button>}
-                          <details className="people-vacation-action-menu"><summary aria-label={'Mais ações de '+personForEmployment(data,row.employment_id,row.employee_id).name}><MoreHorizontal aria-hidden="true" /></summary><div className="people-row-actions">
-                          {manage && row.status === 'draft' && !row.control_confirmed && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(row)}><Trash2 className="mr-1 size-3.5" />Excluir planejamento</Button>}
+                          <DropdownMenu modal={false}><DropdownMenuTrigger asChild><button type="button" className="people-vacation-action-menu" aria-label={'Mais ações de '+personForEmployment(data,row.employment_id,row.employee_id).name}><MoreHorizontal aria-hidden="true" /></button></DropdownMenuTrigger><DropdownMenuContent align="end" side="top" collisionPadding={12} className="people-vacation-action-popover" aria-labelledby={undefined} aria-label={'Ações de '+personForEmployment(data,row.employment_id,row.employee_id).name}>
+                          {manage && row.status === 'draft' && !row.control_confirmed && <DropdownMenuItem className="text-destructive" onSelect={() => setDeleting(row)}><Trash2 className="mr-1 size-3.5" />Excluir planejamento</DropdownMenuItem>}
                           {!['cancelled', 'rejected'].includes(row.status) && (manage || !['approved', 'in_progress', 'completed'].includes(row.status)) && (
-                            <Button
-                              variant="ghost"
-                              onClick={() =>
+                            <DropdownMenuItem
+                              onSelect={() =>
                                 ['approved', 'in_progress', 'completed'].includes(row.status) && !row.control_confirmed && !isImportedVacationSchedule(row) ? beginVacation({ record: row }) : setControlEditor({ record: row })
                               }
                             >
                               <Pencil className="mr-1 size-3.5" />
                               {['approved', 'in_progress', 'completed'].includes(row.status) && !isImportedVacationSchedule(row) ? 'Editar lançamento' : 'Editar agendamento'}
-                            </Button>
+                            </DropdownMenuItem>
                           )}
-                          <Button variant="ghost" onClick={() => {
+                          <DropdownMenuItem onSelect={() => {
                             const employee = personForEmployment(data, row.employment_id, row.employee_id);
                             setSharing({ id: row.id, revision: row.revision, name: employee.name, corporate_id: employee.person?.corporate_id, start: row.start_date, end: row.end_date, label: ['cancelled', 'rejected'].includes(row.status) ? 'Agendamento cancelado' : row.control_confirmed || ['approved', 'in_progress', 'completed'].includes(row.status) ? 'Agendamento de férias' : 'Planejamento de férias' });
-                          }}><Share2 className="mr-1 size-3.5" />Compartilhar calendário</Button>
+                          }}><Share2 className="mr-1 size-3.5" />Compartilhar calendário</DropdownMenuItem>
                           {manage && transitionOptions(row).length > 0 && (
-                            <Button
-                              variant="outline"
-                              onClick={() => setTransition(row)}
+                            <DropdownMenuItem
+                              onSelect={() => setTransition(row)}
                             >
                               Alterar situação
-                            </Button>
+                            </DropdownMenuItem>
                           )}
-                        <span className="people-vacation-record-meta">{vacationTiming(row,civilToday())} · Revisão {row.revision}</span></div></details></div>
+                        <span className="people-vacation-record-meta">{vacationTiming(row,civilToday())} · Revisão {row.revision}</span></DropdownMenuContent></DropdownMenu></div>
                       ),
                     },
                   ]

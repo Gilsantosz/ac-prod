@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "title": "LeoFlow · Bloco 3 · revisão de 11 referências",
-  "generated_at": "2026-11-02T23:37:14.716284+00:00",
+  "generated_at": "2026-11-03T00:13:13.203911+00:00",
   "repository": "Gilsantosz/ac-prod",
   "branch": "codex/leoflow-people-capacity-references-20261102",
   "base_commit": "ed1aa38e06f9067a2127875a60645dc247aa3ba5",
   "scope": "Local review gallery; no browser, build, tests, image editing or remote operations executed to create it.",
-  "capture_notice": "Capturas reais do aplicativo com APIs sintéticas interceptadas. AppLayout, barra lateral e conteúdo fora da dobra são preservados conforme cada arquivo. Comparação visual orientada pelas referências, sem promessa de igualdade por pixel.",
+  "capture_notice": "Capturas reais do aplicativo com APIs sintéticas interceptadas. AppLayout, barra lateral e conteúdo fora da dobra são preservados conforme cada arquivo. Comparação visual orientada pelas referências, sem promessa de igualdade por pixel. Rodadas originais e refinamentos mantêm seus próprios recibos e hashes; as imagens não são apresentadas como uma única execução.",
   "pending_ref8_updated_capture": false,
   "pending_capacity_qa_completion": false,
   "references": [
@@ -1939,6 +1939,62 @@
           "theme": "dark",
           "variant": "secondary-controls",
           "status": "available"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/vacation-actions-closed-1440-light.png",
+          "sha256": "6e27a5c7b2dbfb9f2c4a3e1105a81d8ed1d35b68b224111daebd2ee413527484",
+          "bytes": 169374,
+          "width": 1440,
+          "height": 1000,
+          "phase": "after",
+          "viewport": 1440,
+          "theme": "light",
+          "variant": "vacation-actions-closed",
+          "status": "available",
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/vacation-actions-closed-390-dark.png",
+          "sha256": "24e7dddbe600944b0f165a82359c24249d851237579e4e7f39a9f8859369c8be",
+          "bytes": 66106,
+          "width": 390,
+          "height": 844,
+          "phase": "after",
+          "viewport": 390,
+          "theme": "dark",
+          "variant": "vacation-actions-closed",
+          "status": "available",
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/vacation-actions-open-1440-light.png",
+          "sha256": "f59d4c0afdb3d6d84903f9e5d8000740797c0c18abe03f9fff7768dd3fc1b948",
+          "bytes": 177959,
+          "width": 1440,
+          "height": 1000,
+          "phase": "after",
+          "viewport": 1440,
+          "theme": "light",
+          "variant": "vacation-actions-open",
+          "status": "available",
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/vacation-actions-open-390-dark.png",
+          "sha256": "5c0ab337c7cc9ea22cf231dda477d6fde05a5efd293a41baeb505be723eef7cc",
+          "bytes": 74470,
+          "width": 390,
+          "height": 844,
+          "phase": "after",
+          "viewport": 390,
+          "theme": "dark",
+          "variant": "vacation-actions-open",
+          "status": "available",
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
         }
       ],
       "receipts": [
@@ -1956,6 +2012,97 @@
           "path": "vacations/manifest.json",
           "sha256": "c52f38aed418f59134b057ed430229355d40edbdb2150a2216bcbd603e49d48b",
           "bytes": 14496
+        },
+        {
+          "path": "integration-validation/vacation-history-final/README.md",
+          "sha256": "1e22c01f16c474b6c5086994cbb4ce765992fdfd154a58f779f12097227d1cc2",
+          "bytes": 837,
+          "evidence_round": "vacation-history-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-history-final/receipt.json",
+          "sha256": "96f688b01ceba35aa5bc8cd17d3f2cfdbb00c8f57b0c1c208137634f0a1d253e",
+          "bytes": 2319,
+          "evidence_round": "vacation-history-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-history-final/unit20.log",
+          "sha256": "1bfc0b433fe5defe70070cea3dfe5b50698b588d1162aef3c8a60c5f55ba5581",
+          "bytes": 1479,
+          "evidence_round": "vacation-history-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/README.md",
+          "sha256": "ba1eb3521ff3bacdf7ca9d00c2bb5340bbf87f90200879635ab580689d041f3d",
+          "bytes": 1241,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/results-1440-light.json",
+          "sha256": "35fc647e4ddd14dd059ddd3877e4863ead04be9cec39fe4be712cfe8dfedc6ed",
+          "bytes": 358,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/results-390-dark.json",
+          "sha256": "43871ea7efda65812311cf0f1320851d3ebd0cb324b57a490323779ea34fb2c9",
+          "bytes": 349,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/browser-initial-optimizer-discovery.log",
+          "sha256": "f8ca47372993373f78e47d6d9d9283571f4c8868674a29af9939da43dcbe83bf",
+          "bytes": 4278,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/browser2-final.log",
+          "sha256": "98167246fc17dbd0ab40641649d269562d27232c65f0fe18e045571ad465059c",
+          "bytes": 468,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/handler-parity.json",
+          "sha256": "5db0c01f3401c8279be10f53530a423c58d37e537481e708ddd30c54ab07b4df",
+          "bytes": 235,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/manifest.json",
+          "sha256": "b201b6cf4a19c9445fe05f282e62344de5aaaada72ca5ee3c6c8af9cbd7c0365",
+          "bytes": 2507,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/receipt.json",
+          "sha256": "1fd971cb29083c3e96b0931c7389742d510a858d86e05c61aa914e3af12b4d65",
+          "bytes": 5270,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/unit-initial-aria-discovery.log",
+          "sha256": "e310d3c932c12b15750ba14abd3e93080aa8099bd0014036eeccb56cf9d9220d",
+          "bytes": 32528,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/unit25-final.log",
+          "sha256": "72ce3650a439be57c9afb0dabae41e0bffb2d43e46f6008b4ae3716964c61934",
+          "bytes": 1833,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
         }
       ]
     },
@@ -2114,6 +2261,34 @@
           "theme": "dark",
           "variant": "source-control",
           "status": "available"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/absence-origin-info-open-1440-light.png",
+          "sha256": "9b3569799b5d4c7617bb3d81741605a6c5df43fbc091a96ad80abd7733f1911e",
+          "bytes": 159763,
+          "width": 1440,
+          "height": 1000,
+          "phase": "after",
+          "viewport": 1440,
+          "theme": "light",
+          "variant": "absence-origin-info-open",
+          "status": "available",
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/absence-origin-info-open-390-dark.png",
+          "sha256": "121118a6c51bedbf1d74ea68a83f82b3aa8be5b4043992165a0862f34a7be0a6",
+          "bytes": 74499,
+          "width": 390,
+          "height": 844,
+          "phase": "after",
+          "viewport": 390,
+          "theme": "dark",
+          "variant": "absence-origin-info-open",
+          "status": "available",
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
         }
       ],
       "receipts": [
@@ -2131,6 +2306,76 @@
           "path": "vacations/manifest.json",
           "sha256": "c52f38aed418f59134b057ed430229355d40edbdb2150a2216bcbd603e49d48b",
           "bytes": 14496
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/README.md",
+          "sha256": "ba1eb3521ff3bacdf7ca9d00c2bb5340bbf87f90200879635ab580689d041f3d",
+          "bytes": 1241,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/results-1440-light.json",
+          "sha256": "35fc647e4ddd14dd059ddd3877e4863ead04be9cec39fe4be712cfe8dfedc6ed",
+          "bytes": 358,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/after/results-390-dark.json",
+          "sha256": "43871ea7efda65812311cf0f1320851d3ebd0cb324b57a490323779ea34fb2c9",
+          "bytes": 349,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/browser-initial-optimizer-discovery.log",
+          "sha256": "f8ca47372993373f78e47d6d9d9283571f4c8868674a29af9939da43dcbe83bf",
+          "bytes": 4278,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/browser2-final.log",
+          "sha256": "98167246fc17dbd0ab40641649d269562d27232c65f0fe18e045571ad465059c",
+          "bytes": 468,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/handler-parity.json",
+          "sha256": "5db0c01f3401c8279be10f53530a423c58d37e537481e708ddd30c54ab07b4df",
+          "bytes": 235,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/manifest.json",
+          "sha256": "b201b6cf4a19c9445fe05f282e62344de5aaaada72ca5ee3c6c8af9cbd7c0365",
+          "bytes": 2507,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/receipt.json",
+          "sha256": "1fd971cb29083c3e96b0931c7389742d510a858d86e05c61aa914e3af12b4d65",
+          "bytes": 5270,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/unit-initial-aria-discovery.log",
+          "sha256": "e310d3c932c12b15750ba14abd3e93080aa8099bd0014036eeccb56cf9d9220d",
+          "bytes": 32528,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
+        },
+        {
+          "path": "integration-validation/vacation-menus-final/unit25-final.log",
+          "sha256": "72ce3650a439be57c9afb0dabae41e0bffb2d43e46f6008b4ae3716964c61934",
+          "bytes": 1833,
+          "evidence_round": "vacation-menus-final",
+          "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b"
         }
       ]
     },
@@ -3270,7 +3515,7 @@
       ]
     }
   ],
-  "index_sha256": "bee80cc7e99ee46bf3333ffb4b500bb75e35f18088b48f5f7676a9d80912fa81",
+  "index_sha256": "f6db6e148a4f382f16361db5132ad07da66af868e312dd23ca646d9d4f6e00aa",
   "image_files_unchanged": true,
   "original_reference_hashes_verified": true,
   "excluded": [

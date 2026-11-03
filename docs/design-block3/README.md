@@ -107,3 +107,7 @@ Gates ainda pertencentes à coordenação neste checkpoint:
 6. Após merge/publicação autorizados, verificar artefato servido e `build-info.json` contra o SHA de merge. A preparação local não demonstra publicação.
 
 As unidades estão prontas para revisão e composição do commit pela coordenação. Esta documentação preserva explicitamente os gates de release que ainda faltam.
+
+## Fechamento das regressões do release
+
+Os refinamentos posteriores ao head d7d1ad6 corrigem filtros ignorados no histórico, recorte dos menus de férias/ausências e restauração do atalho Hoje. Preservam permissões e handlers. Foram aprovados 25 unitários de férias/ausências, 12 de usuários, dois browsers de portal, um caso de isolamento e seis percursos afetados de pessoas. São recortes sobrepostos, sem soma geral. A suíte completa permanece obrigatória no CI da fonte final. As provas incrementais estão em integration-validation/.

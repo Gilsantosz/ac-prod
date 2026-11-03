@@ -5,6 +5,7 @@ import { Clock3, Plus, Pencil, UserRound, BarChart3, Eye, FileText, MoreHorizont
 import { Link } from 'react-router-dom';
 import { absencePersonName, isManualReportAbsence, manualAbsenceReportLink } from '@/lib/manualReportAbsenceProjection';
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { LazyPeopleRecordEditor as PeopleRecordEditor } from "@/components/people/peopleLazy";
 import {
@@ -168,7 +169,7 @@ function AbsencePage() {
                   {
                     key: "actions",
                     label: "Ações",
-                    render: (row) => isManualReportAbsence(row) ? <div className="people-absence-actions"><Link aria-label="Abrir relatório de origem" title="Abrir relatório de origem" to={manualAbsenceReportLink(row)}><Eye aria-hidden="true" /><span className="sr-only">Abrir relatório de origem</span></Link><details><summary aria-label={'Mais informações de '+absencePersonName(data,row)}><MoreHorizontal aria-hidden="true" /></summary><p>Relatório manual · Revisão {row.revision}<br />{row.cell_name} · {row.shift}</p></details></div> : (
+                    render: (row) => isManualReportAbsence(row) ? <div className="people-absence-actions"><Link aria-label="Abrir relatório de origem" title="Abrir relatório de origem" to={manualAbsenceReportLink(row)}><Eye aria-hidden="true" /><span className="sr-only">Abrir relatório de origem</span></Link><Popover><PopoverTrigger asChild><button type="button" className="people-absence-info-trigger" aria-label={'Mais informações de '+absencePersonName(data,row)}><MoreHorizontal aria-hidden="true" /></button></PopoverTrigger><PopoverContent align="end" side="top" collisionPadding={12} className="people-absence-info-popover" aria-label={'Informações de '+absencePersonName(data,row)}><p>Relatório manual · Revisão {row.revision}<br />{row.cell_name} · {row.shift}</p></PopoverContent></Popover></div> : (
                       <Button
                         variant="ghost"
                         size="sm"

@@ -118,9 +118,53 @@ describe("native people screens", () => {
     expect(screen.getAllByText('Ana Silva').length).toBeGreaterThan(0);
     if (Component === VacationPlanning) expect(screen.getByRole('tab', { name: 'Reservas da equipe' })).toHaveAttribute('aria-selected', 'true');
   });
+  it('keeps complete vacation history static while cell, shift and person search still filter the authorized records', async () => {
+    const user = userEvent.setup();
+    state.data.allocations = [{ id: 'allocation', employee_id: 'person', employment_id: 'employment', cell_id: 'cut', cell_name: 'Corte', shift: '1º Turno', valid_from: '2000-01-01' }];
+    state.data.vacations = [{ id: 'historical', employee_id: 'person', employment_id: 'employment', start_date: '2001-03-01', end_date: '2001-03-14', status: 'completed' }];
+    render(tree(<VacationPlanning />, '/ferias?from=2001-03-01&to=2001-03-31&tab=history&employee=person'));
+    expect(screen.getByText('Histórico completo', { exact: true })).toBeVisible();
+    expect(screen.queryByLabelText('De', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Até', { exact: true })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/01\/03\/2001/).length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByLabelText('Célula', { exact: true }), 'Corte');
+    await user.selectOptions(screen.getByLabelText('Turno', { exact: true }), '1º Turno');
+    expect(state.queries.filter(query => query.enabled !== false).at(-1)).toMatchObject({ ...peoplePlanningWindow(civilToday()), cell: ['Corte'], shift: ['1º Turno'] });
+    await user.type(screen.getByLabelText('Pesquisar cadastros', { exact: true }), 'Ana');
+    expect(screen.getAllByText(/01\/03\/2001/).length).toBeGreaterThan(0);
+    await user.clear(screen.getByLabelText('Pesquisar cadastros', { exact: true }));
+    await user.type(screen.getByLabelText('Pesquisar cadastros', { exact: true }), 'Outra pessoa');
+    expect(screen.queryByText(/01\/03\/2001/)).not.toBeInTheDocument();
+    expect(state.command).not.toHaveBeenCalled();
+  });
+  it('opens vacation actions outside the clipped panel and shares the original schedule without a command', async () => {
+    const user = userEvent.setup();
+    state.data.vacations = [{ id: 'plan', employee_id: 'person', employment_id: 'employment', start_date: '2026-10-10', end_date: '2026-10-23', status: 'draft', revision: 4 }];
+    render(tree(<VacationPlanning />));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Mais ações de Ana Silva', exact: true })[0]);
+    const menu = await screen.findByRole('menu', { name: 'Ações de Ana Silva', exact: true });
+    expect(menu.closest('.people-panel')).toBeNull();
+    expect(menu).toHaveAttribute('data-ui-layer', 'popup');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Compartilhar calendário', exact: true }));
+    expect(await screen.findByRole('dialog', { name: 'Compartilhar datas e calendário', exact: true })).toBeVisible();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByText('Matrícula: RH-1', { exact: true })).toBeVisible();
+    expect(state.command).not.toHaveBeenCalled();
+  });
+  it('keeps ongoing vacations on the fixed query range without ignored date controls or a date validation error', () => {
+    render(tree(<VacationPlanning />, '/ferias?from=2001-01-01&to=2099-12-31&tab=ongoing'));
+    expect(screen.getByText('Férias em andamento', { exact: true, selector: 'span' })).toBeVisible();
+    expect(screen.queryByLabelText('De', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Até', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText('Escolha um intervalo válido de até 366 dias.')).not.toBeInTheDocument();
+    expect(state.queries.filter(query => query.enabled !== false).at(-1)).toMatchObject({ ...peoplePlanningWindow(civilToday()), enabled: true });
+    expect(state.command).not.toHaveBeenCalled();
+  });
   it('preserves explicit date filters and restores the same planning horizon on demand', async () => {
     render(tree(<VacationPlanning />));
     expect(state.queries.at(-1)).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
+    await userEvent.click(screen.getByText('Orientações e atualização', { selector: 'summary' }));
     await userEvent.click(screen.getByRole('button', { name: 'Próximos 12 meses' }));
     expect(state.queries.filter(query => query.enabled !== false).at(-1)).toMatchObject(peoplePlanningWindow(civilToday()));
   });
@@ -317,8 +361,9 @@ describe("native people screens", () => {
     expect(screen.getAllByText("0").length).toBeGreaterThan(0);
     expect(screen.queryByText("30")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Solicitações anteriores" }));
+    await user.click(screen.getAllByLabelText('Mais ações de Ana Silva')[0]);
     await user.click(
-      screen.getAllByRole("button", { name: "Alterar situação" })[0],
+      screen.getAllByRole("menuitem", { name: "Alterar situação" })[0],
     );
     expect(
       within(await screen.findByRole("dialog")).queryByRole("option", {

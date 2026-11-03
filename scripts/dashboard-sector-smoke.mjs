@@ -203,7 +203,9 @@ try {
   assert.match(await tvPageIndicator.innerText(), /Painel 2/);
   await page.goto(`${url}#sectors`); await page.reload();
   await page.evaluate(async () => { window.fixture.enforced = false; await window.refreshFixture(); });
-  await page.getByRole('heading', { name: 'Prepare os setores antes de ativar' }).waitFor();
+  await page.getByRole('heading', { name: 'Controle por setor', exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.fixture.enforced), false);
+  assert.equal(await page.getByRole('button', { name: 'Ativar controle por setor', exact: true }).isEnabled(), true);
   for (const theme of ['light', 'dark']) {
     await setTheme(page, theme);
     await captureTheme(page, 'sectors-1920', theme);

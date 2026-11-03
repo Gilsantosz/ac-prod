@@ -1,0 +1,35 @@
+
+> leo-flow@1.4.1-kpi-sync check:page-loading
+> node scripts/check-page-loading-budget.mjs
+
+{
+  "entryBytes": 681699,
+  "initialBytes": 1519764,
+  "initialGzipBytes": 446421,
+  "budgets": {
+    "entryBytes": 800000,
+    "initialBytes": 1700000
+  },
+  "initialModules": [
+    {
+      "file": "assets/index-DPvxrf5C.js",
+      "bytes": 681699,
+      "gzipBytes": 213985
+    },
+    {
+      "file": "assets/router-Cm2Cmjgt.js",
+      "bytes": 182519,
+      "gzipBytes": 60023
+    },
+    {
+      "file": "assets/charts-qzovhsrd.js",
+      "bytes": 444566,
+      "gzipBytes": 117698
+    },
+    {
+      "file": "assets/supabase-BbTkDYUN.js",
+      "bytes": 210980,
+      "gzipBytes": 54715
+    }
+  ]
+}

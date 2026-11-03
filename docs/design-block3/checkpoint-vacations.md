@@ -73,3 +73,13 @@ Para retomar: verificar checkout/branch/diff; ler os recibos C, B e da integraç
 ## Limite do checkpoint
 
 A integração root tem [318 checks SQL locais e 80 unitários finais aprovados](integration-validation/receipt.json), com migration ainda não aplicada remotamente. A galeria cobre as 11 referências; a coordenação controla o fechamento dos rótulos finais da referência 1 e os gates globais. Commit, PR, CI remoto, aplicação de migration, merge, deploy e verificação de SHA servido são passos separados, ainda não declarados concluídos aqui. Nenhuma credencial real ou chave de serviço foi incorporada à documentação. Unidade C pronta para revisão e composição do commit pela coordenação.
+
+
+## Atualização focal após CI da PR303
+
+A fonte de filtros de férias recebeu correção de produto: Histórico e Em andamento usam fixedRange e agora mostram identificador estático em vez de datas editáveis ignoradas. Consulta e filtros de célula/turno/pessoa foram preservados. O arquivo completo PeopleWorkspaceUI.test.jsx passou20/20 em10,88s, com dois casos novos e setups dos disclosures existentes. A fonte desse fix está congelada; o recibo separado em [vacation-history-final](integration-validation/vacation-history-final/receipt.json) contém os novos hashes e o log. O recibo C original permanece como evidência da rodada anterior. B controla o browser completo; root revalidará lint/tipos/build antes da atualização única. Sem commit/push desta unidade.
+
+
+## Correção focal de menus após o histórico
+
+O full de B encontrou um defeito real de clique: os menus absolutos da tabela eram recortados pelos ancestrais. Férias agora usa DropdownMenu com portal e Ausências usa Popover de metadados, sem liberar overflow da página. Trigger fechado conserva o ícone/padding; os quatro corpos de handlers continuam byte a byte iguais ao head d7d1ad6. O contrato semântico e os hashes finais estão no [recibo dos menus](integration-validation/vacation-menus-final/receipt.json). Workspace21 + Absences4 passaram 25/25; browser desktop/mobile passou 2/2 com cliques normais e screenshots reais. Fonte congelada, servidor próprio encerrado e CPU entregue diretamente a B para o full 30. Root ainda revalidará lint/tipos/build; sem commit/push desta unidade.

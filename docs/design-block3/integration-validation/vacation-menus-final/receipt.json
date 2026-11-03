@@ -1,0 +1,110 @@
+{
+  "recorded_at": "2026-11-03T00:07:51.747206+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b",
+  "problem": "Absolute row-action and absence-info panels were clipped by the existing overflow-hidden panel and overflow-x-auto table. Visible actions could not receive normal pointer clicks.",
+  "change": "Vacation row actions now use the existing portalled DropdownMenu; manual absence metadata uses the existing portalled read-only Popover. Closed trigger icon/padding and original handlers/permission conditions remain. No page/table overflow is loosened. The generator uses in-flow disclosures and did not have this clipping cause.",
+  "contract": {
+    "vacation_trigger": "button: Mais ações de NOME",
+    "vacation_menu": "menu: Ações de NOME",
+    "vacation_items": "menuitem, same exact action names",
+    "workflow_modal": "unchanged native Mais ações disclosure",
+    "absence_trigger": "button: Mais informações de NOME",
+    "absence_popup": "dialog: Informações de NOME",
+    "absence_data": "Original manual-report revision, cell and shift only. Source link and reported hours remain in the row."
+  },
+  "unit": {
+    "passed": 25,
+    "total": 25,
+    "files": 2,
+    "duration_seconds": 14.36,
+    "workers": 1,
+    "log": "unit25-final.log",
+    "includes": "Workspace21 including full history/ongoing and share popup; Absences4 including portalled metadata."
+  },
+  "browser": {
+    "passed": 2,
+    "total": 2,
+    "duration_seconds": 18.4,
+    "workers": 1,
+    "log": "browser2-final.log",
+    "contexts": [
+      {
+        "width": 1440,
+        "height": 1000,
+        "theme": "light",
+        "screenshots": [
+          "vacation-actions-closed-1440-light.png",
+          "vacation-actions-open-1440-light.png",
+          "absence-origin-info-open-1440-light.png"
+        ],
+        "synthetic_backend": true,
+        "normal_clicks": true,
+        "portal_outside_clipped_panels": true,
+        "business_writes": [],
+        "page_errors": []
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "theme": "dark",
+        "screenshots": [
+          "vacation-actions-closed-390-dark.png",
+          "vacation-actions-open-390-dark.png",
+          "absence-origin-info-open-390-dark.png"
+        ],
+        "synthetic_backend": true,
+        "normal_clicks": true,
+        "portal_outside_clipped_panels": true,
+        "business_writes": [],
+        "page_errors": []
+      }
+    ],
+    "command": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/block3-vacation-menus.spec.js --workers=1"
+  },
+  "visual_review": {
+    "inspected": true,
+    "screenshots": [
+      "after/vacation-actions-open-1440-light.png",
+      "after/vacation-actions-open-390-dark.png",
+      "after/absence-origin-info-open-1440-light.png",
+      "after/absence-origin-info-open-390-dark.png"
+    ],
+    "result": "Open content is fully visible and readable in both viewports, with unchanged compact closed-row composition."
+  },
+  "handler_parity": {
+    "base": "d7d1ad6f0d28857240854806fc85e9f457e8777b",
+    "source": "src/pages/people/VacationPlanning.jsx",
+    "handlers": 4,
+    "byte_identical_expression_bodies": true,
+    "only_event_adapter": "onClick to DropdownMenuItem onSelect"
+  },
+  "corrections_during_QA": [
+    "Explicit menu aria-label initially competed with Radix aria-labelledby; the source now removes the automatic labelledby so the agreed menu name is authoritative. Original business assertions preserved.",
+    "First browser desktop reached and clicked vacation sharing successfully, then newly optimized @radix-ui/react-popover introduced a new React chunk hash while ReactDOM was still old. Vite logged optimized-dependencies reload and trace showed Invalid hook call across hashes. Server restart with stable cache made both contexts pass; no source/fixture/assertion/timeout change was made for this tooling incident."
+  ],
+  "source_sha256": {
+    "src/pages/people/VacationPlanning.jsx": "b72c6b862b57ab0d19006c26c7496b3226d5a9e38f7ddcd517a6222acc3daf7d",
+    "src/pages/people/Absences.jsx": "724d42490066dcb354aaf9faa1c6c544d68cc7297b17362cda064fbfc2ab277d",
+    "src/components/people/peopleVacationReferences.css": "9b9ed61174e624cbc653d9cfb0b7a96a770cff802e260bf0e40c1ef15969202d",
+    "src/components/people/PeopleVacationReferenceFilters.jsx": "f8477c484398d619e934e83cc0d58b10a0e0a86a53326d65d201d73ae0e47e77",
+    "src/components/people/PeopleWorkspaceUI.test.jsx": "b4809a354757fb595ece0e74d0e95d515a5f15091c312a833937638491082aad",
+    "src/pages/people/Absences.reference.test.jsx": "36d5e33a8384d3602595a74927fddf5bfd25a3dbf147963bf2deb7572fa1c3bc",
+    "tests/e2e/block3-vacation-menus.spec.js": "68b51c787a262cf6d16f743e9d337591796fc9e6d9fbf4eae110a2bf0113dfec"
+  },
+  "process": {
+    "server_session": 5244,
+    "server_pid": 75886,
+    "port": 4203,
+    "stopped": "Ctrl+C",
+    "exit_code": 130,
+    "port_free_at_handoff": true,
+    "cpu_delivered_directly_to_B": true
+  },
+  "pending": [
+    "B full30 browser suite on the frozen source",
+    "root final lint/typecheck/build on application-source changes"
+  ],
+  "commit_push": false,
+  "remote_business_writes": 0
+}
