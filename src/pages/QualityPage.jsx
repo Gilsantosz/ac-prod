@@ -1,3 +1,5 @@
+import RecordDateInput from '@/components/records/RecordDateInput';
+import '@/styles/workspace-civil-dates.css';
 import { ReferencePageHeader } from '@/components/design/ReferencePage';
 import '@/styles/settings-quality.css';
 import '@/styles/quality-reference-v3.css';
@@ -143,11 +145,11 @@ export default function QualityPage({ initialTab = 'pareto' }) {
         <div className="quality-workspace-title"><p>Qualidade</p><h1>{activeTab === 'spc' ? 'Controle Estatístico' : 'Não Conformidades & 5W2H'}</h1></div>
         <div className="quality-workspace-filters"><select aria-label="Selecionar período do dashboard" value={dateFrom || dateTo ? 'custom' : timeRange} onChange={event => { setTimeRange(event.target.value); setDateFrom(''); setDateTo(''); }}>
           {(dateFrom || dateTo) && <option value="custom" disabled>Período personalizado</option>}{Object.entries(QUALITY_PERIOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-          <div className="quality-workspace-dates" title={activeTab === 'ncs' ? 'Período de abertura das não conformidades' : 'Período das inspeções'}><Calendar aria-hidden="true" />
-            <input aria-label="Data inicial da qualidade" type="date" max={dateTo || selectedPeriod.display.to} value={dateFrom || selectedPeriod.display.from} onChange={event => setDateFrom(event.target.value)} /><span>–</span>
-            <input aria-label="Data final da qualidade" type="date" min={dateFrom || selectedPeriod.display.from} value={dateTo || selectedPeriod.display.to} onChange={event => setDateTo(event.target.value)} />
+          <div className="quality-workspace-dates workspace-civil-dates" title={activeTab === 'ncs' ? 'Período de abertura das não conformidades' : 'Período das inspeções'}><Calendar aria-hidden="true" />
+            <RecordDateInput label="Data inicial da qualidade" max={dateTo || selectedPeriod.display.to} value={dateFrom || selectedPeriod.display.from} onChange={setDateFrom} /><span>–</span>
+            <RecordDateInput label="Data final da qualidade" min={dateFrom || selectedPeriod.display.from} value={dateTo || selectedPeriod.display.to} onChange={setDateTo} />
           </div>
-          {activeTab === 'spc' ? cellSelect : <select aria-label="Severidade da não conformidade" value={severity} onChange={event => setSeverity(event.target.value)}>{[['all','Todas as severidades'],['critical','Crítica'],['high','Alta'],['medium','Média'],['low','Baixa']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>}
+          {activeTab === 'spc' ? cellSelect : <select aria-label="Severidade da não conformidade" value={severity} onChange={event => setSeverity(event.target.value)}>{[['all','Severidade: todas'],['critical','Crítica'],['high','Alta'],['medium','Média'],['low','Baixa']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>}
         </div>
       </header>}
       {/* Cabeçalho Superior */}
@@ -565,7 +567,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
 
       {/* Conteúdo da Aba 2: NÃO CONFORMIDADES & 5W2H */}
       {activeTab === 'ncs' && (
-        <NonconformitiesListTab key={searchParams.get('nc') || 'all'} initialNcId={searchParams.get('nc')} initialSearch={searchParams.get('code') || ''} severity={severity} cellFilter={cellSelect} userPermissions={userPermissions} dateFrom={dateFrom || selectedPeriod.from} dateTo={dateTo || selectedPeriod.display.to} cellName={selectedCell === 'all' ? null : selectedCell} summaryRows={metrics.rawNCs} />
+        <NonconformitiesListTab key={searchParams.get('nc') || 'all'} initialNcId={searchParams.get('nc')} initialSearch={searchParams.get('code') || ''} severity={severity} displayPeriod={selectedPeriod.display} cellFilter={cellSelect} userPermissions={userPermissions} dateFrom={dateFrom || selectedPeriod.from} dateTo={dateTo || selectedPeriod.display.to} cellName={selectedCell === 'all' ? null : selectedCell} summaryRows={metrics.rawNCs} />
       )}
 
       {activeTab === 'spc' && section === 'charts' && <QualityControlCharts metrics={metrics} loading={isLoading} unavailable={metricsIsError || invalidDates} />}
@@ -576,7 +578,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
         {activeTab !== 'spc' && <button onClick={() => setActiveTab('spc')}>Controle Estatístico</button>}
         <button onClick={() => setActiveTab('pareto')}>Pareto de defeitos</button><button onClick={() => setActiveTab('catalog')}>Catálogo 6M</button></nav>
         <div><PageInsightsButton title="Insights da Qualidade" contextLabel={periodLabel} revision={JSON.stringify([selectedPeriod.display, selectedCell])} disabled={isLoading || metricsIsError || invalidDates} generate={() => qualityPageInsights(metrics)} />
-          <ExportReportMenu report={qualityReport} disabled={isLoading || metricsIsError || invalidDates} /><Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching || invalidDates}><RefreshCw className="h-4 w-4" />Atualizar indicadores</Button></div>
+          {activeTab !== 'ncs' && <ExportReportMenu report={qualityReport} disabled={isLoading || metricsIsError || invalidDates} />}<Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching || invalidDates}><RefreshCw className="h-4 w-4" />Atualizar indicadores</Button></div>
       </footer>}
 
       {/* Conteúdo da Aba 4: CATÁLOGO 6M */}

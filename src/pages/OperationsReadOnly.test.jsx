@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PackagingPage from './PackagingPage';
 import ShippingPage from './ShippingPage';
-import { scanPieceToVolume, createVolume } from '@/lib/packingService';
+import { scanPieceToVolume, createVolume, closeVolume } from '@/lib/packingService';
+import { createCoverVolume } from '@/lib/customerCoverService';
 import { releaseShipment, scanShipmentItem } from '@/lib/shipmentService';
 
 const fixture = vi.hoisted(() => ({
@@ -40,13 +41,22 @@ describe('consulta das operações Promob', () => {
   it('abre capa e mantém toda a gravação de embalagem desabilitada por padrão', async () => {
     render(<PackagingPage />);
     expect(screen.getByRole('button', { name: 'Novo volume' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir Capa' }));
-    await waitFor(() => expect(screen.getByText('Capa Multi-Lote')).toBeVisible());
+    const cover = screen.getByRole('button', { name: 'Abrir capa CP-1001 · Cliente Teste', exact: true });
+    fireEvent.click(cover);
+    await waitFor(() => expect(cover).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(screen.getByText('CP-1001-V001', { exact: true })).toBeVisible());
+    expect(screen.getByLabelText('Bipar peça no volume aberto', { exact: true })).toBeDisabled();
+    const close = screen.getByRole('button', { name: 'Fechar', exact: true });
+    expect(close).toBeDisabled();
+    fireEvent.click(close);
     expect(screen.queryByRole('button', { name: 'Criar Volume' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Novo volume' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Novo volume' }));
     const form = document.querySelector('form');
     if (form) fireEvent.submit(form);
     expect(createVolume).not.toHaveBeenCalled();
+    expect(createCoverVolume).not.toHaveBeenCalled();
+    expect(closeVolume).not.toHaveBeenCalled();
     expect(scanPieceToVolume).not.toHaveBeenCalled();
     expect(screen.getByText('Sem descrição')).toBeVisible();
   });

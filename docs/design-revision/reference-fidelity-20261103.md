@@ -22,3 +22,7 @@ Os links anteriores por aba em Configurações, Qualidade e Copilot continuam v�
 Quando não há amostra, cota ou quantidade disponível, a tela informa essa ausência. O turno não é atribuído a uma NC por aproximação de horário. A entrada de arquivos usa o fluxo de importação autorizado, e o Drive exige sua configuração real. A demonstração de movimentos, amostras e lotes nos testes usa dados sintéticos interceptados.
 
 As suítes Playwright guardam as capturas para desktop claro e celular escuro em test-results/reference-fidelity. O workflow Selected sector isolation preserva os PNGs em artefatos separados antes do teste de paginação. A publicação usa a mesma proteção de versão, banco, permissões e isolamento dos demais releases do LeoFlow.
+
+## Verificação lado a lado
+
+A primeira execução registrou 24 capturas principais (12 destinos em desktop claro e celular escuro). A inspeção desses arquivos orientou os ajustes de datas em português, contraste de situação, paginação, botões do editor, números de peça e leitura do 5W2H no celular. A lista de NCs usa seus filtros reais ao exportar; a solicitação aberta a partir da prévia conserva o recorte autorizado, conferindo novamente no momento de gerar. A nova geração pode refletir mudanças ocorridas após a prévia. As tabelas vazias preservam cabeçalhos e não confundem uma falha de consulta com zero registros.

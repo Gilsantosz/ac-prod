@@ -143,6 +143,7 @@ test('a configuração edita, pausa, reativa, cria regras e mantém LSM independ
     .getByRole('button', { name: 'Editar Peças paradas · Corte' })
     .click();
   await expect(page.getByLabel('Condição')).toBeDisabled();
+  await page.getByText('Parâmetros avançados',{exact:true}).click();
   await page.getByLabel('Tempo limite (minutos)').fill('180');
   await page.getByRole('button', { name: 'Salvar regra', exact: true }).click();
   await expect(page.getByText(/mais de 180 min/)).toBeVisible();
@@ -165,9 +166,10 @@ test('a configuração edita, pausa, reativa, cria regras e mantém LSM independ
   await page.getByLabel('Período observado (minutos)').fill('30');
   await page.getByRole('button', { name: 'Salvar regra', exact: true }).click();
   await expect(
-    page.getByText('Rejeições em 30 minutos', { exact: true })
+    page.getByRole('button', {name:'Editar Rejeições em 30 minutos', exact:true})
   ).toBeVisible();
   expect(state.rules[LSM]).toHaveLength(2);
+  expect(state.rules[LSM][1].name).toBe('Rejeições em 30 minutos');
   expect(state.rules[LSM][1]).toMatchObject({
     threshold_count: 3,
     window_minutes: 30,
@@ -178,7 +180,7 @@ test('a configuração edita, pausa, reativa, cria regras e mantém LSM independ
   ).toBeVisible();
   await expect(page.getByText(/mais de 240 min/)).toBeVisible();
   await expect(
-    page.getByText('Rejeições em 30 minutos', { exact: true })
+    page.getByRole('button', {name:'Editar Rejeições em 30 minutos', exact:true})
   ).toHaveCount(0);
 });
 test('o endereço dedicado abre a configuração e o formulário cabe no celular', async ({

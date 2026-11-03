@@ -11,3 +11,12 @@
 @container (max-width:850px){.st-tools{width:100%}.st-columns,.st-shipping .st-columns{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}.st-columns>.st-pieces,.st-columns>.st-shipping-aside{grid-column:1/-1}.st-shipping-aside{display:grid;grid-template-columns:1fr 1fr}.st-queue{min-height:270px}}
 @container (max-width:600px){.st-columns,.st-shipping .st-columns,.st-shipping-aside{grid-template-columns:minmax(0,1fr)}.st-queue{min-height:0}.st-queue-list{max-height:270px}.st-panel{padding:13px}.st-heading-primary{gap:8px}.st-readonly{font-size:10px}.st-tools{align-items:stretch;gap:6px}.st-tools .st-tabs{width:100%}.st-tools .st-tabs button{flex:1}.st-queue-filter{flex:1}.st-queue-filter span{display:none}.st-queue-filter select{min-width:0;width:100%}.st-read-field input{height:40px}.st-table-scroll table{min-width:330px}.st-queue-row{padding:10px}.st-confirm-counters{gap:9px}.st-volume-totals{gap:9px}.st-ship-tools{width:100%}}
 @media(max-width:640px){.station-view{padding:8px;gap:9px;border-radius:10px}}
+
+/* Short identifiers and status names are indivisible labels. Keep the
+   description fluid; use the table's own scroll area on narrow mobile screens. */
+.st-packaging .st-heading-primary h1{font-size:clamp(20px,1.9vw,26px)}
+.st-pieces .st-table-scroll table{min-width:360px;table-layout:auto}
+.st-pieces .st-table-scroll :is(th,td):first-child{width:3ch;white-space:nowrap;overflow-wrap:normal}
+.st-pieces .st-table-scroll td:nth-child(2),.st-pieces .st-table-scroll td:nth-child(4),.st-pieces .st-table-scroll th:last-child,.st-pieces .st-piece-state{white-space:nowrap;overflow-wrap:normal}
+.st-pieces .st-table-scroll :is(th,td):nth-child(3){word-break:normal;overflow-wrap:break-word}
+.st-pieces .st-piece-state{min-width:max-content}

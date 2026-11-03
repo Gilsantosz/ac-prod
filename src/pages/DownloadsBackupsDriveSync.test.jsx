@@ -30,6 +30,26 @@ beforeEach(() => { state.sync.mockReset(); });
 afterEach(cleanup);
 
 describe('resultado da sincronização do Drive', () => {
+  it('exibe o dia em português, mantém o valor ISO nativo e limpa a seleção', () => {
+    render(<MemoryRouter><DownloadsBackups /></MemoryRouter>);
+    expect(screen.getByText('Todas as datas')).toBeInTheDocument();
+    const input=screen.getByLabelText('Data dos arquivos');
+    fireEvent.change(input,{target:{value:'2026-10-31'}});
+    expect(input).toHaveValue('2026-10-31');
+    expect(screen.getByText('31/10/2026')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Limpar data dos arquivos'}));
+    expect(input).toHaveValue('');expect(screen.getByText('Todas as datas')).toBeInTheDocument();
+  });
+
+  it('conserva os cabeçalhos dos arquivos sem apresentar registros fictícios no setor vazio', () => {
+    render(<MemoryRouter><DownloadsBackups /></MemoryRouter>);
+    const table=screen.getByRole('table');
+    expect(screen.getByRole('columnheader',{name:'Nome do arquivo',exact:true})).toBeVisible();
+    expect(screen.getByText('Nenhum arquivo de backup encontrado').closest('td')).toHaveAttribute('colspan','6');
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('mostra aviso com sucesso e falhas parciais sem anunciar sucesso total', async () => {
     state.sync.mockResolvedValue({ success: false, synced: 2, failed: 1, message: '2 arquivo(s) sincronizados com o Google Drive.' });
     render(<MemoryRouter><DownloadsBackups /></MemoryRouter>);

@@ -26,6 +26,7 @@ import RecentEntries from '@/components/entry/RecentEntries';
 import CriticalIssueDialog from '@/components/entry/CriticalIssueDialog';
 import SyncStatus from '@/components/entry/SyncStatus';
 import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
+import RecordDateInput from '@/components/records/RecordDateInput';
 import TraceabilityCollection from '@/pages/TraceabilityCollection';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
@@ -481,7 +482,7 @@ function EntryWorkspace({ directCollection }) {
           icon={Grid2X2}
           actions={<div className="mes-header-filters" role="group" aria-label="Filtros do histórico de apontamentos">
             <select aria-label="Período do histórico MES" value={historyFilter.period} onChange={event=>changeHistory({period:event.target.value})}><option value="day">Dia</option><option value="week">Últimos 7 dias</option></select>
-            <input type="date" aria-label="Data do histórico MES" max={getTodayStr()} value={historyFilter.date} onChange={event=>{if(event.target.value && event.target.value<=getTodayStr())changeHistory({date:event.target.value});}}/>
+            <RecordDateInput className="mes-filter-date" label="Data do histórico MES" max={getTodayStr()} value={historyFilter.date} onChange={date=>{if(date && date<=getTodayStr())changeHistory({date});}}/>
             <select aria-label="Turno do histórico MES" value={historyFilter.shift} onChange={event=>changeHistory({shift:event.target.value})}><option value="current">Turno atual</option><option value="">Todos os turnos</option>{['1º Turno','2º Turno','3º Turno'].map(value=><option key={value}>{value}</option>)}</select>
             <select aria-label="Célula do histórico MES" value={historyFilter.cell} onChange={event=>changeHistory({cell:event.target.value})}><option value="">Todas as células</option>{allowedCells.map(cell=><option key={cell.id||cell.name}>{cell.name}</option>)}</select>
           </div>}

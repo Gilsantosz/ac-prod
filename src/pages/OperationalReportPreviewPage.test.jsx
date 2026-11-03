@@ -21,11 +21,15 @@ describe('consulta operacional por setor',()=>{
     expect(await screen.findByText('Prévia · sem registro no histórico')).toBeVisible();
     expect(screen.getByRole('button',{name:'Enviar',exact:true})).toBeDisabled();
     expect(state.read.mock.calls[0][0].cells).toEqual(['Corte','Bordo']);
+    const params = new URL(screen.getByRole('link',{name:'Solicitar versão para envio'}).href).searchParams;
+    expect(params.getAll('cell')).toEqual(['Corte','Bordo']);
+    expect(params.get('source')).toBe('operational-preview');
+    expect(params.get('sector')).toBe('setor-a');
     fireEvent.change(screen.getByLabelText('Data de referência do relatório'),{target:{value:'2026-10-31'}});
     fireEvent.change(screen.getByLabelText('Período do relatório operacional'),{target:{value:'7'}});
     fireEvent.change(screen.getByLabelText('Célula do relatório operacional'),{target:{value:'Bordo'}});
-    await waitFor(()=>expect(state.read).toHaveBeenLastCalledWith({user:state.user,cells:['Bordo'],startDate:'2026-10-25',endDate:'2026-10-31'}));
-    expect(screen.getByRole('link',{name:'Solicitar versão para envio'})).toHaveAttribute('href','/ia-operacional?tab=request&from=2026-10-25&to=2026-10-31&cell=Bordo');
+    await waitFor(()=>expect(state.read).toHaveBeenLastCalledWith({user:state.user,sectorId:'setor-a',cells:['Bordo'],startDate:'2026-10-25',endDate:'2026-10-31'}));
+    expect(screen.getByRole('link',{name:'Solicitar versão para envio'})).toHaveAttribute('href','/ia-operacional?tab=request&source=operational-preview&sector=setor-a&from=2026-10-25&to=2026-10-31&cell=Bordo');
   });
   it('não consulta dados sem células autorizadas',()=>{
     state.sector={id:'setor-vazio',generation:2,cells:[]};

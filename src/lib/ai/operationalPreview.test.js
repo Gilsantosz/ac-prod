@@ -2,8 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { readOperationalPreview } from './operationalPreview';
 
 const readContext = vi.hoisted(() => vi.fn());
-vi.mock('./aiContextService', () => ({ fetchAiContext: readContext }));
-const input = { user: { id:'a', name:'Pessoa autorizada' }, startDate:'2026-09-01', endDate:'2026-09-30', cells:['Corte'] };
+const workspace = vi.hoisted(() => ({id:'setor-a',accountId:'a',active:true,cells:[{name:'Corte'}]}));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>workspace}));
+vi.mock('./aiContextService', () => ({ fetchAiContext: readContext, canUseAiOperations:user=>user?.role === 'admin' }));
+const input = { user: { id:'a', name:'Pessoa autorizada', role:'admin' }, sectorId:'setor-a', startDate:'2026-09-01', endDate:'2026-09-30', cells:['Corte'] };
 const context = {
   filters: { cells:['Corte'] }, generatedAt:'2026-09-30T12:00:00Z', warnings:[], sources:[],
   entries:[{ lot_code:'LT-1', date:'2026-09-01', cell:'Corte', produced:9, target:12, scrap:1, downtime:2 }],
@@ -22,7 +24,7 @@ it('calcula a prévia só com o contexto autorizado e sem inventar rastreio ou i
 });
 it('bloqueia intervalos inválidos e células vazias antes da consulta', async () => {
   await expect(readOperationalPreview({...input,startDate:'2027-01-01'})).rejects.toThrow('período válido');
-  await expect(readOperationalPreview({...input,cells:[]})).rejects.toThrow('célula autorizada');
+  await expect(readOperationalPreview({...input,cells:[]})).rejects.toThrow(/células.*autorizadas/);
   expect(readContext).not.toHaveBeenCalled();
 });
 it('exibe período vazio sem lotes de outros períodos nem observações inventadas', async () => {

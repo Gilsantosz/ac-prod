@@ -87,6 +87,17 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   await expect(page.getByRole('group',{name:'Filtros do histórico de apontamentos'})).toBeVisible();
   await expect(page.getByRole('region',{name:'Contexto do apontamento'})).toContainText('Colaborador Sintético');
   await expect(page.getByRole('tablist',{name:'Modos de apontamento'})).toBeVisible();
+  const dateFilter=page.getByLabel('Data do histórico MES');
+  const selectedDay=await dateFilter.inputValue();
+  const visibleDate=page.getByRole('group',{name:'Filtros do histórico de apontamentos'}).locator('.records-date-display');
+  const expectedDate=selectedDay.split('-').reverse().join('/');
+  await expect(visibleDate).toHaveText(expectedDate);
+  if(width<500){
+    const tabs=page.getByRole('tablist',{name:'Modos de apontamento'});
+    expect(await tabs.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    const position=await tabs.getByRole('tab',{name:'Histórico Recente'}).boundingBox();
+    expect(position.x+position.width).toBeLessThanOrEqual(width);
+  }
   await page.getByLabel('Turno do histórico MES').selectOption(shift==='1º Turno'?'2º Turno':'1º Turno');
   await expect(page.getByRole('region',{name:'Histórico recente do apontamento'})).toContainText('Nenhum apontamento carregado');
   await expect(page.getByLabel('Produzido (peças)',{exact:true})).toHaveValue('120');
@@ -100,6 +111,7 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   }
   await assertColumns('.mes-entry-columns:visible');
   await capture('mes-quick');
+  if(width<500){await page.getByRole('region',{name:'Histórico recente do apontamento'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('mes-history',{top:false});}
   expect(goalReads.length).toBeGreaterThan(0);
   expect(goalReads.length).toBeLessThanOrEqual(4);
   expect(logins).toHaveLength(1);
@@ -119,7 +131,7 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   await expect(page.getByRole('button',{name:'Novo volume',exact:true})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Fechar',exact:true})).toBeDisabled();
   await capture('packaging-selected');
-  if(width<500){await page.getByText('CP-SINT-1001-V001',{exact:true}).scrollIntoViewIfNeeded();await capture('packaging-volume',{top:false});}
+  if(width<500){await page.getByRole('region',{name:'Volume em embalagem'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('packaging-volume',{top:false});await page.getByRole('region',{name:'Relação de peças da capa'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('packaging-pieces',{top:false});}
   await page.goto('expedicao');
   await expect(page.getByLabel('Transportadora',{exact:true})).toHaveValue('');
   await expect(page.getByRole('button',{name:'Liberar carga para expedição'})).toBeDisabled();
@@ -133,7 +145,7 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   await expect(page.getByText('CX-SINT-0004',{exact:true}).first()).toBeVisible();
   for(const button of await page.getByRole('button',{name:/liberar.*carga/i}).all())await expect(button).toBeDisabled();
   await capture('shipping-selected');
-  if(width<500){await page.getByLabel('Motorista',{exact:true}).scrollIntoViewIfNeeded();await capture('shipping-transport',{top:false});}
+  if(width<500){await page.getByRole('region',{name:'Dados do Transporte'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('shipping-transport',{top:false});await page.getByRole('region',{name:'Checklist da expedição'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('shipping-checklist',{top:false});}
   expect(blocked).toEqual([]);expect(errors).toEqual([]);
   await writeFile(`${out}/results-${width}-${theme}.json`,JSON.stringify({width,theme,captures,blocked,logins:logins.length,goalReads:goalReads.length,errors},null,2));
 });

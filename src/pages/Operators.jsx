@@ -8,7 +8,6 @@ import {
   UserRoundX,
   ChevronLeft,
   ChevronRight,
-  Grid2X2,
   Plus,
   Edit2,
   CheckCircle,
@@ -283,7 +282,7 @@ export default function Operators() {
       <header className="cells-page-header">
         <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">
-            <Grid2X2 aria-hidden="true" className="size-6" />
+            <LayoutGrid aria-hidden="true" className="size-6" />
           </span>
           <div>
             <p className="people-v3-eyebrow">Gestão</p>

@@ -159,10 +159,6 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
           </div>
           <div className="lf4-rule-fields">
             <label>Tipo<span className="lf4-readout">Alerta MES</span></label>
-            {choice('kind', 'Condição', MES_RULE_KINDS)}
-
-            {form.kind === 'retention' &&
-              choice('stage', 'Etapa', MES_RULE_STAGES)}
             {wholeSector ? (
               <p className="text-sm text-muted-foreground sm:col-span-2">
                 Esta condição acompanha todos os lotes do setor selecionado.
@@ -173,6 +169,23 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
                 ...Object.fromEntries(applicableCells.map((c) => [c, c])),
               })
             )}
+            {choice('kind', 'Condição', MES_RULE_KINDS)}
+          </div>
+
+          <label className="lf4-readout-label">Ação<span className="lf4-readout">Registrar alerta MES</span></label>
+          <label className="lf4-rule-editor-state"><span>Estado da regra</span>
+            <input aria-label="Regra ativa ao salvar"
+              type="checkbox"
+              checked={form.active}
+              onChange={(e) => field('active', e.target.checked)}
+              disabled={busy}
+            />
+            {form.active ? "Ativa" : "Pausada"}
+          </label>
+          <details className="lf4-rule-advanced" open={!rule?.id || undefined}><summary>Parâmetros avançados</summary>
+                        {form.kind === 'retention' &&
+              choice('stage', 'Etapa', MES_RULE_STAGES)}
+
             {form.kind === 'late_lot' ? (
               number('grace_days', 'Tolerância após entrega (dias)', 0, 365)
             ) : isFrequencyRule(form) ? (
@@ -193,8 +206,6 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
                 525600
               )
             )}
-          </div>
-
           {form.kind === 'pending_replacement' && (
             <label className="flex gap-2 text-sm">
               <input
@@ -206,17 +217,7 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
               Usar gravidade crítica para reposições com prioridade crítica
             </label>
           )}
-          <label className="lf4-readout-label">Ação<span className="lf4-readout">Registrar alerta MES</span></label>
-          <label className="lf4-rule-editor-state"><span>Estado da regra</span>
-            <input aria-label="Regra ativa ao salvar"
-              type="checkbox"
-              checked={form.active}
-              onChange={(e) => field('active', e.target.checked)}
-              disabled={busy}
-            />
-            {form.active ? "Ativa" : "Pausada"}
-          </label>
-          <details className="lf4-rule-advanced"><summary>Parâmetros avançados</summary>
+
             {choice('severity', 'Gravidade', MES_RULE_SEVERITIES)}
           <p className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
             {form.kind === 'retention'

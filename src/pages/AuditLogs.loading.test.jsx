@@ -16,6 +16,14 @@ const integrityRow={id:'reading',created_at:row.created_at,lot_code:'SYNTH-15944
 beforeEach(()=>{mocks.workspace.context={id:'LSM',generation:1};mocks.system.mockReset().mockResolvedValue({rows:[row],hasMore:true});mocks.integrity.mockReset().mockResolvedValue({rows:[integrityRow],hasMore:true});mocks.details.mockReset().mockResolvedValue({id:row.id,metadata:{test:'Detalhe carregado sob demanda'}});});
 function setup(Component){const client=new QueryClient({defaultOptions:{queries:{retry:false}}});const tree=()=> <QueryClientProvider client={client}><MemoryRouter><Component/></MemoryRouter></QueryClientProvider>;const view=render(tree());return {user:userEvent.setup(),rerender:()=>view.rerender(tree())};}
 describe('logs respondem com páginas delimitadas e erros visíveis',()=>{
+ it.each([[SystemLogs,'system','Usuário','Nenhum log encontrado',6],[IntegrityLogs,'integrity','Validação','Nenhuma leitura de coleta encontrada com esses filtros.',10]])('preserva colunas e diferencia o resultado vazio de um erro',async(Component,key,column,message,colspan)=>{
+  mocks[key].mockResolvedValue({rows:[],hasMore:false});setup(Component);
+  const status=await screen.findByText(message);
+  expect(status.closest('td')).toHaveAttribute('colspan',String(colspan));
+  expect(screen.getByRole('columnheader',{name:column,exact:true})).toBeVisible();
+  expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(1);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ });
  it('does not present a failed audit read as an empty history and recovers on an explicit retry',async()=>{
   mocks.system.mockRejectedValueOnce(new Error('Falha sintética de leitura'));const {user}=setup(SystemLogs);
   expect(await screen.findByRole('alert')).toHaveTextContent('Falha sintética de leitura');

@@ -6,13 +6,14 @@ import { readSystemLogsPage, readSystemLogDetails, SYSTEM_LOG_PAGE_SIZE } from '
 import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import { Button } from '@/components/ui/button';
 import {
-  Shield, RefreshCw, Search, ChevronDown, ChevronRight, Grid2X2, ArrowUpDown,
-  UserRound, FileText, Database, Package, Settings, Send,
+  Shield, RefreshCw, Search, ChevronDown, ChevronRight, LayoutGrid, ArrowUpDown,
+  UserRound, FileText, Database, Package, Settings, ArrowLeftRight, ChartColumn, CircleAlert, FileCode2, LogOut, BadgeCheck, Layers,
 } from 'lucide-react';
 import { RecordsPager, LOG_VIEW_SIZE, batchForLogPage, logPageSlice, formatRecordDate } from '@/components/records/RecordsPager';
 import '@/styles/settings-quality.css';
 import '@/styles/admin-reference-v3.css';
 import '@/styles/records-reference.css';
+import RecordDateInput from '@/components/records/RecordDateInput';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
@@ -38,6 +39,12 @@ const ACTION_LABELS = {
   api_config_change:  { label: 'Config. API',       color: 'text-amber-600',  bg: 'bg-amber-100 dark:bg-amber-900/30' },
 };
 
+const ACTION_ICONS = {
+  login:UserRound, logout:LogOut, login_failed:CircleAlert, promob_xml_import:FileCode2, promob_api_sync:ArrowLeftRight,
+  production_create:Settings, lot_update:Layers, step_finish:BadgeCheck, package_close:Package, shipment_dispatch:Package,
+  report_export:ChartColumn, backup_download:Database, google_drive_archive_sync:Database, user_update:UserRound,
+  permission_change:Shield, api_config_change:Settings,
+};
 export default function SystemLogs({ embedded = false }) {
   const { user } = useAuth();
   const {context:sector}=useSectorWorkspace();
@@ -76,7 +83,7 @@ export default function SystemLogs({ embedded = false }) {
   const filtered = Boolean(search || actionFilter || successFilter || dateFrom || dateTo);
   return (
     <div className={`records-screen reference-page reference-system-logs ${embedded ? 'records-embedded' : ''}`}>
-      <PageHeader eyebrow="Configurações" title="Logs do Sistema" icon={Grid2X2} actions={<>
+      <PageHeader eyebrow="Configurações" title="Logs do Sistema" icon={LayoutGrid} actions={<>
         <Button variant="outline" disabled={isFetching || invalidPeriod} onClick={() => refetch()}><RefreshCw className={cn('size-4',isFetching && 'animate-spin')}/>Atualizar</Button>
         <ExportReportMenu disabled={isFetching || Boolean(error) || invalidPeriod} getReport={loadAuditReport} formats={['xlsx','csv']} className="records-export" />
       </>} />
@@ -84,7 +91,7 @@ export default function SystemLogs({ embedded = false }) {
         <label>Buscar por usuário ou ID<span className="records-search"><Search/><input aria-label="Buscar logs por usuário ou ID" value={search} placeholder="Nome do usuário ou ID do evento" onChange={e=>{setSearch(e.target.value);setPage(0);}} /></span></label>
         <label>Tipo de ação<select aria-label="Ação dos logs" value={actionFilter} onChange={e=>{setActionFilter(e.target.value);setPage(0);}}><option value="">Todas as ações</option>{Object.entries(ACTION_LABELS).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
         <label>Status<select aria-label="Resultado dos logs" value={successFilter} onChange={e=>{setSuccessFilter(e.target.value);setPage(0);}}><option value="">Todos os status</option><option value="true">Sucesso</option><option value="false">Falha</option></select></label>
-        <div className="records-field"><span>Período</span><div className="records-date-range"><input aria-label="Data inicial dos logs" type="date" value={dateFrom} max={dateTo||undefined} onChange={e=>{setDateFrom(e.target.value);setPage(0);}}/><span aria-hidden="true">–</span><input aria-label="Data final dos logs" type="date" value={dateTo} min={dateFrom||undefined} onChange={e=>{setDateTo(e.target.value);setPage(0);}}/></div></div>
+        <div className="records-field"><span>Período</span><div className="records-date-range"><RecordDateInput label="Data inicial dos logs" empty="Data inicial" value={dateFrom} max={dateTo||undefined} onChange={value=>{setDateFrom(value);setPage(0);}}/><span aria-hidden="true">–</span><RecordDateInput label="Data final dos logs" empty="Data final" value={dateTo} min={dateFrom||undefined} onChange={value=>{setDateTo(value);setPage(0);}}/></div></div>
         {filtered && <button type="button" className="records-filter-reset" onClick={reset}>Limpar filtros</button>}
       </section>
       {invalidPeriod && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
@@ -97,12 +104,7 @@ export default function SystemLogs({ embedded = false }) {
             <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
               <RefreshCw className="w-5 h-5 animate-spin" /> Carregando logs…
             </div>
-          ) : error || invalidPeriod ? null : logs.length === 0 ? (
-            <div className="text-center py-16 text-muted-foreground">
-              <Shield className="w-8 h-8 mx-auto mb-3 opacity-40" />
-              <p>Nenhum log encontrado</p>
-            </div>
-          ) : (
+          ) : error || invalidPeriod ? null : (
             <table className="w-full text-sm">
               <thead className="bg-secondary/30 border-b border-border/60">
                 <tr>
@@ -115,11 +117,12 @@ export default function SystemLogs({ embedded = false }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
+                {logs.length === 0 && <tr><td colSpan={6}><div className="records-empty" role="status"><Shield aria-hidden="true"/><p>Nenhum log encontrado</p>{filtered && <Button size="sm" variant="outline" onClick={reset}>Remover filtros da consulta</Button>}</div></td></tr>}
                 {logs.map(item => {
                   const log={...item,...(details.data?.id===item.id?details.data:{})};
                   const info = actionInfo(log.action);
                   const isExpanded = expandedId === log.id;
-                  const ActionIcon = /login|logout|user|permission/.test(log.action) ? UserRound : /backup|drive/.test(log.action) ? Database : /package|shipment/.test(log.action) ? Package : /report/.test(log.action) ? FileText : /api|sync/.test(log.action) ? Send : Settings;
+                  const ActionIcon = ACTION_ICONS[log.action] || FileText;
                   return (
                     <Fragment key={log.id}>
                       <tr

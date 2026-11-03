@@ -102,3 +102,21 @@
 @container(max-width:870px){.mes-entry-workspace .mes-entry-columns{grid-template-columns:minmax(0,1.35fr) minmax(0,.85fr)}.mes-entry-side-column{grid-column:1/-1;display:grid;grid-template-columns:1.1fr 1fr}}
 @container(max-width:590px){.mes-entry-workspace .mes-entry-columns,.mes-entry-side-column{grid-template-columns:minmax(0,1fr)}.mes-entry-workspace .mes-mode-tabs [role=tab]{min-width:0}.mes-entry-workspace .mes-header-filters{display:grid;grid-template-columns:1fr 1fr;width:100%}.mes-entry-workspace .lf-reference-header-controls,.mes-entry-workspace .lf-reference-actions{width:100%}.mes-entry-workspace .mes-entry-submit-actions button{flex:1}.mes-entry-workspace .mes-production-context>div{padding:8px;gap:5px}.mes-entry-workspace .mes-context-icon{width:26px;height:27px}.mes-entry-workspace .mes-context-switch{min-width:23px}}
 @media(max-width:640px){.mes-entry-workspace.lf-reference-page{padding:8px}}
+
+
+/* Keep the resting date readable in day/month order even when the native
+   calendar uses the browser's US locale; the focusable date editor stays native. */
+.mes-header-filters .mes-filter-date{display:block;position:relative;width:136px;min-width:0}
+.mes-header-filters .mes-filter-date input{width:100%;color:transparent}
+.mes-header-filters .mes-filter-date input::-webkit-datetime-edit{opacity:0}
+.mes-header-filters .records-date-display{position:absolute;top:50%;left:10px;right:28px;transform:translateY(-50%);font-size:12px;font-weight:600;white-space:nowrap;pointer-events:none;color:hsl(var(--foreground))}
+.mes-header-filters .mes-filter-date:focus-within input{color:hsl(var(--foreground))}
+.mes-header-filters .mes-filter-date:focus-within input::-webkit-datetime-edit{opacity:1}
+.mes-header-filters .mes-filter-date:focus-within .records-date-display{visibility:hidden}
+.mes-entry-numeric-fields>div{display:flex;flex-direction:column;min-width:0}
+.mes-entry-numeric-fields>div>label{flex:1;align-items:flex-end!important}
+@container(max-width:590px){
+  .mes-header-filters .mes-filter-date{width:100%}
+  .mes-entry-workspace .mes-mode-tabs[role=tablist]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;padding:3px 6px;gap:1px 4px}
+  .mes-entry-workspace .mes-mode-tabs [role=tab]{padding:4px 5px;height:35px;min-height:35px;font-size:11px;white-space:nowrap}
+}

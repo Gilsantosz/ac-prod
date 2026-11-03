@@ -48,3 +48,21 @@
 .lf4-rule-advanced{border:1px solid var(--r4-edge);border-radius:8px;padding:9px 11px;font-size:12px}.lf4-rule-advanced summary{cursor:pointer;font-weight:620}.lf4-rule-advanced[open]>div{margin-top:12px}.lf4-alert-page .reference-rule-editor button[type=submit]{background:var(--r4-green);color:#fff}.lf4-rule-diagnostics{margin-top:15px!important;max-width:calc(67% - 12px)}.lf4-rule-diagnostics-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0}.lf4-rule-diagnostics h2{font-size:13px;font-weight:650;margin-right:auto}.lf4-rule-diagnostics select{height:32px;font-size:12px}.lf4-rule-diagnostics .admin-rules-help{border:none;padding:6px 0}
 @media(max-width:1023px){.lf4-alert-page .reference-rules-workspace{grid-template-columns:minmax(0,1fr)}.lf4-alert-page .reference-rules-workspace>aside{margin:0}.lf4-rule-diagnostics{max-width:none}.lf4-alert-page .lf-reference-tabs{max-width:100%}.lf4-alert-page .reference-rule-list table{min-width:620px}.lf4-alert-header{grid-template-columns:minmax(0,1fr) minmax(310px,1fr)}}
 @media(max-width:640px){.lf4-alert-header{grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:13px}.lf4-rule-tools{gap:7px}.lf4-rule-tools>button{padding:0 10px}.lf4-alert-page .lf-reference-tabs [role=tab]{padding:0 10px;font-size:11px}.lf4-alert-page .lf-reference-tabs{flex-wrap:nowrap}.lf4-rule-fields{grid-template-columns:1fr}}
+.lf4-operators.cells-goals-page{display:block}
+.lf4-operators .cells-page-header{margin-bottom:15px}.lf4-operators .cells-page-header h1{font-size:clamp(26px,2.3vw,34px)}
+.lf4-operators .operators-pagination button[aria-current=page]{background:#0878ff!important;border-color:#0878ff!important;color:white!important}
+.lf4-operators .operators-pagination{padding-inline-end:58px}.lf4-operators>.user-sector-disclosure{margin-top:15px}
+.lf4-settings .reference-quicklink-icon svg{width:23px;height:23px}
+.lf4-alert-page .reference-rule-editor form{gap:10px}.lf4-alert-page .reference-rule-editor form>*{margin-block:0!important}
+.lf4-rule-advanced[open]{display:grid;gap:9px}.lf4-rule-advanced[open]>div{margin:0}
+.lf4-alert-page .reference-rule-editor form>div:last-child{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lf4-alert-page .reference-rule-editor button[type=submit]{background:#00c789;color:#092c21;font-weight:700}
+.lf4-alert-page .lf4-rule-tools>button{background:#00845b}
+@media(max-width:640px){
+  .lf4-operators .operators-directory-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  .lf4-operators .operators-directory-toolbar .operators-filters{display:contents}
+  .lf4-operators .operators-filters>div:first-child{grid-column:1/-1}
+  .lf4-operators .operator-view-switch{grid-column:2;justify-self:end}
+  .lf4-operators .operator-view-switch button{padding-inline:8px}
+  .lf4-operators .operators-pagination{padding-inline-end:16px;padding-bottom:38px}
+}

@@ -25,7 +25,7 @@ import ScopedPcpResetDialog from '@/components/backups/ScopedPcpResetDialog';
 import {
   HardDrive, Download, RefreshCw, FileText, FileJson, Archive,
   Shield, Database, Cloud,
-  ExternalLink, Save, AlertOctagon, Search, Grid2X2, Info, MoreVertical, ArrowUpDown, Plus, Building2
+  ExternalLink, Save, AlertOctagon, Search, LayoutGrid, Info, MoreVertical, ArrowUpDown, Plus, Building2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { canUserEditRoute } from '@/config/appRoutes';
@@ -33,6 +33,7 @@ import { RecordsPager, formatRecordDate } from '@/components/records/RecordsPage
 import GoogleDriveMark from '@/components/backups/GoogleDriveMark';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import '@/styles/records-reference.css';
+import RecordDateInput from '@/components/records/RecordDateInput';
 
 const EMPTY_DRIVE_STATUS={setting:{},totals:{total:0,pending:0,synced:0,archived:0,error:0,available:0},latestFiles:[]};
 
@@ -266,9 +267,9 @@ export default function DownloadsBackups({ embedded = false }) {
 
   return (
     <div className={`records-screen reference-page reference-backups ${embedded ? 'records-embedded' : ''}`}>
-      <PageHeader title="Downloads & Backups" eyebrow="Configurações e dados" icon={Grid2X2} actions={<>
+      <PageHeader title="Downloads & Backups" eyebrow="Configurações e dados" icon={LayoutGrid} actions={<>
         <span className="records-sector" title="Setor de trabalho autorizado"><Building2/>{scope?.name || 'Setor atual'}</span>
-        {activeTab === 'files' && <><input className="records-head-control" type="date" aria-label="Data dos arquivos" value={fileDate} onChange={event=>{setFileDate(event.target.value);setPage(0);}}/><select className="records-head-control" aria-label="Situação dos arquivos" value={fileStatus} onChange={event=>{setFileStatus(event.target.value);setPage(0);}}><option value="">Todas as situações</option><option value="available">Disponíveis</option><option value="archived">Arquivados</option><option value="expired">Expirados</option></select></>}
+        {activeTab === 'files' && <><RecordDateInput className="records-backup-date" label="Data dos arquivos" value={fileDate} empty="Todas as datas" clearLabel="Limpar data dos arquivos" onChange={value=>{setFileDate(value);setPage(0);}}/><select className="records-head-control" aria-label="Situação dos arquivos" value={fileStatus} onChange={event=>{setFileStatus(event.target.value);setPage(0);}}><option value="">Todas as situações</option><option value="available">Disponíveis</option><option value="archived">Arquivados</option><option value="expired">Expirados</option></select></>}
       </>}/>
       <div className="admin-backup-metrics">
         <ReferenceMetric icon={FileText} label={hasFileFilters ? 'Arquivos no filtro' : 'Total de arquivos'} value={filesError ? '—' : (hasFileFilters ? filePage?.total : (driveStatusFetched && !driveError ? driveStatus.totals.total : filePage?.total)) ?? '—'} caption="arquivos" tone="violet"/>
@@ -331,12 +332,6 @@ export default function DownloadsBackups({ embedded = false }) {
               <div className="flex items-center justify-center gap-3 py-12 text-muted-foreground">
                 <RefreshCw className="w-5 h-5 animate-spin" /> Carregando arquivos…
               </div>
-            ) : backupFiles.length === 0 ? (
-              <div className="text-center py-16 text-muted-foreground">
-                <HardDrive className="w-8 h-8 mx-auto mb-3 opacity-40" />
-                <p>Nenhum arquivo de backup encontrado</p>
-                <p className="text-xs mt-1">Os backups são gerados automaticamente ao importar ordens do Promob</p>
-              </div>
             ) : (
               <div className="admin-table-scroll">
                 <table className="w-full text-sm">
@@ -350,6 +345,9 @@ export default function DownloadsBackups({ embedded = false }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40">
+                    {backupFiles.length === 0 && <tr><td colSpan={6}><div className="records-empty" role="status"><HardDrive aria-hidden="true"/><p>Nenhum arquivo de backup encontrado</p><span>{hasFileFilters ? 'Nenhum arquivo corresponde aos filtros selecionados.' : 'Os arquivos de backup registrados para este setor aparecerão aqui.'}</span>
+                      {hasFileFilters && <Button size="sm" variant="outline" onClick={()=>{setSearch('');setDebouncedSearch('');setTypeFilter('');setFileDate('');setFileStatus('');setPage(0);}}>Limpar filtros dos arquivos</Button>}
+                    </div></td></tr>}
                     {backupFiles.map(file => {
                       const typeInfo = FILE_TYPE_INFO[String(file.file_type || '').toLowerCase()] || {icon:FileText,label:String(file.file_type || 'Arquivo').toUpperCase(),color:'text-muted-foreground',bg:'bg-secondary'};
                       const driveUrl = googleDriveFileUrl(file.external_web_url);

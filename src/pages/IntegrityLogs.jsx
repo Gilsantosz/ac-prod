@@ -12,6 +12,7 @@ import { FileText, RefreshCw, Search, Loader2, ChevronRight, ArrowUpDown, CheckC
 import '@/styles/settings-quality.css';
 import '@/styles/admin-reference-v3.css';
 import '@/styles/records-reference.css';
+import RecordDateInput from '@/components/records/RecordDateInput';
 import { RecordsPager, LOG_VIEW_SIZE, batchForLogPage, logPageSlice, formatRecordDate } from '@/components/records/RecordsPager';
 import { integrityLogPresentation, readerLabel, localCalendarDate } from '@/lib/auditLogPresentation';
 import { useAuth } from '@/lib/AuthContext';
@@ -74,8 +75,8 @@ export default function IntegrityLogs({ embedded = false }) {
         <label>Código do Lote<span className="records-search records-search-end"><input aria-label="Código do lote nos logs" value={lotSearch} placeholder="Ex.: LT-2026-001" onChange={e=>{setLotSearch(e.target.value);setPage(0);}}/><Search/></span></label>
         <label>Código da Peça<span className="records-search records-search-end"><input aria-label="Código da peça nos logs" value={pieceSearch} placeholder="Ex.: PC-0456" onChange={e=>{setPieceSearch(e.target.value);setPage(0);}}/><Search/></span></label>
         <label>Validação<select aria-label="Validação das leituras" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(0);}}><option value="all">Todas</option>{[['approved','Aprovados'],['blocked','Bloqueados'],['duplicated','Duplicados'],['rejected','Reprovados'],['not_found','Não localizados']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-        <label>Data inicial<input type="date" aria-label="Data inicial das leituras" value={dateFrom} max={dateTo || undefined} onChange={e=>{setDateFrom(e.target.value);setPage(0);}} /></label>
-        <label>Data final<input type="date" aria-label="Data final das leituras" value={dateTo} min={dateFrom || undefined} onChange={e=>{setDateTo(e.target.value);setPage(0);}} /></label>
+        <label>Data inicial<RecordDateInput label="Data inicial das leituras" value={dateFrom} max={dateTo || undefined} onChange={value=>{setDateFrom(value);setPage(0);}}/></label>
+        <label>Data final<RecordDateInput label="Data final das leituras" value={dateTo} min={dateFrom || undefined} onChange={value=>{setDateTo(value);setPage(0);}}/></label>
         <Button disabled={isFetching || invalidPeriod} onClick={()=>refetch()}><RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`}/>Atualizar</Button>
         <ExportReportMenu disabled={isFetching || Boolean(error) || invalidPeriod} getReport={loadIntegrityReport} formats={['xlsx','csv']} className="records-export"/>
       </section>
@@ -86,9 +87,7 @@ export default function IntegrityLogs({ embedded = false }) {
       <div className="records-table-card">
         {loadingLogs && !invalidPeriod ? (
           <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
-        ) : error || invalidPeriod ? null : logs.length === 0 ? (
-          <div className="space-y-3 py-12 text-center"><p className="text-sm text-muted-foreground">Nenhuma leitura de coleta encontrada com esses filtros.</p><Button variant="outline" onClick={clearFilters}>Ver últimos registros disponíveis</Button></div>
-        ) : (
+        ) : error || invalidPeriod ? null : (
           <div className="admin-table-scroll">
             <Table>
               <TableHeader>
@@ -106,6 +105,7 @@ export default function IntegrityLogs({ embedded = false }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {logs.length === 0 && <TableRow><TableCell colSpan={10}><div className="records-empty" role="status"><FileText aria-hidden="true"/><p>Nenhuma leitura de coleta encontrada com esses filtros.</p><Button variant="outline" onClick={clearFilters}>Ver últimos registros disponíveis</Button></div></TableCell></TableRow>}
                 {logs.map((log) => {
                   const presentation = integrityLogPresentation(log);
                   const ResultIcon = ({success:CheckCircle2,danger:XCircle,warning:AlertCircle})[presentation.tone] || Circle;

@@ -8,6 +8,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { IndustrialModeTabs, IndustrialPageShell } from '@/components/industrial';
 import { useAuth } from '@/lib/AuthContext';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { authorizedPreviewCells, validatePreviewCriteria } from '@/lib/ai/operationalPreviewScope';
 import { hasUserPermission } from '@/config/appRoutes';
 import { canUseAiOperations, fetchAiMetadata } from '@/lib/ai/aiContextService';
 import { generateOperationalReport, listReportJobs, createScheduledReport } from '@/lib/ai/aiReportService';
@@ -38,8 +40,13 @@ export default function AiOperations() {
   const [params, setParams] = useSearchParams();
   const tab = tabs.some(item => item.value === params.get('tab')) ? params.get('tab') : 'ask';
   const setTab = value => setParams(current => { const next = new URLSearchParams(current); next.set('tab', value); return next; });
-  const start = params.get('from'), end = params.get('to');
-  const initialFilters = /^\d{4}-\d{2}-\d{2}$/.test(start || '') && /^\d{4}-\d{2}-\d{2}$/.test(end || '') && start <= end ? { startDate: start, endDate: end, cells: params.get('cell') ? [params.get('cell')] : [] } : undefined;
+  const { context: sector } = useSectorWorkspace();
+  const fromPreview = params.get('source') === 'operational-preview';
+  let initialFilters, previewError = '';
+  if (fromPreview) {
+    try { initialFilters = validatePreviewCriteria({ user, sector, sectorId:params.get('sector'), startDate:params.get('from'), endDate:params.get('to'), cells:params.getAll('cell') }); }
+    catch (error) { previewError = error.message; }
+  }
   const [report, setReport] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -53,7 +60,7 @@ export default function AiOperations() {
   const logsQuery = useQuery({ queryKey: ['ai-system-logs'], queryFn: () => listAiLogs(), enabled: tab === 'logs' });
 
   const generateMutation = useMutation({
-    mutationFn: (payload) => generateOperationalReport({ ...payload, user }),
+    mutationFn: (payload) => generateOperationalReport({ ...payload, user, previewOrigin:fromPreview ? {sectorId:params.get('sector')} : null }),
     onSuccess: (generated) => {
       setReport(generated); setPreviewOpen(true);
       queryClient.invalidateQueries({ queryKey: ['ai-report-jobs'] });
@@ -77,6 +84,8 @@ export default function AiOperations() {
   }
 
   const metadata = metadataQuery.data || { cells: [], operators: [], managers: [] };
+  const authorizedCells = fromPreview ? authorizedPreviewCells(user, sector) : null;
+  const requestMetadata = authorizedCells ? { ...metadata, cells: (sector?.cells || []).filter(row=>authorizedCells.includes(row.name)) } : metadata;
   const showingReport = tab === 'request' && previewOpen && report;
   return (
     <ReferencePage className={showingReport ? 'report-ai-page ai-operational-workspace' : 'report-ai-page'}>
@@ -84,7 +93,7 @@ export default function AiOperations() {
       {!showingReport && <ReferencePageHeader eyebrow="Copilot Industrial" title={tab === 'request' ? previewOpen && report ? 'Prévia do relatório operacional' : 'Solicitar Relatório' : 'Leo Flow Copilot Industrial'} description="Converse sobre produção, investigue melhorias e prepare relatórios com os dados autorizados do sistema." icon={Bot} actions={<><Button variant="outline" asChild><Link to="/relatorio-operacional"><FileBarChart className="mr-1 h-4 w-4" />Prévia do relatório operacional</Link></Button>{tab === 'request' && report && <Button variant="outline" onClick={() => setPreviewOpen(value => !value)}>{previewOpen ? 'Editar filtros do relatório' : 'Abrir relatório gerado'}</Button>}{report && <Button variant="outline" onClick={() => setScheduleOpen(true)} disabled={!canManage} className="gap-2"><CalendarClock className="w-4 h-4" />Agendar relatório</Button>}</>} />}
       {!showingReport && <div className="report-ai-tabs"><IndustrialModeTabs items={tabs} value={tab} onChange={setTab} /></div>}
       {tab === 'ask' && <AiConversationPanel key={user?.id} user={user} />}
-      {tab === 'request' && <div className="space-y-5"><div hidden={Boolean(previewOpen && report)}><AiReportRequestForm initialFilters={initialFilters} metadata={metadata} loading={generateMutation.isPending} onGenerate={generateMutation.mutate} /></div><div hidden={!previewOpen || !report}><AiReportPreview report={report} onExport={(format) => exportOperationalReport(report, format).catch((error) => toast.error(error.message))} onEmail={() => setEmailOpen(true)} /></div></div>}
+      {tab === 'request' && <div className="space-y-5"><div hidden={Boolean(previewOpen && report)}> {previewError ? <section className="ai-preview-notice" role="alert">{previewError}<Button asChild variant="outline"><Link to="/relatorio-operacional">Voltar à prévia</Link></Button></section> : <AiReportRequestForm key={fromPreview ? params.toString() : 'standard'} fromPreview={fromPreview} initialFilters={initialFilters} metadata={requestMetadata} loading={generateMutation.isPending} onGenerate={generateMutation.mutate} />}</div><div hidden={!previewOpen || !report}><AiReportPreview report={report} onExport={(format) => exportOperationalReport(report, format).catch((error) => toast.error(error.message))} onEmail={() => setEmailOpen(true)} /></div></div>}
       {tab === 'history' && <AiReportHistory items={historyQuery.data?.data} warning={historyQuery.data?.warning} />}
       {tab === 'deliveries' && <AiLogsPanel title="Envios de relatórios" items={deliveriesQuery.data?.data} warning={deliveriesQuery.data?.warning} />}
       {tab === 'managers' && <AiRecipientsManager items={recipientsQuery.data?.data} warning={recipientsQuery.data?.warning} />}

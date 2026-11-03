@@ -121,3 +121,6 @@
 .ai-operational-lot-progress[data-tone="green"] i { background:linear-gradient(90deg,#14caa3,#00ba71); }
 .ai-operational-lot-progress[data-tone="amber"] i { background:linear-gradient(90deg,#ffb31d,#ff9311); }
 .ai-operational-lot-progress[data-tone="red"] i { background:linear-gradient(90deg,#fc8794,#f64667); }
+.ai-operational-period { height:41px;display:flex;align-items:center;gap:3px;padding-inline:11px 4px;border:1px solid hsl(var(--border)/.75);border-radius:11px;background:hsl(var(--card));font-size:12px;font-weight:600; }
+.ai-operational-filters .ai-operational-period select { min-width:0;height:100%;border:0;background:transparent;padding-inline:3px 7px; }
+@media(max-width:800px) { .ai-operational-period>span { display:none; } .ai-operational-filters .ai-operational-period select { width:100%; } }

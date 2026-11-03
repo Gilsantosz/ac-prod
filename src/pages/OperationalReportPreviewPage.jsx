@@ -3,10 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, LayoutGrid, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import RecordDateInput from '@/components/records/RecordDateInput';
+import '@/styles/workspace-civil-dates.css';
 import { ReferencePage } from '@/components/design/ReferencePage';
 import { useAuth } from '@/lib/AuthContext';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { canUseAiOperations } from '@/lib/ai/aiContextService';
+import { authorizedPreviewCells } from '@/lib/ai/operationalPreviewScope';
 import { readOperationalPreview } from '@/lib/ai/operationalPreview';
 import { exportOperationalReport } from '@/lib/reports/reportExportService';
 import AiReportPreview from '@/components/ai/AiReportPreview';
@@ -25,25 +28,23 @@ function Preview({ user, sector }) {
   const [days, setDays] = useState('30');
   const [cell, setCell] = useState('');
   const startDate = firstDay(endDate, Number(days));
-  const sectorCells = [...new Set((sector?.cells || []).filter(row => row.active !== false).map(row => row.name).filter(Boolean))];
-  const assigned = user.role === 'admin' ? null : user.role === 'manager' && user.managed_cells?.length ? user.managed_cells : user.cell ? [user.cell] : null;
-  const allowedCells = sectorCells.filter(name => !assigned || assigned.includes(name));
+  const allowedCells = authorizedPreviewCells(user, sector);
   const cells = cell ? allowedCells.filter(name => name === cell) : allowedCells;
   const enabled = Boolean(startDate && endDate && cells.length);
   const query = useQuery({
     queryKey: ['operational-preview', user.id, user.permission_version, sector?.id, sector?.generation, startDate, endDate, cells],
-    queryFn: () => readOperationalPreview({ user, startDate, endDate, cells }),
+    queryFn: () => readOperationalPreview({ user, sectorId:sector.id, startDate, endDate, cells }),
     enabled, staleTime: 30_000, retry: false,
   });
-  const requestParams = new URLSearchParams({ tab: 'request', from: startDate, to: endDate });
-  if (cell) requestParams.set('cell', cell);
+  const requestParams = new URLSearchParams({ tab: 'request', source: 'operational-preview', sector: sector?.id || '', from: startDate, to: endDate });
+  for (const name of cells) requestParams.append('cell', name);
   return <ReferencePage className="ai-operational-workspace">
     <header className="ai-operational-head">
       <span className="ai-operational-app-icon" aria-hidden="true"><LayoutGrid /></span>
       <div><p>Copilot Industrial — Solicitar relatório</p><h1>Prévia do relatório operacional</h1></div>
       <div className="ai-operational-filters">
-        <label className="ai-operational-date"><CalendarDays aria-hidden="true" /><input type="date" aria-label="Data de referência do relatório" value={endDate} onChange={e=>setEndDate(e.target.value)} /></label>
-        <select aria-label="Período do relatório operacional" value={days} onChange={e=>setDays(e.target.value)}>{[['1','Dia selecionado'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias']].map(([value,label])=><option key={value} value={value}>Período: {label}</option>)}</select>
+        <div className="ai-operational-date workspace-civil-dates"><CalendarDays aria-hidden="true" /><RecordDateInput label="Data de referência do relatório" value={endDate} onChange={setEndDate} /></div>
+        <label className="ai-operational-period"><span aria-hidden="true">Período:</span><select aria-label="Período do relatório operacional" value={days} onChange={e=>setDays(e.target.value)}>{[['1','Dia selecionado'],['7','Últimos 7 dias'],['30','Últimos 30 dias'],['90','Últimos 90 dias']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
         <select aria-label="Célula do relatório operacional" value={cell} onChange={e=>setCell(e.target.value)}><option value="">Todas as células</option>{allowedCells.map(name=><option key={name} value={name}>{name}</option>)}</select>
       </div>
     </header>
