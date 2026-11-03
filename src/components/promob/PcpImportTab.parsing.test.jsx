@@ -45,6 +45,26 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it('opens the original multiple-file picker below the cutting-plan field without starting an import', () => {
+  const { container } = render(<PcpImportTab />);
+  const picker = screen.getByLabelText('Selecionar plano e imagens');
+  const open = vi.spyOn(picker, 'click').mockImplementation(() => {});
+  const button = screen.getByRole('button', { name: 'Selecionar arquivos', exact: true });
+  const panel = container.querySelector('.pcp-cutting-plan-panel');
+  expect(panel).toContainElement(button);
+  expect(container.querySelector('.pcp-upload-dropzone')).not.toContainElement(button);
+  expect(panel.querySelector('.pcp-cutting-plan-files').compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(picker).toHaveAttribute('multiple');
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledOnce();
+  expect(mock.session.getSnapshot().files).toEqual([]);
+  expect(mock.requests).not.toHaveBeenCalled();
+  expect(workers).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Lote já importado', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Selecionar arquivos', exact: true }));
+  expect(open).toHaveBeenCalledTimes(2);
+});
+
 it('separates a plan and images from one selection, shows validation and avoids duplicate image selection', async () => {
   render(<PcpImportTab />);
   const plan=file('mixed.csv'), image=file('00012345.PNG');
