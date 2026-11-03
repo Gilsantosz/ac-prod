@@ -66,6 +66,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [durableReceipt, setDurableReceipt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [jobError, setJobError] = useState('');
   const [open, setOpen] = useState(false);
   const fullReview = useRef(false);
   fullReview.current = open;
@@ -139,7 +140,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     fullReview.current = false; metadataOnly.current = false;
     setData(null); setDurableReceipt(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null);
     setReferenceMapping({ location: -1, observation: -1 }); setDraggingFile(false);
-    setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setDraftDirty(false); setWorking(false); setReadingFile(false); setReadingName(''); setExpanded(false); setRowsExpanded(false);
+    setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setJobError(''); setDraftDirty(false); setWorking(false); setReadingFile(false); setReadingName(''); setExpanded(false); setRowsExpanded(false);
     onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
     return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
@@ -160,7 +161,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         setDurableReceipt(receipt);
         setRetryMessage('');
         if (!fileJobPending(receipt)) {
-          if (receipt.error) setError(receipt.error);
+          setJobError(receipt.error || '');
           if (receipt.state === 'completed') {
             setFile(null); setParsed(null); setMapping(null); setDeclared(false); setOpen(false); setStopOpen(false);
           }
@@ -239,7 +240,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     const selected = event.target.files?.[0];
     event.target.value = '';
     const version = ++fileVersion.current;
-    setFile(null); setParsed(null); setMapping(null); setDeclared(false); setProgress(null); setError(''); setDraftDirty(true);
+    setFile(null); setParsed(null); setMapping(null); setDeclared(false); setProgress(null); setError(''); setJobError(''); setDraftDirty(true);
     if (!selected) { setReadingFile(false); return; }
     if (!/\.(csv|tsv)$/i.test(selected.name)) { setReadingFile(false); setError('Selecione um arquivo CSV ou TSV.'); return; }
     setReadingFile(true); setReadingName(selected.name);
@@ -267,7 +268,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       assertExternalPackagingScope(jobScope);
       if (resume && durable?.job_id) {
         const receipt = await resumeFileJob(durable.job_id, sectorId);
-        if (operationScope === currentScope.current) { setDurableReceipt(receipt); await reload(0); }
+        if (operationScope === currentScope.current) { setDurableReceipt(receipt); setJobError(''); await reload(0); }
         return;
       }
       let fresh = data;
@@ -276,6 +277,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         target = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
         if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
         if (target.durable === true && target.kind === 'external_preview') {
+          setFile(null); setParsed(null); setMapping(null);
           setDurableReceipt(target); setProgress(null); setDraftDirty(false); setDeclared(false); setOpen(false);
           await reload(0);
           return;
@@ -309,7 +311,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       started = true;
       if (confirmed.durable === true && confirmed.job_id) {
         if (operationScope === currentScope.current) {
-          setDurableReceipt(confirmed); setProgress(null); setOpen(false);
+          setDurableReceipt(confirmed); setProgress(null); setJobError(''); setOpen(false);
           await reload(0);
         }
         return;
@@ -410,13 +412,19 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     {!loading && data?.can_mutate === false && <p role="status" className="text-sm text-muted-foreground">Seu perfil tem acesso de consulta. Para enviar ou aplicar um CSV, é necessária a permissão “Conciliar faltantes por CSV”.</p>}
     {data?.waiting_pcp && <p role="status" className="text-sm text-muted-foreground">A composição PCP ainda está sendo recebida. Você pode enviar o relatório oficial agora; a prévia aguardará a conclusão do PCP e precisará de revisão antes de aplicar.</p>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+    {jobError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{jobError}</p>}
     {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-      <p role="status">{durable?.kind === 'external_preview' ? `${fileJobStateLabel(durable)}. A prévia não aplica baixas ou reposições; revise e confirme quando estiver pronta.` : <>{durableActive ? `${fileJobStateLabel(durable)}: ` : 'Conciliação em processamento: '}{number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</>}{durableActive && ' O trabalho aceito continua no servidor após fechar esta página.'}</p>
+      <p role="status">{durableActive && durable.kind === 'external_preview' ? `CSV recebido. ${fileJobStateLabel(durable)}. Revise a prévia quando estiver pronta para confirmar a aplicação.` : <>{durableActive ? `${fileJobStateLabel(durable)}: ` : 'Conciliação em processamento: '}{number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</>}{durableActive && ' O trabalho aceito continua no servidor após fechar esta página.'}</p>
       {retryMessage && <p role="status" className="text-sm text-amber-800">{retryMessage}</p>}
       {canMutate && <div className="flex flex-wrap gap-2">{!durableActive && <Button variant="outline" disabled={working} onClick={() => reconcile({ resume: true })}>Retomar processamento</Button>}
         <Button variant="outline" onClick={() => { session.pause(); setStopOpen(true); }}>Interromper restante</Button></div>}
     </div>}
     {latest?.state === 'stopped' && <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-sm">Conciliação interrompida após {number(latest.processed)} de {number(latest.total)} peças. Os efeitos aplicados, o CSV original e as evidências foram preservados. Você pode carregar um novo arquivo para gerar outra prévia.</p>}
+    {preview && !open && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
+      <div role="status"><p>Prévia salva: {preview.file_name}. Nenhuma baixa desta prévia foi aplicada.</p>
+        <p className="text-muted-foreground">{number(preview.declared_missing_quantity ?? preview.missing_count)} peças faltantes declaradas.</p></div>
+      {canMutate && <Button variant="outline" onClick={() => { setOpen(true); setDeclared(false); }}>Revisar prévia</Button>}
+    </div>}
     <div id={detailsId} hidden={!expanded} className="space-y-4 border-t border-border pt-4">
         <Button variant="outline" disabled={loading || working} onClick={() => reload(offset)} aria-label="Atualizar conciliação de embalagem"><RefreshCw className="mr-2 size-4" />Atualizar</Button>
     <p className="max-w-3xl text-sm text-muted-foreground">O relatório oficial lista somente as peças ainda não embaladas do lote geral completo. Ao aplicar um novo arquivo, as peças que continuam nele permanecem em reposição; as ausentes são concluídas e saem da fila ativa, inclusive as enviadas pela consulta. As demais recebem baixa externa até Embalagem. O histórico é preservado, sem duplicar solicitações existentes.</p>
@@ -429,12 +437,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950">Relatório oficial aplicado: {number(data.active.completion_count)} peças do complemento concluídas até Embalagem. Os {number(data.active.declared_missing_quantity ?? data.active.missing_count)} faltantes declarados no arquivo não receberam baixa por esta conciliação.</p>
       <Counts summary={data.active} />
     </div> : !loading && <p className="text-sm text-muted-foreground">Nenhum arquivo de faltantes foi confirmado para este lote.</p>}
-    {preview && !open && <div className="space-y-3 rounded-xl border border-border p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2"><span>Prévia salva: {preview.file_name}. Nenhuma baixa desta prévia foi aplicada.</span>
-        {canMutate && <Button variant="outline" onClick={() => { setOpen(true); setDeclared(false); }}>Revisar prévia</Button>}
-      </div>
-      <Counts summary={preview} />
-    </div>}
+    {preview && !open && <Counts summary={preview} />}
     {(data?.rows?.length > 0 || data?.has_more) && <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{preview || applying ? 'Faltantes e pendências da conciliação em análise' : data?.latest?.state === 'stopped' ? `Faltantes da conciliação interrompida · ${data.latest.file_name}` : 'Faltantes do arquivo persistido'}</h3>
         {hasExpandableRows && <Button variant="outline" size="sm" disabled={loading || working} aria-expanded={rowsExpanded} aria-controls={rowsId} onClick={toggleRows}>{rowsExpanded ? 'Recolher faltantes' : 'Ver mais faltantes'}</Button>}
