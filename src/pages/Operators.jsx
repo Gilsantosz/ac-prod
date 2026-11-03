@@ -49,6 +49,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { DismissibleModal, DismissibleModalTitle } from '@/components/ui/dismissible-modal';
 import { useCells } from '@/hooks/useCells';
 import { useAuth } from '@/lib/AuthContext';
 import { usePageAccess } from '@/hooks/usePageAccess';
@@ -688,16 +689,16 @@ function DeleteOperatorModal({ operator, loading, onClose, onConfirm }) {
   const confirmed = confirmation === operator.name;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <DismissibleModal onClose={onClose} busy={loading} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
       <Card className="w-full max-w-lg rounded-2xl border-rose-500/30 bg-card p-6 shadow-xl">
         <div className="flex items-start gap-3">
           <div className="rounded-xl bg-rose-500/10 p-2.5 text-rose-600">
             <ShieldAlert className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-foreground">
+            <DismissibleModalTitle asChild><h3 className="text-lg font-bold text-foreground">
               Excluir operador definitivamente
-            </h3>
+            </h3></DismissibleModalTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               O acesso, os vínculos e as sessões serão removidos. O nome
               permanecerá gravado nas coletas e eventos já realizados para
@@ -733,7 +734,7 @@ function DeleteOperatorModal({ operator, loading, onClose, onConfirm }) {
           </Button>
         </div>
       </Card>
-    </div>
+    </DismissibleModal>
   );
 }
 
@@ -972,19 +973,16 @@ export function OperatorFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+    <DismissibleModal onClose={onClose} busy={loading} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
       <Card
         data-testid="operator-form"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="operator-editor-title"
         className="operators-form leoflow-design-dialog w-full max-w-5xl bg-card border-border/80 rounded-2xl shadow-xl max-h-[88dvh] flex flex-col"
       >
         <div className="p-4 border-b border-border/40 flex justify-between items-center shrink-0">
-          <h3 id="operator-editor-title" className="font-bold text-lg flex items-center gap-2">
+          <DismissibleModalTitle asChild><h3 className="font-bold text-lg flex items-center gap-2">
             <HardHat className="w-5 h-5 text-blue-600" />
             {operator ? 'Editar Operador' : 'Novo Operador'}
-          </h3>
+          </h3></DismissibleModalTitle>
           <button
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground text-sm font-semibold"
@@ -1339,7 +1337,7 @@ export function OperatorFormModal({
           </Button>
         </div>
       </Card>
-    </div>
+    </DismissibleModal>
   );
 }
 
@@ -1355,14 +1353,14 @@ function AccessAttemptsModal({ loginName, onClose }) {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+    <DismissibleModal onClose={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
       <Card className="w-full max-w-2xl bg-card border-border/80 rounded-2xl shadow-xl max-h-[80vh] flex flex-col">
         <div className="p-4 border-b border-border/40 flex justify-between items-center shrink-0">
           <div>
-            <h3 className="font-bold text-lg flex items-center gap-2">
+            <DismissibleModalTitle asChild><h3 className="font-bold text-lg flex items-center gap-2">
               <History className="w-5 h-5 text-blue-600" />
               Histórico de Tentativas de Acesso
-            </h3>
+            </h3></DismissibleModalTitle>
             <p className="text-xs text-muted-foreground mt-0.5">
               Mostrando as últimas 100 tentativas para{' '}
               <strong>{loginName ? `@${loginName}` : 'todos'}</strong>
@@ -1461,6 +1459,6 @@ function AccessAttemptsModal({ loginName, onClose }) {
           )}
         </div>
       </Card>
-    </div>
+    </DismissibleModal>
   );
 }

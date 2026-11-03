@@ -40,7 +40,7 @@ async function install(page,{readonly=false}={}){
   if(name==='get_workspace_release_v1')return json(route,{version:1,scoped_relations:['operators','cells','production_entries']});
   if(name==='get_active_sector_context_v1')return json(route,sectors.find(sector=>sector.id===args.p_sector_id));
   if(name==='system_settings')return json(route,[]);
-  if(name==='cells')return json(route,cells);
+  if(name==='cells'){if(url.searchParams.get('select')?.split(',').some(column=>!['id','name','active'].includes(column.trim())))return json(route,{code:'42703',message:'column cells.type does not exist'},400);return json(route,cells);}
   if(name==='production_stage_policies')return json(route,stages.map((stage_code,i)=>({stage_code,manual_quantity_allowed:['cnc','joinery'].includes(stage_code),display_order:i})));
   if(name==='promob_import_batches')return json(route,[{id:batchId,general_lot_code:'LO-1003',status:'active',total_parts:800,pending_parts:420,completed_parts:380,progress_percent:47.5,customer_name:'Cozinha Modular',imported_at:'2026-11-01T12:00:00Z'}]);
   if(name==='get_manual_volume_stage_progress'){
@@ -77,6 +77,7 @@ for(const [width,theme]of[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark'
   await expect(page.getByLabel('Volume produzido em peças',{exact:true})).toHaveAttribute('max','420');
   await expect(page.getByRole('region',{name:'Resumo do lote',exact:true})).toContainText('380 / 800');
   expect(state.reads.filter(item=>item.name==='promob_import_batches')).toHaveLength(1);
+  expect(new URLSearchParams(state.reads.find(item=>item.name==='cells').query).get('select')).toBe('id,name,active');
   expect(state.reads.filter(item=>item.name==='get_manual_volume_stage_progress')).toHaveLength(7);
   expect(state.reads.filter(item=>item.name==='get_lot_route_stage_progress')).toHaveLength(0);
   await page.getByLabel('Filtrar histórico por operador',{exact:true}).selectOption('Colaborador 02');await expect(page.getByRole('row').filter({hasText:'Colaborador 01'})).toHaveCount(0);

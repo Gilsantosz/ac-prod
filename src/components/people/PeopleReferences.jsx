@@ -1,3 +1,4 @@
+import { DismissibleDetails } from '@/components/ui/dismissible-details';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Building2, CalendarDays, Settings, ShieldCheck, Plus, Pencil, Search, Home, ChevronRight, MoreVertical, Info } from 'lucide-react';
@@ -32,7 +33,7 @@ function DirectoryTable({
               }}>{title}</button></th>)}{onEdit && <th><span className="sr-only">Ações</span></th>}</tr></thead><tbody>{shown.map(row => <tr key={row.id} data-selected={row.id === selected}><td><button className="b3-row-selector" type="button" aria-pressed={row.id === selected} onClick={() => {
                 setSelected(row.id);
                 onSelect?.(row.id);
-              }}>{columns[0][2] ? columns[0][2](row) : row[columns[0][0]] || '—'}</button></td>{columns.slice(1).map(([key,, render]) => <td key={key}>{render ? render(row) : row[key] || '—'}</td>)}{onEdit && <td><details className="b3-row-menu"><summary aria-label={`Ações de ${row.name || row.id}`}><MoreVertical className="size-4" /></summary><Button variant="ghost" onClick={() => onEdit(row)}><Pencil className="size-4" />Editar {row.name || 'registro'}</Button></details></td>}</tr>)}</tbody></table>{!rows.length && <p className="b3-reference-empty">Nenhum registro corresponde aos filtros.</p>}</div><ReferencePager count={rows.length} page={current} pageSize={pageSize} onPageChange={setPage} label={label.toLocaleLowerCase('pt-BR')} /></>;
+              }}>{columns[0][2] ? columns[0][2](row) : row[columns[0][0]] || '—'}</button></td>{columns.slice(1).map(([key,, render]) => <td key={key}>{render ? render(row) : row[key] || '—'}</td>)}{onEdit && <td><DismissibleDetails className="b3-row-menu"><summary aria-label={`Ações de ${row.name || row.id}`}><MoreVertical className="size-4" /></summary><Button variant="ghost" onClick={() => onEdit(row)}><Pencil className="size-4" />Editar {row.name || 'registro'}</Button></DismissibleDetails></td>}</tr>)}</tbody></table>{!rows.length && <p className="b3-reference-empty">Nenhum registro corresponde aos filtros.</p>}</div><ReferencePager count={rows.length} page={current} pageSize={pageSize} onPageChange={setPage} label={label.toLocaleLowerCase('pt-BR')} /></>;
 }
 export default function PeopleReferences({
   workspace,

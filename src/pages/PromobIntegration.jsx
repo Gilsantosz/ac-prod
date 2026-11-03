@@ -1,3 +1,4 @@
+import { DismissibleDetails } from '@/components/ui/dismissible-details';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -732,7 +733,7 @@ export default function PromobIntegration({ historyOnly = false }) {
                           {Number(batch.documented_missing_parts) > 0 && !batch.production_closed_at && <Badge variant="outline" className="ml-1 border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">{Number(batch.documented_missing_parts).toLocaleString('pt-BR')} faltante(s) no CSV</Badge>}
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
-                          <details className="lf-pcp-history-image-details"><summary aria-label={`Situação das imagens do lote ${batch.general_lot_code || batch.file_name}`}><OriginalPcpDrawingThumbnail batchId={batch.id} savedImages={imagesByBatch.get(batch.id)?.saved_images} lastUploadedAt={imagesByBatch.get(batch.id)?.last_uploaded_at} /></summary><div><PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} /></div></details>
+                          <DismissibleDetails className="lf-pcp-history-image-details"><summary aria-label={`Situação das imagens do lote ${batch.general_lot_code || batch.file_name}`}><OriginalPcpDrawingThumbnail batchId={batch.id} savedImages={imagesByBatch.get(batch.id)?.saved_images} lastUploadedAt={imagesByBatch.get(batch.id)?.last_uploaded_at} /></summary><div><PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} /></div></DismissibleDetails>
                           {canUploadHistoryImages && batchesIdentity === imageUploadIdentity && needsHistoryImages(batch, imagesByBatch.get(batch.id), Boolean(imageHistory.error)) && (
                             <Button size="sm" variant="outline" className="mt-2" aria-label={`Carregar imagens do lote ${batch.general_lot_code || batch.file_name}`}
                               onClick={() => setImageUploadTarget({ batch, identity: imageUploadIdentity })}>
@@ -747,7 +748,7 @@ export default function PromobIntegration({ historyOnly = false }) {
                           {canConsult && pcpConsultationHref('general_lot', batch) && <Button asChild size="sm" variant="outline">
                             <Link to={pcpConsultationHref('general_lot', batch)} aria-label={`Consultar lote ${batch.general_lot_code}`}><Eye className="h-4 w-4" /><span className="sr-only">Consultar lote</span></Link>
                           </Button>}
-                          {user?.role === 'admin' && user.active !== false && <details className="lf-pcp-history-extra-actions"><summary aria-label={`Mais ações do lote ${batch.general_lot_code || batch.file_name}`}><MoreVertical className="h-4 w-4" /></summary><AdminBatchCompletionControl user={user} context={workspace?.context} batch={batch} onCompleted={async () => { if (deleteMounted.current && currentDeleteIdentity.current === deleteIdentity) await fetchBatches({ strict: true }); }} /></details>}
+                          {user?.role === 'admin' && user.active !== false && <DismissibleDetails className="lf-pcp-history-extra-actions"><summary aria-label={`Mais ações do lote ${batch.general_lot_code || batch.file_name}`}><MoreVertical className="h-4 w-4" /></summary><AdminBatchCompletionControl user={user} context={workspace?.context} batch={batch} onCompleted={async () => { if (deleteMounted.current && currentDeleteIdentity.current === deleteIdentity) await fetchBatches({ strict: true }); }} /></DismissibleDetails>}
                           {canEdit && PCP_RESUMABLE_STATUSES.has(batch.status) && batch.raw_xml_storage_path && (
                             <Button size="sm" variant="outline" disabled={Boolean(preparingResume)} aria-label={`Retomar importação ${batch.general_lot_code || batch.file_name}`}
                               onClick={() => prepareImportResume(batch)}><RefreshCw className={cn('h-4 w-4', preparingResume === batch.id && 'animate-spin')} /><span className="sr-only">{preparingResume === batch.id ? 'Preparando…' : 'Retomar'}</span></Button>

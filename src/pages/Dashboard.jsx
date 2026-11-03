@@ -1,3 +1,4 @@
+import { DismissibleDetails } from '@/components/ui/dismissible-details';
 import AnnualProductionHistoryPanel from '@/components/dashboard/AnnualProductionHistoryPanel';
 import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
 import { filterProductionOrigin, includesExternalProduction, normalizeProductionOrigin, productionOriginLabel } from '@/lib/productionOrigin';
@@ -487,7 +488,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
               <Monitor className="w-4 h-4" /> Modo TV
             </Button>
             <Button variant="outline" className="productivity-refresh" aria-label="Atualizar produção e metas" title="Atualizar produção e metas" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}><RefreshCw className={manualRefreshing ? 'animate-spin' : ''} /></Button>
-            <details className="productivity-origin"><summary>Origem da produção</summary><div className="productivity-support-popover"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />{indicatorSupport}</div></details>
+            <DismissibleDetails className="productivity-origin"><summary>Origem da produção</summary><div className="productivity-support-popover"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />{indicatorSupport}</div></DismissibleDetails>
           </div>
         </>
       )}
@@ -498,7 +499,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
           <div className="productivity-tv-selectors">
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <KioskCellControl compact cells={cells} active={kioskCell} setActive={setKioskFilterCell} rotating={rotating} setRotating={setRotating} />
-            <div className="productivity-tv-layout"><label>Layout<select aria-label="Layout do modo TV" value={tvLayout} onChange={event => { setTvLayout(event.target.value); setTvPage(0); }}><option value="standard">Padrão TV</option><option value="single">Um painel por página</option><option value="all">Todos os painéis</option></select></label><DashboardLayoutSettings compact normalColumns={3} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} /><details className="productivity-tv-info"><summary aria-label="Informações dos indicadores" title="Informações dos indicadores"><Info aria-hidden="true" /></summary><div className="productivity-support-popover">{indicatorSupport}</div></details></div>
+            <div className="productivity-tv-layout"><label>Layout<select aria-label="Layout do modo TV" value={tvLayout} onChange={event => { setTvLayout(event.target.value); setTvPage(0); }}><option value="standard">Padrão TV</option><option value="single">Um painel por página</option><option value="all">Todos os painéis</option></select></label><DashboardLayoutSettings compact normalColumns={3} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} /><DismissibleDetails className="productivity-tv-info"><summary aria-label="Informações dos indicadores" title="Informações dos indicadores"><Info aria-hidden="true" /></summary><div className="productivity-support-popover">{indicatorSupport}</div></DismissibleDetails></div>
           </div>
           <p className="productivity-tv-cycle">Alterna as páginas a cada 20 segundos.<span aria-live="polite" data-testid="tv-page-indicator">Painel {tvPages.length ? currentTvPage + 1 : 0} de {tvPages.length} · {format(new Date(`${filters.date}T12:00:00`), 'dd/MM/yyyy')}</span></p>
           <nav aria-label="Páginas do modo TV" className="productivity-tv-actions">
