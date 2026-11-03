@@ -5,7 +5,7 @@ import '@/styles/settings-quality.css';
 import '@/styles/quality-reference-v3.css';
 import GradientBarShape from '@/components/ui/GradientBarShape';
 import { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { QualityInspections, QualityActionRegister } from '@/components/quality/QualityInspectionViews';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -73,6 +73,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
   const { context: sector } = useSectorWorkspace();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const activeTab = ['pareto', 'ncs', 'spc', 'catalog'].includes(searchParams.get('tab')) ? searchParams.get('tab') : initialTab;
   const section = activeTab === 'spc' && ['inspections', 'actions'].includes(searchParams.get('view')) ? searchParams.get('view') : 'charts';
   const specialized = activeTab === 'spc' || activeTab === 'ncs';
@@ -81,7 +82,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
     next.set('tab', tab); next.delete('view'); next.delete('nc'); next.delete('code');
     if (view) next.set('view', view);
     if (nc) { next.set('nc', nc.id); next.set('code', nc.nc_code); }
-    navigate({ pathname: '/qualidade', search: next.toString() });
+    navigate({ pathname: tab === activeTab ? pathname : '/qualidade', search: next.toString() });
   };
   const [severity, setSeverity] = useState('all');
   const [timeRange, setTimeRange] = useState('30d'); // '7d' | 'today' | '30d' | 'month'
