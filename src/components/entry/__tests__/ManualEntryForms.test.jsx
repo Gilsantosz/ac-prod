@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import ManualCompleteEntryForm from '@/components/entry/ManualCompleteEntryForm';
 import ManualQuickEntryForm from '@/components/entry/ManualQuickEntryForm';
@@ -51,6 +51,8 @@ vi.mock('@/lib/productionLookupService', () => ({
 }));
 
 async function resolveOrder() {
+  const advanced = document.querySelector('details.mes-entry-advanced > summary');
+  if (advanced) fireEvent.click(advanced);
   fireEvent.change(screen.getByLabelText('Pedido'), { target: { value: '142355' } });
   fireEvent.click(screen.getByRole('button', { name: /buscar contexto/i }));
   await waitFor(() => expect(screen.getByLabelText('Cliente')).toHaveValue('3CARRARIAS'));
@@ -63,7 +65,7 @@ describe('formulários manuais com contexto produtivo', () => {
 
     await resolveOrder();
     fireEvent.change(document.querySelector('#quick-produced'), { target: { value: '12' } });
-    fireEvent.click(screen.getByRole('button', { name: /registrar produção/i }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /registrar produção/i })); });
 
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
@@ -82,7 +84,7 @@ describe('formulários manuais com contexto produtivo', () => {
 
     await resolveOrder();
     fireEvent.change(document.querySelector('#complete-produced'), { target: { value: '8' } });
-    fireEvent.click(screen.getByRole('button', { name: /registrar apontamento completo/i }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /registrar apontamento completo/i })); });
 
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
@@ -95,3 +97,23 @@ describe('formulários manuais com contexto produtivo', () => {
     });
   });
 });
+
+
+describe('confirmação de salvamento manual', () => {
+  it.each([[ManualQuickEntryForm, 'quick'], [ManualCompleteEntryForm, 'complete']])('preserva os valores enquanto salva e após uma rejeição no %s', async (Component, prefix) => {
+    let finish;
+    const onSubmit = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    renderWithProviders(<Component user={user} onSubmit={onSubmit} />);
+    const input = document.querySelector(`#${prefix}-produced`);
+    fireEvent.change(input, { target: { value: '19' } });
+    const form = input.closest('form');
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(input).toHaveValue(19);
+    await act(async () => { finish(false); });
+    await waitFor(() => expect(form).toHaveAttribute('aria-busy', 'false'));
+    expect(input).toHaveValue(19);
+  });
+});
+

@@ -7,9 +7,10 @@ import { ReferencePageHeader as PageHeader } from '@/components/design/Reference
 import { Button } from '@/components/ui/button';
 import {
   Shield, RefreshCw, Search, ChevronDown, ChevronUp,
-  CheckCircle, XCircle,
+  UserRound, FileText, Database, Package, Settings, Send,
 } from 'lucide-react';
 import '@/styles/settings-quality.css';
+import '@/styles/admin-reference-v3.css';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
@@ -72,6 +73,7 @@ export default function SystemLogs({ embedded = false }) {
     <div className={embedded ? 'reference-page reference-system-logs space-y-4' : 'reference-page reference-system-logs p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-4'}>
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <PageHeader
+          eyebrow="Configurações"
           title="Logs do Sistema"
           description="Histórico de auditoria completo — todas as ações registradas para rastreabilidade e conformidade."
           icon={Shield}
@@ -129,7 +131,7 @@ export default function SystemLogs({ embedded = false }) {
       {isFetching && !isLoading && <p role="status" className="text-xs text-muted-foreground">Atualizando a página de logs…</p>}
       {/* ── Tabela de Logs ─────────────────────────────────────── */}
       <div className="bg-card border border-border/60 rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="admin-table-scroll">
           {isLoading ? (
             <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
               <RefreshCw className="w-5 h-5 animate-spin" /> Carregando logs…
@@ -143,7 +145,8 @@ export default function SystemLogs({ embedded = false }) {
             <table className="w-full text-sm">
               <thead className="bg-secondary/30 border-b border-border/60">
                 <tr>
-                  {['Data/Hora', 'Usuário', 'Ação', 'Entidade', 'Status', ''].map(h => (
+                  <th className="w-12" aria-label="Detalhes" />
+                  {['Data/Hora', 'Usuário', 'Ação', 'Entidade', 'Status'].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       {h}
                     </th>
@@ -155,6 +158,7 @@ export default function SystemLogs({ embedded = false }) {
                   const log={...item,...(details.data?.id===item.id?details.data:{})};
                   const info = actionInfo(log.action);
                   const isExpanded = expandedId === log.id;
+                  const ActionIcon = /login|logout|user|permission/.test(log.action) ? UserRound : /backup|drive/.test(log.action) ? Database : /package|shipment/.test(log.action) ? Package : /report/.test(log.action) ? FileText : /api|sync/.test(log.action) ? Send : Settings;
                   return (
                     <Fragment key={log.id}>
                       <tr
@@ -162,6 +166,9 @@ export default function SystemLogs({ embedded = false }) {
                         className="hover:bg-secondary/20 transition-colors cursor-pointer"
                         onClick={() => setExpandedId(isExpanded ? null : log.id)}
                       >
+                        <td className="pl-3 pr-1 py-2">
+                          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`${isExpanded ? 'Recolher' : 'Detalhes do'} log de ${log.user_name || 'usuário'}`} aria-expanded={isExpanded} aria-controls={`log-detail-${log.id}`} onClick={event => { event.stopPropagation(); setExpandedId(isExpanded ? null : log.id); }}>{isExpanded ? <ChevronUp className="h-4 w-4 text-primary" /> : <ChevronDown className="h-4 w-4 -rotate-90" />}</Button>
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
                           {new Date(log.created_at).toLocaleString('pt-BR')}
                         </td>
@@ -171,10 +178,10 @@ export default function SystemLogs({ embedded = false }) {
                         </td>
                         <td className="px-4 py-3">
                           <span className={cn(
-                            'text-xs font-medium px-2 py-0.5 rounded-full',
+                            'admin-action-badge text-xs font-semibold',
                             info.bg, info.color
                           )}>
-                            {info.label}
+                            <ActionIcon aria-hidden="true" />{info.label}
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -184,28 +191,18 @@ export default function SystemLogs({ embedded = false }) {
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          {log.success
-                            ? <CheckCircle className="w-4 h-4 text-emerald-500" />
-                            : <XCircle className="w-4 h-4 text-red-500" />
-                          }
-                        </td>
-                        <td className="px-4 py-3">
-                          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`${isExpanded ? 'Recolher' : 'Detalhes do'} log de ${log.user_name || 'usuário'}`} aria-expanded={isExpanded} onClick={event => { event.stopPropagation(); setExpandedId(isExpanded ? null : log.id); }}>{isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</Button>
+                          <span className="admin-status" data-tone={log.success === true ? 'success' : log.success === false ? 'danger' : 'neutral'}>{log.success === true ? 'Sucesso' : log.success === false ? 'Falha' : 'Não informado'}</span>
                         </td>
                       </tr>
                       {isExpanded && (
-                        <tr key={`${log.id}-details`} className="bg-secondary/10">
+                        <tr id={`log-detail-${log.id}`} key={`${log.id}-details`} className="bg-secondary/10">
                           <td colSpan={6} className="px-4 py-3">
                             {details.isPending && <p role="status">Carregando detalhes…</p>}{details.error && <p role="alert">{details.error.message}</p>}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                              <div className="space-y-1.5">
-                                {log.page && <DetailRow label="Página" value={log.page} />}
-                                {log.ip_address && <DetailRow label="IP" value={log.ip_address} />}
-                                {log.device_id && <DetailRow label="Dispositivo" value={log.device_id} />}
-                                {log.error_message && <DetailRow label="Erro" value={log.error_message} error />}
-                              </div>
-                              <div className="space-y-1.5">
-                                {log.metadata && <div><p className="font-semibold text-muted-foreground mb-1">Detalhes da operação:</p><pre className="text-[10px] bg-secondary/60 p-2 rounded-lg overflow-auto max-h-32">{JSON.stringify(log.metadata,null,2)}</pre></div>}
+                            <div className="admin-log-detail text-xs">
+                              <div><dl><dt>Página</dt><dd>{log.page || 'Não informada'}</dd></dl><p className="mt-3 break-all text-[10px] text-muted-foreground">ID: {log.id}</p></div>
+                              <div><dl><dt>Dispositivo</dt><dd>{log.device_id || 'Não informado'}</dd></dl>{log.ip_address && <p className="mt-3 text-muted-foreground">IP: {log.ip_address}</p>}</div>
+                              <div className="space-y-1.5"><dl><dt>Mensagem</dt><dd className={log.error_message ? 'text-destructive' : ''}>{log.error_message || (typeof log.metadata?.message === 'string' ? log.metadata.message : '') || (typeof log.metadata?.description === 'string' ? log.metadata.description : '') || (log.success === true ? 'Operação registrada com sucesso.' : 'Consulte os detalhes do registro.')}</dd></dl>
+                                {log.metadata && <details><summary>Dados da operação</summary><pre className="mt-2 text-[10px] bg-secondary/60 p-2 rounded-lg overflow-auto max-h-32">{JSON.stringify(log.metadata,null,2)}</pre></details>}
                                 {log.old_value && (
                                   <div>
                                     <p className="font-semibold text-muted-foreground mb-1">Valor anterior:</p>
@@ -236,7 +233,7 @@ export default function SystemLogs({ embedded = false }) {
         </div>
 
         {/* Paginação */}
-        <div className="px-4 py-3 border-t border-border/60 flex items-center justify-between gap-3">
+        <div className="admin-pagination border-t border-border/60">
           <p className="text-xs text-muted-foreground">
             {logs.length?`Mostrando ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + logs.length}`:'Nenhum registro nesta página'}
           </p>
@@ -244,6 +241,7 @@ export default function SystemLogs({ embedded = false }) {
             <Button size="sm" variant="outline" onClick={() => setPage(p => Math.max(0, p-1))} disabled={page === 0 || isFetching}>
               Anterior
             </Button>
+            <span aria-current="page" aria-label={`Página ${page + 1}`}>{page + 1}</span>
             <Button size="sm" variant="outline" onClick={() => setPage(p => p+1)} disabled={!result?.hasMore || isFetching || Boolean(error)}>
               Próxima
             </Button>
@@ -254,11 +252,3 @@ export default function SystemLogs({ embedded = false }) {
   );
 }
 
-function DetailRow({ label, value, error }) {
-  return (
-    <div className="flex gap-2">
-      <span className="font-medium text-muted-foreground shrink-0">{label}:</span>
-      <span className={error ? 'text-red-600' : 'text-foreground'}>{value}</span>
-    </div>
-  );
-}

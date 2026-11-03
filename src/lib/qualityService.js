@@ -26,9 +26,9 @@ export const NC_DISPOSITION_LABELS = {
 };
 
 export const NC_STATUS_LABELS = {
-  open: { label: 'Aberta', color: 'bg-rose-500/10 text-rose-600 border-rose-500/20' },
-  contained: { label: 'Contida', color: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
-  analysis: { label: 'Em Análise', color: 'bg-purple-500/10 text-purple-600 border-purple-500/20' },
+  open: { label: 'Aberta', color: 'bg-sky-500/10 text-sky-600 border-sky-500/20' },
+  contained: { label: 'Contida', color: 'bg-purple-500/10 text-purple-600 border-purple-500/20' },
+  analysis: { label: 'Em Análise', color: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
   action_plan: { label: 'Plano de Ação', color: 'bg-blue-500/10 text-blue-600 border-blue-500/20' },
   verification: { label: 'Em Verificação', color: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20' },
   closed: { label: 'Encerrada', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
@@ -55,49 +55,30 @@ export async function getDefectCatalog({ activeOnly = true, category = null, six
     query = query.eq('six_m_category', sixM);
   }
 
-  try {
-    const { data, error } = await query;
-    if (error) {
-      console.warn('Aviso ao buscar catálogo de defeitos, utilizando fallback estático:', error.message);
-      return STATIC_DEFECTS;
-    }
-    return (data && data.length > 0) ? data : STATIC_DEFECTS;
-  } catch (err) {
-    console.warn('Falha na requisição do catálogo de defeitos, utilizando fallback estático:', err);
-    return STATIC_DEFECTS;
-  }
+  const { data, error } = await query;
+  if (error) throw error;
+  return data || [];
 }
-
-const STATIC_DEFECTS = [
-  { id: 'def-001', code: 'DEF-001', name: 'MDF riscado', category: 'Superfície', six_m_category: 'Material', default_severity: 'low' },
-  { id: 'def-002', code: 'DEF-002', name: 'Peça lascada', category: 'Bordas e Cantos', six_m_category: 'Material', default_severity: 'medium' },
-  { id: 'def-003', code: 'DEF-003', name: 'Erro de corte', category: 'Dimensionamento', six_m_category: 'Máquina', default_severity: 'high' },
-  { id: 'def-004', code: 'DEF-004', name: 'Erro de medida', category: 'Dimensionamento', six_m_category: 'Medição', default_severity: 'high' },
-  { id: 'def-005', code: 'DEF-005', name: 'Erro de furação', category: 'Usinagem', six_m_category: 'Máquina', default_severity: 'medium' },
-  { id: 'def-006', code: 'DEF-006', name: 'Erro de CNC', category: 'Usinagem', six_m_category: 'Método', default_severity: 'high' },
-  { id: 'def-007', code: 'DEF-007', name: 'Borda errada', category: 'Fita de Borda', six_m_category: 'Material', default_severity: 'medium' },
-  { id: 'def-008', code: 'DEF-008', name: 'Borda descolada', category: 'Fita de Borda', six_m_category: 'Máquina', default_severity: 'medium' },
-  { id: 'def-009', code: 'DEF-009', name: 'Peça quebrada', category: 'Estrutura', six_m_category: 'Mão de obra', default_severity: 'critical' },
-  { id: 'def-010', code: 'DEF-010', name: 'Peça perdida', category: 'Logística Interna', six_m_category: 'Mão de obra', default_severity: 'high' },
-  { id: 'def-011', code: 'DEF-011', name: 'Falha de acabamento', category: 'Acabamento', six_m_category: 'Mão de obra', default_severity: 'medium' },
-  { id: 'def-012', code: 'DEF-012', name: 'Umidade / Empenamento', category: 'Armazenamento', six_m_category: 'Meio ambiente', default_severity: 'high' },
-  { id: 'def-099', code: 'DEF-099', name: 'Outro', category: 'Geral', six_m_category: 'Método', default_severity: 'medium' }
-];
 
 /**
  * Catálogo de Defeitos: Salva/Atualiza um defeito.
  */
 export async function saveDefectInCatalog(defect) {
   const isEdit = !!defect.id;
+  if (!defect.code?.trim() || !defect.name?.trim()) throw new Error('Informe o código e o nome do defeito.');
+  if (!SIX_M_CATEGORIES.includes(defect.six_m_category)) throw new Error('Selecione uma categoria 6M válida.');
+  if (!['low', 'medium', 'high', 'critical'].includes(defect.default_severity)) throw new Error('Selecione uma severidade válida.');
+  const displayOrder = Number(defect.display_order || 0);
+  if (!Number.isInteger(displayOrder) || displayOrder < 0) throw new Error('A ordem de exibição deve ser um número inteiro igual ou maior que zero.');
   const payload = {
-    code: defect.code,
-    name: defect.name,
+    code: defect.code.trim(),
+    name: defect.name.trim(),
     description: defect.description || '',
     category: defect.category || 'Geral',
     six_m_category: defect.six_m_category || 'Método',
     default_severity: defect.default_severity || 'medium',
     active: defect.active !== false,
-    display_order: Number(defect.display_order) || 0,
+    display_order: displayOrder,
     updated_at: new Date().toISOString()
   };
 
@@ -140,6 +121,7 @@ export async function getNonconformities({
   severity = null,
   defectId = null,
   cellId = null,
+  cellName = null,
   lotCode = null,
   orderNumber = null,
   search = null,
@@ -167,6 +149,7 @@ export async function getNonconformities({
   if (cellId) {
     query = query.eq('cell_id', cellId);
   }
+  if (cellName) query = query.eq('cell_name', cellName);
   if (lotCode) {
     query = query.ilike('lot_code', `%${lotCode}%`);
   }
@@ -174,8 +157,8 @@ export async function getNonconformities({
     query = query.ilike('order_number', `%${orderNumber}%`);
   }
   if (search && search.trim()) {
-    const term = search.trim();
-    query = query.or(`nc_code.ilike.%${term}%,defect_name.ilike.%${term}%,lot_code.ilike.%${term}%,order_number.ilike.%${term}%,customer_name.ilike.%${term}%`);
+    const term = search.trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[%_]/g, '\\$&');
+    query = query.or(['nc_code', 'defect_name', 'lot_code', 'order_number', 'customer_name'].map(column => `${column}.ilike."%${term}%"`).join(','));
   }
 
   const from = normalizeQualityBoundary(dateFrom, 'from');
@@ -202,7 +185,7 @@ export async function getNonconformities({
     const ncIds = nonconformities.map((nc) => nc.id);
     const { data: actions, error: actionsError } = await supabase
       .from('quality_actions')
-      .select('id, nonconformity_id, action_type, what, status, efficacy_verified, when_deadline, who_owner_name, result_notes, evidence_url, why, how, where_location, how_much, who_owner_id')
+      .select('id, nonconformity_id, action_type, what, status, efficacy_verified, when_deadline, who_owner_name, result_notes, evidence_url, why, how, where_location, how_much, who_owner_id, created_at, updated_at')
       .in('nonconformity_id', ncIds)
       .order('created_at', { ascending: false });
 
@@ -236,22 +219,39 @@ export async function closeNonconformity(ncId, { notes = '' } = {}) {
   if (actionsError) throw actionsError;
   if ((actions || []).some(a => a.status !== 'cancelled' && (a.status !== 'verified' || !a.efficacy_verified))) throw new Error('Conclua e verifique a eficácia das ações antes de encerrar a NC.');
 
-  const user = (await supabase.auth.getUser())?.data?.user;
+  const { data: current, error: currentError } = await supabase
+    .from('quality_nonconformities')
+    .select('notes, updated_at')
+    .eq('id', ncId)
+    .single();
+  if (currentError) throw currentError;
 
-  const { data, error } = await supabase
+  const user = (await supabase.auth.getUser())?.data?.user;
+  const closedAt = new Date().toISOString();
+  const closingNote = `Encerramento: ${notes.trim()}`;
+
+  let update = supabase
     .from('quality_nonconformities')
     .update({
       status: 'closed',
-      closed_at: new Date().toISOString(),
+      closed_at: closedAt,
       closed_by: user?.id || null,
-      notes: notes ? `Encerramento: ${notes}` : undefined,
-      updated_at: new Date().toISOString()
+      notes: current.notes ? `${current.notes}\n\n${closingNote}` : closingNote,
+      updated_at: closedAt
     })
-    .eq('id', ncId)
-    .select()
-    .single();
+    .eq('id', ncId);
+
+  // Compare both the version and the original text, including legacy nulls.
+  // A concurrent edit must be reviewed, never silently replaced or retried.
+  for (const field of ['updated_at', 'notes']) {
+    update = current[field] == null
+      ? update.is(field, null)
+      : update.eq(field, current[field]);
+  }
+  const { data, error } = await update.select().maybeSingle();
 
   if (error) throw error;
+  if (!data) throw new Error('A NC foi alterada durante o encerramento. Atualize os dados e revise as alterações antes de tentar novamente.');
 
   await auditLog(
     'nonconformity_closed',
@@ -516,7 +516,7 @@ export function calculateQualityDashboardMetrics({
   // 4. CONTROLE ESTATÍSTICO com amostra diária real.
   const dailyMap = {};
   terminalReadings.forEach((reading) => {
-    const day = reading.created_at ? reading.created_at.substring(0, 10) : null;
+    const day = reading.created_at ? localDateKey(reading.created_at) : null;
     if (!day) return;
     if (!dailyMap[day]) {
       dailyMap[day] = { day, approved: 0, rejected: 0, defects: 0, nonconformities: 0 };
@@ -525,7 +525,7 @@ export function calculateQualityDashboardMetrics({
   });
 
   ncList.forEach(nc => {
-    const day = nc.detected_at ? nc.detected_at.substring(0, 10) : null;
+    const day = nc.detected_at ? localDateKey(nc.detected_at) : null;
     if (!day) return;
     if (!dailyMap[day]) {
       dailyMap[day] = { day, approved: 0, rejected: 0, defects: 0, nonconformities: 0 };
@@ -535,26 +535,34 @@ export function calculateQualityDashboardMetrics({
   });
 
   const pBar = totalReadings > 0 ? rejectedReadings / totalReadings : 0;
+  // A day with NCs but without an inspection denominator is not a zero-rate sample.
+  const sampledDefects = Object.values(dailyMap).filter(day => day.approved + day.rejected > 0).reduce((sum, day) => sum + day.defects, 0);
+  const uBar = totalReadings > 0 ? sampledDefects / totalReadings : 0;
   const pChartData = Object.values(dailyMap).sort((a, b) => a.day.localeCompare(b.day)).map(d => {
     const sampleSize = d.approved + d.rejected;
-    const p = sampleSize > 0 ? d.rejected / sampleSize : 0;
-    const u = sampleSize > 0 ? d.defects / sampleSize : 0;
+    const p = sampleSize > 0 ? d.rejected / sampleSize : null;
+    const u = sampleSize > 0 ? d.defects / sampleSize : null;
     const sigma = sampleSize > 0 ? Math.sqrt((pBar * (1 - pBar)) / sampleSize) : 0;
-    const uclP = Math.min(1, pBar + 3 * sigma);
-    const lclP = Math.max(0, pBar - 3 * sigma);
+    const uclP = sampleSize > 0 ? Math.min(1, pBar + 3 * sigma) : null;
+    const lclP = sampleSize > 0 ? Math.max(0, pBar - 3 * sigma) : null;
+    const sigmaU = sampleSize > 0 ? Math.sqrt(uBar / sampleSize) : 0;
 
     return {
       date: d.day,
       approved: d.approved,
       rejected: d.rejected,
+      defects: d.defects,
       nonconformities: d.nonconformities,
       sampleSize,
-      rejectionRate: Number((p * 100).toFixed(1)),
-      p: Number(p.toFixed(3)),
-      u: Number(u.toFixed(3)),
-      pBar: Number(pBar.toFixed(3)),
-      ucl: Number(uclP.toFixed(3)),
-      lcl: Number(lclP.toFixed(3))
+      rejectionRate: p == null ? null : Number((p * 100).toFixed(1)),
+      p,
+      u,
+      pBar: sampleSize > 0 ? pBar : null,
+      ucl: uclP,
+      lcl: lclP,
+      uBar: sampleSize > 0 ? uBar : null,
+      uclU: sampleSize > 0 ? uBar + 3 * sigmaU : null,
+      lclU: sampleSize > 0 ? Math.max(0, uBar - 3 * sigmaU) : null,
     };
   });
 

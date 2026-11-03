@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -7,9 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/components/reports/standbyOperations.css';
+import '@/styles/operations-reference-v3.css';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import {
   Box, Plus, CheckCircle, RefreshCw, Package,
-  Lock, Unlock, Trash2, QrCode, Play, AlertCircle, Search, Layers, Truck
+  Lock, Unlock, Trash2, QrCode, Play, AlertCircle, Search, Layers, Truck, Info
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -21,8 +23,16 @@ import {
   getVolumeItems,
   getPackingProgress
 } from '@/lib/packingService';
-import { getCustomerCovers, createCoverVolume, getCustomerCoverDetails } from '@/lib/customerCoverService';
+import { createCoverVolume, getCustomerCoverDetails } from '@/lib/customerCoverService';
 import { printVolumeLabel } from '@/lib/volumeLabelPrinter';
+
+const LOT_STATUS_LABELS = {
+  planned: 'Planejado', pending: 'Pendente', released: 'Liberado',
+  in_progress: 'Em produção', in_production: 'Em produção',
+  ready_to_pack: 'Pronto para embalar', waiting_packaging: 'Aguardando embalagem',
+  packing: 'Em embalagem', packed: 'Embalado', waiting_shipping: 'Aguardando expedição',
+  shipped: 'Expedido', completed: 'Concluído', blocked: 'Bloqueado', cancelled: 'Cancelado',
+};
 
 const playBeep = (type) => {
   try {
@@ -52,8 +62,9 @@ const playBeep = (type) => {
   }
 };
 
-export default function PackagingPage() {
+export default function PackagingPage({ readOnly = true }) {
   const qc = useQueryClient();
+  const scopeId = getWorkspaceContext()?.id || 'legacy';
   const [activeTab, setActiveTab] = useState('covers'); // 'covers' | 'lots'
   const [selectedOrderId, setSelectedOrderId] = useState(null); // Used for lot mode
   const [selectedCoverId, setSelectedCoverId] = useState(null); // Used for cover mode
@@ -61,13 +72,17 @@ export default function PackagingPage() {
   const [barcodeInput, setBarcodeInput] = useState('');
   const [isSubmittingScan, setIsSubmittingScan] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [queueSearch, setQueueSearch] = useState('');
+  const [queueStatus, setQueueStatus] = useState('all');
   const [scanFeedback, setScanFeedback] = useState(null);
   const scannerInputRef = useRef(null);
 
   // 1. Query: Lotes individuais (Legado)
-  const { data: lots = [], isLoading: isLoadingLots, refetch: refetchLots } = useQuery({
-    queryKey: ['mes-packaging-lots'],
-    queryFn: async () => {
+  const { data: lotPages, isLoading: isLoadingLots, error: lotsError, refetch: refetchLots, fetchNextPage: moreLots, hasNextPage: hasMoreLots, isFetchingNextPage: loadingMoreLots } = useInfiniteQuery({
+    queryKey: ['mes-packaging-lots', scopeId],
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => last.length === 200 ? pages.length : undefined,
+    queryFn: async ({ pageParam }) => {
       const { data, error } = await supabase
         .from('production_lots')
         .select(`
@@ -83,35 +98,50 @@ export default function PackagingPage() {
             customer_name
           )
         `)
-        .order('created_at', { ascending: false });
+        .in('status', ['waiting_packaging', 'in_progress', 'ready_to_pack', 'packed'])
+        .order('created_at', { ascending: false }).range(pageParam * 200, pageParam * 200 + 199);
       if (error) throw error;
       return data || [];
-    }
+    },
+    enabled: activeTab === 'lots', staleTime: 30000,
   });
 
+  const lots = lotPages?.pages.flat() || [];
+
   const readyOrders = lots.filter(l =>
-    l.status === 'waiting_packaging' || l.status === 'in_progress' || l.status === 'ready_to_pack' || l.status === 'packed'
+    (queueStatus === 'all' || (queueStatus === 'packed' ? l.status === 'packed' : l.status !== 'packed'))
+    && [l.lot_code, l.production_orders?.customer_name, l.production_orders?.order_code].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(queueSearch.toLocaleLowerCase('pt-BR')))
   );
 
   // 2. Query: Capas de cliente
-  const { data: covers = [], isLoading: isLoadingCovers, refetch: refetchCovers } = useQuery({
-    queryKey: ['mes-packaging-covers'],
-    queryFn: () => getCustomerCovers(),
+  const { data: coverPages, isLoading: isLoadingCovers, error: coversError, refetch: refetchCovers, fetchNextPage: moreCovers, hasNextPage: hasMoreCovers, isFetchingNextPage: loadingMoreCovers } = useInfiniteQuery({
+    queryKey: ['mes-packaging-covers', scopeId],
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => last.length === 200 ? pages.length : undefined,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await supabase.from('v_customer_cover_summary').select('*').in('status', ['planned', 'ready_to_pack', 'packing', 'in_production', 'packed']).order('cover_code', { ascending: true }).range(pageParam * 200, pageParam * 200 + 199);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: activeTab === 'covers', staleTime: 30000,
   });
+  const covers = coverPages?.pages.flat() || [];
 
-  const activeCovers = covers.filter(c => c.status !== 'shipped' && c.status !== 'cancelled');
+  const activeCovers = covers.filter(c => c.status !== 'shipped' && c.status !== 'cancelled'
+    && (queueStatus === 'all' || (queueStatus === 'packed' ? c.status === 'packed' : c.status !== 'packed'))
+    && [c.cover_code, c.customer_name_exact, c.general_lot_code].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(queueSearch.toLocaleLowerCase('pt-BR'))));
 
   // 3. Query: Detalhes da capa selecionada
   const { data: selectedCover } = useQuery({
-    queryKey: ['cover-details', selectedCoverId],
+    queryKey: ['cover-details', selectedCoverId, scopeId],
     queryFn: () => getCustomerCoverDetails(selectedCoverId),
     enabled: activeTab === 'covers' && !!selectedCoverId,
   });
 
   // 4. Query principal de progresso (Capa ou Lote)
   const targetProgressId = activeTab === 'covers' ? selectedCoverId : selectedOrderId;
-  const { data: progressData, isLoading: isLoadingProgress, refetch: refetchProgress } = useQuery({
-    queryKey: ['packing-progress', targetProgressId, activeTab],
+  const { data: progressData, isLoading: isLoadingProgress, error: progressError, refetch: refetchProgress } = useQuery({
+    queryKey: ['packing-progress', targetProgressId, activeTab, scopeId],
     queryFn: () => getPackingProgress(targetProgressId, activeTab === 'covers'),
     enabled: !!targetProgressId,
   });
@@ -121,7 +151,7 @@ export default function PackagingPage() {
 
   // 5. Query: Peças do volume selecionado
   const { data: activeVolumeItems = [], refetch: refetchItems } = useQuery({
-    queryKey: ['packing-volume-items', activeVolumeId],
+    queryKey: ['packing-volume-items', activeVolumeId, scopeId],
     queryFn: () => getVolumeItems(activeVolumeId),
     enabled: !!activeVolumeId,
     initialData: [],
@@ -129,20 +159,21 @@ export default function PackagingPage() {
 
   // 6. Query: Peças da capa/lote para o checklist na coluna 3
   const { data: checklistPieces = [], isLoading: isLoadingChecklist } = useQuery({
-    queryKey: ['checklist-pieces', targetProgressId, activeTab],
+    queryKey: ['checklist-pieces', targetProgressId, activeTab, scopeId],
     queryFn: async () => {
       if (activeTab === 'covers') {
         if (!selectedCoverId) return [];
-        const { data: coverLots } = await supabase
+        const { data: coverLots, error: coverLotsError } = await supabase
           .from('production_lots')
           .select('id')
           .eq('customer_cover_id', selectedCoverId);
+        if (coverLotsError) throw coverLotsError;
         const lotIds = coverLots?.map(l => l.id) || [];
         if (lotIds.length === 0) return [];
 
         const { data, error } = await supabase
           .from('production_pieces')
-          .select('id, piece_name, piece_uid, status, current_stage, lot_id')
+          .select('id, piece_name, piece_uid, status, current_stage, lot_id, width, height, length, thickness')
           .in('lot_id', lotIds);
         if (error) throw error;
         return data || [];
@@ -150,7 +181,7 @@ export default function PackagingPage() {
         if (!selectedOrderId) return [];
         const { data, error } = await supabase
           .from('production_pieces')
-          .select('id, piece_name, piece_uid, status, current_stage, lot_id')
+          .select('id, piece_name, piece_uid, status, current_stage, lot_id, width, height, length, thickness')
           .eq('lot_id', selectedOrderId);
         if (error) throw error;
         return data || [];
@@ -162,7 +193,7 @@ export default function PackagingPage() {
 
   // 7. Realtime KPIs
   const { data: realKpis } = useQuery({
-    queryKey: ['mes-packaging-real-kpis'],
+    queryKey: ['mes-packaging-real-kpis', scopeId],
     queryFn: async () => {
       const { count: closedVolumesCount } = await supabase
         .from('packing_volumes')
@@ -191,7 +222,8 @@ export default function PackagingPage() {
         pendingPieces: pendingCount || 0
       };
     },
-    refetchInterval: 15000,
+    enabled: !readOnly,
+    staleTime: 60000,
     initialData: { closedVolumes: 0, pendingPieces: 0 }
   });
 
@@ -226,6 +258,7 @@ export default function PackagingPage() {
   }, [activeVolume, activeVolumeId, isSubmittingScan]);
 
   const handleCreateVolume = async () => {
+    if (readOnly) return;
     try {
       let vol;
       if (activeTab === 'covers') {
@@ -247,6 +280,7 @@ export default function PackagingPage() {
 
   const handleScanSubmit = async (e) => {
     e.preventDefault();
+    if (readOnly || isSubmittingScan) return;
     if (!activeVolumeId || !barcodeInput.trim()) return;
     setIsSubmittingScan(true);
     setScanFeedback(null);
@@ -272,6 +306,7 @@ export default function PackagingPage() {
   };
 
   const handleRemoveItem = async (itemId) => {
+    if (readOnly) return;
     try {
       await removePieceFromVolume(itemId);
       toast.success('Peça removida do volume.');
@@ -285,6 +320,7 @@ export default function PackagingPage() {
   };
 
   const handleReleaseToShipping = async () => {
+    if (readOnly) return;
     try {
       if (activeTab === 'covers') {
         if (!selectedCoverId) return;
@@ -337,8 +373,8 @@ export default function PackagingPage() {
   };
 
   const filteredPieces = checklistPieces.filter(p =>
-    p.piece_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.piece_uid.toLowerCase().includes(searchTerm.toLowerCase())
+    String(p.piece_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    String(p.piece_uid || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const scopeTabs = (
@@ -352,7 +388,7 @@ export default function PackagingPage() {
           }}
           className="rounded-xl px-4 py-2 font-bold"
         >
-          🗂 Capas de Cliente
+          <Layers className="size-4" aria-hidden="true" /> Capas de Cliente
         </Button>
         <Button
           variant={activeTab === 'lots' ? 'default' : 'ghost'}
@@ -363,7 +399,7 @@ export default function PackagingPage() {
           }}
           className="rounded-xl px-4 py-2 font-bold"
         >
-          📦 Lotes Individuais
+          <Package className="size-4" aria-hidden="true" /> Lotes Individuais
         </Button>
       </div>
   );
@@ -371,7 +407,9 @@ export default function PackagingPage() {
   return (
     <div className="lf-reference-page standby-operation-page standby-packaging">
 
-      <PageHeader eyebrow="Produção" title="Embalagem (Scan-to-Pack)" description="Organize capas e lotes, confira peças e acompanhe os volumes." icon={Package} actions={scopeTabs} />
+      <PageHeader eyebrow="Produção" title="Embalagem (Scan-to-Pack)" description="Organize capas e lotes, confira peças e acompanhe os volumes." icon={Package} actions={<>{scopeTabs}<Button variant="outline" onClick={() => { if (activeTab === 'covers') refetchCovers(); else refetchLots(); if (targetProgressId) refetchProgress(); }}><RefreshCw className="size-4" />Atualizar</Button><Button disabled={readOnly || !targetProgressId} onClick={handleCreateVolume}><Plus className="size-4" />Novo volume</Button></>} />
+      {readOnly && <div className="lf-operation-notice" role="status"><Info /><div><strong>Embalagem pelo Promob · consulta no LeoFlow</strong><p>Consulte os registros de capas, peças e volumes disponíveis. Novas bipagens e liberações permanecem na operação do Promob.</p></div></div>}
+      {(lotsError || coversError || progressError) && <div className="lf-operation-error" role="alert">Não foi possível carregar os registros. Atualize a consulta para tentar novamente.</div>}
 
       {/* ── Layout Operacional 3 Colunas ─────────────────────── */}
       <div className="standby-operation-grid">
@@ -380,12 +418,14 @@ export default function PackagingPage() {
         <div className="standby-operation-queue space-y-3">
           <div className="flex justify-between items-center">
             <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              {activeTab === 'covers' ? 'Capas Ativas' : 'Fila de Lotes'}
+              {activeTab === 'covers' ? 'Capas de Cliente' : 'Lotes Individuais'}
             </h3>
             <Badge variant="outline" className="text-[10px] bg-secondary/20">
               {activeTab === 'covers' ? activeCovers.length : readyOrders.length}
             </Badge>
           </div>
+          <div className="lf-operation-search"><Search /><Input aria-label="Buscar capa, cliente ou pedido" placeholder="Buscar capa, cliente ou pedido..." value={queueSearch} onChange={event => setQueueSearch(event.target.value)} /></div>
+          <select className="lf-operation-select" aria-label="Fila de produção" value={queueStatus} onChange={event => setQueueStatus(event.target.value)}><option value="all">Todas as filas</option><option value="pending">Aguardando embalagem</option><option value="packed">Embaladas</option></select>
 
           {activeTab === 'covers' ? (
             isLoadingCovers ? (
@@ -525,6 +565,8 @@ export default function PackagingPage() {
               </div>
             )
           )}
+          {(activeTab === 'covers' ? hasMoreCovers : hasMoreLots) && <div className="lf-operation-load-more"><p>A busca considera os registros carregados.</p><Button variant="outline" disabled={loadingMoreCovers || loadingMoreLots} onClick={() => activeTab === 'covers' ? moreCovers() : moreLots()}>{loadingMoreCovers || loadingMoreLots ? 'Carregando...' : 'Carregar mais registros'}</Button></div>}
+
         </div>
 
         {/* Coluna 2: Operação de Volume & Scanner */}
@@ -545,7 +587,7 @@ export default function PackagingPage() {
             <div className="space-y-4">
 
               {/* Header do lote / capa ativo */}
-              <div className="bg-card border border-border/60 rounded-2xl p-4.5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+              <div className="bg-card border border-border/60 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Destinatário</span>
@@ -557,7 +599,7 @@ export default function PackagingPage() {
                     {activeTab === 'covers' ? selectedCover?.customer_name_exact : selectedLot?.production_orders?.customer_name}
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5 font-mono">
-                    ID Interno: {activeTab === 'covers' ? selectedCover?.cover_code : selectedLot?.lot_code}
+                    {activeTab === 'covers' ? 'Capa' : 'Lote'}: {activeTab === 'covers' ? selectedCover?.cover_code : selectedLot?.lot_code}
                   </p>
                 </div>
 
@@ -566,12 +608,13 @@ export default function PackagingPage() {
                     <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">Progresso Embalagem</span>
                     <strong className="text-foreground text-base tabular-nums">{progressData?.percent || 0}%</strong>
                   </div>
-                  <Button
+                  {!readOnly && <Button
                     onClick={handleCreateVolume}
+                    disabled={readOnly}
                     className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl h-10 font-bold px-4 gap-1.5"
                   >
-                    <Plus className="w-4.5 h-4.5" /> Criar Volume
-                  </Button>
+                    <Plus className="w-4 h-4" /> Criar Volume
+                  </Button>}
                 </div>
               </div>
 
@@ -586,7 +629,7 @@ export default function PackagingPage() {
                       <div key={lot.id} className="p-3 rounded-xl bg-secondary/30 border border-border/40 flex flex-col justify-between space-y-1.5">
                         <div className="flex justify-between items-center">
                           <span className="font-bold text-xs text-foreground">{lot.lot_code}</span>
-                          <Badge className="text-[9px] bg-[#2d9c4a]/10 text-[#2d9c4a] border-0">{lot.status}</Badge>
+                          <Badge className="text-[9px] bg-[#2d9c4a]/10 text-[#2d9c4a] border-0">{LOT_STATUS_LABELS[lot.status] || 'Situação não informada'}</Badge>
                         </div>
                         <div className="flex justify-between text-[10px] text-muted-foreground">
                           <span>Peças: {lot.planned_quantity}</span>
@@ -601,7 +644,7 @@ export default function PackagingPage() {
               {/* Seção de Volumes Ativos */}
               {isLoadingProgress ? (
                 <div className="flex items-center gap-2.5 py-6 text-sm text-muted-foreground">
-                  <RefreshCw className="w-4.5 h-4.5 animate-spin" /> Carregando volumes...
+                  <RefreshCw className="w-4 h-4 animate-spin" /> Carregando volumes...
                 </div>
               ) : progressData?.volumes?.length === 0 ? (
                 <div className="text-center py-10 border border-dashed border-border/40 rounded-2xl text-muted-foreground bg-card/20">
@@ -665,7 +708,8 @@ export default function PackagingPage() {
                               <Button
                                 size="sm"
                                 className="bg-primary hover:bg-primary/90 text-primary-foreground text-[10px] h-7 px-2.5 rounded-lg gap-1"
-                                onClick={() => closeVolume(activeVolume.id).then(() => { refetchProgress(); refetchItems(); })}
+                                disabled={readOnly}
+                                onClick={() => { if (!readOnly) closeVolume(activeVolume.id).then(() => { refetchProgress(); refetchItems(); }).catch(error => toast.error(error.message)); }}
                               >
                                 <Lock className="w-3 h-3" /> Fechar
                               </Button>
@@ -674,7 +718,8 @@ export default function PackagingPage() {
                                 size="sm"
                                 variant="destructive"
                                 className="text-[10px] h-7 px-2.5 rounded-lg gap-1"
-                                onClick={() => reopenVolumeWithPermission(activeVolume.id).then(() => { refetchProgress(); refetchItems(); })}
+                                disabled={readOnly}
+                                onClick={() => { if (!readOnly) reopenVolumeWithPermission(activeVolume.id).then(() => { refetchProgress(); refetchItems(); }).catch(error => toast.error(error.message)); }}
                               >
                                 <Unlock className="w-3 h-3" /> Reabrir
                               </Button>
@@ -695,7 +740,7 @@ export default function PackagingPage() {
                                   value={barcodeInput}
                                   onChange={(e) => setBarcodeInput(e.target.value)}
                                   className="pl-9 h-9 text-xs font-mono uppercase bg-secondary/25 border-border/60 focus:border-[#76FB91]/60 focus:ring-1 focus:ring-[#76FB91]/20 rounded-xl"
-                                  disabled={isSubmittingScan}
+                                  disabled={readOnly || isSubmittingScan}
                                   autoFocus
                                 />
                               </div>
@@ -704,7 +749,7 @@ export default function PackagingPage() {
                                 aria-label="Adicionar peça informada ao volume"
                                 size="sm"
                                 className="bg-primary hover:bg-primary/90 text-primary-foreground h-9 px-3.5 rounded-xl font-bold"
-                                disabled={isSubmittingScan || !barcodeInput.trim()}
+                                disabled={readOnly || isSubmittingScan || !barcodeInput.trim()}
                               >
                                 {isSubmittingScan ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                               </Button>
@@ -726,7 +771,7 @@ export default function PackagingPage() {
                           </div>
                         ) : (
                           <div className="bg-emerald-500/5 border border-emerald-500/20 text-emerald-600 rounded-xl p-3 flex items-center gap-2 text-xs">
-                            <CheckCircle className="w-4.5 h-4.5 shrink-0" />
+                            <CheckCircle className="w-4 h-4 shrink-0" />
                             <span>Volume selado.</span>
                           </div>
                         )}
@@ -745,7 +790,7 @@ export default function PackagingPage() {
                                 >
                                   <p className="font-bold text-foreground truncate">{item.production_pieces?.piece_name}</p>
                                   {activeVolume.status === 'open' && (
-                                    <button onClick={() => handleRemoveItem(item.id)} className="text-muted-foreground hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                                    <button disabled={readOnly} aria-label="Remover peça do volume" onClick={() => handleRemoveItem(item.id)} className="text-muted-foreground hover:text-red-500 disabled:opacity-40"><Trash2 className="w-3.5 h-3.5" /></button>
                                   )}
                                 </div>
                               ))}
@@ -776,7 +821,7 @@ export default function PackagingPage() {
 
                   <Button
                     onClick={handleReleaseToShipping}
-                    disabled={progressData.percent < 100}
+                    disabled={readOnly || progressData.percent < 100 || progressData.totalExpected === 0}
                     className={cn(
                       'gap-2 rounded-xl h-10 font-bold px-5 text-white',
                       progressData.percent === 100
@@ -784,7 +829,7 @@ export default function PackagingPage() {
                         : 'bg-secondary text-muted-foreground cursor-not-allowed border border-border/60 hover:bg-secondary'
                     )}
                   >
-                    <Truck className="w-4.5 h-4.5" /> Liberar para Expedição
+                    <Truck className="w-4 h-4" /> Liberar para Expedição
                   </Button>
                 </div>
               )}
@@ -822,43 +867,19 @@ export default function PackagingPage() {
           ) : filteredPieces.length === 0 ? (
             <p className="text-xs text-muted-foreground italic text-center py-6">Nenhuma peça encontrada.</p>
           ) : (
-            <div className="space-y-1.5 max-h-[55vh] overflow-y-auto pr-1">
-              {filteredPieces.map(piece => {
-                const isPacked = piece.status === 'packed' || piece.current_stage === 'Embalagem';
-                const isRework = piece.status === 'rework' || piece.current_stage === 'Marcenaria';
-
-                return (
-                  <div
-                    key={piece.id}
-                    className={cn(
-                      'p-2.5 rounded-lg border text-xs flex justify-between items-center gap-2 transition-all duration-150',
-                      isPacked ? 'bg-emerald-500/5 border-emerald-500/20 text-emerald-700' :
-                      isRework ? 'bg-purple-500/5 border-purple-500/20 text-purple-700' :
-                      'bg-card border-border/50 text-foreground'
-                    )}
-                  >
-                    <div className="truncate">
-                      <p className="font-bold truncate">{piece.piece_name}</p>
-                      <p className="text-[9px] font-mono text-muted-foreground">{piece.piece_uid}</p>
-                    </div>
-
-                    <Badge className={cn(
-                      'text-[9px] font-bold px-1.5 py-0.5 rounded border-0 shrink-0',
-                      isPacked ? 'bg-emerald-500 text-white' :
-                      isRework ? 'bg-purple-500 text-white' :
-                      'bg-amber-500 text-white'
-                    )}>
-                      {isPacked ? '✔ Embalada' :
-                       isRework ? '🔁 Retrabalho' : '⚠ Pendente'}
-                    </Badge>
-                  </div>
-                );
+            <div className="lf-operation-piece-table"><table><thead><tr><th>#</th><th>Cód. peça</th><th>Descrição</th><th>Dimensões (mm)</th><th>Status</th></tr></thead><tbody>
+              {filteredPieces.map((piece, index) => {
+                const inVolume = activeVolumeItems.some(item => item.piece_id === piece.id);
+                const isPacked = inVolume || piece.status === 'packed';
+                const dimensions = [piece.length || piece.height, piece.width, piece.thickness].filter(value => Number(value) > 0).map(value => Number(value).toLocaleString('pt-BR')).join(' × ');
+                return <tr key={piece.id}><td>{String(index + 1).padStart(2, '0')}</td><td>{piece.piece_uid || '—'}</td><td>{piece.piece_name || 'Sem descrição'}</td><td>{dimensions || '—'}</td><td><span data-state={isPacked ? 'included' : 'pending'}>{isPacked ? <CheckCircle /> : <AlertCircle />}{inVolume ? 'Incluída' : isPacked ? 'Embalada' : 'Pendente'}</span></td></tr>;
               })}
-            </div>
+            </tbody></table></div>
           )}
         </div>
       </div>
-      <details className="standby-operation-context"><summary>Indicadores da fila e fluxo de produção</summary><div className="standby-operation-metrics"><ReferenceMetric label="Aguardando embalagem" value={kpis.waiting} icon={Layers} tone="blue" /><ReferenceMetric label="Em embalagem" value={kpis.inProgress} icon={Package} tone="amber" /><ReferenceMetric label="Peças pendentes" value={kpis.pendingPieces} icon={AlertCircle} tone="rose" /><ReferenceMetric label="Volumes fechados" value={kpis.totalVolumes} icon={Box} tone="violet" /><ReferenceMetric label="Prontos para expedição" value={kpis.packed} icon={CheckCircle} tone="green" /></div><p>PCP → Produção → Embalagem → Expedição → Concluído</p></details>
+      {!readOnly && <details className="standby-operation-context"><summary>Indicadores da fila e fluxo de produção</summary><div className="standby-operation-metrics"><ReferenceMetric label="Aguardando embalagem" value={kpis.waiting} icon={Layers} tone="blue" /><ReferenceMetric label="Em embalagem" value={kpis.inProgress} icon={Package} tone="amber" /><ReferenceMetric label="Peças pendentes" value={kpis.pendingPieces} icon={AlertCircle} tone="rose" /><ReferenceMetric label="Volumes fechados" value={kpis.totalVolumes} icon={Box} tone="violet" /><ReferenceMetric label="Prontos para expedição" value={kpis.packed} icon={CheckCircle} tone="green" /></div><p>PCP → Produção → Embalagem → Expedição → Concluído</p></details>}
     </div>
   );
 }
+

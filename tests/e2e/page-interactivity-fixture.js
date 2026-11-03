@@ -23,12 +23,15 @@ export const PAGE_ROUTES = [
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
   ['/rotas-produtivas', 'Rotas Produtivas MES'], ['/marcenaria', 'Marcenaria'],
+  ['/embalagem', 'Embalagem (Scan-to-Pack)'], ['/expedicao', 'Expedição de Cargas'],
   ['/integridade-lote', 'Painel de Integridade de Lote'],
   ['/acompanhamento-lotes', 'Acompanhamento e Previsão de Lotes'],
   ['/configuracoes', 'Configurações'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
-export const STANDBY_ROUTES = ['/embalagem', '/expedicao'];
+// Both reference releases expose these pages: manual entry keeps its existing
+// writer, while packaging and shipping remain read-only consultations.
+export const STANDBY_ROUTES = [];
 export const SETTINGS_REDIRECT_ROUTES = [
   ['/logs-integridade', 'integrity-logs'], ['/logs-sistema', 'system-logs'],
   ['/downloads-backups', 'backups'], ['/backups', 'backups'],

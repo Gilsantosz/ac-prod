@@ -80,7 +80,7 @@ for (const [width, theme] of [[1440,'light'],[390,'dark']]) test(`settings-quali
   }
   await page.goto('configuracoes');console.log('QA_SETTINGS_OPEN',phase,width);await page.getByLabel('Tempo sem atividade').waitFor();await shot('settings-general');
   for(const tab of ['Por acesso','Por célula','Por setor']){await page.getByRole('tab',{name:tab,exact:true}).click();await shot(`settings-${tab==='Por acesso'?'roles':tab==='Por célula'?'cells':'sectors'}`);}
-  await page.getByRole('tab',{name:'Logs do Sistema',exact:true}).click();await page.getByText('Colaborador sintético 1',{exact:true}).waitFor();await shot('system-logs');await page.getByText('Colaborador sintético 1',{exact:true}).click();await page.getByText(/Relatório gerado com sucesso no recorte autorizado/).waitFor();await shot('system-logs-expanded');
+  await page.getByRole('tab',{name:'Logs do Sistema',exact:true}).click();await page.getByText('Colaborador sintético 1',{exact:true}).waitFor();await shot('system-logs');await page.getByText('Colaborador sintético 1',{exact:true}).click();await page.getByText('Relatório gerado com sucesso no recorte autorizado.',{exact:true}).waitFor();await shot('system-logs-expanded');
   await page.getByRole('tab',{name:'Logs de Integridade',exact:true}).click();await page.getByRole('table').waitFor();await shot('integrity-logs');
   await page.getByRole('tab',{name:'Backups & Drive',exact:true}).click();await page.getByText('Backup_sintetico_1.xml',{exact:true}).waitFor();await shot('backups-files');
   for(const tab of ['Políticas','Google Drive']){await page.getByRole('tab',{name:tab,exact:true}).click();await shot(`backups-${tab==='Políticas'?'policies':'drive'}`);}

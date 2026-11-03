@@ -1,23 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { AlertOctagon, RotateCcw, Wrench, ShieldAlert, Lock } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { getDefectCatalog } from '@/lib/qualityService';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
-
-const FALLBACK_REASONS = [
-  { id: '1', name: 'MDF riscado', six_m_category: 'Material' },
-  { id: '2', name: 'Peça lascada', six_m_category: 'Material' },
-  { id: '3', name: 'Erro de corte', six_m_category: 'Máquina' },
-  { id: '4', name: 'Erro de medida', six_m_category: 'Medição' },
-  { id: '5', name: 'Erro de furação', six_m_category: 'Máquina' },
-  { id: '6', name: 'Erro de CNC', six_m_category: 'Método' },
-  { id: '7', name: 'Borda errada', six_m_category: 'Material' },
-  { id: '8', name: 'Borda descolada', six_m_category: 'Máquina' },
-  { id: '9', name: 'Peça quebrada', six_m_category: 'Mão de obra' },
-  { id: '10', name: 'Outro', six_m_category: 'Método' }
-];
 
 export default function CollectionRejectPieceModal({
   open,
@@ -26,25 +13,31 @@ export default function CollectionRejectPieceModal({
   onSubmit,
   loading = false
 }) {
-  const [defects, setDefects] = useState(FALLBACK_REASONS);
+  const [defects, setDefects] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const submitLock = useRef(false);
   const [selectedDefectId, setSelectedDefectId] = useState('');
-  const [reason, setReason] = useState(FALLBACK_REASONS[0].name);
+  const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
   const [disposition, setDisposition] = useState('scrap'); // 'scrap' | 'rework' | 'replacement' | 'block'
 
   useEffect(() => {
-    if (open) {
-      getDefectCatalog({ activeOnly: true })
-        .then((data) => {
-          if (data && data.length > 0) {
-            setDefects(data);
-            setSelectedDefectId(data[0].id);
-            setReason(data[0].name);
-          }
-        })
-        .catch((err) => console.error('Erro ao carregar catálogo de defeitos:', err));
-    }
-  }, [open]);
+    if (!open) return;
+    let active = true;
+    setCatalogLoading(true); setCatalogError(''); setDefects([]); setSelectedDefectId(''); setReason('');
+    getDefectCatalog({ activeOnly: true }).then(data => {
+      if (!active) return;
+      setDefects(data);
+      if (data.length) { setSelectedDefectId(data[0].id); setReason(data[0].name); }
+    }).catch(error => { if (active) setCatalogError(error.message || 'Não foi possível carregar os motivos.'); })
+      .finally(() => { if (active) setCatalogLoading(false); });
+    return () => { active = false; };
+  }, [open, reload]);
+  useEffect(() => { if (open) { setNotes(''); setDisposition('scrap'); setSubmitError(''); } }, [open, piece?.id]);
 
   const handleDefectChange = (defectId) => {
     setSelectedDefectId(defectId);
@@ -54,25 +47,27 @@ export default function CollectionRejectPieceModal({
     }
   };
 
-  const handleConfirm = () => {
-    if (!reason) return;
+  const handleConfirm = async () => {
+    if (!reason || !selectedDefectId || catalogLoading || catalogError || loading || submitLock.current) return;
     const selectedDefect = defects.find(d => d.id === selectedDefectId);
-    onSubmit({
+    submitLock.current = true; setSubmitting(true); setSubmitError('');
+    try { await onSubmit({
       defect_id: selectedDefectId || null,
       defect_code: selectedDefect?.code || null,
+      defect_name: selectedDefect?.name || reason,
+      six_m_category: selectedDefect?.six_m_category,
+      severity: selectedDefect?.default_severity,
       reason,
       notes,
       disposition,
       action: disposition === 'block' ? 'block' : (disposition === 'rework' ? 'rework' : (disposition === 'replacement' ? 'replacement' : 'reject_only'))
-    });
-    // Reset form
-    setNotes('');
-    setDisposition('scrap');
-    onOpenChange(false);
+    }); } catch (error) { setSubmitError(error.message || 'A rejeição não foi confirmada. Tente novamente.'); }
+    finally { submitLock.current = false; setSubmitting(false); }
+    // The caller closes only after the database confirms the rejection.
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!loading && !submitting) onOpenChange(next); }}>
       <DialogContent className="max-w-md p-6 bg-card border border-border/60 rounded-2xl shadow-xl">
         <DialogHeader className="space-y-2">
           <DialogTitle className="text-base font-extrabold flex items-center gap-2 text-rose-600">
@@ -102,15 +97,19 @@ export default function CollectionRejectPieceModal({
             <select
               id="rejection-reason"
               value={selectedDefectId}
+              disabled={catalogLoading || Boolean(catalogError) || !defects.length || loading || submitting}
               onChange={(e) => handleDefectChange(e.target.value)}
               className="w-full h-10 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
+              {!defects.length && <option value="">{catalogLoading ? 'Carregando motivos...' : 'Nenhum motivo disponível'}</option>}
               {defects.map(d => (
                 <option key={d.id} value={d.id}>
                   {d.code ? `[${d.code}] ` : ''}{d.name} ({d.six_m_category || '6M'})
                 </option>
               ))}
             </select>
+            {catalogError && <div role="alert" className="text-xs text-destructive"><p>{catalogError}</p><Button type="button" variant="outline" size="sm" onClick={() => setReload(value => value + 1)}>Tentar carregar motivos novamente</Button></div>}
+            {!catalogLoading && !catalogError && !defects.length && <p role="status" className="text-xs text-muted-foreground">Nenhum defeito ativo no catálogo 6M. Solicite o cadastro à gestão da qualidade.</p>}
           </div>
 
           {/* Disposição Recomendada */}
@@ -200,11 +199,13 @@ export default function CollectionRejectPieceModal({
           </div>
         </div>
 
+        {submitError && <p role="alert" className="text-xs text-destructive">{submitError}</p>}
         <DialogFooter className="gap-2">
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
+            disabled={loading || submitting}
             className="h-10 rounded-xl border-border/60 font-bold"
           >
             Cancelar
@@ -212,10 +213,10 @@ export default function CollectionRejectPieceModal({
           <Button
             type="button"
             onClick={handleConfirm}
-            disabled={loading}
+            disabled={loading || submitting || catalogLoading || Boolean(catalogError) || !selectedDefectId}
             className="h-10 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold"
           >
-            Confirmar Rejeição
+            {loading || submitting ? 'Registrando rejeição...' : 'Confirmar Rejeição'}
           </Button>
         </DialogFooter>
       </DialogContent>

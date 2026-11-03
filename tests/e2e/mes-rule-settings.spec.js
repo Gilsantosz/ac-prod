@@ -219,7 +219,7 @@ test('editar uma automação existente mantém sua pausa e usa o cadastro atual'
   await expect(
     page.getByText('Queda de produtividade', { exact: true })
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await page.getByRole('button', { name: 'Editar Queda de produtividade', exact: true }).click();
   await page.getByLabel('Valor limite', { exact: true }).fill('12');
   await page
     .getByRole('button', { name: 'Salvar alterações', exact: true })
@@ -231,3 +231,4 @@ test('editar uma automação existente mantém sua pausa e usa o cadastro atual'
   expect(state.metricRules[0]).toMatchObject({ threshold: 12, active: false });
   expect(state.writes.find((w) => w.metric).body.active).toBeUndefined();
 });
+

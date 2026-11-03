@@ -17,7 +17,9 @@ for(const width of [1280,390])test(`logs ${width}: falha visível, recuperação
  await expect(page.getByText('Nenhum log encontrado',{exact:true})).toHaveCount(0);
  state.fail=false;await page.getByRole('button',{name:'Tentar carregar logs novamente'}).click();
  await expect(page.getByText('Auditoria 1',{exact:true})).toBeVisible();expect(state.details).toBe(0);
- await page.getByText('Auditoria 1',{exact:true}).click();await expect(page.getByText(/Detalhe sintético da operação/)).toBeVisible();expect(state.details).toBe(1);
+ await page.getByText('Auditoria 1',{exact:true}).click();
+ await page.getByText('Dados da operação',{exact:true}).click();
+ await expect(page.getByText(/Detalhe sintético da operação/)).toBeVisible();expect(state.details).toBe(1);
  await page.getByRole('button',{name:'Próxima',exact:true}).click();await expect(page.getByText('Auditoria 51',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Próxima',exact:true})).toBeDisabled();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -37,3 +39,4 @@ test('integridade distingue coleta de CSV e permite retirar o período e paginar
  await expect.poll(()=>reads.at(-1).searchParams.getAll('date')).toEqual([]);
  await expect(page.getByRole('button',{name:'Próximas leituras'})).toBeDisabled();
 });
+

@@ -28,7 +28,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/', '/coleta', '/rastreabilidade', '/pcp', '/pcp/historico', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
   ]),
   consultation: Object.freeze([
-    '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes',
+    '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes', '/embalagem', '/expedicao',
   ]),
   management: Object.freeze([
     '/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao',
@@ -43,10 +43,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
 
 // Páginas preservadas no código, mas temporariamente indisponíveis no produto.
 // Para reativar uma página, basta remover o caminho desta lista.
-export const STANDBY_PAGE_PATHS = Object.freeze([
-  '/embalagem',
-  '/expedicao',
-]);
+export const STANDBY_PAGE_PATHS = Object.freeze([]);
 
 const standbyPagePaths = new Set(STANDBY_PAGE_PATHS);
 
@@ -228,10 +225,10 @@ export const appRoutes = [
   {
     path: '/embalagem',
     label: 'Embalagem',
-    description: 'Criação de volumes, bipagem física de peças (Scan-to-Pack) e etiquetas',
+    description: 'Consulta de capas, peças e volumes; operação de embalagem pelo Promob',
     icon: Box,
-    group: 'operation',
-    permission: 'manage_packaging',
+    group: 'consultation',
+    permission: 'view_packaging',
     showInSidebar: true,
     showInDashboardHub: true,
     tabTarget: 'packaging',
@@ -240,10 +237,10 @@ export const appRoutes = [
   {
     path: '/expedicao',
     label: 'Expedição',
-    description: 'Controle de carregamento por checklist de volumes e conferência rígida',
+    description: 'Consulta de cargas, volumes e pendências; expedição operacional pelo Promob',
     icon: Truck,
-    group: 'operation',
-    permission: 'manage_shipping',
+    group: 'consultation',
+    permission: 'view_shipping',
     showInSidebar: true,
     showInDashboardHub: true,
     tabTarget: 'shipping',
@@ -521,8 +518,8 @@ const PAGE_ACCESS_OVERRIDES = {
   '/pcp/historico': { viewPermission: 'view_pcp', editPermission: 'manage_pcp' },
   '/baixa-manual': { viewPermission: 'view_manual_production', editPermission: 'register_manual_production' },
   '/rotas-produtivas': { viewPermission: 'view_routes', editPermission: 'manage_routes' },
-  '/embalagem': { viewPermission: 'view_packaging', editPermission: 'manage_packaging' },
-  '/expedicao': { viewPermission: 'view_shipping', editPermission: 'manage_shipping' },
+  '/embalagem': { viewPermission: 'view_packaging', editPermission: null },
+  '/expedicao': { viewPermission: 'view_shipping', editPermission: null },
   '/alertas-mes': { viewPermission: 'view_mes_alerts', editPermission: 'resolve_mes_alerts' },
   '/resumo-diario': { viewPermission: 'view_daily_summary', editPermission: 'send_reports', legacyViewPermission: 'view_dashboards' },
   '/relatorio-producao-manual': { viewPermission: 'view_daily_summary', editPermission: 'send_reports', legacyViewPermission: 'view_dashboards' },
@@ -702,8 +699,8 @@ const buildPathPermissionMap = (routes) => {
   map['/rastreabilidade/historico'] = 'view_traceability';
   map['/rastreabilidade/marcenaria'] = 'view_traceability';
   map['/marcenaria'] = 'view_traceability';
-  map['/rastreabilidade/embalagem'] = 'manage_packaging';
-  map['/rastreabilidade/expedicao'] = 'manage_shipping';
+  map['/rastreabilidade/embalagem'] = 'view_packaging';
+  map['/rastreabilidade/expedicao'] = 'view_shipping';
   map['/rastreabilidade/alertas'] = 'view_mes_alerts';
   
   map['/pcp/importar'] = 'manage_pcp';

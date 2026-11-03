@@ -4,21 +4,28 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { INDUSTRIAL_FIELDS, industrialCell } from '@/lib/peopleIndustrialPlanning';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import VisualIcon from '@/components/ui/VisualIcon';
+import '@/styles/people-reference-v3.css';
 
 export default function PeopleIndustrialReferenceEditor({ category, row, onSave, onClose, busy }) {
   const cells=getWorkspaceContext()?.cells || [];
   const [form,setForm]=useState({...row,cell_id:industrialCell(row,cells)?.id || '',metric_unit:row.metric_unit || '',active:row.active!==false});
   const [error,setError]=useState('');
+  const [saving,setSaving]=useState(false);
+  const pending=busy||saving;
   const selectedCell=cells.find(cell=>cell.id===form.cell_id);
   const set=(key,value)=>setForm(current=>({...current,[key]:value}));
   const save=async(event)=>{
-    event.preventDefault(); setError('');
+    event.preventDefault();
+    if(pending) return;
+    setError(''); setSaving(true);
     try {
+      if(form.valid_from&&form.valid_until&&form.valid_until<form.valid_from) throw new Error('O último dia da vigência deve ser igual ou posterior ao início.');
       const patch={active:form.active};
       if(category!=='parameters') Object.assign(patch,{cell_id:form.cell_id,metric_unit:form.metric_unit,valid_from:form.valid_from || null,valid_until:form.valid_until || null});
       for(const [key,,type] of INDUSTRIAL_FIELDS[category] || []) {
         if(form[key]===undefined) continue;
         patch[key]=type==='text'?String(form[key]):form[key]===''?null:Number(form[key]);
+        if(type!=='text'&&patch[key]!==null&&(!Number.isFinite(patch[key])||patch[key]<0)) throw new Error('Informe valores numéricos válidos e não negativos.');
       }
       if(category==='capacity') {
         patch.goal_distribution=form.goal_distribution || 'collective';
@@ -29,12 +36,13 @@ export default function PeopleIndustrialReferenceEditor({ category, row, onSave,
         }
       }
       await onSave(patch);
-    } catch(e){setError(e.message);}
+    } catch(e){setError(e.message || 'Não foi possível salvar a referência.');}
+    finally {setSaving(false);}
   };
-  return <Dialog open onOpenChange={open=>!open&&!busy&&onClose()}><DialogContent className="leoflow-design-dialog max-w-2xl max-h-[85vh] overflow-y-auto"><DialogHeader>
+  return <Dialog open onOpenChange={open=>!open&&!pending&&onClose()}><DialogContent className="leoflow-design-dialog people-reference-editor-v3 max-w-2xl max-h-[85vh] overflow-y-auto"><DialogHeader>
     <DialogTitle className="flex items-center gap-2"><VisualIcon kind={category} />Editar referência industrial</DialogTitle>
     <DialogDescription>A alteração fica versionada no LeoFlow. O arquivo importado permanece preservado. Metas e apontamentos produtivos continuam nos cadastros nativos.</DialogDescription>
-  </DialogHeader><form onSubmit={save} className="space-y-4"><fieldset disabled={busy} className="people-form-grid">
+  </DialogHeader><form onSubmit={save} className="space-y-4"><fieldset disabled={pending} className="people-form-grid">
     {category!=='parameters'&&<>
       <label>Célula vinculada<select aria-label="Célula vinculada" className="people-field" required value={form.cell_id} onChange={e=>set('cell_id',e.target.value)}><option value="">Selecione a célula do LeoFlow</option>{cells.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>Unidade vinculada<select aria-label="Unidade vinculada" className="people-field" required value={form.metric_unit} onChange={e=>set('metric_unit',e.target.value)}><option value="">Escolha a unidade da referência</option>{[['pieces','Peças'],['sheets','Chapas'],['meters','Metros'],['covers','Capas']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
@@ -51,5 +59,5 @@ export default function PeopleIndustrialReferenceEditor({ category, row, onSave,
     </>}
     {(INDUSTRIAL_FIELDS[category]||[]).filter(([key])=>!(category==='capacity'&&form.production_basis==='team'&&key==='produtividadepadraounidh')).map(([key,label,type])=><label key={key}>{label}<input aria-label={label} className="people-field" type={type==='text'?'text':'number'} step={type==='text'?undefined:'any'} min={type==='text'?undefined:0} value={form[key]??''} onChange={e=>set(key,e.target.value)} /></label>)}
     <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" checked={form.active} onChange={e=>set('active',e.target.checked)} />Participar do planejamento quando a base estiver ativa</label>
-  </fieldset>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy}>{busy?'Salvando…':'Salvar referência'}</Button></div></form></DialogContent></Dialog>;
+  </fieldset>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={pending} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={pending}>{pending?'Salvando…':'Salvar referência'}</Button></div></form></DialogContent></Dialog>;
 }

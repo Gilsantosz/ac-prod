@@ -8,6 +8,7 @@ import '@/components/design/block3AdminReference.css';
 const sections = [['employers', 'Empregadores e estabelecimentos', Building2], ['calendars', 'Calendários aplicáveis', CalendarDays], ['skills', 'Competências e habilitações', Settings], ['approvals', 'Homologação e aprovações', ShieldCheck]];
 const flags = [['rules_homologated', 'Regras e instrumento coletivo'], ['calendar_homologated', 'Calendários individuais'], ['balances_homologated', 'Direitos e saldos'], ['official_approvals_enabled', 'Aprovação oficial de férias']];
 const status = row => row.validation_status === 'validated' || row.validated === true ? 'Validado' : 'Pendente';
+const searchText = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 function DirectoryTable({
   rows,
   columns,
@@ -53,7 +54,8 @@ export default function PeopleReferences({
   const [selected, setSelected] = useState({});
   const hr = data.permissions?.manage_hr_records === true;
   const scheduling = hr || data.permissions?.manage_schedules === true;
-  const matches = row => !search.trim() || Object.values(row).filter(value => typeof value === 'string').join(' ').toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'));
+  const term = searchText(search.trim());
+  const matches = row => !term || searchText(Object.values(row).filter(value => typeof value === 'string').join(' ')).includes(term);
   const employers = (data.employers || []).filter(row => (unit === 'all' || row.id === unit) && matches(row));
   const employments = (data.employments || []).filter(row => unit === 'all' || row.employer_id === unit);
   const people = new Set(employments.map(row => row.employee_id));

@@ -1,0 +1,112 @@
+/* Shared reference styling for people administration; all colors honor the active theme. */
+.people-v3-eyebrow { margin:0 0 5px!important; color:hsl(var(--muted-foreground)); font-size:10px!important; font-weight:750; letter-spacing:.09em; line-height:1.4; text-transform:uppercase; }
+.people-admin-operators .lf-reference-metrics { gap:14px; }
+.people-admin-operators .lf-reference-metric { border-top:1px solid hsl(var(--border)); border-left:3px solid #2878ff; border-radius:13px; }
+.people-admin-operators .lf-reference-metric[data-tone=green] { border-left-color:#16be76; }
+.people-admin-operators .lf-reference-metric[data-tone=amber] { border-left-color:#f3a415; }
+.people-admin-operators .lf-reference-metric[data-tone=red] { border-left-color:#ff6472; }
+.people-admin-operators .lf-reference-metric-value { font-size:29px; }
+.people-admin-operators .operators-directory-toolbar { border:0; padding:0; background:transparent; }
+.people-admin-operators .operators-directory-toolbar .operators-filters input,.people-admin-operators .operators-directory-toolbar .operators-filters select { min-height:41px; font-size:12px; border-radius:10px; background:hsl(var(--card)); }
+.operator-view-switch { display:flex; flex-shrink:0; align-items:center; gap:4px; padding:3px; border-radius:12px; background:hsl(var(--card)); }
+.people-admin-operators .operator-view-switch button { height:36px; border-radius:9px; font-size:12px!important; }
+.operator-directory-table { overflow-x:auto; border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); }
+.operator-directory-table table { width:100%; border-collapse:collapse; }
+.operator-directory-table thead { background:hsl(var(--secondary)/.38); color:hsl(var(--foreground)); }
+.operator-directory-table th { padding:13px 15px; text-align:left; font-size:12px; font-weight:650; white-space:nowrap; }
+.operator-directory-table th button { display:flex; align-items:center; gap:8px; border-radius:4px; }
+.operator-directory-table th button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:4px; }
+.operator-directory-table th button svg { width:12px; height:12px; color:hsl(var(--muted-foreground)); }
+.operator-directory-table td { padding:11px 15px; border-top:1px solid hsl(var(--border)/.55); font-size:12px; }
+.operator-directory-table tbody tr:hover { background:hsl(var(--secondary)/.3); }
+.operator-directory-table .operator-list-avatar { width:34px; height:34px; color:#fff; background:linear-gradient(135deg,#ba6ff4,#8956f0); box-shadow:0 3px 8px #a263ed20; }
+.operator-directory-table .operator-list-person strong { font-size:12px; font-weight:550; }
+.operator-list-cell { display:flex; align-items:center; gap:8px; min-width:100px; }
+.operator-list-shift { display:flex; flex-wrap:wrap; align-items:center; gap:7px; min-width:135px; }
+.operator-list-shift>span:last-child { color:hsl(var(--muted-foreground)); font-size:11px; white-space:nowrap; }
+.operator-directory-table .operator-list-status { gap:7px; padding:0; background:transparent!important; color:hsl(var(--foreground)); font-size:12px; }
+.operator-status-dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#98a3b1; }
+.operator-list-status[data-status=active] .operator-status-dot { background:#1bc983; }
+.operator-list-status[data-status=locked] .operator-status-dot { background:#eca916; }
+.operator-list-actions { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.operator-list-actions button { height:31px; padding:0 10px; border-radius:8px; font-size:11px; box-shadow:none; }
+.people-reference-v3-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px; }
+.people-reference-v3-heading h2 { font-size:28px; font-weight:750; letter-spacing:-.04em; line-height:1.2; }
+.people-reference-v3-heading>div>p:last-child { margin-top:7px; font-size:13px; color:hsl(var(--muted-foreground)); }
+.people-reference-v3-filters { display:flex; flex-wrap:wrap; gap:10px; }
+.people-reference-v3-filters label { display:block; position:relative; }
+.people-reference-v3-filters label>svg { position:absolute; top:12px; left:12px; width:16px; height:16px; color:hsl(var(--muted-foreground)); }
+.people-reference-v3-filters input { padding-left:37px; min-width:220px; }
+.people-reference-v3-filters input,.people-reference-v3-filters select { height:41px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); border-radius:10px; font-size:12px; }
+.people-reference-v3-filters select { max-width:240px; padding:0 28px 0 12px; }
+.people-reference-v3-nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid hsl(var(--border)); border-radius:11px; overflow:hidden; background:hsl(var(--card)); }
+.people-reference-v3-nav button { display:flex; justify-content:center; align-items:center; gap:10px; padding:14px 10px; font-size:12px; font-weight:650; border-right:1px solid hsl(var(--border)); }
+.people-reference-v3-nav button:last-child { border-right:0; }
+.people-reference-v3-nav button svg { width:23px; height:23px; flex-shrink:0; color:#2c7bff; }
+.people-reference-v3-nav button:nth-child(2) svg { color:#f59a14; }
+.people-reference-v3-nav button:nth-child(4) svg { color:#a944f4; }
+.people-reference-v3-nav button[aria-current] { color:white; background:linear-gradient(110deg,#087bff,#1459f4); }
+.people-reference-v3-nav button[aria-current] svg { color:inherit; }
+.people-reference-v3-nav button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-4px; }
+.people-reference-v3-section { min-width:0; scroll-margin-top:100px; }
+.people-reference-v3 .people-reference-configuration-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:14px; }
+.people-reference-v3 .people-panel { border:1px solid hsl(var(--border)); border-radius:13px; box-shadow:0 5px 18px #172d4710; overflow:hidden; height:100%; background:hsl(var(--card)); }
+.people-reference-v3 .people-panel-heading { display:flex; flex-wrap:wrap; align-items:flex-start; gap:12px; padding:15px; }
+.people-reference-v3 .people-panel-heading>div:first-child { min-width:180px; flex:1; }
+.people-reference-v3 .people-panel-heading h2 { display:flex; align-items:center; gap:8px; font-size:15px; font-weight:700; line-height:1.4; }
+.people-reference-v3 .people-panel-heading p { margin-top:5px; font-size:11px; line-height:1.5; }
+.people-reference-v3 .people-panel-heading button { height:33px; font-size:11px; border-radius:8px; }
+.people-reference-v3 .people-panel-heading .people-button-outline { background:#0b70fa; border-color:#0b70fa; color:white; }
+.people-reference-v3 .people-table { font-size:11px; }
+.people-reference-v3 .people-table th { padding:10px 12px; font-size:10px; }
+.people-reference-v3 .people-table td { padding:10px 12px; }
+.people-reference-v3 .people-table button { height:29px; font-size:10px; padding:0 8px; }
+.people-reference-v3 .people-table th,.people-reference-v3 .people-table td { border-color:hsl(var(--border)/.6); }
+.people-reference-v3-info { display:flex; align-items:center; gap:10px; margin:12px; padding:10px 12px; border:1px solid #1683ff30; border-radius:8px; color:hsl(var(--muted-foreground)); background:#1683ff05; font-size:11px; line-height:1.6; }
+.people-reference-v3-info svg { width:18px; height:18px; flex-shrink:0; color:#1683ff; }
+.people-reference-v3-qualifications { border-top:1px solid hsl(var(--border)); }
+.people-reference-v3-qualifications summary { padding:14px; font-weight:650; cursor:pointer; font-size:12px; }
+.people-reference-v3-qualifications summary>span { margin-left:8px; padding:3px 8px; border-radius:20px; background:hsl(var(--secondary)); }
+.people-reference-editor-v3 .people-form-grid { gap:16px; }
+.people-reference-editor-v3 .people-form-grid>label { display:flex; flex-direction:column; gap:7px; font-size:12px; font-weight:600; }
+.people-reference-editor-v3 .people-form-grid>label:last-child { flex-direction:row; align-items:center; padding:13px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--secondary)/.4); }
+.people-reference-editor-v3 .people-field { min-height:41px; border-radius:9px; font-weight:400; }
+.lf-sector-reference-v3 { display:flex; min-height:100dvh; align-items:center; justify-content:center; padding:35px 28px; color:hsl(var(--foreground)); background:linear-gradient(155deg,#19d8a409,transparent 30%,#0aa8f009),hsl(var(--background)); }
+.lf-sector-reference-content { width:100%; max-width:1180px; }
+.lf-sector-reference-brand { display:flex; justify-content:center; align-items:center; gap:10px; margin-bottom:23px; }
+.lf-sector-reference-brand>span { color:hsl(var(--foreground)); font-size:30px; font-style:italic; letter-spacing:-.06em; font-weight:500; }
+.lf-sector-reference-heading { text-align:center; margin:0 0 34px; }
+.lf-sector-reference-heading h1 { font-size:clamp(28px,3.3vw,44px); font-weight:750; letter-spacing:-.045em; line-height:1.2; }
+.lf-sector-reference-heading p { font-size:clamp(14px,1.7vw,21px); color:hsl(var(--muted-foreground)); margin-top:10px; }
+.lf-sector-reference-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; max-width:980px; margin:auto; }
+.lf-sector-reference-grid:has(>button:only-child) { grid-template-columns:minmax(0,480px); justify-content:center; }
+.lf-sector-reference-v3 .lf-sector-reference-card { --sector-color:#079963; display:flex; flex-direction:column; padding:28px; text-align:left; border:2px solid hsl(var(--border)); border-radius:19px; background:hsl(var(--card)); box-shadow:0 7px 22px #172d4706; transition:border-color .15s,box-shadow .15s; }
+.lf-sector-reference-v3 .lf-sector-reference-card[data-sector-tone=green] { border-color:#1ddfa0; background:linear-gradient(110deg,#0bd68a06,#08d5a10c),hsl(var(--card)); }
+.lf-sector-reference-v3 .lf-sector-reference-card[data-sector-tone=blue] { --sector-color:#008edf; }
+.lf-sector-reference-v3 .lf-sector-reference-card:hover { border-color:var(--sector-color); box-shadow:0 8px 25px #17304f12; }
+.lf-sector-reference-card:focus-visible { outline:3px solid hsl(var(--ring)); outline-offset:4px; }
+.lf-sector-reference-card:disabled { cursor:wait; opacity:.65; }
+.lf-sector-reference-identity { display:flex; align-items:center; gap:22px; }
+.lf-sector-reference-identity>span:last-child { min-width:0; }
+.lf-sector-reference-identity strong { font-size:28px; letter-spacing:-.02em; }
+.lf-sector-reference-factory { display:grid; place-items:center; width:96px; height:112px; flex-shrink:0; color:var(--sector-color); border-radius:20px; background:linear-gradient(160deg,#7e8e9912,#0bc7bc0a); }
+.lf-sector-reference-factory svg { width:73px; height:73px; stroke-width:1.35; filter:drop-shadow(0 4px 1px #172d4712); }
+.lf-sector-reference-description { display:block; margin-top:5px; color:hsl(var(--muted-foreground)); font-size:17px; line-height:1.5; }
+.lf-sector-reference-cells { display:flex; align-items:flex-start; gap:19px; padding-top:22px; margin-top:20px; border-top:1px solid hsl(var(--border)); }
+.lf-sector-reference-cells>svg { width:34px; height:34px; flex-shrink:0; color:var(--sector-color); }
+.lf-sector-reference-cells strong { font-size:20px; }
+.lf-sector-reference-cells>span>span { display:block; margin-top:3px; color:hsl(var(--muted-foreground)); font-size:16px; line-height:1.55; }
+.lf-sector-reference-v3 .lf-sector-enter { display:flex; align-items:center; justify-content:center; gap:16px; min-height:58px; padding:14px 15px; margin-top:23px; border:2px solid hsl(var(--border)); border-radius:13px; color:hsl(var(--foreground)); background:hsl(var(--card)); font-size:18px; font-weight:650; }
+.lf-sector-reference-v3 [data-sector-tone=green] .lf-sector-enter { border-color:#008b61; background:linear-gradient(110deg,#009767,#00895e); color:#fff; }
+.lf-sector-reference-footer { display:flex; justify-content:space-between; align-items:center; gap:20px; border-top:1px solid hsl(var(--border)); margin-top:29px; padding-top:21px; font-size:13px; color:hsl(var(--muted-foreground)); }
+.lf-sector-reference-footer p,.lf-sector-reference-footer a { display:flex; align-items:center; gap:11px; }
+.lf-sector-reference-footer svg { width:21px; height:21px; flex-shrink:0; }
+.lf-sector-reference-footer a { color:#0785ec; text-decoration:underline; white-space:nowrap; }
+@media(min-width:1600px) { .people-reference-v3 .people-reference-configuration-grid { grid-template-columns:1fr 1.15fr .95fr; } }
+@media(max-width:1190px) { .people-reference-v3 .people-reference-configuration-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } #people-reference-approvals { grid-column:1/-1; } .people-reference-v3-nav button { font-size:11px; } }
+@media(max-width:760px) { .people-reference-v3 .people-reference-configuration-grid { grid-template-columns:minmax(0,1fr); } .people-reference-v3-nav { grid-template-columns:repeat(2,minmax(0,1fr)); } .people-reference-v3-nav button { justify-content:flex-start; min-height:58px; border-bottom:1px solid hsl(var(--border)); } .people-reference-v3-filters { width:100%; } .people-reference-v3-filters label { flex:1; min-width:180px; } .people-reference-v3-filters input { width:100%; min-width:0; } .people-reference-v3-filters select { flex:1; max-width:none; min-width:160px; } .lf-sector-reference-grid { grid-template-columns:1fr; max-width:480px; gap:16px; } .lf-sector-reference-footer { flex-direction:column; align-items:flex-start; } .lf-sector-reference-heading { margin-bottom:24px; } .lf-sector-reference-v3 { padding:24px 16px; } .lf-sector-reference-v3 .lf-sector-reference-card { padding:22px; } .lf-sector-reference-factory { width:76px; height:95px; } .lf-sector-reference-factory svg { width:62px; height:62px; } .lf-sector-reference-description,.lf-sector-reference-cells>span>span { font-size:14px; } .lf-sector-reference-v3 .lf-sector-enter { font-size:16px; } }
+@media(max-width:600px) { .operator-directory-table { overflow:visible; border:0; background:transparent; } .operator-directory-table table,.operator-directory-table tbody { display:block; } .operator-directory-table thead { display:none; } .operator-directory-table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:10px; border:1px solid hsl(var(--border)); border-radius:12px; padding:9px; background:hsl(var(--card)); } .operator-directory-table td { display:block; padding:8px; border:0; min-width:0; } .operator-directory-table td::before { content:attr(data-label); display:block; margin-bottom:7px; color:hsl(var(--muted-foreground)); font-size:10px; } .operator-directory-table td:first-child,.operator-directory-table td:last-child { grid-column:1/-1; } .operator-directory-table td:first-child::before { display:none; } .operator-directory-table .operator-list-person strong { font-size:14px; } .operator-list-actions { flex-wrap:wrap; } .operator-list-actions button { min-height:36px; font-size:12px; } .people-admin-operators .operators-directory-toolbar .operators-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .people-admin-operators .operators-directory-toolbar .operators-filters>div:first-child { grid-column:1/-1; } }
+@media(prefers-reduced-motion:reduce) { .lf-sector-reference-card { transition:none!important; } }
+.people-reference-approval-icon { display:grid; width:36px; height:36px; flex-shrink:0; place-items:center; border-radius:11px; color:#a644ec; background:#a644ec12; }
+.people-reference-approval-icon svg { width:22px; height:22px; }
+#people-reference-calendars .people-panel-heading h2>span { color:#ec930b; background:#ec930b12; }

@@ -34,6 +34,10 @@ function getTodayStr() {
 export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, saving = false, onContextChange = null }) {
   const { activeCells, getShiftHours, getCell } = useCells();
   const initializedRef = useRef(false);
+  const submittingRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const busy = saving || submitting;
 
   // Estados do formulário
   const [date, setDate] = useState(getTodayStr());
@@ -142,11 +146,15 @@ export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, sa
     setProduced(String(Math.max(0, curr + val)));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!onSubmit) return;
+    if (!onSubmit || busy || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError('');
 
-    onSubmit({
+    try {
+    const accepted = await onSubmit({
       ...productionIdentity,
       date,
       shift,
@@ -172,11 +180,18 @@ export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, sa
       _duplicateAction: duplicateAction
     });
 
-    // Resetar campos produzidos
-    setProduced('0');
-    setScrap('0');
-    setDowntime('0');
-    setNotes('');
+    if (accepted !== false) {
+      setProduced('0');
+      setScrap('0');
+      setDowntime('0');
+      setNotes('');
+    }
+    } catch (error) {
+      setSubmitError(error?.message || 'Não foi possível salvar. Os dados foram preservados.');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   const hasLimitedTraceability = productionIdentity.traceability_status !== 'resolved';
@@ -193,7 +208,8 @@ export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, sa
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-5" aria-busy={busy}>
+          {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
           
           {/* Grid 1: Informações Básicas */}
           <div>
@@ -442,10 +458,10 @@ export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, sa
           <div className="flex justify-end pt-2">
             <Button 
               type="submit" 
-              disabled={saving || !cell} 
+              disabled={busy || !cell} 
               className="px-8 h-11 bg-[#2d9c4a] hover:bg-[#237d3a] text-white font-bold gap-2 text-sm shadow-md transition-all rounded-xl w-full sm:w-auto"
             >
-              {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+              {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
               Registrar Apontamento Completo
             </Button>
           </div>
@@ -455,3 +471,4 @@ export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, sa
     </Card>
   );
 }
+

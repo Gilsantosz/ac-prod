@@ -1,6 +1,7 @@
 import {auditDateRange} from './auditDateRange.mjs';
 import {supabase} from '@/lib/supabaseClient';
 import {getWorkspaceContext} from '@/lib/sectorWorkspaceRuntime.mjs';
+import {systemLogSearchFilter} from './auditLogPresentation';
 export const SYSTEM_LOG_PAGE_SIZE=50;
 export const INTEGRITY_LOG_PAGE_SIZE=100;
 export const safeAuditSearch=value=>String(value||'').trim().replace(/[,()%]/g,' ').replace(/\s+/g,' ');
@@ -33,8 +34,8 @@ export async function readSystemLogsPage({search='',action='',success='',dateFro
   const bounds=auditDateRange(dateFrom,dateTo);
   if(bounds.start)query=query.gte('created_at',bounds.start);
   if(bounds.end)query=query.lt('created_at',bounds.end);
-  const term=safeAuditSearch(search);
-  if(term)query=query.or(`user_email.ilike.%${term}%,user_name.ilike.%${term}%,entity_id.ilike.%${term}%,entity_label.ilike.%${term}%`);
+  const filter=systemLogSearchFilter(search);
+  if(filter)query=query.or(filter);
   const rows=await readAuditQuery(query,signal);
   if(!Array.isArray(rows))throw new Error('O servidor não confirmou a página de logs.');
   return {rows:rows.slice(0,SYSTEM_LOG_PAGE_SIZE),hasMore:rows.length>SYSTEM_LOG_PAGE_SIZE};
@@ -46,7 +47,8 @@ export async function readIntegrityLogsPage({lot='',piece='',status='all',dateFr
   let query=supabase.from('production_collection_events').select('id,processed_at,created_at,date,lot_code,piece_code,raw_value,cell_name,operator_name,shift,result_status,status,reader_type,error_message')
     .order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*INTEGRITY_LOG_PAGE_SIZE,(page+1)*INTEGRITY_LOG_PAGE_SIZE);
   if(lot.trim())query=query.ilike('lot_code',`%${lot.trim()}%`);
-  if(piece.trim())query=query.ilike('piece_code',`%${piece.trim()}%`);
+  const pieceTerm=safeAuditSearch(piece);
+  if(pieceTerm)query=query.or(`piece_code.ilike.%${pieceTerm}%,raw_value.ilike.%${pieceTerm}%`);
   if(status!=='all')query=query.eq('result_status',status);
   if(dateFrom)query=query.gte('date',dateFrom);
   if(dateTo)query=query.lte('date',dateTo);

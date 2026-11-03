@@ -24,6 +24,7 @@ import {
   List,
   Eye,
   EyeOff,
+  Clock3,
 } from 'lucide-react';
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
@@ -31,6 +32,8 @@ import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import { ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/components/users/adminDesignRevision.css';
 import OperatorList from '@/components/operators/OperatorList';
+import { operatorDirectorySummary, operatorLocked, operatorInWorkPeriod, operatorSearchText } from '@/components/operators/operatorDirectory';
+import '@/styles/people-reference-v3.css';
 import { availableEmployeeCandidates, employeeOperatorPrefill } from '@/lib/peopleOperatorLink';
 import {
   DropdownMenu,
@@ -73,6 +76,12 @@ export default function Operators() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
+  const [sort, setSort] = useState({ key: 'name', direction: 'asc' });
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setClock(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [view, setView] = useState(() => { try { return localStorage.getItem('leoflow:operators-view') === 'cards' ? 'cards' : 'list'; } catch { return 'list'; } });
   const selectView = value => { setView(value); try { localStorage.setItem('leoflow:operators-view', value); } catch { /* Preference is optional. */ } };
 
@@ -92,7 +101,7 @@ export default function Operators() {
     refetch: refetchOperators,
   } = useQuery({
     // The cells page caches raw rows; this editor requires the joined assignments.
-    queryKey: ['operators-admin-detail-list'],
+    queryKey: ['operators-admin-detail-list', context?.id, context?.generation],
     queryFn: fetchOperators,
   });
 
@@ -108,7 +117,7 @@ export default function Operators() {
     isLoading: loadingMachines,
     error: machinesError,
   } = useQuery({
-    queryKey: ['all-machines-admin'],
+    queryKey: ['all-machines-admin', context?.id, context?.generation],
     queryFn: () => fetchProductionMachines(null),
   });
   const loadingData = loadingOperators || loadingMachines || !cellsFetched;
@@ -170,14 +179,12 @@ export default function Operators() {
   // Filtragem de operadores local
   const filteredOperators = operators.filter((op) => {
     const display = visibleOperator(op, context, allMachines);
-    const term = searchTerm.trim().toLowerCase();
-    const isLocked = op.locked_until && new Date(op.locked_until) > new Date();
+    const term = operatorSearchText(searchTerm.trim());
+    const isLocked = operatorLocked(op, clock);
     const matchesSearch =
       !term ||
       [op.name, op.login_name, op.corporate_id].some((value) =>
-        String(value || '')
-          .toLowerCase()
-          .includes(term),
+        operatorSearchText(value).includes(term),
       );
     const matchesCell =
       cellFilter === 'all' ||
@@ -193,9 +200,16 @@ export default function Operators() {
       statusFilter === 'all' ||
       (statusFilter === 'active' && op.active !== false && !isLocked) ||
       (statusFilter === 'inactive' && op.active === false) ||
-      (statusFilter === 'locked' && isLocked);
+      (statusFilter === 'locked' && isLocked) ||
+      (statusFilter === 'working' && operatorInWorkPeriod(op, clock, context?.timezone));
     return matchesSearch && matchesCell && matchesShift && matchesStatus;
+  }).sort((a, b) => {
+    const value = op => sort.key === 'cell' ? visibleOperator(op, context, allMachines).primary_cell?.name || '' : sort.key === 'status' ? operatorLocked(op, clock) ? 'Bloqueado' : op.active === false ? 'Inativo' : 'Ativo' : op[sort.key] || '';
+    return String(value(a)).localeCompare(String(value(b)), 'pt-BR', { numeric: true, sensitivity: 'base' }) * (sort.direction === 'asc' ? 1 : -1);
   });
+  const operatorSummary = operatorDirectorySummary(operators, clock, context?.timezone);
+  const percentage = count => operators.length ? `${(count / operators.length * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do total` : 'Nenhum operador cadastrado';
+  const toggleSort = key => { setSort(current => ({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' })); setPage(1); };
   useEffect(() => {
     setPage(1);
   }, [searchTerm, cellFilter, shiftFilter, statusFilter, pageSize]);
@@ -232,7 +246,7 @@ export default function Operators() {
       id: op.id,
       data: {
         ...op,
-        active: !op.active,
+        active: op.active === false,
         cell_ids:
           op.cell_assignments
             ?.filter((ca) => ca.active)
@@ -264,6 +278,7 @@ export default function Operators() {
             <HardHat aria-hidden="true" className="size-8" />
           </span>
           <div>
+            <p className="people-v3-eyebrow">Gestão</p>
             <h1>Gestão de Operadores</h1>
             <p>Gerencie acessos, células, máquinas e turnos da equipe.</p>
           </div>
@@ -295,10 +310,10 @@ export default function Operators() {
         </div>
       </header>
       <div className="lf-reference-metrics" aria-label="Resumo de operadores">
-        <ReferenceMetric label="Operadores cadastrados" value={loadingData || dataError ? '—' : operators.length} icon={HardHat} caption="Contas operacionais deste setor" />
-        <ReferenceMetric label="Ativos" value={loadingData || dataError ? '—' : operators.filter(op => op.active !== false).length} icon={CheckCircle} tone="green" caption="Acesso operacional habilitado" />
-        <ReferenceMetric label="Bloqueados" value={loadingData || dataError ? '—' : operators.filter(op => op.locked_until && new Date(op.locked_until) > new Date()).length} icon={ShieldAlert} tone="amber" caption="Aguardando desbloqueio" />
-        <ReferenceMetric label="Inativos" value={loadingData || dataError ? '—' : operators.filter(op => op.active === false).length} icon={XCircle} tone="slate" caption="Cadastro preservado no histórico" />
+        <ReferenceMetric label="Total de operadores" value={loadingData || dataError ? '—' : operatorSummary.total} icon={HardHat} caption="Equipe cadastrada neste setor" />
+        <ReferenceMetric label="Operadores ativos" value={loadingData || dataError ? '—' : operatorSummary.active} icon={CheckCircle} tone="green" caption={percentage(operatorSummary.active)} />
+        <ReferenceMetric label="Em período de trabalho" value={loadingData || dataError ? '—' : operatorSummary.working} icon={Clock3} tone="amber" caption="Dentro do horário cadastrado" />
+        <ReferenceMetric label="Inativos ou bloqueados" value={loadingData || dataError ? '—' : operatorSummary.unavailable} icon={ShieldAlert} tone="red" caption={percentage(operatorSummary.unavailable)} />
       </div>
 
 
@@ -339,13 +354,14 @@ export default function Operators() {
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
-          <option value="all">Todos os status</option>
+          <option value="all">Todas as situações</option>
           <option value="active">Ativos</option>
+          <option value="working">Em período de trabalho</option>
           <option value="inactive">Inativos</option>
           <option value="locked">Bloqueados</option>
         </select>
       </div>
-      <div role="group" aria-label="Visualização de operadores" className="flex justify-end gap-1"><Button variant={view === 'cards' ? 'secondary' : 'ghost'} aria-pressed={view === 'cards'} onClick={() => selectView('cards')}><LayoutGrid className="size-4" />Cartões</Button><Button variant={view === 'list' ? 'secondary' : 'ghost'} aria-pressed={view === 'list'} onClick={() => selectView('list')}><List className="size-4" />Lista</Button></div>
+      <div role="group" aria-label="Visualização de operadores" className="operator-view-switch"><Button variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => selectView('list')}><List className="size-4" />Lista</Button><Button variant={view === 'cards' ? 'default' : 'ghost'} aria-pressed={view === 'cards'} onClick={() => selectView('cards')}><LayoutGrid className="size-4" />Cartões</Button></div>
       </div>
       {dataError && (
         <div
@@ -386,7 +402,7 @@ export default function Operators() {
           )}
         </div>
       ) : view === 'list' ? (
-        <OperatorList operators={displayedOperators} context={context} machines={allMachines} canEdit={canEdit} canDelete={user?.role === 'admin'} onDelete={setOperatorToDelete} onEdit={handleEditClick} onHistory={handleViewAttempts} onToggleActive={handleToggleActive} onUnlock={handleUnlock} />
+        <OperatorList operators={displayedOperators} context={context} machines={allMachines} canEdit={canEdit} canDelete={user?.role === 'admin'} onDelete={setOperatorToDelete} onEdit={handleEditClick} onHistory={handleViewAttempts} onToggleActive={handleToggleActive} onUnlock={handleUnlock} sort={sort} onSort={toggleSort} busy={toggleStatusMut.isPending || unlockMut.isPending} now={clock} />
       ) : (
         <div className="operators-grid">
           {displayedOperators.map((op) => {

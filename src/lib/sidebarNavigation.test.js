@@ -8,7 +8,7 @@ import {
 const admin = { id: 'admin-1', role: 'admin', permissions: {} };
 const pages = {
   operation: ['/', '/coleta', '/rastreabilidade', '/pcp', '/pcp/historico', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao'],
-  consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes'],
+  consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes', '/embalagem', '/expedicao'],
   management: ['/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
   admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes'],
@@ -16,14 +16,14 @@ const pages = {
 const allItems = groups => groups.flatMap(group => group.items);
 
 describe('organização e busca do menu lateral', () => {
-  it('apresenta as 34 páginas autorizadas nos cinco grupos e na ordem de uso aprovada', () => {
+  it('apresenta as 36 páginas autorizadas nos cinco grupos e na ordem de uso aprovada', () => {
     const groups = buildSidebarGroups(admin);
     expect(groups.map(group => group.label)).toEqual(['Operação', 'Consultas', 'Gestão', 'Pessoas e capacidade', 'Administração']);
     expect(Object.fromEntries(groups.map(group => [group.key, group.items.map(item => item.path)]))).toEqual(pages);
-    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(34);
+    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(36);
     expect(allItems(groups).map(item => item.path).sort()).toEqual(activeAppRoutes.filter(item => item.showInSidebar).map(item => item.path).sort());
     expect(groups.find(group => group.key === 'consultation').items.map(item => item.sidebarLabel)).toEqual([
-      'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Acompanhamento',
+      'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Acompanhamento', 'Embalagem', 'Expedição',
     ]);
     expect(groups.find(group => group.key === 'admin').items.find(item => item.path === '/celulas-metas').sidebarLabel).toBe('Células, máquinas e metas');
     expect(groups.find(group => group.key === 'management').items[0].sidebarLabel).toBe('Resumo diário');

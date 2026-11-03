@@ -51,42 +51,29 @@ async function getFunctionErrorMessage(error, fallback) {
   return error?.message || fallback;
 }
 
-function classifyDriveStatus(file = {}) {
-  if (file.external_storage_provider !== 'google_drive') return 'pending';
-  if (file.status === 'archived') return 'archived';
-  return file.external_sync_status || 'synced';
-}
-
 export async function fetchGoogleDriveArchiveStatus() {
-  const [settingResult, filesResult] = await Promise.all([
-    supabase
-      .from('pcp_integration_settings')
+  const countFiles = () => supabase.from('backup_files').select('id', { count: 'exact', head: true });
+  const results = await Promise.all([
+    supabase.from('pcp_integration_settings')
       .select('id,integration_type,enabled,folder_path,drive_folder_id,last_sync_at,last_sync_status,last_sync_error,last_sync_count')
-      .eq('integration_type', 'google_drive')
-      .maybeSingle(),
-    supabase
-      .from('backup_files')
-      .select('*')
-      .order('generated_at', { ascending: false })
-      .limit(1000),
+      .eq('integration_type', 'google_drive').maybeSingle(),
+    supabase.from('backup_files').select('*').order('generated_at', { ascending: false }).order('id', { ascending: false }).limit(8),
+    countFiles(),
+    countFiles().eq('status', 'available'),
+    countFiles().eq('external_storage_provider', 'google_drive').neq('status', 'archived')
+      .or('external_sync_status.eq.synced,external_sync_status.is.null'),
+    countFiles().eq('external_storage_provider', 'google_drive').eq('status', 'archived'),
+    countFiles().eq('external_sync_status', 'error'),
+    countFiles().or('external_storage_provider.is.null,external_storage_provider.neq.google_drive,external_sync_status.eq.pending'),
   ]);
-
-  if (settingResult.error) throw settingResult.error;
-  if (filesResult.error) throw filesResult.error;
-
-  const files = filesResult.data || [];
-  const totals = files.reduce((acc, file) => {
-    const status = classifyDriveStatus(file);
-    acc.total += 1;
-    acc[status] = (acc[status] || 0) + 1;
-    if (file.status === 'available') acc.available += 1;
-    return acc;
-  }, { total: 0, pending: 0, synced: 0, archived: 0, error: 0, available: 0 });
-
+  for (const result of results) if (result.error) throw result.error;
+  const [setting, latest, ...counts] = results;
+  if (counts.some(result => !Number.isFinite(result.count))) throw new Error('Não foi possível confirmar os totais de arquivos.');
+  const [total, available, synced, archived, error, pending] = counts.map(result => result.count);
   return {
-    setting: settingResult.data || DEFAULT_SETTING,
-    totals,
-    latestFiles: files.slice(0, 8),
+    setting: setting.data || DEFAULT_SETTING,
+    totals: { total, available, synced, archived, error, pending },
+    latestFiles: latest.data || [],
   };
 }
 

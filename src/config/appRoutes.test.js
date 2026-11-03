@@ -7,6 +7,7 @@ import {
   isRouteOnStandby,
   pageAccessCatalog,
   hasUserPermission,
+  STANDBY_PAGE_PATHS,
 } from './appRoutes';
 import { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 
@@ -98,21 +99,30 @@ describe('controle granular de acesso às páginas', () => {
     expect(canUserEditRoute(user, '/qualidade')).toBe(false);
   });
 
-  it('mantém as páginas em standby fora da navegação e bloqueia acessos diretos e aliases', () => {
-    const standbyPaths = ['/embalagem', '/expedicao'];
-    const admin = { role: 'admin', permissions: {} };
+  it('mantém reativadas as páginas dos dois blocos e seus aliases', () => {
+    expect(STANDBY_PAGE_PATHS).toEqual([]);
+    for (const path of ['/baixa-manual', '/embalagem', '/expedicao', '/pcp/historico', '/relatorio-producao-manual']) {
+      expect(isRouteOnStandby(path)).toBe(false);
+      expect(activeAppRoutes.some(route => route.path === path)).toBe(true);
+      expect(pageAccessCatalog.some(route => route.path === path)).toBe(true);
+    }
+    for (const alias of ['/entrada-manual', '/rastreabilidade/embalagem', '/rastreabilidade/expedicao', '/integracoes/promob/historico']) {
+      expect(isRouteOnStandby(alias)).toBe(false);
+    }
+  });
 
-    standbyPaths.forEach((path) => {
-      expect(isRouteOnStandby(path)).toBe(true);
-      expect(canUserViewRoute(admin, path)).toBe(false);
-      expect(canUserEditRoute(admin, path)).toBe(false);
-      expect(activeAppRoutes.some((route) => route.path === path)).toBe(false);
-      expect(pageAccessCatalog.some((route) => route.path === path)).toBe(false);
-    });
-
-    expect(isRouteOnStandby('/entrada-manual')).toBe(false);
-    expect(isRouteOnStandby('/rastreabilidade/embalagem')).toBe(true);
-    expect(isRouteOnStandby('/rastreabilidade/expedicao')).toBe(true);
+  it.each([['/embalagem', 'view_packaging'], ['/expedicao', 'view_shipping']])('reativa %s apenas para consulta autorizada', (path, permission) => {
+    const reader = { role: 'viewer', permissions: { [permission]: true } };
+    expect(isRouteOnStandby(path)).toBe(false);
+    for (const route of [path, `/rastreabilidade${path}`]) {
+      expect(getRouteAccess(route).path).toBe(path);
+      expect(isRouteOnStandby(route)).toBe(false);
+      expect(canUserViewRoute(reader, route)).toBe(true);
+      expect(canUserEditRoute(reader, route)).toBe(false);
+      expect(canUserEditRoute({ role: 'admin' }, route)).toBe(false);
+      expect(canUserViewRoute({ role: 'viewer', permissions: { [permission]: false } }, route)).toBe(false);
+    }
+    expect(activeAppRoutes.some(route => route.path === path && route.group === 'consultation')).toBe(true);
   });
 
   it('ativa as páginas do segundo bloco sem ampliar permissões de leitura ou escrita', () => {

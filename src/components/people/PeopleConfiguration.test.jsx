@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PeopleConfiguration from "./PeopleConfiguration";
 import { MemoryRouter } from "react-router-dom";
-const state = vi.hoisted(() => ({ command: vi.fn(), data: {} }));
+const state = vi.hoisted(() => ({ command: vi.fn(), workspaceOptions: vi.fn(), data: {} }));
 vi.mock("@/lib/sectorWorkspaceRuntime.mjs", () => ({
   getWorkspaceContext: () => ({
     id: "lsm",
@@ -14,16 +14,20 @@ vi.mock("@/lib/sectorWorkspaceRuntime.mjs", () => ({
 }));
 vi.mock("@/lib/peopleScenarios", () => ({ simulatePeopleScenario: vi.fn() }));
 vi.mock("@/hooks/usePeopleWorkspace", () => ({
-  usePeopleWorkspace: () => ({
+  usePeopleWorkspace: options => {
+    state.workspaceOptions(options);
+    return {
     data: state.data,
     command: state.command,
     refetch: vi.fn(),
     isLoading: false,
     isSaving: false,
-  }),
+    };
+  },
 }));
 beforeEach(() => {
   state.command.mockReset();
+  state.workspaceOptions.mockClear();
   state.data = {
     config: {
       pilot_enabled: true,
@@ -122,6 +126,44 @@ describe("people setup gates", () => {
     expect(screen.getByRole('button', { name: 'Salvar configuração' })).toBeDisabled();
     await user.keyboard('{Home}{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Calendários aplicáveis', exact: true })).toHaveAttribute('aria-selected', 'true');
+    expect(state.command).not.toHaveBeenCalled();
+  });
+
+  it('filters employers by unaccented name, document and establishment without querying capacity or goals', async () => {
+    const user = userEvent.setup();
+    state.data.employers = [
+      { id: 'a', name: 'Indústria Matriz', establishment_name: 'Unidade A', corporate_registration: '00.000.000/0001-00' },
+      { id: 'b', name: 'Oficina Secundária', establishment_name: 'Unidade B', corporate_registration: '00.000.000/0002-00' },
+    ];
+    render(<MemoryRouter><PeopleConfiguration workspace={{ data: state.data }} /></MemoryRouter>);
+    const search = screen.getByLabelText('Buscar referências', { exact: true });
+    await user.type(search, 'industria');
+    expect(screen.getByRole('button', { name: 'Indústria Matriz', exact: true })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Oficina Secundária', exact: true })).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, '0002-00');
+    expect(screen.getByRole('button', { name: 'Oficina Secundária', exact: true })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Indústria Matriz', exact: true })).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.selectOptions(screen.getByLabelText('Filtrar referências por unidade', { exact: true }), 'b');
+    expect(screen.getByRole('button', { name: 'Oficina Secundária', exact: true })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Indústria Matriz', exact: true })).not.toBeInTheDocument();
+    expect(state.workspaceOptions).toHaveBeenCalledWith(expect.objectContaining({ enabled: false, capacity: false, goals: false }));
+    expect(state.command).not.toHaveBeenCalled();
+  });
+
+  it('allows consulting references without exposing create, edit or homologation controls to a reader', async () => {
+    state.data.permissions = {};
+    state.data.employers = [{ id: 'a', name: 'Indústria Matriz' }];
+    const user = userEvent.setup();
+    render(<MemoryRouter><PeopleConfiguration workspace={{ data: state.data }} /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: 'Indústria Matriz', exact: true })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Novo empregador' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar', exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Ações de Indústria Matriz')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Homologação e aprovações', exact: true }));
+    expect(screen.getByText('Sua conta não possui autorização para alterar a homologação deste setor.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Salvar configuração' })).not.toBeInTheDocument();
     expect(state.command).not.toHaveBeenCalled();
   });
 

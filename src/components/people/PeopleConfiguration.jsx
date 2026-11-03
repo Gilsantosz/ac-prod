@@ -16,7 +16,8 @@ import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import PeopleRecordEditor from "./PeopleRecordEditor";
 import PeopleReferences from "./PeopleReferences";
 import {
-  PeoplePanel,
+  PeopleStatus,
+  PeopleTable,
   Notice,
   PeopleScope,
 } from "./PeopleShared";
@@ -32,7 +33,9 @@ export default function PeopleConfiguration({ workspace }) {
   return workspace ? (
     <Configuration providedWorkspace={workspace} />
   ) : (
-    <PeopleScope component={Configuration} />
+    <div className="b3-people-reference-page">
+      <PeopleScope component={Configuration} />
+    </div>
   );
 }
 function Configuration({ providedWorkspace }) {
@@ -41,6 +44,8 @@ function Configuration({ providedWorkspace }) {
     from: `${today.slice(0, 7)}-01`,
     to: monthLast(today),
     enabled: !providedWorkspace,
+    capacity: false,
+    goals: false,
   });
   const workspace = providedWorkspace || localWorkspace;
   const [editor, setEditor] = useState(null);
@@ -123,10 +128,19 @@ function ConfigurationControls({ workspace }) {
     ["official_approvals_enabled", "Permitir aprovação oficial de férias"],
   ];
   return (
-    <PeoplePanel
-      title="Homologação e aprovações"
-      description="A aprovação exige todas as referências homologadas e permissões específicas do responsável."
-    >
+    <div className="space-y-4">
+      <PeopleTable
+        pageSize={5}
+        rows={flags.map(([id, name]) => ({ id, name, enabled: workspace.data.config[id] === true }))}
+        columns={[
+          { key: 'name', label: 'Parâmetro' },
+          { key: 'enabled', label: 'Situação salva', render: row => (
+            <PeopleStatus status={row.enabled ? 'active' : 'inactive'}>
+              {row.enabled ? 'Habilitado' : 'Não habilitado'}
+            </PeopleStatus>
+          ) },
+        ]}
+      />
       <form
         className="space-y-4 p-4"
         onSubmit={async (event) => {
@@ -233,7 +247,7 @@ function ConfigurationControls({ workspace }) {
           Salvar configuração
         </Button>
       </form>
-    </PeoplePanel>
+    </div>
   );
 }
 function PeopleCalendarEditor({ record, workspace, onClose }) {

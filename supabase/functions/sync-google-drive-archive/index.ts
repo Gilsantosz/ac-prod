@@ -1,6 +1,7 @@
 import { corsHeaders, json, requireAiUser } from '../_shared/aiOperations.ts';
 import { copyVerifiedBackup, MAX_DRIVE_BACKUP_BYTES } from '../_shared/driveRetention/verifiedBackup.mjs';
 import { getDriveAccessToken } from '../_shared/driveRetention/oauth.ts';
+import { buildBackupSyncQuery } from './backupSelection.mjs';
 
 // ----------------------------------------------------------------
 // Google Drive integration using OAuth2 user refresh token
@@ -337,15 +338,11 @@ Deno.serve(async (req) => {
     if (body.operation && body.operation !== 'sync') return json({ error: 'UNKNOWN_OPERATION' }, 400);
 
 
-    // Query backup files
-    let query = admin
-      .from('backup_files')
-      .select('*')
-      .eq('status', 'available')
-      .order('generated_at', { ascending: false })
-      .limit(limit);
-    if (body.backupFileId) query = query.eq('id', body.backupFileId);
-    if (body.orderId) query = query.eq('order_id', body.orderId);
+    // Only ordinary pending batches skip completed copies. The archive guard
+    // and explicit file/download operations above retain their own contract.
+    const query = buildBackupSyncQuery(admin, {
+      limit, backupFileId: body.backupFileId, orderId: body.orderId,
+    });
 
     const { data: files, error: filesError } = await query;
     if (filesError) throw filesError;

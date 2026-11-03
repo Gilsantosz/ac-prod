@@ -1,5 +1,6 @@
 import { auditDateRange } from '../auditDateRange.mjs';
 import { supabase } from '@/lib/supabaseClient';
+import { systemLogSearchFilter } from '../auditLogPresentation';
 
 const PAGE_SIZE = 1_000;
 const MAX_ROWS = 100_000;
@@ -38,9 +39,9 @@ export async function fetchSystemAuditReportRows({ search = '', action = '', suc
     const bounds = auditDateRange(dateFrom, dateTo);
     if (bounds.start) query = query.gte('created_at', bounds.start);
     if (bounds.end) query = query.lt('created_at', bounds.end);
-    const term = safeSearchTerm(search);
-    if (term) {
-      query = query.or(`user_email.ilike.%${term}%,user_name.ilike.%${term}%,entity_id.ilike.%${term}%,entity_label.ilike.%${term}%`);
+    const filter = systemLogSearchFilter(search);
+    if (filter) {
+      query = query.or(filter);
     }
     return query;
   };
@@ -56,7 +57,8 @@ export async function fetchIntegrityAuditReportRows({ lot = '', piece = '', stat
       .lte('created_at', snapshotAt)
       .order('created_at', { ascending: false });
     if (lot.trim()) query = query.ilike('lot_code', `%${lot.trim()}%`);
-    if (piece.trim()) query = query.ilike('piece_code', `%${piece.trim()}%`);
+    const pieceTerm = safeSearchTerm(piece);
+    if (pieceTerm) query = query.or(`piece_code.ilike.%${pieceTerm}%,raw_value.ilike.%${pieceTerm}%`);
     if (status !== 'all') query = query.eq('result_status', status);
     if (dateFrom) query = query.gte('date', dateFrom);
     if (dateTo) query = query.lte('date', dateTo);
