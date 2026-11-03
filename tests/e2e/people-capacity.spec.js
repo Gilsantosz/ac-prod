@@ -930,6 +930,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await openAnalysisPage(page, "pessoas-capacidade");
     await page.getByLabel('Escolher período',{exact:true}).click();
     await page.getByRole("button", { name: "Hoje", exact: true }).click();
+    await expect(page.getByRole('button',{name:'Hoje',exact:true})).toHaveCount(0);
+    await page.getByLabel('Escolher período',{exact:true}).click();
     await expect(page.getByRole('button',{name:'Hoje',exact:true})).toHaveAttribute('aria-pressed','true');
     const from = new URL(page.url()).searchParams.get("from");
     expect(new URL(page.url()).searchParams.get("to")).toBe(from);
