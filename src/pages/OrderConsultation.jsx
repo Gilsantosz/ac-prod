@@ -339,8 +339,9 @@ export default function OrderConsultation() {
     setLotNavigation({ scope: lotScope, after: null, previous: [] });
     if (!lotPage.after) ongoing.refetch();
   };
-  const currentError = validTarget ? detail.error || (pagedReads ? paged.query.error : null) : options.error;
-  const canSelect = Boolean(data?.found && !data.page_pending && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.query.isFetching && !paged.query.isError));
+  const pageError = paged.query.error || paged.revisionQuery.error || (data?.page_error ? { message: data.page_error } : null);
+  const currentError = validTarget ? detail.error || (pagedReads ? pageError : null) : options.error;
+  const canSelect = Boolean(data?.found && !data.page_pending && !data.page_error && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.query.isFetching && !paged.query.isError));
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
     (kind !== 'general_lot' || (pagedReads ? detail.data?.found : (reconciliation.scope === reconciliationScope && reconciliation.readable))) && reconciliationData?.latest?.state !== 'applying' &&
@@ -504,7 +505,7 @@ export default function OrderConsultation() {
     </section>
 
     {currentError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
-      <p>{currentError.message}</p><Button variant="outline" onClick={() => validTarget ? detail.refetch() : options.refetch()}>Tentar novamente</Button>
+      <p>{currentError.message}</p><Button variant="outline" onClick={() => validTarget ? pagedReads && !detail.error ? paged.retry() : detail.refetch() : options.refetch()}>Tentar novamente</Button>
     </div>}
     {selectedCompletionBatch && <ConsultationBatchCompletion key={`${completionScope}:${selectedCompletionBatch.id}`} context={sector} batch={selectedCompletionBatch}
       onClear={() => setCompletionSelection(null)} onCompleted={onReconciliationApplied} />}
@@ -686,7 +687,7 @@ export default function OrderConsultation() {
             <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
-        {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
+        {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : data.page_error ? 'A relação de peças aguarda uma nova leitura. Use Tentar novamente para atualizar.' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">Conclusão produtiva considera o roteiro aplicável anterior à embalagem/expedição, módulos atualmente fora da operação. Não significa que o pedido foi entregue. Use Atualizar para conferir novas movimentações. Totais só são exibidos após a leitura completa da composição selecionada.</p></details>
           {missingOnly && data.filtered_records > 3 && <Button variant="outline" size="sm" aria-expanded={missingExpanded} onClick={() => { setMissingExpanded(value => !value); setPage(1); setPieceId(null); }}>{missingExpanded ? 'Recolher produtos' : 'Ver mais produtos'}</Button>}
           {(!missingOnly || missingExpanded) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={data.page>=pageCount || !canSelect} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
@@ -750,3 +751,4 @@ function LabelFeedChoice({ value, onChange, disabled }) {
 function Metric({kind,label,value,note,onClick,highlight=false}) {
   return <button type="button" onClick={onClick} className={cn('consultation-metric rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',highlight ? 'border-primary/40 bg-primary/5' : 'border-border/60')}><ConsultationReferenceIcon kind={kind} className="mb-3" /><span className="text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-2 block text-3xl font-extrabold tracking-tight',highlight && 'text-primary')}>{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
 }
+

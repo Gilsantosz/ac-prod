@@ -54,4 +54,44 @@ describe('active consultation revision polling',()=>{
     const afterSwitch=calls.revision.mock.calls.length;await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(afterSwitch+1);
     expect(calls.revision.mock.calls.at(-1)[0]).toEqual({kind:'general_lot',id:'batch-b',revision:'revision-2'});
   });
+  it('holds rejected cursors while the fresh summary is loading, including shared invalidations',async()=>{
+    const changed=Object.assign(new Error('CONSULTATION_REVISION_CHANGED'),{code:'40001',revisionChanged:true});
+    calls.page.mockRejectedValue(changed);
+    const hook=mount({refresh:vi.fn(()=>new Promise(()=>{}))});await tick(10);
+    expect(hook.props.refresh).toHaveBeenCalledOnce();
+    expect(calls.page).toHaveBeenCalledOnce();
+    expect(hook.result.current.view.page_pending).toBe(false);
+    expect(hook.result.current.view.page_error).toContain('CONSULTATION_REVISION_CHANGED');
+    await act(async()=>{await hook.client.invalidateQueries({queryKey:['order-consultation-page']});});
+    hook.rerender({...hook.props,filters:{...filters,descriptionSearch:'painel'}});
+    await tick(20000);
+    expect(calls.page).toHaveBeenCalledOnce();
+    expect(calls.revision).toHaveBeenCalledOnce();
+  });
+  it('resumes page reads when the summary supplies the new revision',async()=>{
+    calls.page.mockRejectedValueOnce(Object.assign(new Error('changed'),{code:'40001',revisionChanged:true}));
+    const hook=mount();await tick(10);
+    calls.page.mockResolvedValue({revision:'revision-2',rows:[],has_more:false,next_after:null});
+    calls.revision.mockResolvedValue({found:true,revision:'revision-2'});
+    hook.rerender({...hook.props,summary:{...hook.props.summary,revision:'revision-2'}});await tick(10);
+    expect(calls.page).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.result.revision).toBe('revision-2');
+  });
+  it('offers a bounded manual retry when a refresh failed to replace the old revision',async()=>{
+    calls.page.mockRejectedValueOnce(Object.assign(new Error('changed'),{code:'40001',revisionChanged:true}));
+    const hook=mount();await tick(10);
+    calls.page.mockResolvedValue({revision:'revision-1',rows:[],has_more:false,next_after:null});
+    await act(async()=>{await hook.result.current.retry();});await tick(10);
+    expect(hook.result.current.query.isError).toBe(false);
+    expect(calls.page).toHaveBeenCalledTimes(2);
+    await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(3);
+  });
+  it('reads filtered totals instead of seeding an unfiltered page for a piece search',async()=>{
+    const summary={found:true,revision:'revision-1',initial_missing:false,
+      initial_page:{revision:'revision-1',rows:[{id:'unfiltered'}]},summary_by_population:{original:{records:1000,quantity:1000}}};
+    mount({summary,filters:{...filters,search:'12345678'}});await tick(10);
+    expect(calls.page).toHaveBeenCalledOnce();
+    expect(calls.page.mock.calls[0][0].includeTotals).toBe(true);
+  });
 });
+
