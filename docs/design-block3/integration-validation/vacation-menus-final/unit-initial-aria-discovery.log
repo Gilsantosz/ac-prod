@@ -1,0 +1,683 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ❯ src/components/people/PeopleWorkspaceUI.test.jsx (21 tests | 1 failed) 8036ms
+   ✓ native people screens > exposes supervisor assignment only to administrators authorized by the server snapshot  512ms
+   ✓ native people screens > keeps supervisor assignment unavailable to a supervisor even with HR editing permission 145ms
+   ✓ native people screens > shows a future confirmed vacation when opening directly on either device 93ms
+   ✓ native people screens > shows a future confirmed vacation when opening directly on either device 75ms
+   ✓ native people screens > keeps complete vacation history static while cell, shift and person search still filter the authorized records  417ms
+   × native people screens > opens vacation actions outside the clipped panel and shares the original schedule without a command 1253ms
+     → Unable to find role="menu" and name "Ações de Ana Silva"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<span[39m
+    [33mdata-radix-focus-guard[39m=[32m""[39m
+    [33mstyle[39m=[32m"outline: none; opacity: 0; position: fixed; pointer-events: none;"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+  [36m<div>[39m
+    [36m<main[39m
+      [33mclass[39m=[32m"people-page people-reference-page people-vacation-reference "[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"lf-reference-header"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-heading"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lf-reference-heading-icon"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33mclass[39m=[32m"lucide lucide-umbrella"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M22 12a10.06 10.06 1 0 0-20 0Z"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 12v8a2 2 0 0 0 4 0"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 2v1"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</span>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"min-w-0"[39m
+          [36m>[39m
+            [36m<h1>[39m
+              [36m<span[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"people-reference-eyebrow"[39m
+              [36m>[39m
+                [0mGESTÃO DE PESSOAS[0m
+              [36m</span>[39m
+              [0mFérias e planejamento[0m
+            [36m</h1>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"lf-reference-description"[39m
+            [36m>[39m
+              [0mPlaneje os períodos de férias da equipe, identifique conflitos e encaminhe para o responsável.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-header-controls"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"lf-reference-filters"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"people-reference-filter-row"[39m
+            [36m>[39m
+              [36m<details[39m
+                [33mclass[39m=[32m"people-reference-period"[39m
+              [36m>[39m
+                [36m<summary>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-calendar-days"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 2v4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 2v4"[39m
+                    [36m/>[39m
+                    [36m<rect[39m
+                      [33mheight[39m=[32m"18"[39m
+                      [33mrx[39m=[32m"2"[39m
+                      [33mwidth[39m=[32m"18"[39m
+                      [33mx[39m=[32m"3"[39m
+                      [33my[39m=[32m"4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M3 10h18"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 18h.01"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m01/10/2026[0m
+                  [36m</span>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-arrow-right"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M5 12h14"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"m12 5 7 7-7 7"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m31/10/2026[0m
+                  [36m</span>[39m
+                [36m</summary>[39m
+                [36m<div>[39m
+                  [36m<label>[39m
+                    [0mDe[0m
+                    [36m<input[39m
+                      [33maria-label[39m=[32m"De"[39m
+                      [33mclass[39m=[32m"flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-no...
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<span[39m
+    [33mdata-radix-focus-guard[39m=[32m""[39m
+    [33mstyle[39m=[32m"outline: none; opacity: 0; position: fixed; pointer-events: none;"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+  [36m<div>[39m
+    [36m<main[39m
+      [33mclass[39m=[32m"people-page people-reference-page people-vacation-reference "[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"lf-reference-header"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-heading"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lf-reference-heading-icon"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33mclass[39m=[32m"lucide lucide-umbrella"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M22 12a10.06 10.06 1 0 0-20 0Z"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 12v8a2 2 0 0 0 4 0"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 2v1"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</span>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"min-w-0"[39m
+          [36m>[39m
+            [36m<h1>[39m
+              [36m<span[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"people-reference-eyebrow"[39m
+              [36m>[39m
+                [0mGESTÃO DE PESSOAS[0m
+              [36m</span>[39m
+              [0mFérias e planejamento[0m
+            [36m</h1>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"lf-reference-description"[39m
+            [36m>[39m
+              [0mPlaneje os períodos de férias da equipe, identifique conflitos e encaminhe para o responsável.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-header-controls"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"lf-reference-filters"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"people-reference-filter-row"[39m
+            [36m>[39m
+              [36m<details[39m
+                [33mclass[39m=[32m"people-reference-period"[39m
+              [36m>[39m
+                [36m<summary>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-calendar-days"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 2v4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 2v4"[39m
+                    [36m/>[39m
+                    [36m<rect[39m
+                      [33mheight[39m=[32m"18"[39m
+                      [33mrx[39m=[32m"2"[39m
+                      [33mwidth[39m=[32m"18"[39m
+                      [33mx[39m=[32m"3"[39m
+                      [33my[39m=[32m"4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M3 10h18"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 18h.01"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m01/10/2026[0m
+                  [36m</span>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-arrow-right"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M5 12h14"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"m12 5 7 7-7 7"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m31/10/2026[0m
+                  [36m</span>[39m
+                [36m</summary>[39m
+                [36m<div>[39m
+                  [36m<label>[39m
+                    [0mDe[0m
+                    [36m<input[39m
+                      [33maria-label[39m=[32m"De"[39m
+                      [33mclass[39m=[32m"flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-no...
+   ✓ native people screens > keeps ongoing vacations on the fixed query range without ignored date controls or a date validation error 42ms
+   ✓ native people screens > preserves explicit date filters and restores the same planning horizon on demand 110ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 16ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 14ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 14ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 18ms
+   ✓ native people screens > opens references within the people flow and preserves the date and cell filters  633ms
+   ✓ native people screens > applies suggested vacation dates to the real form and persists only after an explicit draft save  426ms
+   ✓ native people screens > keeps an unsuccessful save open, with its inputs and explicit server error  792ms
+   ✓ native people screens > discards the old sector editor and its unsaved identity when the workspace changes  695ms
+   ✓ native people screens > preserves a zero entitlement and never offers official approval while its gate is closed  563ms
+   ✓ native people screens > omits absence categories and hides record actions from the operational view 63ms
+   ✓ native people screens > saves explicit business-zone instants and preserves preexisting additional breaks 115ms
+   ✓ native people screens > uses annual data and exposes clickable navigation for the wide employee calendar  1511ms
+   ✓ native people screens > filters and edits explicit operator/profile UUID links without using credentials or name matching  524ms
+ ✓ src/pages/people/Absences.reference.test.jsx (4 tests) 932ms
+   ✓ absence reference layout preserves authorized facts > keeps hour calculation explicit and opens the saved manual origin without a write  399ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/people/PeopleWorkspaceUI.test.jsx > native people screens > opens vacation actions outside the clipped panel and shares the original schedule without a command
+TestingLibraryElementError: Unable to find role="menu" and name "Ações de Ana Silva"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<span[39m
+    [33mdata-radix-focus-guard[39m=[32m""[39m
+    [33mstyle[39m=[32m"outline: none; opacity: 0; position: fixed; pointer-events: none;"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+  [36m<div>[39m
+    [36m<main[39m
+      [33mclass[39m=[32m"people-page people-reference-page people-vacation-reference "[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"lf-reference-header"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-heading"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lf-reference-heading-icon"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33mclass[39m=[32m"lucide lucide-umbrella"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M22 12a10.06 10.06 1 0 0-20 0Z"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 12v8a2 2 0 0 0 4 0"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 2v1"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</span>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"min-w-0"[39m
+          [36m>[39m
+            [36m<h1>[39m
+              [36m<span[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"people-reference-eyebrow"[39m
+              [36m>[39m
+                [0mGESTÃO DE PESSOAS[0m
+              [36m</span>[39m
+              [0mFérias e planejamento[0m
+            [36m</h1>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"lf-reference-description"[39m
+            [36m>[39m
+              [0mPlaneje os períodos de férias da equipe, identifique conflitos e encaminhe para o responsável.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-header-controls"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"lf-reference-filters"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"people-reference-filter-row"[39m
+            [36m>[39m
+              [36m<details[39m
+                [33mclass[39m=[32m"people-reference-period"[39m
+              [36m>[39m
+                [36m<summary>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-calendar-days"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 2v4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 2v4"[39m
+                    [36m/>[39m
+                    [36m<rect[39m
+                      [33mheight[39m=[32m"18"[39m
+                      [33mrx[39m=[32m"2"[39m
+                      [33mwidth[39m=[32m"18"[39m
+                      [33mx[39m=[32m"3"[39m
+                      [33my[39m=[32m"4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M3 10h18"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 18h.01"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m01/10/2026[0m
+                  [36m</span>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-arrow-right"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M5 12h14"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"m12 5 7 7-7 7"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m31/10/2026[0m
+                  [36m</span>[39m
+                [36m</summary>[39m
+                [36m<div>[39m
+                  [36m<label>[39m
+                    [0mDe[0m
+                    [36m<input[39m
+                      [33maria-label[39m=[32m"De"[39m
+                      [33mclass[39m=[32m"flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-no...
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<span[39m
+    [33mdata-radix-focus-guard[39m=[32m""[39m
+    [33mstyle[39m=[32m"outline: none; opacity: 0; position: fixed; pointer-events: none;"[39m
+    [33mtabindex[39m=[32m"0"[39m
+  [36m/>[39m
+  [36m<div>[39m
+    [36m<main[39m
+      [33mclass[39m=[32m"people-page people-reference-page people-vacation-reference "[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"lf-reference-header"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-heading"[39m
+        [36m>[39m
+          [36m<span[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"lf-reference-heading-icon"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33mclass[39m=[32m"lucide lucide-umbrella"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M22 12a10.06 10.06 1 0 0-20 0Z"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 12v8a2 2 0 0 0 4 0"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 2v1"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</span>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"min-w-0"[39m
+          [36m>[39m
+            [36m<h1>[39m
+              [36m<span[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"people-reference-eyebrow"[39m
+              [36m>[39m
+                [0mGESTÃO DE PESSOAS[0m
+              [36m</span>[39m
+              [0mFérias e planejamento[0m
+            [36m</h1>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"lf-reference-description"[39m
+            [36m>[39m
+              [0mPlaneje os períodos de férias da equipe, identifique conflitos e encaminhe para o responsável.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"lf-reference-header-controls"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"lf-reference-filters"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"people-reference-filter-row"[39m
+            [36m>[39m
+              [36m<details[39m
+                [33mclass[39m=[32m"people-reference-period"[39m
+              [36m>[39m
+                [36m<summary>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-calendar-days"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 2v4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 2v4"[39m
+                    [36m/>[39m
+                    [36m<rect[39m
+                      [33mheight[39m=[32m"18"[39m
+                      [33mrx[39m=[32m"2"[39m
+                      [33mwidth[39m=[32m"18"[39m
+                      [33mx[39m=[32m"3"[39m
+                      [33my[39m=[32m"4"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M3 10h18"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 14h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M8 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M12 18h.01"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M16 18h.01"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m01/10/2026[0m
+                  [36m</span>[39m
+                  [36m<svg[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"lucide lucide-arrow-right"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"24"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"2"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"24"[39m
+                    [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M5 12h14"[39m
+                    [36m/>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"m12 5 7 7-7 7"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                  [36m<span>[39m
+                    [0m31/10/2026[0m
+                  [36m</span>[39m
+                [36m</summary>[39m
+                [36m<div>[39m
+                  [36m<label>[39m
+                    [0mDe[0m
+                    [36m<input[39m
+                      [33maria-label[39m=[32m"De"[39m
+                      [33mclass[39m=[32m"flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-no...
+ ❯ waitForWrapper ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/components/people/PeopleWorkspaceUI.test.jsx:146:31
+    144|     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    145|     await user.click(screen.getAllByRole('button', { name: 'Mais ações…
+    146|     const menu = await screen.findByRole('menu', { name: 'Ações de Ana…
+       |                               ^
+    147|     expect(menu.closest('.people-panel')).toBeNull();
+    148|     expect(menu).toHaveAttribute('data-ui-layer', 'popup');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 24 passed (25)
+   Start at  21:03:43
+   Duration  15.39s (transform 1.47s, setup 534ms, collect 3.90s, tests 8.97s, environment 1.18s, prepare 214ms)
+

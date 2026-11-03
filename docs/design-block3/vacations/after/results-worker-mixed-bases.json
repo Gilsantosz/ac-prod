@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "synthetic_backend": true,
+  "actual_model_contract": "linear / validated",
+  "observed_sample": 180,
+  "physical_unit": "pieces",
+  "productive_rows": 3,
+  "production_ranked": false,
+  "mixed_bases_fallback": true,
+  "business_writes": [],
+  "page_errors": []
+}

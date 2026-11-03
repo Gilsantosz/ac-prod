@@ -2,7 +2,7 @@ import { getWorkspaceContext } from './sectorWorkspaceRuntime.mjs';
 
 export const PEOPLE_REFRESH_STORAGE_KEY = 'leoflow:people-registry-refresh:v1';
 export const PEOPLE_QUERY_ROOTS = [
-  'people-workspace', 'people-dashboard-sources', 'people-goal-context', 'people-lsm-source',
+  'people-workspace', 'people-resources', 'people-dashboard-sources', 'people-goal-context', 'people-lsm-source',
   'people-team-directory', 'operator-employee-candidates', 'operators-admin-detail-list',
   'operators-admin-list', 'operators', 'manual-daily-report', 'users', 'me',
   'sector-options', 'gamification-production-teams',

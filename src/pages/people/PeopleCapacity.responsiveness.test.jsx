@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const state=vi.hoisted(()=>({data:null,scope:null,worker:null,reports:vi.fn()}));
+vi.mock('@/hooks/usePeopleCapacityResources',()=>({usePeopleCapacityResources:()=>({rows:[]})}));
+vi.mock('@/components/people/PeopleProductionEvidence',()=>({default:()=>null}));
 vi.mock('@/hooks/usePeopleWorkspace',()=>({usePeopleWorkspace:()=>({data:state.data,scope:state.scope,user:{id:'actor',permission_version:1},isFetching:false})}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>state.scope}));
 vi.mock('@/components/people/PeopleTeamProductionGuide',()=>({default:()=>null}));
@@ -32,11 +34,11 @@ it('tabs, pagination and a distribution dialog reuse completed calculations with
   render(<MemoryRouter initialEntries={['/capacidade-pessoas?from=2026-10-01&to=2026-10-31&tab=coverage']}><PeopleCapacity/></MemoryRouter>);
   expect(workers).toHaveLength(1);
   act(()=>workers[0].reply({operationalRows:[],team:[],impact:null,capacity:{rows:capacityRows,totals:{},issues:[]}}));
-  const coverage=screen.getByRole('heading',{name:'Cobertura por dia, turno e célula'}).closest('section');
+  const coverage=screen.getByRole('heading',{name:'Capacidade por célula e turno'}).closest('section');
   await user.click(within(coverage).getByRole('button',{name:'Próxima página'}));
-  await user.click(screen.getByRole('tab',{name:'Modelos produtivos'}));
-  await user.click(screen.getByRole('tab',{name:'Cobertura e previsão'}));
-  const freshCoverage=screen.getByRole('heading',{name:'Cobertura por dia, turno e célula'}).closest('section');
+  await user.click(screen.getByRole('tab',{name:'Modelos de capacidade'}));
+  await user.click(screen.getByRole('tab',{name:'Capacidade'}));
+  const freshCoverage=screen.getByRole('heading',{name:'Capacidade por célula e turno'}).closest('section');
   await user.click(within(freshCoverage).getAllByRole('button',{name:'Ver metas por pessoa'})[0]);
   expect(await screen.findByRole('dialog')).toBeInTheDocument();
   await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Fechar',exact:true}));

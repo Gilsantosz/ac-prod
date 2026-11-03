@@ -991,11 +991,11 @@ describe("distribuição nativa na cobertura", () => {
   it("abre metas planejadas por pessoa sem coluna de produção individual", async () => {
     const user = userEvent.setup();
     nativeTeam();
-    await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' });
+    await screen.findByRole('heading', { name: 'Capacidade por célula e turno' });
     // Worker results clear and replace the table while goals finish loading.
     // Resolve the current table on every retry instead of retaining a detached one.
-    const coverageTable = () => within(screen.getByRole('heading', { name: 'Cobertura por dia, turno e célula' }).closest('section')).getByRole('table');
-    await waitFor(() => expect(within(coverageTable()).getByRole('cell', { name: '901' })).toBeInTheDocument());
+    const coverageTable = () => within(screen.getByRole('heading', { name: 'Capacidade por célula e turno' }).closest('section')).getByRole('table');
+    await waitFor(() => expect(within(coverageTable()).getByText('901', { exact: true })).toBeInTheDocument());
     const table = coverageTable();
     await user.click(
       within(table).getByRole("button", { name: "Ver metas por pessoa" }),
@@ -1019,11 +1019,11 @@ describe("distribuição nativa na cobertura", () => {
   it("falta de jornada mostra distribuição indisponível sem inventar metas individuais zero", async () => {
     const user = userEvent.setup();
     nativeTeam({ withoutSchedule: true });
-    await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' });
+    await screen.findByRole('heading', { name: 'Capacidade por célula e turno' });
     // Worker results clear and replace the table while goals finish loading.
     // Resolve the current table on every retry instead of retaining a detached one.
-    const coverageTable = () => within(screen.getByRole('heading', { name: 'Cobertura por dia, turno e célula' }).closest('section')).getByRole('table');
-    await waitFor(() => expect(within(coverageTable()).getByRole('cell', { name: '901' })).toBeInTheDocument());
+    const coverageTable = () => within(screen.getByRole('heading', { name: 'Capacidade por célula e turno' }).closest('section')).getByRole('table');
+    await waitFor(() => expect(within(coverageTable()).getByText('901', { exact: true })).toBeInTheDocument());
     const table = coverageTable();
     await user.click(
       within(table).getByRole("button", { name: "Ver metas por pessoa" }),
@@ -1043,11 +1043,11 @@ describe("distribuição nativa na cobertura", () => {
   it("modelo pausado durante atualização não mantém diálogo de distribuição antiga", async () => {
     const user = userEvent.setup(),
       { client } = nativeTeam();
-    await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' });
+    await screen.findByRole('heading', { name: 'Capacidade por célula e turno' });
     // Worker results clear and replace the table while goals finish loading.
     // Resolve the current table on every retry instead of retaining a detached one.
-    const coverageTable = () => within(screen.getByRole('heading', { name: 'Cobertura por dia, turno e célula' }).closest('section')).getByRole('table');
-    await waitFor(() => expect(within(coverageTable()).getByRole('cell', { name: '901' })).toBeInTheDocument());
+    const coverageTable = () => within(screen.getByRole('heading', { name: 'Capacidade por célula e turno' }).closest('section')).getByRole('table');
+    await waitFor(() => expect(within(coverageTable()).getByText('901', { exact: true })).toBeInTheDocument());
     const table = coverageTable();
     await user.click(
       within(table).getByRole("button", { name: "Ver metas por pessoa" }),
@@ -1176,7 +1176,7 @@ describe('seletores de hipóteses pausadas', () => {
     expect(select).toHaveValue('scenario-test');
     await user.selectOptions(select,'');
     expect(select).toHaveValue('');
-    expect(screen.getByRole('heading',{name:'Cobertura por dia, turno e célula'})).toBeInTheDocument();
+    expect(screen.getByRole('heading',{name:'Capacidade por célula e turno'})).toBeInTheDocument();
   });
 });
 

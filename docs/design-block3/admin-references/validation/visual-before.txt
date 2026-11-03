@@ -1,0 +1,100 @@
+
+Running 5 tests using 1 worker
+
+
+(node:60976) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/5] [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 1440 light
+[2/5] [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 1440 dark
+[3/5] [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 1024 light
+[4/5] [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 light
+  1) [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 light 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  getByText('Empregador sintético 1', { exact: true }).first()
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByText('Empregador sintético 1', { exact: true }).first()
+        14 × locator resolved to <td class="">Empregador sintético 1</td>
+           - unexpected value "hidden"
+
+
+      22 |       if (reference === 2) await expect(page.getByRole('button', { name: /Ana Sintética qa1@example.test/ })).toBeVisible();
+      23 |       if (reference === 5) await expect(page.locator('.cells-kpi-card').first().locator('strong')).toHaveText('3');
+    > 24 |       if (reference === 9) await expect(page.getByText('Empregador sintético 1', { exact: true }).first()).toBeVisible();
+         |                                                                                                            ^
+      25 |       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      26 |       const capture = await captureAdminReference(page, { output, reference, width, theme });
+      27 |       expect(capture.metrics.contentWidth).toBeLessThanOrEqual(capture.metrics.width + 1);
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/block3-admin-visual.spec.js:24:108
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0377-nistrativa-before-390-light-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0377-nistrativa-before-390-light-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0377-nistrativa-before-390-light-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0377-nistrativa-before-390-light-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:61073) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[5/5] [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 dark
+  2) [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 dark 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  getByText('Empregador sintético 1', { exact: true }).first()
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByText('Empregador sintético 1', { exact: true }).first()
+        14 × locator resolved to <td class="">Empregador sintético 1</td>
+           - unexpected value "hidden"
+
+
+      22 |       if (reference === 2) await expect(page.getByRole('button', { name: /Ana Sintética qa1@example.test/ })).toBeVisible();
+      23 |       if (reference === 5) await expect(page.locator('.cells-kpi-card').first().locator('strong')).toHaveText('3');
+    > 24 |       if (reference === 9) await expect(page.getByText('Empregador sintético 1', { exact: true }).first()).toBeVisible();
+         |                                                                                                            ^
+      25 |       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      26 |       const capture = await captureAdminReference(page, { output, reference, width, theme });
+      27 |       expect(capture.metrics.contentWidth).toBeLessThanOrEqual(capture.metrics.width + 1);
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/block3-admin-visual.spec.js:24:108
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0711-inistrativa-before-390-dark-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0711-inistrativa-before-390-dark-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0711-inistrativa-before-390-dark-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-admin-visual-before-results/block3-admin-visual-compos-c0711-inistrativa-before-390-dark-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  2 failed
+    [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 light 
+    [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 dark 
+  3 passed (1.0m)

@@ -1,0 +1,22 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleWorkspaceUI.test.jsx (21 tests) 7152ms
+   ✓ native people screens > exposes supervisor assignment only to administrators authorized by the server snapshot  483ms
+   ✓ native people screens > keeps complete vacation history static while cell, shift and person search still filter the authorized records  410ms
+   ✓ native people screens > opens vacation actions outside the clipped panel and shares the original schedule without a command  440ms
+   ✓ native people screens > opens references within the people flow and preserves the date and cell filters  637ms
+   ✓ native people screens > applies suggested vacation dates to the real form and persists only after an explicit draft save  388ms
+   ✓ native people screens > keeps an unsuccessful save open, with its inputs and explicit server error  708ms
+   ✓ native people screens > discards the old sector editor and its unsaved identity when the workspace changes  795ms
+   ✓ native people screens > preserves a zero entitlement and never offers official approval while its gate is closed  559ms
+   ✓ native people screens > uses annual data and exposes clickable navigation for the wide employee calendar  1527ms
+   ✓ native people screens > filters and edits explicit operator/profile UUID links without using credentials or name matching  500ms
+ ✓ src/pages/people/Absences.reference.test.jsx (4 tests) 952ms
+   ✓ absence reference layout preserves authorized facts > keeps hour calculation explicit and opens the saved manual origin without a write  404ms
+
+ Test Files  2 passed (2)
+      Tests  25 passed (25)
+   Start at  21:04:24
+   Duration  14.36s (transform 1.49s, setup 536ms, collect 3.90s, tests 8.10s, environment 1.07s, prepare 198ms)
+

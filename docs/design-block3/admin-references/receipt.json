@@ -1,0 +1,535 @@
+{
+  "unit": "Bloco 3 referencias 2,4,5,9",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-people-capacity-references-20261102",
+  "base_commit": "ed1aa38e06f9067a2127875a60645dc247aa3ba5",
+  "original_references": [
+    {
+      "reference": 2,
+      "path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-2.png",
+      "sha256": "74c915a00a536500de5b41e426e4c17a2e6477950350424a44e7f65c90703a96"
+    },
+    {
+      "reference": 4,
+      "path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-4.png",
+      "sha256": "01dda8e5512d0c44053720f17b3d57a4d5b54e502e61d46c0c412f2ae35db789"
+    },
+    {
+      "reference": 5,
+      "path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-5.png",
+      "sha256": "ac6331050c044da1dd08e6070b12fea9b2e63ef895001f4aad1ebf1d3672c6a0"
+    },
+    {
+      "reference": 9,
+      "path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-9.png",
+      "sha256": "78b3fad16ee5caff74e8819175dd68122c4c48839e11478ea65c7d97eddea735"
+    }
+  ],
+  "comparisons": [
+    {
+      "reference": 2,
+      "width": 1440,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-2-1440-light.png",
+        "sha256": "134fcc09d15ec4bcd69640f5e35f19b96540f9309c759c7d2e8528b1b88ca9cd",
+        "scroll_segments": [
+          "before/reference-2-1440-light-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-2-1440-light.png",
+        "sha256": "f4678a886d05e0e4f50f1e7927d55b47b5064feb8e3d80d6acb5a443132923b6",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 4,
+      "width": 1440,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-4-1440-light.png",
+        "sha256": "dd0ce81b55b79adf0060e71c4503341a9e561989e720ef3cbff1c69bf7381e5a",
+        "scroll_segments": []
+      },
+      "after": {
+        "path": "after/reference-4-1440-light.png",
+        "sha256": "9c5139281751166b2a01cb03c31d3c1bb2378da96d4c6aa4549c65d80c929124",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 5,
+      "width": 1440,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-5-1440-light.png",
+        "sha256": "c4173fad2f95efed81622d703b6cc4d86ff5eb40978882b86e8f75e052ed8abc",
+        "scroll_segments": []
+      },
+      "after": {
+        "path": "after/reference-5-1440-light.png",
+        "sha256": "f884e274d63a4b3815867b54c87a51448cdeb95ad7cde7043a2b75dec3400011",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 9,
+      "width": 1440,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-9-1440-light.png",
+        "sha256": "d48766b82bfeec986677d9611960006845344c1a79c1c381ecf5cfa12502bbcc",
+        "scroll_segments": [
+          "before/reference-9-1440-light-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-9-1440-light.png",
+        "sha256": "ab182cb6b0b46e25c9430ec83176516211c724f1e6f11b9dcdbae8fea800cc76",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 2,
+      "width": 1440,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-2-1440-dark.png",
+        "sha256": "5682035a1ff1304dcc33a6ff7cbca4267d08eb211034e4852b4d335ca2b604ed",
+        "scroll_segments": [
+          "before/reference-2-1440-dark-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-2-1440-dark.png",
+        "sha256": "c62781e9ad2758ce0efcb11164624cbcdeffd573c82629a2ca1c3d5e47eebb12",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 4,
+      "width": 1440,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-4-1440-dark.png",
+        "sha256": "c9721c8ec886d6dc4698a9e3f8f5de9d7f2f3973fab121dbd53db02118464042",
+        "scroll_segments": []
+      },
+      "after": {
+        "path": "after/reference-4-1440-dark.png",
+        "sha256": "4053b75e8a2bfe8804814e80e804e790ad3ee88030614420ce021cfbfcfc6f17",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 5,
+      "width": 1440,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-5-1440-dark.png",
+        "sha256": "928550e1547e82990f9f6d3cd03faa967b911373125474f108423a12317762d7",
+        "scroll_segments": []
+      },
+      "after": {
+        "path": "after/reference-5-1440-dark.png",
+        "sha256": "d621ad04352397743e903024ef57f60881f02c9b6f8422d36b5f6a0be276d513",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 9,
+      "width": 1440,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-9-1440-dark.png",
+        "sha256": "4ed5e40e747cd92453cb07e19e5168a2b52aa1818519749ee8aeecab860ea31b",
+        "scroll_segments": [
+          "before/reference-9-1440-dark-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-9-1440-dark.png",
+        "sha256": "7c5a199610da0123dc5694bb441b6acce199873b3c90c1091e700e85634a4176",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 2,
+      "width": 1024,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-2-1024-light.png",
+        "sha256": "a0a4bf7b4092b61a5fb63057a7f70b08094f3c0dcfa1f0dd68ff0ebf78b0616e",
+        "scroll_segments": [
+          "before/reference-2-1024-light-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-2-1024-light.png",
+        "sha256": "e639f325107cebac298f845f078b69085aa4d9e7a3e2a4757cfc7ed800e1fd06",
+        "scroll_segments": []
+      }
+    },
+    {
+      "reference": 4,
+      "width": 1024,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-4-1024-light.png",
+        "sha256": "2f44fc5be70f328b0c0ff528a188463fafc77918db1c6151b62e212059c8e8e6",
+        "scroll_segments": []
+      },
+      "after": {
+        "path": "after/reference-4-1024-light.png",
+        "sha256": "cdd63c1e733539f12d68ac55ba7595bc7dcced48e9ee82ba2e30246087048337",
+        "scroll_segments": [
+          "after/reference-4-1024-light-scroll-1.png"
+        ]
+      }
+    },
+    {
+      "reference": 5,
+      "width": 1024,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-5-1024-light.png",
+        "sha256": "4747d3bca9da7bee2d57a566c69f3d52bb3e4c12fd7205c21e3e8cf0f62238b5",
+        "scroll_segments": [
+          "before/reference-5-1024-light-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-5-1024-light.png",
+        "sha256": "dd1e5848c9cfee9864aeae3afd29c520545a7c42ab56409a38f26d19bf1bb864",
+        "scroll_segments": [
+          "after/reference-5-1024-light-scroll-1.png"
+        ]
+      }
+    },
+    {
+      "reference": 9,
+      "width": 1024,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-9-1024-light.png",
+        "sha256": "36d4bdfd664cd070634866c6417b2cae04f9b549422ee2554931ee921dddd290",
+        "scroll_segments": [
+          "before/reference-9-1024-light-scroll-1.png",
+          "before/reference-9-1024-light-scroll-2.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-9-1024-light.png",
+        "sha256": "0e4cfcfb8dce0d8c1f4a5ada622c61c72037f611377adea3acaf9021e8d6d776",
+        "scroll_segments": [
+          "after/reference-9-1024-light-scroll-1.png"
+        ]
+      }
+    },
+    {
+      "reference": 2,
+      "width": 390,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-2-390-light.png",
+        "sha256": "c9ab15d5733702b346edbba964e656eb928e498b4ee97d11591a27bae3f0b006",
+        "scroll_segments": [
+          "before/reference-2-390-light-scroll-1.png",
+          "before/reference-2-390-light-scroll-2.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-2-390-light.png",
+        "sha256": "493de1e173482d5088ce75e0ea091bd0188d2d314d2d2c2705f7c926f9031f77",
+        "scroll_segments": [
+          "after/reference-2-390-light-scroll-1.png",
+          "after/reference-2-390-light-scroll-2.png"
+        ]
+      }
+    },
+    {
+      "reference": 4,
+      "width": 390,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-4-390-light.png",
+        "sha256": "82e6d30b871980767aebf8dd023419ddc82d77efeb995e0ea196ab443936df67",
+        "scroll_segments": [
+          "before/reference-4-390-light-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-4-390-light.png",
+        "sha256": "935f19b194da81c7b565e5d1fa96b9027c108dad550f86c63a25dc1c9933a732",
+        "scroll_segments": [
+          "after/reference-4-390-light-scroll-1.png"
+        ]
+      }
+    },
+    {
+      "reference": 5,
+      "width": 390,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-5-390-light.png",
+        "sha256": "10046c6fadf9132ee818fae73493e58d4450c0e9d61376215ea879f619c506db",
+        "scroll_segments": [
+          "before/reference-5-390-light-scroll-1.png",
+          "before/reference-5-390-light-scroll-2.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-5-390-light.png",
+        "sha256": "c0e1cb73b696e8e83e86fbce1f5c32bc94f8f59ab3663f10bda12b2d9d24c5c9",
+        "scroll_segments": [
+          "after/reference-5-390-light-scroll-1.png",
+          "after/reference-5-390-light-scroll-2.png"
+        ]
+      }
+    },
+    {
+      "reference": 9,
+      "width": 390,
+      "theme": "light",
+      "before": {
+        "path": "before/reference-9-390-light.png",
+        "sha256": "7b6f1a247f24c0f4dc60c0f4e910f47fc98981ba9079d895ac65bc8fc298ccc0",
+        "scroll_segments": [
+          "before/reference-9-390-light-scroll-1.png",
+          "before/reference-9-390-light-scroll-2.png",
+          "before/reference-9-390-light-scroll-3.png",
+          "before/reference-9-390-light-scroll-4.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-9-390-light.png",
+        "sha256": "9f6388fcdb4f43394e35581845297754ad219f6ef7a6183e0645159932ddb228",
+        "scroll_segments": [
+          "after/reference-9-390-light-scroll-1.png",
+          "after/reference-9-390-light-scroll-2.png"
+        ]
+      }
+    },
+    {
+      "reference": 2,
+      "width": 390,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-2-390-dark.png",
+        "sha256": "2ca63c82f0662103c9afd566b89807966b57cbf747928ac45d5214e5a078c9de",
+        "scroll_segments": [
+          "before/reference-2-390-dark-scroll-1.png",
+          "before/reference-2-390-dark-scroll-2.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-2-390-dark.png",
+        "sha256": "66b507d333a80b8b2f0e0f28c6c03e5fa82e1b4bee1a6e3e32ef8b00cc9eea11",
+        "scroll_segments": [
+          "after/reference-2-390-dark-scroll-1.png",
+          "after/reference-2-390-dark-scroll-2.png"
+        ]
+      }
+    },
+    {
+      "reference": 4,
+      "width": 390,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-4-390-dark.png",
+        "sha256": "cfce3e1e661bcad54906b03b13770dddd0b91965ace7773d35f542099007a698",
+        "scroll_segments": [
+          "before/reference-4-390-dark-scroll-1.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-4-390-dark.png",
+        "sha256": "c45fbd2834b7b50abf6973ce39a69be8cb7b245ab82d1d9fab01e04f04996057",
+        "scroll_segments": [
+          "after/reference-4-390-dark-scroll-1.png"
+        ]
+      }
+    },
+    {
+      "reference": 5,
+      "width": 390,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-5-390-dark.png",
+        "sha256": "c9f1a84c7445a848883eb161cfd9df4e649c085050fd714634f539a4c90b6d78",
+        "scroll_segments": [
+          "before/reference-5-390-dark-scroll-1.png",
+          "before/reference-5-390-dark-scroll-2.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-5-390-dark.png",
+        "sha256": "1f15b397e79f2415c2a51b8d7a1ae9bd9438f073931248e5bf95439324d6a9fd",
+        "scroll_segments": [
+          "after/reference-5-390-dark-scroll-1.png",
+          "after/reference-5-390-dark-scroll-2.png"
+        ]
+      }
+    },
+    {
+      "reference": 9,
+      "width": 390,
+      "theme": "dark",
+      "before": {
+        "path": "before/reference-9-390-dark.png",
+        "sha256": "2b20af2ab16a0b09396aa5e43c2efd0949ee4ecd7c0641756c6999c98157c1a8",
+        "scroll_segments": [
+          "before/reference-9-390-dark-scroll-1.png",
+          "before/reference-9-390-dark-scroll-2.png",
+          "before/reference-9-390-dark-scroll-3.png",
+          "before/reference-9-390-dark-scroll-4.png"
+        ]
+      },
+      "after": {
+        "path": "after/reference-9-390-dark.png",
+        "sha256": "9f9c381ba7a76519e7aa276f7668a2f1a64dcf17d95da3ddd3aea3a215983f96",
+        "scroll_segments": [
+          "after/reference-9-390-dark-scroll-1.png",
+          "after/reference-9-390-dark-scroll-2.png"
+        ]
+      }
+    }
+  ],
+  "validation": {
+    "unit_distinct": 15,
+    "unit_results": [
+      "unit-final.txt: 12 PASS",
+      "reference-tabs-unit.txt: 4 PASS (includes keyboard addition)",
+      "review-adjustments-unit.txt: 8 PASS (includes enforced-control-card addition)",
+      "root-focal-final.log: 80 PASS across 7 files; CellsAndGoals 5 and peopleRefresh 2 PASS, including one added cache lifecycle case."
+    ],
+    "e2e_functional": {
+      "passed": 5,
+      "contexts": [
+        [
+          1440,
+          "light"
+        ],
+        [
+          1440,
+          "dark"
+        ],
+        [
+          1024,
+          "light"
+        ],
+        [
+          390,
+          "light"
+        ],
+        [
+          390,
+          "dark"
+        ]
+      ],
+      "log": "validation/e2e-after.txt",
+      "actual_handlers_intercepted": [
+        "admin-users",
+        "save_sector_v1",
+        "production_machines",
+        "hr_command_v1"
+      ],
+      "scope_contract": "admin-users, production_machines and hr_command use workspace header; save_sector_v1 is a global control RPC and identifies sector/revision in payload",
+      "duration_reported": "1.7m"
+    },
+    "visual_after": {
+      "passed": 5,
+      "duration_seconds": 52.8,
+      "log": "validation/visual-after.txt"
+    },
+    "visual_before": {
+      "distinct_passed": 5,
+      "logs": [
+        "validation/visual-before.txt: desktop+tablet 3 PASS; old mobile locator matched hidden desktop representation",
+        "validation/visual-before-mobile.txt: 2 PASS with visible representation locator"
+      ]
+    },
+    "visual_review_4_5": {
+      "passed": 5,
+      "duration_seconds": 33.2,
+      "log": "validation/review-adjustments-visual.txt",
+      "assertions": [
+        "enforced sector control card remains visible; activation disabled",
+        "date overlay shows 02/11/2026",
+        "attainment stays unknown with dash and pending bar"
+      ]
+    },
+    "handler_byte_parity": [
+      {
+        "file": "src/components/users/UserList.jsx",
+        "region": "  const handleSave =",
+        "byte_identical": true,
+        "sha256": "efdcb5e4d0b17f10403dabc43d0dff4359a657a506f38e912661c0786a745342"
+      },
+      {
+        "file": "src/pages/CellsAndGoals.jsx",
+        "region": "  const mutationCreateCell =",
+        "byte_identical": true,
+        "sha256": "2d5cae35874eceb99b4160c79a1720a95b3fdf58fdca33469cbb4c6629ce3799"
+      },
+      {
+        "file": "src/pages/Sectors.jsx",
+        "region": "  const mutation =",
+        "byte_identical": true,
+        "sha256": "48b0b00940fc386b4b578fa46eda16a95fb2fc14b24c56f2ccb79d310663adbb"
+      },
+      {
+        "file": "src/components/people/PeopleConfiguration.jsx",
+        "region": "function ConfigurationControls",
+        "byte_identical": true,
+        "sha256": "3aa3f8818556f174a0d379e48b757fb558fac7dc2d921d973076140432012e9b"
+      }
+    ],
+    "remote_business_network_requests_allowed": 0,
+    "unknown_writes": 0,
+    "server_stopped": true,
+    "qa_serial_workers": 1,
+    "vite_base": "/ac-prod/",
+    "hmr": false,
+    "watch": false,
+    "lint": {
+      "exit_code": 0,
+      "scope": "14 owned source/test files",
+      "log": "validation/lint-final.txt"
+    },
+    "cache_invalidation_followup": {
+      "result": "passed",
+      "root_focal_total": 80,
+      "cells_cases": 5,
+      "people_refresh_cases": 2,
+      "log": "validation/root-focal-final.log",
+      "details": "validation/cache-invalidation-prepared.json",
+      "cancel_inflight_before_invalidation": true,
+      "writers_handlers_byte_identical": true,
+      "writer_handler_sha256": "2d5cae35874eceb99b4160c79a1720a95b3fdf58fdca33469cbb4c6629ce3799"
+    }
+  },
+  "source_sha256": {
+    "src/pages/Users.jsx": "4e7498b931cb2349618c45119dd9b89dff50b184936847535a718cb882d26bb7",
+    "src/components/users/UserList.jsx": "d76b5fdd521a7cd506bd82cc07ebc3326e344889484dbdf112012c6dc509b6fb",
+    "src/pages/Sectors.jsx": "1c0df2186621d5af01c442cbd3915340b7fba65a17ed40f8093c871d9501a97b",
+    "src/pages/CellsAndGoals.jsx": "7f401d6fd050ed645d15a97267beacb6c3771bdd6e5b2c3f53ee33048915413f",
+    "src/components/cells/CellsCatalogReference.jsx": "d004f6fe8f1cf86ed596080d0bdd7dca6c4518c38b62caa193d535e23c407f2b",
+    "src/components/people/PeopleConfiguration.jsx": "0a08df23eada33c0dd9a4e94c59167f507d158fa39ae9194b52e9e488738533e",
+    "src/components/people/PeopleReferences.jsx": "3caa0d423f815ea8ca490167b53bb8ea56d5062ba922fe9ff819831bc6a86b9e",
+    "src/components/design/ReferencePager.jsx": "f31f9fb21bf3ad0d00d139c994289aaee0e63de8eb63011602e7f031845ebd3f",
+    "src/components/design/block3AdminReference.css": "ac90425767161be43baac2d21c3838d7810f42d92a41e8ba3ff238282e89b5a4",
+    "src/lib/peopleRefresh.js": "468d69dbf9f7b81728d3008925b24dd3cf481ce4011d1235128c00ab3764fd26",
+    "src/pages/CellsAndGoals.permissions.test.jsx": "faee7c0cf584e01483e3b7f7a8bb3bed394f979aba51eb49429c3e3c1268ed97"
+  },
+  "integration": "PeopleOverview changed only the references branch; other branches remain owned by capacity. The coordinated cache follow-up adds people-resources to peopleRefresh and reuses cancellation/invalidation after confirmed cell/workstation writes. No SQL/App/config edits by this unit.",
+  "limits": [
+    "Employer city/state unavailable: dash; validation is not active status.",
+    "Skill validity belongs to individual qualifications.",
+    "Cell turns show registered hours; machine-specific hours remain unknown.",
+    "Cell and machine attainment have no matching source here: dash and pending bar. Native goal history is preserved.",
+    "Operator route/menu and Users reportsOnly remain unchanged."
+  ],
+  "no_commit_push_or_deploy": true
+}

@@ -1,0 +1,60 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "height": 1000,
+  "theme": "dark",
+  "references": [
+    4,
+    5
+  ],
+  "captures": [
+    {
+      "reference": 4,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-4-1440-dark.png",
+          "scrollTop": 0
+        }
+      ]
+    },
+    {
+      "reference": 5,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-5-1440-dark.png",
+          "scrollTop": 0
+        }
+      ]
+    }
+  ],
+  "writes": [],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

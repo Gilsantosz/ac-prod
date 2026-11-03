@@ -1,0 +1,17 @@
+{
+  "phase": "after",
+  "width": 390,
+  "height": 844,
+  "theme": "light",
+  "screenshots": [
+    "reference-8-vacation-review-390-light.png",
+    "reference-8-confirmation-control-390-light.png"
+  ],
+  "synthetic_backend": true,
+  "business_writes": [],
+  "page_errors": [],
+  "normal_clicks": true,
+  "approval_preserved": true,
+  "auxiliary_controls_accessible": true,
+  "overlay_without_blur": true
+}

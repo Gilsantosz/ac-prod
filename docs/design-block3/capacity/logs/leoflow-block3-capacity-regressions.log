@@ -1,0 +1,151 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleIndustrialControls.test.jsx (35 tests) 11014ms
+   ✓ controles industriais persistentes pela interface > salva vínculo por UUID, unidade, vigência e distribuição somente após resposta  951ms
+   ✓ controles industriais persistentes pela interface > recusa preserva diálogo e valores; repetir o mesmo envio conserva request_id  470ms
+   ✓ controles industriais persistentes pela interface > refresh concorrente durante edição conserva a revisão capturada e recusa sobrescrita  444ms
+   ✓ controles industriais persistentes pela interface > pausa e reativa a base, conservando registros e confirmando revisões diferentes  381ms
+   ✓ controles industriais persistentes pela interface > pausa e reativa apenas a referência escolhida sem alterar outra linha ou a base  442ms
+   ✓ controles industriais persistentes pela interface > falha ao pausar não muda o estado para ativo/pausado por antecipação  311ms
+   ✓ controles industriais persistentes pela interface > UUID fora do catálogo fica indisponível sem voltar ao nome legado ou ao seu filtro  455ms
+   ✓ modelo nativo de equipe e limites do editor > escolher Embalagem inicia curva de nove pessoas e salva taxa coletiva sem taxa individual  1691ms
+   ✓ modelo nativo de equipe e limites do editor > pausa e reativa um modelo nativo com confirmação e versão do registro  425ms
+   ✓ modelo nativo de equipe e limites do editor > recusa ao salvar modelo nativo conserva valores e o diálogo  501ms
+   ✓ distribuição nativa na cobertura > abre metas planejadas por pessoa sem coluna de produção individual  686ms
+   ✓ distribuição nativa na cobertura > falta de jornada mostra distribuição indisponível sem inventar metas individuais zero  598ms
+   ✓ distribuição nativa na cobertura > modelo pausado durante atualização não mantém diálogo de distribuição antiga  353ms
+ ❯ src/components/people/PeopleWorkspaceUI.test.jsx (18 tests | 1 failed) 6413ms
+   ✓ native people screens > exposes supervisor assignment only to administrators authorized by the server snapshot  500ms
+   ✓ native people screens > keeps supervisor assignment unavailable to a supervisor even with HR editing permission 171ms
+   ✓ native people screens > shows a future confirmed vacation when opening directly on either device 98ms
+   ✓ native people screens > shows a future confirmed vacation when opening directly on either device 78ms
+   ✓ native people screens > preserves explicit date filters and restores the same planning horizon on demand 152ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 20ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 17ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 18ms
+   ✓ native people screens > hides cached current-sector data and disables reads for a foreign-sector origin 22ms
+   × native people screens > opens references within the people flow and preserves the date and cell filters 169ms
+     → Unable to find an accessible element with the role "heading" and name "Referências de pessoas"
+
+Here are the accessible roles:
+
+  status:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"p-3 text-sm text-muted-foreground"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "Voltar à visão geral":
+  [36m<button[39m
+    [33mclass[39m=[32m"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"lf-reference-page b3-people-reference-page"[39m
+    [36m>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"p-3 text-sm text-muted-foreground"[39m
+        [33mrole[39m=[32m"status"[39m
+      [36m>[39m
+        [0mCarregando ferramenta…[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2"[39m
+      [36m>[39m
+        [0mVoltar à visão geral[0m
+      [36m</button>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+   ✓ native people screens > applies suggested vacation dates to the real form and persists only after an explicit draft save  475ms
+   ✓ native people screens > keeps an unsuccessful save open, with its inputs and explicit server error  726ms
+   ✓ native people screens > discards the old sector editor and its unsaved identity when the workspace changes  709ms
+   ✓ native people screens > preserves a zero entitlement and never offers official approval while its gate is closed  753ms
+   ✓ native people screens > omits absence categories and hides record actions from the operational view 69ms
+   ✓ native people screens > saves explicit business-zone instants and preserves preexisting additional breaks 126ms
+   ✓ native people screens > uses annual data and exposes clickable navigation for the wide employee calendar  1809ms
+   ✓ native people screens > filters and edits explicit operator/profile UUID links without using credentials or name matching  495ms
+ ✓ src/lib/peopleDashboardInsights.test.js (36 tests) 554ms
+ ✓ src/pages/people/PeopleCapacity.responsiveness.test.jsx (1 test) 868ms
+   ✓ tabs, pagination and a distribution dialog reuse completed calculations without rebuilding exports  863ms
+ ✓ src/components/people/PeopleControlLoading.test.jsx (7 tests) 739ms
+   ✓ five control pages use lightweight loading > does not calculate annual capacity or request goals on initial opening  312ms
+ ✓ src/lib/peopleCapacitySnapshot.test.js (27 tests) 193ms
+ ✓ src/lib/peopleScenarios.test.js (7 tests) 81ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/people/PeopleWorkspaceUI.test.jsx > native people screens > opens references within the people flow and preserves the date and cell filters
+TestingLibraryElementError: Unable to find an accessible element with the role "heading" and name "Referências de pessoas"
+
+Here are the accessible roles:
+
+  status:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"p-3 text-sm text-muted-foreground"[39m
+    [33mrole[39m=[32m"status"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "Voltar à visão geral":
+  [36m<button[39m
+    [33mclass[39m=[32m"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"lf-reference-page b3-people-reference-page"[39m
+    [36m>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"p-3 text-sm text-muted-foreground"[39m
+        [33mrole[39m=[32m"status"[39m
+      [36m>[39m
+        [0mCarregando ferramenta…[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2"[39m
+      [36m>[39m
+        [0mVoltar à visão geral[0m
+      [36m</button>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../leoflow-100-machines-20261029/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/components/people/PeopleWorkspaceUI.test.jsx:146:14
+    144|     );
+    145|     expect(
+    146|       screen.getByRole("heading", { name: "Referências de pessoas" }),
+       |              ^
+    147|     ).toBeInTheDocument();
+    148|     expect(await screen.findByText("Empregadores e estabelecimentos"))…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 6 passed (7)
+      Tests  1 failed | 130 passed (131)
+   Start at  19:50:39
+   Duration  35.27s (transform 1.92s, setup 1.76s, collect 7.34s, tests 19.86s, environment 3.76s, prepare 645ms)
+

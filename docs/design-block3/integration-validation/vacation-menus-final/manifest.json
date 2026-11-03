@@ -1,0 +1,79 @@
+{
+  "files": [
+    {
+      "file": "README.md",
+      "bytes": 1241,
+      "sha256": "ba1eb3521ff3bacdf7ca9d00c2bb5340bbf87f90200879635ab580689d041f3d"
+    },
+    {
+      "file": "after/absence-origin-info-open-1440-light.png",
+      "bytes": 159763,
+      "sha256": "9b3569799b5d4c7617bb3d81741605a6c5df43fbc091a96ad80abd7733f1911e"
+    },
+    {
+      "file": "after/absence-origin-info-open-390-dark.png",
+      "bytes": 74499,
+      "sha256": "121118a6c51bedbf1d74ea68a83f82b3aa8be5b4043992165a0862f34a7be0a6"
+    },
+    {
+      "file": "after/results-1440-light.json",
+      "bytes": 358,
+      "sha256": "35fc647e4ddd14dd059ddd3877e4863ead04be9cec39fe4be712cfe8dfedc6ed"
+    },
+    {
+      "file": "after/results-390-dark.json",
+      "bytes": 349,
+      "sha256": "43871ea7efda65812311cf0f1320851d3ebd0cb324b57a490323779ea34fb2c9"
+    },
+    {
+      "file": "after/vacation-actions-closed-1440-light.png",
+      "bytes": 169374,
+      "sha256": "6e27a5c7b2dbfb9f2c4a3e1105a81d8ed1d35b68b224111daebd2ee413527484"
+    },
+    {
+      "file": "after/vacation-actions-closed-390-dark.png",
+      "bytes": 66106,
+      "sha256": "24e7dddbe600944b0f165a82359c24249d851237579e4e7f39a9f8859369c8be"
+    },
+    {
+      "file": "after/vacation-actions-open-1440-light.png",
+      "bytes": 177959,
+      "sha256": "f59d4c0afdb3d6d84903f9e5d8000740797c0c18abe03f9fff7768dd3fc1b948"
+    },
+    {
+      "file": "after/vacation-actions-open-390-dark.png",
+      "bytes": 74470,
+      "sha256": "5c0ab337c7cc9ea22cf231dda477d6fde05a5efd293a41baeb505be723eef7cc"
+    },
+    {
+      "file": "browser-initial-optimizer-discovery.log",
+      "bytes": 4278,
+      "sha256": "f8ca47372993373f78e47d6d9d9283571f4c8868674a29af9939da43dcbe83bf"
+    },
+    {
+      "file": "browser2-final.log",
+      "bytes": 468,
+      "sha256": "98167246fc17dbd0ab40641649d269562d27232c65f0fe18e045571ad465059c"
+    },
+    {
+      "file": "handler-parity.json",
+      "bytes": 235,
+      "sha256": "5db0c01f3401c8279be10f53530a423c58d37e537481e708ddd30c54ab07b4df"
+    },
+    {
+      "file": "receipt.json",
+      "bytes": 5270,
+      "sha256": "1fd971cb29083c3e96b0931c7389742d510a858d86e05c61aa914e3af12b4d65"
+    },
+    {
+      "file": "unit-initial-aria-discovery.log",
+      "bytes": 32528,
+      "sha256": "e310d3c932c12b15750ba14abd3e93080aa8099bd0014036eeccb56cf9d9220d"
+    },
+    {
+      "file": "unit25-final.log",
+      "bytes": 1833,
+      "sha256": "72ce3650a439be57c9afb0dabae41e0bffb2d43e46f6008b4ae3716964c61934"
+    }
+  ]
+}

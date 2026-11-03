@@ -1,0 +1,45 @@
+{
+  "recorded_at": "2026-11-02T23:50:24.066178+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "ci_source_sha": "d7d1ad6f0d28857240854806fc85e9f457e8777b",
+  "failed_remote_job": {
+    "workflow": "Deploy AC.Prod2 — contrato banco/front no mesmo release",
+    "run_id": 41547420766,
+    "job_id": 125626405486,
+    "unit_shard": "3/4",
+    "failed_file": "src/components/users/UserList.sector.test.jsx",
+    "cases": [
+      "does not show foreign cells when the authorized account has no local cells",
+      "identifies administrators as global instead of claiming sector membership",
+      "selects one account and protects the active draft until cancellation"
+    ],
+    "classification": "Legacy labels/navigation after reference2; account search now belongs to parent Users."
+  },
+  "changes": [
+    "Open existing Escopo setor tab and assert exact current empty-scope message; preserve foreign-cell negative.",
+    "Assert global cell badge and current global-scope message in its actual tab.",
+    "Keep draft cancellation/other-account lock, assert editing callback and disabled list filters; parent Users test separately verifies header search controlled value and edit lock/unlock."
+  ],
+  "product_source_changed": false,
+  "tests": {
+    "passed": 12,
+    "files": 2,
+    "user_list_cases": 10,
+    "users_parent_cases": 2,
+    "workers": 1,
+    "duration": "8.95s",
+    "log": "unit-final.log",
+    "initial_round": "11PASS/1FAIL: an added getByRole combobox locator excluded the visually hidden account list during editing; changed to the label selector while retaining disabled assertions.",
+    "initial_log": "unit-initial.log"
+  },
+  "command": "npx vitest run --config /private/tmp/leoflow-block3-users-ci-compat-vitest.mjs src/components/users/UserList.sector.test.jsx src/pages/Users.permissions.test.jsx --maxWorkers=1 --no-file-parallelism",
+  "assertions_timeouts_guards_or_retries_relaxed": false,
+  "source_sha256": {
+    "src/components/users/UserList.sector.test.jsx": "ceeb1ee59abb39d28e2f723451e76104e95144227e40e81f3e8b2eb3fed50c62",
+    "src/pages/Users.permissions.test.jsx": "c03029d5bd5115dca683b8974b183b9a643759e6485988d7ce44bf3ee66043db",
+    "src/components/users/UserList.jsx": "d76b5fdd521a7cd506bd82cc07ebc3326e344889484dbdf112012c6dc509b6fb",
+    "src/pages/Users.jsx": "4e7498b931cb2349618c45119dd9b89dff50b184936847535a718cb882d26bb7"
+  },
+  "remote_jobs_rerun_or_mutated": false,
+  "cpu_handoff": "Delivered explicitly to block2_reports after final unit process exit0 for the one affected sector-switching E2E."
+}

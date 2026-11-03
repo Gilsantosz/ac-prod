@@ -1,6 +1,7 @@
 import './adminDesignRevision.css';
 import PeopleTeamScopeFields from './PeopleTeamScopeFields';
 import { useState } from 'react';
+import ReferencePager from '@/components/design/ReferencePager';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,17 +10,11 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Edit3,
   KeyRound,
-  Mail,
-  Plus,
   Save,
-  Search,
   Send,
   Trash2,
-  Users,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -82,22 +77,27 @@ export default function UserList({
   onResetPassword,
   onDirectResetPassword,
   onResendInvite,
-  onOpenCreateModal,
   readOnly = false,
   loading = false,
+  searchQuery = '',
+  onEditingChange,
 }) {
   const [resetUser, setResetUser] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [cellFilter, setCellFilter] = useState('all');
+  const [sort, setSort] = useState('recent');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const context = getWorkspaceContext();
 
   const filteredUsers = users.filter((user) => {
     if (editingId === user.id) return true;
     if (roleFilter !== 'all' && normalizeSystemRole(user.role) !== roleFilter) return false;
     if (statusFilter !== 'all' && (user.active !== false) !== (statusFilter === 'active')) return false;
+    if (cellFilter !== 'all' && normalizeSystemRole(user.role) !== 'admin' && !visibleProfileCells(user, context).includes(cellFilter)) return false;
     if (!searchQuery.trim()) return true;
     const query = searchQuery.toLowerCase();
     return (
@@ -108,39 +108,29 @@ export default function UserList({
     );
   });
 
-  const selectedUser = filteredUsers.find(user => user.id === selectedId) || filteredUsers[0];
+  const sortedUsers = [...filteredUsers].sort((a, b) => sort === 'name' ? String(a.name || a.email).localeCompare(String(b.name || b.email), 'pt-BR') : String(b.created_date || b.created_at || '').localeCompare(String(a.created_date || a.created_at || '')));
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(sortedUsers.length / pageSize)));
+  const displayedUsers = sortedUsers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const selectedUser = filteredUsers.find(user => user.id === selectedId) || displayedUsers[0];
+  const filter = setter => event => { setter(event.target.value); setPage(1); };
+  const initials = user => String(user.name || user.email || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(value => value[0]).join('').toLocaleUpperCase('pt-BR');
 
   return (
     <div className="user-directory space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-            <Users className="h-5 w-5 text-primary" /> Colaboradores cadastrados ({users.length})
-          </h3>
-          <p className="text-xs text-muted-foreground">{context ? `Contas autorizadas em ${context.name}. As células exibidas pertencem a este setor; administradores têm acesso global.` : 'Contas, papéis, células autorizadas e permissões do sistema.'}</p>
-        </div>
-
-        <div className="flex w-full items-center gap-3 sm:w-auto">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Buscar contas" disabled={Boolean(editingId)} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Buscar por e-mail, nome ou papel..." className="h-9 pl-9 text-xs" />
-          </div>
-          {!readOnly && onOpenCreateModal && (
-            <Button onClick={onOpenCreateModal} className="h-9 shrink-0 gap-1.5 bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-              <Plus className="h-4 w-4" /> Novo usuário
-            </Button>
-          )}
-        </div>
-      </div>
-
       <div className={`user-master-detail ${editingId ? "user-master-detail-editing" : ""}`}>
         <section className="user-account-list" aria-label="Contas cadastradas">
-          <div className="user-list-filters"><select aria-label="Filtrar contas por papel" disabled={Boolean(editingId)} value={roleFilter} onChange={event => setRoleFilter(event.target.value)}><option value="all">Todos os papéis</option>{SYSTEM_ROLE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select><select aria-label="Filtrar contas por situação" disabled={Boolean(editingId)} value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">Todas as situações</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select></div>
-          {loading ? <p role="status" className="p-8 text-xs text-muted-foreground">Carregando contas autorizadas…</p> : !filteredUsers.length ? <p className="p-8 text-center text-xs text-muted-foreground">Nenhum usuário encontrado com os filtros aplicados.</p> : <div className="user-accounts-table-wrap"><table className="user-accounts-table"><thead><tr><th>Usuário</th><th>Papel / situação</th><th>Células</th></tr></thead><tbody>{filteredUsers.map(user => <tr key={user.id} data-selected={selectedUser?.id === user.id}><td><button type="button" disabled={Boolean(editingId && editingId !== user.id)} aria-pressed={selectedUser?.id === user.id} onClick={() => setSelectedId(user.id)}><span className="user-account-avatar" aria-hidden="true">{(user.name || user.email || '?').slice(0, 1).toLocaleUpperCase('pt-BR')}</span><span><strong>{user.name || user.email?.split('@')[0]}</strong><small>{user.email}</small></span></button></td><td><span className="user-account-role">{getSystemRoleLabel(user.role, { short: true })}</span><small className={user.active === false ? 'text-muted-foreground' : 'text-emerald-600 dark:text-emerald-300'}>{user.active === false ? 'Inativo' : 'Ativo'}</small></td><td>{normalizeSystemRole(user.role) === 'admin' ? 'Global' : visibleProfileCells(user, context).join(', ') || 'Sem vínculo'}</td></tr>)}</tbody></table></div>}
-          <p className="user-list-footer">{filteredUsers.length} de {users.length} contas autorizadas</p>
+          <div className="user-list-filters">
+            <select aria-label="Filtrar contas por papel" disabled={Boolean(editingId)} value={roleFilter} onChange={filter(setRoleFilter)}><option value="all">Todos os papéis</option>{SYSTEM_ROLE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+            <select aria-label="Filtrar contas por situação" disabled={Boolean(editingId)} value={statusFilter} onChange={filter(setStatusFilter)}><option value="all">Todas as situações</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select>
+            <select aria-label="Filtrar contas por célula" disabled={Boolean(editingId)} value={cellFilter} onChange={filter(setCellFilter)}><option value="all">Todas as células</option>{(context?.cells || []).map(cell => <option key={cell.id} value={cell.name}>{cell.name}</option>)}</select>
+            <span role="status">{filteredUsers.length} usuários</span><select aria-label="Ordenar contas" disabled={Boolean(editingId)} value={sort} onChange={filter(setSort)}><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select>
+          </div>
+          {loading ? <p role="status" className="p-8 text-xs text-muted-foreground">Carregando contas autorizadas…</p> : !filteredUsers.length ? <p className="p-8 text-center text-xs text-muted-foreground">Nenhum usuário encontrado com os filtros aplicados.</p> : <div className="user-accounts-table-wrap"><table className="user-accounts-table"><thead><tr><th>Usuário</th><th>Papel</th><th>Situação</th><th>Células autorizadas</th></tr></thead><tbody>{displayedUsers.map(user => <tr key={user.id} data-selected={selectedUser?.id === user.id}><td><button type="button" disabled={Boolean(editingId && editingId !== user.id)} aria-pressed={selectedUser?.id === user.id} onClick={() => setSelectedId(user.id)}><span className="user-account-avatar" aria-hidden="true">{initials(user)}</span><span><strong>{user.name || user.email?.split('@')[0]}</strong><small>{user.email}</small></span></button></td><td><span className="user-account-role" data-role={normalizeSystemRole(user.role)}>{getSystemRoleLabel(user.role, { short: true })}</span></td><td><span className="b3-state" data-active={user.active !== false}>{user.active === false ? 'Inativo' : 'Ativo'}</span></td><td><div className="b3-cell-tags">{normalizeSystemRole(user.role) === 'admin' ? <span className="b3-global-tag">Todas as células</span> : visibleProfileCells(user, context).length ? visibleProfileCells(user, context).map(cell => <span key={cell}>{cell}</span>) : 'Sem vínculo'}</div></td></tr>)}</tbody></table></div>}
+          <ReferencePager count={filteredUsers.length} page={currentPage} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={value => { setPageSize(value); setPage(1); }} disabled={Boolean(editingId)} label="usuários" />
+          {users.length === 500 && <p className="b3-source-note">Consulta limitada a 500 contas autorizadas.</p>}
         </section>
         <section className="user-account-detail" aria-label="Detalhes e permissões do usuário selecionado">
-          {selectedUser ? <UserCard key={selectedUser.id} user={selectedUser} currentUserId={currentUserId} currentUser={currentUser} onUpdate={onUpdate} onDelete={onDelete} onOpenResetDialog={() => setResetUser(selectedUser)} onResendInvite={onResendInvite} readOnly={readOnly} onEditingChange={editing => setEditingId(editing ? selectedUser.id : null)} /> : <p className="p-8 text-xs text-muted-foreground">Selecione uma conta para consultar permissões e escopos.</p>}
+          {selectedUser ? <UserCard key={selectedUser.id} user={selectedUser} currentUserId={currentUserId} currentUser={currentUser} onUpdate={onUpdate} onDelete={onDelete} onOpenResetDialog={() => setResetUser(selectedUser)} onResendInvite={onResendInvite} readOnly={readOnly} onEditingChange={editing => { setEditingId(editing ? selectedUser.id : null); onEditingChange?.(editing); }} /> : <p className="p-8 text-xs text-muted-foreground">Selecione uma conta para consultar permissões e escopos.</p>}
         </section>
       </div>
 
@@ -258,13 +248,7 @@ function UserCard({
   };
 
   const role = normalizeSystemRole(user.role);
-  const roleClass = role === 'quality_manager'
-    ? 'border-fuchsia-500/25 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300'
-    : role === 'supervisor'
-      ? 'border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-      : role === 'viewer'
-        ? 'border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400'
-        : '';
+
 
   return (
     <Card className={cn('border shadow-sm transition-all duration-200', isEditing ? 'border-primary bg-card p-6' : 'border-border/60 p-4 hover:border-border')}>
@@ -287,8 +271,8 @@ function UserCard({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-xs font-semibold">Nome completo</Label>
-              <Input value={editName} onChange={(event) => setEditName(event.target.value)} required className="h-9 text-xs" />
+              <Label htmlFor={`edit-name-${user.id}`} className="text-xs font-semibold">Nome completo</Label>
+              <Input id={`edit-name-${user.id}`} value={editName} onChange={(event) => setEditName(event.target.value)} required className="h-9 text-xs" />
             </div>
             <div className="space-y-2">
               <Label className="text-xs font-semibold">Papel no sistema</Label>
@@ -332,32 +316,22 @@ function UserCard({
           <ExternalPackagingPermissionPanel role={editRole} permissions={editPermissions} onChange={setEditPermissions} /></section></div>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary"><Mail className="h-5 w-5" /></div>
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-mono text-sm font-bold tracking-tight text-foreground">{user.email}</p>
-                  <Badge variant={role === 'admin' ? 'default' : 'outline'} className={`text-[10px] font-semibold ${roleClass}`}>{role === 'admin' && context ? 'Administrador global' : getSystemRoleLabel(role, { short: true })}</Badge>
-                  {isSelf && <Badge variant="outline" className="border-primary/20 bg-secondary/40 text-[10px] text-primary">Você</Badge>}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">{user.name || user.email.split('@')[0]}</span>
-                  {role !== 'admin' && displayCells.map((cell) => (
-                    <Badge key={cell} variant="outline" className="border-emerald-500/20 bg-emerald-500/5 text-[10px] text-emerald-600 dark:text-emerald-400">{cell}</Badge>
-                  ))}
-                  {role !== 'admin' && context && !displayCells.length && <span className="text-[11px]">Sem células vinculadas neste setor</span>}
-                  <button type="button" onClick={() => setShowPermissionsDetails((current) => !current)} className="ml-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
-                    {activePermissionsCount} permissões {showPermissionsDetails ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                  </button>
-                </div>
-              </div>
+        <div className="b3-user-detail-content">
+          <header className="b3-user-detail-heading"><span className="user-account-avatar" aria-hidden="true">{String(user.name || user.email || '?').split(/\s+/).filter(Boolean).slice(0,2).map(value => value[0]).join('').toLocaleUpperCase('pt-BR')}</span><div><h3>{user.name || user.email?.split('@')[0]}</h3><p>{user.email}</p></div><span className="b3-state" data-active={user.active !== false}>{user.active === false ? 'Inativo' : 'Ativo'}</span></header>
+          <div className="user-detail-tabs" role="tablist" aria-label="Detalhes da conta">{[['permissions', 'Permissões'], ['people', 'Escopo pessoas'], ['sector', 'Escopo setor']].map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={detailTab === id} onClick={() => setDetailTab(id)}>{label}</button>)}</div>
+          {detailTab === 'permissions' && <div className="user-permission-preview" role="region" aria-label="Matriz de permissões em consulta" tabIndex={0}><PageAccessMatrix role={role} permissions={user.permissions || {}} disabled /></div>}
+          {detailTab === 'people' && <div className="user-scope-preview"><h4>Equipe de Pessoas e Capacidade</h4><p>{context?.name || 'Setor atual'}</p><p>Regra: {({ sector: 'Todo o setor', assigned: 'Colaboradores selecionados', shifts: 'Turnos e células selecionados' })[user.access_scope?.people_teams?.[context?.id]?.mode] || 'Manter vínculos atuais'}</p>{user.access_scope?.people_teams?.[context?.id]?.shifts?.length > 0 && <p>Turnos: {user.access_scope.people_teams[context.id].shifts.join(', ')}</p>}<p>Colaboradores selecionados: {user.access_scope?.people_teams?.[context?.id]?.employee_ids?.length || 0}</p><p className="text-muted-foreground">Use Editar colaborador para ajustar os vínculos autorizados.</p></div>}
+          {detailTab === 'sector' && <div className="user-scope-preview"><h4>Escopo do setor</h4><p>{context?.name || 'Nenhum setor selecionado'}</p><p>{role === 'admin' ? 'Administrador com acesso global.' : displayCells.length ? displayCells.join(', ') : 'Sem células vinculadas neste setor.'}</p><p className="text-muted-foreground">A autorização por setor é administrada em Escopos de setor.</p></div>}
+          <details className="b3-permission-disclosure"><summary onClick={() => setShowPermissionsDetails(value => !value)}>{activePermissionsCount} permissões · {getSystemRoleLabel(role, { short: true })}{isSelf ? ' · Você' : ''}</summary></details>
+          {showPermissionsDetails && (
+            <div className="flex flex-wrap gap-1.5 border-t border-border/30 pt-2 animate-in fade-in-50 duration-150">
+              {Object.entries(user.permissions || {}).map(([key, active]) => active ? (
+                <Badge key={key} variant="outline" className="border-border/60 bg-card px-2 py-0.5 text-[10px] font-normal">{PERMISSION_LABELS[key] || key}</Badge>
+              ) : null)}
             </div>
-
+          )}
             {(canResetTarget || canEditProfiles) && (
-              <div className="flex shrink-0 items-center justify-end gap-2 self-end sm:self-center">
+              <div className="b3-user-detail-actions">
                 {canResetTarget && (
                   <>
                     <Button variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={onOpenResetDialog} title="Redefinir a senha deste colaborador"><KeyRound className="h-3.5 w-3.5 text-muted-foreground" /> Redefinir senha</Button>
@@ -366,25 +340,13 @@ function UserCard({
                 )}
                 {canEditProfiles && (
                   <div className="flex gap-1 border-l border-border/40 pl-2">
-                    <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg" onClick={() => { resetEditingState(); setIsEditing(true); onEditingChange?.(true); }} title="Editar colaborador"><Edit3 className="h-4 w-4 text-muted-foreground" /></Button>
+                    <Button variant="default" size="sm" className="b3-user-edit-button" onClick={() => { resetEditingState(); setIsEditing(true); onEditingChange?.(true); }} title="Editar colaborador"><Edit3 className="h-4 w-4" /><span>Editar</span></Button>
                     <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg hover:border-destructive/30 hover:bg-destructive/10" onClick={() => onDelete(user.id)} disabled={isSelf} title={isSelf ? 'Você não pode excluir a si mesmo' : 'Excluir colaborador'}><Trash2 className="h-4 w-4 text-muted-foreground transition-colors hover:text-destructive" /></Button>
                   </div>
                 )}
               </div>
             )}
-          </div>
 
-          <div className="user-detail-tabs" role="tablist" aria-label="Detalhes da conta">{[['permissions', 'Permissões'], ['people', 'Escopo pessoas'], ['sector', 'Escopo setor']].map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={detailTab === id} onClick={() => setDetailTab(id)}>{label}</button>)}</div>
-          {detailTab === 'permissions' && <div className="user-permission-preview" role="region" aria-label="Matriz de permissões em consulta" tabIndex={0}><PageAccessMatrix role={role} permissions={user.permissions || {}} disabled /></div>}
-          {detailTab === 'people' && <div className="user-scope-preview"><h4>Equipe de Pessoas e Capacidade</h4><p>{context?.name || 'Setor atual'}</p><p>Regra: {({ sector: 'Todo o setor', assigned: 'Colaboradores selecionados', shifts: 'Turnos e células selecionados' })[user.access_scope?.people_teams?.[context?.id]?.mode] || 'Manter vínculos atuais'}</p>{user.access_scope?.people_teams?.[context?.id]?.shifts?.length > 0 && <p>Turnos: {user.access_scope.people_teams[context.id].shifts.join(', ')}</p>}<p>Colaboradores selecionados: {user.access_scope?.people_teams?.[context?.id]?.employee_ids?.length || 0}</p><p className="text-muted-foreground">Use Editar colaborador para ajustar os vínculos autorizados.</p></div>}
-          {detailTab === 'sector' && <div className="user-scope-preview"><h4>Escopo do setor</h4><p>{context?.name || 'Nenhum setor selecionado'}</p><p>{role === 'admin' ? 'Administrador com acesso global.' : displayCells.length ? displayCells.join(', ') : 'Sem células vinculadas neste setor.'}</p><p className="text-muted-foreground">A autorização por setor é administrada em Escopos de setor.</p></div>}
-          {showPermissionsDetails && (
-            <div className="flex flex-wrap gap-1.5 border-t border-border/30 pt-2 animate-in fade-in-50 duration-150">
-              {Object.entries(user.permissions || {}).map(([key, active]) => active ? (
-                <Badge key={key} variant="outline" className="border-border/60 bg-card px-2 py-0.5 text-[10px] font-normal">{PERMISSION_LABELS[key] || key}</Badge>
-              ) : null)}
-            </div>
-          )}
         </div>
       )}
     </Card>

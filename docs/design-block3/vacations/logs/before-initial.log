@@ -1,0 +1,107 @@
+
+Running 4 tests using 1 worker
+
+
+(node:62508) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/4] [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 1440 light
+[2/4] [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 1440 dark
+[3/4] [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 390 light
+  1) [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 390 light 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  getByText('Colaborador sintético 01', { exact: true }).first()
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByText('Colaborador sintético 01', { exact: true }).first()
+        13 × locator resolved to <td class="">Colaborador sintético 01</td>
+           - unexpected value "hidden"
+
+
+      14 |   await page.goto('ferias?from=2026-11-01&to=2026-12-31&tab=planning');
+      15 |   await expect(page.getByRole('heading',{name:'Férias e planejamento',exact:true})).toBeVisible();
+    > 16 |   await expect(page.getByText('Colaborador sintético 01',{exact:true}).first()).toBeVisible();
+         |                                                                                 ^
+      17 |   await capture('reference-6-vacation-planning');
+      18 |   if(width===390){await page.getByText('Gerador automático de férias',{exact:true}).scrollIntoViewIfNeeded();await capture('reference-6-secondary-controls');}
+      19 |
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/block3-vacation-references.spec.js:16:81
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-before-results/block3-vacation-references-03fb2-references-before-390-light-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-before-results/block3-vacation-references-03fb2-references-before-390-light-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-vacations-before-results/block3-vacation-references-03fb2-references-before-390-light-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-before-results/block3-vacation-references-03fb2-references-before-390-light-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-vacations-before-results/block3-vacation-references-03fb2-references-before-390-light-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:62579) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[4/4] [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 390 dark
+  2) [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 390 dark 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  getByText('Colaborador sintético 01', { exact: true }).first()
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByText('Colaborador sintético 01', { exact: true }).first()
+        13 × locator resolved to <td class="">Colaborador sintético 01</td>
+           - unexpected value "hidden"
+
+
+      14 |   await page.goto('ferias?from=2026-11-01&to=2026-12-31&tab=planning');
+      15 |   await expect(page.getByRole('heading',{name:'Férias e planejamento',exact:true})).toBeVisible();
+    > 16 |   await expect(page.getByText('Colaborador sintético 01',{exact:true}).first()).toBeVisible();
+         |                                                                                 ^
+      17 |   await capture('reference-6-vacation-planning');
+      18 |   if(width===390){await page.getByText('Gerador automático de férias',{exact:true}).scrollIntoViewIfNeeded();await capture('reference-6-secondary-controls');}
+      19 |
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/block3-vacation-references.spec.js:16:81
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-before-results/block3-vacation-references-fe4ed--references-before-390-dark-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-before-results/block3-vacation-references-fe4ed--references-before-390-dark-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-vacations-before-results/block3-vacation-references-fe4ed--references-before-390-dark-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-before-results/block3-vacation-references-fe4ed--references-before-390-dark-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-vacations-before-results/block3-vacation-references-fe4ed--references-before-390-dark-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  2 failed
+    [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 390 light 
+    [chromium] › tests/e2e/block3-vacation-references.spec.js:8:2 › vacation references before 390 dark 
+  2 passed (41.6s)

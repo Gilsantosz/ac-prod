@@ -1,0 +1,16 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/pages/CellsAndGoals.permissions.test.jsx (4 tests) 1967ms
+   ✓ Células, postos e metas em modo de consulta > disables creation, editing, deletion and active switches without blocking the data view  816ms
+   ✓ keeps filtered list rows, three shifts, details and read-only permissions when changing views  566ms
+   ✓ retains authorized mutations in the list view  354ms
+ ✓ src/pages/Sectors.list.test.jsx (4 tests) 913ms
+   ✓ shows the same sector and associations in list and card views, keeping edit available  521ms
+   ✓ filters real sector associations consistently in cards and list without changing access  306ms
+
+ Test Files  2 passed (2)
+      Tests  8 passed (8)
+   Start at  19:37:48
+   Duration  9.58s (transform 1.09s, setup 492ms, collect 4.05s, tests 2.88s, environment 1.27s, prepare 206ms)
+

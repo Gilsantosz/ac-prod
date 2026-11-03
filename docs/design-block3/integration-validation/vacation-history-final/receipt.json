@@ -1,0 +1,47 @@
+{
+  "recorded_at": "2026-11-03T00:00:51.013823+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "base_head": "d7d1ad6f0d28857240854806fc85e9f457e8777b",
+  "problem": "History/ongoing use a fixed query range, but the reference filter exposed editable dates that were ignored.",
+  "change": "Pass fixedRange to the filter and render static Histórico completo / Férias em andamento instead of editable De/Até or validation of an ignored date range. Query, record filtering and cell/shift/person controls are unchanged.",
+  "unit": {
+    "file": "src/components/people/PeopleWorkspaceUI.test.jsx",
+    "passed": 20,
+    "total": 20,
+    "duration_seconds": 10.88,
+    "workers": 1,
+    "exit_code": 0,
+    "command": "npx vitest run --config /private/tmp/leoflow-block3-vacations-vitest.mjs src/components/people/PeopleWorkspaceUI.test.jsx --maxWorkers=1 --no-file-parallelism",
+    "log": "unit20.log"
+  },
+  "assertions": [
+    "Historical2001 record remains visible independently of the fixed current query range.",
+    "Cell/shift/person-search controls remain functional without writes.",
+    "Ongoing mode has static scope and no ignored date controls or date-validation error.",
+    "Existing horizon and transition cases open the real disclosures before the original business assertions."
+  ],
+  "unchanged": [
+    "application query and service/RPC contracts",
+    "existing fixture data and mocks",
+    "test timeouts",
+    "existing business expectations",
+    "default reference6 planning and reference10 generator composition"
+  ],
+  "source_sha256": {
+    "src/components/people/PeopleVacationReferenceFilters.jsx": "f8477c484398d619e934e83cc0d58b10a0e0a86a53326d65d201d73ae0e47e77",
+    "src/pages/people/VacationPlanning.jsx": "e204ac3ec0a3a2b3e0f8c6e8fead5cfb469452eb61c76148cceb911db8c98561",
+    "src/components/people/PeopleWorkspaceUI.test.jsx": "f7115fa1722d66ecdc1f87c348fb3b2fe3d9ed4605e4be29c6ae206eb215cd3a"
+  },
+  "log_sha256": "1bfc0b433fe5defe70070cea3dfe5b50698b588d1162aef3c8a60c5f55ba5581",
+  "process": {
+    "session": 82778,
+    "exit_code": 0,
+    "browser_or_server_started": false,
+    "cpu_delivered_to_B": true
+  },
+  "pending": [
+    "B complete30 browser suite on final source",
+    "root final lint/typecheck/build after application source change"
+  ],
+  "commit_push": false
+}

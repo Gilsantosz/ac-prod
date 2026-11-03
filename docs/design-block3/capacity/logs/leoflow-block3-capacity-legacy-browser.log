@@ -1,0 +1,13 @@
+
+Running 5 tests using 1 worker
+
+
+(node:68315) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/5] [chromium] › tests/e2e/people-capacity.spec.js:805:3 › Pessoas e capacidade — integração nativa sintética › gráficos de rosca, barras, pizza e linha abrem o mesmo recorte e a base original é consultável
+[2/5] [chromium] › tests/e2e/people-capacity.spec.js:979:3 › Pessoas e capacidade — integração nativa sintética › escala, férias, falta e modelo calculam 80/60 horas e 600 previstos sem copiar a meta 750
+[3/5] [chromium] › tests/e2e/people-capacity.spec.js:1004:3 › Pessoas e capacidade — integração nativa sintética › falha ao cadastrar conserva o formulário e a base; uma confirmação posterior recarrega o cadastro
+[4/5] [chromium] › tests/e2e/people-capacity.spec.js:1185:3 › Pessoas e capacidade — integração nativa sintética › alterar período busca dados novos e retornar a turno/célula restaura a previsão sem cache vazio
+[5/5] [chromium] › tests/e2e/people-capacity.spec.js:1219:3 › Pessoas e capacidade — integração nativa sintética › falha nas metas mantém as horas e a previsão técnica, sinalizando comparação incompleta
+  5 passed (23.6s)

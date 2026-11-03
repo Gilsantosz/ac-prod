@@ -1,0 +1,196 @@
+
+Running 5 tests using 1 worker
+
+
+(node:70268) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 light
+  1) [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 light 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /editor=allocation/
+    Received string:  "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage&sector=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&source_revision=7"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        13 × unexpected value "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage&sector=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&source_revision=7"
+
+
+       99 |       await expect(page.locator('.people-reference-status-origins').getByRole('link',{name:'Planejadas: 1',exact:true})).toBeVisible();
+      100 |       await page.getByRole('link',{name:'realocações: ver registros'}).click();
+    > 101 |       await expect(page).toHaveURL(/editor=allocation/);
+          |                          ^
+      102 |       await expect(page.getByRole('dialog')).toBeVisible();
+      103 |       await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
+      104 |       await expect(page).not.toHaveURL(/editor=/);
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/people-capacity-references.spec.js:101:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-2a848-oas-e-capacidade-1440-light-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-2a848-oas-e-capacidade-1440-light-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-2a848-oas-e-capacidade-1440-light-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-2a848-oas-e-capacidade-1440-light-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-2a848-oas-e-capacidade-1440-light-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:70287) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[2/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 dark
+  2) [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 dark 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /editor=allocation/
+    Received string:  "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage&sector=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&source_revision=7"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        13 × unexpected value "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage&sector=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&source_revision=7"
+
+
+       99 |       await expect(page.locator('.people-reference-status-origins').getByRole('link',{name:'Planejadas: 1',exact:true})).toBeVisible();
+      100 |       await page.getByRole('link',{name:'realocações: ver registros'}).click();
+    > 101 |       await expect(page).toHaveURL(/editor=allocation/);
+          |                          ^
+      102 |       await expect(page.getByRole('dialog')).toBeVisible();
+      103 |       await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
+      104 |       await expect(page).not.toHaveURL(/editor=/);
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/people-capacity-references.spec.js:101:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-e66d1-soas-e-capacidade-1440-dark-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-e66d1-soas-e-capacidade-1440-dark-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-e66d1-soas-e-capacidade-1440-dark-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-e66d1-soas-e-capacidade-1440-dark-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-e66d1-soas-e-capacidade-1440-dark-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:70315) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[3/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 light
+  3) [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 light 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /editor=allocation/
+    Received string:  "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage&sector=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&source_revision=7"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        13 × unexpected value "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage&sector=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa&source_revision=7"
+
+
+       99 |       await expect(page.locator('.people-reference-status-origins').getByRole('link',{name:'Planejadas: 1',exact:true})).toBeVisible();
+      100 |       await page.getByRole('link',{name:'realocações: ver registros'}).click();
+    > 101 |       await expect(page).toHaveURL(/editor=allocation/);
+          |                          ^
+      102 |       await expect(page.getByRole('dialog')).toBeVisible();
+      103 |       await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
+      104 |       await expect(page).not.toHaveURL(/editor=/);
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/people-capacity-references.spec.js:101:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:70358) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[4/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 dark
+  4) [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 dark 
+
+    Test was interrupted.
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('img', { name: 'Gráfico de rosca das situações de férias' })
+    Expected: visible
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByRole('img', { name: 'Gráfico de rosca das situações de férias' })
+
+
+      27 |       }
+      28 |       if(id==='reference-1'){
+    > 29 |         await expect(page.getByRole('img',{name:'Gráfico de rosca das situações de férias'})).toBeVisible();
+         |                                                                                               ^
+      30 |         if(phase!=='before'){
+      31 |           await expect(page.getByRole('link',{name:'realocações: ver registros'})).toContainText('—');
+      32 |           const legend=page.locator('.people-status-legend');
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/people-capacity-references.spec.js:29:95
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-8d782-ssoas-e-capacidade-390-dark-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-8d782-ssoas-e-capacidade-390-dark-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-8d782-ssoas-e-capacidade-390-dark-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-8d782-ssoas-e-capacidade-390-dark-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-capacity-reference1-semantics-results/people-capacity-references-8d782-ssoas-e-capacidade-390-dark-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  3 failed
+    [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 light 
+    [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 dark 
+    [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 light 
+  1 interrupted
+    [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 dark 
+  1 did not run

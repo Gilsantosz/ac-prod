@@ -1,0 +1,13 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleConfiguration.test.jsx (4 tests) 1983ms
+   ✓ people setup gates > does not let an administrator without RH permission claim homologation or create private records  497ms
+   ✓ people setup gates > saves configuration only after explicit responsibility confirmation with expected revision  401ms
+   ✓ people setup gates > keeps an employer form open after the server refuses its save  797ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  19:31:09
+   Duration  7.13s (transform 821ms, setup 439ms, collect 2.55s, tests 1.98s, environment 993ms, prepare 126ms)
+

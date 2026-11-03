@@ -41,6 +41,7 @@ export function prunePeopleQueryCache(client, scope, user) {
     "people-goal-context",
     "people-lsm-source",
     "people-dashboard-sources",
+    "people-resources",
   ]);
   const predicate = (query) =>
     families.has(query.queryKey[0]) &&

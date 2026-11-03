@@ -1,0 +1,261 @@
+{
+  "routes": [
+    {
+      "path": "/",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 2037
+    },
+    {
+      "path": "/quiosque",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1713
+    },
+    {
+      "path": "/resumo-diario",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1780
+    },
+    {
+      "path": "/relatorio-producao-manual",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1265
+    },
+    {
+      "path": "/oee",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1662
+    },
+    {
+      "path": "/entrada",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1672
+    },
+    {
+      "path": "/ocorrencias",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1810
+    },
+    {
+      "path": "/celulas-metas",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 2411
+    },
+    {
+      "path": "/setores",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1201
+    },
+    {
+      "path": "/gamificacao",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1233
+    },
+    {
+      "path": "/operadores",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1187
+    },
+    {
+      "path": "/pessoas-capacidade",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1598
+    },
+    {
+      "path": "/ferias",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1224
+    },
+    {
+      "path": "/calendario-pessoas",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1109
+    },
+    {
+      "path": "/ausencias",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1132
+    },
+    {
+      "path": "/capacidade-pessoas",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1275
+    },
+    {
+      "path": "/usuarios",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1504
+    },
+    {
+      "path": "/envio-relatorios",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1684
+    },
+    {
+      "path": "/relatorios",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1842
+    },
+    {
+      "path": "/ia-operacional",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1678
+    },
+    {
+      "path": "/rastreabilidade",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1748
+    },
+    {
+      "path": "/consulta-pedidos",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1728
+    },
+    {
+      "path": "/consulta-mobile",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1133
+    },
+    {
+      "path": "/etiquetas-salvas",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1088
+    },
+    {
+      "path": "/pcp",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1244
+    },
+    {
+      "path": "/pcp/historico",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1428
+    },
+    {
+      "path": "/baixa-manual",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1299
+    },
+    {
+      "path": "/coleta",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1774
+    },
+    {
+      "path": "/alertas-mes",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1246
+    },
+    {
+      "path": "/alertas-mes/dashboard",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1448
+    },
+    {
+      "path": "/reposicao",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1951
+    },
+    {
+      "path": "/reposicao/posto",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1921
+    },
+    {
+      "path": "/qualidade",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1445
+    },
+    {
+      "path": "/rotas-produtivas",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1139
+    },
+    {
+      "path": "/marcenaria",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1287
+    },
+    {
+      "path": "/integridade-lote",
+      "rendered": true,
+      "localTextControlChecked": true,
+      "elapsedMs": 1331
+    },
+    {
+      "path": "/acompanhamento-lotes",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1337
+    },
+    {
+      "path": "/configuracoes",
+      "rendered": true,
+      "localTextControlChecked": false,
+      "elapsedMs": 1802
+    },
+    {
+      "path": "/embalagem",
+      "standbyRedirectVerified": true
+    },
+    {
+      "path": "/expedicao",
+      "standbyRedirectVerified": true
+    },
+    {
+      "path": "/logs-integridade",
+      "settingsRedirectVerified": true,
+      "tab": "integrity-logs"
+    },
+    {
+      "path": "/logs-sistema",
+      "settingsRedirectVerified": true,
+      "tab": "system-logs"
+    },
+    {
+      "path": "/downloads-backups",
+      "settingsRedirectVerified": true,
+      "tab": "backups"
+    },
+    {
+      "path": "/backups",
+      "settingsRedirectVerified": true,
+      "tab": "backups"
+    }
+  ],
+  "notes": "Local synthetic read-only opening/control smoke; not production capacity or complete business-flow verification."
+}

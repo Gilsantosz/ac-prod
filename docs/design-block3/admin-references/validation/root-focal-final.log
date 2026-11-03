@@ -1,0 +1,36 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/daily/ManualDailyReportPanel.test.jsx (30 tests) 11517ms
+   ✓ ausências cadastradas e relatório manual > preserva um lançamento manual legado com source arbitrário sem tratá-lo como referência HR  824ms
+   ✓ ausências cadastradas e relatório manual > preenche um novo relatório e retira só a referência sem cancelar a ocorrência  401ms
+   ✓ ausências cadastradas e relatório manual > preenche ao selecionar a célula sem perder a produção ou gravar antes de salvar  514ms
+   ✓ ausências cadastradas e relatório manual > mantém a revisão histórica até atualização explícita com uma leitura nova  373ms
+   ✓ manual production report interactions > refreshes registered people after an assignment without discarding an unsaved production draft  337ms
+   ✓ manual production report interactions > removes a persisted leave card and saves its revision-checked correction with the production  376ms
+   ✓ manual production report interactions > keeps an image from another day in an editable preview without writing or changing the current draft  555ms
+   ✓ manual production report interactions > reviews, applies and reimports selected quantities without writing until the explicit save  972ms
+   ✓ manual production report interactions > selects two people, preserves individual reasons, and saves both together  716ms
+   ✓ manual production report interactions > retries the same command after an uncertain network response  369ms
+   ✓ manual production report interactions > uses cell and shift assignments and clears selections after a filter change  600ms
+   ✓ manual mobile report consolidation and safe recovery > rebases disjoint shifts once and preserves an uncertain rebased request ID for a safe retry  424ms
+   ✓ manual mobile report consolidation and safe recovery > never retries a conflicting quantity and keeps the local draft with the saved version available for comparison  340ms
+   ✓ manual mobile report consolidation and safe recovery > writes a typing burst only after the draft debounce and flushes the latest value when the panel unmounts  606ms
+   ✓ escolha do formato e novas mensagens > mantém salvar/atualizar e gera só o segundo turno sem apagar o primeiro  388ms
+   ✓ escolha do formato e novas mensagens > salva textos diferentes por turno sem transformá-los em produção e recupera o rascunho  642ms
+ ✓ src/pages/CellsAndGoals.permissions.test.jsx (5 tests) 2242ms
+   ✓ Células, postos e metas em modo de consulta > disables creation, editing, deletion and active switches without blocking the data view  791ms
+   ✓ keeps filtered list rows, three shifts, details and read-only permissions when changing views  547ms
+   ✓ retains authorized mutations in the list view  363ms
+   ✓ expires cached people, resources and sector options only after each cell or workstation mutation is confirmed  323ms
+ ✓ src/lib/peopleRefresh.test.jsx (2 tests) 149ms
+ ✓ src/lib/manualDailyReport.test.js (20 tests) 62ms
+ ✓ src/lib/manualDailyReportMerge.test.js (11 tests) 30ms
+ ✓ src/lib/manualDailyReportService.test.js (6 tests) 18ms
+ ✓ src/lib/manualReportRegisteredAbsences.test.js (6 tests) 18ms
+
+ Test Files  7 passed (7)
+      Tests  80 passed (80)
+   Start at  20:23:24
+   Duration  26.73s (transform 1.51s, setup 1.62s, collect 5.09s, tests 14.04s, environment 3.61s, prepare 648ms)
+

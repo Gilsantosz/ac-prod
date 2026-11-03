@@ -1,0 +1,50 @@
+{
+  "change": "Refresh people capacity resource directory after confirmed cell/workstation mutations",
+  "status": "validated_by_root",
+  "reason": "Root executed the coordinated focal suite after final cancel:true integration; this update only records the confirmed result.",
+  "intentional_cache_helper_changes": [
+    "PEOPLE_QUERY_ROOTS includes people-resources, so same-tab and existing cross-tab refresh expire this family.",
+    "invalidateCellQueries and invalidateMachineQueries reuse invalidatePeopleQueries(queryClient, { cancel: true }) only from existing successful mutation callbacks; in-flight affected reads are cancelled before people-workspace, people-resources and sector-options expire together."
+  ],
+  "writer_and_handler_region": {
+    "file": "src/pages/CellsAndGoals.jsx",
+    "start": "  const mutationCreateCell =",
+    "end_exclusive": "  const navigateDate =",
+    "byte_identical_to_base": true,
+    "base_commit": "ed1aa38e06f9067a2127875a60645dc247aa3ba5",
+    "sha256": "2d5cae35874eceb99b4160c79a1720a95b3fdf58fdca33469cbb4c6629ce3799"
+  },
+  "test": {
+    "file": "src/pages/CellsAndGoals.permissions.test.jsx",
+    "case": "expires cached people, resources and sector options only after each cell or workstation mutation is confirmed",
+    "assertions": [
+      "Seed inactive caches as fresh with infinite staleTime.",
+      "Invoke real cell and workstation UI mutation handlers.",
+      "Unresolved mutation promise leaves caches fresh.",
+      "Confirm each promise and require all three cached families to become invalidated.",
+      "Unrelated production data remains unchanged and fresh."
+    ],
+    "executed": true,
+    "executed_by": "root",
+    "result": "passed"
+  },
+  "source_sha256": {
+    "src/pages/CellsAndGoals.jsx": "7f401d6fd050ed645d15a97267beacb6c3771bdd6e5b2c3f53ee33048915413f",
+    "src/lib/peopleRefresh.js": "468d69dbf9f7b81728d3008925b24dd3cf481ce4011d1235128c00ab3764fd26",
+    "src/pages/CellsAndGoals.permissions.test.jsx": "faee7c0cf584e01483e3b7f7a8bb3bed394f979aba51eb49429c3e3c1268ed97"
+  },
+  "static_validation": [
+    "git diff --check passed",
+    "Writer/handler byte comparison against base passed"
+  ],
+  "root_focal_validation": {
+    "test_files_passed": 7,
+    "tests_passed": 80,
+    "cells_cases_passed": 5,
+    "people_refresh_cases_passed": 2,
+    "duration": "26.73s",
+    "log": "validation/root-focal-final.log",
+    "log_sha256": "de6d92a26a6c9618dd19505b75ee72efdb836b5692eb40c6ddeb482284dc2a20"
+  },
+  "doc_update_executed_additional_tests_or_browser": false
+}

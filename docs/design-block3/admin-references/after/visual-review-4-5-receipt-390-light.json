@@ -1,0 +1,72 @@
+{
+  "phase": "after",
+  "width": 390,
+  "height": 844,
+  "theme": "light",
+  "references": [
+    4,
+    5
+  ],
+  "captures": [
+    {
+      "reference": 4,
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1394,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-4-390-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-4-390-light-scroll-1.png",
+          "scrollTop": 614
+        }
+      ]
+    },
+    {
+      "reference": 5,
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1472,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-5-390-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-390-light-scroll-1.png",
+          "scrollTop": 624
+        },
+        {
+          "filename": "reference-5-390-light-scroll-2.png",
+          "scrollTop": 692
+        }
+      ]
+    }
+  ],
+  "writes": [],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

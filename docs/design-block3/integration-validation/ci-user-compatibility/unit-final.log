@@ -1,0 +1,24 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+stderr | src/components/users/UserList.sector.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/components/users/UserList.sector.test.jsx (10 tests) 3450ms
+   ✓ hides other-sector badges and retains hidden assignments when editing a name  631ms
+   ✓ preserves a legacy consultation denial when saving an existing user  303ms
+   ✓ saves consultation access independently of Kanban for an existing user  393ms
+   ✓ loads the saved phone and normalizes an edited Brazilian number  319ms
+   ✓ allows adding or removing a phone without enabling report delivery  306ms
+   ✓ waits for the server and keeps the edited phone when saving fails  501ms
+   ✓ selects one account and protects the active draft until cancellation  545ms
+stderr | src/pages/Users.permissions.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/Users.permissions.test.jsx (2 tests) 346ms
+
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+   Start at  20:49:39
+   Duration  8.95s (transform 620ms, setup 485ms, collect 2.89s, tests 3.80s, environment 1.07s, prepare 191ms)
+

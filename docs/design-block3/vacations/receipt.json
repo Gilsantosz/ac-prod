@@ -1,0 +1,457 @@
+{
+  "recorded_at": "2026-11-02T23:20:22.416980+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "checkout": "/private/tmp/leoflow-people-capacity-references-20261102",
+  "branch": "codex/leoflow-people-capacity-references-20261102",
+  "base": "ed1aa38e06f9067a2127875a60645dc247aa3ba5",
+  "references": {
+    "6": {
+      "file": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-6.png",
+      "sha256": "16302e7b97b991efcae16eb2b6f803479c6f69ed8b9d7cbb52451feab19a5adc"
+    },
+    "7": {
+      "file": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-7.png",
+      "sha256": "6c07840a0b2f86d53828665e053b9f9c49da74785b191974a9cd99a04260b90d"
+    },
+    "8": {
+      "file": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-8.png",
+      "sha256": "8f33b8a81925c430711e582d0a00587e8326fa44dbeb985bfa6827e25a1ab02a"
+    },
+    "10": {
+      "file": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/reference-10.png",
+      "sha256": "17f6458f9d6adcc3f7350412d101a2dfa02d79c8d97a1bb79de6c917d24ba5ab"
+    }
+  },
+  "ownership": "Vacation planning/list, approval modal presentation, bounded generator, Absences layout/hours/origin only. No App/routes/config/SQL/CI edits by this owner.",
+  "implementation": [
+    "List keeps all existing stages, editing, cancellation, sharing and historical periods; secondary actions are in each row menu.",
+    "Approval remains two explicit revision-checked commands. Native ISO date inputs, picker, fill/change and focus remain, with dd/MM/yyyy visual text.",
+    "Generator is visible in the existing /ferias screen and reachable as /ferias?tab=generator. No new application route is needed.",
+    "Only confirmed comparable models/journeys/historical samples rank production, through the shared helper. At most 8 windows per person in a local cancellable Worker, 45 seconds maximum.",
+    "Missing model, journey or observed sample keeps the existing staffing heuristic with explicit pending state and authorized deep links to the real schedule/capacity_model editors.",
+    "Quantities stay separated by date/cell/shift/resource/unit; no production rate is fabricated from headcount.",
+    "Absences keeps the original editable HR registry and manual source links; ?absence=uuid resolves only in the already-authorized filtered dataset. No read by foreign ID.",
+    "Productive ranking requires all evaluated candidates to use the same explicit score_basis: goal_deficit or model_loss. Mixed/unknown bases retain staffing fallback with an explicit reason. The review labels goal exposure versus model loss with non-comparable goal/load.",
+    "The generator waits for goal loading. A memoized goal context/error fingerprint cancels/invalidate results when the goal basis changes, even without a people revision. Unavailable goals still permit explicitly labeled model-loss comparison.",
+    "Reference8 uses a clear opt-in overlay without blur,680px desktop width and a two-action main footer. Secondary simulation/share/back, RH documents and CLT guidance are preserved in the closed More actions disclosure. Native numeric day input behavior remains unchanged."
+  ],
+  "validation": {
+    "unit": {
+      "passed": 59,
+      "files": 7,
+      "duration": "16.99s",
+      "workers": 1,
+      "log": "logs/unit-initial-59.log",
+      "command": "npx vitest run --config /private/tmp/leoflow-block3-vacations-vitest.mjs src/components/people/PeopleVacationWorkflowEditor.test.jsx src/components/people/PeopleVacationAutoPlanner.test.jsx src/components/people/PeopleControlVacationEditor.test.jsx src/components/people/peopleVacationPlanning.test.js src/lib/peopleVacationAutoPlanner.test.js src/lib/peopleVacationReferenceData.test.js src/pages/people/Absences.reference.test.jsx --maxWorkers=1 --no-file-parallelism"
+    },
+    "native_date_revalidation": {
+      "passed": 30,
+      "duration": "11.72s",
+      "log": "logs/unit-native-dates-30.log"
+    },
+    "browser": {
+      "contexts": [
+        {
+          "phase": "before",
+          "width": 1440,
+          "theme": "light",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-1440-light.png",
+            "reference-8-vacation-review-1440-light.png",
+            "reference-7-absences-1440-light.png",
+            "reference-10-vacation-generator-1440-light.png"
+          ]
+        },
+        {
+          "phase": "before",
+          "width": 1440,
+          "theme": "dark",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-1440-dark.png",
+            "reference-8-vacation-review-1440-dark.png",
+            "reference-7-absences-1440-dark.png",
+            "reference-10-vacation-generator-1440-dark.png"
+          ]
+        },
+        {
+          "phase": "before",
+          "width": 390,
+          "theme": "light",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-390-light.png",
+            "reference-6-secondary-controls-390-light.png",
+            "reference-8-vacation-review-390-light.png",
+            "reference-8-confirmation-control-390-light.png",
+            "reference-7-absences-390-light.png",
+            "reference-7-source-control-390-light.png",
+            "reference-10-vacation-generator-390-light.png",
+            "reference-10-results-390-light.png"
+          ]
+        },
+        {
+          "phase": "before",
+          "width": 390,
+          "theme": "dark",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-390-dark.png",
+            "reference-6-secondary-controls-390-dark.png",
+            "reference-8-vacation-review-390-dark.png",
+            "reference-8-confirmation-control-390-dark.png",
+            "reference-7-absences-390-dark.png",
+            "reference-7-source-control-390-dark.png",
+            "reference-10-vacation-generator-390-dark.png",
+            "reference-10-results-390-dark.png"
+          ]
+        },
+        {
+          "phase": "after",
+          "width": 1440,
+          "theme": "light",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-1440-light.png",
+            "reference-8-vacation-review-1440-light.png",
+            "reference-7-absences-1440-light.png",
+            "reference-10-vacation-generator-1440-light.png"
+          ]
+        },
+        {
+          "phase": "after",
+          "width": 1440,
+          "theme": "dark",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-1440-dark.png",
+            "reference-8-vacation-review-1440-dark.png",
+            "reference-7-absences-1440-dark.png",
+            "reference-10-vacation-generator-1440-dark.png"
+          ]
+        },
+        {
+          "phase": "after",
+          "width": 390,
+          "theme": "light",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-390-light.png",
+            "reference-6-secondary-controls-390-light.png",
+            "reference-8-vacation-review-390-light.png",
+            "reference-8-confirmation-control-390-light.png",
+            "reference-7-absences-390-light.png",
+            "reference-7-source-control-390-light.png",
+            "reference-10-vacation-generator-390-light.png",
+            "reference-10-results-390-light.png",
+            "reference-10-suggestions-390-light.png"
+          ]
+        },
+        {
+          "phase": "after",
+          "width": 390,
+          "theme": "dark",
+          "passed": true,
+          "business_writes": 0,
+          "page_errors": [],
+          "screenshots": [
+            "reference-6-vacation-planning-390-dark.png",
+            "reference-6-secondary-controls-390-dark.png",
+            "reference-8-vacation-review-390-dark.png",
+            "reference-8-confirmation-control-390-dark.png",
+            "reference-7-absences-390-dark.png",
+            "reference-7-source-control-390-dark.png",
+            "reference-10-vacation-generator-390-dark.png",
+            "reference-10-results-390-dark.png",
+            "reference-10-suggestions-390-dark.png"
+          ]
+        }
+      ],
+      "workers": 1,
+      "base_url": "http://127.0.0.1:4203/ac-prod/",
+      "before": "Desktop 2 passed in initial run; mobile 2 passed in final run (16.5s), after selecting the visible DOM representation. No assertion/timeout relaxed.",
+      "after_functional_five": {
+        "passed": 5,
+        "duration": "52.6s",
+        "log": "logs/after-functional-five.log"
+      },
+      "after_final_parity_four": {
+        "passed": 4,
+        "duration": "48.3s",
+        "log": "logs/after-parity-four.log"
+      },
+      "after_final_worker_and_mobile": {
+        "passed": 3,
+        "duration": "34.0s",
+        "log": "logs/after-worker-mobile-final.log"
+      },
+      "after_final_mobile_review": {
+        "passed": 2,
+        "duration": "21.5s",
+        "log": "logs/after-mobile-review-final.log",
+        "details": "Strict scroll alignment captures the real below-fold tables; a normal click on Revisar opens the unsaved planning modal in both mobile themes."
+      },
+      "after_final_approval_four": {
+        "passed": 4,
+        "duration": "25.5s",
+        "workers": 1,
+        "log": "logs/after-approval-final-four.log",
+        "env": "BLOCK3_REFERENCE_ONLY=approval",
+        "contexts": [
+          {
+            "phase": "after",
+            "width": 1440,
+            "height": 1000,
+            "theme": "light",
+            "screenshots": [
+              "reference-8-vacation-review-1440-light.png"
+            ],
+            "synthetic_backend": true,
+            "business_writes": [],
+            "page_errors": [],
+            "normal_clicks": true,
+            "approval_preserved": true,
+            "auxiliary_controls_accessible": true,
+            "overlay_without_blur": true
+          },
+          {
+            "phase": "after",
+            "width": 1440,
+            "height": 1000,
+            "theme": "dark",
+            "screenshots": [
+              "reference-8-vacation-review-1440-dark.png"
+            ],
+            "synthetic_backend": true,
+            "business_writes": [],
+            "page_errors": [],
+            "normal_clicks": true,
+            "approval_preserved": true,
+            "auxiliary_controls_accessible": true,
+            "overlay_without_blur": true
+          },
+          {
+            "phase": "after",
+            "width": 390,
+            "height": 844,
+            "theme": "light",
+            "screenshots": [
+              "reference-8-vacation-review-390-light.png",
+              "reference-8-confirmation-control-390-light.png"
+            ],
+            "synthetic_backend": true,
+            "business_writes": [],
+            "page_errors": [],
+            "normal_clicks": true,
+            "approval_preserved": true,
+            "auxiliary_controls_accessible": true,
+            "overlay_without_blur": true
+          },
+          {
+            "phase": "after",
+            "width": 390,
+            "height": 844,
+            "theme": "dark",
+            "screenshots": [
+              "reference-8-vacation-review-390-dark.png",
+              "reference-8-confirmation-control-390-dark.png"
+            ],
+            "synthetic_backend": true,
+            "business_writes": [],
+            "page_errors": [],
+            "normal_clicks": true,
+            "approval_preserved": true,
+            "auxiliary_controls_accessible": true,
+            "overlay_without_blur": true
+          }
+        ]
+      },
+      "after_final_worker_bases": {
+        "passed": 2,
+        "duration": "17.6s",
+        "workers": 1,
+        "log": "logs/after-worker-bases-final-two.log",
+        "command": "BLOCK3_REFERENCE_PHASE=after PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/block3-vacation-references.spec.js --grep 'real calibrated model|candidate score bases' --workers=1",
+        "homogeneous_model": {
+          "passed": true,
+          "synthetic_backend": true,
+          "actual_model_contract": "linear / validated",
+          "observed_sample": 180,
+          "physical_unit": "pieces",
+          "productive_rows": 3,
+          "production_ranked": true,
+          "mixed_bases_fallback": false,
+          "business_writes": [],
+          "page_errors": []
+        },
+        "mixed_bases": {
+          "passed": true,
+          "synthetic_backend": true,
+          "actual_model_contract": "linear / validated",
+          "observed_sample": 180,
+          "physical_unit": "pieces",
+          "productive_rows": 3,
+          "production_ranked": false,
+          "mixed_bases_fallback": true,
+          "business_writes": [],
+          "page_errors": []
+        }
+      }
+    },
+    "calibrated_worker": {
+      "passed": true,
+      "synthetic_backend": true,
+      "actual_model_contract": "linear / validated",
+      "observed_sample": 180,
+      "physical_unit": "pieces",
+      "productive_rows": 3,
+      "production_ranked": true,
+      "mixed_bases_fallback": false,
+      "business_writes": [],
+      "page_errors": []
+    },
+    "network": "All Supabase HTTP requests intercepted by synthetic fixtures. Zero remote business mutations; no message delivery or fabricated receipt.",
+    "checks": "JS/JSX/CSS parsed; git diff --check passed; no own unused imports in the checked components.",
+    "commands": {
+      "before": "BLOCK3_REFERENCE_PHASE=before PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/block3-vacation-references.spec.js --workers=1",
+      "after": "BLOCK3_REFERENCE_PHASE=after PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/block3-vacation-references.spec.js --workers=1",
+      "final_mobile": "same after environment; --grep \"after 390\" --workers=1"
+    },
+    "final_refinement_unit": {
+      "passed": 42,
+      "files": 3,
+      "duration": "9.16s",
+      "workers": 1,
+      "log": "logs/unit-final-refinements-42.log",
+      "scope": [
+        "Workflow14",
+        "AutoPlanner UI10",
+        "AutoPlanner motor18"
+      ],
+      "includes": [
+        "two-phase approval and revision unchanged",
+        "mixed score bases retain coverage",
+        "homogeneous goal score ranks",
+        "both basis UI labels",
+        "secondary actions remain accessible"
+      ]
+    },
+    "goal_loading_final_unit": {
+      "passed": 11,
+      "files": 1,
+      "duration": "5.11s",
+      "workers": 1,
+      "log": "logs/unit-goal-loading-final-11.log",
+      "command": "npx vitest run --config /private/tmp/leoflow-block3-vacations-vitest.mjs src/components/people/PeopleVacationAutoPlanner.test.jsx --maxWorkers=1 --no-file-parallelism",
+      "scope": "UI11 includes all previous generator UI cases plus goal-loading guard and goal-context invalidation without a people revision."
+    }
+  },
+  "visual_review": {
+    "desktop": [
+      "reference-6-vacation-planning-1440-light.png",
+      "reference-7-absences-1440-light.png",
+      "reference-8-vacation-review-1440-light.png",
+      "reference-10-vacation-generator-1440-light.png",
+      "reference-8-vacation-review-1440-dark.png"
+    ],
+    "mobile": [
+      "reference-6-vacation-planning-390-light.png",
+      "reference-8-confirmation-control-390-dark.png",
+      "reference-7-source-control-390-light.png",
+      "reference-10-results-390-dark.png",
+      "reference-10-suggestions-390-light.png"
+    ],
+    "notes": "Reference mock numbers and categories were not inserted into production. Unknown coverage/production remains pending. Dates/personnel/quantities in this evidence are synthetic only.",
+    "reference_8_final": {
+      "passed": true,
+      "desktop_dimensions": "680px wide, approximately 712px tall in the 1440x1000 fixture",
+      "overlay": "opt-in clear overlay without blur",
+      "main_footer": [
+        "Fechar",
+        "Continuar para confirmação"
+      ],
+      "auxiliary_controls": "Mais ações closed by default; original simulation/share/back, RH documents and CLT guidance remain available through normal clicks.",
+      "native_days": "Original number input and boundaries retained, with a decorative non-intercepting arrow.",
+      "mobile": "Native date editing/focus, clear scroll, full main footer, additional controls and document fields verified with normal clicks in both themes."
+    },
+    "worker_final": {
+      "inspected": true,
+      "screenshots": [
+        "generator-calibrated-model-1440-light.png",
+        "generator-mixed-bases-1440-light.png"
+      ],
+      "observations": "Homogeneous model shows 320→240, delta-80 pieces and observed180 in three date rows, plus explicit model-loss/goal-load unknown label. Original mixed fixture shows A conferir and reason, preserves physical details and review without saving. All values are synthetic fixtures."
+    }
+  },
+  "corrections_during_QA": [
+    "Baseline mobile locator initially selected the hidden desktop table; it now selects the visible representation.",
+    "A CSS eyebrow initially changed the accessible heading; replaced with an aria-hidden span, keeping exact canonical title assertions.",
+    "Shared CSS initially overrode scoped padding/KPI composition; specificity fixed and final four-context capture passed.",
+    "An overbroad class-prefix replacement temporarily affected modal section selectors; restored and recaptured all four contexts.",
+    "Mobile selection no longer repeats the table select-all checkbox within every card; mobile review is tested using a normal click.",
+    "Final root review of reference8 requested a clear unblurred overlay and fewer initial controls; final four-context approval-only capture passed with original auxiliary actions disclosed.",
+    "The original Worker visual fixture provides weekday goals but none on weekends. After score_basis was introduced it correctly selected staffing fallback. That original case is preserved as a mixed-basis E2E; a separate explicitly goal-less fixture validates homogeneous model comparison. All 8-window/180-sample/3-row assertions and original timeouts remain unchanged.",
+    "Static review found goal loading/context changes missing from the generator readiness/fingerprint. Added minimal readiness/invalidation and a relevant UI test; UI11 and both actual Worker browser cases passed."
+  ],
+  "baseline_export": {
+    "directory": "/private/tmp/leoflow-block3-vacations-before-20261102",
+    "commit": "ed1aa38e06f9067a2127875a60645dc247aa3ba5",
+    "method": "git archive + preverified node_modules symlink",
+    "frozen_checkout_edited": false
+  },
+  "owned_server": {
+    "last_session": 65584,
+    "last_pid": 68513,
+    "port": 4203,
+    "exit_code": 130,
+    "stopped_by": "Ctrl+C",
+    "port_free_at_handoff": true,
+    "cache": "absolute /private/tmp",
+    "hmr": false,
+    "watch": false
+  },
+  "handoff": "Final UI11 and Worker2 passed serially. Own Vite stopped; CPU/4203 delivered directly to B and root. No further tests/build/browser by this owner.",
+  "source_sha256": {
+    "src/pages/people/VacationPlanning.jsx": "3dc69567ef176e831bc0faadf6cc7efea9ae4454e9eab0ff272f79d7509fd1a0",
+    "src/pages/people/Absences.jsx": "ba128e9e22861da1b5222c7142e0e7ce5909374f312a25e0514ea54513051d66",
+    "src/pages/people/Absences.reference.test.jsx": "b27ecd87caa0a0d77d28de426bb473e8db595a2ef58a836aece42fc34edc7f42",
+    "src/components/people/PeopleVacationWorkflowEditor.jsx": "d99f206df6a419fb81bb00940f5b0d36e154c6bd5483bb4f2b441846dd339c92",
+    "src/components/people/PeopleVacationAutoPlanner.jsx": "e1d915db804fcfbcf0766fdc5f83d515643719eca5917aa7da515c6bf92f684e",
+    "src/components/people/PeopleVacationAutoPlanner.test.jsx": "d13cee2903ec185cf86a25e261f3acb7bca2cca7b900e7babfb75cec10f77e50",
+    "src/components/people/PeopleVacationDates.jsx": "d4482a1759c1f145f9435e52757fc09c06fc142be7a79ddb5a4e957db73b5ae5",
+    "src/components/people/PeopleVacationAbono.jsx": "28796bca8cf56c123833369435524639211ba32e7115e76f5f759f62eedd05d7",
+    "src/components/people/PeopleVacationReferenceFilters.jsx": "727bd68430bac79f880176f16efa098d4afa227f40f7356bac5e21287a73049b",
+    "src/components/people/peopleVacationReferences.css": "36258001cd4fce8345bba2a9521da9ac05e0f81a9f19de96455298dcea85e03e",
+    "src/components/people/peopleVacationPlanning.js": "e16573b25a7742e6196a8e1107ed318a738fb6587b0a417610556e470907bb36",
+    "src/lib/peopleVacationAutoPlanner.js": "4391f91b63d909723dc0d727ee3cae494c3497c1d4a650c885c6b93a8c13372c",
+    "src/lib/peopleVacationAutoPlanner.test.js": "0b5d9e7c7128859739f7d1c9cb8d1116df8f8d71b2d21ff9d04628407e12e7d0",
+    "src/lib/peopleVacationReferenceData.js": "8df2ec6132f3888cc3664578b9853d20860b29e9389b912e10b92d7885e0b091",
+    "src/lib/peopleVacationReferenceData.test.js": "0b69adda7c76dcdb9773e4fe778d5065ea2e5c48f943aa5584bbb3221b93ea29",
+    "src/lib/peopleVacationPlanner.worker.js": "80784c743e3d79d2712377f59dbbc043db9ca77dc88940641954cb81e3d630ca",
+    "tests/e2e/block3-vacation-references-fixture.js": "72af72f0fa1887d627a9823c210b2d15b980ea77690b775b6f41e67e866773e4",
+    "tests/e2e/block3-vacation-references.spec.js": "7f57135927347121bbe5119fe0860327fd78997c05fd96b03052f6e3280f3ad3",
+    "src/components/people/PeopleVacationWorkflowEditor.test.jsx": "df00e07b3d15bffb9b8193861c1a9e5c59ea19754c367c589e8d3d0ae5226f45"
+  },
+  "dependency_sha256": {
+    "src/lib/peopleVacationProductionImpact.js": "846f677cefdc955d68f7243c19b0c5e5ec84508e579f6d83d657d1a1ffb36690",
+    "src/lib/peopleCapacitySnapshot.js": "4ee824b16659c88491e78ed423a3c1d1fb16d0ff51b5cd8cdab89c652311ebe6",
+    "src/lib/peopleDashboardSources.js": "060d9c41ba5db79c677e8f5b2e1607b34fac0599d946f5c1b81137a18f8faba6"
+  },
+  "no_commit_push_deploy": true,
+  "known_gate_followup": "Legacy vacation row actions require opening the visible row menu. B reports final legacy5/5 PASS23.6s after adapting those presentation locators; no old assertions or timeouts were relaxed by this owner."
+}

@@ -1,0 +1,53 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+stderr | src/components/people/PeopleConfiguration.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/Sectors.list.test.jsx (3 tests) 802ms
+   ✓ shows the same sector and associations in list and card views, keeping edit available  498ms
+ ✓ src/pages/CellsAndGoals.permissions.test.jsx (4 tests) 1934ms
+   ✓ Células, postos e metas em modo de consulta > disables creation, editing, deletion and active switches without blocking the data view  825ms
+   ✓ keeps filtered list rows, three shifts, details and read-only permissions when changing views  548ms
+   ✓ retains authorized mutations in the list view  323ms
+stderr | src/pages/Users.people-refresh.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/Users.people-refresh.test.jsx (1 test) 308ms
+   ✓ saving the user team re-fetches the registered roster through the actual Users mutation without reloading  303ms
+stderr | src/pages/Users.permissions.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/Users.permissions.test.jsx (1 test) 223ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/people/PeopleConfiguration.test.jsx [ src/components/people/PeopleConfiguration.test.jsx ]
+Error: [vitest] No "workspaceFetch" export is defined on the "@/lib/sectorWorkspaceRuntime.mjs" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+vi.mock(import("@/lib/sectorWorkspaceRuntime.mjs"), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    // your mocked methods
+  }
+})
+
+ ❯ src/lib/supabaseClient.js:174:44
+    172| 
+    173| export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+    174|   global: { fetch: createAuthDeadlineFetch(workspaceFetch) },
+       |                                            ^
+    175|   auth: {
+    176|     autoRefreshToken: true,
+ ❯ src/lib/AuthContext.jsx:2:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 4 passed (5)
+      Tests  9 passed (9)
+   Start at  19:19:29
+   Duration  20.31s (transform 1.46s, setup 1.47s, collect 7.44s, tests 3.27s, environment 3.25s, prepare 493ms)
+

@@ -13,7 +13,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ShieldAlert, Users as UsersIcon, Shield, Clock, ShieldCheck,
-  Activity, CheckCircle2, RefreshCw, Send, UserCheck, Check, Loader2
+  Activity, CheckCircle2, RefreshCw, Send, UserCheck, Check, Loader2, Search, Plus, LayoutGrid
 } from 'lucide-react';
 import CreateUserModal from '@/components/users/CreateUserModal';
 import AccountSectorAccessPanel from '@/components/sectors/AccountSectorAccessPanel';
@@ -31,6 +31,8 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import '@/components/design/block3AdminReference.css';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function Users({ reportsOnly = false }) {
@@ -39,6 +41,8 @@ export default function Users({ reportsOnly = false }) {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [saving, setSaving] = useState(false);
+  const [accountSearch, setAccountSearch] = useState('');
+  const [accountEditing, setAccountEditing] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [sectorProfileToReview, setSectorProfileToReview] = useState('');
 
@@ -328,14 +332,14 @@ export default function Users({ reportsOnly = false }) {
   const schedulesReady = enabledSchedules.length > 0 && enabledSchedules.every((schedule) => schedule.next_run_at);
 
   return (
-    <div className={reportsOnly ? "p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6" : "lf-reference-page people-admin-users"}>
+    <div className={reportsOnly ? "p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6" : "lf-reference-page people-admin-users b3-users-reference"}>
       {reportsOnly ? <PageHeader
         title={reportsOnly ? "Envio de relatórios" : "Controle Operacional & Acessos"}
         subtitle={reportsOnly ? "Escolha os contatos ou um grupo, defina o horário e confira o relatório antes de enviar." : "Gerenciamento de contas e permissões de acesso por célula e setor."}
         icon={UsersIcon}
-      /> : <ReferencePageHeader title="Controle Operacional & Acessos" eyebrow="Usuários" description="Gerenciamento de contas e permissões de acesso por célula e setor." icon={UsersIcon} />}
+      /> : <ReferencePageHeader title="Usuários" eyebrow="Controle Operacional & Acessos" icon={LayoutGrid} actions={<><div className="b3-header-search"><Search aria-hidden="true" className="size-4" /><Input aria-label="Buscar contas" value={accountSearch} disabled={accountEditing} onChange={event => setAccountSearch(event.target.value)} placeholder="Buscar por nome, e-mail ou papel..." /></div>{canManageUsers && <Button onClick={() => setIsCreateModalOpen(true)}><Plus className="size-4" />Cadastrar usuário</Button>}</>} />}
 
-      {!reportsOnly && authorizationUser?.role === 'admin' && <details className="user-sector-disclosure" open={Boolean(sectorProfileToReview)}><summary>Escopos de setor · autorizações e revisão de acesso</summary><AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} /></details>}
+
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1 rounded-xl">
@@ -378,6 +382,8 @@ export default function Users({ reportsOnly = false }) {
             />
           )}
           <UserList
+            searchQuery={accountSearch}
+            onEditingChange={setAccountEditing}
             loading={isLoadingUsers}
             users={users}
             currentUserId={authorizationUser?.id}
@@ -677,6 +683,7 @@ export default function Users({ reportsOnly = false }) {
           </TabsContent>
         )}
       </Tabs>
+      {!reportsOnly && authorizationUser?.role === 'admin' && <details className="user-sector-disclosure" open={Boolean(sectorProfileToReview)}><summary>Escopos de setor · autorizações e revisão de acesso</summary><AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} /></details>}
     </div>
   );
 }

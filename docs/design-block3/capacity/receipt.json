@@ -1,0 +1,1345 @@
+{
+  "schema": 1,
+  "generated_at": "2026-11-02T23:36:48.372342+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-people-capacity-references-20261102",
+  "base": "ed1aa38e06f9067a2127875a60645dc247aa3ba5",
+  "checkout": "/private/tmp/leoflow-people-capacity-references-20261102",
+  "references": [
+    1,
+    3,
+    11
+  ],
+  "status": "local_qa_complete_global_gates_owned_by_coordination",
+  "writes_remote": 0,
+  "committed_pushed_or_deployed": false,
+  "qa": {
+    "unit_focal": {
+      "passed": 48,
+      "total": 48,
+      "seconds": 11.17
+    },
+    "unit_regressions_initial": {
+      "passed": 130,
+      "total": 131,
+      "seconds": 35.27,
+      "failure": "synchronous title assertion on lazy reference page"
+    },
+    "unit_workspace_corrected": {
+      "passed": 18,
+      "total": 18,
+      "seconds": 11.22
+    },
+    "unit_refinement": {
+      "passed": 37,
+      "total": 37,
+      "seconds": 14.83
+    },
+    "unit_final_11_columns": {
+      "passed": 54,
+      "total": 54,
+      "seconds": 27.18
+    },
+    "browser_before": {
+      "passed": 5,
+      "total": 5,
+      "seconds": 39.6
+    },
+    "browser_after_final": {
+      "passed": 5,
+      "total": 5,
+      "duration_reported": "1.1m",
+      "log": "logs/leoflow-block3-capacity-density-final-browser.log"
+    },
+    "browser_legacy": {
+      "passed": 5,
+      "total": 5,
+      "seconds": 23.6
+    },
+    "lint_scoped": {
+      "exit_code": 0,
+      "errors": 0,
+      "warnings": 0,
+      "files": 20
+    },
+    "reference1_semantics_unit": {
+      "passed": 18,
+      "total": 18,
+      "seconds": 10.18
+    },
+    "reference1_semantics_browser": {
+      "passed": 5,
+      "total": 5,
+      "seconds": 34.1,
+      "log": "logs/leoflow-block3-capacity-reference1-semantics-final-browser.log"
+    },
+    "reference1_semantics_lint": {
+      "exit_code": 0,
+      "errors": 0,
+      "warnings": 0,
+      "files": 8
+    },
+    "reference1_semantics_initial_browser": {
+      "failed": 3,
+      "interrupted": 1,
+      "not_run": 1,
+      "cause": "Origin builder correctly stripped editor; fixed by appending only the authorized literal editor after the context builder. Shared whitelist unchanged."
+    },
+    "reference1_coherence_unit": {
+      "passed": 20,
+      "total": 20,
+      "seconds": 10.65
+    },
+    "reference1_coherence_browser": {
+      "passed": 5,
+      "total": 5,
+      "seconds": 38.4,
+      "log": "logs/leoflow-block3-capacity-reference1-coherence-browser.log"
+    },
+    "reference1_coherence_lint": {
+      "exit_code": 0,
+      "errors": 0,
+      "warnings": 0,
+      "files": 7
+    },
+    "note": "Unit executions overlap. Global SQL/unit/type/lint/build/interactivity and integrated vacation Worker evidence belong to coordination and the vacation unit."
+  },
+  "captures": [
+    {
+      "path": "before/reference-1-1288-light.png",
+      "sha256": "aeafbce01e28389bea58925af194504d8c77ba8e7af68f52d542bb6cda3fa1b5",
+      "width": 1288,
+      "height": 744,
+      "bytes": 140983
+    },
+    {
+      "path": "before/reference-1-1440-dark.png",
+      "sha256": "f6ab77a94da1e4d6dde14cd3f70cb9a9b9151fe8cea98432a1bef4a258b56b36",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 198371
+    },
+    {
+      "path": "before/reference-1-1440-light.png",
+      "sha256": "fd1557d0437482c0afc91ded6c8f7b6faeaafa76d18a20d14687786db8592ab7",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 192447
+    },
+    {
+      "path": "before/reference-1-390-dark.png",
+      "sha256": "0639b8ee5dad2bc9242bf082e84ea7e22d83185d5ffd539f636a890c1bcbe581",
+      "width": 390,
+      "height": 844,
+      "bytes": 64230
+    },
+    {
+      "path": "before/reference-1-390-light.png",
+      "sha256": "3b33f54cefa0946d2709d8b4cbcd26c627ef5c84e28816cf1667a274a7588fc2",
+      "width": 390,
+      "height": 844,
+      "bytes": 62267
+    },
+    {
+      "path": "before/reference-1-surface-1288-light.png",
+      "sha256": "c6bee1fc1f713c04c6276920c136ec76407ddcdbb92ccd6c787c47c17d212b9e",
+      "width": 1224,
+      "height": 1928,
+      "bytes": 132909
+    },
+    {
+      "path": "before/reference-1-surface-1440-dark.png",
+      "sha256": "fb6c2e9430853c07dc5233effc9f1365a4546b4817877fe0b77a9e9a83b9896d",
+      "width": 1376,
+      "height": 1896,
+      "bytes": 185937
+    },
+    {
+      "path": "before/reference-1-surface-1440-light.png",
+      "sha256": "f9c3017bc49b12914dd709d73f0b46f89a76b0b091c3364e0c425c2084770af9",
+      "width": 1376,
+      "height": 1896,
+      "bytes": 180846
+    },
+    {
+      "path": "before/reference-1-surface-390-dark.png",
+      "sha256": "1a2a14fc3823a2f00c0eb3a1c2ba3a21b6a97ef7af760b0be9cd6862e25bfe57",
+      "width": 390,
+      "height": 5532,
+      "bytes": 76281
+    },
+    {
+      "path": "before/reference-1-surface-390-light.png",
+      "sha256": "f856b7d9bf1bde263607640f5624e33b345f41829567cd0ef0d4f36ad666083f",
+      "width": 390,
+      "height": 5532,
+      "bytes": 74355
+    },
+    {
+      "path": "before/reference-1-viewport-1288-light.png",
+      "sha256": "aeafbce01e28389bea58925af194504d8c77ba8e7af68f52d542bb6cda3fa1b5",
+      "width": 1288,
+      "height": 744,
+      "bytes": 140983
+    },
+    {
+      "path": "before/reference-1-viewport-1440-dark.png",
+      "sha256": "00ec0726f393b8de1b302daa41c74c3a0c15d6ecf141cbd6a2fb816495a9aecd",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 198626
+    },
+    {
+      "path": "before/reference-1-viewport-1440-light.png",
+      "sha256": "0f738a499de3301e44590a5d95fc91a2bfd7c02b2fcbe83fad900774a1682bd1",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 192761
+    },
+    {
+      "path": "before/reference-1-viewport-390-dark.png",
+      "sha256": "0639b8ee5dad2bc9242bf082e84ea7e22d83185d5ffd539f636a890c1bcbe581",
+      "width": 390,
+      "height": 844,
+      "bytes": 64230
+    },
+    {
+      "path": "before/reference-1-viewport-390-light.png",
+      "sha256": "3b33f54cefa0946d2709d8b4cbcd26c627ef5c84e28816cf1667a274a7588fc2",
+      "width": 390,
+      "height": 844,
+      "bytes": 62267
+    },
+    {
+      "path": "before/reference-11-1288-light.png",
+      "sha256": "f92cdc910e7fbb3344bb5181b9e7ba8f37c00ec47a944c1fa5602d6f1916b833",
+      "width": 1288,
+      "height": 750,
+      "bytes": 123487
+    },
+    {
+      "path": "before/reference-11-1440-dark.png",
+      "sha256": "c2a7dcd8e5d9359dfb7439ae1e99d18d1f15fa551a0a002e6485a2866124f5dc",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 154130
+    },
+    {
+      "path": "before/reference-11-1440-light.png",
+      "sha256": "a0fd549743caa5d95e265cdd3d4aa058d47c7815fc1582336810109ce7075700",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 150033
+    },
+    {
+      "path": "before/reference-11-390-dark.png",
+      "sha256": "ee831479768a7832f9d41258d3a9fc5b9cfe3c92ff220b7070c99301b2c0d650",
+      "width": 390,
+      "height": 844,
+      "bytes": 71741
+    },
+    {
+      "path": "before/reference-11-390-light.png",
+      "sha256": "ccb9b479f21d065b5a09d29f3d97720d2634f26a78dd87a0a02bcf4166e6f9b0",
+      "width": 390,
+      "height": 844,
+      "bytes": 71078
+    },
+    {
+      "path": "before/reference-11-surface-1288-light.png",
+      "sha256": "0f221cfaeb6fb0546560211a6cdf733c76e252ba46fe060ed0e75012d7f3eb40",
+      "width": 1224,
+      "height": 1144,
+      "bytes": 110070
+    },
+    {
+      "path": "before/reference-11-surface-1440-dark.png",
+      "sha256": "31ab23a1a978f00e21e6bf61a6c197fa4de19ce04bdb184611ed9d03f49a4f5a",
+      "width": 1376,
+      "height": 1144,
+      "bytes": 136179
+    },
+    {
+      "path": "before/reference-11-surface-1440-light.png",
+      "sha256": "852d1eece4cac683d6c9aeccfbcfdba3e6ba35a86acffad44fb3e0fdb9a55f90",
+      "width": 1376,
+      "height": 1144,
+      "bytes": 132807
+    },
+    {
+      "path": "before/reference-11-surface-390-dark.png",
+      "sha256": "029276b77170e4b20fccf1903056546911ef7dcc32ba6cd5490ec489192dfd1a",
+      "width": 390,
+      "height": 2970,
+      "bytes": 76641
+    },
+    {
+      "path": "before/reference-11-surface-390-light.png",
+      "sha256": "182cfa573c30bb5c6168bbeb950d836b6559b04596f081ed9661f577871c1e95",
+      "width": 390,
+      "height": 2970,
+      "bytes": 75909
+    },
+    {
+      "path": "before/reference-11-viewport-1288-light.png",
+      "sha256": "f92cdc910e7fbb3344bb5181b9e7ba8f37c00ec47a944c1fa5602d6f1916b833",
+      "width": 1288,
+      "height": 750,
+      "bytes": 123487
+    },
+    {
+      "path": "before/reference-11-viewport-1440-dark.png",
+      "sha256": "c2a7dcd8e5d9359dfb7439ae1e99d18d1f15fa551a0a002e6485a2866124f5dc",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 154130
+    },
+    {
+      "path": "before/reference-11-viewport-1440-light.png",
+      "sha256": "a0fd549743caa5d95e265cdd3d4aa058d47c7815fc1582336810109ce7075700",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 150033
+    },
+    {
+      "path": "before/reference-11-viewport-390-dark.png",
+      "sha256": "7eff3ae3ebeb3eb2db291694d5ee3db6946072687029edbd688a78abf740d444",
+      "width": 390,
+      "height": 844,
+      "bytes": 72001
+    },
+    {
+      "path": "before/reference-11-viewport-390-light.png",
+      "sha256": "ccb9b479f21d065b5a09d29f3d97720d2634f26a78dd87a0a02bcf4166e6f9b0",
+      "width": 390,
+      "height": 844,
+      "bytes": 71078
+    },
+    {
+      "path": "before/reference-3-1288-light.png",
+      "sha256": "2788bd6d8e787ba242dde4ffecd1ba3448107d307949163b1e5a3bf8da189d68",
+      "width": 1288,
+      "height": 744,
+      "bytes": 113935
+    },
+    {
+      "path": "before/reference-3-1440-dark.png",
+      "sha256": "f4db724de3372414dc4abba23d3c3fc77b959f6850a9d4c376be36139d705f43",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 129026
+    },
+    {
+      "path": "before/reference-3-1440-light.png",
+      "sha256": "210b99c1f7f794ea3d02d59c571933cd778cc66a1e710f06814163d1768d8157",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 129465
+    },
+    {
+      "path": "before/reference-3-390-dark.png",
+      "sha256": "9dc9a584e786ee6727dc9b350c7d1767ed9efda3522ff18090d73f734c893baf",
+      "width": 390,
+      "height": 844,
+      "bytes": 66141
+    },
+    {
+      "path": "before/reference-3-390-light.png",
+      "sha256": "5f7f8b28a66f16dd80b4fcbd83f4f66b5e06ddd6eaf4c793156c686bfc597bfd",
+      "width": 390,
+      "height": 844,
+      "bytes": 65618
+    },
+    {
+      "path": "before/reference-3-surface-1288-light.png",
+      "sha256": "5301b65e84edcefc2233fa90c1f16caae5195e2419f089997c060768a92bdcb7",
+      "width": 1224,
+      "height": 918,
+      "bytes": 97857
+    },
+    {
+      "path": "before/reference-3-surface-1440-dark.png",
+      "sha256": "700891397bbeac7d2253abf85eb642c00f12e96bbd595afc324af13f6d44f1fe",
+      "width": 1376,
+      "height": 944,
+      "bytes": 108689
+    },
+    {
+      "path": "before/reference-3-surface-1440-light.png",
+      "sha256": "c47f5fce84c920be46e7fa4ae13e018a533f930bba721eaba1e8fd8c23999674",
+      "width": 1376,
+      "height": 944,
+      "bytes": 109723
+    },
+    {
+      "path": "before/reference-3-surface-390-dark.png",
+      "sha256": "9fe6903af4de2a959d449bbd0e7d4871b975b969da8531a0dce0c6bbfad67e5e",
+      "width": 390,
+      "height": 2799,
+      "bytes": 69428
+    },
+    {
+      "path": "before/reference-3-surface-390-light.png",
+      "sha256": "9490583f54145623022e5df900a02e1343e98dcbc33cf97fa282a37645e76506",
+      "width": 390,
+      "height": 2799,
+      "bytes": 69188
+    },
+    {
+      "path": "before/reference-3-viewport-1288-light.png",
+      "sha256": "2788bd6d8e787ba242dde4ffecd1ba3448107d307949163b1e5a3bf8da189d68",
+      "width": 1288,
+      "height": 744,
+      "bytes": 113935
+    },
+    {
+      "path": "before/reference-3-viewport-1440-dark.png",
+      "sha256": "77451724b2d615c3042adff231d728526c5bc148a77b7d1bb8da6c92faef102e",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 128990
+    },
+    {
+      "path": "before/reference-3-viewport-1440-light.png",
+      "sha256": "210b99c1f7f794ea3d02d59c571933cd778cc66a1e710f06814163d1768d8157",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 129465
+    },
+    {
+      "path": "before/reference-3-viewport-390-dark.png",
+      "sha256": "97e3be0931bb18201d2c357a7a26d327d7b79465cf34bbfeca4fabe6a5c94796",
+      "width": 390,
+      "height": 844,
+      "bytes": 66285
+    },
+    {
+      "path": "before/reference-3-viewport-390-light.png",
+      "sha256": "5f7f8b28a66f16dd80b4fcbd83f4f66b5e06ddd6eaf4c793156c686bfc597bfd",
+      "width": 390,
+      "height": 844,
+      "bytes": 65618
+    },
+    {
+      "path": "after/reference-1-1288-light.png",
+      "sha256": "a1f412620d8c61fd22a915971f57ab727de184433284293e638a1c008e47c8d5",
+      "width": 1288,
+      "height": 744,
+      "bytes": 181529
+    },
+    {
+      "path": "after/reference-1-1440-dark.png",
+      "sha256": "6cd4405e35708adc24852f3de2ec2de742b3813d16f1e4fb9fef13845d8934b4",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 212229
+    },
+    {
+      "path": "after/reference-1-1440-light.png",
+      "sha256": "8250a0b944a7de533a9ab727f2a5acc1a699219e6766f7ab266b21ae78b08025",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 233827
+    },
+    {
+      "path": "after/reference-1-390-dark.png",
+      "sha256": "abb56e708f4ca7be89ea537e91432ba2c73ce35325bac3d6f1ec3c8ad53d423d",
+      "width": 390,
+      "height": 844,
+      "bytes": 77990
+    },
+    {
+      "path": "after/reference-1-390-light.png",
+      "sha256": "febd8fa8d4ca3ec5d0c835da19fabda91be0d34203fdd221323bb34a69e2b079",
+      "width": 390,
+      "height": 844,
+      "bytes": 91388
+    },
+    {
+      "path": "after/reference-1-surface-1288-light.png",
+      "sha256": "cae4cb7cdaba81b6c639c53f30fee7ec8798a8508e4b3a395869becdb1ffb4a0",
+      "width": 1224,
+      "height": 1302,
+      "bytes": 167183
+    },
+    {
+      "path": "after/reference-1-surface-1440-dark.png",
+      "sha256": "a4ddce2e7322fbabb3f15a76d5d55369da6e2441f17900e26b4824aabe725e29",
+      "width": 1376,
+      "height": 1302,
+      "bytes": 193290
+    },
+    {
+      "path": "after/reference-1-surface-1440-light.png",
+      "sha256": "35c35212bff31004a3febc22832da7f2ad15d7a8e297fb0e17780a7208ed144f",
+      "width": 1376,
+      "height": 1302,
+      "bytes": 215039
+    },
+    {
+      "path": "after/reference-1-surface-390-dark.png",
+      "sha256": "813867883dfa91a6df4e2969680a1aa19c819d9897f20c5f0dc937fedac86f7c",
+      "width": 390,
+      "height": 3893,
+      "bytes": 86070
+    },
+    {
+      "path": "after/reference-1-surface-390-light.png",
+      "sha256": "fd837e6574eb0ccad16480bb091b89e66481044a16057fd9a141ae122e00f527",
+      "width": 390,
+      "height": 3893,
+      "bytes": 99092
+    },
+    {
+      "path": "after/reference-1-viewport-1288-light.png",
+      "sha256": "a1f412620d8c61fd22a915971f57ab727de184433284293e638a1c008e47c8d5",
+      "width": 1288,
+      "height": 744,
+      "bytes": 181529
+    },
+    {
+      "path": "after/reference-1-viewport-1440-dark.png",
+      "sha256": "6cd4405e35708adc24852f3de2ec2de742b3813d16f1e4fb9fef13845d8934b4",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 212229
+    },
+    {
+      "path": "after/reference-1-viewport-1440-light.png",
+      "sha256": "8250a0b944a7de533a9ab727f2a5acc1a699219e6766f7ab266b21ae78b08025",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 233827
+    },
+    {
+      "path": "after/reference-1-viewport-390-dark.png",
+      "sha256": "abb56e708f4ca7be89ea537e91432ba2c73ce35325bac3d6f1ec3c8ad53d423d",
+      "width": 390,
+      "height": 844,
+      "bytes": 77990
+    },
+    {
+      "path": "after/reference-1-viewport-390-light.png",
+      "sha256": "febd8fa8d4ca3ec5d0c835da19fabda91be0d34203fdd221323bb34a69e2b079",
+      "width": 390,
+      "height": 844,
+      "bytes": 91388
+    },
+    {
+      "path": "after/reference-11-1288-light.png",
+      "sha256": "ba2b17f7873bf2d1257e0c48a17f1e2fd080e1c4ea6aeb7cf709b6639807237c",
+      "width": 1288,
+      "height": 750,
+      "bytes": 213373
+    },
+    {
+      "path": "after/reference-11-1440-dark.png",
+      "sha256": "f930ff1dad556a8213b157ce57ffbfc8fc47da24ef6135ae4528ee65d2915aa7",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 237477
+    },
+    {
+      "path": "after/reference-11-1440-light.png",
+      "sha256": "3f24e9c9d3ac2ed8c3b0812c08daf1fbfcf701865fbcc8af8906526d941d7680",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 274281
+    },
+    {
+      "path": "after/reference-11-390-dark.png",
+      "sha256": "b015f0de21e62c3c1ed1b4b8658e9e1e11e14f53e37fd4138eb0000206bbcb37",
+      "width": 390,
+      "height": 844,
+      "bytes": 83296
+    },
+    {
+      "path": "after/reference-11-390-light.png",
+      "sha256": "db3e78c011a6f4df1da215de763862cc8a3912a38ed8ba75afa1391e9492a95d",
+      "width": 390,
+      "height": 844,
+      "bytes": 97961
+    },
+    {
+      "path": "after/reference-11-surface-1288-light.png",
+      "sha256": "80d0f87e0cb21b3bd1ab16c448411cac8279a09e95337ef398ff8558e7afe536",
+      "width": 1224,
+      "height": 1131,
+      "bytes": 196455
+    },
+    {
+      "path": "after/reference-11-surface-1440-dark.png",
+      "sha256": "56bff6eeca9b696053070ac434b355e92b2d2813c052fa2b267c3a31ea1938b5",
+      "width": 1376,
+      "height": 1131,
+      "bytes": 217369
+    },
+    {
+      "path": "after/reference-11-surface-1440-light.png",
+      "sha256": "b8d69d1e84fc61489563f79e0df6c62f8c94c46e0f7e6d0080726eb5b8bd94b5",
+      "width": 1376,
+      "height": 1131,
+      "bytes": 253141
+    },
+    {
+      "path": "after/reference-11-surface-390-dark.png",
+      "sha256": "a6bc75c9e34c0cd790bab9a8b9f24e8acb5a3d9c7e458b23dc6b5eb6184b7fea",
+      "width": 390,
+      "height": 4335,
+      "bytes": 93182
+    },
+    {
+      "path": "after/reference-11-surface-390-light.png",
+      "sha256": "2e18eecb028180601eea3e5e6c0b5cc5bf014fdde248c0a5aa8490524acc577d",
+      "width": 390,
+      "height": 4335,
+      "bytes": 106744
+    },
+    {
+      "path": "after/reference-11-viewport-1288-light.png",
+      "sha256": "ba2b17f7873bf2d1257e0c48a17f1e2fd080e1c4ea6aeb7cf709b6639807237c",
+      "width": 1288,
+      "height": 750,
+      "bytes": 213373
+    },
+    {
+      "path": "after/reference-11-viewport-1440-dark.png",
+      "sha256": "f930ff1dad556a8213b157ce57ffbfc8fc47da24ef6135ae4528ee65d2915aa7",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 237477
+    },
+    {
+      "path": "after/reference-11-viewport-1440-light.png",
+      "sha256": "3f24e9c9d3ac2ed8c3b0812c08daf1fbfcf701865fbcc8af8906526d941d7680",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 274281
+    },
+    {
+      "path": "after/reference-11-viewport-390-dark.png",
+      "sha256": "b015f0de21e62c3c1ed1b4b8658e9e1e11e14f53e37fd4138eb0000206bbcb37",
+      "width": 390,
+      "height": 844,
+      "bytes": 83296
+    },
+    {
+      "path": "after/reference-11-viewport-390-light.png",
+      "sha256": "db3e78c011a6f4df1da215de763862cc8a3912a38ed8ba75afa1391e9492a95d",
+      "width": 390,
+      "height": 844,
+      "bytes": 97961
+    },
+    {
+      "path": "after/reference-3-1288-light.png",
+      "sha256": "8aec5ac3920d87fcd383882d3952ff12e7e0e98fd27d958f8b2f8c92732425e8",
+      "width": 1288,
+      "height": 744,
+      "bytes": 187507
+    },
+    {
+      "path": "after/reference-3-1440-dark.png",
+      "sha256": "07893c47177d144ef3df91974f485f2a6e17a6c3d2aa8084fecc35ea4d28f7e8",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 302161
+    },
+    {
+      "path": "after/reference-3-1440-light.png",
+      "sha256": "647a45e35d971e765c91d7b9b60780fec0c117b1697d3f92d1c474632d30b2e5",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 359718
+    },
+    {
+      "path": "after/reference-3-390-dark.png",
+      "sha256": "1767cb094fe609b945064d5cdebe6bb3a2bd89a833885f986733c82cc347313f",
+      "width": 390,
+      "height": 844,
+      "bytes": 79517
+    },
+    {
+      "path": "after/reference-3-390-light.png",
+      "sha256": "286b38bdc386dc3dfa2031a1275e053a1dc249079ecb8d898e8b0706cca89e1f",
+      "width": 390,
+      "height": 844,
+      "bytes": 93989
+    },
+    {
+      "path": "after/reference-3-surface-1288-light.png",
+      "sha256": "45b86aa33b37d9306f595afb9bccc78441cbf57babab5713d1f4e523429ec787",
+      "width": 1224,
+      "height": 787,
+      "bytes": 168614
+    },
+    {
+      "path": "after/reference-3-surface-1440-dark.png",
+      "sha256": "1cf99af8c9f033ce021012253c493df20563e3dc974f7d8cef12a924b005f9e5",
+      "width": 1376,
+      "height": 944,
+      "bytes": 277835
+    },
+    {
+      "path": "after/reference-3-surface-1440-light.png",
+      "sha256": "56dd0159944bdf3e00e527b42a931dec033de6306252cf2d4ea694f35d4bc40e",
+      "width": 1376,
+      "height": 944,
+      "bytes": 333823
+    },
+    {
+      "path": "after/reference-3-surface-390-dark.png",
+      "sha256": "fb523e7bd4b0f639525f10ea82724485bd6d19cdf3d5150851f7fcd2e345268c",
+      "width": 390,
+      "height": 2807,
+      "bytes": 83853
+    },
+    {
+      "path": "after/reference-3-surface-390-light.png",
+      "sha256": "7efcd85a88d8fe937036834813f57971321acc79a5288d539b156c9ac0234347",
+      "width": 390,
+      "height": 2807,
+      "bytes": 97071
+    },
+    {
+      "path": "after/reference-3-viewport-1288-light.png",
+      "sha256": "8aec5ac3920d87fcd383882d3952ff12e7e0e98fd27d958f8b2f8c92732425e8",
+      "width": 1288,
+      "height": 744,
+      "bytes": 187507
+    },
+    {
+      "path": "after/reference-3-viewport-1440-dark.png",
+      "sha256": "07893c47177d144ef3df91974f485f2a6e17a6c3d2aa8084fecc35ea4d28f7e8",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 302161
+    },
+    {
+      "path": "after/reference-3-viewport-1440-light.png",
+      "sha256": "647a45e35d971e765c91d7b9b60780fec0c117b1697d3f92d1c474632d30b2e5",
+      "width": 1440,
+      "height": 1000,
+      "bytes": 359718
+    },
+    {
+      "path": "after/reference-3-viewport-390-dark.png",
+      "sha256": "d104481e5494cada0405475b72c981e5fa265400b4b22323d02d319482254547",
+      "width": 390,
+      "height": 844,
+      "bytes": 79259
+    },
+    {
+      "path": "after/reference-3-viewport-390-light.png",
+      "sha256": "50d8259b10038492670d3d900fc1325c9dd9194f7fda757b3f9f09a73c24e661",
+      "width": 390,
+      "height": 844,
+      "bytes": 92385
+    }
+  ],
+  "capture_receipts": [
+    {
+      "path": "before/receipt-1288-light.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 1288,
+            "height": 744
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1288,
+            "height": 744
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 1288,
+            "height": 750
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "before/receipt-1440-dark.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "before/receipt-1440-light.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "before/receipt-390-dark.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "before/receipt-390-light.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "after/receipt-1288-light.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 1288,
+            "height": 744
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1288,
+            "height": 744
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 1288,
+            "height": 750
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "after/receipt-1440-dark.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "after/receipt-1440-light.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "after/receipt-390-dark.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "after/receipt-390-light.json",
+      "contexts": [
+        {
+          "id": "reference-3",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        },
+        {
+          "id": "reference-11",
+          "url": "http://127.0.0.1:4203/ac-prod/capacidade-pessoas?from=2026-11-02&to=2026-11-08&tab=coverage",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    }
+  ],
+  "reference1_refinement_receipts": [
+    {
+      "path": "refinements/reference-1/receipt-1288-light.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1288,
+            "height": 744
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1/receipt-1440-dark.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1/receipt-1440-light.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1/receipt-390-dark.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1/receipt-390-light.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    }
+  ],
+  "reference1_coherence_receipts": [
+    {
+      "path": "refinements/reference-1-coherence/receipt-1288-light.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1288,
+            "height": 744
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1-coherence/receipt-1440-dark.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1-coherence/receipt-1440-light.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 1440,
+            "height": 1000
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1-coherence/receipt-390-dark.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "dark"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    },
+    {
+      "path": "refinements/reference-1-coherence/receipt-390-light.json",
+      "contexts": [
+        {
+          "id": "reference-1",
+          "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "theme": "light"
+        }
+      ],
+      "writes": [],
+      "mutations": [],
+      "errors": []
+    }
+  ],
+  "source_sha256": {
+    "src/pages/people/PeopleOverview.jsx": "094c5efe52ee6add2f5a59d1e3335844b61acc70261d90dd49a7d9b7db72278e",
+    "src/pages/people/PeopleCapacity.jsx": "3baf0dd07f94a7e26cb2af80f26d87b93179665af607d7914917a172bbf919c3",
+    "src/components/people/PeopleCapacityFilters.jsx": "254be28348efce12f26d96b9f783e86b618f30dc96f88df841124d57e6ace8a8",
+    "src/components/people/PeopleControlOverview.jsx": "5ac1dc9ff5fcbc63603eadbdbd9bbb4eaf49677b304d4013d9a1f4cb73359a4a",
+    "src/components/people/PeopleControlImpact.jsx": "914e9a42d50c7ced9c3acb604481ab0284c9cdbad1ff27f736328e810f84d3ec",
+    "src/components/people/PeopleDecisionDashboard.jsx": "9672d2976b7302aac047c449b4749d799331700b5d9cc246682ef06632f2fe87",
+    "src/components/people/PeopleProductionEvidence.jsx": "d7cfcab4dccdcc0267ac4de74ecd060ce483472c58ab79ec0f548a86c6e9e861",
+    "src/components/people/PeopleResourceSelector.jsx": "a043455544247986e960191151f31a988346f676a6f51a0b715380e890cf6030",
+    "src/components/people/PeopleRecordEditor.jsx": "f8892b1f0ae29e4c4518121eab1a6d65c11f4393ab10770e798334c21aa584ad",
+    "src/components/people/PeopleCharts.jsx": "8665968dc74d878cca1d7d836a3d98f738eeb8cf9cbc20026fc5300ddd4cf3db",
+    "src/components/people/peopleCapacityReferences.css": "6d69ddfd73fee6b00f3668e40117aff52c155b9e8625a536749778840fe4b936",
+    "src/hooks/usePeopleCapacityResources.js": "91c1be45c863875eb79c56559fb59b5b4f8d30e220049a03e39e52ac561f7e4a",
+    "src/lib/peopleDashboardSources.js": "060d9c41ba5db79c677e8f5b2e1607b34fac0599d946f5c1b81137a18f8faba6",
+    "src/lib/peopleDashboardInsights.js": "98422e73e31510dfc73079a13095a157f3693ad4bba476117326481a472b2488",
+    "src/lib/peopleVacationProductionImpact.js": "846f677cefdc955d68f7243c19b0c5e5ec84508e579f6d83d657d1a1ffb36690",
+    "src/lib/peopleWorkspaceService.js": "09471f780ae9de5173201a31530555c44f0eb923337cc9b16e96df9f4ebab823",
+    "src/lib/peopleVisualizations.js": "89a8828ae34064a2cc8ff1d8f6f750277bb0ab6f85c64d846c07620129b3f595",
+    "src/lib/peopleVisualizations.test.js": "0e9c6b4630e28482719c07de56a091639c502422167bc598d4a76a6c8b914f3e",
+    "src/components/people/PeopleCharts.test.jsx": "c9eef670fe514ad36fcad3346733999f3b7728ecb7c493a154d6e0cde6b842fa",
+    "src/lib/peopleDashboardSources.test.js": "9b11e570e37b045f26f3e51d6dd010b4a085c0b5f3a9dac1814e77f2e341b271",
+    "src/lib/peopleVacationProductionImpact.test.js": "fb9e202a9b84dc0924f5848d10cd242d29df072fab2f8625e606b035cd613f66",
+    "src/components/people/PeopleDecisionDashboard.test.jsx": "b14732c963b2f6caa12643c0184031a9fefbe8efaedac0e95722c715d9df6473",
+    "src/components/people/PeopleResourceSelector.test.jsx": "a5a83667e3170426473fe23ba9d4ff39eab4edde2e10f26f84721b0148f77c41",
+    "src/components/people/PeopleIndustrialControls.test.jsx": "1077109ec01153e487d39cb7c8c27e9832a88b0e4a5d31d813cc37e00851788b",
+    "src/components/people/PeopleWorkspaceUI.test.jsx": "38dc4fb7fcb805862870eaeeeba24429d2b853ca6d03357839c5110a92b49dac",
+    "src/pages/people/PeopleCapacity.responsiveness.test.jsx": "cc01ef707c4edfb3a1ce5b71ab1fbdce043b568c08a958ee91f701022174e993",
+    "src/components/people/PeopleControlLoading.test.jsx": "370a5bb10ce794d9ced8c2797ff038c7c0ecddb81fc30e1cb87098b628d339e2",
+    "tests/e2e/people-capacity-references.spec.js": "b00051898ce8884553b63fc185be094803b8fd5ae68b08cb525b20c067f95296",
+    "tests/e2e/people-capacity-reference-fixture.js": "7f580bcc9872b3165186b138d9604fecd4c9bc983b9e91d946a4681710d854ae",
+    "tests/e2e/people-capacity.spec.js": "d52399af8f58a8a374266e4c32fcd68073e9a5937fb6586f339b9ed51a5f4cfe",
+    "tests/e2e/design-revision-people-admin.spec.js": "485fecb76d9a325e3866237c7a6089fb7bdc06ba1d5aeaadbf51fa6b0071c958",
+    "tests/e2e/page-interactivity-fixture.js": "969f3f9fe679846ab5d3a385649a3c80879e5d9da4d299b719434ce116238690"
+  },
+  "post_browser_minor_edit": null,
+  "visual_review": {
+    "manual_compared_references": [
+      1,
+      3,
+      11
+    ],
+    "exact_reference_viewports": {
+      "1": [
+        1288,
+        744
+      ],
+      "3": [
+        1288,
+        744
+      ],
+      "11": [
+        1288,
+        750
+      ]
+    },
+    "main_capacity_columns": 11,
+    "reference1_final_semantics": "Fourth decision KPI is realocações with pending value and reason. The other three period KPIs, donut and monthly chart use the same record grouping: Confirmadas, Em análise, Indisponíveis. Each month intersects the selected civil period; records crossing months occur in each intersected month and months are never summed as an annual total. Detailed statuses, routes and the prior distinct-person monthly series remain in disclosures.",
+    "known_differences": [
+      "Real AppLayout includes a 56px header and navigation sidebar.",
+      "At 1288x750 model/scenario preview starts near the fold and continues by scrolling; both fit at 1440x1000.",
+      "Confidence is qualitative completeness; no fabricated percentage or trend.",
+      "Actual empty scenarios remain empty; synthetic fixture values are not production records."
+    ]
+  },
+  "archive_directories": [
+    "before-initial-fixture",
+    "parity-initial",
+    "parity-before-11-columns",
+    "parity-before-density"
+  ],
+  "archive_mapping": "archived-iterations.json",
+  "reference1_prior_capture_archive": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity/parity-before-reference1-semantics",
+  "reference1_prior_coherence_capture_archive": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity/parity-before-reference1-coherence",
+  "server": {
+    "owned_session": 11519,
+    "pid": 71533,
+    "stopped": true,
+    "exit_code": 130,
+    "port4203_free_at_release": true
+  }
+}

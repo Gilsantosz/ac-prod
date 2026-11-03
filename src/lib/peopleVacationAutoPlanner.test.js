@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateVacationPlan } from './peopleVacationAutoPlanner';
+import { generateVacationPlan, vacationProductionPrerequisites } from './peopleVacationAutoPlanner';
 
 const person = (id, cell = 'Corte', shift = '1º Turno') => ({ id, name: id, active: true, source_details: { cell_name: cell, shift } });
 const data = () => ({ sector_id: 'LSM', config: { revision: 1 }, employees: [person('Ana'), person('Bruno')], vacations: [] });
@@ -65,3 +65,41 @@ describe('automatic visual vacation planning', () => {
     expect(generateVacationPlan({ data: data(), ...options })).toEqual(generateVacationPlan({ data: data(), ...options }));
   });
 });
+
+describe('bounded production comparison on the existing coverage candidates',()=>{
+  it('chooses the lower comparable production loss without changing registered data',()=>{
+    const source=data(),original=structuredClone(source),seen=[];
+    const result=generateVacationPlan({data:source,...options,employee:'Ana',evaluateCandidate:candidate=>{seen.push(candidate);return {complete:true,score_basis:'model_loss',score:candidate.start_date==='2026-11-02'?.05:.4,rows:[],pending:[]};}});
+    expect(result.suggestions[0]).toMatchObject({start_date:'2026-11-02',production_ranked:true,production_candidates:4,production_impact:{score:.05}});
+    expect(seen).toHaveLength(4);expect(source).toEqual(original);
+  });
+  it('keeps the coverage fallback if any evaluated window lacks comparable production',()=>{
+    const result=generateVacationPlan({data:data(),...options,employee:'Ana',evaluateCandidate:candidate=>({complete:candidate.start_date!=='2026-11-02',score_basis:'model_loss',score:.05,rows:[],pending:candidate.start_date==='2026-11-02'?['Jornada a conferir.']:[]})});
+    expect(result.suggestions[0]).toMatchObject({start_date:'2026-11-01',production_ranked:false,production_pending:['Jornada a conferir.']});
+  });
+  it('does not compare goal exposure with model loss even when every candidate is individually complete',()=>{
+    const source=data(),original=structuredClone(source);
+    const result=generateVacationPlan({data:source,...options,employee:'Ana',evaluateCandidate:candidate=>({complete:true,score_basis:candidate.start_date==='2026-11-02'?'goal_deficit':'model_loss',score:candidate.start_date==='2026-11-02'?0:.4,rows:[],pending:[]})});
+    expect(result.suggestions[0]).toMatchObject({start_date:'2026-11-01',production_ranked:false,production_candidates:4});
+    expect(result.suggestions[0].production_pending).toContain('As janelas avaliadas usam bases produtivas diferentes; a sugestão mantém a cobertura da equipe.');
+    expect(source).toEqual(original);
+  });
+  it('ranks comparable goal exposure when all windows use the same known basis',()=>{
+    const result=generateVacationPlan({data:data(),...options,employee:'Ana',evaluateCandidate:candidate=>({complete:true,score_basis:'goal_deficit',score:candidate.start_date==='2026-11-03'?0:.2,rows:[],pending:[]})});
+    expect(result.suggestions[0]).toMatchObject({start_date:'2026-11-03',production_ranked:true,production_impact:{score_basis:'goal_deficit'}});
+  });
+  it('evaluates at most eight candidate windows and supplies previous suggestions as hypotheses',()=>{
+    const seen=[];
+    const result=generateVacationPlan({data:data(),...options,to:'2026-12-01',productionCandidateLimit:100,evaluateCandidate:candidate=>{seen.push(candidate);return {complete:true,score_basis:'model_loss',score:0,rows:[],pending:[]};}});
+    expect(result.suggestions).toHaveLength(2);
+    expect(seen.filter(row=>row.employee_id==='Ana')).toHaveLength(8);
+    expect(seen.filter(row=>row.employee_id==='Bruno')).toHaveLength(8);
+    expect(seen.filter(row=>row.employee_id==='Bruno').every(row=>row.additionalVacations.length===1&&row.additionalVacations[0].employee_id==='Ana')).toBe(true);
+  });
+});
+
+ it('keeps production pending with real missing models and journeys, even when historic measurements exist',()=>{
+  const source={state:'ready',complete:true,sector_id:'LSM',from:'2026-10-01',to:'2026-10-30',rows:[{date:'2026-10-29',observed:true,realized_quantity:180}],resourceRows:[]};
+  const pending=vacationProductionPrerequisites({data:data(),...options,today:'2026-11-01'},{productionSource:source,historicalFrom:source.from,historicalTo:source.to});
+  expect(pending).toEqual(['Cadastre jornadas individuais na janela proposta.','Confirme um modelo de capacidade validado para o recurso.']);
+ });

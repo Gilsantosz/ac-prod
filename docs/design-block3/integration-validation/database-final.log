@@ -1,0 +1,5 @@
+HR_SOURCE_OPERATOR_OK 38 checks; verified facts, scope, credentials, replay and reversible deletion
+{"suite":"registered-absences","checks":40,"result":"passed","network":false,"production_mutations":0}
+PEOPLE_OPERATIONAL_OK 41 checks
+HR_SUPERVISORS_OK 51 checks; synthetic staff only
+HR_DATABASE_OK 148 checks; synthetic only; gated approval/ledger/import exercised; private data isolated

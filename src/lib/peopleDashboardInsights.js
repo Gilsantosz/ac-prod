@@ -1251,7 +1251,7 @@ function productionCards(scope, sources) {
     },
   });
   const comparisonRows = productionInfo.scoped
-    ? (production.rows || [])
+    ? [...(production.rows || []), ...(production.resourceRows || [])]
         .filter(
           (row) =>
             inSector(row) &&

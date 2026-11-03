@@ -1,0 +1,222 @@
+/* References 1, 3 and 11. Opt-in page scope; existing people dialogs and the
+   other operational pages retain their own presentation. */
+.leoflow-workspace .people-capacity-reference.people-reference-page.people-page { display:flex; flex-direction:column; gap:12px; padding:18px 20px; background:linear-gradient(130deg,hsl(var(--card)),hsl(var(--secondary)/.5)); }
+.leoflow-workspace .people-capacity-reference.people-reference-page.people-page > * { margin-top:0; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-header { align-items:flex-start; gap:12px; padding:0; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-heading { gap:13px; padding:3px 0; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-heading-icon { width:51px; height:51px; border-radius:12px; color:#1763ff; background:hsl(var(--card)); }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-heading h1 { font-size:27px; letter-spacing:-.035em; line-height:1.2; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-heading > div::before { content:'PESSOAS'; display:block; margin-bottom:3px; font-size:10px; font-weight:750; letter-spacing:.065em; color:hsl(var(--muted-foreground)); }
+.leoflow-workspace .people-analysis-reference.people-reference-page .lf-reference-heading > div::before { content:'PLANEJAMENTO DA PRODUÇÃO'; }
+.leoflow-workspace .people-hours-reference.people-reference-page .lf-reference-heading > div::before { content:'CAPACIDADE E COBERTURA'; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-description { font-size:13px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-header-controls { flex:1; max-width:720px; gap:9px; justify-content:flex-end; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-filters { width:100%; justify-content:flex-end; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-actions { justify-content:flex-end; gap:9px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-actions button { height:37px; padding:0 13px; font-size:11px; gap:7px; border-radius:9px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-capacity-reference-filters { display:grid; width:100%; grid-template-columns:minmax(250px,1.2fr) minmax(160px,1fr) minmax(135px,.8fr); gap:10px; }
+.people-capacity-reference-filters > div { min-width:0; padding:6px 10px; border:1px solid hsl(var(--border)/.65); border-radius:11px; background:hsl(var(--card)); box-shadow:0 2px 6px #17294b03; }
+.people-capacity-reference-filters label { display:block; color:hsl(var(--muted-foreground)); font-size:10px; margin-bottom:4px; }
+.people-capacity-reference-filters :is(input,select) { width:100%; height:30px; min-width:0; border:1px solid hsl(var(--border)); border-radius:7px; background:hsl(var(--card)); color:hsl(var(--foreground)); padding:0 8px; font-size:11px; }
+.people-reference-period > div { display:flex; align-items:center; gap:4px; border:1px solid hsl(var(--border)); border-radius:7px; padding:0 5px; }
+.people-reference-period > div svg { flex:none; width:14px; height:14px; color:hsl(var(--muted-foreground)); }
+.people-reference-period-shortcuts { position:relative; flex:none; }
+.people-reference-period-shortcuts > summary { cursor:pointer; list-style:none; padding:4px; }
+.people-reference-period-shortcuts > summary::-webkit-details-marker { display:none; }
+.people-reference-period-shortcuts > div { position:absolute; z-index:15; top:100%; left:0; width:170px; display:grid; gap:3px; border:1px solid hsl(var(--border)); border-radius:8px; background:hsl(var(--card)); box-shadow:0 8px 24px #17294b18; padding:6px; }
+.people-reference-period-shortcuts button { text-align:left; padding:7px; border-radius:5px; font-size:11px; }
+.people-reference-period-shortcuts button:hover { background:hsl(var(--secondary)); }
+.people-reference-period > div input { border:0; padding:0; width:calc(50% - 13px); font-size:10px; }
+.people-reference-period > div input::-webkit-calendar-picker-indicator { width:10px; padding:0; }
+.people-reference-period > div span { font-size:10px; color:hsl(var(--muted-foreground)); }
+.leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters { grid-template-columns:minmax(235px,1.2fr) minmax(145px,1fr) minmax(130px,.8fr); }
+.leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters > div { padding:0; border:0; background:transparent; box-shadow:none; }
+.leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters > div:last-child { grid-column:2/4; width:210px; justify-self:start; }
+.leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters :is(input,select), .leoflow-workspace .people-analysis-reference.people-reference-page .people-reference-period > div { height:33px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-workspace-navigation { order:20; margin-top:2px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-tabs { width:fit-content; max-width:100%; margin:0; gap:0; border-radius:10px; background:hsl(var(--secondary)/.4); padding:3px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-tabs button { min-height:36px; border-radius:7px; padding:0 18px; font-size:11px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-tabs button[aria-selected=true] { border:1px solid #bdd1ff; color:#0758ff; background:hsl(var(--card)); box-shadow:0 2px 0 #0758ff; }
+.leoflow-workspace .people-control-reference.people-reference-page > .people-tabs { background:transparent; border:0; border-bottom:1px solid hsl(var(--border)); border-radius:0; width:100%; padding:0; gap:9px; }
+.leoflow-workspace .people-control-reference.people-reference-page > .people-tabs button { min-height:40px; padding:0 22px; border-radius:10px 10px 0 0; background:hsl(var(--card)); }
+.leoflow-workspace .people-control-reference.people-reference-page > .people-tabs button[aria-selected=true] { background:#0758ff; color:white; border-color:#0758ff; box-shadow:none; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpis { gap:10px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi { padding:14px; gap:13px; min-height:112px; border-radius:12px; align-items:flex-start; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi > span { width:47px; height:47px; border-radius:13px; color:#1560ff; background:#e8f0ff; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi:nth-child(2) > span { color:#ef9a00; background:#fff5d9; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi:nth-child(3) > span { color:#1468ff; background:#e6f1ff; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi:nth-child(4) > span { color:#9638ed; background:#f3e9ff; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-kpi:nth-child(2) > span { color:#089f68; background:#e2f7ee; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-kpi:nth-child(3) > span { color:#ff9800; background:#fff5e6; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-kpi:nth-child(4) > span { color:#f72b52; background:#ffe8ed; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi-label { color:hsl(var(--foreground)); font-size:12px; margin:2px 0 3px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi strong { display:flex; align-items:baseline; flex-wrap:wrap; gap:3px; margin:0; font-size:33px; line-height:1.1; letter-spacing:-.035em; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi strong > span { font-size:11px; color:hsl(var(--muted-foreground)); font-weight:400; letter-spacing:0; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-kpi strong { font-size:27px; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-kpi strong > span { color:hsl(var(--foreground)); font-weight:650; font-size:17px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi small { font-size:11px; line-height:1.3; margin-top:7px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-summary-columns { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px; align-items:stretch; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel { border-radius:12px; box-shadow:0 1px 4px #17294b03; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel-heading { border-bottom:0; padding:12px 15px 8px; gap:8px; align-items:flex-start; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel-heading h2 { font-size:14px; font-weight:750; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel-heading p { margin-top:4px; font-size:11px; line-height:1.3; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel-heading :is(button,a) { height:33px; font-size:10px; gap:6px; padding:0 10px; border-radius:8px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel > .overflow-x-auto, .leoflow-workspace .people-capacity-reference.people-reference-page .people-panel > .hidden { margin:0 12px; border:1px solid hsl(var(--border)/.7); border-radius:9px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-table { font-size:11px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-table th { padding:8px 10px; height:34px; font-size:10px; background:hsl(var(--secondary)/.65); color:hsl(var(--foreground)); font-weight:600; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-table td { padding:7px 10px; line-height:1.3; }
+.leoflow-workspace .people-control-reference.people-reference-page .people-summary-columns .people-table td { height:30px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel > footer { padding:7px 13px; font-size:10px; border-top:0; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel > footer button { height:24px; width:27px; padding:0; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-secondary-section { border:1px solid hsl(var(--border)/.7); border-radius:10px; background:hsl(var(--card)); padding:0; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-secondary-section > summary { padding:11px 15px; font-size:11px; font-weight:650; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-secondary-section[open] > summary { border-bottom:1px solid hsl(var(--border)); }
+.people-reference-analysis-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.people-reference-summary-card { padding:13px 16px 10px; }
+.people-reference-summary-card header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.people-reference-summary-card h2 { display:flex; align-items:center; gap:12px; font-size:13px; font-weight:750; }
+.people-reference-summary-card h2 svg { width:26px; height:26px; color:#1468ff; }
+.people-reference-summary-card header > a { display:flex; align-items:center; gap:4px; font-size:10px; color:#1468ff; text-decoration:underline; font-weight:650; }
+.people-reference-summary-values { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:17px 0 12px; }
+.people-reference-summary-values > a { padding:0 12px; border-left:1px solid hsl(var(--border)); min-width:0; }
+.people-reference-summary-values > a:first-child { border-left:0; padding-left:8px; }
+.people-reference-summary-values strong { display:block; font-size:28px; line-height:1.15; font-weight:800; letter-spacing:-.035em; }
+.people-reference-summary-values span { display:block; margin-top:3px; color:hsl(var(--muted-foreground)); font-size:11px; }
+.people-reference-summary-values a:nth-child(2) strong { color:#16af72; }
+.people-reference-summary-values a:nth-child(3) strong { color:#526278; }
+.people-reference-summary-values a:nth-child(4) strong { color:#ff2d55; }
+.people-reference-summary-card:nth-child(2) .people-reference-summary-values a:nth-child(1) strong { color:#0758ff; }
+.people-reference-summary-card:nth-child(2) .people-reference-summary-values a:nth-child(2) strong { color:#e99c00; }
+.people-reference-summary-card:nth-child(2) .people-reference-summary-values a:nth-child(3) strong { color:#ff2d55; }
+.people-reference-summary-card:nth-child(2) .people-reference-summary-values a:nth-child(4) strong { color:#9549e9; }
+.people-reference-summary-card footer { display:flex; justify-content:space-between; gap:8px; color:hsl(var(--muted-foreground)); font-size:10px; }
+.people-reference-decisions-details { grid-column:1/-1; font-size:11px; }
+.leoflow-workspace .people-analysis-reference.people-reference-page > .people-reference-decisions-details { order:12; }
+.people-reference-decisions-details > summary { cursor:pointer; color:hsl(var(--muted-foreground)); padding:2px 4px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid { grid-template-columns:minmax(0,.96fr) minmax(0,1.06fr) minmax(0,1.18fr); gap:12px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid .people-panel-heading p { display:none; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid .people-chart-links { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid .people-chart-links:focus-within { position:static; width:auto; height:auto; padding:8px 12px; overflow:visible; clip-path:none; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid .people-panel-heading h2 { font-size:12px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-status-donut { padding:5px 12px 13px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-chart-modes { border-radius:20px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-chart-modes button { border-radius:20px; padding:5px 13px; font-size:10px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-chart-modes button[aria-pressed=true] { background:#0872ff; color:#fff; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-horizontal-bars { padding:4px 20px 15px; gap:3px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-bar-row { grid-template-columns:86px minmax(0,1fr) 18px; gap:5px; padding:2px 0; font-size:10px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-bar-label > span:first-child:not(:last-child) { display:none; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-bar-track, .leoflow-workspace .people-capacity-reference.people-reference-page .people-bar-track > span { height:14px; border-radius:0; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-reference-capacity-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.people-reference-scenario-actions { display:flex; min-width:0; align-items:center; gap:10px; }
+.people-reference-scenario-actions label { font-size:11px; }
+.people-reference-scenario-actions select { width:210px; font-size:11px; height:36px; }
+.people-reference-scenario-actions button { height:36px; font-size:11px; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-operational-summary, .leoflow-workspace .people-hours-reference.people-reference-page .people-capacity-completeness { order:8; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-model-preview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.people-reference-scenario-link { color:#0758ff; font-size:11px; text-align:left; }
+.leoflow-workspace .people-capacity-reference.people-reference-page [data-difference=positive] { color:#0aa56d; }
+.leoflow-workspace .people-capacity-reference.people-reference-page [data-difference=negative] { color:#fa3654; }
+.people-production-evidence-controls { display:flex; flex-wrap:wrap; gap:12px; }
+.people-production-evidence-controls label { display:grid; gap:4px; font-size:11px; }
+.people-production-evidence-controls :is(input,select) { border:1px solid hsl(var(--border)); border-radius:7px; background:hsl(var(--card)); color:hsl(var(--foreground)); padding:7px; }
+:root.dark .leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi > span { background:color-mix(in srgb,currentColor 12%,transparent); }
+:root.dark .leoflow-workspace .people-capacity-reference.people-reference-page :is(.people-reference-summary-card header > a,.people-reference-scenario-link) { color:#69a4ff; }
+@media(min-width:1180px) {
+  .leoflow-workspace .people-control-reference.people-reference-page .lf-reference-header-controls { max-width:680px; }
+  .leoflow-workspace .people-control-reference.people-reference-page > .people-tabs { margin-top:-45px; width:calc(100% - 440px); min-height:45px; }
+  .leoflow-workspace .people-hours-reference.people-reference-page .lf-reference-heading { max-width:55%; }
+  .leoflow-workspace .people-hours-reference.people-reference-page .lf-reference-header-controls { max-width:520px; }
+}
+@media(max-width:1100px) {
+  .leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-header-controls { max-width:none; flex-basis:100%; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid > :last-child { grid-column:1/-1; }
+  .people-reference-scenario-actions { flex-wrap:wrap; }
+}
+@media(max-width:767px) {
+  .leoflow-workspace .people-capacity-reference.people-reference-page.people-page { padding:12px; gap:10px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-heading h1 { font-size:22px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-heading-icon { width:42px; height:42px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-capacity-reference-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .people-capacity-reference-filters .people-reference-period { grid-column:1/-1; }
+  .leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters > div:last-child { grid-column:1/-1; width:100%; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-actions { width:100%; justify-content:flex-start; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi { min-height:133px; padding:11px; gap:8px; flex-direction:column; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi > span { width:33px; height:33px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi strong { font-size:28px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi strong > span { font-size:10px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi small { font-size:10px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-summary-columns, .people-reference-analysis-summary, .leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid, .leoflow-workspace .people-hours-reference.people-reference-page .people-model-preview { grid-template-columns:minmax(0,1fr); }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-charts-grid > :last-child { grid-column:auto; }
+  .people-reference-summary-card { padding:12px; }
+  .people-reference-summary-values > a { padding:0 6px; }
+  .people-reference-summary-values strong { font-size:25px; }
+  .people-reference-summary-values span { font-size:10px; }
+  .people-reference-summary-card footer { font-size:9px; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-reference-capacity-toolbar { align-items:stretch; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-tabs { width:100%; }
+  .leoflow-workspace .people-capacity-reference.people-reference-page .people-tabs button { flex:1; padding:0 8px; font-size:10px; }
+  .people-reference-scenario-actions { width:100%; }
+  .people-reference-scenario-actions label { width:100%; }
+  .people-reference-scenario-actions select { flex:1; width:100px; }
+}
+
+/* Final precedence over the preceding people administration revision. */
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-kpi::before { display:none; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .lf-reference-heading h1 { font-family:'Outfit',system-ui,sans-serif; font-weight:800; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-panel-heading h2 { font-family:'Outfit',system-ui,sans-serif; font-weight:750; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-table { font-size:12px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-table th { font-size:11px; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-summary-columns .people-panel-heading { min-height:58px; }
+.leoflow-workspace .people-analysis-reference.people-reference-page .people-reference-summary-card > footer { padding:0; }
+.leoflow-workspace .people-analysis-reference.people-reference-page .lf-reference-header-controls { position:relative; max-width:none; align-self:stretch; }
+.people-analysis-filter-layout { display:grid; grid-template-columns:180px minmax(0,1fr); align-items:start; gap:10px; width:100%; }
+.people-analysis-filter-layout > button { height:33px; padding:0 10px; font-size:10px; }
+.leoflow-workspace .people-analysis-reference.people-reference-page .lf-reference-actions { position:absolute; right:0; bottom:0; }
+.leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters > div:last-child { grid-column:1/2; }
+.leoflow-workspace .people-hours-reference.people-reference-page .lf-reference-actions { display:none; }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-capacity-reference-filters { grid-template-columns:minmax(230px,1.4fr) minmax(140px,1fr) minmax(118px,.8fr); }
+.leoflow-workspace .people-hours-reference.people-reference-page .people-capacity-reference-filters > div { padding:0; background:transparent; border:0; box-shadow:none; }
+.people-capacity-commands { order:16; }
+.people-reference-confidence { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+.people-reference-confidence .people-capacity-row-notes > summary { font-size:0; cursor:pointer; list-style:none; }
+.people-reference-confidence .people-capacity-row-notes > summary::after { content:'ⓘ'; font-size:13px; color:hsl(var(--muted-foreground)); }
+.people-reference-confidence .people-capacity-row-notes[open] { white-space:normal; }
+.people-reference-date-field { position:relative; flex:1; min-width:0; height:30px; display:flex; align-items:center; }
+.people-reference-date-field > span { font-size:11px; white-space:nowrap; pointer-events:none; }
+.leoflow-workspace .people-capacity-reference.people-reference-page .people-reference-date-field > input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.people-reference-date-field:focus-within { outline:2px solid hsl(var(--ring)); outline-offset:1px; border-radius:4px; }
+@media(max-width:1100px) {
+ .leoflow-workspace .people-analysis-reference.people-reference-page .lf-reference-actions { position:static; }
+ .people-analysis-filter-layout { grid-template-columns:160px minmax(0,1fr); }
+}
+@media(max-width:767px) {
+ .people-analysis-filter-layout { grid-template-columns:minmax(0,1fr); }
+ .people-analysis-filter-layout > button { width:fit-content; }
+ .leoflow-workspace .people-hours-reference.people-reference-page .people-capacity-reference-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+.leoflow-workspace .people-hours-reference.people-reference-page .lf-reference-heading-icon,
+.leoflow-workspace .people-analysis-reference.people-reference-page .lf-reference-heading-icon { color:hsl(var(--foreground)); }
+.people-capacity-resource-chip { display:block; width:fit-content; margin-top:3px; padding:2px 5px; border:1px solid hsl(var(--border)); border-radius:5px; color:hsl(var(--muted-foreground)); font-size:10px; font-weight:400; }
+.people-capacity-goal-cell { display:flex; justify-content:flex-end; align-items:center; gap:3px; }
+.people-capacity-goal-cell button { height:21px; width:24px; padding:0; }
+.people-reference-context { display:block; margin-top:2px; font-size:9px; font-weight:400; color:hsl(var(--muted-foreground)); }
+.people-reference-period .people-reference-date-field > span { color:hsl(var(--foreground)); font-size:11px; }
+.people-reference-status-origins { padding:0 12px 8px; font-size:9px; color:hsl(var(--muted-foreground)); }
+.people-reference-status-origins > summary { cursor:pointer; }
+.people-reference-status-origins > div { display:flex; flex-wrap:wrap; gap:6px 10px; margin-top:5px; }
+.people-reference-status-origins a { color:hsl(var(--primary)); text-decoration:underline; }
+@media(min-width:1101px) {
+ .people-analysis-filter-layout { grid-template-columns:180px minmax(235px,1.2fr) minmax(145px,1fr) minmax(130px,.8fr); }
+ .leoflow-workspace .people-analysis-reference.people-reference-page .people-analysis-filter-layout .people-capacity-reference-filters { display:contents; }
+ .leoflow-workspace .people-analysis-reference.people-reference-page .people-capacity-reference-filters > div:last-child { grid-column:1/3; }
+ .leoflow-workspace .people-hours-reference.people-reference-page .people-kpi { min-height:104px; padding:12px; }
+ .leoflow-workspace .people-hours-reference.people-reference-page .people-kpi small { font-size:10px; }
+ .leoflow-workspace .people-hours-reference.people-reference-page .people-panel-heading { padding:8px 12px 5px; }
+ .leoflow-workspace .people-hours-reference.people-reference-page .people-table { font-size:11px; }
+ .leoflow-workspace .people-hours-reference.people-reference-page .people-table td { padding:4px 8px; line-height:1.2; }
+ .leoflow-workspace .people-hours-reference.people-reference-page .people-reference-confidence > span { font-size:10px; padding:3px 8px; line-height:1.2; }
+}

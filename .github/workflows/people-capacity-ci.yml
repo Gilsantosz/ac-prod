@@ -105,7 +105,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit -- src/lib/vacationSchedule.test.js src/lib/peopleVacationStatus.test.js src/lib/peopleOperationalCapacity.test.js
-      - run: npm run test:unit -- src/lib/peopleVacationAutoPlanner.test.js src/lib/peopleCapacityPageAnalysis.test.js src/hooks/usePeopleCapacityAnalysis.test.jsx
+      - run: npm run test:unit -- src/lib/peopleVacationAutoPlanner.test.js src/lib/peopleVacationProductionImpact.test.js src/lib/peopleVacationReferenceData.test.js src/lib/peopleCapacityPageAnalysis.test.js src/hooks/usePeopleCapacityAnalysis.test.jsx
       - run: npm run test:unit -- src/lib/peopleOperatorLink.test.js src/lib/peopleLsmWorkbook.test.js src/lib/peopleVisualizations.test.js src/pages/Operators.employee.test.jsx
       - run: npm run test:unit -- src/lib/peopleControlService.test.js src/lib/peopleCapacityDomain.test.js src/lib/peopleCapacitySnapshot.test.js src/lib/peopleWorkspaceService.test.js src/lib/peopleCapacityReport.test.js src/lib/peopleImportPreview.test.js src/lib/peopleScenarios.test.js src/lib/peoplePcpCapacity.test.js src/lib/peopleDashboard*.test.js src/lib/dailySummaryData.dashboard.test.js src/hooks/usePeopleDashboardSources.test.jsx src/components/people src/config/appRoutes.test.js src/pages/SystemSettings.test.jsx
       - run: npm run test:unit -- src/lib/peopleRefresh.test.jsx src/hooks/usePeopleDataSync.test.jsx src/pages/Users.people-refresh.test.jsx

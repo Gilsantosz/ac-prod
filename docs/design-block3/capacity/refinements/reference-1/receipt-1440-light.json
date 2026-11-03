@@ -1,0 +1,16 @@
+{
+  "contexts": [
+    {
+      "id": "reference-1",
+      "url": "http://127.0.0.1:4203/ac-prod/pessoas-capacidade?from=2026-11-02&to=2026-11-08&view=analysis",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "theme": "light"
+    }
+  ],
+  "writes": [],
+  "mutations": [],
+  "errors": []
+}

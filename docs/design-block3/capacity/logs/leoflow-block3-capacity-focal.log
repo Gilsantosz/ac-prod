@@ -1,0 +1,15 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/lib/peopleDashboardSources.test.js (30 tests) 140ms
+ ✓ src/lib/peopleVacationProductionImpact.test.js (8 tests) 79ms
+ ✓ src/components/people/PeopleDecisionDashboard.test.jsx (8 tests) 768ms
+   ✓ Pessoas dashboard decisions and registry > a composição de referência não transforma classificação restrita de ausência em zero afastados  324ms
+ ✓ src/components/people/PeopleResourceSelector.test.jsx (2 tests) 662ms
+   ✓ vínculo do modelo com recurso autorizado > envia a máquina escolhida pelo mesmo comando/revisão existente  488ms
+
+ Test Files  4 passed (4)
+      Tests  48 passed (48)
+   Start at  19:50:22
+   Duration  11.17s (transform 1.05s, setup 1.11s, collect 4.09s, tests 1.65s, environment 2.39s, prepare 385ms)
+

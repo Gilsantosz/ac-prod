@@ -5,6 +5,8 @@ const MESSAGES = {
   MANUAL_REPORT_ACCESS_DENIED: 'Seu perfil não tem acesso a este relatório.',
   MANUAL_REPORT_WRITE_DENIED: 'Seu perfil não permite lançar produção manual.',
   MANUAL_REPORT_STALE: 'Outra pessoa atualizou este relatório ou um afastamento. Recarregue os dados antes de editar novamente.',
+  MANUAL_REPORT_REGISTERED_ABSENCE_STALE: 'Uma ausência cadastrada foi atualizada. Atualize as ausências deste relatório e confira os dados antes de salvar.',
+  MANUAL_REPORT_DUPLICATE_REGISTERED_ABSENCE: 'Há possível duplicidade entre um lançamento manual e uma ausência cadastrada neste turno. Confira o vínculo da pessoa antes de salvar.',
   MANUAL_REPORT_OUTSIDE_SECTOR: 'Uma célula ou pessoa não pertence ao setor selecionado.',
   MANUAL_REPORT_INVALID: 'Confira os campos do relatório e a justificativa individual das ausências.',
   MANUAL_REPORT_MESSAGE_INVALID: 'Cada mensagem deve pertencer a um turno e ter até 10.000 caracteres.',

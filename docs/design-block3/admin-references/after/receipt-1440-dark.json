@@ -1,0 +1,66 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "height": 1000,
+  "theme": "dark",
+  "captures": [
+    {
+      "reference": 2,
+      "filename": "reference-2-1440-dark.png"
+    },
+    {
+      "reference": 4,
+      "filename": "reference-4-1440-dark.png"
+    },
+    {
+      "reference": 5,
+      "filename": "reference-5-1440-dark.png"
+    },
+    {
+      "reference": 9,
+      "filename": "reference-9-1440-dark.png"
+    }
+  ],
+  "writes": [],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

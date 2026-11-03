@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import PeopleDecisionDashboard from "./PeopleDecisionDashboard";
 import { DECISION_CARDS, REGISTRY_CARDS } from "./peopleDecisionPresentation";
+import { peopleOriginUrl } from '@/lib/peopleDashboardNavigation';
 
 const filters = {
   from: "2026-10-05",
@@ -44,6 +45,46 @@ const tree = (props = {}) => (
 );
 
 describe("Pessoas dashboard decisions and registry", () => {
+  it('os três indicadores do período usam os mesmos registros agrupados da rosca, sem copiar outras métricas de pessoas', () => {
+    const source=insights(99);
+    const scoped={permissions:{manage_hr_records:true},employees:[{id:'ana'}],
+      vacations:['approved','completed','draft','requested'].map((status,index)=>({id:String(index),employee_id:'ana',status,start_date:filters.from,end_date:filters.to})),
+      absences:[{employee_id:'ana',status:'confirmed',starts_at:'2026-10-05T09:00:00Z',ends_at:'2026-10-05T10:00:00Z'}]};
+    render(tree({reference:true,insights:source,data:scoped}));
+    expect(screen.getByRole('link',{name:'férias confirmadas: ver registros'})).toHaveTextContent('2');
+    expect(screen.getByRole('link',{name:'em análise: ver registros'})).toHaveTextContent('2');
+    expect(screen.getByRole('link',{name:'indisponibilidades: ver registros'})).toHaveTextContent('1');
+    expect(screen.getByRole('link',{name:'em análise: ver registros'})).toHaveAttribute('title',expect.stringContaining('Rascunhos'));
+  });
+  it('não trata alocações iniciais como realocações e mantém o acesso autorizado ao cadastro vigente', () => {
+    const origin=(path,overrides)=>peopleOriginUrl(path,{query:filters.query,sectorId:'lsm',revision:7,overrides});
+    render(tree({reference:true,buildOriginUrl:origin,data:{permissions:{manage_schedules:true},allocations:[{id:'initial',employee_id:'ana',valid_from:'2024-01-01'}]}}));
+    const link=screen.getByRole('link',{name:'realocações: ver registros'});
+    expect(link).toHaveTextContent('—');
+    expect(link).toHaveAttribute('title',expect.stringContaining('Alocações iniciais não são contadas como realocações'));
+    const url=new URL(link.getAttribute('href'),'https://example.test');
+    expect(url.pathname).toBe('/capacidade-pessoas');expect(url.searchParams.get('tab')).toBe('coverage');
+    expect(url.searchParams.get('editor')).toBe('allocation');
+    expect(url.searchParams.get('from')).toBe(filters.from);expect(url.searchParams.getAll('cell')).toEqual(['Corte','Bordo']);
+  });
+  it('o acesso de leitura de realocações não solicita editor sem permissão de planejamento', () => {
+    render(tree({reference:true,data:{permissions:{manage_schedules:false,manage_hr_records:false}}}));
+    const url=new URL(screen.getByRole('link',{name:'realocações: ver registros'}).getAttribute('href'),'https://example.test');
+    expect(url.pathname).toBe('/capacidade-pessoas');expect(url.searchParams.has('editor')).toBe(false);
+  });
+  it('a composição de referência não transforma classificação restrita de ausência em zero afastados', () => {
+    const source=insights(2);source.registry.cards[0].rows=[{employee_id:'ana',active:true},{employee_id:'bia',active:false}];
+    render(tree({reference:true,insights:source,data:{permissions:{manage_hr_records:false},absences:[{employee_id:'ana',type:'ausencia',status:'confirmed',starts_at:'2026-10-05T09:00:00Z'}]}}));
+    expect(screen.getByRole('link',{name:'ativos: ver registros'})).toHaveTextContent('1');
+    expect(screen.getByRole('link',{name:'inativos: ver registros'})).toHaveTextContent('1');
+    expect(screen.getByRole('link',{name:'afastados: ver registros'})).toHaveTextContent('—');
+    expect(screen.getByRole('link',{name:'afastados: ver registros'})).not.toHaveTextContent('0');
+  });
+  it('afastamento encerrado na véspera civil não entra no período por causa da data UTC', () => {
+    const source=insights(1);source.registry.cards[0].rows=[{employee_id:'ana',active:true}];
+    render(tree({reference:true,insights:source,data:{permissions:{manage_hr_records:true},absences:[{employee_id:'ana',type:'afastamento',status:'closed',starts_at:'2026-10-01T09:00:00Z',ends_at:'2026-10-05T01:00:00Z'}]}}));
+    expect(screen.getByRole('link',{name:'afastados: ver registros'})).toHaveTextContent('0');
+  });
   it("opens all twelve compact results with the whole scope including repeated cells and shifts", () => {
     render(tree());
     expect(screen.getAllByRole("link")).toHaveLength(12);
