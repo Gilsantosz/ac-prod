@@ -638,7 +638,7 @@ export default function PromobIntegration({ historyOnly = false }) {
         icon={activeTab === 'history' ? LayoutGrid : Plug}
         filters={activeTab === 'history' && <><select aria-label="Período das importações" value={batchPeriod} onChange={event => { setBatchPeriod(event.target.value); setBatchPage(0); }}><option value="">Todo o período</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option></select><select aria-label="Turno das importações" disabled title="O arquivo de importação não possui turno vinculado"><option>Todos os turnos</option></select></>}
       />
-      {activeTab !== 'history' && <nav aria-label="Seções do PCP" className="pcp-section-tabs">
+      <nav aria-label="Seções do PCP" className="pcp-section-tabs">
         {[
           ['import', Upload, 'Importar arquivos', 'Planos de corte'],
           ['history', History, 'Histórico', 'Originais e origem'],
@@ -649,7 +649,7 @@ export default function PromobIntegration({ historyOnly = false }) {
             <Icon className="size-4" aria-hidden="true" /><span><strong>{label}</strong><small>{description}</small></span>
           </button>
         ))}
-      </nav>}
+      </nav>
 
       <Tabs defaultValue="import" value={activeTab} onValueChange={handleTabChange} className="space-y-6">
 
