@@ -81,6 +81,40 @@ it('starts collapsed with the current file summary and expands details without r
   expect(screen.getByRole('button',{name:'Ver faltantes e histórico'})).toHaveAttribute('aria-expanded','false');
 });
 
+it('shows the saved CSV during a lot-detail read failure without opening history or fetching again', async () => {
+  const official = { ...summary, file_name: '15974.12.csv', state: 'completed', declared_missing_quantity: 27 };
+  const rows = Array.from({ length: 27 }, (_, index) => ({
+    ...missing, source_row: index + 2, source_description: `Item CSV ${index + 1}`,
+    match_method: index < 19 ? 'order_item' : 'order_scope',
+    piece_id: index < 19 ? `piece-${index + 1}` : null,
+  }));
+  service.loadExternalPackaging.mockResolvedValue({ ...base, active: official, latest: official, history: [official], rows });
+  const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight showSavedMissingRows />);
+  const table = await screen.findByRole('table');
+  expect(screen.getByRole('button', { name: 'Ver histórico' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByText('Histórico dos arquivos (1)')).not.toBeVisible();
+  expect(within(table).getAllByRole('row')).toHaveLength(4);
+  await userEvent.click(screen.getByRole('button', { name: 'Ver mais faltantes' }));
+  expect(within(table).getAllByRole('row')).toHaveLength(28);
+  expect(within(table).getByText('Descrição no CSV: Item CSV 27')).toBeVisible();
+  expect(within(table).getAllByText('Faltante do pedido · associado por lote + pedido')).toHaveLength(8);
+
+  rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight />);
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(service.loadExternalPackaging).toHaveBeenCalledTimes(1);
+  expect(service.loadExternalPackaging.mock.calls[0][4]).toBe(true);
+});
+
+it('does not automatically show a newer draft as the official missing CSV', async () => {
+  service.loadExternalPackaging.mockResolvedValue({
+    ...base, active: { ...summary, state: 'completed' }, latest: { ...summary, id: 'new-preview' }, rows: [missing],
+  });
+  render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight showSavedMissingRows />);
+  await screen.findByText(/faltantes.csv · 1 faltantes/);
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Ver faltantes e histórico' })).toHaveAttribute('aria-expanded', 'false');
+});
+
 it('shows the saved durable preview and its declared quantity without expanding history or reuploading', async () => {
   vi.stubEnv('VITE_DURABLE_FILE_JOBS_V1', 'true');
   const ready = { ...summary, declared_missing_quantity: 27, missing_count: 19 };

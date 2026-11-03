@@ -124,13 +124,15 @@ it('retains confirmed rows and documents after a transient background-read failu
   expect(screen.getByText(/últimos dados completos confirmados/)).toBeInTheDocument();
 });
 
-it('releases row selection before initial missing-file verification, but waits to print its complete projection', async () => {
+it('waits for initial missing-file verification before showing or printing the default rows', async () => {
   mocks.autoReconciliation = false;
   const user = userEvent.setup(); renderPage();
-  await user.click(await screen.findByLabelText('Selecionar peça 00000001'));
-  expect(screen.getByRole('button', { name: 'Baixar PDF', exact: true })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Ver lote completo' })).toBeVisible();
+  expect(screen.queryByLabelText('Selecionar peça 00000002')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Baixar PDF', exact: true })).not.toBeInTheDocument();
   act(() => mocks.notify(missing()));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Baixar PDF', exact: true })).toBeEnabled());
+  expect(await screen.findByLabelText('Selecionar peça 00000001')).toBeVisible();
+  expect(screen.queryByLabelText('Selecionar peça 00000002')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
   expect(mocks.pdf.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([id(1), id(3)]);
 });

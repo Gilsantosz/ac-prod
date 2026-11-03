@@ -60,7 +60,7 @@ function Counts({ summary, compact = false }) {
   </div>;
 }
 
-export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false, lightweight = false, title = 'Faltantes de embalagem por CSV' }) {
+export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false, lightweight = false, showSavedMissingRows = false, title = 'Faltantes de embalagem por CSV' }) {
   const { session, state: runnerState, scope: jobScope, client } = useExternalPackagingSession(batchId, sectorId);
   const [data, setData] = useState(null);
   const [durableReceipt, setDurableReceipt] = useState(null);
@@ -97,6 +97,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [offset, setOffset] = useState(0);
   const [rowsExpanded, setRowsExpanded] = useState(false);
   const rowsId = useId();
+  const rowsSectionId = useId();
   const busy = useRef(false);
   const requestVersion = useRef(0);
   const fileVersion = useRef(0);
@@ -224,6 +225,10 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const applying = durableActive ? { ...latest, state: 'applying', total: durable.total, processed: durable.processed } : latest?.state === 'applying' ? latest : null;
   const visibleRows = rowsExpanded ? data?.rows || [] : (data?.rows || []).slice(0, COMPACT_ROWS);
   const hasExpandableRows = offset > 0 || (data?.rows?.length || 0) > COMPACT_ROWS || data?.has_more;
+  const hasRows = data?.rows?.length > 0 || data?.has_more;
+  const showOfficialRows = showSavedMissingRows && !error && hasRows
+    && data.active?.id && data.latest?.id === data.active.id && data.latest.state === 'completed';
+  const detailsLabel = showOfficialRows ? 'histórico' : 'faltantes e histórico';
 
   useEffect(() => { setRowsExpanded(false); }, [data?.latest?.id, data?.active?.id]);
 
@@ -405,7 +410,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     ].map(([label, value]) => <div key={label}><dd>{value == null ? '—' : number(value)}</dd><dt>{label}</dt></div>)}</dl>}
       <div className="block1-csv-actions">
         {data?.active && <Button aria-label="Baixar arquivo vigente" variant="outline" size="sm" disabled={working} onClick={() => download(data.active.id)}><FileDown className="mr-2 size-4" />Baixar arquivo</Button>}
-        <Button variant="ghost" aria-label={expanded ? 'Recolher faltantes e histórico' : 'Ver faltantes e histórico'} aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(value => !value)}><ChevronDown className={`mr-2 size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />{expanded ? 'Recolher faltantes' : 'Ver faltantes'}</Button>
+        <Button variant="ghost" aria-label={`${expanded ? 'Recolher' : 'Ver'} ${detailsLabel}`} aria-expanded={expanded} aria-controls={showOfficialRows ? detailsId : `${detailsId} ${rowsSectionId}`} onClick={() => setExpanded(value => !value)}><ChevronDown className={`mr-2 size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />{expanded ? 'Recolher' : 'Ver'} {showOfficialRows ? 'histórico' : 'faltantes'}</Button>
       </div>
     </div>
     {loading && <UploadProgress title="Carregando conciliação" description="Consultando o arquivo vigente e os faltantes deste lote." />}
@@ -438,7 +443,16 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       <Counts summary={data.active} />
     </div> : !loading && <p className="text-sm text-muted-foreground">Nenhum arquivo de faltantes foi confirmado para este lote.</p>}
     {preview && !open && <Counts summary={preview} />}
-    {(data?.rows?.length > 0 || data?.has_more) && <div className="space-y-2">
+    {data?.history?.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-medium">Histórico dos arquivos ({data.history.length})</summary>
+      <ul className="mt-2 space-y-2">{data.history.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3">
+        <div><p className="break-all font-medium">{item.file_name}</p><p className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString('pt-BR')} · {stateLabels[item.state] || item.state}{item.id === data.active?.id ? ' · Vigente' : item.state === 'completed' ? ' · Histórico preservado' : ''}</p></div>
+        <Button variant="outline" size="sm" disabled={working} onClick={() => download(item.id)}>Baixar original</Button>
+      </li>)}</ul>
+    </details>}
+    </div>
+    <div id={rowsSectionId} hidden={!hasRows || (!expanded && !showOfficialRows)} className="space-y-2">
+      {showOfficialRows && <p role="status" className="text-sm text-muted-foreground">Exibindo as peças do CSV vigente enquanto a consulta completa do lote é atualizada.</p>}
+      {hasRows && <>
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{preview || applying ? 'Faltantes e pendências da conciliação em análise' : data?.latest?.state === 'stopped' ? `Faltantes da conciliação interrompida · ${data.latest.file_name}` : 'Faltantes do arquivo persistido'}</h3>
         {hasExpandableRows && <Button variant="outline" size="sm" disabled={loading || working} aria-expanded={rowsExpanded} aria-controls={rowsId} onClick={toggleRows}>{rowsExpanded ? 'Recolher faltantes' : 'Ver mais faltantes'}</Button>}
       </div>
@@ -465,14 +479,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Exibindo {number(visibleRows.length ? offset + 1 : 0)}–{number(offset + visibleRows.length)} unidades ou pendências da conciliação{!rowsExpanded && hasExpandableRows ? ' · há mais resultados' : ''}</span>
         {rowsExpanded && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || working || offset === 0} onClick={() => reload(Math.max(0, offset - 100))}>Anterior</Button>
           <Button variant="outline" size="sm" disabled={loading || working || !data.has_more} onClick={() => reload(offset + 100)}>Próxima</Button></div>}</div>
-    </div>}
-    {data?.history?.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-medium">Histórico dos arquivos ({data.history.length})</summary>
-      <ul className="mt-2 space-y-2">{data.history.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3">
-        <div><p className="break-all font-medium">{item.file_name}</p><p className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString('pt-BR')} · {stateLabels[item.state] || item.state}{item.id === data.active?.id ? ' · Vigente' : item.state === 'completed' ? ' · Histórico preservado' : ''}</p></div>
-        <Button variant="outline" size="sm" disabled={working} onClick={() => download(item.id)}>Baixar original</Button>
-      </li>)}</ul>
-    </details>}
-
+      </>}
     </div>
     <Dialog open={open} onOpenChange={value => { if (!working) setOpen(value); }}>
       <DialogContent className="csv-reference-dialog">

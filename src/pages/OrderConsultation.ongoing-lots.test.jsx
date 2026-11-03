@@ -12,6 +12,13 @@ vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'consultatio
 vi.mock('@/lib/orderConsultationService', () => ({ listOngoingConsultationLots: mocks.ongoing, searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: vi.fn() }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: vi.fn() }));
+vi.mock('@/components/consultation/ExternalPackagingPanel', async () => {
+  const { useEffect } = await import('react');
+  return { default: function PackagingStatus({ batchId, sectorId, onDataLoaded }) {
+    useEffect(() => { onDataLoaded({ batch_id: batchId, sector_id: sectorId, selection: null }); }, [batchId, sectorId, onDataLoaded]);
+    return null;
+  } };
+});
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sectorId = id(900);
 const card = (n, extra = {}) => ({ kind: 'general_lot', id: id(n), code: '001234', label: 'Lote', context: `arquivo-${n}.csv`, created_at: '2026-10-17T10:00:00Z', ...extra });

@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { buildConsultationView, decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
-const mocks = vi.hoisted(() => ({ summary: vi.fn(), page: vi.fn(), missing: vi.fn(), full: vi.fn(), revision: vi.fn(), pdf: vi.fn() }));
+const mocks = vi.hoisted(() => ({ summary: vi.fn(), page: vi.fn(), missing: vi.fn(), full: vi.fn(), revision: vi.fn(), pdf: vi.fn(), packagingStatus: vi.fn() }));
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sector = { id: id(900), accountId: id(901), generation: 1, name: 'LSM' };
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: sector }) }));
@@ -19,7 +19,15 @@ vi.mock('@/lib/orderConsultationService', () => ({
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: vi.fn() }));
 vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationReplacements: async () => false, MAX_CONSULTATION_REPLACEMENTS: 200 }));
-vi.mock('@/components/consultation/ExternalPackagingPanel', () => ({ default: () => <section aria-label="Conciliação" /> }));
+vi.mock('@/components/consultation/ExternalPackagingPanel', async () => {
+  const { useEffect } = await import('react');
+  return { default: function PackagingStatus({ batchId, sectorId, onDataLoaded, refreshToken, showSavedMissingRows }) {
+    useEffect(() => {
+      mocks.packagingStatus(result => onDataLoaded(result && { ...result, batch_id: batchId, sector_id: sectorId }));
+    }, [batchId, sectorId, onDataLoaded, refreshToken]);
+    return <section aria-label="Conciliação" data-show-saved-missing-rows={showSavedMissingRows} />;
+  } };
+});
 const rows = decorateConsultationPieces(Array.from({ length: 123 }, (_, n) => ({ id: id(n + 1),
   traceability_code: String(n + 1).padStart(8, '0'), piece_name: `Painel ${n + 1}`, quantity: 1,
   length: 500, width: 400, thickness: 15, is_active: true, route_steps: ['cut'], completed_steps: [] })));
@@ -27,10 +35,23 @@ const full = { found: true, sector_id: sector.id, as_of: '2026-10-29T20:00:00Z',
   target: { kind: 'general_lot', id: id(800), code: '15921', description: 'PCP do lote' }, rows };
 const summary = revision => ({ ...full, rows: [], version: 2, revision, official_import: null,
   summary_by_population: Object.fromEntries(['original', 'replacement'].map(population => [population, buildConsultationView(full, { population }).summary])) });
+const official = { id: id(700), state: 'completed', file_name: 'faltantes.csv', source_item_count: 1, source_quantity_total: 1 };
+const officialRows = [{
+  ...rows[3], id: 'source:0000000002', is_documented_missing: true, source_row: 2, source_item_code: 'CSV-1',
+  physical_piece_ids: [], physical_root_piece_ids: [], source_quantity: 1,
+}];
+const withOfficial = revision => ({
+  ...summary(revision), official_import: official,
+  missing_summary_by_population: Object.fromEntries(['original', 'replacement'].map(population => [
+    population, buildConsultationView({ ...full, rows: officialRows }, { population }).summary,
+  ])),
+  initial_missing: true,
+  initial_page: { version: 2, revision, rows: officialRows, filtered_records: 1, filtered_quantity: 1, has_more: false, next_after: null },
+});
 let client;
-function start() {
+function start(extraSearch = '') {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=general_lot&id=${id(800)}`]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=general_lot&id=${id(800)}${extraSearch}`]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => {
   vi.stubEnv('VITE_CONSULTATION_PAGING_V2', 'true');
@@ -39,6 +60,7 @@ beforeEach(() => {
   mocks.revision.mockResolvedValue(true);
   mocks.full.mockResolvedValue(full);
   mocks.pdf.mockResolvedValue({ records: 123, printed: false });
+  mocks.packagingStatus.mockImplementation(notify => notify({ active: null }));
   mocks.page.mockImplementation(async ({ after, includeTotals, revision }) => {
     const start = after ? rows.findIndex(row => row.id === after) + 1 : 0;
     const page = rows.slice(start, start + 50);
@@ -74,6 +96,82 @@ it('uses the initial authorized page from the same response without another firs
   await screen.findByLabelText('Selecionar peça 00000051');
   expect(mocks.page).toHaveBeenCalledOnce();
   expect(mocks.page.mock.calls[0][0]).toMatchObject({ after: rows[49].id, revision: '1', includeTotals: false });
+});
+
+it('opens only official missing rows and fetches full composition only after the operator selects it', async () => {
+  mocks.summary.mockResolvedValue(withOfficial('1'));
+  mocks.packagingStatus.mockImplementation(notify => notify({ active: official }));
+  start('&view=missing');
+
+  const selector = await screen.findByRole('combobox', { name: 'Mostrar na consulta' });
+  expect(selector).toHaveValue('missing');
+  expect(screen.getByLabelText('Selecionar peça CSV-1 · linha 2')).toBeVisible();
+  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
+  expect(mocks.page).not.toHaveBeenCalled();
+  await userEvent.selectOptions(selector, 'all');
+  expect(await screen.findByLabelText('Selecionar peça 00000001')).toBeVisible();
+  expect(selector).toHaveValue('all');
+  expect(screen.queryByLabelText('Selecionar peça CSV-1 · linha 2')).not.toBeInTheDocument();
+});
+
+it('does not show or fetch the full lot while the active CSV status and paged summary settle', async () => {
+  let reportStatus;
+  mocks.packagingStatus.mockImplementation(notify => { reportStatus = notify; });
+  start();
+
+  expect(await screen.findByRole('button', { name: 'Ver lote completo' })).toBeVisible();
+  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
+  expect(mocks.page).not.toHaveBeenCalled();
+  act(() => reportStatus({ active: null, latest: { state: 'applying' } }));
+  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
+  expect(mocks.page).not.toHaveBeenCalled();
+  mocks.summary.mockResolvedValue(withOfficial('2'));
+  act(() => reportStatus({ active: official, latest: official }));
+  expect(await screen.findByLabelText('Selecionar peça CSV-1 · linha 2')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('missing');
+  expect(mocks.summary).toHaveBeenCalledTimes(2);
+  expect(mocks.page).not.toHaveBeenCalled();
+});
+
+it('preserves the authorized scoped composition when the whole-lot CSV is inaccessible', async () => {
+  mocks.summary.mockResolvedValue({ ...summary('1'), missing_access_denied: true });
+  mocks.packagingStatus.mockImplementation(notify => notify(null));
+  start('&view=missing');
+  expect(await screen.findByLabelText('Selecionar peça 00000001')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('all');
+});
+
+it('does not switch a requested missing view to all when there is no official file', async () => {
+  start('&view=missing');
+  expect(await screen.findByText('Este lote ainda não tem um CSV de faltantes vigente.')).toBeVisible();
+  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
+  expect(mocks.page).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Ver lote completo' }));
+  expect(await screen.findByLabelText('Selecionar peça 00000001')).toBeVisible();
+});
+
+it('keeps the saved CSV available while the initial consultation times out and clears the fallback after recovery', async () => {
+  const timeout = new Error('A consulta do lote excedeu o tempo de leitura.');
+  timeout.code = '57014';
+  mocks.summary.mockRejectedValue(timeout);
+  start();
+  const panel = screen.getByRole('region', { name: 'Conciliação' });
+  expect(panel).toHaveAttribute('data-show-saved-missing-rows', 'true');
+  expect(await screen.findByText(timeout.message, {}, { timeout: 3000 })).toBeVisible();
+  expect(panel).toHaveAttribute('data-show-saved-missing-rows', 'true');
+  mocks.summary.mockResolvedValue(summary('2'));
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  await screen.findByLabelText('Selecionar peça 00000001');
+  expect(panel).toHaveAttribute('data-show-saved-missing-rows', 'false');
+});
+
+it.each(['summary', 'page', 'revision'])('does not show fallback rows after a %s permission failure', async source => {
+  const denied = new Error('Permissão insuficiente para a consulta.');
+  denied.code = '42501';
+  mocks[source].mockRejectedValue(denied);
+  start();
+  expect(await screen.findByText(denied.message)).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Conciliação' })).toHaveAttribute('data-show-saved-missing-rows', 'false');
 });
 
 it('selects the entire filter by revision, supports exclusions and loads full data only on export', async () => {
