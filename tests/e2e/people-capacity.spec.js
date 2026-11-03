@@ -1155,6 +1155,15 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     page,
   }) => {
     const state = await fixture(page);
+    const cs=state.sectors[CS];
+    const csDaySchedules=cs.schedules.filter(row=>row.work_date===DAY);
+    expect(cs.employees).toHaveLength(1);
+    expect(csDaySchedules).toHaveLength(1);
+    expect(csDaySchedules[0]).toMatchObject({employee_id:cs.employees[0].id,break_minutes:0,break_intervals:[]});
+    const csHours=(Date.parse(csDaySchedules[0].ends_at)-Date.parse(csDaySchedules[0].starts_at))/3_600_000;
+    expect(csHours).toBe(8);
+    expect(cs.capacity_models[0].rate_per_labor_hour).toBe('5');
+    expect(csHours*Number(cs.capacity_models[0].rate_per_labor_hour)).toBe(40);
     await openAnalysisPage(page, "pessoas-capacidade");
     await expect(
       panel(page, "Colaboradores").getByRole("cell", {
@@ -1182,8 +1191,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const forecastIndex=await preview.getByRole('columnheader',{name:'Capacidade prevista',exact:true}).evaluate(element=>element.cellIndex);
     const previewRow=preview.locator('tbody tr').first();
     await expect(previewRow.getByRole('cell').nth(cellIndex)).toHaveText(/^Corte CS\s*05\/10\/2026 · 1º Turno$/);
-    await expect(previewRow.getByRole('cell').nth(forecastIndex)).toHaveText(/^200\s*peças$/);
-    await expect(page.locator('.people-kpi').filter({hasText:'Horas disponíveis'}).locator('strong')).toHaveText('40h');
+    await expect(previewRow.getByRole('cell').nth(forecastIndex)).toHaveText(/^40\s*peças$/);
+    await expect(page.locator('.people-kpi').filter({hasText:'Horas disponíveis'}).locator('strong')).toHaveText('8h');
     expect(
       state.requests
         .slice(before)

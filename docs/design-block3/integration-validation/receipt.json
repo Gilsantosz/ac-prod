@@ -61,5 +61,13 @@
     "build": true,
     "page_loading": true,
     "checked_at": "2026-11-03T00:16:29.132878+00:00"
+  },
+  "cs_fixture_corrected_expectation": {
+    "employees": 1,
+    "scheduled_hours": 8,
+    "rate_per_hour": 5,
+    "forecast_pieces": 40,
+    "exact_browser_case_passed": true,
+    "application_or_fixture_changed": false
   }
 }
