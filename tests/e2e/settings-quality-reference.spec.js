@@ -93,11 +93,17 @@ for (const [width, theme] of [[1440,'light'],[390,'dark']]) test(`settings-quali
   await page.getByRole('tab',{name:'Automações de apontamentos',exact:true}).click();await page.getByLabel('Nome da regra',{exact:true}).waitFor();await shot('automations-production');
   await page.goto('qualidade');await page.getByRole('button',{name:/Não Conformidades.*5W2H/}).click();await page.getByText('NC-SINT-1',{exact:true}).waitFor();
   if (phase === 'after') {
+    // A data final já abre no dia atual. Observe a consulta antes de alterar o início.
+    const filtered = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      const limits = url.searchParams.getAll('created_at');
+      return /\/(?:ws_data_)?quality_nonconformities$/.test(url.pathname) &&
+        limits.some(value => value.startsWith(`gte.${day}`)) &&
+        limits.some(value => value.startsWith(`lte.${day}`));
+    });
     await page.getByLabel('Data inicial da qualidade').fill(day);
-    const filtered = page.waitForResponse(response => response.url().includes('/quality_nonconformities?') && response.url().includes('created_at=lte.'));
     await page.getByLabel('Data final da qualidade').fill(day);
-    const url = new URL((await filtered).url());
-    expect(url.searchParams.getAll('created_at')).toEqual(expect.arrayContaining([expect.stringMatching(/^gte\./), expect.stringMatching(/^lte\./)]));
+    expect((await filtered).ok()).toBe(true);
   }
   await shot('quality-ncs');
   const details=page.getByRole('button',{name:'Detalhes da NC NC-SINT-1',exact:true});if(await details.count())await details.click();else await page.getByText('NC-SINT-1',{exact:true}).locator('xpath=ancestor::div[contains(@class,"space-y-3")][1]').getByRole('button').first().click();await shot('quality-nc-expanded');
