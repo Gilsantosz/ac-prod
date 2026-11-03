@@ -339,8 +339,9 @@ export default function OrderConsultation() {
     setLotNavigation({ scope: lotScope, after: null, previous: [] });
     if (!lotPage.after) ongoing.refetch();
   };
-  const currentError = validTarget ? detail.error || (pagedReads ? paged.query.error || paged.revisionQuery.error : null) : options.error;
-  const canSelect = Boolean(data?.found && !data.page_pending && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.query.isFetching && !paged.query.isError));
+  const pageError = paged.query.error || paged.revisionQuery.error || (data?.page_error ? { message: data.page_error } : null);
+  const currentError = validTarget ? detail.error || (pagedReads ? pageError : null) : options.error;
+  const canSelect = Boolean(data?.found && !data.page_pending && !data.page_error && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.query.isFetching && !paged.query.isError));
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
     (kind !== 'general_lot' || (pagedReads ? detail.data?.found : (reconciliation.scope === reconciliationScope && reconciliation.readable))) && reconciliationData?.latest?.state !== 'applying' &&

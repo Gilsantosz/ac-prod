@@ -11,7 +11,9 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   const [blockedScope, setBlockedScope] = useState(null);
   const restarted = useRef(null);
   const [refreshBudget] = useState(() => 4000 + Math.floor(Math.random() * 200));
-  const scope = JSON.stringify([sector?.accountId, sector?.id, sector?.generation, kind, id, summary?.revision, missingOnly, filters, pageSize]);
+  const revisionIdentity = [sector?.accountId, sector?.id, sector?.generation, kind, id, summary?.revision];
+  const revisionScope = JSON.stringify(revisionIdentity);
+  const scope = JSON.stringify([...revisionIdentity, missingOnly, filters, pageSize]);
   const knownCursors = cursors.scope === scope ? cursors.values : [null];
   const after = knownCursors[page - 1];
   const canonicalTotals = filters.category === 'all' && filters.status === 'all'
@@ -25,7 +27,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   const revisionQuery = useQuery({
     queryKey: ['order-consultation-revision', sector?.accountId, sector?.id, sector?.generation, kind, id, summary?.revision],
     queryFn: async ({ signal }) => { await assertOrderConsultationRevision({ kind, id, revision: summary.revision }, sector.id, signal); return true; },
-    enabled: Boolean(enabled && summary?.found && summary.revision != null && blockedScope !== scope), retry: false,
+    enabled: Boolean(enabled && summary?.found && summary.revision != null && blockedScope !== revisionScope), retry: false,
     // Resource revisions are the bounded fallback when a realtime message is
     // lost. Poll only this small contract; pages and summaries stay demand-led.
     staleTime: 30000, gcTime: 120000, refetchOnWindowFocus: false,
@@ -39,7 +41,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
     queryFn: ({ signal }) => missingOnly
       ? loadOrderConsultationMissingPage({ id, revision: summary.revision, after, pageSize, filters, includeTotals }, sector.id, signal)
       : loadOrderConsultationPage({ kind, id, revision: summary.revision, after, pageSize, filters, includeTotals }, sector.id, signal),
-    enabled: Boolean(enabled && summary?.found && summary.revision != null && blockedScope !== scope
+    enabled: Boolean(enabled && summary?.found && summary.revision != null && blockedScope !== revisionScope
       && !revisionQuery.isError && (page === 1 || after != null)),
     retry: (count, error) => error?.revisionChanged || /CONSULTATION_REVISION_CHANGED/.test(error?.message || '') ? false : retryConsultationRead(count, error),
     retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000, refetchOnWindowFocus: false,
@@ -57,16 +59,16 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   useEffect(() => { if (enabled) setPage(1); }, [enabled, scope, setPage]);
   useEffect(() => {
     const error = query.error || revisionQuery.error;
-    if (!enabled || !(error?.revisionChanged || /CONSULTATION_REVISION_CHANGED/.test(error?.message || '') || error?.code === '42501') || restarted.current === scope) return;
-    restarted.current = scope;
+    if (!enabled || !(error?.revisionChanged || /CONSULTATION_REVISION_CHANGED/.test(error?.message || '') || error?.code === '42501') || restarted.current === revisionScope) return;
+    restarted.current = revisionScope;
     // A stale cursor cannot recover by replaying its old revision. Hold this
     // entire scope until the summary supplies a new revision or a manual retry
     // validates it. Shared invalidations must not restart a rejected page.
-    setBlockedScope(scope);
+    setBlockedScope(revisionScope);
     setRevisionNotice('A composição mudou. A consulta foi reiniciada para conferir a nova revisão.');
     setPage(1);
-    void refresh();
-  }, [enabled, scope, query.error, revisionQuery.error, setPage, refresh]);
+    void refresh({ cancelRefetch: false });
+  }, [enabled, revisionScope, query.error, revisionQuery.error, setPage, refresh]);
   const retry = async () => {
     const checked = await revisionQuery.refetch({ cancelRefetch: false });
     if (!checked.error) {
@@ -82,7 +84,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   };
   const first = client.getQueryData(['order-consultation-page', scope, null]);
   const readError = query.error || revisionQuery.error;
-  const revisionBlocked = blockedScope === scope || revisionQuery.error?.revisionChanged;
+  const revisionBlocked = blockedScope === revisionScope || revisionQuery.error?.revisionChanged;
   const result = !revisionBlocked && query.data && String(query.data.revision) === String(summary?.revision) ? query.data : null;
   const population = filters.population === 'replacement' ? 'replacement' : 'original';
   const canonicalSummary = (missingOnly ? summary?.missing_summary_by_population : summary?.summary_by_population)?.[population];
@@ -91,8 +93,8 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   const view = !summary?.found ? summary : canonicalSummary ? {
     ...summary, rows: result?.rows || [], summary: canonicalSummary, population, page, page_size: pageSize,
     filtered_records: totals?.filtered_records ?? 0, filtered_quantity: totals?.filtered_quantity ?? 0,
-    page_pending: (!result || !totals) && !readError,
-    page_error: readError?.message,
+    page_pending: (!result || !totals) && !readError && !revisionBlocked,
+    page_error: readError?.message || (revisionBlocked ? 'A composição mudou. Atualize a consulta.' : null),
   } : null;
   return { query, revisionQuery, view, revisionNotice, result, scope, retry };
 }

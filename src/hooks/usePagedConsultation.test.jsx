@@ -63,6 +63,7 @@ describe('active consultation revision polling',()=>{
     expect(hook.result.current.view.page_pending).toBe(false);
     expect(hook.result.current.view.page_error).toContain('CONSULTATION_REVISION_CHANGED');
     await act(async()=>{await hook.client.invalidateQueries({queryKey:['order-consultation-page']});});
+    hook.rerender({...hook.props,filters:{...filters,descriptionSearch:'painel'}});
     await tick(20000);
     expect(calls.page).toHaveBeenCalledOnce();
     expect(calls.revision).toHaveBeenCalledOnce();
