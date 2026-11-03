@@ -15,14 +15,14 @@ const reportOptions = [['includeCharts', 'Gráficos'], ['includeRecommendations'
 const fieldClass = 'space-y-1.5 min-w-0';
 const dateLabel = value => value ? value.split('-').reverse().join('/') : '—';
 
-export default function AiReportRequestForm({ metadata = {}, loading, onGenerate }) {
+export default function AiReportRequestForm({ metadata = {}, loading, onGenerate, initialFilters }) {
   const prefix = useId();
   const [reportType, setReportType] = useState('production_summary');
   const [format, setFormat] = useState('pdf');
   const [title, setTitle] = useState('');
   const [advanced, setAdvanced] = useState(true);
   const [filters, setFilters] = useState(() => ({ startDate: sevenDaysAgo(), endDate: localDate(new Date()), cells: [], shifts: [], operator: '',
-    stage: '', lotsText: '', order: '', loadNumber: '', product: '', client: '', customerLegalName: '', route: '', finalizationDate: '', palletNumber: '', status: '', approvalStatus: '', onlyWithScrap: false, onlyWithDowntime: false, onlyWithOccurrence: false }));
+    stage: '', lotsText: '', order: '', loadNumber: '', product: '', client: '', customerLegalName: '', route: '', finalizationDate: '', palletNumber: '', status: '', approvalStatus: '', onlyWithScrap: false, onlyWithDowntime: false, onlyWithOccurrence: false, ...initialFilters }));
   const [options, setOptions] = useState({ includeCharts: true, includeRecommendations: true, includeOccurrences: true, includeLots: true });
   const reportLabel = REPORT_TYPES.find(item => item.value === reportType)?.label || 'Relatório Industrial';
   const invalidPeriod = !filters.startDate || !filters.endDate || filters.startDate > filters.endDate;

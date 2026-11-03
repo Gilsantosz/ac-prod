@@ -60,12 +60,12 @@ describe('Configurações do sistema', () => {
 
   it('preserva alterações não salvas em sessões ao consultar os logs',async()=>{
     renderWithProviders(<SystemSettings />);
-    const timeout=await screen.findByLabelText('Tempo sem atividade');
+    const timeout=await screen.findByLabelText('Tempo sem atividade em minutos');
     await userEvent.clear(timeout);await userEvent.type(timeout,'45');
     await userEvent.click(screen.getByRole('tab',{name:'Logs do Sistema'}));
     await screen.findByText('Conteúdo de auditoria do sistema');
     await userEvent.click(screen.getByRole('tab',{name:'Acessos e sessões'}));
-    expect(screen.getByLabelText('Tempo sem atividade')).toHaveValue(45);
+    expect(screen.getByLabelText('Tempo sem atividade em minutos')).toHaveValue(45);
     expect(loadSystemSettings).toHaveBeenCalledTimes(1);
     expect(saveSystemSettings).not.toHaveBeenCalled();
   });
@@ -73,10 +73,10 @@ describe('Configurações do sistema', () => {
   it('salva tempo padrão e remove regra em branco para restaurar a herança', async () => {
     const user = userEvent.setup();
     renderWithProviders(<SystemSettings />);
-    const timeout = await screen.findByLabelText('Tempo sem atividade');
+    const timeout = await screen.findByLabelText('Tempo sem atividade em minutos');
     await user.clear(timeout);
     await user.type(timeout, '45');
-    await user.click(screen.getByRole('tab', { name: 'Por acesso' }));
+    await user.click(screen.getByRole('tab', { name: 'Por perfil' }));
     await user.clear(screen.getByLabelText('Operador / Usuário'));
     await user.click(screen.getByRole('button', { name: 'Salvar configurações' }));
     await waitFor(() => expect(saveSystemSettings).toHaveBeenCalledWith(expect.objectContaining({ default_timeout_minutes: 45, role_timeouts: {}, version: 4 })));
@@ -87,9 +87,9 @@ describe('Configurações do sistema', () => {
   it('restaura apenas os valores gerais no rascunho e grava somente ao salvar', async () => {
     loadSystemSettings.mockResolvedValueOnce({ ...initial, default_timeout_minutes: 45, warning_seconds: 90 });
     renderWithProviders(<SystemSettings />);
-    expect(await screen.findByLabelText('Tempo sem atividade')).toHaveValue(45);
+    expect(await screen.findByLabelText('Tempo sem atividade em minutos')).toHaveValue(45);
     await userEvent.click(screen.getByRole('button', { name: 'Restaurar padrão' }));
-    expect(screen.getByLabelText('Tempo sem atividade')).toHaveValue(30);
+    expect(screen.getByLabelText('Tempo sem atividade em minutos')).toHaveValue(30);
     expect(saveSystemSettings).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
     await waitFor(() => expect(saveSystemSettings).toHaveBeenCalledTimes(1));
@@ -102,7 +102,7 @@ describe('Configurações do sistema', () => {
     const user = userEvent.setup();
     saveSystemSettings.mockRejectedValueOnce(Object.assign(new Error('Conflito de versão'), { code: '40001' }));
     renderWithProviders(<SystemSettings />);
-    const timeout = await screen.findByLabelText('Tempo sem atividade');
+    const timeout = await screen.findByLabelText('Tempo sem atividade em minutos');
     await user.clear(timeout);
     await user.type(timeout, '15');
     await user.click(screen.getByRole('button', { name: 'Salvar configurações' }));
@@ -110,15 +110,15 @@ describe('Configurações do sistema', () => {
     expect(timeout).toHaveValue(15);
     expect(loadSystemSettings).toHaveBeenCalledTimes(1);
     loadSystemSettings.mockResolvedValueOnce({ ...initial, default_timeout_minutes: 20, version: 5 });
-    await user.click(screen.getByRole('button', { name: 'Descartar e recarregar' }));
-    await waitFor(() => expect(screen.getByLabelText('Tempo sem atividade')).toHaveValue(20));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.getByLabelText('Tempo sem atividade em minutos')).toHaveValue(20));
   });
 
   it('associa células a setores sem duplicar a mesma célula em outro setor', async () => {
     const user = userEvent.setup();
     renderWithProviders(<SystemSettings />);
-    await screen.findByLabelText('Tempo sem atividade');
-    await user.click(screen.getByRole('tab', { name: 'Por setor' }));
+    await screen.findByLabelText('Tempo sem atividade em minutos');
+    await user.click(screen.getByRole('tab', { name: 'Setores' }));
     await user.click(screen.getByRole('button', { name: 'Adicionar setor' }));
     await user.type(screen.getByLabelText('Nome do setor 1'), 'LSM');
     await user.click(screen.getByRole('checkbox', { name: 'Corte' }));
@@ -137,15 +137,15 @@ describe('Configurações do sistema', () => {
   it('valida regras de outras abas antes de salvar e mantém a edição inválida visível', async () => {
     const user = userEvent.setup();
     renderWithProviders(<SystemSettings />);
-    await screen.findByLabelText('Tempo sem atividade');
-    await user.click(screen.getByRole('tab', { name: 'Por acesso' }));
+    await screen.findByLabelText('Tempo sem atividade em minutos');
+    await user.click(screen.getByRole('tab', { name: 'Por perfil' }));
     await user.clear(screen.getByLabelText('Operador / Usuário'));
     await user.type(screen.getByLabelText('Operador / Usuário'), '0');
     await user.click(screen.getByRole('tab', { name: 'Geral' }));
     await user.click(screen.getByRole('button', { name: 'Salvar configurações' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Tempo por nível de acesso: informe um número inteiro');
     expect(saveSystemSettings).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('tab', { name: 'Por acesso' }));
+    await user.click(screen.getByRole('tab', { name: 'Por perfil' }));
     expect(screen.getByLabelText('Operador / Usuário')).toHaveValue(0);
   });
 

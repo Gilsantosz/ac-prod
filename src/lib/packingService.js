@@ -363,7 +363,8 @@ export async function getPackingProgress(id, isCover = false) {
   } else {
     volumesQuery = volumesQuery.eq('lot_id', id);
   }
-  const { data: volumes } = await volumesQuery.order('created_at', { ascending: true });
+  const { data: volumes, error: volumesError } = await volumesQuery.order('created_at', { ascending: true });
+  if (volumesError) throw volumesError;
 
   if (expectedPieces.length === 0) {
     return {

@@ -1,16 +1,18 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Pencil, Bell, FileWarning } from 'lucide-react';
+import { Pencil, Bell, FileWarning, Plus, Search } from 'lucide-react';
 import { describeRule, ACTION_LABELS } from '@/lib/automationRules';
 
-export default function RuleList({ rules, onToggle, onEdit, busy }) {
+export default function RuleList({ rules, onToggle, onEdit, busy, toolsTarget, onNew }) {
   const [search, setSearch] = useState('');
   const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
   const visible = rules.filter(rule => normalize(`${rule.name} ${rule.cell || ''} ${describeRule(rule)}`).includes(normalize(search)));
+  const tools = <div className="lf4-rule-tools"><label><Search aria-hidden="true" /><Input aria-label="Buscar automação de apontamento" placeholder="Buscar regra por nome, condição ou célula…" value={search} onChange={event => setSearch(event.target.value)} /></label>{onNew && <Button disabled={busy} onClick={onNew}><Plus />Nova regra</Button>}</div>;
   return <div className="space-y-3">
-    <Input aria-label="Buscar automação de apontamento" placeholder="Buscar regra por nome, condição ou célula…" value={search} onChange={event => setSearch(event.target.value)} />
+    {toolsTarget ? createPortal(tools, toolsTarget) : tools}
     <div className="reference-rule-list lf-reference-table-wrap overflow-x-auto"><table className="w-full text-sm"><thead><tr>{['Regra', 'Célula', 'Condição', 'Ação', 'Estado', ''].map((label, index) => <th className="text-left" key={label || index}>{label}</th>)}</tr></thead><tbody>
       {visible.map(rule => <tr key={rule.id} className="border-t border-border/50">
         <td><button type="button" disabled={busy} onClick={() => onEdit(rule)} className="flex items-center gap-2 text-left font-semibold text-xs hover:text-primary"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">{rule.action === 'alert' ? <Bell className="h-4 w-4" /> : <FileWarning className="h-4 w-4" />}</span>{rule.name}</button></td>

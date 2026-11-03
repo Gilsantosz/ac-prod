@@ -4,6 +4,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   HardHat,
+  UsersRound,
+  UserRoundX,
+  ChevronLeft,
+  ChevronRight,
+  Grid2X2,
   Plus,
   Edit2,
   CheckCircle,
@@ -29,7 +34,6 @@ import {
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
-import { ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/components/users/adminDesignRevision.css';
 import OperatorList from '@/components/operators/OperatorList';
 import { operatorDirectorySummary, operatorLocked, operatorInWorkPeriod, operatorSearchText } from '@/components/operators/operatorDirectory';
@@ -44,6 +48,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import '@/components/cells/cellsGoalsDesign.css';
 import '@/components/operators/operatorEditorDesign.css';
+import '@/styles/reference-admin-fidelity.css';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,7 +81,7 @@ export default function Operators() {
   const [shiftFilter, setShiftFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(12);
+  const [pageSizes, setPageSizes] = useState({list:8,cards:12});
   const [sort, setSort] = useState({ key: 'name', direction: 'asc' });
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
@@ -84,6 +89,8 @@ export default function Operators() {
     return () => clearInterval(timer);
   }, []);
   const [view, setView] = useState(() => { try { return localStorage.getItem('leoflow:operators-view') === 'cards' ? 'cards' : 'list'; } catch { return 'list'; } });
+  const pageSize = pageSizes[view];
+  const setPageSize = size => setPageSizes(current => ({ ...current, [view]:size }));
   const selectView = value => { setView(value); try { localStorage.setItem('leoflow:operators-view', value); } catch { /* Preference is optional. */ } };
 
   // Modais
@@ -272,11 +279,11 @@ export default function Operators() {
   };
 
   return (
-    <div className="cells-goals-page operators-design people-admin-operators">
+    <div className="cells-goals-page operators-design people-admin-operators lf4-operators">
       <header className="cells-page-header">
         <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">
-            <HardHat aria-hidden="true" className="size-8" />
+            <Grid2X2 aria-hidden="true" className="size-6" />
           </span>
           <div>
             <p className="people-v3-eyebrow">Gestão</p>
@@ -310,14 +317,16 @@ export default function Operators() {
           </Button>
         </div>
       </header>
-      <div className="lf-reference-metrics" aria-label="Resumo de operadores">
-        <ReferenceMetric label="Total de operadores" value={loadingData || dataError ? '—' : operatorSummary.total} icon={HardHat} caption="Equipe cadastrada neste setor" />
-        <ReferenceMetric label="Operadores ativos" value={loadingData || dataError ? '—' : operatorSummary.active} icon={CheckCircle} tone="green" caption={percentage(operatorSummary.active)} />
-        <ReferenceMetric label="Em período de trabalho" value={loadingData || dataError ? '—' : operatorSummary.working} icon={Clock3} tone="amber" caption="Dentro do horário cadastrado" />
-        <ReferenceMetric label="Inativos ou bloqueados" value={loadingData || dataError ? '—' : operatorSummary.unavailable} icon={ShieldAlert} tone="red" caption={percentage(operatorSummary.unavailable)} />
-      </div>
-
-
+      <section className="lf4-operator-metrics" aria-label="Resumo de operadores">
+        {[
+          ['Total de operadores', operatorSummary.total, UsersRound, 'blue', 'Equipe cadastrada no setor'],
+          ['Operadores ativos', operatorSummary.active, CheckCircle, 'green', percentage(operatorSummary.active)],
+          ['Em período de trabalho', operatorSummary.working, Clock3, 'amber', percentage(operatorSummary.working)],
+          ['Inativos ou bloqueados', operatorSummary.unavailable, UserRoundX, 'red', percentage(operatorSummary.unavailable)],
+        ].map(([label, value, Icon, tone, caption]) => <article key={label} data-tone={tone} className="lf4-op-metric">
+          <span className="lf4-op-icon"><Icon aria-hidden="true" /></span><div><p>{label}</p><strong>{loadingData || dataError ? '—' : value}</strong><small>{loadingData || dataError ? 'Aguardando dados' : caption}</small></div>
+        </article>)}
+      </section>
       <div className="operators-directory-toolbar"><div className="operators-filters">
         <div className="relative">
           <Search className="cells-search-icon" aria-hidden="true" />
@@ -384,7 +393,7 @@ export default function Operators() {
           <RefreshCw className="size-7 animate-spin text-blue-600" />
           <p>Carregando operadores e vínculos...</p>
         </div>
-      ) : !filteredOperators.length ? (
+      ) : !filteredOperators.length && view === 'cards' ? (
         <div className="cells-empty">
           <HardHat className="size-10" />
           <h2>Nenhum operador encontrado</h2>
@@ -403,7 +412,7 @@ export default function Operators() {
           )}
         </div>
       ) : view === 'list' ? (
-        <OperatorList operators={displayedOperators} context={context} machines={allMachines} canEdit={canEdit} canDelete={user?.role === 'admin'} onDelete={setOperatorToDelete} onEdit={handleEditClick} onHistory={handleViewAttempts} onToggleActive={handleToggleActive} onUnlock={handleUnlock} sort={sort} onSort={toggleSort} busy={toggleStatusMut.isPending || unlockMut.isPending} now={clock} />
+        <OperatorList hasFilters={Boolean(searchTerm || cellFilter !== 'all' || shiftFilter !== 'all' || statusFilter !== 'all')} onClear={clearFilters} operators={displayedOperators} context={context} machines={allMachines} canEdit={canEdit} canDelete={user?.role === 'admin'} onDelete={setOperatorToDelete} onEdit={handleEditClick} onHistory={handleViewAttempts} onToggleActive={handleToggleActive} onUnlock={handleUnlock} sort={sort} onSort={toggleSort} busy={toggleStatusMut.isPending || unlockMut.isPending} now={clock} />
       ) : (
         <div className="operators-grid">
           {displayedOperators.map((op) => {
@@ -607,35 +616,15 @@ export default function Operators() {
               value={pageSize}
               onChange={(e) => setPageSize(Number(e.target.value))}
             >
-              {[12, 24, 48].map((size) => (
+              {[8, 12, 24, 48].map((size) => (
                 <option key={size} value={size}>
                   {size}
                 </option>
               ))}
             </select>
-            {totalPages > 1 && (
-              <>
-                <Button
-                  variant="outline"
-                  aria-label="Página anterior de operadores"
-                  disabled={currentPage === 1}
-                  onClick={() => setPage(currentPage - 1)}
-                >
-                  Anterior
-                </Button>
-                <span>
-                  {currentPage} / {totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  aria-label="Próxima página de operadores"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setPage(currentPage + 1)}
-                >
-                  Próxima
-                </Button>
-              </>
-            )}
+            <Button size="icon" variant="outline" aria-label="Página anterior de operadores" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft className="size-4" /></Button>
+            {Array.from(new Set([1, Math.max(1, currentPage - 1), currentPage, Math.min(totalPages, currentPage + 1), totalPages])).sort((a,b) => a-b).map((n,i,arr) => <span className="lf4-page-slot" key={n}>{i > 0 && n > arr[i-1] + 1 && <span aria-hidden="true">…</span>}<Button type="button" size="icon" variant={n === currentPage ? 'default' : 'outline'} aria-current={n === currentPage ? 'page' : undefined} aria-label={`Página ${n} de operadores`} onClick={() => setPage(n)}>{n}</Button></span>)}
+            <Button size="icon" variant="outline" aria-label="Próxima página de operadores" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}><ChevronRight className="size-4" /></Button>
           </div>
         </nav>
       )}

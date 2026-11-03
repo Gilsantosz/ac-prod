@@ -62,7 +62,7 @@ async function install(page) {
 }
 
 
-for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`admin reference v3 ${width} ${theme}`, async ({ page }) => {
+for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`admin reference v3 ${width} ${theme}`, async ({ page }, testInfo) => {
   test.setTimeout(150000);
   await page.setViewportSize({ width, height: 1000 });
   await page.addInitScript(value => localStorage.setItem('theme', value), theme);
@@ -74,6 +74,26 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`admin refer
     await page.screenshot({ path: `${out}/${name}-${width}-${theme}.png`, fullPage: true, animations: 'disabled' });
     const dimensions = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
     expect(dimensions.scrollWidth).toBeLessThanOrEqual(width + 1);
+    if (['settings-general', 'alerts-rules'].includes(name)) {
+      const kind = name === 'settings-general' ? 'configuracoes' : 'alertas';
+      const dir = 'test-results/reference-fidelity'; await mkdir(dir,{recursive:true});
+      const filename = `admin-${kind}-${width}-${theme}.png`, path = `${dir}/${filename}`;
+      await page.screenshot({path,fullPage:true,animations:'disabled'});
+      await testInfo.attach(filename,{path,contentType:'image/png'});
+      if(width >= 1200 && kind === 'configuracoes'){
+        const first = await page.getByLabel('Tempo sem atividade em minutos',{exact:true}).boundingBox();
+        const other = await page.getByLabel('Aviso antes do logout em segundos',{exact:true}).boundingBox();
+        expect(first.width).toBeGreaterThan(260);expect(Math.abs(first.y-other.y)).toBeLessThan(5);
+      }
+      if(width >= 1200 && kind === 'alertas'){
+        const table = await page.getByLabel('Lista de regras MES').boundingBox();
+        const editor = await page.getByRole('region',{name:'Editor da regra MES'}).boundingBox();
+        expect(table.x+table.width).toBeLessThanOrEqual(editor.x+1);
+        const title = await page.getByRole('heading',{name:'Alertas e automações',exact:true}).boundingBox();
+        const search = await page.getByLabel('Buscar regra de alerta').boundingBox();
+        expect(Math.abs(search.y-title.y)).toBeLessThan(55);
+      }
+    }
     captures.push({ name, ...dimensions });
   }
   await page.goto('configuracoes');

@@ -24,24 +24,32 @@ describe('logs respondem com páginas delimitadas e erros visíveis',()=>{
   expect(await screen.findByText('Pessoa sintética')).toBeVisible();expect(mocks.system).toHaveBeenCalledTimes(2);
  });
  it('debounces search, paginates and fetches metadata only when a row is opened',async()=>{
+  const batch=Array.from({length:50},(_,i)=>i===0 ? row : {...row,id:`event-${i}`,user_name:`Pessoa da lista ${i+1}`});
+  mocks.system.mockResolvedValue({rows:batch,hasMore:true});
   const {user}=setup(SystemLogs);await screen.findByText('Pessoa sintética');expect(mocks.details).not.toHaveBeenCalled();
   await user.click(screen.getByText('Pessoa sintética'));
   await user.click(await screen.findByText('Dados da operação'));
   expect(await screen.findByText(/Detalhe carregado sob demanda/)).toBeVisible();expect(mocks.details).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole('button',{name:'Próxima',exact:true}));
+  expect(await screen.findByText('Pessoa da lista 11')).toBeVisible();
+  expect(mocks.system).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button',{name:'Página 6',exact:true}));
   await waitFor(()=>expect(mocks.system).toHaveBeenLastCalledWith(expect.objectContaining({page:1})));
   const before=mocks.system.mock.calls.length;await user.type(screen.getByLabelText('Buscar logs por usuário ou ID'),'15944');
   await waitFor(()=>expect(mocks.system).toHaveBeenLastCalledWith(expect.objectContaining({search:'15944',page:0})));
   expect(mocks.system.mock.calls.length-before).toBeLessThanOrEqual(2);
  });
  it('shows integrity read errors and distinguishes collection history from CSV history',async()=>{
-  mocks.integrity.mockRejectedValueOnce(new Error('Falha nas leituras'));const {user}=setup(IntegrityLogs);
+  const batch=Array.from({length:100},(_,i)=>i===0 ? integrityRow : {...integrityRow,id:`reading-${i}`,lot_code:`Lote de teste ${i+1}`});
+  mocks.integrity.mockResolvedValue({rows:batch,hasMore:true}).mockRejectedValueOnce(new Error('Falha nas leituras'));const {user}=setup(IntegrityLogs);
   expect(await screen.findByRole('alert')).toHaveTextContent('Falha nas leituras');
   expect(screen.queryByText('Nenhuma leitura de coleta encontrada com esses filtros.')).toBeNull();
   expect(screen.getByRole('link',{name:'Consultar histórico dos lotes'})).toHaveAttribute('href','/consulta-pedidos');
   await user.click(screen.getByRole('button',{name:'Tentar carregar leituras novamente'}));
   expect(await screen.findByText('SYNTH-15944')).toBeVisible();
   await user.click(screen.getByRole('button',{name:'Próximas leituras'}));
+  expect(await screen.findByText('Lote de teste 11')).toBeVisible();
+  await user.click(screen.getByRole('button',{name:'Página 11',exact:true}));
   await waitFor(()=>expect(mocks.integrity).toHaveBeenLastCalledWith(expect.objectContaining({page:1})));
  });
  it('offers the latest authorized records when a date filter is empty and never carries a sector response into another',async()=>{

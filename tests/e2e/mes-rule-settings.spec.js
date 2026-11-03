@@ -181,12 +181,12 @@ test('a configuração edita, pausa, reativa, cria regras e mantém LSM independ
     page.getByText('Rejeições em 30 minutos', { exact: true })
   ).toHaveCount(0);
 });
-test('o endereço antigo abre a configuração e o formulário cabe no celular', async ({
+test('o endereço dedicado abre a configuração e o formulário cabe no celular', async ({
   page,
 }) => {
   const state = await setup(page);
   await page.goto('automacoes');
-  await expect(page).toHaveURL(/configuracoes\?tab=alerts/);
+  await expect(page).toHaveURL(/\/automacoes$/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Nova regra', exact: true }).click();
   const editor = page.getByRole('region', { name: 'Editor da regra MES', exact: true });

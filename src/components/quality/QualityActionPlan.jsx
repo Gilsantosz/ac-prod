@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, CheckCircle2, ClipboardList, ExternalLink, History, Paperclip, Pencil } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ClipboardList, ExternalLink, History, Paperclip, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const STATUS = {
@@ -12,7 +12,7 @@ const evidenceUrl = value => {
   try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; }
 };
 
-export default function QualityActionPlan({ nc, editable, onEdit }) {
+export default function QualityActionPlan({ nc, editable, onEdit, onAdd }) {
   const [tab, setTab] = useState('plan');
   const actions = nc.actions || [];
   const evidence = actions.filter(action => action.evidence_url || action.result_notes);
@@ -26,6 +26,7 @@ export default function QualityActionPlan({ nc, editable, onEdit }) {
       <button type="button" aria-pressed={tab === 'plan'} onClick={() => setTab('plan')}><ClipboardList />Plano de Ação (5W2H)</button>
       <button type="button" aria-pressed={tab === 'evidence'} onClick={() => setTab('evidence')}><Paperclip />Evidências ({evidence.length})</button>
       <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}><History />Histórico ({milestones.length})</button>
+      {editable && onAdd && <Button type="button" variant="outline" size="sm" className="quality-action-add" aria-label="Nova Ação 5W2H" onClick={onAdd}><Plus />Adicionar ação</Button>}
     </div>
     {tab === 'plan' && (!actions.length ? <p className="quality-empty">Nenhum plano de ação registrado. {editable && 'Use Nova Ação 5W2H para atribuir uma ação, responsável e prazo.'}</p> :
       <div className="quality-table-scroll"><table className="quality-actions-table"><thead><tr>{['O que (What)', 'Por que (Why)', 'Como (How)', 'Quem (Who)', 'Quando (When)', 'Onde (Where)', 'Quanto (How much)', 'Status', ''].map((label, index) => <th key={index}>{label}</th>)}</tr></thead><tbody>

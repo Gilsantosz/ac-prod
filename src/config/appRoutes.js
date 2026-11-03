@@ -25,19 +25,19 @@ export const routeGroups = {
 // Hidden pages remain in appRoutes without becoming extra navigation entries.
 export const SIDEBAR_ROUTE_ORDER = Object.freeze({
   operation: Object.freeze([
-    '/', '/coleta', '/rastreabilidade', '/pcp', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
+    '/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
   ]),
   consultation: Object.freeze([
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes', '/embalagem', '/expedicao',
   ]),
   management: Object.freeze([
-    '/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao',
+    '/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/qualidade/nao-conformidades', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
     '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
   ]),
   admin: Object.freeze([
-    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
+    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes', '/automacoes', '/logs-sistema', '/downloads-backups', '/logs-integridade',
   ]),
 });
 
@@ -58,6 +58,12 @@ export const appRoutes = [
     permission: 'view_dashboards',
     showInSidebar: true,
     showInDashboardHub: true
+  },
+  {
+    path: '/entrada', label: 'Apontamento MES',
+    description: 'Registre produção, refugos e paradas por célula, operador e hora',
+    icon: Edit3, group: 'operation', permission: 'register_production',
+    showInSidebar: true, showInDashboardHub: true
   },
   {
     path: '/coleta',
@@ -346,6 +352,24 @@ export const appRoutes = [
     showInDashboardHub: true
   },
   {
+    path: '/qualidade/controle-estatistico', label: 'Controle Estatístico',
+    description: 'Cartas de controle p e u, inspeções e rejeições por célula',
+    icon: ChartNoAxesCombined, group: 'management', permission: 'view_quality',
+    showInSidebar: true, showInDashboardHub: true
+  },
+  {
+    path: '/qualidade/nao-conformidades', label: 'Não Conformidades & 5W2H',
+    description: 'Ocorrências de qualidade, destinação e planos de ação por lote',
+    icon: ShieldAlert, group: 'management', permission: 'view_quality',
+    showInSidebar: true, showInDashboardHub: true
+  },
+  {
+    path: '/relatorio-operacional', label: 'Prévia do relatório operacional',
+    description: 'Produção, eficiência, paradas e lotes do período selecionado',
+    icon: LineChart, group: 'management', permission: 'ai_operations',
+    showInSidebar: true, showInDashboardHub: true
+  },
+  {
     path: '/ia-operacional',
     label: 'IA Operacional',
     description: 'Assistência preditiva, diagnósticos automatizados e insights',
@@ -357,13 +381,13 @@ export const appRoutes = [
   },
   {
     path: '/automacoes',
-    label: 'Automações',
+    label: 'Alertas e automações',
     description: 'Gatilhos de integração e avisos automáticos de processos',
     icon: Zap,
-    group: 'management',
+    group: 'admin',
     permission: 'manage_automations',
-    showInSidebar: false,
-    showInDashboardHub: false
+    showInSidebar: true,
+    showInDashboardHub: true
   },
   {
     path: '/gamificacao',
@@ -458,19 +482,19 @@ export const appRoutes = [
     group: 'admin',
     permission: 'adminOnly',
     settingsTab: 'system-logs',
-    showInSidebar: false,
-    showInDashboardHub: false
+    showInSidebar: true,
+    showInDashboardHub: true
   },
   {
     path: '/downloads-backups',
-    label: 'Backups & Drive',
+    label: 'Backups & Drive', sidebarLabel: 'Downloads & Backups',
     description: 'Gestão de backups na nuvem e arquivos XML/CSV (Admin Only)',
     icon: HardDrive,
     group: 'admin',
     permission: 'adminOnly',
     settingsTab: 'backups',
-    showInSidebar: false,
-    showInDashboardHub: false
+    showInSidebar: true,
+    showInDashboardHub: true
   },
   {
     path: '/logs-integridade',
@@ -480,8 +504,8 @@ export const appRoutes = [
     group: 'admin',
     permission: 'manage_operators',
     settingsTab: 'integrity-logs',
-    showInSidebar: false,
-    showInDashboardHub: false
+    showInSidebar: true,
+    showInDashboardHub: true
   }
 ];
 
@@ -498,6 +522,10 @@ export const isRouteOnStandby = (path = '/') => {
 export const activeAppRoutes = appRoutes.filter((route) => !isRouteOnStandby(route.path));
 
 const PAGE_ACCESS_OVERRIDES = {
+  '/entrada': { viewPermission: 'view_collection', legacyViewPermission: 'traceability_collect', editPermission: 'register_production' },
+  '/qualidade/controle-estatistico': { viewPermission: 'view_quality', editPermission: 'manage_quality' },
+  '/qualidade/nao-conformidades': { viewPermission: 'view_quality', editPermission: 'manage_quality' },
+  '/relatorio-operacional': { viewPermission: 'view_ai', legacyViewPermission: 'ai_operations', editPermission: 'ai_operations' },
   '/pessoas-capacidade': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
   '/ferias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules', alternateEditPermission: 'manage_hr_records' },
   '/calendario-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },

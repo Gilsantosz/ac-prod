@@ -32,7 +32,11 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     await capture('pcp-import', 'pcp', 'PCP / Retaguarda');
     await capture('pcp-history', 'pcp?tab=history', phase === 'before' ? 'PCP / Retaguarda' : 'Histórico de importações');
     await capture('collection-identification', 'coleta', 'Coleta / Bipagem');
-    await capture('entry', 'entrada', 'Coleta / Bipagem');
+    await capture('entry', 'entrada', phase === 'before' ? 'Coleta / Bipagem' : 'Apontamento MES', async () => {
+      await expect(page.getByLabel('Nome/Login do operador')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Entrar na Produção', exact: true })).toBeDisabled();
+      await expect(page.getByRole('tab', { name: 'Manual Rápido', exact: true })).toHaveCount(0);
+    });
     await capture('replacement', 'reposicao', 'Reposição MES');
     await capture('replacement-station', 'reposicao/posto', 'Posto de Reposição');
     await capture('consultation', `consulta-pedidos?kind=general_lot&id=${PCP_BATCH}`, 'Consulta de Lotes e Pedidos');

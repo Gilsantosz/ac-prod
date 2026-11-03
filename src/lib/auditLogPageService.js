@@ -26,9 +26,9 @@ export async function readAuditQuery(query,signal) {
   if(error)throw new Error(error.code==='42501'?'Você não tem permissão para consultar estes logs neste setor.':'Não foi possível carregar os logs. Confira a conexão e tente novamente.');
   return data;
 }
-export async function readSystemLogsPage({search='',action='',success='',dateFrom='',dateTo='',page=0,signal}={}) {
+export async function readSystemLogsPage({search='',action='',success='',dateFrom='',dateTo='',page=0,ascending=false,signal}={}) {
   let query=supabase.from('system_audit_logs').select('id,created_at,user_name,user_email,action,entity,entity_label,success')
-    .order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*SYSTEM_LOG_PAGE_SIZE,(page+1)*SYSTEM_LOG_PAGE_SIZE);
+    .order('created_at',{ascending}).order('id',{ascending}).range(page*SYSTEM_LOG_PAGE_SIZE,(page+1)*SYSTEM_LOG_PAGE_SIZE);
   if(action)query=query.eq('action',action);
   if(success!=='')query=query.eq('success',success==='true');
   const bounds=auditDateRange(dateFrom,dateTo);
@@ -43,9 +43,9 @@ export async function readSystemLogsPage({search='',action='',success='',dateFro
 export async function readSystemLogDetails(id,signal) {
   return readAuditQuery(supabase.from('system_audit_logs').select('id,page,ip_address,device_id,error_message,old_value,new_value,metadata').eq('id',id).maybeSingle(),signal);
 }
-export async function readIntegrityLogsPage({lot='',piece='',status='all',dateFrom='',dateTo='',page=0,signal}={}) {
+export async function readIntegrityLogsPage({lot='',piece='',status='all',dateFrom='',dateTo='',page=0,ascending=false,signal}={}) {
   let query=supabase.from('production_collection_events').select('id,processed_at,created_at,date,lot_code,piece_code,raw_value,cell_name,operator_name,shift,result_status,status,reader_type,error_message')
-    .order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*INTEGRITY_LOG_PAGE_SIZE,(page+1)*INTEGRITY_LOG_PAGE_SIZE);
+    .order('created_at',{ascending}).order('id',{ascending}).range(page*INTEGRITY_LOG_PAGE_SIZE,(page+1)*INTEGRITY_LOG_PAGE_SIZE);
   if(lot.trim())query=query.ilike('lot_code',`%${lot.trim()}%`);
   const pieceTerm=safeAuditSearch(piece);
   if(pieceTerm)query=query.or(`piece_code.ilike.%${pieceTerm}%,raw_value.ilike.%${pieceTerm}%`);

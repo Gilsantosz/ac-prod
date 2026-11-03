@@ -204,9 +204,9 @@ describe('controle granular de acesso às páginas', () => {
     }
     expect(canUserViewRoute({role:'supervisor',active:false},'/configuracoes')).toBe(false);
   });
-  it('agrupa as três páginas nas Configurações e mantém o catálogo de permissões',()=>{
+  it('publica os três destinos no menu e preserva as abas de Configurações e suas permissões',()=>{
     for(const path of ['/logs-sistema','/downloads-backups','/logs-integridade']){
-      expect(activeAppRoutes.find(page=>page.path===path)).toMatchObject({showInSidebar:false,showInDashboardHub:false,settingsTab:expect.any(String)});
+      expect(activeAppRoutes.find(page=>page.path===path)).toMatchObject({showInSidebar:true,showInDashboardHub:true,settingsTab:expect.any(String)});
       expect(pageAccessCatalog.some(page=>page.path===path)).toBe(true);
     }
   });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import {
   QrCode, Play, AlertCircle, Layers, Check, Search, Info, Lock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ShippingConsultation } from '@/components/stations/StationConsultation';
 import {
   createShipmentChecklist,
   scanShipmentItem,
@@ -53,7 +54,6 @@ const playBeep = (type) => {
 };
 
 export default function ShippingPage({ readOnly = true }) {
-  const qc = useQueryClient();
   const scopeId = getWorkspaceContext()?.id || 'legacy';
   const [activeTab, setActiveTab] = useState('covers'); // 'covers' | 'lots'
   const [selectedLotId, setSelectedLotId] = useState(null);
@@ -64,6 +64,7 @@ export default function ShippingPage({ readOnly = true }) {
   const [showForm, setShowForm] = useState(false);
   const [scanFeedback, setScanFeedback] = useState(null);
   const [queueSearch, setQueueSearch] = useState('');
+  const [queueStatus, setQueueStatus] = useState('all');
   const scannerInputRef = useRef(null);
 
   const [form, setForm] = useState({
@@ -125,7 +126,7 @@ export default function ShippingPage({ readOnly = true }) {
   );
 
   // 3. Query: Expedições associadas ao lote/capa ativo
-  const { data: shipments = [], isLoading: isLoadingShipments, refetch: refetchShipments } = useQuery({
+  const { data: shipments = [], isFetching: isLoadingShipments, error: shipmentsError, refetch: refetchShipments } = useQuery({
     queryKey: ['shipments', activeTab === 'covers' ? selectedCoverId : selectedLotId, activeTab, scopeId],
     queryFn: async () => {
       const targetId = activeTab === 'covers' ? selectedCoverId : selectedLotId;
@@ -229,7 +230,7 @@ export default function ShippingPage({ readOnly = true }) {
       refetchShipments();
       setShowForm(false);
       playBeep('success');
-    } catch (err) {
+    } catch {
       toast.error('Erro ao gerar checklist de expedição');
       playBeep('error');
     }
@@ -326,6 +327,21 @@ export default function ShippingPage({ readOnly = true }) {
         </Button>
       </div>
   );
+
+  if (readOnly) {
+    const coversMode = activeTab === 'covers', selectedId = coversMode ? selectedCoverId : selectedLotId;
+    const filteredRows = (coversMode?readyCovers:readyToShip).filter(row=>queueStatus==='all' || row.status===queueStatus);
+    const clearSelection = () => { setSelectedCoverId(null); setSelectedLotId(null); setActiveShipmentId(null); };
+    const refresh = () => { (coversMode ? refetchCovers : refetchLots)(); if (selectedId) refetchShipments(); if (activeShipmentId) refetchProgress(); };
+    return <ShippingConsultation queue={{tab:activeTab, rows:filteredRows, selectedId,
+      onSelect:id=>{ (coversMode ? setSelectedCoverId : setSelectedLotId)(id); setActiveShipmentId(null); },
+      search:queueSearch, onSearch:value=>{setQueueSearch(value);clearSelection();}, loading:coversMode?isLoadingCovers:isLoadingLots, error:coversMode?coversError:lotsError,
+      hasMore:coversMode?hasMoreCovers:hasMoreLots, loadingMore:coversMode?loadingMoreCovers:loadingMoreLots, onMore:coversMode?moreCovers:moreLots, onRefresh:refresh}}
+      changeTab={tab=>{if(tab!==activeTab){clearSelection();setQueueStatus('all');setQueueSearch('');setActiveTab(tab);}}}
+      queueStatus={queueStatus} setQueueStatus={v=>{setQueueStatus(v);clearSelection();}} activeShipment={activeShipment} shipments={shipments}
+      selectShipment={setActiveShipmentId} progress={progress} missing={missingVolumes} itemCode={itemCode}
+      selection={selectedId} progressError={progressError} shipmentsError={shipmentsError} busy={Boolean(selectedId) && (isLoadingShipments || Boolean(activeShipmentId)&&isLoadingProgress)}/>;
+  }
 
   return (
     <div className="lf-reference-page standby-operation-page standby-shipping">

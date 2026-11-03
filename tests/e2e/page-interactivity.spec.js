@@ -1,6 +1,6 @@
 import { expect, test } from 'playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
-import { localNetworkFence, pageInteractivityFixture, PAGE_ROUTES, PUBLIC_ROUTES, STANDBY_ROUTES, REDIRECT_ROUTES, SETTINGS_REDIRECT_ROUTES } from './page-interactivity-fixture';
+import { localNetworkFence, pageInteractivityFixture, PAGE_ROUTES, PUBLIC_ROUTES, STANDBY_ROUTES, REDIRECT_ROUTES } from './page-interactivity-fixture';
 
 test.use({ serviceWorkers:'block' });
 
@@ -20,14 +20,11 @@ test('o catálogo smoke enumera todas as páginas reais do Router, sem substitui
   const paths = [...source.matchAll(/<Route path="([^"]+)" element=\{(.*?)\s*\/>/gs)]
     .filter(([,path,element]) => path !== '*' && !/<(?:Navigate|AcProdRedirect)\b/.test(element))
     .map(([,path]) => path).sort();
-  expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES,...SETTINGS_REDIRECT_ROUTES.map(([path])=>path)].sort()).toEqual(paths);
-  expect(paths).toHaveLength(47);
+  expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES].sort()).toEqual(paths);
+  expect(paths).toHaveLength(51);
   const redirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<Navigate to="([^"]+)"/g)]
     .map(([,from,to])=>[from,to]);
   expect(redirects).toEqual(REDIRECT_ROUTES);
-  const settingsRedirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<SettingsPageRedirect tab="([^"]+)"/g)]
-    .map(([,from,tab])=>[from,tab]);
-  expect(settingsRedirects).toEqual(SETTINGS_REDIRECT_ROUTES);
   expect(source).toContain('<Route path="/ac-prod/*" element={<AcProdRedirect />} />');
 });
 
@@ -86,16 +83,6 @@ test('todas as páginas operacionais e administrativas renderizam o componente r
       await expect(page.getByRole('heading',{name:'Painéis de Produtividade',exact:true})).toBeVisible();
       await expect(page).toHaveURL(new RegExp('/ac-prod/?$'));
       evidence.push({path,standbyRedirectVerified:true});
-    });
-  }
-  for(const [path,tab] of SETTINGS_REDIRECT_ROUTES) {
-    await test.step(`${path} abre a aba de configurações`,async()=>{
-      await page.goto(`${path.slice(1)}?source=route-smoke`);
-      const titles = { 'integrity-logs': 'Logs de Integridade e Rastreabilidade', 'system-logs': 'Logs do Sistema', backups: 'Downloads & Backups' };
-      await expect(page.getByRole('heading',{name:titles[tab],exact:true})).toBeVisible();
-      await expect(page).toHaveURL(url=>url.pathname==='/ac-prod/configuracoes'
-        && url.searchParams.get('tab')===tab && url.searchParams.get('source')==='route-smoke');
-      evidence.push({path,settingsRedirectVerified:true,tab});
     });
   }
   const evidencePath=testInfo.outputPath('all-route-smoke.json');

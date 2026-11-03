@@ -1,9 +1,10 @@
 import { test, expect } from 'playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { pcpFixture, choosePcpSector, LSM } from './pcp-fixture';
 
 test.use({ video: 'off' });
-const out='/tmp/leoflow-operations-evidence';
+const out=process.env.LEOFLOW_REFERENCE_CAPTURE_DIR || 'test-results/reference-fidelity';
 const CELL='10000000-0000-4000-8000-000000000001';
 const now=new Date();
 const day=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
@@ -53,7 +54,7 @@ async function install(page) {
   return {blocked,logins,goalReads};
 }
 
-for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations reference v3 ${width} ${theme}`,async({page})=>{
+for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations reference v3 ${width} ${theme}`,async({page},testInfo)=>{
   test.setTimeout(120000);
   page.setDefaultTimeout(20000);
   await page.setViewportSize({width,height:1000});
@@ -63,13 +64,17 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   await mkdir(out,{recursive:true});const captures=[];
   async function capture(name,{top=true}={}){
     if(top)await page.locator('[data-app-scroll]').evaluate(element=>element.scrollTo({top:0}));
-    const path=`${out}/${name}-${width}-${theme}.png`;
+    const path=join(out,`${name}-${width}-${theme}.png`);
     await page.screenshot({path,fullPage:true,animations:'disabled'});
+    await testInfo.attach(`${name}-${width}-${theme}`,{body:await readFile(path),contentType:'image/png'});
     const geometry=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));
     expect(geometry.scrollWidth).toBeLessThanOrEqual(width+1);captures.push({name,path,...geometry});
   }
   goalReads.length=0;
   await page.goto('entrada?modo=quick');
+  await expect(page.getByRole('heading',{name:'Apontamento MES',exact:true})).toBeVisible();
+  await expect(page.getByLabel('Produzido (peças)',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'Histórico recente do apontamento'})).toHaveCount(0);
   await page.getByLabel('Nome/Login do operador').fill('operador.sintetico');
   await page.getByLabel('Matrícula',{exact:true}).fill('synthetic-1001');
   await page.getByRole('button',{name:'Entrar na Produção',exact:true}).click();
@@ -79,13 +84,35 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   await page.getByLabel('Refugos (peças)',{exact:true}).fill('5');
   await page.getByLabel('Parada (min)',{exact:true}).fill('10');
   await expect(page.getByRole('region',{name:'Histórico recente do apontamento'})).toContainText('Registrado');
+  await expect(page.getByRole('group',{name:'Filtros do histórico de apontamentos'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Contexto do apontamento'})).toContainText('Colaborador Sintético');
+  await expect(page.getByRole('tablist',{name:'Modos de apontamento'})).toBeVisible();
+  await page.getByLabel('Turno do histórico MES').selectOption(shift==='1º Turno'?'2º Turno':'1º Turno');
+  await expect(page.getByRole('region',{name:'Histórico recente do apontamento'})).toContainText('Nenhum apontamento carregado');
+  await expect(page.getByLabel('Produzido (peças)',{exact:true})).toHaveValue('120');
+  await page.getByLabel('Turno do histórico MES').selectOption('current');
+  await expect(page.getByRole('region',{name:'Histórico recente do apontamento'})).toContainText('Registrado');
+  async function assertColumns(selector) {
+    const boxes=await page.locator(selector).evaluate(el=>[...el.children].map(child=>{const r=child.getBoundingClientRect();return {x:r.x,y:r.y};}));
+    expect(boxes).toHaveLength(3);
+    if(width>1000){expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(2);expect(Math.abs(boxes[0].y-boxes[2].y)).toBeLessThan(2);expect(boxes[2].x).toBeGreaterThan(boxes[1].x);}
+    else {expect(boxes[1].y).toBeGreaterThan(boxes[0].y);expect(boxes[2].y).toBeGreaterThan(boxes[1].y);}
+  }
+  await assertColumns('.mes-entry-columns:visible');
   await capture('mes-quick');
   expect(goalReads.length).toBeGreaterThan(0);
   expect(goalReads.length).toBeLessThanOrEqual(4);
   expect(logins).toHaveLength(1);
   expect(logins[0]).toMatchObject({p_login_name:'operador.sintetico',p_registration:'synthetic-1001'});
   await page.goto('embalagem');
-  await page.getByRole('button',{name:'Abrir Capa',exact:true}).first().click();
+  await expect(page.getByRole('region',{name:'Volume em embalagem'})).toContainText('Número do volume');
+  await expect(page.getByRole('region',{name:'Relação de peças da capa'}).getByRole('columnheader',{name:'Descrição'})).toBeVisible();
+  await page.getByLabel('Buscar capa, cliente ou pedido').fill('fila-sem-resultados');
+  await expect(page.getByText('Nenhum resultado',{exact:true})).toBeVisible();
+  await assertColumns('.st-columns');
+  await capture('packaging-empty');
+  await page.getByLabel('Buscar capa, cliente ou pedido').fill('');
+  await page.getByRole('button',{name:/^Abrir capa CP-SINT-1001/}).click();
   await page.getByRole('button',{name:/Vol\. 001/}).click();
   await expect(page.getByText('CP-SINT-1001-V001',{exact:true})).toBeVisible();
   await expect(page.getByText('Lateral esquerda',{exact:true}).first()).toBeVisible();
@@ -94,6 +121,13 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   await capture('packaging-selected');
   if(width<500){await page.getByText('CP-SINT-1001-V001',{exact:true}).scrollIntoViewIfNeeded();await capture('packaging-volume',{top:false});}
   await page.goto('expedicao');
+  await expect(page.getByLabel('Transportadora',{exact:true})).toHaveValue('');
+  await expect(page.getByRole('button',{name:'Liberar carga para expedição'})).toBeDisabled();
+  await page.getByLabel('Buscar por pedido, cliente ou item').fill('fila-sem-resultados');
+  await expect(page.getByText('Nenhum resultado',{exact:true})).toBeVisible();
+  await assertColumns('.st-columns');
+  await capture('shipping-empty');
+  await page.getByLabel('Buscar por pedido, cliente ou item').fill('');
   await page.getByRole('button',{name:/Loja Casa & Decoração/}).click();
   await expect(page.getByLabel('Motorista',{exact:true})).toHaveValue('Motorista Sintético');
   await expect(page.getByText('CX-SINT-0004',{exact:true}).first()).toBeVisible();

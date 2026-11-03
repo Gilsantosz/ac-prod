@@ -31,7 +31,7 @@ function getTodayStr() {
   return format(new Date(), 'yyyy-MM-dd');
 }
 
-export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, saving = false, onContextChange = null }) {
+export default function ManualCompleteEntryForm({ user = {}, permittedCells = null, onSubmit = null, saving = false, onContextChange = null }) {
   const { activeCells, getShiftHours, getCell } = useCells();
   const initializedRef = useRef(false);
   const submittingRef = useRef(false);
@@ -253,7 +253,7 @@ export default function ManualCompleteEntryForm({ user = {}, onSubmit = null, sa
                   required
                 >
                   <option value="">Selecione</option>
-                  {activeCells.map((c) => (
+                  {(permittedCells || activeCells).map((c) => (
                     <option key={c.id} value={c.name}>{c.name}</option>
                   ))}
                 </select>

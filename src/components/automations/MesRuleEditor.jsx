@@ -157,9 +157,10 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
               onChange={(e) => field('name', e.target.value)}
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="lf4-rule-fields">
+            <label>Tipo<span className="lf4-readout">Alerta MES</span></label>
             {choice('kind', 'Condição', MES_RULE_KINDS)}
-            {choice('severity', 'Gravidade', MES_RULE_SEVERITIES)}
+
             {form.kind === 'retention' &&
               choice('stage', 'Etapa', MES_RULE_STAGES)}
             {wholeSector ? (
@@ -193,17 +194,7 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
               )
             )}
           </div>
-          <p className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
-            {form.kind === 'retention'
-              ? 'Horas corridas desde a última atualização da peça, inclusive antes de iniciar a produção. Embalagem e expedição continuam no Promob.'
-              : form.kind === 'blocked_lot'
-                ? 'O tempo considera a última atualização do lote bloqueado.'
-                : form.kind === 'special_piece'
-                  ? 'O tempo considera a última atualização da peça aguardando baixa.'
-                  : isFrequencyRule(form)
-                    ? 'Conta as leituras da mesma célula dentro do período escolhido.'
-                    : 'Use 0 para alertar assim que a condição for identificada. Prazos positivos consideram o registro da pendência.'}
-          </p>
+
           {form.kind === 'pending_replacement' && (
             <label className="flex gap-2 text-sm">
               <input
@@ -215,15 +206,30 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
               Usar gravidade crítica para reposições com prioridade crítica
             </label>
           )}
-          <label className="flex gap-2 text-sm">
-            <input
+          <label className="lf4-readout-label">Ação<span className="lf4-readout">Registrar alerta MES</span></label>
+          <label className="lf4-rule-editor-state"><span>Estado da regra</span>
+            <input aria-label="Regra ativa ao salvar"
               type="checkbox"
               checked={form.active}
               onChange={(e) => field('active', e.target.checked)}
               disabled={busy}
             />
-            Regra ativa ao salvar
+            {form.active ? "Ativa" : "Pausada"}
           </label>
+          <details className="lf4-rule-advanced"><summary>Parâmetros avançados</summary>
+            {choice('severity', 'Gravidade', MES_RULE_SEVERITIES)}
+          <p className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
+            {form.kind === 'retention'
+              ? 'Horas corridas desde a última atualização da peça, inclusive antes de iniciar a produção. Embalagem e expedição continuam no Promob.'
+              : form.kind === 'blocked_lot'
+                ? 'O tempo considera a última atualização do lote bloqueado.'
+                : form.kind === 'special_piece'
+                  ? 'O tempo considera a última atualização da peça aguardando baixa.'
+                  : isFrequencyRule(form)
+                    ? 'Conta as leituras da mesma célula dentro do período escolhido.'
+                    : 'Use 0 para alertar assim que a condição for identificada. Prazos positivos consideram o registro da pendência.'}
+          </p>
+          </details>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

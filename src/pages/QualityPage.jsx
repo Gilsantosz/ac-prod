@@ -3,14 +3,15 @@ import '@/styles/settings-quality.css';
 import '@/styles/quality-reference-v3.css';
 import GradientBarShape from '@/components/ui/GradientBarShape';
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { QualityInspections, QualityActionRegister } from '@/components/quality/QualityInspectionViews';
 import { useQuery } from '@tanstack/react-query';
 import {
   ShieldAlert, BarChart3,
   RefreshCw, Layers,
   PieChart as PieIcon, Activity, Target, ClipboardList,
   CheckCircle2, AlertOctagon, Factory, TrendingDown, Loader2,
-  Calendar, ChevronDown, SlidersHorizontal, ExternalLink, Info, Filter
+  Calendar, ChevronDown, LayoutGrid, SlidersHorizontal, ExternalLink, Info, Filter
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -65,12 +66,22 @@ function QualityKpiCard({ icon: Icon, label, value, helper, tone }) {
   );
 }
 
-export default function QualityPage() {
+export default function QualityPage({ initialTab = 'pareto' }) {
   const { user } = useAuth();
   const { context: sector } = useSectorWorkspace();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = ['pareto', 'ncs', 'spc', 'catalog'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'pareto';
-  const setActiveTab = tab => setSearchParams(current => { const next = new URLSearchParams(current); next.set('tab', tab); return next; });
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const activeTab = ['pareto', 'ncs', 'spc', 'catalog'].includes(searchParams.get('tab')) ? searchParams.get('tab') : initialTab;
+  const section = activeTab === 'spc' && ['inspections', 'actions'].includes(searchParams.get('view')) ? searchParams.get('view') : 'charts';
+  const specialized = activeTab === 'spc' || activeTab === 'ncs';
+  const setActiveTab = (tab, view, nc) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab); next.delete('view'); next.delete('nc'); next.delete('code');
+    if (view) next.set('view', view);
+    if (nc) { next.set('nc', nc.id); next.set('code', nc.nc_code); }
+    navigate({ pathname: '/qualidade', search: next.toString() });
+  };
+  const [severity, setSeverity] = useState('all');
   const [timeRange, setTimeRange] = useState('30d'); // '7d' | 'today' | '30d' | 'month'
   const [selectedCell, setSelectedCell] = useState('all');
   const sectorCells = sector?.cells || [];
@@ -124,10 +135,23 @@ export default function QualityPage() {
     setDetailsModalState({ open: true, chartType });
   };
 
+  const cellSelect = <select aria-label="Célula da qualidade" value={selectedCell} onChange={event => setSelectedCell(event.target.value)}><option value="all">{activeTab === 'ncs' ? 'Todos os postos' : 'Todas as células'}</option>{sectorCells.map(cell => <option key={cell.id} value={cell.name}>{cell.name}</option>)}</select>;
   return (
-    <div className="reference-page reference-quality p-4 md:p-6 space-y-4 max-w-[1700px] mx-auto">
+    <div className={'reference-page reference-quality p-4 md:p-6 space-y-4 max-w-[1700px] mx-auto' + (specialized ? ' quality-reference-workspace' : '')} data-quality-page={activeTab}>
+      {specialized && <header className="quality-workspace-head">
+        <span className="quality-title-icon" aria-hidden="true"><LayoutGrid /></span>
+        <div className="quality-workspace-title"><p>Qualidade</p><h1>{activeTab === 'spc' ? 'Controle Estatístico' : 'Não Conformidades & 5W2H'}</h1></div>
+        <div className="quality-workspace-filters"><select aria-label="Selecionar período do dashboard" value={dateFrom || dateTo ? 'custom' : timeRange} onChange={event => { setTimeRange(event.target.value); setDateFrom(''); setDateTo(''); }}>
+          {(dateFrom || dateTo) && <option value="custom" disabled>Período personalizado</option>}{Object.entries(QUALITY_PERIOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <div className="quality-workspace-dates" title={activeTab === 'ncs' ? 'Período de abertura das não conformidades' : 'Período das inspeções'}><Calendar aria-hidden="true" />
+            <input aria-label="Data inicial da qualidade" type="date" max={dateTo || selectedPeriod.display.to} value={dateFrom || selectedPeriod.display.from} onChange={event => setDateFrom(event.target.value)} /><span>–</span>
+            <input aria-label="Data final da qualidade" type="date" min={dateFrom || selectedPeriod.display.from} value={dateTo || selectedPeriod.display.to} onChange={event => setDateTo(event.target.value)} />
+          </div>
+          {activeTab === 'spc' ? cellSelect : <select aria-label="Severidade da não conformidade" value={severity} onChange={event => setSeverity(event.target.value)}>{[['all','Todas as severidades'],['critical','Crítica'],['high','Alta'],['medium','Média'],['low','Baixa']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>}
+        </div>
+      </header>}
       {/* Cabeçalho Superior */}
-      <ReferencePageHeader eyebrow="Gestão da qualidade" title={activeTab === 'ncs' ? 'Não Conformidades & 5W2H' : activeTab === 'spc' ? 'Controle Estatístico' : activeTab === 'catalog' ? 'Catálogo 6M' : 'Qualidade'} description="Indicadores, não conformidades e melhoria contínua por célula." icon={ShieldAlert} actions={activeTab !== 'catalog' &&
+      {!specialized && <ReferencePageHeader eyebrow="Gestão da qualidade" title={activeTab === 'ncs' ? 'Não Conformidades & 5W2H' : activeTab === 'spc' ? 'Controle Estatístico' : activeTab === 'catalog' ? 'Catálogo 6M' : 'Qualidade'} description="Indicadores, não conformidades e melhoria contínua por célula." icon={ShieldAlert} actions={activeTab !== 'catalog' &&
         <div className="flex flex-wrap items-center gap-2">
           <PageInsightsButton title="Insights da Qualidade" contextLabel={`${periodLabel} · ${selectedCell === 'all' ? 'Todas as células' : selectedCell}`} revision={`${timeRange}/${dateFrom}/${dateTo}/${selectedCell}`} disabled={isLoading || metricsIsError || invalidDates} generate={() => qualityPageInsights(metrics)} />
           {/* Seletor de Período */}
@@ -180,7 +204,7 @@ export default function QualityPage() {
             {isFetching ? 'Atualizando...' : 'Atualizar'}
           </Button>
         </div>
-      } />
+      } />}
 
       {invalidDates && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
       {metricsIsError && activeTab !== 'catalog' && (
@@ -253,7 +277,7 @@ export default function QualityPage() {
       ))}
 
       {/* Navegação por Abas (Sub-header Pills) */}
-      <div className="reference-quality-tabs flex p-1 bg-card rounded-lg border border-border/60 text-xs font-bold overflow-x-auto" role="group" aria-label="Áreas da qualidade">
+      {!specialized && <div className="reference-quality-tabs flex p-1 bg-card rounded-lg border border-border/60 text-xs font-bold overflow-x-auto" role="group" aria-label="Áreas da qualidade">
         <button
           type="button"
           aria-pressed={activeTab === 'pareto'}
@@ -301,7 +325,10 @@ export default function QualityPage() {
           <Layers className="w-4 h-4" />
           Catálogo 6M
         </button>
-      </div>
+      </div>}
+      {activeTab === 'spc' && <nav className="quality-workspace-tabs" aria-label="Controle da qualidade">
+        {[['charts','Cartas p & u'],['ncs','Não conformidades'],['inspections','Inspeções'],['actions','Ações']].map(([value,label]) => <button type="button" key={value} aria-pressed={section === value} onClick={() => value === 'ncs' ? setActiveTab('ncs') : setActiveTab('spc', value === 'charts' ? null : value)}>{label}</button>)}
+      </nav>}
 
       {/* Conteúdo da Aba 1: PARETO DE DEFEITOS & 6M */}
       {activeTab === 'pareto' && (
@@ -538,10 +565,19 @@ export default function QualityPage() {
 
       {/* Conteúdo da Aba 2: NÃO CONFORMIDADES & 5W2H */}
       {activeTab === 'ncs' && (
-        <NonconformitiesListTab userPermissions={userPermissions} dateFrom={dateFrom || selectedPeriod.from} dateTo={dateTo || selectedPeriod.display.to} cellName={selectedCell === 'all' ? null : selectedCell} summaryRows={metrics.rawNCs} />
+        <NonconformitiesListTab key={searchParams.get('nc') || 'all'} initialNcId={searchParams.get('nc')} initialSearch={searchParams.get('code') || ''} severity={severity} cellFilter={cellSelect} userPermissions={userPermissions} dateFrom={dateFrom || selectedPeriod.from} dateTo={dateTo || selectedPeriod.display.to} cellName={selectedCell === 'all' ? null : selectedCell} summaryRows={metrics.rawNCs} />
       )}
 
-      {activeTab === 'spc' && <QualityControlCharts metrics={metrics} loading={isLoading} unavailable={metricsIsError || invalidDates} />}
+      {activeTab === 'spc' && section === 'charts' && <QualityControlCharts metrics={metrics} loading={isLoading} unavailable={metricsIsError || invalidDates} />}
+
+      {activeTab === 'spc' && section === 'inspections' && <QualityInspections rows={metrics.pChartData} loading={isLoading} error={metricsIsError || invalidDates} />}
+      {activeTab === 'spc' && section === 'actions' && <QualityActionRegister key={JSON.stringify([selectedPeriod.display, selectedCell, sector?.generation])} dateFrom={dateFrom || selectedPeriod.from} dateTo={dateTo || selectedPeriod.display.to} cellName={selectedCell === 'all' ? null : selectedCell} scopeKey={[sector?.id, sector?.generation, user?.id, user?.permission_version]} enabled={!invalidDates} onOpen={nc => setActiveTab('ncs', null, nc)} />}
+      {specialized && <footer className="quality-reference-footer"><nav aria-label="Outras áreas da qualidade"><span>Qualidade</span>
+        {activeTab !== 'spc' && <button onClick={() => setActiveTab('spc')}>Controle Estatístico</button>}
+        <button onClick={() => setActiveTab('pareto')}>Pareto de defeitos</button><button onClick={() => setActiveTab('catalog')}>Catálogo 6M</button></nav>
+        <div><PageInsightsButton title="Insights da Qualidade" contextLabel={periodLabel} revision={JSON.stringify([selectedPeriod.display, selectedCell])} disabled={isLoading || metricsIsError || invalidDates} generate={() => qualityPageInsights(metrics)} />
+          <ExportReportMenu report={qualityReport} disabled={isLoading || metricsIsError || invalidDates} /><Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching || invalidDates}><RefreshCw className="h-4 w-4" />Atualizar indicadores</Button></div>
+      </footer>}
 
       {/* Conteúdo da Aba 4: CATÁLOGO 6M */}
       {activeTab === 'catalog' && (

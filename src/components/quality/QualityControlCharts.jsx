@@ -35,25 +35,21 @@ export default function QualityControlCharts({ metrics = {}, loading = false, un
       <ReferenceMetric icon={Box} label="Total inspecionado" value={noValue ? '—' : number(inspected)} unit="unidades" caption="Leituras aprovadas e reprovadas no período." tone="blue" />
       <ReferenceMetric icon={AlertTriangle} label="Total rejeitado" value={noValue ? '—' : number(rejected)} unit="unidades" caption="Quantidade reprovada nas leituras." tone="rose" />
       <ReferenceMetric icon={Percent} label="Proporção rejeitada (p)" value={!noValue && inspected ? percent(rejected / inspected) : '—'} caption="Média ponderada pelo tamanho das amostras." tone="purple" />
-      <ReferenceMetric icon={Target} label="Meta de rejeição" value="Não definida" caption="Nenhuma meta cadastrada para este recorte." tone="green" />
+      <ReferenceMetric icon={Target} label="Meta de rejeição" value="Não definida" caption="Meta não informada na fonte de qualidade." tone="green" />
     </div>
     <div className="quality-chart-panel">
       <div className="quality-chart-heading">
         <div><h2>Carta de Controle {chart}</h2><p>{isP ? 'Proporção de unidades não conformes' : 'Ocorrências de defeitos por unidade avaliada'}</p></div>
-        <div className="quality-chart-switch" role="group" aria-label="Tipo de carta estatística">
-          <button type="button" aria-pressed={isP} onClick={() => setChart('p')}>Carta p</button>
-          <button type="button" aria-pressed={!isP} onClick={() => setChart('u')}>Carta u</button>
-        </div>
-      </div>
       <div className="quality-chart-legend" aria-label="Legenda da carta">
         <span><i data-series="observed" />{isP ? 'Proporção rejeitada (p)' : 'Defeitos por unidade (u)'}</span>
         <span><i data-series="mean" />Média ({isP ? 'p̄' : 'ū'}) = {labelLimit('mean')}</span>
         <span><i data-series="upper" />UCL = {labelLimit('upper')}</span>
         <span><i data-series="lower" />LCL = {labelLimit('lower')}</span>
       </div>
+      </div>
       {loading ? <p role="status" className="quality-empty">Calculando as amostras do período...</p>
         : unavailable ? <p className="quality-empty">Corrija os filtros ou tente carregar os indicadores novamente.</p>
-        : !sampled.length ? <div className="quality-empty"><Activity /><p>Não há leituras aprovadas ou reprovadas no período para calcular esta carta.</p></div>
+        : !sampled.length ? <div className="quality-plot-empty"><div><Activity /><strong>Sem amostras neste período</strong><p>Não há leituras aprovadas ou reprovadas no período para calcular esta carta.</p></div></div>
         : <div className="quality-control-chart" role="img" aria-label={`Carta ${chart} com ${sampled.length} amostras e ${exceptions} pontos fora dos limites`}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 20, right: 20, bottom: 8, left: 0 }}>
@@ -68,6 +64,10 @@ export default function QualityControlCharts({ metrics = {}, loading = false, un
             </ComposedChart>
           </ResponsiveContainer>
         </div>}
+        <div className="quality-chart-switch" role="group" aria-label="Tipo de carta estatística">
+          <button type="button" aria-pressed={isP} onClick={() => setChart('p')}>Carta p</button>
+          <button type="button" aria-pressed={!isP} onClick={() => setChart('u')}>Carta u</button>
+        </div>
       {!noValue && sampled.length > 0 && <div className="quality-chart-footnote"><span className="quality-pill" data-tone={exceptions ? 'amber' : 'green'}>{exceptions ? <AlertTriangle /> : <CheckCircle2 />}{exceptions} ponto(s) fora dos limites</span><p>Limites de 3 desvios padrão, ajustados ao tamanho de cada amostra. Não representam uma meta.</p></div>}
       <details className="quality-sample-details"><summary><Info /> Entender as amostras e consultar os valores</summary>
         <p>As amostras agrupam as quantidades das leituras aprovadas/reprovadas por dia. Uma peça avaliada em várias etapas participa de mais de uma leitura. A carta u relaciona as quantidades das não conformidades com as unidades avaliadas nos mesmos dias e no mesmo recorte. Dias sem leitura não são tratados como rejeição zero. Compare células e condições de inspeção equivalentes.</p>

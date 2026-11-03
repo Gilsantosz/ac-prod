@@ -9,7 +9,7 @@ people.employers = [{ id: 'employer-1', name: 'Empregador de teste', establishme
 people.calendars = [{ id: 'calendar-1', name: 'Produção Turno 1', timezone: 'America/Sao_Paulo', validation_status: 'validated', days: [{ date: '2026-11-02', is_workday: true }] }];
 people.skills = [{ id: 'skill-1', name: 'Metrologia básica', critical: true }];
 const operators = Array.from({ length: 9 }, (_, i) => ({ id: `operator-${i}`, name: `Colaborador de teste ${i+1}`, login_name: `colaborador.${i+1}`, corporate_id: `50010${i}`, active: i < 7, primary_cell: cell, primary_cell_id: cell.id, cell_assignments: [{ cell_id: cell.id, active: true }], machine_assignments: [], shift: `${i%3+1}º Turno`, shift_start_time: i%3 === 2 ? '22:00:00' : '06:00:00', shift_end_time: i%3 === 2 ? '06:00:00' : '14:00:00' }));
-for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`people reference v3 ${width} ${theme}`, async ({ page }) => {
+for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`people reference v3 ${width} ${theme}`, async ({ page }, testInfo) => {
   test.setTimeout(100000);
   const errors=[]; page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width, height: 1000 });
@@ -34,6 +34,14 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`people refe
   await expect(page.getByRole('heading',{name:'Gestão de Operadores',exact:true})).toBeVisible();
   await expect(page.getByText('Colaborador de teste 1',{exact:true})).toBeVisible();
   await capture('operators');
+  await expect(page.getByRole('table',{name:'Lista de operadores'}).locator('tbody tr')).toHaveCount(8);
+  const dir='test-results/reference-fidelity', filename=`admin-operadores-${width}-${theme}.png`;
+  await mkdir(dir,{recursive:true});await page.screenshot({path:`${dir}/${filename}`,fullPage:true,animations:'disabled'});
+  await testInfo.attach(filename,{path:`${dir}/${filename}`,contentType:'image/png'});
+  if(width>=1200){
+    const cards=await page.locator('.lf4-op-metric').evaluateAll(els=>els.map(el=>({y:el.getBoundingClientRect().y,icon:el.querySelector('svg').getBoundingClientRect().x,value:el.querySelector('strong').getBoundingClientRect().x})));
+    expect(cards).toHaveLength(4);expect(cards.every(c=>Math.abs(c.y-cards[0].y)<2&&c.icon<c.value)).toBe(true);
+  }
   await page.getByLabel('Buscar operadores',{exact:true}).fill('500103');
   await expect(page.getByText('Colaborador de teste 4',{exact:true})).toBeVisible();
   await expect(page.getByText('Colaborador de teste 1',{exact:true})).toHaveCount(0);

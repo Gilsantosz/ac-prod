@@ -8,7 +8,7 @@ import { newDailyReport } from '../../supabase/functions/_shared/productionRepor
 // dedicated component and database suites; this fixture does not simulate them.
 export const PAGE_ROUTES = [
   ['/', 'Painéis de Produtividade'], ['/quiosque', /Leo Madeiras/],
-  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/entrada', 'Coleta / Bipagem'],
+  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/entrada', 'Apontamento MES'],
   ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
@@ -26,20 +26,18 @@ export const PAGE_ROUTES = [
   ['/embalagem', 'Embalagem (Scan-to-Pack)'], ['/expedicao', 'Expedição de Cargas'],
   ['/integridade-lote', 'Painel de Integridade de Lote'],
   ['/acompanhamento-lotes', 'Acompanhamento e Previsão de Lotes'],
-  ['/configuracoes', 'Configurações'],
+  ['/configuracoes', 'Configurações'], ['/automacoes','Alertas e automações'],
+  ['/logs-sistema','Logs do Sistema'], ['/downloads-backups','Downloads & Backups'], ['/backups','Downloads & Backups'], ['/logs-integridade','Logs de Integridade e Rastreabilidade'],
+  ['/qualidade/controle-estatistico','Controle Estatístico'], ['/qualidade/nao-conformidades','Não Conformidades & 5W2H'], ['/relatorio-operacional','Prévia do relatório operacional'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
 // Both reference releases expose these pages: manual entry keeps its existing
 // writer, while packaging and shipping remain read-only consultations.
 export const STANDBY_ROUTES = [];
-export const SETTINGS_REDIRECT_ROUTES = [
-  ['/logs-integridade', 'integrity-logs'], ['/logs-sistema', 'system-logs'],
-  ['/downloads-backups', 'backups'], ['/backups', 'backups'],
-];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
   ['/analise-paradas','/ocorrencias'],['/analise-tendencia','/relatorios?tab=trend'],
-  ['/automacoes','/configuracoes?tab=alerts'],['/metas','/celulas-metas'],['/celulas','/celulas-metas'],
+  ['/metas','/celulas-metas'],['/celulas','/celulas-metas'],
   ['/rastreabilidade/kanban','/rastreabilidade?tab=kanban'],['/rastreabilidade/buscar','/rastreabilidade?tab=search'],
   ['/rastreabilidade/historico','/rastreabilidade?tab=timeline'],['/rastreabilidade/marcenaria','/marcenaria'],
   ['/rastreabilidade/embalagem','/embalagem'],['/rastreabilidade/expedicao','/expedicao'],
