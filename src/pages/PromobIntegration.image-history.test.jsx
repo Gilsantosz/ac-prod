@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -32,9 +32,9 @@ import { notifyPcpImagesSaved } from '@/lib/pcpImageHistoryQuery';
 
 const batch = { id: 'batch-a', file_name: 'LOTE-15924.csv', general_lot_code: '15924', status: 'processed', total_parts: 100,
   created_at: '2026-10-18T06:00:00Z', file_size: 100 };
-const mount = () => {
+const mount = (route = '/pcp?tab=history', historyOnly = false) => {
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
-  const element = () => <QueryClientProvider client={client}><MemoryRouter initialEntries={['/pcp?tab=history']}><PromobIntegration /></MemoryRouter></QueryClientProvider>;
+  const element = () => <QueryClientProvider client={client}><MemoryRouter initialEntries={[route]}><PromobIntegration historyOnly={historyOnly} /></MemoryRouter></QueryClientProvider>;
   const view = render(element());
   return { client, ...view, rerenderPage: () => view.rerender(element()) };
 };
@@ -51,6 +51,44 @@ beforeEach(() => {
       then: resolve => resolve({ data: mocks.batches, count: mocks.batches.length, error: null }) };
     return query;
   });
+});
+
+it.each([['/pcp', false], ['/pcp?tab=history', false], ['/pcp/historico', true]])('mantém as seções e permite ida e volta entre importação e histórico em %s', async (route, historyOnly) => {
+  const { client, unmount } = mount(route, historyOnly);
+  const nav = within(screen.getByRole('navigation', { name: 'Seções do PCP' }));
+  const importer = nav.getByRole('button', { name: /Importar arquivos/ });
+  const history = nav.getByRole('button', { name: /Histórico/ });
+  expect(nav.getAllByRole('button')).toHaveLength(2);
+  if (route !== '/pcp') {
+    expect(history).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(importer);
+  }
+  expect(screen.getByRole('heading', { name: 'PCP / Retaguarda', exact: true })).toBeInTheDocument();
+  expect(importer).toHaveAttribute('aria-current', 'page');
+  fireEvent.click(history);
+  expect(await screen.findByRole('heading', { name: 'Histórico de importações', exact: true })).toBeInTheDocument();
+  expect(history).toHaveAttribute('aria-current', 'page');
+  expect(importer).not.toHaveAttribute('aria-current');
+  fireEvent.click(importer);
+  expect(screen.getByRole('heading', { name: 'PCP / Retaguarda', exact: true })).toBeInTheDocument();
+  expect(importer).toHaveAttribute('aria-current', 'page');
+  expect(mocks.download).not.toHaveBeenCalled();
+  expect(mocks.resume).not.toHaveBeenCalled();
+  unmount(); client.clear();
+});
+
+it.each([['/pcp?tab=import', false], ['/pcp?tab=history', false], ['/pcp/historico', true]])('leitor conserva somente Histórico em %s', async (route, historyOnly) => {
+  mocks.canEdit = false;
+  mocks.user = { ...mocks.user, role: 'viewer' };
+  const { client, unmount } = mount(route, historyOnly);
+  const nav = within(screen.getByRole('navigation', { name: 'Seções do PCP' }));
+  expect(nav.getAllByRole('button')).toHaveLength(1);
+  expect(nav.getByRole('button', { name: /Histórico/ })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByRole('button', { name: /Importar arquivos/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Histórico de importações', exact: true })).toBeInTheDocument();
+  expect(mocks.download).not.toHaveBeenCalled();
+  expect(mocks.resume).not.toHaveBeenCalled();
+  unmount(); client.clear();
 });
 
 it('o botão Atualizar histórico refaz a cobertura real mesmo quando o batch permanece igual e o cache está fresco', async () => {
