@@ -84,7 +84,11 @@ for (const [width, theme] of [[1440,'light'],[390,'dark']]) test(`settings-quali
   await page.getByRole('tab',{name:'Logs de Integridade',exact:true}).click();await page.getByRole('table').waitFor();await shot('integrity-logs');
   await page.getByRole('tab',{name:'Backups & Drive',exact:true}).click();await page.getByText('Backup_sintetico_1.xml',{exact:true}).waitFor();await shot('backups-files');
   for(const tab of ['Políticas','Google Drive']){await page.getByRole('tab',{name:tab,exact:true}).click();await shot(`backups-${tab==='Políticas'?'policies':'drive'}`);}
-  await page.getByRole('tab',{name:'Alertas e automações',exact:true}).click();await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).waitFor();await shot('automations-list');await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).click();await page.getByLabel('Tempo limite (minutos)').waitFor();await shot('automations-editor');
+  await page.getByRole('tab',{name:'Alertas e automações',exact:true}).click();await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).waitFor();await shot('automations-list');await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).click();
+  const ruleEditor = page.getByRole('region',{name:'Editor da regra MES',exact:true});
+  if(phase !== 'before') await ruleEditor.getByText('Parâmetros avançados',{exact:true}).click();
+  await expect(page.getByLabel('Tempo limite (minutos)',{exact:true})).toBeVisible();
+  await shot('automations-editor');
   if(await page.getByRole('dialog').count())await page.getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.getByRole('tab',{name:'Automações de apontamentos',exact:true}).click();await page.getByLabel('Nome da regra',{exact:true}).waitFor();await shot('automations-production');
   await page.goto('qualidade');await page.getByRole('button',{name:/Não Conformidades.*5W2H/}).click();await page.getByText('NC-SINT-1',{exact:true}).waitFor();
