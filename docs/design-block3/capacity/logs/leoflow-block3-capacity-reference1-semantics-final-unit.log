@@ -1,0 +1,13 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleDecisionDashboard.test.jsx (10 tests) 878ms
+ ✓ src/components/people/PeopleCharts.test.jsx (3 tests) 545ms
+   ✓ accessible chart origins > mostra somente os três grupos da referência e conserva as cinco situações e origens no disclosure  310ms
+ ✓ src/lib/peopleVisualizations.test.js (5 tests) 46ms
+
+ Test Files  3 passed (3)
+      Tests  18 passed (18)
+   Start at  20:28:44
+   Duration  10.18s (transform 818ms, setup 864ms, collect 4.15s, tests 1.47s, environment 1.92s, prepare 299ms)
+

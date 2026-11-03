@@ -26,6 +26,65 @@ beforeEach(()=>{
  mocks.command.mockReset();
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
 });
+const registeredAbsence = (cell = 'Embalagem', revision = 1) => ({id:'registered-ana',source:'hr_absence',source_refs:[{id:'hr-ana',revision}],employee_id:'ana',operator_id:'op-ana',name:'Ana Souza',cell_id:cell==='Corte'?'corte':'emb',cell_name:cell,shift:'1º Turno',type:'ausencia',reason:'',started_on:'2026-10-21',ended_on:null,temporal_basis:'registered_schedule'});
+describe('ausências cadastradas e relatório manual',()=>{
+ it('preserva um lançamento manual legado com source arbitrário sem tratá-lo como referência HR',async()=>{
+  const original=mocks.command.getMockImplementation(),saved=newDailyReport('2026-10-21',cells);
+  saved.absences=[{id:'legacy-manual',source:'hr_absence',employee_id:'ana',name:'Ana Souza',cell_name:'Embalagem',shift:'1º Turno',type:'falta',reason:'Motivo informado',revision:1}];
+  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:args.report?2:1}));
+  renderPanel();await screen.findByRole('button',{name:'Editar ausência de Ana Souza'});
+  expect(screen.queryByRole('link',{name:'Ana Souza'})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Editar ausência de Ana Souza'}));
+  expect(screen.getByLabelText('Justificativa de Ana Souza')).toHaveValue('Motivo informado');
+  fireEvent.click(screen.getByRole('button',{name:'Remover ausência de Ana Souza'}));
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.removed_absences).toEqual([{id:'legacy-manual',revision:1}]);
+ });
+ it('preenche um novo relatório e retira só a referência sem cancelar a ocorrência',async()=>{
+  const original=mocks.command.getMockImplementation(),row=registeredAbsence();
+  mocks.command.mockImplementation(async args=>({...await original(args),registered_absences:{rows:[row],pending_count:0}}));
+  renderPanel();
+  expect(await screen.findByRole('link',{name:'Ana Souza'})).toHaveAttribute('href','/ausencias?absence=hr-ana');
+  expect(screen.queryByLabelText('Justificativa de Ana Souza')).not.toBeInTheDocument();
+  expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Retirar do relatório: Ana Souza'}));
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  const saved=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
+  expect(saved.absences).toEqual([]);expect(saved.removed_absences).toBeUndefined();
+ });
+ it('preenche ao selecionar a célula sem perder a produção ou gravar antes de salvar',async()=>{
+  const original=mocks.command.getMockImplementation();let rows=[];
+  mocks.command.mockImplementation(async args=>({...await original(args),registered_absences:{rows,pending_count:0}}));
+  renderPanel();await screen.findByLabelText('Peças embaladas · 1º Turno');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'37'}});
+  rows=[registeredAbsence('Corte')];
+  fireEvent.change(screen.getByLabelText('Célula das ausências'),{target:{value:'Corte'}});
+  await screen.findByRole('link',{name:'Ana Souza'});
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(37);
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.absences).toEqual(rows);
+ });
+ it('mantém a revisão histórica até atualização explícita com uma leitura nova',async()=>{
+  const original=mocks.command.getMockImplementation(),saved=newDailyReport('2026-10-21',cells);
+  saved.absences=[registeredAbsence()];
+  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:args.report?3:2,registered_absences:{rows:[registeredAbsence('Embalagem',2)],pending_count:1}}));
+  renderPanel();await screen.findByRole('button',{name:'Atualizar ausências cadastradas'});
+  expect(screen.getByText(/A origem de uma ausência foi alterada/)).toBeVisible();
+  expect(screen.getByText(/precisam de jornada/)).toBeVisible();
+  expect(mocks.command).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button',{name:'Atualizar ausências cadastradas'}));
+  await waitFor(()=>expect(mocks.command).toHaveBeenCalledTimes(2));
+  await waitFor(()=>expect(screen.queryByText(/A origem de uma ausência foi alterada/)).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.absences[0].source_refs[0].revision).toBe(2);
+  expect(saved.absences[0].source_refs[0].revision).toBe(1);
+ });
+});
 describe('manual production report interactions',()=>{
  it('refreshes registered people after an assignment without discarding an unsaved production draft',async()=>{
   const original=mocks.command.getMockImplementation();let currentPeople=people;

@@ -42,7 +42,7 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`people refe
   await expect(page.getByRole('heading',{name:'Referências de pessoas',exact:true})).toBeVisible();
   await expect(page.getByText('Empregador de teste',{exact:true}).filter({ visible: true })).toBeVisible();
   await capture('people-references');
-  await page.getByLabel('Buscar referências de pessoas').fill('metrologia');
+  await page.getByLabel('Buscar referências', { exact: true }).fill('metrologia');
   await expect(page.getByText('Metrologia básica',{exact:true}).filter({ visible: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

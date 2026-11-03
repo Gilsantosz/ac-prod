@@ -1,0 +1,22 @@
+{
+  "phase": "before",
+  "width": 390,
+  "height": 844,
+  "theme": "light",
+  "screenshots": [
+    "reference-6-vacation-planning-390-light.png",
+    "reference-6-secondary-controls-390-light.png",
+    "reference-8-vacation-review-390-light.png",
+    "reference-8-confirmation-control-390-light.png",
+    "reference-7-absences-390-light.png",
+    "reference-7-source-control-390-light.png",
+    "reference-10-vacation-generator-390-light.png",
+    "reference-10-results-390-light.png"
+  ],
+  "synthetic_backend": true,
+  "business_writes": [],
+  "page_errors": [],
+  "normal_clicks": true,
+  "approval_preserved": true,
+  "production_fallback_honest": true
+}

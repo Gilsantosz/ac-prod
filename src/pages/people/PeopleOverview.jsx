@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import PeopleProductionEvidence from '@/components/people/PeopleProductionEvidence';
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Users,
-  Plus,
+  LayoutGrid,
   ArrowUpRight,
   Upload,
   MoreHorizontal,
@@ -15,10 +15,12 @@ import { SectorSwitcher } from "@/components/sectors/SectorWorkspace";
 import VisualIcon from "@/components/ui/VisualIcon";
 import { CellLabel, ShiftLabel } from "@/components/daily/DailyTableElements";
 import { usePeopleDashboardSources } from "@/hooks/usePeopleDashboardSources";
+import { usePeopleCapacityResources } from '@/hooks/usePeopleCapacityResources';
 import { buildPeopleCapacitySnapshot } from "@/lib/peopleCapacitySnapshot";
 import { buildPeopleDashboardInsights } from "@/lib/peopleDashboardInsights";
 import { peopleOriginUrl } from "@/lib/peopleDashboardNavigation";
-import PeopleDashboardHorizon from "@/components/people/PeopleDashboardHorizon";
+import PeopleCapacityFilters from "@/components/people/PeopleCapacityFilters";
+import "@/components/people/peopleCapacityReferences.css";
 import PeopleDecisionDashboard from "@/components/people/PeopleDecisionDashboard";
 import PeopleDecisionDetail from "@/components/people/PeopleDecisionDetail";
 import { LazyPeopleCharts as PeopleCharts } from "@/components/people/peopleLazy";
@@ -36,7 +38,6 @@ import PeopleControlOverview from '@/components/people/PeopleControlOverview';
 import {
   PeopleScope,
   PeoplePageShell,
-  PeopleFilters,
   PeopleStatCard,
   PeoplePanel,
   PeopleTable,
@@ -67,6 +68,7 @@ function Overview() {
   const sectorMismatch = !!requestedSector && requestedSector !== scope?.id;
   const references = params.get("tab") === "references";
   const analysis = params.get('view') === 'analysis' || !!params.get('detail');
+  const requestedEditor = params.get('editor');
   const [editor, setEditor] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
   const workspace = usePeopleWorkspace({
@@ -76,7 +78,7 @@ function Overview() {
     shift: filters.shifts.length > 1 ? filters.shifts : filters.shift,
     capacity: false,
     goals: false,
-    detail: references || analysis || !!editor || importOpen,
+    detail: references || analysis || !!editor || importOpen || ['employee','employment'].includes(requestedEditor),
     enabled: !filters.invalid && !sectorMismatch,
   });
   const extra = usePeopleDashboardSources({
@@ -88,6 +90,7 @@ function Overview() {
       workspace.data?.config?.pilot_enabled === true,
   });
   const sources = extra.sources;
+  const resources = usePeopleCapacityResources({ from: filters.from, to: filters.to, enabled: analysis && !references && !!workspace.data, user: workspace.user });
   const data = useMemo(() => {
     const base = workspace.data;
     if (!base || filters.invalid || sectorMismatch) return {};
@@ -126,6 +129,11 @@ function Overview() {
   const operatorId = new URLSearchParams(filters.query).get("operator") || "";
   const manage = data.permissions?.manage_hr_records === true;
   const scheduling = data.permissions?.manage_schedules === true;
+  const deepLinkAllowed = ['employee','employment'].includes(requestedEditor) && canEditPeopleEntity(data.permissions, requestedEditor);
+  useEffect(() => {
+    if (deepLinkAllowed) setEditor(current => current?.entity === requestedEditor ? current : { entity: requestedEditor });
+  }, [requestedEditor, deepLinkAllowed]);
+  const closeEditor = () => { setEditor(null); if (requestedEditor) filters.setFilter('editor', ''); };
   const employees = (data.employees || []).filter(
     (item) =>
       (showInactive || item.active !== false) &&
@@ -149,78 +157,41 @@ function Overview() {
     employees.some((person) => person.id === item.employee_id),
   );
   if (!references && !analysis) return <PeopleControlOverview workspace={pageWorkspace} filters={filters} mode={params.get('view') === 'team' ? 'team' : 'summary'} onMode={view => filters.setFilters({ view, detail: '', source_revision: '' })} onNew={() => setEditor({ entity: 'employee' })} onEdit={record => setEditor({ entity: 'employee', record })} onReferences={manage || scheduling ? () => filters.setFilter('tab', 'references') : null}>
-    {editor && canEditPeopleEntity(data.permissions, editor.entity) && <PeopleRecordEditor key={`${editor.entity}:${editor.record?.id || 'new'}`} {...editor} workspace={pageWorkspace} onClose={() => setEditor(null)} />}
+    {editor && canEditPeopleEntity(data.permissions, editor.entity) && <PeopleRecordEditor key={`${editor.entity}:${editor.record?.id || 'new'}`} {...editor} workspace={pageWorkspace} onClose={closeEditor} />}
   </PeopleControlOverview>;
   if (references && !sectorMismatch && !filters.invalid)
     return (
-      <PeoplePageShell
-        title="Referências de pessoas"
-        description="Empregadores, calendários, competências e habilitações do setor, sem abrir as demais configurações administrativas."
-        icon={Users}
-        workspace={workspace}
-        actions={
-          <Button
-            variant="outline"
-            className="people-button-outline"
-            onClick={() => filters.setFilter("tab", "")}
-          >
-            Voltar à visão geral
-          </Button>
-        }
-      >
+      <div className="lf-reference-page b3-people-reference-page">
         <PeopleConfiguration workspace={workspace} />
-      </PeoplePageShell>
+        <Button variant="outline" onClick={() => filters.setFilter('tab', '')}>Voltar à visão geral</Button>
+      </div>
     );
   return (
     <PeoplePageShell
       title="Pessoas e capacidade"
-      description="Equipe, férias e cobertura da produção"
-      icon={Users}
-      filters={<PeopleFilters
-        filters={filters}
-        leading={<PeopleDashboardHorizon filters={filters} compact />}
-        cells={getWorkspaceContext()?.cells || []}
-        search={search}
-        onSearch={setSearch}
-      />}
+      description="Análise detalhada da equipe, férias e capacidade por célula."
+      icon={LayoutGrid}
+      filters={<div className="people-analysis-filter-layout"><Button variant="outline" onClick={() => filters.setFilters({ view: 'summary', detail: '', tab: '' })}>← Voltar ao controle da equipe</Button><PeopleCapacityFilters filters={filters} cells={getWorkspaceContext()?.cells || []} employees={data.employees || []} /></div>}
       workspace={pageWorkspace}
-      className="people-overview-design"
+      className="people-overview-design people-capacity-reference people-analysis-reference"
       sectorControl={<SectorSwitcher compact ariaLabel="Selecionar setor do painel" />}
       actions={
         <>
-          <Button variant="outline" onClick={() => filters.setFilters({ view: 'summary', detail: '', tab: '' })}>Voltar ao controle da equipe</Button>
+          {analysis && <Button variant="outline" onClick={() => filters.setFilter('pcp', params.get('pcp') === '1' ? '' : '1')}>{params.get('pcp') === '1' ? 'Ocultar integração com PCP' : 'Consultar PCP'}</Button>}
           <PeopleCapacityExport workspace={pageWorkspace} filters={filters} className="people-button-outline" />
           {(manage || scheduling) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="outline" className="people-button-outline"><MoreHorizontal className="size-4" />Mais ações<ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => filters.setFilter("tab", "references")}><Settings2 className="mr-2 size-4" />Referências e configurações</DropdownMenuItem>
+                {manage && <DropdownMenuItem onSelect={() => setEditor({ entity: 'employee', preset: (data.operators || []).some(item => item.id === operatorId) ? { operator_id: operatorId } : {} })}>Novo colaborador</DropdownMenuItem>}
                 {manage && <DropdownMenuItem onSelect={() => setImportOpen(true)}><Upload className="mr-2 size-4" />Migrar base</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          {manage && (
-            <Button
-              className="people-button"
-              onClick={() =>
-                setEditor({
-                  entity: "employee",
-                  preset: (data.operators || []).some(
-                    (item) => item.id === operatorId,
-                  )
-                    ? { operator_id: operatorId }
-                    : {},
-                })
-              }
-            >
-              <Plus className="size-4" />
-              Novo colaborador
-            </Button>
-          )}
         </>
       }
     >
-      {analysis && <Button variant="outline" onClick={() => filters.setFilter('pcp', params.get('pcp') === '1' ? '' : '1')}>{params.get('pcp') === '1' ? 'Ocultar integração com PCP' : 'Consultar integração com PCP'}</Button>}
       {sectorMismatch ? (
         <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir este indicador. O painel não mistura bases de setores diferentes.">
           <Button variant="outline" className="mt-2" onClick={() => filters.setFilters({ sector: "", detail: "", source_revision: "" })}>Abrir o setor atual</Button>
@@ -231,53 +202,35 @@ function Overview() {
         <>
           {revisionChanged && <Notice title="A base foi atualizada após abrir o indicador" text="As evidências foram recalculadas no mesmo recorte. A revisão atual aparece nos dados da fonte." />}
           {detailId ? <PeopleDecisionDetail insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} detailId={detailId} onBack={() => filters.setFilter("detail", "")} loading={workspace.isLoading} error={workspace.error} />
-            : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} compact referencesAction={(manage || scheduling) ? <Button variant="link" className="people-references-link" onClick={() => filters.setFilter("tab", "references")}>Referências e configurações <ArrowUpRight className="size-3.5" /></Button> : null} />}
-          {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} dashboard />}
+            : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} compact reference referencesAction={(manage || scheduling) ? <Button variant="link" className="people-references-link" onClick={() => filters.setFilter("tab", "references")}>Referências e configurações <ArrowUpRight className="size-3.5" /></Button> : null} />}
+          {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} dashboard reference />}
           {!detailId && !workspace.error && <>
       <PeoplePanel
         title="Capacidade prevista e meta"
         visualKind="capacity"
-        description="Prévia dos primeiros 12 recortes. Abra os indicadores ou Capacidade e cobertura para conferir o período completo por dia, turno, recurso e unidade."
+        description="Mesmo dia, turno, recurso e unidade física. A previsão exige jornadas e modelos confirmados."
+        className="people-reference-capacity-preview"
+        actions={<Button asChild variant="outline"><Link to={link('/capacidade-pessoas', { tab: 'coverage', detail: '', view: '' })}>Ver referências</Link></Button>}
       >
         <PeopleTable
+          pageSize={7}
           rows={capacityRows.slice(0, 12)}
           columns={[
-            { key: "date", label: "Dia", render: (row) => civilDate(row.date) },
-            {
-              key: "cell",
-              label: "Célula",
-              render: (row) => <CellLabel cell={row.cell || row.cell_name} />,
-            },
-            { key: "shift", label: "Turno", render: row => <ShiftLabel shift={row.shift} clock /> },
-            {
-              key: "unit",
-              label: "Unidade",
-              render: (row) => getUnitLabel(row.unit),
-            },
-            {
-              key: "estimated_capacity",
-              label: "Previsto",
-              numeric: true,
-              render: (row) => fmtNumber(row.estimated_capacity),
-            },
-            {
-              key: "goal",
-              label: "Meta vigente",
-              numeric: true,
-              render: (row) => fmtNumber(row.goal),
-            },
-            {
-              key: "comparison",
-              label: "Comparação",
-              render: (row) => <CapacityBar row={row} />,
-            },
+            {key:'cell',label:'Célula',render:row=><div>{row.cell || row.cell_name}<small className="people-reference-context">{civilDate(row.date)} · {row.shift}{row.machine_id ? ` · ${resources.rows.find(resource=>resource.id===row.machine_id)?.name || 'Recurso a confirmar'}` : ''}</small></div>},
+            {key:'scheduled_people',label:'Equipe ativa',numeric:true,render:row=>row.availability_complete ? fmtNumber(row.scheduled_people) : '—'},
+            {key:'unavailable_people',label:'Férias / indisponíveis',numeric:true,render:row=>row.available_people==null ? '—' : fmtNumber(row.scheduled_people-row.available_people)},
+            {key:'available_people',label:'Equipe disponível',numeric:true},
+            {key:'estimated_capacity',label:'Capacidade prevista',numeric:true,render:row=><span>{fmtNumber(row.estimated_capacity)}{row.estimated_capacity!=null && <small className="people-reference-context">{getUnitLabel(row.unit)}</small>}</span>},
+            {key:'goal',label:'Meta de produção',numeric:true,render:row=><span>{fmtNumber(row.goal)}{row.goal!=null && <small className="people-reference-context">{getUnitLabel(row.unit)}</small>}</span>},
+            {key:'comparison',label:'Utilização da capacidade',render:row=><CapacityBar row={row} />},
           ]}
           empty="Cadastre e valide as escalas e os modelos para obter uma previsão comparável."
         />
       </PeoplePanel>
           </>}
+          {!detailId && !workspace.error && <PeopleProductionEvidence filters={filters} workspace={workspace} />}
           {!detailId && !workspace.error && <details className="people-secondary-section"><summary>Planejamento industrial e integração com a produção</summary><PeopleIndustrialPlanningPanel workspace={pageWorkspace} filters={filters} production={sources.production} buildOriginUrl={link} /></details>}
-          {!detailId && <details className="people-secondary-section"><summary>Fonte LSM e referências do planejamento</summary><PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} /></details>}
+          {!detailId && <details id="people-lsm-source" className="people-secondary-section" open={params.get('section') === 'lsm'}><summary>Fonte LSM e referências do planejamento</summary><PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} /></details>}
         </>
       )}
       {!detailId && !sectorMismatch && !filters.invalid && <details className="people-secondary-section"><summary>Cadastro, jornadas, vínculos e indicadores complementares</summary>
@@ -357,7 +310,7 @@ function Overview() {
         title="Colaboradores"
         visualKind="employee"
         description="Uma identidade de RH pode existir sem login. Credenciais operacionais não aparecem nesta base."
-        actions={manage && <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />Mostrar excluídos / inativos</label>}
+        actions={<div className="flex flex-wrap items-center gap-3"><input type="search" className="people-field" aria-label="Buscar colaborador" placeholder="Nome ou matrícula" value={search} onChange={event=>setSearch(event.target.value)} />{manage && <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />Mostrar excluídos / inativos</label>}</div>}
       >
         <PeopleTable
           rows={employees}
@@ -575,7 +528,7 @@ function Overview() {
           key={`${editor.entity}:${editor.record?.id || "new"}`}
           {...editor}
           workspace={pageWorkspace}
-          onClose={() => setEditor(null)}
+          onClose={closeEditor}
         />
       )}
       {importOpen && manage && (
@@ -597,16 +550,17 @@ function CapacityBar({ row }) {
     return (
       <span className="text-xs text-muted-foreground">Sem base comparável</span>
     );
-  const ratio = Number(row.estimated_capacity) / Number(row.goal);
+  const ratio = Number(row.estimated_capacity) > 0 ? Number(row.goal) / Number(row.estimated_capacity) : null;
+  if (ratio === null) return <span className="text-xs text-muted-foreground">Capacidade prevista igual a zero</span>;
   return (
     <div className="min-w-28">
       <div className="mb-1 flex justify-between gap-2 text-xs">
-        <span>Estimativa / meta</span>
+        <span>Meta / capacidade</span>
         <strong>{fmtNumber(ratio * 100, "%")}</strong>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div
-          className={`h-full rounded-full ${ratio >= 1 ? "bg-emerald-500" : "bg-amber-500"}`}
+          className={`h-full rounded-full ${ratio > 1 ? "bg-rose-500" : "bg-blue-500"}`}
           style={{ width: `${Math.min(Math.max(ratio, 0), 1) * 100}%` }}
         />
       </div>

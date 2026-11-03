@@ -13,7 +13,7 @@ export const PAGE_ROUTES = [
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
   ['/calendario-pessoas', 'Calendário de pessoas'], ['/ausencias', 'Ausências'],
-  ['/capacidade-pessoas', 'Capacidade e cobertura'], ['/usuarios', 'Controle Operacional & Acessos'],
+  ['/capacidade-pessoas', 'Capacidade — horas, metas e modelos'], ['/usuarios', 'Usuários'],
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],

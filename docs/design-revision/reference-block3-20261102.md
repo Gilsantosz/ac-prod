@@ -32,7 +32,7 @@ Aplicar as referências fornecidas às telas reais do LeoFlow, mantendo dados au
 - A meta de rejeição aparece como não definida quando não existe configuração. A interface de backups não inventa cota de armazenamento; o tamanho mostrado corresponde à página identificada.
 - Google Drive depende da configuração e do OAuth já existentes. O estado habilitado não é apresentado como prova de autenticação.
 - Um novo agendamento de relatório é preparado sem disparar mensagens. Envio e ativação continuam sujeitos às ações e confirmações existentes.
-- Nenhuma migração, mudança de RLS ou novo recurso pago faz parte desta atualização.
+- Esta revisão visual não cria migrações, não altera políticas de RLS e não adiciona recursos pagos.
 - A atualização independente do bloco 2, integrada pelo PR #301, foi preservada na conciliação com a nova main. Histórico PCP, relatório de produção manual e baixas manuais continuam ativos junto das consultas de Embalagem e Expedição.
 
 ## Correções de comportamento
@@ -55,6 +55,14 @@ Testes unitários e de integração cobrem as alterações de consultas, permiss
 Os 168 testes locais em 29 arquivos e os oito cenários de navegador das quatro suítes passaram. Os testes do seletor de backups executam os filtros do cliente Supabase contra PostgreSQL PGlite isolado, incluindo pendentes mais antigos que 50 cópias já concluídas, progressão de lotes, campos nulos e recópia explícita.
 
 A conciliação das rotas com o PR #301 passou em 76 testes de catálogo e navegação. O smoke global de tema passou em 28 cenários, preservando contraste, portais, persistência, sincronização entre abas e ausência de overflow. O cenário original de configurações/qualidade passou em desktop claro e celular escuro com o seletor exato da mensagem de log.
+
+Os 31 cenários originais de relatórios passaram após a adaptação dos seletores aos formulários inline, mantendo as verificações de payload, pausas, destinatários, troca de setor, erros, permissões e ausência de envio real. Os formulários receberam regiões com nomes acessíveis para navegação assistiva. Os três cenários de logs passaram abrindo explicitamente a seção recolhível de dados da operação antes de verificar o JSON, sem alterar a consulta sob demanda.
+
+O cenário de edição de automação existente passou com o nome acessível específico do botão, mantendo a pausa e comprovando que o campo de ativação não é alterado pelo salvamento da regra.
+
+O fluxo completo de rastreabilidade passou com um defeito sintético ativo no catálogo 6M. A confirmação de rejeição continua bloqueada sem um motivo cadastrado; o cenário seleciona o motivo real da fixture e comprova exatamente uma RPC com identificação, categoria, severidade, disposição e observações, além das verificações originais de coleta aprovada, duplicada e fora de etapa.
+
+A conciliação com a atualização de Pessoas e Capacidade já publicada pelo PR #303 conserva as ausências no relatório diário, o planejamento de férias e os vínculos de pessoas. A tela de referências reutiliza o diretório com navegação por teclado e mantém busca sem acentos, autorização por perfil e revisão no salvamento. Os 27 testes de configuração e workspace e os dois cenários de Pessoas (desktop claro e celular escuro) passaram. A apresentação incorporada em Configurações usa as mesmas cores de superfícies e botões nos dois temas. Os seis cenários de interatividade passaram, incluindo 40 páginas, quatro redirecionamentos de configurações, páginas públicas, acesso negado e navegação durante a prévia PCP, sem confirmar uma importação. Build, lint e verificação de tipos também passaram com a main integrada.
 
 Comandos de verificação:
 

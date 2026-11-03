@@ -320,12 +320,12 @@ test('filtros combinados, detalhes e cadastro/edição de posto mantêm dados re
   page,
 }) => {
   const state = await fixture(page);
-  await page.getByLabel('Pesquisar máquinas e postos').fill('02');
+  await page.getByLabel('Filtrar por máquina', { exact: true }).selectOption('Serra');
   await expect(page.getByTestId('cell-card')).toHaveCount(1);
   await expect(
     page.getByRole('heading', { name: 'Corte', exact: true }),
   ).toBeVisible();
-  await page.getByLabel('Pesquisar máquinas e postos').fill('');
+  await page.getByLabel('Filtrar por máquina', { exact: true }).selectOption('');
   await page.getByLabel('Pesquisar células', { exact: true }).fill('Bordo');
   await page.getByRole('button', { name: 'Detalhes de Bordo' }).click();
   await expect(page.getByRole('dialog')).toContainText('Linha de borda');
@@ -364,7 +364,7 @@ test('filtros combinados, detalhes e cadastro/edição de posto mantêm dados re
   await expect(
     page.getByRole('switch', { name: 'Célula Bordo ativa', exact: true }),
   ).toHaveAttribute('aria-checked', 'false');
-  await select(page, 'Status das células', 'Apenas ativas');
+  await page.getByLabel('Situação das células', { exact: true }).selectOption('active');
   await expect(
     page.getByText('Nenhuma célula encontrada', { exact: true }),
   ).toBeVisible();

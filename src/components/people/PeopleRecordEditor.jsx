@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Save, Loader2, X, Check } from "lucide-react";
 import VisualIcon from "@/components/ui/VisualIcon";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,8 @@ import {
   personForEmployment,
   ABSENCE_LABELS,
 } from "./peoplePresentation";
+
+const PeopleResourceSelector = lazy(() => import('./PeopleResourceSelector'));
 
 const titles = {
   employee: "Colaborador",
@@ -81,6 +83,7 @@ const createDefaults = {
     validation_status: "pending",
   },
   allocation: {
+    machine_id: '',
     employment_id: "",
     cell_id: "",
     shift: "",
@@ -131,6 +134,7 @@ const createDefaults = {
     actual_return_at: "",
   },
   capacity_model: {
+    machine_id: '',
     planning_active: true,
     goal_distribution: 'collective',
     cell_id: "",
@@ -223,6 +227,7 @@ export default function PeopleRecordEditor({
       return {
         ...previous,
         [key]: value,
+        ...(['allocation', 'capacity_model'].includes(entity) && key === 'cell_id' && value !== previous.cell_id ? { machine_id: '' } : {}),
         ...(entity === "vacation" && key === "employment_id"
           ? { period_id: "" }
           : {}),
@@ -343,7 +348,7 @@ export default function PeopleRecordEditor({
       );
       if (record?.id) payload.id = record.id;
       if (["allocation", "capacity_model"].includes(entity))
-        payload.machine_id = record?.machine_id ?? null;
+        payload.machine_id = form.machine_id || null;
       for (const key of Object.keys(payload)) {
         if (instantFields.has(key)) payload[key] = inputInstant(payload[key]);
         else if (numericFields.has(key))
@@ -542,6 +547,7 @@ export default function PeopleRecordEditor({
               <>
                 {employment()}
                 {cell()}
+                <Suspense fallback={<p role="status" className="text-xs">Carregando seleção de máquina…</p>}><PeopleResourceSelector workspace={workspace} cellId={form.cell_id} value={form.machine_id} onChange={value => field('machine_id', value)} /></Suspense>
                 {shift()}
                 {input("valid_from", "Vigente desde", "date", true)}
                 {input("valid_until", "Último dia de vigência", "date")}
@@ -700,6 +706,7 @@ export default function PeopleRecordEditor({
             {entity === "capacity_model" && (
               <>
                 {cell()}
+                <Suspense fallback={<p role="status" className="text-xs">Carregando seleção de máquina…</p>}><PeopleResourceSelector workspace={workspace} cellId={form.cell_id} value={form.machine_id} onChange={value => field('machine_id', value)} /></Suspense>
                 {shift()}
                 {select('goal_distribution','Distribuição da meta',[['collective','Meta coletiva da célula'],['equal','Dividir igualmente entre os participantes']],true)}
                 {select(

@@ -1,5 +1,5 @@
 import '@/components/users/adminDesignRevision.css';
-import { Fragment, useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Factory,
+  Cog,
   Pencil,
   Users,
   Search,
@@ -50,6 +51,8 @@ import {
 } from '@/components/daily/DailyTableElements';
 import '@/components/cells/cellsGoalsDesign.css';
 import CellForm from '@/components/cells/CellForm';
+import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
+import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
 import MonthlyGoalsManager from '@/components/monthlygoals/MonthlyGoalsManager';
 import { format, addDays, subDays, parseISO } from 'date-fns';
@@ -80,6 +83,7 @@ import {
   normalizeProductionUnit,
 } from '@/lib/productionUnitRules';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
+import { invalidatePeopleQueries } from '@/lib/peopleRefresh';
 
 const todayStr = () =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(
@@ -101,6 +105,9 @@ export default function CellsAndGoals() {
   const { canEdit, guardMutation } = usePageAccess('/celulas-metas');
   const queryClient = useQueryClient();
   const [searchParams,setSearchParams]=useSearchParams();
+  const selectedCell = searchParams.get('cell') || 'all';
+  const selectedShift = searchParams.get('shift') || 'all';
+  const setCatalogFilter = (key, value) => setSearchParams(current => { const next = new URLSearchParams(current); value === 'all' ? next.delete(key) : next.set(key, value); return next; });
   const linkedDate=searchParams.get('date');
   const validLinkedDate=/^\d{4}-\d{2}-\d{2}$/.test(linkedDate||'')&&!Number.isNaN(Date.parse(`${linkedDate}T12:00:00Z`));
   const [activeTab, setActiveTab] = useState(['goals', 'links'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'cells');
@@ -139,7 +146,6 @@ export default function CellsAndGoals() {
   // Filtros e buscas
   const [cellSearch, setCellSearch] = useState('');
   const [cellView, setCellView] = useState('list');
-  const [expandedCells, setExpandedCells] = useState({});
   const [cellStatusFilter, setCellStatusFilter] = useState('all');
   const [machineSearch, setMachineSearch] = useState('');
 
@@ -215,12 +221,14 @@ export default function CellsAndGoals() {
   const invalidateCellQueries = () => {
     queryClient.invalidateQueries({ queryKey: ['cells-admin-list'] });
     queryClient.invalidateQueries({ queryKey: ['cells'] });
+    void invalidatePeopleQueries(queryClient, { cancel: true });
   };
 
   const invalidateMachineQueries = () => {
     queryClient.invalidateQueries({ queryKey: ['machines-admin-list'] });
     queryClient.invalidateQueries({ queryKey: ['production-machines-admin'] });
     queryClient.invalidateQueries({ queryKey: ['production-machines'] });
+    void invalidatePeopleQueries(queryClient, { cancel: true });
   };
 
   const invalidateGoalQueries = () => {
@@ -532,11 +540,13 @@ export default function CellsAndGoals() {
       const cellMachines = machines.filter(
         (m) => getCanonicalCellKey(m.cell_name) === canonicalCell,
       );
+      if (selectedCell !== 'all' && c.id !== selectedCell && c.name !== selectedCell) return false;
       const matchesCellSearch =
         !cellQuery ||
         c.name.toLowerCase().includes(cellQuery) ||
         (c.description || '').toLowerCase().includes(cellQuery) ||
-        (c.notes || '').toLowerCase().includes(cellQuery);
+        (c.notes || '').toLowerCase().includes(cellQuery) ||
+        cellMachines.some(machine => [machine.name, machine.station_name].some(value => String(value || '').toLowerCase().includes(cellQuery)));
       const matchesMachineSearch =
         !machineQuery ||
         cellMachines.some(
@@ -553,7 +563,7 @@ export default function CellsAndGoals() {
 
       return matchesCellSearch && matchesMachineSearch && matchesStatus;
     });
-  }, [cells, machines, cellSearch, machineSearch, cellStatusFilter]);
+  }, [cells, machines, cellSearch, machineSearch, cellStatusFilter, selectedCell]);
 
   const orphanMachines = useMemo(() => {
     const cellKeys = new Set(cells.map((c) => getCanonicalCellKey(c.name)));
@@ -566,9 +576,13 @@ export default function CellsAndGoals() {
 
   // Vínculos de operários por célula
   const operatorsByCell = useMemo(() => {
-    return groupOperatorsByCells(operators, activeCells);
-  }, [activeCells, operators]);
+    return groupOperatorsByCells(operators.filter(operator => selectedShift === 'all' || operator.shift === selectedShift), activeCells.filter(cell => selectedCell === 'all' || cell.id === selectedCell || cell.name === selectedCell));
+  }, [activeCells, operators, selectedCell, selectedShift]);
 
+  const visibleGoals = effectiveGoals.filter(goal => (selectedCell === 'all' || goal.cell_name === (cells.find(cell => cell.id === selectedCell)?.name || selectedCell)) && (selectedShift === 'all' || goal.shift === selectedShift));
+  const summaryCells = cells.filter(cell => selectedCell === 'all' || cell.id === selectedCell || cell.name === selectedCell);
+  const goalCellKeys = new Set(visibleGoals.map(goal => cellKey(goal.cell_name || goal.area_name)));
+  const displaySummary = summary && !effectiveGoalsLoading && !cellsLoading && !machinesLoading && !cellsError && !machinesError && !goalsError && !summaryError ? { ...summary, totalCells: summaryCells.length, activeCells: summaryCells.filter(cell => cell.active !== false).length, totalMachines: machines.filter(machine => selectedCell === 'all' || cellKey(machine.cell_name) === cellKey(cells.find(cell => cell.id === selectedCell)?.name || selectedCell)).length, activeGoals: goalCellKeys.size, cellsWithoutGoal: summaryCells.filter(cell => cell.active !== false && !goalCellKeys.has(cellKey(cell.name))).length } : null;
   const queryError =
     cellsError ||
     machinesError ||
@@ -611,18 +625,17 @@ export default function CellsAndGoals() {
   );
 
   return (
-    <div className="cells-goals-page people-admin-cells">
+    <div className="cells-goals-page people-admin-cells b3-cells-reference">
       <header className="cells-page-header">
         <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">
-            <Boxes aria-hidden="true" className="size-8" />
+            <Cog aria-hidden="true" className="size-8" />
           </span>
           <div className="min-w-0">
-            <h1>Células, Máquinas e Metas</h1>
-            <p>Gerencie células, postos de trabalho e metas operacionais.</p>
+            <p className="b3-eyebrow">Produção</p><h1>Células, Máquinas e Metas</h1>
           </div>
         </div>
-        <div className="cells-header-actions">
+        <div className="b3-cells-header-controls"><div className="b3-cells-date-filters"><span className="b3-period-label">Dia</span><span className="b3-cells-native-date"><input aria-label="Data dos cadastros e metas" type="date" value={date} onChange={event => event.target.value && setDate(event.target.value)} /><span aria-hidden="true">{date.split('-').reverse().join('/')}</span></span><select aria-label="Filtrar cadastros por turno" value={selectedShift} onChange={event => setCatalogFilter('shift', event.target.value)}><option value="all">Todos os turnos</option>{SHIFTS.map(shift => <option key={shift} value={shift}>{shift}</option>)}</select><select aria-label="Filtrar cadastros por célula" value={selectedCell} onChange={event => setCatalogFilter('cell', event.target.value)}><option value="all">Todas as células</option>{cells.map(cell => <option key={cell.id} value={cell.id}>{cell.name}</option>)}</select></div><div className="cells-header-actions">
           <Button
             variant="outline"
             onClick={() => openNewMachineDialog()}
@@ -641,7 +654,7 @@ export default function CellsAndGoals() {
           >
             <Plus className="size-5" /> Nova Célula
           </Button>
-        </div>
+        </div></div>
       </header>
 
 
@@ -681,8 +694,8 @@ export default function CellsAndGoals() {
                       : ''
                 }
               >
-                {summaryLoading || !summary ? '—' : summary[key]}
-              </strong>
+                {summaryLoading || !displaySummary ? '—' : displaySummary[key]}
+              </strong><small className="b3-kpi-caption">{{totalCells:'células produtivas',activeCells:`de ${displaySummary?.totalCells ?? '—'} células`,totalMachines:'postos cadastrados',activeGoals:'células com meta',cellsWithoutGoal:'células sem meta vigente'}[key]}</small>
             </div>
           </Card>
         ))}
@@ -725,46 +738,7 @@ export default function CellsAndGoals() {
         </TabsList>
 
         <TabsContent value="cells" className="space-y-5">
-          <div className="cells-filters">
-            <div className="relative">
-              <Search aria-hidden="true" className="cells-search-icon" />
-              <Input
-                aria-label="Pesquisar células"
-                value={cellSearch}
-                onChange={(e) => setCellSearch(e.target.value)}
-                placeholder="Pesquisar células por nome ou descrição..."
-              />
-            </div>
-            <div className="relative">
-              <Factory aria-hidden="true" className="cells-search-icon" />
-              <Input
-                aria-label="Pesquisar máquinas e postos"
-                value={machineSearch}
-                onChange={(e) => setMachineSearch(e.target.value)}
-                placeholder="Pesquisar máquinas, postos ou estações..."
-              />
-            </div>
-            <Select
-              value={cellStatusFilter}
-              onValueChange={setCellStatusFilter}
-            >
-              <SelectTrigger aria-label="Status das células">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os status</SelectItem>
-                <SelectItem value="active">Apenas ativas</SelectItem>
-                <SelectItem value="inactive">Apenas inativas</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">{filteredCells.length} célula(s) nos filtros atuais</p>
-            <div role="group" aria-label="Visualização das células" className="flex gap-2">
-              <Button variant={cellView === 'cards' ? 'default' : 'outline'} aria-pressed={cellView === 'cards'} onClick={() => setCellView('cards')} className="gap-2"><LayoutGrid className="size-4" />Cards</Button>
-              <Button variant={cellView === 'list' ? 'default' : 'outline'} aria-pressed={cellView === 'list'} onClick={() => setCellView('list')} className="gap-2"><List className="size-4" />Lista</Button>
-            </div>
-          </div>
+          <div className="b3-cells-catalog-filters"><div className="relative"><Search className="cells-search-icon" /><Input aria-label="Pesquisar células" placeholder="Buscar por célula, descrição ou máquina..." value={cellSearch} onChange={event => setCellSearch(event.target.value)} /></div><select aria-label="Filtrar por máquina" value={machineSearch} onChange={event => setMachineSearch(event.target.value)}><option value="">Todas as máquinas</option>{machines.map(machine => <option key={machine.id} value={machine.name}>{machine.name}</option>)}</select><select aria-label="Situação das células" value={cellStatusFilter} onChange={event => setCellStatusFilter(event.target.value)}><option value="all">Todos os status</option><option value="active">Ativas</option><option value="inactive">Inativas</option></select><span role="status">{filteredCells.length} células encontradas</span><div role="group" aria-label="Visualização das células"><Button variant="ghost" size="icon" aria-label="Cards" aria-pressed={cellView === 'cards'} onClick={() => setCellView('cards')}><LayoutGrid className="size-4" /></Button><Button variant="ghost" size="icon" aria-label="Lista" aria-pressed={cellView === 'list'} onClick={() => setCellView('list')}><List className="size-4" /></Button></div></div>
           {orphanMachines.length > 0 && (
             <Card className="border-amber-500/30 bg-amber-500/10 p-4">
               <p className="font-semibold">Postos com célula não encontrada</p>
@@ -809,23 +783,7 @@ export default function CellsAndGoals() {
               )}
             </div>
           ) : cellView === 'list' ? (
-            <div className="overflow-x-auto rounded-2xl border border-border bg-card" role="region" aria-label="Lista de células" tabIndex={0}>
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Célula / área','Situação','1º Turno','2º Turno','3º Turno','Postos','Metas','Ações'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead>
-                <tbody>{filteredCells.map(c => {
-                  const cellMachines = machines.filter(m => cellKey(m.cell_name) === cellKey(c.name));
-                  const shownMachines = cellMachines.filter(m => !machineSearch.trim() || [m.name, m.station_name, m.metric_unit].some(value => String(value || '').toLowerCase().includes(machineSearch.trim().toLowerCase())));
-                  const expanded = expandedCells[c.id] ?? c.id === filteredCells[0]?.id;
-                  return <Fragment key={c.id}><tr className="border-t border-border align-top cell-expandable-row">
-                    <td className="p-3"><button className="cell-expand-control" type="button" aria-expanded={expanded} aria-controls={`cell-machines-${c.id}`} aria-label={`${expanded ? 'Recolher' : 'Expandir'} postos de ${c.name}`} onClick={() => setExpandedCells(current => ({ ...current, [c.id]: !expanded }))}><ChevronRight className={expanded ? 'size-4 rotate-90' : 'size-4'} /><CellIcon cell={c.name} className="size-8 rounded-lg" iconClassName="size-4" /><span><strong>{c.name}</strong>{c.description && <small>{c.description}</small>}</span></button></td>
-                    <td className="p-3"><Status active={c.active !== false} /></td>
-                    {SHIFTS.map((shift,i) => <td key={shift} className="p-3 tabular-nums">{fmt(c[`hoursShift${i+1}`] ?? 8)}h</td>)}
-                    <td className="p-3">{cellMachines.length}</td><td className="p-3">{effectiveGoalsLoading ? '—' : effectiveGoals.filter(g => cellKey(g.cell_name || g.area_name) === cellKey(c.name)).length}</td>
-                    <td className="p-3"><div className="flex items-center gap-1"><Button variant="outline" size="sm" aria-label={`Detalhes de ${c.name}`} onClick={() => setDetailCell(c)}>Detalhes</Button><IconAction disabled={!canEdit} label={`Editar célula ${c.name}`} onClick={() => { setEditingCell(c); setCellDialogOpen(true); }}><Pencil className="size-4" /></IconAction><IconAction disabled={!canEdit} label={`Excluir célula ${c.name}`} destructive onClick={() => { if (confirm(`Deseja realmente excluir a célula "${c.name}"? Isso pode impactar postos e metas associados.`)) mutationDeleteCell.mutate(c.id); }}><Trash2 className="size-4" /></IconAction><Switch aria-label={`Célula ${c.name} ativa`} checked={c.active !== false} disabled={!canEdit || mutationToggleCellActive.isPending} onCheckedChange={active => mutationToggleCellActive.mutate({id:c.id,active})} /></div></td>
-                  </tr>{expanded && <tr className="cell-machine-expansion"><td colSpan={8}><div id={`cell-machines-${c.id}`} className="cell-nested-machines"><header><span><Factory className="size-4" />Máquinas e postos · {c.name}</span><Button size="sm" variant="outline" disabled={!canEdit} aria-label={`Adicionar posto em ${c.name}`} onClick={() => openNewMachineDialog(c.name)}><Plus className="size-3.5" />Posto</Button></header>{!shownMachines.length ? <p className="p-3 text-xs text-muted-foreground">{cellMachines.length ? 'Nenhum posto corresponde à busca.' : 'Nenhum posto vinculado.'}</p> : shownMachines.map(machine => <div key={machine.id} className="cell-nested-machine-row"><span><strong>{machine.name}</strong><small>{machine.station_name || 'Sem estação'}</small></span><span>{getUnitLabel(normalizeProductionUnit(machine.metric_unit || 'peças'))}</span><Status active={machine.active !== false} machine /><Switch aria-label={`Posto ${machine.name} ativo em ${c.name}`} checked={machine.active !== false} disabled={!canEdit || mutationToggleMachineActive.isPending} onCheckedChange={active => mutationToggleMachineActive.mutate({ ...machine, active })} /><IconAction disabled={!canEdit} label={`Editar posto ${machine.name} em ${c.name}`} onClick={() => openEditMachineDialog(machine)}><Pencil className="size-4" /></IconAction><IconAction disabled={!canEdit} label={`Excluir posto ${machine.name} em ${c.name}`} destructive onClick={() => { if (confirm(`Deseja realmente excluir a máquina/posto "${machine.name}"?`)) mutationDeleteMachine.mutate(machine.id); }}><Trash2 className="size-4" /></IconAction></div>)}</div></td></tr>}</Fragment>;
-                })}</tbody>
-              </table>
-            </div>
+            <CellsCatalogReference cells={filteredCells} machines={machines} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={cell => { if (confirm(`Deseja realmente excluir a célula "${cell.name}"? Isso pode impactar postos e metas associados.`)) mutationDeleteCell.mutate(cell.id); }} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={machine => { if (confirm(`Deseja realmente excluir a máquina/posto "${machine.name}"?`)) mutationDeleteMachine.mutate(machine.id); }} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
           ) : (
             <div className="cells-card-grid">
               {filteredCells.map((c) => {
@@ -842,7 +800,7 @@ export default function CellsAndGoals() {
                         .includes(query),
                     ),
                 );
-                const cellGoals = effectiveGoals.filter(
+                const cellGoals = visibleGoals.filter(
                   (g) =>
                     cellKey(g.cell_name || g.area_name) === cellKey(c.name),
                 );
@@ -1039,7 +997,7 @@ export default function CellsAndGoals() {
           {(searchParams.get('cell')||searchParams.get('shift')||searchParams.get('unit'))&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100"><span>Metas do recorte de planejamento · {cells.find(c=>c.id===searchParams.get('cell'))?.name||searchParams.get('cell')||'Todas as células'} · {searchParams.get('shift')||'Todos os turnos'} · {getUnitLabel(searchParams.get('unit'))}</span><Button size="sm" variant="outline" onClick={()=>setSearchParams(current=>{const next=new URLSearchParams(current);for(const key of ['cell','shift','unit'])next.delete(key);return next;})}>Mostrar todas as metas</Button></div>}
           <DailyGoalEditor
             date={date}
-            activeCells={activeCells}
+            activeCells={activeCells.filter(cell => selectedCell === 'all' || cell.id === selectedCell || cell.name === selectedCell)}
             onSaved={refreshGoals}
             headerActions={dateControls}
             appearance="management"
@@ -1047,7 +1005,7 @@ export default function CellsAndGoals() {
           <Card className="cells-goals-table-card">
             <header className="cells-section-heading">
               <DailyTableTitle type="matrix">
-                Metas vigentes na data ({effectiveGoals.length})
+                Metas vigentes na data ({visibleGoals.length})
               </DailyTableTitle>
               <p>
                 Permanecem vigentes até uma nova revisão da mesma célula e
@@ -1056,7 +1014,7 @@ export default function CellsAndGoals() {
             </header>
             {effectiveGoalsLoading ? (
               <Loading label="Carregando metas..." />
-            ) : !effectiveGoals.length ? (
+            ) : !visibleGoals.length ? (
               <div className="cells-empty">
                 <Target className="size-9" />
                 <p>
@@ -1091,7 +1049,7 @@ export default function CellsAndGoals() {
                     </tr>
                   </thead>
                   <tbody>
-                    {effectiveGoals.filter(g=>(!searchParams.get('cell')||g.cell_name===(cells.find(c=>c.id===searchParams.get('cell'))?.name||searchParams.get('cell'))) && (!searchParams.get('shift')||g.shift===searchParams.get('shift')) && (!searchParams.get('unit')||normalizeProductionUnit(g.metric_unit,null)===normalizeProductionUnit(searchParams.get('unit'),null))).map((g) => {
+                    {visibleGoals.filter(g=>(!searchParams.get('cell')||g.cell_name===(cells.find(c=>c.id===searchParams.get('cell'))?.name||searchParams.get('cell'))) && (!searchParams.get('shift')||g.shift===searchParams.get('shift')) && (!searchParams.get('unit')||normalizeProductionUnit(g.metric_unit,null)===normalizeProductionUnit(searchParams.get('unit'),null))).map((g) => {
                       const pct =
                         g.capacity > 0
                           ? Math.round((g.target / g.capacity) * 100)

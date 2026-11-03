@@ -1,0 +1,110 @@
+{
+  "phase": "before",
+  "width": 1024,
+  "height": 1000,
+  "theme": "light",
+  "captures": [
+    {
+      "reference": 2,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1688,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-2-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-2-1024-light-scroll-1.png",
+          "scrollTop": 744
+        }
+      ]
+    },
+    {
+      "reference": 4,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-4-1024-light.png",
+          "scrollTop": 0
+        }
+      ]
+    },
+    {
+      "reference": 5,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1179,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-5-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-1024-light-scroll-1.png",
+          "scrollTop": 235
+        }
+      ]
+    },
+    {
+      "reference": 9,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1987,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-9-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-9-1024-light-scroll-1.png",
+          "scrollTop": 755
+        },
+        {
+          "filename": "reference-9-1024-light-scroll-2.png",
+          "scrollTop": 1043
+        }
+      ]
+    }
+  ],
+  "writes": [],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

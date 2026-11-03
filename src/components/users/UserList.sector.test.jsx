@@ -24,12 +24,15 @@ it('hides other-sector badges and retains hidden assignments when editing a name
 });
 it('does not show foreign cells when the authorized account has no local cells', () => {
   show({ ...profile, managed_cells: ['Corte LSM'] });
-  expect(screen.getByText('Sem células vinculadas neste setor')).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Escopo setor', exact: true }));
+  expect(screen.getByText('Sem células vinculadas neste setor.', { exact: true })).toBeVisible();
   expect(screen.queryByText('Corte LSM', { exact: true })).toBeNull();
 });
 it('identifies administrators as global instead of claiming sector membership', () => {
   show({ ...profile, role: 'admin' });
-  expect(screen.getByText('Administrador global')).toBeVisible();
+  expect(screen.getByRole('cell', { name: 'Todas as células', exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Escopo setor', exact: true }));
+  expect(screen.getByText('Administrador com acesso global.', { exact: true })).toBeVisible();
 });
 it('preserves a legacy consultation denial when saving an existing user', async () => {
   const save = vi.fn().mockResolvedValue();
@@ -90,7 +93,8 @@ it('waits for the server and keeps the edited phone when saving fails', async ()
 
 it('selects one account and protects the active draft until cancellation', () => {
   const other = { ...profile, id: 'second-account', name: 'Segunda pessoa', email: 'second@example.invalid' };
-  render(<UserList users={[profile, other]} currentUser={{ role: 'admin' }} currentUserId="synthetic-admin" onUpdate={vi.fn()} />);
+  const onEditingChange = vi.fn();
+  render(<UserList users={[profile, other]} currentUser={{ role: 'admin' }} currentUserId="synthetic-admin" onUpdate={vi.fn()} onEditingChange={onEditingChange} />);
   const otherAccount = screen.getByRole('button', { name: /Segunda pessoa second@example.invalid/ });
   fireEvent.click(otherAccount);
   expect(otherAccount).toHaveAttribute('aria-pressed', 'true');
@@ -98,8 +102,12 @@ it('selects one account and protects the active draft until cancellation', () =>
   fireEvent.click(screen.getByTitle('Editar colaborador'));
   fireEvent.change(screen.getByDisplayValue('Segunda pessoa'), { target: { value: 'Rascunho local' } });
   expect(screen.getByText('Pessoa sintética', { exact: true }).closest('button')).toBeDisabled();
-  expect(screen.getByRole('textbox', { name: 'Buscar contas' })).toBeDisabled();
+  expect(onEditingChange).toHaveBeenLastCalledWith(true);
+  expect(screen.getByLabelText('Filtrar contas por papel')).toBeDisabled();
+  expect(screen.getByLabelText('Filtrar contas por situação')).toBeDisabled();
+  expect(screen.getByLabelText('Filtrar contas por célula')).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancelar', exact: true }));
   expect(screen.queryByDisplayValue('Rascunho local')).not.toBeInTheDocument();
+  expect(onEditingChange).toHaveBeenLastCalledWith(false);
   expect(screen.getByRole('button', { name: /Pessoa sintética synthetic@example.invalid/ })).toBeEnabled();
 });

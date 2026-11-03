@@ -115,7 +115,7 @@ test('lazy navigation continua subordinada à autorização explícita da págin
   });
   await page.goto('usuarios');
   await expect(page.getByRole('heading',{name:'Acesso Restrito',exact:true})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Controle Operacional & Acessos',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Usuários',exact:true})).toHaveCount(0);
 });
 
 test('menu continua utilizável e permite sair enquanto o módulo real de outra página aguarda download', async ({page,baseURL}) => {

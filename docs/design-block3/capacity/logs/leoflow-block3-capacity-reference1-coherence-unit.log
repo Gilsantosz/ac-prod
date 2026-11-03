@@ -1,0 +1,14 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleDecisionDashboard.test.jsx (11 tests) 1043ms
+   ✓ Pessoas dashboard decisions and registry > os três indicadores do período usam os mesmos registros agrupados da rosca, sem copiar outras métricas de pessoas  350ms
+ ✓ src/components/people/PeopleCharts.test.jsx (3 tests) 683ms
+   ✓ accessible chart origins > mostra somente os três grupos da referência e conserva as cinco situações e origens no disclosure  354ms
+ ✓ src/lib/peopleVisualizations.test.js (6 tests) 58ms
+
+ Test Files  3 passed (3)
+      Tests  20 passed (20)
+   Start at  20:34:55
+   Duration  10.65s (transform 817ms, setup 940ms, collect 4.19s, tests 1.78s, environment 1.91s, prepare 301ms)
+

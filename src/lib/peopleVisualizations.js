@@ -1,11 +1,41 @@
 import { employmentMatches } from '@/components/people/peoplePresentation';
+import { civilVacationInterval, normalizeInterval, instantMs } from './peopleCapacityDomain';
 export const VACATION_CHART_STATES = [
   ['draft', 'Planejadas', '#f59e0b'], ['requested', 'Em análise', '#8b5cf6'],
   ['approved', 'Confirmadas', '#2563eb'], ['in_progress', 'Em férias', '#10b981'], ['completed', 'Concluídas', '#64748b'],
 ];
-export function buildPeopleVisualizations(data, filters) {
-  const people = (data.employees || []).filter(p => (!filters.employee || p.id === filters.employee) &&
+const CONFIRMED_REFERENCE_STATES = ['approved', 'in_progress', 'completed'];
+const REVIEW_REFERENCE_STATES = ['draft', 'requested', 'in_review', 'under_review'];
+const chartPeople = (data, filters, reference) => (data.employees || []).filter(p => (!filters.employee || p.id === filters.employee) &&
+    (!reference || !filters.operator || p.operator_id === filters.operator) &&
     (!(filters.cells?.length || filters.shifts?.length) || (data.employments || []).some(e => e.employee_id === p.id && employmentMatches(data, e.id, filters))));
+// One presentation contract for the reference summary, donut and each month.
+// Counts are records, with a half-open civil interval for timed absences.
+export function buildPeopleReferenceGroups(data, filters) {
+  const ids = new Set(chartPeople(data, filters, true).map(row => row.id));
+  const vacations = (data.vacations || []).filter(row => ids.has(row.employee_id) && row.start_date <= filters.to && row.end_date >= filters.from);
+  const knownVacations = Array.isArray(data.vacations) && data.complete !== false;
+  let absenceCount = 0, knownAbsences = Array.isArray(data.absences) && data.complete !== false;
+  try {
+    const horizon = normalizeInterval(civilVacationInterval(filters.from, filters.to, data.timezone || 'America/Sao_Paulo'));
+    for (const row of data.absences || []) {
+      if (!ids.has(row.employee_id) || row.sector_id && data.sector_id && row.sector_id !== data.sector_id || ['cancelled', 'rejected'].includes(row.status)) continue;
+      const start = instantMs(row.starts_at);
+      if (start >= horizon.endMs) continue;
+      const interval = normalizeInterval({ start, end: row.ends_at || horizon.endMs });
+      if (interval.endMs <= horizon.startMs) continue;
+      if (['confirmed', 'closed'].includes(row.status)) absenceCount++;
+      else if (!REVIEW_REFERENCE_STATES.includes(row.status)) knownAbsences = false;
+    }
+  } catch { knownAbsences = false; }
+  return [
+    { id: 'confirmed', label: 'Confirmadas', color: '#2563eb', value: knownVacations ? vacations.filter(row => CONFIRMED_REFERENCE_STATES.includes(row.status)).length : null, description: 'Registros de férias aprovadas, em gozo ou concluídas no período.' },
+    { id: 'review', label: 'Em análise', color: '#f59e0b', value: knownVacations ? vacations.filter(row => REVIEW_REFERENCE_STATES.includes(row.status)).length : null, description: 'Rascunhos, solicitações e períodos em análise; não são férias confirmadas.' },
+    { id: 'unavailable', label: 'Indisponíveis', color: '#f43f5e', value: knownAbsences ? absenceCount : null, description: knownAbsences ? 'Registros de ausências confirmadas ou encerradas que intersectam o período civil.' : 'A origem, as datas ou a situação das ausências precisam de confirmação.' },
+  ];
+}
+export function buildPeopleVisualizations(data, filters, { reference = false } = {}) {
+  const people = chartPeople(data, filters, reference);
   const ids = new Set(people.map(p => p.id));
   const vacations = (data.vacations || []).filter(v => ids.has(v.employee_id) && v.start_date <= filters.to && v.end_date >= filters.from);
   const status = VACATION_CHART_STATES.map(([id, label, color]) => ({ id, label, color, value: vacations.filter(v =>
@@ -26,5 +56,14 @@ export function buildPeopleVisualizations(data, filters) {
       to: to > filters.to ? filters.to : to, planned: count(['draft', 'requested', 'in_review', 'under_review']),
       confirmed: count(['approved', 'in_progress', 'completed'], true) });
   }
-  return { status, cells: [...groups.values()], months };
+  let referenceStatus, referenceVacationDetails, referenceMonths;
+  if (reference) {
+    // Presentation groups count records, never people or initial allocations.
+    // A planned/requested status remains pending even if an operational flag exists.
+    const knownVacations = Array.isArray(data.vacations) && data.complete !== false;
+    referenceVacationDetails = VACATION_CHART_STATES.map(([id, label, color]) => ({ id, label, color, value: knownVacations ? vacations.filter(row => id === 'requested' ? REVIEW_REFERENCE_STATES.slice(1).includes(row.status) : row.status === id).length : null }));
+    referenceStatus = buildPeopleReferenceGroups(data, filters);
+    referenceMonths = months.map(({ label, from, to }) => ({ label, from, to, ...Object.fromEntries(buildPeopleReferenceGroups(data, { ...filters, from, to }).map(row => [row.id, row.value])) }));
+  }
+  return { status, cells: [...groups.values()], months, ...(reference ? { referenceStatus, referenceVacationDetails, referenceMonths } : {}) };
 }

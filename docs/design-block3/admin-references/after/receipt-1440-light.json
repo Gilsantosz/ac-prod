@@ -1,0 +1,245 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "height": 1000,
+  "theme": "light",
+  "captures": [
+    {
+      "reference": 2,
+      "filename": "reference-2-1440-light.png"
+    },
+    {
+      "reference": 4,
+      "filename": "reference-4-1440-light.png"
+    },
+    {
+      "reference": 5,
+      "filename": "reference-5-1440-light.png"
+    },
+    {
+      "reference": 9,
+      "filename": "reference-9-1440-light.png"
+    }
+  ],
+  "writes": [
+    {
+      "name": "admin-users",
+      "method": "POST",
+      "sector": "acprod-workspace/1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "args": {
+        "action": "update_profile",
+        "userId": "10000000-0000-4000-8000-000000000901",
+        "payload": {
+          "name": "Ana Sintética revisada",
+          "role": "supervisor",
+          "cell": "Corte LSM",
+          "managed_cells": [
+            "Corte LSM"
+          ],
+          "access_scope": {
+            "cells": [
+              "Corte LSM"
+            ]
+          },
+          "permissions": {
+            "view_dashboards": true,
+            "register_production": false,
+            "manage_occurrences": true,
+            "view_occurrences": true,
+            "manage_cells": false,
+            "view_cells": true,
+            "manage_operators": false,
+            "view_operators": true,
+            "view_reports": true,
+            "ai_operations": false,
+            "view_ai": false,
+            "manage_automations": false,
+            "view_automations": true,
+            "manage_users": false,
+            "view_users": false,
+            "view_pcp": true,
+            "manage_pcp": false,
+            "view_manual_production": true,
+            "register_manual_production": true,
+            "view_routes": true,
+            "manage_routes": false,
+            "view_collection": true,
+            "traceability_collect": true,
+            "view_traceability": true,
+            "view_order_consultation": true,
+            "manage_lot_integrity": true,
+            "view_joinery": true,
+            "manage_joinery": true,
+            "view_oee": true,
+            "view_daily_summary": true,
+            "view_gamification": true,
+            "view_backups": false,
+            "manage_backups": false,
+            "view_integrity_logs": true,
+            "view_packaging": true,
+            "manage_packaging": false,
+            "view_shipping": true,
+            "manage_shipping": false,
+            "view_mes_alerts": true,
+            "resolve_mes_alerts": true,
+            "send_reports": true,
+            "schedule_reports": false,
+            "manage_report_recipients": false,
+            "view_report_delivery_logs": false,
+            "manage_email_settings": false,
+            "view_audit_logs": false,
+            "view_replacements": true,
+            "manage_replacements": true,
+            "approve_replacements": true,
+            "view_quality": true,
+            "manage_quality": true,
+            "close_quality_nonconformities": false,
+            "register_downtime": true,
+            "manage_downtime_reasons": false,
+            "correct_downtime": true,
+            "force_complete_replacements": true,
+            "view_people_capacity": true,
+            "manage_system_settings": false,
+            "manage_hr_records": false,
+            "manage_people_schedules": false
+          },
+          "report_delivery_enabled": false,
+          "receives_daily_report": false,
+          "report_email": null,
+          "report_phone": null
+        }
+      }
+    },
+    {
+      "name": "save_sector_v1",
+      "method": "POST",
+      "sector": "supabase-js-web/2.106.2",
+      "args": {
+        "p_payload": {
+          "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "name": "LSM",
+          "description": "Descrição revisada por fixture local.",
+          "active": true,
+          "cell_ids": [
+            "10000000-0000-4000-8000-000000000001",
+            "10000000-0000-4000-8000-000000000002",
+            "10000000-0000-4000-8000-000000000003"
+          ],
+          "operator_ids": [
+            "operator-design-1",
+            "operator-design-2",
+            "operator-design-3",
+            "operator-design-4",
+            "operator-design-5",
+            "operator-design-6"
+          ],
+          "profile_ids": [
+            "00000000-0000-4000-8000-000000000001",
+            "10000000-0000-4000-8000-000000000901",
+            "10000000-0000-4000-8000-000000000902",
+            "10000000-0000-4000-8000-000000000903",
+            "20000000-0000-4000-8000-000000000001",
+            "20000000-0000-4000-8000-000000000002",
+            "20000000-0000-4000-8000-000000000003",
+            "20000000-0000-4000-8000-000000000004",
+            "20000000-0000-4000-8000-000000000005",
+            "20000000-0000-4000-8000-000000000006",
+            "20000000-0000-4000-8000-000000000007",
+            "20000000-0000-4000-8000-000000000008",
+            "20000000-0000-4000-8000-000000000009"
+          ],
+          "expected_updated_at": "2026-11-01T12:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "production_machines",
+      "method": "PATCH",
+      "sector": "acprod-workspace/1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "args": {
+        "name": "Serra sintética 01",
+        "cell_name": "Corte LSM",
+        "station_name": "Corte 01",
+        "metric_unit": "pieces",
+        "active": false
+      }
+    },
+    {
+      "name": "hr_command_v1",
+      "method": "POST",
+      "sector": "acprod-workspace/1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "args": {
+        "p_request_id": "de466468-c68a-4328-9972-861aac1e5b35",
+        "p_entity": "employer",
+        "p_operation": "save",
+        "p_payload": {
+          "name": "Empregador criado por fixture local",
+          "establishment_name": null,
+          "corporate_registration": null,
+          "timezone": "America/Sao_Paulo",
+          "calendar_id": null,
+          "collective_agreement": null,
+          "validated": false
+        },
+        "p_expected_revision": null
+      }
+    }
+  ],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

@@ -1,0 +1,52 @@
+
+Running 1 test using 1 worker
+
+
+(node:67082) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/1] [chromium] › tests/e2e/block3-vacation-references.spec.js:93:35 › vacation generator uses a real calibrated model and observed sample in the Worker without saving
+  1) [chromium] › tests/e2e/block3-vacation-references.spec.js:93:35 › vacation generator uses a real calibrated model and observed sample in the Worker without saving 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('1 proposta com comparação produtiva completa.')
+    Expected: visible
+    Timeout: 50000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 50000ms
+      - waiting for getByText('1 proposta com comparação produtiva completa.')
+
+
+       99 |  await page.getByLabel('Colaborador da proposta',{exact:true}).selectOption(data.employees[18].id);
+      100 |  await expect(page.getByRole('button',{name:'Gerar melhores datas',exact:true})).toBeEnabled();await page.getByRole('button',{name:'Gerar melhores datas',exact:true}).click();
+    > 101 |  await expect(page.getByText('1 proposta com comparação produtiva completa.',{exact:false})).toBeVisible({timeout:50000});
+          |                                                                                              ^
+      102 |  await page.getByText('Conferir modelos, amostra e impacto por recurso',{exact:true}).click();
+      103 |  const details=page.locator('.people-planner-production-details');await expect(details).toContainText('180');await expect(details).toContainText('8 janelas produtivas avaliadas');await expect(details).toContainText('Perda pelo modelo · meta/carga não comparável');
+      104 |  await expect(details.locator('tbody tr')).toHaveCount(3);
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/block3-vacation-references.spec.js:101:94
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-worker-basis-final-artifacts/block3-vacation-references-f0cd7-n-the-Worker-without-saving-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-worker-basis-final-artifacts/block3-vacation-references-f0cd7-n-the-Worker-without-saving-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-vacations-worker-basis-final-artifacts/block3-vacation-references-f0cd7-n-the-Worker-without-saving-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-vacations-worker-basis-final-artifacts/block3-vacation-references-f0cd7-n-the-Worker-without-saving-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-vacations-worker-basis-final-artifacts/block3-vacation-references-f0cd7-n-the-Worker-without-saving-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › tests/e2e/block3-vacation-references.spec.js:93:35 › vacation generator uses a real calibrated model and observed sample in the Worker without saving 

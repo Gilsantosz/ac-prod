@@ -1,0 +1,18 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleWorkspaceUI.test.jsx (18 tests) 6754ms
+   ✓ native people screens > exposes supervisor assignment only to administrators authorized by the server snapshot  598ms
+   ✓ native people screens > opens references within the people flow and preserves the date and cell filters  656ms
+   ✓ native people screens > applies suggested vacation dates to the real form and persists only after an explicit draft save  411ms
+   ✓ native people screens > keeps an unsuccessful save open, with its inputs and explicit server error  788ms
+   ✓ native people screens > discards the old sector editor and its unsaved identity when the workspace changes  817ms
+   ✓ native people screens > preserves a zero entitlement and never offers official approval while its gate is closed  640ms
+   ✓ native people screens > uses annual data and exposes clickable navigation for the wide employee calendar  1568ms
+   ✓ native people screens > filters and edits explicit operator/profile UUID links without using credentials or name matching  591ms
+
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+   Start at  19:51:23
+   Duration  11.22s (transform 1.68s, setup 275ms, collect 3.12s, tests 6.75s, environment 532ms, prepare 101ms)
+

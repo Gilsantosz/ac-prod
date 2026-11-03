@@ -139,7 +139,8 @@ test('e-mail usa os mesmos controles explícitos de ativação e pausa e salva n
     await route.fulfill({contentType:'application/json',body:JSON.stringify(request.headers().accept?.includes('object+json')?schedule:[schedule])});
   });
   await telegramTab(page);await page.getByRole('tab',{name:'E-mail',exact:true}).click();
-  await expect(page.getByText('E-mail, Telegram e WhatsApp no mesmo painel.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'E-mail · LSM',exact:true})).toBeVisible();
+  for (const channel of ['E-mail','Telegram','WhatsApp']) await expect(page.getByRole('tab',{name:channel,exact:true})).toBeVisible();
   const control=page.getByRole('region',{name:'Envio automático de E-mail LSM',exact:true});
   await control.getByRole('button',{name:'Ativar envio automático',exact:true}).click();
   await expect(control.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
@@ -163,7 +164,7 @@ test('editar e-mail preserva os contatos externos e os filtros de um envio já c
   });
   await telegramTab(page);await page.getByRole('tab',{name:'E-mail',exact:true}).click();
   await page.getByRole('button',{name:'Editar envio E-mail com contato externo',exact:true}).click();
-  const editor=page.getByRole('dialog',{name:'Editar envio por e-mail',exact:true});
+  const editor=page.getByRole('region',{name:'Editar envio por e-mail',exact:true});
   await editor.getByRole('tab',{name:/Contatos/}).click();
   await expect(editor.getByRole('checkbox',{name:'Contato por e-mail · E-mail cadastrado',exact:true})).toBeChecked();
   await editor.getByRole('button',{name:'Salvar envio',exact:true}).click();
@@ -230,7 +231,7 @@ test('sector change removes the draft and data from the previous workspace', asy
   await page.getByRole('tab',{name:'Telegram',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Telegram · CS/})).toBeVisible();
   await expect(page.getByText('Grupo LSM',{exact:true})).toHaveCount(0);
-  await expect(page.getByLabel('Nome do agendamento Telegram')).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'Novo envio Telegram',exact:true}).getByLabel('Nome do agendamento Telegram')).toHaveValue('');
 });
 test('light and dark mobile views retain readable controls without horizontal overflow', async({page})=>{
   await setup(page); await telegramTab(page);
@@ -270,9 +271,9 @@ test('administrative center saves contact and internal distribution instead of a
  await page.getByRole('tab',{name:'Envios',exact:true}).click();
  await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
  await page.getByLabel('Nome do agendamento Telegram').fill('Distribuição individual');
- await page.getByRole('dialog').getByRole('tab',{name:/^Contatos/}).click();
+ await page.getByRole('region',{name:'Novo envio Telegram',exact:true}).getByRole('tab',{name:/^Contatos/}).click();
  await page.getByLabel('Gestor de teste · Aguardando confirmação').check();
- await page.getByRole('dialog').getByRole('tab',{name:/^Grupos/}).click();
+ await page.getByRole('region',{name:'Novo envio Telegram',exact:true}).getByRole('tab',{name:/^Grupos/}).click();
  await page.getByLabel('Distribuição LeoFlow',{exact:true}).check();
  await page.getByRole('button',{name:'Salvar envio',exact:true}).click();
  await expect.poll(()=>state.telegramActions.filter(a=>a.action==='save_schedule').length).toBe(1);
@@ -299,7 +300,7 @@ for(const width of [390,1280]) test(`long report and chart preview remains insid
 for(const width of [390,1280]) test(`creates a group of registered numbers inside a Telegram send at ${width}px`,async({page})=>{
  const state=await setup(page,{ready:true});await telegramTab(page);await page.setViewportSize({width,height:844});
  await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
- const form=page.getByRole('dialog',{name:'Novo envio Telegram',exact:true});
+ const form=page.getByRole('region',{name:'Novo envio Telegram',exact:true});
  await form.getByLabel('Nome do agendamento Telegram').fill('Equipe produtiva');
  await form.getByLabel('Horário de Brasília',{exact:true}).fill('08:15');
  await form.getByRole('button',{name:'Criar grupo de contatos',exact:true}).click();
@@ -340,7 +341,7 @@ test('group editing preserves members and starts a send with the group already s
  await expect(page.getByText('2 contato(s) · 0 prontos para Telegram')).toBeVisible();
  expect(state.telegramActions.find(a=>a.action==='save_group').members).toEqual([{profile_id:'member-fixture'},{profile_id:'member-two'}]);
  await page.getByRole('button',{name:'Criar envio para este grupo'}).click();
- const send=page.getByRole('dialog',{name:'Novo envio Telegram',exact:true});
+ const send=page.getByRole('region',{name:'Novo envio Telegram',exact:true});
  await expect(send.getByLabel('Distribuição LeoFlow',{exact:true})).toBeChecked();
  await expect(send.getByLabel('Nome do agendamento Telegram')).toHaveValue('Resumo diário · Distribuição LeoFlow');
  expect(state.telegramActions.filter(a=>a.action==='save_schedule' || a.action==='send')).toHaveLength(0);
@@ -379,7 +380,7 @@ test('the same registered group can be selected for an email send',async({page})
  });
  await page.goto('envio-relatorios?tab=schedules&channel=email');
  await page.getByRole('button',{name:'Novo envio por e-mail',exact:true}).click();
- const form=page.getByRole('dialog',{name:'Novo envio por e-mail',exact:true});
+ const form=page.getByRole('region',{name:'Novo envio por e-mail',exact:true});
  await form.getByLabel('Nome do envio',{exact:true}).fill('Produção por e-mail');
  await form.getByLabel('Horário de Brasília',{exact:true}).fill('08:15');
  await form.getByLabel('Distribuição LeoFlow',{exact:true}).check();
@@ -453,7 +454,7 @@ test('pasted phone lists select only registered contacts and save duplicate numb
 for(const kind of ['individual','group'])test(`new external phone is registered inline for ${kind} delivery without an account`,async({page})=>{
  const state=await setup(page,{ready:true});await telegramTab(page);
  await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
- const send=page.getByRole('dialog',{name:'Novo envio Telegram',exact:true});
+ const send=page.getByRole('region',{name:'Novo envio Telegram',exact:true});
  await send.getByLabel('Nome do agendamento Telegram').fill('Envio para contato externo');
  await send.getByLabel('Horário de Brasília',{exact:true}).fill('15:24');
  let area=send;

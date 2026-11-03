@@ -1,0 +1,26 @@
+[
+  {
+    "file": "src/components/users/UserList.jsx",
+    "region": "  const handleSave =",
+    "byte_identical": true,
+    "sha256": "efdcb5e4d0b17f10403dabc43d0dff4359a657a506f38e912661c0786a745342"
+  },
+  {
+    "file": "src/pages/CellsAndGoals.jsx",
+    "region": "  const mutationCreateCell =",
+    "byte_identical": true,
+    "sha256": "2d5cae35874eceb99b4160c79a1720a95b3fdf58fdca33469cbb4c6629ce3799"
+  },
+  {
+    "file": "src/pages/Sectors.jsx",
+    "region": "  const mutation =",
+    "byte_identical": true,
+    "sha256": "48b0b00940fc386b4b578fa46eda16a95fb2fc14b24c56f2ccb79d310663adbb"
+  },
+  {
+    "file": "src/components/people/PeopleConfiguration.jsx",
+    "region": "function ConfigurationControls",
+    "byte_identical": true,
+    "sha256": "3aa3f8818556f174a0d379e48b757fb558fac7dc2d921d973076140432012e9b"
+  }
+]

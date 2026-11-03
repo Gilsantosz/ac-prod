@@ -1,0 +1,10 @@
+
+Running 2 tests using 1 worker
+
+
+(node:61208) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/2] [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 light
+[2/2] [chromium] › tests/e2e/block3-admin-visual.spec.js:9:3 › composição administrativa before 390 dark
+  2 passed (17.1s)

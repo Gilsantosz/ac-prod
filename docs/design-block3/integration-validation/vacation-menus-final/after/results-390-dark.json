@@ -1,0 +1,15 @@
+{
+  "width": 390,
+  "height": 844,
+  "theme": "dark",
+  "screenshots": [
+    "vacation-actions-closed-390-dark.png",
+    "vacation-actions-open-390-dark.png",
+    "absence-origin-info-open-390-dark.png"
+  ],
+  "synthetic_backend": true,
+  "normal_clicks": true,
+  "portal_outside_clipped_panels": true,
+  "business_writes": [],
+  "page_errors": []
+}

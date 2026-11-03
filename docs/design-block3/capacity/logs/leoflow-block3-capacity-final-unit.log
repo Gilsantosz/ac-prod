@@ -1,0 +1,28 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleIndustrialControls.test.jsx (35 tests) 9636ms
+   ✓ controles industriais persistentes pela interface > salva vínculo por UUID, unidade, vigência e distribuição somente após resposta  964ms
+   ✓ controles industriais persistentes pela interface > recusa preserva diálogo e valores; repetir o mesmo envio conserva request_id  459ms
+   ✓ controles industriais persistentes pela interface > refresh concorrente durante edição conserva a revisão capturada e recusa sobrescrita  402ms
+   ✓ controles industriais persistentes pela interface > pausa e reativa a base, conservando registros e confirmando revisões diferentes  342ms
+   ✓ controles industriais persistentes pela interface > pausa e reativa apenas a referência escolhida sem alterar outra linha ou a base  407ms
+   ✓ controles industriais persistentes pela interface > UUID fora do catálogo fica indisponível sem voltar ao nome legado ou ao seu filtro  426ms
+   ✓ modelo nativo de equipe e limites do editor > escolher Embalagem inicia curva de nove pessoas e salva taxa coletiva sem taxa individual  1452ms
+   ✓ modelo nativo de equipe e limites do editor > pausa e reativa um modelo nativo com confirmação e versão do registro  453ms
+   ✓ modelo nativo de equipe e limites do editor > recusa ao salvar modelo nativo conserva valores e o diálogo  480ms
+   ✓ distribuição nativa na cobertura > abre metas planejadas por pessoa sem coluna de produção individual  322ms
+   ✓ distribuição nativa na cobertura > modelo pausado durante atualização não mantém diálogo de distribuição antiga  315ms
+   ✓ seletores de hipóteses pausadas > identifica o cenário diário pausado e permite retornar ao cenário base  302ms
+ ✓ src/pages/people/PeopleCapacity.responsiveness.test.jsx (1 test) 890ms
+   ✓ tabs, pagination and a distribution dialog reuse completed calculations without rebuilding exports  885ms
+ ✓ src/components/people/PeopleControlLoading.test.jsx (7 tests) 779ms
+   ✓ five control pages use lightweight loading > does not calculate annual capacity or request goals on initial opening  318ms
+ ✓ src/components/people/PeopleCharts.test.jsx (2 tests) 416ms
+ ✓ src/lib/peopleVacationProductionImpact.test.js (9 tests) 87ms
+
+ Test Files  5 passed (5)
+      Tests  54 passed (54)
+   Start at  20:11:12
+   Duration  27.18s (transform 1.75s, setup 1.42s, collect 8.43s, tests 11.81s, environment 3.10s, prepare 481ms)
+

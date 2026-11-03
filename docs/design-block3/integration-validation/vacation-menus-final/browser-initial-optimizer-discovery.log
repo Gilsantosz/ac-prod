@@ -1,0 +1,58 @@
+
+Running 2 tests using 1 worker
+
+
+(node:75776) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/2] [chromium] › tests/e2e/block3-vacation-menus.spec.js:8:3 › vacation and absence portals remain clickable 1440 light
+  1) [chromium] › tests/e2e/block3-vacation-menus.spec.js:8:3 › vacation and absence portals remain clickable 1440 light 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Ausências', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByRole('heading', { name: 'Ausências', exact: true })
+
+
+      51 |
+      52 |     await page.goto('ausencias?from=2026-11-01&to=2026-12-31');
+    > 53 |     await expect(page.getByRole('heading', { name: 'Ausências', exact: true })).toBeVisible();
+         |                                                                                 ^
+      54 |     const absence = data.absences.find(row => row.source === 'manual_daily_report');
+      55 |     const absentPerson = data.employees.find(row => row.id === absence.employee_id);
+      56 |     const infoTrigger = page.getByRole('button', { name: `Mais informações de ${absentPerson.name}`, exact: true });
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/block3-vacation-menus.spec.js:53:81
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-vacation-menus-browser-final-artifacts/block3-vacation-menus-vaca-6b32b-remain-clickable-1440-light-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-vacation-menus-browser-final-artifacts/block3-vacation-menus-vaca-6b32b-remain-clickable-1440-light-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-vacation-menus-browser-final-artifacts/block3-vacation-menus-vaca-6b32b-remain-clickable-1440-light-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-vacation-menus-browser-final-artifacts/block3-vacation-menus-vaca-6b32b-remain-clickable-1440-light-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-vacation-menus-browser-final-artifacts/block3-vacation-menus-vaca-6b32b-remain-clickable-1440-light-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:75800) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[2/2] [chromium] › tests/e2e/block3-vacation-menus.spec.js:8:3 › vacation and absence portals remain clickable 390 dark
+  1 failed
+    [chromium] › tests/e2e/block3-vacation-menus.spec.js:8:3 › vacation and absence portals remain clickable 1440 light 
+  1 passed (25.2s)

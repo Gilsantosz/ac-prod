@@ -1,0 +1,13 @@
+
+Running 5 tests using 1 worker
+
+
+(node:68176) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 light
+[2/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 dark
+[3/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 light
+[4/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 dark
+[5/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1288 light
+  5 passed (1.1m)

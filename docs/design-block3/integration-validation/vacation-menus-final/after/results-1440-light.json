@@ -1,0 +1,15 @@
+{
+  "width": 1440,
+  "height": 1000,
+  "theme": "light",
+  "screenshots": [
+    "vacation-actions-closed-1440-light.png",
+    "vacation-actions-open-1440-light.png",
+    "absence-origin-info-open-1440-light.png"
+  ],
+  "synthetic_backend": true,
+  "normal_clicks": true,
+  "portal_outside_clipped_panels": true,
+  "business_writes": [],
+  "page_errors": []
+}

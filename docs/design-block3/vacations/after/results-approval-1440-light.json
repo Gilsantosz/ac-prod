@@ -1,0 +1,16 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "height": 1000,
+  "theme": "light",
+  "screenshots": [
+    "reference-8-vacation-review-1440-light.png"
+  ],
+  "synthetic_backend": true,
+  "business_writes": [],
+  "page_errors": [],
+  "normal_clicks": true,
+  "approval_preserved": true,
+  "auxiliary_controls_accessible": true,
+  "overlay_without_blur": true
+}

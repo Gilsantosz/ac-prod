@@ -1,0 +1,11 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/components/people/PeopleVacationAutoPlanner.test.jsx (11 tests) 817ms
+   ✓ vacation generator review and period colors > generates suggestions and explicit staffing impact without saving; invalidates them on a new revision  346ms
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  20:19:09
+   Duration  5.11s (transform 802ms, setup 450ms, collect 2.51s, tests 817ms, environment 918ms, prepare 128ms)
+

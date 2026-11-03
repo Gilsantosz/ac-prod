@@ -8,6 +8,7 @@ vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({
 import {
   fetchPeopleDashboardProduction, fetchPeopleDashboardPcp, fetchPeopleDashboardSources,
   PEOPLE_DASHBOARD_PRODUCTION_COLUMNS, peopleDashboardAuthorizationKey,
+  fetchPeopleCapacityResources,
 } from './peopleDashboardSources';
 
 const date = '2026-10-05';
@@ -70,6 +71,23 @@ beforeEach(() => { mocks.scope = scope(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('produção/metas canônicas no dashboard de pessoas', () => {
+  it('mantém máquinas em coleção alternativa sem duplicar produção da célula ou repartir sua meta', async () => {
+    const result = await fetchPeopleDashboardProduction({...params(), readGoals:async()=>goals(),readProduction:async()=>[
+      {id:'a',date,cell:'Bordo',shift:'1º Turno',metric_unit:'meters',edge_meters:12.5,produced:12.5,machine_id:'m1'},
+      {id:'b',date,cell:'Bordo',shift:'1º Turno',metric_unit:'meters',edge_meters:7.5,produced:7.5,machine_id:'m2'},
+      {id:'c',date,cell:'Bordo',shift:'1º Turno',metric_unit:'meters',edge_meters:5,produced:5},
+    ]});
+    expect(result.rows).toHaveLength(1); expect(result.rows[0]).toMatchObject({realized_quantity:25,target:100,machine_id:null});
+    expect(result.resourceRows).toHaveLength(2);
+    expect(result.resourceRows.map(row=>[row.machine_id,row.realized_quantity,row.target])).toEqual([['m1',12.5,null],['m2',7.5,null]]);
+  });
+  it('diretório de recursos respeita células autorizadas e não exige nem lê PCP', async () => {
+    const client = pcpClient({stations:[station(),station({id:'foreign',cell_name:'Célula fora do setor'})]});
+    const result = await fetchPeopleCapacityResources({...params(),user:{...user(),permissions:{view_people_capacity:true}},client});
+    expect(result.state).toBe('ready'); expect(result.rows).toHaveLength(1); expect(result.rows[0]).toMatchObject({id:'m1',cell_id:'edge'});
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect(client.from).toHaveBeenCalledWith('production_machines');
+  });
   it('mantém decimais e unidades, resolve meta herdada uma vez e exclui lançamentos invalidados', async () => {
     const entries = [
       { id: 'a', date, cell: 'Bordo', shift: '1º Turno', metric_unit: 'meters', produced: 20, edge_meters: 20.125 },

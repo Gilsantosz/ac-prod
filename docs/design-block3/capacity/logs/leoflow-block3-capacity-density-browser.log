@@ -1,0 +1,59 @@
+
+Running 5 tests using 1 worker
+
+
+(node:67959) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 light
+[2/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 1440 dark
+[3/5] [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 light
+  1) [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 light 
+
+    Test was interrupted.
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByText('Carregando a base autorizada do setor...', { exact: true })
+    Expected: 0
+    Received: 1
+
+    Call log:
+      - Expect "toHaveCount" with timeout 5000ms
+      - waiting for getByText('Carregando a base autorizada do setor...', { exact: true })
+        3 × locator resolved to 1 element
+          - unexpected value "1"
+
+
+      19 |       await page.goto(route);
+      20 |       await expect(page.locator('main.people-page')).toBeVisible();
+    > 21 |       await expect(page.getByText('Carregando a base autorizada do setor...', {exact:true})).toHaveCount(0);
+         |                                                                                              ^
+      22 |       if(id==='reference-11'){
+      23 |         await expect(page.getByText(/Calculando capacidade em segundo plano/)).toHaveCount(0);
+      24 |         await expect(page.getByText('Horas da equipe base',{exact:true}).locator('..').locator('strong')).toContainText('616');
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/people-capacity-references.spec.js:21:94
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-density-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-density-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-capacity-density-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-capacity-density-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-capacity-density-results/people-capacity-references-39299-soas-e-capacidade-390-light-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 interrupted
+    [chromium] › tests/e2e/people-capacity-references.spec.js:7:3 › referências de pessoas e capacidade 390 light 
+  2 did not run
+  2 passed (30.4s)

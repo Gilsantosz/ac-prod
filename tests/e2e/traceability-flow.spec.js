@@ -22,6 +22,15 @@ const item = {
   current_step: 'Corte',
 };
 const routeStep = { id: 'route-cut', step_name: 'Corte', cell_name: 'Corte', step_order: 1 };
+const qualityDefect = {
+  id: '60000000-0000-4000-8000-000000000001',
+  code: 'DEF-E2E-001',
+  name: 'Avaria superficial de teste',
+  six_m_category: 'Material',
+  default_severity: 'high',
+  active: true,
+  display_order: 1,
+};
 const trackingStages = [
   { stage_code: 'cut', stage_label: 'Corte', stage_order: 1, required_pieces: 30, completed_pieces: 12, remaining_pieces: 18, progress_percent: 40, estimated_remaining_minutes: 36 },
   { stage_code: 'edge', stage_label: 'Borda', stage_order: 2, required_pieces: 30, completed_pieces: 2, remaining_pieces: 28, progress_percent: 6.67, estimated_remaining_minutes: 84 },
@@ -150,7 +159,7 @@ function jwt() {
 }
 
 async function mockSupabase(page) {
-  const state = { readings: [], processCount: 0, entries: [], occurrenceCreated: false };
+  const state = { readings: [], processCount: 0, entries: [], occurrenceCreated: false, rejectionPayloads: [] };
   const user = {
     id: userId,
     email: 'operador.teste@leo.com.br',
@@ -241,6 +250,7 @@ async function mockSupabase(page) {
       ]);
     }
     if (path.endsWith('/rest/v1/production_stage_readings')) return fulfill(state.readings);
+    if (path.endsWith('/rest/v1/quality_defect_catalog')) return fulfill([qualityDefect]);
 
     if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking_base')) return fulfill(trackingPayload(true));
     if (path.endsWith('/rest/v1/rpc/get_lot_route_metrics_bundle_v1')) return fulfill({ route_progress: null, completion_metrics: null });
@@ -347,6 +357,7 @@ async function mockSupabase(page) {
     }
 
     if (path.endsWith('/rest/v1/rpc/register_quality_rejection')) {
+      state.rejectionPayloads.push(request.postDataJSON().p_payload);
       state.occurrenceCreated = true;
       const reading = {
         id: 'reading-rejected-001',
@@ -422,10 +433,23 @@ test('fluxo principal de entrada e rastreabilidade produtiva', async ({ page }) 
 
   await page.getByRole('button', { name: 'Reprovar Peça', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByLabel('Motivo do Defeito (Catálogo 6M) *', { exact: true }).selectOption(qualityDefect.id);
   await page.getByLabel('Observações / Detalhes').fill('Avaria identificada no teste E2E');
+  await expect(page.getByRole('button', { name: 'Confirmar Rejeição' })).toBeEnabled();
   await page.getByRole('button', { name: 'Confirmar Rejeição' }).click();
   await expect(page.getByText('Reprovação registrada com sucesso.').first()).toBeVisible();
   expect(state.occurrenceCreated).toBe(true);
+  expect(state.rejectionPayloads).toHaveLength(1);
+  expect(state.rejectionPayloads[0]).toMatchObject({
+    defect_id: qualityDefect.id,
+    defect_code: qualityDefect.code,
+    defect_name: qualityDefect.name,
+    six_m_category: qualityDefect.six_m_category,
+    severity: qualityDefect.default_severity,
+    reason: qualityDefect.name,
+    notes: 'Avaria identificada no teste E2E',
+    disposition: 'scrap',
+  });
 
   await expect(page.getByText('LSM-TEST-001', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Últimas leituras')).toBeVisible();
@@ -495,3 +519,4 @@ test('mantém a gestão rica, separa o posto e reposiciona a página com a sideb
   await expect(page.getByRole('heading', { name: 'Acesso autorizado à reposição' })).toBeVisible();
   await expect(page.getByLabel('Código de barras da peça substituta')).toHaveCount(0);
 });
+

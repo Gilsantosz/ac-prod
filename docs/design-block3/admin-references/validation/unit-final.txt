@@ -1,0 +1,28 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-people-capacity-references-20261102
+
+ ✓ src/pages/CellsAndGoals.permissions.test.jsx (4 tests) 2050ms
+   ✓ Células, postos e metas em modo de consulta > disables creation, editing, deletion and active switches without blocking the data view  804ms
+   ✓ keeps filtered list rows, three shifts, details and read-only permissions when changing views  564ms
+   ✓ retains authorized mutations in the list view  410ms
+ ✓ src/components/people/PeopleConfiguration.test.jsx (3 tests) 1622ms
+   ✓ people setup gates > does not let an administrator without RH permission claim homologation or create private records  499ms
+   ✓ people setup gates > saves configuration only after explicit responsibility confirmation with expected revision  372ms
+   ✓ people setup gates > keeps an employer form open after the server refuses its save  745ms
+ ✓ src/pages/Sectors.list.test.jsx (3 tests) 710ms
+   ✓ shows the same sector and associations in list and card views, keeping edit available  409ms
+stderr | src/pages/Users.people-refresh.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/Users.people-refresh.test.jsx (1 test) 319ms
+   ✓ saving the user team re-fetches the registered roster through the actual Users mutation without reloading  314ms
+stderr | src/pages/Users.permissions.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/Users.permissions.test.jsx (1 test) 237ms
+
+ Test Files  5 passed (5)
+      Tests  12 passed (12)
+   Start at  19:24:28
+   Duration  20.68s (transform 1.56s, setup 1.50s, collect 8.83s, tests 4.94s, environment 3.01s, prepare 491ms)
+
