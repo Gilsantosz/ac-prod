@@ -409,7 +409,8 @@ test('fluxo principal de entrada e rastreabilidade produtiva', async ({ page }) 
   await page.getByLabel('Nome/Login do operador').fill('operador.teste');
   await page.getByLabel('Matrícula').fill('00123');
   await page.getByRole('button', { name: 'Entrar na Produção' }).click();
-  await expect(page.getByRole('heading', { name: 'Apontamento MES' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Acesso ao Apontamento MES', exact: true })).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: 'Apontamento MES', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Manual Rápido' }).click();
   await page.locator('#quick-produced').fill('10');
   await page.getByRole('button', { name: 'Registrar Produção' }).click();
