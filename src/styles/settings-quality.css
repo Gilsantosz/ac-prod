@@ -32,7 +32,6 @@
 .reference-quality-kpi { display: flex; min-height: 108px; align-items: center; }
 .reference-quality-kpi > div:last-child { width: 100%; }
 .reference-quality-kpi > div:last-child > div:last-child { background: hsl(var(--primary) / .08); color: hsl(var(--primary)); }
-.reference-quality-tabs button { border-radius: 7px; }
 .reference-quality [aria-label="Não conformidades e ações 5W2H"] td { vertical-align: top; }
 .reference-alert-dashboard .reference-alert-charts h2 { font-size: 13px; }
 .reference-alert-dashboard .reference-alert-charts > section, .reference-alert-dashboard .reference-alert-charts > div { min-width: 0; border-radius: 11px; }

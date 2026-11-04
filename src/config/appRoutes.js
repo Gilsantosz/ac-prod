@@ -10,7 +10,7 @@ import {
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
   ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer,
-  Columns3, Factory, FileSearch, Smartphone
+  Columns3, Factory, FileSearch, Smartphone, ClipboardPenLine
 } from 'lucide-react';
 
 export const routeGroups = {
@@ -328,7 +328,7 @@ export const appRoutes = [
     label: 'Relatório de produção manual',
     sidebarLabel: 'Relatório manual',
     description: 'Produção por turno, embalagem, ausências e relatório diário',
-    icon: ClipboardList,
+    icon: ClipboardPenLine,
     group: 'management',
     permission: 'view_dashboards',
     showInSidebar: true,
