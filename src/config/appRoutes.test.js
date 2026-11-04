@@ -15,7 +15,7 @@ describe('controle granular de acesso às páginas', () => {
   it.each(['operator','viewer','supervisor','quality_manager','manager'])('respeita negativas explícitas em todas as páginas e ações para %s', role => {
     for (const page of pageAccessCatalog) {
       if (page.adminOnly) continue;
-      const user = { role, permissions: { view_dashboards: true, view_traceability: true, view_reports: true, ai_operations: true, manage_automations: true,
+      const user = { role, permissions: { view_dashboards: true, view_oee: false, view_traceability: true, view_reports: true, ai_operations: true, manage_automations: true,
         ...(page.editPermission ? { [page.editPermission]: true } : {}), [page.viewPermission]: false } };
       expect(canUserViewRoute(user,page.path),page.path).toBe(false);
       expect(canUserEditRoute(user,page.path),page.path).toBe(false);
@@ -100,13 +100,13 @@ describe('controle granular de acesso às páginas', () => {
   });
 
   it('mantém reativadas as páginas dos dois blocos e seus aliases', () => {
-    expect(STANDBY_PAGE_PATHS).toEqual([]);
-    for (const path of ['/baixa-manual', '/embalagem', '/expedicao', '/pcp/historico', '/relatorio-producao-manual']) {
+    expect(STANDBY_PAGE_PATHS).toEqual(['/baixa-manual']);
+    for (const path of ['/embalagem', '/expedicao', '/pcp/historico', '/relatorio-producao-manual']) {
       expect(isRouteOnStandby(path)).toBe(false);
       expect(activeAppRoutes.some(route => route.path === path)).toBe(true);
       expect(pageAccessCatalog.some(route => route.path === path)).toBe(true);
     }
-    for (const alias of ['/entrada-manual', '/rastreabilidade/embalagem', '/rastreabilidade/expedicao', '/integracoes/promob/historico']) {
+    for (const alias of ['/rastreabilidade/embalagem', '/rastreabilidade/expedicao', '/integracoes/promob/historico']) {
       expect(isRouteOnStandby(alias)).toBe(false);
     }
   });
@@ -129,7 +129,6 @@ describe('controle granular de acesso às páginas', () => {
     const pages = [
       ['/pcp/historico', 'view_pcp', 'manage_pcp'],
       ['/relatorio-producao-manual', 'view_daily_summary', 'send_reports'],
-      ['/baixa-manual', 'view_manual_production', 'register_manual_production'],
     ];
     for (const [path, view, edit] of pages) {
       expect(activeAppRoutes.find(route => route.path === path)?.showInSidebar).toBe(path !== '/pcp/historico');
@@ -204,9 +203,9 @@ describe('controle granular de acesso às páginas', () => {
     }
     expect(canUserViewRoute({role:'supervisor',active:false},'/configuracoes')).toBe(false);
   });
-  it('publica os três destinos no menu e preserva as abas de Configurações e suas permissões',()=>{
+  it('reúne os três destinos nas abas de Configurações e preserva suas permissões',()=>{
     for(const path of ['/logs-sistema','/downloads-backups','/logs-integridade']){
-      expect(activeAppRoutes.find(page=>page.path===path)).toMatchObject({showInSidebar:true,showInDashboardHub:true,settingsTab:expect.any(String)});
+      expect(activeAppRoutes.find(page=>page.path===path)).toMatchObject({showInSidebar:false,showInDashboardHub:false,settingsTab:expect.any(String)});
       expect(pageAccessCatalog.some(page=>page.path===path)).toBe(true);
     }
   });
@@ -217,7 +216,7 @@ describe('acesso ao dashboard MES', () => {
   it('herda a permissão da central MES no acesso direto', () => {
     expect(getRouteAccess('/alertas-mes/dashboard').path).toBe('/alertas-mes/dashboard');
     expect(activeAppRoutes.find(route => route.path === '/alertas-mes/dashboard')).toMatchObject({
-      label: 'Dashboard MES', permission: 'view_mes_alerts', showInSidebar: true, showInDashboardHub: true,
+      label: 'Dashboard MES', permission: 'view_mes_alerts', showInSidebar: false, showInDashboardHub: false,
     });
     expect(canUserViewRoute({ role: 'viewer', permissions: { view_mes_alerts: false } }, '/alertas-mes/dashboard')).toBe(false);
     expect(canUserViewRoute({ role: 'viewer', permissions: { view_mes_alerts: true } }, '/alertas-mes/dashboard')).toBe(true);
@@ -232,4 +231,23 @@ it.each(['operator','viewer','supervisor','quality_manager','manager'])('keeps m
   for(const permissions of [legacy,normalized])for(const route of ['/consulta-pedidos','/consulta-mobile','/etiquetas-salvas'])expect(canUserViewRoute({role,permissions},route)).toBe(allowed);
  }
  expect(canUserViewRoute({role,permissions:{view_traceability:true,view_order_consultation:false}},'/consulta-mobile')).toBe(false);
+});
+
+
+describe('seções integradas e baixa manual retirada', () => {
+  it('oferece o Controle Estatístico a quem tem acesso apenas ao OEE, sem liberar Qualidade', () => {
+    const reader = { role: 'viewer', permissions: { view_oee: true, view_quality: false, manage_quality: true } };
+    expect(canUserViewRoute(reader, '/qualidade/controle-estatistico')).toBe(true);
+    expect(canUserEditRoute(reader, '/qualidade/controle-estatistico')).toBe(false);
+    expect(canUserViewRoute(reader, '/qualidade/controle-estatistico/oee')).toBe(true);
+    expect(canUserViewRoute(reader, '/qualidade')).toBe(false);
+    expect(canUserViewRoute(reader, '/qualidade/nao-conformidades')).toBe(false);
+    expect(canUserViewRoute({ role: 'viewer', permissions: { view_quality: true, view_oee: false } }, '/oee')).toBe(false);
+  });
+
+  it.each(['/baixa-manual', '/entrada-manual', '/lancamento-manual', '/pcp/manual'])('retira %s do acesso público do produto', path => {
+    expect(isRouteOnStandby(path)).toBe(true);
+    expect(canUserViewRoute({ role: 'admin' }, path)).toBe(false);
+    expect(activeAppRoutes.some(route => route.path === path)).toBe(false);
+  });
 });

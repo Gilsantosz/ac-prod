@@ -7,23 +7,23 @@ import {
 
 const admin = { id: 'admin-1', role: 'admin', permissions: {} };
 const pages = {
-  operation: ['/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao'],
-  consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes', '/embalagem', '/expedicao'],
-  management: ['/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/qualidade/nao-conformidades', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
+  operation: ['/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto'],
+  consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/embalagem', '/expedicao'],
+  management: ['/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
-  admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes', '/automacoes', '/logs-sistema', '/downloads-backups', '/logs-integridade'],
+  admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes'],
 };
 const allItems = groups => groups.flatMap(group => group.items);
 
 describe('organização e busca do menu lateral', () => {
-  it('apresenta as 43 páginas autorizadas nos cinco grupos e na ordem de uso aprovada', () => {
+  it('apresenta as páginas autorizadas nos cinco grupos e na ordem de uso aprovada', () => {
     const groups = buildSidebarGroups(admin);
     expect(groups.map(group => group.label)).toEqual(['Operação', 'Consultas', 'Gestão', 'Pessoas e capacidade', 'Administração']);
     expect(Object.fromEntries(groups.map(group => [group.key, group.items.map(item => item.path)]))).toEqual(pages);
-    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(43);
+    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(allItems(groups).length);
     expect(allItems(groups).map(item => item.path).sort()).toEqual(activeAppRoutes.filter(item => item.showInSidebar).map(item => item.path).sort());
     expect(groups.find(group => group.key === 'consultation').items.map(item => item.sidebarLabel)).toEqual([
-      'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Acompanhamento', 'Embalagem', 'Expedição',
+      'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Embalagem', 'Expedição',
     ]);
     expect(groups.find(group => group.key === 'admin').items.find(item => item.path === '/celulas-metas').sidebarLabel).toBe('Células, máquinas e metas');
     expect(groups.find(group => group.key === 'management').items[0].sidebarLabel).toBe('Resumo diário');
@@ -79,9 +79,9 @@ describe('organização e busca do menu lateral', () => {
       view_users: false, schedule_reports: false,
     } };
     const group = buildSidebarGroups(user, 'administracao').find(item => item.key === 'admin');
-    expect(group.items.map(item => item.path)).toEqual(['/configuracoes', '/logs-integridade']);
+    expect(group.items.map(item => item.path)).toEqual(['/configuracoes']);
     expect(allItems(buildSidebarGroups(user)).some(item => ['/logs-sistema', '/downloads-backups'].includes(item.path))).toBe(false);
-    expect(allItems(buildSidebarGroups(user)).some(item => item.path === '/logs-integridade')).toBe(true);
+    expect(allItems(buildSidebarGroups(user)).some(item => item.path === '/logs-integridade')).toBe(false);
   });
 });
 
@@ -90,12 +90,14 @@ describe('página selecionada e subrotas do menu', () => {
     ['/', '/'], ['/painel', '/'], ['/pcp/importar', '/pcp'], ['/pcp/ordens', '/pcp'],
     ['/integracoes/promob', '/pcp'], ['/rotas-produtivas', '/pcp'],
     ['/rastreabilidade/marcenaria', '/marcenaria'], ['/rastreabilidade/alertas', '/alertas-mes'],
-    ['/alertas-mes/dashboard', '/alertas-mes/dashboard'], ['/reposicao/posto', '/reposicao'],
+    ['/alertas-mes/dashboard', '/alertas-mes'], ['/reposicao/posto', '/reposicao/posto'],
+    ['/oee', '/qualidade/controle-estatistico'], ['/qualidade/nao-conformidades', '/qualidade'],
+    ['/acompanhamento-lotes', '/integridade-lote'],
     ['/pcp/historico', '/pcp'], ['/integracoes/promob/historico', '/pcp'],
-    ['/relatorio-producao-manual', '/relatorio-producao-manual'], ['/entrada-manual', '/baixa-manual'],
-    ['/coleta-rastreabilidade', '/coleta'], ['/logs-sistema', '/logs-sistema'],
-    ['/logs-integridade', '/logs-integridade'], ['/downloads-backups', '/downloads-backups'],
-    ['/automacoes', '/automacoes'], ['/configuracoes?tab=system-logs', '/configuracoes'],
+    ['/relatorio-producao-manual', '/relatorio-producao-manual'], ['/entrada-manual', null],
+    ['/coleta-rastreabilidade', '/coleta'], ['/logs-sistema', '/configuracoes'],
+    ['/logs-integridade', '/configuracoes'], ['/downloads-backups', '/configuracoes'],
+    ['/automacoes', '/configuracoes'], ['/configuracoes?tab=system-logs', '/configuracoes'],
     ['/consulta-pedidos/', '/consulta-pedidos'], ['/rota-inexistente', null],
   ])('destaca %s em %s sem confundir o prefixo da página inicial', (path, expected) => {
     expect(activeSidebarPath(path)).toBe(expected);

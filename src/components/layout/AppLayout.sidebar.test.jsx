@@ -49,18 +49,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('menu lateral com grupos, busca e abertura automática', () => {
-  it('disponibiliza Dashboard MES no menu e destaca somente a página acessada', async () => {
+  it('destaca Alertas MES quando o Dashboard MES está aberto', async () => {
     const user = userEvent.setup(); app('/alertas-mes/dashboard'); openDesktop();
-    const dashboard = within(desktopMenu()).getByRole('link', { name: 'Dashboard MES', exact: true });
-    const central = within(desktopMenu()).getByRole('link', { name: 'Alertas MES', exact: true });
-    expect(dashboard).toBeVisible();
-    expect(dashboard).toHaveAttribute('aria-current', 'page');
-    expect(central).not.toHaveAttribute('aria-current');
+    const menu = within(desktopMenu());
+    expect(menu.queryByRole('link', { name: 'Dashboard MES', exact: true })).not.toBeInTheDocument();
+    const central = menu.getByRole('link', { name: 'Alertas MES', exact: true });
+    expect(central).toHaveAttribute('aria-current', 'page');
     await user.click(central);
     expect(screen.getByTestId('destination')).toHaveTextContent('/alertas-mes');
-    openDesktop();
-    await user.click(within(desktopMenu()).getByRole('link', { name: 'Dashboard MES', exact: true }));
-    expect(screen.getByTestId('destination')).toHaveTextContent('/alertas-mes/dashboard');
   });
   it('abre por hover e fecha imediatamente ao navegar, inclusive mantendo o cursor dentro', async () => {
     app(); collapsed(); openDesktop(); expanded();

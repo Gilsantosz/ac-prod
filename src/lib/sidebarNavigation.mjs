@@ -40,6 +40,7 @@ export function activeSidebarPath(pathname = '/') {
   const access = getRouteAccess(path);
   const canonical = access.path;
   if (visibleRoutes.has(canonical)) return canonical;
+  if (access.sidebarParent) return access.sidebarParent;
   if (access.settingsTab || canonical === '/automacoes') return '/configuracoes';
   if (canonical === '/rotas-produtivas' || canonical.startsWith('/pcp/')) return '/pcp';
   if (canonical.startsWith('/rastreabilidade/')) return '/rastreabilidade';

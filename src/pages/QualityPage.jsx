@@ -5,7 +5,7 @@ import '@/styles/settings-quality.css';
 import '@/styles/quality-reference-v3.css';
 import GradientBarShape from '@/components/ui/GradientBarShape';
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { QualityInspections, QualityActionRegister } from '@/components/quality/QualityInspectionViews';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -21,7 +21,7 @@ import {
   Tooltip, Legend, CartesianGrid, PieChart, Pie, Cell, LabelList
 } from 'recharts';
 import { useAuth } from '@/lib/AuthContext';
-import { hasUserPermission } from '@/config/appRoutes';
+import { canUserViewRoute, hasUserPermission } from '@/config/appRoutes';
 import { getQualityDashboardMetrics, resolveQualityPeriod } from '@/lib/qualityService';
 import PageInsightsButton from '@/components/reports/PageInsightsButton';
 import { qualityPageInsights } from '@/lib/pageInsights';
@@ -331,6 +331,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
       </div>}
       {activeTab === 'spc' && <nav className="quality-workspace-tabs" aria-label="Controle da qualidade">
         {[['charts','Cartas p & u'],['ncs','Não conformidades'],['inspections','Inspeções'],['actions','Ações']].map(([value,label]) => <button type="button" key={value} aria-pressed={section === value} onClick={() => value === 'ncs' ? setActiveTab('ncs') : setActiveTab('spc', value === 'charts' ? null : value)}>{label}</button>)}
+        {canUserViewRoute(user, '/oee') && <Button asChild variant="ghost" size="sm"><Link to="/qualidade/controle-estatistico/oee">OEE</Link></Button>}
       </nav>}
 
       {/* Conteúdo da Aba 1: PARETO DE DEFEITOS & 6M */}

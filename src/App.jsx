@@ -10,12 +10,14 @@ import EnvironmentBanner from '@/components/layout/EnvironmentBanner';
 import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
 
 import PageNotFound from './lib/PageNotFound';
-import { AuthProvider } from '@/lib/AuthContext';
+import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import AuthRouteBoundary from '@/components/auth/AuthRouteBoundary';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Toaster as SonnerToaster } from 'sonner';
 import AppLayout from '@/components/layout/AppLayout';
+import WorkspaceSectionNavigation from '@/components/layout/WorkspaceSectionNavigation';
+import { canUserViewRoute } from '@/config/appRoutes';
 import KioskLayout from '@/components/layout/KioskLayout';
 import { SectorWorkspaceProvider, SectorWorkspaceRoute } from '@/components/sectors/SectorWorkspace';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
@@ -69,7 +71,6 @@ const MesAlertsDashboardPage = lazyPage(() => import('@/pages/MesAlertsDashboard
 const LotIntegrity = lazyPage(() => import('@/pages/LotIntegrity'));
 const LotTrackingDashboard = lazyPage(() => import('@/pages/LotTrackingDashboard'));
 const JoineryPage = lazyPage(() => import('@/pages/JoineryPage'));
-const ManualProductionEntryPage = lazyPage(() => import('@/pages/ManualProductionEntryPage'));
 const ReplacementPage = lazyPage(() => import('@/pages/ReplacementPage'));
 const ReplacementStationPage = lazyPage(() => import('@/pages/ReplacementStationPage'));
 const QualityPage = lazyPage(() => import('@/pages/QualityPage'));
@@ -110,6 +111,14 @@ const MissingSupabaseConfiguration = () => (
 
 
 
+const alertsSections = [['/alertas-mes', 'Alertas MES'], ['/alertas-mes/dashboard', 'Dashboard MES']];
+const integritySections = [['/integridade-lote', 'Integridade do lote'], ['/acompanhamento-lotes', 'Acompanhamento']];
+
+function StatisticalControlRoute() {
+  const { user } = useAuth();
+  return canUserViewRoute(user, '/qualidade') ? <QualityPage initialTab="spc" /> : <Navigate to="/qualidade/controle-estatistico/oee" replace />;
+}
+
 const AuthenticatedApp = () => {
   return (
     <AuthRouteBoundary><Routes>
@@ -131,6 +140,7 @@ const AuthenticatedApp = () => {
           <Route path="/resumo-diario" element={<DailySummary />} />
           <Route path="/relatorio-producao-manual" element={<ManualDailyReportPage />} />
           <Route path="/oee" element={<OEE />} />
+          <Route path="/qualidade/controle-estatistico/oee" element={<OEE />} />
           <Route path="/entrada" element={<Entry />} />
           <Route path="/coleta-rastreabilidade" element={<Navigate to="/entrada?modo=coleta" replace />} />
           <Route path="/ocorrencias" element={<Occurrences />} />
@@ -175,14 +185,16 @@ const AuthenticatedApp = () => {
           <Route path="/pcp/configuracoes" element={<Navigate to="/pcp?tab=settings" replace />} />
 
           <Route path="/coleta" element={<CollectionPage />} />
-          <Route path="/baixa-manual" element={<ManualProductionEntryPage />} />
+          <Route path="/baixa-manual" element={<Navigate to="/" replace />} />
           <Route path="/embalagem" element={<PackagingPage readOnly />} />
           <Route path="/expedicao" element={<ShippingPage readOnly />} />
-          <Route path="/alertas-mes" element={<MesAlertsPage />} />
-          <Route path="/alertas-mes/dashboard" element={<MesAlertsDashboardPage />} />
+          <Route element={<WorkspaceSectionNavigation label="Áreas de Alertas MES" sections={alertsSections} />}>
+            <Route path="/alertas-mes" element={<MesAlertsPage />} />
+            <Route path="/alertas-mes/dashboard" element={<MesAlertsDashboardPage />} />
+          </Route>
           <Route path="/reposicao" element={<ReplacementPage />} />
           <Route path="/reposicao/posto" element={<ReplacementStationPage />} />
-          <Route path="/qualidade/controle-estatistico" element={<QualityPage initialTab="spc" />} />
+          <Route path="/qualidade/controle-estatistico" element={<StatisticalControlRoute />} />
           <Route path="/qualidade/nao-conformidades" element={<QualityPage initialTab="ncs" />} />
           <Route path="/relatorio-operacional" element={<OperationalReportPreviewPage />} />
           <Route path="/qualidade" element={<QualityPage />} />
@@ -190,8 +202,10 @@ const AuthenticatedApp = () => {
           <Route path="/rotas-produtivas" element={<ProductionRoutes />} />
           <Route path="/marcenaria" element={<JoineryPage />} />
           <Route path="/mes" element={<Navigate to="/" replace />} />
-          <Route path="/integridade-lote" element={<LotIntegrity />} />
-          <Route path="/acompanhamento-lotes" element={<LotTrackingDashboard />} />
+          <Route element={<WorkspaceSectionNavigation label="Áreas de Integridade do lote" sections={integritySections} sharedQueryKeys={['generalLot', 'batchId', 'clientLot', 'pcpReturn']} />}>
+            <Route path="/integridade-lote" element={<LotIntegrity />} />
+            <Route path="/acompanhamento-lotes" element={<LotTrackingDashboard />} />
+          </Route>
           <Route path="/logs-integridade" element={<IntegrityLogs />} />
 
           <Route path="/integracoes/promob" element={<Navigate to="/pcp" replace />} />
@@ -201,9 +215,9 @@ const AuthenticatedApp = () => {
           <Route path="/backups" element={<DownloadsBackups />} />
           <Route path="/ordens-producao" element={<Navigate to="/pcp?tab=orders" replace />} />
           <Route path="/coleta-codigo-rfid" element={<Navigate to="/coleta" replace />} />
-          <Route path="/entrada-manual" element={<Navigate to="/baixa-manual" replace />} />
-          <Route path="/lancamento-manual" element={<Navigate to="/baixa-manual" replace />} />
-          <Route path="/pcp/manual" element={<Navigate to="/baixa-manual" replace />} />
+          <Route path="/entrada-manual" element={<Navigate to="/" replace />} />
+          <Route path="/lancamento-manual" element={<Navigate to="/" replace />} />
+          <Route path="/pcp/manual" element={<Navigate to="/" replace />} />
         </Route>
         </Route>
       </Route>

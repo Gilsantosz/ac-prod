@@ -10,7 +10,7 @@ import {
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
   ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer,
-  Columns3, FileSearch, Smartphone
+  Columns3, Factory, FileSearch, Smartphone
 } from 'lucide-react';
 
 export const routeGroups = {
@@ -25,25 +25,24 @@ export const routeGroups = {
 // Hidden pages remain in appRoutes without becoming extra navigation entries.
 export const SIDEBAR_ROUTE_ORDER = Object.freeze({
   operation: Object.freeze([
-    '/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
+    '/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto',
   ]),
   consultation: Object.freeze([
-    '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes', '/embalagem', '/expedicao',
+    '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/embalagem', '/expedicao',
   ]),
   management: Object.freeze([
-    '/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/qualidade/nao-conformidades', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
+    '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
     '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
   ]),
   admin: Object.freeze([
-    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes', '/automacoes', '/logs-sistema', '/downloads-backups', '/logs-integridade',
+    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
   ]),
 });
 
-// Páginas preservadas no código, mas temporariamente indisponíveis no produto.
-// Para reativar uma página, basta remover o caminho desta lista.
-export const STANDBY_PAGE_PATHS = Object.freeze([]);
+// Rotas indisponíveis no produto. Inclui os endereços antigos por alias.
+export const STANDBY_PAGE_PATHS = Object.freeze(['/baixa-manual']);
 
 const standbyPagePaths = new Set(STANDBY_PAGE_PATHS);
 
@@ -141,8 +140,9 @@ export const appRoutes = [
     icon: ChartNoAxesCombined,
     group: 'consultation',
     permission: 'view_traceability',
-    showInSidebar: true,
-    showInDashboardHub: true
+    sidebarParent: '/integridade-lote',
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/marcenaria',
@@ -213,8 +213,8 @@ export const appRoutes = [
     icon: Edit3,
     group: 'operation',
     permission: 'register_manual_production',
-    showInSidebar: true,
-    showInDashboardHub: true,
+    showInSidebar: false,
+    showInDashboardHub: false,
     aliases: ['/entrada-manual', '/lancamento-manual', '/pcp/manual']
   },
   {
@@ -272,8 +272,9 @@ export const appRoutes = [
     icon: ChartNoAxesCombined,
     group: 'operation',
     permission: 'view_mes_alerts',
-    showInSidebar: true,
-    showInDashboardHub: true
+    sidebarParent: '/alertas-mes',
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/reposicao',
@@ -283,8 +284,18 @@ export const appRoutes = [
     group: 'operation',
     permission: 'view_replacements',
     showInSidebar: true,
-    showInDashboardHub: true,
-    aliases: ['/reposicao/posto']
+    showInDashboardHub: true
+  },
+  {
+    path: '/reposicao/posto',
+    label: 'Posto de Reposição',
+    description: 'Estação operacional para bipar e produzir peças de reposição',
+    icon: Factory,
+    group: 'operation',
+    permission: 'view_replacements',
+    showInSidebar: true,
+    showInAccessMatrix: false,
+    showInDashboardHub: false
   },
 
   // ─── GESTÃO ────────────────────────────────────────────────────────
@@ -306,8 +317,11 @@ export const appRoutes = [
     icon: Gauge,
     group: 'management',
     permission: 'view_dashboards',
-    showInSidebar: true,
-    showInDashboardHub: true
+    sidebarParent: '/qualidade/controle-estatistico',
+    aliases: ['/qualidade/controle-estatistico/oee'],
+    showInAccessMatrix: true,
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/relatorio-producao-manual',
@@ -361,7 +375,8 @@ export const appRoutes = [
     path: '/qualidade/nao-conformidades', label: 'Não Conformidades & 5W2H',
     description: 'Ocorrências de qualidade, destinação e planos de ação por lote',
     icon: ShieldAlert, group: 'management', permission: 'view_quality',
-    showInSidebar: true, showInDashboardHub: true
+    sidebarParent: '/qualidade',
+    showInSidebar: false, showInDashboardHub: false
   },
   {
     path: '/relatorio-operacional', label: 'Prévia do relatório operacional',
@@ -386,8 +401,9 @@ export const appRoutes = [
     icon: Zap,
     group: 'admin',
     permission: 'manage_automations',
-    showInSidebar: true,
-    showInDashboardHub: true
+    showInAccessMatrix: true,
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/gamificacao',
@@ -482,8 +498,8 @@ export const appRoutes = [
     group: 'admin',
     permission: 'adminOnly',
     settingsTab: 'system-logs',
-    showInSidebar: true,
-    showInDashboardHub: true
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/downloads-backups',
@@ -493,8 +509,8 @@ export const appRoutes = [
     group: 'admin',
     permission: 'adminOnly',
     settingsTab: 'backups',
-    showInSidebar: true,
-    showInDashboardHub: true
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/logs-integridade',
@@ -504,8 +520,8 @@ export const appRoutes = [
     group: 'admin',
     permission: 'manage_operators',
     settingsTab: 'integrity-logs',
-    showInSidebar: true,
-    showInDashboardHub: true
+    showInSidebar: false,
+    showInDashboardHub: false
   }
 ];
 
@@ -567,6 +583,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/downloads-backups': { viewPermission: 'view_backups', editPermission: 'manage_backups', adminOnly: true },
   '/logs-integridade': { viewPermission: 'view_integrity_logs' },
   '/reposicao': { viewPermission: 'view_replacements', editPermission: 'manage_replacements' },
+  '/reposicao/posto': { viewPermission: 'view_replacements', editPermission: 'manage_replacements' },
   '/qualidade': { viewPermission: 'view_quality', editPermission: 'manage_quality' },
 };
 
@@ -580,7 +597,7 @@ export const routeAccessCatalog = appRoutes
   }));
 
 export const pageAccessCatalog = routeAccessCatalog.filter(
-  (route) => (route.showInSidebar || route.showInAccessMatrix || route.settingsTab) && !isRouteOnStandby(route.path)
+  (route) => (route.showInAccessMatrix ?? (route.showInSidebar || Boolean(route.settingsTab))) && !isRouteOnStandby(route.path)
 );
 
 const normalizePath = (path = '/') => {
@@ -633,6 +650,7 @@ export const canUserViewRoute = (user, path) => {
   // The settings hub also hosts integrity logs. Their existing readers can
   // enter the hub, while administrative tabs and edits remain admin-only.
   if (access.settingsHub && user?.role !== 'admin') return canUserViewRoute(user, '/logs-integridade');
+  if (access.path === '/qualidade/controle-estatistico' && canUserViewRoute(user, '/oee')) return true;
   if (access.adminOnly && user?.role !== 'admin') return false;
   return getPermissionValue(user, access.viewPermission, access.legacyViewPermission || access.editPermission);
 };
@@ -641,6 +659,7 @@ export const canUserEditRoute = (user, path) => {
   if (isRouteOnStandby(path)) return false;
   const access = getRouteAccess(path);
   if (!access.editPermission) return false;
+  if (access.path === '/qualidade/controle-estatistico' && !canUserViewRoute(user, '/qualidade')) return false;
   if (!canUserViewRoute(user, path)) return false;
   if (access.adminOnly && user?.role !== 'admin') return false;
   return getPermissionValue(user, access.editPermission) || !!access.alternateEditPermission && getPermissionValue(user, access.alternateEditPermission);

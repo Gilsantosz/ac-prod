@@ -8,7 +8,7 @@ import { newDailyReport } from '../../supabase/functions/_shared/productionRepor
 // dedicated component and database suites; this fixture does not simulate them.
 export const PAGE_ROUTES = [
   ['/', 'Painéis de Produtividade'], ['/quiosque', /Leo Madeiras/],
-  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/entrada', 'Apontamento MES'],
+  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/qualidade/controle-estatistico/oee', /OEE/], ['/entrada', 'Apontamento MES'],
   ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
@@ -18,7 +18,6 @@ export const PAGE_ROUTES = [
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
   ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'], ['/pcp/historico', 'Histórico de importações'],
-  ['/baixa-manual', 'Baixas Manuais de Produção'],
   ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
@@ -31,8 +30,6 @@ export const PAGE_ROUTES = [
   ['/qualidade/controle-estatistico','Controle Estatístico'], ['/qualidade/nao-conformidades','Não Conformidades & 5W2H'], ['/relatorio-operacional','Prévia do relatório operacional'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
-// Both reference releases expose these pages: manual entry keeps its existing
-// writer, while packaging and shipping remain read-only consultations.
 export const STANDBY_ROUTES = [];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
@@ -43,10 +40,9 @@ export const REDIRECT_ROUTES = [
   ['/rastreabilidade/embalagem','/embalagem'],['/rastreabilidade/expedicao','/expedicao'],
   ['/rastreabilidade/alertas','/alertas-mes'],['/integracoes/promob/historico','/pcp/historico'],['/pcp/importar','/pcp?tab=import'],
   ['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
-  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/mes','/'],
+  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/baixa-manual','/'],['/mes','/'],
   ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
-  ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/baixa-manual'],
-  ['/lancamento-manual','/baixa-manual'],['/pcp/manual','/baixa-manual'],
+  ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/'],['/lancamento-manual','/'],['/pcp/manual','/'],
 ];
 
 const arrays = ['employees','employments','employers','calendars','allocations','schedules','skills',

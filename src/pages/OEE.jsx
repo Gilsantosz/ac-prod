@@ -2,7 +2,7 @@ import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter'
 import { productionOriginLabel } from '@/lib/productionOrigin';
 import { useState, useMemo, useRef } from 'react';
 import { base44 } from '@/lib/localDb';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Gauge, RefreshCw } from 'lucide-react';
@@ -20,6 +20,7 @@ import { computeOEE, oeeByCell } from '@/lib/oeeMetrics';
 import { fetchProductionReportSnapshot } from '@/lib/reports/productionReportData';
 import { fetchDashboardYearBounds } from '@/lib/dashboardData';
 import { useAuth } from '@/lib/AuthContext';
+import { canUserViewRoute } from '@/config/appRoutes';
 
 export default function OEE() {
   const { user } = useAuth();
@@ -87,11 +88,15 @@ export default function OEE() {
       className="lf-reference-page report-oee-page"
     >
       <PageHeader
+        eyebrow="Controle Estatístico"
         title="OEE — Eficiência Global"
         description="Disponibilidade × Performance × Qualidade por célula."
         icon={Gauge}
         actions={
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+            {canUserViewRoute(user, '/qualidade') && (
+              <Button variant="outline" asChild><Link to="/qualidade/controle-estatistico">Controle Estatístico</Link></Button>
+            )}
             <DashboardFilters filters={filters} setFilters={setFilters} cells={cells} />
             <div className="w-full sm:w-auto shrink-0 flex">
               <Button variant="outline" disabled={isPending} onClick={() => { productionRefetch(); occurrencesRefetch(); }}> <RefreshCw className="h-4 w-4 mr-2" />Atualizar OEE</Button>
