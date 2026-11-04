@@ -245,10 +245,9 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(dialog).getAllByText('001234', { exact: true }).length).toBeGreaterThan(0);
     expect(within(within(dialog).getByRole('group', { name: 'Rastreabilidade da peça' })).getByText('00000001', { exact: true })).toBeInTheDocument();
     expect(within(within(dialog).getByRole('group', { name: 'Código de barras', exact: true })).getByText('00000001', { exact: true })).toBeInTheDocument();
-    await user.click(within(dialog).getByText('Ver códigos de barras da peça', { exact: true }));
     const barcode = within(within(dialog).getByRole('group', { name: 'Código de rastreabilidade' }));
     expect(barcode.getByText('00000001', { exact: true })).toBeInTheDocument();
-    expect(barcode.getByRole('img', { name: 'Código de barras de rastreabilidade: 00000001', exact: true })).toBeInTheDocument();
+    expect(barcode.getByRole('img', { name: 'Código de barras de rastreabilidade: 00000001', exact: true })).toBeVisible();
     expect(within(within(dialog).getByRole('group', { name: 'Usinagem da peça' })).getByText('LAT01.000728481', { exact: true })).toBeInTheDocument();
     const machining = within(within(dialog).getByRole('group', { name: 'Código de usinagem' }));
     expect(machining.getByText('LAT01.000728481', { exact: true })).toBeInTheDocument();
@@ -272,10 +271,9 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(dialog).getByText('001234', { exact: true })).toBeInTheDocument();
     expect(within(within(dialog).getByRole('group', { name: 'Rastreabilidade da peça' })).getByText('00000001', { exact: true })).toBeInTheDocument();
     expect(within(within(dialog).getByRole('group', { name: 'Código de barras', exact: true })).getByText('00000001', { exact: true })).toBeInTheDocument();
-    await user.click(within(dialog).getByText('Ver códigos de barras da peça', { exact: true }));
     const barcode = within(within(dialog).getByRole('group', { name: 'Código de rastreabilidade' }));
     expect(barcode.getByText('00000001', { exact: true })).toBeInTheDocument();
-    expect(barcode.getByRole('img', { name: 'Código de barras de rastreabilidade: 00000001', exact: true })).toBeInTheDocument();
+    expect(barcode.getByRole('img', { name: 'Código de barras de rastreabilidade: 00000001', exact: true })).toBeVisible();
   });
 
   it('shows the read failure without displaying composition totals', async () => {

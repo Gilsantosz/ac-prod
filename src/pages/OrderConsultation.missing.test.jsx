@@ -182,7 +182,11 @@ const documentedMissing = () => {
     source_items_complete: true, source_item_count: 18, source_quantity_total: 19, source_unknown_quantity_count: 0, source_items: sourceItems };
   return result;
 };
-it('finds a hidden CSV product by its four source dimensions and keeps physical label mapping separate', async () => {
+it('shows the linked PCP route and barcodes for a CSV product found by its four source dimensions', async () => {
+  const detail = snapshot(20);
+  detail.rows[0] = decorateConsultationPieces([{ ...detail.rows[0], route_steps: ['cut', 'edge', 'packaging'],
+    completed_steps: ['Corte'], current_stage: 'Borda', machining_side_a: 'PROG0001A', machining_side_b: 'PROG0001B' }])[0];
+  mocks.load.mockResolvedValue(detail);
   mocks.reconciliation = documentedMissing();
   mocks.reconciliation.selection.source_items[17].source_description = 'LATERAL DIREITA GAVETA 450X96X15X96MM FREIJO IMPERIAL';
   const user = userEvent.setup(); renderPage();
@@ -190,6 +194,17 @@ it('finds a hidden CSV product by its four source dimensions and keeps physical 
   await user.type(screen.getByRole('searchbox', { name: 'Buscar peças por descrição ou medidas' }), '450X96X15X96mm');
   expect(screen.getByRole('checkbox', { name: 'Selecionar peça ITEM.18 · linha 19' })).toBeInTheDocument();
   expect(screen.getByText('450 × 96 × 15 × 96 mm')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Ver detalhes da peça ITEM.18 · linha 19' }));
+  const modal = within(screen.getByRole('dialog'));
+  const route = within(modal.getByRole('region', { name: 'Roteiro e situação' }));
+  expect(route.getByText('Corte').closest('li')).toHaveTextContent('Concluída');
+  expect(route.getByText('Borda').closest('li')).toHaveTextContent('Etapa atual');
+  expect(route.getByText('Embalagem').closest('li')).toHaveTextContent('Aguardando');
+  expect(route.getByText('Faltante informado no CSV')).toBeVisible();
+  expect(modal.getByRole('img', { name: 'Código de barras de rastreabilidade: 00000001' })).toBeVisible();
+  expect(modal.getByRole('img', { name: 'Código de barras de usinagem A: PROG0001A' })).toBeVisible();
+  expect(modal.getByRole('img', { name: 'Código de barras de usinagem B: PROG0001B' })).toBeVisible();
+  await user.click(modal.getByRole('button', { name: 'Fechar detalhes' }));
   await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
   await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(piece => piece.id)).toEqual([id(1)]);
@@ -238,6 +253,8 @@ it('lets a source-only product generate a reviewed reference label without enabl
   await user.click(screen.getByRole('button', { name: /Ver detalhes da peça/ }));
   const modal = within(screen.getByRole('dialog'));
   expect(modal.getByText('Item informado no CSV')).toBeVisible();
+  expect(within(modal.getByRole('region', { name: 'Roteiro e situação' })).queryByRole('listitem')).toBeNull();
+  expect(modal.queryByRole('img', { name: /Código de barras/ })).toBeNull();
   expect(modal.getByText('Esquema ilustrativo do produto do CSV')).toBeVisible();
   expect(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true })).toBeEnabled();
   expect(modal.queryByRole('button', { name: 'Enviar peça para reposição' })).toBeNull();

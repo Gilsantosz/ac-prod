@@ -14,6 +14,7 @@ const rows = ['PAINEL TAMBURATO', 'PAILEO', 'PAINEL EDI', 'PAINEL FRONTAL'].map(
   piece_name: name, description: name, environment: ['Sala', 'Dormitório', 'Cozinha', 'Sala'][index],
   length: [1250, 900, 1200, 1400][index], width: [600, 420, 400, 1300][index], thickness: index ? 18 : 36,
   material: 'MDF Branco', color: 'Branco', quantity: 1, is_active: true, status: index === 2 ? 'completed' : 'in_progress',
+  machining_side_a: index === 0 ? 'PROG001A' : null, machining_side_b: index === 0 ? 'PROG001B' : null,
   current_stage: index === 2 ? 'separation' : 'joinery', route_steps: ['cut', 'edge', 'joinery'], completed_steps: index === 2 ? ['cut', 'edge', 'joinery'] : ['cut'],
   lot_id: id(850), production_order_id: id(860), pcp_import_batch_id: batches[0].id, order_number: '2048', customer_name: 'Cliente sintético 1',
 }));
@@ -101,9 +102,9 @@ for (const [width, theme] of parityCases) test(`modais ${phase} ${width} ${theme
   if(isAfter&&width>=768){expect(metrics.piece.width).toBeLessThanOrEqual(1021);expect(metrics.piece.height).toBeLessThanOrEqual(711);}
   await page.screenshot({path:`${directory}/piece-${width}-${theme}.png`,animations:'disabled'});
   if (isAfter) {
-    await detail.getByText('Ver códigos de barras da peça',{exact:true}).click();
     await expect(detail.getByRole('img',{name:'Código de barras de rastreabilidade: 16001001',exact:true})).toBeVisible();
-    await detail.getByText('Ver códigos de barras da peça',{exact:true}).click();
+    await expect(detail.getByRole('img',{name:'Código de barras de usinagem A: PROG001A',exact:true})).toBeVisible();
+    await expect(detail.getByRole('img',{name:'Código de barras de usinagem B: PROG001B',exact:true})).toBeVisible();
     if(width===390){await detail.getByTestId('piece-details-content').evaluate(node=>node.scrollTo({top:node.scrollHeight,behavior:'instant'}));await expect(detail.getByRole('heading',{name:'Dados a revisar',exact:true})).toBeVisible();await page.screenshot({path:`${directory}/piece-review-${width}-${theme}.png`,animations:'disabled'});}
   }
   expect(await detail.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);

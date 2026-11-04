@@ -32,7 +32,7 @@ const stepAliases = Object.fromEntries([
   ['joinery', ['joinery','marcenaria']], ['separation', ['separation','separacao']],
   ['packaging', ['packaging','packing','embalagem']], ['shipping', ['shipping','dispatch','expedition','expedicao']],
 ].flatMap(([canonical, aliases]) => aliases.map(alias => [alias, canonical])));
-const canonicalStep = value => {
+export const canonicalStep = value => {
   const key = normalize(value).trim().replace(/\s+/g, '_');
   return stepAliases[key.replace(/[_-]/g, '')] || key;
 };
@@ -81,11 +81,11 @@ export function classifyConsultationPiece(piece) {
   if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
   return {categories,reasons,packaging,review_reasons,needs_review:review_reasons.length>0,version:4};
 }
-export function consultationProgress(piece) {
-  const inactive=new Set(['packaging','shipping']);
+const logisticsSteps = new Set(['packaging', 'shipping']);
+export function consultationProgress(piece, { includeLogistics = false } = {}) {
   const steps=Array.isArray(piece.route_steps) ? piece.route_steps : [];
   const completed=Array.isArray(piece.completed_steps) ? piece.completed_steps : [];
-  const required_steps=[...new Set(steps.map(canonicalStep).filter(s=>s && !inactive.has(s)))];
+  const required_steps=[...new Set(steps.map(canonicalStep).filter(s=>s && (includeLogistics || !logisticsSteps.has(s))))];
   const done=new Set(completed.map(canonicalStep));
   const pending_steps=required_steps.filter(s=>!done.has(s));
   return {required_steps,pending_steps,state:piece.is_blocked===true ? 'blocked' : !required_steps.length ? 'unknown' : pending_steps.length ? 'pending' : 'completed'};

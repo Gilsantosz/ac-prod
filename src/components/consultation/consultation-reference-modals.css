@@ -328,15 +328,7 @@ all production behavior stays in the hosts. */
   overflow-wrap:anywhere
 }
 .piece-reference-barcodes{
-  font-size:10px;
   margin-top:10px
-}
-.piece-reference-barcodes>summary{
-  cursor:pointer;
-  color:hsl(var(--muted-foreground))
-}
-.piece-reference-barcodes>section{
-  margin-top:8px
 }
 .piece-reference-review-grid{
   display:grid;
