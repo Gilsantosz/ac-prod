@@ -113,6 +113,7 @@ export default function OrderConsultation() {
   const [snapshotInvalidation, setSnapshotInvalidation] = useState({ scope: null, revision: 0 });
   const [reconciliationRefresh, setReconciliationRefresh] = useState(0);
   const [consultationMode, setConsultationMode] = useState({ scope: null, value: 'all' });
+  const refreshedMissingImport = useRef(null);
   const [missingExpanded, setMissingExpanded] = useState(false);
   const reconciliationScope = `${sector?.id}:${sector?.generation}:${kind}:${id}:${fromPcp ? 'pcp' : 'direct'}`;
   const currentReconciliationScope = useRef(reconciliationScope);
@@ -174,14 +175,32 @@ export default function OrderConsultation() {
     && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
   const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
   const reconciliationData = reconciliation.scope === reconciliationScope ? reconciliation.data : null;
-  const officialImport = detail.data?.official_import;
+  const reconciliationReadable = reconciliation.scope === reconciliationScope && reconciliation.readable;
+  const missingAccessDenied = pagedReads && detail.data?.missing_access_denied === true;
+  const officialImport = missingAccessDenied ? null : detail.data?.official_import;
   const missingSelection = kind === 'general_lot' ? pagedReads ? officialImport && {
     ...officialImport, import_id: officialImport.id, declared_missing_quantity: officialImport.source_quantity_total,
     source_row_count: officialImport.source_item_count,
   } : reconciliationData?.selection : null;
-  const consultationView = consultationMode.scope === reconciliationScope ? consultationMode.value : missingSelection ? 'missing' : 'all';
+  const requestedView = consultationMode.scope === reconciliationScope ? consultationMode.value : navigation.view;
+  const activeCsvId = reconciliationReadable && reconciliationData?.active?.state === 'completed' ? reconciliationData.active.id : null;
+  const awaitingPagedImport = pagedReads && Boolean(activeCsvId && activeCsvId !== officialImport?.id);
+  // The status read may settle after the composition, or see a more recent CSV.
+  // Wait for the official file before showing the default view.
+  const awaitingMissingView = validTarget && kind === 'general_lot' && detail.data?.found !== false && requestedView !== 'all' && !missingAccessDenied
+    && (awaitingPagedImport || (!missingSelection && (!reconciliationReadable || reconciliationData?.latest?.state === 'applying')));
+  const consultationView = requestedView !== 'all' && !missingAccessDenied
+    && (requestedView === 'missing' || missingSelection || awaitingMissingView) ? 'missing' : 'all';
   const missingOnly = kind === 'general_lot' && consultationView === 'missing';
-  const paged = usePagedConsultation({ enabled: pagedReads, sector, kind, id, summary: detail.data, missingOnly,
+  const missingFileUnavailable = missingOnly && detail.data?.found && !awaitingMissingView && !missingSelection;
+  useEffect(() => {
+    const refreshScope = `${reconciliationScope}:${activeCsvId}`;
+    if (!awaitingMissingView || !awaitingPagedImport || !detail.data?.found || detail.isFetching
+      || detail.isError || refreshedMissingImport.current === refreshScope) return;
+    refreshedMissingImport.current = refreshScope;
+    void detail.refetch({ cancelRefetch: false });
+  }, [awaitingMissingView, awaitingPagedImport, reconciliationScope, activeCsvId, detail.data?.found, detail.isFetching, detail.isError, detail.refetch]);
+  const paged = usePagedConsultation({ enabled: pagedReads && !awaitingMissingView && !missingFileUnavailable, sector, kind, id, summary: detail.data, missingOnly,
     filters: { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch },
     page, pageSize: missingOnly && !missingExpanded ? 3 : 50, setPage, refresh: detail.refetch });
   const missingProjection = useMemo(() => {
@@ -192,8 +211,9 @@ export default function OrderConsultation() {
     try { return buildMissingConsultationSnapshot(detail.data, missingSelection); }
     catch (error) { return { error: error.message }; }
   }, [missingSelection, detail.data, pagedReads, paged.result]);
-  const consultationSnapshot = useMemo(() => !missingOnly ? detail.data : missingProjection?.snapshot || (detail.data && { ...detail.data, rows: [] }),
-    [missingOnly, detail.data, missingProjection]);
+  const consultationSnapshot = useMemo(() => awaitingMissingView || missingFileUnavailable
+    ? null : !missingOnly ? detail.data : missingProjection?.snapshot || (detail.data && { ...detail.data, rows: [] }),
+  [awaitingMissingView, missingFileUnavailable, missingOnly, detail.data, missingProjection]);
   const missingScopeKey = missingProjection?.selectionKey || missingSelection?.import_id || '';
   useEffect(() => {
     setMissingExpanded(false); setPage(1); setPieceId(null);
@@ -217,8 +237,7 @@ export default function OrderConsultation() {
       const parsed = splitPieceSearchQuery(navigation.pieceSearch);
       setPieceSearch(navigation.pieceSearch); setMeasureSearch(parsed.measureSearch); setDescriptionSearch(parsed.descriptionSearch);
     }
-    if (kind === 'general_lot' && navigation.view) setConsultationMode({ scope: reconciliationScope, value: navigation.view });
-  }, [navigationKey, sector?.id, sector?.generation, validTarget, reconciliationScope, missingScopeKey, consultationView, kind]);
+  }, [navigationKey, sector?.id, sector?.generation, validTarget, reconciliationScope, missingScopeKey, consultationView]);
   useEffect(() => {
     if(validTarget || options.isFetching || options.isError || search?.mode!=='barcode' || search.after || options.data?.sector_id!==sector?.id ||
       options.data.has_more || options.data.options?.length!==1) return;
@@ -319,8 +338,10 @@ export default function OrderConsultation() {
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
   const applyMeasurements = value => { setMeasureSearch(value); setPieceSearch([descriptionSearch, value].filter(Boolean).join(' ')); setPage(1); setPieceId(null); };
   const applyPieceSearch = value => { const parsed = splitPieceSearchQuery(value); setPieceSearch(value); setMeasureSearch(parsed.measureSearch); setDescriptionSearch(parsed.descriptionSearch); setPage(1); setPieceId(null); };
+  const selectConsultationView = value => { setConsultationMode({ scope: reconciliationScope, value }); resetFilters(); setMissingExpanded(false); };
   const choose = (option, keepIntent = false) => {
     setQuickSelected(option.kind === 'general_lot' ? { ...option, scope: lotScope } : null); resetFilters();
+    setConsultationMode({ scope: null, value: 'all' });
     const filters = keepIntent && search?.origin === 'navigation' ? Object.fromEntries(Object.entries(navigation).filter(([key]) => ['pieceSearch','category','status','population','view'].includes(key))) : {};
     setParams({ kind: option.kind, id: option.id, ...filters });
   };
@@ -340,11 +361,14 @@ export default function OrderConsultation() {
     if (!lotPage.after) ongoing.refetch();
   };
   const pageError = paged.query.error || paged.revisionQuery.error || (data?.page_error ? { message: data.page_error } : null);
+  const showSavedMissingRows = pagedReads && !accessDenied
+    && !isAuthAccessDeniedError(paged.query.error) && !isAuthAccessDeniedError(paged.revisionQuery.error)
+    && (awaitingMissingView || detail.isPending || detail.isError || Boolean(pageError));
   const currentError = validTarget ? detail.error || (pagedReads ? pageError : null) : options.error;
   const canSelect = Boolean(data?.found && !data.page_pending && !data.page_error && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.query.isFetching && !paged.query.isError));
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
-    (kind !== 'general_lot' || (pagedReads ? detail.data?.found : (reconciliation.scope === reconciliationScope && reconciliation.readable))) && reconciliationData?.latest?.state !== 'applying' &&
+    (kind !== 'general_lot' || (pagedReads ? detail.data?.found : reconciliationReadable)) && reconciliationData?.latest?.state !== 'applying' &&
     (!pagedReads || !pieceId || fullPiece.isSuccess) &&
     (!missingOnly || missingProjection?.snapshot));
   const canRequestReplacement = canExport && !data?.target?.production_closed && !detail.isFetching && !detail.isError
@@ -554,9 +578,7 @@ export default function OrderConsultation() {
       <div className="block1-target-header">
         <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><div className="block1-target-context"><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span></div></div>
         <div className="block1-target-controls">
-          {kind==='general_lot' && <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => {
-            setConsultationMode({ scope: reconciliationScope, value: event.target.value }); resetFilters(); setMissingExpanded(false);
-          }} className={`${selectClass} ml-2`}>
+          {kind==='general_lot' && <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => selectConsultationView(event.target.value)} className={`${selectClass} ml-2`}>
             <option value="all">Lote completo</option><option value="missing" disabled={!missingSelection}>Faltantes do CSV</option>
           </select></label>}
         <label className="flex items-center gap-2 text-xs font-medium">Composição
@@ -617,7 +639,11 @@ export default function OrderConsultation() {
       {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">Este lote possui detalhes arquivados. A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
       </section>
     </>}
-    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel title="Conciliação de faltantes por CSV" key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
+    {(awaitingMissingView || missingFileUnavailable) && detail.data?.found && !accessDenied && <div className="flex flex-wrap items-center justify-between gap-2">
+      <p role="status" className="text-sm text-muted-foreground">{missingFileUnavailable ? 'Este lote ainda não tem um CSV de faltantes vigente.' : 'Conferindo o arquivo de faltantes do lote…'}</p>
+      <Button variant="outline" size="sm" onClick={() => selectConsultationView('all')}>Ver lote completo</Button>
+    </div>}
+    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel title="Conciliação de faltantes por CSV" key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} showSavedMissingRows={showSavedMissingRows} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
     {data?.found && summary && <>
       {remainingCompletionBatches.length > 0 && <section aria-label="Baixa sem arquivo dos lotes desta consulta" className="block1-completion-batches space-y-2 rounded-xl border border-border p-4">
         <p className="text-sm font-semibold">Lotes desta consulta</p><div className="flex flex-wrap gap-3">{remainingCompletionBatches.map(batch => <div key={batch.id} className="flex flex-wrap items-center gap-2 text-sm"><span>Lote {batch.general_lot_code || batch.file_name}</span><ConsultationBatchCompletion context={sector} batch={batch} onSelect={selectCompletion} /></div>)}</div>

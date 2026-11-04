@@ -7,6 +7,11 @@ const service = vi.hoisted(() => ({
   stopExternalPackaging: vi.fn(), loadExternalPackagingResolution: vi.fn(), resolveExternalPackaging: vi.fn(), refreshExternalPackagingPreview: vi.fn(), resolveExternalPackagingMany: vi.fn(),
 }));
 const job = vi.hoisted(() => ({ user: null, context: null, generation: 0 }));
+const getFileJob = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/fileProcessingService', async importOriginal => ({
+  ...await importOriginal(),
+  getFileJob,
+}));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: job.user }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: job.context }) }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ sectorRuntime: { snapshot: () => ({ enabled: true, frozen: false, context: job.context }) } }));
@@ -74,6 +79,83 @@ it('starts collapsed with the current file summary and expands details without r
   rerender(<ExternalPackagingPanel batchId="batch-2" sectorId="sector-lsm" />);
   await waitFor(()=>expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2));
   expect(screen.getByRole('button',{name:'Ver faltantes e histórico'})).toHaveAttribute('aria-expanded','false');
+});
+
+it('shows the saved CSV during a lot-detail read failure without opening history or fetching again', async () => {
+  const official = { ...summary, file_name: '15974.12.csv', state: 'completed', declared_missing_quantity: 27 };
+  const rows = Array.from({ length: 27 }, (_, index) => ({
+    ...missing, source_row: index + 2, source_description: `Item CSV ${index + 1}`,
+    match_method: index < 19 ? 'order_item' : 'order_scope',
+    piece_id: index < 19 ? `piece-${index + 1}` : null,
+  }));
+  service.loadExternalPackaging.mockResolvedValue({ ...base, active: official, latest: official, history: [official], rows });
+  const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight showSavedMissingRows />);
+  const table = await screen.findByRole('table');
+  expect(screen.getByRole('button', { name: 'Ver histórico' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByText('Histórico dos arquivos (1)')).not.toBeVisible();
+  expect(within(table).getAllByRole('row')).toHaveLength(4);
+  await userEvent.click(screen.getByRole('button', { name: 'Ver mais faltantes' }));
+  expect(within(table).getAllByRole('row')).toHaveLength(28);
+  expect(within(table).getByText('Descrição no CSV: Item CSV 27')).toBeVisible();
+  expect(within(table).getAllByText('Faltante do pedido · associado por lote + pedido')).toHaveLength(8);
+
+  rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight />);
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(service.loadExternalPackaging).toHaveBeenCalledTimes(1);
+  expect(service.loadExternalPackaging.mock.calls[0][4]).toBe(true);
+});
+
+it('does not automatically show a newer draft as the official missing CSV', async () => {
+  service.loadExternalPackaging.mockResolvedValue({
+    ...base, active: { ...summary, state: 'completed' }, latest: { ...summary, id: 'new-preview' }, rows: [missing],
+  });
+  render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight showSavedMissingRows />);
+  await screen.findByText(/faltantes.csv · 1 faltantes/);
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Ver faltantes e histórico' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('shows the saved durable preview and its declared quantity without expanding history or reuploading', async () => {
+  vi.stubEnv('VITE_DURABLE_FILE_JOBS_V1', 'true');
+  const ready = { ...summary, declared_missing_quantity: 27, missing_count: 19 };
+  const receipt = { durable: true, job_id: 'prepare-1', kind: 'external_preview', state: 'queued' };
+  service.loadExternalPackaging.mockResolvedValue({ ...base, durable_processing: true });
+  service.previewExternalPackaging.mockResolvedValueOnce(receipt);
+  getFileJob.mockImplementationOnce(async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, durable_processing: true, latest: ready });
+    return { ...receipt, state: 'completed' };
+  });
+
+  render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+  await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+  await userEvent.click(declaration());
+  await userEvent.click(screen.getByRole('button', { name: 'Preparar prévia do relatório' }));
+
+  expect(await screen.findByText(/CSV recebido\. Na fila/)).toBeVisible();
+  const review = await screen.findByRole('button', { name: 'Revisar prévia' }, { timeout: 3000 });
+  expect(screen.getByText('27 peças faltantes declaradas.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Ver faltantes e histórico' })).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(review);
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByText('Prévia salva · faltantes.csv')).toBeVisible();
+  expect(within(dialog).getByRole('button', { name: 'Aplicar relatório oficial' })).toBeDisabled();
+  expect(service.readExternalPackagingFile).toHaveBeenCalledOnce();
+  expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+});
+
+it('keeps the durable job failure visible after refreshing the panel', async () => {
+  const receipt = { job_id: 'prepare-2', kind: 'external_preview', state: 'queued' };
+  const failure = 'A composição do PCP mudou. Envie o relatório novamente.';
+  service.loadExternalPackaging.mockResolvedValueOnce({ ...base, preparation: receipt });
+  getFileJob.mockResolvedValueOnce({ ...receipt, state: 'failed', error: failure });
+
+  render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+
+  expect(await screen.findByText(failure, {}, { timeout: 3000 })).toHaveAttribute('role', 'alert');
+  await waitFor(() => expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('alert')).toHaveTextContent(failure);
+  expect(screen.getByRole('button', { name: 'Conciliar faltantes por CSV' })).toBeEnabled();
 });
 
 it('shows file validation in the compact dialog and blocks application until reading finishes', async () => {

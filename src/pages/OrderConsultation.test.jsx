@@ -388,6 +388,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     const all = Array.from({ length: 2676 }, (_, i) => piece(i + 1, { piece_name: i < 60 ? 'SORRENTO' : 'Peça comum', completed_steps: i % 2 ? ['cut', 'edge'] : ['cut'] }));
     mocks.load.mockResolvedValue({ ...snapshot(), target: { kind: 'general_lot', id: orderId, code: '15855' }, rows: decorateConsultationPieces(all) });
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=general_lot&id=${orderId}`);
+    await user.click(await screen.findByRole('button', { name: 'Ver lote completo' }));
     await user.click(await screen.findByRole('button', { name: /Especiais não concluídas/ }));
     expect(screen.getByLabelText('Situação')).toHaveValue('pending');
     await user.click(screen.getByRole('button', { name: 'Sorrento 60' }));
