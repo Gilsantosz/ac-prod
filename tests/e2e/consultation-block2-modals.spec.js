@@ -32,6 +32,15 @@ async function install(page) {
       writes.push({ name, method: request.method() });
       return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'Synthetic visual fixture blocks writes' }) });
     }
+    if (name === 'pcp_order_load_assignments') {
+      const assignment = { batch_id: batches[0].id, order_number: '2048', load_code: '0042614' };
+      const matches = [...url.searchParams].every(([key, value]) => !/^(eq|ilike)\./.test(value) || assignment[key] === value.split('.').slice(1).join('.'));
+      return json(matches ? [assignment] : []);
+    }
+    if (name === 'production_lots' && url.searchParams.get('or')?.includes('pcp_import_batch_id.eq.')) {
+      expect(url.searchParams.get('or')).toContain(`and(pcp_import_batch_id.eq."${batches[0].id}",order_number.eq."2048")`);
+      return json([{ id: id(850), lot_code: '2048', order_number: '2048', general_lot_code: '16001', customer_name: 'Cliente sintético 1', pcp_import_batch_id: batches[0].id }]);
+    }
     if (name === 'can_view_order_consultation') return json(true);
     if (name === 'can_request_consultation_replacements_v1') return json(true);
     if (name === 'list_order_consultation_lots_v1') { catalog.push(request.postDataJSON()); return json(batches.map(batch => ({ kind: 'general_lot', id: batch.id, code: batch.general_lot_code, context: batch.file_name, created_at: '2026-11-02T09:00:00Z' }))); }
@@ -100,6 +109,7 @@ for (const [width, theme] of parityCases) test(`modais ${phase} ${width} ${theme
   await expect(detail.getByRole('button',{name:'Enviar peça para reposição',exact:true})).toBeEnabled();
   await inspectModal(detail,'piece');
   if(isAfter&&width>=768){expect(metrics.piece.width).toBeLessThanOrEqual(1021);expect(metrics.piece.height).toBeLessThanOrEqual(711);}
+  if (isAfter) await expect(detail.getByRole('group',{name:'Carga da peça'}).getByRole('link',{name:'0042614'})).toBeVisible();
   await page.screenshot({path:`${directory}/piece-${width}-${theme}.png`,animations:'disabled'});
   if (isAfter) {
     await expect(detail.getByRole('img',{name:'Código de barras de rastreabilidade: 16001001',exact:true})).toBeVisible();
@@ -133,4 +143,15 @@ for (const [width, theme] of parityCases) test(`modais ${phase} ${width} ${theme
   }
   expect(state.writes).toEqual([]); expect(errors).toEqual([]);
   await writeFile(`${directory}/receipt-${width}-${theme}.json`,JSON.stringify({phase,width,theme,metrics,blockedMutations:state.writes,pageErrors:errors,loads:state.loads,remoteBusinessRequestsAllowed:0},null,2));
+});
+
+test('consulta o código de carga preservando zeros e mostra o pedido e o lote correspondentes', async ({ page }) => {
+  const state = await install(page);
+  await page.goto('consulta-pedidos');
+  await page.getByRole('combobox', { name: 'Consultar por' }).selectOption('load');
+  await page.getByLabel('Número ou código', { exact: true }).fill('0042614');
+  await page.getByRole('button', { name: 'Consultar', exact: true }).click();
+  const results = page.getByRole('region', { name: 'Resultados da busca' });
+  await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2048 · Lote geral 16001/ })).toBeVisible();
+  expect(state.writes).toEqual([]);
 });

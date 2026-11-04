@@ -30,7 +30,7 @@ all production behavior stays in the hosts. */
 }
 .piece-reference-identifiers{
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1.35fr);
   gap:0;
   border:1px solid var(--modal-line);
   border-radius:11px;
@@ -39,9 +39,9 @@ all production behavior stays in the hosts. */
 }
 .piece-reference-identifier{
   display:flex;
-  gap:13px;
+  gap:9px;
   min-width:0;
-  padding:0 16px;
+  padding:0 12px;
   border-right:1px solid var(--modal-line)
 }
 .piece-reference-identifier:last-child{
@@ -891,7 +891,7 @@ all production behavior stays in the hosts. */
     padding:0 10px;
     gap:8px
   }
-  .piece-reference-identifier:nth-child(2){
+  .piece-reference-identifier:nth-child(even){
     border:0
   }
   .piece-reference-identity-icon{

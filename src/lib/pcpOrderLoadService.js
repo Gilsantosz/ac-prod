@@ -1,4 +1,16 @@
 import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+
+export async function getPcpOrderLoadCode(batchId, orderNumber, sectorId, signal) {
+  const scope = getWorkspaceContext();
+  if (!sectorId || scope?.id !== sectorId) throw workspaceError();
+  const { data, error } = await supabase.from('pcp_order_load_assignments')
+    .select('load_code').eq('batch_id', batchId).eq('order_number', orderNumber).maybeSingle().abortSignal(signal);
+  const current = getWorkspaceContext();
+  if (signal?.aborted || current?.id !== sectorId || current?.generation !== scope.generation || current?.accountId !== scope.accountId) throw workspaceError();
+  if (error) throw error;
+  return data?.load_code ?? null;
+}
 
 export async function getPcpLoadOrderNumbers(batchId) {
   const orders = [];

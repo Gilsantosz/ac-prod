@@ -1,5 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Barcode, Check, ClipboardList, FileText, Grid2X2, Link2, Settings2 } from 'lucide-react';
+import { AlertTriangle, Barcode, Check, ClipboardList, FileText, Grid2X2, Link2, Settings2, Truck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import VisualIcon from '@/components/ui/VisualIcon';
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -8,6 +9,8 @@ import { canonicalStep, CATEGORY_LABELS, consultationProgress, STATE_LABELS, STA
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { formatConsultationMeasures } from '@/lib/consultationMeasures.mjs';
+import { getPcpOrderLoadCode } from '@/lib/pcpOrderLoadService';
+import { consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
 import PieceDrawingPreview from './PieceDrawingPreview';
 import PieceIdentificationCodes from './PieceIdentificationCodes';
 import './consultation-reference-modals.css';
@@ -16,7 +19,18 @@ export const CONSULTATION_PIECE_DIALOG_CLASS = 'consultation-piece-dialog flex m
 
 // Both hosts retain their authorized reads, current-workspace barriers and actions.
 export default function ConsultationPieceDetailContent({ piece, sector, drawingPiece = piece, detailPhysicalRows = [], sourceOrderPiece = null, feedback = null, children }) {
+  const orderNumber = piece?.order_number || piece?.source_order_number;
+  const batchId = piece?.pcp_import_batch_id;
+  const load = useQuery({
+    queryKey: ['pcp-order-load', sector?.accountId, sector?.id, sector?.generation, batchId, orderNumber],
+    queryFn: ({ signal }) => getPcpOrderLoadCode(batchId, orderNumber, sector.id, signal),
+    enabled: Boolean(sector?.id && batchId && orderNumber),
+    retry: false,
+  });
   if (!piece) return null;
+  const loadCode = load.data || piece.pcp_order_load_code;
+  const loadValue = loadCode ? <Link to={consultationSearchHref({ searchMode: 'load', searchText: loadCode })} className="text-primary underline underline-offset-2">{loadCode}</Link>
+    : load.isFetching ? 'Consultando…' : load.isError ? 'Indisponível' : 'Não informada';
   const appearance = pieceMaterialAppearance(piece);
   const classification = piece.classification;
   const progress = piece.progress;
@@ -29,7 +43,8 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
     <div className="piece-reference-content min-h-0 overflow-y-auto overscroll-contain" data-testid="piece-details-content">
       <div className="piece-reference-identifiers">
         {[[Grid2X2, 'Lote geral', piece.general_lot_code || 'Não informado', 'Produção'],
-          [FileText, 'Pedido', piece.order_number || 'Não informado', piece.customer_name || piece.source_customer || 'Cliente não informado'],
+          [FileText, 'Pedido', orderNumber || 'Não informado', piece.customer_name || piece.source_customer || 'Cliente não informado'],
+          [Truck, 'Carga', loadValue, 'Expedição'],
           [Link2, 'Rastreabilidade', piece.traceability_code || 'Sem código', piece.is_documented_missing ? 'Produto informado no CSV' : 'Identificação física'],
           [Settings2, 'Usinagem', machining || 'Não informada', machining ? 'Programa cadastrado' : 'Sem programa informado']].map(([Icon, label, value, note]) => <div key={label} role="group" aria-label={`${label} da peça`} className="piece-reference-identifier"><span className="piece-reference-identity-icon"><Icon aria-hidden="true" /></span><div><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>)}
       </div>
