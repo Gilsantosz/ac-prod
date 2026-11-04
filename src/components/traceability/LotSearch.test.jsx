@@ -53,7 +53,7 @@ describe('busca individual dentro do Kanban',()=>{
   });
   it('sincroniza uma nova consulta por URL reutilizando a página e descarta os filtros do código anterior',async()=>{
     mount();await screen.findByRole('heading',{name:'PAINEL CERTO'});
-    await userEvent.type(screen.getByLabelText('Filtrar peças pelo lote geral'),'15921');
+    await userEvent.type(screen.getByLabelText('Filtrar peças pelo lote'),'15921');
     mocks.search.mockResolvedValue({pieces:[{...piece,id:'piece-2',traceability_code:'000456',piece_name:'NOVO PRODUTO'}],has_more:false});
     await userEvent.click(screen.getByRole('button',{name:'Outra consulta'}));
     expect(await screen.findByRole('heading',{name:'NOVO PRODUTO'})).toBeInTheDocument();

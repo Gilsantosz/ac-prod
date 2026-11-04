@@ -1,3 +1,4 @@
+import { formatLotDisplayText } from '@/lib/lotDisplayText';
 import PcpLoadWorkbookField from './PcpLoadWorkbookField';
 import { matchPcpLoadRows } from '@/lib/pcpLoadWorkbook';
 import './pcpDesignRevision.css';
@@ -240,9 +241,9 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       const errors = [...identity.errors];
 
       if (!rowPayload.generalLotCode) {
-        errors.push('Lote geral PCP (campo 26) não informado.');
+        errors.push('Lote PCP (campo 26) não informado.');
       } else if (generalLotCode && rowPayload.generalLotCode !== generalLotCode) {
-        errors.push(`Lote geral divergente: esperado ${generalLotCode}, recebido ${rowPayload.generalLotCode}.`);
+        errors.push(`Lote divergente: esperado ${generalLotCode}, recebido ${rowPayload.generalLotCode}.`);
       }
 
       if (!rowPayload.clientLotCode) {
@@ -287,7 +288,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       }
       const key = rowPayload.clientLotCode || `linha-sem-lote-${rowNum}`;
       const group = groupMap.get(key) || {
-        generalLotCode: rowPayload.generalLotCode || 'Sem lote geral',
+        generalLotCode: rowPayload.generalLotCode || 'Sem lote',
         clientLotCode: rowPayload.clientLotCode || 'Sem pedido',
         orderCode: rowPayload.orderCode || 'Sem pedido',
         customer: rowPayload.customer || 'Cliente não informado',
@@ -411,7 +412,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       if (readableFiles) toast.success(`${readableFiles} arquivo(s) lido(s) com sucesso! Analise o preview antes de importar.`);
       if (failedFiles) toast.error(`${failedFiles} arquivo(s) não puderam ser lidos. Confira o erro em cada arquivo e tente novamente.`);
     } catch (error) {
-      if (error.name !== 'AbortError') toast.error(error.message);
+      if (error.name !== 'AbortError') toast.error(formatLotDisplayText(error.message));
     } finally {
       if (parsingOperations.get(session) === operation) {
         parsingOperations.delete(session);
@@ -581,7 +582,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     {pickerOpen && !selectionProgress && <p role="status" className="text-xs text-muted-foreground">Aguardando a seleção de arquivos pelo navegador. Nenhum arquivo está sendo enviado nesta etapa.</p>}
     {selectionProgress && <UploadProgress title="Preparando arquivos selecionados" completed={selectionProgress.completed} total={selectionProgress.total} description="Organizando a seleção local. Os arquivos serão enviados somente após confirmar a importação." />}
     <PcpServerJobs scope={scope} busy={importing} currentReceipt={fileItems.find(item=>item.preview?.durable_receipt)?.preview.durable_receipt} />
-    {state.error && <div role={state.status==='failed' ? 'alert' : 'status'} className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">{state.error}</div>}
+    {state.error && <div role={state.status==='failed' ? 'alert' : 'status'} className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">{formatLotDisplayText(state.error)}</div>}
     {state.lastCompletion && !files.length && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-4 text-sm"><div><strong>Carregamento completo</strong><Badge variant="outline" className="ml-2">Importado</Badge><p className="mt-1 text-xs text-muted-foreground">O formulário está pronto para outra importação.</p></div>{onPlanImport && <CompletedImportBatches batches={state.lastCompletion.batches} onPlanImport={onPlanImport} />}</div>}
     {!importing && ['paused','failed'].includes(state.status) && fileItems.length>0 && <p className="text-sm text-muted-foreground">{importProgress.durable ? 'O trabalho aceito permanece no servidor; retome para acompanhar. Imagens ainda locais precisam deste navegador.' : 'A importação foi preservada neste navegador. Retome para continuar no mesmo lote.'} {importProgress.currentFileName} · {importProgress.processed} / {importProgress.total} peças confirmadas.</p>}
     {loading && <UploadProgress title={state.restoring ? 'Recuperando importação' : 'Preparando arquivos'} completed={state.preparationProgress?.total ? state.preparationProgress.completed : undefined} total={state.preparationProgress?.total || undefined} description={state.preparationProgress
@@ -632,7 +633,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         {hasWarnings && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{combinedMetrics.errorLines+planFailures} pendência(s) no plano · {imageMatches.unmatched.length} imagem(ns) sem correspondência · {imageMatches.conflicts.length} nome(s) repetido(s). Somente peças aptas e imagens correspondentes serão enviadas.</p>}
         {fileItems.length>0 && !loading && <details open={planDetailsOpen} onToggle={event => setPlanDetailsOpen(event.currentTarget.open)} className="group border-t border-border pt-3">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium">Pedidos, peças e validação do plano <ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary>
-          {planDetailsOpen && <div className="mt-4 space-y-4"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{[['Arquivos lidos',combinedMetrics.totalFiles],['Peças aptas',combinedMetrics.validPieces],['Pedidos',combinedMetrics.lotsCount],['Capas de cliente',combinedMetrics.coversCount],['Marcenaria manual',combinedMetrics.manualJoinery],['Erros detectados',combinedMetrics.errorLines],['Lotes gerais',combinedMetrics.generalLots.length]].map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>
+          {planDetailsOpen && <div className="mt-4 space-y-4"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{[['Arquivos lidos',combinedMetrics.totalFiles],['Peças aptas',combinedMetrics.validPieces],['Pedidos',combinedMetrics.lotsCount],['Capas de cliente',combinedMetrics.coversCount],['Marcenaria manual',combinedMetrics.manualJoinery],['Erros detectados',combinedMetrics.errorLines],['Lotes',combinedMetrics.generalLots.length]].map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>
                         {/* Visualização Detalhada do Arquivo Selecionado na Lista */}
               {activePreview && (
                 <Card className="p-5 border border-border/60 space-y-4">

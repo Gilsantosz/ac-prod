@@ -28,7 +28,7 @@ export default function CollectionLotBanner({
     >
       <div className="grid gap-4 sm:grid-cols-[1.2fr_1fr_auto] sm:items-center">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Lote Geral</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Lote</p>
           <p className="mt-1 break-all font-mono text-2xl font-black leading-tight text-emerald-700 dark:text-emerald-300 sm:text-3xl">
             {generalLot?.general_lot_code || 'Aguardando identificação'}
           </p>

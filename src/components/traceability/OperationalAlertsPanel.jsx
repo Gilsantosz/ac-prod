@@ -879,7 +879,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
         <div>
           <label htmlFor="filter-general-lot" className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
-            Lote Geral
+            Lote
           </label>
           <select
             id="filter-general-lot"
@@ -888,9 +888,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
             onChange={(e) => { setPage(0); setFilterGeneralLot(e.target.value); }}
             className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none font-mono"
           >
-            <option value="all">Todos Os Lotes Gerais</option>
+            <option value="all">Todos os lotes</option>
             {generalLots.filter(l => l !== 'all').map(l => (
-              <option key={l} value={l}>Lote Geral: {l}</option>
+              <option key={l} value={l}>Lote: {l}</option>
             ))}
           </select>
         </div>
@@ -1154,7 +1154,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                       <div className="mes-alert-metadata mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-border/40 text-[11px]">
                         {alert.metadata.general_lot_code && (
                           <div className="space-y-0.5">
-                            <span className="text-muted-foreground block text-[9px] uppercase tracking-wider font-semibold">Lote Geral</span>
+                            <span className="text-muted-foreground block text-[9px] uppercase tracking-wider font-semibold">Lote</span>
                             <span className="font-bold text-foreground flex items-center gap-1">
                               {alert.metadata.general_lot_code}
                               {alert.metadata.general_lot_progress !== undefined && (

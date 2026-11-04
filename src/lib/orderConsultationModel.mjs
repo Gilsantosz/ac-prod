@@ -16,7 +16,7 @@ export const CONSULTATION_PACKAGING = {
   painel_edi: {code:'standard_packaging',label:'Embalagem padrão',detail:'Painel Edi deve receber embalagem padrão.'},
 };
 export const STATE_LABELS = { pending: 'Pendente', completed: 'Concluída', blocked: 'Bloqueada', unknown: 'Roteiro a revisar' };
-export const KIND_LABELS = { general_lot: 'Lote geral / carga', lot: 'Lote do pedido', order: 'Pedido', piece: 'Peça' };
+export const KIND_LABELS = { general_lot: 'Lote', lot: 'Lote do pedido', order: 'Pedido', piece: 'Peça' };
 export const STAGE_LABELS = { cut: 'Corte', edge: 'Borda', cnc: 'Usinagem', drill: 'Furação', maranello: 'Maranello', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem', shipping: 'Expedição' };
 export const isConsultationTarget = (kind,id) => ['general_lot','lot','order','piece'].includes(kind)
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');

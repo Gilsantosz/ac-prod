@@ -4,7 +4,7 @@ import { appRoutes, canUserViewRoute, getRouteAccess } from '@/config/appRoutes'
 const DOMAIN_CAPABILITIES = Object.freeze([
   {
     code: 'lot_tracking',
-    label: 'Rastrear lote geral e pedido',
+    label: 'Rastrear lote e pedido',
     actions: ['search_production', 'navigate'],
     routes: ['/integridade-lote', '/acompanhamento-lotes', '/rastreabilidade'],
     permissions: ['view_traceability', 'ai_operations', 'view_reports'],

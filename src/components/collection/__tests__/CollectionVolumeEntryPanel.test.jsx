@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 vi.mock('@/components/ui/select', () => ({
   Select: ({ value, onValueChange, disabled, children }) => (
     <select
-      aria-label="Lote Geral ativo"
+      aria-label="Lote ativo"
       value={value}
       disabled={disabled}
       onChange={(event) => onValueChange(event.target.value)}
@@ -104,7 +104,7 @@ describe('CollectionVolumeEntryPanel', () => {
   it('direciona a quantidade digitada por engano na observação para o campo correto', async () => {
     renderPanel();
 
-    const lotSelect = screen.getByRole('combobox', { name: 'Lote Geral ativo' });
+    const lotSelect = screen.getByRole('combobox', { name: 'Lote ativo' });
     await screen.findByRole('option', { name: 'Lote 26072640 · saldo 39' });
     fireEvent.change(lotSelect, { target: { value: lot.batchId } });
 
@@ -131,7 +131,7 @@ describe('CollectionVolumeEntryPanel', () => {
     const onSuccess = vi.fn();
     renderPanel({ onSuccess });
 
-    const lotSelect = screen.getByRole('combobox', { name: 'Lote Geral ativo' });
+    const lotSelect = screen.getByRole('combobox', { name: 'Lote ativo' });
     await screen.findByRole('option', { name: 'Lote 26072640 · saldo 39' });
     fireEvent.change(lotSelect, { target: { value: lot.batchId } });
     await screen.findByRole('button', { name: 'Usar saldo 39' });
@@ -165,7 +165,7 @@ describe('CollectionVolumeEntryPanel', () => {
     const onSuccess = vi.fn();
     const view = renderPanel({ onSuccess });
     await screen.findByRole('option', { name: 'Lote 26072640 · saldo 39' });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Lote Geral ativo' }), { target: { value: lot.batchId } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lote ativo' }), { target: { value: lot.batchId } });
     fireEvent.click(await screen.findByRole('button', { name: 'Usar saldo 39' }));
 
     const expiredActivity = Date.now() - 60 * 60 * 1000;

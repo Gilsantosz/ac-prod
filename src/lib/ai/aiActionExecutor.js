@@ -327,7 +327,7 @@ export async function executeAiAction(actionPlan, { user, conversationContext = 
         content: [
           'Rastreabilidade localizada:',
           '',
-          `- Lote geral PCP: **${lotContext.generalLotCode || '—'}**${clientDescription}`,
+          `- Lote PCP: **${lotContext.generalLotCode || '—'}**${clientDescription}`,
           `- Andamento: **${progressLabel(progress)}**`,
           `- Integridade: **${integrity == null ? 'não calculada' : progressLabel(integrity)}**`,
           `- Gargalo atual: **${bottleneck}**`,

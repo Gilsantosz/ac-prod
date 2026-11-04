@@ -63,12 +63,12 @@ describe('manualProductionService', () => {
     expect(mocks.getUser).not.toHaveBeenCalled();
   });
 
-  it('exige o lote geral ativo com identificador do lote importado', async () => {
+  it('exige o lote ativo com identificador do lote importado', async () => {
     await expect(registerManualQuantitativeEntry({
       general_lot_code: '14999',
       cell_name: 'Embalagem',
       quantity: 1,
-    })).rejects.toThrow('Selecione um Lote Geral ativo');
+    })).rejects.toThrow('Selecione um lote ativo');
 
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe('manualProductionService', () => {
       general_lot_code: '14999',
       cell_name: 'Separação',
       quantity: 1,
-    })).rejects.toThrow('Lote Geral não encontrado.');
+    })).rejects.toThrow('Lote não encontrado.');
 
     expect(mocks.from).not.toHaveBeenCalled();
     expect(mocks.getUser).not.toHaveBeenCalled();

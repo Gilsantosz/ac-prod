@@ -172,7 +172,7 @@ export default function PcpV3PlanningTab({ release, onDownloadOriginal }) {
       <div><h2 className="text-lg font-bold">Escolha uma importação existente</h2><p className="mt-1 text-xs text-muted-foreground">Use a mesma origem para consultar saldos e preparar a programação.</p></div>
       {sourcesQuery.isPending ? <p>Consultando importações…</p> : !sourcesQuery.error && <>
         <div className="space-y-3">{sourcesQuery.data?.rows.map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
-          <div className="min-w-0"><p className="break-all text-sm font-semibold">{s.file_name}</p><p className="mt-1 text-xs text-muted-foreground">{s.general_lot_code||'Sem lote geral'} · {s.status}</p></div>
+          <div className="min-w-0"><p className="break-all text-sm font-semibold">{s.file_name}</p><p className="mt-1 text-xs text-muted-foreground">{s.general_lot_code||'Sem lote'} · {s.status}</p></div>
           <Button onClick={()=>changeParams({importId:s.id,planId:'',revisionId:''})}><CalendarDays className="mr-2 h-4 w-4" />Planejar esta importação</Button>
         </div>)}{!sourcesQuery.data?.rows.length&&<p>Nenhuma importação autorizada neste setor.</p>}</div>
         <Pages page={sourcePage} size={10} count={sourcesQuery.data?.count} change={setSourcePage}/>
@@ -181,7 +181,7 @@ export default function PcpV3PlanningTab({ release, onDownloadOriginal }) {
       {sourceQuery.isPending&&<p>Confirmando origem…</p>}
       {source&&<Card className={panelStyle}>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0"><p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Arquivo de origem</p><h2 className="flex items-start gap-2 break-all text-sm font-semibold"><FileText className="h-4 w-4 shrink-0" />{source.file_name}</h2><p className="mt-2 text-xs text-muted-foreground">{source.general_lot_code||'Lote geral não informado'} · {source.orders?.length||0} pedidos · {source.status}</p></div>
+          <div className="min-w-0"><p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Arquivo de origem</p><h2 className="flex items-start gap-2 break-all text-sm font-semibold"><FileText className="h-4 w-4 shrink-0" />{source.file_name}</h2><p className="mt-2 text-xs text-muted-foreground">{source.general_lot_code||'Lote não informado'} · {source.orders?.length||0} pedidos · {source.status}</p></div>
           <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>onDownloadOriginal?.({batchId:source.id,fileName:source.file_name,storagePath:source.original_storage_path||source.raw_xml_storage_path})}><Download className="mr-2 h-4 w-4" />Baixar arquivo original</Button><Button variant="outline" disabled={dirty} onClick={()=>changeParams({importId:'',planId:'',revisionId:''})}><History className="mr-2 h-4 w-4" />Trocar importação</Button></div>
         </div>
         {partial&&<p role="status" className="text-sm text-amber-600 dark:text-amber-400">Origem parcial ou com falhas. Conclua o processamento no Histórico antes de salvar ou publicar.</p>}

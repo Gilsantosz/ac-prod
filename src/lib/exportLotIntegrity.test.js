@@ -60,7 +60,7 @@ const sheetInput = () => {
 const summaryRuns = doc => {
   const content = doc.internal.pages.flat().join('\n');
   const start = content.indexOf('(Resumo de cores do lote)');
-  const end = content.indexOf('(Pedido / cliente)', start);
+  const end = content.indexOf('(Pedido / carga / cliente)', start);
   return [...content.slice(start, end).matchAll(/([\d.-]+) ([\d.-]+) Td\n\(([^()]*)\) Tj/g)]
     .map(([, x, y, value]) => ({ x: Number(x), y: Number(y), value }));
 };
@@ -278,6 +278,19 @@ describe('snapshot do relatório de integridade', () => {
 
 
 describe('PDF compacto de integridade', () => {
+  it('imprime a carga sob o pedido filtrado e identifica a ausência de vínculo', async () => {
+    const report = buildLotIntegrityReport(input({
+      clientLots: [lot(), lot({ lot_id: 'order-2', lot_code: '002345' })],
+      loadsByLot: { 'order-1': '00424601', unfiltered: 'CARGA-FORA' },
+    }));
+    const doc = await createLotIntegrityPdf(report, { logoDataUrl: null });
+    const content = doc.internal.pages.flat().join('\n');
+    expect(content).toContain('(Pedido / carga / cliente)');
+    expect(content).toContain('(Carga: 00424601)');
+    expect(content).toContain('(Carga: Não informada)');
+    expect(content).not.toContain('CARGA-FORA');
+  });
+
   it('mostra somente dados essenciais, filtro ativo, cores e quantidades do pedido', async () => {
     const doc = await createLotIntegrityPdf(buildLotIntegrityReport(input()), { logoDataUrl: null });
     const content = doc.internal.pages.flat().join('\n');

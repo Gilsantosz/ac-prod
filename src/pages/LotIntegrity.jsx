@@ -569,33 +569,38 @@ export default function LotIntegrity() {
       dataUpdatedAt: selectedDataUpdatedAt,
     };
     try {
-      const [{ fetchLotIntegrityReportColors }, { exportLotIntegrityPdf, prepareLotIntegrityPdf }] = await Promise.all([
+      const [{ fetchLotIntegrityReportColors, fetchLotIntegrityReportLoads }, { exportLotIntegrityPdf, prepareLotIntegrityPdf }] = await Promise.all([
         import('@/lib/lotIntegrityReportData'),
         import('@/lib/exportLotIntegrity'),
       ]);
       assertCurrent();
-      const colorsByLot = await fetchLotIntegrityReportColors({
+      const readInput = {
         batchId: input.generalLot.batch_id, clientLots: input.clientLots,
         signal: operation.controller.signal,
-      });
+      };
+      const [colorsByLot, loadsByLot] = await Promise.all([
+        fetchLotIntegrityReportColors(readInput),
+        fetchLotIntegrityReportLoads(readInput),
+      ]);
       assertCurrent();
       if (preview) {
-        const result = await prepareLotIntegrityPdf({ ...input, colorsByLot }, { assertCurrent });
+        const result = await prepareLotIntegrityPdf({ ...input, colorsByLot, loadsByLot }, { assertCurrent });
         assertCurrent();
         closePdfPreview();
         const url = URL.createObjectURL(result.blob);
         previewUrlRef.current = url;
         setPdfPreview({ url, filename: result.filename, scope: operation.scope });
       } else {
-        await exportLotIntegrityPdf({ ...input, colorsByLot }, { assertCurrent });
+        await exportLotIntegrityPdf({ ...input, colorsByLot, loadsByLot }, { assertCurrent });
       }
       assertCurrent();
-      if (!preview) toast.success('Relatório PDF gerado com os pedidos filtrados e suas cores.');
+      if (!preview) toast.success('Relatório PDF gerado com os pedidos filtrados, cargas e cores.');
     } catch (error) {
       if (exportOperationRef.current === operation && error?.name !== 'AbortError') {
         setExportError(error?.message || 'Não foi possível gerar o PDF. Tente novamente.');
       }
     } finally {
+      operation.controller.abort();
       if (exportOperationRef.current === operation) {
         exportOperationRef.current = null;
         setExportingPdf(false);
@@ -764,7 +769,7 @@ export default function LotIntegrity() {
     <div className="reference-page reference-lot-integrity p-4 sm:p-6 max-w-[1700px] mx-auto space-y-4">
         <PageHeader
           title="Painel de Integridade de Lote"
-          description="Rastreabilidade hierárquica do lote geral, seus pedidos e o andamento por célula produtiva até a separação."
+          description="Rastreabilidade hierárquica do lote, seus pedidos e o andamento por célula produtiva até a separação."
           icon={ShieldCheck}
           actions={<>
         <Button asChild variant="outline" className="rounded-xl gap-2 border-border/60 shrink-0">
@@ -778,12 +783,12 @@ export default function LotIntegrity() {
           </>}
         />
 
-      <div className="lf-reference-metrics"><ReferenceMetric label="Lotes no recorte" value={catalogError ? '—' : generalLots.length} caption={generalTracking?.totalBatches == null ? 'Catálogo autorizado' : `${generalTracking.totalBatches} lotes no catálogo`} icon={Factory} /><ReferenceMetric label="Pedidos do lote" value={selectedGeneralLot ? originalClientLots.length : '—'} caption={selectedGeneralLot?.general_lot_code || 'Selecione um lote geral'} icon={FileText} tone="cyan" /><ReferenceMetric label="Pedidos nos filtros" value={selectedGeneralLot ? filteredClientLots.length : '—'} caption="Pesquisa e andamento aplicados" icon={Search} tone="violet" /><ReferenceMetric label="Células concluídas" value={selectedGeneralLot ? (selectedGeneralLot.stages || []).filter(stage => Number(stage.required_pieces) > 0 && Number(stage.completed_pieces) >= Number(stage.required_pieces)).length : '—'} caption="Etapas do lote com todas as peças previstas concluídas" icon={CheckCircle2} tone="green" /></div>
+      <div className="lf-reference-metrics"><ReferenceMetric label="Lotes no recorte" value={catalogError ? '—' : generalLots.length} caption={generalTracking?.totalBatches == null ? 'Catálogo autorizado' : `${generalTracking.totalBatches} lotes no catálogo`} icon={Factory} /><ReferenceMetric label="Pedidos do lote" value={selectedGeneralLot ? originalClientLots.length : '—'} caption={selectedGeneralLot?.general_lot_code || 'Selecione um lote'} icon={FileText} tone="cyan" /><ReferenceMetric label="Pedidos nos filtros" value={selectedGeneralLot ? filteredClientLots.length : '—'} caption="Pesquisa e andamento aplicados" icon={Search} tone="violet" /><ReferenceMetric label="Células concluídas" value={selectedGeneralLot ? (selectedGeneralLot.stages || []).filter(stage => Number(stage.required_pieces) > 0 && Number(stage.completed_pieces) >= Number(stage.required_pieces)).length : '—'} caption="Etapas do lote com todas as peças previstas concluídas" icon={CheckCircle2} tone="green" /></div>
 
       {(requestedCode || requestedBatchId) && !linking && (linkError || !linkedBatch) && (
         linkError?.code === 'BATCH_PRODUCTION_COMPLETED'
           ? <CompletedLotNotice code={linkError.generalLotCode || requestedCode} />
-          : <LotDetailLoadError title="Lote geral indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
+          : <LotDetailLoadError title="Lote indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
       )}
 
       <Card className="p-5 border-border/60 shadow-sm space-y-4 bg-card">
@@ -791,17 +796,17 @@ export default function LotIntegrity() {
           <div>
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-xs font-black text-primary">1</span>
-              <h2 className="text-sm font-extrabold text-foreground">Escolha primeiro o lote geral carregado pelo PCP</h2>
+              <h2 className="text-sm font-extrabold text-foreground">Escolha primeiro o lote carregado pelo PCP</h2>
             </div>
             <p className="mt-1 ml-9 text-xs text-muted-foreground">Exemplo: 15587. Os pedidos aparecerão somente dentro dele.</p>
           </div>
           <div className="relative w-full md:w-80">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              aria-label="Buscar lote geral para integridade"
+              aria-label="Buscar lote para integridade"
               value={generalLotSearch}
               onChange={(event) => setGeneralLotSearch(event.target.value)}
-              placeholder="Buscar lote geral..."
+              placeholder="Buscar lote..."
               className="pl-9 rounded-xl"
             />
           </div>
@@ -810,10 +815,10 @@ export default function LotIntegrity() {
         {loadingGeneralLots ? (
           <div className="flex justify-center py-8"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>
         ) : catalogError ? (
-          <LotDetailLoadError title="Falha ao carregar os lotes gerais" error={catalogError} onRetry={handleRefreshAll} />
+          <LotDetailLoadError title="Falha ao carregar os lotes" error={catalogError} onRetry={handleRefreshAll} />
         ) : filteredGeneralLots.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/80 p-8 text-center text-sm text-muted-foreground">
-            Nenhum lote geral ativo foi encontrado.
+            Nenhum lote ativo foi encontrado.
           </div>
         ) : (
           <div className="space-y-3">
@@ -851,7 +856,7 @@ export default function LotIntegrity() {
         <GeneralLotSummaryCard lot={selectedGeneralLot} selected />
       )}
 
-      {selectedError && <LotDetailLoadError title="Falha ao carregar os detalhes do lote geral" error={selectedError} onRetry={handleRefreshAll} />}
+      {selectedError && <LotDetailLoadError title="Falha ao carregar os detalhes do lote" error={selectedError} onRetry={handleRefreshAll} />}
 
       {selectedBatchId && !selectedError && (
         <section className="space-y-4">
@@ -859,7 +864,7 @@ export default function LotIntegrity() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/10 text-xs font-black text-violet-700">2</span>
-                <h2 className="text-sm font-extrabold text-foreground">Pedidos do lote geral {selectedGeneralLot?.general_lot_code}</h2>
+                <h2 className="text-sm font-extrabold text-foreground">Pedidos do lote {selectedGeneralLot?.general_lot_code}</h2>
               </div>
               <p className="mt-1 ml-9 text-xs text-muted-foreground">Pedidos do mesmo cliente permanecem juntos e continuam rastreados separadamente por célula produtiva.</p>
             </div>

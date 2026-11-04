@@ -24,7 +24,7 @@ export default function MesAlertRules() {
         <p className="flex items-start gap-2">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <span>
-            Um alerta de retenção reúne as peças do mesmo lote geral, pedido e
+            Um alerta de retenção reúne as peças do mesmo lote, pedido e
             etapa. A campainha conta alertas; o indicador de peças soma as
             quantidades dos grupos. Peças especiais e erros de coleta podem se
             referir às mesmas peças e não devem ser somados às retenções.

@@ -1166,7 +1166,7 @@ export default function TraceabilityCollection({ embedded = false }) {
               status: 'manual_volume',
               alert_level: 'blue',
               message: result.batch_completed
-                ? `Lote Geral ${result.general_lot_code} concluído por contabilização de volume.`
+                ? `Lote ${result.general_lot_code} concluído por contabilização de volume.`
                 : `${result.quantity} peça(s) contabilizada(s) em ${result.cell_name}. Saldo da etapa: ${result.remaining_after}.`,
             });
           }}

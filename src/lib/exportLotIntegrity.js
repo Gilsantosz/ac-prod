@@ -70,10 +70,10 @@ function sheetUsageLabel(stock) {
 
 // Only the caller's already-filtered orders enter the snapshot. Never substitute
 // generalLot.client_lots, and copy every value before any asynchronous PDF work.
-export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, sector, colorsByLot = {}, generatedAt = new Date(), dataUpdatedAt } = {}) {
+export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, sector, colorsByLot = {}, loadsByLot = {}, generatedAt = new Date(), dataUpdatedAt } = {}) {
   if (!generalLot?.batch_id || !Array.isArray(clientLots) || !clientLots.length || !sector?.id
     || clientLots.some(lot => !lot?.lot_id)) {
-    throw new Error('Selecione um lote geral e pedidos no setor atual antes de gerar o PDF.');
+    throw new Error('Selecione um lote e pedidos no setor atual antes de gerar o PDF.');
   }
   const { clientLotSearch = '', filterStatus = 'all', filterCell = 'all', filterBalance = 'all' } = filters;
   if (!Object.hasOwn(STATUS_LABELS, filterStatus) || !Object.hasOwn(CELL_LABELS, filterCell)
@@ -91,7 +91,7 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
     const colors = (colorsByLot instanceof Map ? colorsByLot.get(lot.lot_id) : colorsByLot[lot.lot_id]) || [];
     return {
       id: lot.lot_id, code: text(lot.lot_code) || 'Não informado',
-      customer: text(lot.customer_name) || 'Não informado', total, ready,
+      customer: text(lot.customer_name) || 'Não informado', load: text(loadsByLot[lot.lot_id]), total, ready,
       pending: total === null || ready === null ? null : total - ready,
       blocked: count(lot.blocked_pieces), rework: count(lot.rework_pieces),
       replacements: count(lot.replacement_pending_pieces ?? lot.replacement_pieces),
@@ -169,11 +169,11 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
   const { jsPDF } = await import('jspdf');
   assertCurrent();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-  doc.setProperties({ title: `Integridade do lote ${report.code}`, subject: 'Pedidos filtrados, cores e pendências', author: 'Leo Flow' });
+  doc.setProperties({ title: `Integridade do lote ${report.code}`, subject: 'Pedidos filtrados, cargas, cores e pendências', author: 'Leo Flow' });
   const margin = 14, width = doc.internal.pageSize.getWidth() - margin * 2;
   const pageH = doc.internal.pageSize.getHeight(), bottom = pageH - 15, lineHeight = 3.8;
   const columns = [
-    { label: 'Pedido / cliente', width: 47 }, { label: 'Cores / peças', width: 65 },
+    { label: 'Pedido / carga / cliente', width: 47 }, { label: 'Cores / peças', width: 65 },
     { label: 'Total', width: 15 }, { label: 'Prontas', width: 17 },
     { label: 'Pendentes', width: 19 }, { label: 'Integridade', width: width - 163 },
   ];
@@ -303,7 +303,7 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
   for (const [index, row] of report.rows.entries()) {
     const finishes = compactLotIntegrityColors(colorsForOrder(row));
     const values = [
-      `${row.code}\n${row.customer}`,
+      `${row.code}\nCarga: ${row.load || 'Não informada'}\n${row.customer}`,
       finishes.length ? finishes.map(finish => `${finish.color}${finish.cavaColor ? ` / cava ${finish.cavaColor}` : ''}: ${display(finish.quantity)}`).join('\n') : 'Não informadas',
       display(row.total), display(row.ready), display(row.pending), percentage(row.integrity),
     ];

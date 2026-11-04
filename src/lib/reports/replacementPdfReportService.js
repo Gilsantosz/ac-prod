@@ -150,7 +150,7 @@ export async function generateReplacementPdfReport({
       ['Descrição da Peça:', fullContext.header, 'Matéria-Prima & Medidas:', fullContext.details],
       ['Material / Cor:', `${orig.material || 'MDF'} - ${orig.color || 'Padrão'}`, 'Motivo / Defeito:', order.defect_name || order.reason || 'N/A'],
       ['Célula de Origem:', order.origin_cell_name || 'N/A', 'Próxima Célula:', formatStageName(order.destination_cell_name || 'Corte')],
-      ['Etapa Reprovada:', formatStageName(order.rejection_stage), 'Lote Geral:', order.lot_code || orig.general_lot_code || 'N/A'],
+      ['Etapa Reprovada:', formatStageName(order.rejection_stage), 'Lote:', order.lot_code || orig.general_lot_code || 'N/A'],
       ['Pedido:', load ? `${orderNumber} · Carga: ${load}` : orderNumber, 'Cliente:', order.customer_name || orig.customer_name || 'N/A'],
       ['Código Peça Original:', orig.piece_code || 'N/A', 'Rastreio Substituta:', repl.traceability_code || repl.piece_uid || `${orig.piece_code || '0000'}-REP-R01`],
       ['Ambiente / Módulo:', order.environment_name || orig.environment_name || 'N/A', 'Rota Reposição:', order.route_steps ? sanitizePdfText(order.route_steps.join(' -> ')) : 'Corte']

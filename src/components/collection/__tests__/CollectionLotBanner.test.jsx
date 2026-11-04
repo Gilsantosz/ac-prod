@@ -15,7 +15,7 @@ describe('lotes em ambos os modos da coleta', () => {
   });
   it.each([false, true])('mantém os rótulos visíveis sem dados no modo foco=%s', (focus) => {
     render(<CollectionLotBanner focus={focus} clientLotCode="CLI-001" />);
-    expect(screen.getByText('Lote Geral')).toBeInTheDocument();
+    expect(screen.getByText('Lote')).toBeInTheDocument();
     expect(screen.getByText('Pedido')).toBeInTheDocument();
     expect(screen.getByText('Atendimento do Pedido')).toBeInTheDocument();
     expect(screen.getByText('CLI-001')).toBeInTheDocument();

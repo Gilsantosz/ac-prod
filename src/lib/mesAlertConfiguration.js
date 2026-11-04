@@ -109,7 +109,7 @@ export function evaluateMesAlertCandidates(
           .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
         metadata.last_operator = readings[0]?.operator || null;
         metadata.last_machine = readings[0]?.machine_name || null;
-        message = `Lote Geral: ${metadata.general_lot_code} | Pedido: ${metadata.client_lot_code} (${metadata.customer_name}) — ${pieces.length} peça(s) retida(s) em ${candidate.cell} acima de ${rule.threshold_minutes} min. Mais antiga: ${new Date(dates[0]).toLocaleString('pt-BR')}.`;
+        message = `Lote: ${metadata.general_lot_code} | Pedido: ${metadata.client_lot_code} (${metadata.customer_name}) — ${pieces.length} peça(s) retida(s) em ${candidate.cell} acima de ${rule.threshold_minutes} min. Mais antiga: ${new Date(dates[0]).toLocaleString('pt-BR')}.`;
       } else if (isFrequencyRule(rule)) {
         const count = (candidate._readings || []).filter(
           (r) => ageMinutes(r.created_at) <= rule.window_minutes

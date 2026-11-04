@@ -366,7 +366,7 @@ export async function findTrackingBatch(generalLotCode, batchId = null, signal) 
     if (error) throw error;
     if (!data) throw new Error('Importação inexistente ou sem acesso ao lote.');
     if (generalLotCode && String(data.general_lot_code).trim().toLowerCase() !== String(generalLotCode).trim().toLowerCase()) {
-      throw new Error('O identificador da importação não corresponde ao código do lote geral.');
+      throw new Error('O identificador da importação não corresponde ao código do lote.');
     }
     return assertActive(data).id;
   }
@@ -376,6 +376,6 @@ export async function findTrackingBatch(generalLotCode, batchId = null, signal) 
   if (error) throw error;
   if (!data?.length) return null;
   const active = data.filter(batch => batch.production_archived !== true);
-  if (active.length > 1) throw new Error('Código de lote geral ambíguo. Selecione o lote na lista.');
+  if (active.length > 1) throw new Error('Código de lote ambíguo. Selecione o lote na lista.');
   return assertActive(active[0] || data[0]).id;
 }

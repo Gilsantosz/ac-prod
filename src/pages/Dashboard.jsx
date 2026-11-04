@@ -386,7 +386,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
       { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart percentLegend grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
     ];
-    if (canReadLots && origin === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel compact operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
+    if (canReadLots && origin === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes PCP', node: <GeneralLotProgressPanel compact operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
 
     if (dayMode) {
       result.push(

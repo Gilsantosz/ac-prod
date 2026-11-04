@@ -114,9 +114,9 @@ try {
       }
       assert.equal(await table.getByRole('row').count(),6);
       await page.getByText('Mais filtros',{exact:true}).click();
-      await page.getByLabel('Lote geral',{exact:true}).selectOption('CARGA-1');
+      await page.getByLabel('Lote',{exact:true}).selectOption('CARGA-1');
       await table.locator('[data-alert-id="00000"]').waitFor();
-      await page.getByLabel('Lote geral',{exact:true}).selectOption('');
+      await page.getByLabel('Lote',{exact:true}).selectOption('');
       await page.getByText('Mais filtros',{exact:true}).click();
       const pager=page.getByRole('navigation',{name:'Paginação dos últimos alertas MES'});
       await pager.getByRole('button',{name:'Página 3',exact:true}).click();

@@ -41,7 +41,7 @@ test('Kanban identifica a peça exata e lista programas repetidos com lote, pedi
   await page.getByRole('textbox',{name:'Buscar na rastreabilidade'}).fill('PROG_B');
   await expect(page.getByRole('article')).toHaveCount(2);
   await expect(page.getByRole('article',{name:'Rastreabilidade da peça 000002'})).toContainText('15924');
-  await page.getByLabel('Filtrar peças pelo lote geral').fill('15921');
+  await page.getByLabel('Filtrar peças pelo lote').fill('15921');
   await expect(page.getByRole('article')).toHaveCount(1);await expect(first).toBeVisible();
   await page.getByLabel('Filtrar peças pelo pedido').fill('146391');
   await expect(page.getByText(/Nenhum resultado encontrado/)).toBeVisible();

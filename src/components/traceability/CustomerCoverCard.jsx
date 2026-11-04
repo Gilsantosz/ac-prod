@@ -43,7 +43,7 @@ export default function CustomerCoverCard({ cover, onActionClick, onCancelClick,
             {cover.customer_name_exact}
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Lote Geral PCP: <strong className="text-foreground">{cover.general_lot_code}</strong>
+            Lote PCP: <strong className="text-foreground">{cover.general_lot_code}</strong>
           </p>
         </div>
 

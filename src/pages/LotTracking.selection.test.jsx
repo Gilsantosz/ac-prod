@@ -26,15 +26,15 @@ describe.each([['Acompanhamento',LotTrackingDashboard],['Integridade',LotIntegri
   let finish;
   mock.link.mockImplementation((code,batch)=>batch==='batch-b'?new Promise(resolve=>{finish=resolve;}):Promise.resolve('batch-a'));
   const user=userEvent.setup();mount(Page);
-  await screen.findByRole('heading',{name:label==='Acompanhamento'?'15587':/Pedidos do lote geral.*15587/});
-  await user.click(await screen.findByRole('button',{name:'Lote geral 15855 Consultar andamento e previsão'}));
+  await screen.findByRole('heading',{name:label==='Acompanhamento'?'15587':/Pedidos do lote.*15587/});
+  await user.click(await screen.findByRole('button',{name:'Lote 15855 Consultar andamento e previsão'}));
   await waitFor(()=>expect(mock.link).toHaveBeenCalledWith('15855','batch-b',expect.any(AbortSignal)));
   expect(screen.getByTestId('location')).toHaveTextContent('batchId=batch-b');
   await act(async()=>{await Promise.resolve();});
   expect(screen.getByTestId('location')).toHaveTextContent('generalLot=15855');
-  expect(screen.queryByRole('heading',{name:label==='Acompanhamento'?'15587':/Pedidos do lote geral.*15587/})).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading',{name:label==='Acompanhamento'?'15587':/Pedidos do lote.*15587/})).not.toBeInTheDocument();
   await act(async()=>{finish('batch-b');});
-  await screen.findByRole('heading',{name:label==='Acompanhamento'?'15855':/Pedidos do lote geral.*15855/});
+  await screen.findByRole('heading',{name:label==='Acompanhamento'?'15855':/Pedidos do lote.*15855/});
   await waitFor(()=>expect(screen.getByTestId('location')).toHaveTextContent('batchId=batch-b'));
   expect(screen.getByTestId('location')).not.toHaveTextContent('batchId=batch-a');
  });
@@ -42,7 +42,7 @@ describe.each([['Acompanhamento',LotTrackingDashboard],['Integridade',LotIntegri
   mock.link.mockRejectedValue(new Error('Lote inexistente ou sem acesso'));
   mount(Page,'?generalLot=NEGADO&batchId=foreign');
   if(label==='Acompanhamento') await screen.findByRole('alert');
-  else await screen.findByText('Lote geral indisponível neste setor');
+  else await screen.findByText('Lote indisponível neste setor');
   expect(mock.detail).not.toHaveBeenCalled();
  });
 });

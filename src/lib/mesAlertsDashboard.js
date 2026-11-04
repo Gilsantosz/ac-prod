@@ -1,5 +1,7 @@
+import { formatLotDisplayText } from './lotDisplayText';
+
 export function formatAlertMessage(message) {
-  return String(message || '').replace(/lotes?\s+(?:(?:do|de)\s+)?clientes?/gi, (match) =>
+  return formatLotDisplayText(message).replace(/lotes?\s+(?:(?:do|de)\s+)?clientes?/gi, (match) =>
     /^lotes/i.test(match) ? 'Pedidos' : 'Pedido');
 }
 

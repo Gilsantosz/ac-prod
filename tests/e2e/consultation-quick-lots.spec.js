@@ -36,7 +36,7 @@ for (const width of [1280,390]) test(`atalhos de lotes ${width}: troca direta, d
   expect(catalog).toHaveLength(1);
   await page.getByRole('button',{name:'Lote 15945',exact:true}).click();
   expect(catalog).toHaveLength(1);
-  await expect(page.getByRole('heading',{name:'Lote geral / carga 15945',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Lote 15945',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Lote 15945 · em visualização',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('button',{name:'Lote 15944',exact:true})).toHaveAttribute('aria-pressed','false');
   expect(loads).toEqual([id(1),id(2)]);

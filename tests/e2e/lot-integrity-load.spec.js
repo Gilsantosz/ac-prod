@@ -61,13 +61,13 @@ test('catálogo e paginação aparecem sem calcular previsões coletivas', async
   await expect.poll(() => state.calls.filter(call => call.name.startsWith('get_')).length).toBe(2);
   await expect(page.getByText('SYNTH-10', { exact: true })).toBeVisible();
   release(); state.delay = null;
-  await expect(page.getByText('Pedidos do lote geral SYNTH-1', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pedidos do lote SYNTH-1', { exact: true })).toBeVisible();
 });
 
 test('link abre lote fora da primeira página sem consultar outro lote', async ({ page }) => {
   const state = await setup(page);
   await page.goto('integridade-lote?generalLot=SYNTH-OUTSIDE');
-  await expect(page.getByText('Pedidos do lote geral SYNTH-OUTSIDE', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pedidos do lote SYNTH-OUTSIDE', { exact: true })).toBeVisible();
   await expect.poll(() => state.calls.filter(call => call.name.startsWith('get_')).length).toBe(2);
   expect(state.calls.filter(call => call.name.startsWith('get_')).every(call => call.args.p_batch_id === outsideBatch)).toBe(true);
 });
@@ -75,26 +75,26 @@ test('link abre lote fora da primeira página sem consultar outro lote', async (
 test('erro não usa previsões antigas, não repete sozinho e Atualizar recupera', async ({ page }) => {
   const state = await setup(page);
   await page.goto('integridade-lote?generalLot=SYNTH-OUTSIDE');
-  await expect(page.getByText('Pedidos do lote geral SYNTH-OUTSIDE', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pedidos do lote SYNTH-OUTSIDE', { exact: true })).toBeVisible();
   state.failDetail = true;
   await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
-  await expect(page.getByText('Falha ao carregar os detalhes do lote geral', { exact: true })).toBeVisible();
+  await expect(page.getByText('Falha ao carregar os detalhes do lote', { exact: true })).toBeVisible();
   await expect(page.getByText('SYNTH-10', { exact: true })).toBeVisible();
-  await expect(page.getByText('Pedidos do lote geral SYNTH-OUTSIDE', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Pedidos do lote SYNTH-OUTSIDE', { exact: true })).toHaveCount(0);
   const calls = state.calls.filter(call => call.name.startsWith('get_')).length;
   await page.waitForTimeout(1500);
   expect(state.calls.filter(call => call.name.startsWith('get_')).length).toBe(calls);
   state.failDetail = false;
   await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
-  await expect(page.getByText('Pedidos do lote geral SYNTH-OUTSIDE', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pedidos do lote SYNTH-OUTSIDE', { exact: true })).toBeVisible();
   expect(state.calls.some(call => call.name === 'get_general_lot_tracking')).toBe(false);
 });
 
 test('falha do catálogo não aparece como lista vazia', async ({ page }) => {
   const state = await setup(page); state.failCatalog = true;
   await page.goto('integridade-lote');
-  await expect(page.getByText('Falha ao carregar os lotes gerais', { exact: true })).toBeVisible();
-  await expect(page.getByText('Nenhum lote geral ativo foi encontrado.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Falha ao carregar os lotes', { exact: true })).toBeVisible();
+  await expect(page.getByText('Nenhum lote ativo foi encontrado.', { exact: true })).toHaveCount(0);
   state.failCatalog = false;
   await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
   await expect(page.getByText('SYNTH-10', { exact: true })).toBeVisible();
@@ -103,6 +103,6 @@ test('falha do catálogo não aparece como lista vazia', async ({ page }) => {
 test('link sem acesso não abre o primeiro lote como substituto', async ({ page }) => {
   const state = await setup(page);
   await page.goto('integridade-lote?generalLot=SYNTH-MISSING');
-  await expect(page.getByText('Lote geral indisponível neste setor', { exact: true })).toBeVisible();
+  await expect(page.getByText('Lote indisponível neste setor', { exact: true })).toBeVisible();
   expect(state.calls.some(call => call.name.startsWith('get_'))).toBe(false);
 });

@@ -145,7 +145,7 @@ export default function LotKanban({ trace }) {
         name =
           lot.pcp_import_batch?.general_lot_code ||
           lot.lot_code ||
-          'Sem lote geral';
+          'Sem lote';
       }
 
       if (!groups[key]) {
@@ -302,8 +302,7 @@ export default function LotKanban({ trace }) {
                     : 'bg-muted-foreground/30',
                 )}
               />
-              <Package className="w-3.5 h-3.5 text-blue-500" /> Lote Geral
-              (Carga)
+              <Package className="w-3.5 h-3.5 text-blue-500" /> Lote
             </button>
           </div>
         </div>

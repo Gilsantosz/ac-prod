@@ -4,11 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const mocks = vi.hoisted(() => ({ colors: vi.fn(), pdf: vi.fn(), prepare: vi.fn(), user: { id: 'user-a', permission_version: 1 }, sector: { id: 'sector-a', name: 'LSM' } }));
+const mocks = vi.hoisted(() => ({ colors: vi.fn(), loads: vi.fn(), pdf: vi.fn(), prepare: vi.fn(), user: { id: 'user-a', permission_version: 1 }, sector: { id: 'sector-a', name: 'LSM' } }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.sector }) }));
-vi.mock('@/lib/lotIntegrityReportData', () => ({ fetchLotIntegrityReportColors: mocks.colors }));
+vi.mock('@/lib/lotIntegrityReportData', () => ({ fetchLotIntegrityReportColors: mocks.colors, fetchLotIntegrityReportLoads: mocks.loads }));
 vi.mock('@/lib/exportLotIntegrity', () => ({ exportLotIntegrityPdf: mocks.pdf, prepareLotIntegrityPdf: mocks.prepare }));
 vi.mock('@/lib/lotTrackingService', () => ({
   calculateLotBalance: lot => lot.balance,
@@ -37,6 +37,7 @@ beforeEach(() => {
   mocks.user = { id: 'user-a', permission_version: 1 };
   mocks.sector = { id: 'sector-a', name: 'LSM' };
   mocks.colors.mockReset().mockResolvedValue({ 'lot-a': [{ color: 'Branco', material: 'MDF Branco', quantity: 10 }] });
+  mocks.loads.mockReset().mockResolvedValue({ 'lot-a': '00424601' });
   mocks.pdf.mockReset().mockResolvedValue({ records: 1 });
   mocks.prepare.mockReset().mockResolvedValue({ blob: new Blob(['%PDF-1.3'], { type: 'application/pdf' }), filename: 'integridade-filtrada.pdf', records: 1 });
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:integridade-1'), revokeObjectURL: vi.fn() }));
@@ -47,6 +48,7 @@ describe('PDF da integridade com os pedidos filtrados', () => {
   it('não busca cores ao abrir a página; busca e exporta somente os pedidos do filtro combinado', async () => {
     await setup();
     expect(mocks.colors).not.toHaveBeenCalled();
+    expect(mocks.loads).not.toHaveBeenCalled();
     const user = userEvent.setup();
     await user.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ana');
     const selects = screen.getAllByRole('combobox');
@@ -59,9 +61,11 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     expect(fetched.batchId).toBe('batch-a');
     expect(fetched.clientLots.map(lot => lot.lot_id)).toEqual(['lot-a']);
     expect(fetched.signal).toBeInstanceOf(AbortSignal);
+    expect(mocks.loads).toHaveBeenCalledWith(fetched);
     const [report, guard] = mocks.pdf.mock.calls[0];
     expect(report.clientLots.map(lot => lot.lot_id)).toEqual(['lot-a']);
     expect(report).toMatchObject({ sector: mocks.sector, filters: { clientLotSearch: 'Ana', filterStatus: 'started', filterCell: 'cut', filterBalance: 'balanced' }, colorsByLot: { 'lot-a': [{ color: 'Branco', quantity: 10 }] } });
+    expect(report.loadsByLot).toEqual({ 'lot-a': '00424601' });
     expect(report.dataUpdatedAt).toBeGreaterThan(0);
     expect(guard.assertCurrent).toEqual(expect.any(Function));
   });
@@ -113,6 +117,7 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     expect(preview).toHaveAttribute('src', 'blob:integridade-1');
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Visualização do relatório de integridade');
     expect(mocks.prepare.mock.calls[0][0].clientLots.map(lot => lot.lot_id)).toEqual(['lot-a']);
+    expect(mocks.prepare.mock.calls[0][0].loadsByLot).toEqual({ 'lot-a': '00424601' });
     expect(mocks.pdf).not.toHaveBeenCalled();
     const download = screen.getByRole('link', { name: 'Baixar este PDF' });
     expect(download).toHaveAttribute('href', 'blob:integridade-1');

@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchLotIntegrityReportColors } from './lotIntegrityReportData';
+import { fetchLotIntegrityReportColors, fetchLotIntegrityReportLoads } from './lotIntegrityReportData';
 
 const mocks = vi.hoisted(() => ({ context: { id: 'sector-1', generation: 1 }, rows: [], queries: [], result: null, read: null }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({
@@ -44,7 +44,7 @@ beforeEach(() => { mocks.context = { id: 'sector-1', generation: 1 }; mocks.rows
 afterEach(() => vi.useRealTimers());
 
 describe('cores por pedido na exportação de integridade', () => {
-  it('consulta somente lote geral e pedidos filtrados, sem quantidade agregada nem reposição em dobro', async () => {
+  it('consulta somente lote e pedidos filtrados, sem quantidade agregada nem reposição em dobro', async () => {
     mocks.rows = [piece(1, { quantity: 99 }), piece(2, { status: 'replaced' }),
       piece(3, { status: 'cancelled' }), piece(4, { status: 'canceled' }),
       piece(5, { is_replacement: true }), piece(6, { is_replacement: null }),
@@ -180,7 +180,7 @@ describe('cores por pedido na exportação de integridade', () => {
     await expect(fetchLotIntegrityReportColors(input())).rejects.toMatchObject({ code: '42501' });
     mocks.result = { data: null, error: null };
     await expect(fetchLotIntegrityReportColors(input())).rejects.toThrow('Não foi possível confirmar');
-    await expect(fetchLotIntegrityReportColors(input({ batchId: '' }))).rejects.toThrow('Selecione um lote geral válido');
+    await expect(fetchLotIntegrityReportColors(input({ batchId: '' }))).rejects.toThrow('Selecione um lote válido');
     mocks.context = null;
     await expect(fetchLotIntegrityReportColors(input())).rejects.toMatchObject({ code: 'SECTOR_CONTEXT_CHANGED' });
   });
@@ -198,3 +198,26 @@ describe('cores por pedido na exportação de integridade', () => {
   });
 });
 
+
+describe('cargas no PDF de integridade', () => {
+  it('busca somente pedidos autorizados do lote pelo número de origem e preserva zeros à esquerda', async () => {
+    mocks.read = async ({ table }) => table === 'production_lots' ? { data: [
+      { id: LOT_A, pcp_import_batch_id: BATCH, order_number: '00146991' },
+      { id: LOT_B, pcp_import_batch_id: BATCH, order_number: '00147069' },
+    ] } : { data: [{ batch_id: BATCH, order_number: '00146991', load_code: '00424601' }] };
+    const result = await fetchLotIntegrityReportLoads(input({
+      clientLots: [{ lot_id: LOT_A, lot_code: 'OUTRO-CODIGO' }, { lot_id: LOT_B }],
+    }));
+    expect(result).toEqual({ [LOT_A]: '00424601' });
+    expect(mocks.queries).toEqual([
+      expect.objectContaining({ table: 'production_lots', pcp_import_batch_id: BATCH, id: [LOT_A, LOT_B] }),
+      expect.objectContaining({ table: 'pcp_order_load_assignments', batch_id: BATCH, order_number: ['00146991', '00147069'] }),
+    ]);
+  });
+
+  it('interrompe quando um pedido do relatório já não pertence ao lote autorizado', async () => {
+    mocks.result = { data: [] };
+    await expect(fetchLotIntegrityReportLoads(input())).rejects.toThrow('Os vínculos dos pedidos mudaram');
+    expect(mocks.queries).toHaveLength(1);
+  });
+});

@@ -129,7 +129,7 @@ describe('baixas externas por CSV', () => {
   it('rejects a missing list spanning multiple lots so a partial list cannot close either lot', () => {
     const p = parse('Código de barras;Lote;Pedido\n001;01;0001\n002;02;0002');
     const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
-    expect(rows.every(row => row.errors.some(error => error.includes('um único lote geral')))).toBe(true);
+    expect(rows.every(row => row.errors.some(error => error.includes('um único lote')))).toBe(true);
   });
   it.each(['packaging', 'shipping'])('keeps quantity one strict for %s', reportType => {
     const p = parse('Código de barras;Lote;Quantidade\n001;01;2\n002;01;\n003;01;0\n004;01;01.0000');

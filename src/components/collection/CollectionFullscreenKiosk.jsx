@@ -225,7 +225,7 @@ export default function CollectionFullscreenKiosk({
         {/* 2. Indicadores do lote geral em coleta */}
         <section className="lf-panel space-y-3 border border-border/60 bg-card p-4">
           <h3 className="border-b border-border/60 pb-3 text-sm font-bold">
-            Lote geral em coleta
+            Lote em coleta
           </h3>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KioskMetricCard label="Previsto" value={lotExpected} hint="Total da célula" icon={Activity} tone="slate" />

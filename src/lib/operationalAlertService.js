@@ -220,7 +220,7 @@ async function diagnose(captured) {
 
       const signature = `stuck_pieces_group:${group.batchId}:${group.lotId}:${group.stage}`;
 
-      const msg = `Lote Geral: ${batchCode} | Pedido: ${lotCode} (${customerName}) - ${count} peça(s) retida(s) em ${stageName} há mais de ${Math.round(group.maxTimeSpentHours)}h. A mais antiga desde: ${oldestDate}.`;
+      const msg = `Lote: ${batchCode} | Pedido: ${lotCode} (${customerName}) - ${count} peça(s) retida(s) em ${stageName} há mais de ${Math.round(group.maxTimeSpentHours)}h. A mais antiga desde: ${oldestDate}.`;
 
       alertsTriggered.push({
         signature,

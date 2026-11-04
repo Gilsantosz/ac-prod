@@ -67,7 +67,7 @@ for (const [width,theme] of [[1440,'light'],[390,'dark']]) test(`standby compone
     await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
     if(module==='PackagingPage') await page.getByRole('button',{name:/^Abrir capa CAPA-SINTÉTICA-001/}).click();
     if(module==='ShippingPage') await page.getByRole('button').filter({hasText:cover.cover_code}).click();
-    if(module==='ManualProductionEntryPage') { const lotChoice=page.getByRole('combobox',{name:'Lote geral da baixa manual',exact:true});if(await lotChoice.evaluate(node=>node.tagName)==='SELECT')await lotChoice.selectOption('11111111-1111-4111-8111-111111111111');else{await lotChoice.click();await page.getByRole('option',{name:/16001-SINTÉTICO/}).click();} await page.getByRole('spinbutton').fill('12'); }
+    if(module==='ManualProductionEntryPage') { const lotChoice=page.getByRole('combobox',{name:'Lote da baixa manual',exact:true});if(await lotChoice.evaluate(node=>node.tagName)==='SELECT')await lotChoice.selectOption('11111111-1111-4111-8111-111111111111');else{await lotChoice.click();await page.getByRole('option',{name:/16001-SINTÉTICO/}).click();} await page.getByRole('spinbutton').fill('12'); }
     if(module==='PackagingPage') await expect(page.getByText('VOL-SINTÉTICO-001',{exact:true}).first()).toBeVisible();
     if(module==='ShippingPage') await expect(page.getByRole('region',{name:'Dados do Transporte'})).toContainText('1 de 3');
     await page.screenshot({path:`${output}/${module}-${width}-${theme}.png`,fullPage:true,animations:'disabled'});

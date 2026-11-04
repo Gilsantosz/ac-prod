@@ -77,7 +77,7 @@ for (const [width, theme] of parityCases) test(`modais ${phase} ${width} ${theme
   const metrics={};
   const inspectModal=async (locator,key)=>{await locator.evaluate(node=>node.getAnimations().forEach(animation=>animation.finish()));metrics[key]=await locator.evaluate(node=>{const overlay=node.previousElementSibling,style=overlay?getComputedStyle(overlay):null,box=node.getBoundingClientRect();return {width:box.width,height:box.height,overlayBackground:style?.backgroundColor,backdropFilter:style?.backdropFilter};});if(isAfter){expect(metrics[key].backdropFilter).toBe('none');expect(Number(metrics[key].overlayBackground.match(/,\s*([\d.]+)\)$/)?.[1]||1)).toBeLessThan(.3);}};
   await page.goto(`consulta-pedidos?kind=general_lot&id=${batches[0].id}`);
-  await page.getByRole('heading', {name:'Lote geral / carga 16001',exact:true}).waitFor();
+  await page.getByRole('heading', {name:'Lote 16001',exact:true}).waitFor();
   await page.getByRole('button',{name:'Conciliar faltantes por CSV',exact:true}).click();
   const csv=page.getByRole('dialog',{name:'Conciliar faltantes por CSV',exact:true});
   await csv.getByLabel('CSV de peças ainda não embaladas',{exact:true}).setInputFiles({name:'faltantes_lote16001.csv',mimeType:'text/csv',buffer:Buffer.from('Lote;Pedido;Código de barras;Quantidade\n16001;2048;16001001;1')});
@@ -152,6 +152,6 @@ test('consulta o código de carga preservando zeros e mostra o pedido e o lote c
   await page.getByLabel('Número ou código', { exact: true }).fill('0042614');
   await page.getByRole('button', { name: 'Consultar', exact: true }).click();
   const results = page.getByRole('region', { name: 'Resultados da busca' });
-  await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2048 · Lote geral 16001/ })).toBeVisible();
+  await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2048 · Lote 16001/ })).toBeVisible();
   expect(state.writes).toEqual([]);
 });

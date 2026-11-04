@@ -405,7 +405,7 @@ export default function ShippingPage({ readOnly = true }) {
                       </div>
 
                       <div className="text-[10px] text-muted-foreground flex justify-between items-center w-full">
-                        <span>Lote Geral: {cover.general_lot_code}</span>
+                        <span>Lote: {cover.general_lot_code}</span>
                         <span className="font-mono">{cover.total_lots} lotes</span>
                       </div>
                     </button>

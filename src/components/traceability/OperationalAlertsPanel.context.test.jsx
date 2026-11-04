@@ -60,10 +60,10 @@ describe('Alerta de Fluxo do pedido', () => {
     mount();
     await screen.findByRole('button', { name: 'Abrir Detalhes' });
     expect(mock.rpc.mock.calls.every(([, args]) => args.p_filters.client_lot_id === clientLot)).toBe(true);
-    expect(screen.getByLabelText('Lote Geral')).toBeDisabled();
-    expect(screen.getByLabelText('Lote Geral')).toHaveValue('15921');
+    expect(screen.getByLabelText('Lote')).toBeDisabled();
+    expect(screen.getByLabelText('Lote')).toHaveValue('15921');
     await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros deste pedido' }));
-    expect(screen.getByLabelText('Lote Geral')).toHaveValue('15921');
+    expect(screen.getByLabelText('Lote')).toHaveValue('15921');
     expect(mock.requests.some(request => request.table === 'alert_action_history')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Resolver Alerta', exact: true })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar à integridade deste pedido' })).toHaveAttribute('href', scope.backUrl);

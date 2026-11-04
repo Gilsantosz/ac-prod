@@ -52,7 +52,7 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     await expect(page.getByText('SYNTH-3', { exact: true })).toBeVisible();
     await expect(page.getByText('Tempo aprendido por etapa', { exact: true })).toBeVisible();
     if (phase === 'after') {
-      const catalog = await page.getByRole('heading', { name: 'Lotes gerais em produção', exact: true }).boundingBox();
+      const catalog = await page.getByRole('heading', { name: 'Lotes em produção', exact: true }).boundingBox();
       const chart = await page.getByRole('heading', { name: 'Tempo aprendido por etapa', exact: true }).boundingBox();
       expect(catalog.y).toBeLessThan(chart.y);
       await expect(page.getByRole('button', { name: 'Atualizar', exact: true })).toBeEnabled();
