@@ -19,7 +19,8 @@ import ExternalPackagingResolution from './ExternalPackagingResolution';
 import './consultation-reference-modals.css';
 import { useExternalPackagingSession } from '@/hooks/useExternalPackagingSession';
 import { assertExternalPackagingScope } from '@/lib/externalPackagingSession';
-import { durableFileProcessingRequested, fileJobPending, fileJobStateLabel, getFileJob, stopFileJob, resumeFileJob } from '@/lib/fileProcessingService';
+import { externalPackagingRetryDelay, isExternalPackagingTransientFailure } from '@/lib/externalPackagingRetry.mjs';
+import { fileJobPending, fileJobStateLabel, getFileJob, stopFileJob, resumeFileJob } from '@/lib/fileProcessingService';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const COMPACT_ROWS = 3;
@@ -89,6 +90,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [readingName, setReadingName] = useState('');
   const durable = durableReceipt || data?.preparation || data?.latest?.execution;
   const durableActive = fileJobPending(durable);
+  const preparing = durableActive && durable.kind === 'external_preview';
   const working = processing || readingFile || validatingRows || runnerState.status === 'running' || durableActive;
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
@@ -99,6 +101,8 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const rowsId = useId();
   const rowsSectionId = useId();
   const busy = useRef(false);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const requestVersion = useRef(0);
   const fileVersion = useRef(0);
   const onDataLoadedRef = useRef(onDataLoaded);
@@ -152,7 +156,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   }, [open, lightweight, reload]);
 
   useEffect(() => {
-    if (!durableActive || !durable?.job_id) return;
+    if (processing || !durableActive || !durable?.job_id) return;
     let cancelled = false, timer;
     const operationScope = scope;
     const observe = async () => {
@@ -178,7 +182,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     };
     timer = setTimeout(observe, 1000 + Math.floor(Math.random() * 500));
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [durableActive, durable?.job_id, scope, sectorId, reload]);
+  }, [processing, durableActive, durable?.job_id, scope, sectorId, reload]);
 
   const observedRevision = useRef(runnerState.revision);
   useEffect(() => {
@@ -221,7 +225,6 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const latest = progress || data?.latest;
   const canMutate = !readOnly && data?.can_mutate === true;
   const preview = !durableActive && latest?.state === 'preview' && !draftDirty && (!progress || progress.id === data?.latest?.id) ? latest : null;
-  const prepareOnly = durableFileProcessingRequested() && data?.durable_processing === true && (draftDirty || !preview);
   const applying = durableActive ? { ...latest, state: 'applying', total: durable.total, processed: durable.processed } : latest?.state === 'applying' ? latest : null;
   const visibleRows = rowsExpanded ? data?.rows || [] : (data?.rows || []).slice(0, COMPACT_ROWS);
   const hasExpandableRows = offset > 0 || (data?.rows?.length || 0) > COMPACT_ROWS || data?.has_more;
@@ -282,15 +285,61 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         target = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
         if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
         if (target.durable === true && target.kind === 'external_preview') {
-          setFile(null); setParsed(null); setMapping(null);
-          setDurableReceipt(target); setProgress(null); setDraftDirty(false); setDeclared(false); setOpen(false);
-          await reload(0);
-          return;
+          const previewJobId = target.job_id;
+          const verifyPreviewReceipt = receipt => {
+            if (!previewJobId || receipt.job_id !== previewJobId || receipt.kind !== 'external_preview' ||
+                receipt.batch_id !== batchId || receipt.sector_id !== sectorId) {
+              throw new Error('O recibo da prévia não corresponde ao lote selecionado.');
+            }
+          };
+          verifyPreviewReceipt(target);
+          setDurableReceipt(target); setProgress(null);
+          if (previewOnly) {
+            setFile(null); setParsed(null); setMapping(null);
+            setDraftDirty(false); setDeclared(false); setOpen(false);
+            await reload(0);
+            return;
+          }
+          // The same explicit Apply click owns this continuation. A saved
+          // preview opened later or generated for review never triggers it.
+          let pollDelay = 1500;
+          let pollFailures = 0;
+          while (fileJobPending(target)) {
+            await new Promise(resolve => setTimeout(resolve, pollDelay));
+            if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+            assertExternalPackagingScope(jobScope);
+            try {
+              target = await getFileJob(previewJobId, sectorId);
+            } catch (failure) {
+              if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+              pollFailures += 1;
+              if (!isExternalPackagingTransientFailure(failure) || pollFailures > 3) throw failure;
+              pollDelay = externalPackagingRetryDelay(pollFailures, failure);
+              if (pollDelay > 30_000) throw failure;
+              setRetryMessage('A resposta demorou. Consultando novamente o recibo da prévia…');
+              continue;
+            }
+            if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+            verifyPreviewReceipt(target);
+            setDurableReceipt(target);
+            setRetryMessage('');
+            pollDelay = 1500;
+            pollFailures = 0;
+          }
+          if (target.state !== 'completed' || !target.resource_id) {
+            throw new Error(target.error || 'A prévia não foi concluída. Confira o recibo antes de aplicar.');
+          }
+          const importId = target.resource_id;
+          fresh = await reload(0);
+          if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+          target = fresh?.latest?.id === importId ? fresh.latest : { id: importId };
+          setDraftDirty(false);
+        } else {
+          setProgress(target); setDraftDirty(false);
+          fresh = await reload(0);
+          if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+          if (previewOnly) return;
         }
-        setProgress(target); setDraftDirty(false);
-        fresh = await reload(0);
-        if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
-        if (previewOnly) return;
         if (target.state === 'preview' && !target.can_apply) {
           setError('O relatório contém conflitos ou linhas inválidas. A prévia foi salva para revisão; nenhuma baixa foi aplicada.');
           return;
@@ -302,7 +351,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       }
       const freshTarget = fresh?.latest?.id === target?.id ? fresh.latest
         : target?.state === 'completed' && fresh?.active?.id === target.id ? fresh.active : null;
-      if (!resume && (!fresh?.can_mutate || fresh.lot_code !== data?.lot_code || !freshTarget)) {
+      if (!resume && (readOnlyRef.current || !fresh?.can_mutate || fresh.lot_code !== data?.lot_code || !freshTarget)) {
         throw new Error('A conciliação ou o acesso ao lote mudou. Atualize e revise o relatório antes de aplicar.');
       }
       if (!resume) target = freshTarget;
@@ -312,6 +361,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         return;
       }
       if (!String(fresh?.lot_code || '').trim()) throw new Error('O lote geral não foi confirmado pelo servidor. Atualize a consulta.');
+      assertExternalPackagingScope(jobScope);
       const confirmed = target.state === 'preview' ? await confirmExternalPackaging(target.id, fresh.lot_code, sectorId) : target;
       started = true;
       if (confirmed.durable === true && confirmed.job_id) {
@@ -415,11 +465,11 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     </div>
     {loading && <UploadProgress title="Carregando conciliação" description="Consultando o arquivo vigente e os faltantes deste lote." />}
     {!loading && data?.can_mutate === false && <p role="status" className="text-sm text-muted-foreground">Seu perfil tem acesso de consulta. Para enviar ou aplicar um CSV, é necessária a permissão “Conciliar faltantes por CSV”.</p>}
-    {data?.waiting_pcp && <p role="status" className="text-sm text-muted-foreground">A composição PCP ainda está sendo recebida. Você pode enviar o relatório oficial agora; a prévia aguardará a conclusão do PCP e precisará de revisão antes de aplicar.</p>}
+    {data?.waiting_pcp && <p role="status" className="text-sm text-muted-foreground">A composição PCP ainda está sendo recebida. O relatório pode aguardar a conclusão do PCP antes de validar a prévia.</p>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {jobError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{jobError}</p>}
     {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-      <p role="status">{durableActive && durable.kind === 'external_preview' ? `CSV recebido. ${fileJobStateLabel(durable)}. Revise a prévia quando estiver pronta para confirmar a aplicação.` : <>{durableActive ? `${fileJobStateLabel(durable)}: ` : 'Conciliação em processamento: '}{number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</>}{durableActive && ' O trabalho aceito continua no servidor após fechar esta página.'}</p>
+      <p role="status">{preparing ? `CSV recebido. ${fileJobStateLabel(durable)}. ${processing ? 'A aplicação começa automaticamente se a prévia for válida. Mantenha a consulta aberta até a confirmação.' : 'Revise a prévia quando estiver pronta para confirmar a aplicação.'}` : <>{durableActive ? `${fileJobStateLabel(durable)}: ` : 'Conciliação em processamento: '}{number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</>}{durableActive && !processing && ' O trabalho aceito continua no servidor após fechar esta página.'}</p>
       {retryMessage && <p role="status" className="text-sm text-amber-800">{retryMessage}</p>}
       {canMutate && <div className="flex flex-wrap gap-2">{!durableActive && <Button variant="outline" disabled={working} onClick={() => reconcile({ resume: true })}>Retomar processamento</Button>}
         <Button variant="outline" onClick={() => { session.pause(); setStopOpen(true); }}>Interromper restante</Button></div>}
@@ -509,13 +559,13 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             </section>
             <section className="csv-reference-step"><h3><span className="csv-reference-step-number">3</span>Declaração e processamento</h3>
               <label className="csv-reference-declaration"><Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} /><span>Este arquivo contém a lista completa de peças ainda não embaladas do lote geral {data?.lot_code}.<small>Ao confirmar, as peças ausentes do arquivo receberão baixa externa até Embalagem.</small></span></label>
-              <div className="csv-reference-actions"><Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}><Eye aria-hidden="true" />Gerar prévia sem aplicar</Button><Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile({ previewOnly: prepareOnly })}><Play aria-hidden="true" />{prepareOnly ? 'Preparar prévia do relatório' : 'Aplicar relatório oficial'}</Button></div>
+              <div className="csv-reference-actions"><Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}><Eye aria-hidden="true" />Gerar prévia sem aplicar</Button><Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile()}><Play aria-hidden="true" />Aplicar relatório oficial</Button></div>
               <details className="csv-reference-method"><summary>Como o sistema aplica este arquivo</summary><p>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. As peças presentes continuam em reposição; as ausentes são concluídas e saem da fila ativa. O histórico é preservado.</p><p>A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p><p>O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas exigem correção.</p></details>
             </section>
             {preview && <div className="space-y-3 rounded-xl border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Button variant="outline" disabled={working || !canMutate} onClick={() => resolve(null)}>Recalcular arquivo salvo</Button></div><Counts summary={preview} compact />{preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}{!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Revise as associações abaixo ou corrija os dados de origem e gere uma nova prévia.</p>}{preview.can_apply && <p className="text-sm">Ao clicar em <strong>Aplicar relatório oficial</strong>, o sistema confirma o lote {data?.lot_code} e processa as baixas do complemento e as reposições dos faltantes.</p>}</div>}
             {preview && canMutate && <ExternalPackagingResolution importId={preview.id} sectorId={sectorId} rows={data?.pending_rows} disabled={working} onResolve={resolve} />}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            {processing && <UploadProgress title={applying ? 'Aplicando relatório oficial' : 'Validando e enviando relatório'} completed={applying ? Number(applying.processed) : undefined} total={applying ? Number(applying.total) : undefined} description={applying ? `${number(applying.processed)} de ${number(applying.total)} peças confirmadas. Aguarde a conclusão.` : 'Conferindo o lote, as associações e as reposições antes da baixa.'} />}
+            {processing && <UploadProgress title={preparing ? 'Preparando a prévia do relatório' : applying ? 'Aplicando relatório oficial' : 'Validando e enviando relatório'} completed={applying && !preparing ? Number(applying.processed) : undefined} total={applying && !preparing ? Number(applying.total) : undefined} description={preparing ? 'A prévia será conferida antes de iniciar a aplicação. Mantenha esta consulta aberta até a confirmação.' : applying ? `${number(applying.processed)} de ${number(applying.total)} peças confirmadas. Aguarde a conclusão.` : 'Conferindo o lote, as associações e as reposições antes da baixa.'} />}
           </div>
           <aside className="csv-reference-aside" aria-label="Resumo e progresso do arquivo">
             <section><h3>Resumo do arquivo</h3><div className="csv-reference-file-summary"><FileText aria-hidden="true" /><div><strong>{file?.name || !draftDirty && latest?.file_name || 'Nenhum arquivo selecionado'}</strong><p>{file ? `${number(Math.ceil(file.size / 1024))} KB · ${number(parsed?.rows.length)} linhas` : !draftDirty && latest?.id ? 'Relatório salvo no servidor' : 'CSV ou TSV · até 2 MB'}</p><p>{!file && !draftDirty && latest?.created_at ? new Date(latest.created_at).toLocaleString('pt-BR') : `Lote geral ${data?.lot_code || '—'}`}</p></div></div></section>
@@ -531,7 +581,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
               ['metric-completion', 'Peças a baixar até Embalagem', preview?.completion_count],
               ['metric-conflict', 'Conflitos de associação', preview?.conflict_count],
               ['metric-invalid', 'Linhas inválidas / não identificadas', preview?.invalid_count],
-            ].map(([kind, label, value]) => <div key={kind} className={kind}><dt>{label}</dt><dd>{value === undefined || value === null ? '—' : number(value)}</dd></div>)}</dl>{!preview && <p className="csv-reference-method">Gere a prévia para conferir as associações e baixas no lote. Nenhuma baixa foi aplicada.</p>}</section>
+            ].map(([kind, label, value]) => <div key={kind} className={kind}><dt>{label}</dt><dd>{value === undefined || value === null ? '—' : number(value)}</dd></div>)}</dl>{!preview && <p className="csv-reference-method">Ao aplicar o relatório oficial, a prévia será gerada e validada antes de iniciar as baixas.</p>}</section>
           </aside>
         </div>
       </DialogContent>
