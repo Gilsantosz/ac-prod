@@ -62,6 +62,7 @@ export default function LotCard({ lot, _stage, onAdvance, onBlock, onUnblock, ca
           <p className="text-xs text-muted-foreground truncate">
             {order?.customer_trade_name || order?.customer_name || '—'} · {order?.order_number || order?.order_code || lot.order_number || '—'}
           </p>
+          {lot.pcp_order_load_code && <p className="break-words text-xs text-muted-foreground">Carga <strong className="text-foreground">{lot.pcp_order_load_code}</strong></p>}
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {isBlocked && <Lock className="w-3.5 h-3.5 text-red-500" />}

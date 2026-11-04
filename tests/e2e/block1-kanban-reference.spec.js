@@ -7,7 +7,7 @@ test.use({ serviceWorkers: 'block' });
 const phase = process.env.LEOFLOW_BLOCK1_PHASE || 'after';
 const output = process.env.LEOFLOW_BLOCK1_OUTPUT || '/tmp/leoflow-block1-kanban';
 const stages = ['cut', 'edge', 'drill', 'cnc', 'joinery', 'separation', 'packaging', 'completed'];
-const lots = stages.map((stage, i) => ({ id: `history-${i}`, sector_id: LSM, lot_code: `L${1001 + i}`, current_stage: stage, is_active: true, status: 'in_progress', production_order_id: `history-order-${i}`, planned_quantity: 120, product_name: 'Cozinha Completa', started_at: '2026-10-28T10:00:00Z' }));
+const lots = stages.map((stage, i) => ({ id: `history-${i}`, sector_id: LSM, lot_code: `L${1001 + i}`, current_stage: stage, is_active: true, status: 'in_progress', production_order_id: `history-order-${i}`, ...(i === 0 ? { pcp_import_batch_id: 'history-batch-0', order_number: '2048' } : {}), planned_quantity: 120, product_name: 'Cozinha Completa', started_at: '2026-10-28T10:00:00Z' }));
 const orders = lots.map((lot, i) => ({ id: lot.production_order_id, order_number: `${2048 + i}`, customer_name: `Cliente ${['Alpha', 'Beta', 'Gama', 'Delta', 'Ômega', 'Sigma', 'Alfa', 'Zeta'][i]}`, product_name: 'Cozinha Completa', delivery_date: '2026-11-05' }));
 const readings = Array.from({ length: 12 }, (_, i) => ({ id: `history-reading-${i}`, lot_id: lots[0].id, tag_value: `123456${String(i).padStart(2, '0')}`, step_name: stages[i % 5], cell_name: ['Corte 01', 'Bordo 01', 'Furação 01', 'Usinagem 01', 'Marcenaria 01'][i % 5], machine_name: ['Serra 01', 'Coladeira 01', 'Furadeira 01', 'CNC 01', 'CNC 02'][i % 5], operator: `Colaborador ${i + 1}`, status: i === 3 ? 'rejected' : 'approved', shift: i % 2 ? '2' : '1', quantity: 1, created_at: `2026-10-${i < 6 ? '28' : '29'}T${String(10 + i % 5).padStart(2, '0')}:30:00Z` }));
 
@@ -16,7 +16,7 @@ async function fixture(page, baseURL, theme) {
   await page.route('**/rest/v1/**', async route => {
     const request = route.request(), url = new URL(request.url()), name = url.pathname.split('/').pop().replace(/^ws_data_/, '');
     if (request.method() !== 'GET') return route.fallback();
-    const tables = { active_traceability_lots: lots, production_lots: lots, production_orders: orders, production_stage_readings: readings, lot_step_events: [{ id: 'event-start', lot_id: lots[0].id, step_code: 'cut', event_type: 'start', notes: 'Lote iniciado na etapa de Corte.', created_at: '2026-10-28T09:30:00Z', operator: 'Colaborador 01' }] };
+    const tables = { active_traceability_lots: lots, production_lots: lots, production_orders: orders, pcp_order_load_assignments: [{ batch_id: 'history-batch-0', order_number: '2048', load_code: '00424614' }], production_stage_readings: readings, lot_step_events: [{ id: 'event-start', lot_id: lots[0].id, step_code: 'cut', event_type: 'start', notes: 'Lote iniciado na etapa de Corte.', created_at: '2026-10-28T09:30:00Z', operator: 'Colaborador 01' }] };
     if (!tables[name]) return route.fallback();
     let rows = tables[name].filter(row => [...url.searchParams].every(([key, value]) => !value.startsWith('eq.') || row[key] === undefined || String(row[key]) === value.slice(3)));
     if (name === 'production_stage_readings' && url.searchParams.get('lot_id')?.startsWith('in.')) rows = rows.map(({ shift: _shift, ...row }) => row);
@@ -44,6 +44,8 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
       await expect(page.getByText('120 peças', { exact: true })).toBeVisible();
       await expect(page.getByText('05/11/2026', { exact: true })).toBeVisible();
       await expect(page.getByText('Pedido 2048', { exact: true })).toBeVisible();
+      await expect(catalog.getByRole('button', { name: /L1001.*Carga 00424614/ })).toBeVisible();
+      await expect(page.getByText('Carga 00424614', { exact: true }).last()).toBeVisible();
       const table = page.getByRole('table', { name: 'Leituras do lote' });
       await expect(table.locator('tbody tr')).toHaveCount(5);
       await page.getByRole('button', { name: /Ver todas as leituras/ }).click();

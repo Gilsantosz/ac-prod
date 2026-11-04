@@ -62,6 +62,7 @@ describe('replacementPdfReportService — Geração de Relatórios PDF', () => {
         destination_cell_name: 'Corte',
         lot_code: '26072640',
         order_number: '940002',
+        pcp_order_load_code: '00424614',
         customer_name: 'CLIENTE TESTE AC.PROD',
         environment_name: 'LOTE TESTE 40 - ROTA 2',
         route_steps: ['cut', 'edge', 'drill', 'separation', 'packaging'],
@@ -88,5 +89,6 @@ describe('replacementPdfReportService — Geração de Relatórios PDF', () => {
 
     expect(result.pdfArrayBuffer).toBeInstanceOf(ArrayBuffer);
     expect(result.pdfArrayBuffer.byteLength).toBeGreaterThan(5_000);
+    expect(new TextDecoder().decode(result.pdfArrayBuffer)).toContain('00424614');
   });
 });

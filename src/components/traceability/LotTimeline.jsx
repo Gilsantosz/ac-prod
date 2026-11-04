@@ -121,7 +121,7 @@ export default function LotTimeline({ trace, filters = {}, onAvailableShifts }) 
       <label className="lf-history-search"><span className="sr-only">Buscar lote ou cliente no histórico</span><input value={lotSearch} onChange={event => setLotSearch(event.target.value)} placeholder="Buscar lote ou cliente…" /><Search aria-hidden="true" /></label>
       <div className="lf-history-lot-list">
         {matchingLots.map(lot => <button type="button" key={lot.id} aria-pressed={selectedLotId === lot.id} onClick={() => { setSelectedLotId(lot.id); setShowAllReadings(false); setShowAllEvents(false); }}>
-          <span className="lf-history-lot-name"><strong>{lot.lot_code}</strong><small>{lot.production_orders?.customer_name || lot.customer_name || 'Cliente não informado'}</small></span>
+          <span className="lf-history-lot-name"><strong>{lot.lot_code}</strong><small>{lot.production_orders?.customer_name || lot.customer_name || 'Cliente não informado'}</small>{lot.pcp_order_load_code && <small>Carga {lot.pcp_order_load_code}</small>}</span>
           <span className="lf-history-stage" style={{ '--history-stage': stageColor(lot.current_stage) }}><i aria-hidden="true" />{stageLabel(lot.current_stage)}</span><ChevronRight aria-hidden="true" />
         </button>)}
         {!matchingLots.length && <p className="lf-history-empty">Nenhum lote encontrado.</p>}
@@ -130,7 +130,7 @@ export default function LotTimeline({ trace, filters = {}, onAvailableShifts }) 
     <div className="lf-history-details">
       {!selectedLot ? <div className="lf-history-placeholder"><GitBranch aria-hidden="true" /><p>Selecione um lote para ver o histórico</p><small>O histórico mostra todos os eventos e movimentações do lote</small></div> : <>
         <section className="lf-history-context" aria-label="Identificação do lote acessado">
-          <h3>Lote {selectedLot.lot_code}<span className="lf-history-stage" style={{ '--history-stage': stageColor(selectedLot.current_stage) }}><i aria-hidden="true" />{stageLabel(selectedLot.current_stage)}</span>{(order?.order_code || order?.order_number) && <small className="lf-history-order">Pedido {order.order_code || order.order_number}</small>}</h3>
+          <h3>Lote {selectedLot.lot_code}<span className="lf-history-stage" style={{ '--history-stage': stageColor(selectedLot.current_stage) }}><i aria-hidden="true" />{stageLabel(selectedLot.current_stage)}</span>{(order?.order_code || order?.order_number) && <small className="lf-history-order">Pedido {order.order_code || order.order_number}</small>}{selectedLot.pcp_order_load_code && <small className="lf-history-order">Carga {selectedLot.pcp_order_load_code}</small>}</h3>
           <dl><div><dt>Cliente</dt><dd>{order?.customer_name || selectedLot.customer_name || '—'}</dd></div><div><dt>Produto</dt><dd>{selectedLot.product_name || order?.product_name || '—'}</dd></div><div><dt>Qtd. planejada</dt><dd>{quantity !== undefined && quantity !== null && Number.isFinite(Number(quantity)) ? `${Number(quantity).toLocaleString('pt-BR')} peças` : '—'}</dd></div><div><dt>Início da produção</dt><dd>{formatDate(start)}</dd></div><div><dt>Previsão de término</dt><dd>{formatDate(selectedLot.expected_completion_date || order?.delivery_date || order?.finalization_date)}</dd></div></dl>
         </section>
         <section className="lf-history-collection">

@@ -51,6 +51,7 @@ export default function ReplacementQueueWorkspace({ queue, loading, pendingLoadi
   });
   const currentOrder = useMemo(() => detail.data && selected ? { ...detail.data,
     status: selected.status || detail.data.status,
+    pcp_order_load_code: detail.data.pcp_order_load_code || selected.pcp_order_load_code,
     replacement_piece: { ...detail.data.replacement_piece, completed_steps: selected.completed_steps || detail.data.replacement_piece?.completed_steps || [] },
   } : null, [detail.data, selected]);
   return <section className="lf-queue-workspace lf-panel space-y-4 border border-border/60 bg-card p-3 sm:p-4" aria-label="Peças para reposição">
@@ -71,7 +72,7 @@ export default function ReplacementQueueWorkspace({ queue, loading, pendingLoadi
       <aside aria-label="Selecionar peça da fila" className="max-h-[75vh] space-y-2 overflow-y-auto">
         <p className="p-2 text-xs text-muted-foreground">{matches.length} peça(s) · selecione para conferir</p>
         {matches.map(item => { const piece = replacementDisplayPiece(item); const dimensions = [piece.length, piece.width, piece.thickness].every(value => Number(value) > 0) ? [piece.length, piece.width, piece.thickness].map(value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })).join(' × ') : null; return <button key={item.reading_id || item.replacement_order_id} aria-pressed={selected === item} onClick={() => setSelectedId(item.replacement_order_id)} className={`relative w-full space-y-1.5 rounded-lg border p-3 pr-7 text-left transition-colors ${selected === item ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-border/60 hover:bg-secondary/30'}`}>
-          <p className="text-[11px] font-semibold">{item.replacement_code} · Lote {piece.general_lot_code || '—'} · Pedido {piece.order_number || '—'}</p>
+          <p className="text-[11px] font-semibold">{item.replacement_code} · Lote {piece.general_lot_code || '—'} · Pedido {piece.order_number || '—'}{piece.pcp_order_load_code && <> · Carga {piece.pcp_order_load_code}</>}</p>
           <p className="break-words text-xs font-semibold">{piece.piece_name}{dimensions && <span className="font-normal text-muted-foreground"> · {dimensions} mm</span>}</p><p className="break-all font-mono text-xs text-muted-foreground">{piece.traceability_code}</p><ChevronRight className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         </button>; })}
       </aside>

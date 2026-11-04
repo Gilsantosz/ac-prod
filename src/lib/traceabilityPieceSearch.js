@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { attachPcpOrderLoadCodes } from './pcpOrderLoadService';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { buildPieceRouteProgress } from '@/lib/productionHistoryService';
 import { CONSULTATION_EXCLUDED_STATUSES } from '@/lib/orderConsultationModel.mjs';
@@ -69,7 +70,7 @@ export async function searchTraceabilityPieces({ text, mode = 'piece', after = n
   const contextual = candidates.map(piece => {
     const lot = lotMap.get(piece.lot_id), order = orderMap.get(piece.production_order_id || lot?.production_order_id || lot?.order_id);
     const batch = batchMap.get(piece.pcp_import_batch_id || lot?.pcp_import_batch_id);
-    return { ...piece, general_lot_code: piece.general_lot_code || batch?.general_lot_code || lot?.general_lot_code,
+    return { ...piece, pcp_import_batch_id: piece.pcp_import_batch_id || lot?.pcp_import_batch_id, general_lot_code: piece.general_lot_code || batch?.general_lot_code || lot?.general_lot_code,
       order_number: piece.order_number || order?.order_number || order?.order_code || lot?.order_number || lot?.lot_code,
       customer_name: piece.customer_name || order?.customer_name || lot?.customer_name };
   }).filter(piece => (!clean(lotCode) || clean(piece.general_lot_code) === clean(lotCode))
@@ -90,7 +91,9 @@ export async function searchTraceabilityPieces({ text, mode = 'piece', after = n
       readings.push(...response.data.filter(row => ids.includes(row.piece_id)));
     } while (readings.length < total);
   }
-  return { pieces: contextual.map(piece => {
+  const piecesWithLoads = await attachPcpOrderLoadCodes(contextual, signal).catch(() => contextual);
+  assertCurrent();
+  return { pieces: piecesWithLoads.map(piece => {
     const ownReadings = readings.filter(row => row.piece_id === piece.id);
     return { ...piece, readings: ownReadings, route_progress: buildPieceRouteProgress({ id: piece.lot_id }, [piece], ownReadings) };
   }), has_more: matched.length > PAGE_SIZE, next_after: matched.length > PAGE_SIZE ? { id:candidates.at(-1).id, mode:resolvedMode } : null };

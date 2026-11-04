@@ -37,9 +37,11 @@ describe('ficha de reposição na própria página', () => {
   });
   it('mostra só a peça selecionada, avisa esquema não oficial e permite selecionar outra com a mesma usinagem', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: records }} /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: [{ ...records[0], pcp_order_load_code: '00424614' }, records[1]] }} /></QueryClientProvider>);
     const first = await screen.findByRole('heading', { name: 'FUNDO 0', exact: true });
     expect(first).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary')).getByRole('button', { name: /REP-0.*Carga 00424614/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Detalhes da peça de reposição' })).getByText('00424614')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText('DESENHO NÃO OFICIAL')).toBeInTheDocument();
     expect(screen.getByText('6 mm')).toBeInTheDocument();
