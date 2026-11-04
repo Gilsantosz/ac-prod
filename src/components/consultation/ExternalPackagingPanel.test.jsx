@@ -57,7 +57,7 @@ it('uses only authorized pending-PCP metadata while preparing a preview and neve
  render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight/>);
  await userEvent.click(await screen.findByRole('button',{name:'Conciliar faltantes por CSV'}));
  const dialog=screen.getByRole('dialog');await userEvent.upload(within(dialog).getByLabelText('CSV de peças ainda não embaladas'),selected);
- await userEvent.click(declaration());const prepare=within(dialog).getByRole('button',{name:'Preparar prévia do relatório'});
+ await userEvent.click(declaration());const prepare=within(dialog).getByRole('button',{name:'Gerar prévia sem aplicar'});
  await waitFor(()=>expect(prepare).toBeEnabled());await userEvent.click(prepare);
  await waitFor(()=>expect(service.previewExternalPackaging).toHaveBeenCalledOnce());
  expect(service.confirmExternalPackaging).not.toHaveBeenCalled();expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
@@ -118,7 +118,7 @@ it('does not automatically show a newer draft as the official missing CSV', asyn
 it('shows the saved durable preview and its declared quantity without expanding history or reuploading', async () => {
   vi.stubEnv('VITE_DURABLE_FILE_JOBS_V1', 'true');
   const ready = { ...summary, declared_missing_quantity: 27, missing_count: 19 };
-  const receipt = { durable: true, job_id: 'prepare-1', kind: 'external_preview', state: 'queued' };
+  const receipt = { durable: true, job_id: 'prepare-1', kind: 'external_preview', state: 'queued', batch_id: 'batch-1', sector_id: 'sector-lsm' };
   service.loadExternalPackaging.mockResolvedValue({ ...base, durable_processing: true });
   service.previewExternalPackaging.mockResolvedValueOnce(receipt);
   getFileJob.mockImplementationOnce(async () => {
@@ -130,7 +130,7 @@ it('shows the saved durable preview and its declared quantity without expanding 
   await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
   await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
   await userEvent.click(declaration());
-  await userEvent.click(screen.getByRole('button', { name: 'Preparar prévia do relatório' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' }));
 
   expect(await screen.findByText(/CSV recebido\. Na fila/)).toBeVisible();
   const review = await screen.findByRole('button', { name: 'Revisar prévia' }, { timeout: 3000 });
@@ -143,6 +143,50 @@ it('shows the saved durable preview and its declared quantity without expanding 
   expect(service.readExternalPackagingFile).toHaveBeenCalledOnce();
   expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
 });
+
+it('queues the same validated durable preview for application with one click, even when it waits for PCP', async () => {
+  const receipt = { durable: true, job_id: 'prepare-1', kind: 'external_preview', state: 'waiting_pcp', batch_id: 'batch-1', sector_id: 'sector-lsm' };
+  const execution = { ...receipt, job_id: 'apply-1', kind: 'external', state: 'queued', resource_id: summary.id };
+  service.loadExternalPackaging.mockResolvedValue({ ...base, durable_processing: true, waiting_pcp: true, metadata_only: true });
+  service.previewExternalPackaging.mockResolvedValueOnce(receipt);
+  getFileJob.mockImplementationOnce(async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, durable_processing: true, latest: summary });
+    return { ...receipt, state: 'completed', resource_id: summary.id };
+  }).mockResolvedValue(execution);
+  service.confirmExternalPackaging.mockResolvedValue(execution);
+
+  render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+  await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+  await userEvent.click(declaration());
+  await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+
+  expect(await screen.findByText(/A aplicação começa automaticamente/)).toBeVisible();
+  await waitFor(() => expect(service.confirmExternalPackaging).toHaveBeenCalledExactlyOnceWith('import-1', '15924', 'sector-lsm'), { timeout: 4000 });
+  expect(service.previewExternalPackaging).toHaveBeenCalledOnce();
+  expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Revisar prévia' })).not.toBeInTheDocument();
+}, 10_000);
+
+it.each([
+  ['conflito na prévia', { ...summary, can_apply: false, conflict_count: 1 }, /O relatório contém conflitos/],
+  ['prévia substituída', { ...summary, id: 'another-import' }, /A conciliação ou o acesso ao lote mudou/],
+])('não confirma automaticamente com %s', async (_case, latest, error) => {
+  const receipt = { durable: true, job_id: 'prepare-1', kind: 'external_preview', state: 'queued', batch_id: 'batch-1', sector_id: 'sector-lsm' };
+  service.previewExternalPackaging.mockResolvedValueOnce(receipt);
+  getFileJob.mockImplementationOnce(async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest });
+    return { ...receipt, state: 'completed', resource_id: summary.id };
+  });
+  render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+  await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+  await userEvent.click(declaration());
+  await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+  expect(await within(screen.getByRole('dialog')).findByText(error, {}, { timeout: 4000 })).toBeVisible();
+  expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+}, 10_000);
 
 it('keeps the durable job failure visible after refreshing the panel', async () => {
   const receipt = { job_id: 'prepare-2', kind: 'external_preview', state: 'queued' };

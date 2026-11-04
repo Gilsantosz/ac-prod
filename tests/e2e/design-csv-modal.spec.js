@@ -100,3 +100,70 @@ for (const config of fixtures) {
     expect(errors).toEqual([]);
   });
 }
+
+test('one Apply click prepares the CSV and confirms the validated preview', async ({ page }) => {
+  const durable = process.env.VITE_DURABLE_FILE_JOBS_V1 === 'true';
+  const name = 'faltantes-16001-sintetico.csv';
+  const importId = '00000000-0000-4000-8000-000000000801';
+  const prepare = { durable: true, job_id: 'prepare-1', kind: 'external_preview', batch_id: batch, sector_id: LSM, state: 'queued' };
+  const preview = { id: importId, file_name: name, state: 'preview', total: 3, processed: 0, can_apply: true };
+  const completed = { ...preview, state: 'completed', processed: 3, created_at: '2026-11-01T12:00:00Z' };
+  const execution = { ...prepare, job_id: 'apply-1', kind: 'external', resource_id: importId, state: 'queued' };
+  const submissions = [];
+  let latest = null;
+
+  await page.routeWebSocket('**supabase.co**', socket => socket.close());
+  await pcpFixture(page);
+  await choosePcpSector(page, LSM);
+  await page.route('**/rest/v1/**', async route => {
+    const request = route.request(), url = new URL(request.url()), rpc = url.pathname.split('/').pop();
+    const json = data => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
+    if (rpc === 'can_view_order_consultation') return json(true);
+    if (rpc === 'file_processing_capabilities_v1') return json({ external: durable });
+    if (['get_external_packaging_v1', 'get_external_packaging_status_v2'].includes(rpc)) {
+      return json({ can_mutate: true, durable_processing: durable, sector_id: LSM, batch_id: batch, lot_code: '16001', latest, active: latest?.state === 'completed' ? latest : null, history: [], rows: [], has_more: false });
+    }
+    if (rpc === 'get_general_lot_consultation_v1') {
+      return json({ version: 1, complete: true, found: true, sector_id: LSM, batch_id: batch, as_of: '2026-11-01T12:00:00Z', record: { id: batch, general_lot_code: '16001', file_name: 'fixture.csv' }, lots: [], pieces: [], orders: [], batches: [{ id: batch, general_lot_code: '16001' }], piece_count: 0 });
+    }
+    if (['queue_external_packaging_preview_v1', 'preview_external_packaging_v1'].includes(rpc)) {
+      submissions.push('preview');
+      expect(request.postDataJSON()).toMatchObject({ p_batch_id: batch, p_file_name: name });
+      if (durable) return json(prepare);
+      latest = preview;
+      return json(preview);
+    }
+    if (rpc === 'get_file_job_v1') {
+      const id = request.postDataJSON().p_job_id;
+      if (id === prepare.job_id) {
+        latest = preview;
+        return json({ ...prepare, state: 'completed', resource_id: importId });
+      }
+      expect(id).toBe(execution.job_id);
+      latest = completed;
+      return json({ ...execution, state: 'completed' });
+    }
+    if (['queue_external_packaging_v1', 'confirm_external_packaging_v1'].includes(rpc)) {
+      submissions.push('confirm');
+      expect(request.postDataJSON()).toEqual({ p_import_id: importId, p_confirmation: '16001' });
+      return json(durable ? execution : { ...preview, state: 'applying' });
+    }
+    if (rpc === 'apply_external_packaging_chunk_v1') {
+      expect(durable).toBe(false);
+      latest = completed;
+      return json(completed);
+    }
+    return route.fallback();
+  });
+
+  await page.goto(`consulta-pedidos?kind=general_lot&id=${batch}`);
+  await page.getByRole('button', { name: 'Conciliar faltantes por CSV', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Conciliar faltantes por CSV', exact: true });
+  await dialog.getByLabel('CSV de peças ainda não embaladas').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from('Lote;Pedido;Rastreabilidade;Quantidade\n16001;2048;12345678;1\n') });
+  await dialog.getByRole('checkbox', { name: declaration }).check();
+  await dialog.getByRole('button', { name: 'Aplicar relatório oficial', exact: true }).click();
+  await expect.poll(() => submissions).toEqual(['preview', 'confirm']);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(/faltantes-16001-sintetico.csv ·/)).toBeVisible();
+  expect(submissions).toEqual(['preview', 'confirm']);
+});
