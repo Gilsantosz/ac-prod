@@ -99,7 +99,6 @@ function detailBlocks(data) {
   const colorLabel = material.lines[0].startsWith(`Material: ${data.MATERIAL} | Cor / cava: `) ? 'Cor / cava' : 'Cor';
   const repeatedProgram = [data.USINAGEM_LADO_A, data.USINAGEM_LADO_B].some(program => program && program === data.MODULO);
   return [
-    ...(data.CARGA ? [field('Carga', data.CARGA)] : []),
     field('Cliente', data.CLIENTE), field('Ambiente', data.AMBIENTE), field('Peça', pieceLabelDescription(data)),
     pair(field('Material', data.MATERIAL), field(colorLabel, data.COR)),
     ...(material.lines.length > 1 ? [field('Cor da cava', data.CAVA)] : []),
@@ -133,12 +132,12 @@ function wrapDetailBlock(doc, runs, size) {
   }
   return lines.filter(line => line.runs.length);
 }
-function detailLayout(doc, data) {
+function detailLayout(doc, data, headerOffset) {
   const blocks = detailBlocks(data);
   for (let size = 9; size >= 6.5; size -= .25) {
     const lines = blocks.flatMap(runs => wrapDetailBlock(doc, runs, size));
     const step = size * .352778 * 1.03;
-    if (lines.length * step <= 32) return { lines, step, size };
+    if (lines.length * step <= 32 - headerOffset) return { lines, step, size };
   }
   throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira descrições e observações; nenhum dado foi cortado.`);
 }
@@ -172,22 +171,36 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
       'Sem código de coleta ou programa de usinagem.', 'Esquema ilustrativo · conferir medidas e projeto.']
       .flatMap(value => { font(doc, 8); return doc.splitTextToSize(value, 96); }) : [];
     if (referenceLines.length > 10) throw new Error('A origem do CSV excede o espaço da etiqueta. Nenhuma informação foi cortada.');
-    return { details: detailLayout(doc, data), referenceLines };
+    font(doc, 6);
+    const longLoad = data.CARGA && doc.getTextWidth(data.CARGA) > 19;
+    const loadLines = longLoad ? doc.splitTextToSize(`Carga: ${data.CARGA}`, DETAIL_WIDTH) : [];
+    const headerOffset = loadLines.length * 2.4;
+    return { details: detailLayout(doc, data, headerOffset), referenceLines, loadLines, headerOffset };
   });
   return { doc, plans, pageFormat, feedOrientation };
 }
 function drawPieceLabel(doc, d, plan) {
   // Leave the cut/feed margins blank: no printed frame or decorative dividers.
   // Physical size, barcode modules and quiet zones stay unchanged.
-  font(doc, 7.5); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Lote', 44, 5.5);
-  fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 36, 18.5, true); fitText(doc, d.LOTE, 44, 10.5, 28, 17.5, true);
+  font(doc, 7.5);
+  doc.text('Pedido', DETAIL_X, 5.5);
+  doc.text('Lote', d.CARGA ? 33 : 44, 5.5);
+  fitText(doc, d.PEDIDO, DETAIL_X, 10.5, d.CARGA ? 26 : 36, d.CARGA ? 15 : 18.5, true);
+  fitText(doc, d.LOTE, d.CARGA ? 33 : 44, 10.5, d.CARGA ? 19 : 28, d.CARGA ? 14.5 : 17.5, true);
+  if (plan.loadLines.length) {
+    font(doc, 6);
+    plan.loadLines.forEach((line, index) => doc.text(line, DETAIL_X, 13.1 + index * 2.4));
+  } else if (d.CARGA) {
+    font(doc, 7.5); doc.text('Carga', 54, 5.5);
+    fitText(doc, d.CARGA, 54, 10.5, 19, 14.5, true);
+  }
   const [date, time] = d.EMITIDA_EM.split(', ');
   fitText(doc, date, 76, 5.5, 25, 6.5); fitText(doc, time || '', 76, 8, 25, 6.5); fitText(doc, `Etiqueta ${d.ETIQUETA}`, 76, 10.5, 25, 6.5);
   plan.details.lines.forEach((line, n) => {
     let x = DETAIL_X;
     for (const run of line.runs) {
       font(doc, plan.details.size, run.bold);
-      doc.text(run.text, x, 15.5 + n * plan.details.step);
+      doc.text(run.text, x, 15.5 + plan.headerOffset + n * plan.details.step);
       x += doc.getTextWidth(run.text);
     }
   });

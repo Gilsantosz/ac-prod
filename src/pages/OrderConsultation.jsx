@@ -349,7 +349,7 @@ export default function OrderConsultation() {
     event.preventDefault();
     if (!text.trim()) return;
     // A dimension sequence typed in the main search remains inside the open lot.
-    if (validTarget && kind !== 'piece' && mode !== 'barcode' && parseConsultationMeasureSearch(text)?.length > 1) {
+    if (validTarget && kind !== 'piece' && mode !== 'barcode' && mode !== 'load' && parseConsultationMeasureSearch(text)?.length > 1) {
       applyMeasurements(text.trim()); setText(''); setResultRequest(current => current + 1); return;
     }
     resetFilters(); setCodeCursors([]); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
@@ -510,12 +510,12 @@ export default function OrderConsultation() {
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="space-y-1.5 text-xs font-semibold">Consultar por
           <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-64`}>
-            <option value="lot">Lote / carga</option><option value="order">Pedido</option><option value="barcode">Código de barras / usinagem</option>
+            <option value="lot">Lote</option><option value="order">Pedido</option><option value="load">Carga</option><option value="barcode">Código de barras / usinagem</option>
           </select>
         </label>
         <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold">Número ou código
           <Input aria-label="Número ou código" value={text} onChange={e => setText(e.target.value)} maxLength={80}
-            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : validTarget ? 'Outro lote/pedido ou medidas da peça: 450x96x15x96' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
+            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : mode === 'load' ? 'Digite o código completo da carga' : validTarget ? 'Outro lote/pedido ou medidas da peça: 450x96x15x96' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
@@ -542,10 +542,10 @@ export default function OrderConsultation() {
           {option.kind === 'piece' && <PieceSearchBarcode value={option.traceability_code} />}
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
         </button>{option.kind==='general_lot' && <div className="mt-3"><ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /></div>}</div>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
-      {search.mode==='barcode' && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
-        <span>Página {codeCursors.length+1} de peças com este código exato</span>
-        <div className="flex gap-2"><Button variant="outline" disabled={!codeCursors.length || options.isFetching} onClick={()=>{const after=codeCursors.at(-1);setCodeCursors(codeCursors.slice(0,-1));setSearch({...search,after});}}>Peças anteriores</Button>
-          <Button variant="outline" disabled={!options.data.next_after || options.isFetching} onClick={()=>{setCodeCursors([...codeCursors,search.after||null]);setSearch({...search,after:options.data.next_after});}}>Próximas peças</Button></div>
+      {['barcode', 'load'].includes(search.mode) && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
+        <span>Página {codeCursors.length+1} {search.mode === 'load' ? 'de pedidos desta carga' : 'de peças com este código exato'}</span>
+        <div className="flex gap-2"><Button variant="outline" disabled={!codeCursors.length || options.isFetching} onClick={()=>{const after=codeCursors.at(-1);setCodeCursors(codeCursors.slice(0,-1));setSearch({...search,after});}}>{search.mode === 'load' ? 'Pedidos anteriores' : 'Peças anteriores'}</Button>
+          <Button variant="outline" disabled={!options.data.next_after || options.isFetching} onClick={()=>{setCodeCursors([...codeCursors,search.after||null]);setSearch({...search,after:options.data.next_after});}}>{search.mode === 'load' ? 'Próximos pedidos' : 'Próximas peças'}</Button></div>
       </div> : options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
     </section>}
     <section className="block1-ongoing-panel" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
@@ -733,7 +733,7 @@ export default function OrderConsultation() {
     </Dialog>
     <Dialog open={labelsOpen} onOpenChange={open => { if (!exporting) setLabelsOpen(open); }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Etiquetas {PIECE_LABEL_FORMAT.label}</DialogTitle><DialogDescription>PDF no tamanho físico da etiqueta, com Pedido e Lote em destaque, dados reais da peça, códigos vetoriais de usinagem e rastreabilidade e desenho ou esquema dimensional.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Etiquetas {PIECE_LABEL_FORMAT.label}</DialogTitle><DialogDescription>PDF no tamanho físico da etiqueta, com Pedido, Lote e Carga no cabeçalho, dados reais da peça, códigos vetoriais de usinagem e rastreabilidade e desenho ou esquema dimensional.</DialogDescription></DialogHeader>
         <p className="text-sm">{number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais. Produtos do CSV sem vínculo físico passam por revisão e usam esquema ilustrativo, sem código de coleta.</p>
         <div className="grid grid-cols-2 gap-4">
           <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={labelDialogCount || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>

@@ -140,7 +140,11 @@ class Query {
   or(expression){
     if(expression==='piece_code.is.null,piece_code.eq.""')this.filters.push(r=>r.piece_code==null || r.piece_code==='');
     else if(expression===`status.is.null,status.not.in.(${model.CONSULTATION_EXCLUDED_STATUSES.join(',')})`)this.filters.push(r=>r.status==null || !model.CONSULTATION_EXCLUDED_STATUSES.includes(r.status));
-    else {
+    else if(expression.startsWith('and(')){
+      const pairs=[...expression.matchAll(/and\(pcp_import_batch_id\.eq\.("(?:[^"\\]|\\.)*"),order_number\.eq\.("(?:[^"\\]|\\.)*")\)/g)];
+      assert.equal(pairs.map(match=>match[0]).join(','),expression);
+      this.filters.push(row=>pairs.some(([,batch,order])=>row.pcp_import_batch_id===JSON.parse(batch) && row.order_number===JSON.parse(order)));
+    } else {
       const clauses=[...expression.matchAll(/([a-z_]+)\.(eq|ilike)\.("(?:[^"\\]|\\.)*")(?=,|$)/g)];
       assert.equal(clauses.map(match=>match[0]).join(','),expression,'raw filter literals must remain inside the quoted grammar');
       const predicates=clauses.map(([,field,operator,literal])=>{
@@ -161,6 +165,7 @@ class Query {
   }
   order(k,opts){this.orderK=k;this.ascending=opts?.ascending;return this;}
   limit(n){this.limitN=n;return this;}
+  range(first,last){this.offset=first;this.limitN=last+1;return this;}
   maybeSingle(){this.single=true;return this;}
   async abortSignal(signal){
     calls++;if(signal?.aborted) return {error:{message:'aborted'}};
@@ -170,7 +175,7 @@ class Query {
     if(this.head && this.table==='production_pieces' && this.count && tables.__changeCount) rows=rows.slice(1);
     const count=this.count ? rows.length : null;
     if(this.orderK) rows.sort((a,b)=>String(a[this.orderK]).localeCompare(String(b[this.orderK]))*(this.ascending ? 1 : -1));
-    rows=rows.slice(0,this.limitN).map(r=>Object.fromEntries(this.columns.filter(k=>k in r).map(k=>[k,r[k]])));
+    rows=rows.slice(this.offset||0,this.limitN).map(r=>Object.fromEntries(this.columns.filter(k=>k in r).map(k=>[k,r[k]])));
     return {data:this.head ? null : this.single ? rows[0]||null : rows,count,error:null};
   }
 }
@@ -201,6 +206,34 @@ const setup=(count=2)=>{
     promob_import_batches:[{id:id(802),general_lot_code:'15855',file_name:'teste.csv',created_at:'2026-01-01',sector_id:id(900)}],
     production_pieces:Array.from({length:count},(_,i)=>base(i+1,{production_order_id:id(800),lot_id:id(801),pcp_import_batch_id:id(802),sector_id:id(900)}))};
 };
+await check('searches exact load codes and joins orders within the correct batch and sector',async()=>{
+  setup();
+  tables.pcp_order_load_assignments=[
+    {batch_id:id(802),order_number:'143364',load_code:'004',sector_id:id(900)},
+    {batch_id:id(803),order_number:'143364',load_code:'004',sector_id:id(901)},
+    {batch_id:id(804),order_number:'143364',load_code:'0041',sector_id:id(900)},
+  ];
+  tables.production_lots.push(
+    {...tables.production_lots[0],id:id(811),pcp_import_batch_id:id(803)},
+    {...tables.production_lots[0],id:id(812),pcp_import_batch_id:id(804)},
+    {...tables.production_lots[0],id:id(813),order_number:'143365'},
+  );
+  const result=await api.searchOrderConsultation({mode:'load',text:'004'},id(900));
+  assert.deepEqual(Array.from(result.options,row=>[row.id,row.code,row.kind]),[[id(801),'004','lot']]);
+  assert.equal((await api.searchOrderConsultation({mode:'load',text:'4'},id(900))).options.length,0);
+});
+await check('load search paginates orders without discarding the following page',async()=>{
+  setup();
+  const orders=Array.from({length:21},(_,i)=>String(i+100));
+  tables.pcp_order_load_assignments=orders.map(order_number=>({batch_id:id(802),order_number,load_code:'005'}));
+  tables.production_lots=orders.map((order_number,i)=>({id:id(i+901),order_number,pcp_import_batch_id:id(802),sector_id:id(900)}));
+  const first=await api.searchOrderConsultation({mode:'load',text:'005'},id(900));
+  const second=await api.searchOrderConsultation({mode:'load',text:'005',after:first.next_after},id(900));
+  assert.equal(first.options.length,20);
+  assert.equal(second.options.length,1);
+  assert.equal(second.has_more,false);
+  assert.ok(!first.options.some(option=>option.id===second.options[0].id));
+});
 await check('service reads every page beyond 500, without truncation',async()=>{
   setup(601);const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(s.rows.length,601);assert.equal(model.buildConsultationView(s).summary.quantity,601);
 });

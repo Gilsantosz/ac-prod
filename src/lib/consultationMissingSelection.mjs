@@ -51,7 +51,7 @@ function sourceItems(selection) {
   return [...items].sort((a, b) => a.source_row - b.source_row);
 }
 
-function documentedRow(item, selection, physicalById) {
+function documentedRow(item, selection, physicalById, batchId) {
   const references = new Set([...item.physical_piece_ids, ...item.physical_root_piece_ids]);
   const originals = [...references].map(id => physicalById.get(id)).filter(row => row && !row.is_replacement);
   // A finished product linked to several components is not itself one of those
@@ -61,6 +61,7 @@ function documentedRow(item, selection, physicalById) {
     ? originals[0] : null;
   const row = {
     ...(physical || {}),
+    ...(batchId ? { pcp_import_batch_id: batchId } : {}),
     id: `csv:${selection.import_id}:${item.source_row}`,
     is_documented_missing: true, source_only: originals.length === 0,
     physical_identity_available: Boolean(physical),
@@ -107,7 +108,8 @@ export function buildMissingConsultationSnapshot(snapshot, selection) {
   const physicalSnapshot = { ...snapshot, rows, target };
   const items = sourceItems(selection);
   const physicalById = new Map(rows.map(row => [row.id, row]));
-  const documentedRows = items?.map(item => documentedRow(item, selection, physicalById));
+  const batchId = target.kind === 'general_lot' && uuid(target.id) ? target.id : null;
+  const documentedRows = items?.map(item => documentedRow(item, selection, physicalById, batchId));
   return {
     snapshot: documentedRows ? { ...snapshot, rows: [...documentedRows, ...rows.filter(row => row.is_replacement)], target } : physicalSnapshot,
     physicalSnapshot, documentedRows: documentedRows || [], documented: items !== null,

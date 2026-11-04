@@ -299,8 +299,11 @@ export async function searchOrderConsultation(request,sectorId,signal) {
 
 async function performSearch({mode,text,after},sectorId,signal) {
   const term=String(text||'').trim();
-  if (!['lot','order','barcode'].includes(mode) || !term || term.length>80 || /[\u0000-\u001f\u007f]/.test(term)) throw new Error('Confira o número e o tipo da busca.');
-  if(after && !isConsultationTarget('piece',after)) throw new Error('Página de busca inválida. Faça uma nova consulta.');
+  if (!['lot','order','barcode','load'].includes(mode) || !term || term.length>80 || /[\u0000-\u001f\u007f]/.test(term)) throw new Error('Confira o número e o tipo da busca.');
+  if (mode === 'load' && !/^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(term)) throw new Error('Confira o código completo da carga.');
+  if (after != null && (mode === 'load' ? !Number.isSafeInteger(after) || after < 1 : !isConsultationTarget('piece', after))) {
+    throw new Error('Página de busca inválida. Faça uma nova consulta.');
+  }
   await authorize(sectorId,signal);
   let options=[];const like=`%${escapeLike(term)}%`;
   const query=async(table,columns,field)=>{
@@ -311,6 +314,24 @@ async function performSearch({mode,text,after},sectorId,signal) {
     const [batches,lots]=await Promise.all([query('promob_import_batches',BATCH,'general_lot_code'),query('production_lots',LOT,'lot_code')]);
     options=[...batches.map(b=>({kind:'general_lot',id:b.id,code:b.general_lot_code,label:'Lote geral / carga',context:b.file_name,created_at:b.created_at})),
       ...lots.map(l=>({kind:'lot',id:l.id,code:l.lot_code,label:'Lote do pedido',context:l.order_number,created_at:l.created_at}))];
+  } else if (mode === 'load') {
+    const offset = after ?? 0, pageSize = 20;
+    const { data: assignments } = await read(supabase.from('pcp_order_load_assignments')
+      .select('batch_id,order_number,load_code').ilike('load_code', escapeLike(term))
+      .order('batch_id').order('order_number').range(offset, offset + pageSize), sectorId, signal);
+    if (!assignments?.length) return { sector_id: sectorId, options: [], has_more: false };
+    const page = assignments.slice(0, pageSize);
+    const key = (batch, order) => JSON.stringify([batch, order]);
+    const codes = new Map(page.map(row => [key(row.batch_id, row.order_number), row.load_code]));
+    const pairs = page.map(row => `and(pcp_import_batch_id.eq.${filterLiteral(row.batch_id)},order_number.eq.${filterLiteral(row.order_number)})`).join(',');
+    const lots = await readAll('production_lots', LOT, query => query.or(pairs), sectorId, signal);
+    options = lots.flatMap(lot => {
+      const code = codes.get(key(lot.pcp_import_batch_id, lot.order_number));
+      return code ? [{ kind: 'lot', id: lot.id, code, label: 'Carga', created_at: lot.created_at,
+        context: [lot.order_number && `Pedido ${lot.order_number}`, lot.general_lot_code && `Lote geral ${lot.general_lot_code}`, lot.customer_name].filter(Boolean).join(' · ') }] : [];
+    });
+    const has_more = assignments.length > pageSize;
+    return { sector_id: sectorId, options, has_more, ...(has_more ? { next_after: offset + pageSize } : {}) };
   } else if (mode==='order') {
     const expression=['order_code','order_number','customer_order_number','system_order_number'].map(field=>`${field}.ilike.${filterLiteral(like)}`).join(',');
     // Keep older exact primary numbers visible even if many newer aliases

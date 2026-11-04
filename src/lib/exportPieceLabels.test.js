@@ -37,9 +37,12 @@ describe('Etiquetas PDF vetoriais', () => {
     const data = input();
     data.snapshot.rows = decorateConsultationPieces([{ ...piece, pcp_order_load_code: '004' }]);
     const doc = await createPieceLabelsPdf(buildPieceLabelData(selectPieceLabels(data)));
-    expect(pdfPage(doc)).toContain('(Carga: 004) Tj');
-    expect(pdfPage(doc)).toContain('(143364) Tj');
-    expect(pdfPage(doc)).toContain('(15587) Tj');
+    const page = pdfPage(doc);
+    expect(page).toContain('(Carga) Tj');
+    expect(page).toContain('(004) Tj');
+    expect(page).toContain('(143364) Tj');
+    expect(page).toContain('(15587) Tj');
+    expect(page.indexOf('(004) Tj')).toBeLessThan(page.indexOf('(Cliente: '));
   });
   it('prints a reviewed CSV reference with its source and no fabricated machine or collection barcode', async () => {
     const row = { ...piece, id: 'csv:import:16', is_documented_missing: true, source_import_id: 'import', source_row: 16, source_file_name: '15940.csv',

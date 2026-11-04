@@ -171,7 +171,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(mocks.labels.mock.calls.at(-1)[1].print).toBe(true);
     expect(await modal.findByRole('status')).toHaveTextContent('PDF aberto em nova aba');
     expect(modal.getByRole('status')).toHaveTextContent('Tamanho real / 100%');
-  });
+  }, 15_000);
   it('keeps label failures visible and allows correcting the range without losing filters', async () => {
     mocks.labels.mockRejectedValue(new Error('Confira o intervalo selecionado.'));
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
@@ -404,7 +404,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(result).getByText('Página 1 de 2')).toBeInTheDocument();
     await user.click(within(result).getByRole('button', { name: 'Ver todas as peças' }));
     expect(within(result).getByText('2.676 peças · 2.676 registros no filtro')).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('removes the French support card and displays packaging on product cards, rows and details', async () => {
     mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces([

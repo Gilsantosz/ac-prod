@@ -13,7 +13,7 @@ const filterKeys = new Set(['pieceSearch','category','status','population','view
 const allowedCategories = new Set(['all', ...categories.map(([key]) => key)]);
 const allowedStatus = new Set(['all','pending','completed','blocked','review']);
 const supported = {
-  searchMode: value => ['lot','order','barcode'].includes(value),
+  searchMode: value => ['lot','order','barcode','load'].includes(value),
   searchText: value => typeof value === 'string' && value.trim().length > 0 && value.length <= 80 && !/[\u0000-\u001f]/.test(value),
   pieceSearch: value => typeof value === 'string' && value.length <= 180 && !/[\u0000-\u001f]/.test(value),
   category: value => allowedCategories.has(value), status: value => allowedStatus.has(value),
