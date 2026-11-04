@@ -51,7 +51,6 @@ const ROUTE_KEYWORDS = Object.freeze({
   '/integridade-lote': ['integridade', 'fechar lote', 'gargalo do lote'],
   '/acompanhamento-lotes': ['previsao do lote', 'andamento do lote', 'etapas do lote'],
   '/pcp': ['promob', 'xml', 'csv', 'integracao'],
-  '/baixa-manual': ['baixa por volume', 'producao manual', 'volume produzido'],
   '/alertas-mes': ['alerta', 'gargalo', 'atraso', 'peca parada'],
   '/reposicao': ['reposicao', 'reposicoes', 'peca de reposicao'],
   '/resumo-diario': ['fechamento diario', 'producao do dia'],

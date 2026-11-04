@@ -8,12 +8,11 @@ import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
-import { usePageAccess } from '@/hooks/usePageAccess';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { getConfirmedOperatorContext, getOperatorSession } from '@/lib/operatorSessionService';
 import { getOperatorAllowedCells } from '@/lib/operatorCellRules';
 import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
-import { canUserViewRoute } from '@/config/appRoutes';
+import { canUserViewRoute, hasUserPermission } from '@/config/appRoutes';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { flushPendingMesInvalidation, MES_QUERY_KEYS } from '@/config/queryKeys';
 import { PRODUCTION_TABLE_QUERY_KEYS } from '@/lib/productionRealtimePolicy';
@@ -44,7 +43,8 @@ export default function ManualProductionEntryPage() {
   const { session: operatorSession } = useOperatorSession();
   const workspace = useSectorWorkspace();
   const context = workspace?.context;
-  const { canView, canEdit } = usePageAccess('/baixa-manual');
+  const canView = hasUserPermission(user, 'view_manual_production', 'register_manual_production');
+  const canEdit = canView && hasUserPermission(user, 'register_manual_production');
   const confirmedOperator = getConfirmedOperatorContext(operatorSession);
   const scope = JSON.stringify([user?.id, user?.permission_version, user?.active, canView, canEdit, context?.id, context?.generation,
     operatorSession?.session_id, operatorSession?.context_session_id, operatorSession?.selected_cell_id, operatorSession?.selected_machine_id,

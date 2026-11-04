@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowRight, CheckCircle2, CheckSquare, Download, Factory, FileText,
-  History, LockKeyhole, Printer, RefreshCw, RotateCcw,
-  Settings, ShieldCheck, Square, Users, Clock3, ClipboardList, CircleHelp, AlertTriangle, List, Trash2,
+  ArrowRight, CheckCircle2, CheckSquare, Download, FileText,
+  History, Printer, RefreshCw, RotateCcw,
+  Settings, Square, Users, Clock3, ClipboardList, AlertTriangle, List, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { invalidateAllMesQueries } from '@/config/queryKeys';
@@ -22,7 +22,7 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  cancelReplacement, getActiveReplacementOperators, getReplacementKpis,
+  cancelReplacement, getReplacementKpis,
   releaseReplacement,
 } from '@/lib/replacementService';
 import { getCanonicalReplacementOrders } from '@/lib/replacementCanonicalService';
@@ -82,12 +82,6 @@ export default function ReplacementPage() {
     refetchInterval: query => query.state.error ? false : 30_000,
     retry: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 30_000 },
-  });
-
-  const { data: activeOperators = [] } = useQuery({
-    queryKey: ['replacement-active-operators'],
-    queryFn: getActiveReplacementOperators,
-    refetchInterval: 30_000,
   });
 
   const {
@@ -251,39 +245,16 @@ export default function ReplacementPage() {
         </div>
       </header>
 
-      <section className="lf-panel overflow-hidden border border-border/70 bg-card shadow-sm" data-testid="replacement-station-entry">
-        <div className="flex flex-col gap-5 p-5 lg:flex-row lg:items-center lg:justify-between lg:p-6">
-          <div className="flex min-w-0 items-start gap-4">
-            <div className="rounded-2xl bg-amber-500/10 p-3 text-amber-600"><Factory className="h-7 w-7" /></div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-balance text-lg font-black">Posto de reposição</h2>
-                <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                  {activeOperators.length ? `${activeOperators.length} operador(es) online` : 'Nenhum operador online'}
-                </span>
-              </div>
-              <p className="mt-1 max-w-3xl text-pretty text-sm text-muted-foreground">
-                Acesso por colaborador e célula autorizados.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {userPermissions.admin && (
-              <Button variant="outline" className="rounded-xl" onClick={() => navigate('/operadores')}>
-                <Users className="mr-2 h-4 w-4" /> Gerenciar acessos
-              </Button>
-            )}
-            <Button className="rounded-xl font-bold" onClick={() => navigate('/reposicao/posto')}>
-              Abrir posto <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-        <details className="lf-station-help mx-4 mb-4 rounded-lg border border-border/60 bg-secondary/20 px-3 py-2.5 text-xs"><summary className="cursor-pointer font-semibold text-foreground"><CircleHelp className="mr-2 inline h-4 w-4 text-primary" />Como funciona</summary><div className="grid pt-2 sm:grid-cols-3">
-          <StationDetail icon={LockKeyhole} title="Login restrito" text="Matrícula, usuário autenticado e liberação de reposição." />
-          <StationDetail icon={ShieldCheck} title="Célula autorizada" text="Somente células e máquinas vinculadas ao colaborador." />
-          <StationDetail icon={RefreshCw} title="Fila e sincronização" text="Sequência produtiva, Realtime e reconciliação offline." />
-        </div></details>
-      </section>
+      <div role="group" aria-label="Posto de reposição" className="flex flex-wrap gap-2" data-testid="replacement-station-entry">
+        {userPermissions.admin && (
+          <Button variant="outline" className="rounded-xl" onClick={() => navigate('/operadores')}>
+            <Users className="mr-2 h-4 w-4" /> Gerenciar acessos
+          </Button>
+        )}
+        <Button className="rounded-xl font-bold" onClick={() => navigate('/reposicao/posto')}>
+          Abrir posto <ArrowRight className="ml-2 h-4 w-4" />
+        </Button>
+      </div>
 
       <section aria-label="Visão geral das reposições" className="lf-panel space-y-3 border border-border/60 bg-card p-4 shadow-sm">
         <h2 className="text-lg font-bold">Visão geral</h2>
@@ -405,10 +376,6 @@ export default function ReplacementPage() {
       </AlertDialog>
     </div>
   );
-}
-
-function StationDetail({ icon: Icon, title, text }) {
-  return <div className="flex gap-3 border-border/60 p-4 sm:border-r sm:last:border-r-0"><Icon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><div><p className="text-xs font-bold">{title}</p><p className="mt-0.5 text-xs text-muted-foreground">{text}</p></div></div>;
 }
 
 export function formatAverageTime(hours = 0) {

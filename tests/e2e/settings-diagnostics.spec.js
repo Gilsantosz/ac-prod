@@ -15,17 +15,15 @@ for(const width of [390,1280])test(`logs e Drive têm páginas próprias e mant�
   await nav.hover();
   const administration=nav.getByRole('button',{name:'Administração',exact:true});
   if(await administration.getAttribute('aria-expanded')!=='true') await administration.click();
-  await expect(nav.getByRole('link',{name:'Configurações',exact:true})).toHaveCount(1);
-  for(const [name,route] of [['Logs do Sistema','logs-sistema'],['Backups & Drive','downloads-backups'],['Logs de Integridade','logs-integridade']]){
-   const link=nav.getByRole('link',{name,exact:true});
-   await expect(link).toHaveCount(1);
-   await expect(link).toHaveAttribute('href',new RegExp('/'+route+'$'));
+  await expect(nav.getByRole('link',{name:'Configurações',exact:true})).toHaveAttribute('aria-current','page');
+  for(const route of ['automacoes','logs-sistema','downloads-backups','logs-integridade']){
+   await expect(nav.locator(`a[href$="/${route}"]`)).toHaveCount(0);
   }
-  await expect(nav.getByRole('link',{name:'Logs do Sistema',exact:true})).toHaveAttribute('aria-current','page');
   await page.mouse.move(700,170);
  }
  // These embedded settings URLs still work for bookmarks and operator guides.
  await page.goto('configuracoes?tab=system-logs');
+ await expect(page.getByRole('tab',{name:'Alertas e automações',exact:true})).toBeVisible();
  await expect(page.getByRole('tab',{name:'Logs do Sistema',exact:true})).toHaveAttribute('data-state','active');
  await page.getByRole('tab',{name:'Logs de Integridade',exact:true}).click();
  await expect(page.getByRole('link',{name:'Consultar histórico dos lotes'})).toBeVisible();

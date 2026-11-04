@@ -18,7 +18,6 @@ export const PAGE_ROUTES = [
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
   ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'], ['/pcp/historico', 'Histórico de importações'],
-  ['/baixa-manual', 'Baixas Manuais de Produção'],
   ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
@@ -31,9 +30,7 @@ export const PAGE_ROUTES = [
   ['/qualidade/controle-estatistico','Controle Estatístico'], ['/qualidade/nao-conformidades','Não Conformidades & 5W2H'], ['/relatorio-operacional','Prévia do relatório operacional'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
-// Both reference releases expose these pages: manual entry keeps its existing
-// writer, while packaging and shipping remain read-only consultations.
-export const STANDBY_ROUTES = [];
+export const STANDBY_ROUTES = ['/baixa-manual', '/entrada-manual', '/lancamento-manual', '/pcp/manual'];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
   ['/analise-paradas','/ocorrencias'],['/analise-tendencia','/relatorios?tab=trend'],
@@ -45,8 +42,7 @@ export const REDIRECT_ROUTES = [
   ['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
   ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/mes','/'],
   ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
-  ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/baixa-manual'],
-  ['/lancamento-manual','/baixa-manual'],['/pcp/manual','/baixa-manual'],
+  ['/coleta-codigo-rfid','/coleta'],
 ];
 
 const arrays = ['employees','employments','employers','calendars','allocations','schedules','skills',
