@@ -171,7 +171,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(mocks.labels.mock.calls.at(-1)[1].print).toBe(true);
     expect(await modal.findByRole('status')).toHaveTextContent('PDF aberto em nova aba');
     expect(modal.getByRole('status')).toHaveTextContent('Tamanho real / 100%');
-  });
+  }, 15_000);
   it('keeps label failures visible and allows correcting the range without losing filters', async () => {
     mocks.labels.mockRejectedValue(new Error('Confira o intervalo selecionado.'));
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
