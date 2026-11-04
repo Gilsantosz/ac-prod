@@ -154,7 +154,8 @@ test('busca sem acentos abre resultados temporários, mantém o menu aberto e fe
   await setGroup(sidebar, 'Operação', false);
   const search = sidebar.getByRole('searchbox', { name: 'Buscar no menu', exact: true });
   await search.fill('reposicao');
-  await expect(sidebar.getByRole('link')).toHaveCount(2); // logo and one filtered result
+  await expect(sidebar.locator('nav a')).toHaveCount(2);
+  await expect(sidebar.getByRole('link', { name: 'Posto de Reposição', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Reposição', exact: true })).toBeVisible();
   await page.getByPlaceholder('Buscar por nome, login ou matrícula...').click();
   await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
