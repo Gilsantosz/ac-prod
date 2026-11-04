@@ -8,7 +8,7 @@ import { newDailyReport } from '../../supabase/functions/_shared/productionRepor
 // dedicated component and database suites; this fixture does not simulate them.
 export const PAGE_ROUTES = [
   ['/', 'Painéis de Produtividade'], ['/quiosque', /Leo Madeiras/],
-  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/entrada', 'Apontamento MES'],
+  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/qualidade/controle-estatistico/oee', /OEE/], ['/entrada', 'Apontamento MES'],
   ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
@@ -30,7 +30,7 @@ export const PAGE_ROUTES = [
   ['/qualidade/controle-estatistico','Controle Estatístico'], ['/qualidade/nao-conformidades','Não Conformidades & 5W2H'], ['/relatorio-operacional','Prévia do relatório operacional'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
-export const STANDBY_ROUTES = ['/baixa-manual', '/entrada-manual', '/lancamento-manual', '/pcp/manual'];
+export const STANDBY_ROUTES = [];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
   ['/analise-paradas','/ocorrencias'],['/analise-tendencia','/relatorios?tab=trend'],
@@ -40,9 +40,9 @@ export const REDIRECT_ROUTES = [
   ['/rastreabilidade/embalagem','/embalagem'],['/rastreabilidade/expedicao','/expedicao'],
   ['/rastreabilidade/alertas','/alertas-mes'],['/integracoes/promob/historico','/pcp/historico'],['/pcp/importar','/pcp?tab=import'],
   ['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
-  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/mes','/'],
+  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/baixa-manual','/'],['/mes','/'],
   ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
-  ['/coleta-codigo-rfid','/coleta'],
+  ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/'],['/lancamento-manual','/'],['/pcp/manual','/'],
 ];
 
 const arrays = ['employees','employments','employers','calendars','allocations','schedules','skills',

@@ -215,9 +215,9 @@ const AuthenticatedApp = () => {
           <Route path="/backups" element={<DownloadsBackups />} />
           <Route path="/ordens-producao" element={<Navigate to="/pcp?tab=orders" replace />} />
           <Route path="/coleta-codigo-rfid" element={<Navigate to="/coleta" replace />} />
-          <Route path="/entrada-manual" element={<Navigate to="/baixa-manual" replace />} />
-          <Route path="/lancamento-manual" element={<Navigate to="/baixa-manual" replace />} />
-          <Route path="/pcp/manual" element={<Navigate to="/baixa-manual" replace />} />
+          <Route path="/entrada-manual" element={<Navigate to="/" replace />} />
+          <Route path="/lancamento-manual" element={<Navigate to="/" replace />} />
+          <Route path="/pcp/manual" element={<Navigate to="/" replace />} />
         </Route>
         </Route>
       </Route>
