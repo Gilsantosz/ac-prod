@@ -82,7 +82,7 @@ function SavedLabelWorkspace({ sector }) {
     if (Date.now() - prepared.at > 60000) { clearPrepared(); setError('A conferência expirou após 1 minuto. Confira novamente para usar os dados atuais.'); return; }
     operationLock.current = true; setWorking('generate'); setError(''); setFeedback('');
     try {
-      const answer = await printer.current({ snapshot: prepared.snapshot, sector, filters: { population: 'original', category: 'all', status: 'all' } },
+      const answer = await printer.current({ snapshot: prepared.snapshot, sector, includePcpOrderLoads: true, filters: { population: 'original', category: 'all', status: 'all' } },
         { start: 1, end: prepared.snapshot.rows.length, print });
       if (alive.current) setFeedback(`${prepared.snapshot.rows.length} etiqueta(s) em PDF ${print ? 'aberto para escolher a impressora' : 'gerado para baixar'}. A lista foi mantida; a impressão física não foi confirmada.${answer.warnings?.length ? ` ${answer.warnings.join(' ')}` : ''}`);
     } catch (cause) { if (alive.current) setError(cause.message || 'Não foi possível gerar o PDF de etiquetas.'); }

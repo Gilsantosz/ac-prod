@@ -184,7 +184,7 @@ function MobilePieceWorkspace({ sector }) {
     const turn = detailTurn.current;
     printLock.current = true; setPrinting(true); setPrintFeedback('');
     try {
-      const answer = await printer.current({ snapshot, sector, filters: { population: 'original', category: 'all', status: 'all' } }, { start: 1, end: 1, print: true });
+      const answer = await printer.current({ snapshot, sector, includePcpOrderLoads: true, filters: { population: 'original', category: 'all', status: 'all' } }, { start: 1, end: 1, print: true });
       if (alive.current && turn === detailTurn.current) setPrintFeedback(answer.warnings?.length ? answer.warnings.join(' ') : 'PDF da etiqueta aberto. Use a opção de impressão do visualizador para escolher a impressora.');
     } catch (cause) { if (alive.current && turn === detailTurn.current) setPrintFeedback(cause.message || 'Não foi possível preparar a impressão.'); }
     finally { printLock.current = false; if (alive.current) setPrinting(false); }

@@ -430,7 +430,7 @@ export default function OrderConsultation() {
     try {
       const complete = await resolveDocument(ids);
       if (operationScope !== currentSelectionScope.current) return;
-      const result = await exportOrderConsultationPdf(documentInput(complete, complete.ids), { print, ...(print ? { viewer } : {}) });
+      const result = await exportOrderConsultationPdf({ ...documentInput(complete, complete.ids), includePcpOrderLoads: true }, { print, ...(print ? { viewer } : {}) });
       viewerPassed = true;
       if (operationScope !== currentSelectionScope.current) return;
       setExportFeedback({ message: `PDF A4 vertical com ${number(result.records)} registros ${ids === null ? 'do filtro' : 'selecionados'}. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
@@ -466,7 +466,7 @@ export default function OrderConsultation() {
         setReferenceLabelRequest({ print, ids, scope: operationScope, rows: referenceRows });
         return;
       }
-      const result = await exportPieceLabels(input, { start, end, print, feedOrientation,
+      const result = await exportPieceLabels({ ...input, includePcpOrderLoads: true }, { start, end, print, feedOrientation,
         ...(print ? { viewer } : {}),
         ...(referenceRows.length ? { allowDocumentedReferences: true, referenceMeasurements: review.measurements } : {}) });
       viewerPassed = true;

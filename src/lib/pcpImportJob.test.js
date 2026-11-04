@@ -68,6 +68,29 @@ beforeEach(() => {
 });
 
 describe('Runner recuperável de importação PCP', () => {
+  it('retoma apenas a carga quando o plano já foi confirmado e a gravação da carga falhou', async () => {
+    const target = item(1);
+    target.preview.loadRows = [{ order: '149567', lot: '15955', load: '004' }];
+    const load = vi.fn()
+      .mockResolvedValueOnce({ error: new Error('Falha temporária no vínculo') })
+      .mockResolvedValueOnce({ data: 1, error: null });
+    mocks.rpc.mockImplementation(async (name, args) => name === 'apply_pcp_load_workbook_v1'
+      ? load(args) : defaultRpc(name, args));
+
+    await expect(job(target)).rejects.toThrow('Falha temporária no vínculo');
+    expect(target.preview.committed).toBe(true);
+    expect(target.preview.load_upload_complete).toBeUndefined();
+    expect(commits()).toHaveLength(1);
+    mocks.readBatch.mockResolvedValueOnce({ data: { id: 'batch-a', status: 'completed', total_parts: 1,
+      raw_xml_storage_path: target.preview.raw_xml_storage_path }, error: null });
+    await job(target);
+    expect(commits()).toHaveLength(1);
+    expect(load).toHaveBeenLastCalledWith({
+      p_batch_id: 'batch-a', p_lot: '15955', p_rows: [{ order: '149567', load: '004' }],
+    });
+    expect(target.preview.load_upload_complete).toBe(true);
+  });
+
   it('confirma blocos sequenciais de 50 e aguarda o checkpoint durável antes de enviar o próximo', async () => {
     const target = item();
     const checkpointReached = deferred();

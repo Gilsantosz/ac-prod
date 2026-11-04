@@ -45,6 +45,12 @@ beforeEach(() => { mocks.docs.length = 0; mocks.drawings.length = 0; mocks.gate 
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('PDF da consulta com os filtros da página', () => {
+  it('exibe o código de carga confirmado ao lado do pedido', async () => {
+    const report = buildOrderConsultationReport(input([piece(1, { pcp_order_load_code: '004' })]));
+    const doc = await createOrderConsultationPdf(report);
+    expect(commands(doc)).toContain('Carga 004');
+    expect(commands(doc)).toContain('(00145898) Tj');
+  });
   it('exports the same abbreviated description and progressive dimensions as the page', async () => {
     const source = input([
       piece(1, { piece_name: 'Prateleira inferior direita', length: 500, width: 150.75 }),
