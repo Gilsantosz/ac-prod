@@ -91,7 +91,7 @@ for (const [width, theme] of [[1440,'light'],[390,'dark']]) test(`settings-quali
   await shot('automations-editor');
   if(await page.getByRole('dialog').count())await page.getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.getByRole('tab',{name:'Automações de apontamentos',exact:true}).click();await page.getByLabel('Nome da regra',{exact:true}).waitFor();await shot('automations-production');
-  await page.goto('qualidade');await page.getByRole('button',{name:/Não Conformidades.*5W2H/}).click();await page.getByText('NC-SINT-1',{exact:true}).waitFor();
+  await page.goto('qualidade');await page.getByRole('navigation',{name:'Áreas da qualidade'}).getByRole('link',{name:/Não Conformidades.*5W2H/}).click();await page.getByText('NC-SINT-1',{exact:true}).waitFor();
   if (phase === 'after') {
     // A data final já abre no dia atual. Observe a consulta antes de alterar o início.
     const filtered = page.waitForResponse(response => {
@@ -108,7 +108,7 @@ for (const [width, theme] of [[1440,'light'],[390,'dark']]) test(`settings-quali
   await shot('quality-ncs');
   const details=page.getByRole('button',{name:'Detalhes da NC NC-SINT-1',exact:true});if(await details.count())await details.click();else await page.getByText('NC-SINT-1',{exact:true}).locator('xpath=ancestor::div[contains(@class,"space-y-3")][1]').getByRole('button').first().click();await shot('quality-nc-expanded');
   await page.getByRole('button',{name:'Nova Ação 5W2H',exact:true}).click();await page.getByRole('dialog').waitFor();await shot('quality-5w2h');await page.keyboard.press('Escape');
-  await page.getByRole('button',{name:/Controle Estatístico/}).click();await shot('quality-spc');await page.getByRole('button',{name:/Catálogo 6M/}).click();await shot('quality-catalog');
+  await page.getByRole('navigation',{name:'Áreas da qualidade'}).getByRole('link',{name:/Controle Estatístico/}).click();await shot('quality-spc');await page.getByRole('navigation',{name:'Áreas da qualidade'}).getByRole('link',{name:/Catálogo 6M/}).click();await shot('quality-catalog');
   await page.goto('alertas-mes/dashboard');await page.getByText('Últimos alertas MES',{exact:true}).waitFor();await shot('alerts-dashboard');
   await page.goto('alertas-mes');await page.getByRole('heading',{name:'Alertas MES Chão de Fábrica'}).waitFor();await shot('alerts-center');
   await page.goto('ocorrencias');await page.getByRole('heading',{name:'Ocorrências e Paradas'}).waitFor();await shot('occurrences');

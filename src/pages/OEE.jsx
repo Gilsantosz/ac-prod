@@ -2,7 +2,7 @@ import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter'
 import { productionOriginLabel } from '@/lib/productionOrigin';
 import { useState, useMemo, useRef } from 'react';
 import { base44 } from '@/lib/localDb';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Gauge, RefreshCw } from 'lucide-react';
@@ -20,7 +20,7 @@ import { computeOEE, oeeByCell } from '@/lib/oeeMetrics';
 import { fetchProductionReportSnapshot } from '@/lib/reports/productionReportData';
 import { fetchDashboardYearBounds } from '@/lib/dashboardData';
 import { useAuth } from '@/lib/AuthContext';
-import { canUserViewRoute } from '@/config/appRoutes';
+import QualitySectionNavigation from '@/components/quality/QualitySectionNavigation';
 
 export default function OEE() {
   const { user } = useAuth();
@@ -94,9 +94,6 @@ export default function OEE() {
         icon={Gauge}
         actions={
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-            {canUserViewRoute(user, '/qualidade') && (
-              <Button variant="outline" asChild><Link to="/qualidade/controle-estatistico">Controle Estatístico</Link></Button>
-            )}
             <DashboardFilters filters={filters} setFilters={setFilters} cells={cells} />
             <div className="w-full sm:w-auto shrink-0 flex">
               <Button variant="outline" disabled={isPending} onClick={() => { productionRefetch(); occurrencesRefetch(); }}> <RefreshCw className="h-4 w-4 mr-2" />Atualizar OEE</Button>
@@ -106,6 +103,7 @@ export default function OEE() {
         }
       />
 
+      <QualitySectionNavigation user={user} active="oee" />
       <ProductionOriginFilter value={filters.origin} onChange={origin => setFilters(previous => ({ ...previous, origin }))} />
       <PeopleCoverageSummary from={filters.date} cells={filters.cell && filters.cell !== 'all' ? [filters.cell] : []} shifts={filters.shift && filters.shift !== 'all' ? [filters.shift] : []} compact />
       {productionError || cellsError || isPending || cellsLoading ? (<div role="status" className="p-8 text-muted-foreground">{productionError || cellsError ? 'Falha ao consultar a base de OEE. Tente novamente; o erro não representa produção zero.' : 'Consultando base de OEE…'}</div>) : filtered.length === 0 ? (

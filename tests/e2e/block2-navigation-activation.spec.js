@@ -26,6 +26,8 @@ test('bloco2 mantém histórico integrado ao PCP e relatório no menu e retira a
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
     await page.mouse.move(700, 180); await menu.hover();
     await expect(link).toHaveAttribute('aria-current', 'page');
+    await expect(link.locator('svg.lucide-clipboard-pen-line')).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Resumo Diário', exact: true }).locator('svg.lucide-clipboard-list')).toBeVisible();
     await page.screenshot({ path: `${output}/${path.split('/').at(-1)}-visible.png`, fullPage: true, animations: 'disabled' });
   }
   await page.goto('baixa-manual');
@@ -42,17 +44,35 @@ test('abre as áreas internas e o posto de reposição pela navegação operacio
   const menu = page.getByRole('complementary', { name: 'Navegação principal' });
 
   await page.goto('qualidade');
-  await page.getByRole('button', { name: /^Não Conformidades & 5W2H/ }).click();
-  await expect(page.getByRole('heading', { name: 'Não Conformidades & 5W2H', exact: true })).toBeVisible();
-  await page.goto('qualidade/controle-estatistico');
-  const quality = page.getByRole('navigation', { name: 'Controle da qualidade' });
-  await expect(quality.getByRole('button', { name: 'Não conformidades', exact: true })).toBeVisible();
-  await quality.getByRole('link', { name: 'OEE', exact: true }).click();
-  await expect(page).toHaveURL(/\/qualidade\/controle-estatistico\/oee$/);
-  await expect(page.getByRole('heading', { name: 'OEE — Eficiência Global' })).toBeVisible();
-  await menu.hover();
-  await expect(menu.getByRole('link', { name: 'Controle Estatístico', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(menu.getByRole('link', { name: 'OEE', exact: true })).toHaveCount(0);
+  const quality = page.getByRole('navigation', { name: 'Áreas da qualidade' });
+  const sections = [
+    [/^Não Conformidades & 5W2H/, 'Não Conformidades & 5W2H'],
+    [/^Controle Estatístico/, 'Controle Estatístico'],
+    [/^OEE$/, 'OEE — Eficiência Global'],
+    [/^Catálogo 6M$/, 'Catálogo 6M'],
+    [/^Pareto de Defeitos & 6M$/, 'Qualidade'],
+  ];
+  for (const [label, heading] of sections) {
+    const link = quality.getByRole('link', { name: label });
+    await link.click();
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    for (const [other] of sections) await expect(quality.getByRole('link', { name: other })).toBeVisible();
+
+    if (heading === 'Controle Estatístico') {
+      const controls = page.getByRole('navigation', { name: 'Controle da qualidade' });
+      await expect(controls.getByRole('button', { name: 'Não conformidades', exact: true })).toBeVisible();
+      await controls.getByRole('button', { name: 'Inspeções', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Inspeções por dia', exact: true })).toBeVisible();
+    }
+    if (heading === 'OEE — Eficiência Global') {
+      await expect(page).toHaveURL(/\/qualidade\/controle-estatistico\/oee$/);
+      await menu.hover();
+      await expect(menu.getByRole('link', { name: 'Controle Estatístico', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(menu.getByRole('link', { name: 'OEE', exact: true })).toHaveCount(0);
+      await page.mouse.move(700, 180);
+    }
+  }
 
   await page.goto('integridade-lote');
   const integrity = page.getByRole('navigation', { name: 'Áreas de Integridade do lote' });

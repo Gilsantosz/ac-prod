@@ -1,10 +1,12 @@
 /* Quality references: isolated from collection/detail portals. */
 .reference-quality { --quality-blue:#007bff; --quality-green:#00bd83; --quality-purple:#a545f5; --quality-amber:#f5a500; --quality-red:#ff435b; }
 .reference-quality .lf-reference-header h1 { font-size:clamp(24px,2.5vw,32px); font-weight:800; letter-spacing:-.8px; }
-.reference-quality .reference-quality-tabs { width:fit-content; max-width:100%; padding:3px 8px; border-radius:14px; box-shadow:0 2px 10px #21304d04; }
-.reference-quality .reference-quality-tabs button { position:relative; color:hsl(var(--muted-foreground)); background:transparent; min-height:44px; padding:10px 17px; font-size:12px; border-radius:0; }
-.reference-quality .reference-quality-tabs button.bg-primary { color:var(--quality-blue); }
-.reference-quality .reference-quality-tabs button.bg-primary:after { content:""; position:absolute; bottom:0; left:14px; right:14px; height:3px; border-radius:3px 3px 0 0; background:var(--quality-blue); }
+.reference-quality-tabs { display:flex; flex-wrap:wrap; width:fit-content; max-width:100%; padding:3px 8px; border:1px solid hsl(var(--border)/.6); border-radius:14px; background:hsl(var(--card)); }
+.reference-quality-tabs a { position:relative; display:flex; align-items:center; gap:8px; min-height:44px; padding:10px 14px; color:hsl(var(--muted-foreground)); font-size:12px; font-weight:700; }
+.reference-quality-tabs a:hover { color:hsl(var(--foreground)); }
+.reference-quality-tabs a:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-2px; border-radius:7px; }
+.reference-quality-tabs [aria-current="page"] { color:hsl(var(--primary)); }
+.reference-quality-tabs [aria-current="page"]::after { content:""; position:absolute; bottom:0; left:14px; right:14px; height:3px; border-radius:3px 3px 0 0; background:hsl(var(--primary)); }
 .quality-spc, .quality-catalog { display:grid; gap:18px; min-width:0; }
 .quality-spc-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
 .quality-spc-metrics .lf-reference-metric { position:relative; min-height:156px; border:1px solid hsl(var(--border)/.65); border-top:3px solid var(--quality-blue); border-radius:15px; background:hsl(var(--card)); padding:22px; align-items:flex-start; }
@@ -187,8 +189,7 @@
 .quality-reference-workspace .quality-chart-switch { display:inline-flex;margin-top:8px; }
 .quality-reference-workspace .quality-chart-footnote { display:inline-flex;margin:8px 0 0 12px; }
 .quality-reference-footer { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--q4-line);padding-top:12px;font-size:11px;color:hsl(var(--muted-foreground)); }
-.quality-reference-footer :is(nav,div) { display:flex;align-items:center;flex-wrap:wrap;gap:10px; }
-.quality-reference-footer nav button { color:hsl(var(--foreground));text-decoration:underline;text-underline-offset:3px; }
+.quality-reference-footer > div { display:flex;align-items:center;flex-wrap:wrap;gap:10px; }
 .quality-reference-workspace .quality-nc-filterbar { gap:8px;display:grid;grid-template-columns:minmax(210px,1fr) auto auto auto; }
 .quality-reference-workspace .quality-nc-filterbar .quality-search input { border-radius:14px; }
 .quality-nc-cell select { width:100%; }

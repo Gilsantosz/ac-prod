@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
 import QualityPage from './QualityPage';
+import QualitySectionNavigation from '@/components/quality/QualitySectionNavigation';
 const state = vi.hoisted(()=>({ metrics: vi.fn(), ncs:vi.fn() }));
 vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:{id:'quality-read',role:'admin'}})}));
 vi.mock('@/components/sectors/SectorWorkspace',()=>({useSectorWorkspace:()=>({context:{id:'lsm',generation:1,cells:[{id:'1',name:'Corte'}]}})}));
@@ -48,4 +49,14 @@ describe('destinos dedicados de qualidade',()=>{
     await user.selectOptions(screen.getByLabelText('Célula da qualidade'), 'Corte');
     await waitFor(()=>expect(state.ncs).toHaveBeenLastCalledWith(expect.objectContaining({severity:'critical',cellName:'Corte'})));
   });
+});
+
+it('mostra só as seções da Qualidade que o perfil pode abrir', () => {
+  const qualityOnly = { role: 'viewer', permissions: { view_quality: true, view_oee: false } };
+  const oeeOnly = { role: 'viewer', permissions: { view_quality: false, view_oee: true } };
+  const { rerender } = render(<MemoryRouter><QualitySectionNavigation user={qualityOnly} active="spc" /></MemoryRouter>);
+  expect(screen.getByRole('link', { name: /Controle Estatístico/ })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByRole('link', { name: 'OEE' })).toBeNull();
+  rerender(<MemoryRouter><QualitySectionNavigation user={oeeOnly} active="oee" /></MemoryRouter>);
+  expect(screen.queryByRole('navigation', { name: 'Áreas da qualidade' })).toBeNull();
 });
