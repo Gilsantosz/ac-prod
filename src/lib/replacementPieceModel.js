@@ -32,6 +32,7 @@ export function replacementDisplayPiece(order = {}) {
     color: value(replacement.color, original.color, order.color),
     general_lot_code: value(order.resolved_general_lot, order.general_lot_code, original.general_lot_code),
     order_number: value(order.order_number, original.order_number, order.client_lot_code),
+    pcp_order_load_code: value(order.pcp_order_load_code, original.pcp_order_load_code),
     customer_name: value(order.customer_name, original.customer_name),
     environment: value(order.environment_name, original.environment, original.environment_name),
     route_steps: order.route_steps || order.route || replacement.route_steps || original.route_steps || [],

@@ -6,6 +6,7 @@
  */
 
 import { supabase } from '@/lib/supabaseClient';
+import { attachPcpOrderLoadCodes } from './pcpOrderLoadService';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 const SCHEMA_ERROR_RE = /PGRST202|PGRST204|schema cache|does not exist|could not find/i;
@@ -979,7 +980,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     finalLots.push(...orphanLots);
   }
 
-  return finalLots
+  const visibleLots = finalLots
     .filter((lot) => !stageFilter || stageFilter === 'all' || lot.current_stage === stageFilter)
     .filter((lot) => (hasSearch && matchedLotIds.has(lot.id)) || lotMatchesSearch(
       lot,
@@ -989,6 +990,9 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
       lot.production_pieces || [],
       searchQuery,
     ));
+  const withLoads = await attachPcpOrderLoadCodes(visibleLots, signal).catch(() => visibleLots);
+  assertScope();
+  return withLoads;
 }
 
 // ─── Production Entries ───────────────────────────────────────────────────────

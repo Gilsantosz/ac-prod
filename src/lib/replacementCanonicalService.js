@@ -28,6 +28,7 @@ function mergeCanonicalContext(fallbackOrder, context) {
     resolved_general_lot: order.general_lot_code || originalPiece.general_lot_code || null,
     canonical_barcode: context.barcode || originalPiece.traceability_code || originalPiece.piece_uid || null,
     canonical_integrity: context.integrity || null,
+    pcp_order_load_code: context.pcp_order_load_code,
   };
 }
 

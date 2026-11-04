@@ -11,7 +11,7 @@ vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:{id:'operator',role:'admin'
 vi.mock('@/components/traceability/MesAlertFullDetailDialog',()=>({default:props=>{mocks.detail(props);return <div role="dialog" aria-label="Detalhes canônicos da peça"><button onClick={props.onClose}>Fechar detalhe</button></div>;}}));
 import LotSearch from './LotSearch';
 let client;
-const piece={id:'piece-1',traceability_code:'000123',piece_name:'PAINEL CERTO',general_lot_code:'15921',order_number:'00146',customer_name:'CLIENTE CERTO',machining_side_a:'P010A',machining_side_b:'P010B',status:'replacement_requested',current_stage:'edge',route_progress:[{step_name:'cut',total:1,collected:1},{step_name:'edge',total:1,collected:0}],readings:[]};
+const piece={id:'piece-1',traceability_code:'000123',piece_name:'PAINEL CERTO',general_lot_code:'15921',order_number:'00146',pcp_order_load_code:'00424614',customer_name:'CLIENTE CERTO',machining_side_a:'P010A',machining_side_b:'P010B',status:'replacement_requested',current_stage:'edge',route_progress:[{step_name:'cut',total:1,collected:1},{step_name:'edge',total:1,collected:0}],readings:[]};
 function Harness(props){const navigate=useNavigate();return <><button onClick={()=>navigate('/rastreabilidade?tab=search&q=000456')}>Outra consulta</button><LotSearch {...props}/></>;}
 const mount=(props={})=>{client=new QueryClient({defaultOptions:{queries:{retry:false}}});return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/rastreabilidade?tab=search&q=000123']}><Harness {...props}/></MemoryRouter></QueryClientProvider>);};
 beforeEach(()=>{mocks.scope={id:'LSM',generation:1};mocks.search.mockReset().mockResolvedValue({pieces:[piece],has_more:false});mocks.lots.mockReset().mockResolvedValue([]);});
@@ -21,6 +21,7 @@ describe('busca individual dentro do Kanban',()=>{
     mount();const card=await screen.findByRole('article',{name:'Rastreabilidade da peça 000123'});
     expect(within(card).getByRole('heading',{name:'PAINEL CERTO'})).toBeInTheDocument();
     expect(within(card).getByText('15921')).toBeInTheDocument();expect(within(card).getByText('00146')).toBeInTheDocument();
+    expect(within(card).getByText('00424614')).toBeInTheDocument();
     expect(within(card).getByText('A: P010A · B: P010B')).toBeInTheDocument();
     expect(within(card).getByText('Reposição solicitada')).toBeInTheDocument();
     expect(within(card).getByRole('list',{name:'Etapas da peça'})).toHaveTextContent('CorteConcluídaBordoPendente');
@@ -83,6 +84,7 @@ describe('referência de busca com dados e escopo reais',()=>{
     expect(screen.getByRole('tab',{name:'Peças (1)'})).toHaveAttribute('aria-selected','true');
     await userEvent.click(screen.getByRole('tab',{name:'Lotes (1)'}));
     expect(screen.getByRole('tabpanel',{name:'Lotes encontrados'})).toHaveTextContent('15921');
+    expect(screen.getByRole('tabpanel',{name:'Lotes encontrados'})).toHaveTextContent('00424614');
     expect(screen.getByRole('columnheader',{name:'Peças encontradas'})).toBeInTheDocument();
     expect(mocks.lots).not.toHaveBeenCalled();
   });

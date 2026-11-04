@@ -58,9 +58,10 @@ describe('LotCard', () => {
   });
 
   it('opens the same individual order detail with its batch and preserves leading zeroes without preloading piece codes', () => {
-    renderCard({ lot_code: '00146389', pcp_import_batch_id: 'batch-real', pcp_import_batch: { id: 'batch-real', general_lot_code: '0015921' } }, true);
+    renderCard({ lot_code: '00146389', pcp_order_load_code: '00424614', pcp_import_batch_id: 'batch-real', pcp_import_batch: { id: 'batch-real', general_lot_code: '0015921' } }, true);
     const href = new URL(screen.getByRole('link', { name: 'Detalhes do pedido' }).getAttribute('href'), 'https://leoflow.net');
     expect(href.pathname).toBe('/integridade-lote');
+    expect(screen.getByText('00424614')).toBeInTheDocument();
     expect(href.searchParams.get('batchId')).toBe('batch-real');
     expect(href.searchParams.get('generalLot')).toBe('0015921');
     expect(href.searchParams.get('clientLot')).toBe('00146389');

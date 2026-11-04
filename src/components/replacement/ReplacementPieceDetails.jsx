@@ -20,7 +20,7 @@ export default function ReplacementPieceDetails({ order, onPrint, completed = fa
   const done = new Set(piece.completed_steps.map(step => formatStageName(step)));
   return <section aria-label="Detalhes da peça de reposição" className="space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/15 p-4">
-      <div className="flex flex-wrap gap-3">{[['Lote geral',piece.general_lot_code],['Pedido',piece.order_number]].map(([label,code]) => <div key={label} className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-4 py-2"><span className="mr-2 text-xs font-semibold uppercase text-emerald-800 dark:text-emerald-200">{label}</span><strong className="font-mono text-2xl tabular-nums">{code || 'Não informado'}</strong></div>)}</div>
+      <div className="flex flex-wrap gap-3">{[['Lote geral',piece.general_lot_code],['Pedido',piece.order_number], ...(piece.pcp_order_load_code ? [['Carga',piece.pcp_order_load_code]] : [])].map(([label,code]) => <div key={label} className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-4 py-2"><span className="mr-2 text-xs font-semibold uppercase text-emerald-800 dark:text-emerald-200">{label}</span><strong className="font-mono text-2xl tabular-nums">{code || 'Não informado'}</strong></div>)}</div>
       {onPrint && <Button className="gap-2 rounded-xl" disabled={order.status === 'cancelled'} onClick={() => onPrint(order)}><Printer className="h-4 w-4" />Imprimir etiqueta da peça</Button>}
       <h3 className="w-full break-words text-base font-bold">{piece.piece_name || 'Peça sem descrição'}</h3>
     </header>

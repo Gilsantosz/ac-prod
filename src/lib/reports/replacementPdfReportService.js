@@ -142,6 +142,8 @@ export async function generateReplacementPdfReport({
     doc.text('DETALHAMENTO TÉCNICO DA SOLICITAÇÃO', margin, currentY);
     currentY += 4;
 
+    const load = order.pcp_order_load_code || orig.pcp_order_load_code;
+    const orderNumber = order.order_number || orig.order_number || 'N/A';
     const fields = [
       ['Solicitação:', order.replacement_code || 'N/A', 'Status Atual:', REPLACEMENT_STATUS_LABELS[order.status]?.label || order.status],
       ['Prioridade:', REPLACEMENT_PRIORITY_LABELS[order.priority]?.label || order.priority, 'Data Solicitação:', order.created_at ? format(new Date(order.created_at), 'dd/MM/yyyy HH:mm') : 'N/A'],
@@ -149,7 +151,7 @@ export async function generateReplacementPdfReport({
       ['Material / Cor:', `${orig.material || 'MDF'} - ${orig.color || 'Padrão'}`, 'Motivo / Defeito:', order.defect_name || order.reason || 'N/A'],
       ['Célula de Origem:', order.origin_cell_name || 'N/A', 'Próxima Célula:', formatStageName(order.destination_cell_name || 'Corte')],
       ['Etapa Reprovada:', formatStageName(order.rejection_stage), 'Lote Geral:', order.lot_code || orig.general_lot_code || 'N/A'],
-      ['Pedido:', order.order_number || orig.order_number || 'N/A', 'Cliente:', order.customer_name || orig.customer_name || 'N/A'],
+      ['Pedido:', load ? `${orderNumber} · Carga: ${load}` : orderNumber, 'Cliente:', order.customer_name || orig.customer_name || 'N/A'],
       ['Código Peça Original:', orig.piece_code || 'N/A', 'Rastreio Substituta:', repl.traceability_code || repl.piece_uid || `${orig.piece_code || '0000'}-REP-R01`],
       ['Ambiente / Módulo:', order.environment_name || orig.environment_name || 'N/A', 'Rota Reposição:', order.route_steps ? sanitizePdfText(order.route_steps.join(' -> ')) : 'Corte']
     ];
@@ -320,7 +322,7 @@ export async function generateReplacementPdfReport({
       { name: 'Data', width: 14 },                // Col 2: 14mm
       { name: 'Descrição da Peça & Contexto Promob', width: 85 }, // Col 3: 85mm
       { name: 'Rastreio Substituta', width: 32 },  // Col 4: 32mm
-      { name: 'Lote / Cliente', width: 34 },       // Col 5: 34mm
+      { name: 'Lote / Pedido', width: 34 },       // Col 5: 34mm
       { name: 'Defeito', width: 30 },             // Col 6: 30mm
       { name: 'Origem -> Destino', width: 28 }     // Col 7: 28mm
     ];
@@ -363,7 +365,12 @@ export async function generateReplacementPdfReport({
       const detailLines = doc.splitTextToSize(sanitizePdfText(fullContext.details), maxTextW).slice(0, 1);
 
       // Altura da linha calculada dinamicamente com base no total de linhas de texto
-      const totalTextLines = headerLines.length + detailLines.length;
+      const load = o.pcp_order_load_code || orig.pcp_order_load_code;
+      const orderIdentity = `${o.lot_code || orig.general_lot_code || '—'} / ${o.order_number || orig.order_number || '—'}`;
+      doc.setFontSize(6.5);
+      const identityLines = splitPdfLines(doc, orderIdentity, columns[5].width - 3, 2);
+      if (load) identityLines.push(...splitPdfLines(doc, `Carga: ${load}`, columns[5].width - 3, 4));
+      const totalTextLines = Math.max(headerLines.length + detailLines.length, identityLines.length);
       const rowHeight = Math.max(11, 3.5 + totalTextLines * 3.6);
 
       // Quebra de página segura se a linha ultrapassar o limite inferior
@@ -433,11 +440,12 @@ export async function generateReplacementPdfReport({
       const traceCode = repl.traceability_code || repl.piece_uid || `${orig.piece_code || '0000'}-REP-R01`;
       doc.text(sanitizePdfText(traceCode), columns[4].x + 1.5, centerY, { maxWidth: columns[4].width - 2 });
 
-      // Coluna 5: Lote / Cliente
+      // Coluna 5: Lote, pedido e carga
       doc.setFont(undefined, 'normal');
       doc.setTextColor(71, 85, 105);
-      const lotCustomer = `${o.lot_code || orig.general_lot_code || '—'} / ${o.order_number || orig.order_number || '—'}`;
-      doc.text(sanitizePdfText(lotCustomer), columns[5].x + 1.5, centerY, { maxWidth: columns[5].width - 2 });
+      drawPdfLines(doc, identityLines, columns[5].x + 1.5, centerY - (identityLines.length - 1) * 1.8, 3.6, {
+        maxWidth: columns[5].width - 3,
+      });
 
       // Coluna 6: Motivo / Defeito
       doc.text(sanitizePdfText(o.defect_name || o.reason || '—'), columns[6].x + 1.5, centerY, { maxWidth: columns[6].width - 2 });

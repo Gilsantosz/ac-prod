@@ -32,16 +32,17 @@ export async function applyPcpLoadWorkbook(batchId, lot, matched) {
   return data;
 }
 
-export async function attachPcpOrderLoadCodes(pieces) {
+export async function attachPcpOrderLoadCodes(pieces, signal) {
   const batchIds = [...new Set(pieces.map(piece => piece.pcp_import_batch_id).filter(Boolean))];
   if (!batchIds.length) return pieces;
   const codes = new Map();
   for (let batchOffset = 0; batchOffset < batchIds.length; batchOffset += 50) {
     const ids = batchIds.slice(batchOffset, batchOffset + 50);
     for (let start = 0; ; start += 500) {
-      const { data, error } = await supabase.from('pcp_order_load_assignments')
+      const query = supabase.from('pcp_order_load_assignments')
         .select('batch_id,order_number,load_code').in('batch_id', ids)
         .order('batch_id').order('order_number').range(start, start + 499);
+      const { data, error } = await (signal ? query.abortSignal(signal) : query);
       if (error) throw new Error('Não foi possível conferir a carga dos pedidos. Tente gerar o documento novamente.');
       for (const row of data || []) codes.set(JSON.stringify([row.batch_id, row.order_number]), row.load_code);
       if (!data || data.length < 500) break;
