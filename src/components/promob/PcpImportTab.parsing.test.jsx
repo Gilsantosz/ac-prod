@@ -65,6 +65,21 @@ it('opens the original multiple-file picker below the cutting-plan field without
   expect(open).toHaveBeenCalledTimes(2);
 });
 
+it('keeps the dropped files after the browser revokes its FileList', async () => {
+  const { container } = render(<PcpImportTab />);
+  const plan = file('drop.csv'), image = file('00012345.PNG');
+  const files = { 0: plan, 1: image, length: 2 };
+  fireEvent.drop(container.querySelector('.pcp-upload-dropzone'), { dataTransfer: { files } });
+  // DataTransfer enters protected mode as soon as the drop event ends.
+  delete files[0];
+  delete files[1];
+  files.length = 0;
+  await waitFor(() => expect(workers).toHaveLength(1));
+  await answer(workers[0]);
+  await waitFor(() => expect(mock.session.getSnapshot().fileItems[0]?.preview?.file_name).toBe(plan.name));
+  expect(mock.session.getSnapshot().images).toEqual([image]);
+});
+
 it('separates a plan and images from one selection, shows validation and avoids duplicate image selection', async () => {
   render(<PcpImportTab />);
   const plan=file('mixed.csv'), image=file('00012345.PNG');

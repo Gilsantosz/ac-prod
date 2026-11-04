@@ -30,6 +30,26 @@ describe('PCP durable transfer and receipt observer',()=>{
   expect(item.file.arrayBuffer).not.toHaveBeenCalled();expect(api.begin).not.toHaveBeenCalled();expect(api.stage).not.toHaveBeenCalled();expect(api.accept).not.toHaveBeenCalled();
   expect(item.preview.committed).toBe(true);
  });
+ it('recovers a lost acknowledgement by replaying the same row group and accepts only after staging',async()=>{
+  const item=target(),api=apiFor(),progress=vi.fn();
+  api.stageRows=vi.fn().mockRejectedValueOnce(Object.assign(new Error('Unavailable'),{status:503}))
+   .mockResolvedValue(receipt({state:'receiving',durable:false}));
+  await run(item,api,{onProgress:progress});
+  expect(api.stage).toHaveBeenCalledOnce();
+  expect(api.stageRows).toHaveBeenCalledTimes(2);
+  expect(api.stageRows.mock.calls[0]).toEqual(api.stageRows.mock.calls[1]);
+  expect(api.stageRows.mock.calls[0][2].map(part=>part.length)).toEqual([50,1]);
+  expect(progress).toHaveBeenCalledWith(expect.objectContaining({phase:'receiving',transferDone:3,transferTotal:3}));
+  expect(api.accept).toHaveBeenCalledOnce();
+ });
+ it('uses the same numbered parts when the grouped endpoint has not been deployed',async()=>{
+  const item=target(),api=apiFor();
+  api.stageRows=vi.fn().mockRejectedValue(Object.assign(new Error('RPC not in schema'),{code:'PGRST202'}));
+  await run(item,api);
+  expect(api.stageRows).toHaveBeenCalledOnce();
+  expect(api.stage.mock.calls.map(call=>[call[1],call[2]])).toEqual([['original',0],['rows',0],['rows',1]]);
+  expect(item.preview.committed).toBe(true);
+ });
  it('does not announce durability or completion without a sealed receipt',async()=>{
   const item=target(),api=apiFor();api.accept.mockResolvedValue(receipt({durable:false,state:'receiving'}));
   await expect(run(item,api)).rejects.toThrow('transferência permanece incompleta');
@@ -45,3 +65,4 @@ describe('PCP durable transfer and receipt observer',()=>{
   await expect(run(item,api)).rejects.toMatchObject({code:'40001'});expect(item.preview.processed_rows).toBe(25);expect(item.preview.committed).not.toBe(true);
  });
 });
+

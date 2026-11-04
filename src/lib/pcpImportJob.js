@@ -4,6 +4,7 @@ import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
 import { savePcpImages } from './pcpImageService';
 import { getFileProcessingCapabilities } from './fileProcessingService';
 import { runDurablePcpFileJob } from './pcpDurableFileJob';
+import { pcpRequestRolledBack, retryPcpRequest } from './pcpImportRetry';
 
   const getFileExtension = (fileName = '') => {
     const ext = String(fileName).split('.').pop()?.toLowerCase();
@@ -88,6 +89,10 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
     try { onProgress(value); }
     catch { /* A disposed progress view cannot abort confirmed production. */ }
   };
+  const checkWrite = () => {
+    if (shouldPause()) throw stop();
+    assertScope(scope);
+  };
   let imageLane = Promise.resolve(), imageError, jobError, csvFinished = false, csvProgress, activeImageProgress;
   const mergeImageProgress = () => {
     if (!activeImageProgress) return csvProgress;
@@ -150,6 +155,7 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
       const progress = () => ({ currentFileIndex: index + 1, totalFiles: items.length, currentFileName: file.name,
         processed: Number(preview.processed_rows || 0), total: preview.validRows.length });
       const checkpointCsv = (extra = {}) => { csvProgress = { ...progress(), ...extra }; return onCheckpoint(mergeImageProgress()); };
+      const reportCsv = extra => { csvProgress = { ...progress(), ...extra }; reportProgress(mergeImageProgress()); };
       await checkpointCsv();
       try {
         let batchId = preview.import_batch_id;
@@ -159,8 +165,14 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
           const found = await supabase.from('promob_import_batches').select('id,raw_xml_storage_path,status,total_parts')
             .eq('raw_xml_storage_path', preview.raw_xml_storage_path).eq('imported_by', scope.accountId).limit(2);
           if (found.error) throw found.error;
-          if (found.data?.length !== 1) throw new Error('A criação do lote ainda não foi confirmada. Confira o Histórico antes de tentar novamente; nenhum lote duplicado foi criado.');
-          batchId = found.data[0].id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
+          if (found.data?.length === 1) {
+            batchId = found.data[0].id;
+            preview.import_batch_id = batchId;
+          } else if (found.data?.length !== 0 || preview.import_error !== 'canceling statement due to statement timeout') {
+            throw new Error('A criação do lote ainda não foi confirmada. Confira o Histórico antes de tentar novamente; nenhum lote duplicado foi criado.');
+          }
+          // Older versions classified the exact Postgres rollback message as uncertain.
+          preview.batch_creation_uncertain = false;
           await checkpointCsv();
         }
         if (batchId) {
@@ -175,34 +187,41 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
           }
         }
         if (!preview.committed) {
-          if (shouldPause()) throw stop();
-          assertScope(scope);
+          checkWrite();
           if (!preview.raw_xml_storage_path) {
+            reportCsv({ phase: 'archiving' });
             const archived = await archiveOriginalFile(file, preview);
             preview.raw_xml_storage_path = archived.storagePath; preview.retention_until = archived.retentionUntil;
             await checkpointCsv();
           }
           if (!batchId) {
-            preview.batch_creation_uncertain = true;
-            await checkpointCsv();
-            assertScope(scope);
-            const created = await supabase.rpc('create_pcp_import_batch', { p_file: {
-              file_name: file.name, general_lot_code: preview.general_lot_code || file.name.replace(/\.[^.]+$/, ''),
-              file_size: file.size, source_format: file.name.split('.').pop()?.toLowerCase() || 'xlsx',
-              total_lines: preview.total_lines, valid_lines: preview.valid_lines, raw_xml_storage_path: preview.raw_xml_storage_path,
-            } });
-            if (created.error) {
+            const created = await retryPcpRequest(async () => {
+              preview.batch_creation_uncertain = true;
+              await checkpointCsv({ phase: 'registering' });
+              try { checkWrite(); }
+              catch (error) {
+                preview.batch_creation_uncertain = false; // The request was never sent.
+                throw error;
+              }
+              const response = await supabase.rpc('create_pcp_import_batch', { p_file: {
+                file_name: file.name, general_lot_code: preview.general_lot_code || file.name.replace(/\.[^.]+$/, ''),
+                file_size: file.size, source_format: file.name.split('.').pop()?.toLowerCase() || 'xlsx',
+                total_lines: preview.total_lines, valid_lines: preview.valid_lines, raw_xml_storage_path: preview.raw_xml_storage_path,
+              } });
+              if (!response.error) return response;
               // A conclusive validation/authorization response rolled back the
               // create transaction. Network errors/5xx remain uncertain and are
               // reconciled by original-path + actor before another create.
-              if (/^(22|23|42)/.test(String(created.error.code || ''))
-                || ['P0008','P0009'].includes(created.error.code)
-                || [400,401,403,404,409,422].includes(created.status)) {
+              if (pcpRequestRolledBack(response.error)
+                || /^(22|23|42)/.test(String(response.error.code || ''))
+                || ['P0008','P0009'].includes(response.error.code)
+                || [400,401,403,404,409,422].includes(response.status)) {
                 preview.batch_creation_uncertain = false;
-                await checkpointCsv();
+                await checkpointCsv({ phase: 'registering' });
               }
-              throw created.error;
-            }
+              throw response.error;
+            }, { canRetry: pcpRequestRolledBack, check: checkWrite,
+              onRetry: () => reportCsv({ phase: 'retrying' }) });
             if (!created.data?.id) throw new Error('O servidor não confirmou a criação do lote. Confira o Histórico antes de retomar.');
             batchId = created.data.id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
             await checkpointCsv();
@@ -211,20 +230,23 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
           if (!Number.isInteger(acknowledged) || acknowledged < 0 || acknowledged > preview.validRows.length) throw new Error('O progresso salvo é inválido. Nenhum bloco foi enviado.');
           if (preview.durable_job_id || capabilities.pcp === true && acknowledged === 0) {
             await runDurablePcpFileJob({ item, batchId, sectorId: scope.sectorId, shouldPause,
-              assertCurrent: () => assertScope(scope), checkpoint: checkpointCsv });
+              assertCurrent: () => assertScope(scope), checkpoint: checkpointCsv,
+              onProgress: reportCsv });
           } else {
           // Keep the existing bounded sequential chunks; never finalize a partial file.
           for (let offset = Number(preview.processed_rows || 0); offset < preview.validRows.length; offset += 50) {
-            if (shouldPause()) throw stop();
-            assertScope(scope);
             const rows = preview.validRows.slice(offset, offset + 50);
-            const committed = await supabase.rpc('commit_pcp_import', {
-              p_batch_id: batchId, p_order_code: preview.order_code, p_lot_code: preview.lot_code,
-              p_customer: preview.customer, p_project_name: preview.project_name,
-              p_mapping_profile: 'pcp_promob_semicolon_v2', p_mapping_version: 2, p_rows: rows,
-              p_finalize: offset + rows.length === preview.validRows.length,
-            });
-            if (committed.error) throw committed.error;
+            const committed = await retryPcpRequest(async () => {
+              const response = await supabase.rpc('commit_pcp_import', {
+                p_batch_id: batchId, p_order_code: preview.order_code, p_lot_code: preview.lot_code,
+                p_customer: preview.customer, p_project_name: preview.project_name,
+                p_mapping_profile: 'pcp_promob_semicolon_v2', p_mapping_version: 2, p_rows: rows,
+                p_finalize: offset + rows.length === preview.validRows.length,
+              });
+              if (response.error) throw response.error;
+              return response;
+            }, { canRetry: pcpRequestRolledBack, check: checkWrite,
+              onRetry: () => reportCsv({ phase: 'retrying' }) });
             if (committed.data?.success !== true || committed.data.batch_id !== batchId
               || committed.data.finalized !== (offset + rows.length === preview.validRows.length)
               || Number(committed.data.rows_imported) < offset + rows.length) throw new Error('O servidor não confirmou o bloco; a retomada reutilizará o mesmo lote e as mesmas linhas.');
@@ -255,4 +277,5 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
   if (jobError) throw jobError;
   if (imageError) throw imageError;
 }
+
 

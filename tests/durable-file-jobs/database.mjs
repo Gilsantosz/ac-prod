@@ -88,6 +88,8 @@ try {
  await db.exec('REVOKE ALL ON FUNCTION public.commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean) FROM PUBLIC;GRANT EXECUTE ON FUNCTION public.commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean) TO service_role,authenticated');
  const migration = await read('supabase/migrations/20261030024759_durable_file_jobs_v1.sql');
  await db.exec(migration);
+ await db.exec(await read('supabase/migrations/20261104034053_pcp_stage_rows_batch.sql'));
+ same(await value(db,"SELECT has_function_privilege('anon','public.stage_pcp_file_job_rows_batch_v1(uuid,integer,jsonb)','EXECUTE')"),false,'grouped staging denies anonymous execution');
  await db.exec(await read('supabase/migrations/20261030034415_durable_worker_principal_dependencies_v1.sql'));
  await db.exec(await read('supabase/migrations/20261030035611_durable_job_audit_history_v1.sql'));
  await db.exec(await read('supabase/migrations/20261030151930_durable_preview_wait_before_parent_lock_v1.sql'));
@@ -260,10 +262,16 @@ try {
   await rpc(db,'stage_pcp_file_job_part_v1',[queued.job_id,'original',0,original.toString('base64'),null]);
   await reject(()=>rpc(db,'accept_pcp_file_job_v1',[queued.job_id]),/composição incompleta/);
   const rows=Array.from({length:51},(_,n)=>({row_number:n+1,generalLotCode:'TEST-708',clientLotCode:'PCP-LOT-708',orderCode:'PCP-708',customer:'SYNTHETIC',projectName:'SYNTHETIC',barcode:`000708-${n}`,physicalBarcode:`000708-${n}`,pieceCode:'000123.USI',pieceName:'Lateral',quantity:1,route:'CORTAR-BORDEAR',sourceFormat:'csv',raw_cells:[]}));
+  const parts=[rows.slice(0,50),rows.slice(50)];
+  await reject(()=>rpc(db,'stage_pcp_file_job_rows_batch_v1',[queued.job_id,0,[parts[0],[]]]),/Bloco de composição inválido/);
+  await owner(db);same(await value(db,"SELECT count(*)::int FROM private.file_job_parts_v1 WHERE job_id=$1 AND kind='rows'",[queued.job_id]),0,'invalid second part rolls back the whole request');
+  await actor(ADMIN2);
+  await reject(()=>rpc(db,'stage_pcp_file_job_rows_batch_v1',[queued.job_id,0,parts]),/outra conta/);
+  await actor();
   await rpc(db,'stage_pcp_file_job_part_v1',[queued.job_id,'rows',0,null,rows.slice(0,50)]);
-  await rpc(db,'stage_pcp_file_job_part_v1',[queued.job_id,'rows',0,null,rows.slice(0,50)]);
+  await rpc(db,'stage_pcp_file_job_rows_batch_v1',[queued.job_id,0,parts]);
+  await rpc(db,'stage_pcp_file_job_rows_batch_v1',[queued.job_id,0,parts]);
   await reject(()=>rpc(db,'stage_pcp_file_job_part_v1',[queued.job_id,'rows',0,null,[{...rows[0],barcode:'OTHER'},...rows.slice(1,50)]]),/diverge/);
-  await rpc(db,'stage_pcp_file_job_part_v1',[queued.job_id,'rows',1,null,rows.slice(50)]);
   const accepted=await rpc(db,'accept_pcp_file_job_v1',[queued.job_id]);same(accepted.durable,true,'all original bytes/hash and normalized rows sealed');
   const discovered=await rpc(db,'list_pcp_file_jobs_v1',[null,20]);same(discovered.jobs.map(job=>job.job_id),[queued.job_id],'another device discovers the account job without local ID');
   same(Object.hasOwn(discovered.jobs[0],'original_bytes'),false,'discovery never transfers originals');
@@ -432,3 +440,4 @@ try {
 } catch(error) {
  console.error({message:error.message,code:error.code,detail:error.detail,where:error.where,position:error.position,internalPosition:error.internalPosition,internalQuery:error.internalQuery,stack:error.stack});process.exitCode=1;
 } finally {await db.close();}
+

@@ -33,8 +33,12 @@ export const beginPcpFileJob = (batchId,hash,fileBytes,total,metadata,sectorId) 
 export const stagePcpFileJobPart = (jobId,kind,part,base64,rows,sectorId) => request('stage_pcp_file_job_part_v1',{
  p_job_id:jobId,p_kind:kind,p_part:part,p_base64:base64,p_rows:rows,
 },sectorId);
+export const stagePcpFileJobRowsBatch = (jobId, firstPart, parts, sectorId) => request('stage_pcp_file_job_rows_batch_v1', {
+ p_job_id: jobId, p_first_part: firstPart, p_parts: parts,
+}, sectorId);
 export const acceptPcpFileJob = (jobId,sectorId) => request('accept_pcp_file_job_v1',{p_job_id:jobId},sectorId);
 export const fileJobPending = job => Boolean(job && ['receiving','queued','validating','processing','waiting_pcp','recoverable'].includes(job.state));
 export const fileJobStateLabel = job => job?.kind==='external_preview' && job?.state==='completed' ? 'Prévia pronta para revisão' : ({receiving:'Transferência incompleta',queued:'Na fila',validating:'Validando a composição atual',
  processing:'Processando no servidor',waiting_pcp:'Aguardando conclusão do PCP',recoverable:'Aguardando nova tentativa',completed:'Concluído',
  conflict:'Conflito: revisar composição',stopped:'Interrompido: efeitos confirmados preservados',failed:'Falha: revisão necessária'}[job?.state] || 'Consultando trabalho');
+

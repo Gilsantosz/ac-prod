@@ -457,7 +457,8 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   const handleDrop = useCallback((e) => {
     e.preventDefault();
     setDragging(false);
-    void acceptFiles(e.dataTransfer.files);
+    // DataTransfer can revoke its FileList as soon as this drop handler returns.
+    void acceptFiles(Array.from(e.dataTransfer.files));
   }, [files, images, loading, lockedSelection, imageBusy, selectionMode, selectionProgress]);
 
   const handleFileChange = useCallback((e) => {
@@ -527,6 +528,13 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     : 'Os arquivos são salvos após confirmar';
   const importLabel = importing ? 'Importando para Produção...' : ['paused', 'failed'].includes(state.status)
     ? 'Retomar importação' : `Importar ${combinedMetrics.totalFiles} Arquivo(s) (${combinedMetrics.validPieces} Peças) para Produção`;
+  const startupMessage = {
+    starting: ['Iniciando importação', 'Preparando a retomada e conferindo a sessão.'],
+    archiving: ['Enviando o arquivo original', 'Salvando o plano de corte.'],
+    registering: ['Registrando o lote', 'Aguardando a confirmação do servidor.'],
+    retrying: ['Retomando automaticamente', 'O servidor demorou a responder. Mantenha esta aba aberta.'],
+    receiving: ['Transferindo arquivo e composição', `${importProgress.transferDone || 0} de ${importProgress.transferTotal || 0} blocos confirmados. Aguarde o recibo do servidor antes de fechar a aba.`],
+  }[importProgress.phase];
 
   return <div className="pcp-import-surface">
     <div className="flex items-start gap-3"><Upload className="mt-1 size-7 shrink-0 text-emerald-600" /><div><h3 className="text-base font-bold tracking-tight">Importar plano e imagens</h3><p className="mt-1 text-sm text-muted-foreground">Carregue o plano de corte e as imagens em uma única seleção.</p></div></div>
@@ -553,10 +561,10 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     {loading && <UploadProgress title={state.restoring ? 'Recuperando importação' : 'Preparando arquivos'} completed={state.preparationProgress?.total ? state.preparationProgress.completed : undefined} total={state.preparationProgress?.total || undefined} description={state.preparationProgress
       ? `${state.preparationProgress.fileName || ''}${state.preparationProgress.totalFiles ? ` · arquivo ${state.preparationProgress.fileIndex} de ${state.preparationProgress.totalFiles}` : ''}. ${{reading:'Lendo o plano selecionado.',normalizing:'Conferindo as identificações das peças.',duplicates:'Conferindo peças já importadas.',validating:'Validando os pedidos e as peças.'}[state.preparationProgress.phase] || 'Preparando a prévia.'} Nenhum arquivo está sendo enviado nesta etapa.`
       : 'Lendo os arquivos e preparando a prévia. O envio começa após a confirmação.'} />}
-    {importing && <UploadProgress title={importProgress.phase==='server' ? 'Acompanhando processamento no servidor' : importProgress.phase==='receiving' ? 'Transferindo arquivo e composição' : importProgress.phase==='images' ? importProgress.imagePhase==='analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens' : 'Importando peças'}
-      completed={importProgress.phase==='images' ? importProgress.imagePhase==='analysis' ? importProgress.imagesAnalyzed : importProgress.imagesUploaded ?? importProgress.imagesProcessed : importProgress.processed}
-      total={importProgress.phase==='images' ? importProgress.imagesTotal : importProgress.total}
-      description={importProgress.phase==='server' ? `Arquivo ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças. O trabalho aceito continua após fechar a página; imagens ainda locais precisam deste navegador.` : importProgress.phase==='receiving' ? `Transferência de ${importProgress.currentFileName} ainda incompleta. Aguarde o recibo do servidor antes de fechar a página.` : importProgress.phase==='images' ? `${importProgress.imagesUploaded ?? importProgress.imagesProcessed ?? 0} / ${importProgress.imagesTotal || 0} imagens enviadas · ${importProgress.imagesAnalyzed ?? 0} / ${importProgress.imagesTotal || 0} bordos conferidos` : `Arquivo ${importProgress.currentFileIndex} de ${importProgress.totalFiles}: ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças`}>
+    {importing && <UploadProgress title={startupMessage?.[0] || (importProgress.phase==='server' ? 'Acompanhando processamento no servidor' : importProgress.phase==='images' ? importProgress.imagePhase==='analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens' : 'Importando peças')}
+      completed={startupMessage ? importProgress.transferDone : importProgress.phase==='images' ? importProgress.imagePhase==='analysis' ? importProgress.imagesAnalyzed : importProgress.imagesUploaded ?? importProgress.imagesProcessed : importProgress.processed}
+      total={startupMessage ? importProgress.transferTotal : importProgress.phase==='images' ? importProgress.imagesTotal : importProgress.total}
+      description={startupMessage ? `${importProgress.currentFileName} · ${startupMessage[1]}` : importProgress.phase==='server' ? `Arquivo ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças. O trabalho aceito continua após fechar a página; imagens ainda locais precisam deste navegador.` : importProgress.phase==='images' ? `${importProgress.imagesUploaded ?? importProgress.imagesProcessed ?? 0} / ${importProgress.imagesTotal || 0} imagens enviadas · ${importProgress.imagesAnalyzed ?? 0} / ${importProgress.imagesTotal || 0} bordos conferidos` : `Arquivo ${importProgress.currentFileIndex} de ${importProgress.totalFiles}: ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Você pode navegar pelo sistema. Ao fechar a aba, retome a importação nesta página.</p><Button size="sm" variant="outline" onClick={() => session.pause()}>Pausar após o bloco atual</Button></div>
     </UploadProgress>}
     {importing && importProgress.backgroundImages && importProgress.phase !== 'images' && <UploadProgress title={importProgress.imagePhase === 'analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens'} completed={importProgress.imagePhase === 'analysis' ? importProgress.imagesAnalyzed : importProgress.imagesUploaded ?? importProgress.imagesProcessed} total={importProgress.imagesTotal} description={`${importProgress.imagesCurrentFileName || 'Imagens do plano anterior'} · ${importProgress.imagesUploaded ?? importProgress.imagesProcessed ?? 0} / ${importProgress.imagesTotal || 0} imagens enviadas · ${importProgress.imagesAnalyzed ?? 0} / ${importProgress.imagesTotal || 0} bordos conferidos. O próximo plano continua sendo importado.`} />}
@@ -654,4 +662,5 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     </>}
   </div>;
 }
+
 

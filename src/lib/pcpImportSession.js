@@ -95,6 +95,8 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
         && (!item.preview.committed || (state.images.length && !item.preview.image_upload_complete)));
       if (!items.length) return Promise.resolve();
       update({ importing: true, status: 'running', error: '', restored: false,
+        importProgress: { ...(state.jobId ? state.importProgress : emptyProgress()),
+          currentFileName: items[0].file?.name || '', phase: 'starting' },
         jobId: state.jobId || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}` });
       running = (async () => {
         let completedReceipt;
@@ -166,4 +168,5 @@ export function getPcpImportSession(accountId, sectorId) {
   if (!sessions.has(key)) sessions.set(key, createPcpImportSession(key, { resetOnComplete: true }));
   return sessions.get(key);
 }
+
 

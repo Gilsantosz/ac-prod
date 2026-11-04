@@ -216,6 +216,31 @@ describe('Runner recuperável de importação PCP', () => {
     expect(mocks.rpc.mock.calls.filter(([name]) => name === 'create_pcp_import_batch')).toHaveLength(1);
   });
 
+  it('repete no mesmo clique após o banco cancelar a criação por tempo limite', async () => {
+    const target = item(20);
+    const onProgress = vi.fn();
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' }, status: 500 });
+    await job(target, { onProgress });
+    const creates = mocks.rpc.mock.calls.filter(([name]) => name === 'create_pcp_import_batch');
+    expect(creates).toHaveLength(2);
+    expect(creates[0][1]).toEqual(creates[1][1]);
+    expect(mocks.upload).toHaveBeenCalledOnce();
+    expect(mocks.lookupBatch).not.toHaveBeenCalled();
+    expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ phase: 'retrying' }));
+    expect(target.preview).toMatchObject({ committed: true, batch_creation_uncertain: false });
+  });
+
+  it('retoma um original já salvo quando a versão anterior marcou o tempo limite como incerto', async () => {
+    const target = item(20);
+    Object.assign(target.preview, { raw_xml_storage_path: 'a/original.csv', batch_creation_uncertain: true,
+      import_error: 'canceling statement due to statement timeout' });
+    mocks.lookupBatch.mockResolvedValue({ data: [], error: null });
+    await job(target);
+    expect(mocks.lookupBatch).toHaveBeenCalledOnce();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(target.preview).toMatchObject({ committed: true, batch_creation_uncertain: false });
+  });
+
   it('não adivinha o lote quando a criação incerta tem mais de uma correspondência', async () => {
     const target = item(20);
     Object.assign(target.preview, { raw_xml_storage_path: 'a/original.csv', batch_creation_uncertain: true });
@@ -467,3 +492,4 @@ describe('Runner recuperável de importação PCP', () => {
     expect(target.preview.image_upload_complete).toBe(true);
   });
 });
+
