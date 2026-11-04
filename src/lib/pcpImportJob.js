@@ -1,3 +1,4 @@
+import { applyPcpLoadWorkbook } from './pcpOrderLoadService';
 import { productionRetentionUntil } from '../../supabase/functions/_shared/productionRetention.mjs';
 import { supabase } from './supabaseClient';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
@@ -258,6 +259,12 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
           }
         }
         if (images.length && !preview.image_upload_complete) queueImages(item, index, batchId);
+        if (preview.loadRows?.length && !preview.load_upload_complete) {
+          checkWrite();
+          await applyPcpLoadWorkbook(batchId, preview.general_lot_code, preview.loadRows);
+          preview.load_upload_complete = true;
+          await checkpointCsv();
+        }
       } catch (error) {
         preview.import_error = error.message;
         await checkpointCsv();

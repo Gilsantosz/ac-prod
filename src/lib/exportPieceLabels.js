@@ -1,5 +1,6 @@
 import { code128PrintGeometry, drawCode128Pdf } from './barcodeGenerator';
 import { buildPieceLabelData, selectPieceLabels } from './pieceLabelModel';
+import { attachPcpOrderLoadCodes } from './pcpOrderLoadService';
 import { loadPieceLabelSources } from './orderConsultationService';
 import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
@@ -98,6 +99,7 @@ function detailBlocks(data) {
   const colorLabel = material.lines[0].startsWith(`Material: ${data.MATERIAL} | Cor / cava: `) ? 'Cor / cava' : 'Cor';
   const repeatedProgram = [data.USINAGEM_LADO_A, data.USINAGEM_LADO_B].some(program => program && program === data.MODULO);
   return [
+    ...(data.CARGA ? [field('Carga', data.CARGA)] : []),
     field('Cliente', data.CLIENTE), field('Ambiente', data.AMBIENTE), field('Peça', pieceLabelDescription(data)),
     pair(field('Material', data.MATERIAL), field(colorLabel, data.COR)),
     ...(material.lines.length > 1 ? [field('Cor da cava', data.CAVA)] : []),
@@ -240,9 +242,12 @@ export async function exportPieceLabels(input, { start = 1, end, print = false, 
   try {
     if (print && !viewer) throw new Error('Permita a abertura da nova aba com o PDF para escolher a impressora. Nenhum arquivo foi baixado.');
     if (viewer) { viewer.opener = null; viewer.document.title = `Preparando PDF de etiquetas ${PIECE_LABEL_FORMAT.label}`; viewer.document.body.textContent = 'Preparando PDF com os dados reais das peças…'; }
-    const sources = await loadPieceLabelSources(selection.pieces.filter(piece => !piece.is_documented_missing), input.sector.id);
+    const [sources, pieces] = await Promise.all([
+      loadPieceLabelSources(selection.pieces.filter(piece => !piece.is_documented_missing), input.sector.id),
+      input.includePcpOrderLoads ? attachPcpOrderLoadCodes(selection.pieces) : selection.pieces,
+    ]);
     assertWorkspace();
-    const labels = buildPieceLabelData(selection, sources);
+    const labels = buildPieceLabelData({ ...selection, pieces }, sources);
     const { warnings } = await loadPieceLabelDrawings(labels, assertWorkspace);
     if (viewer?.closed) throw new Error('A aba do PDF foi fechada. Clique em Imprimir etiquetas novamente.');
     const doc = await createPieceLabelsPdf(labels, { feedOrientation });

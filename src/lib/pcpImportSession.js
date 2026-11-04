@@ -7,7 +7,7 @@ const emptyProgress = () => ({ currentFileIndex: 0, currentFileName: '', process
 const initial = () => ({ files: [], images: [], fileItems: [], activeFileIndex: 0, loading: false, importing: false,
   importProgress: emptyProgress(), status: 'idle', error: '', restored: false, restoring: true, jobId: null, knownJobId: null, checkpointRevision: 0, payloadRevision: 0, preparationProgress: null, lastCompletion: null });
 const itemState = item => ({ id: item.id, preview: Object.fromEntries(Object.entries(item.preview || {}).filter(([key]) =>
-  ['import_batch_id', 'raw_xml_storage_path', 'retention_until', 'committed', 'processed_rows', 'import_error', 'batch_creation_uncertain', 'image_upload_result', 'image_upload_complete',
+  ['import_batch_id', 'raw_xml_storage_path', 'retention_until', 'committed', 'processed_rows', 'import_error', 'batch_creation_uncertain', 'image_upload_result', 'image_upload_complete', 'load_upload_complete',
     'durable_job_id', 'durable_file_hash', 'durable_receipt'].includes(key))) });
 
 /** A session owns its runner, not a mounted route. Durable payload is written
@@ -30,7 +30,7 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
   };
   const completion = () => ({ id: state.jobId, completedAt: new Date().toISOString(),
     batches: state.fileItems.map(item => ({ id: item.preview?.import_batch_id, name: item.file?.name,
-      pieces: item.preview?.validRows?.length || 0, imageReport: item.preview?.image_upload_result,
+      pieces: item.preview?.validRows?.length || 0, loadOrders: item.preview?.load_upload_complete ? item.preview.loadRows.length : 0, imageReport: item.preview?.image_upload_result,
       rejectedLines: item.preview?.error_lines || 0, readError: item.error || null })), progress: state.importProgress });
   const resetCompletedForm = receipt => update({ ...initial(), restoring: false, importing: state.importing, status: 'completed',
     knownJobId: state.knownJobId, checkpointRevision: state.checkpointRevision, payloadRevision: state.payloadRevision, lastCompletion: receipt });
@@ -92,7 +92,8 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
       pauseRequested = false;
       const expectedJobId = state.knownJobId, expectedRevision = state.checkpointRevision, expectedPayloadRevision = state.payloadRevision;
       const items = state.fileItems.filter(item => item.preview?.validRows?.length
-        && (!item.preview.committed || (state.images.length && !item.preview.image_upload_complete)));
+        && (!item.preview.committed || (state.images.length && !item.preview.image_upload_complete)
+        || (item.preview.loadRows?.length && !item.preview.load_upload_complete)));
       if (!items.length) return Promise.resolve();
       update({ importing: true, status: 'running', error: '', restored: false,
         importProgress: { ...(state.jobId ? state.importProgress : emptyProgress()),

@@ -1,3 +1,5 @@
+import PcpLoadWorkbookField from './PcpLoadWorkbookField';
+import { matchPcpLoadRows } from '@/lib/pcpLoadWorkbook';
 import './pcpDesignRevision.css';
 import { ReferenceMetric } from '@/components/design/ReferencePage';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
@@ -38,6 +40,11 @@ function CompletedImportBatches({ batches, onPlanImport }) {
   </>;
 }
 
+function loadsForPlan(workbook, preview) {
+  const orders = preview.validRows.filter(row => row.generalLotCode === preview.general_lot_code).map(row => row.orderCode);
+  return matchPcpLoadRows(workbook.rows, preview.general_lot_code, orders).matched;
+}
+
 export default function PcpImportTab({ preselectedFile, preselectedImport, clearPreselected, onPlanImport }) {
   const { session, state, scope } = usePcpImportSession();
   const imageUpload = usePcpImportSession({ imagesOnly: true });
@@ -52,10 +59,15 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   const setActiveFileIndex = value => session.set('activeFileIndex', value);
   const setLoading = value => session.set('loading', value);
   const hasPendingWork = fileItems.some(item => item.preview?.validRows?.length
-    && (!item.preview.committed || (images.length && !item.preview.image_upload_complete)));
+    && (!item.preview.committed || (images.length && !item.preview.image_upload_complete)
+      || (item.preview.loadRows?.length && !item.preview.load_upload_complete)));
   const [localImageBusy, setImageBusy] = useState(false);
   const imageBusy = localImageBusy || imageUpload.state.importing;
   const [selectionMode, setSelectionMode] = useState('current');
+  const [loadWorkbook, setLoadWorkbook] = useState(null);
+  const [readingLoadWorkbook, setReadingLoadWorkbook] = useState(false);
+  useEffect(() => { setReadingLoadWorkbook(false); }, [selectionMode]);
+  useEffect(() => { setLoadWorkbook(null); setReadingLoadWorkbook(false); }, [scope.accountId, scope.sectorId, scope.generation]);
   const [dragging, setDragging] = useState(false);
   const [selectionProgress, setSelectionProgress] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -472,7 +484,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   };
 
   const handleClearAll = async () => {
-    try { await session.clear(); pendingPreviews.delete(session); if (fileRef.current) fileRef.current.value = ''; }
+    try { await session.clear(); setLoadWorkbook(null); pendingPreviews.delete(session); if (fileRef.current) fileRef.current.value = ''; }
     catch (error) { toast.error(`Não foi possível limpar a retomada local: ${error.message}`); }
   };
 
@@ -488,11 +500,25 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     generalLots: [...new Set(fileItems.map(item => item.preview?.general_lot_code).filter(Boolean))],
   }), [fileItems]);
 
+  const matchedLoadOrders = useMemo(() => {
+    if (!loadWorkbook) return 0;
+    return new Set(fileItems.flatMap(item => item.preview?.validRows?.length
+      ? loadsForPlan(loadWorkbook, item.preview).map(row => JSON.stringify([row.lot, row.order])) : [])).size;
+  }, [loadWorkbook, fileItems]);
+
   // The session owns the runner/checkpoints and survives this route unmounting.
   const handleImportCommitAll = async () => {
+    if (readingLoadWorkbook) return;
+    if (loadWorkbook && !lockedSelection) {
+      setFileItems(fileItems.map(item => item.preview?.validRows?.length ? {
+        ...item,
+        preview: { ...item.preview, loadRows: loadsForPlan(loadWorkbook, item.preview) },
+      } : item));
+    }
     await session.start(scope, { onImagesSaved, onComplete: notifyPcpImportComplete });
     const finished = session.getSnapshot();
     if (finished.status === 'failed') toast.error(finished.error);
+    if (finished.status === 'completed') setLoadWorkbook(null);
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
@@ -589,6 +615,17 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         imageUpload={imageUpload} planPreparing={loading} preparedMatches={preparedMatches}
         busy={importing || imageBusy || Boolean(selectionProgress)} onBusyChange={setImageBusy} onImagesSaved={onImagesSaved} />
     </div>
+    {selectionMode === 'current' && <Card className="space-y-3 border border-border p-4">
+      <h3 className="text-sm font-bold">Carga dos pedidos <span className="font-normal text-muted-foreground">· Opcional</span></h3>
+      <p className="text-sm text-muted-foreground">Use uma planilha XLSX ou XLSM com Pedido, Lote e Carga. Os vínculos são gravados após a confirmação do plano.</p>
+      <PcpLoadWorkbookField key={`${scope.accountId}:${scope.sectorId}:${scope.generation}`}
+        value={loadWorkbook} onChange={setLoadWorkbook} disabled={lockedSelection || loading}
+        onReadingChange={setReadingLoadWorkbook}>
+        {loadWorkbook && fileItems.some(item => item.preview?.validRows?.length) && (
+          <p role="status" className="text-sm">{matchedLoadOrders} pedido(s) do plano · {loadWorkbook.rows.length - matchedLoadOrders} sem correspondência.</p>
+        )}
+      </PcpLoadWorkbookField>
+    </Card>}
     {selectionMode==='current' && <>
       <div className="pcp-import-readiness space-y-3 rounded-2xl border border-border p-4">
         <div className="flex items-start gap-3">{hasWarnings ? <AlertCircle className="mt-0.5 size-6 shrink-0 text-amber-600" /> : <CheckCircle className={`mt-0.5 size-6 shrink-0 ${isReady ? 'text-emerald-600' : 'text-muted-foreground'}`} />}<div className="min-w-0 flex-1"><p className="font-semibold">{importing ? 'Importação em andamento' : state.status==='completed' ? 'Importação concluída' : hasWarnings ? 'Confira as pendências antes de importar' : isReady ? 'Pronto para importar' : 'Aguardando plano de corte'}</p><p className="mt-1 text-sm text-muted-foreground">{files.length+images.length} arquivo(s) selecionado(s) · {imageMatches.matched.length} imagem(ns) vinculada(s){combinedMetrics.validPieces>0 && ` · ${combinedMetrics.validPieces} peças aptas`}</p></div>{isReady && !hasWarnings && <Badge className="bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">Sem conflitos</Badge>}</div>
@@ -657,7 +694,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       </div>
       <div className="pcp-import-confirmation flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
         <p className="flex items-start gap-2 text-xs text-muted-foreground"><Info className="size-4 shrink-0" /><span>Os arquivos serão salvos ao confirmar a importação.<br />As imagens são opcionais.</span></p>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto"><Button type="button" variant="outline" className="flex-1 rounded-full sm:flex-none" onClick={handleClearAll} disabled={loading || importing || imageBusy}>Cancelar</Button><Button type="button" className="flex-1 rounded-full sm:flex-none" onClick={handleImportCommitAll} disabled={!isReady} aria-label={importLabel}>{importing ? <RefreshCw className="mr-2 size-4 animate-spin" /> : <Upload className="mr-2 size-4" />}{importing ? 'Importando para Produção...' : ['paused','failed'].includes(state.status) ? 'Retomar importação' : 'Importar arquivos'}</Button></div>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto"><Button type="button" variant="outline" className="flex-1 rounded-full sm:flex-none" onClick={handleClearAll} disabled={loading || importing || imageBusy}>Cancelar</Button><Button type="button" className="flex-1 rounded-full sm:flex-none" onClick={handleImportCommitAll} disabled={!isReady || readingLoadWorkbook} aria-label={importLabel}>{importing ? <RefreshCw className="mr-2 size-4 animate-spin" /> : <Upload className="mr-2 size-4" />}{importing ? 'Importando para Produção...' : ['paused','failed'].includes(state.status) ? 'Retomar importação' : 'Importar arquivos'}</Button></div>
       </div>
     </>}
   </div>;

@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: node tests/pcp-v3/database.mjs
+      - run: node tests/pcp-v3/database.mjs && node tests/pcp-v3/order-load-assignments.mjs
       - run: python -m pip install 'psycopg[binary]==3.2.10'
       - run: python tests/pcp-v3/concurrency.py
         env:
@@ -34,7 +34,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node scripts/pcp-v3-browser-smoke.mjs
       - name: Validar PCP e carregamento de acompanhamento com APIs sintéticas
-        run: npm run test:e2e -- tests/e2e/pcp-gallery.spec.js tests/e2e/lot-tracking-load.spec.js
+        run: npm run test:e2e -- tests/e2e/pcp-gallery.spec.js tests/e2e/lot-tracking-load.spec.js tests/e2e/pcp-load-workbook.spec.js
         env:
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: synthetic-anon-key

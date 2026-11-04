@@ -42,7 +42,7 @@ export function buildPieceLabelData(selection, sources = []) {
       if (!p.source_import_id || !Number.isSafeInteger(p.source_row) || p.source_row < 1 || !text(p.source_file_name)) throw new Error('Origem do produto do CSV incompleta. Atualize os faltantes.');
       const dims = documentedReferenceDimensions(p, selection.referenceMeasurements?.[p.id]);
       return { V: 1, DOCUMENTO_CSV: true, PEDIDO: absent(p.source_order_number || p.order_number), LOTE: absent(p.source_lot_code || p.general_lot_code),
-        SEQ_PCP: 'Não informada', EMITIDA_EM: emitted, ETIQUETA: `${selection.start + index}/${selection.total}`,
+        CARGA: text(p.pcp_order_load_code), SEQ_PCP: 'Não informada', EMITIDA_EM: emitted, ETIQUETA: `${selection.start + index}/${selection.total}`,
         CLIENTE: absent(p.source_customer || p.customer_name), AMBIENTE: absent(p.environment), PECA: absent(p.source_description || p.piece_name),
         MATERIAL: 'Não informado', COR: 'Não informada', CAVA: 'Não informada', MATERIA_PRIMA: '',
         MEDIDAS_MM: { C: dims.length, L: dims.width, E: dims.thickness }, QTD: p.source_quantity || p.quantity || 'Não informada',
@@ -62,6 +62,7 @@ export function buildPieceLabelData(selection, sources = []) {
     const steps = Array.isArray(p.route_steps) ? p.route_steps.map(s => STAGE_LABELS[s] || ({ canal: 'Rasgo', sorrento: 'Sorrento' })[s] || text(s)) : [];
     return {
       V: 1, PEDIDO: absent(p.order_number || imported.orderCode), LOTE: absent(p.general_lot_code || imported.generalLotCode),
+      CARGA: text(p.pcp_order_load_code),
       SEQ_PCP: text(p.sequence_number ?? imported.lineSequence ?? cells[12]) || 'Não informada',
       EMITIDA_EM: emitted, ETIQUETA: `${selection.start + index}/${selection.total}`,
       CLIENTE: absent(p.customer_name || imported.customer), AMBIENTE: absent(p.environment), PECA: absent(p.piece_name || p.description),

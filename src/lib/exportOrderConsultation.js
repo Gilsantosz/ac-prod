@@ -1,3 +1,4 @@
+import { attachPcpOrderLoadCodes } from './pcpOrderLoadService';
 import { pieceMachining } from './pieceMachining.mjs';
 import {
   CATEGORY_LABELS, KIND_LABELS, STATE_LABELS, CONSULTATION_CATEGORIES,
@@ -39,6 +40,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
     drawingMeasures: piece.is_documented_missing && !piece.physical_identity_available
       ? documentedReferenceDimensions(piece) : (({ length, width, thickness }) => ({ length, width, thickness }))(pieceProjectSpecification(piece)),
     order: text(piece.order_number) || 'Não informado',
+    load: text(piece.pcp_order_load_code),
     documented: piece.is_documented_missing === true,
     sourceFile: text(piece.source_file_name), sourceRow: piece.source_row, sourceItem: text(piece.source_item_code),
     customer: text(piece.source_customer || piece.customer_name), lot: text(piece.source_lot_code || piece.general_lot_code),
@@ -122,7 +124,7 @@ export async function createOrderConsultationPdf(report, { logoDataUrl, loadDraw
   for (const [index, row] of report.rows.entries()) {
     if (index > 0 && index % 100 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     const cells = [
-      [{ value: `Pedido ${row.order}`, bold: true, size: 11, color: REPORT_BRAND.primary }, { value: row.physicalBarcode ? 'Rastreabilidade' : 'Identificação interna', size: 6.5 }, { value: row.traceability, bold: true, size: 8.5 }],
+      [{ value: `Pedido ${row.order}`, bold: true, size: 11, color: REPORT_BRAND.primary }, ...(row.load ? [{ value: `Carga ${row.load}`, bold: true }] : []), { value: row.physicalBarcode ? 'Rastreabilidade' : 'Identificação interna', size: 6.5 }, { value: row.traceability, bold: true, size: 8.5 }],
       [{ value: row.name, bold: true }, { value: row.environment },
         ...(row.documented ? [{ value: `Cliente: ${row.customer || 'Não informado'}` }, { value: `Lote: ${row.lot || 'Não informado'} | Item no CSV: ${row.sourceItem || 'Não informado'}` }, { value: `Arquivo: ${row.sourceFile} | Linha ${row.sourceRow}` }] : []),
         { value: `Material: ${row.material}` },
@@ -221,7 +223,6 @@ export async function exportOrderConsultationPdf(input, { print = false, viewer:
   const assertWorkspace = beginWorkspaceExport();
   const context = getWorkspaceContext();
   if (context && (context.id !== input.sector?.id || context.generation !== input.sector?.generation)) throw workspaceError();
-  const report = buildOrderConsultationReport(input);
   // Reserve the viewer synchronously while the click still authorizes a popup.
   const viewer = print ? reservedViewer === undefined
     ? typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null
@@ -232,6 +233,10 @@ export async function exportOrderConsultationPdf(input, { print = false, viewer:
       viewer.document.title = 'Preparando relatório PDF';
       viewer.document.body.textContent = 'Preparando relatório PDF com os filtros selecionados…';
     }
+    const snapshot = input.includePcpOrderLoads && input.snapshot?.found
+      ? { ...input.snapshot, rows: await attachPcpOrderLoadCodes(input.snapshot.rows) } : input.snapshot;
+    assertWorkspace();
+    const report = buildOrderConsultationReport({ ...input, snapshot });
     const loadDrawing = createConsultationReportDrawingLoader(report.rows, input.sector.id, assertWorkspace);
     const doc = await createOrderConsultationPdf(report, { loadDrawing });
     assertWorkspace();
