@@ -654,6 +654,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes).toHaveLength(1);
   });
   for (const width of [1440,390]) test(`compartilha matrícula na imagem, texto e calendário sem escrever durante a prévia · ${width}`, async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-10-05T12:00:00Z'));
     await page.setViewportSize({width,height:1000});
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__vacationCopiedText = text; } } });
@@ -717,11 +718,13 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes).toHaveLength(1);
   });
   test('corrige o início importado já passado sem carregar referências legais',async({page})=>{
+    await page.clock.setFixedTime(new Date('2026-10-27T12:00:00Z'));
     const state = await fixture(page), data=state.sectors[LSM];
     data.vacations.push({id:uuid(9980),employee_id:data.employees[3].id,employment_id:data.employments[3].id,status:'approved',revision:1,start_date:'2026-10-19',end_date:'2026-11-03',historical_fact:true,source:'LSM-Ferias · datas efetivas reconciliadas, pendente de conferência',compliance_status:'pending',legal_validation:{}});
     await openControlPage(page,'ferias','?from=2026-10-01&to=2026-11-30');
     await page.getByRole('tab',{name:'Reservas da equipe',exact:true}).click();
     const row = page.locator('tbody tr').filter({hasText:data.employees[3].name});
+    await expect(row).toBeVisible();
     await (await vacationAction(row,'Editar agendamento')).click();
     const editor = page.getByRole('dialog');
     await expect(editor.getByLabel('Quantidade de dias corridos')).toHaveValue('16');
