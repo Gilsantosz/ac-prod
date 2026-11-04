@@ -204,11 +204,13 @@ describe('controle granular de acesso às páginas', () => {
     }
     expect(canUserViewRoute({role:'supervisor',active:false},'/configuracoes')).toBe(false);
   });
-  it('publica os três destinos no menu e preserva as abas de Configurações e suas permissões',()=>{
+  it('mantém os destinos de Configurações na matriz de acesso sem atalhos no menu lateral',()=>{
     for(const path of ['/logs-sistema','/downloads-backups','/logs-integridade']){
-      expect(activeAppRoutes.find(page=>page.path===path)).toMatchObject({showInSidebar:true,showInDashboardHub:true,settingsTab:expect.any(String)});
+      expect(activeAppRoutes.find(page=>page.path===path)).toMatchObject({showInSidebar:false,showInDashboardHub:true,settingsTab:expect.any(String)});
       expect(pageAccessCatalog.some(page=>page.path===path)).toBe(true);
     }
+    expect(activeAppRoutes.find(page=>page.path==='/automacoes')).toMatchObject({showInSidebar:false,showInAccessMatrix:true});
+    expect(pageAccessCatalog.some(page=>page.path==='/automacoes')).toBe(true);
   });
 });
 

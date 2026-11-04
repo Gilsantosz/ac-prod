@@ -37,7 +37,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
   ]),
   admin: Object.freeze([
-    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes', '/automacoes', '/logs-sistema', '/downloads-backups', '/logs-integridade',
+    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
   ]),
 });
 
@@ -386,7 +386,8 @@ export const appRoutes = [
     icon: Zap,
     group: 'admin',
     permission: 'manage_automations',
-    showInSidebar: true,
+    showInSidebar: false,
+    showInAccessMatrix: true,
     showInDashboardHub: true
   },
   {
@@ -482,7 +483,7 @@ export const appRoutes = [
     group: 'admin',
     permission: 'adminOnly',
     settingsTab: 'system-logs',
-    showInSidebar: true,
+    showInSidebar: false,
     showInDashboardHub: true
   },
   {
@@ -493,7 +494,7 @@ export const appRoutes = [
     group: 'admin',
     permission: 'adminOnly',
     settingsTab: 'backups',
-    showInSidebar: true,
+    showInSidebar: false,
     showInDashboardHub: true
   },
   {
@@ -504,7 +505,7 @@ export const appRoutes = [
     group: 'admin',
     permission: 'manage_operators',
     settingsTab: 'integrity-logs',
-    showInSidebar: true,
+    showInSidebar: false,
     showInDashboardHub: true
   }
 ];
