@@ -40,7 +40,7 @@ for(const width of [1440,390])for(const theme of ['light','dark']){
   if(phase==='after'&&width===390){await page.locator('.pcp-history-panel .overflow-x-auto').evaluate(element=>{element.scrollLeft=element.scrollWidth;});await page.getByLabel('Registros por página').scrollIntoViewIfNeeded();await page.screenshot({path:`${dir}/history-${width}-${theme}-actions.png`,fullPage:true});}
   if(phase==='after'){
    await expect(page.getByRole('columnheader')).toHaveCount(10);
-   await page.getByPlaceholder('Buscar por lote geral, arquivo, cliente ou pedido...').fill('Casa Nova');await expect(page.getByText('Plano_sintetico_2.csv',{exact:true})).toBeVisible();await expect(page.getByText('Plano_sintetico_1.csv',{exact:true})).toHaveCount(0);
+   await page.getByPlaceholder('Buscar por lote, arquivo, cliente ou pedido...').fill('Casa Nova');await expect(page.getByText('Plano_sintetico_2.csv',{exact:true})).toBeVisible();await expect(page.getByText('Plano_sintetico_1.csv',{exact:true})).toHaveCount(0);
    await page.getByRole('button',{name:'Limpar filtros'}).click();await expect(page.getByText('Plano_sintetico_1.csv',{exact:true})).toBeVisible();
    await page.getByRole('button',{name:'Ordenar por Arquivo'}).click();await expect.poll(()=>reads.some(v=>v.includes('order=file_name.asc'))).toBe(true);
    await page.getByLabel('Status das importações').selectOption('error');await expect(page.getByText('Plano_sintetico_4.csv',{exact:true})).toBeVisible();await expect(page.getByText('Plano_sintetico_1.csv',{exact:true})).toHaveCount(0);
@@ -54,7 +54,7 @@ for(const width of [1440,390])for(const theme of ['light','dark']){
   await page.screenshot({path:`${dir}/search-${width}-${theme}.png`,fullPage:true});
   if(phase==='after'&&width===390){await page.locator('.lf-kanban-piece-results').evaluate(element=>{element.scrollLeft=element.scrollWidth;});await page.locator('.lf-search-piece-row').last().scrollIntoViewIfNeeded();await page.screenshot({path:`${dir}/search-${width}-${theme}-route-actions.png`,fullPage:true});}
   if(phase==='after'){
-   await expect(page.getByRole('tab',{name:/Peças \(6\)/})).toBeVisible();await page.getByLabel('Filtrar peças pelo lote geral').fill('NÃO-EXISTE');await expect(page.getByRole('heading',{name:'Lateral direita',exact:true})).toHaveCount(0);
+   await expect(page.getByRole('tab',{name:/Peças \(6\)/})).toBeVisible();await page.getByLabel('Filtrar peças pelo lote').fill('NÃO-EXISTE');await expect(page.getByRole('heading',{name:'Lateral direita',exact:true})).toHaveCount(0);
   }
   expect(writes).toEqual([]);expect(state.mutations).toEqual([]);expect(state.businessWrites).toEqual([]);
   await writeFile(`${dir}/receipt-${width}-${theme}.json`,JSON.stringify({width,theme,phase,writes,pcpReads:reads,remoteBusinessWrites:0},null,2));

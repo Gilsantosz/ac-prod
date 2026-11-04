@@ -1,3 +1,4 @@
+import { formatLotDisplayText } from './lotDisplayText';
 import { supabase } from '@/lib/supabaseClient';
 import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
 import { getOperatorSession, getConfirmedOperatorContext } from '@/lib/operatorSessionService';
@@ -37,7 +38,7 @@ function manualProductionError(error, fallback) {
     OPERATOR_CONTEXT_REQUIRED: 'Confirme a célula e o posto do operador antes de registrar a baixa.',
   };
   const message = error?.message || error?.error;
-  const wrapped = new Error(messages[message] || message || fallback);
+  const wrapped = new Error(formatLotDisplayText(messages[message] || message || fallback));
   wrapped.code = error?.code;
   return wrapped;
 }
@@ -48,7 +49,7 @@ export async function registerManualQuantitativeEntry(payload = {}) {
   const pcpImportBatchId = String(payload.pcp_import_batch_id || payload.batch_id || '').trim();
   const cellName = String(payload.cell_name || payload.celula || '').trim();
   const quantity = Number(payload.quantity ?? payload.quantidade);
-  if (!generalLotCode || !pcpImportBatchId) throw new Error('Selecione um Lote Geral ativo na lista.');
+  if (!generalLotCode || !pcpImportBatchId) throw new Error('Selecione um lote ativo na lista.');
   if (!cellName) throw new Error('Selecione a célula produtiva.');
   if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 2147483647) {
     throw new Error('A quantidade produzida deve ser um número inteiro maior que zero e dentro do saldo da etapa.');
@@ -115,7 +116,7 @@ export async function fetchAvailableGeneralLots(limit = 100, options = {}) {
     .order('imported_at', { ascending: false })
     .limit(Math.max(1, Math.min(100, Number(limit) || 100)));
   const { data: batches, error } = await (options.signal ? batchRequest.abortSignal(options.signal) : batchRequest);
-  if (error) throw new Error(`Não foi possível carregar os Lotes Gerais ativos: ${error.message}`);
+  if (error) throw new Error(`Não foi possível carregar os lotes ativos: ${formatLotDisplayText(error.message)}`);
   const activeBatches = (batches || []).filter((batch) => (
     String(batch.general_lot_code || '').trim() && Number(batch.progress_percent || 0) < 100
   ));

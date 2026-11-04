@@ -78,7 +78,7 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[11px] uppercase font-bold tracking-wider text-blue-600 dark:text-blue-400">
-                    Lote Geral
+                    Lote
                   </span>
                   <span className="text-xs text-muted-foreground font-medium">· Progresso Consolidado</span>
                 </div>
@@ -110,7 +110,7 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
         <Summary icon={Layers3} label="Pedidos" value={clientLots} />
         <Summary icon={PackageCheck} label="Peças finais" value={`${completedPieces}/${totalPieces}`} />
         <Summary icon={PackageSearch} label="Peças faltantes" value={pendingPieces.toLocaleString('pt-BR')} />
-        <Summary icon={UsersRound} label="Lotes gerais" value={visible.length} />
+        <Summary icon={UsersRound} label="Lotes" value={visible.length} />
       </div>
 
       {isError ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar os lotes do recorte.</p> : isLoading ? (
@@ -127,7 +127,7 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
               <div key={batch.id} className="rounded-xl border border-border/50 bg-secondary/20 dark:bg-secondary/15 px-3.5 py-3 space-y-2 hover:bg-secondary/30 transition-colors">
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
-                    <span className="font-semibold text-foreground">Lote geral </span>
+                    <span className="font-semibold text-foreground">Lote </span>
                     <span className="font-mono font-bold text-foreground">{batch.general_lot_code || batch.file_name || '—'}</span>
                     <span className="text-muted-foreground"> · {Number(batch.client_lots_count || 0)} pedidos</span>
                   </div>

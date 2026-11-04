@@ -134,7 +134,7 @@ export function GeneralLotSummaryCard({ lot, selected = false, onSelect }) {
   if (lot.catalogOnly) return (
     <button type="button" onClick={() => onSelect?.(lot)} className="w-full text-left">
       <Card className={`p-5 flex items-center justify-between gap-4 hover:border-primary/50 ${selected ? 'border-primary ring-2 ring-primary/10' : 'border-border/60'}`}>
-        <div><p className="text-[11px] font-bold uppercase text-muted-foreground">Lote geral</p>
+        <div><p className="text-[11px] font-bold uppercase text-muted-foreground">Lote</p>
           <p className="mt-1 text-2xl font-black">{lot.general_lot_code || 'Sem código'}</p></div>
         <span className="text-xs text-muted-foreground">Consultar andamento e previsão</span>
         <ChevronRight className="w-5 h-5 shrink-0 text-primary" />
@@ -148,7 +148,7 @@ export function GeneralLotSummaryCard({ lot, selected = false, onSelect }) {
         <div className="flex flex-col lg:flex-row lg:items-center gap-5">
           <div className="lg:w-52 shrink-0">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
-              <Layers3 className="w-4 h-4 text-primary" /> Lote geral
+              <Layers3 className="w-4 h-4 text-primary" /> Lote
             </div>
             <p className="mt-1 text-3xl font-black tracking-tight text-foreground">{lot.general_lot_code || 'Sem código'}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -205,7 +205,7 @@ export function ClientLotHierarchy({
   if (!clientLots.length) {
     return (
       <Card className="p-8 border-dashed text-center text-sm text-muted-foreground">
-        Nenhum pedido foi vinculado a este lote geral.
+        Nenhum pedido foi vinculado a este lote.
       </Card>
     );
   }

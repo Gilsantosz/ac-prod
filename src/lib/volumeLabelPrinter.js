@@ -85,7 +85,7 @@ export function printVolumeLabel({
     code.textContent = String(volumeCode ?? '');
     const meta = documentRef.createElement('div');
     meta.className = 'meta';
-    appendTextLine(documentRef, meta, 'Carga / Lote Geral:', lotCode);
+    appendTextLine(documentRef, meta, 'Lote:', lotCode);
     appendTextLine(documentRef, meta, 'Destinatário:', customerName);
     appendTextLine(documentRef, meta, 'Status:', status);
     appendTextLine(documentRef, meta, 'Data:', generatedAt);

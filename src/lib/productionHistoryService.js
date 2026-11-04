@@ -695,7 +695,7 @@ async function fetchPcpBatchesByIds(batchIds = [], warnings = []) {
     .in('id', ids)
     .range(0, 4999);
   if (error) {
-    if (!isSchemaError(error)) warnings.push(`Lotes gerais PCP: ${error.message}`);
+    if (!isSchemaError(error)) warnings.push(`Lotes PCP: ${error.message}`);
     return [];
   }
   return data || [];

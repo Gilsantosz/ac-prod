@@ -677,7 +677,7 @@ export default function PromobIntegration({ historyOnly = false }) {
             {visiblePendingCleanupIds.length > 10 && <p className="text-xs text-muted-foreground">Exibindo 10 de {visiblePendingCleanupIds.length} pendências. As próximas aparecerão após concluir estas.</p>}
           </div>}
           <div className="lf-pcp-history-filters">
-            <div className="lf-pcp-history-search"><Search aria-hidden="true" /><Input aria-label="Buscar importações" value={batchSearch} onChange={event => { setBatchSearch(event.target.value); setBatchPage(0); }} placeholder="Buscar por lote geral, arquivo, cliente ou pedido..." /></div>
+            <div className="lf-pcp-history-search"><Search aria-hidden="true" /><Input aria-label="Buscar importações" value={batchSearch} onChange={event => { setBatchSearch(event.target.value); setBatchPage(0); }} placeholder="Buscar por lote, arquivo, cliente ou pedido..." /></div>
             <select aria-label="Status das importações" value={batchStatusFilter} onChange={event => { setBatchStatusFilter(event.target.value); setBatchPage(0); }}><option value="">Todos os status</option>{[['pending','Pendente'],['parsed','Lido (parsed)'],['processed','Processado'],['completed','Concluído'],['imported','Importado'],['validated_success','Validado'],['validated_warnings','Com pendências'],['failed_validation','Falha na validação'],['duplicated','Duplicado'],['error','Erro'],['cancelled','Cancelado']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
             <Button variant="outline" onClick={() => { setBatchSearch(''); setBatchStatusFilter(''); setBatchPeriod(''); setBatchPage(0); }}><Filter aria-hidden="true" />Limpar filtros</Button>
           </div>
@@ -697,7 +697,7 @@ export default function PromobIntegration({ historyOnly = false }) {
                 <table className="w-full text-sm">
                   <thead className="bg-secondary/30 border-b border-border/60">
                     <tr>
-                      {[['Data/Hora','created_at'],['Arquivo','file_name'],['Lote Geral','general_lot_code'],['Cliente/Projeto','customer_name'],['Pedido','order_code'],['Peças','total_parts'],['Status do arquivo','status'],['Imagens do lote',null],['Retenção 4 Anos','retention_until'],['Ações',null]].map(([label,field]) => <th key={label} scope="col" aria-sort={historySort.field === field ? historySort.ascending ? 'ascending' : 'descending' : undefined}>{field ? <button type="button" aria-label={`Ordenar por ${label}`} onClick={() => { setHistorySort(current => ({field,ascending:current.field === field ? !current.ascending : true})); setBatchPage(0); }}>{label}<ArrowUpDown aria-hidden="true" /></button> : label}</th>)}
+                      {[['Data/Hora','created_at'],['Arquivo','file_name'],['Lote','general_lot_code'],['Cliente/Projeto','customer_name'],['Pedido','order_code'],['Peças','total_parts'],['Status do arquivo','status'],['Imagens do lote',null],['Retenção 4 Anos','retention_until'],['Ações',null]].map(([label,field]) => <th key={label} scope="col" aria-sort={historySort.field === field ? historySort.ascending ? 'ascending' : 'descending' : undefined}>{field ? <button type="button" aria-label={`Ordenar por ${label}`} onClick={() => { setHistorySort(current => ({field,ascending:current.field === field ? !current.ascending : true})); setBatchPage(0); }}>{label}<ArrowUpDown aria-hidden="true" /></button> : label}</th>)}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40">
@@ -815,7 +815,7 @@ export default function PromobIntegration({ historyOnly = false }) {
               <Input
                 value={orderSearch}
                 onChange={e => { setOrderSearch(e.target.value); setOrderPage(0); }}
-                placeholder="Buscar por código da OP, lote geral, cliente ou projeto..."
+                placeholder="Buscar por código da OP, lote, cliente ou projeto..."
                 className="pl-9"
               />
             </div>

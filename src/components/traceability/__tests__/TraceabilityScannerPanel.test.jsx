@@ -149,7 +149,7 @@ describe('TraceabilityScannerPanel', () => {
 
   it('mantém o contexto do lote dentro do leitor, após o campo e antes do feedback', () => {
     renderPanel({
-      readerContext: <div data-testid="reader-context">Lote geral 15587</div>,
+      readerContext: <div data-testid="reader-context">Lote 15587</div>,
       feedback: { success: true, status: 'approved', message: 'Baixa concluída' },
     });
 

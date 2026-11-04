@@ -29,7 +29,7 @@ beforeEach(() => {
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}><MemoryRouter initialEntries={['/pcp?tab=history&historySearch=15944']}><PromobIntegration /></MemoryRouter></QueryClientProvider>);
 it('abre o Histórico no lote indicado pelo link e oferece encerramento somente ao ADM', async () => {
  mount(); fireEvent.click(await screen.findByLabelText('Mais ações do lote 15944')); expect(await screen.findByRole('button', { name: 'Encerrar produção do lote 15944' })).toBeVisible();
- expect(screen.getByPlaceholderText('Buscar por lote geral, arquivo, cliente ou pedido...')).toHaveValue('15944');
+ expect(screen.getByPlaceholderText('Buscar por lote, arquivo, cliente ou pedido...')).toHaveValue('15944');
  expect(mock.or).toHaveBeenCalledWith(expect.stringContaining('general_lot_code.ilike.%15944%'));
 });
 it('mantém status processed do arquivo e acrescenta indicação de produção encerrada', async () => {

@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { CONSULTATION_EXCLUDED_STATUSES, classifyConsultationPiece, consultationProgress, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
+import { KIND_LABELS, CONSULTATION_EXCLUDED_STATUSES, classifyConsultationPiece, consultationProgress, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
 import { parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 import { pieceMachining, pieceMachiningText } from './pieceMachining.mjs';
 import { isConsultationProductionClosed, isPcpProductionClosed } from './orderConsultationLifecycle.mjs';
@@ -312,7 +312,7 @@ async function performSearch({mode,text,after},sectorId,signal) {
   };
   if (mode==='lot') {
     const [batches,lots]=await Promise.all([query('promob_import_batches',BATCH,'general_lot_code'),query('production_lots',LOT,'lot_code')]);
-    options=[...batches.map(b=>({kind:'general_lot',id:b.id,code:b.general_lot_code,label:'Lote geral / carga',context:b.file_name,created_at:b.created_at})),
+    options=[...batches.map(b=>({kind:'general_lot',id:b.id,code:b.general_lot_code,label:KIND_LABELS.general_lot,context:b.file_name,created_at:b.created_at})),
       ...lots.map(l=>({kind:'lot',id:l.id,code:l.lot_code,label:'Lote do pedido',context:l.order_number,created_at:l.created_at}))];
   } else if (mode === 'load') {
     const offset = after ?? 0, pageSize = 20;
@@ -328,7 +328,7 @@ async function performSearch({mode,text,after},sectorId,signal) {
     options = lots.flatMap(lot => {
       const code = codes.get(key(lot.pcp_import_batch_id, lot.order_number));
       return code ? [{ kind: 'lot', id: lot.id, code, label: 'Carga', created_at: lot.created_at,
-        context: [lot.order_number && `Pedido ${lot.order_number}`, lot.general_lot_code && `Lote geral ${lot.general_lot_code}`, lot.customer_name].filter(Boolean).join(' · ') }] : [];
+        context: [lot.order_number && `Pedido ${lot.order_number}`, lot.general_lot_code && `Lote ${lot.general_lot_code}`, lot.customer_name].filter(Boolean).join(' · ') }] : [];
     });
     const has_more = assignments.length > pageSize;
     return { sector_id: sectorId, options, has_more, ...(has_more ? { next_after: offset + pageSize } : {}) };

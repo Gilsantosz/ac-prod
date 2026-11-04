@@ -45,7 +45,7 @@ export function validateReplacementLabelData(order, originalPiece = null, replac
   // 3. Lote Geral
   const generalLot = order?.lot_code || orig.general_lot_code || orig.lot_code || orig.lot?.general_lot_code;
   if (!generalLot || String(generalLot).trim() === '' || generalLot === 'N/A') {
-    issues.push('Lote Geral da produção não localizado.');
+    issues.push('Lote da produção não localizado.');
   }
 
   // 4. Pedido

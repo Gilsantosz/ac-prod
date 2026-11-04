@@ -123,6 +123,6 @@ describe('MES dashboard data', () => {
   });
 
   it('normalizes historical user-facing text without renaming general lots', () => {
-    expect(formatAlertMessage('Lote Geral 10 • Lote do Cliente 20 • LOTES DE CLIENTES 30')).toBe('Lote Geral 10 • Pedido 20 • Pedidos 30');
+    expect(formatAlertMessage('Lote Geral 10 • Lote do Cliente 20 • LOTES DE CLIENTES 30')).toBe('Lote 10 • Pedido 20 • Pedidos 30');
   });
 });

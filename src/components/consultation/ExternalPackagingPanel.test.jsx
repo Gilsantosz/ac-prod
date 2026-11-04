@@ -443,7 +443,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/lote geral inteiro/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/lote inteiro/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Não gera leitura fictícia/)).toBeInTheDocument();
     await userEvent.upload(within(dialog).getByLabelText('CSV de peças ainda não embaladas'), selected);
     const apply = within(dialog).getByRole('button', { name: 'Aplicar relatório oficial' });
@@ -454,7 +454,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
       .mockResolvedValueOnce({ ...base, latest: summary, rows: [missing] })
       .mockResolvedValue({ ...base, active: completed, latest: completed, rows: [missing] });
     expect(apply).toBeEnabled();
-    expect(screen.queryByLabelText('Confirmação do lote geral')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Confirmação do lote')).not.toBeInTheDocument();
     await userEvent.click(apply);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-1', file: selected, mapping: parsed.mapping }, 'sector-lsm');
@@ -963,7 +963,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Revisar prévia' }));
     expect(screen.getByText('Prévia salva · faltantes-mais-recentes.csv')).toBeInTheDocument();
     expect(declaration()).not.toBeChecked();
-    expect(screen.queryByLabelText('Confirmação do lote geral')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Confirmação do lote')).not.toBeInTheDocument();
     expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
   });
 

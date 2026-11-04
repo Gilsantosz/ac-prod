@@ -42,7 +42,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
     <DialogHeader className="piece-reference-header shrink-0 pr-8 text-left"><DialogTitle>Detalhes da peça</DialogTitle><DialogDescription className="sr-only">Identificação, origem dos destaques e roteiro produtivo.</DialogDescription></DialogHeader>
     <div className="piece-reference-content min-h-0 overflow-y-auto overscroll-contain" data-testid="piece-details-content">
       <div className="piece-reference-identifiers">
-        {[[Grid2X2, 'Lote geral', piece.general_lot_code || 'Não informado', 'Produção'],
+        {[[Grid2X2, 'Lote', piece.general_lot_code || 'Não informado', 'Produção'],
           [FileText, 'Pedido', orderNumber || 'Não informado', piece.customer_name || piece.source_customer || 'Cliente não informado'],
           [Truck, 'Carga', loadValue, 'Expedição'],
           [Link2, 'Rastreabilidade', piece.traceability_code || 'Sem código', piece.is_documented_missing ? 'Produto informado no CSV' : 'Identificação física'],
@@ -108,8 +108,8 @@ export function PieceTags({piece}) {
 
 export function PieceIdentity({ piece, horizontal=false, showLot=false }) {
   return <div className={horizontal ? cn('grid items-center gap-3', showLot ? 'sm:grid-cols-2 lg:grid-cols-[auto_auto_1fr_1fr]' : 'sm:grid-cols-[auto_1fr_1fr]') : 'space-y-2'}>
-    {showLot && <div role="group" aria-label="Lote geral da peça" className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-emerald-700/20 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-950 dark:border-emerald-400/25 dark:text-emerald-200">
-      <span className="text-[10px] font-bold uppercase tracking-wide">Lote geral</span>
+    {showLot && <div role="group" aria-label="Lote da peça" className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-emerald-700/20 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-950 dark:border-emerald-400/25 dark:text-emerald-200">
+      <span className="text-[10px] font-bold uppercase tracking-wide">Lote</span>
       <strong className="max-w-full break-all font-mono text-xl font-extrabold leading-tight tabular-nums sm:text-2xl">{piece.general_lot_code || 'Não informado'}</strong>
     </div>}
     <div className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-emerald-700/20 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-950 dark:border-emerald-400/25 dark:text-emerald-200">

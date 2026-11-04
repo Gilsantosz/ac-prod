@@ -48,7 +48,9 @@ describe('PDF da consulta com os filtros da página', () => {
   it('exibe o código de carga confirmado ao lado do pedido', async () => {
     const report = buildOrderConsultationReport(input([piece(1, { pcp_order_load_code: '004' })]));
     const doc = await createOrderConsultationPdf(report);
+    expect(report.target).toBe('Lote 00015855');
     expect(commands(doc)).toContain('Carga 004');
+    expect(commands(doc)).not.toMatch(/lote geral \/ carga/i);
     expect(commands(doc)).toContain('(00145898) Tj');
   });
   it('exports the same abbreviated description and progressive dimensions as the page', async () => {
@@ -114,7 +116,7 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(report.rows[0]).toMatchObject({ order: '00145898', traceability: '000000000001' });
     expect(report.rows.at(-1).traceability).toBe('000000000061');
     expect(report.filters).toEqual({ composition: 'Peças originais', category: 'Sorrento', status: 'Não concluídas', measures: 'Todas', description: 'Todas' });
-    expect(report.target).toBe('Lote geral / carga 00015855');
+    expect(report.target).toBe('Lote 00015855');
     expect(report.filename).toContain('original-sorrento-pending.pdf');
     source.filters.population = 'replacement';
     expect(buildOrderConsultationReport(source).rows).toHaveLength(31);

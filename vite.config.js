@@ -132,6 +132,8 @@ export default defineConfig(({ mode }) => {
     worker: { format: 'es' },
     build: {
       rollupOptions: {
+        // Leave file descriptors available for Tailwind in the Cloudflare build runner.
+        maxParallelFileOps: 64,
         output: {
           manualChunks: {
             vendor: ['react', 'react-dom'],

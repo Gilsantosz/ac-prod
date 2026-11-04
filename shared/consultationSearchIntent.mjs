@@ -176,7 +176,7 @@ export function consultationIntentFromHistory(question, history = []) {
 export function consultationNavigationAnswer(intent) {
   if (intent.clarification) return {content:intent.clarification,actions:[],mode:'consultation_navigation',consultationRequest:intent.request};
   const content = intent.help
-    ? 'Na Consulta de Lotes e Pedidos você pode buscar lote geral, lote do pedido, número do pedido, código de barras/rastreabilidade e programa de usinagem dos lados A/B. Dentro do lote, combine descrição abreviada e medidas como 500x150,75. Também pode filtrar tipo de peça, situação, originais/reposições e faltantes documentados no CSV. Informe o lote, pedido ou código para abrir a consulta filtrada.'
+    ? 'Na Consulta de Lotes e Pedidos você pode buscar lote, carga, lote do pedido, número do pedido, código de barras/rastreabilidade e programa de usinagem dos lados A/B. Dentro do lote, combine descrição abreviada e medidas como 500x150,75. Também pode filtrar tipo de peça, situação, originais/reposições e faltantes documentados no CSV. Informe o lote, pedido ou código para abrir a consulta filtrada.'
     : intent.requiresTarget
       ? 'Informe o lote, pedido ou código de rastreabilidade/usinagem para consultar as peças com os filtros solicitados. Você também pode abrir um lote e aplicar os filtros na própria consulta.'
       : `Preparei a consulta de ${intent.label}. Abra para conferir os registros autorizados e os filtros solicitados. Se houver códigos semelhantes, escolha o registro correto na lista; nenhum vínculo foi presumido.`;

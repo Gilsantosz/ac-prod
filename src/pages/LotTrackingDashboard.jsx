@@ -170,7 +170,7 @@ export default function LotTrackingDashboard() {
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <ReferencePageHeader
           title="Acompanhamento e Previsão de Lotes"
-          description="Andamento dos lotes gerais e previsão adaptativa até ficarem prontos para a separação."
+          description="Andamento dos lotes e previsão adaptativa até ficarem prontos para a separação."
           icon={ChartNoAxesCombined}
         />
         <div className="flex flex-wrap gap-2">
@@ -201,7 +201,7 @@ export default function LotTrackingDashboard() {
       ) : (
         <>
           <div className="lf-reference-metrics">
-            <KpiCard label="Lotes gerais no catálogo" value={tracking.totalBatches ?? "—"} helper="Total autorizado no catálogo; volumes do lote selecionado" icon={Layers3} />
+            <KpiCard label="Lotes no catálogo" value={tracking.totalBatches ?? "—"} helper="Total autorizado no catálogo; volumes do lote selecionado" icon={Layers3} />
             <KpiCard label="Peças em acompanhamento" value={totals?.pieces.toLocaleString('pt-BR') ?? '—'} helper="Lote selecionado" icon={ChartNoAxesCombined} tone="text-sky-600 bg-sky-500/10" />
             <KpiCard label="Prontas para separação" value={totals?.ready.toLocaleString('pt-BR') ?? '—'} helper="Lote selecionado; embalagem e expedição no Promob" icon={PackageCheck} tone="text-emerald-600 bg-emerald-500/10" />
             <KpiCard label="Lotes que exigem atenção" value={totals?.attention ?? '—'} helper="Desvio no lote selecionado" icon={AlertTriangle} tone="text-rose-600 bg-rose-500/10" />
@@ -211,12 +211,12 @@ export default function LotTrackingDashboard() {
 
           <section className="tracking-lot-catalog space-y-3">
             <div>
-              <h2 className="text-base font-extrabold text-foreground">Lotes gerais em produção</h2>
-              <p className="text-xs text-muted-foreground">Clique no lote geral para abrir os pedidos e o andamento por célula produtiva.</p>
+              <h2 className="text-base font-extrabold text-foreground">Lotes em produção</h2>
+              <p className="text-xs text-muted-foreground">Clique no lote para abrir os pedidos e o andamento por célula produtiva.</p>
           <div className="flex items-center gap-3"><Button disabled={page === 0} onClick={() => setPage(p => p - 1)}>Anterior</Button><span>Página {page + 1}</span><Button disabled={(page + 1) * 10 >= (tracking.totalBatches || 0)} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>
             </div>
             {generalLots.length === 0 ? (
-              <Card className="p-10 border-dashed text-center text-sm text-muted-foreground">Nenhum lote geral ativo foi encontrado.</Card>
+              <Card className="p-10 border-dashed text-center text-sm text-muted-foreground">Nenhum lote ativo foi encontrado.</Card>
             ) : generalLots.map((lot) => (
               <GeneralLotSummaryCard
                 key={lot.batch_id}
@@ -235,7 +235,7 @@ export default function LotTrackingDashboard() {
                 <>
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Detalhamento do lote geral</p>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Detalhamento do lote</p>
                       <h2 className="text-2xl font-black text-foreground">{selectedLot.general_lot_code}</h2>
                     </div>
                     <div className="flex flex-wrap gap-2 text-xs">

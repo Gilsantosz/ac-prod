@@ -237,8 +237,8 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(row.getByText('Rastreabilidade', { exact: true })).toBeInTheDocument();
     await user.click(row.getByRole('button', { name: 'Ver detalhes da peça 00000001' }));
     const dialog = screen.getByRole('dialog');
-    const lot = within(dialog).getByRole('group', { name: 'Lote geral da peça' });
-    expect(within(lot).getByText('Lote geral', { exact: true })).toBeInTheDocument();
+    const lot = within(dialog).getByRole('group', { name: 'Lote da peça' });
+    expect(within(lot).getByText('Lote', { exact: true })).toBeInTheDocument();
     expect(within(lot).getByText('0015921', { exact: true }).tagName).toBe('STRONG');
     expect(within(dialog).getAllByText('0015921', { exact: true })).toHaveLength(1);
     expect(within(dialog).queryByText('PEDIDO-INTERNO-0042')).not.toBeInTheDocument();
@@ -264,7 +264,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     const traceability = await screen.findByText('00000001');
     await user.click(within(traceability.closest('tr')).getByRole('button', { name: 'Ver detalhes da peça 00000001' }));
     const dialog = screen.getByRole('dialog');
-    const lot = within(dialog).getByRole('group', { name: 'Lote geral da peça' });
+    const lot = within(dialog).getByRole('group', { name: 'Lote da peça' });
     expect(within(lot).getByText('Não informado')).toBeInTheDocument();
     expect(lot).not.toHaveTextContent('001234');
     expect(lot).not.toHaveTextContent('PEDIDO-INTERNO-0042');

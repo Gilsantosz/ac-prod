@@ -87,7 +87,7 @@ describe('CollectionFullscreenKiosk Component', () => {
     expect(screen.getByText('42,5%')).toBeInTheDocument();
 
     // KPIs do lote geral seguem visíveis no modo foco
-    expect(screen.getByText('Lote geral em coleta')).toBeInTheDocument();
+    expect(screen.getByText('Lote em coleta')).toBeInTheDocument();
     expect(screen.getByText('Previsto')).toBeInTheDocument();
     expect(screen.getByText('Aprovado')).toBeInTheDocument();
     expect(screen.getByText('Reprovado')).toBeInTheDocument();

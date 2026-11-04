@@ -99,7 +99,7 @@ function KpiButton({ label, value, helper, icon: Icon, tone, color, sparkline, a
 function AlertMetadataGrid({ alert }) {
   const metadata = alert?.metadata || {};
   const items = [
-    ['Lote Geral', metadata.general_lot_code],
+    ['Lote', metadata.general_lot_code],
     ['Pedido', metadata.order_number || metadata.client_lot_code || metadata.lot_code],
     ['Cliente', metadata.customer_name],
     ['Peças', metadata.piece_count || metadata.count],
@@ -282,7 +282,7 @@ export default function MesAlertsDashboardPage() {
         <label><span className="sr-only">Situação</span><select aria-label="Situação" value={filterStatus} onChange={event => { setScope(null); setLatestIndex(0); setFilterStatus(event.target.value); }}><option value="">Todas as situações</option><option value="active">Ativos</option><option value="resolved">Resolvidos</option></select></label>
         {renderFilter('severity', 'Gravidade', 'Todos os níveis', alert => alert.severity, getSeverityLabel)}
         <label title={!responsibleOptions.length ? "Nenhuma atribuição de responsável é informada nos registros MES." : undefined} className="mes-responsible-filter"><span className="sr-only">Responsável</span><select aria-label="Responsável" aria-describedby={!responsibleOptions.length ? "mes-responsible-help" : undefined} disabled={!responsibleOptions.length} value={filters.responsible} onChange={event => updateFilter('responsible', event.target.value)}><option value="">Todos os responsáveis</option>{responsibleOptions.map(name => <option key={name} value={name}>{name}</option>)}</select>{!responsibleOptions.length && <span id="mes-responsible-help" className="sr-only">Não há responsáveis informados nos registros MES. O último operador não representa uma atribuição de responsabilidade.</span>}</label>
-        <details className="mes-more-filters"><summary><SlidersHorizontal aria-hidden="true" />Mais filtros{filters.lot && <span aria-label="Um filtro adicional aplicado">1</span>}</summary><div><p>Lote geral</p>{renderFilter('lot', 'Lote geral', 'Todos os lotes gerais', alert => alert.metadata?.general_lot_code, value => value)}</div></details>
+        <details className="mes-more-filters"><summary><SlidersHorizontal aria-hidden="true" />Mais filtros{filters.lot && <span aria-label="Um filtro adicional aplicado">1</span>}</summary><div><p>Lote</p>{renderFilter('lot', 'Lote', 'Todos os lotes', alert => alert.metadata?.general_lot_code, value => value)}</div></details>
       </div>
       {diagnostic.error && <AlertDiagnosticStatus diagnostic={diagnostic} />}
       {facetsError && <p className="mes-error" role="alert">Os filtros disponíveis não puderam ser atualizados.</p>}

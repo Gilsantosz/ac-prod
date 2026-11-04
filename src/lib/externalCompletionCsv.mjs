@@ -6,7 +6,7 @@ export const EXTERNAL_MISSING_MAX_QUANTITY = 20000;
 export const EXTERNAL_CSV_REPORT_TYPES = ['missing_packaging', 'packaging', 'shipping'];
 const key = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const EXTERNAL_CSV_FIELDS = {
-  identifier: 'Código de barras na origem / rastreabilidade', lot: 'Lote geral', order: 'Pedido',
+  identifier: 'Código de barras na origem / rastreabilidade', lot: 'Lote', order: 'Pedido',
   machining: 'Item / código da peça na origem', quantity: 'Quantidade',
   description: 'Descrição da peça na origem', customer: 'Cliente na origem',
   sourceRecord: 'Identificador do registro na origem', date: 'Data da baixa na origem',
@@ -89,7 +89,7 @@ export function mapExternalCompletionRows(parsed, mapping, reportType) {
       }
     }
     if (!lot) errors.push('Lote não informado.');
-    if (reportType === 'missing_packaging' && lots.size > 1) errors.push('A lista de peças ainda não embaladas deve conter um único lote geral.');
+    if (reportType === 'missing_packaging' && lots.size > 1) errors.push('A lista de peças ainda não embaladas deve conter um único lote.');
     if (raw.length !== parsed.headers.length) errors.push('Quantidade de colunas diferente do cabeçalho.');
     const quantity = read(raw, 'quantity');
     const validQuantity = reportType === 'missing_packaging' ? missingQuantities[index] !== null

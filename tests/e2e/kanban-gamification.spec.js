@@ -304,10 +304,10 @@ for (const width of [390, 1280, 1586]) {
       page.getByRole('button', { name: 'Lista', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     await page
-      .getByRole('button', { name: 'Lote Geral (Carga)', exact: true })
+      .getByRole('button', { name: 'Lote', exact: true })
       .click();
     await expect(
-      page.getByRole('button', { name: 'Lote Geral (Carga)', exact: true }),
+      page.getByRole('button', { name: 'Lote', exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     await page
       .getByRole('button', { name: 'Atualizar KPIs', exact: true })

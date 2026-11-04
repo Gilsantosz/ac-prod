@@ -94,7 +94,7 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{administrativeClosed ? 'Produção encerrada' : closed ? 'Produção concluída' : 'Encerrar produção'} · lote {batch.general_lot_code || batch.file_name}</DialogTitle>
-          <DialogDescription>{closed ? 'O lote e seus detalhes permanecem disponíveis no Histórico PCP.' : 'Confirme a conclusão administrativa de todas as etapas restantes e das reposições deste lote geral. O lote encerrado permanece no Histórico PCP.'}</DialogDescription>
+          <DialogDescription>{closed ? 'O lote e seus detalhes permanecem disponíveis no Histórico PCP.' : 'Confirme a conclusão administrativa de todas as etapas restantes e das reposições deste lote. O lote encerrado permanece no Histórico PCP.'}</DialogDescription>
         </DialogHeader>
         {!closed && <p className="text-xs text-muted-foreground">Esta confirmação fica registrada com seu usuário e motivo. Ela não cria coleta de operador, pontuação ou OEE.</p>}
         {closed && <p role="status" className="rounded-xl border border-green-500/30 p-4 text-sm">{administrativeClosed ? 'Produção encerrada. O lote e o registro da confirmação permanecem disponíveis no Histórico PCP.' : 'A produção deste lote já está concluída. Não é necessário um encerramento administrativo.'}{(job?.batch.production_closed_reason || batch.production_closed_reason) && <span className="mt-2 block">Motivo registrado: {job?.batch.production_closed_reason || batch.production_closed_reason}</span>}</p>}

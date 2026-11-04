@@ -479,7 +479,7 @@ export default function PackagingPage({ readOnly = true }) {
                       </div>
 
                       <div className="text-[10px] text-muted-foreground">
-                        Lote Geral: <strong>{cover.general_lot_code}</strong>
+                        Lote: <strong>{cover.general_lot_code}</strong>
                       </div>
 
                       <div className="flex items-center gap-2">

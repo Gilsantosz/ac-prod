@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -50,7 +50,7 @@ describe('ongoing lot quick access', () => {
     await waitFor(() => expect(mocks.ongoing).toHaveBeenCalledTimes(1));
     expect(await findLot('arquivo-1.csv')).toBeVisible();
     await act(async () => finish());
-    await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
+    await screen.findByRole('heading', { name: 'Lote 001234' });
     expect(screen.getByRole('region', { name: 'Lotes em andamento' })).toBeVisible();
     await act(async () => client.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots'] }));
     expect(mocks.ongoing).toHaveBeenCalledTimes(2);
@@ -66,7 +66,7 @@ describe('ongoing lot quick access', () => {
     expect(mocks.search).toHaveBeenCalledWith(expect.objectContaining({ mode: 'lot', text: '001234', origin: 'navigation' }), sectorId, expect.anything());
     expect(mocks.ongoing).toHaveBeenCalledTimes(1);
     await user.click(result);
-    await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
+    await screen.findByRole('heading', { name: 'Lote 001234' });
     expect(screen.getByLabelText('Buscar peças por descrição ou medidas')).toHaveValue('500x300');
     expect(screen.getByText('00000001')).toBeVisible();
     expect(screen.queryByText('00000002')).not.toBeInTheDocument();
@@ -78,15 +78,16 @@ describe('ongoing lot quick access', () => {
     const user = userEvent.setup(); renderPage();
     const second = await findLot('arquivo-2.csv');
     expect(screen.getAllByText('001234')).toHaveLength(2);
-    expect(screen.getByRole('region', { name: 'Lotes em andamento' })).toHaveTextContent('arquivo-1.csv');
-    expect(screen.queryByText('Lote geral / carga')).not.toBeInTheDocument();
-    expect(screen.queryByText('Lote do pedido')).not.toBeInTheDocument();
+    const ongoing = screen.getByRole('region', { name: 'Lotes em andamento' });
+    expect(ongoing).toHaveTextContent('arquivo-1.csv');
+    expect(within(ongoing).queryByText('Lote')).not.toBeInTheDocument();
+    expect(within(ongoing).queryByText('Lote do pedido')).not.toBeInTheDocument();
     for (const number of screen.getAllByText('001234')) expect(number).toBeVisible();
     expect(mocks.ongoing).toHaveBeenCalledWith({ after: null }, sectorId, expect.anything());
     expect(mocks.load).not.toHaveBeenCalled();
     expect(mocks.search).not.toHaveBeenCalled();
     await user.click(second);
-    expect(await screen.findByRole('heading', { name: 'Lote geral / carga 001234' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Lote 001234' })).toBeInTheDocument();
     expect(mocks.load).toHaveBeenCalledWith({ kind: 'general_lot', id: id(2) }, sectorId, expect.anything());
     expect(screen.getByRole('region', { name: 'Lotes em andamento' })).toBeVisible();
   });
@@ -160,7 +161,7 @@ describe('ongoing lot quick access', () => {
     rendered.unmount();
     mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
     renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
-    await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
+    await screen.findByRole('heading', { name: 'Lote 001234' });
     expect(mocks.ongoing).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toHaveAttribute('aria-pressed', 'true');
     expect(mocks.load).toHaveBeenCalledTimes(1);
@@ -185,7 +186,7 @@ describe('ongoing lot quick access', () => {
   it('keeps an older selected lot in the strip and details available when shortcut metadata fails', async () => {
     mocks.ongoing.mockRejectedValue(new Error('Falha nos atalhos'));
     renderPage(`/consulta-pedidos?kind=general_lot&id=${id(80)}`);
-    expect(await screen.findByRole('heading', { name: 'Lote geral / carga 001234' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Lote 001234' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toBeVisible();
     expect(await screen.findByRole('button', { name: 'Tentar carregar lotes novamente' })).toBeVisible();
     expect(mocks.load).toHaveBeenCalledTimes(1);

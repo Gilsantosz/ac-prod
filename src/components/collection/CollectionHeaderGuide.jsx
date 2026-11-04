@@ -94,7 +94,7 @@ export default function CollectionHeaderGuide({ operator, cellName, machine }) {
               <span>Andamento do Pedido</span>
             </div>
             <p className="text-[12px] text-muted-foreground leading-relaxed">
-              Ao confirmar a bipagem, a tela exibirá o <strong>Lote Geral</strong> e o andamento do <strong>Pedido</strong> por célula produtiva em tempo real.
+              Ao confirmar a bipagem, a tela exibirá o <strong>Lote</strong> e o andamento do <strong>Pedido</strong> por célula produtiva em tempo real.
             </p>
           </div>
 

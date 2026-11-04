@@ -105,7 +105,7 @@ describe('aiActionExecutor', () => {
     expect(res.content).toContain('aceito pelo provedor');
   });
 
-  it('abre lote geral e pedido já selecionados', async () => {
+  it('abre lote e pedido já selecionados', async () => {
     canExecuteAiAction.mockReturnValue(true);
     resolveAiLotContext.mockResolvedValue({
       matchedAs: 'client',
@@ -127,7 +127,7 @@ describe('aiActionExecutor', () => {
       filters: { clientLotCode: '143345', lotCode: '143345' },
     }, { user: { id: 'u1', role: 'admin' } });
 
-    expect(result.content).toContain('Lote geral PCP: **15587**');
+    expect(result.content).toContain('Lote PCP: **15587**');
     expect(result.actions[0].path).toBe('/integridade-lote?generalLot=15587&clientLot=143345');
   });
 

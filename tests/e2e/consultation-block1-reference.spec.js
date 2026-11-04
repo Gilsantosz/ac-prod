@@ -57,7 +57,7 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   const state = await install(page);
   await page.goto(`consulta-pedidos?kind=general_lot&id=${batches[0].id}`);
-  await page.getByRole('heading', { name: 'Lote geral / carga 16001', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Lote 16001', exact: true }).waitFor();
   await page.getByText('PAINEL TAMBURATO', { exact: true }).first().waitFor();
   await page.getByRole('checkbox', { name: 'Selecionar peça 16001001', exact: true }).check();
   await page.getByRole('checkbox', { name: 'Selecionar peça 16001002', exact: true }).check();
@@ -115,7 +115,7 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
     await expect(next).toBeVisible();
     await expect(ongoing).toContainText('Cliente sintético 1');
     await next.click();
-    await expect(page.getByRole('heading', { name: 'Lote geral / carga 16002', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Lote 16002', exact: true })).toBeVisible();
     await expect(ongoing.getByRole('button', { name: 'Lote 16002 · em visualização', exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(state.loads).toEqual([batches[0].id, batches[1].id]);
     await ongoing.getByRole('button', { name: 'Lote 16002 · em visualização', exact: true }).click();

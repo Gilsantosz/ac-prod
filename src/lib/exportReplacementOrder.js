@@ -293,7 +293,7 @@ export async function createReplacementTechnicalPdf(order) {
       { label: 'Ordem de reposição', value: data.replacementCode },
       { label: 'Status', value: data.status },
       { label: 'Prioridade', value: data.priority },
-      { label: 'Lote geral', value: data.generalLot },
+      { label: 'Lote', value: data.generalLot },
       { label: 'Pedido', value: data.clientLot },
     ],
   });
@@ -449,7 +449,7 @@ export function createPromobReplacementLabelPdf(order) {
   doc.setFont(undefined, 'normal');
   doc.setFontSize(5.8);
   doc.text(`VEIO: ${data.grainDirection}`, 5, materialBottom + 9);
-  doc.text(`LOTE GERAL: ${data.generalLot}`, 53, detailsY);
+  doc.text(`LOTE: ${data.generalLot}`, 53, detailsY);
   doc.text(`PEDIDO: ${data.clientLot}`, 53, detailsY + 3.5);
   doc.text(`PEDIDO: ${data.orderNumber}`, 53, detailsY + 7);
   doc.text(`BORDAS F/T: ${data.edges.front} / ${data.edges.back}`, 53, detailsY + 10.5);

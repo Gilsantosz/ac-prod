@@ -143,7 +143,7 @@ export default function CollectionReadItem({
       <div className="space-y-0.5">
         {read.pcp_batch_name && (
           <p className="text-[10px] text-muted-foreground truncate">
-            Lote geral PCP: <strong className="text-foreground">{read.pcp_batch_name}</strong>
+            Lote PCP: <strong className="text-foreground">{read.pcp_batch_name}</strong>
           </p>
         )}
         <p className="text-[11px] font-bold text-foreground">

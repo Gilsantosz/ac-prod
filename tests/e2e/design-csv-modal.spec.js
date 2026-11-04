@@ -4,7 +4,7 @@ import { pcpFixture, choosePcpSector, LSM } from './pcp-fixture';
 
 test.use({ serviceWorkers: 'block' });
 const batch = '00000000-0000-4000-8000-000000000800';
-const declaration = 'Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral';
+const declaration = 'Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote';
 const fixtures = [{ width: 1280, height: 900, theme: 'light' }, { width: 390, height: 844, theme: 'dark' }];
 
 for (const config of fixtures) {

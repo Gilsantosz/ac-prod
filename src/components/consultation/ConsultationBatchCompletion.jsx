@@ -30,7 +30,7 @@ function SelectedBatchCompletion({ user, context, batch, onClear, onCompleted })
   const code = batch.general_lot_code || batch.file_name;
   return <section ref={panel} tabIndex={-1} aria-label="Baixa do lote selecionado" className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
     <div><h2 className="font-semibold">Lote selecionado para baixa · {code}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Para lotes já concluídos no Promob, mesmo sem o arquivo de faltantes. A baixa encerra o lote geral inteiro, incluindo todos os pedidos vinculados.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Para lotes já concluídos no Promob, mesmo sem o arquivo de faltantes. A baixa encerra o lote inteiro, incluindo todos os pedidos vinculados.</p>
       {batch.file_name && <p className="mt-1 break-words text-xs text-muted-foreground">Origem do cadastro: {batch.file_name}</p>}
     </div>
     <div className="flex flex-wrap gap-2"><AdminBatchCompletionControl user={user} context={context} batch={batch} onCompleted={onCompleted} actionLabel="Dar baixa sem arquivo" />

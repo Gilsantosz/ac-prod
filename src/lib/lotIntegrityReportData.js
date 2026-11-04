@@ -14,7 +14,7 @@ function abortError() {
   return new DOMException('Geração do relatório cancelada.', 'AbortError');
 }
 
-async function readPage(query, guard, signal) {
+async function readPage(query, guard, signal, detail = 'as cores') {
   guard();
   const controller = new AbortController();
   let rejectAbort;
@@ -29,13 +29,13 @@ async function readPage(query, guard, signal) {
       new Promise((_, reject) => {
         timeout = setTimeout(() => {
           controller.abort();
-          reject(new Error('Tempo limite ao carregar as cores. Tente gerar o relatório novamente.'));
+          reject(new Error(`Tempo limite ao carregar ${detail}. Tente gerar o relatório novamente.`));
         }, READ_TIMEOUT_MS);
       }),
     ]);
     guard();
-    if (result.error) throw Object.assign(new Error('Não foi possível carregar as cores dos pedidos. Tente novamente.'), { code: result.error.code });
-    if (!Array.isArray(result.data)) throw new Error('Não foi possível confirmar as cores dos pedidos. Atualize a página.');
+    if (result.error) throw Object.assign(new Error(`Não foi possível carregar ${detail} dos pedidos. Tente novamente.`), { code: result.error.code });
+    if (!Array.isArray(result.data)) throw new Error(`Não foi possível confirmar ${detail} dos pedidos. Atualize a página.`);
     return result.data;
   } finally {
     clearTimeout(timeout);
@@ -43,13 +43,10 @@ async function readPage(query, guard, signal) {
   }
 }
 
-/** Called only by PDF export. Each original/root represents one logical piece,
- * matching get_lot_route_metrics_bundle_v1, including replaced originals. A
- * replacement never contributes a second copy of its original's color. */
-export async function fetchLotIntegrityReportColors({ batchId, clientLots, signal } = {}) {
+function beginReportRead(batchId, clientLots, signal) {
   if (!UUID.test(batchId || '') || !Array.isArray(clientLots)
     || clientLots.some(lot => !UUID.test(lot?.lot_id || ''))) {
-    throw new Error('Selecione um lote geral válido antes de gerar o relatório.');
+    throw new Error('Selecione um lote válido antes de gerar o relatório.');
   }
   const context = getWorkspaceContext();
   const guard = () => {
@@ -59,6 +56,46 @@ export async function fetchLotIntegrityReportColors({ batchId, clientLots, signa
     }
   };
   guard();
+  return guard;
+}
+
+export async function fetchLotIntegrityReportLoads({ batchId, clientLots, signal } = {}) {
+  const guard = beginReportRead(batchId, clientLots, signal);
+  const lotIds = [...new Set(clientLots.map(lot => lot.lot_id))];
+  const loadsByLot = Object.create(null);
+  for (let start = 0; start < lotIds.length; start += LOTS_PER_QUERY) {
+    const ids = lotIds.slice(start, start + LOTS_PER_QUERY);
+    const lots = await readPage(supabase.from('production_lots').select('id,pcp_import_batch_id,order_number')
+      .eq('pcp_import_batch_id', batchId).in('id', ids), guard, signal, 'as cargas');
+    const returnedIds = new Set(lots.map(lot => lot.id));
+    if (lots.length !== ids.length || lots.some(lot => lot.pcp_import_batch_id !== batchId)
+      || !ids.every(id => returnedIds.has(id))) {
+      throw new Error('Os vínculos dos pedidos mudaram. Atualize a página antes de gerar o relatório.');
+    }
+    // Use the canonical order number for each filtered lot row. Its display
+    // code can differ from the order number used by the PCP workbook.
+    const orders = [...new Set(lots.map(lot => lot.order_number).filter(Boolean))];
+    if (!orders.length) continue;
+    const assignments = await readPage(supabase.from('pcp_order_load_assignments').select('batch_id,order_number,load_code')
+      .eq('batch_id', batchId).in('order_number', orders), guard, signal, 'as cargas');
+    const allowed = new Set(orders);
+    const byOrder = new Map(assignments.map(row => {
+      if (row.batch_id !== batchId || !allowed.has(row.order_number)) {
+        throw new Error('Os vínculos das cargas mudaram. Atualize a página antes de gerar o relatório.');
+      }
+      return [row.order_number, row.load_code];
+    }));
+    for (const lot of lots) {
+      if (byOrder.has(lot.order_number)) loadsByLot[lot.id] = byOrder.get(lot.order_number);
+    }
+  }
+  return loadsByLot;
+}
+
+/** Each original/root represents one logical piece. A replacement never
+ * contributes a second copy of its original's color. */
+export async function fetchLotIntegrityReportColors({ batchId, clientLots, signal } = {}) {
+  const guard = beginReportRead(batchId, clientLots, signal);
   const lots = new Map(clientLots.map(lot => [lot.lot_id, { total: lot.total_pieces, groups: new Map(), count: 0 }]));
   const lotIds = [...lots.keys()];
   let scanned = 0;

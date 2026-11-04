@@ -59,7 +59,7 @@ describe('MES full details inside the alert page', () => {
     expect(dialog.getByRole('heading', { name: 'Material informado' })).toBeVisible();
     expect(dialog.getByRole('heading', { name: 'Roteiro e situação' })).toBeVisible();
     expect(dialog.getByRole('region', { name: 'Desenho da peça' })).toHaveTextContent('Desenho 00000001');
-    expect(dialog.getByRole('group', { name: 'Lote geral da peça' })).toHaveTextContent('15921');
+    expect(dialog.getByRole('group', { name: 'Lote da peça' })).toHaveTextContent('15921');
     expect(dialog.getByRole('group', { name: 'Usinagem da peça' })).toHaveTextContent('MOD.0001');
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Página atual')).toHaveTextContent('/alertas-mes');

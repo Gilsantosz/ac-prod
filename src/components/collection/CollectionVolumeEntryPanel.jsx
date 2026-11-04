@@ -98,7 +98,7 @@ export default function CollectionVolumeEntryPanel({
   ), [notes, quantity]);
 
   const quantityHelp = useMemo(() => {
-    if (!selectedLot) return 'Primeiro selecione o Lote Geral ativo.';
+    if (!selectedLot) return 'Primeiro selecione o Lote ativo.';
     if (disabled) return disabledReason || 'A baixa por volume está temporariamente bloqueada.';
     if (quantity === '') return `Digite a quantidade produzida entre 1 e ${remaining}.`;
 
@@ -152,7 +152,7 @@ export default function CollectionVolumeEntryPanel({
       await refetchLots();
 
       if (result.batch_completed) {
-        toast.success(`Lote Geral ${selectedLot.code} concluído.`, {
+        toast.success(`Lote ${selectedLot.code} concluído.`, {
           description: 'Todas as etapas obrigatórias foram contabilizadas e o lote foi encerrado.',
         });
       } else if (result.stage_completed) {
@@ -229,7 +229,7 @@ export default function CollectionVolumeEntryPanel({
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
         <div className="space-y-1.5">
           <Label htmlFor={`${idPrefix}-lot`} className="text-xs font-bold">
-            Lote Geral ativo <span className="text-rose-600">*</span>
+            Lote ativo <span className="text-rose-600">*</span>
           </Label>
           <Select
             value={selectedBatchId}
@@ -252,7 +252,7 @@ export default function CollectionVolumeEntryPanel({
           </Select>
           {!loadingLots && !lotsError && lots.length === 0 && (
             <p className="text-[11px] text-muted-foreground">
-              Nenhum Lote Geral ativo possui saldo para {cellName}.
+              Nenhum Lote ativo possui saldo para {cellName}.
             </p>
           )}
           {lotsError && (

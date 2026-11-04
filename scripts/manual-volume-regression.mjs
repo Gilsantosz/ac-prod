@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { formatLotDisplayText } from '../src/lib/lotDisplayText.js';
 
 // Exercise the actual service without browser credentials, dependencies, or production writes.
 const source = readFileSync(new URL('../src/lib/manualProductionService.js', import.meta.url), 'utf8');
@@ -19,9 +20,9 @@ function harness({ op = null, rpc = async () => ({ data: { success: true }, erro
       return query;
     },
   };
-  const api = new Function('supabase', 'canonicalProductionStage', 'getOperatorSession', 'getConfirmedOperatorContext',
+  const api = new Function('supabase', 'canonicalProductionStage', 'getOperatorSession', 'getConfirmedOperatorContext', 'formatLotDisplayText',
     `${executable}\nreturn { registerManualQuantitativeEntry, fetchAvailableGeneralLots };`)(
-    supabase, (cell) => cell ? 'packaging' : null, () => op, (value) => value.context || null,
+    supabase, (cell) => cell ? 'packaging' : null, () => op, (value) => value.context || null, formatLotDisplayText,
   );
   return { ...api, calls };
 }
