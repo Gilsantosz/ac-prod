@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BellRing, Copy, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { BellRing, Clock3, Copy, MoreVertical, Plus, RefreshCw, Search, TriangleAlert, Package, Wrench, Boxes, Gauge } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { supabase } from '@/lib/supabaseClient';
 import {
   getWorkspaceContext,
@@ -21,7 +23,8 @@ import {
 import { runOperationalAlertDiagnostics } from '@/lib/operationalAlertService';
 import MesRuleEditor from './MesRuleEditor';
 
-export default function MesRuleSettings() {
+const ruleIcons = { retention: Clock3, high_rejections: TriangleAlert, late_lot: Clock3, blocked_lot: Package, pending_replacement: Wrench, special_piece: Boxes };
+export default function MesRuleSettings({ toolsTarget }) {
   const scope = getWorkspaceContext();
   const queryClient = useQueryClient();
   const config = useMesAlertConfiguration();
@@ -138,6 +141,7 @@ export default function MesRuleSettings() {
       setChecking(false);
     }
   };
+  const tools = <div className="lf4-rule-tools"><label><Search aria-hidden="true" /><Input aria-label="Buscar regra de alerta" placeholder="Buscar regra por nome, condição ou célula…" value={search} onChange={e => setSearch(e.target.value)} /></label><Button disabled={busy || config.isError || !config.data} onClick={() => setEditor({})}><Plus />Nova regra</Button></div>;
   if (!scope)
     return (
       <div className="rounded-2xl border bg-card p-6">
@@ -149,36 +153,46 @@ export default function MesRuleSettings() {
     );
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <BellRing className="h-5 w-5 text-primary" />
-            Regras MES · {scope.name}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {rules.filter((r) => r.active).length} ativas ·{' '}
-            {rules.filter((r) => !r.active).length} pausadas ·{' '}
-            {rules.filter((r) => r.native_key).length} nativas
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            disabled={busy || config.isFetching}
-            onClick={refresh}
-          >
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Atualizar regras
-          </Button>
-          <Button
-            disabled={busy || config.isError || !config.data}
-            onClick={() => setEditor({})}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Nova regra
-          </Button>
-        </div>
-      </div>
+      {toolsTarget ? createPortal(tools, toolsTarget) : tools}
+      {config.isPending && <p role="status">Carregando regras do setor…</p>}
+      {config.isError && (
+        <p role="alert" className="text-destructive">
+          Não foi possível carregar a configuração. {config.error?.message}
+        </p>
+      )}
+      <div className="reference-rules-workspace"><div className="reference-rule-list lf-reference-table-wrap" aria-label="Lista de regras MES"><table><thead><tr>{['Regra', 'Célula', 'Condição', 'Ação', 'Estado', ''].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>
+        {visibleRules.map(rule => { const Icon=ruleIcons[rule.kind] || Gauge; return <tr key={rule.id} className={`border-t border-border/50 ${selectedEditor?.id === rule.id ? 'lf4-rule-selected' : ''}`}>
+          <td><button type="button" disabled={busy} aria-label={`Editar ${rule.name}`} className="lf4-rule-name" onClick={() => setEditor(rule)}><span className="lf4-rule-icon" data-kind={rule.kind}><Icon aria-hidden="true" /></span><span><strong>{rule.name}</strong><small>{rule.native_key ? "Nativa" : "Personalizada"} · {MES_RULE_SEVERITIES[rule.severity]}</small></span></button></td>
+          <td><Badge variant="outline" className="lf4-rule-cell" data-cell={(rule.cell || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split(" ")[0]}>{rule.cell || 'Todas as aplicáveis'}</Badge></td><td className="max-w-xs text-xs text-muted-foreground">{describeMesRule(rule)}</td>
+          <td className="text-xs text-muted-foreground">Registrar alerta MES</td><td><div className="admin-rule-state"><button type="button" className="admin-rule-toggle" aria-pressed={Boolean(rule.active)} disabled={busy} onClick={() => toggle(rule)} aria-label={`${rule.active ? 'Pausar' : 'Ativar'} ${rule.name}`}><span /></button><span>{rule.active ? 'Ativa' : 'Pausada'}</span></div></td>
+          <td><DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" disabled={busy} aria-label={`Opções de ${rule.name}`}><MoreVertical className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setEditor({ ...rule, id: undefined, native_key: null, name: `${rule.name} (cópia)`, active: false })}><Copy className="mr-2 size-4" />Duplicar regra</DropdownMenuItem></DropdownMenuContent></DropdownMenu></td>
+        </tr>;})}
+        {!config.isPending && !config.isError && !visibleRules.length && <tr><td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">Nenhuma regra encontrada. Ajuste a busca ou crie uma nova regra.</td></tr>}
+      </tbody></table><p className="px-4 py-3 border-t text-xs text-muted-foreground">{visibleRules.length} de {rules.length} regras cadastradas</p>
+      </div><aside className="min-w-0">{selectedEditor ? (
+        <MesRuleEditor
+          embedded
+          key={`${selectedEditor.id || selectedEditor.name || 'new'}:${editorRevision}`}
+          rule={Object.keys(selectedEditor).length ? selectedEditor : null}
+          cells={scope.cells.map((c) => c.name)}
+          onClose={closeEditor}
+          onSave={save}
+          busy={busy}
+          confirmedUpdate={confirmedUpdate}
+        />
+      ) : <section className="reference-surface reference-rule-placeholder"><BellRing className="h-9 w-9 text-primary" /><h3 className="font-bold">Configurar uma regra</h3><p className="text-sm text-muted-foreground">Selecione Editar na lista ou crie uma regra para ajustar condição, célula, prazo e gravidade.</p></section>}</aside></div>
+      <section className="lf4-rule-diagnostics"><div className="lf4-rule-diagnostics-bar"><h2>Regras MES · {scope.name}</h2>        <select
+          aria-label="Filtrar regras"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="h-10 rounded-xl border bg-background px-3 text-sm"
+        >
+          <option value="all">Todas as regras</option>
+          <option value="active">Ativas</option>
+          <option value="paused">Pausadas</option>
+          <option value="native">Nativas</option>
+          <option value="custom">Personalizadas</option>
+        </select><Button variant="outline" size="sm" disabled={busy || config.isFetching} onClick={refresh}><RefreshCw className="size-4" />Atualizar regras</Button></div>
       <div className="admin-rules-help"><details><summary>Como os alertas são verificados</summary><p className="mt-2">As regras nativas já usam os limites atuais do sistema. Alterações valem
         na próxima verificação completa. Pausar interrompe novas detecções e
         preserva o histórico. A verificação automática acontece a cada 5 min com
@@ -197,54 +211,7 @@ export default function MesRuleSettings() {
           </Button>
         </div>
       </div>
-      {config.isPending && <p role="status">Carregando regras do setor…</p>}
-      {config.isError && (
-        <p role="alert" className="text-destructive">
-          Não foi possível carregar a configuração. {config.error?.message}
-        </p>
-      )}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          aria-label="Buscar regra de alerta"
-          placeholder="Buscar regra por nome, condição ou célula…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="sm:max-w-xl"
-        />
-        <select
-          aria-label="Filtrar regras"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="h-10 rounded-xl border bg-background px-3 text-sm"
-        >
-          <option value="all">Todas as regras</option>
-          <option value="active">Ativas</option>
-          <option value="paused">Pausadas</option>
-          <option value="native">Nativas</option>
-          <option value="custom">Personalizadas</option>
-        </select>
-      </div>
-      <div className="reference-rules-workspace"><div className="reference-rule-list lf-reference-table-wrap" aria-label="Lista de regras MES"><table><thead><tr>{['Regra', 'Célula', 'Condição', 'Ação', 'Estado', ''].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>
-        {visibleRules.map(rule => <tr key={rule.id} className={`border-t border-border/50 ${selectedEditor?.id === rule.id ? 'bg-primary/5' : ''}`}>
-          <td><button type="button" disabled={busy} className="text-left text-xs font-semibold hover:text-primary" onClick={() => setEditor(rule)}>{rule.name}</button><p className="mt-1 text-[10px] text-muted-foreground">{rule.native_key ? 'Nativa' : 'Personalizada'} · {MES_RULE_SEVERITIES[rule.severity]}</p></td>
-          <td><Badge variant="outline">{rule.cell || 'Todas as aplicáveis'}</Badge></td><td className="max-w-xs text-xs text-muted-foreground">{describeMesRule(rule)}</td>
-          <td className="text-xs text-muted-foreground">Registrar alerta MES</td><td><div className="admin-rule-state"><button type="button" className="admin-rule-toggle" aria-pressed={Boolean(rule.active)} disabled={busy} onClick={() => toggle(rule)} aria-label={`${rule.active ? 'Pausar' : 'Ativar'} ${rule.name}`}><span /></button><span>{rule.active ? 'Ativa' : 'Pausada'}</span></div></td>
-          <td><div className="flex gap-1"><Button size="icon" variant="ghost" disabled={busy} aria-label={`Editar ${rule.name}`} onClick={() => setEditor(rule)}><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" disabled={busy} aria-label={`Duplicar ${rule.name}`} onClick={() => setEditor({ ...rule, id: undefined, native_key: null, name: `${rule.name} (cópia)`, active: false })}><Copy className="h-4 w-4" /></Button></div></td>
-        </tr>)}
-        {!config.isPending && !config.isError && !visibleRules.length && <tr><td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">Nenhuma regra encontrada. Ajuste a busca ou crie uma nova regra.</td></tr>}
-      </tbody></table><p className="px-4 py-3 border-t text-xs text-muted-foreground">{visibleRules.length} de {rules.length} regras cadastradas</p>
-      </div><aside className="min-w-0">{selectedEditor ? (
-        <MesRuleEditor
-          embedded
-          key={`${selectedEditor.id || selectedEditor.name || 'new'}:${editorRevision}`}
-          rule={Object.keys(selectedEditor).length ? selectedEditor : null}
-          cells={scope.cells.map((c) => c.name)}
-          onClose={closeEditor}
-          onSave={save}
-          busy={busy}
-          confirmedUpdate={confirmedUpdate}
-        />
-      ) : <section className="reference-surface reference-rule-placeholder"><BellRing className="h-9 w-9 text-primary" /><h3 className="font-bold">Configurar uma regra</h3><p className="text-sm text-muted-foreground">Selecione Editar na lista ou crie uma regra para ajustar condição, célula, prazo e gravidade.</p></section>}</aside></div>
+      </section>
     </div>
   );
 }

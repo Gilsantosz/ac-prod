@@ -4,7 +4,7 @@ const state = vi.hoisted(() => ({ scope: { id: 'sector-a', generation: 1 }, call
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => state.scope, workspaceError: () => new Error('O setor mudou.') }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from(table) {
   const query = {};
-  for (const method of ['select', 'order', 'range', 'eq', 'or', 'retry']) query[method] = (...args) => { state.calls.push([table, method, ...args]); return query; };
+  for (const method of ['select', 'order', 'range', 'eq', 'gte', 'lt', 'or', 'retry']) query[method] = (...args) => { state.calls.push([table, method, ...args]); return query; };
   query.abortSignal = async () => { state.after?.(); return { data: state.rows, count: state.count, error: state.error }; };
   return query;
 } } }));
@@ -24,6 +24,14 @@ describe('consulta real de backups', () => {
     expect(state.calls).toContainEqual(['backup_files', 'or', 'order_code.ilike.%Alfa%,customer_name.ilike.%Alfa%', { referencedTable: 'matched_order' }]);
     expect(state.calls).toContainEqual(['backup_files', 'or', 'file_name.ilike.%Alfa%,matched_order.not.is.null']);
     expect(state.calls.find(call => call[1] === 'select')[2]).toContain('production_orders(order_code,customer_name)');
+  });
+
+  it('combina o dia completo, situação e ordenação na leitura do setor', async () => {
+    await readBackupFilesPage({ date:'2026-10-31', status:'archived', ascending:true });
+    expect(state.calls).toContainEqual(['backup_files','gte','generated_at',new Date('2026-10-31T00:00:00').toISOString()]);
+    expect(state.calls).toContainEqual(['backup_files','lt','generated_at',new Date('2026-11-01T00:00:00').toISOString()]);
+    expect(state.calls).toContainEqual(['backup_files','eq','status','archived']);
+    expect(state.calls).toContainEqual(['backup_files','order','generated_at',{ascending:true}]);
   });
 
   it('mostra falhas e descarta respostas de um setor anterior', async () => {

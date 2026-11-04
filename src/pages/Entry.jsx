@@ -5,9 +5,10 @@ import { useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { PlusCircle, LogOut, History, Pencil, Copy, ChevronRight, RefreshCw } from 'lucide-react';
+import { Grid2X2, PlusCircle, LogOut, History, Pencil, Copy, ChevronRight, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useCells } from '@/hooks/useCells';
+import { getOperatorAllowedCells } from '@/lib/operatorCellRules';
 import { isCritical } from '@/lib/productionMetrics';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useAutomationRunner } from '@/hooks/useAutomationRunner';
@@ -25,6 +26,7 @@ import RecentEntries from '@/components/entry/RecentEntries';
 import CriticalIssueDialog from '@/components/entry/CriticalIssueDialog';
 import SyncStatus from '@/components/entry/SyncStatus';
 import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
+import RecordDateInput from '@/components/records/RecordDateInput';
 import TraceabilityCollection from '@/pages/TraceabilityCollection';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
@@ -32,7 +34,7 @@ import { Button } from '@/components/ui/button';
 
 // Servicos
 import { processManualProductionEntry } from '@/lib/productionEntryService';
-import { format } from 'date-fns';
+import { format, subDays, parseISO } from 'date-fns';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 
 function getCurrentShift() {
@@ -53,26 +55,34 @@ function getTodayStr() {
 function RecentEntryPreview({ entries, onShowAll, onCorrect, onDuplicate }) {
   const auditLabels = { valid: 'Registrado', corrected: 'Corrigido', cancelled: 'Cancelado', reversed: 'Estornado', pending_review: 'Sob revisão' };
   const quantity = value => value == null ? '—' : Number(value).toLocaleString('pt-BR');
-  return <section className="mes-entry-recent-preview" aria-label="Histórico recente do apontamento">
-    <header><div><h2><History className="size-4" aria-hidden="true" />Histórico recente</h2><p>Últimos registros carregados</p></div><Button size="sm" variant="ghost" onClick={onShowAll}>Ver todos</Button></header>
+  return <div className="mes-entry-side-column"><section className="mes-entry-recent-preview" aria-label="Histórico recente do apontamento">
+    <header><div><h2><History className="size-4" aria-hidden="true" />Histórico recente</h2></div><Button size="sm" variant="ghost" onClick={onShowAll}>Ver todos</Button></header>
     {entries.length ? <div className="mes-entry-preview-table"><table><thead><tr>{['Hora', 'Produzido', 'Refugos', 'Parada', 'Situação'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{entries.slice(0, 5).map(entry => <tr key={entry.id}><td><strong>{entry.hour || '—'}</strong><small>{entry.date || 'Data não informada'}</small></td><td>{quantity(entry.produced)}</td><td>{quantity(entry.scrap)}</td><td>{quantity(entry.downtime)}{entry.downtime != null ? ' min' : ''}</td><td><span data-status={entry.approval_status || 'unknown'}>{auditLabels[entry.approval_status] || 'Registro'}</span></td></tr>)}</tbody></table></div> : <p className="mes-entry-preview-empty">Nenhum apontamento carregado. Os registros aparecem aqui após a confirmação.</p>}
-    <div className="mes-entry-history-help"><h3>Ações e tratamento</h3><button type="button" disabled={!entries.length} onClick={() => onCorrect(entries[0])}><span className="mes-entry-action-icon" data-tone="amber"><Pencil /></span><span><strong>Corrigir apontamento</strong><small>Revise o lançamento e registre o motivo.</small></span><ChevronRight /></button><button type="button" disabled={!entries.length} onClick={() => onDuplicate(entries[0])}><span className="mes-entry-action-icon" data-tone="blue"><Copy /></span><span><strong>Duplicar apontamento</strong><small>Preencha um novo lançamento para conferir.</small></span><ChevronRight /></button></div>
-  </section>;
+    </section><section className="mes-entry-history-help" aria-label="Ações e tratamento"><h3>Ações e tratamento</h3><button type="button" disabled={!entries.length} onClick={() => onCorrect(entries[0])}><span className="mes-entry-action-icon" data-tone="amber"><Pencil /></span><span><strong>Corrigir apontamento</strong><small>Revise o lançamento e registre o motivo.</small></span><ChevronRight /></button><button type="button" disabled={!entries.length} onClick={() => onDuplicate(entries[0])}><span className="mes-entry-action-icon" data-tone="blue"><Copy /></span><span><strong>Duplicar apontamento</strong><small>Preencha um novo lançamento para conferir.</small></span><ChevronRight /></button></section></div>;
 }
 
 export default function Entry() {
+  const { logout } = useOperatorSession();
+  useEffect(() => () => { logout(); }, [logout]);
+  const directCollection = window.location.pathname.endsWith('/coleta');
+  return <OperationalLoginGate {...(!directCollection ? {
+    pageTitle: 'Apontamento MES', eyebrow: 'Produção', icon: Grid2X2, requireConfirmedPurpose: true,
+    pageSubtitle: 'Identifique o operador para abrir o painel de apontamento.',
+    accessTitle: 'Acesso ao Apontamento MES', pageDescription: 'O registro de produção exige a identificação do operador da estação.',
+  } : {})}><EntryWorkspace directCollection={directCollection}/></OperationalLoginGate>;
+}
+
+function EntryWorkspace({ directCollection }) {
   const { user } = useAuth();
   const { isLoggedIn, logout, session: operatorSession } = useOperatorSession();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { getShiftHours } = useCells();
-
-  // Ao sair da página (desmontar o componente), o login deve ser pedido novamente
-  useEffect(() => {
-    return () => {
-      logout();
-    };
-  }, [logout]);
+  const { getShiftHours, activeCells } = useCells();
+  const sessionCells = getOperatorAllowedCells({ user, opSession: operatorSession, allCells: activeCells });
+  const allowedCells = activeCells.filter(cell => sessionCells.some(allowed => cell.id===allowed.id || cell.name===allowed.name));
+  const allowedNames = new Set(allowedCells.map(cell=>cell.name));
+  const [historyFilter,setHistoryFilter] = useState(()=>({period:'day',date:getTodayStr(),shift:'current',cell:''}));
+  const changeHistory = patch=>setHistoryFilter(previous=>({...previous,...patch}));
 
   // Estados dos diálogos
   const [criticalEntry, setCriticalEntry] = useState(null);
@@ -141,11 +151,11 @@ export default function Entry() {
   );
 
   // Lista de lançamentos
-  const { data: entries = [] } = useQuery({
-    queryKey: ['production'],
+  const { data: sectorEntries = [], isError: entriesError, isPending: entriesLoading, refetch: refreshEntries } = useQuery({
+    queryKey: ['production', getWorkspaceContext()?.id, user?.id, operatorSession?.session_id],
     queryFn: () => base44.entities.ProductionEntry.list('-created_date'),
-    initialData: [],
   });
+  const entries = sectorEntries.filter(entry=>allowedNames.has(entry.cell));
 
   const { run: runAutomations } = useAutomationRunner();
   const createEntry = (data) =>
@@ -164,6 +174,7 @@ export default function Entry() {
   // Processa e salva lançamentos normais
   const handleSubmit = async (data) => {
     if (savingEntry) return false;
+    if (!operatorSession || !allowedNames.has(data.cell)) { toast.error('Célula não autorizada para este operador. Identifique a estação novamente.'); return false; }
     // 1. Processar e validar
     const result = processManualProductionEntry(data, {
       user,
@@ -363,12 +374,13 @@ export default function Entry() {
   );
 
   const validMatchingActiveEntries = matchingActiveEntries.filter(e => e.approval_status === 'valid' || !e.approval_status);
-  const contextRecentEntries = entries.filter(entry => entry.date === activeContext.date
-    && (!activeContext.cell || entry.cell === activeContext.cell)
-    && entry.shift === activeContext.shift);
-  const operationalUser = operatorSession?.name
-    ? { ...user, name: operatorSession.name, cell: operatorSession.selected_cell_name || user?.cell }
-    : (user || {});
+  const startDate = historyFilter.period==='week' ? format(subDays(parseISO(historyFilter.date),6),'yyyy-MM-dd') : historyFilter.date;
+  const filteredShift = historyFilter.shift === 'current' ? getCurrentShift() : historyFilter.shift;
+  const contextRecentEntries = entries.filter(entry => entry.date>=startDate && entry.date<=historyFilter.date
+    && (!historyFilter.cell || entry.cell===historyFilter.cell) && (!filteredShift || entry.shift===filteredShift));
+  const contextCell = operatorSession?.selected_cell_name || user?.cell;
+  const operationalUser = { ...user, name:operatorSession?.name || user?.name,
+    cell:allowedNames.has(contextCell)?contextCell:allowedCells.length===1?allowedCells[0].name:'' };
 
   const totalProduced = validMatchingActiveEntries.reduce((sum, e) => sum + (Number(e.produced) || 0), 0);
   const totalScrap = validMatchingActiveEntries.reduce((sum, e) => sum + (Number(e.scrap) || 0), 0);
@@ -430,11 +442,8 @@ export default function Entry() {
     setOccurrenceDialogOpen(true);
   };
 
-  const isDirectColetaRoute = window.location.pathname.endsWith('/coleta') || window.location.pathname.includes('/coleta');
-
-  if (isDirectColetaRoute) {
+  if (directCollection) {
     return (
-      <OperationalLoginGate>
         <div className="p-3 sm:p-5 max-w-7xl mx-auto space-y-5">
           <PageHeader
             title="Coleta / Bipagem MES"
@@ -461,35 +470,22 @@ export default function Entry() {
             <TraceabilityCollection />
           </div>
         </div>
-      </OperationalLoginGate>
     );
   }
 
   return (
-    <OperationalLoginGate>
       <div className="mes-entry-workspace lf-reference-page">
         <PageHeader
           title="Apontamento MES"
           eyebrow="Produção"
           description="Registre a produção da célula em tempo real."
-          icon={PlusCircle}
-          actions={
-            <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm" onClick={() => queryClient.invalidateQueries({ queryKey: ['production'] })}><RefreshCw className="size-4" />Atualizar</Button>
-              <SyncStatus online={online} pending={pending} syncing={syncing} />
-              {isLoggedIn && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={logout}
-                  className="rounded-xl border-emerald-500/30 hover:bg-emerald-500/10 text-foreground gap-2 h-9"
-                >
-                  <LogOut className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Trocar Operador</span>
-                </Button>
-              )}
-            </div>
-          }
+          icon={Grid2X2}
+          actions={<div className="mes-header-filters" role="group" aria-label="Filtros do histórico de apontamentos">
+            <select aria-label="Período do histórico MES" value={historyFilter.period} onChange={event=>changeHistory({period:event.target.value})}><option value="day">Dia</option><option value="week">Últimos 7 dias</option></select>
+            <RecordDateInput className="mes-filter-date" label="Data do histórico MES" max={getTodayStr()} value={historyFilter.date} onChange={date=>{if(date && date<=getTodayStr())changeHistory({date});}}/>
+            <select aria-label="Turno do histórico MES" value={historyFilter.shift} onChange={event=>changeHistory({shift:event.target.value})}><option value="current">Turno atual</option><option value="">Todos os turnos</option>{['1º Turno','2º Turno','3º Turno'].map(value=><option key={value}>{value}</option>)}</select>
+            <select aria-label="Célula do histórico MES" value={historyFilter.cell} onChange={event=>changeHistory({cell:event.target.value})}><option value="">Todas as células</option>{allowedCells.map(cell=><option key={cell.id||cell.name}>{cell.name}</option>)}</select>
+          </div>}
         />
 
         {/* Card de Contexto Ativo */}
@@ -500,9 +496,11 @@ export default function Entry() {
           date={activeContext.date}
           online={online}
           pendingCount={pending}
-          activeTab={activeMode}
+          hour={activeContext.hour}
+          onChangeOperator={logout}
         />
 
+        {entriesError && <p className="mes-entry-data-error" role="alert">Não foi possível consultar os apontamentos. <button type="button" onClick={()=>refreshEntries()}>Tentar novamente</button></p>}
         <Tabs value={activeMode} onValueChange={handleModeChange} className="space-y-5">
           <ManualProductionTabs />
 
@@ -513,6 +511,7 @@ export default function Entry() {
               <div className="mes-entry-form-column">
                 <ManualQuickEntryForm
                 user={operationalUser}
+                permittedCells={allowedCells}
                 onSubmit={handleSubmit}
                 saving={savingEntry}
                 draft={entryDraft}
@@ -531,6 +530,7 @@ export default function Entry() {
                 scrap={totalScrap}
                 downtime={totalDowntime}
                 entriesCount={validMatchingActiveEntries.length}
+                available={!entriesLoading && !entriesError}
                 latestEntry={validMatchingActiveEntries[0]}
                 onDuplicate={() => prepareDuplicate(validMatchingActiveEntries[0])}
                 isClosed={isHourClosed}
@@ -549,6 +549,7 @@ export default function Entry() {
             <div className="mes-entry-form-column">
               <ManualCompleteEntryForm
                 user={operationalUser}
+                permittedCells={allowedCells}
                 onSubmit={handleSubmit}
                 saving={savingEntry}
                 onContextChange={setActiveContext}
@@ -566,6 +567,7 @@ export default function Entry() {
                 scrap={totalScrap}
                 downtime={totalDowntime}
                 entriesCount={validMatchingActiveEntries.length}
+                available={!entriesLoading && !entriesError}
                 latestEntry={validMatchingActiveEntries[0]}
                 onDuplicate={() => prepareDuplicate(validMatchingActiveEntries[0])}
                 isClosed={isHourClosed}
@@ -586,7 +588,7 @@ export default function Entry() {
         {/* Tab: Histórico Recente */}
         <TabsContent value="history" className="space-y-5">
           <RecentEntries
-            entries={entries}
+            entries={contextRecentEntries}
             onDelete={deleteMutation.mutate}
             onCorrect={triggerCorrection}
             onAddOccurrence={triggerOccurrence}
@@ -594,6 +596,7 @@ export default function Entry() {
         </TabsContent>
       </Tabs>
 
+      <div className="mes-entry-service-tools"><button type="button" onClick={()=>refreshEntries()}><RefreshCw/>Atualizar histórico</button><SyncStatus online={online} pending={pending} syncing={syncing}/></div>
       {/* Diálogos MES */}
       <EntryDuplicateDialog
         open={duplicateDialogOpen}
@@ -627,7 +630,6 @@ export default function Entry() {
           onCreateIssue={createIssue}
         />
       </div>
-    </OperationalLoginGate>
   );
 }
 

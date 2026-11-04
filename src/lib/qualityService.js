@@ -128,7 +128,8 @@ export async function getNonconformities({
   dateFrom = null,
   dateTo = null,
   limit = 50,
-  offset = 0
+  offset = 0,
+  includeActions = true
 } = {}) {
   let query = supabase
     .from('quality_nonconformities')
@@ -166,7 +167,7 @@ export async function getNonconformities({
   if (from) query = query.gte('created_at', from);
   if (to) query = query.lte('created_at', to);
 
-  query = query.order('created_at', { ascending: false })
+  query = query.order('created_at', { ascending: false }).order('id', { ascending: false })
     .range(offset, offset + limit - 1);
 
   const { data, error, count } = await query;
@@ -181,7 +182,7 @@ export async function getNonconformities({
     actions: [],
   }));
 
-  if (nonconformities.length > 0) {
+  if (includeActions && nonconformities.length > 0) {
     const ncIds = nonconformities.map((nc) => nc.id);
     const { data: actions, error: actionsError } = await supabase
       .from('quality_actions')
@@ -350,6 +351,13 @@ function normalizeQualityBoundary(value, boundary) {
     return date.toISOString();
   }
   return value;
+}
+
+export function isInvalidQualityRange(from, to) {
+  if (!from || !to) return false;
+  const start = Date.parse(normalizeQualityBoundary(from, 'from'));
+  const end = Date.parse(normalizeQualityBoundary(to, 'to'));
+  return !Number.isFinite(start) || !Number.isFinite(end) || start > end;
 }
 
 function localDateKey(value) {

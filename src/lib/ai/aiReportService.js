@@ -3,6 +3,8 @@ import { fetchAiContext, normalizeAiFilters } from './aiContextService';
 import { analyzeProductionContext } from './aiInsightService';
 import { isAiSchemaUnavailable, recordAiEvent, recordAiRequest } from './aiAuditService';
 import { splitRecipientRefs } from './aiEmailService';
+import { restrictLotsToActivity, validatePreviewCriteria } from './operationalPreviewScope';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 export const REPORT_TYPES = [
   { value: 'oee', label: 'OEE - Eficiência Global' },
@@ -42,10 +44,21 @@ export function calculateOeeSummary(entries = []) {
   };
 }
 
-export async function generateOperationalReport({ user, reportType, format, title, filters, options = {} }) {
+export async function generateOperationalReport({ user, reportType, format, title, filters, options = {}, previewOrigin = null }) {
   const started = performance.now();
   const traceId = crypto.randomUUID();
-  const context = await fetchAiContext(filters, user);
+  let context;
+  if (previewOrigin) {
+    const sector = getWorkspaceContext();
+    const criteria = validatePreviewCriteria({ user, sector, sectorId:previewOrigin.sectorId, startDate:filters?.startDate, endDate:filters?.endDate, cells:filters?.cells });
+    const fresh = await fetchAiContext({ ...filters, ...criteria, allHistory:false }, user);
+    if (getWorkspaceContext() !== sector) throw new Error('O acesso ou setor mudou durante a geração. Consulte a prévia novamente.');
+    validatePreviewCriteria({ user, sector, sectorId:previewOrigin.sectorId, ...criteria });
+    context = restrictLotsToActivity(fresh);
+    options = { ...options, lotScope:'activity_in_period' };
+  } else {
+    context = await fetchAiContext(filters, user);
+  }
   const analysis = analyzeProductionContext(context);
   if (reportType === 'oee') analysis.oee = calculateOeeSummary(context.entries);
   const resolvedTitle = title?.trim() || REPORT_TYPES.find((item) => item.value === reportType)?.label || 'Relatório Industrial';

@@ -12,13 +12,15 @@ import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
 import { normalizeAutomationRule } from '@/lib/automationRules';
 import '@/styles/settings-quality.css';
 import '@/styles/admin-reference-v3.css';
+import '@/styles/reference-admin-fidelity.css';
 import { BellRing, Settings2 } from 'lucide-react';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
-function ProductionRules() {
+function ProductionRules({ toolsTarget }) {
   const queryClient = useQueryClient();
   const scope = getWorkspaceContext();
   const [saving, setSaving] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
   const {
@@ -87,11 +89,7 @@ function ProductionRules() {
   if (!scope) return <p>Selecione um setor para configurar as automações.</p>;
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        As condições abaixo são avaliadas ao salvar um apontamento. A queda de
-        eficiência compara apontamentos da mesma célula, dia, turno e unidade,
-        com metas explícitas.
-      </p>
+
       {isPending && <p role="status">Carregando automações…</p>}
       {(isError || error) && (
         <p role="alert" className="text-destructive">
@@ -100,11 +98,14 @@ function ProductionRules() {
         </p>
       )}
       <div className="reference-rules-workspace"><section className="min-w-0" aria-label="Automações cadastradas">      <RuleList
+        toolsTarget={toolsTarget}
+        onNew={() => { setEditing(null); setFormKey(key => key + 1); }}
         rules={rules}
         busy={saving}
         onToggle={toggle}
         onEdit={setEditing}
       /></section><aside className="min-w-0 reference-rule-editor">      <RuleForm
+        key={formKey}
         initialRule={editing}
         onSubmit={submit}
         saving={saving || isError || isPending}
@@ -120,14 +121,21 @@ function ProductionRules() {
         </Button>
       )}
 </aside></div>
+            <p className="text-sm text-muted-foreground">
+        As condições abaixo são avaliadas ao salvar um apontamento. A queda de
+        eficiência compara apontamentos da mesma célula, dia, turno e unidade,
+        com metas explícitas.
+      </p>
+
     </div>
   );
 }
-export default function Automations() {
+export default function Automations({ standalone = false }) {
+  const [toolsTarget, setToolsTarget] = useState(null);
   const scope = getWorkspaceContext();
   return (
-    <div className="reference-automations space-y-5">
-      <div><h2 className="text-2xl font-bold tracking-tight">Alertas e automações</h2><p className="mt-1 text-sm text-muted-foreground">Configure condições, células e ações para acompanhar a operação.</p></div>
+    <div className={`reference-automations lf4-alert-page ${standalone ? "lf4-direct" : ""}`}>
+      <header className="lf4-alert-header"><div><span>Configurações</span><h1>Alertas e automações</h1></div><div className="lf4-alert-tools" ref={setToolsTarget} /></header>
       <Tabs defaultValue="mes">
         <TabsList className="lf-reference-tabs h-auto flex-wrap">
           <TabsTrigger value="mes" className="gap-2"><BellRing className="h-4 w-4" />Alertas MES</TabsTrigger>
@@ -136,10 +144,10 @@ export default function Automations() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="mes" className="mt-5">
-          <MesRuleSettings key={scope?.id} />
+          <MesRuleSettings toolsTarget={toolsTarget} key={scope?.id} />
         </TabsContent>
         <TabsContent value="production" className="mt-5">
-          <ProductionRules key={scope?.id} />
+          <ProductionRules toolsTarget={toolsTarget} key={scope?.id} />
         </TabsContent>
       </Tabs>
     </div>

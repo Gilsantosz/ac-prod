@@ -20,7 +20,9 @@ for(const width of [1280,390])test(`logs ${width}: falha visível, recuperação
  await page.getByText('Auditoria 1',{exact:true}).click();
  await page.getByText('Dados da operação',{exact:true}).click();
  await expect(page.getByText(/Detalhe sintético da operação/)).toBeVisible();expect(state.details).toBe(1);
- await page.getByRole('button',{name:'Próxima',exact:true}).click();await expect(page.getByText('Auditoria 51',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Próxima',exact:true}).click();await expect(page.getByText('Auditoria 11',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Página 6',exact:true}).click();await expect(page.getByText('Auditoria 51',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Página 8',exact:true}).click();await expect(page.getByText('Auditoria 75',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Próxima',exact:true})).toBeDisabled();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  if(process.env.LEOFLOW_FIX_OUTPUT)await page.screenshot({path:`${process.env.LEOFLOW_FIX_OUTPUT}/logs-sistema-${width}.png`,fullPage:true});

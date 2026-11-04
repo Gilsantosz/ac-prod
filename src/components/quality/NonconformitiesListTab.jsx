@@ -1,4 +1,4 @@
-import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react';
+import { Fragment, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,20 +16,26 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   getNonconformities,
+  isInvalidQualityRange,
   closeNonconformity,
   saveQualityAction,
   NC_DISPOSITION_LABELS,
   NC_STATUS_LABELS
 } from '@/lib/qualityService';
 import { toast } from 'sonner';
+import { canUserViewRoute } from '@/config/appRoutes';
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
+import ExportReportMenu from '@/components/reports/ExportReportMenu';
+import { prepareFilteredNcExport, downloadFilteredNcExport } from '@/lib/reports/filteredNonconformityExport';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import QualityActionPlan from './QualityActionPlan';
 
 const PAGE_SIZE = 25;
+const COLUMNS = ['', 'Código NC', 'Defeito / Descrição', 'Severidade', 'Lote / Pedido', 'Posto / Operador', 'Status', 'Ações'];
 const SEVERITY = { low: ['Baixa', 'green'], medium: ['Média', 'blue'], high: ['Alta', 'amber'], critical: ['Crítica', 'red'] };
 const DISPOSITIONS = [['all', 'Todos', Layers], ['scrap', 'Refugo', Trash2], ['rework', 'Retrabalho', RotateCw], ['replacement', 'Reposição', Package], ['use_as_is', 'Uso Como Está', CheckCircle2], ['hold', 'Quarentena', LockKeyhole]];
 
-export default function NonconformitiesListTab({ userPermissions = {}, dateFrom = '', dateTo = '', cellName = null, summaryRows }) {
+export default function NonconformitiesListTab({ userPermissions = {}, dateFrom = '', dateTo = '', cellName = null, summaryRows, severity = 'all', cellFilter, initialNcId = null, initialSearch = '', displayPeriod }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { context: sector } = useSectorWorkspace();
@@ -38,11 +44,11 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
   const actionLock = useRef(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [dispositionFilter, setDispositionFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [expandedNcId, setExpandedNcId] = useState(null);
+  const [search, setSearch] = useState(initialSearch);
+  const [expandedNcId, setExpandedNcId] = useState(initialNcId);
   const deferredSearch = useDeferredValue(search.trim());
-  const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
-  useEffect(() => { setPage(0); setExpandedNcId(null); }, [dateFrom, dateTo, cellName, sector?.id]);
+  const invalidDates = isInvalidQualityRange(dateFrom, dateTo);
+  useEffect(() => { setPage(0); setExpandedNcId(initialNcId); }, [dateFrom, dateTo, cellName, severity, sector?.id, initialNcId]);
 
   // Modal 5W2H
   const [actionModal, setActionModal] = useState(null);
@@ -55,23 +61,25 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
     action_type: 'corrective'
   });
 
+  const filters = {
+    status: statusFilter !== 'all' ? statusFilter : null,
+    disposition: dispositionFilter !== 'all' ? dispositionFilter : null,
+    search: deferredSearch || null,
+    dateFrom: dateFrom || null,
+    dateTo: dateTo || null,
+    severity: severity === 'all' ? null : severity,
+    cellName,
+  };
   const {
-    data: ncResult,
+    data: ncResult, dataUpdatedAt,
     error: ncError,
     isError,
     isLoading,
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['quality-nonconformities', user?.id, user?.permission_version, sector?.id, sector?.generation, statusFilter, dispositionFilter, deferredSearch, dateFrom, dateTo, cellName, page],
-    queryFn: () => getNonconformities({
-        status: statusFilter !== 'all' ? statusFilter : null,
-        disposition: dispositionFilter !== 'all' ? dispositionFilter : null,
-        search: deferredSearch || null,
-        dateFrom: dateFrom || null,
-        dateTo: dateTo || null,
-        cellName, limit: PAGE_SIZE, offset: page * PAGE_SIZE,
-      }),
+    queryKey: ['quality-nonconformities', user?.id, user?.permission_version, sector?.id, sector?.generation, statusFilter, dispositionFilter, deferredSearch, dateFrom, dateTo, cellName, severity, page],
+    queryFn: () => getNonconformities({ ...filters, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
     enabled: !invalidDates,
     staleTime: 10_000,
     retry: 1,
@@ -82,7 +90,23 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
   const ncs = ncResult?.nonconformities || [];
   const totalNcs = ncResult?.count || 0;
   const firstRow = totalNcs ? page * PAGE_SIZE + 1 : 0;
-  const facetRows = (summaryRows || []).filter(nc => (statusFilter === 'all' || nc.status === statusFilter) && (!deferredSearch || [nc.nc_code, nc.defect_name, nc.lot_code, nc.order_number, nc.customer_name].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(deferredSearch.toLocaleLowerCase('pt-BR')))));
+  const allowed = canUserViewRoute(user, '/qualidade');
+  const exportTicket = useRef(null);
+  const filterKey = JSON.stringify([filters, search, page, totalNcs]);
+  const viewerKey = JSON.stringify([user?.id, user?.role, user?.active, user?.permission_version, user?.permissions, user?.access_scope, user?.managed_cells, user?.cell]);
+  useLayoutEffect(() => {
+    exportTicket.current = allowed ? {} : null;
+    return () => { exportTicket.current = null; };
+  }, [allowed, viewerKey, sector?.id, sector?.generation, filterKey]);
+  const prepareExport = format => {
+    const ticket = exportTicket.current, confirmWorkspace = beginWorkspaceExport();
+    const assertCurrent = () => {
+      confirmWorkspace();
+      if (!ticket || exportTicket.current !== ticket) throw new Error('O acesso, o setor ou os filtros mudaram. Consulte a lista atual antes de exportar.');
+    };
+    return prepareFilteredNcExport({ filters, period: displayPeriod || { from: (dateFrom || '').slice(0,10), to: (dateTo || '').slice(0,10) }, expectedCount: totalNcs, visibleRows: ncs, visibleOffset: page * PAGE_SIZE, generatedBy: user?.name || user?.email || '', assertCurrent }, format);
+  };
+  const facetRows = (summaryRows || []).filter(nc => (severity === 'all' || nc.severity === severity) && (statusFilter === 'all' || nc.status === statusFilter) && (!deferredSearch || [nc.nc_code, nc.defect_name, nc.lot_code, nc.order_number, nc.customer_name].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(deferredSearch.toLocaleLowerCase('pt-BR')))));
   const openAction = (nc, action) => {
     setExpandedNcId(nc.id);
     setActionModal(nc);
@@ -152,12 +176,13 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
     <div className="space-y-4">
       <div className="quality-nc-filterbar">
         <label className="quality-search"><Search aria-hidden="true" /><Input aria-label="Buscar não conformidades" placeholder="Buscar por código NC, defeito, lote ou pedido..." value={search} onChange={event => { setSearch(event.target.value); resetPage(); }} /></label>
-        <div className="quality-status-filters" role="group" aria-label="Situação das não conformidades">{[['all','Todas'],['open','Abertas'],['contained','Contidas'],['analysis','Em análise'],['closed','Encerradas']].map(([value,label]) => <button key={value} type="button" aria-pressed={statusFilter === value} data-tone={value === 'closed' ? 'green' : value === 'contained' ? 'purple' : value === 'analysis' ? 'amber' : 'blue'} onClick={() => { setStatusFilter(value); resetPage(); }}><CheckCircle2 />{label}</button>)}
-          <select aria-label="Outras situações das não conformidades" value={['action_plan','verification','cancelled'].includes(statusFilter) ? statusFilter : ''} onChange={event => { setStatusFilter(event.target.value || 'all'); resetPage(); }}><option value="">Outras situações</option>{['action_plan','verification','cancelled'].map(status => <option key={status} value={status}>{NC_STATUS_LABELS[status].label}</option>)}</select>
+        <div className="quality-status-filters" role="group" aria-label="Situação das não conformidades">{[['open','Abertas'],['contained','Contidas'],['analysis','Em análise'],['closed','Encerradas']].map(([value,label]) => <button key={value} type="button" aria-pressed={statusFilter === value} data-tone={value === 'closed' ? 'green' : value === 'contained' ? 'purple' : value === 'analysis' ? 'amber' : 'blue'} onClick={() => { setStatusFilter(current => current === value ? 'all' : value); resetPage(); }}><CheckCircle2 />{label}</button>)}
+          <select aria-label="Outras situações das não conformidades" value={['action_plan','verification','cancelled'].includes(statusFilter) || statusFilter === 'all' ? statusFilter : ''} onChange={event => { setStatusFilter(event.target.value || 'all'); resetPage(); }}><option value="" disabled>Outras situações</option><option value="all">Situação: todas</option>{['action_plan','verification','cancelled'].map(status => <option key={status} value={status}>{NC_STATUS_LABELS[status].label}</option>)}</select>
         </div>
-        {userPermissions.manage_quality && userPermissions.traceability_collect && <Button asChild className="gap-2"><Link to="/coleta" title="Na coleta, localize a peça e use Rejeitar para registrar a não conformidade vinculada ao lote e à célula."><Plus className="h-4 w-4" />Nova NC na coleta</Link></Button>}
+        {cellFilter && <div className="quality-nc-cell">{cellFilter}</div>}
+        {userPermissions.manage_quality && userPermissions.traceability_collect && <Button asChild className="gap-2"><Link to="/coleta" aria-label="Nova NC na coleta" title="Na coleta, localize a peça e use Rejeitar para registrar a não conformidade vinculada ao lote e à célula."><Plus className="h-4 w-4" />Nova NC</Link></Button>}
       </div>
-      <div className="quality-nc-dispositions"><div role="group" aria-label="Disposição das não conformidades">{DISPOSITIONS.map(([value,label,Icon]) => <button key={value} type="button" aria-pressed={dispositionFilter === value} onClick={() => { setDispositionFilter(value); resetPage(); }}><Icon />{label}{Array.isArray(summaryRows) && <span>{value === 'all' ? facetRows.length : facetRows.filter(nc => nc.disposition === value).length}</span>}</button>)}</div><div className="quality-live-status"><Circle fill="currentColor" />Atualização automática<Button type="button" variant="ghost" size="icon" aria-label="Atualizar não conformidades" disabled={isFetching || invalidDates} onClick={() => refetch()}><RefreshCw className={isFetching ? 'animate-spin' : ''} /></Button></div></div>
+      <div className="quality-nc-dispositions"><div role="group" aria-label="Disposição das não conformidades">{DISPOSITIONS.map(([value,label,Icon]) => <button key={value} data-disposition={value} type="button" aria-pressed={dispositionFilter === value} onClick={() => { setDispositionFilter(value); resetPage(); }}><Icon />{label}{Array.isArray(summaryRows) && <span>{value === 'all' ? facetRows.length : facetRows.filter(nc => nc.disposition === value).length}</span>}</button>)}</div><div className="quality-live-status"><Circle fill="currentColor" />Atualização automática {dataUpdatedAt > 0 && <time dateTime={new Date(dataUpdatedAt).toISOString()}>{new Date(dataUpdatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time>}<Button type="button" variant="ghost" size="icon" aria-label="Atualizar não conformidades" disabled={isFetching || invalidDates} onClick={() => refetch()}><RefreshCw className={isFetching ? 'animate-spin' : ''} /></Button></div></div>
       {/* Lista de Não Conformidades */}
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
@@ -181,32 +206,30 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
           </div>
         </div>
       ) : ncs.length === 0 ? (
-        <div className="bg-card border border-border/60 rounded-2xl p-12 text-center text-xs text-muted-foreground">
-          Nenhuma Não Conformidade encontrada para os filtros selecionados.
-        </div>
+        <div><div className="quality-nc-table-wrap"><table className="quality-nc-table" aria-label="Não conformidades e ações 5W2H"><thead><tr>{COLUMNS.map((label,index)=><th key={index}>{label}</th>)}</tr></thead></table></div><div className="quality-nc-empty"><Search /><strong>Nenhuma Não Conformidade encontrada para os filtros selecionados.</strong><p>Consulte outro período ou ajuste a busca e os filtros.</p>{(search || statusFilter !== 'all' || dispositionFilter !== 'all') && <Button size="sm" variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); setDispositionFilter('all'); resetPage(); }}>Limpar filtros da lista</Button>}</div></div>
       ) : (
-        <div className="quality-nc-table-wrap"><table aria-label="Não conformidades e ações 5W2H" className="quality-nc-table"><thead><tr>{['', 'Código NC', 'Defeito / Descrição', 'Severidade', 'Lote / Pedido', 'Posto / Operador', 'Status', 'Ações'].map((label,index) => <th key={index}>{label}</th>)}</tr></thead><tbody>
+        <div className="quality-nc-table-wrap"><table aria-label="Não conformidades e ações 5W2H" className="quality-nc-table"><thead><tr>{COLUMNS.map((label,index) => <th key={index}>{label}</th>)}</tr></thead><tbody>
           {ncs.map(nc => {
             const status = NC_STATUS_LABELS[nc.status] || { label: nc.status, color: '' };
             const disposition = NC_DISPOSITION_LABELS[nc.disposition];
-            const severity = SEVERITY[nc.severity] || ['Não definida','muted'];
+            const severityBadge = SEVERITY[nc.severity] || ['Não definida','muted'];
             const expanded = expandedNcId === nc.id;
             return <Fragment key={nc.id}>
               <tr className="quality-nc-row" data-expanded={expanded}>
                 <td><Button type="button" variant="ghost" size="icon" aria-expanded={expanded} aria-label={`${expanded ? 'Recolher' : 'Detalhes da'} NC ${nc.nc_code}`} onClick={() => setExpandedNcId(expanded ? null : nc.id)}>{expanded ? <ChevronUp /> : <ChevronDown />}</Button></td>
                 <td><strong>{nc.nc_code}</strong><small>{new Date(nc.detected_at || nc.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></td>
                 <td><strong>{nc.defect_name}</strong><small>{nc.notes || `${nc.quantity || 1} unidade(s) · ${disposition?.label || 'Disposição não informada'}`}</small></td>
-                <td><span className="quality-pill" data-tone={severity[1]}><AlertTriangle />{severity[0]}</span></td>
+                <td><span className="quality-pill" data-tone={severityBadge[1]}><AlertTriangle />{severityBadge[0]}</span></td>
                 <td><strong>{nc.lot_code || '—'}</strong><small>{nc.order_number ? `Pedido ${nc.order_number}` : 'Pedido não informado'}</small></td>
                 <td><strong>{nc.cell_name || '—'}</strong><small>{nc.operator_name || 'Operador não informado'}</small></td>
                 <td><Badge variant="outline" className={status.color}>{status.label}</Badge></td>
                 <td>{userPermissions.manage_quality && nc.status !== 'closed' && nc.status !== 'cancelled' ? <Button variant="outline" size="sm" onClick={() => openAction(nc)}><Plus className="h-4 w-4" />Ação</Button> : <Button variant="outline" size="sm" onClick={() => setExpandedNcId(expanded ? null : nc.id)}>Ver</Button>}</td>
               </tr>
               {expanded && <tr className="quality-nc-expanded"><td colSpan={8}>
-                <QualityActionPlan nc={nc} editable={userPermissions.manage_quality && !['closed', 'cancelled'].includes(nc.status)} onEdit={action => openAction(nc, action)} />
+                <QualityActionPlan nc={nc} editable={userPermissions.manage_quality && !['closed', 'cancelled'].includes(nc.status)} onEdit={action => openAction(nc, action)} onAdd={() => openAction(nc)} />
                 <div className="quality-nc-context-actions"><span>{nc.customer_name || ''}{disposition ? ` · ${disposition.label}` : ''}</span><div>
                   <Button type="button" asChild variant="outline" size="sm"><Link to={`/coleta?code=${encodeURIComponent(nc.piece_uid || nc.piece_code || nc.piece_id || nc.nc_code)}`}><Layers className="h-4 w-4" />Rastreabilidade</Link></Button>
-                  {userPermissions.manage_quality && !['closed','cancelled'].includes(nc.status) && <Button variant="outline" size="sm" onClick={() => openAction(nc)}><Plus className="h-4 w-4" />Nova Ação 5W2H</Button>}
+
                   {nc.status !== 'closed' && nc.status !== 'cancelled' && (userPermissions.close_quality_nonconformities ?? userPermissions.manage_quality) && <Button size="sm" onClick={() => handleCloseNc(nc)}><CheckCircle2 className="h-4 w-4" />Encerrar NC</Button>}
                 </div></div>
               </td></tr>}
@@ -216,6 +239,11 @@ export default function NonconformitiesListTab({ userPermissions = {}, dateFrom 
       )}
       {!isError && <div className="quality-pagination"><p>Mostrando {firstRow} a {Math.min(page * PAGE_SIZE + ncs.length, totalNcs)} de {totalNcs.toLocaleString('pt-BR')} registros</p><div><Button variant="outline" disabled={!page || isFetching} onClick={() => { setPage(value => value - 1); setExpandedNcId(null); }}>Anterior</Button><span>Página {page + 1} de {Math.max(1, Math.ceil(totalNcs / PAGE_SIZE))}</span><Button variant="outline" disabled={(page + 1) * PAGE_SIZE >= totalNcs || isFetching} onClick={() => { setPage(value => value + 1); setExpandedNcId(null); }}>Próxima</Button></div></div>}
 
+      {allowed && <div className="quality-nc-export"><ExportReportMenu
+        reportGroups={[{ id:'filtered-ncs',label:'Não conformidades da lista',description:'Todas as páginas, com os mesmos filtros exibidos.',getReport:prepareExport }]}
+        disabled={invalidDates || isFetching || isError || !totalNcs || search.trim() !== deferredSearch}
+        formatExporters={{ csv: prepared=>downloadFilteredNcExport(prepared,'csv'), xlsx: prepared=>downloadFilteredNcExport(prepared,'xlsx'), pdf: prepared=>downloadFilteredNcExport(prepared,'pdf') }}
+      /></div>}
       {/* Modal 5W2H */}
       {actionModal && (
         <Dialog open={!!actionModal} onOpenChange={(open) => !open && !savingAction && setActionModal(null)}>

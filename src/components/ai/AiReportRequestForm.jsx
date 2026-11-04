@@ -15,17 +15,18 @@ const reportOptions = [['includeCharts', 'Gráficos'], ['includeRecommendations'
 const fieldClass = 'space-y-1.5 min-w-0';
 const dateLabel = value => value ? value.split('-').reverse().join('/') : '—';
 
-export default function AiReportRequestForm({ metadata = {}, loading, onGenerate }) {
+export default function AiReportRequestForm({ metadata = {}, loading, onGenerate, initialFilters, fromPreview = false }) {
   const prefix = useId();
   const [reportType, setReportType] = useState('production_summary');
   const [format, setFormat] = useState('pdf');
   const [title, setTitle] = useState('');
   const [advanced, setAdvanced] = useState(true);
   const [filters, setFilters] = useState(() => ({ startDate: sevenDaysAgo(), endDate: localDate(new Date()), cells: [], shifts: [], operator: '',
-    stage: '', lotsText: '', order: '', loadNumber: '', product: '', client: '', customerLegalName: '', route: '', finalizationDate: '', palletNumber: '', status: '', approvalStatus: '', onlyWithScrap: false, onlyWithDowntime: false, onlyWithOccurrence: false }));
+    stage: '', lotsText: '', order: '', loadNumber: '', product: '', client: '', customerLegalName: '', route: '', finalizationDate: '', palletNumber: '', status: '', approvalStatus: '', onlyWithScrap: false, onlyWithDowntime: false, onlyWithOccurrence: false, ...initialFilters }));
   const [options, setOptions] = useState({ includeCharts: true, includeRecommendations: true, includeOccurrences: true, includeLots: true });
   const reportLabel = REPORT_TYPES.find(item => item.value === reportType)?.label || 'Relatório Industrial';
-  const invalidPeriod = !filters.startDate || !filters.endDate || filters.startDate > filters.endDate;
+  const invalidPreview = fromPreview && (!filters.cells.length || Date.parse(filters.endDate) - Date.parse(filters.startDate) > 89 * 86400000);
+  const invalidPeriod = !filters.startDate || !filters.endDate || filters.startDate > filters.endDate || invalidPreview;
   const update = (key, value) => setFilters(current => ({ ...current, [key]: value }));
   const toggleArray = (key, value) => setFilters(current => ({ ...current, [key]: current[key].includes(value) ? current[key].filter(item => item !== value) : [...current[key], value] }));
   useEffect(() => { setTitle(current => !current || REPORT_TYPES.some(item => item.label === current) ? reportLabel : current); }, [reportLabel]);
@@ -36,6 +37,7 @@ export default function AiReportRequestForm({ metadata = {}, loading, onGenerate
 
   return <form onSubmit={submit} className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]" aria-label="Solicitar relatório operacional">
     <div className="min-w-0 space-y-4">
+      {fromPreview && <p className="ai-operational-warning" role="note">Nova geração a partir da prévia: o relatório consultará novamente o período e as células indicadas. Serão incluídos apenas os lotes vinculados à atividade desse recorte.{invalidPreview && ' Selecione ao menos uma célula e um período de até 90 dias.'}</p>}
       <section className="rounded-xl border bg-card p-4 space-y-4">
         <header><h2 className="flex items-center gap-2 text-base font-bold"><FileBarChart className="h-5 w-5 text-blue-500" />Escopo do relatório</h2><p className="mt-1 text-xs text-muted-foreground">Defina as informações principais. O relatório usa os registros reais encontrados no período.</p></header>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

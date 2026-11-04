@@ -15,7 +15,7 @@ const SELECT_CLASS = 'h-11 w-full rounded-xl border border-input bg-background p
 const currentHour = () => `${String(new Date().getHours()).padStart(2, '0')}:00`;
 const currentShift = () => { const hour = new Date().getHours(); return hour >= 6 && hour < 14 ? '1º Turno' : hour >= 14 && hour < 22 ? '2º Turno' : '3º Turno'; };
 
-export default function ManualQuickEntryForm({ user = {}, onSubmit = null, saving = false, onContextChange = null, draft = null }) {
+export default function ManualQuickEntryForm({ user = {}, permittedCells = null, onSubmit = null, saving = false, onContextChange = null, draft = null }) {
   const { activeCells } = useCells();
   const [cell, setCell] = useState(user?.cell || '');
   const [hour, setHour] = useState(currentHour);
@@ -90,7 +90,7 @@ export default function ManualQuickEntryForm({ user = {}, onSubmit = null, savin
     <h2 className="mes-entry-form-title">Apontamento da produção</h2>
     <form onSubmit={handleSubmit} className="space-y-5" aria-busy={busy}>
       <div className="grid grid-cols-2 gap-4">
-        <div className={FIELD_CLASS}><Label htmlFor="quick-cell">Célula</Label><select id="quick-cell" value={cell} onChange={e => setCell(e.target.value)} className={SELECT_CLASS} required disabled={busy}><option value="">Selecione a célula</option>{activeCells.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select></div>
+        <div className={FIELD_CLASS}><Label htmlFor="quick-cell">Célula</Label><select id="quick-cell" value={cell} onChange={e => setCell(e.target.value)} className={SELECT_CLASS} required disabled={busy}><option value="">Selecione a célula</option>{(permittedCells || activeCells).map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select></div>
         <div className={FIELD_CLASS}><Label htmlFor="quick-hour"><Clock className="size-3.5" />Hora do apontamento</Label><select id="quick-hour" value={hour} onChange={e => { hourEdited.current = true; setHour(e.target.value); }} className={SELECT_CLASS} disabled={busy}>{HOURS.map(value => <option key={value} value={value}>{value}</option>)}</select></div>
       </div>
       <div className="mes-entry-numeric-fields">

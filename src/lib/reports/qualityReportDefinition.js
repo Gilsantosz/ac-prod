@@ -12,10 +12,8 @@ function percentage(value) {
   return (Number(value) || 0) / 100;
 }
 
-export function createQualityReportDefinition({ metrics = {}, filters = {}, generatedBy = '' } = {}) {
-  const today = new Date().toISOString().slice(0, 10);
-  const period = metrics.period || { from: today, to: today };
-  const nonconformities = (metrics.rawNCs || []).map((nc) => ({
+export function createNonconformitiesTable(rows) {
+  const nonconformities = rows.map((nc) => ({
     code: nc.nc_code || '',
     defect: nc.defect_name || '',
     quantity: Number(nc.quantity) || 1,
@@ -32,7 +30,32 @@ export function createQualityReportDefinition({ metrics = {}, filters = {}, gene
     closedAt: nc.closed_at || null,
     notes: nc.notes || '',
   }));
+  return {
+    id: 'quality-nonconformities', title: 'Não conformidades detalhadas', sheet: 'data', primary: true,
+    columns: [
+      { key: 'code', label: 'Código NC', type: 'text', width: 18, pdf: true },
+      { key: 'defect', label: 'Defeito', type: 'text', width: 28, pdf: true },
+      { key: 'quantity', label: 'Quantidade', type: 'integer', width: 12, pdf: true },
+      { key: 'severity', label: 'Severidade', type: 'text', width: 13, pdf: true },
+      { key: 'disposition', label: 'Disposição', type: 'text', width: 18 },
+      { key: 'status', label: 'Status', type: 'text', width: 18, pdf: true },
+      { key: 'lot', label: 'Lote', type: 'text', width: 18 },
+      { key: 'order', label: 'Pedido', type: 'text', width: 18 },
+      { key: 'customer', label: 'Cliente', type: 'text', width: 26 },
+      { key: 'cell', label: 'Célula', type: 'text', width: 18, pdf: true },
+      { key: 'stage', label: 'Etapa', type: 'text', width: 18 },
+      { key: 'operator', label: 'Operador', type: 'text', width: 22 },
+      { key: 'date', label: 'Data da detecção', type: 'datetime', width: 20, pdf: true },
+      { key: 'closedAt', label: 'Data do encerramento', type: 'datetime', width: 20 },
+      { key: 'notes', label: 'Observações', type: 'text', width: 36, pdf: true },
+    ],
+    rows: nonconformities,
+  };
+}
 
+export function createQualityReportDefinition({ metrics = {}, filters = {}, generatedBy = '' } = {}) {
+  const today = new Date().toISOString().slice(0, 10);
+  const period = metrics.period || { from: today, to: today };
   const paretoRows = (metrics.paretoData || []).map((row) => ({
     defect: row.defect,
     count: Number(row.count) || 0,
@@ -68,27 +91,7 @@ export function createQualityReportDefinition({ metrics = {}, filters = {}, gene
       { key: 'criticalNCs', label: 'Críticas em aberto', value: Number(metrics.criticalNCs) || 0, format: 'integer' },
     ],
     tables: [
-      {
-        id: 'quality-nonconformities', title: 'Não conformidades detalhadas', sheet: 'data', primary: true,
-        columns: [
-          { key: 'code', label: 'Código NC', type: 'text', width: 18, pdf: true },
-          { key: 'defect', label: 'Defeito', type: 'text', width: 28, pdf: true },
-          { key: 'quantity', label: 'Quantidade', type: 'integer', width: 12, pdf: true },
-          { key: 'severity', label: 'Severidade', type: 'text', width: 13, pdf: true },
-          { key: 'disposition', label: 'Disposição', type: 'text', width: 18 },
-          { key: 'status', label: 'Status', type: 'text', width: 18, pdf: true },
-          { key: 'lot', label: 'Lote', type: 'text', width: 18 },
-          { key: 'order', label: 'Pedido', type: 'text', width: 18 },
-          { key: 'customer', label: 'Cliente', type: 'text', width: 26 },
-          { key: 'cell', label: 'Célula', type: 'text', width: 18, pdf: true },
-          { key: 'stage', label: 'Etapa', type: 'text', width: 18 },
-          { key: 'operator', label: 'Operador', type: 'text', width: 22 },
-          { key: 'date', label: 'Data da detecção', type: 'datetime', width: 20, pdf: true },
-          { key: 'closedAt', label: 'Data do encerramento', type: 'datetime', width: 20 },
-          { key: 'notes', label: 'Observações', type: 'text', width: 36, pdf: true },
-        ],
-        rows: nonconformities,
-      },
+      createNonconformitiesTable(metrics.rawNCs || []),
       {
         id: 'quality-pareto', title: 'Pareto de defeitos', sheet: 'analysis',
         columns: [
@@ -143,6 +146,6 @@ export function createQualityReportDefinition({ metrics = {}, filters = {}, gene
         series: [{ name: 'Reprovação', color: '#dc2626', values: spcRows.map((row) => row.rejectionRate * 100) }],
       },
     ],
-    metadata: { rowCount: nonconformities.length, source: 'quality_nonconformities' },
+    metadata: { rowCount: metrics.rawNCs?.length || 0, source: 'quality_nonconformities' },
   });
 }

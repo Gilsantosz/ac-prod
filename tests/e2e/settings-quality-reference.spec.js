@@ -79,21 +79,31 @@ for (const [width, theme] of [[1440,'light'],[390,'dark']]) test(`settings-quali
     captures.push({name,path,...geometry});
   }
   await page.goto('configuracoes');console.log('QA_SETTINGS_OPEN',phase,width);await page.getByLabel('Tempo sem atividade').waitFor();await shot('settings-general');
-  for(const tab of ['Por acesso','Por célula','Por setor']){await page.getByRole('tab',{name:tab,exact:true}).click();await shot(`settings-${tab==='Por acesso'?'roles':tab==='Por célula'?'cells':'sectors'}`);}
+  for(const tab of ['Por perfil','Por célula','Setores']){await page.getByRole('tab',{name:tab,exact:true}).click();await shot(`settings-${tab==='Por perfil'?'roles':tab==='Por célula'?'cells':'sectors'}`);}
   await page.getByRole('tab',{name:'Logs do Sistema',exact:true}).click();await page.getByText('Colaborador sintético 1',{exact:true}).waitFor();await shot('system-logs');await page.getByText('Colaborador sintético 1',{exact:true}).click();await page.getByText('Relatório gerado com sucesso no recorte autorizado.',{exact:true}).waitFor();await shot('system-logs-expanded');
   await page.getByRole('tab',{name:'Logs de Integridade',exact:true}).click();await page.getByRole('table').waitFor();await shot('integrity-logs');
   await page.getByRole('tab',{name:'Backups & Drive',exact:true}).click();await page.getByText('Backup_sintetico_1.xml',{exact:true}).waitFor();await shot('backups-files');
   for(const tab of ['Políticas','Google Drive']){await page.getByRole('tab',{name:tab,exact:true}).click();await shot(`backups-${tab==='Políticas'?'policies':'drive'}`);}
-  await page.getByRole('tab',{name:'Alertas e automações',exact:true}).click();await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).waitFor();await shot('automations-list');await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).click();await page.getByLabel('Tempo limite (minutos)').waitFor();await shot('automations-editor');
+  await page.getByRole('tab',{name:'Alertas e automações',exact:true}).click();await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).waitFor();await shot('automations-list');await page.getByRole('button',{name:'Editar Peças paradas · Corte',exact:true}).click();
+  const ruleEditor = page.getByRole('region',{name:'Editor da regra MES',exact:true});
+  if(phase !== 'before') await ruleEditor.getByText('Parâmetros avançados',{exact:true}).click();
+  await expect(page.getByLabel('Tempo limite (minutos)',{exact:true})).toBeVisible();
+  await shot('automations-editor');
   if(await page.getByRole('dialog').count())await page.getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.getByRole('tab',{name:'Automações de apontamentos',exact:true}).click();await page.getByLabel('Nome da regra',{exact:true}).waitFor();await shot('automations-production');
   await page.goto('qualidade');await page.getByRole('button',{name:/Não Conformidades.*5W2H/}).click();await page.getByText('NC-SINT-1',{exact:true}).waitFor();
   if (phase === 'after') {
+    // A data final já abre no dia atual. Observe a consulta antes de alterar o início.
+    const filtered = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      const limits = url.searchParams.getAll('created_at');
+      return /\/(?:ws_data_)?quality_nonconformities$/.test(url.pathname) &&
+        limits.some(value => value.startsWith(`gte.${day}`)) &&
+        limits.some(value => value.startsWith(`lte.${day}`));
+    });
     await page.getByLabel('Data inicial da qualidade').fill(day);
-    const filtered = page.waitForResponse(response => response.url().includes('/quality_nonconformities?') && response.url().includes('created_at=lte.'));
     await page.getByLabel('Data final da qualidade').fill(day);
-    const url = new URL((await filtered).url());
-    expect(url.searchParams.getAll('created_at')).toEqual(expect.arrayContaining([expect.stringMatching(/^gte\./), expect.stringMatching(/^lte\./)]));
+    expect((await filtered).ok()).toBe(true);
   }
   await shot('quality-ncs');
   const details=page.getByRole('button',{name:'Detalhes da NC NC-SINT-1',exact:true});if(await details.count())await details.click();else await page.getByText('NC-SINT-1',{exact:true}).locator('xpath=ancestor::div[contains(@class,"space-y-3")][1]').getByRole('button').first().click();await shot('quality-nc-expanded');

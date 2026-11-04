@@ -13,6 +13,10 @@ const settings = { id: 'session', default_timeout_minutes: 30, warning_seconds: 
 const rules = [
   { id: 'rule-native', name: 'Peças paradas · Corte', native_key: 'retention_cut', kind: 'retention', stage: 'cut', cell: '', threshold_minutes: 240, threshold_count: 1, window_minutes: 60, grace_days: 0, severity: 'warning', active: true, use_priority: false, revision: 1 },
   { id: 'rule-custom', name: 'Reposição pendente', kind: 'pending_replacement', cell: '', threshold_minutes: 60, threshold_count: 1, window_minutes: 60, grace_days: 0, severity: 'critical', active: false, use_priority: true, revision: 1 },
+  { id:'rule-stuck', name:'Coleta sem atualização', kind:'stuck_collection', cell:'Usinagem', threshold_minutes:30, threshold_count:1, window_minutes:60, grace_days:0, severity:'warning', active:true, revision:1 },
+  { id:'rule-count', name:'Rejeições acima do limite', kind:'high_rejections', cell:'Furação', threshold_minutes:0, threshold_count:5, window_minutes:30, grace_days:0, severity:'critical', active:true, revision:1 },
+  { id:'rule-late', name:'Lote com entrega em atraso', kind:'late_lot', cell:'', threshold_minutes:0, threshold_count:1, window_minutes:60, grace_days:1, severity:'warning', active:false, revision:1 },
+  { id:'rule-block', name:'Lote bloqueado', kind:'blocked_lot', cell:'', threshold_minutes:60, threshold_count:1, window_minutes:60, grace_days:0, severity:'critical', active:true, revision:1 },
 ];
 const nc = Array.from({ length: 4 }, (_, i) => ({ id: `nc-${i}`, nc_code: `NC-SINT-${i+1}`, defect_id: 'defect-1', defect_name: i % 2 ? 'Risco na pintura' : 'Furo fora de medida', six_m_category: 'Máquina', quantity: i + 1, severity: i ? 'medium' : 'critical', status: ['open','analysis','contained','closed'][i], disposition: ['rework','scrap','replacement','hold'][i], lot_code: 'LOTE-SINT-01', order_number: `PED-${100+i}`, customer_name: 'Cliente sintético', cell_name: 'Corte LSM', operator_name: `Operador sintético ${i+1}`, piece_uid: `1009000${i}`, created_at: now, detected_at: now, notes: 'Dados isolados de validação visual.' }));
 const action = { id: 'action-1', nonconformity_id: 'nc-0', action_type: 'corrective', what: 'Ajustar broca e refazer as furações das peças afetadas', why: 'Desgaste da broca', how: 'Substituir ferramenta e validar medidas em cinco peças', where_location: 'Furação', who_owner_name: 'Operador sintético', when_deadline: now, status: 'in_progress', efficacy_verified: false, how_much: 25 };
@@ -62,7 +66,7 @@ async function install(page) {
 }
 
 
-for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`admin reference v3 ${width} ${theme}`, async ({ page }) => {
+for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`admin reference v3 ${width} ${theme}`, async ({ page }, testInfo) => {
   test.setTimeout(150000);
   await page.setViewportSize({ width, height: 1000 });
   await page.addInitScript(value => localStorage.setItem('theme', value), theme);
@@ -74,6 +78,26 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`admin refer
     await page.screenshot({ path: `${out}/${name}-${width}-${theme}.png`, fullPage: true, animations: 'disabled' });
     const dimensions = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
     expect(dimensions.scrollWidth).toBeLessThanOrEqual(width + 1);
+    if (['settings-general', 'alerts-rules'].includes(name)) {
+      const kind = name === 'settings-general' ? 'configuracoes' : 'alertas';
+      const dir = 'test-results/reference-fidelity'; await mkdir(dir,{recursive:true});
+      const filename = `admin-${kind}-${width}-${theme}.png`, path = `${dir}/${filename}`;
+      await page.screenshot({path,fullPage:true,animations:'disabled'});
+      await testInfo.attach(filename,{path,contentType:'image/png'});
+      if(width >= 1200 && kind === 'configuracoes'){
+        const first = await page.getByLabel('Tempo sem atividade em minutos',{exact:true}).boundingBox();
+        const other = await page.getByLabel('Aviso antes do logout em segundos',{exact:true}).boundingBox();
+        expect(first.width).toBeGreaterThan(260);expect(Math.abs(first.y-other.y)).toBeLessThan(5);
+      }
+      if(width >= 1200 && kind === 'alertas'){
+        const table = await page.getByLabel('Lista de regras MES').boundingBox();
+        const editor = await page.getByRole('region',{name:'Editor da regra MES'}).boundingBox();
+        expect(table.x+table.width).toBeLessThanOrEqual(editor.x+1);
+        const title = await page.getByRole('heading',{name:'Alertas e automações',exact:true}).boundingBox();
+        const search = await page.getByLabel('Buscar regra de alerta').boundingBox();
+        expect(Math.abs(search.y-title.y)).toBeLessThan(55);
+      }
+    }
     captures.push({ name, ...dimensions });
   }
   await page.goto('configuracoes');

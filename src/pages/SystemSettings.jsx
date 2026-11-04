@@ -2,7 +2,12 @@ import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
-  ArrowUpRight,
+  ChevronRight,
+  Box,
+  Users,
+  LockKeyhole,
+  Bell,
+  Cloud,
   Clock3,
   Layers,
   Loader2,
@@ -38,6 +43,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import '@/styles/settings-quality.css';
 import '@/styles/admin-reference-v3.css';
+import '@/styles/reference-admin-fidelity.css';
 
 const PANEL_CLASS = 'reference-surface hover:translate-y-0';
 const SystemLogs = lazy(() => import('@/pages/SystemLogs'));
@@ -114,7 +120,7 @@ function TimeoutField({ id, label, value, onChange, optional = true, hint }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <div className="flex items-center gap-3">
+      <div className="lf4-unit-input">
         <Input
           id={id}
           type="number"
@@ -126,10 +132,10 @@ function TimeoutField({ id, label, value, onChange, optional = true, hint }) {
           value={value ?? ''}
           onChange={(event) => onChange(event.target.value)}
           placeholder={optional ? 'Herdar' : undefined}
-          className="max-w-40"
+          className="w-full"
           aria-describedby={hint ? `${id}-hint` : undefined}
         />
-        <span className="text-sm text-muted-foreground">minutos</span>
+        <span aria-hidden="true">min</span>
       </div>
       {hint && (
         <p
@@ -312,31 +318,7 @@ function AdminSettings({ embedded = false }) {
         </Button>
       ) : (
         <form onSubmit={submit} noValidate className="space-y-6">
-          <details className="reference-session-help rounded-lg border border-border/60 bg-card px-4 py-2"><summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Como funcionam as regras de sessão</summary>
-            <div className="mt-3 flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-primary" />
-              <div className="space-y-2">
-                <h2 className="text-lg font-semibold">
-                  Tempo de tela e novo login
-                </h2>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  Defina quanto tempo uma tela pode ficar sem uso. Ao atingir
-                  esse tempo, o sistema encerra a sessão neste dispositivo e
-                  solicita o login novamente.
-                </p>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  Digitação, cliques, toques e leituras do coletor contam como
-                  atividade. Atualizações automáticas dos dados não reiniciam o
-                  tempo.
-                </p>
-                <p className="text-sm">
-                  <strong>Prioridade das regras:</strong> célula → nível de
-                  acesso → setor → padrão. Campos em branco herdam a próxima
-                  regra.
-                </p>
-              </div>
-            </div>
-          </details>
+
 
           {missingCellIds.size > 0 && (
             <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
@@ -366,13 +348,13 @@ function AdminSettings({ embedded = false }) {
                   Geral
                 </TabsTrigger>
                 <TabsTrigger value="roles" className="py-2">
-                  Por acesso
+                  Por perfil
                 </TabsTrigger>
                 <TabsTrigger value="cells" className="py-2">
                   Por célula
                 </TabsTrigger>
                 <TabsTrigger value="sectors" className="py-2">
-                  Por setor
+                  Setores
                 </TabsTrigger>
               </TabsList>
 
@@ -380,29 +362,28 @@ function AdminSettings({ embedded = false }) {
                 <Card className={PANEL_CLASS}>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                      <Clock3 className="h-5 w-5" />
                       Configuração padrão
                     </CardTitle>
                     <CardDescription>
-                      Vale para todas as telas sem uma regra específica.
+                      Defina o tempo de inatividade e o aviso antes do logout automático.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="grid gap-6 sm:grid-cols-2">
                     <TimeoutField
                       id="default-timeout"
-                      label="Tempo sem atividade"
+                      label="Tempo sem atividade em minutos"
                       value={draft.default_timeout_minutes}
                       onChange={(value) =>
                         edit({ default_timeout_minutes: value })
                       }
                       optional={false}
-                      hint="De 1 a 1.440 minutos (24 horas)."
+                      hint="Após esse período sem atividade, a sessão será encerrada automaticamente. Limite: 1 a 1.440 minutos."
                     />
                     <div className="space-y-2">
                       <Label htmlFor="warning-seconds">
-                        Aviso antes do logout
+                        Aviso antes do logout em segundos
                       </Label>
-                      <div className="flex items-center gap-3">
+                      <div className="lf4-unit-input">
                         <Input
                           id="warning-seconds"
                           type="number"
@@ -414,12 +395,10 @@ function AdminSettings({ embedded = false }) {
                           onChange={(event) =>
                             edit({ warning_seconds: event.target.value })
                           }
-                          className="max-w-40"
+                          className="w-full"
                           aria-describedby="warning-hint"
                         />
-                        <span className="text-sm text-muted-foreground">
-                          segundos
-                        </span>
+                        <span aria-hidden="true">seg</span>
                       </div>
                       <p
                         id="warning-hint"
@@ -436,16 +415,16 @@ function AdminSettings({ embedded = false }) {
                   <CardHeader>
                     <CardTitle>Acesso rápido</CardTitle>
                     <CardDescription>
-                      Acesse os cadastros usados em todo o sistema.
+                      Gerencie as principais configurações do sistema por contexto.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="grid gap-3 md:grid-cols-3">
                     {[
                       {
                         to: '/celulas-metas',
-                        label: 'Células, máquinas e metas', icon: Layers, description: 'Configure células de produção, máquinas e metas.',
+                        label: 'Células, máquinas e metas', icon: Box, description: 'Configure células de produção, máquinas e metas.',
                       },
-                      { to: '/usuarios', label: 'Usuários e permissões', icon: ShieldCheck, description: 'Gerencie contas, perfis e acessos do sistema.' },
+                      { to: '/usuarios', label: 'Usuários e permissões', icon: Users, description: 'Gerencie contas, perfis e acessos do sistema.' },
                       { to: '/operadores', label: 'Operadores e turnos', icon: Clock3, description: 'Cadastre operadores, turnos e equipe de trabalho.' },
                     ].map((link) => (
                       <Button
@@ -456,7 +435,7 @@ function AdminSettings({ embedded = false }) {
                       >
                         <Link to={link.to}>
                           <span className="reference-quicklink-icon"><link.icon className="h-5 w-5" /></span><span className="min-w-0 flex-1"><strong className="block text-xs">{link.label}</strong><span className="mt-1 block text-[10px] font-normal text-muted-foreground">{link.description}</span></span>
-                          <ArrowUpRight className="h-4 w-4 shrink-0" />
+                          <ChevronRight className="h-4 w-4 shrink-0" />
                         </Link>
                       </Button>
                     ))}
@@ -685,21 +664,9 @@ function AdminSettings({ embedded = false }) {
           </fieldset>
 
           <div className="reference-settings-footer flex flex-col gap-3 border-t border-border/60 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">
-              {dirty
-                ? 'Há alterações ainda não salvas.'
-                : 'As regras salvas valem para todos os dispositivos conectados.'}
-            </p>
+            <Button type="button" variant="outline" onClick={reload} disabled={saving || !dirty} title="Descartar as alterações e recarregar os dados salvos">Cancelar</Button>
+            <span role="status" className="lf4-save-state">{dirty ? 'Alterações não salvas' : ''}</span>
             <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={reload}
-                disabled={saving}
-              >
-                <RefreshCw className="mr-2 h-4 w-4" />
-                {dirty ? 'Descartar e recarregar' : 'Recarregar'}
-              </Button>
               <Button type="button" variant="outline" disabled={saving} onClick={() => edit({ default_timeout_minutes: DEFAULT_SYSTEM_SETTINGS.default_timeout_minutes, warning_seconds: DEFAULT_SYSTEM_SETTINGS.warning_seconds })}>Restaurar padrão</Button>
               <Button type="submit" disabled={!dirty || saving}>
                 {saving ? (
@@ -711,6 +678,31 @@ function AdminSettings({ embedded = false }) {
               </Button>
             </div>
           </div>
+          <details className="reference-session-help rounded-lg border border-border/60 bg-card px-4 py-2"><summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Como funcionam as regras de sessão</summary>
+            <div className="mt-3 flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-primary" />
+              <div className="space-y-2">
+                <h2 className="text-lg font-semibold">
+                  Tempo de tela e novo login
+                </h2>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Defina quanto tempo uma tela pode ficar sem uso. Ao atingir
+                  esse tempo, o sistema encerra a sessão neste dispositivo e
+                  solicita o login novamente.
+                </p>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Digitação, cliques, toques e leituras do coletor contam como
+                  atividade. Atualizações automáticas dos dados não reiniciam o
+                  tempo.
+                </p>
+                <p className="text-sm">
+                  <strong>Prioridade das regras:</strong> célula → nível de
+                  acesso → setor → padrão. Campos em branco herdam a próxima
+                  regra.
+                </p>
+              </div>
+            </div>
+          </details>
         </form>
       )}
     </div>
@@ -744,11 +736,11 @@ export default function SystemSettings() {
     );
   }
   return (
-    <div className="reference-page reference-settings p-4 sm:p-6 lg:p-8 space-y-5">
+    <div className={`reference-page reference-settings lf4-settings ${tab === "session" ? "lf4-session-page" : "lf4-settings-child"}`}>
       {tab === 'session' && <PageHeader
         eyebrow="Configurações do sistema"
         title="Configurações"
-        description="Acesse as configurações, os logs e os backups autorizados para sua conta."
+        description="Gerencie acessos, alertas, pessoas, backups e preferências do sistema."
         icon={Settings}
       />}
       <Tabs
@@ -764,11 +756,11 @@ export default function SystemSettings() {
       >
         <TabsList aria-label="Áreas de configuração" className="reference-settings-tabs h-auto w-full max-w-full flex-wrap justify-start gap-1">
           {isAdmin && <>
-            <TabsTrigger value="session"><ShieldCheck className="mr-2 h-4 w-4" />Acessos e sessões</TabsTrigger>
-            <TabsTrigger value="alerts"><AlertCircle className="mr-2 h-4 w-4" />Alertas e automações</TabsTrigger>
-            <TabsTrigger value="people"><Layers className="mr-2 h-4 w-4" />Pessoas e capacidade</TabsTrigger>
+            <TabsTrigger value="session"><LockKeyhole className="mr-2 h-4 w-4" />Acessos e sessões</TabsTrigger>
+            <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" />Alertas e automações</TabsTrigger>
+            <TabsTrigger value="people"><Users className="mr-2 h-4 w-4" />Pessoas e capacidade</TabsTrigger>
           </>}
-          {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.icon && <page.icon className="mr-2 h-4 w-4" aria-hidden="true" />}{page.label}</TabsTrigger>)}
+          {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.settingsTab === "backups" ? <Cloud className="mr-2 h-4 w-4" /> : page.icon && <page.icon className="mr-2 h-4 w-4" aria-hidden="true" />}{page.label}</TabsTrigger>)}
         </TabsList>
         {isAdmin && <><TabsContent
           value="session"

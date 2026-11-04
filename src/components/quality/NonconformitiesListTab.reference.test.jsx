@@ -8,7 +8,8 @@ import NonconformitiesListTab from './NonconformitiesListTab';
 const services = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), close: vi.fn() }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'manager', permission_version: 1 } }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'lsm', generation: 'one' } }) }));
-vi.mock('@/lib/qualityService', () => ({
+vi.mock('@/lib/qualityService', async getOriginal => ({
+  ...await getOriginal(),
   getNonconformities: services.get, saveQualityAction: services.save, closeNonconformity: services.close,
   NC_STATUS_LABELS: { open: { label: 'Aberta' }, action_plan: { label: 'Plano de Ação' }, verification: { label: 'Em Verificação' }, cancelled: { label: 'Cancelada' } },
   NC_DISPOSITION_LABELS: { rework: { label: 'Retrabalho' } },
@@ -33,6 +34,11 @@ describe('NCs: filtros, paginação e 5W2H', () => {
     await user.click(screen.getByRole('button', { name: 'Abertas', exact: true }));
     await screen.findByText('NC-0');
     expect(services.get).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'open', offset: 0 }));
+  });
+  it('consulta o período Hoje quando o início tem hora e o fim é a data civil do mesmo dia', async () => {
+    setup({ dateFrom: '2026-10-02T03:00:00.000Z', dateTo: '2026-10-02' });
+    expect(await screen.findByText('NC-0')).toBeVisible();
+    expect(services.get).toHaveBeenCalledWith(expect.objectContaining({ dateFrom: '2026-10-02T03:00:00.000Z', dateTo: '2026-10-02' }));
   });
   it('expande e mostra os sete campos do plano e seus marcos reais', async () => {
     setup();

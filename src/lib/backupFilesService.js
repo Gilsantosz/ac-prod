@@ -1,3 +1,4 @@
+import { auditDateRange } from './auditDateRange.mjs';
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
@@ -16,7 +17,7 @@ export function formatBackupSize(value) {
 
 // An empty, aliased embed filters the relation without removing its display data.
 // PostgREST does not accept related column names in a top-level OR expression.
-export async function readBackupFilesPage({ search = '', type = '', page = 0, signal } = {}) {
+export async function readBackupFilesPage({ search = '', type = '', date = '', status = '', ascending = false, page = 0, signal } = {}) {
   const scope = getWorkspaceContext();
   if (!scope) throw new Error('Selecione um setor para consultar os arquivos.');
   const term = backupSearchTerm(search);
@@ -24,8 +25,13 @@ export async function readBackupFilesPage({ search = '', type = '', page = 0, si
   let query = supabase.from('backup_files').select(
     '*,production_orders(order_code,customer_name),production_lots(lot_code)' + (term ? ',matched_order:production_orders()' : ''),
     { count: 'exact' },
-  ).order('generated_at', { ascending: false }).order('id', { ascending: false })
+  ).order('generated_at', { ascending }).order('id', { ascending })
     .range(index * BACKUP_PAGE_SIZE, (index + 1) * BACKUP_PAGE_SIZE - 1);
+  if (date) {
+    const { start, end } = auditDateRange(date, date);
+    query = query.gte('generated_at', start).lt('generated_at', end);
+  }
+  if (status) query = query.eq('status', status);
   if (type) query = query.eq('file_type', type);
   if (term) {
     query = query.or(`order_code.ilike.%${term}%,customer_name.ilike.%${term}%`, { referencedTable: 'matched_order' })

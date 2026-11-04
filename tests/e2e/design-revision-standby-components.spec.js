@@ -65,21 +65,22 @@ for (const [width,theme] of [[1440,'light'],[390,'dark']]) test(`standby compone
     await page.route('**/__standby_design_view*',route=>route.fulfill({contentType:'text/html',body:harness()}));
     await page.goto(`__standby_design_view?component=${module}`);
     await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
-    if(module==='PackagingPage') await page.getByRole('button',{name:'Abrir Capa',exact:true}).click();
+    if(module==='PackagingPage') await page.getByRole('button',{name:/^Abrir capa CAPA-SINTÉTICA-001/}).click();
     if(module==='ShippingPage') await page.getByRole('button').filter({hasText:cover.cover_code}).click();
     if(module==='ManualProductionEntryPage') { const lotChoice=page.getByRole('combobox',{name:'Lote geral da baixa manual',exact:true});if(await lotChoice.evaluate(node=>node.tagName)==='SELECT')await lotChoice.selectOption('11111111-1111-4111-8111-111111111111');else{await lotChoice.click();await page.getByRole('option',{name:/16001-SINTÉTICO/}).click();} await page.getByRole('spinbutton').fill('12'); }
     if(module==='PackagingPage') await expect(page.getByText('VOL-SINTÉTICO-001',{exact:true}).first()).toBeVisible();
-    if(module==='ShippingPage') await expect(page.getByText('Volumes Conferidos: 1 / 3',{exact:true})).toBeVisible();
+    if(module==='ShippingPage') await expect(page.getByRole('region',{name:'Dados do Transporte'})).toContainText('1 de 3');
     await page.screenshot({path:`${output}/${module}-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),module).toBe(true);
     if(module==='ShippingPage' && phase==='after') {
       emptyShipping=true;
       await page.goto('__standby_design_view?component=ShippingPage&empty=1');
       await page.getByRole('button').filter({hasText:cover.cover_code}).click();
-      await expect(page.getByRole('button',{name:'Iniciar Expedição',exact:true})).toBeDisabled();
-      await expect(page.getByLabel('Transportadora',{exact:true})).toHaveCount(0);
+      await expect(page.getByRole('button',{name:'Liberar carga para expedição',exact:true})).toBeDisabled();
+      await expect(page.getByLabel('Transportadora',{exact:true})).toHaveValue('');
+      await expect(page.getByLabel('Transportadora',{exact:true})).toHaveAttribute('readonly','');
       await expect(page.getByText('Carga 100% Conferida!',{exact:true})).toHaveCount(0);
-      await expect(page.getByText('Inicie a conferência da expedição para consultar os volumes faltantes.',{exact:true})).toBeVisible();
+      await expect(page.getByText('Não há conferência registrada para esta carga.',{exact:true})).toBeVisible();
       await page.screenshot({path:`${output}/ShippingReadOnlyEmpty-${width}-${theme}.png`,fullPage:true,animations:'disabled'});
       expect(writes).toEqual([]);emptyShipping=false;
     }

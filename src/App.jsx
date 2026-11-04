@@ -8,7 +8,6 @@ import { BrowserRouter as Router, HashRouter, Route, Routes, useLocation, Naviga
 import CustomTitleBar from '@/components/desktop/CustomTitleBar';
 import EnvironmentBanner from '@/components/layout/EnvironmentBanner';
 import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
-import { settingsPageLocation } from '@/lib/settingsNavigation.mjs';
 
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider } from '@/lib/AuthContext';
@@ -31,6 +30,11 @@ function lazyPage(load) {
   };
 }
 
+const SystemLogs = lazyPage(() => import('@/pages/SystemLogs'));
+const DownloadsBackups = lazyPage(() => import('@/pages/DownloadsBackups'));
+const IntegrityLogs = lazyPage(() => import('@/pages/IntegrityLogs'));
+const Automations = lazyPage(() => import('@/pages/Automations'));
+const OperationalReportPreviewPage = lazyPage(() => import('@/pages/OperationalReportPreviewPage'));
 const Login = lazyPage(() => import('@/pages/Login'));
 const ForgotPassword = lazyPage(() => import('@/pages/ForgotPassword'));
 const ResetPassword = lazyPage(() => import('@/pages/ResetPassword'));
@@ -79,11 +83,6 @@ const AcProdRedirect = () => {
   const cleanPath = location.pathname.replace(/^\/ac-prod/, '');
   const target = cleanPath === '' ? '/' : cleanPath;
   return <Navigate to={target} replace />;
-};
-
-const SettingsPageRedirect = ({ tab }) => {
-  const location = useLocation();
-  return <Navigate to={settingsPageLocation(tab, location.search)} replace />;
 };
 
 const MissingSupabaseConfiguration = () => (
@@ -137,7 +136,7 @@ const AuthenticatedApp = () => {
           <Route path="/ocorrencias" element={<Occurrences />} />
           <Route path="/analise-paradas" element={<Navigate to="/ocorrencias" replace />} />
           <Route path="/analise-tendencia" element={<Navigate to="/relatorios?tab=trend" replace />} />
-          <Route path="/automacoes" element={<Navigate to="/configuracoes?tab=alerts" replace />} />
+          <Route path="/automacoes" element={<Automations standalone />} />
           <Route path="/celulas-metas" element={<CellsAndGoals />} />
           <Route path="/setores" element={<Sectors />} />
           <Route path="/gamificacao" element={<Gamification />} />
@@ -183,6 +182,9 @@ const AuthenticatedApp = () => {
           <Route path="/alertas-mes/dashboard" element={<MesAlertsDashboardPage />} />
           <Route path="/reposicao" element={<ReplacementPage />} />
           <Route path="/reposicao/posto" element={<ReplacementStationPage />} />
+          <Route path="/qualidade/controle-estatistico" element={<QualityPage initialTab="spc" />} />
+          <Route path="/qualidade/nao-conformidades" element={<QualityPage initialTab="ncs" />} />
+          <Route path="/relatorio-operacional" element={<OperationalReportPreviewPage />} />
           <Route path="/qualidade" element={<QualityPage />} />
 
           <Route path="/rotas-produtivas" element={<ProductionRoutes />} />
@@ -190,13 +192,13 @@ const AuthenticatedApp = () => {
           <Route path="/mes" element={<Navigate to="/" replace />} />
           <Route path="/integridade-lote" element={<LotIntegrity />} />
           <Route path="/acompanhamento-lotes" element={<LotTrackingDashboard />} />
-          <Route path="/logs-integridade" element={<SettingsPageRedirect tab="integrity-logs" />} />
+          <Route path="/logs-integridade" element={<IntegrityLogs />} />
 
           <Route path="/integracoes/promob" element={<Navigate to="/pcp" replace />} />
-          <Route path="/logs-sistema" element={<SettingsPageRedirect tab="system-logs" />} />
+          <Route path="/logs-sistema" element={<SystemLogs />} />
           <Route path="/configuracoes" element={<SystemSettings />} />
-          <Route path="/downloads-backups" element={<SettingsPageRedirect tab="backups" />} />
-          <Route path="/backups" element={<SettingsPageRedirect tab="backups" />} />
+          <Route path="/downloads-backups" element={<DownloadsBackups />} />
+          <Route path="/backups" element={<DownloadsBackups />} />
           <Route path="/ordens-producao" element={<Navigate to="/pcp?tab=orders" replace />} />
           <Route path="/coleta-codigo-rfid" element={<Navigate to="/coleta" replace />} />
           <Route path="/entrada-manual" element={<Navigate to="/baixa-manual" replace />} />

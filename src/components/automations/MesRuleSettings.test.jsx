@@ -118,6 +118,7 @@ describe('MES rule management', () => {
     renderWithProviders(<MesRuleSettings />);
     await screen.findByLabelText('Tempo limite (minutos)');
     if (explicitSelection) await user.click(screen.getByRole('button', { name: 'Editar Peças paradas · Corte', exact: true }));
+    if (!screen.getByText('Parâmetros avançados', {exact:true}).closest('details').open) await user.click(screen.getByText('Parâmetros avançados', {exact:true}));
     await user.clear(screen.getByLabelText('Tempo limite (minutos)'));
     await user.type(screen.getByLabelText('Tempo limite (minutos)'), '300');
     await user.click(screen.getByRole('button', { name: `${active ? 'Pausar' : 'Ativar'} Peças paradas · Corte`, exact: true }));
@@ -135,6 +136,7 @@ describe('MES rule management', () => {
     const user = userEvent.setup();
     renderWithProviders(<MesRuleSettings />);
     await user.click(await screen.findByRole('button', { name: 'Editar Peças paradas · Corte', exact: true }));
+    if (!screen.getByText('Parâmetros avançados', {exact:true}).closest('details').open) await user.click(screen.getByText('Parâmetros avançados', {exact:true}));
     await user.clear(screen.getByLabelText('Tempo limite (minutos)'));
     await user.type(screen.getByLabelText('Tempo limite (minutos)'), '300');
     await user.click(screen.getByRole('button', { name: 'Pausar Peças paradas · Corte', exact: true }));
@@ -149,6 +151,7 @@ describe('MES rule management', () => {
     const user = userEvent.setup();
     renderWithProviders(<MesRuleSettings />);
     await user.click(await screen.findByRole('button', { name: 'Editar Peças paradas · Corte', exact: true }));
+    if (!screen.getByText('Parâmetros avançados', {exact:true}).closest('details').open) await user.click(screen.getByText('Parâmetros avançados', {exact:true}));
     await user.clear(screen.getByLabelText('Tempo limite (minutos)'));
     await user.type(screen.getByLabelText('Tempo limite (minutos)'), '300');
     state.rules[0] = { ...state.rules[0], threshold_minutes: 360, revision: 2 };
@@ -170,6 +173,7 @@ describe('MES rule management', () => {
       })
     );
     expect(screen.getByLabelText('Condição')).toBeDisabled();
+    if (!screen.getByText('Parâmetros avançados', {exact:true}).closest('details').open) await user.click(screen.getByText('Parâmetros avançados', {exact:true}));
     await user.clear(screen.getByLabelText('Tempo limite (minutos)'));
     await user.type(screen.getByLabelText('Tempo limite (minutos)'), '180');
     await user.click(screen.getByRole('button', { name: 'Salvar regra' }));
@@ -278,6 +282,7 @@ describe('MES rule management', () => {
       })
     );
     state.conflict = true;
+    if (!screen.getByText('Parâmetros avançados', {exact:true}).closest('details').open) await user.click(screen.getByText('Parâmetros avançados', {exact:true}));
     await user.clear(screen.getByLabelText('Tempo limite (minutos)'));
     await user.type(screen.getByLabelText('Tempo limite (minutos)'), '300');
     await user.click(screen.getByRole('button', { name: 'Salvar regra' }));

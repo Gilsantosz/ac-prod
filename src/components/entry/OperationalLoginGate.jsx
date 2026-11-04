@@ -19,16 +19,18 @@ import CollectionTeamFields from '@/components/entry/CollectionTeamFields';
 export default function OperationalLoginGate({ 
   children,
   pageTitle = "Coleta / Bipagem",
+  eyebrow = "Coleta / Bipagem",
   pageSubtitle = "ESTAÇÃO DE CONTROLE OPERACIONAL",
   pageDescription = "Identificação do operador para início do turno de produção.",
   icon: IconComponent = ScanLine,
   sessionPurpose = 'production',
+  requireConfirmedPurpose = false,
   allowTeam = false,
   submitLabel = 'Entrar na Produção',
   accessTitle = 'Acesso à Produção',
   accessDescription = 'Informe seus dados de identificação para iniciar o trabalho nesta estação.',
 }) {
-  const { isLoggedIn, loading, error, login } = useOperatorSession({ purpose: sessionPurpose });
+  const { isLoggedIn, session, loading, error, login } = useOperatorSession({ purpose: sessionPurpose });
   const { user } = useAuth();
   const [name, setName] = useState('');
   const [teammates, setTeammates] = useState([]);
@@ -54,7 +56,7 @@ export default function OperationalLoginGate({
     return `Hoje, ${hours}:${minutes}`;
   }, []);
 
-  if (isLoggedIn) return children;
+  if (isLoggedIn && (!requireConfirmedPurpose || session?.purpose === sessionPurpose)) return children;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -63,7 +65,7 @@ export default function OperationalLoginGate({
       else await login(name, registration);
       setRegistration('');
       setTeammates([]);
-    } catch (_) {
+    } catch {
       // Erro tratado no hook
     }
   };
@@ -71,7 +73,7 @@ export default function OperationalLoginGate({
   const PageIcon = IconComponent || ScanLine;
 
   return <ReferencePage className="lf-operator-identification" data-reference-page="operator-identification">
-    <ReferencePageHeader eyebrow="Coleta / Bipagem" title={pageTitle} description={pageSubtitle} icon={PageIcon}
+    <ReferencePageHeader eyebrow={eyebrow} title={pageTitle} description={pageSubtitle} icon={PageIcon}
       actions={<><div className="lf-identification-status"><span className="lf-identification-dot" /><div><strong>Usuário autenticado</strong><span>{systemUserName}</span></div></div><div className="lf-identification-status"><Wifi className="h-5 w-5 text-emerald-500" /><div><strong>Identificação da estação</strong><span>{syncTimeText}</span></div></div></>} />
     <div className="lf-identification-workspace">
       <form onSubmit={handleSubmit} className="lf-identification-form">

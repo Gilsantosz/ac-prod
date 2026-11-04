@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import {
   Lock, Unlock, Trash2, QrCode, Play, AlertCircle, Search, Layers, Truck, Info
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { PackagingConsultation } from '@/components/stations/StationConsultation';
 import {
   createVolume,
   scanPieceToVolume,
@@ -63,7 +64,6 @@ const playBeep = (type) => {
 };
 
 export default function PackagingPage({ readOnly = true }) {
-  const qc = useQueryClient();
   const scopeId = getWorkspaceContext()?.id || 'legacy';
   const [activeTab, setActiveTab] = useState('covers'); // 'covers' | 'lots'
   const [selectedOrderId, setSelectedOrderId] = useState(null); // Used for lot mode
@@ -135,7 +135,7 @@ export default function PackagingPage({ readOnly = true }) {
   const { data: selectedCover } = useQuery({
     queryKey: ['cover-details', selectedCoverId, scopeId],
     queryFn: () => getCustomerCoverDetails(selectedCoverId),
-    enabled: activeTab === 'covers' && !!selectedCoverId,
+    enabled: !readOnly && activeTab === 'covers' && !!selectedCoverId,
   });
 
   // 4. Query principal de progresso (Capa ou Lote)
@@ -150,7 +150,7 @@ export default function PackagingPage({ readOnly = true }) {
   const activeVolume = progressData?.volumes?.find(v => v.id === activeVolumeId);
 
   // 5. Query: Peças do volume selecionado
-  const { data: activeVolumeItems = [], refetch: refetchItems } = useQuery({
+  const { data: activeVolumeItems = [], error: itemsError, isFetching: itemsLoading, refetch: refetchItems } = useQuery({
     queryKey: ['packing-volume-items', activeVolumeId, scopeId],
     queryFn: () => getVolumeItems(activeVolumeId),
     enabled: !!activeVolumeId,
@@ -158,7 +158,7 @@ export default function PackagingPage({ readOnly = true }) {
   });
 
   // 6. Query: Peças da capa/lote para o checklist na coluna 3
-  const { data: checklistPieces = [], isLoading: isLoadingChecklist } = useQuery({
+  const { data: checklistPieces = [], isFetching: isLoadingChecklist, error: checklistError, refetch: refetchChecklist } = useQuery({
     queryKey: ['checklist-pieces', targetProgressId, activeTab, scopeId],
     queryFn: async () => {
       if (activeTab === 'covers') {
@@ -173,7 +173,7 @@ export default function PackagingPage({ readOnly = true }) {
 
         const { data, error } = await supabase
           .from('production_pieces')
-          .select('id, piece_name, piece_uid, status, current_stage, lot_id, width, height, length, thickness')
+          .select('id, piece_name, piece_uid, status, current_stage, lot_id, width, height, length, thickness, requires_packaging')
           .in('lot_id', lotIds);
         if (error) throw error;
         return data || [];
@@ -181,7 +181,7 @@ export default function PackagingPage({ readOnly = true }) {
         if (!selectedOrderId) return [];
         const { data, error } = await supabase
           .from('production_pieces')
-          .select('id, piece_name, piece_uid, status, current_stage, lot_id, width, height, length, thickness')
+          .select('id, piece_name, piece_uid, status, current_stage, lot_id, width, height, length, thickness, requires_packaging')
           .eq('lot_id', selectedOrderId);
         if (error) throw error;
         return data || [];
@@ -313,7 +313,7 @@ export default function PackagingPage({ readOnly = true }) {
       refetchProgress();
       refetchItems();
       playBeep('success');
-    } catch (e) {
+    } catch {
       toast.error('Erro ao remover peça');
       playBeep('error');
     }
@@ -356,7 +356,7 @@ export default function PackagingPage({ readOnly = true }) {
         refetchProgress();
       }
       playBeep('success');
-    } catch (e) {
+    } catch {
       toast.error('Erro ao liberar para expedição');
       playBeep('error');
     }
@@ -403,6 +403,22 @@ export default function PackagingPage({ readOnly = true }) {
         </Button>
       </div>
   );
+
+  if (readOnly) {
+    const coversMode = activeTab === 'covers';
+    const clearSelection = () => { setSelectedCoverId(null); setSelectedOrderId(null); setActiveVolumeId(null); setSearchTerm(''); };
+    const refresh = () => { (coversMode ? refetchCovers : refetchLots)(); if (targetProgressId) { refetchProgress(); refetchChecklist(); } if (activeVolumeId) refetchItems(); };
+    return <PackagingConsultation
+      queue={{ tab:activeTab, rows:coversMode?activeCovers:readyOrders, selectedId:targetProgressId,
+        onSelect:id=>{ (coversMode ? setSelectedCoverId : setSelectedOrderId)(id); setActiveVolumeId(null); setSearchTerm(''); },
+        search:queueSearch, onSearch:value=>{ setQueueSearch(value); clearSelection(); }, loading:coversMode?isLoadingCovers:isLoadingLots, error:coversMode?coversError:lotsError,
+        hasMore:coversMode?hasMoreCovers:hasMoreLots, loadingMore:coversMode?loadingMoreCovers:loadingMoreLots, onMore:coversMode?moreCovers:moreLots, onRefresh:refresh }}
+      changeTab={tab=>{ if (tab!==activeTab) { clearSelection(); setQueueSearch(''); setActiveTab(tab); } }}
+      queueStatus={queueStatus} setQueueStatus={value=>{ setQueueStatus(value); clearSelection(); }} selection={targetProgressId}
+      progress={progressData} volume={activeVolume} items={activeVolumeItems} pieces={filteredPieces} search={searchTerm} setSearch={setSearchTerm}
+      setVolume={setActiveVolumeId} clear={clearSelection} busy={Boolean(targetProgressId) && isLoadingProgress}
+      itemsLoading={itemsLoading} piecesLoading={isLoadingChecklist} errors={{progress:progressError,items:itemsError,pieces:checklistError}}/>;
+  }
 
   return (
     <div className="lf-reference-page standby-operation-page standby-packaging">

@@ -157,11 +157,8 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
               onChange={(e) => field('name', e.target.value)}
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {choice('kind', 'Condição', MES_RULE_KINDS)}
-            {choice('severity', 'Gravidade', MES_RULE_SEVERITIES)}
-            {form.kind === 'retention' &&
-              choice('stage', 'Etapa', MES_RULE_STAGES)}
+          <div className="lf4-rule-fields">
+            <label>Tipo<span className="lf4-readout">Alerta MES</span></label>
             {wholeSector ? (
               <p className="text-sm text-muted-foreground sm:col-span-2">
                 Esta condição acompanha todos os lotes do setor selecionado.
@@ -172,6 +169,23 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
                 ...Object.fromEntries(applicableCells.map((c) => [c, c])),
               })
             )}
+            {choice('kind', 'Condição', MES_RULE_KINDS)}
+          </div>
+
+          <label className="lf4-readout-label">Ação<span className="lf4-readout">Registrar alerta MES</span></label>
+          <label className="lf4-rule-editor-state"><span>Estado da regra</span>
+            <input aria-label="Regra ativa ao salvar"
+              type="checkbox"
+              checked={form.active}
+              onChange={(e) => field('active', e.target.checked)}
+              disabled={busy}
+            />
+            {form.active ? "Ativa" : "Pausada"}
+          </label>
+          <details className="lf4-rule-advanced" open={!rule?.id || undefined}><summary>Parâmetros avançados</summary>
+                        {form.kind === 'retention' &&
+              choice('stage', 'Etapa', MES_RULE_STAGES)}
+
             {form.kind === 'late_lot' ? (
               number('grace_days', 'Tolerância após entrega (dias)', 0, 365)
             ) : isFrequencyRule(form) ? (
@@ -192,18 +206,6 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
                 525600
               )
             )}
-          </div>
-          <p className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
-            {form.kind === 'retention'
-              ? 'Horas corridas desde a última atualização da peça, inclusive antes de iniciar a produção. Embalagem e expedição continuam no Promob.'
-              : form.kind === 'blocked_lot'
-                ? 'O tempo considera a última atualização do lote bloqueado.'
-                : form.kind === 'special_piece'
-                  ? 'O tempo considera a última atualização da peça aguardando baixa.'
-                  : isFrequencyRule(form)
-                    ? 'Conta as leituras da mesma célula dentro do período escolhido.'
-                    : 'Use 0 para alertar assim que a condição for identificada. Prazos positivos consideram o registro da pendência.'}
-          </p>
           {form.kind === 'pending_replacement' && (
             <label className="flex gap-2 text-sm">
               <input
@@ -215,15 +217,20 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embe
               Usar gravidade crítica para reposições com prioridade crítica
             </label>
           )}
-          <label className="flex gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.active}
-              onChange={(e) => field('active', e.target.checked)}
-              disabled={busy}
-            />
-            Regra ativa ao salvar
-          </label>
+
+            {choice('severity', 'Gravidade', MES_RULE_SEVERITIES)}
+          <p className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">
+            {form.kind === 'retention'
+              ? 'Horas corridas desde a última atualização da peça, inclusive antes de iniciar a produção. Embalagem e expedição continuam no Promob.'
+              : form.kind === 'blocked_lot'
+                ? 'O tempo considera a última atualização do lote bloqueado.'
+                : form.kind === 'special_piece'
+                  ? 'O tempo considera a última atualização da peça aguardando baixa.'
+                  : isFrequencyRule(form)
+                    ? 'Conta as leituras da mesma célula dentro do período escolhido.'
+                    : 'Use 0 para alertar assim que a condição for identificada. Prazos positivos consideram o registro da pendência.'}
+          </p>
+          </details>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

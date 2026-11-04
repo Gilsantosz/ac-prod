@@ -1,0 +1,7 @@
+.workspace-civil-dates .records-date-input { position:relative;display:block;min-width:0;width:114px; }
+.workspace-civil-dates .records-date-input>input { width:100%;max-width:none;color:transparent; }
+.workspace-civil-dates .records-date-input>input::-webkit-datetime-edit { opacity:0; }
+.workspace-civil-dates .records-date-display { position:absolute;inset:0 18px 0 0;display:flex;align-items:center;pointer-events:none;color:hsl(var(--foreground));font:inherit;white-space:nowrap; }
+.workspace-civil-dates .records-date-input:focus-within>input { color:hsl(var(--foreground)); }
+.workspace-civil-dates .records-date-input:focus-within>input::-webkit-datetime-edit { opacity:1; }
+.workspace-civil-dates .records-date-input:focus-within>.records-date-display { visibility:hidden; }
