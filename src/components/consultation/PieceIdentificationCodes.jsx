@@ -18,11 +18,11 @@ function IdentificationCode({ label, barcodeLabel, value }) {
   </div>;
 }
 
-export default function PieceIdentificationCodes({ piece }) {
+export default function PieceIdentificationCodes({ piece, embedded = false }) {
   const { machiningSideA: a, machiningSideB: b, machiningCode } = pieceMachining(piece);
-  return <section aria-label="Códigos da peça" className="rounded-xl border border-border/60 p-3">
-    <h4 className="text-sm font-semibold">Códigos da peça</h4>
-    <div className="mt-2 grid gap-2">
+  return <section aria-label="Códigos da peça" className={embedded ? 'piece-reference-barcodes' : 'rounded-xl border border-border/60 p-3'}>
+    {!embedded && <h4 className="mb-2 text-sm font-semibold">Códigos da peça</h4>}
+    <div className="grid gap-2">
       <IdentificationCode label="Código de rastreabilidade" barcodeLabel="Código de barras de rastreabilidade" value={piece.traceability_code} />
       {a || b ? <>
         <IdentificationCode label="Usinagem lado A" barcodeLabel="Código de barras de usinagem A" value={a} />

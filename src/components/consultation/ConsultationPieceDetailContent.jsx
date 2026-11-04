@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import VisualIcon from '@/components/ui/VisualIcon';
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { CATEGORY_LABELS, STATE_LABELS, STAGE_LABELS } from '@/lib/orderConsultationModel.mjs';
+import { canonicalStep, CATEGORY_LABELS, consultationProgress, STATE_LABELS, STAGE_LABELS } from '@/lib/orderConsultationModel.mjs';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { formatConsultationMeasures } from '@/lib/consultationMeasures.mjs';
@@ -20,7 +20,9 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
   const appearance = pieceMaterialAppearance(piece);
   const classification = piece.classification;
   const progress = piece.progress;
-  const activeStep = progress.pending_steps.includes(piece.current_stage) ? piece.current_stage : null;
+  const hasPhysicalIdentity = !piece.is_documented_missing || piece.physical_identity_available === true;
+  const route = hasPhysicalIdentity ? consultationProgress(piece, { includeLogistics: true }) : progress;
+  const activeStep = canonicalStep(piece.current_stage);
   const machining = pieceMachiningText(piece);
   return <>
     <DialogHeader className="piece-reference-header shrink-0 pr-8 text-left"><DialogTitle>Detalhes da peça</DialogTitle><DialogDescription className="sr-only">Identificação, origem dos destaques e roteiro produtivo.</DialogDescription></DialogHeader>
@@ -54,18 +56,18 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
           {classification.packaging && <section className="piece-reference-source" aria-label="Orientação de embalagem"><strong>{classification.packaging.label}</strong> · <span>{classification.packaging.detail}</span></section>}
         </section>
         <div className="piece-reference-route-column">
-          <section className="piece-reference-panel piece-reference-route"><h4><ClipboardList aria-hidden="true" />Roteiro e situação</h4>
-            <ol>{progress.required_steps.map(step => {
-              const pending = progress.pending_steps.includes(step), active = pending && step === activeStep;
+          <section className="piece-reference-panel piece-reference-route" aria-label="Roteiro e situação"><h4><ClipboardList aria-hidden="true" />Roteiro e situação</h4>
+            <ol>{route.required_steps.map(step => {
+              const pending = route.pending_steps.includes(step), active = pending && step === activeStep;
               return <li key={step} className={cn(!pending && 'is-complete', active && 'is-current')}><span className="piece-reference-route-marker" aria-hidden="true">{!pending ? <Check /> : <span />}</span><strong>{STAGE_LABELS[step] || step}</strong><span>{pending ? active ? piece.status === 'in_progress' ? 'Em produção' : 'Etapa atual' : 'Aguardando' : 'Concluída'}</span></li>;
             })}</ol>
-            {!progress.required_steps.length && <p className="piece-reference-source">Roteiro não definido: conclusão não presumida.</p>}
+            {!route.required_steps.length && <p className="piece-reference-source">Roteiro não definido: conclusão não presumida.</p>}
             <p className="piece-reference-route-state">{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[progress.state]}</p>
             {piece.is_blocked && <p className="text-sm text-destructive">{piece.block_reason || 'Peça bloqueada'}</p>}
           </section>
           <section className="piece-reference-panel piece-reference-codes"><h4><Barcode aria-hidden="true" />Códigos de identificação</h4>
             <div className="piece-reference-code-values">{[['Código da peça', piece.piece_code || piece.source_item_code], ['Código de barras', piece.traceability_code], ['Código do cliente', piece.customer_code]].map(([label, value]) => <div key={label} role="group" aria-label={label}><span>{label}</span><strong>{value || 'Não informado'}</strong></div>)}</div>
-            {piece.is_documented_missing && !piece.physical_identity_available ? <div><h5 className="piece-reference-source font-semibold">Item informado no CSV</h5><p className="piece-reference-source">Sem código de rastreabilidade ou programa de usinagem de uma peça física comprovada.</p></div> : <details className="piece-reference-barcodes"><summary>Ver códigos de barras da peça</summary><PieceIdentificationCodes piece={piece} /></details>}
+            {hasPhysicalIdentity ? <PieceIdentificationCodes piece={piece} embedded /> : <div><h5 className="piece-reference-source font-semibold">Item informado no CSV</h5><p className="piece-reference-source">Sem código de rastreabilidade ou programa de usinagem de uma peça física comprovada.</p></div>}
           </section>
         </div>
       </div>
