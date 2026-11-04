@@ -14,6 +14,7 @@ const itemState = item => ({ id: item.id, preview: Object.fromEntries(Object.ent
  * once; acknowledgements persist only small checkpoints, never all CSV rows. */
 export function createPcpImportSession(key, { persistence = pcpImportPersistence, execute = executeJob, runExclusive = withPcpImportLock, resetOnComplete = false, progressIntervalMs = 100 } = {}) {
   let state = initial(), hydration, running, pauseRequested = false;
+  let discardingDeletedBatch = false;
   let payloadDirty = true, payloadJobId = null, checkpointTail = Promise.resolve();
   let pendingProgress, progressTimer, lastProgressAt = -Infinity;
   const listeners = new Set();
@@ -89,6 +90,7 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
     },
     start(scope, callbacks = {}) {
       if (running) return running;
+      if (discardingDeletedBatch) return Promise.resolve();
       pauseRequested = false;
       const expectedJobId = state.knownJobId, expectedRevision = state.checkpointRevision, expectedPayloadRevision = state.payloadRevision;
       const items = state.fileItems.filter(item => item.preview?.validRows?.length
@@ -160,6 +162,46 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
       return running;
     },
     pause() { if (running) { pauseRequested = true; update({ error: 'Pausa solicitada. Aguardando confirmação do bloco em andamento.' }); } },
+    async discardDeletedBatch(batchId) {
+      const belongsToDeletedBatch = item => item.preview?.import_batch_id === batchId;
+      if (!batchId || !state.fileItems.some(belongsToDeletedBatch)) return true;
+      if (running || state.loading || discardingDeletedBatch) return false;
+      discardingDeletedBatch = true;
+      try {
+        return await runExclusive(key, async () => {
+          await assertLatest(state.knownJobId, state.checkpointRevision, state.payloadRevision);
+          if (state.loading) return false;
+          const removedFiles = new Set(state.fileItems.filter(belongsToDeletedBatch).map(item => item.file.name));
+          if (!removedFiles.size) return true;
+          const fileItems = state.fileItems.filter(item => !belongsToDeletedBatch(item));
+          if (!fileItems.length) {
+            await persistence.clear(key);
+            payloadDirty = true;
+            payloadJobId = null;
+            flushProgress();
+            update({ ...initial(), restoring: false });
+            return true;
+          }
+
+          // Preserve the surviving items and their checkpoints. Increment the
+          // payload revision so another tab cannot restore the deleted file.
+          const files = state.files.filter(file => !removedFiles.has(file.name));
+          const payloadRevision = state.payloadRevision + 1;
+          const revision = state.checkpointRevision + 1;
+          const importProgress = emptyProgress();
+          await persistence.replaceDraft(key, { version: 1, jobId: state.jobId, payloadRevision,
+            files, images: state.images, fileItems }, { version: 1, jobId: state.jobId, revision, payloadRevision,
+            status: state.status, error: '', importProgress, items: fileItems.map(itemState) });
+          payloadDirty = false;
+          payloadJobId = state.jobId;
+          flushProgress();
+          update({ files, fileItems, payloadRevision, checkpointRevision: revision, activeFileIndex: 0, error: '', importProgress });
+          return true;
+        });
+      } finally {
+        discardingDeletedBatch = false;
+      }
+    },
     async clear() { if (running) return false; return runExclusive(key, async () => { await assertLatest(state.knownJobId, state.checkpointRevision, state.payloadRevision); await persistence.clear(key); payloadDirty = true; payloadJobId = null; flushProgress(); update({ ...initial(), restoring: false }); return true; }); },
   };
 }

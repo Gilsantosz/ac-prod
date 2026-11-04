@@ -35,6 +35,10 @@ function persistence(initial = null) {
     load: vi.fn(async () => payload && { ...copyPayload(payload), checkpoint: copyCheckpoint(checkpoint) }),
     savePayload: vi.fn(async (_key, value) => { payload = copyPayload(value); }),
     saveCheckpoint: vi.fn(async (_key, value) => { checkpoint = copyCheckpoint(value); }),
+    replaceDraft: vi.fn(async (_key, nextPayload, nextCheckpoint) => {
+      payload = copyPayload(nextPayload);
+      checkpoint = copyCheckpoint(nextCheckpoint);
+    }),
     clear: vi.fn(async () => { payload = null; checkpoint = null; }),
     replace(value) { payload = value && copyPayload(value); checkpoint = copyCheckpoint(value?.checkpoint); },
     read: () => payload && { ...copyPayload(payload), checkpoint: copyCheckpoint(checkpoint) },
@@ -55,6 +59,42 @@ async function prepare(session, item = fixture()) {
 }
 
 describe('Sessão durável de importação PCP', () => {
+  it('remove só o lote excluído da retomada e libera o mesmo arquivo depois que os demais terminam', async () => {
+    const removed = fixture('excluido.csv');
+    const retained = fixture('preservado.csv');
+    const snapshot = saved(removed);
+    snapshot.files.push(retained.file);
+    snapshot.fileItems.push(retained);
+    snapshot.checkpoint.items.push({ id: retained.id, preview: { import_batch_id: 'batch-b', processed_rows: 25 } });
+    const { session, store, execute } = create({ persistence: persistence(snapshot), resetOnComplete: true });
+    const staleTab = create({ persistence: store });
+    await session.hydrate();
+    await staleTab.session.hydrate();
+
+    await session.discardDeletedBatch('batch-a');
+
+    expect(session.getSnapshot().files).toEqual([retained.file]);
+    expect(store.read().checkpoint.items).toEqual([{ id: retained.id, preview: expect.objectContaining({ import_batch_id: 'batch-b', processed_rows: 25 }) }]);
+    await staleTab.session.start(scope);
+    expect(staleTab.execute).not.toHaveBeenCalled();
+    expect(staleTab.session.getSnapshot().files).toEqual([retained.file]);
+    await session.start(scope);
+    expect(execute.mock.calls[0][0].items.map(item => item.id)).toEqual([retained.id]);
+
+    await prepare(session, fixture(removed.file.name));
+    await session.start(scope);
+    expect(execute.mock.calls[1][0].items[0].preview.import_batch_id).toBeUndefined();
+    expect(session.getSnapshot().status).toBe('completed');
+  });
+
+  it('libera a seleção depois da exclusão do único lote do rascunho pausado', async () => {
+    const { session, store } = create({ persistence: persistence(saved()) });
+    await session.hydrate();
+    await session.discardDeletedBatch('batch-a');
+    expect(session.getSnapshot()).toMatchObject({ files: [], fileItems: [], status: 'idle', knownJobId: null });
+    expect(store.read()).toBeNull();
+  });
+
   it('restaura o vínculo e hash do job servidor pelo checkpoint sem duplicar o payload do arquivo', async () => {
     const receipt = {job_id:'server-job-a',state:'queued',durable:true,processed:50,total:100};
     const execute = vi.fn(async ({items,onCheckpoint}) => {
