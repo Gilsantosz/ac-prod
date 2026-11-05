@@ -2,7 +2,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 
-const publicPaths = new Set(['/login', '/register', '/forgot-password', '/reset-password']);
+const publicPaths = new Set(['/login', '/register', '/forgot-password', '/reset-password', '/guia-montagem']);
 
 export default function AuthRouteBoundary({ children }) {
   const { isLoadingAuth, authError } = useAuth();

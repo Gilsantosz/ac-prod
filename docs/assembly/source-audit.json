@@ -1,0 +1,16 @@
+{
+  "sha256": "cfd53b5ffe7e4c79434ac93ea1ca91a81832bc78312c4615504bbd652e167a6d",
+  "records": 2560,
+  "columns": 33,
+  "physical_codes": 2365,
+  "unlabelled": 195,
+  "distinct_internal_codes": 2540,
+  "distinct_orders": 32,
+  "unique_occurrence_identities": 2560,
+  "first_dimensions_mm": [
+    890,
+    900,
+    25
+  ],
+  "production_imports": 0
+}
