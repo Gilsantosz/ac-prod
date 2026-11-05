@@ -65,7 +65,7 @@ export default function OrderConsultation() {
   const id = params.get('id');
   const fromPcp = params.get('source') === 'pcp';
   const validTarget = isConsultationTarget(kind, id);
-  const pagedReads = import.meta.env.VITE_CONSULTATION_PAGING_V2 === 'true' && validTarget && kind !== 'piece';
+  const pagedReads = import.meta.env.VITE_CONSULTATION_PAGING_V2 === 'true' && validTarget && kind !== 'piece' && kind !== 'load';
   const [mode, setMode] = useState('lot');
   const [text, setText] = useState('');
   const [search, setSearch] = useState(null);
@@ -157,7 +157,7 @@ export default function OrderConsultation() {
     enabled: Boolean(sector?.id && search && !validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 0, gcTime: 60000,
   });
   const detail = useQuery({
-    queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : [])],
+    queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : kind === 'load' ? [sector?.accountId] : [])],
     queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationInitial : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
     enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
     refetchOnWindowFocus: false,
@@ -283,7 +283,7 @@ export default function OrderConsultation() {
   const replacementPermission = useQuery({
     queryKey: ['consultation-replacement-permission', sector?.id, sector?.generation],
     queryFn: ({ signal }) => canRequestConsultationReplacements(sector, signal),
-    enabled: Boolean(sector?.id && data?.found), retry: false, staleTime: 0,
+    enabled: Boolean(sector?.id && data?.found && kind !== 'load'), retry: false, staleTime: 0,
   });
   // A refreshed snapshot can lose a row before the cleanup effect runs. Never
   // resolve stale selection IDs during render; mutation/export handlers stay strict.
@@ -371,7 +371,7 @@ export default function OrderConsultation() {
     (kind !== 'general_lot' || (pagedReads ? detail.data?.found : reconciliationReadable)) && reconciliationData?.latest?.state !== 'applying' &&
     (!pagedReads || !pieceId || fullPiece.isSuccess) &&
     (!missingOnly || missingProjection?.snapshot));
-  const canRequestReplacement = canExport && !data?.target?.production_closed && !detail.isFetching && !detail.isError
+  const canRequestReplacement = canExport && kind !== 'load' && !data?.target?.production_closed && !detail.isFetching && !detail.isError
     && replacementPermission.data === true && !replacementPermission.isFetching;
   const resolveDocument = async ids => {
     if (!pagedReads) return { snapshot: consultationSnapshot, projection: missingOnly ? missingProjection : null,
@@ -430,7 +430,7 @@ export default function OrderConsultation() {
     try {
       const complete = await resolveDocument(ids);
       if (operationScope !== currentSelectionScope.current) return;
-      const result = await exportOrderConsultationPdf({ ...documentInput(complete, complete.ids), includePcpOrderLoads: true }, { print, ...(print ? { viewer } : {}) });
+      const result = await exportOrderConsultationPdf({ ...documentInput(complete, complete.ids), includePcpOrderLoads: kind !== 'load' }, { print, ...(print ? { viewer } : {}) });
       viewerPassed = true;
       if (operationScope !== currentSelectionScope.current) return;
       setExportFeedback({ message: `PDF A4 vertical com ${number(result.records)} registros ${ids === null ? 'do filtro' : 'selecionados'}. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
@@ -466,7 +466,7 @@ export default function OrderConsultation() {
         setReferenceLabelRequest({ print, ids, scope: operationScope, rows: referenceRows });
         return;
       }
-      const result = await exportPieceLabels({ ...input, includePcpOrderLoads: true }, { start, end, print, feedOrientation,
+      const result = await exportPieceLabels({ ...input, includePcpOrderLoads: kind !== 'load' }, { start, end, print, feedOrientation,
         ...(print ? { viewer } : {}),
         ...(referenceRows.length ? { allowDocumentedReferences: true, referenceMeasurements: review.measurements } : {}) });
       viewerPassed = true;
@@ -522,7 +522,7 @@ export default function OrderConsultation() {
 
       <div className="block1-search-links">
       {(validTarget || search) && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg">Ver lotes em andamento<ArrowRight aria-hidden="true" className="h-4 w-4" /></Button>}
-        <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p></details>
+        <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Escolha um lote, pedido ou a carga consolidada nos resultados.'}</p></details>
       </div>
       <label className="block1-quick-select">Acesso rápido<select aria-label="Acesso rápido ao lote" value={kind === 'general_lot' && validTarget ? id : ''} onChange={event => { const option = ongoingData?.options.find(lot => lot.id === event.target.value); if (option) choose(option); }}><option value="">Selecione um lote do setor</option>{kind === 'general_lot' && validTarget && !ongoingData?.options.some(lot => lot.id === id) && <option value={id}>{data?.target?.code || currentQuickLot?.code || 'Lote atual'} · {currentLotClient || 'em visualização'}</option>}{(ongoingData?.options || []).map(lot => <option key={lot.id} value={lot.id}>{lot.code} · {lot.id === id && currentLotClient || lot.context || 'Disponível no setor'}</option>)}</select></label>
 
@@ -536,6 +536,10 @@ export default function OrderConsultation() {
     {!validTarget && options.isFetching && <p role="status" className="text-sm text-muted-foreground">Buscando no setor {sector?.name}…</p>}
     {!validTarget && search && !options.isError && options.data && <section className="space-y-3" aria-label="Resultados da busca">
       <h2 className="text-sm font-semibold">Resultados para “{search.text}”</h2>
+      {search.mode === 'load' && options.data.sector_id === sector?.id && options.data.options?.length > 0 &&
+        <Button type="button" onClick={() => choose({ kind: 'load', id: search.text }, true)} className="min-h-11 gap-2 rounded-xl">
+          Ver carga consolidada {search.text}<ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+        </Button>}
       {options.data.options?.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{options.data.options.map(option =>
         <div key={`${option.kind}:${option.id}`} className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option, true)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold">{option.code}<ArrowUpRight className="h-4 w-4 text-primary" /></span>
@@ -571,13 +575,17 @@ export default function OrderConsultation() {
     {validTarget && (detail.isPending || pagedReads && paged.query.isFetching) && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
     {pagedReads && paged.revisionNotice && <p role="status" className="text-xs text-muted-foreground">{paged.revisionNotice}</p>}
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados pelo atalho no Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
-    {data?.found && data.target.production_closed && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
+    {data?.found && data.target.production_closed && kind !== 'load' && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
 
     {data?.found && summary && <>
       <section className="block1-target-panel">
       <div className="block1-target-header">
         <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><div className="block1-target-context"><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span></div></div>
         <div className="block1-target-controls">
+          {kind === 'load' && <Button type="button" variant="outline" size="sm" onClick={() =>
+            setParams({ searchMode: 'load', searchText: id })} className="gap-2 rounded-xl">
+            <ChevronLeft aria-hidden="true" className="h-4 w-4" />Ver pedidos da carga
+          </Button>}
           {kind==='general_lot' && <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => selectConsultationView(event.target.value)} className={`${selectClass} ml-2`}>
             <option value="all">Lote completo</option><option value="missing" disabled={!missingSelection}>Faltantes do CSV</option>
           </select></label>}
@@ -598,6 +606,7 @@ export default function OrderConsultation() {
       </div>
 
 
+      {kind === 'load' && data.target.production_closed && <p className="mt-3 text-sm text-muted-foreground">Produção encerrada · consulta das peças disponíveis</p>}
       {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
         <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{pieceMachiningText(detail.data.rows[0]) || 'Não informada'}</strong>.</p>
         {isConsultationTarget('order',data.target.order_id) && <Link className="font-semibold text-primary underline" to={`?kind=order&id=${data.target.order_id}${fromPcp ? '&source=pcp' : ''}`}>Ver pedido completo</Link>}
@@ -611,7 +620,7 @@ export default function OrderConsultation() {
       {cards.feedback && <p role="status" className="text-xs text-muted-foreground">{cards.feedback}</p>}
       <ConsultationCardGrid group="summary" order={cards.layout.summary} className="consultation-summary-grid grid grid-cols-2 gap-3 lg:grid-cols-4" onMove={(id, target) => cards.save(moveConsultationCard(cards.layout, 'summary', id, target))}>{card => {
         switch (card) {
-          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />;
+          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'load' ? 'Peças da carga' : kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />;
           case 'special': return <Metric kind="special" label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => applyCategory('special')} />;
           case 'pending': return <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />;
           case 'review': return <Metric kind="review" label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => applyCategory('all', 'review')} />;
@@ -620,8 +629,8 @@ export default function OrderConsultation() {
       }}</ConsultationCardGrid>
       <details className="block1-target-help"><summary>Como os totais e a composição são calculados</summary>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>
-            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias e relatório mostram todos os produtos e quantidades do CSV. Etiquetas e reposições usam os vínculos físicos comprovados com o PCP.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
+          <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : kind === 'load' ? 'Consulta da carga completa' : 'Consulta do lote completo'}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias e relatório mostram todos os produtos e quantidades do CSV. Etiquetas e reposições usam os vínculos físicos comprovados com o PCP.' : kind === 'load' ? 'Os totais, relatórios e etiquetas consideram os pedidos vinculados à carga.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
 
         </div>
       <p className="block1-composition-note text-xs text-muted-foreground">Reposições separadas da composição original. Retrabalho não cria uma nova peça nesta contagem.</p>
@@ -636,7 +645,7 @@ export default function OrderConsultation() {
       </section>}
 
       {summary.invalid_quantity_records > 0 && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Existem registros sem quantidade válida. Os totais em peças não incluem essas quantidades; confira “Dados a revisar”.</p>}
-      {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">Este lote possui detalhes arquivados. A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
+      {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">{kind === 'load' ? 'Esta carga inclui pedidos com detalhes arquivados.' : 'Este lote possui detalhes arquivados.'} A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
       </section>
     </>}
     {(awaitingMissingView || missingFileUnavailable) && detail.data?.found && !accessDenied && <div className="flex flex-wrap items-center justify-between gap-2">

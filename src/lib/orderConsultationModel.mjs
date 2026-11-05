@@ -1,4 +1,5 @@
 /** Pure read model. Never changes production routing, piece counts or scan records. */
+import { isConsultationLoadCode } from '../../shared/consultationSearchIntent.mjs';
 import { consultationMeasureSequence } from './consultationMeasures.mjs';
 import { matchesPieceMeasureSequence, parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 export const CONSULTATION_CATEGORIES = [
@@ -16,9 +17,9 @@ export const CONSULTATION_PACKAGING = {
   painel_edi: {code:'standard_packaging',label:'Embalagem padrão',detail:'Painel Edi deve receber embalagem padrão.'},
 };
 export const STATE_LABELS = { pending: 'Pendente', completed: 'Concluída', blocked: 'Bloqueada', unknown: 'Roteiro a revisar' };
-export const KIND_LABELS = { general_lot: 'Lote', lot: 'Lote do pedido', order: 'Pedido', piece: 'Peça' };
+export const KIND_LABELS = { general_lot: 'Lote', lot: 'Lote do pedido', order: 'Pedido', piece: 'Peça', load: 'Carga' };
 export const STAGE_LABELS = { cut: 'Corte', edge: 'Borda', cnc: 'Usinagem', drill: 'Furação', maranello: 'Maranello', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem', shipping: 'Expedição' };
-export const isConsultationTarget = (kind,id) => ['general_lot','lot','order','piece'].includes(kind)
+export const isConsultationTarget = (kind,id) => kind === 'load' ? isConsultationLoadCode(id) : ['general_lot','lot','order','piece'].includes(kind)
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
 const positive = value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value)>0;
 export const formatConsultationMeasure = value => positive(value) ? Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2}) : '—';
