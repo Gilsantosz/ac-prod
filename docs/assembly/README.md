@@ -10,6 +10,8 @@ O arquivo fornecido foi lido localmente e conferido pelo SHA-256. A auditoria sa
 
 Para PCP, F e G são guardadas pelo importador como width e height. A visualização conserva esses eixos. No exemplo físico informado, o banco contém length=900, width=890, height=900 e thickness=25. O 3D usa 890 × 900 × 25 mm, sem corrigir o cadastro histórico. Para outras origens usa length × width × thickness.
 
+O guia externo normaliza F/G para comprimento/largura antes de remover os identificadores internos de importação. Assim, a projeção autorizada conserva os mesmos eixos da montagem interna. O botão de detalhes acompanha a ocorrência selecionada no modelo.
+
 As peças são caixas simplificadas pelas medidas, com material aproximado e aviso. Furos, rasgos, recortes e bordas não são inferidos. P/Q continuam sendo programas. N não identifica uma ocorrência física. AF e os demais campos sem semântica comprovada não são usados para formar módulos. Os desenhos originais permanecem protegidos pelo mecanismo existente.
 
 Não há fonte comprovada de coordenadas de montagem no arquivo fornecido. Uma montagem fiel exige composição por ocorrência e posições/orientações fornecidas por projeto estruturado ou medição conferida. Nenhum móvel demonstrativo foi vinculado aos dados reais.

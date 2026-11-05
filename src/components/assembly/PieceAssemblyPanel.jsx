@@ -35,7 +35,7 @@ export function AssemblyView({ piece, document, onDetails, external = false }) {
       <p className="text-xs text-muted-foreground">Geometria simplificada pelas medidas. Material aproximado. Confira recortes e operações no desenho original.</p>
       {document?.validated ? <><p className="text-sm font-semibold">{document.name} · {document.environment}</p><p className="text-sm">{current.location}</p><p className="text-xs text-muted-foreground">Montagem validada · versão {document.version}{document.validated_at && ` · ${new Date(document.validated_at).toLocaleDateString('pt-BR')}`}</p></> : <p role="status" className="text-sm text-amber-700 dark:text-amber-300">Posição no móvel ainda não cadastrada{document ? ' ou com validação pendente' : ''}.</p>}
       {document?.validated && <label className="block text-sm">Selecionar ocorrência<select aria-label="Selecionar ocorrência" className="block w-full rounded-md border border-border bg-background p-2 text-sm" value={current.piece.id} onChange={e => setSelected(e.target.value)}>{parts.map(part => <option key={part.piece.id} value={part.piece.id}>{part.piece.traceability_code || part.piece.id} · {part.piece.piece_name}</option>)}</select></label>}
-      {onDetails && <Button size="sm" variant="outline" onClick={onDetails}>Detalhes da peça</Button>}
+      {onDetails && <Button size="sm" variant="outline" onClick={() => onDetails(current.piece)}>Detalhes da peça</Button>}
       {external && <p className="text-xs text-muted-foreground">As instruções correspondem à versão autorizada deste módulo.</p>}
     </aside>
   </section>;

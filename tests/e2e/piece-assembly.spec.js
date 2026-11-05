@@ -73,6 +73,11 @@ for (const width of [360,390]) test(`guia externo isolado ${width}`,async({page}
  await page.getByLabel('Etiqueta de rastreabilidade').fill('99001120');
  await page.getByRole('button',{name:'Consultar etiqueta',exact:true}).click();
  await expect(page.getByText('Esquerda, olhando de frente',{exact:true})).toBeVisible();
+ await page.getByLabel('Selecionar ocorrência').selectOption(pieces[1].id);
+ await page.getByRole('button',{name:'Detalhes da peça',exact:true}).click();
+ const details=page.getByRole('region',{name:'Detalhes da peça no guia'});
+ await expect(details.getByRole('heading',{name:pieces[1].piece_name,exact:true})).toBeVisible();
+ await expect(details).toContainText('890 × 900 × 25 mm');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  expect(requests.length).toBeGreaterThan(0);
  await page.screenshot({path:testInfo.outputPath(`guide-${width}.png`)});
