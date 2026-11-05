@@ -1,5 +1,4 @@
 import { test, expect } from 'playwright/test';
-import { mkdir } from 'node:fs/promises';
 import { pcpFixture, choosePcpSector, LSM, PCP_BATCH } from './pcp-fixture';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const pieces = [0, 1].map(i => ({ id: id(900 + i), piece_uid: `9900112${i}`, traceability_code: `9900112${i}`,
@@ -30,7 +29,7 @@ async function install(page, document) {
  return { reads, writes };
 }
 test.use({ serviceWorkers: 'block' });
-for (const width of [1440, 390, 360]) for (const theme of ['light', 'dark']) test(`detalhes e 3D ${width} ${theme}`, async ({ page }) => {
+for (const width of [1440, 390, 360]) for (const theme of ['light', 'dark']) test(`detalhes e 3D ${width} ${theme}`, async ({ page }, testInfo) => {
  test.setTimeout(90000);
  await page.setViewportSize({ width, height: 960 });
  await page.addInitScript(theme => localStorage.setItem('theme',theme), theme);
@@ -51,16 +50,16 @@ for (const width of [1440, 390, 360]) for (const theme of ['light', 'dark']) tes
   await expect(modal.locator('canvas')).toHaveCount(1);
   if(width===360) await expect(modal.getByRole('button',{name:'Montada',exact:true})).toHaveCount(0);
   else { await modal.getByRole('button',{name:'Explodida',exact:true}).click(); await expect(modal.getByLabel('Separação da vista explodida')).toBeVisible(); }
-  if(i===0) { await mkdir('/private/tmp/leoflow-3d-evidence',{recursive:true}); await page.screenshot({path:`/private/tmp/leoflow-3d-evidence/modal-3d-${width}-${theme}.png`}); }
+  if(i===0) { await page.screenshot({path:testInfo.outputPath(`modal-3d-${width}-${theme}.png`)}); }
   await modal.getByRole('button',{name:'Detalhes',exact:true}).click();
   await expect(modal.locator('canvas')).toHaveCount(0);
   await expect(modal.getByRole('heading',{name:'Identificação da peça',exact:true})).toBeVisible();
  }
  expect(state.writes).toEqual([]); expect(errors).toEqual([]);
  expect(await modal.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
- await page.screenshot({path:`/private/tmp/leoflow-3d-evidence/modal-details-${width}-${theme}.png`});
+ await page.screenshot({path:testInfo.outputPath(`modal-details-${width}-${theme}.png`)});
 });
-for (const width of [360,390]) test(`guia externo isolado ${width}`,async({page})=>{
+for (const width of [360,390]) test(`guia externo isolado ${width}`,async({page},testInfo)=>{
  await page.setViewportSize({width,height:850});
  const requests=[];
  await page.route('**://*.supabase.co/**',route=>{
@@ -76,7 +75,7 @@ for (const width of [360,390]) test(`guia externo isolado ${width}`,async({page}
  await expect(page.getByText('Esquerda, olhando de frente',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  expect(requests.length).toBeGreaterThan(0);
- await page.screenshot({path:`/private/tmp/leoflow-3d-evidence/guide-${width}.png`});
+ await page.screenshot({path:testInfo.outputPath(`guide-${width}.png`)});
 });
 test('3D sem WebGL conserva os detalhes',async({page})=>{
  await install(page,null);
