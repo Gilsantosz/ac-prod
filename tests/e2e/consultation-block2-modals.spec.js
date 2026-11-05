@@ -19,9 +19,12 @@ const rows = ['PAINEL TAMBURATO', 'PAILEO', 'PAINEL EDI', 'PAINEL FRONTAL'].map(
   lot_id: id(850), production_order_id: id(860), pcp_import_batch_id: batches[0].id, order_number: '2048', customer_name: 'Cliente sintético 1',
 }));
 
-async function install(page) {
+async function install(page, { consolidated = false } = {}) {
   const writes = [], loads = [], catalog = [];
-  await page.route('**/*', route => ['127.0.0.1', 'localhost', 'uozuzdfvnufsjsonswag.supabase.co'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+  const loadLots = [{ id: id(850), lot_code: '2048', order_number: '2048', general_lot_code: '16001',
+    customer_name: 'Cliente sintético 1', pcp_import_batch_id: batches[0].id }];
+  if (consolidated) loadLots.push({ ...loadLots[0], id: id(851), lot_code: '2049', order_number: '2049' });
+  await page.route('**/*', route => ['127.0.0.1', 'localhost', 'leoflow.net', 'uozuzdfvnufsjsonswag.supabase.co'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
   await page.routeWebSocket('**supabase.co**', socket => socket.close());
   await pcpFixture(page);
   await choosePcpSector(page, LSM);
@@ -33,13 +36,19 @@ async function install(page) {
       return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'Synthetic visual fixture blocks writes' }) });
     }
     if (name === 'pcp_order_load_assignments') {
-      const assignment = { batch_id: batches[0].id, order_number: '2048', load_code: '0042614' };
-      const matches = [...url.searchParams].every(([key, value]) => !/^(eq|ilike)\./.test(value) || assignment[key] === value.split('.').slice(1).join('.'));
-      return json(matches ? [assignment] : []);
+      const assignments = loadLots.map(lot => ({ batch_id: lot.pcp_import_batch_id, order_number: lot.order_number, load_code: '0042614' }));
+      return json(assignments.filter(row => [...url.searchParams].every(([key, value]) =>
+        !/^(eq|ilike)\./.test(value) || row[key] === value.split('.').slice(1).join('.'))));
     }
     if (name === 'production_lots' && url.searchParams.get('or')?.includes('pcp_import_batch_id.eq.')) {
-      expect(url.searchParams.get('or')).toContain(`and(pcp_import_batch_id.eq."${batches[0].id}",order_number.eq."2048")`);
-      return json([{ id: id(850), lot_code: '2048', order_number: '2048', general_lot_code: '16001', customer_name: 'Cliente sintético 1', pcp_import_batch_id: batches[0].id }]);
+      return json(loadLots.filter(lot => url.searchParams.get('or').includes(
+        `and(pcp_import_batch_id.eq."${lot.pcp_import_batch_id}",order_number.eq."${lot.order_number}")`)));
+    }
+    if (consolidated && name === 'production_pieces' && url.searchParams.get('lot_id')?.startsWith('in.(')) {
+      return json(loadLots.map((lot, index) => ({ ...rows[index], lot_id: lot.id, order_number: lot.order_number })));
+    }
+    if (consolidated && name === 'promob_import_batches' && url.searchParams.get('id')?.startsWith('in.(')) {
+      return json([batches[0]]);
     }
     if (name === 'can_view_order_consultation') return json(true);
     if (name === 'can_request_consultation_replacements_v1') return json(true);
@@ -153,5 +162,24 @@ test('consulta o código de carga preservando zeros e mostra o pedido e o lote c
   await page.getByRole('button', { name: 'Consultar', exact: true }).click();
   const results = page.getByRole('region', { name: 'Resultados da busca' });
   await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2048 · Lote 16001/ })).toBeVisible();
+  expect(state.writes).toEqual([]);
+});
+
+test('abre a carga consolidada no mesmo detalhe e volta aos cartões dos pedidos', async ({ page }) => {
+  const state = await install(page, { consolidated: true });
+  await page.goto('consulta-pedidos?searchMode=load&searchText=0042614');
+  const results = page.getByRole('region', { name: 'Resultados da busca' });
+  await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2048/ })).toBeVisible();
+  await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2049/ })).toBeVisible();
+  await results.getByRole('button', { name: 'Ver carga consolidada 0042614' }).click();
+  await expect(page).toHaveURL(/kind=load&id=0042614/);
+  await expect(page.getByRole('heading', { name: 'Carga 0042614' })).toBeVisible();
+  await expect(page.getByText('2 pedidos vinculados', { exact: true })).toBeVisible();
+  const pieces = page.getByRole('region', { name: 'Relação de peças' });
+  await expect(pieces.getByText('2048', { exact: true })).toBeVisible();
+  await expect(pieces.getByText('2049', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Baixar PDF', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Ver pedidos da carga' }).click();
+  await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2049/ })).toBeVisible();
   expect(state.writes).toEqual([]);
 });

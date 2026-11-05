@@ -17,6 +17,12 @@ const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
 // .or() is raw PostgREST grammar. Quote literals, then let the client percent
 // encode the URL; reserved commas/parentheses must stay inside the value.
 const filterLiteral=value=>`"${String(value).replace(/\\/g,'\\\\').replace(/"/g,'\\"')}"`;
+const loadOrderKey = (batch, order) => JSON.stringify([batch, order]);
+const loadOrderPairs = assignments => assignments.map(row =>
+  `and(pcp_import_batch_id.eq.${filterLiteral(row.batch_id)},order_number.eq.${filterLiteral(row.order_number)})`).join(',');
+const searchLoadAssignments = (code, count = true) => supabase.from('pcp_order_load_assignments')
+  .select('batch_id,order_number,load_code', { count: count ? 'exact' : undefined })
+  .ilike('load_code', escapeLike(code)).order('batch_id').order('order_number');
 const searches = consultationIdentifierReads;
 export const clearOrderConsultationSearchCache = invalidateConsultationIdentifierReads;
 
@@ -300,7 +306,7 @@ export async function searchOrderConsultation(request,sectorId,signal) {
 async function performSearch({mode,text,after},sectorId,signal) {
   const term=String(text||'').trim();
   if (!['lot','order','barcode','load'].includes(mode) || !term || term.length>80 || /[\u0000-\u001f\u007f]/.test(term)) throw new Error('Confira o número e o tipo da busca.');
-  if (mode === 'load' && !/^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(term)) throw new Error('Confira o código completo da carga.');
+  if (mode === 'load' && !isConsultationTarget('load', term)) throw new Error('Confira o código completo da carga.');
   if (after != null && (mode === 'load' ? !Number.isSafeInteger(after) || after < 1 : !isConsultationTarget('piece', after))) {
     throw new Error('Página de busca inválida. Faça uma nova consulta.');
   }
@@ -316,17 +322,14 @@ async function performSearch({mode,text,after},sectorId,signal) {
       ...lots.map(l=>({kind:'lot',id:l.id,code:l.lot_code,label:'Lote do pedido',context:l.order_number,created_at:l.created_at}))];
   } else if (mode === 'load') {
     const offset = after ?? 0, pageSize = 20;
-    const { data: assignments } = await read(supabase.from('pcp_order_load_assignments')
-      .select('batch_id,order_number,load_code').ilike('load_code', escapeLike(term))
-      .order('batch_id').order('order_number').range(offset, offset + pageSize), sectorId, signal);
+    const { data: assignments } = await read(searchLoadAssignments(term, false).range(offset, offset + pageSize), sectorId, signal);
     if (!assignments?.length) return { sector_id: sectorId, options: [], has_more: false };
     const page = assignments.slice(0, pageSize);
-    const key = (batch, order) => JSON.stringify([batch, order]);
-    const codes = new Map(page.map(row => [key(row.batch_id, row.order_number), row.load_code]));
-    const pairs = page.map(row => `and(pcp_import_batch_id.eq.${filterLiteral(row.batch_id)},order_number.eq.${filterLiteral(row.order_number)})`).join(',');
+    const codes = new Map(page.map(row => [loadOrderKey(row.batch_id, row.order_number), row.load_code]));
+    const pairs = loadOrderPairs(page);
     const lots = await readAll('production_lots', LOT, query => query.or(pairs), sectorId, signal);
     options = lots.flatMap(lot => {
-      const code = codes.get(key(lot.pcp_import_batch_id, lot.order_number));
+      const code = codes.get(loadOrderKey(lot.pcp_import_batch_id, lot.order_number));
       return code ? [{ kind: 'lot', id: lot.id, code, label: 'Carga', created_at: lot.created_at,
         context: [lot.order_number && `Pedido ${lot.order_number}`, lot.general_lot_code && `Lote ${lot.general_lot_code}`, lot.customer_name].filter(Boolean).join(' · ') }] : [];
     });
@@ -364,8 +367,90 @@ async function performSearch({mode,text,after},sectorId,signal) {
   return {sector_id:sectorId,has_more:options.length>30,options:options.slice(0,30),
     ...(mode==='barcode' && options.length>30 ? {next_after:options[29].id} : {})};
 }
+async function readLoadMembership(code, sectorId, signal) {
+  const members = new Map();
+  let expected;
+  for (let offset = 0; ; offset += READ_PAGE_SIZE) {
+    const { data, count } = await read(searchLoadAssignments(code).range(offset, offset + READ_PAGE_SIZE - 1), sectorId, signal);
+    expected ??= count;
+    if (!Array.isArray(data) || !isCount(expected) || count !== expected || expected > MAX_ROWS) {
+      throw new Error('Não foi possível confirmar todos os pedidos da carga. Atualize a consulta.');
+    }
+    for (const row of data) {
+      const key = loadOrderKey(row.batch_id, row.order_number);
+      if (members.has(key)) throw new Error('Os pedidos da carga mudaram. Atualize a consulta.');
+      members.set(key, row);
+    }
+    if (members.size === expected) return members;
+    if (data.length < READ_PAGE_SIZE || members.size > expected) {
+      throw new Error('Os pedidos da carga mudaram. Atualize a consulta.');
+    }
+  }
+}
+
+async function loadConsolidatedConsultation(id, sectorId, signal) {
+  const scope = getWorkspaceContext();
+  const assertScope = () => {
+    guard(sectorId, signal);
+    const current = getWorkspaceContext();
+    if (scope?.accountId !== current?.accountId || scope?.generation !== current?.generation) {
+      throw new Error('O setor ou a conta mudou. Faça uma nova consulta.');
+    }
+  };
+  await authorize(sectorId, signal);
+  const members = await readLoadMembership(id, sectorId, signal);
+  assertScope();
+  if (!members.size) return { found: false, sector_id: sectorId };
+
+  const assignments = [...members.values()];
+  const lots = [];
+  for (let offset = 0; offset < assignments.length; offset += 20) {
+    const pairs = loadOrderPairs(assignments.slice(offset, offset + 20));
+    lots.push(...await readAll('production_lots', LOT, q => q.or(pairs), sectorId, signal));
+    if (lots.length > MAX_ROWS) throw new Error('Carga muito grande para consolidar. Consulte os pedidos individualmente.');
+  }
+  const lotMap = new Map(lots.map(lot => [lot.id, lot]));
+  const matched = new Set(lots.map(lot => loadOrderKey(lot.pcp_import_batch_id, lot.order_number)));
+  if (lotMap.size !== lots.length || matched.size !== members.size || [...matched].some(key => !members.has(key))) {
+    throw new Error('Os vínculos dos pedidos da carga mudaram. Atualize a consulta.');
+  }
+
+  const pieces = [];
+  for (let offset = 0; offset < lots.length; offset += 100) {
+    const ids = lots.slice(offset, offset + 100).map(lot => lot.id);
+    const page = await readAll('production_pieces', PIECE, q => q.eq('is_active', true)
+      .in('lot_id', ids).or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`), sectorId, signal);
+    pieces.push(...page.map(piece => {
+      const lot = lotMap.get(piece.lot_id);
+      if (!lot || piece.pcp_import_batch_id && piece.pcp_import_batch_id !== lot.pcp_import_batch_id) {
+        throw new Error('Os vínculos das peças da carga mudaram. Atualize a consulta.');
+      }
+      return { ...piece, pcp_import_batch_id: lot.pcp_import_batch_id, order_number: lot.order_number,
+        pcp_order_load_code: members.get(loadOrderKey(lot.pcp_import_batch_id, lot.order_number)).load_code };
+    }));
+    if (pieces.length > MAX_ROWS) throw new Error('Carga muito grande para consolidar. Consulte os pedidos individualmente.');
+  }
+  const [orders, batches, currentMembers] = await Promise.all([
+    readIds('production_orders', ORDER, lots.map(lot => lot.production_order_id || lot.order_id), sectorId, signal),
+    readIds('promob_import_batches', BATCH, lots.map(lot => lot.pcp_import_batch_id), sectorId, signal),
+    readLoadMembership(id, sectorId, signal),
+  ]);
+  assertScope();
+  if (currentMembers.size !== members.size || [...members].some(([key, row]) => currentMembers.get(key)?.load_code !== row.load_code)) {
+    throw new Error('Os pedidos da carga mudaram. Atualize a consulta.');
+  }
+
+  const orderCount = new Set(assignments.map(row => row.order_number)).size;
+  return consultationSnapshot({
+    kind: 'load', id, record: { lot_code: assignments[0].load_code,
+      customer_name: `${orderCount.toLocaleString('pt-BR')} ${orderCount === 1 ? 'pedido vinculado' : 'pedidos vinculados'}` },
+    lots, pieces: unique(pieces), orders, batches,
+  }, sectorId, signal);
+}
+
 export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
-  if(!isConsultationTarget(kind,id)) throw new Error('Selecione um lote ou pedido válido.');
+  if(!isConsultationTarget(kind,id)) throw new Error('Selecione um lote, pedido ou carga válida.');
+  if (kind === 'load') return loadConsolidatedConsultation(id, sectorId, signal);
   if(kind==='general_lot') {
     guard(sectorId,signal);
     const {data:bundle,error}=await supabase.rpc('get_general_lot_consultation_v1',{p_batch_id:id}).abortSignal(signal);
@@ -412,7 +497,7 @@ export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
 function consultationSnapshot({kind,id,source,record,lots,pieces,orders,batches,asOf},sectorId,signal) {
   const lotMap=new Map(lots.map(l=>[l.id,l]));
   const productionClosed = isConsultationProductionClosed({ kind, record, lots, batches });
-  if (productionClosed && source !== 'pcp') {
+  if (productionClosed && source !== 'pcp' && kind !== 'load') {
     return { found: false, sector_id: sectorId, production_closed: true, history_search: batches[0]?.general_lot_code || record.general_lot_code || record.order_number || record.lot_code };
   }
   const decorated=contextualizeConsultationPieces(pieces,lots,orders,batches);

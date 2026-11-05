@@ -2,6 +2,7 @@
 // Worker. It never resolves display codes into UUIDs or performs a mutation.
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isConsultationLoadCode = value => typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(value) && value === value.trim();
 const categories = [
   ['tamburato', /\btamburatos?\b/], ['sorrento', /\bsorrentos?\b/], ['pivotante', /\bpivotantes?\b/],
   ['gallardo', /\bgallardos?\b/], ['maranello', /\bmaranell?os?\b/], ['regua', /\breguas?\b/],
@@ -22,7 +23,7 @@ const supported = {
 export function sanitizeConsultationSearch(input = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
   const result = {};
-  if (['general_lot','lot','order','piece'].includes(input.kind) && UUID.test(input.id || '')) { result.kind = input.kind; result.id = input.id; }
+  if (input.kind === 'load' ? isConsultationLoadCode(input.id) : ['general_lot','lot','order','piece'].includes(input.kind) && UUID.test(input.id || '')) { result.kind = input.kind; result.id = input.id; }
   for (const [key, validate] of Object.entries(supported)) if (validate(input[key])) result[key] = input[key];
   if (!result.kind && (!result.searchMode || !result.searchText)) { delete result.searchMode; delete result.searchText; }
   return result;

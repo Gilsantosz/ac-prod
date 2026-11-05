@@ -234,6 +234,55 @@ await check('load search paginates orders without discarding the following page'
   assert.equal(second.has_more,false);
   assert.ok(!first.options.some(option=>option.id===second.options[0].id));
 });
+await check('consolidated load includes orders beyond the results page, with exact sector and batch membership',async()=>{
+  setup(1002);
+  const orderNumbers=Array.from({length:21},(_,i)=>String(i+100));
+  tables.pcp_order_load_assignments=orderNumbers.map((order_number,i)=>({batch_id:i<20?id(802):id(805),order_number,load_code:'00_6',sector_id:id(900)}));
+  tables.pcp_order_load_assignments.push(
+    {batch_id:id(803),order_number:'100',load_code:'00_6',sector_id:id(901)},
+    {batch_id:id(804),order_number:'100',load_code:'00A6',sector_id:id(900)});
+  tables.production_lots=orderNumbers.map((order_number,i)=>({
+    id:id(i+801),order_number,pcp_import_batch_id:i<20?id(802):id(805),sector_id:id(900)}));
+  tables.production_lots.push(
+    {id:id(822),order_number:'100',pcp_import_batch_id:id(803),sector_id:id(901)},
+    {id:id(823),order_number:'100',pcp_import_batch_id:id(804),sector_id:id(900)});
+  tables.production_pieces.push(
+    base(1101,{lot_id:id(821),pcp_import_batch_id:id(805),sector_id:id(900)}),
+    base(1102,{lot_id:id(822),pcp_import_batch_id:id(803),sector_id:id(901)}),
+    base(1103,{lot_id:id(823),pcp_import_batch_id:id(804),sector_id:id(900)}),
+    base(1104,{lot_id:id(821),pcp_import_batch_id:id(805),sector_id:id(900),status:'cancelled'}));
+  const result=await api.loadOrderConsultation({kind:'load',id:'00_6'},id(900));
+  assert.equal(result.target.code,'00_6');
+  assert.equal(result.target.description,'21 pedidos vinculados');
+  assert.equal(result.rows.length,1003);
+  assert.equal(result.rows.find(row=>row.id===id(1101))?.order_number,'120');
+  assert.equal(result.rows.every(row=>row.pcp_order_load_code==='00_6'),true);
+  assert.equal(model.buildConsultationView(result,{page:21}).filtered_records,1003);
+});
+await check('consolidated load rejects missing links and respects consultation access and sector changes',async()=>{
+  setup();
+  tables.pcp_order_load_assignments=[{batch_id:id(802),order_number:'143364',load_code:'0004'}];
+  pageAccess=false;
+  await assert.rejects(api.loadOrderConsultation({kind:'load',id:'0004'},id(900)),/Acesso não autorizado/);
+  assert.equal(calls,0);
+  pageAccess=true;
+  changeAt=1;
+  await assert.rejects(api.loadOrderConsultation({kind:'load',id:'0004'},id(900)),/setor mudou/);
+  currentSector=id(900);
+  changeAt=-1;
+  tables.production_lots=[];
+  await assert.rejects(api.loadOrderConsultation({kind:'load',id:'0004'},id(900)),/vínculos dos pedidos da carga mudaram/);
+});
+await check('a finished load can still be consulted without opening an individual closed lot',async()=>{
+  setup(1);
+  tables.pcp_order_load_assignments=[{batch_id:id(802),order_number:'143364',load_code:'0004'}];
+  tables.production_lots[0].status='completed';
+  const result=await api.loadOrderConsultation({kind:'load',id:'0004'},id(900));
+  assert.equal(result.found,true);
+  assert.equal(result.target.production_closed,true);
+  assert.equal(result.rows.length,1);
+  assert.equal((await api.loadOrderConsultation({kind:'lot',id:id(801)},id(900))).found,false);
+});
 await check('service reads every page beyond 500, without truncation',async()=>{
   setup(601);const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(s.rows.length,601);assert.equal(model.buildConsultationView(s).summary.quantity,601);
 });
