@@ -25,7 +25,12 @@ for(const width of [1440,390])for(const theme of ['light','dark']){
     const count=rows.length;rows=rows.slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||10));
     return json(rows,count);
    }
-   if(name==='get_pcp_history_image_status')return json(batches.map(b=>({batch_id:b.id,referenced_images:originals?7:4,matched_images:originals?7:0,saved_images:originals?7:0,missing_images:originals?0:4,pieces_with_images:originals?b.total_parts:0})));
+   if (name === 'get_pcp_history_image_status') return json(batches.map(batch => {
+    const saved = originals ? (batch.id === PCP_BATCH ? 1443 : 7) : 0;
+    const missing = originals ? (batch.id === PCP_BATCH ? 1 : 0) : 4;
+    return { batch_id: batch.id, referenced_images: saved + missing, matched_images: saved,
+      saved_images: saved, missing_images: missing, pieces_with_images: originals ? batch.total_parts : 0 };
+   }));
    if(name==='pcp_piece_images'){if(!originals)return json([]);const batch=u.searchParams.get('batch_id')?.slice(3)||PCP_BATCH;const keys=u.searchParams.get('file_key');return json(['A.BMP','B.BMP'].filter(key=>!keys||keys.includes(key)).map((key,i)=>({id:`image-${i}`,batch_id:batch,file_key:key,storage_path:`fixture/${batch}/${key}`,diagram_analysis:{horizontal_axis:0}})));}
    if(originals&&name==='pcp_import_rows'){const code=u.searchParams.get('barcode_normalized')?.slice(4,-1).split(',')[0]?.replaceAll('\"','')||'12345670';const cells=Array(33).fill('');cells[23]='A.BMP';return json([{batch_id:PCP_BATCH,barcode_normalized:code,raw_cells:cells,normalized_payload:{},row_number:1}]);}
    return route.fallback();
@@ -35,7 +40,45 @@ for(const width of [1440,390])for(const theme of ['light','dark']){
   if(phase==='after')await expect(page).toHaveURL(/\/pcp\/historico$/);
   await expect(page.getByRole('heading',{name:'Histórico de importações',exact:true})).toBeVisible();await expect(page.getByText('Plano_sintetico_1.csv',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-  if(originals)await expect(page.getByRole('img',{name:'Desenho original importado no PCP'}).first()).toBeVisible();
+  const firstRow = page.getByRole('row').filter({ hasText: 'Plano_sintetico_1.csv' });
+  if (originals) {
+   await expect(firstRow.getByRole('img', { name: 'Desenho original importado no PCP' })).toHaveCount(2);
+   await expect(firstRow.getByText('+1441', { exact: true })).toBeVisible();
+  }
+  if (phase === 'after') {
+   const loadButton = firstRow.getByRole('button', { name: 'Vincular cargas do lote LG-2026-158' });
+   const imageButton = firstRow.getByRole('button', { name: 'Carregar imagens do lote LG-2026-158' });
+   await expect(loadButton).toBeVisible();
+   await expect(imageButton).toBeVisible();
+   await page.evaluate(() => document.fonts.ready);
+   const bounds = await firstRow.evaluate(row => {
+    const load = row.querySelector('button[aria-label^="Vincular cargas"]');
+    const image = row.querySelector('button[aria-label^="Carregar imagens"]');
+    const label = document.createRange();
+    label.selectNodeContents(load);
+    return {
+     label: label.getBoundingClientRect().toJSON(),
+     load: load.getBoundingClientRect().toJSON(),
+     image: image.getBoundingClientRect().toJSON(),
+     drawings: row.querySelector('.lf-original-drawings').getBoundingClientRect().toJSON(),
+     cell: load.closest('td').getBoundingClientRect().toJSON(),
+    };
+   });
+   const separated = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+   expect(bounds.load.left).toBeLessThan(bounds.label.left);
+   expect(bounds.load.right).toBeGreaterThan(bounds.label.right);
+   expect(separated(bounds.load, bounds.image)).toBe(true);
+   for (const button of [bounds.load, bounds.image]) {
+    expect(separated(bounds.drawings, button)).toBe(true);
+    expect(button.right).toBeLessThan(bounds.cell.right);
+   }
+   await loadButton.click();
+   await expect(page.getByRole('dialog', { name: 'Vincular cargas ao lote LG-2026-158' })).toBeVisible();
+   await page.keyboard.press('Escape');
+   await imageButton.click();
+   await expect(page.getByRole('dialog', { name: 'Carregar imagens do lote LG-2026-158' })).toBeVisible();
+   await page.keyboard.press('Escape');
+  }
   await page.screenshot({path:`${dir}/history-${width}-${theme}.png`,fullPage:true});
   if(phase==='after'&&width===390){await page.locator('.pcp-history-panel .overflow-x-auto').evaluate(element=>{element.scrollLeft=element.scrollWidth;});await page.getByLabel('Registros por página').scrollIntoViewIfNeeded();await page.screenshot({path:`${dir}/history-${width}-${theme}-actions.png`,fullPage:true});}
   if(phase==='after'){

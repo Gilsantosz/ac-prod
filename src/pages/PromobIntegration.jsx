@@ -738,19 +738,21 @@ export default function PromobIntegration({ historyOnly = false }) {
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
                           <DismissibleDetails className="lf-pcp-history-image-details"><summary aria-label={`Situação das imagens do lote ${batch.general_lot_code || batch.file_name}`}><OriginalPcpDrawingThumbnail batchId={batch.id} savedImages={imagesByBatch.get(batch.id)?.saved_images} lastUploadedAt={imagesByBatch.get(batch.id)?.last_uploaded_at} /></summary><div><PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} /></div></DismissibleDetails>
-                          {canUploadHistoryImages && batch.general_lot_code && PCP_IMAGE_IMPORT_STATUSES.has(batch.status) && (
-                            <Button size="sm" variant="outline" className="mt-2"
-                              aria-label={`Vincular cargas do lote ${batch.general_lot_code}`}
-                              onClick={() => setLoadUploadTarget({ id: batch.id, identity: imageUploadIdentity })}>
-                              Vincular cargas
-                            </Button>
-                          )}
-                          {canUploadHistoryImages && batchesIdentity === imageUploadIdentity && needsHistoryImages(batch, imagesByBatch.get(batch.id), Boolean(imageHistory.error)) && (
-                            <Button size="sm" variant="outline" className="mt-2" aria-label={`Carregar imagens do lote ${batch.general_lot_code || batch.file_name}`}
-                              onClick={() => setImageUploadTarget({ batch, identity: imageUploadIdentity })}>
-                              <ImagePlus className="h-4 w-4" /><span className="sr-only">Carregar imagens</span>
-                            </Button>
-                          )}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
+                            {canUploadHistoryImages && batch.general_lot_code && PCP_IMAGE_IMPORT_STATUSES.has(batch.status) && (
+                              <Button size="sm" variant="outline" className="h-7"
+                                aria-label={`Vincular cargas do lote ${batch.general_lot_code}`}
+                                onClick={() => setLoadUploadTarget({ id: batch.id, identity: imageUploadIdentity })}>
+                                Vincular cargas
+                              </Button>
+                            )}
+                            {canUploadHistoryImages && batchesIdentity === imageUploadIdentity && needsHistoryImages(batch, imagesByBatch.get(batch.id), Boolean(imageHistory.error)) && (
+                              <Button size="icon" variant="outline" className="size-7 shrink-0" aria-label={`Carregar imagens do lote ${batch.general_lot_code || batch.file_name}`}
+                                onClick={() => setImageUploadTarget({ batch, identity: imageUploadIdentity })}>
+                                <ImagePlus className="h-4 w-4" /><span className="sr-only">Carregar imagens</span>
+                              </Button>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
                           {batch.retention_until ? new Date(batch.retention_until).toLocaleDateString('pt-BR') : '—'}
