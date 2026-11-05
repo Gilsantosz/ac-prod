@@ -50,7 +50,11 @@ export default function PieceAssemblyPanel({ piece, sector, onDetails }) {
   return <div className="space-y-3 min-w-0">
     {query.isPending && <p role="status" className="text-sm">Conferindo vínculo de montagem…</p>}
     {query.error && <p role="alert" className="text-sm">{query.error.message} <Button variant="link" onClick={() => query.refetch()}>Tentar novamente</Button></p>}
-    {editor ? <AssemblyEditor piece={piece} document={query.data} sector={sector} onSaved={data => client.setQueryData(queryKey, data)} onClose={() => setEditor(false)} /> : <>
+    {editor ? <AssemblyEditor piece={piece} document={query.data} sector={sector} onSaved={data => {
+      client.setQueryData(queryKey, data);
+      // Every occurrence can resolve to the same module. Refresh them together after a revision.
+      void client.invalidateQueries({ queryKey: ['piece-assembly', sector?.accountId, sector?.id, sector?.generation] });
+    }} onClose={() => setEditor(false)} /> : <>
       <AssemblyView key={`${piece.id}:${query.data?.id}:${query.data?.version}`} piece={piece} document={query.error ? null : query.data} onDetails={onDetails} />
       {canEdit && !query.isPending && !query.error && <Button variant="outline" onClick={() => setEditor(true)}>Cadastrar / importar e validar montagem</Button>}
     </>}
