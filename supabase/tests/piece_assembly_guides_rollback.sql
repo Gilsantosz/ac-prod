@@ -28,7 +28,7 @@ BEGIN
  IF NOT (draft->>'validated')::boolean THEN RAISE EXCEPTION 'Validation failed'; END IF;
  shared:=public.assembly_workspace_v1('share',payload);
  guide:=public.assembly_guide_v1(shared->>'token','99001122');
- IF guide->>'selected_piece_id'<>piece::text OR guide ? 'validated_by' OR guide::text LIKE '%customer_name%' OR guide::text LIKE '%production_order_id%' THEN RAISE EXCEPTION 'External scope or redaction failed'; END IF;
+ IF guide->>'selected_piece_id'<>piece::text OR guide ? 'validated_by' OR (guide->'parts'->0->'piece') ? 'environment' OR guide::text LIKE '%customer_name%' OR guide::text LIKE '%production_order_id%' THEN RAISE EXCEPTION 'External scope or redaction failed'; END IF;
  denied:=false; BEGIN PERFORM public.assembly_guide_v1(shared->>'token','88001122'); EXCEPTION WHEN OTHERS THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'Foreign label allowed'; END IF;
  PERFORM set_config('request.headers',jsonb_build_object('x-client-info','acprod-workspace/1/'||other_sector)::text,true);
