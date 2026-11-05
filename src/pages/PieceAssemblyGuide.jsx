@@ -6,6 +6,7 @@ import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { assemblyGuide, assemblyWorkspace } from '@/lib/pieceAssemblyService';
 import { searchMobilePieces } from '@/lib/mobilePieceSearchService';
 import { AssemblyView } from '@/components/assembly/PieceAssemblyPanel';
+import { pieceBoxDimensions } from '@/lib/pieceAssemblyModel.mjs';
 const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePieceCapture'));
 
 export default function PieceAssemblyGuide({ external = false }) {
@@ -17,13 +18,13 @@ export default function PieceAssemblyGuide({ external = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [camera, setCamera] = useState(false);
-  const [details, setDetails] = useState(false);
+  const [details, setDetails] = useState(null);
   const request = useRef(null);
   const sector = workspace?.context;
   const lookup = useCallback(async value => {
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
-    setBusy(true); setError(''); setResult(null); setCamera(false); setDetails(false);
+    setBusy(true); setError(''); setResult(null); setCamera(false); setDetails(null);
     try {
       if (value && !/^\d{8}$/.test(value)) throw new Error('Digite os oito dígitos da etiqueta física.');
       let document, piece;
@@ -62,8 +63,8 @@ export default function PieceAssemblyGuide({ external = false }) {
     {busy && <p role="status">Conferindo acesso e montagem…</p>}
     {error && <p role="alert" className="rounded-xl border border-amber-500/30 p-4 text-sm">{error} {external && 'Solicite ao responsável um acesso atualizado ao guia.'}</p>}
     {result?.piece && <>
-      <AssemblyView key={`${result.piece.id}:${result.document?.version}`} piece={result.piece} document={result.document} external={external} onDetails={() => setDetails(value => !value)} />
-      {details && <section className="rounded-xl border border-border p-4 space-y-2" aria-label="Detalhes da peça no guia"><h2 className="font-bold">{result.piece.piece_name}</h2><p>{result.piece.traceability_code || 'Sem código físico'}</p><p>Medidas · {[result.piece.length, result.piece.width, result.piece.thickness].join(' × ')} mm</p><p>Material · {result.piece.material || 'Não informado'}</p><p>Ambiente · {result.document?.environment || result.piece.environment || 'Não informado'}</p></section>}
+      <AssemblyView key={`${result.piece.id}:${result.document?.version}`} piece={result.piece} document={result.document} external={external} onDetails={selected => setDetails(value => value?.id === selected.id ? null : selected)} />
+      {details && <section className="rounded-xl border border-border p-4 space-y-2" aria-label="Detalhes da peça no guia"><h2 className="font-bold">{details.piece_name}</h2><p>{details.traceability_code || 'Sem código físico'}</p><p>Medidas · {pieceBoxDimensions(details)?.join(' × ') || 'Não informadas'} mm</p><p>Material · {details.material || 'Não informado'}</p><p>Ambiente · {result.document?.environment || details.environment || 'Não informado'}</p></section>}
       <Button variant="outline" onClick={() => { setResult(null); setCode(''); setCamera(true); }}>Ler outra etiqueta</Button>
     </>}
   </main>;

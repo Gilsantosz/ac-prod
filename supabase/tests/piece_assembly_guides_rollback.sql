@@ -2,7 +2,7 @@
 BEGIN;
 DO $test$
 DECLARE actor uuid:=gen_random_uuid(); sector uuid:=gen_random_uuid(); other_sector uuid:=gen_random_uuid();
- ord uuid:=gen_random_uuid(); lot uuid:=gen_random_uuid(); piece uuid:=gen_random_uuid();
+ ord uuid:=gen_random_uuid(); lot uuid:=gen_random_uuid(); piece uuid:=gen_random_uuid(); batch uuid:=gen_random_uuid();
  payload jsonb; draft jsonb; shared jsonb; guide jsonb; denied boolean; started timestamptz;
 BEGIN
  INSERT INTO auth.users(id,email) VALUES(actor,actor::text||'@example.invalid');
@@ -15,8 +15,9 @@ BEGIN
  PERFORM set_config('request.headers',jsonb_build_object('x-client-info','acprod-workspace/1/'||sector)::text,true);
  INSERT INTO public.production_orders(id,order_code,created_by) VALUES(ord,'ASSEMBLY-QA-'||ord,actor);
  INSERT INTO public.production_lots(id,order_id,lot_code,production_order_id,created_by) VALUES(lot,ord,'ASSEMBLY-QA-'||lot,ord,actor);
- INSERT INTO public.production_pieces(id,piece_uid,traceability_code,production_order_id,lot_id,piece_name,length,width,thickness,quantity,is_active,created_by)
- VALUES(piece,'ASSEMBLY-QA-'||piece,'99001122',ord,lot,'Peça sintética',890,900,25,1,true,actor);
+ INSERT INTO public.promob_import_batches(id,file_name,imported_by) VALUES(batch,'assembly-qa.csv',actor);
+ INSERT INTO public.production_pieces(id,piece_uid,traceability_code,production_order_id,lot_id,piece_name,length,width,height,thickness,quantity,is_active,created_by,pcp_import_batch_id)
+ VALUES(piece,'ASSEMBLY-QA-'||piece,'99001122',ord,lot,'Peça sintética',900,890,900,25,1,true,actor,batch);
  INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id,source) VALUES('production_pieces',piece::text,sector,'request') ON CONFLICT DO NOTHING;
  payload:=jsonb_build_object('name','Módulo sintético','source','Medição QA','environment','Ambiente sintético','parts',jsonb_build_array(jsonb_build_object('piece_id',piece,'position',jsonb_build_array(0,0,0),'rotation',jsonb_build_array(0,0,0),'location','Direita, vista frontal')));
  draft:=public.assembly_workspace_v1('save',payload);
@@ -28,6 +29,7 @@ BEGIN
  IF NOT (draft->>'validated')::boolean THEN RAISE EXCEPTION 'Validation failed'; END IF;
  shared:=public.assembly_workspace_v1('share',payload);
  guide:=public.assembly_guide_v1(shared->>'token','99001122');
+ IF (guide->'parts'->0->'piece'->>'length')::numeric<>890 OR (guide->'parts'->0->'piece'->>'width')::numeric<>900 OR (guide->'parts'->0->'piece') ? 'batch_id' THEN RAISE EXCEPTION 'External PCP source axes failed'; END IF;
  IF guide->>'selected_piece_id'<>piece::text OR guide ? 'validated_by' OR (guide->'parts'->0->'piece') ? 'environment' OR guide::text LIKE '%customer_name%' OR guide::text LIKE '%production_order_id%' THEN RAISE EXCEPTION 'External scope or redaction failed'; END IF;
  denied:=false; BEGIN PERFORM public.assembly_guide_v1(shared->>'token','88001122'); EXCEPTION WHEN OTHERS THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'Foreign label allowed'; END IF;
