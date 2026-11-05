@@ -1,0 +1,13 @@
+{
+  "environment": "capacity-test",
+  "requests": 100,
+  "simultaneous_arrivals": true,
+  "module_parts": 1,
+  "production_writes": 0,
+  "errors": 0,
+  "elapsed_ms": 1215,
+  "median_ms": 1117,
+  "p95_ms": 1157,
+  "max_ms": 1196,
+  "limitation": "Bounded HTTP microbenchmark of the new guide reader with one synthetic module. This does not certify 100 browsers, production uploads, or a sustained workload."
+}

@@ -76,6 +76,7 @@ const ReplacementStationPage = lazyPage(() => import('@/pages/ReplacementStation
 const QualityPage = lazyPage(() => import('@/pages/QualityPage'));
 const Traceability = lazyPage(() => import('@/pages/Traceability'));
 const SavedPieceLabels = lazyPage(() => import('@/pages/SavedPieceLabels'));
+const PieceAssemblyGuide = lazyPage(() => import('@/pages/PieceAssemblyGuide'));
 const MobilePieceConsultation = lazyPage(() => import('@/pages/MobilePieceConsultation'));
 const OrderConsultation = lazyPage(() => import('@/pages/OrderConsultation'));
 
@@ -123,12 +124,14 @@ const AuthenticatedApp = () => {
   return (
     <AuthRouteBoundary><Routes>
       <Route path="/ac-prod/*" element={<AcProdRedirect />} />
+      <Route path="/guia-montagem" element={<PieceAssemblyGuide external />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Navigate to="/login" replace />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route element={<SectorWorkspaceRoute />}>
+        <Route path="/consulta-mobile/guia" element={<PieceAssemblyGuide />} />
         <Route path="/quiosque" element={
           <KioskLayout>
             <KioskDashboard />

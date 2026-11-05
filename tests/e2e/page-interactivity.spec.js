@@ -21,7 +21,7 @@ test('o catálogo smoke enumera todas as páginas reais do Router, sem substitui
     .filter(([,path,element]) => path !== '*' && !/<(?:Navigate|AcProdRedirect)\b/.test(element))
     .map(([,path]) => path).sort();
   expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES].sort()).toEqual(paths);
-  expect(paths).toHaveLength(51);
+  expect(paths).toHaveLength(53);
   const redirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<Navigate to="([^"]+)"/g)]
     .map(([,from,to])=>[from,to]);
   expect(redirects).toEqual(REDIRECT_ROUTES);
@@ -57,7 +57,7 @@ test('todas as páginas operacionais e administrativas renderizam o componente r
       await page.goto(path.slice(1)||'./',{waitUntil:'domcontentloaded'});
       await expect(page.getByRole('heading',{name:heading,exact:typeof heading==='string'}).first()).toBeVisible({timeout:12_000});
       await expect(page.getByText('Acesso Restrito',{exact:true})).toHaveCount(0);
-      if(path!=='/quiosque') await expect(page.getByRole('complementary',{name:'Navegação principal'})).toBeVisible();
+      if(!['/quiosque','/consulta-mobile/guia'].includes(path)) await expect(page.getByRole('complementary',{name:'Navegação principal'})).toBeVisible();
       // Exercise a real text field where the page has one. No submit, barcode
       // collection, approval, send, delete or production mutation is triggered.
       const field=page.locator('main input:is([type="text"],[type="search"],:not([type])):enabled:visible:not([readonly])').first();

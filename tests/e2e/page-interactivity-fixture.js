@@ -17,6 +17,7 @@ export const PAGE_ROUTES = [
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
+  ['/consulta-mobile/guia', 'Guia da peça'],
   ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'], ['/pcp/historico', 'Histórico de importações'],
   ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
@@ -29,7 +30,7 @@ export const PAGE_ROUTES = [
   ['/logs-sistema','Logs do Sistema'], ['/downloads-backups','Downloads & Backups'], ['/backups','Downloads & Backups'], ['/logs-integridade','Logs de Integridade e Rastreabilidade'],
   ['/qualidade/controle-estatistico','Controle Estatístico'], ['/qualidade/nao-conformidades','Não Conformidades & 5W2H'], ['/relatorio-operacional','Prévia do relatório operacional'],
 ];
-export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
+export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password', '/guia-montagem'];
 export const STANDBY_ROUTES = [];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],

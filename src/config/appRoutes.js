@@ -551,6 +551,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/coleta': { viewPermission: 'view_collection', editPermission: 'traceability_collect' },
   '/rastreabilidade': { viewPermission: 'view_traceability' },
   '/consulta-pedidos': { viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' },
+  '/consulta-mobile/guia': { viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' },
   '/consulta-mobile': { viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' },
   '/etiquetas-salvas': { viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' },
   '/integridade-lote': { viewPermission: 'view_traceability', editPermission: 'manage_lot_integrity' },

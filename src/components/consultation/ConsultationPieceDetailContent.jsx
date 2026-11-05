@@ -1,3 +1,6 @@
+import { lazy, Suspense, useRef, useState } from 'react';
+import { Box } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Barcode, Check, ClipboardList, FileText, Grid2X2, Link2, Settings2, Truck } from 'lucide-react';
@@ -15,10 +18,20 @@ import PieceDrawingPreview from './PieceDrawingPreview';
 import PieceIdentificationCodes from './PieceIdentificationCodes';
 import './consultation-reference-modals.css';
 
+const PieceAssemblyPanel = lazy(() => import('@/components/assembly/PieceAssemblyPanel'));
+
 export const CONSULTATION_PIECE_DIALOG_CLASS = 'consultation-piece-dialog flex max-h-[calc(100dvh-2rem)] max-w-[1020px] flex-col gap-3 overflow-hidden p-4 sm:p-5';
 
 // Both hosts retain their authorized reads, current-workspace barriers and actions.
 export default function ConsultationPieceDetailContent({ piece, sector, drawingPiece = piece, detailPhysicalRows = [], sourceOrderPiece = null, feedback = null, children }) {
+  const [view, setView] = useState('details');
+  const scroll = useRef(null);
+  const scrollTop = useRef(0);
+  function changeView(next) {
+    if (view === 'details') scrollTop.current = scroll.current?.scrollTop || 0;
+    setView(next);
+    if (next === 'details') requestAnimationFrame(() => { if (scroll.current) scroll.current.scrollTop = scrollTop.current; });
+  }
   const orderNumber = piece?.order_number || piece?.source_order_number;
   const batchId = piece?.pcp_import_batch_id;
   const load = useQuery({
@@ -39,8 +52,8 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
   const activeStep = canonicalStep(piece.current_stage);
   const machining = pieceMachiningText(piece);
   return <>
-    <DialogHeader className="piece-reference-header shrink-0 pr-8 text-left"><DialogTitle>Detalhes da peça</DialogTitle><DialogDescription className="sr-only">Identificação, origem dos destaques e roteiro produtivo.</DialogDescription></DialogHeader>
-    <div className="piece-reference-content min-h-0 overflow-y-auto overscroll-contain" data-testid="piece-details-content">
+    <DialogHeader className="piece-reference-header shrink-0 pr-8 text-left"><DialogTitle>Detalhes da peça</DialogTitle><DialogDescription className="sr-only">Identificação, origem dos destaques e roteiro produtivo.</DialogDescription><div role="group" aria-label="Visualização da peça" className="flex gap-2 pt-2"><Button size="sm" variant={view === 'details' ? 'default' : 'outline'} aria-pressed={view === 'details'} onClick={() => changeView('details')}>Detalhes</Button><Button size="sm" variant={view === '3d' ? 'default' : 'outline'} aria-pressed={view === '3d'} onClick={() => changeView('3d')}><Box className="size-4" />3D</Button></div></DialogHeader>
+    <div ref={scroll} hidden={view !== 'details'} style={view !== 'details' ? { display: 'none' } : undefined} className="piece-reference-content min-h-0 overflow-y-auto overscroll-contain" data-testid="piece-details-content">
       <div className="piece-reference-identifiers">
         {[[Grid2X2, 'Lote', piece.general_lot_code || 'Não informado', 'Produção'],
           [FileText, 'Pedido', orderNumber || 'Não informado', piece.customer_name || piece.source_customer || 'Cliente não informado'],
@@ -96,6 +109,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
         </section>
       </div>
     </div>
+    {view === '3d' && <div className="min-h-0 overflow-y-auto overscroll-contain"><Suspense fallback={<p role="status">Carregando 3D…</p>}><PieceAssemblyPanel key={`${sector?.accountId}:${sector?.id}:${sector?.generation}:${piece.id}`} piece={piece} sector={sector} onDetails={() => changeView('details')} /></Suspense></div>}
     {feedback}
     {piece.is_replacement && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
     {children}
