@@ -18,14 +18,8 @@ export function consultationMeasureSequence(piece = {}) {
 }
 
 export function formatConsultationMeasures(piece) {
-  let sequence = pieceBoxDimensions(piece);
-  // A missing-list product can differ from its linked physical component. Keep
-  // the CSV product source, without presenting a repeated fourth value as an axis.
-  if (piece?.is_documented_missing && !piece.physical_identity_available) {
-    const source = consultationMeasureSequence(piece);
-    sequence = source.length === 3 ? source : source.length === 4 && source[3] === source[1] ? source.slice(0, 3) : null;
-  }
-  if (!sequence?.length) return 'Não informadas no CSV';
+  const sequence = consultationMeasureSequence(piece);
+  if (!sequence.length) return 'Não informadas no CSV';
   return sequence.map(value => value === null ? '—' : value.toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })).join(' × ') + ' mm';
 }
 
@@ -45,3 +39,16 @@ export function matchesConsultationMeasures(piece, values) {
   return sequence.some((_value, start) => start + values.length <= sequence.length && values.every((value, index) => sequence[start + index] === value));
 }
 
+
+/**
+ * Physical occurrence legend (C × L × E): the three structured PCP axes only.
+ * A repeated fourth value from the description is never presented as an axis.
+ * CSV-only products (documented missing) keep their source sequence, since no
+ * physical occurrence exists to supply structured axes.
+ */
+export function formatStructuredMeasures(piece) {
+  if (piece?.is_documented_missing && !piece.physical_identity_available) return formatConsultationMeasures(piece);
+  const axes = pieceBoxDimensions(piece);
+  if (!axes) return formatConsultationMeasures(piece);
+  return axes.map(value => value.toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })).join(' × ') + ' mm';
+}

@@ -30,7 +30,7 @@ describe('technical source and validation model', () => {
   expect(technicalPolygonIssues([[0,0],[20,20],[0,20],[20,0]]).length).toBeGreaterThan(0);
  });
  it('keeps material, woodgrain and geometry validation independent', () => {
-  expect(technicalAppearance(piece,{}).baseColor).toBe('#e9e5dc');
+  expect(technicalAppearance(piece,{}).baseColor).toBe('#e6e5d9');
   expect(technicalAppearance(piece,{}).generated.surface).toBe('plain');
   const wood={...piece,material:'MDF ITAPUA EW ULTRA 2F'};
   expect(technicalAppearance(wood,{}).generated).toMatchObject({surface:'wood',directionKnown:false});
@@ -38,7 +38,7 @@ describe('technical source and validation model', () => {
   const grain={state:'validated',mode:'transverse',source:'Legenda conferida'};
   expect(technicalAppearance(wood,{grain}).grain.angle).toBe(90);
   expect(technicalAppearance(wood,{grain}).generated.directionKnown).toBe(true);
-  expect(technicalAppearance(wood,{grain}).label).toMatch(/aproximação digital/);
+  expect(technicalAppearance(wood,{grain}).label).toMatch(/Catálogo digital Duratex 2026/);
   const material={state:'validated',source:'Catálogo autorizado',texture_url:'https://example.invalid/sample.png',texture_source:'Fabricante',texture_authorized:true,texture_width_mm:1200,texture_height_mm:800,grain_axis_degrees:0};
   expect(technicalAppearance(wood,{material}).textureEnabled).toBe(false);
   expect(technicalAppearance(wood,{material,grain}).textureEnabled).toBe(true);

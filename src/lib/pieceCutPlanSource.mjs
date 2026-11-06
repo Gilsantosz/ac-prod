@@ -5,33 +5,20 @@
 // part keeps its first structured dimension (column F, CutList `L`) along the
 // board length, which is the grain direction of a grained board.
 
-const text = value => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+import { DURATEX_CATALOG, DURATEX_PATTERNS } from './duratexCatalogPalette.mjs';
+
+const text = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 const number = value => Number(String(value ?? '').replace(',', '.'));
 
 /**
- * Pattern palette. Colours are digital approximations chosen for each published
- * pattern name; they are not supplier colour data. A registered authorised
- * sample in the material catalogue always replaces them.
+ * Fallback for names absent from the supplier catalogue (generic families or
+ * discontinued names). These colours are visual approximations only.
  */
 export const PATTERN_PALETTE = [
-  { key: 'itapua', match: /\bITAPUA\b/, name: 'Itapuã', grained: true, base: '#c8a47c', dark: '#a37b55', light: '#dcbf98' },
-  { key: 'freijo', match: /\bFREIJO\b/, name: 'Freijó', grained: true, base: '#b98d61', dark: '#946843', light: '#cfa77d' },
-  { key: 'nogueira-asti', match: /NOGUEIRA ASTI/, name: 'Nogueira Asti', grained: true, base: '#7b5538', dark: '#5a3b25', light: '#93694a' },
-  { key: 'nogueira-florida', match: /NOGUEIRA FLORIDA/, name: 'Nogueira Flórida', grained: true, base: '#8b6243', dark: '#68452c', light: '#a37a58' },
+  { key: 'branco-texturizado', match: /BRANCO (?:TX|TEXTURIZADO)/, name: 'Branco Texturizado', grained: false, base: '#f0efeb' },
   { key: 'nogueira', match: /\bNOGUEIRA\b/, name: 'Nogueira', grained: true, base: '#82593c', dark: '#5f3f28', light: '#9a7151' },
   { key: 'carvalho', match: /\bCARVALHO\b/, name: 'Carvalho', grained: true, base: '#b2906a', dark: '#8c6a47', light: '#c8a882' },
   { key: 'rovere', match: /\bROVERE\b/, name: 'Rovere', grained: true, base: '#8f6a4c', dark: '#6c4c33', light: '#a88264' },
-  { key: 'off-white-suave', match: /OFF WHITE SUAVE/, name: 'Off White Suave', grained: false, base: '#e9e5dc' },
-  { key: 'branco-diamante', match: /BRANCO DIAMANTE/, name: 'Branco Diamante', grained: false, base: '#f3f3f0' },
-  { key: 'branco-texturizado', match: /BRANCO (?:TX|TEXTURIZADO)/, name: 'Branco Texturizado', grained: false, base: '#f0efeb' },
-  { key: 'cinza-fossil', match: /CINZA FOSSIL/, name: 'Cinza Fóssil', grained: false, base: '#8f8c86' },
-  { key: 'gianduia', match: /\bGIANDUIA\b/, name: 'Gianduia', grained: false, base: '#6d5546' },
-  { key: 'verde-floresta', match: /VERDE FLORESTA/, name: 'Verde Floresta', grained: false, base: '#41594a' },
-  { key: 'titanio', match: /\bTITANIO\b/, name: 'Titânio', grained: false, base: '#706f6b' },
-  { key: 'palha', match: /\bPALHA\b/, name: 'Palha', grained: false, base: '#cfc3a7' },
-  { key: 'mint', match: /\bMINT\b/, name: 'Mint', grained: false, base: '#abc9b9' },
-  { key: 'rosa-infinito', match: /ROSA INFINITO/, name: 'Rosa Infinito', grained: false, base: '#d8b8b1' },
-  { key: 'opala', match: /\bOPALA\b/, name: 'Opala', grained: false, base: '#ecebe6' },
 ];
 const WOOD_WORDS = /\bEW\b|ESSENCIAL WOOD|\bWOOD\b|\bMADEIRAD|\bCUMARU\b|\bJEQUITIBA\b|\bALAMO\b|PAU FERRO|\bINHOTIM\b|\bCARVALHO\b|\bNOGUEIRA\b|\bFREIJO\b|\bROVERE\b|\bITAPUA\b/;
 
@@ -47,17 +34,20 @@ export function boardSizeFromMaterial(material) {
 export function materialPattern(material) {
   const value = text(material);
   if (!value) return null;
-  const palette = PATTERN_PALETTE.find(item => item.match.test(value));
+  const catalog = DURATEX_PATTERNS.find(item => new RegExp(`(?:^|\\s)${item.key}(?:\\s|$)`).test(value));
+  const palette = catalog ? null : PATTERN_PALETTE.find(item => item.match.test(value));
   const qualifiers = ['2F', 'ULTRA', 'EW', 'RU', 'SUAVE', 'SENSE', 'VELLUTO', 'TRAMA', 'ESSENCIAL', 'DESIGN'].filter(word => new RegExp(`\\b${word}\\b`).test(value));
-  const wood = palette ? palette.grained : WOOD_WORDS.test(value);
+  const wood = catalog ? catalog.surface === 'wood' : palette ? palette.grained : WOOD_WORDS.test(value);
+  const colors = catalog ? { base: catalog.base, dark: catalog.dark, light: catalog.light } : palette ? { base: palette.base, dark: palette.dark || null, light: palette.light || null } : null;
   return {
-    key: palette?.key || null,
-    name: palette?.name || null,
+    key: catalog ? catalog.key.toLowerCase().replace(/\s+/g, '-') : palette?.key || null,
+    name: catalog?.name || palette?.name || null,
     description: String(material).trim(),
     identity: value.replace(/\d{3,5}(?:[.,]\d+)?\s*X\s*\d{3,5}(?:[.,]\d+)?\s*X\s*\d{1,3}(?:[.,]\d+)?\s*MM/g, '').replace(/\s+/g, ' ').trim(),
     qualifiers,
     surface: wood ? 'wood' : 'plain',
-    colors: palette ? { base: palette.base, dark: palette.dark || null, light: palette.light || null } : null,
+    colors,
+    colorSource: catalog ? { name: DURATEX_CATALOG.name, page: catalog.page, line: catalog.line } : null,
     board: boardSizeFromMaterial(material),
   };
 }

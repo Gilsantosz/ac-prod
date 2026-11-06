@@ -158,6 +158,7 @@ export function technicalAppearance(piece, document) {
     directionKnown: directed,
   } : null;
   const patternName = pattern?.name ? ` ${pattern.name}` : '';
+  const catalog = pattern?.colorSource;
   return { name, state: trustworthy ? 'validated' : name ? 'approximate' : 'missing', pattern,
     baseColor: validColor(registered.base_color) ? registered.base_color : paletteColor || (offWhite ? '#e9e5dc' : wood ? '#b08a62' : '#c3c8cd'),
     coreColor: validColor(registered.core_color) ? registered.core_color : '#b9a07b', roughness,
@@ -166,7 +167,8 @@ export function technicalAppearance(piece, document) {
     grain, faces: trustworthy && registered.faces && typeof registered.faces === 'object' ? registered.faces : {},
     woodApproximation: false,
     label: texture ? directed ? 'Amostra cadastrada; aparência digital aproximada.' : 'Amostra cadastrada; direção de aplicação pendente.'
-      : name ? `Cor e textura${patternName} geradas a partir do CSV (aproximação digital); cadastre a amostra oficial para fidelidade de cor.` : 'Material não informado.',
+      : catalog ? `Cor${patternName} do ${catalog.name} (p. ${catalog.page}); superfície gerada em escala real a partir do CSV. Cores de tela podem variar.`
+      : name ? `Cor e textura${patternName} aproximadas (padrão fora do catálogo); cadastre a amostra oficial para fidelidade de cor.` : 'Material não informado.',
   };
 }
 

@@ -38,7 +38,8 @@ describe('cut-plan attributes read from the CSV row', () => {
     expect(effectiveGrain(piece, {})).toMatchObject({ state: 'source', angle: 0 });
     const appearance = technicalAppearance(piece, {});
     expect(appearance.generated).toMatchObject({ surface: 'wood', directionKnown: true });
-    expect(appearance.baseColor).toBe('#c8a47c');
+    expect(appearance.baseColor).toBe('#a78260');
+    expect(appearance.label).toMatch(/Catálogo digital Duratex 2026 \(p\. 22\)/);
     // No machining is created for the plain rectangular drawing.
     expect(normalizeTechnicalDocument(piece, {}).operations).toEqual([]);
   });
@@ -49,7 +50,7 @@ describe('cut-plan attributes read from the CSV row', () => {
     expect(plan.programs).toEqual({ a: 'PRG00000001A', b: 'PRG00000001B' });
     const appearance = technicalAppearance({ ...side, cut_plan: plan }, {});
     expect(appearance.generated.surface).toBe('plain');
-    expect(appearance.baseColor).toBe('#e9e5dc');
+    expect(appearance.baseColor).toBe('#e6e5d9');
   });
 
   it('unlocked wood is reported as free, and changed axes are a conflict', () => {
@@ -64,5 +65,19 @@ describe('cut-plan attributes read from the CSV row', () => {
     const piece = { ...back, cut_plan: cutPlanAttributes(back, backRow) };
     const conferred = { state: 'validated', mode: 'transverse', source: 'Conferência' };
     expect(effectiveGrain(piece, { grain: conferred })).toMatchObject({ state: 'validated', angle: 90 });
+  });
+});
+
+describe('Duratex catalogue palette', () => {
+  it('matches the longest catalogue name and keeps the source page', () => {
+    expect(materialPattern('MDF GIANDUIA PURO SENSE 15MM')).toMatchObject({ name: 'Gianduia Puro', surface: 'plain', colorSource: { page: 83 } });
+    expect(materialPattern('MDF GIANDUIA TRAMA 6MM 2F')).toMatchObject({ name: 'Gianduia', surface: 'plain' });
+    expect(materialPattern('MDF CARVALHO BATUR 18MM')).toMatchObject({ name: 'Carvalho Batur', surface: 'wood' });
+    expect(materialPattern('MDF TITANIO TRAMA 15MM 2F RU').colors.base).toBe('#c7baa0');
+  });
+  it('falls back to an identified approximation for names outside the catalogue', () => {
+    const pattern = materialPattern('MDF BRANCO TX 15MM');
+    expect(pattern.colorSource).toBeNull();
+    expect(pattern.name).toBe('Branco Texturizado');
   });
 });

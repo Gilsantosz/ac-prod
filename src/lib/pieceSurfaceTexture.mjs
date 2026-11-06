@@ -47,6 +47,8 @@ export function generateSurfaceTexture({ surface, colors, key, size = GENERATED_
   if (surface === 'wood') {
     // About 40 growth bands across 1200 mm, fibres every ~4.7 mm.
     const bands = periodicNoise(rand, 40), warpA = periodicNoise(rand, 3), warpB = periodicNoise(rand, 7), fibre = periodicNoise(rand, 256);
+    // Short pores/flecks along the grain: period 64 along U, offset per row band (seamless).
+    const pores = periodicNoise(rand, 64), poreRows = periodicNoise(rand, 512);
     const rowJitter = Array.from({ length: size }, () => rand());
     for (let y = 0; y < size; y++) {
       const v = y / size;
@@ -56,10 +58,11 @@ export function generateSurfaceTexture({ surface, colors, key, size = GENERATED_
         const drift = (warpA(u * 3) - 0.5) * 1.1 + (warpB(u * 7 + v * 7) - 0.5) * 0.35;
         const band = bands(v * 40 + drift);
         const stripe = Math.pow(Math.abs(Math.sin((v * 40 + drift) * Math.PI)), 8);
-        const fine = (fibre(v * 256) - 0.5) * 0.35 + (rowJitter[y] - 0.5) * 0.12;
+        const fine = (fibre(v * 256) - 0.5) * 0.5 + (rowJitter[y] - 0.5) * 0.18;
+        const pore = Math.max(0, pores(u * 64 + Math.floor(v * 512) * 13) - 0.62) * 2.6 * poreRows(v * 512);
         const tone = Math.min(1, Math.max(0, 0.45 + (band - 0.5) * 0.7 + fine));
         let rgb = tone < 0.5 ? mix(dark, base, tone * 2) : mix(base, light, (tone - 0.5) * 2);
-        rgb = mix(rgb, dark, stripe * 0.35);
+        rgb = mix(rgb, dark, Math.min(1, stripe * 0.5 + pore));
         const i = (y * size + x) * 4;
         data[i] = clamp(rgb[0]); data[i + 1] = clamp(rgb[1]); data[i + 2] = clamp(rgb[2]); data[i + 3] = 255;
       }
