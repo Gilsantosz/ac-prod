@@ -6,7 +6,8 @@ import { assemblyWorkspace } from '@/lib/pieceAssemblyService';
 import { pieceBoxDimensions } from '@/lib/pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument } from '@/lib/pieceTechnicalModel.mjs';
 import { technicalWorkspace } from '@/lib/pieceTechnicalService';
-import { loadPieceLabelSources } from '@/lib/orderConsultationService';
+import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
+import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
 import { cutPlanAttributes, exactCutPlanRow, grainLabel } from '@/lib/pieceCutPlanSource.mjs';
 import AssemblyEditor from './AssemblyEditor';
 const PieceScene = lazy(() => import('./PieceScene'));
@@ -14,26 +15,36 @@ const PieceTechnicalEditor = lazy(() => import('./PieceTechnicalEditor'));
 const PieceReferenceLibrary = lazy(() => import('./PieceReferenceLibrary'));
 const PieceSourceEvidence = lazy(() => import('./PieceSourceEvidence'));
 
-export function AssemblyView({ piece, document, onDetails, external = false, technicalByPiece, sector }) {
+export function AssemblyView({ piece, document, onDetails, external = false, technicalByPiece, sector, moduleOption }) {
   const [selected, setSelected] = useState(piece.id);
   const [mode, setMode] = useState(document?.validated ? 'assembled' : 'isolated');
   const [separation, setSeparation] = useState(200);
   const [transparent, setTransparent] = useState(false);
+  // Optional internal view: the piece inside its module, positions estimated from the CSV.
+  const estimate = !external && !document?.validated && moduleOption?.enabled ? moduleOption.estimate : null;
+  const moduleParts = estimate?.parts?.length ? estimate.parts : null;
   const [operation, setOperation] = useState(null);
   const single = useMemo(() => [{ piece, position: [0, 0, 0], rotation: [0, 0, 0], location: '' }], [piece]);
-  const parts = document?.validated ? document.parts : single;
+  const parts = document?.validated ? document.parts : moduleParts || single;
+  const showModule = Boolean(moduleParts) && mode !== 'isolated';
   const current = parts.find(part => part.piece.id === selected) || parts[0];
   const documents = technicalByPiece || document?.technical_by_piece || {};
   const technical = current ? normalizeTechnicalDocument(current.piece, documents[current.piece.id] || current.piece.technical) : null;
   if (!current || !pieceBoxDimensions(current.piece)) return <p role="status" className="p-4 text-sm">Medidas válidas não disponíveis para gerar o 3D desta ocorrência. Consulte o detalhamento e confira o cadastro.</p>;
   return <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_240px]" aria-label="Visualização 3D da peça">
     <div className="space-y-3 min-w-0">
+      {!external && !document?.validated && moduleOption?.available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!moduleOption.enabled} onChange={e => { moduleOption.onToggle(e.target.checked); setMode(e.target.checked ? 'module' : 'isolated'); setTransparent(e.target.checked); }} />Ver a peça no módulo · montagem estimada pelo CSV (opcional)</label>}
+      {moduleOption?.enabled && moduleOption.loading && <p role="status" className="text-sm">Reunindo as peças do módulo…</p>}
+      {moduleOption?.enabled && moduleOption.error && <p role="alert" className="text-sm">{moduleOption.error}</p>}
+      {moduleOption?.enabled && estimate && !moduleParts && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{estimate.reason}</p>}
+      {showModule && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-200">Montagem estimada · pedido {moduleOption.key.order} · item Promob {moduleOption.key.item}: {estimate.placed} peça(s) posicionada(s) pela função e pelas medidas{estimate.unplaced ? `; ${estimate.unplaced} sem posição estimada, exibida(s) ao lado` : ''}. Não substitui a montagem validada nem orienta o cliente.</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant={mode === 'isolated' ? 'default' : 'outline'} size="sm" onClick={() => setMode('isolated')}>Ver peça isolada</Button>
+        {moduleParts && <Button variant={mode === 'module' ? 'default' : 'outline'} size="sm" onClick={() => { setMode('module'); setTransparent(true); }}>Peça no módulo</Button>}
         {document?.validated && <><Button variant={mode === 'assembled' ? 'default' : 'outline'} size="sm" onClick={() => setMode('assembled')}>Montada</Button><Button variant={mode === 'exploded' ? 'default' : 'outline'} size="sm" onClick={() => setMode('exploded')}>Explodida</Button></>}
       </div>
       {mode === 'exploded' && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
-      {document?.validated && mode !== 'isolated' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transparent} onChange={e => setTransparent(e.target.checked)} />Outras peças transparentes</label>}
+      {(document?.validated || showModule) && mode !== 'isolated' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transparent} onChange={e => setTransparent(e.target.checked)} />Outras peças transparentes</label>}
       <Suspense fallback={<p role="status">Preparando visualização 3D…</p>}><PieceScene parts={parts} selectedId={current.piece.id} onSelect={setSelected} technicalByPiece={documents} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} isolated={mode === 'isolated'} transparent={transparent} separation={mode === 'exploded' ? separation : 0} /></Suspense>
       {!external && sector && <Suspense fallback={<p role="status">Conferindo fonte original…</p>}><PieceSourceEvidence key={current.piece.id} piece={current.piece} sector={sector} document={documents[current.piece.id]} onOperationSelect={setOperation} /></Suspense>}
     </div>
@@ -48,6 +59,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
       <p className="text-xs text-muted-foreground">{grainLabel(technical.grain)}</p>
       {technical.warnings.map((message, index) => <p key={index} role="status" className="text-xs text-amber-700 dark:text-amber-300">{message}</p>)}
       {operation && <p className="text-xs">Operação selecionada · {operation}</p>}
+      {showModule && <p className="text-sm">{current.location}</p>}
       {document?.validated ? <><p className="text-sm font-semibold">{document.name} · {document.environment}</p><p className="text-sm">{current.location}</p><p className="text-xs text-muted-foreground">Montagem validada · versão {document.version}{document.validated_at && ` · ${new Date(document.validated_at).toLocaleDateString('pt-BR')}`}</p></> : <p role="status" className="text-sm text-amber-700 dark:text-amber-300">Posição no móvel ainda não cadastrada{document ? ' ou com validação pendente' : ''}.</p>}
       {document?.validated && <label className="block text-sm">Selecionar ocorrência<select aria-label="Selecionar ocorrência" className="block w-full rounded-md border border-border bg-background p-2 text-sm" value={current.piece.id} onChange={e => setSelected(e.target.value)}>{parts.map(part => <option key={part.piece.id} value={part.piece.id}>{part.piece.traceability_code || part.piece.id} · {part.piece.piece_name}</option>)}</select></label>}
       {onDetails && <Button size="sm" variant="outline" onClick={() => onDetails(current.piece)}>Detalhes da peça</Button>}
@@ -64,10 +76,30 @@ export default function PieceAssemblyPanel({ piece: basePiece, sector, onDetails
   const cutPlan = useQuery({
     queryKey: ['piece-cut-plan', sector?.accountId, sector?.id, sector?.generation, basePiece.id, basePiece.pcp_import_batch_id, basePiece.traceability_code],
     enabled: !!(sector?.id && basePiece.pcp_import_batch_id && basePiece.traceability_code),
-    queryFn: async ({ signal }) => cutPlanAttributes(basePiece, exactCutPlanRow(basePiece, await loadPieceLabelSources([basePiece], sector.id, signal))),
+    queryFn: async ({ signal }) => {
+      const row = exactCutPlanRow(basePiece, await loadPieceLabelSources([basePiece], sector.id, signal));
+      return { plan: cutPlanAttributes(basePiece, row), moduleKey: moduleKeyFromRow(basePiece, row) };
+    },
     retry: false, staleTime: 300000,
   });
-  const piece = useMemo(() => cutPlan.data ? { ...basePiece, cut_plan: cutPlan.data } : basePiece, [basePiece, cutPlan.data]);
+  const piece = useMemo(() => cutPlan.data?.plan ? { ...basePiece, cut_plan: cutPlan.data.plan } : basePiece, [basePiece, cutPlan.data]);
+  const [moduleEnabled, setModuleEnabled] = useState(false);
+  const moduleKey = cutPlan.data?.moduleKey || null;
+  const moduleQuery = useQuery({
+    queryKey: ['piece-module-estimate', sector?.accountId, sector?.id, sector?.generation, moduleKey?.batch_id, moduleKey?.order, moduleKey?.item],
+    enabled: !!(moduleEnabled && moduleKey && sector?.id),
+    queryFn: async ({ signal }) => {
+      const data = await loadPieceModule(moduleKey, sector.id, signal);
+      if (!data) return null;
+      const rowByCode = new Map(data.rows.map(row => [row.barcode_normalized, row]));
+      const pieces = data.pieces.map(item => item.id === piece.id ? piece : { ...item, cut_plan: cutPlanAttributes(item, rowByCode.get(item.traceability_code)) });
+      return estimateModuleAssembly(pieces.some(item => item.id === piece.id) ? pieces : [...pieces, piece]);
+    },
+    retry: false, staleTime: 300000,
+  });
+  const moduleOption = useMemo(() => ({ available: !!moduleKey, enabled: moduleEnabled, onToggle: setModuleEnabled, key: moduleKey,
+    loading: moduleQuery.isFetching, error: moduleQuery.error?.message || '', estimate: moduleQuery.data || null }),
+  [moduleKey, moduleEnabled, moduleQuery.isFetching, moduleQuery.error, moduleQuery.data]);
   const [editor, setEditor] = useState(false);
   const [technicalEditor, setTechnicalEditor] = useState(false);
   const [library, setLibrary] = useState(false);
@@ -91,7 +123,7 @@ export default function PieceAssemblyPanel({ piece: basePiece, sector, onDetails
       // Every occurrence can resolve to the same module. Refresh them together after a revision.
       void client.invalidateQueries({ queryKey: ['piece-assembly', sector?.accountId, sector?.id, sector?.generation] });
     }} onClose={() => setEditor(false)} /> : <>
-      <AssemblyView key={`${piece.id}:${query.data?.id}:${query.data?.version}`} piece={piece} document={query.error ? null : query.data} technicalByPiece={documents} sector={sector} onDetails={onDetails} />
+      <AssemblyView key={`${piece.id}:${query.data?.id}:${query.data?.version}`} piece={piece} document={query.error ? null : query.data} technicalByPiece={documents} sector={sector} onDetails={onDetails} moduleOption={moduleOption} />
       {canEdit && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setTechnicalEditor(true)}>Conferir operações, material e veio</Button><Button variant="outline" onClick={() => setLibrary(true)}>Biblioteca de referências</Button></div>}
       {canEdit && !query.isPending && !query.error && <Button variant="outline" onClick={() => setEditor(true)}>Cadastrar / importar e validar montagem</Button>}
     </>}

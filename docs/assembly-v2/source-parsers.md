@@ -64,3 +64,11 @@ A aparência segue esta prioridade: amostra autorizada cadastrada no catálogo d
 Para atualizar quando sair um catálogo novo: `python3 scripts/extract-duratex-palette.py CATALOGO.pdf` (requer poppler). O script só lê o PDF; revise nomes e superfícies antes do commit. A superfície gerada (`src/lib/pieceSurfaceTexture.mjs`) é determinística, contínua entre ladrilhos e tem escala física (ladrilho de 1200 mm, ~1,17 mm/pixel). As cores da paleta por padrão são aproximações digitais e aparecem identificadas como tal na interface. Para fidelidade de cor, cadastre a imagem oficial do fabricante (por exemplo, ConectaBIM Duratex, conforme os termos de uso da conta da empresa) em `materiais_texturas` e associe-a ao material; todas as ocorrências desse material passam a usá-la.
 
 Operações lidas de programas (KDT/CIX) ainda pendentes de conferência aparecem em tamanho real como contorno laranja ("prévia"), sem escavar o sólido. Só operações validadas viram cavidades.
+
+## Vista opcional da peça no módulo (montagem estimada)
+
+O módulo é identificado pela mesma importação + pedido (coluna AC) + identificador do item Promob (coluna AF). No lote de referência, isso agrupa, por exemplo, as 10 peças de um armário de cozinha e as 17 de um gaveteiro com 2 gavetas. A leitura é limitada (até 300 registros), usa o índice por importação e levou cerca de 3 ms em produção.
+
+O CSV não contém coordenadas de montagem. `src/lib/moduleAssemblyEstimate.mjs` estima as posições pela função de cada peça (nome: laterais, bases, fundo, prateleiras, travessas, portas, peças de gaveta) e pelas próprias medidas. A caixa do módulo vem das laterais (altura F, profundidade G) e das bases (largura F + 2 espessuras). As gavetas são montadas a partir das peças do mesmo tipo e empilhadas. Peças sem função reconhecida ficam ao lado do módulo, marcadas "sem posição estimada".
+
+A vista é opcional ("Ver a peça no módulo"), interna e só é carregada quando ligada. Ela exibe a peça consultada em destaque, com as demais transparentes. Ela não substitui a montagem validada, não aparece no guia externo do cliente/montador e é sempre rotulada como estimada.
