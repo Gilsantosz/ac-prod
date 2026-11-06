@@ -1,0 +1,200 @@
+import * as THREE from 'three';
+import { normalizeTechnicalDocument, technicalFaceFrame, technicalFacePoint } from './pieceTechnicalModel.mjs';
+
+// A bounded, local BSP boolean. It subtracts confirmed final solids; it does not
+// execute a CNC program, interpret tool compensation, or infer a tool diameter.
+const EPSILON = 0.00001;
+const MAX_POLYGONS = 24000;
+class Vertex {
+  constructor(position, normal) { this.position = position; this.normal = normal; }
+  clone() { return new Vertex(this.position.clone(), this.normal.clone()); }
+  interpolate(other, ratio) { return new Vertex(this.position.clone().lerp(other.position, ratio), this.normal.clone().lerp(other.normal, ratio).normalize()); }
+  flip() { this.normal.negate(); }
+}
+class Polygon {
+  constructor(vertices, material = 6) {
+    this.vertices = vertices; this.material = material;
+    this.normal = new THREE.Vector3().subVectors(vertices[1].position, vertices[0].position)
+      .cross(new THREE.Vector3().subVectors(vertices[2].position, vertices[0].position)).normalize();
+    this.distance = this.normal.dot(vertices[0].position);
+  }
+  clone() { return new Polygon(this.vertices.map(v => v.clone()), this.material); }
+  flip() { this.vertices.reverse().forEach(v => v.flip()); this.normal.negate(); this.distance = -this.distance; }
+}
+class Partition {
+  constructor(polygons = [], depth = 0) { this.depth = depth; this.polygons = []; this.build(polygons); }
+  split(polygon, aligned, opposed, front, back) {
+    let combined = 0;
+    const sides = polygon.vertices.map(v => {
+      const distance = this.normal.dot(v.position) - this.distance;
+      const side = distance < -EPSILON ? 2 : distance > EPSILON ? 1 : 0; combined |= side; return side;
+    });
+    if (combined === 0) (this.normal.dot(polygon.normal) > 0 ? aligned : opposed).push(polygon);
+    else if (combined === 1) front.push(polygon);
+    else if (combined === 2) back.push(polygon);
+    else {
+      const f = [], b = [];
+      for (let i = 0; i < polygon.vertices.length; i++) {
+        const j = (i + 1) % polygon.vertices.length, a = polygon.vertices[i], z = polygon.vertices[j];
+        if (sides[i] !== 2) f.push(a);
+        if (sides[i] !== 1) b.push(sides[i] === 2 ? a : a.clone());
+        if ((sides[i] | sides[j]) === 3) {
+          const delta = new THREE.Vector3().subVectors(z.position, a.position);
+          const ratio = (this.distance - this.normal.dot(a.position)) / this.normal.dot(delta);
+          const v = a.interpolate(z, Math.max(0, Math.min(1, ratio))); f.push(v); b.push(v.clone());
+        }
+      }
+      if (f.length >= 3) front.push(new Polygon(f, polygon.material));
+      if (b.length >= 3) back.push(new Polygon(b, polygon.material));
+    }
+  }
+  build(polygons) {
+    if (!polygons.length) return;
+    if (polygons.length > MAX_POLYGONS || this.depth > 600) throw new Error('Operações excedem o limite de visualização interativa.');
+    if (!this.normal) { this.normal = polygons[0].normal.clone(); this.distance = polygons[0].distance; }
+    const front = [], back = [];
+    polygons.forEach(p => this.split(p, this.polygons, this.polygons, front, back));
+    if (front.length) { this.front ||= new Partition([], this.depth + 1); this.front.build(front); }
+    if (back.length) { this.back ||= new Partition([], this.depth + 1); this.back.build(back); }
+  }
+  all() { return this.polygons.concat(this.front?.all() || [], this.back?.all() || []); }
+  invert() {
+    this.polygons.forEach(p => p.flip()); if (this.normal) this.normal.negate(); this.distance = -this.distance;
+    this.front?.invert(); this.back?.invert(); [this.front, this.back] = [this.back, this.front];
+  }
+  clip(polygons) {
+    if (!this.normal) return polygons.slice();
+    let front = [], back = [];
+    polygons.forEach(p => this.split(p, front, back, front, back));
+    if (this.front) front = this.front.clip(front);
+    back = this.back ? this.back.clip(back) : [];
+    return front.concat(back);
+  }
+  clipTo(other) { this.polygons = other.clip(this.polygons); this.front?.clipTo(other); this.back?.clipTo(other); }
+}
+function polygonsFromGeometry(geometry, cutter = false) {
+  const positions = geometry.attributes.position, normals = geometry.attributes.normal;
+  const index = geometry.index, count = index ? index.count : positions.count, polygons = [];
+  for (let i = 0; i < count; i += 3) {
+    const vertices = [0, 1, 2].map(offset => {
+      const n = index ? index.getX(i + offset) : i + offset;
+      return new Vertex(new THREE.Vector3().fromBufferAttribute(positions, n), new THREE.Vector3().fromBufferAttribute(normals, n));
+    });
+    if (new THREE.Vector3().subVectors(vertices[1].position, vertices[0].position).cross(new THREE.Vector3().subVectors(vertices[2].position, vertices[0].position)).lengthSq() < 1e-14) continue;
+    const group = geometry.groups.find(g => i >= g.start && i < g.start + g.count);
+    const polygon=new Polygon(vertices,cutter?6:group?.materialIndex||0);
+    if(!cutter&&geometry.userData.finalProfile){const n=polygon.normal;polygon.material=n.z>.99?4:n.z<-.99?5:n.x>.99?0:n.x<-.99?1:n.y>.99?2:n.y<-.99?3:6;}
+    polygons.push(polygon);
+  }
+  return polygons;
+}
+function subtract(board, cutter) {
+  const a = new Partition(board.map(p => p.clone())), b = new Partition(cutter);
+  a.invert(); a.clipTo(b); b.clipTo(a); b.invert(); b.clipTo(a); b.invert(); a.build(b.all()); a.invert();
+  const result = a.all();
+  if (result.length > MAX_POLYGONS) throw new Error('Malha excede o limite de visualização interativa.');
+  return result;
+}
+function geometryFromPolygons(polygons, dimensions) {
+  const positions = [], normals = [], uv = [], groups = [];
+  // Keep one draw group per physical material rather than one per BSP polygon.
+  // A six-hole piece can contain thousands of polygons but still needs <=7 draws.
+  for (const polygon of [...polygons].sort((a,b)=>a.material-b.material)) {
+    const start = positions.length / 3;
+    for (let j = 2; j < polygon.vertices.length; j++) for (const v of [polygon.vertices[0], polygon.vertices[j - 1], polygon.vertices[j]]) {
+      positions.push(v.position.x, v.position.y, v.position.z); normals.push(v.normal.x, v.normal.y, v.normal.z);
+      const n = polygon.normal;
+      // UVs are expressed in physical mm. Each material supplies its sample scale.
+      if (Math.abs(n.z) >= Math.abs(n.x) && Math.abs(n.z) >= Math.abs(n.y)) uv.push(v.position.x + dimensions[0] / 2, v.position.y + dimensions[1] / 2);
+      else if (Math.abs(n.x) >= Math.abs(n.y)) uv.push(v.position.y + dimensions[1] / 2, v.position.z + dimensions[2] / 2);
+      else uv.push(v.position.x + dimensions[0] / 2, v.position.z + dimensions[2] / 2);
+    }
+    const count=positions.length/3-start,previous=groups.at(-1);
+    if(previous?.materialIndex===polygon.material)previous.count+=count;
+    else groups.push({start,count,materialIndex:polygon.material});
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  groups.forEach(g => geometry.addGroup(g.start, g.count, g.materialIndex));
+  geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+  return geometry;
+}
+function closedShape(points) {
+  const shape = new THREE.Shape(); shape.moveTo(...points[0]); points.slice(1).forEach(p => shape.lineTo(...p)); shape.closePath(); return shape;
+}
+function cavityProfile(op) {
+  if (Array.isArray(op.path) && op.path.length >= 3) return closedShape(op.path);
+  if (Array.isArray(op.path) && op.path.length === 2) {
+    const [a, b] = op.path, angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const radius = op.width / 2, nx = -Math.sin(angle) * radius, ny = Math.cos(angle) * radius;
+    const shape = new THREE.Shape(); shape.moveTo(a[0] + nx, a[1] + ny); shape.lineTo(b[0] + nx, b[1] + ny);
+    if (op.end_style === 'round') shape.absarc(b[0], b[1], radius, angle + Math.PI / 2, angle - Math.PI / 2, true);
+    else shape.lineTo(b[0] - nx, b[1] - ny);
+    shape.lineTo(a[0] - nx, a[1] - ny);
+    if (op.end_style === 'round') shape.absarc(a[0], a[1], radius, angle - Math.PI / 2, angle - Math.PI * 1.5, true);
+    shape.closePath(); return shape;
+  }
+  const a = op.angle * Math.PI / 180;
+  return closedShape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [op.x + Math.cos(a) * x * op.length / 2 - Math.sin(a) * y * op.width / 2, op.y + Math.sin(a) * x * op.length / 2 + Math.cos(a) * y * op.width / 2]));
+}
+function cutterGeometry(op, dimensions) {
+  const frame = technicalFaceFrame(op.face, dimensions), normal = new THREE.Vector3(...frame.normal);
+  const extra = Math.min(0.01, dimensions[2] / 1000);
+  // The exit floor remains exactly at the confirmed depth. Epsilon only extends
+  // outside the entry/exit surface, preventing coincident boolean planes.
+  let geometry;
+  if (op.type === 'hole') {
+    geometry = new THREE.CylinderGeometry(op.diameter / 2, op.diameter / 2, op.depth + extra * (op.through ? 2 : 1), 48);
+    geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal));
+    const point = new THREE.Vector3(...technicalFacePoint(op.face, dimensions, op.x, op.y, op.depth / 2)).addScaledVector(normal, op.through ? 0 : extra / 2);
+    geometry.translate(point.x, point.y, point.z);
+  } else {
+    geometry = new THREE.ExtrudeGeometry(cavityProfile(op), { depth: op.depth + extra * (op.through ? 2 : 1), bevelEnabled: false, curveSegments: 24, steps: 1 });
+    const u = new THREE.Vector3(...frame.u), v = new THREE.Vector3(...frame.v), inward = normal.clone().negate();
+    const matrix = new THREE.Matrix4().makeBasis(u, v, inward);
+    matrix.setPosition(new THREE.Vector3(...frame.origin).addScaledVector(normal, extra));
+    geometry.applyMatrix4(matrix);
+    // A face frame can be left-handed because A/B share the same XY coordinates.
+    // Reverse triangle winding when the affine basis changes handedness.
+    if (matrix.determinant() < 0) {
+      const p = geometry.attributes.position, n = geometry.attributes.normal, uv = geometry.attributes.uv;
+      for (let i = 0; i < p.count; i += 3) for (const attr of [p, n, uv]) for (let axis = 0; axis < attr.itemSize; axis++) {
+        const a = (i + 1) * attr.itemSize + axis, b = (i + 2) * attr.itemSize + axis;
+        [attr.array[a], attr.array[b]] = [attr.array[b], attr.array[a]];
+      }
+    }
+  }
+  return geometry;
+}
+
+export function buildPieceTechnicalGeometry(piece, input) {
+  const document = normalizeTechnicalDocument(piece, input), issues = [...document.warnings];
+  if (!document.dimensions) return { geometry: null, document, issues: ['Medidas estruturadas indisponíveis.'], appliedOperationIds: [] };
+  const dimensions = document.dimensions;
+  const profile = document.operations.find(op => op.type === 'profile');
+  let base;
+  if (profile) {
+    base = new THREE.ExtrudeGeometry(closedShape(profile.path), { depth: dimensions[2], bevelEnabled: false, steps: 1 });
+    base.translate(-dimensions[0] / 2, -dimensions[1] / 2, -dimensions[2] / 2);
+    base.userData.finalProfile=true;
+  } else base = new THREE.BoxGeometry(...dimensions);
+  const basePolygons = polygonsFromGeometry(base); base.dispose();
+  let polygons = basePolygons, appliedOperationIds = profile ? [profile.id] : [];
+  try {
+    for (const op of document.operations.filter(op => op.type !== 'profile')) {
+      const cutter = cutterGeometry(op, dimensions);
+      try { polygons = subtract(polygons, polygonsFromGeometry(cutter, true)); appliedOperationIds.push(op.id); }
+      finally { cutter.dispose(); }
+    }
+  } catch (error) {
+    // Preserve a useful unmachined model; never present partially failed cuts as
+    // the complete confirmed result. UI retains all operation references.
+    issues.push(`${error.message} Exibida somente a geometria pelas medidas.`);
+    polygons = basePolygons; appliedOperationIds = [];
+  }
+  const geometry = geometryFromPolygons(polygons, dimensions);
+  geometry.userData = { appliedOperationIds, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
+  return { geometry, document, issues, appliedOperationIds };
+}

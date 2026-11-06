@@ -1,5 +1,6 @@
 import { descriptionMeasureSequence } from './pieceProjectSpecification.mjs';
 import { parsePieceMeasureSearch, matchesPieceMeasureSequence } from './pieceMeasureSearch.mjs';
+import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 
 const positive = value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
 
@@ -17,8 +18,14 @@ export function consultationMeasureSequence(piece = {}) {
 }
 
 export function formatConsultationMeasures(piece) {
-  const sequence = consultationMeasureSequence(piece);
-  if (!sequence.length) return 'Não informadas no CSV';
+  let sequence = pieceBoxDimensions(piece);
+  // A missing-list product can differ from its linked physical component. Keep
+  // the CSV product source, without presenting a repeated fourth value as an axis.
+  if (piece?.is_documented_missing && !piece.physical_identity_available) {
+    const source = consultationMeasureSequence(piece);
+    sequence = source.length === 3 ? source : source.length === 4 && source[3] === source[1] ? source.slice(0, 3) : null;
+  }
+  if (!sequence?.length) return 'Não informadas no CSV';
   return sequence.map(value => value === null ? '—' : value.toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })).join(' × ') + ' mm';
 }
 

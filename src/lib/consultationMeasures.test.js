@@ -5,10 +5,10 @@ import { buildConsultationView, decorateConsultationPieces, filterConsultationRo
 
 const piece = extra => ({ id: 'p', is_active: true, quantity: 1, route_steps: ['cut'], completed_steps: [], length: 96, width: 450, thickness: 15, height: 96, piece_name: 'LATERAL DIREITA GAVETA 450X96X15X96MM FREIJO IMPERIAL', ...extra });
 describe('source measurements in lot consultation', () => {
-  it('retains all four CSV dimensions in order without rotating or changing the registered cut axes', () => {
-    const row = piece({ is_documented_missing: true, physical_identity_available: true, source_description: 'GAVETA 450X96X15X96MM' });
+  it('retains the raw search sequence and displays exactly the three structured PCP axes', () => {
+    const row = piece({ pcp_import_batch_id: 'batch', is_documented_missing: true, physical_identity_available: true, source_description: 'GAVETA 450X96X15X96MM' });
     expect(consultationMeasureSequence(row)).toEqual([450, 96, 15, 96]);
-    expect(formatConsultationMeasures(row)).toBe('450 × 96 × 15 × 96 mm');
+    expect(formatConsultationMeasures(row)).toBe('450 × 96 × 15 mm');
     expect([row.length, row.width, row.thickness, row.height]).toEqual([96, 450, 15, 96]);
   });
   it('uses the CSV product sequence rather than a different linked component or raw material', () => {
@@ -16,9 +16,9 @@ describe('source measurements in lot consultation', () => {
     expect(formatConsultationMeasures(row)).toBe('2600 × 120 × 18 mm');
     expect(formatConsultationMeasures({ ...row, source_description: 'PRODUTO SEM MEDIDA', piece_name: 'PRODUTO SEM MEDIDA' })).toBe('Não informadas no CSV');
   });
-  it('displays an explicit fourth value while keeping the existing ambiguous-axis drawing safeguard', () => {
+  it('keeps ambiguous raw descriptions out of the structured dimension legend', () => {
     const row = piece({ piece_name: 'PEÇA 381,5x6x6x692 mm' });
-    expect(formatConsultationMeasures(row)).toBe('381,5 × 6 × 6 × 692 mm');
+    expect(formatConsultationMeasures(row)).toBe('96 × 450 × 15 mm');
     expect(descriptionDimensions(row.piece_name)).toBeNull();
   });
   it('uses registered dimensions if no unique source sequence can be identified, without parsing the stock board', () => {

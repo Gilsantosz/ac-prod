@@ -1,0 +1,604 @@
+{
+  "source_sha256": "cfd53b5ffe7e4c79434ac93ea1ca91a81832bc78312c4615504bbd652e167a6d",
+  "records": 2560,
+  "columns": [
+    33
+  ],
+  "examples": [
+    {
+      "example_index": 0,
+      "dimensions_mm": [
+        350,
+        152,
+        15
+      ],
+      "drawing_matches": 1,
+      "programs": [
+        {
+          "sha256": "688c148bf5a39c73d6a05d1d8cf16c3469e379ea031a974711b0bd9b00f026ab",
+          "format": "kdt-panel-xml",
+          "status": "review_required",
+          "unit": "mm",
+          "dimensions_mm": [
+            350,
+            152,
+            15
+          ],
+          "face_candidate": "A",
+          "operations": [
+            {
+              "type": "hole",
+              "x": 12.5,
+              "y": 115,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": null
+            },
+            {
+              "type": "hole",
+              "x": 12.5,
+              "y": 52,
+              "diameter": 8,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": null
+            },
+            {
+              "type": "hole",
+              "x": 12.5,
+              "y": 20,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": null
+            },
+            {
+              "type": "hole",
+              "x": 342.5,
+              "y": 115,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": null
+            },
+            {
+              "type": "hole",
+              "x": 342.5,
+              "y": 52,
+              "diameter": 8,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": null
+            },
+            {
+              "type": "hole",
+              "x": 342.5,
+              "y": 20,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": null
+            },
+            {
+              "type": "slot",
+              "x": null,
+              "y": null,
+              "diameter": null,
+              "width": 7,
+              "depth": 6,
+              "path": [
+                [
+                  0,
+                  139
+                ],
+                [
+                  350,
+                  139
+                ]
+              ],
+              "through": null
+            }
+          ],
+          "unsupported": [],
+          "warnings": [
+            "Confirme unidade, face e transformação do referencial antes de validar cavidades ou orientações."
+          ],
+          "raster_comparison": {
+            "status": "review_required",
+            "comparisons": [
+              {
+                "name": "identity",
+                "max_residual_mm": 5.027967533753468,
+                "rms_residual_mm": 4.609052372795031,
+                "within_visual_uncertainty": false,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              },
+              {
+                "name": "mirror_x",
+                "max_residual_mm": 1.1503962115803066,
+                "rms_residual_mm": 0.6139292183820787,
+                "within_visual_uncertainty": true,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              },
+              {
+                "name": "mirror_y",
+                "max_residual_mm": 17.685340680231086,
+                "rms_residual_mm": 16.345585325443462,
+                "within_visual_uncertainty": false,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              },
+              {
+                "name": "rotation_180",
+                "max_residual_mm": 16.96747440888042,
+                "rms_residual_mm": 15.694320786238837,
+                "within_visual_uncertainty": false,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              }
+            ],
+            "confirmed": false,
+            "reason": "Correspondência visual é candidata. Confirme o referencial da máquina e a face com a fonte técnica."
+          }
+        },
+        {
+          "sha256": "b96fc31584ff060bf2c3bfd00e4b182c2652f756a24a7f0d85047027b7377f27",
+          "format": "kdt-panel-xml",
+          "status": "review_required",
+          "unit": "mm",
+          "dimensions_mm": [
+            350,
+            152,
+            15
+          ],
+          "face_candidate": "B",
+          "operations": [
+            {
+              "type": "hole",
+              "x": 178,
+              "y": 76,
+              "diameter": 5.1,
+              "width": null,
+              "depth": 1,
+              "path": null,
+              "through": null
+            },
+            {
+              "type": "hole",
+              "x": 50,
+              "y": 76,
+              "diameter": 5.1,
+              "width": null,
+              "depth": 1,
+              "path": null,
+              "through": null
+            }
+          ],
+          "unsupported": [],
+          "warnings": [
+            "Confirme unidade, face e transformação do referencial antes de validar cavidades ou orientações."
+          ]
+        },
+        {
+          "sha256": "35a84cebb6721799bb8605ef09f135de283655a17fce8e30a24072c2b3e6ffc3",
+          "format": "bpp",
+          "status": "unsupported",
+          "unit": "mm",
+          "dimensions_mm": null,
+          "face_candidate": "A",
+          "operations": [],
+          "unsupported": [],
+          "warnings": [
+            "Arquivo preservado; formato/dialeto depende de parser adicional. Programas nunca são executados."
+          ]
+        },
+        {
+          "sha256": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "format": "biesse-cix-cid3-literals",
+          "status": "review_required",
+          "unit": "mm",
+          "dimensions_mm": [
+            350,
+            152,
+            15
+          ],
+          "face_candidate": "A",
+          "operations": [
+            {
+              "type": "hole",
+              "x": 7.5,
+              "y": 20,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": false
+            },
+            {
+              "type": "hole",
+              "x": 7.5,
+              "y": 52,
+              "diameter": 8,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": false
+            },
+            {
+              "type": "hole",
+              "x": 7.5,
+              "y": 115,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": false
+            },
+            {
+              "type": "hole",
+              "x": 337.5,
+              "y": 115,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": false
+            },
+            {
+              "type": "hole",
+              "x": 337.5,
+              "y": 52,
+              "diameter": 8,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": false
+            },
+            {
+              "type": "hole",
+              "x": 337.5,
+              "y": 20,
+              "diameter": 5,
+              "width": null,
+              "depth": 12.5,
+              "path": null,
+              "through": false
+            },
+            {
+              "type": "slot",
+              "x": null,
+              "y": null,
+              "diameter": null,
+              "width": 7,
+              "depth": 6,
+              "path": [
+                [
+                  -2,
+                  139
+                ],
+                [
+                  352,
+                  139
+                ]
+              ],
+              "through": null
+            }
+          ],
+          "unsupported": [],
+          "warnings": [
+            "Confirme unidade, face e transformação do referencial antes de validar cavidades ou orientações."
+          ],
+          "raster_comparison": {
+            "status": "review_required",
+            "comparisons": [
+              {
+                "name": "identity",
+                "max_residual_mm": 1.1503962115803066,
+                "rms_residual_mm": 0.6139292183820787,
+                "within_visual_uncertainty": true,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              },
+              {
+                "name": "mirror_x",
+                "max_residual_mm": 5.027967533753468,
+                "rms_residual_mm": 4.609052372795031,
+                "within_visual_uncertainty": false,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              },
+              {
+                "name": "mirror_y",
+                "max_residual_mm": 16.96747440888042,
+                "rms_residual_mm": 15.694320786238837,
+                "within_visual_uncertainty": false,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              },
+              {
+                "name": "rotation_180",
+                "max_residual_mm": 17.685340680231086,
+                "rms_residual_mm": 16.345585325443462,
+                "within_visual_uncertainty": false,
+                "visualization_uncertainty_mm": 3.3386327503974558,
+                "manufacturing_tolerance_mm": null,
+                "confirmed": false
+              }
+            ],
+            "confirmed": false,
+            "reason": "Correspondência visual é candidata. Confirme o referencial da máquina e a face com a fonte técnica."
+          }
+        },
+        {
+          "sha256": "cbc854b27669c3eb555172edb85a944a8521caa0f3ad32861a8f7e13f75a6a51",
+          "format": "biesse-cix-cid3-literals",
+          "status": "review_required",
+          "unit": "mm",
+          "dimensions_mm": [
+            350,
+            152,
+            15
+          ],
+          "face_candidate": "B",
+          "operations": [
+            {
+              "type": "hole",
+              "x": 172,
+              "y": 76,
+              "diameter": 5.1,
+              "width": null,
+              "depth": 1,
+              "path": null,
+              "through": false
+            },
+            {
+              "type": "hole",
+              "x": 300,
+              "y": 76,
+              "diameter": 5.1,
+              "width": null,
+              "depth": 1,
+              "path": null,
+              "through": false
+            }
+          ],
+          "unsupported": [],
+          "warnings": [
+            "Confirme unidade, face e transformação do referencial antes de validar cavidades ou orientações."
+          ]
+        },
+        {
+          "sha256": "508f038f0d65a97be3104f32f4b4b1c8287fa81ed6f8634c37d40309176534f8",
+          "format": "scx",
+          "status": "unsupported",
+          "unit": "mm",
+          "dimensions_mm": null,
+          "face_candidate": "A",
+          "operations": [],
+          "unsupported": [],
+          "warnings": [
+            "Arquivo preservado; formato/dialeto depende de parser adicional. Programas nunca são executados."
+          ]
+        },
+        {
+          "sha256": "6a393756cc1888d63fedabc80db4d273ab0c89c7bda0551ab01dd008d891ca5d",
+          "format": "pgm",
+          "status": "unsupported",
+          "unit": "mm",
+          "dimensions_mm": null,
+          "face_candidate": "A",
+          "operations": [],
+          "unsupported": [],
+          "warnings": [
+            "Arquivo preservado; formato/dialeto depende de parser adicional. Programas nunca são executados."
+          ]
+        },
+        {
+          "sha256": "bef0b55567e7da6eabfe6eebbe9ace9bc1c253f309754a5d74edf7cd22835182",
+          "format": "pgm",
+          "status": "unsupported",
+          "unit": "mm",
+          "dimensions_mm": null,
+          "face_candidate": "B",
+          "operations": [],
+          "unsupported": [],
+          "warnings": [
+            "Arquivo preservado; formato/dialeto depende de parser adicional. Programas nunca são executados."
+          ]
+        },
+        {
+          "sha256": "4c2d0b8b52e88b961950b0ef580ba0464137771fda658670dad0572ffa9903a7",
+          "format": "mpr",
+          "status": "unsupported",
+          "unit": "mm",
+          "dimensions_mm": null,
+          "face_candidate": "A",
+          "operations": [],
+          "unsupported": [],
+          "warnings": [
+            "Arquivo preservado; formato/dialeto depende de parser adicional. Programas nunca são executados."
+          ]
+        },
+        {
+          "sha256": "4e187b3991dc05c0bb90702ae6bb84e1324ef18499edeca43e1225da0740c744",
+          "format": "mpr",
+          "status": "unsupported",
+          "unit": "mm",
+          "dimensions_mm": null,
+          "face_candidate": "B",
+          "operations": [],
+          "unsupported": [],
+          "warnings": [
+            "Arquivo preservado; formato/dialeto depende de parser adicional. Programas nunca são executados."
+          ]
+        }
+      ],
+      "drawing": {
+        "sha256": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "status": "review_required",
+        "format": "bmp-monochrome",
+        "calibration": {
+          "status": "candidate",
+          "confirmed": false,
+          "source_region": {
+            "x": 111,
+            "y": 105,
+            "width": 629,
+            "height": 273.5
+          },
+          "mm_per_pixel": [
+            0.5564387917329093,
+            0.5557586837294333
+          ],
+          "relative_aspect_error": 0.0012229987987783387,
+          "visualization_aspect_limit": 0.025,
+          "uncertainty": {
+            "pixel_region": "Centro do traço do contorno; espessura e quantização limitam a leitura.",
+            "localization_pixels": 6,
+            "localization_mm": 3.3386327503974558,
+            "manufacturing_tolerance_mm": null
+          }
+        },
+        "circular_marks": [
+          {
+            "x": 8.068362480127185,
+            "y": 20.285191956124315,
+            "diameter": null,
+            "depth": null
+          },
+          {
+            "x": 337.4801271860095,
+            "y": 20.285191956124315,
+            "diameter": null,
+            "depth": null
+          },
+          {
+            "x": 8.624801271860095,
+            "y": 52.24131627056673,
+            "diameter": null,
+            "depth": null
+          },
+          {
+            "x": 337.75834658187597,
+            "y": 52.24131627056673,
+            "diameter": null,
+            "depth": null
+          },
+          {
+            "x": 8.068362480127185,
+            "y": 115.04204753199268,
+            "diameter": null,
+            "depth": null
+          },
+          {
+            "x": 337.4801271860095,
+            "y": 115.04204753199268,
+            "diameter": null,
+            "depth": null
+          }
+        ],
+        "linear_marks": [
+          {
+            "x": 174.99999999999997,
+            "y": 138.93967093235833,
+            "path": [
+              [
+                3.3386327503974558,
+                138.93967093235833
+              ],
+              [
+                346.6613672496025,
+                138.93967093235833
+              ]
+            ],
+            "width": null,
+            "depth": null
+          }
+        ]
+      }
+    },
+    {
+      "example_index": 1,
+      "dimensions_mm": [
+        2180,
+        620,
+        6
+      ],
+      "drawing_matches": 1,
+      "programs": [],
+      "drawing": {
+        "sha256": "e52db342565152b1f35741fa74e496c9c5e402090518a119aa1697fc84ec765c",
+        "status": "review_required",
+        "format": "bmp-monochrome",
+        "calibration": {
+          "status": "unavailable",
+          "source_region": {
+            "x": 53,
+            "y": 211,
+            "width": 742.5,
+            "height": 211.5
+          },
+          "reason": "Contorno recortado pela imagem; calibração recusada."
+        },
+        "circular_marks": [],
+        "linear_marks": []
+      }
+    }
+  ],
+  "limitations": [
+    "Output omits customer names, identifiers and original industrial filenames.",
+    "Native A/B and machine coordinate transforms remain unvalidated.",
+    "Raster localization uncertainty is not a manufacturing tolerance.",
+    "No supplied program was executed and no production records were changed."
+  ],
+  "raw_grain_flags": [
+    {
+      "example_index": 0,
+      "format": "CutList XML",
+      "part_attribute": "Grain",
+      "value": "0",
+      "association": "Exact drawing reference",
+      "semantics": "pending",
+      "direction": null,
+      "confirmed": false
+    },
+    {
+      "example_index": 1,
+      "format": "CutList XML",
+      "part_attribute": "Grain",
+      "value": "1",
+      "association": "Exact drawing reference",
+      "semantics": "pending",
+      "direction": null,
+      "confirmed": false
+    }
+  ],
+  "archive_read_probe": {
+    "environment": "local Node.js, in-memory read only",
+    "archives": 2,
+    "identified": 2345,
+    "accepted": 2345,
+    "rejected": 0,
+    "uncompressed_bytes": 21462501,
+    "elapsed_ms": 1031,
+    "production_writes": 0,
+    "source_bytes_persisted": false,
+    "limitation": "This measures bounded ZIP expansion, not integrated remote capacity."
+  }
+}
