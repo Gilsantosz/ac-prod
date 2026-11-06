@@ -72,3 +72,7 @@ O módulo é identificado pela mesma importação + pedido (coluna AC) + identif
 O CSV não contém coordenadas de montagem. `src/lib/moduleAssemblyEstimate.mjs` estima as posições pela função de cada peça (nome: laterais, bases, fundo, prateleiras, travessas, portas, peças de gaveta) e pelas próprias medidas. A caixa do módulo vem das laterais (altura F, profundidade G) e das bases (largura F + 2 espessuras). As gavetas são montadas a partir das peças do mesmo tipo e empilhadas. Peças sem função reconhecida ficam ao lado do módulo, marcadas "sem posição estimada".
 
 A vista é opcional ("Ver a peça no módulo"), interna e só é carregada quando ligada. Ela exibe a peça consultada em destaque, com as demais transparentes. Ela não substitui a montagem validada, não aparece no guia externo do cliente/montador e é sempre rotulada como estimada.
+
+## Aplicação em produção (2026-11-06)
+
+A migration `20261105170721_piece_reference_fidelity_v2.sql` foi aplicada em produção em seis partes, porque o envio único era cancelado na confirmação. O conteúdo é o mesmo do arquivo, sem o `BEGIN`/`COMMIT` externo. No histórico do Supabase aparecem os nomes `piece_reference_fidelity_v2_p1_tables` até `piece_reference_fidelity_v2_p6_storage_guide`, mais um registro de teste `piece_reference_fidelity_v2_probe` que só executou `SELECT 1`. O rollback continua sendo `supabase/rollbacks/20261105170721_piece_reference_fidelity_v2.sql`.
