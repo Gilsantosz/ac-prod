@@ -33,14 +33,14 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   if (!current || !pieceBoxDimensions(current.piece)) return <p role="status" className="p-4 text-sm">Medidas válidas não disponíveis para gerar o 3D desta ocorrência. Consulte o detalhamento e confira o cadastro.</p>;
   return <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_240px]" aria-label="Visualização 3D da peça">
     <div className="space-y-3 min-w-0">
-      {!external && !document?.validated && moduleOption?.available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!moduleOption.enabled} onChange={e => { moduleOption.onToggle(e.target.checked); setMode(e.target.checked ? 'module' : 'isolated'); setTransparent(e.target.checked); }} />Ver a peça no módulo · montagem estimada pelo CSV (opcional)</label>}
+      {!external && !document?.validated && moduleOption?.available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!moduleOption.enabled} onChange={e => { moduleOption.onToggle(e.target.checked); setMode(e.target.checked ? 'module' : 'isolated'); setTransparent(false); }} />Ver a peça no módulo · montagem estimada pelo CSV (opcional)</label>}
       {moduleOption?.enabled && moduleOption.loading && <p role="status" className="text-sm">Reunindo as peças do módulo…</p>}
       {moduleOption?.enabled && moduleOption.error && <p role="alert" className="text-sm">{moduleOption.error}</p>}
       {moduleOption?.enabled && estimate && !moduleParts && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{estimate.reason}</p>}
       {showModule && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-200">Montagem estimada · pedido {moduleOption.key.order} · item Promob {moduleOption.key.item}: {estimate.placed} peça(s) posicionada(s) pela função e pelas medidas{estimate.unplaced ? `; ${estimate.unplaced} sem posição estimada, exibida(s) ao lado` : ''}. Não substitui a montagem validada nem orienta o cliente.</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant={mode === 'isolated' ? 'default' : 'outline'} size="sm" onClick={() => setMode('isolated')}>Ver peça isolada</Button>
-        {moduleParts && <Button variant={mode === 'module' ? 'default' : 'outline'} size="sm" onClick={() => { setMode('module'); setTransparent(true); }}>Peça no módulo</Button>}
+        {moduleParts && <Button variant={mode === 'module' ? 'default' : 'outline'} size="sm" onClick={() => setMode('module')}>Peça no módulo</Button>}
         {document?.validated && <><Button variant={mode === 'assembled' ? 'default' : 'outline'} size="sm" onClick={() => setMode('assembled')}>Montada</Button><Button variant={mode === 'exploded' ? 'default' : 'outline'} size="sm" onClick={() => setMode('exploded')}>Explodida</Button></>}
       </div>
       {mode === 'exploded' && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
@@ -56,6 +56,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
       <p className="text-sm">{current.piece.material || 'Material não informado'}</p>
       <p className="text-xs text-muted-foreground">{technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : 'Geometria simplificada pelas medidas.'} {technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</p>
       <p className="text-xs text-muted-foreground">{technical.appearance.label}</p>
+      <p className="text-xs text-muted-foreground">{technical.appearance.edgeLabel}</p>
       <p className="text-xs text-muted-foreground">{grainLabel(technical.grain)}</p>
       {technical.warnings.map((message, index) => <p key={index} role="status" className="text-xs text-amber-700 dark:text-amber-300">{message}</p>)}
       {operation && <p className="text-xs">Operação selecionada · {operation}</p>}

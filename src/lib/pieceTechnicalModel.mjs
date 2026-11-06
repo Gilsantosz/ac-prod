@@ -148,6 +148,7 @@ export function technicalAppearance(piece, document) {
     && validTextureUrl(registered.texture_url) && hasSource(registered.texture_source) && finite(registered.grain_axis_degrees) && Math.abs(registered.grain_axis_degrees)<=360
     ? { url: registered.texture_url, width: registered.texture_width_mm, height: registered.texture_height_mm, axis: registered.grain_axis_degrees, source: registered.texture_source } : null;
   const directed = grain.state === 'validated' || grain.state === 'source';
+  const banded = piece?.cut_plan?.edgeBanded === true || (Array.isArray(piece?.route_steps) && piece.route_steps.some(step => /BORDE/i.test(String(step))));
   const paletteColor = pattern?.colors?.base;
   // A registered sample is preferred. Without it, a deterministic surface is generated
   // from the pattern stated in the CSV, at physical scale, and labelled as approximate.
@@ -161,7 +162,9 @@ export function technicalAppearance(piece, document) {
   const catalog = pattern?.colorSource;
   return { name, state: trustworthy ? 'validated' : name ? 'approximate' : 'missing', pattern,
     baseColor: validColor(registered.base_color) ? registered.base_color : paletteColor || (offWhite ? '#e9e5dc' : wood ? '#b08a62' : '#c3c8cd'),
-    coreColor: validColor(registered.core_color) ? registered.core_color : '#b9a07b', roughness,
+    // Banded edges (route BORDEAR) show the pattern colour; the CSV does not state which sides.
+    coreColor: validColor(registered.core_color) ? registered.core_color : banded && (paletteColor || validColor(registered.base_color)) ? (validColor(registered.base_color) ? registered.base_color : paletteColor) : '#b9a07b', roughness,
+    edgeLabel: validColor(registered.core_color) ? 'Bordos conferidos.' : banded ? 'Bordos na cor do padrão (roteiro com BORDEAR; lados não informados no CSV).' : 'Topos sem fita informada: cor de miolo aproximada.',
     texture, textureEnabled: Boolean(texture && directed),
     generated,
     grain, faces: trustworthy && registered.faces && typeof registered.faces === 'object' ? registered.faces : {},

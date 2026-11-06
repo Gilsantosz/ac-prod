@@ -86,7 +86,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       });
       const mesh=new THREE.Mesh(result.geometry,simplified?materials[0]:materials);mesh.userData.pieceId=part.piece.id;
       mesh.position.fromArray(explodedPosition(part.position||[0,0,0],center,separation,index));mesh.rotation.set(...(part.rotation||[0,0,0]).map(THREE.MathUtils.degToRad));mesh.visible=!isolated||chosen;
-      const edges=new THREE.EdgesGeometry(mesh.geometry),outline=new THREE.LineBasicMaterial({color:chosen?0x087fff:0x646b73});resources.push(edges,outline);mesh.add(new THREE.LineSegments(edges,outline));
+      // The selected piece keeps its real colours; it is highlighted by an outline drawn over the other pieces.
+      const edges=new THREE.EdgesGeometry(mesh.geometry),outline=new THREE.LineBasicMaterial({color:chosen?0x087fff:0x4b5157,depthTest:!(chosen&&parts.length>1),transparent:chosen&&parts.length>1});resources.push(edges,outline);const outlineSegments=new THREE.LineSegments(edges,outline);if(chosen&&parts.length>1)outlineSegments.renderOrder=10;mesh.add(outlineSegments);
       if(markers&&chosen&&doc.frameConfirmed)for(const op of [...doc.operations.filter(op=>op.type!=='profile'),...doc.annotations]){
         const x=Number.isFinite(op.x)?op.x:op.path?.[0]?.[0],y=Number.isFinite(op.y)?op.y:op.path?.[0]?.[1],point=technicalFacePoint(op.face,dimensions,x,y,-.03);
         if(!point?.every(Number.isFinite))continue;

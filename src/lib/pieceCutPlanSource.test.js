@@ -81,3 +81,15 @@ describe('Duratex catalogue palette', () => {
     expect(pattern.name).toBe('Branco Texturizado');
   });
 });
+
+describe('edge colour from the production route', () => {
+  it('banded pieces (route BORDEAR) show edges in the pattern colour; unbanded keep the core tone', () => {
+    const row = cells => ({ raw_cells: Object.assign(Array(33).fill(''), { 5: '350', 6: '152', 7: '15', 10: 'MDF OFF WHITE SUAVE 2F 2750X1850X15MM', 18: '0', ...cells }) });
+    const side = { pcp_import_batch_id: 'b', traceability_code: '90000002', width: 350, height: 152, thickness: 15, material: 'MDF OFF WHITE SUAVE 2F 2750X1850X15MM' };
+    const banded = technicalAppearance({ ...side, cut_plan: cutPlanAttributes(side, row({ 26: 'CORTAR-BORDEAR-CANAL-FURAR' })) }, {});
+    expect(banded.coreColor).toBe(banded.baseColor);
+    expect(banded.edgeLabel).toMatch(/BORDEAR/);
+    const raw = technicalAppearance({ ...side, cut_plan: cutPlanAttributes(side, row({ 26: 'CORTAR' })) }, {});
+    expect(raw.coreColor).toBe('#b9a07b');
+  });
+});

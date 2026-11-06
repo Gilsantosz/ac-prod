@@ -84,7 +84,9 @@ export function cutPlanAttributes(piece, row) {
   else if (flag === '0' && pattern?.surface === 'wood') grain = { state: 'free', mode: 'unknown', angle: null, axis: null, source, reason: 'Peça sem trava de veio no plano de corte; o otimizador pode girá-la.' };
   else if (flag === '0') grain = { state: 'source', mode: 'none', angle: null, axis: null, source };
   else grain = { state: 'unknown', mode: 'unknown', angle: null, axis: null, source, reason: 'Coluna S vazia ou com valor não reconhecido.' };
-  return { material, pattern, grain, csvDimensions: sameAxes ? csvDimensions : null, programs: { a: String(cells[15] || '').trim() || null, b: String(cells[16] || '').trim() || null } };
+  // Column AA is the production route; BORDEAR states that edge banding is applied (sides not stated).
+  const edgeBanded = /\bBORDEAR\b/i.test(String(cells[26] ?? ''));
+  return { material, pattern, grain, edgeBanded, csvDimensions: sameAxes ? csvDimensions : null, programs: { a: String(cells[15] || '').trim() || null, b: String(cells[16] || '').trim() || null } };
 }
 
 export function grainLabel(grain) {
