@@ -3,6 +3,8 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { PRODUCTION_TABLE_QUERY_KEYS } from '@/lib/productionRealtimePolicy';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from '@/lib/dashboardExternalCompletionQuery';
 import { invalidateConsultationIdentifierReads } from '@/lib/consultationIdentifierReadCache';
+import { getPcpImportSession } from './pcpImportSession';
+import { getPcpImageUploadSession } from './pcpImageUploadSession';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STORAGE_CHUNK_SIZE = 100;
@@ -118,9 +120,18 @@ async function performBatchOperation(batchId, scope, cleanupOnly) {
   if (result.mode === 'cancelled_preserving_history') {
     return { ...result, verified: true, warnings, storage: { requested: 0, removed: 0, pending: 0 } };
   }
-  // Persist before touching Storage. A tab close or a failed chunk can then be
-  // resumed from the history without re-executing any database deletion.
+  // Preserve the committed cleanup receipt before any local draft I/O.
   if (!rememberCleanup(batchId, scope, true)) warnings.push('Não foi possível guardar a pendência de limpeza neste navegador. Mantenha esta tela aberta até concluir a remoção dos arquivos.');
+  const localSessions = [getPcpImportSession, getPcpImageUploadSession].map(async getSession => {
+    const session = getSession(scope.userId, scope.sectorId);
+    await session.hydrate();
+    assertScope(scope);
+    return session.discardDeletedBatch(batchId);
+  });
+  if ((await Promise.allSettled(localSessions)).some(outcome => outcome.status === 'rejected' || outcome.value === false)) {
+    warnings.push('A importação foi excluída. Se a seleção antiga continuar no PCP, cancele a retomada antes de selecionar o arquivo novamente.');
+  }
+  assertScope(scope);
   const files = cleanupManifest(result, batchId);
   if (files === null) {
     warnings.push('A importação foi excluída. Os arquivos físicos foram preservados porque o servidor não forneceu uma lista válida para limpeza.');

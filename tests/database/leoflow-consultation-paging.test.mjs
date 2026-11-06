@@ -22,6 +22,9 @@ const initialRollback=await readFile(new URL('../../supabase/rollbacks/'+initial
 const contextName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_context_id_arrays_v2.sql'));
 const contextMigration=await readFile(new URL('../../supabase/migrations/'+contextName,import.meta.url),'utf8');
 const contextRollback=await readFile(new URL('../../supabase/rollbacks/'+contextName,import.meta.url),'utf8');
+const revisionConflictName = '20261104044255_consultation_revision_conflict_http_v1.sql';
+const revisionConflictMigration = await readFile(new URL('../../supabase/migrations/'+revisionConflictName,import.meta.url),'utf8');
+const revisionConflictRollback = await readFile(new URL('../../supabase/rollbacks/'+revisionConflictName,import.meta.url),'utf8');
 const db = new PGlite();
 const FIXTURE_SQL=await readFile(new URL('./fixtures/leoflow-consultation-core.sql',import.meta.url),'utf8');
 const id = n => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -221,9 +224,43 @@ await db.exec(initialRollback);await db.exec(initialRollback);
 eq(await value("SELECT has_function_privilege('authenticated','public.get_order_consultation_initial_v2(text,uuid,integer,integer)','EXECUTE')"),false,'initial rollback disables only its new read entry point');
 await db.exec(initialMigration);await db.exec(initialMigration);
 eq(await value('SELECT to_jsonb(c) FROM private.consultation_paging_config_v2 c'),beforeInitialRollback,'initial reapply preserves generation, capture and paging flags');
+const conflictSignatures = [
+ 'public.get_order_consultation_initial_v2(text,uuid,integer,integer)',
+ 'public.list_order_consultation_missing_v2(uuid,text,text,integer,jsonb,boolean)',
+ 'public.list_order_consultation_pieces_v2(text,uuid,text,uuid,integer,jsonb,boolean)',
+];
+const conflictDefinitions = async () => (await db.query(`
+ SELECT signature, pg_get_functiondef(p.oid) AS definition, to_jsonb(p)-'prosrc' AS metadata
+ FROM unnest($1::text[]) AS signature JOIN pg_proc p ON p.oid=signature::regprocedure
+ ORDER BY signature`,[conflictSignatures])).rows;
+const beforeConflict = await conflictDefinitions();
+await db.exec(revisionConflictMigration);
+await db.exec(revisionConflictMigration);
+eq((await conflictDefinitions()).map(row => row.metadata),beforeConflict.map(row => row.metadata),'HTTP conflict changes only the bodies');
+await db.query("SELECT set_config('test.authorized','true',false),set_config('test.sector',$1,false)",[sector]);
+await db.exec('SET ROLE authenticated');
+const assertHttpConflict = error => {
+ eq(error.code,'PGRST','stale revision never returns raw serialization SQLSTATE');
+ eq(JSON.parse(error.message),{code:'40001',message:'CONSULTATION_REVISION_CHANGED',details:null,hint:null},'preserves the existing frontend error contract');
+ eq(JSON.parse(error.detail),{status:409,headers:{}},'returns the documented HTTP conflict envelope');
+ return true;
+};
+const staleMissing = () => value('SELECT public.list_order_consultation_missing_v2($1,$2)',[batch,officialSummary.revision]);
+await assert.rejects(staleMissing(),assertHttpConflict);
+await assert.rejects(page(),assertHttpConflict);
+eq(await value("SELECT public.list_order_consultation_missing_v2($1,$2,NULL,50,'{}',true)",[batch,zeroSummary.revision]),zeroPage,'valid revision yields the same canonical page');
+await initialGolden('general_lot',batch,true);
+await db.exec('RESET ROLE');
+await db.exec(revisionConflictRollback);
+await db.exec(revisionConflictRollback);
+eq(await conflictDefinitions(),beforeConflict,'rollback restores original definitions and metadata');
+await db.exec('SET ROLE authenticated');
+await assert.rejects(staleMissing(),{code:'40001',message:'CONSULTATION_REVISION_CHANGED'});checks++;
+await db.exec('RESET ROLE');
+await db.exec(revisionConflictMigration);
 const leaks=await db.query("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('private','public') AND p.proname LIKE '%consultation%v2' AND has_function_privilege('anon',p.oid,'EXECUTE')");
 eq(leaks.rows,[],'anon cannot call any V2 helper or RPC');
-const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName]};
+const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName,revisionConflictName]};
 if(process.env.LEOFLOW_INITIAL_GOLDEN==='1'){
  await db.query("SELECT set_config('test.authorized','true',false),set_config('test.sector',$1,false)",[sector]);
  evidence.initial_golden=[];

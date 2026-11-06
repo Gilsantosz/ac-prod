@@ -33,5 +33,15 @@ export const pcpImportPersistence = {
   },
   savePayload: (key, value) => transact('payloads', key, value, 'put'),
   saveCheckpoint: (key, value) => transact('checkpoints', key, value, 'put'),
+  async replaceDraft(key, payload, checkpoint) {
+    const db = await database();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(['payloads', 'checkpoints'], 'readwrite');
+      transaction.objectStore('payloads').put(payload, key);
+      transaction.objectStore('checkpoints').put(checkpoint, key);
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error || new Error('Não foi possível atualizar a retomada da importação.'));
+    });
+  },
   clear: key => Promise.all([transact('payloads', key, null, 'delete'), transact('checkpoints', key, null, 'delete')]),
 };
