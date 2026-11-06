@@ -164,6 +164,7 @@ export function technicalAppearance(piece, document) {
     baseColor: validColor(registered.base_color) ? registered.base_color : paletteColor || (offWhite ? '#e9e5dc' : wood ? '#b08a62' : '#c3c8cd'),
     // Banded edges (route BORDEAR) show the pattern colour; the CSV does not state which sides.
     coreColor: validColor(registered.core_color) ? registered.core_color : banded && (paletteColor || validColor(registered.base_color)) ? (validColor(registered.base_color) ? registered.base_color : paletteColor) : '#b9a07b', roughness,
+    edgeBanded: banded,
     edgeLabel: validColor(registered.core_color) ? 'Bordos conferidos.' : banded ? 'Bordos na cor do padrão (roteiro com BORDEAR; lados não informados no CSV).' : 'Topos sem fita informada: cor de miolo aproximada.',
     texture, textureEnabled: Boolean(texture && directed),
     generated,

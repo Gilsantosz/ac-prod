@@ -10,26 +10,56 @@ import { Button } from '@/components/ui/button';
 const faces=['X+','X-','Y+','Y-','A','B','core'];
 const directions={A:[0,0,1],B:[0,0,-1],'X+':[1,0,0],'X-':[-1,0,0],'Y+':[0,1,0],'Y-':[0,-1,0],dimensions:[0,0,1]};
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
-// Outline of a program operation at its real size on the face plane. It is a
-// preview vector, not a boolean cut: pending sources never carve the solid.
-function previewOutline(op,dimensions){
-  const at=(x,y)=>technicalFacePoint(op.face,dimensions,x,y,-.05);
-  let points=[];
+// Machining conventions as in the Dinabox drilling interface: face holes are filled red
+// circles, edge (topo) holes grey dashed outlines, slots green rectangles, openings grey
+// with a green border. All drawn at their real size on the face plane, never enlarged.
+const OP_COLORS={faceHole:0xdc2626,faceHoleLine:0x991b1b,edgeHole:0x6b7280,slot:0x16a34a,opening:0x9ca3af};
+function faceShape(op,dimensions){
+  const at=(x,y)=>technicalFacePoint(op.face,dimensions,x,y,-.06),onEdge=!['A','B'].includes(op.face);
   if(op.type==='hole'&&finite(op.x)&&finite(op.y)&&finite(op.diameter)&&op.diameter>0){
-    const r=op.diameter/2;points=Array.from({length:49},(_,i)=>{const a=i/48*Math.PI*2;return at(op.x+Math.cos(a)*r,op.y+Math.sin(a)*r);});
-  }else if(Array.isArray(op.path)&&op.path.length===2&&finite(op.width)&&op.width>0){
+    const r=op.diameter/2,ring=Array.from({length:48},(_,i)=>{const a=i/48*Math.PI*2;return [op.x+Math.cos(a)*r,op.y+Math.sin(a)*r];});
+    return {kind:onEdge?'edgeHole':'faceHole',outline:ring,fill:onEdge?null:ring,at};
+  }
+  if(Array.isArray(op.path)&&op.path.length===2&&finite(op.width)&&op.width>0){
     const [a,b]=op.path,angle=Math.atan2(b[1]-a[1],b[0]-a[0]),nx=-Math.sin(angle)*op.width/2,ny=Math.cos(angle)*op.width/2;
-    points=[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny],[a[0]+nx,a[1]+ny]].map(p=>at(...p));
-  }else if(Array.isArray(op.path)&&op.path.length>=3)points=[...op.path,op.path[0]].map(p=>at(...p));
-  return points.filter(p=>p?.every(Number.isFinite));
+    const rect=[[a[0]+nx,a[1]+ny],[b[0]+nx,b[1]+ny],[b[0]-nx,b[1]-ny],[a[0]-nx,a[1]-ny]];
+    return {kind:'slot',outline:rect,fill:rect,at};
+  }
+  if(Array.isArray(op.path)&&op.path.length>=3&&op.path.every(p=>Array.isArray(p)&&p.every(finite)))return {kind:'opening',outline:op.path,fill:op.path,at};
+  return null;
 }
+function operationVisual(op,dimensions,resources){
+  const shape=faceShape(op,dimensions);if(!shape)return null;
+  const group=new THREE.Group(),color=OP_COLORS[shape.kind];
+  const ring=[...shape.outline,shape.outline[0]].map(p=>shape.at(...p)).filter(p=>p?.every(Number.isFinite)).map(p=>new THREE.Vector3(...p));
+  if(ring.length<3)return null;
+  const lineGeometry=new THREE.BufferGeometry().setFromPoints(ring);
+  const lineMaterial=shape.kind==='edgeHole'?new THREE.LineDashedMaterial({color,dashSize:Math.max(op.diameter/6,.4),gapSize:Math.max(op.diameter/10,.3),depthWrite:false}):new THREE.LineBasicMaterial({color:shape.kind==='faceHole'?OP_COLORS.faceHoleLine:shape.kind==='opening'?OP_COLORS.slot:color,depthWrite:false});
+  const line=new THREE.Line(lineGeometry,lineMaterial);if(shape.kind==='edgeHole')line.computeLineDistances();line.renderOrder=5;group.add(line);resources.push(lineGeometry,lineMaterial);
+  if(shape.fill){
+    const contour=shape.fill.map(([x,y])=>new THREE.Vector2(x,y)),triangles=THREE.ShapeUtils.triangulateShape(contour,[]);
+    const vertices=shape.fill.map(p=>shape.at(...p));
+    if(vertices.every(v=>v?.every(Number.isFinite))&&triangles.length){
+      const fillGeometry=new THREE.BufferGeometry().setFromPoints(triangles.flat().map(i=>new THREE.Vector3(...vertices[i])));
+      const fillMaterial=new THREE.MeshBasicMaterial({color,transparent:true,opacity:shape.kind==='faceHole'?.9:.55,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+      const fill=new THREE.Mesh(fillGeometry,fillMaterial);fill.renderOrder=4;group.add(fill);resources.push(fillGeometry,fillMaterial);
+    }
+  }
+  group.userData={operation:op};group.traverse(child=>{child.userData.operation=op;});
+  return group;
+}
+const VIEWS=[['perspective','Perspectiva 3D'],['A','Face A · frente (+Z)'],['B','Face B · verso (−Z)'],['Y+','Topo superior (Y+)'],['Y-','Topo inferior (Y−)'],['X-','Topo esquerdo (X−)'],['X+','Topo direito (X+)'],['dimensions','Vista das medidas']];
+const OP_LABEL={hole:'Furo',slot:'Rasgo',pocket:'Rebaixo',profile:'Contorno'};
+const mm=v=>finite(v)?v.toLocaleString('pt-BR',{maximumFractionDigits:2}):'—';
+
 export default function PieceScene({parts,selectedId,onSelect,isolated=false,transparent=false,separation=0,technicalByPiece,onOperationSelect}) {
   const container=useRef(null),shell=useRef(null),api=useRef(null),selection=useRef(onSelect),operationSelection=useRef(onOperationSelect);
   selection.current=onSelect;operationSelection.current=onOperationSelect;
-  const [error,setError]=useState(''),[projection,setProjection]=useState('perspective'),[markers,setMarkers]=useState(true),[preview,setPreview]=useState(true),[notices,setNotices]=useState([]);
+  const [error,setError]=useState(''),[projection,setProjection]=useState('perspective'),[markers,setMarkers]=useState(true),[preview,setPreview]=useState(true),[displayMode,setDisplayMode]=useState('real'),[notices,setNotices]=useState([]);
   const selectedPart=parts.find(part=>part.piece.id===selectedId)||parts[0];
   const selectedDocument=selectedPart&&normalizeTechnicalDocument(selectedPart.piece,technicalByPiece?.[selectedPart.piece.id]||selectedPart.piece.technical||selectedPart.technical);
-  const effectiveProjection=selectedDocument?.frameConfirmed||['perspective','dimensions'].includes(projection)?projection:'dimensions';
+  // Face and edge views depend only on the structured measures, so they are always available.
+  const effectiveProjection=projection;
   useEffect(()=>{
     const host=container.current;setError('');setNotices([]);let renderer;
     try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});}
@@ -62,9 +92,13 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       const materials=(simplified?['A']:faces).map(face=>{
         const edge=doc.edges.find(e=>e.side===face),faceSource=appearance.faces[face],override=faceSource?.base_color||edge?.material?.base_color;
         const faceAppearance=faceSource?technicalAppearance(part.piece,{...source,material:{...source?.material,...faceSource},grain:source?.grain}):appearance;
-        const color=/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'?faceAppearance.baseColor:appearance.coreColor;
-        const material=new THREE.MeshStandardMaterial({color,roughness:faceAppearance.roughness,metalness:0,transparent:transparent&&!chosen,opacity:transparent&&!chosen?.13:1,depthWrite:!transparent||chosen});resources.push(material);
-        if(!simplified&&(face==='A'||face==='B'||faceSource)){
+        const technicalMode=displayMode==='technical',isEdge=!['A','B','core'].includes(face);
+        const realColor=/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'?faceAppearance.baseColor:appearance.coreColor;
+        // Technical mode (Dinabox style): neutral panel, banded edges in blue.
+        const color=technicalMode?(isEdge&&(edge||appearance.edgeBanded)?(edge?'#2563eb':'#93c5fd'):'#e5e7eb'):realColor;
+        const seeThrough=(transparent&&!chosen)||(displayMode==='transparent'&&chosen);
+        const material=new THREE.MeshStandardMaterial({color,roughness:faceAppearance.roughness,metalness:0,transparent:seeThrough,opacity:transparent&&!chosen?.13:displayMode==='transparent'&&chosen?.35:1,depthWrite:!seeThrough});resources.push(material);
+        if(!simplified&&!technicalMode&&(face==='A'||face==='B'||faceSource)){
           if(faceAppearance.textureEnabled){
             const texture=new THREE.TextureLoader().load(faceAppearance.texture.url,loaded=>{
               if(disposed){loaded.dispose();return;}configureTexture(loaded,faceAppearance,faceAppearance.texture.width,faceAppearance.texture.height,faceAppearance.texture.axis);render();
@@ -97,18 +131,18 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
           if(points.length>1){const path=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p))),lineMaterial=new THREE.LineDashedMaterial({color:0xf59e0b,dashSize:Math.max(dimensions[0],dimensions[1])/100,gapSize:Math.max(dimensions[0],dimensions[1])/180,depthTest:true,depthWrite:false});const line=new THREE.Line(path,lineMaterial);line.computeLineDistances();line.renderOrder=2;resources.push(path,lineMaterial);mesh.add(line);}
         }
       }
-      if(preview&&chosen){
-        // True-size vectors of program operations awaiting review: outline only.
-        const pending=doc.pendingOperations.filter(op=>['A','B','X+','X-','Y+','Y-'].includes(op.face));
+      if(chosen){
+        // Dinabox-style operation drawing at real size: validated operations (also carved) and,
+        // when enabled, program operations still pending review (never carved).
+        const pending=preview?doc.pendingOperations.filter(op=>['A','B','X+','X-','Y+','Y-'].includes(op.face)):[];
+        const visible=[...(markers?doc.operations.filter(op=>op.type!=='profile'):[]),...pending];
         let drawn=0;
-        for(const op of pending){
-          const points=previewOutline(op,dimensions);if(points.length<2)continue;
-          const geometry=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));
-          const lineMaterial=new THREE.LineBasicMaterial({color:0xd97706,depthTest:true,depthWrite:false});
-          const line=new THREE.Line(geometry,lineMaterial);line.renderOrder=4;line.userData={operation:op,pieceId:part.piece.id};
-          resources.push(geometry,lineMaterial);mesh.add(line);drawn++;
+        for(const op of visible){const visual=operationVisual(op,dimensions,resources);if(!visual)continue;visual.traverse(child=>{child.userData.pieceId=part.piece.id;if(child.isMesh)markerObjects.push(child);});mesh.add(visual);drawn++;}
+        if(pending.length&&drawn)sceneNotices.push(`${pending.length} usinagem(ns) dos programas em tamanho real, pendente(s) de conferência de face e referencial; a peça só é escavada após a validação.`);
+        if(parts.length===1||isolated){
+          // Axes as in the drilling interface: X red (comprimento), Y green (largura), Z blue (espessura), at the face A origin.
+          const axes=new THREE.AxesHelper(Math.max(...dimensions)*.18);axes.position.set(-dimensions[0]/2,-dimensions[1]/2,dimensions[2]/2);axes.renderOrder=6;axes.material.depthTest=false;resources.push(axes.geometry,axes.material);mesh.add(axes);
         }
-        if(drawn)sceneNotices.push(`${drawn} usinagem(ns) dos programas desenhada(s) em tamanho real como prévia (contorno laranja). Face e referencial pendentes de conferência; a peça não é escavada até a validação.`);
       }
       group.add(mesh);meshes.push(mesh);
     });
@@ -143,18 +177,25 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     return()=>{disposed=true;api.current=null;resize.disconnect();controls.removeEventListener('change',render);controls.dispose();renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('webglcontextlost',lost);document.removeEventListener('visibilitychange',render);resources.forEach(resource=>resource.dispose());geometries.forEach(result=>result.geometry?.dispose());textures.forEach(texture=>texture.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();};
     // Source prop changes replace all renderer resources; selectedDocument is derived from them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[parts,selectedId,isolated,transparent,separation,technicalByPiece,effectiveProjection,markers,preview]);
+  },[parts,selectedId,isolated,transparent,separation,technicalByPiece,effectiveProjection,markers,preview,displayMode]);
   return <div ref={shell} className="space-y-2 min-w-0 bg-background [&:fullscreen]:flex [&:fullscreen]:h-dvh [&:fullscreen]:flex-col [&:fullscreen]:p-3 [&:fullscreen>div[data-scene-host]]:h-auto [&:fullscreen>div[data-scene-host]]:min-h-0 [&:fullscreen>div[data-scene-host]]:flex-1">
     <div className="flex flex-wrap gap-2" aria-label="Câmera 3D">
       <Button size="sm" variant="outline" onClick={()=>api.current?.zoom(.8)}>Aproximar</Button><Button size="sm" variant="outline" onClick={()=>api.current?.zoom(1.25)}>Afastar</Button>
       <Button size="sm" variant="outline" onClick={()=>api.current?.frame(true)}>Focar peça</Button><Button size="sm" variant="outline" onClick={()=>api.current?.frame(false)}>Restaurar câmera</Button>
       <Button size="sm" variant="outline" onClick={async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await shell.current?.requestFullscreen();}catch{setNotices(current=>[...new Set([...current,'Tela cheia indisponível neste aparelho.'])]);}}}>Tela cheia</Button>
-      <select aria-label="Vista da peça" className="rounded-md border border-border bg-background px-2 text-sm" value={effectiveProjection} onChange={e=>setProjection(e.target.value)}><option value="perspective">Perspectiva 3D</option><option value="dimensions">Vista das medidas</option>{selectedDocument?.frameConfirmed&&<><option value="A">Face A · +Z</option><option value="B">Face B · −Z</option><option value="X+">Topo X+</option><option value="X-">Topo X−</option><option value="Y+">Topo Y+</option><option value="Y-">Topo Y−</option></>}</select>
+      <select aria-label="Vista da peça" className="rounded-md border border-border bg-background px-2 text-sm" value={effectiveProjection} onChange={e=>setProjection(e.target.value)}>{VIEWS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
+      <select aria-label="Modo de visualização" className="rounded-md border border-border bg-background px-2 text-sm" value={displayMode} onChange={e=>setDisplayMode(e.target.value)}><option value="real">Aparência real</option><option value="technical">Técnico (furação)</option><option value="transparent">Transparente</option></select>
     </div>
-    {selectedDocument?.frameConfirmed&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={markers} onChange={e=>setMarkers(e.target.checked)}/>Indicadores de operações · não representam o diâmetro da usinagem</label>}
+    {selectedDocument?.frameConfirmed&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={markers} onChange={e=>setMarkers(e.target.checked)}/>Usinagens validadas · tamanho real</label>}
     {selectedDocument?.pendingOperations?.length>0&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={preview} onChange={e=>setPreview(e.target.checked)}/>Prévia das usinagens dos programas em tamanho real · pendente de conferência</label>}
     {error&&<p role="alert" className="rounded-lg border border-amber-500/30 p-3 text-sm">{error}</p>}{notices.map(notice=><p key={notice} role="status" className="text-xs text-amber-700 dark:text-amber-300">{notice}</p>)}
     <div ref={container} data-scene-host className="h-[340px] min-w-0 overflow-hidden rounded-xl border border-border bg-secondary/30 sm:h-[470px] [&>canvas]:max-w-full" />
     <p className="text-xs text-muted-foreground">Arraste para girar · Dois dedos para zoom · Contorno azul indica a peça selecionada · {selectedDocument?.appearance.label||'Material aproximado'} · {grainLabel(selectedDocument?.grain)}</p>
+    <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Legenda"><span><span className="text-red-600">●</span> furo de face</span><span><span className="text-gray-500">◌</span> furo de topo</span><span><span className="text-green-600">▬</span> rasgo</span><span><span className="text-gray-400">■</span> abertura</span><span><span className="text-blue-600">▮</span> fita de borda (modo técnico)</span><span><span className="text-red-600">X</span>/<span className="text-green-600">Y</span>/<span className="text-blue-600">Z</span> comprimento/largura/espessura</span></p>
+    {(()=>{const all=[...(selectedDocument?.operations||[]).filter(op=>op.type!=='profile').map(op=>({...op,_state:'Validada'})),...(selectedDocument?.pendingOperations||[]).map(op=>({...op,_state:'Pendente'}))];
+      const face=['A','B','X+','X-','Y+','Y-'].includes(effectiveProjection)?effectiveProjection:null,list=face?all.filter(op=>op.face===face):all;
+      if(!all.length)return <p className="text-xs text-muted-foreground">Nenhuma usinagem cadastrada para esta peça. Envie os programas da máquina na Biblioteca de referências para exibi-las.</p>;
+      return <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full text-xs"><caption className="p-2 text-left font-semibold">Operações {face?`da face ${face}`:'da peça'} · {list.length}</caption><thead><tr className="text-left text-muted-foreground"><th className="px-2">Tipo</th><th className="px-2">Face</th><th className="px-2">X</th><th className="px-2">Y</th><th className="px-2">Ø / largura</th><th className="px-2">Prof.</th><th className="px-2">Estado</th></tr></thead>
+        <tbody>{list.map((op,index)=><tr key={op.id||index} className="cursor-pointer border-t border-border hover:bg-secondary/50" onClick={()=>operationSelection.current?.(op)}><td className="px-2 py-1">{OP_LABEL[op.type]||op.type}</td><td className="px-2">{op.face||'—'}</td><td className="px-2">{mm(op.x??op.path?.[0]?.[0])}</td><td className="px-2">{mm(op.y??op.path?.[0]?.[1])}</td><td className="px-2">{mm(op.diameter??op.width)}</td><td className="px-2">{mm(op.depth)}</td><td className="px-2">{op._state}</td></tr>)}</tbody></table></div>;})()}
   </div>;
 }
