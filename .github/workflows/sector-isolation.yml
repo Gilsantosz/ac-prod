@@ -51,7 +51,8 @@ jobs:
   browser:
     needs: sector-boundaries
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # O shard 2 roda ~71 cenários e passou de 25 min na main em 06/11/2026.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 4
