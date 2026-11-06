@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { boardSizeFromMaterial, cutPlanAttributes, exactCutPlanRow, grainLabel, materialPattern } from './pieceCutPlanSource.mjs';
+import { effectiveGrain, normalizeTechnicalDocument, technicalAppearance } from './pieceTechnicalModel.mjs';
+
+// Sanitised copies of the two reference rows (customer, order and file names removed).
+const cells = (overrides) => {
+  const row = Array(33).fill('');
+  Object.entries(overrides).forEach(([index, value]) => { row[Number(index)] = value; });
+  return row;
+};
+const back = { id: 'p-back', traceability_code: '90000001', pcp_import_batch_id: 'b1', width: 2180, height: 620, length: 620, thickness: 6, material: 'MDF ITAPUA EW ULTRA 2F 2750X1840X6MM DURATEX ESSENCIAL WOOD ULTRA P' };
+const backRow = { batch_id: 'b1', barcode_normalized: '90000001', row_number: 729, raw_cells: cells({ 5: '2180', 6: '620', 7: '6', 10: back.material, 11: 'FUNDO 2180X620X6X620MM ITAPUA EW ULTRA', 14: '90000001', 18: '1' }) };
+const side = { id: 'p-side', traceability_code: '90000002', pcp_import_batch_id: 'b1', width: 350, height: 152, length: 152, thickness: 15, material: 'MDF OFF WHITE SUAVE 2F 2750X1850X15MM' };
+const sideRow = { batch_id: 'b1', barcode_normalized: '90000002', row_number: 1610, raw_cells: cells({ 5: '350', 6: '152', 7: '15', 10: side.material, 14: '90000002', 15: 'PRG00000001A', 16: 'PRG00000001B', 18: '0' }) };
+
+describe('cut-plan attributes read from the CSV row', () => {
+  it('reads the board size and keeps finish qualifiers in the identity', () => {
+    expect(boardSizeFromMaterial(back.material)).toEqual({ length: 2750, width: 1840, thickness: 6 });
+    const pattern = materialPattern(back.material);
+    expect(pattern).toMatchObject({ key: 'itapua', surface: 'wood' });
+    expect(pattern.qualifiers).toEqual(expect.arrayContaining(['2F', 'ULTRA', 'EW']));
+    expect(materialPattern(side.material)).toMatchObject({ key: 'off-white-suave', surface: 'plain' });
+    expect(materialPattern('MDF ITAPUA 2F').identity).not.toBe(materialPattern('MDF ITAPUA EW ULTRA 2F').identity);
+  });
+
+  it('selects only the exact occurrence row and refuses ambiguous matches', () => {
+    expect(exactCutPlanRow(back, [sideRow, backRow])).toBe(backRow);
+    expect(exactCutPlanRow(back, [backRow, { ...backRow, row_number: 9 }])).toBeNull();
+    expect(exactCutPlanRow({ ...back, pcp_import_batch_id: 'b2' }, [backRow])).toBeNull();
+  });
+
+  it('back panel: column S = 1 locks the grain along F (2180 mm)', () => {
+    const plan = cutPlanAttributes(back, backRow);
+    expect(plan.grain).toMatchObject({ state: 'source', mode: 'longitudinal', angle: 0, axis: 'F' });
+    expect(plan.csvDimensions).toEqual([2180, 620, 6]);
+    expect(grainLabel(plan.grain)).toMatch(/comprimento/);
+    const piece = { ...back, cut_plan: plan };
+    expect(effectiveGrain(piece, {})).toMatchObject({ state: 'source', angle: 0 });
+    const appearance = technicalAppearance(piece, {});
+    expect(appearance.generated).toMatchObject({ surface: 'wood', directionKnown: true });
+    expect(appearance.baseColor).toBe('#a78260');
+    expect(appearance.label).toMatch(/Catálogo digital Duratex 2026 \(p\. 22\)/);
+    // No machining is created for the plain rectangular drawing.
+    expect(normalizeTechnicalDocument(piece, {}).operations).toEqual([]);
+  });
+
+  it('drawer side: column S = 0 on a plain board means no grain, without inventing wood', () => {
+    const plan = cutPlanAttributes(side, sideRow);
+    expect(plan.grain).toMatchObject({ state: 'source', mode: 'none' });
+    expect(plan.programs).toEqual({ a: 'PRG00000001A', b: 'PRG00000001B' });
+    const appearance = technicalAppearance({ ...side, cut_plan: plan }, {});
+    expect(appearance.generated.surface).toBe('plain');
+    expect(appearance.baseColor).toBe('#e6e5d9');
+  });
+
+  it('unlocked wood is reported as free, and changed axes are a conflict', () => {
+    const free = cutPlanAttributes(back, { ...backRow, raw_cells: backRow.raw_cells.map((v, i) => i === 18 ? '0' : v) });
+    expect(free.grain.state).toBe('free');
+    const rotated = cutPlanAttributes({ ...back, width: 620, height: 2180 }, backRow);
+    expect(rotated.grain.state).toBe('conflict');
+    expect(rotated.csvDimensions).toBeNull();
+  });
+
+  it('a conferred grain always overrides the file grain', () => {
+    const piece = { ...back, cut_plan: cutPlanAttributes(back, backRow) };
+    const conferred = { state: 'validated', mode: 'transverse', source: 'Conferência' };
+    expect(effectiveGrain(piece, { grain: conferred })).toMatchObject({ state: 'validated', angle: 90 });
+  });
+});
+
+describe('Duratex catalogue palette', () => {
+  it('matches the longest catalogue name and keeps the source page', () => {
+    expect(materialPattern('MDF GIANDUIA PURO SENSE 15MM')).toMatchObject({ name: 'Gianduia Puro', surface: 'plain', colorSource: { page: 83 } });
+    expect(materialPattern('MDF GIANDUIA TRAMA 6MM 2F')).toMatchObject({ name: 'Gianduia', surface: 'plain' });
+    expect(materialPattern('MDF CARVALHO BATUR 18MM')).toMatchObject({ name: 'Carvalho Batur', surface: 'wood' });
+    expect(materialPattern('MDF TITANIO TRAMA 15MM 2F RU').colors.base).toBe('#c7baa0');
+  });
+  it('falls back to an identified approximation for names outside the catalogue', () => {
+    const pattern = materialPattern('MDF BRANCO TX 15MM');
+    expect(pattern.colorSource).toBeNull();
+    expect(pattern.name).toBe('Branco Texturizado');
+  });
+});
+
+describe('edge colour from the production route', () => {
+  it('banded pieces (route BORDEAR) show edges in the pattern colour; unbanded keep the core tone', () => {
+    const row = cells => ({ raw_cells: Object.assign(Array(33).fill(''), { 5: '350', 6: '152', 7: '15', 10: 'MDF OFF WHITE SUAVE 2F 2750X1850X15MM', 18: '0', ...cells }) });
+    const side = { pcp_import_batch_id: 'b', traceability_code: '90000002', width: 350, height: 152, thickness: 15, material: 'MDF OFF WHITE SUAVE 2F 2750X1850X15MM' };
+    const banded = technicalAppearance({ ...side, cut_plan: cutPlanAttributes(side, row({ 26: 'CORTAR-BORDEAR-CANAL-FURAR' })) }, {});
+    expect(banded.coreColor).toBe(banded.baseColor);
+    expect(banded.edgeLabel).toMatch(/BORDEAR/);
+    const raw = technicalAppearance({ ...side, cut_plan: cutPlanAttributes(side, row({ 26: 'CORTAR' })) }, {});
+    expect(raw.coreColor).toBe('#b9a07b');
+  });
+});

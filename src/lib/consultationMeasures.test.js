@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consultationMeasureSequence, formatConsultationMeasures, parseConsultationMeasureSearch, matchesConsultationMeasures } from './consultationMeasures.mjs';
+import { consultationMeasureSequence, formatConsultationMeasures, formatStructuredMeasures, parseConsultationMeasureSearch, matchesConsultationMeasures } from './consultationMeasures.mjs';
 import { descriptionDimensions } from './pieceProjectSpecification.mjs';
 import { buildConsultationView, decorateConsultationPieces, filterConsultationRows } from './orderConsultationModel.mjs';
 
@@ -48,5 +48,17 @@ describe('source measurements in lot consultation', () => {
     expect(filterConsultationRows(snapshot, filters)).toHaveLength(18);
     expect(view.summary.records).toBe(119);
     expect(buildConsultationView(snapshot, { measureSearch: '999x999x999' }).filtered_records).toBe(0);
+  });
+});
+
+describe('structured occurrence legend', () => {
+  it('shows the three PCP axes for a physical occurrence, never a repeated fourth value', () => {
+    const row = { pcp_import_batch_id: 'b', width: 350, height: 152, thickness: 15, length: 152, piece_name: 'LATERAL ESQUERDA GAVETA 350X152X15X152MM' };
+    expect(formatStructuredMeasures(row)).toBe('350 × 152 × 15 mm');
+    expect(formatStructuredMeasures({ ...row, width: 2180, height: 620, thickness: 6 })).toBe('2180 × 620 × 6 mm');
+  });
+  it('keeps the CSV source sequence for a CSV-only product', () => {
+    const row = { is_documented_missing: true, physical_identity_available: false, source_description: 'GAVETA 450X96X15X96MM', length: 96, width: 450, thickness: 15, height: 96 };
+    expect(formatStructuredMeasures(row)).toBe('450 × 96 × 15 × 96 mm');
   });
 });

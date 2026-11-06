@@ -1,5 +1,6 @@
 import { descriptionMeasureSequence } from './pieceProjectSpecification.mjs';
 import { parsePieceMeasureSearch, matchesPieceMeasureSequence } from './pieceMeasureSearch.mjs';
+import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 
 const positive = value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
 
@@ -38,3 +39,16 @@ export function matchesConsultationMeasures(piece, values) {
   return sequence.some((_value, start) => start + values.length <= sequence.length && values.every((value, index) => sequence[start + index] === value));
 }
 
+
+/**
+ * Physical occurrence legend (C × L × E): the three structured PCP axes only.
+ * A repeated fourth value from the description is never presented as an axis.
+ * CSV-only products (documented missing) keep their source sequence, since no
+ * physical occurrence exists to supply structured axes.
+ */
+export function formatStructuredMeasures(piece) {
+  if (piece?.is_documented_missing && !piece.physical_identity_available) return formatConsultationMeasures(piece);
+  const axes = pieceBoxDimensions(piece);
+  if (!axes) return formatConsultationMeasures(piece);
+  return axes.map(value => value.toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })).join(' × ') + ' mm';
+}

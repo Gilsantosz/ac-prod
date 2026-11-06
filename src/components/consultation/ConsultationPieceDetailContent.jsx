@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { canonicalStep, CATEGORY_LABELS, consultationProgress, STATE_LABELS, STAGE_LABELS } from '@/lib/orderConsultationModel.mjs';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
-import { formatConsultationMeasures } from '@/lib/consultationMeasures.mjs';
+import { formatStructuredMeasures } from '@/lib/consultationMeasures.mjs';
 import { getPcpOrderLoadCode } from '@/lib/pcpOrderLoadService';
 import { consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
 import PieceDrawingPreview from './PieceDrawingPreview';
@@ -74,7 +74,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
             <dl className="piece-reference-facts">{[
               ['Quantidade', piece.quantity ?? '—'],
               ['Tipo', piece.is_documented_missing ? 'Produto informado no CSV' : piece.is_replacement ? 'Reposição' : 'Original'],
-              ['Medidas (C × L × E)', formatConsultationMeasures(piece)],
+              ['Medidas (C × L × E)', formatStructuredMeasures(piece)],
               ['Ambiente', piece.environment || 'Não informado'],
               ['Material', piece.material || 'Não informado'],
               ['Cor / padrão', appearance?.color || 'Não informada'],

@@ -574,3 +574,21 @@ export async function loadPieceLabelSources(pieces, sectorId, signal) {
 }
 
 
+
+// Occurrences of one module: same import batch, same order (CSV column AC) and same
+// Promob item identifier (CSV column AF). Bounded reads; no whole-lot scan.
+export async function loadPieceModule(moduleKey, sectorId, signal) {
+  if (!moduleKey?.batch_id || !moduleKey.order || !moduleKey.item) return null;
+  await authorize(sectorId, signal);
+  const { data: rows } = await read(supabase.from('pcp_import_rows')
+    .select('batch_id,barcode_normalized,row_number,raw_cells')
+    .eq('batch_id', moduleKey.batch_id).eq('raw_cells->>28', moduleKey.order).eq('raw_cells->>31', moduleKey.item)
+    .order('row_number').limit(301), sectorId, signal);
+  if (!rows?.length) return null;
+  if (rows.length > 300) throw new Error('Módulo com mais de 300 registros; a vista do módulo não é exibida.');
+  const codes = [...new Set(rows.map(row => row.barcode_normalized).filter(code => /^\d{8}$/.test(code || '')))];
+  if (!codes.length) return { rows, pieces: [] };
+  const { data: pieces } = await read(supabase.from('production_pieces').select(PIECE)
+    .eq('pcp_import_batch_id', moduleKey.batch_id).in('traceability_code', codes).limit(codes.length + 1), sectorId, signal);
+  return { rows, pieces: pieces || [] };
+}
