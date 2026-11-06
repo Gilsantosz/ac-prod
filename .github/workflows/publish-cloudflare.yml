@@ -1,0 +1,66 @@
+name: Publicar leoflow.net (Cloudflare)
+
+# Publica depois que o workflow de release da main termina. O Workers Builds
+# tenta publicar no instante do push, antes dos testes, e o gate o bloqueia.
+# Aqui o mesmo script com gate roda só depois, e espera até 30 min pelos
+# demais workflows. O evento workflow_run não entra na lista de gates, então
+# este workflow não espera por si mesmo.
+on:
+  workflow_run:
+    workflows: ['Deploy AC.Prod2 — contrato banco/front no mesmo release']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: leoflow-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publicar no Cloudflare com gates aprovados
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout do commit aprovado
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Build de produção
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_APP_COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          # Flags da produção registradas em docs/performance/leoflow-resumption-checkpoint.md.
+          # Podem ser trocadas por variáveis do repositório sem editar este arquivo.
+          VITE_CONSULTATION_PAGING_V2: ${{ vars.VITE_CONSULTATION_PAGING_V2 || 'true' }}
+          VITE_DURABLE_FILE_JOBS_V1: ${{ vars.VITE_DURABLE_FILE_JOBS_V1 || 'true' }}
+          VITE_CONSULTATION_CACHE_V3: 'false'
+        run: |
+          [ -n "$VITE_SUPABASE_URL" ] && [ -n "$VITE_SUPABASE_ANON_KEY" ] || { echo 'Segredos do Supabase ausentes.'; exit 1; }
+          npm run build
+      - name: Publicar com o gate de release
+        env:
+          # GITHUB_SHA aponta para a main no momento do evento; o gate usa o commit aprovado.
+          WORKERS_CI_COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKERS_CI_BRANCH: main
+          GITHUB_TOKEN: ${{ github.token }}
+          LEOFLOW_RELEASE_GATE_WAIT_MS: '1800000'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ba7c0b12a6721edd8f4395e4b49da264
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo 'Segredo CLOUDFLARE_API_TOKEN ausente.'; exit 1; }
+          git remote set-url origin https://github.com/Gilsantosz/ac-prod.git
+          node scripts/deploy-leoflow-gated.mjs
