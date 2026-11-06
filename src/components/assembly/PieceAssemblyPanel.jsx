@@ -18,9 +18,9 @@ const PieceReferenceLibrary = lazy(() => import('./PieceReferenceLibrary'));
 const PieceSourceEvidence = lazy(() => import('./PieceSourceEvidence'));
 
 function Segmented({ label, options, value, onChange }) {
-  return <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-lg border border-border bg-secondary/40 p-0.5">
+  return <div role="group" aria-label={label} className="flex max-w-full overflow-x-auto rounded-lg border border-border bg-secondary/40 p-0.5 sm:inline-flex sm:flex-wrap">
     {options.map(([key, text]) => <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${value === key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-foreground hover:bg-background'}`}>{text}</button>)}
+      className={`min-h-11 shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors sm:min-h-0 sm:py-1.5 ${value === key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-foreground hover:bg-background'}`}>{text}</button>)}
   </div>;
 }
 

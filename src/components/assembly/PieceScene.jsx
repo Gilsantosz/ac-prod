@@ -51,8 +51,8 @@ function operationVisual(op,dimensions,resources){
 const MAIN_VIEWS=[['perspective','Perspectiva'],['A','Frente (A)'],['B','Verso (B)'],['dimensions','Cotas']];
 const EDGE_VIEWS=[['Y+','Topo superior'],['Y-','Topo inferior'],['X-','Topo esquerdo'],['X+','Topo direito']];
 const MODES=[['real','Real'],['technical','Técnico'],['transparent','Transparente']];
-const segment=active=>`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${active?'bg-primary text-primary-foreground shadow-sm':'text-foreground hover:bg-background'}`;
-function IconButton({label,onClick,children}){return <button type="button" title={label} aria-label={label} onClick={onClick} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-foreground hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{children}</button>;}
+const segment=active=>`shrink-0 whitespace-nowrap rounded-md px-3 py-2 sm:py-1.5 min-h-11 sm:min-h-0 text-sm font-medium transition-colors ${active?'bg-primary text-primary-foreground shadow-sm':'text-foreground hover:bg-background'}`;
+function IconButton({label,onClick,children}){return <button type="button" title={label} aria-label={label} onClick={onClick} className="inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{children}</button>;}
 const OP_LABEL={hole:'Furo',slot:'Rasgo',pocket:'Rebaixo',profile:'Contorno'};
 const mm=v=>finite(v)?v.toLocaleString('pt-BR',{maximumFractionDigits:2}):'—';
 
@@ -187,30 +187,30 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[parts,selectedId,isolated,transparent,separation,technicalByPiece,effectiveProjection,markers,preview,displayMode,drawingMarks]);
   return <div ref={shell} className="space-y-2 min-w-0 bg-background [&:fullscreen]:flex [&:fullscreen]:h-dvh [&:fullscreen]:flex-col [&:fullscreen]:p-3 [&:fullscreen>div[data-scene-host]]:h-auto [&:fullscreen>div[data-scene-host]]:min-h-0 [&:fullscreen>div[data-scene-host]]:flex-1">
-    <div className="flex flex-wrap items-center gap-2" aria-label="Câmera 3D">
-      <div role="group" aria-label="Vista da peça" className="inline-flex flex-wrap items-center rounded-lg border border-border bg-secondary/40 p-0.5">
+    <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" aria-label="Câmera 3D">
+      <div role="group" aria-label="Vista da peça" className="flex max-w-full items-center overflow-x-auto rounded-lg border border-border bg-secondary/40 p-0.5 sm:inline-flex sm:flex-wrap">
         {MAIN_VIEWS.map(([value,label])=><button key={value} type="button" aria-pressed={effectiveProjection===value} onClick={()=>setProjection(value)} className={segment(effectiveProjection===value)}>{label}</button>)}
         <select aria-label="Topos da peça" value={EDGE_VIEWS.some(([v])=>v===effectiveProjection)?effectiveProjection:''} onChange={e=>e.target.value&&setProjection(e.target.value)} className={`${segment(EDGE_VIEWS.some(([v])=>v===effectiveProjection))} border-0 bg-transparent`}>
           <option value="">Topos…</option>{EDGE_VIEWS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select>
       </div>
-      <div role="group" aria-label="Zoom e enquadramento" className="inline-flex items-center rounded-lg border border-border bg-secondary/40 p-0.5">
+      <div className="flex min-w-0 items-center gap-2 sm:contents"><div role="group" aria-label="Zoom e enquadramento" className="inline-flex shrink-0 items-center rounded-lg border border-border bg-secondary/40 p-0.5">
         <IconButton label="Aproximar" onClick={()=>api.current?.zoom(.8)}><ZoomIn className="h-4 w-4" aria-hidden="true"/></IconButton>
         <IconButton label="Afastar" onClick={()=>api.current?.zoom(1.25)}><ZoomOut className="h-4 w-4" aria-hidden="true"/></IconButton>
         <IconButton label="Centralizar na peça selecionada" onClick={()=>api.current?.frame(true)}><Crosshair className="h-4 w-4" aria-hidden="true"/></IconButton>
         <IconButton label="Restaurar câmera" onClick={()=>api.current?.frame(false)}><RotateCcw className="h-4 w-4" aria-hidden="true"/></IconButton>
         <IconButton label="Tela cheia" onClick={async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await shell.current?.requestFullscreen();}catch{setNotices(current=>[...new Set([...current,'Tela cheia indisponível neste aparelho.'])]);}}}><Maximize2 className="h-4 w-4" aria-hidden="true"/></IconButton>
       </div>
-      <div role="group" aria-label="Modo de visualização" className="inline-flex items-center rounded-lg border border-border bg-secondary/40 p-0.5">
+      <div role="group" aria-label="Modo de visualização" className="flex min-w-0 items-center overflow-x-auto rounded-lg border border-border bg-secondary/40 p-0.5 sm:inline-flex">
         {MODES.map(([value,label])=><button key={value} type="button" aria-pressed={displayMode===value} onClick={()=>setDisplayMode(value)} className={segment(displayMode===value)}>{label}</button>)}
-      </div>
+      </div></div>
     </div>
     {selectedPart?.piece?.drawing_holes?.holes?.length>0&&!selectedDocument?.operations?.length&&!selectedDocument?.pendingOperations?.length&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={drawingMarks} onChange={e=>setDrawingMarks(e.target.checked)}/>Furação lida do desenho Promob · posição estimada</label>}
     {selectedDocument?.frameConfirmed&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={markers} onChange={e=>setMarkers(e.target.checked)}/>Usinagens validadas · tamanho real</label>}
     {selectedDocument?.pendingOperations?.length>0&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={preview} onChange={e=>setPreview(e.target.checked)}/>Prévia das usinagens dos programas em tamanho real · pendente de conferência</label>}
     {error&&<p role="alert" className="rounded-lg border border-amber-500/30 p-3 text-sm">{error}</p>}{notices.map(notice=><p key={notice} role="status" className="text-xs text-amber-700 dark:text-amber-300">{notice}</p>)}
-    <div ref={container} data-scene-host className="h-[340px] min-w-0 overflow-hidden rounded-xl border border-border bg-secondary/30 sm:h-[470px] [&>canvas]:max-w-full" />
-    <p className="text-xs text-muted-foreground">Arrastar: girar · Roda do mouse ou pinça: zoom · Botão direito ou dois dedos arrastando: mover · Contorno azul: peça selecionada · {selectedDocument?.appearance.label||'Material aproximado'} · {grainLabel(selectedDocument?.grain)}</p>
+    <div ref={container} data-scene-host className="h-[58vh] max-h-[460px] min-h-[300px] min-w-0 touch-none overflow-hidden rounded-xl border border-border bg-secondary/30 sm:h-[470px] sm:max-h-none [&>canvas]:max-w-full" />
+    <p className="text-xs text-muted-foreground"><span className="sm:hidden">Um dedo: girar · Pinça: zoom · Dois dedos arrastando: mover</span><span className="hidden sm:inline">Arrastar: girar · Roda do mouse: zoom · Botão direito: mover</span> · Contorno azul: peça selecionada · {selectedDocument?.appearance.label||'Material aproximado'} · {grainLabel(selectedDocument?.grain)}</p>
     <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Legenda"><span><span className="text-red-600">●</span> furo de face (do desenho: posição estimada)</span><span><span className="text-gray-500">◌</span> furo de topo</span><span><span className="text-green-600">▬</span> rasgo</span><span><span className="text-gray-400">■</span> abertura</span><span><span className="text-blue-600">▮</span> fita de borda (modo técnico)</span><span><span className="text-red-600">X</span>/<span className="text-green-600">Y</span>/<span className="text-blue-600">Z</span> comprimento/largura/espessura</span></p>
     {(()=>{const programs=[...(selectedDocument?.operations||[]).filter(op=>op.type!=='profile').map(op=>({...op,_state:'Validada'})),...(selectedDocument?.pendingOperations||[]).map(op=>({...op,_state:'Pendente'}))];
       const all=programs.length?programs:(selectedPart?.piece?.drawing_holes?.holes||[]).map(op=>({...op,_state:'Estimado (desenho)'}));
