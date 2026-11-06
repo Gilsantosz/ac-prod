@@ -133,7 +133,6 @@ try {
   await denied(()=>base(batchA));
   await db.exec('RESET ROLE');
   assert.equal((await db.query('SELECT count(*)::int n FROM production_pieces')).rows[0].n,34); checks++;
-  await assert.rejects(()=>db.exec(migration),/TRACKING_READ_SOURCE_CHANGED/); checks++;
   // Pré-seleção das reposições pelo índice da tabela base: mesmo JSON, metadados e políticas.
   const candidates = await read('supabase/migrations/20261106170000_lot_route_metrics_replacement_candidates.sql');
   await db.exec(candidates); checks++;
@@ -147,7 +146,10 @@ try {
   await db.query("SELECT set_config('request.headers',$1,false)",[JSON.stringify({'x-client-info':'acprod-workspace/1/bad'})]);
   await denied(()=>route(batchA));
   await db.exec('RESET ROLE');
+  await db.exec('SAVEPOINT candidates_rerun');
   await assert.rejects(()=>db.exec(candidates),/TRACKING_REPLACEMENT_SCOPE_SOURCE_CHANGED/); checks++;
+  await db.exec('ROLLBACK TO SAVEPOINT candidates_rerun;RELEASE SAVEPOINT candidates_rerun');
+  await assert.rejects(()=>db.exec(migration),/TRACKING_READ_SOURCE_CHANGED/); checks++;
   console.log(JSON.stringify({passed:true,checks,full_json_equivalence:true,sector_and_cell_restrictions_preserved:true,collection_writes:0}));
 } catch (error) {
   console.error(JSON.stringify({passed:false,message:error.message,code:error.code,detail:error.detail}));
