@@ -230,3 +230,41 @@
 .manual-block2-filters .manual-block2-date >input::-webkit-datetime-edit { opacity:0; }
 .manual-block2-date >span { position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; color:hsl(var(--foreground)); font-size:11px; font-weight:650; }
 @media(max-width:600px) { .manual-block2-date >span { font-size:12px; } }
+
+/* Celular (até 600px): produção por linha em cartões, sem rolagem lateral, campos de 16px
+   (o iOS não aplica zoom ao tocar) e alvos de toque de 44px. */
+@media(max-width:600px) {
+  .manual-block2 { font-size:13px; }
+  .manual-block2 .manual-card-heading h3 { font-size:14px; }
+  .manual-block2 .manual-card-heading p,.manual-support-details,.manual-evidence-pattern,.manual-character-count { font-size:12px; }
+  .manual-block2-filters label { font-size:12px; }
+  .manual-block2-filters :is(input,select),.manual-block2 :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { font-size:16px!important; }
+  .manual-block2 .manual-view-tabs { display:flex; width:100%; }
+  .manual-block2 .manual-view-tabs button { flex:1; min-height:44px!important; font-size:13px; }
+  .manual-block2 .manual-production-table .manual-report-table-wrap { max-height:none; overflow:visible; border:0; }
+  .manual-block2 .manual-production-table .manual-report-entry-table,.manual-block2 .manual-packaging-panel .manual-report-entry-table { display:block; min-width:0; width:100%; font-size:13px; }
+  .manual-block2 .manual-report-entry-table thead { display:none; }
+  .manual-block2 .manual-report-entry-table tbody { display:grid; gap:10px; }
+  .manual-block2 .manual-report-entry-table tr { display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; padding:12px; border:1px solid hsl(var(--border)/.6); border-radius:12px; background:hsl(var(--background)/.4); }
+  .manual-block2 .manual-report-entry-table tbody th { grid-column:1/-1; min-width:0; max-width:none; padding:0; border:0; font-size:14px; }
+  .manual-block2 .manual-report-entry-table td { display:flex; flex-direction:column; justify-content:flex-end; gap:3px; min-width:0; padding:0; border:0; }
+  .manual-block2 .manual-report-entry-table td::before { content:attr(data-label); color:hsl(var(--muted-foreground)); font-size:11px; font-weight:600; }
+  /* Só o turno escolhido no filtro "Turno" aparece; os outros turnos ficam salvos e voltam ao trocar o turno. */
+  .manual-block2 .manual-production-table td[data-shift-cell]:not([data-current]) { display:none; }
+  .manual-block2 .manual-production-table td[data-current] { grid-column:1/-1; }
+  .manual-block2 .manual-report-entry-table input { min-height:44px!important; height:44px; padding:8px 10px; background:hsl(var(--background)); border-color:hsl(var(--border)); border-radius:10px; }
+  .manual-block2 .manual-row-cell { font-size:14px; max-width:100%; }
+  .manual-attainment { font-size:12px; min-width:0; }
+  .manual-attainment i { width:100%; max-width:90px; }
+  .manual-block2 .manual-absence-card >.grid,.manual-absence-records fieldset >.grid { grid-template-columns:1fr; }
+  .manual-block2 .manual-absence-card >.grid label,.manual-absence-records fieldset :is(label,.text-xs) { font-size:12px; }
+  .manual-block2 .manual-absence-card :is(input:not([type=checkbox]),select,textarea) { min-height:44px; height:auto; }
+  .manual-block2 .manual-absence-card >.flex button { min-height:44px; font-size:13px; }
+  .manual-people-options { max-height:220px; }
+  .manual-people-options label { min-height:44px; font-size:14px; }
+  .manual-people-options input[type=checkbox] { width:20px; height:20px; }
+  .manual-block2 .manual-notes-card textarea { height:120px; min-height:120px; }
+  .manual-block2 .manual-message-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .manual-block2 .manual-message-actions >* { width:100%; min-height:44px; }
+  .manual-block2 .manual-message-actions >label { grid-column:1/-1; }
+}

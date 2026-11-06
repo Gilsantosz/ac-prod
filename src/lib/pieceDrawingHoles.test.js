@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { estimateDrawingHoles, maskFromVector } from './pieceDrawingHoles.mjs';
+
+// Synthetic Promob-like drawing: outline, two filled dots near the ends, grain arrows in the middle.
+function drawing({ width = 480, height = 120, frame = { x: 30, y: 40, w: 420, h: 46 }, dots = [[40, 63], [440, 63]], radius = 4, arrows = true } = {}) {
+  const mask = new Uint8Array(width * height);
+  const set = (x, y) => { if (x >= 0 && y >= 0 && x < width && y < height) mask[y * width + x] = 1; };
+  for (let x = frame.x; x < frame.x + frame.w; x++) for (let t = 0; t < 3; t++) { set(x, frame.y + t); set(x, frame.y + frame.h - 1 - t); }
+  for (let y = frame.y; y < frame.y + frame.h; y++) for (let t = 0; t < 3; t++) { set(frame.x + t, y); set(frame.x + frame.w - 1 - t, y); }
+  for (const [cx, cy] of dots) for (let y = -radius; y <= radius; y++) for (let x = -radius; x <= radius; x++) if (x * x + y * y <= radius * radius) set(cx + x, cy + y);
+  if (arrows) for (let i = 0; i < 6; i++) { set(230 + i, 63 - i); set(230 + i, 63 + i); set(238 + i, 63 - i); set(238 + i, 63 + i); }
+  // Vector as the label tracer stores it: one rectangle per ink run.
+  const rects = [];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (mask[y * width + x]) { let end = x; while (end + 1 < width && mask[y * width + end + 1]) end++; rects.push([x, y, end - x + 1, 1]); x = end; }
+  return { width, height, rects };
+}
+const row = ['', '', '', '', '', '744', '80', '15'];
+
+describe('estimateDrawingHoles', () => {
+  it('rebuilds the binary image from the stored vector', () => {
+    const image = maskFromVector({ width: 4, height: 2, rects: [[1, 0, 2, 2]] });
+    expect([...image.mask]).toEqual([0, 1, 1, 0, 0, 1, 1, 0]);
+  });
+
+  it('places the drawn dots on face A in millimetres and ignores the grain arrows', () => {
+    const result = estimateDrawingHoles(drawing(), row, [744, 80, 15]);
+    expect(result.holes).toHaveLength(2);
+    const [left, right] = [...result.holes].sort((a, b) => a.x - b.x);
+    expect(left.face).toBe('A');
+    expect(left.estimated).toBe(true);
+    expect(left.x).toBeGreaterThan(14); expect(left.x).toBeLessThan(22);
+    expect(right.x).toBeGreaterThan(722); expect(right.x).toBeLessThan(730);
+    expect(left.y).toBeGreaterThan(36); expect(left.y).toBeLessThan(44);
+    expect(left.depth).toBeNull();
+  });
+
+  it('reports why nothing was placed', () => {
+    expect(estimateDrawingHoles(drawing({ dots: [] }), row, [744, 80, 15]).holes).toEqual([]);
+    expect(estimateDrawingHoles(drawing(), row, [300, 300, 15]).reason).toMatch(/Proporção|orientação|Contorno/);
+    expect(estimateDrawingHoles(null, row, [744, 80, 15]).reason).toMatch(/Desenho/);
+  });
+});

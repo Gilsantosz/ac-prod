@@ -9,11 +9,20 @@ import { technicalWorkspace } from '@/lib/pieceTechnicalService';
 import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
 import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
 import { cutPlanAttributes, exactCutPlanRow, grainLabel } from '@/lib/pieceCutPlanSource.mjs';
+import { loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
+import { estimateDrawingHoles } from '@/lib/pieceDrawingHoles.mjs';
 import AssemblyEditor from './AssemblyEditor';
 const PieceScene = lazy(() => import('./PieceScene'));
 const PieceTechnicalEditor = lazy(() => import('./PieceTechnicalEditor'));
 const PieceReferenceLibrary = lazy(() => import('./PieceReferenceLibrary'));
 const PieceSourceEvidence = lazy(() => import('./PieceSourceEvidence'));
+
+function Segmented({ label, options, value, onChange }) {
+  return <div role="group" aria-label={label} className="flex max-w-full overflow-x-auto rounded-lg border border-border bg-secondary/40 p-0.5 sm:inline-flex sm:flex-wrap">
+    {options.map(([key, text]) => <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
+      className={`min-h-11 shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors sm:min-h-0 sm:py-1.5 ${value === key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-foreground hover:bg-background'}`}>{text}</button>)}
+  </div>;
+}
 
 export function AssemblyView({ piece, document, onDetails, external = false, technicalByPiece, sector, moduleOption }) {
   const [selected, setSelected] = useState(piece.id);
@@ -33,17 +42,24 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   if (!current || !pieceBoxDimensions(current.piece)) return <p role="status" className="p-4 text-sm">Medidas válidas não disponíveis para gerar o 3D desta ocorrência. Consulte o detalhamento e confira o cadastro.</p>;
   return <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_240px]" aria-label="Visualização 3D da peça">
     <div className="space-y-3 min-w-0">
-      {!external && !document?.validated && moduleOption?.available && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!moduleOption.enabled} onChange={e => { moduleOption.onToggle(e.target.checked); setMode(e.target.checked ? 'module' : 'isolated'); setTransparent(false); }} />Ver a peça no módulo · montagem estimada pelo CSV (opcional)</label>}
+      {(() => {
+        const moduleChoice = !external && !document?.validated && moduleOption?.available;
+        const options = document?.validated ? [['isolated', 'Peça isolada'], ['assembled', 'Montada'], ['exploded', 'Explodida']]
+          : moduleChoice ? [['isolated', 'Peça isolada'], ['module', 'Módulo montado'], ['exploded', 'Módulo explodido']] : null;
+        if (!options) return null;
+        return <div className="flex flex-wrap items-center gap-2">
+          <Segmented label="Montagem" options={options} value={mode} onChange={next => {
+            if (moduleChoice && next !== 'isolated' && !moduleOption.enabled) moduleOption.onToggle(true);
+            setMode(next); if (next === 'isolated') setTransparent(false);
+          }} />
+          {moduleChoice && <span className="text-xs text-muted-foreground">Módulo: montagem estimada pelo CSV (opcional)</span>}
+        </div>;
+      })()}
       {moduleOption?.enabled && moduleOption.loading && <p role="status" className="text-sm">Reunindo as peças do módulo…</p>}
       {moduleOption?.enabled && moduleOption.error && <p role="alert" className="text-sm">{moduleOption.error}</p>}
       {moduleOption?.enabled && estimate && !moduleParts && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{estimate.reason}</p>}
       {showModule && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-200">Montagem estimada · pedido {moduleOption.key.order} · item Promob {moduleOption.key.item}: {estimate.placed} peça(s) posicionada(s) pela função e pelas medidas{estimate.unplaced ? `; ${estimate.unplaced} sem posição estimada, exibida(s) ao lado` : ''}. Não substitui a montagem validada nem orienta o cliente.</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button variant={mode === 'isolated' ? 'default' : 'outline'} size="sm" onClick={() => setMode('isolated')}>Ver peça isolada</Button>
-        {moduleParts && <Button variant={mode === 'module' ? 'default' : 'outline'} size="sm" onClick={() => setMode('module')}>Peça no módulo</Button>}
-        {document?.validated && <><Button variant={mode === 'assembled' ? 'default' : 'outline'} size="sm" onClick={() => setMode('assembled')}>Montada</Button><Button variant={mode === 'exploded' ? 'default' : 'outline'} size="sm" onClick={() => setMode('exploded')}>Explodida</Button></>}
-      </div>
-      {mode === 'exploded' && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
+      {mode === 'exploded' && (document?.validated || moduleParts) && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
       {(document?.validated || showModule) && mode !== 'isolated' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transparent} onChange={e => setTransparent(e.target.checked)} />Outras peças transparentes</label>}
       <Suspense fallback={<p role="status">Preparando visualização 3D…</p>}><PieceScene parts={parts} selectedId={current.piece.id} onSelect={setSelected} technicalByPiece={documents} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} isolated={mode === 'isolated'} transparent={transparent} separation={mode === 'exploded' ? separation : 0} /></Suspense>
       {!external && sector && <Suspense fallback={<p role="status">Conferindo fonte original…</p>}><PieceSourceEvidence key={current.piece.id} piece={current.piece} sector={sector} document={documents[current.piece.id]} onOperationSelect={setOperation} /></Suspense>}
@@ -83,7 +99,22 @@ export default function PieceAssemblyPanel({ piece: basePiece, sector, onDetails
     },
     retry: false, staleTime: 300000,
   });
-  const piece = useMemo(() => cutPlan.data?.plan ? { ...basePiece, cut_plan: cutPlan.data.plan } : basePiece, [basePiece, cutPlan.data]);
+  // Holes marked on the Promob drawing, placed on face A as estimates (the machine programs are not stored).
+  const drawingHoles = useQuery({
+    queryKey: ['piece-drawing-holes', sector?.accountId, sector?.id, sector?.generation, basePiece.id, basePiece.pcp_import_batch_id, basePiece.traceability_code],
+    enabled: !!(sector?.id && basePiece.pcp_import_batch_id && basePiece.traceability_code),
+    queryFn: async ({ signal }) => {
+      const { label } = await loadConsultationPieceDrawing(basePiece, sector, signal);
+      if (!label?.DESENHO_VETOR) return { holes: [], reason: 'Desenho da peça indisponível.' };
+      return estimateDrawingHoles(label.DESENHO_VETOR, label.ORIGEM_DESENHO?.raw_cells, pieceBoxDimensions(basePiece));
+    },
+    retry: false, staleTime: 300000,
+  });
+  const piece = useMemo(() => {
+    let next = cutPlan.data?.plan ? { ...basePiece, cut_plan: cutPlan.data.plan } : basePiece;
+    if (drawingHoles.data) next = { ...next, drawing_holes: drawingHoles.data };
+    return next;
+  }, [basePiece, cutPlan.data, drawingHoles.data]);
   const [moduleEnabled, setModuleEnabled] = useState(false);
   const moduleKey = cutPlan.data?.moduleKey || null;
   const moduleQuery = useQuery({

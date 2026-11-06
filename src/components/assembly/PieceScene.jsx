@@ -6,7 +6,7 @@ import { normalizeTechnicalDocument, technicalAppearance, technicalFacePoint, te
 import { buildPieceTechnicalGeometry } from '@/lib/pieceTechnicalGeometry';
 import { generateSurfaceTexture, generatedTextureMapping } from '@/lib/pieceSurfaceTexture.mjs';
 import { grainLabel } from '@/lib/pieceCutPlanSource.mjs';
-import { Button } from '@/components/ui/button';
+import { Crosshair, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 const faces=['X+','X-','Y+','Y-','A','B','core'];
 const directions={A:[0,0,1],B:[0,0,-1],'X+':[1,0,0],'X-':[-1,0,0],'Y+':[0,1,0],'Y-':[0,-1,0],dimensions:[0,0,1]};
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
@@ -48,14 +48,18 @@ function operationVisual(op,dimensions,resources){
   group.userData={operation:op};group.traverse(child=>{child.userData.operation=op;});
   return group;
 }
-const VIEWS=[['perspective','Perspectiva 3D'],['A','Face A · frente (+Z)'],['B','Face B · verso (−Z)'],['Y+','Topo superior (Y+)'],['Y-','Topo inferior (Y−)'],['X-','Topo esquerdo (X−)'],['X+','Topo direito (X+)'],['dimensions','Vista das medidas']];
+const MAIN_VIEWS=[['perspective','Perspectiva'],['A','Frente (A)'],['B','Verso (B)'],['dimensions','Cotas']];
+const EDGE_VIEWS=[['Y+','Topo superior'],['Y-','Topo inferior'],['X-','Topo esquerdo'],['X+','Topo direito']];
+const MODES=[['real','Real'],['technical','Técnico'],['transparent','Transparente']];
+const segment=active=>`shrink-0 whitespace-nowrap rounded-md px-3 py-2 sm:py-1.5 min-h-11 sm:min-h-0 text-sm font-medium transition-colors ${active?'bg-primary text-primary-foreground shadow-sm':'text-foreground hover:bg-background'}`;
+function IconButton({label,onClick,children}){return <button type="button" title={label} aria-label={label} onClick={onClick} className="inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{children}</button>;}
 const OP_LABEL={hole:'Furo',slot:'Rasgo',pocket:'Rebaixo',profile:'Contorno'};
 const mm=v=>finite(v)?v.toLocaleString('pt-BR',{maximumFractionDigits:2}):'—';
 
 export default function PieceScene({parts,selectedId,onSelect,isolated=false,transparent=false,separation=0,technicalByPiece,onOperationSelect}) {
   const container=useRef(null),shell=useRef(null),api=useRef(null),selection=useRef(onSelect),operationSelection=useRef(onOperationSelect);
   selection.current=onSelect;operationSelection.current=onOperationSelect;
-  const [error,setError]=useState(''),[projection,setProjection]=useState('perspective'),[markers,setMarkers]=useState(true),[preview,setPreview]=useState(true),[displayMode,setDisplayMode]=useState('real'),[notices,setNotices]=useState([]);
+  const [error,setError]=useState(''),[projection,setProjection]=useState('perspective'),[markers,setMarkers]=useState(true),[preview,setPreview]=useState(true),[displayMode,setDisplayMode]=useState('real'),[drawingMarks,setDrawingMarks]=useState(true),[notices,setNotices]=useState([]);
   const selectedPart=parts.find(part=>part.piece.id===selectedId)||parts[0];
   const selectedDocument=selectedPart&&normalizeTechnicalDocument(selectedPart.piece,technicalByPiece?.[selectedPart.piece.id]||selectedPart.piece.technical||selectedPart.technical);
   // Face and edge views depend only on the structured measures, so they are always available.
@@ -139,6 +143,10 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         let drawn=0;
         for(const op of visible){const visual=operationVisual(op,dimensions,resources);if(!visual)continue;visual.traverse(child=>{child.userData.pieceId=part.piece.id;if(child.isMesh)markerObjects.push(child);});mesh.add(visual);drawn++;}
         if(pending.length&&drawn)sceneNotices.push(`${pending.length} usinagem(ns) dos programas em tamanho real, pendente(s) de conferência de face e referencial; a peça só é escavada após a validação.`);
+        // Without machine programs, the holes marked on the Promob drawing are shown on face A as estimates.
+        const fromDrawing=drawingMarks&&!doc.operations.length&&!doc.pendingOperations.length?(part.piece.drawing_holes?.holes||[]):[];
+        for(const op of fromDrawing){const visual=operationVisual(op,dimensions,resources);if(!visual)continue;visual.traverse(child=>{child.userData.pieceId=part.piece.id;if(child.isMesh)markerObjects.push(child);});mesh.add(visual);}
+        if(fromDrawing.length)sceneNotices.push(`${fromDrawing.length} furo(s) lido(s) do desenho Promob na face A. Posição estimada (±${mm(part.piece.drawing_holes.uncertainty_mm)} mm); diâmetro aproximado e profundidade não informados no desenho.`);
         if(parts.length===1||isolated){
           // Axes as in the drilling interface: X red (comprimento), Y green (largura), Z blue (espessura), at the face A origin.
           const axes=new THREE.AxesHelper(Math.max(...dimensions)*.18);axes.position.set(-dimensions[0]/2,-dimensions[1]/2,dimensions[2]/2);axes.renderOrder=6;axes.material.depthTest=false;resources.push(axes.geometry,axes.material);mesh.add(axes);
@@ -177,25 +185,38 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     return()=>{disposed=true;api.current=null;resize.disconnect();controls.removeEventListener('change',render);controls.dispose();renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('webglcontextlost',lost);document.removeEventListener('visibilitychange',render);resources.forEach(resource=>resource.dispose());geometries.forEach(result=>result.geometry?.dispose());textures.forEach(texture=>texture.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();};
     // Source prop changes replace all renderer resources; selectedDocument is derived from them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[parts,selectedId,isolated,transparent,separation,technicalByPiece,effectiveProjection,markers,preview,displayMode]);
+  },[parts,selectedId,isolated,transparent,separation,technicalByPiece,effectiveProjection,markers,preview,displayMode,drawingMarks]);
   return <div ref={shell} className="space-y-2 min-w-0 bg-background [&:fullscreen]:flex [&:fullscreen]:h-dvh [&:fullscreen]:flex-col [&:fullscreen]:p-3 [&:fullscreen>div[data-scene-host]]:h-auto [&:fullscreen>div[data-scene-host]]:min-h-0 [&:fullscreen>div[data-scene-host]]:flex-1">
-    <div className="flex flex-wrap gap-2" aria-label="Câmera 3D">
-      <Button size="sm" variant="outline" onClick={()=>api.current?.zoom(.8)}>Aproximar</Button><Button size="sm" variant="outline" onClick={()=>api.current?.zoom(1.25)}>Afastar</Button>
-      <Button size="sm" variant="outline" onClick={()=>api.current?.frame(true)}>Focar peça</Button><Button size="sm" variant="outline" onClick={()=>api.current?.frame(false)}>Restaurar câmera</Button>
-      <Button size="sm" variant="outline" onClick={async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await shell.current?.requestFullscreen();}catch{setNotices(current=>[...new Set([...current,'Tela cheia indisponível neste aparelho.'])]);}}}>Tela cheia</Button>
-      <select aria-label="Vista da peça" className="rounded-md border border-border bg-background px-2 text-sm" value={effectiveProjection} onChange={e=>setProjection(e.target.value)}>{VIEWS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
-      <select aria-label="Modo de visualização" className="rounded-md border border-border bg-background px-2 text-sm" value={displayMode} onChange={e=>setDisplayMode(e.target.value)}><option value="real">Aparência real</option><option value="technical">Técnico (furação)</option><option value="transparent">Transparente</option></select>
+    <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" aria-label="Câmera 3D">
+      <div role="group" aria-label="Vista da peça" className="flex max-w-full items-center overflow-x-auto rounded-lg border border-border bg-secondary/40 p-0.5 sm:inline-flex sm:flex-wrap">
+        {MAIN_VIEWS.map(([value,label])=><button key={value} type="button" aria-pressed={effectiveProjection===value} onClick={()=>setProjection(value)} className={segment(effectiveProjection===value)}>{label}</button>)}
+        <select aria-label="Topos da peça" value={EDGE_VIEWS.some(([v])=>v===effectiveProjection)?effectiveProjection:''} onChange={e=>e.target.value&&setProjection(e.target.value)} className={`${segment(EDGE_VIEWS.some(([v])=>v===effectiveProjection))} border-0 bg-transparent`}>
+          <option value="">Topos…</option>{EDGE_VIEWS.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
+      <div className="flex min-w-0 items-center gap-2 sm:contents"><div role="group" aria-label="Zoom e enquadramento" className="inline-flex shrink-0 items-center rounded-lg border border-border bg-secondary/40 p-0.5">
+        <IconButton label="Aproximar" onClick={()=>api.current?.zoom(.8)}><ZoomIn className="h-4 w-4" aria-hidden="true"/></IconButton>
+        <IconButton label="Afastar" onClick={()=>api.current?.zoom(1.25)}><ZoomOut className="h-4 w-4" aria-hidden="true"/></IconButton>
+        <IconButton label="Centralizar na peça selecionada" onClick={()=>api.current?.frame(true)}><Crosshair className="h-4 w-4" aria-hidden="true"/></IconButton>
+        <IconButton label="Restaurar câmera" onClick={()=>api.current?.frame(false)}><RotateCcw className="h-4 w-4" aria-hidden="true"/></IconButton>
+        <IconButton label="Tela cheia" onClick={async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await shell.current?.requestFullscreen();}catch{setNotices(current=>[...new Set([...current,'Tela cheia indisponível neste aparelho.'])]);}}}><Maximize2 className="h-4 w-4" aria-hidden="true"/></IconButton>
+      </div>
+      <div role="group" aria-label="Modo de visualização" className="flex min-w-0 items-center overflow-x-auto rounded-lg border border-border bg-secondary/40 p-0.5 sm:inline-flex">
+        {MODES.map(([value,label])=><button key={value} type="button" aria-pressed={displayMode===value} onClick={()=>setDisplayMode(value)} className={segment(displayMode===value)}>{label}</button>)}
+      </div></div>
     </div>
+    {selectedPart?.piece?.drawing_holes?.holes?.length>0&&!selectedDocument?.operations?.length&&!selectedDocument?.pendingOperations?.length&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={drawingMarks} onChange={e=>setDrawingMarks(e.target.checked)}/>Furação lida do desenho Promob · posição estimada</label>}
     {selectedDocument?.frameConfirmed&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={markers} onChange={e=>setMarkers(e.target.checked)}/>Usinagens validadas · tamanho real</label>}
     {selectedDocument?.pendingOperations?.length>0&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={preview} onChange={e=>setPreview(e.target.checked)}/>Prévia das usinagens dos programas em tamanho real · pendente de conferência</label>}
     {error&&<p role="alert" className="rounded-lg border border-amber-500/30 p-3 text-sm">{error}</p>}{notices.map(notice=><p key={notice} role="status" className="text-xs text-amber-700 dark:text-amber-300">{notice}</p>)}
-    <div ref={container} data-scene-host className="h-[340px] min-w-0 overflow-hidden rounded-xl border border-border bg-secondary/30 sm:h-[470px] [&>canvas]:max-w-full" />
-    <p className="text-xs text-muted-foreground">Arraste para girar · Dois dedos para zoom · Contorno azul indica a peça selecionada · {selectedDocument?.appearance.label||'Material aproximado'} · {grainLabel(selectedDocument?.grain)}</p>
-    <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Legenda"><span><span className="text-red-600">●</span> furo de face</span><span><span className="text-gray-500">◌</span> furo de topo</span><span><span className="text-green-600">▬</span> rasgo</span><span><span className="text-gray-400">■</span> abertura</span><span><span className="text-blue-600">▮</span> fita de borda (modo técnico)</span><span><span className="text-red-600">X</span>/<span className="text-green-600">Y</span>/<span className="text-blue-600">Z</span> comprimento/largura/espessura</span></p>
-    {(()=>{const all=[...(selectedDocument?.operations||[]).filter(op=>op.type!=='profile').map(op=>({...op,_state:'Validada'})),...(selectedDocument?.pendingOperations||[]).map(op=>({...op,_state:'Pendente'}))];
+    <div ref={container} data-scene-host className="h-[58vh] max-h-[460px] min-h-[300px] min-w-0 touch-none overflow-hidden rounded-xl border border-border bg-secondary/30 sm:h-[470px] sm:max-h-none [&>canvas]:max-w-full" />
+    <p className="text-xs text-muted-foreground"><span className="sm:hidden">Um dedo: girar · Pinça: zoom · Dois dedos arrastando: mover</span><span className="hidden sm:inline">Arrastar: girar · Roda do mouse: zoom · Botão direito: mover</span> · Contorno azul: peça selecionada · {selectedDocument?.appearance.label||'Material aproximado'} · {grainLabel(selectedDocument?.grain)}</p>
+    <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Legenda"><span><span className="text-red-600">●</span> furo de face (do desenho: posição estimada)</span><span><span className="text-gray-500">◌</span> furo de topo</span><span><span className="text-green-600">▬</span> rasgo</span><span><span className="text-gray-400">■</span> abertura</span><span><span className="text-blue-600">▮</span> fita de borda (modo técnico)</span><span><span className="text-red-600">X</span>/<span className="text-green-600">Y</span>/<span className="text-blue-600">Z</span> comprimento/largura/espessura</span></p>
+    {(()=>{const programs=[...(selectedDocument?.operations||[]).filter(op=>op.type!=='profile').map(op=>({...op,_state:'Validada'})),...(selectedDocument?.pendingOperations||[]).map(op=>({...op,_state:'Pendente'}))];
+      const all=programs.length?programs:(selectedPart?.piece?.drawing_holes?.holes||[]).map(op=>({...op,_state:'Estimado (desenho)'}));
       const face=['A','B','X+','X-','Y+','Y-'].includes(effectiveProjection)?effectiveProjection:null,list=face?all.filter(op=>op.face===face):all;
-      if(!all.length)return <p className="text-xs text-muted-foreground">Nenhuma usinagem cadastrada para esta peça. Envie os programas da máquina na Biblioteca de referências para exibi-las.</p>;
+      if(!all.length)return <p className="text-xs text-muted-foreground">{selectedPart?.piece?.drawing_holes?.reason||'Nenhuma usinagem cadastrada para esta peça.'} Para furação exata (diâmetro e profundidade), envie os programas da máquina na Biblioteca de referências.</p>;
       return <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full text-xs"><caption className="p-2 text-left font-semibold">Operações {face?`da face ${face}`:'da peça'} · {list.length}</caption><thead><tr className="text-left text-muted-foreground"><th className="px-2">Tipo</th><th className="px-2">Face</th><th className="px-2">X</th><th className="px-2">Y</th><th className="px-2">Ø / largura</th><th className="px-2">Prof.</th><th className="px-2">Estado</th></tr></thead>
-        <tbody>{list.map((op,index)=><tr key={op.id||index} className="cursor-pointer border-t border-border hover:bg-secondary/50" onClick={()=>operationSelection.current?.(op)}><td className="px-2 py-1">{OP_LABEL[op.type]||op.type}</td><td className="px-2">{op.face||'—'}</td><td className="px-2">{mm(op.x??op.path?.[0]?.[0])}</td><td className="px-2">{mm(op.y??op.path?.[0]?.[1])}</td><td className="px-2">{mm(op.diameter??op.width)}</td><td className="px-2">{mm(op.depth)}</td><td className="px-2">{op._state}</td></tr>)}</tbody></table></div>;})()}
+        <tbody>{list.map((op,index)=><tr key={op.id||index} className="cursor-pointer border-t border-border hover:bg-secondary/50" onClick={()=>operationSelection.current?.(op)}><td className="px-2 py-1">{OP_LABEL[op.type]||op.type}</td><td className="px-2">{op.face||'—'}</td><td className="px-2">{mm(op.x??op.path?.[0]?.[0])}</td><td className="px-2">{mm(op.y??op.path?.[0]?.[1])}</td><td className="px-2">{op.estimated?'≈ ':''}{mm(op.diameter??op.width)}</td><td className="px-2">{mm(op.depth)}</td><td className="px-2">{op._state}</td></tr>)}</tbody></table></div>;})()}
   </div>;
 }
