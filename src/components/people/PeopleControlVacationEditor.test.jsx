@@ -44,13 +44,12 @@ describe('vacation registration for operational control', () => {
     fireEvent.change(screen.getByLabelText('Colaborador'), { target: { value: 'person' } });
     fireEvent.change(screen.getByLabelText('Primeiro dia de férias'), { target: { value: '2026-11-01' } });
     fireEvent.change(screen.getByLabelText('Quantidade de dias corridos'), { target: { value: '15' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /Reservar período/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar agendamento' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar planejamento' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Rede indisponível');
     expect(screen.getByLabelText('Primeiro dia de férias')).toHaveValue('2026-11-01');
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar agendamento' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar planejamento' }));
     await waitFor(() => expect(close).toHaveBeenCalled());
-    expect(mocks.save.mock.calls[0][0]).toMatchObject({ payload: { employee_id: 'person', start_date: '2026-11-01', end_date: '2026-11-15', control_confirmed: true }, expectedRevision: null });
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ payload: { employee_id: 'person', start_date: '2026-11-01', end_date: '2026-11-15', control_confirmed: false }, expectedRevision: null });
     expect(mocks.save.mock.calls[0][0].requestId).toBe(mocks.save.mock.calls[1][0].requestId);
     expect(mocks.save.mock.calls[0][0].payload).not.toHaveProperty('status');
   });
@@ -69,5 +68,20 @@ describe('vacation registration for operational control', () => {
     expect(mocks.save.mock.lastCall[0].payload).not.toHaveProperty('status');
     expect(saved).toHaveBeenCalled();
   });
+  it('previews the team on the chosen dates and approves a new vacation in one step', async () => {
+    mocks.save.mockResolvedValueOnce({ record: { id: 'new', status: 'draft', revision: 1 } }).mockResolvedValueOnce({ record: { id: 'new', status: 'approved', revision: 2 } });
+    const close = vi.fn();
+    const team = (id, name) => ({ id, name, active: true, source_details: { cell_name: 'Corte', shift: '1º Turno' } });
+    const data = { employees: [team('person', 'Ana'), team('b', 'Bia')], vacations: [{ id: 'other', employee_id: 'b', start_date: '2026-11-05', end_date: '2026-11-10', status: 'approved' }] };
+    render(<QueryClientProvider client={new QueryClient()}><PeopleControlVacationEditor workspace={{ data }} canApprove onClose={close} /></QueryClientProvider>);
+    fireEvent.change(screen.getByLabelText('Colaborador'), { target: { value: 'person' } });
+    fireEvent.change(screen.getByLabelText('Primeiro dia de férias'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('Quantidade de dias corridos'), { target: { value: '10' } });
+    const preview = screen.getByRole('region', { name: 'Prévia das férias na equipe' });
+    expect(preview).toHaveTextContent('Bia fora de 05/11/2026 a 10/11/2026');
+    expect(preview).toHaveTextContent('0 de 2 disponíveis');
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar férias' }));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(mocks.save.mock.calls[1][0]).toMatchObject({ payload: { id: 'new', employee_id: 'person', approve: true }, expectedRevision: 1 });
+  });
 });
-

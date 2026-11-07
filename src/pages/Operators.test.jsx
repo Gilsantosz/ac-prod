@@ -23,24 +23,25 @@ function form(operator = null) {
 }
 beforeEach(() => { mocks.candidates = []; });
 describe('operator personnel editing', () => {
-  it('creates an operator with an independent personnel number and a stable retry request', async () => {
+  it('creates the collaborator from the operator modal with generated login and the personnel number as password', async () => {
     const submit = form();
-    fireEvent.change(await screen.findByLabelText('Matrícula do colaborador'), { target: { value: '000123' } });
+    fireEvent.change(await screen.findByLabelText('Matrícula'), { target: { value: '000123' } });
     fireEvent.change(screen.getByLabelText('Nome Completo'), { target: { value: 'Ana Nova' } });
-    fireEvent.change(screen.getByLabelText('Login Único'), { target: { value: 'ana.nova' } });
     fireEvent.change(screen.getByLabelText('Célula Principal'), { target: { value: 'emb' } });
-    fireEvent.change(screen.getByLabelText('PIN de acesso'), { target: { value: '7294' } });
+    expect(screen.getByLabelText('Login (gerado)')).toHaveValue('aembalagem');
+    expect(screen.queryByLabelText(/PIN/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Usar colaborador já cadastrado')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Salvar Alterações' }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
-    expect(submit.mock.calls[0][0]).toMatchObject({ employee_id: null, employer_id: 'employer', corporate_id: '000123', registration: '7294', primary_cell_id: 'emb' });
+    expect(submit.mock.calls[0][0]).toMatchObject({ employee_id: null, employer_id: 'employer', corporate_id: '000123', login_name: 'aembalagem', registration: '000123', primary_cell_id: 'emb' });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar Alterações' }));
     expect(submit.mock.calls[1][0].employee_request_id).toBe(submit.mock.calls[0][0].employee_request_id);
   });
-  it('permits editing the linked number, name, function, contacts, cell, shift and hours while preserving a blank PIN', async () => {
+  it('edits the linked person, keeps the login and the password unless asked to reset to the personnel number', async () => {
     mocks.candidates = [{ id: 'person', operator_id: 'op', revision: 4, employer_id: 'employer', corporate_id: '101010', name: 'Dalinda', job_title: 'Operadora', cell_id: 'emb', cell_name: 'Embalagem', shift: '2º Turno' }];
     const submit = form({ id: 'op', name: 'Dalinda', login_name: 'pessoa.101010', active: true, primary_cell_id: 'emb', shift: '2º Turno', cell_assignments: [{ cell_id: 'emb', active: true }] });
-    await waitFor(() => expect(screen.getByLabelText('Matrícula do colaborador')).toHaveValue('101010'));
-    fireEvent.change(screen.getByLabelText('Matrícula do colaborador'), { target: { value: '001234' } });
+    await waitFor(() => expect(screen.getByLabelText('Matrícula')).toHaveValue('101010'));
+    fireEvent.change(screen.getByLabelText('Matrícula'), { target: { value: '001234' } });
     fireEvent.change(screen.getByLabelText('Nome Completo'), { target: { value: 'Dalinda Atualizada' } });
     fireEvent.change(screen.getByLabelText('Função'), { target: { value: 'Operadora II' } });
     fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11999990000' } });
@@ -49,16 +50,20 @@ describe('operator personnel editing', () => {
     fireEvent.change(screen.getByLabelText('Turno Padrão'), { target: { value: '1º Turno' } });
     fireEvent.change(screen.getByLabelText('Horário Início'), { target: { value: '06:30' } });
     fireEvent.change(screen.getByLabelText('Horário Fim'), { target: { value: '14:30' } });
+    expect(screen.getByLabelText('Login (gerado)')).toHaveValue('pessoa.101010');
     fireEvent.click(screen.getByRole('button', { name: 'Salvar Alterações' }));
-    expect(submit.mock.calls[0][0]).toMatchObject({ employee_id: 'person', employee_revision: 4, corporate_id: '001234', name: 'Dalinda Atualizada', job_title: 'Operadora II', contact_phone: '11999990000', contact_email: 'dalinda@example.test', primary_cell_id: 'corte', shift: '1º Turno', shift_start_time: '06:30:00', shift_end_time: '14:30:00', registration: '' });
+    expect(submit.mock.calls[0][0]).toMatchObject({ employee_id: 'person', employee_revision: 4, corporate_id: '001234', name: 'Dalinda Atualizada', job_title: 'Operadora II', contact_phone: '11999990000', contact_email: 'dalinda@example.test', primary_cell_id: 'corte', shift: '1º Turno', shift_start_time: '06:30:00', login_name: 'pessoa.101010', registration: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar pelo nome e posto' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Redefinir a senha para a matrícula' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar Alterações' }));
+    expect(submit.mock.calls[1][0]).toMatchObject({ login_name: 'dcorte', registration: '001234' });
   });
   it('registers administrative personnel with an area and without productive access', async () => {
     const submit = form();
-    fireEvent.change(await screen.findByLabelText('Matrícula do colaborador'), { target: { value: '000999' } });
+    fireEvent.change(await screen.findByLabelText('Matrícula'), { target: { value: '000999' } });
     fireEvent.change(screen.getByLabelText('Nome Completo'), { target: { value: 'Bruno ADM' } });
-    fireEvent.change(screen.getByLabelText('Login Único'), { target: { value: 'bruno.adm' } });
     fireEvent.change(screen.getByLabelText('Área do colaborador'), { target: { value: 'ADM' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar Alterações' }));
-    expect(submit.mock.calls[0][0]).toMatchObject({ corporate_id: '000999', area_name: 'ADM', cell_ids: [], primary_cell_id: null, registration: '' });
+    expect(submit.mock.calls[0][0]).toMatchObject({ corporate_id: '000999', area_name: 'ADM', cell_ids: [], primary_cell_id: null, login_name: 'badm', registration: '000999' });
   });
 });

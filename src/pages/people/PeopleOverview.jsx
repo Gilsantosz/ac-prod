@@ -1,5 +1,5 @@
 import PeopleProductionEvidence from '@/components/people/PeopleProductionEvidence';
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   LayoutGrid,
@@ -57,6 +57,15 @@ import {
 } from "@/components/people/peoplePresentation";
 import "@/components/people/peopleOverviewDesign.css";
 
+// Secondary sections mount only after the first opening: closed panels used to fetch and
+// compute (LSM source, industrial planning, full registry) while the analysis loaded.
+function LazySection({ summary, defaultOpen = false, children, ...props }) {
+  const [opened, setOpened] = useState(defaultOpen);
+  return <details {...props} open={defaultOpen || undefined} onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
+    <summary>{summary}</summary>{opened ? children : null}
+  </details>;
+}
+
 export default function PeopleOverview() {
   return <PeopleScope component={Overview} />;
 }
@@ -106,10 +115,12 @@ function Overview() {
       }),
     };
   }, [workspace.data, sources.production, filters.from, filters.to, filters.cells, filters.shifts, filters.invalid, sectorMismatch, scope?.cells]);
+  const deferredData = useDeferredValue(data);
+  const deferredSources = useDeferredValue(sources);
   const insights = useMemo(() => analysis ? buildPeopleDashboardInsights({
-    data, filters: { ...filters, operator: params.get("operator") || "", deadlineDays: params.get("deadlineDays") || 90 },
-    today: civilToday(), sources,
-  }) : null, [analysis, data, filters.query, filters.from, filters.to, sources]);
+    data: deferredData, filters: { ...filters, operator: params.get("operator") || "", deadlineDays: params.get("deadlineDays") || 90 },
+    today: civilToday(), sources: deferredSources,
+  }) : null, [analysis, deferredData, filters.query, filters.from, filters.to, deferredSources]);
   const effectiveQuery = new URLSearchParams(filters.query);
   effectiveQuery.set("from", filters.from);
   effectiveQuery.set("to", filters.to);
@@ -229,11 +240,11 @@ function Overview() {
       </PeoplePanel>
           </>}
           {!detailId && !workspace.error && <PeopleProductionEvidence filters={filters} workspace={workspace} />}
-          {!detailId && !workspace.error && <details className="people-secondary-section"><summary>Planejamento industrial e integração com a produção</summary><PeopleIndustrialPlanningPanel workspace={pageWorkspace} filters={filters} production={sources.production} buildOriginUrl={link} /></details>}
-          {!detailId && <details id="people-lsm-source" className="people-secondary-section" open={params.get('section') === 'lsm'}><summary>Fonte LSM e referências do planejamento</summary><PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} /></details>}
+          {!detailId && !workspace.error && <LazySection className="people-secondary-section" summary="Planejamento industrial e integração com a produção"><PeopleIndustrialPlanningPanel workspace={pageWorkspace} filters={filters} production={sources.production} buildOriginUrl={link} /></LazySection>}
+          {!detailId && <LazySection id="people-lsm-source" className="people-secondary-section" defaultOpen={params.get('section') === 'lsm'} summary="Fonte LSM e referências do planejamento"><PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} /></LazySection>}
         </>
       )}
-      {!detailId && !sectorMismatch && !filters.invalid && <details className="people-secondary-section"><summary>Cadastro, jornadas, vínculos e indicadores complementares</summary>
+      {!detailId && !sectorMismatch && !filters.invalid && <LazySection className="people-secondary-section" summary="Cadastro, jornadas, vínculos e indicadores complementares">
       <CompletenessNotice capacity={data.capacity} />
       {(operatorId || filters.employee) && (
         <Notice
@@ -522,7 +533,7 @@ function Overview() {
         title="Integração com a produção"
         text="Férias e ausências contextualizam a cobertura. Elas não alteram automaticamente a meta, a revisão publicada do PCP, a produção atribuída ou o cálculo oficial do OEE."
       />
-      </details>}
+      </LazySection>}
       {editor && canEditPeopleEntity(data.permissions, editor.entity) && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}

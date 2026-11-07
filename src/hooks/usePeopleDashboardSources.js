@@ -58,7 +58,8 @@ export function usePeopleDashboardSources({ from, to, enabled = true, includePcp
     staleTime: 30000,
     gcTime: PEOPLE_QUERY_GC_TIME,
     retry: false,
-    refetchInterval: active ? 60000 : false,
+    // No minute-by-minute reload: the analysis recomputes on focus, reconnect or Atualizar.
+    refetchInterval: false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,

@@ -78,7 +78,7 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     await page.getByRole('button', { name: 'Lista', exact: true }).click();
     await page.getByRole('button', { name: 'Editar Ana Sintética', exact: true }).click();
     const operatorEditor = page.getByRole('dialog', { name: 'Editar Operador', exact: true });
-    await expect(operatorEditor.getByText('Dados de acesso e jornada')).toBeVisible();
+    await expect(operatorEditor.getByText('Acesso à coleta e jornada')).toBeVisible();
     await expect(operatorEditor.getByLabel('Máquina Principal', { exact: true })).toBeVisible();
     await screenshot('operator-editor');
     await operatorEditor.getByRole('button', { name: 'Cancelar', exact: true }).click();

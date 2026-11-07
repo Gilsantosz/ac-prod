@@ -307,6 +307,7 @@ async function fixture(page, { manageHr = true, failGoals = false, sharedState }
       const old = data.vacations.find(row => row.id === body.p_payload.id);
       const record = { ...(old || { id: uuid(9950 + state.writes.length), status: 'draft', revision: 0 }), ...body.p_payload, revision: (old?.revision || 0) + 1 };
       if (record.cancel) { record.status = 'cancelled'; record.control_confirmed = false; }
+      if (record.approve) { record.status = 'approved'; record.control_confirmed = true; delete record.approve; }
       if (old) Object.assign(old, record); else data.vacations.push(record);
       return respond({ entity: 'vacation', record, revision: 1, request_id: body.p_request_id });
     }
@@ -503,6 +504,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       const mobile=await mobileContext.newPage();
       await mobile.clock.setFixedTime(new Date('2026-10-27T12:00:00Z'));
       await fixture(mobile,{sharedState:state});
+      data.permissions.approve_vacations=true;
       await openControlPage(mobile,'ferias');
       for(const [person,start,days] of [[cleber,'2027-01-11','20'],[vivian,'2027-01-04','30']]) {
         await mobile.getByRole('button',{name:'Planejar férias',exact:true}).click();
@@ -510,11 +512,12 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
         await editor.getByLabel('Colaborador',{exact:true}).selectOption(person.id);
         await editor.getByLabel('Primeiro dia de férias').fill(start);
         await editor.getByLabel('Quantidade de dias corridos').fill(days);
-        await editor.getByRole('checkbox',{name:/Reservar período/}).check();
-        await editor.getByRole('button',{name:'Salvar agendamento',exact:true}).click();
+        await expect(editor.getByRole('region',{name:'Prévia das férias na equipe'})).toBeVisible();
+        await editor.getByRole('button',{name:'Aprovar férias',exact:true}).click();
         await expect(editor).toHaveCount(0);
       }
-      expect(state.writes).toHaveLength(2);
+      // Each approval saves the dates and then records the approval.
+      expect(state.writes).toHaveLength(4);
       await page.bringToFront(); await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
       const history=panel(page,'Histórico de férias');
       await expect(history).toContainText('Cleber sintético');
@@ -666,15 +669,14 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     employee.corporate_id = '000123';
     await openControlPage(page, 'ferias');
     await page.getByRole('button', {name:'Planejar férias',exact:true}).click();
-    const editor = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Agendar férias',exact:true})});
+    const editor = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Planejar férias',exact:true})});
     await editor.getByLabel('Colaborador',{exact:true}).selectOption(state.sectors[LSM].employees[3].id);
     await editor.getByLabel('Primeiro dia de férias').fill('2026-10-26');
     await editor.getByLabel('Quantidade de dias corridos').fill('16');
     await expect(editor).toContainText('10/11/2026');
-    await editor.getByRole('checkbox',{name:/Reservar período/}).check();
-    await expect(editor.getByRole('button',{name:'Salvar agendamento',exact:true})).toBeEnabled();
+    await expect(editor.getByRole('button',{name:'Salvar planejamento',exact:true})).toBeEnabled();
     await captureDesign(page,'vacation-simple-form');
-    await editor.getByRole('button',{name:'Ver / compartilhar calendário',exact:true}).click();
+    await editor.getByRole('button',{name:'Compartilhar',exact:true}).click();
     const calendar = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Compartilhar datas e calendário',exact:true})});
     await expect(calendar.getByAltText(/^Calendário de férias de/)).toBeVisible();
     await expect(calendar.getByText('Matrícula: 000123', {exact:true})).toBeVisible();
@@ -704,13 +706,11 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(ics.replace(/\r\n /g,'')).toContain('Matrícula: 000123');
     expect(state.writes).toHaveLength(0);
     await calendar.getByRole('button',{name:'Fechar calendário',exact:true}).click();
-    await editor.getByRole('button',{name:'Salvar agendamento',exact:true}).click();
+    await editor.getByRole('button',{name:'Salvar planejamento',exact:true}).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(state.writes).toHaveLength(1);
-    expect(state.writes[0].body.p_payload).toMatchObject({start_date:'2026-10-26',end_date:'2026-11-10',control_confirmed:true});
-    await expect(page.getByRole('tab',{name:'Reservas da equipe',exact:true})).toHaveAttribute('aria-selected','true');
+    expect(state.writes[0].body.p_payload).toMatchObject({start_date:'2026-10-26',end_date:'2026-11-10',control_confirmed:false});
     const savedRow = page.locator(width < 768 ? '.md\\:hidden > .space-y-2' : 'tbody tr').filter({hasText:employee.name});
-    await expect(savedRow).toContainText('Reservadas na equipe');
     await (await vacationAction(savedRow,'Compartilhar calendário')).click();
     await expect(page.getByRole('dialog').getByAltText(/^Calendário de férias de/)).toBeVisible();
     await expect(page.getByRole('dialog').getByText('Matrícula: 000123',{exact:true})).toBeVisible();
@@ -761,24 +761,25 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   });
   test('férias confirmadas no controle atualizam a cobertura e mantêm o calendário navegável', async ({page}) => {
     const state = await fixture(page);
+    state.sectors[LSM].permissions.approve_vacations = true;
     await openControlPage(page, 'ferias');
     await page.getByRole('button', {name:'Planejar férias', exact:true}).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Colaborador', {exact:true}).selectOption(state.sectors[LSM].employees[3].id);
     await dialog.getByLabel('Primeiro dia de férias').fill(DAY);
     await dialog.getByLabel('Quantidade de dias corridos').fill('1');
-    await dialog.getByRole('checkbox', {name:/Reservar período na equipe/}).check();
-    await dialog.getByRole('button', {name:'Salvar agendamento',exact:true}).click();
+    await dialog.getByRole('button', {name:'Aprovar férias',exact:true}).click();
     await expect(dialog).toHaveCount(0);
-    expect(state.writes.at(-1).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,control_confirmed:true});
-    expect(state.writes.at(-1).body.p_payload.status).toBeUndefined();
+    expect(state.writes.at(-2).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,control_confirmed:true});
+    expect(state.writes.at(-1).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,approve:true});
+    expect(state.writes.at(-2).body.p_payload.status).toBeUndefined();
     await openControlPage(page, 'capacidade-pessoas');
     await expect(page.locator('.people-kpi').filter({hasText:'Maior saída por férias'}).locator('strong')).toHaveText('3colaboradores');
     await expect(page.locator('.people-kpi').filter({hasText:'Menor equipe prevista'}).locator('strong')).toHaveText('7colaboradores');
     await navigatePeoplePage(page, 'Calendário');
     await expect(page.getByRole('tab', {name:'Mês',exact:true})).toHaveAttribute('aria-selected','true');
     await expect(page.getByRole('heading',{name:'Calendário de pessoas',exact:true})).toBeVisible();
-    expect(state.sectors[LSM].vacations.at(-1).status).toBe('draft');
+    expect(state.sectors[LSM].vacations.at(-1).status).toBe('approved');
   });
   for(const route of ['pessoas-capacidade','capacidade-pessoas'])test(`${route} permanece visível quando referências chegam antes das metas`,async({page})=>{
     const state=await fixture(page);let releaseGoals;

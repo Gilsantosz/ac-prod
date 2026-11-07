@@ -27,3 +27,21 @@ export function availableEmployeeCandidates(candidates, operatorId = null, searc
     row.active !== false && (!row.operator_id || row.operator_id === operatorId) &&
     `${row.name} ${row.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(query));
 }
+
+const slug = value => text(value).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/**
+ * Collection login: first letter of the name followed by the work station (machine) or,
+ * without one, the cell. Ex.: "João Silva" + "Seccionadora 1" → "jseccionadora1".
+ * A login already used by another operator gets a number: "jseccionadora12".
+ */
+export function generateOperatorLogin(name, station, takenLogins = [], ownLogin = '') {
+  const initial = slug(text(name).split(/\s+/)[0]).charAt(0);
+  const place = slug(station);
+  if (!initial || !place) return '';
+  const base = `${initial}${place}`.slice(0, 150);
+  const taken = new Set((takenLogins || []).map(login => text(login).toLowerCase()).filter(login => login && login !== text(ownLogin).toLowerCase()));
+  if (!taken.has(base)) return base;
+  for (let index = 2; index < 1000; index++) if (!taken.has(`${base}${index}`)) return `${base}${index}`;
+  return '';
+}

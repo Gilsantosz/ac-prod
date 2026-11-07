@@ -686,7 +686,7 @@ for (const width of [390, 1280, 1586])
       (width === 390 ? 844 : 1050) * 0.88 + 1,
     );
     const fields = [
-      'Nome Completo', 'Login Único', 'PIN de acesso', 'Turno Padrão',
+      'Nome Completo', 'Matrícula', 'Login (gerado)', 'Turno Padrão',
       'Horário Início', 'Horário Fim', 'Célula Principal', 'Máquina Principal',
     ];
     for (const name of fields) {

@@ -67,7 +67,7 @@ describe('fontes adicionais somente quando dashboard estiver ativo', () => {
         'user1', 'lsm', 1, 'user1', expect.stringContaining('view_pcp'), date, date,
       ]);
       expect(query.options.staleTime).toBe(30000);
-      expect(query.options.refetchInterval).toBe(60000);
+      expect(query.options.refetchInterval).toBe(false);
       expect(query.options.refetchIntervalInBackground).toBe(false);
     }
     unmount();

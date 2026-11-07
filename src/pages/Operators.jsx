@@ -26,8 +26,6 @@ import {
   Building2,
   LayoutGrid,
   List,
-  Eye,
-  EyeOff,
   Clock3,
 } from 'lucide-react';
 
@@ -37,7 +35,7 @@ import '@/components/users/adminDesignRevision.css';
 import OperatorList from '@/components/operators/OperatorList';
 import { operatorDirectorySummary, operatorLocked, operatorInWorkPeriod, operatorSearchText } from '@/components/operators/operatorDirectory';
 import '@/styles/people-reference-v3.css';
-import { availableEmployeeCandidates, employeeOperatorPrefill } from '@/lib/peopleOperatorLink';
+import { generateOperatorLogin } from '@/lib/peopleOperatorLink';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -633,6 +631,7 @@ export default function Operators() {
       {formModalOpen && canEdit && (
         <OperatorFormModal
           operator={selectedOperator}
+          takenLogins={operators.map((item) => item.login_name)}
           activeCells={activeCells}
           allMachines={allMachines}
           onClose={() => setFormModalOpen(false)}
@@ -731,6 +730,7 @@ export function OperatorFormModal({
   operator,
   activeCells,
   allMachines,
+  takenLogins = [],
   onClose,
   onSubmit,
   loading,
@@ -747,16 +747,14 @@ export function OperatorFormModal({
   });
   const [employeeId, setEmployeeId] = useState(operator?.employee_id || '');
   const [employeeRevision, setEmployeeRevision] = useState(operator?.employee_revision ?? null);
-  const [showPin, setShowPin] = useState(false);
-  const [employeeSearch, setEmployeeSearch] = useState('');
   const initializedEmployee = useRef(false);
   const employeeRequest = useRef({ fingerprint: null, id: null });
   const candidates = employeeQuery.data?.candidates || [];
   const employee = candidates.find((row) => row.id === employeeId);
-  const matchingEmployees = availableEmployeeCandidates(candidates, operator?.id, employeeSearch);
   const [name, setName] = useState(operator?.name || '');
-  const [loginName, setLoginName] = useState(operator?.login_name || '');
-  const [registration, setRegistration] = useState('');
+  const [loginName] = useState(operator?.login_name || '');
+  const [regenerateLogin, setRegenerateLogin] = useState(!operator);
+  const [resetPassword, setResetPassword] = useState(false);
   const [corporateId, setCorporateId] = useState(operator?.corporate_id || '');
   const [employerId, setEmployerId] = useState('');
   const [jobTitle, setJobTitle] = useState('');
@@ -820,34 +818,10 @@ export function OperatorFormModal({
     }
   }, [employeeQuery.data, candidates, operator?.id]);
 
-  const selectEmployee = (id) => {
-    setEmployeeId(id);
-    const selected = candidates.find((row) => row.id === id);
-    setEmployeeRevision(selected?.revision ?? null);
-    if (!selected) {
-      setCorporateId(''); setJobTitle(''); setContactPhone(''); setContactEmail('');
-      setEmployerId(employers.length === 1 ? employers[0].id : '');
-      return;
-    }
-    const fields = employeeOperatorPrefill(selected, activeCells);
-    setCorporateId(fields.corporate_id);
-    setEmployerId(selected.employer_id || '');
-    setJobTitle(fields.job_title);
-    setContactPhone(fields.contact_phone);
-    setContactEmail(fields.contact_email);
-    setAreaName(selected.cell_name || '');
-    setName(fields.name);
-    if (!operator) setLoginName(fields.login_name);
-    if (fields.shift) {
-      setShift(fields.shift);
-      const hours = { '1º Turno': ['06:00','14:00'], '2º Turno': ['14:00','22:00'], '3º Turno': ['22:00','06:00'] }[fields.shift];
-      setShiftStartTime(hours[0]); setShiftEndTime(hours[1]);
-    }
-    setPrimaryCellId(fields.primary_cell_id);
-    setCellIds(fields.cell_ids);
-    setPrimaryMachineId('');
-    setMachineIds([]);
-  };
+  // Posto = máquina principal (estação) ou, sem ela, a célula principal.
+  const station = allMachines.find((m) => m.id === primaryMachineId)?.name || activeCells.find((c) => c.id === primaryCellId)?.name || (!primaryCellId ? areaName : '') || '';
+  const generatedLogin = generateOperatorLogin(name, station, takenLogins, operator?.login_name);
+  const effectiveLogin = operator && !regenerateLogin ? (loginName || '') : generatedLogin;
 
   // Filtrar máquinas para a célula principal
   const primaryMachines = allMachines.filter(
@@ -910,44 +884,32 @@ export function OperatorFormModal({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (employeeQuery.isLoading || employeeQuery.error) return toast.warning('Aguarde a consulta do cadastro de Pessoas ou tente carregá-lo novamente.');
-    if (!name.trim()) return toast.warning('Informe o nome.');
-    if (!loginName.trim()) return toast.warning('Informe o login.');
-    if (!operator && !personnelAvailable) return toast.warning('Carregue o cadastro de Pessoas antes de salvar um novo colaborador.');
-    if (personnelAvailable && !corporateId.trim()) return toast.warning('Informe a matrícula do colaborador.');
-    if (personnelAvailable && !/^[0-9]{1,40}$/.test(corporateId.trim())) return toast.warning('Informe uma matrícula com até 40 dígitos.');
-    if (personnelAvailable && !employerId) return toast.warning('Selecione a empresa do colaborador.');
-    if (!operator && primaryCellId && !registration.trim())
-      return toast.warning('Informe o PIN de acesso.');
-    if (!primaryCellId && !personnelAvailable)
-      return toast.warning('Selecione a célula principal do operador.');
-    if (primaryCellId && !cellIds.includes(primaryCellId))
-      return toast.warning(
-        'A célula principal deve estar entre as células autorizadas.',
-      );
-
-    // Validar login_name format (alfanumérico e ponto apenas)
-    const loginNormalized = loginName.toLowerCase().trim().replace(/\s+/g, '.');
-    if (!/^[a-z0-9.]+$/.test(loginNormalized)) {
-      return toast.warning(
-        'O login do operador deve conter apenas letras, números e pontos.',
-      );
-    }
-
+    if (employeeQuery.isLoading) return toast.warning('Aguarde a conferência das matrículas do setor.');
+    const matricula = corporateId.trim();
+    if (!name.trim()) return toast.warning('Informe o nome completo.');
+    // Legacy operators outside People keep editing without a number; every new person needs one.
+    if ((!operator || personnelAvailable || matricula) && !/^[0-9]{1,40}$/.test(matricula)) return toast.warning('Informe a matrícula (somente números, até 40 dígitos).');
+    if (!primaryCellId && !areaName.trim()) return toast.warning('Selecione a célula principal (posto) ou informe a área do colaborador administrativo.');
+    if (primaryCellId && !cellIds.includes(primaryCellId)) return toast.warning('A célula principal deve estar entre as células autorizadas.');
+    if (personnelAvailable && employers.length > 1 && !employerId) return toast.warning('Selecione a empresa do colaborador.');
+    const loginNormalized = effectiveLogin.toLowerCase().trim();
+    if (!/^[a-z0-9.]+$/.test(loginNormalized)) return toast.warning('Não foi possível gerar o login. Confira o nome e o posto.');
     if (employeeId && !employee) return toast.warning('Atualize o vínculo do colaborador antes de salvar.');
+    // A senha da coleta é a matrícula: sempre no cadastro novo e, na edição, quando pedida.
+    const password = (!operator || resetPassword) && matricula ? matricula : '';
     const employeePayload = personnelAvailable ? {
       employee_id: employee?.id || null, employee_revision: employeeRevision,
-      corporate_id: corporateId.trim(), employer_id: employerId,
+      corporate_id: matricula, employer_id: employerId || (employers.length === 1 ? employers[0].id : ''),
       job_title: jobTitle.trim(), contact_phone: contactPhone.trim(), contact_email: contactEmail.trim(), area_name: areaName.trim(),
     } : {};
-    const fingerprint = JSON.stringify([employeePayload, name, loginNormalized, registration, shift, shiftStartTime, shiftEndTime, primaryCellId, primaryMachineId, cellIds, machineIds, replacementEnabled]);
+    const fingerprint = JSON.stringify([employeePayload, name, loginNormalized, password, shift, shiftStartTime, shiftEndTime, primaryCellId, primaryMachineId, cellIds, machineIds, replacementEnabled]);
     if (employeeRequest.current.fingerprint !== fingerprint) employeeRequest.current = { fingerprint, id: crypto.randomUUID() };
     onSubmit({
       ...employeePayload,
       ...(personnelAvailable ? { employee_request_id: employeeRequest.current.id } : {}),
       name: name.trim(),
       login_name: loginNormalized,
-      registration: registration.trim(),
+      registration: password,
       shift,
       shift_start_time: shiftStartTime ? `${shiftStartTime}:00` : '06:00:00',
       shift_end_time: shiftEndTime ? `${shiftEndTime}:00` : '14:00:00',
@@ -983,86 +945,38 @@ export function OperatorFormModal({
           onSubmit={handleSubmit}
           className="operator-editor-grid flex-1 overflow-y-auto p-4"
         >
-          <section className="operator-editor-section operator-editor-person"><h4>Dados do colaborador</h4><p className="operator-editor-hint">Vincule o cadastro de Pessoas e confira a identificação.</p>
-          <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900 dark:bg-blue-950/20">
-            <Label htmlFor={employee?.operator_id && operator ? "form-op-employee" : "form-op-employee-search"} className="text-sm font-bold">Usar colaborador já cadastrado</Label>
-            {employeeQuery.isLoading ? <p className="mt-2 text-xs" role="status">Carregando colaboradores do setor…</p> : employeeQuery.error ? <div className="mt-2 text-xs" role="alert">Não foi possível consultar o cadastro. <Button type="button" size="sm" variant="ghost" onClick={() => employeeQuery.refetch()}>Tentar novamente</Button></div> : employeeQuery.data?.available ? <>
-              {(!employee?.operator_id || !operator) && <Input id="form-op-employee-search" className="mt-2 h-9" value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="Buscar por nome ou matrícula corporativa" />}
-              <select id="form-op-employee" aria-label="Colaborador cadastrado" className="mt-2 h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={employeeId} onChange={(event) => selectEmployee(event.target.value)} disabled={!!employee?.operator_id && !!operator}>
-                <option value="">Preencher manualmente</option>
-                {matchingEmployees.map((row) => <option key={row.id} value={row.id}>{row.name} · Matrícula {row.corporate_id || 'não informada'}</option>)}
-                {employee && !matchingEmployees.some((row) => row.id === employeeId) && <option value={employee.id}>{employee.name} · Matrícula {employee.corporate_id || 'não informada'}</option>}
-              </select>
-              <p className="mt-2 text-xs text-muted-foreground">Preenche os dados disponíveis do cadastro de RH. Confira célula, turno, horários sugeridos e acesso antes de salvar.</p>
-            </> : <p className="mt-2 text-xs text-muted-foreground">A seleção do cadastro de RH exige autorização de RH e de gestão de operadores.</p>}
-          </div>
-          {personnelAvailable && <div className="grid sm:grid-cols-2 gap-3 rounded-xl border p-3">
-            <div className="space-y-1.5"><Label htmlFor="form-op-corporate-id">Matrícula do colaborador</Label><Input id="form-op-corporate-id" data-testid="operator-corporate-id" type="text" inputMode="numeric" maxLength={40} value={corporateId} onChange={event => setCorporateId(event.target.value)} placeholder="Ex: 00101010" required /></div>
-            <div className="space-y-1.5"><Label htmlFor="form-op-employer">Empresa</Label><select id="form-op-employer" value={employerId} onChange={event => setEmployerId(event.target.value)} disabled={!!employee} required className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Selecione a empresa</option>{employerId && !employers.some(row => row.id === employerId) && <option value={employerId}>Empresa do cadastro de Pessoas</option>}{employers.map(row => <option key={row.id} value={row.id}>{row.name}{row.establishment_name ? ` · ${row.establishment_name}` : ''}</option>)}</select></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="form-op-job-title">Função</Label><Input id="form-op-job-title" value={jobTitle} maxLength={160} onChange={event => setJobTitle(event.target.value)} /></div>
-            <details className="sm:col-span-2 text-xs"><summary className="cursor-pointer font-semibold text-muted-foreground">Telefone e e-mail de contato</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <section className="operator-editor-section operator-editor-person"><h4>Dados do colaborador</h4><p className="operator-editor-hint">A matrícula identifica o colaborador em Pessoas, Capacidade, férias e coleta.</p>
+          {employeeQuery.isLoading && <p className="text-xs" role="status">Conferindo matrículas do setor…</p>}
+          {employeeQuery.error && <div className="text-xs" role="alert">Não foi possível conferir as matrículas do setor. <Button type="button" size="sm" variant="ghost" onClick={() => employeeQuery.refetch()}>Tentar novamente</Button></div>}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="form-op-name" className="text-xs font-bold text-muted-foreground">Nome Completo</Label>
+              <Input id="form-op-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: João Silva" required maxLength={160} className="rounded-lg h-9 bg-background/50 focus:bg-background" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="form-op-corporate-id" className="text-xs font-bold text-muted-foreground">Matrícula</Label>
+              <Input id="form-op-corporate-id" data-testid="operator-corporate-id" type="text" inputMode="numeric" maxLength={40} value={corporateId} onChange={event => setCorporateId(event.target.value.replace(/\D/g, ''))} placeholder="Ex: 00101010" required={!operator || personnelAvailable} className="rounded-lg h-9 bg-background/50 focus:bg-background" />
+            </div>
+            {employers.length > 1 && <div className="space-y-1.5"><Label htmlFor="form-op-employer" className="text-xs font-bold text-muted-foreground">Empresa</Label><select id="form-op-employer" value={employerId} onChange={event => setEmployerId(event.target.value)} disabled={!!employee} required className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Selecione a empresa</option>{employers.map(row => <option key={row.id} value={row.id}>{row.name}{row.establishment_name ? ` · ${row.establishment_name}` : ''}</option>)}</select></div>}
+            <div className="space-y-1.5"><Label htmlFor="form-op-job-title" className="text-xs font-bold text-muted-foreground">Função</Label><Input id="form-op-job-title" value={jobTitle} maxLength={160} onChange={event => setJobTitle(event.target.value)} placeholder="Opcional" className="rounded-lg h-9 bg-background/50 focus:bg-background" /></div>
+            <details className="sm:col-span-2 text-xs"><summary className="cursor-pointer font-semibold text-muted-foreground">Telefone e e-mail de contato (opcional)</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5"><Label htmlFor="form-op-phone">Telefone</Label><Input id="form-op-phone" type="tel" value={contactPhone} maxLength={80} onChange={event => setContactPhone(event.target.value)} /></div>
             <div className="space-y-1.5"><Label htmlFor="form-op-email">E-mail</Label><Input id="form-op-email" type="email" value={contactEmail} maxLength={320} onChange={event => setContactEmail(event.target.value)} /></div>
             </div></details>
-            <p className="sm:col-span-2 text-xs text-muted-foreground">O cadastro é compartilhado com Pessoas, Capacidade e os filtros do relatório manual.</p>
-          </div>}
+          </div>
           </section>
-          <section className="operator-editor-section operator-editor-access"><h4>Dados de acesso e jornada</h4><p className="operator-editor-hint">Informações para acesso ao sistema e definição do turno.</p>
-          {/* Dados Pessoais */}
+          <section className="operator-editor-section operator-editor-access"><h4>Acesso à coleta e jornada</h4><p className="operator-editor-hint">Login e senha são gerados automaticamente: login = 1ª letra do nome + posto; senha = matrícula.</p>
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label
-                htmlFor="form-op-name"
-                className="text-xs font-bold text-muted-foreground"
-              >
-                Nome Completo
-              </Label>
-              <Input
-                id="form-op-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Ex: João Silva"
-                required
-                className="rounded-lg h-9 bg-background/50 focus:bg-background"
-              />
+              <Label htmlFor="form-op-login" className="text-xs font-bold text-muted-foreground">Login (gerado)</Label>
+              <Input id="form-op-login" value={effectiveLogin} readOnly aria-describedby="form-op-login-hint" placeholder="Escolha a célula ou a máquina" className="rounded-lg h-9 bg-muted/40 font-mono" />
+              <p id="form-op-login-hint" className="text-[10px] leading-4 text-muted-foreground">{operator && !regenerateLogin ? <>Login atual mantido. <button type="button" className="underline" onClick={() => setRegenerateLogin(true)}>Gerar pelo nome e posto</button></> : primaryCellId ? 'Atualiza ao mudar o nome, a célula ou a máquina principal.' : 'Sem célula: login pela área, sem acesso à coleta.'}</p>
             </div>
-
             <div className="space-y-1.5">
-              <Label
-                htmlFor="form-op-login"
-                className="text-xs font-bold text-muted-foreground"
-              >
-                Login Único
-              </Label>
-              <Input
-                id="form-op-login"
-                value={loginName}
-                onChange={(e) => setLoginName(e.target.value)}
-                placeholder="Ex: joao.silva"
-                required
-                className="rounded-lg h-9 bg-background/50 focus:bg-background"
-              />
+              <span className="text-xs font-bold text-muted-foreground">Senha</span>
+              {operator ? <label className="flex items-start gap-2 rounded-lg border p-2 text-xs"><input type="checkbox" checked={resetPassword} onChange={event => setResetPassword(event.target.checked)} className="mt-0.5" /><span>Redefinir a senha para a matrícula</span></label>
+                : <p className="rounded-lg border bg-muted/40 p-2 text-xs">A senha é a matrícula do colaborador.</p>}
             </div>
-
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="form-op-reg"
-                className="text-xs font-bold text-muted-foreground"
-              >
-                PIN de acesso
-              </Label>
-              <div className="relative"><Input
-                id="form-op-reg"
-                type={showPin ? 'text' : 'password'}
-                value={registration}
-                onChange={(e) => setRegistration(e.target.value)}
-                placeholder={operator ? 'Mantendo o PIN atual' : 'Defina o PIN de acesso'}
-                required={!operator && !!primaryCellId}
-                className="rounded-lg h-9 bg-background/50 pr-10 focus:bg-background"
-              /><button type="button" aria-label={showPin ? 'Ocultar PIN' : 'Mostrar PIN'} aria-pressed={showPin} onClick={() => setShowPin(value => !value)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground">{showPin ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button></div>
-              {operator && <p className="text-[10px] leading-4 text-muted-foreground">Deixe em branco para manter o PIN atual.</p>}
-            </div>
-
             <div className="space-y-1.5">
               <Label
                 htmlFor="form-op-shift"
