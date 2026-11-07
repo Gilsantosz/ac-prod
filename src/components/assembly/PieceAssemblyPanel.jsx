@@ -9,7 +9,7 @@ import { technicalWorkspace } from '@/lib/pieceTechnicalService';
 import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
 import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
 import { cutPlanAttributes, exactCutPlanRow, grainLabel } from '@/lib/pieceCutPlanSource.mjs';
-import { loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
+import { CONSULTATION_DRAWING_CACHE, consultationDrawingKey, loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
 import { estimateDrawingHoles } from '@/lib/pieceDrawingHoles.mjs';
 import AssemblyEditor from './AssemblyEditor';
 const PieceScene = lazy(() => import('./PieceScene'));
@@ -90,26 +90,36 @@ export default function PieceAssemblyPanel({ piece: basePiece, sector, onDetails
   const client = useQueryClient();
   // The occurrence's own CSV row supplies grain lock (column S) and the board pattern.
   // Missing or ambiguous rows keep the 3D available with the stored measures only.
+  const scoped = !!(sector?.id && basePiece.pcp_import_batch_id && basePiece.traceability_code);
+  // One authorized PCP-row read feeds both the cut plan and the drawing.
+  const sourcesQuery = {
+    queryKey: ['piece-label-sources', sector?.accountId, sector?.id, sector?.generation, basePiece.id, basePiece.pcp_import_batch_id, basePiece.traceability_code],
+    queryFn: ({ signal }) => loadPieceLabelSources([basePiece], sector.id, signal),
+    retry: false, staleTime: 300000,
+  };
   const cutPlan = useQuery({
     queryKey: ['piece-cut-plan', sector?.accountId, sector?.id, sector?.generation, basePiece.id, basePiece.pcp_import_batch_id, basePiece.traceability_code],
-    enabled: !!(sector?.id && basePiece.pcp_import_batch_id && basePiece.traceability_code),
-    queryFn: async ({ signal }) => {
-      const row = exactCutPlanRow(basePiece, await loadPieceLabelSources([basePiece], sector.id, signal));
+    enabled: scoped,
+    queryFn: async () => {
+      const row = exactCutPlanRow(basePiece, await client.fetchQuery(sourcesQuery));
       return { plan: cutPlanAttributes(basePiece, row), moduleKey: moduleKeyFromRow(basePiece, row) };
     },
     retry: false, staleTime: 300000,
   });
   // Holes marked on the Promob drawing, placed on face A as estimates (the machine programs are not stored).
-  const drawingHoles = useQuery({
-    queryKey: ['piece-drawing-holes', sector?.accountId, sector?.id, sector?.generation, basePiece.id, basePiece.pcp_import_batch_id, basePiece.traceability_code],
-    enabled: !!(sector?.id && basePiece.pcp_import_batch_id && basePiece.traceability_code),
-    queryFn: async ({ signal }) => {
-      const { label } = await loadConsultationPieceDrawing(basePiece, sector, signal);
-      if (!label?.DESENHO_VETOR) return { holes: [], reason: 'Desenho da peça indisponível.' };
-      return estimateDrawingHoles(label.DESENHO_VETOR, label.ORIGEM_DESENHO?.raw_cells, pieceBoxDimensions(basePiece));
-    },
-    retry: false, staleTime: 300000,
+  // Reuses the detail view's drawing query instead of downloading and vectorizing the image again.
+  const drawing = useQuery({
+    queryKey: consultationDrawingKey(basePiece, sector),
+    enabled: scoped,
+    queryFn: ({ signal }) => loadConsultationPieceDrawing(basePiece, sector, signal, { getSources: () => client.fetchQuery(sourcesQuery) }),
+    retry: false, ...CONSULTATION_DRAWING_CACHE,
   });
+  const drawingHoles = useMemo(() => {
+    if (!drawing.data) return { data: undefined };
+    const { label } = drawing.data;
+    if (!label?.DESENHO_VETOR) return { data: { holes: [], reason: 'Desenho da peça indisponível.' } };
+    return { data: estimateDrawingHoles(label.DESENHO_VETOR, label.ORIGEM_DESENHO?.raw_cells, pieceBoxDimensions(basePiece)) };
+  }, [drawing.data, basePiece]);
   const piece = useMemo(() => {
     let next = cutPlan.data?.plan ? { ...basePiece, cut_plan: cutPlan.data.plan } : basePiece;
     if (drawingHoles.data) next = { ...next, drawing_holes: drawingHoles.data };
