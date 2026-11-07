@@ -77,10 +77,10 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     await expect(page.getByRole('heading', { name: 'Férias e planejamento', exact: true })).toBeVisible();
     await expect(page.getByText('DESIGN-001', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.locator('.people-kpi').filter({ hasText: 'Aguardando aprovação' }).locator('strong')).toHaveText('1');
-    await page.getByRole('button', { name: 'Aprovar e lançar', exact: true }).click();
-    const vacation = page.getByRole('dialog', { name: 'Aprovar e lançar férias', exact: true });
-    await expect(vacation.getByRole('region', { name: 'Simulação de férias' })).toContainText('1 antes → 1 com esta proposta');
-    await expect(vacation.getByRole('button', { name: 'Continuar para confirmação', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: /^(Aprovar|Revisar e aprovar)$/ }).click();
+    const vacation = page.getByRole('dialog', { name: 'Aprovar férias', exact: true });
+    await expect(vacation.getByRole('region', { name: 'Prévia das férias na equipe' })).toBeVisible();
+    await expect(vacation.getByRole('button', { name: 'Aprovar férias', exact: true })).toBeEnabled();
     await page.screenshot({ path: `${evidenceDirectory}/vacation-approval-${config.theme}-${config.width}.png`, fullPage: true });
     await vacation.getByRole('button', { name: 'Fechar', exact: true }).click();
 

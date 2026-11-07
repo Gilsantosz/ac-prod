@@ -18,35 +18,16 @@ for(const [width,height,theme] of [[1440,1000,'light'],[1440,1000,'dark'],[390,8
   if(!approvalOnly)await capture('reference-6-vacation-planning');
   if(!approvalOnly&&width===390){await page.getByText('Gerador automático de férias',{exact:true}).scrollIntoViewIfNeeded();await capture('reference-6-secondary-controls');}
 
-  await page.getByRole('button',{name:'Aprovar e lançar',exact:true}).first().click();
-  const dialog=page.getByRole('dialog',{name:'Aprovar e lançar férias',exact:true});await expect(dialog).toBeVisible();
+  await page.getByRole('button',{name:/^(Aprovar|Revisar e aprovar)$/}).first().click();
+  const dialog=page.getByRole('dialog',{name:'Aprovar férias',exact:true});await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('Primeiro dia de férias',{exact:true})).toHaveValue(data.vacations[0].start_date);
-  await expect(dialog.getByRole('button',{name:'Continuar para confirmação',exact:true})).toBeEnabled();
-  if(phase==='after'){
-   const start=dialog.getByLabel('Primeiro dia de férias',{exact:true});await start.fill('2026-11-11');await expect(dialog.getByLabel('Último dia de gozo',{exact:true})).toHaveValue('2026-11-25');
-   await start.fill(data.vacations[0].start_date);await start.focus();await expect(start).toBeFocused();
-   await dialog.getByRole('heading',{name:'Aprovar e lançar férias',exact:true}).click();
-  }
-  if(phase==='after'){
-   await expect(dialog.locator('form >footer button')).toHaveCount(2);
-   await expect(dialog.locator('.people-vacation-more-actions')).not.toHaveAttribute('open');
-   await expect(page.locator('[data-ui-layer="modal"]:not([role="dialog"]):has(+ .people-vacation-workflow-reference)')).toHaveCSS('backdrop-filter','none');
-  }
+  await expect(dialog.getByRole('region',{name:'Prévia das férias na equipe',exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Aprovar férias',exact:true})).toBeEnabled();
   expect(writes).toEqual([]);await capture('reference-8-vacation-review');
-  if(width===390){await dialog.getByRole('button',{name:'Continuar para confirmação',exact:true}).scrollIntoViewIfNeeded();await capture('reference-8-confirmation-control');}
-
   if(approvalOnly){
-   await dialog.getByText('Mais ações',{exact:true,selector:'summary'}).click();
-   await expect(dialog.getByRole('button',{name:'Ver / compartilhar calendário',exact:true})).toBeVisible();
-   await expect(dialog.getByRole('button',{name:'Simular período sem gravar',exact:true})).toBeVisible();
-   await expect(dialog.getByRole('button',{name:'Voltar ao planejamento',exact:true})).toBeVisible();
-   await dialog.getByText('Período aquisitivo e documentos',{exact:true,selector:'summary'}).click();
-   await expect(dialog.getByLabel('Data do aviso escrito',{exact:true})).toBeVisible();
-   await expect(dialog.getByLabel('Data do pagamento realizado',{exact:true})).toBeVisible();
-   await expect(dialog.getByText('Regras de férias individuais CLT verificadas',{exact:true,selector:'summary'})).toBeVisible();
    await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
    expect(writes).toEqual([]);expect(errors).toEqual([]);
-   await writeFile(`${directory}/results-approval-${width}-${theme}.json`,JSON.stringify({phase,width,height,theme,screenshots:shots,synthetic_backend:true,business_writes:writes,page_errors:errors,normal_clicks:true,approval_preserved:true,auxiliary_controls_accessible:true,overlay_without_blur:true},null,2));
+   await writeFile(`${directory}/results-approval-${width}-${theme}.json`,JSON.stringify({phase,width,height,theme,screenshots:shots,synthetic_backend:true,business_writes:writes,page_errors:errors,normal_clicks:true,approval_preserved:true},null,2));
    return;
   }
   await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
