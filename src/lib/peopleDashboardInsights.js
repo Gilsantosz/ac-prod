@@ -1123,15 +1123,21 @@ function productionCards(scope, sources) {
         }))
     : [];
   const targetKeys = new Set(canonicalTargets.map(targetKey));
+  const capacityByTarget = new Map();
+  for (const item of capacityRows) {
+    const key = targetKey(item);
+    if (!capacityByTarget.has(key)) capacityByTarget.set(key, []);
+    capacityByTarget.get(key).push(item);
+  }
   const goalRows = [
     ...canonicalTargets,
     ...capacityRows.filter(
       (row) => number(row.goal) !== null && !targetKeys.has(targetKey(row)),
     ),
   ].map((row) => {
-    const matches = capacityRows.filter(
-      (item) => targetKey(item) === targetKey(row),
-    );
+    // Indexed once: comparing every goal with every capacity row (12 months × cells ×
+    // shifts) serialized ~10^8 keys and froze the detailed analysis.
+    const matches = capacityByTarget.get(targetKey(row)) || [];
     const prediction =
       matches.length === 1 && matches[0].coverage_complete === true
         ? number(matches[0].estimated_capacity)
@@ -1186,6 +1192,7 @@ function productionCards(scope, sources) {
         to,
       })
     : { groups: [] };
+  const taskIdSets = new Map(assessment.groups.map((row) => [row, new Set(row.taskIds)]));
   const pcpRows = assessment.groups.map((row) => ({
     id: "pcp:" + row.key,
     kind: "pcp",
@@ -1203,7 +1210,7 @@ function productionCards(scope, sources) {
     source_refs: [
       ...new Map(
         tasks
-          .filter((task) => row.taskIds.includes(task.id))
+          .filter((task) => taskIdSets.get(row).has(task.id))
           .map((task) => [
             JSON.stringify([
               task.plan_id,
@@ -1250,6 +1257,12 @@ function productionCards(scope, sources) {
       published_tasks: tasks.length,
     },
   });
+  const capacityByContext = new Map();
+  for (const item of capacityRows) {
+    const key = JSON.stringify([contextKey(item), unitOf(item.unit), item.machine_id || null]);
+    if (!capacityByContext.has(key)) capacityByContext.set(key, []);
+    capacityByContext.get(key).push(item);
+  }
   const comparisonRows = productionInfo.scoped
     ? [...(production.rows || []), ...(production.resourceRows || [])]
         .filter(
@@ -1261,12 +1274,7 @@ function productionCards(scope, sources) {
         )
         .map((row) => {
           const unit = unitOf(row.metric_unit || row.unit);
-          const matches = capacityRows.filter(
-            (item) =>
-              contextKey(item) === contextKey(row) &&
-              unitOf(item.unit) === unit &&
-              (item.machine_id || null) === (row.machine_id || null),
-          );
+          const matches = capacityByContext.get(JSON.stringify([contextKey(row), unit, row.machine_id || null])) || [];
           const prediction =
             matches.length === 1 && matches[0].coverage_complete === true
               ? number(matches[0].estimated_capacity)

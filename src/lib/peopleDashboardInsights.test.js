@@ -956,3 +956,22 @@ describe("six scoped people decisions and transparent registry states", () => {
     expect(outside.value).toBe(2);
   });
 });
+
+describe("análise detalhada em um horizonte de 12 meses", () => {
+  it("compares a year of goals with capacity without pairwise scans", () => {
+    const FROM = "2026-11-01", TO = "2027-10-31", days = [];
+    for (let day = new Date(`${FROM}T12:00:00Z`); day <= new Date(`${TO}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + 1)) days.push(day.toISOString().slice(0, 10));
+    const capacity = [], production = [];
+    for (const date of days) for (const cell of ["Corte", "Bordo", "Embalagem", "Marcenaria"]) for (const shift of ["1º Turno", "2º Turno", "3º Turno"]) {
+      capacity.push({ id: `${date}:${cell}:${shift}`, sector_id: SECTOR, date, cell, cell_name: cell, shift, unit: "pieces", goal: 100, estimated_capacity: 90, coverage_complete: true });
+      production.push({ sector_id: SECTOR, date, cell, shift, metric_unit: "pieces", target: 100, count: 0, measurementPending: 0 });
+    }
+    const data = { ...base(), from: FROM, to: TO };
+    data.capacity = { rows: capacity };
+    const started = performance.now();
+    const result = buildPeopleDashboardInsights({ data, filters: { from: FROM, to: TO }, today: "2026-11-07",
+      sources: { comparison: source(production, { from: FROM, to: TO }), pcp: source([], { from: FROM, to: TO, stations: [] }) } });
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(result.cards).toHaveLength(6);
+  });
+});
