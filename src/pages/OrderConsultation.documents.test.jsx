@@ -14,7 +14,8 @@ vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mo
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
 vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationReplacements: () => Promise.resolve(false), requestConsultationReplacements: vi.fn(), MAX_CONSULTATION_REPLACEMENTS: 200 }));
 vi.mock('@/lib/pieceLabelModel', () => ({ MAX_PIECE_LABELS: 200 }));
-vi.mock('@/lib/consultationDrawingService', () => ({ loadConsultationPieceDrawing: mocks.drawing }));
+vi.mock('@/lib/consultationDrawingService', () => ({ loadConsultationPieceDrawing: mocks.drawing, CONSULTATION_DRAWING_CACHE: { staleTime: 600000, gcTime: 1800000 },
+  consultationDrawingKey: (piece, sector) => ['consultation-piece-drawing', sector?.accountId, sector?.id, sector?.generation, piece?.id, piece?.pcp_import_batch_id, piece?.traceability_code, null] }));
 const sectorId = '00000000-0000-4000-8000-000000000900';
 const batchId = '00000000-0000-4000-8000-000000000700';
 const orderId = '00000000-0000-4000-8000-000000000100';

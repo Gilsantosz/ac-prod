@@ -15,7 +15,8 @@ export default function ReplacementPieceDetails({ order, onPrint, completed = fa
   const sector = workspace?.context || getWorkspaceContext();
   const piece = useMemo(() => replacementDisplayPiece(order), [order]);
   // The original piece owns the exact PCP drawing even when the replacement uses a new barcode.
-  const drawingPiece = useMemo(() => ({ ...order.original_piece, length: piece.length, width: piece.width, thickness: piece.thickness }), [order.original_piece, piece.length, piece.width, piece.thickness]);
+  // Stored PCP axes (F width, G height) as the drawing expects; display measures are rewritten from the description.
+  const drawingPiece = order.original_piece;
   const appearance = pieceMaterialAppearance(piece);
   const done = new Set(piece.completed_steps.map(step => formatStageName(step)));
   return <section aria-label="Detalhes da peça de reposição" className="space-y-4">

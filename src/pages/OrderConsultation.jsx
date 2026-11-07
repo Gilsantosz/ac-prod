@@ -3,6 +3,7 @@ import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CONSULTATION_DRAWING_CACHE, consultationDrawingKey, loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
 import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, FileDown, Printer, RotateCcw, Eye, ArrowRight, Camera } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -318,6 +319,12 @@ export default function OrderConsultation() {
     : selectedPiece, [selectedPiece, detailPhysicalRows]);
   const sourceOrderPiece = useMemo(() => selectedPiece?.is_documented_missing && !selectedPiece.physical_identity_available
     ? detail.data?.rows?.find(row => !row.is_replacement && row.order_number === selectedPiece.order_number && row.production_order_id) : null, [selectedPiece, detail.data?.rows]);
+  // The drawing starts loading when the pointer or focus reaches "Detalhes", so the modal
+  // usually opens with it ready. Same query as the preview: no duplicate request.
+  const prefetchDrawing = piece => {
+    if (!sector?.id || !piece?.id || piece.is_documented_missing || !piece.pcp_import_batch_id || !piece.traceability_code) return;
+    queryClient.prefetchQuery({ queryKey: consultationDrawingKey(piece, sector), queryFn: ({ signal }) => loadConsultationPieceDrawing(piece, sector, signal), retry: false, ...CONSULTATION_DRAWING_CACHE });
+  };
   const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
   const changeSelection = (ids, checked) => setSelection(previous => previous.scope === selectionScope && previous.all
     ? { ...previous, excluded: toggleConsultationSelection(previous.excluded, ids, !checked) }
@@ -719,7 +726,7 @@ export default function OrderConsultation() {
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
             <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
             <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onPointerEnter={() => prefetchDrawing(piece)} onPointerDown={() => prefetchDrawing(piece)} onFocus={() => prefetchDrawing(piece)} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : data.page_error ? 'A relação de peças aguarda uma nova leitura. Use Tentar novamente para atualizar.' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}

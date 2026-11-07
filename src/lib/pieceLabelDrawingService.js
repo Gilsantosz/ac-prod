@@ -1,3 +1,4 @@
+import { clearDrawingVectors, readDrawingVector, saveDrawingVector } from './drawingVectorStore';
 import { supabase } from '@/lib/supabaseClient';
 import { PCP_IMAGE_BUCKET } from './pcpImageService';
 import { imageFileKey } from './pcpImageMatching.mjs';
@@ -14,7 +15,7 @@ function rememberVector(key, value) {
   vectorCache.delete(key); vectorCache.set(key, value);
   while (vectorCache.size > VECTOR_CACHE_LIMIT) vectorCache.delete(vectorCache.keys().next().value);
 }
-export function clearPieceDrawingCache() { vectorCache.clear(); }
+export function clearPieceDrawingCache() { vectorCache.clear(); clearDrawingVectors(); }
 try { supabase?.auth?.onAuthStateChange?.(event => { if (event === 'SIGNED_OUT') clearPieceDrawingCache(); }); } catch { /* Sem auth em testes. */ }
 
 // Private Storage download, scoped by the same batch/sector policies as the PCP.
@@ -42,13 +43,22 @@ export async function loadPieceLabelDrawings(labels, assertWorkspace = () => {},
         const label = labels.find(d => `${d.ORIGEM_DESENHO?.batch_id}:${d.ORIGEM_DESENHO?.file_key}` === key);
         const cacheKey = vectorKey(asset, label.ORIGEM_DESENHO.raw_cells);
         let detected = vectorCache.get(cacheKey);
-        if (detected) rememberVector(cacheKey, detected);
+        if (!detected) {
+          // A drawing vectorized in an earlier session on this device skips the download.
+          detected = await readDrawingVector(cacheKey);
+          assertWorkspace();
+        }
+        if (detected?.vector) rememberVector(cacheKey, detected);
         else {
           const { data, error } = await supabase.storage.from(PCP_IMAGE_BUCKET).download(asset.storage_path);
           assertWorkspace(); if (error) throw error;
           detected = await inspectPcpDrawing(data, [{ raw_cells: label.ORIGEM_DESENHO.raw_cells }], { signal });
           assertWorkspace();
-          if (detected?.vector) rememberVector(cacheKey, { vector: detected.vector, horizontal_axis: detected.horizontal_axis });
+          if (detected?.vector) {
+            const value = { vector: detected.vector, horizontal_axis: detected.horizontal_axis };
+            rememberVector(cacheKey, value);
+            saveDrawingVector(cacheKey, value);
+          }
         }
         asset.vector = detected.vector;
         asset.orientation = asset.diagram_analysis?.horizontal_axis ?? detected.horizontal_axis;
