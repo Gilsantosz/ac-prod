@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { REPLACEMENT_PRIORITY_LABELS, REPLACEMENT_STATUS_LABELS } from '@/lib/replacementService';
 import { replacementDisplayPiece } from '@/lib/replacementPieceModel';
 import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
-import ReplacementPieceDetails from './ReplacementPieceDetails';
+import ReplacementPieceDetailDialog from './ReplacementPieceDetailDialog';
 
 const CLOSED = new Set(['completed', 'cancelled']);
 const format = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -48,7 +48,7 @@ function OrderRow({ order, selected, onToggleSelect, userPermissions, onApprove,
       <td className="px-3 py-3"><Badge variant="outline" className={`whitespace-nowrap ${status.color || ''}`}>{status.label}</Badge></td>
       <td className="px-3 py-3"><p className={`flex items-center gap-1.5 whitespace-nowrap font-semibold tabular-nums ${time.delayed ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}><Clock3 className="h-4 w-4" />{time.text}</p>{time.delayed && <p className="mt-0.5 text-xs text-muted-foreground">Atrasada</p>}</td>
       <td className="px-3 py-3"><span className={`inline-flex items-center gap-1.5 ${['critical', 'high'].includes(order.priority) ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}><Flag className="h-3.5 w-3.5" /><Badge variant="secondary" className="whitespace-nowrap">{priority.label}</Badge></span></td>
-      <td className="px-3 py-3"><div className="flex items-center gap-1.5">{canRelease && <Button variant="outline" size="sm" onClick={() => onRelease(order)} className="h-8 gap-1.5 rounded-lg"><Play className="h-3.5 w-3.5" />Liberar para produção</Button>}<Button variant="outline" size="sm" aria-label={canRelease ? `Detalhes de ${order.replacement_code}` : undefined} aria-expanded={expanded} aria-controls={`replacement-detail-${order.id}`} onClick={() => setExpanded(v => !v)} className="h-8 gap-1.5 rounded-lg"><FileSearch className="h-3.5 w-3.5" />{!canRelease && (expanded ? 'Recolher' : canApprove ? 'Analisar' : 'Detalhes')}</Button>
+      <td className="px-3 py-3"><div className="flex items-center gap-1.5">{canRelease && <Button variant="outline" size="sm" onClick={() => onRelease(order)} className="h-8 gap-1.5 rounded-lg"><Play className="h-3.5 w-3.5" />Liberar para produção</Button>}<Button variant="outline" size="sm" aria-label={canRelease ? `Detalhes de ${order.replacement_code}` : undefined} aria-haspopup="dialog" onClick={() => setExpanded(true)} className="h-8 gap-1.5 rounded-lg"><FileSearch className="h-3.5 w-3.5" />{!canRelease && (canApprove ? 'Analisar' : 'Detalhes')}</Button>
         <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="h-8 w-8 rounded-lg" aria-label={`Mais ações de ${order.replacement_code}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
           <DropdownMenuItem disabled={order.status === 'cancelled'} onClick={() => onPrint(order)}><Printer className="mr-2 h-4 w-4" />Imprimir etiqueta</DropdownMenuItem>
           <DropdownMenuItem onClick={() => onReport(order)}><FileText className="mr-2 h-4 w-4" />Relatório PDF</DropdownMenuItem>
@@ -62,6 +62,7 @@ function OrderRow({ order, selected, onToggleSelect, userPermissions, onApprove,
         </DropdownMenuContent></DropdownMenu>
       </div></td>
     </tr>
-    {expanded && <tr><td colSpan={7} id={`replacement-detail-${order.id}`} className="border-b border-border bg-secondary/10 p-4"><ReplacementPieceDetails order={order} completed={order.status === 'completed'} onPrint={onPrint} />{canApprove && <div className="mt-3 flex justify-end"><Button onClick={() => onApprove(order)} className="bg-amber-500 text-black hover:bg-amber-600">Aprovar reposição</Button></div>}</td></tr>}
+    {expanded && <tr className="hidden"><td colSpan={7}><ReplacementPieceDetailDialog open order={order} completed={order.status === 'completed'} onOpenChange={setExpanded}
+      onPrint={onPrint && (value => { setExpanded(false); onPrint(value); })} onReport={onReport} onApprove={canApprove ? value => { setExpanded(false); onApprove(value); } : undefined} /></td></tr>}
   </>;
 }

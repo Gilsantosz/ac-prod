@@ -9,6 +9,7 @@ import { technicalWorkspace } from '@/lib/pieceTechnicalService';
 import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
 import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
 import { cutPlanAttributes, exactCutPlanRow, grainLabel } from '@/lib/pieceCutPlanSource.mjs';
+import { loadReplacementPieceDrawing } from '@/lib/replacementPieceDrawingService';
 import { CONSULTATION_DRAWING_CACHE, consultationDrawingKey, loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
 import { drawingEdgeFaces, estimateDrawingHoles } from '@/lib/pieceDrawingHoles.mjs';
 import AssemblyEditor from './AssemblyEditor';
@@ -85,7 +86,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   </section>;
 }
 
-export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sector, onDetails }) {
+export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sector, onDetails, replacementOrderId = null }) {
   // A product documented by the CSV reads its drawing and CSV row from its physical occurrence.
   const sourcePiece = drawingPiece?.pcp_import_batch_id && drawingPiece?.traceability_code ? drawingPiece : basePiece;
   const { canEdit } = usePageAccess('/pcp');
@@ -93,29 +94,35 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
   // The occurrence's own CSV row supplies grain lock (column S) and the board pattern.
   // Missing or ambiguous rows keep the 3D available with the stored measures only.
   const scoped = !!(sector?.id && sourcePiece.pcp_import_batch_id && sourcePiece.traceability_code);
+  // Replacement screens read the original piece's drawing through the replacement order
+  // (same authorization and query as their drawing preview), not the order consultation.
+  const replacement = Boolean(replacementOrderId);
+  const drawingEnabled = replacement ? Boolean(sector?.id && sourcePiece.id) : scoped;
   // One authorized PCP-row read feeds both the cut plan and the drawing.
   const sourcesQuery = {
     queryKey: ['piece-label-sources', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id, sourcePiece.pcp_import_batch_id, sourcePiece.traceability_code],
     queryFn: ({ signal }) => loadPieceLabelSources([sourcePiece], sector.id, signal),
     retry: false, staleTime: 300000,
   };
+  const drawingQuery = {
+    queryKey: replacement ? [...consultationDrawingKey(sourcePiece, sector).slice(0, -1), replacementOrderId] : consultationDrawingKey(sourcePiece, sector),
+    queryFn: ({ signal }) => replacement ? loadReplacementPieceDrawing(sourcePiece, sector, signal, replacementOrderId)
+      : loadConsultationPieceDrawing(sourcePiece, sector, signal, { getSources: () => client.fetchQuery(sourcesQuery) }),
+    retry: false, ...CONSULTATION_DRAWING_CACHE,
+  };
   const cutPlan = useQuery({
-    queryKey: ['piece-cut-plan', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id, sourcePiece.pcp_import_batch_id, sourcePiece.traceability_code],
-    enabled: scoped,
+    queryKey: ['piece-cut-plan', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id, sourcePiece.pcp_import_batch_id, sourcePiece.traceability_code, replacementOrderId],
+    enabled: replacement ? drawingEnabled : scoped,
     queryFn: async () => {
-      const row = exactCutPlanRow(sourcePiece, await client.fetchQuery(sourcesQuery));
+      const rows = replacement ? [(await client.fetchQuery(drawingQuery)).source].filter(Boolean) : await client.fetchQuery(sourcesQuery);
+      const row = exactCutPlanRow(sourcePiece, rows);
       return { plan: cutPlanAttributes(basePiece, row), moduleKey: moduleKeyFromRow(basePiece, row) };
     },
     retry: false, staleTime: 300000,
   });
   // Holes marked on the Promob drawing, placed on face A as estimates (the machine programs are not stored).
   // Reuses the detail view's drawing query instead of downloading and vectorizing the image again.
-  const drawing = useQuery({
-    queryKey: consultationDrawingKey(sourcePiece, sector),
-    enabled: scoped,
-    queryFn: ({ signal }) => loadConsultationPieceDrawing(sourcePiece, sector, signal, { getSources: () => client.fetchQuery(sourcesQuery) }),
-    retry: false, ...CONSULTATION_DRAWING_CACHE,
-  });
+  const drawing = useQuery({ ...drawingQuery, enabled: drawingEnabled });
   const drawingHoles = useMemo(() => {
     if (!drawing.data) return { data: undefined };
     const { label } = drawing.data;

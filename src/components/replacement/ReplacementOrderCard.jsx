@@ -1,13 +1,13 @@
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ChevronUp, Printer, Layers, History, FileText } from 'lucide-react';
+import { FileSearch, Printer, Layers, History, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { REPLACEMENT_PRIORITY_LABELS, REPLACEMENT_STATUS_LABELS } from '@/lib/replacementService';
 import { replacementDisplayPiece } from '@/lib/replacementPieceModel';
-import ReplacementPieceDetails from './ReplacementPieceDetails';
+import ReplacementPieceDetailDialog from './ReplacementPieceDetailDialog';
 
 const CLOSED = new Set(['completed','cancelled','Finalizada','Cancelada']);
 export default function ReplacementOrderCard({ order, onApprove, onRelease, onComplete, onCancel,
@@ -28,12 +28,13 @@ export default function ReplacementOrderCard({ order, onApprove, onRelease, onCo
           <p className="mt-2 break-words text-sm font-semibold">{piece.piece_name || 'Peça não informada'}</p>
         </div>
       </div>
-      <Button variant="outline" size="sm" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} className="gap-2 rounded-xl">{expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}{expanded ? 'Ocultar detalhes' : 'Exibir detalhes'}</Button>
+      <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setExpanded(true)} className="gap-2 rounded-xl"><FileSearch className="h-4 w-4" />Exibir detalhes</Button>
     </header>
-    {expanded ? <ReplacementPieceDetails order={order} completed={order.status === 'completed'} onPrint={onOpenLabelModal} /> : <div className="grid gap-3 rounded-2xl bg-secondary/20 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+    {expanded && <ReplacementPieceDetailDialog open order={order} completed={order.status === 'completed'} onOpenChange={setExpanded} onPrint={value => { setExpanded(false); onOpenLabelModal(value); }} onReport={onOpenPdfReport} onApprove={canApprove ? value => { setExpanded(false); onApprove(value); } : undefined} />}
+    <div className="grid gap-3 rounded-2xl bg-secondary/20 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
       {[['Lote',piece.general_lot_code],['Pedido',piece.order_number],...(piece.pcp_order_load_code ? [['Carga',piece.pcp_order_load_code]] : []),['Rastreabilidade',piece.traceability_code],['Usinagem',pieceMachiningText(piece)]].map(([label,value]) => <div key={label} className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-all font-mono font-bold">{value || 'Não informado'}</p></div>)}
       <p className="break-words text-xs text-muted-foreground sm:col-span-2 xl:col-span-4">{piece.customer_name} · {piece.environment} · {order.reason || 'Motivo não informado'}</p>
-    </div>}
+    </div>
     <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border/50 pt-3">
       <Button asChild variant="ghost" size="sm"><Link to="/rastreabilidade?tab=kanban"><Layers className="mr-1.5 h-4 w-4" />Kanban</Link></Button>
       <Button variant="ghost" size="sm" onClick={() => onOpenHistoryModal(order)}><History className="mr-1.5 h-4 w-4" />Histórico</Button>
