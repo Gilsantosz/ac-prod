@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import ReplacementOrderTable, { replacementOpenTime } from './ReplacementOrderTable';
-vi.mock('./ReplacementPieceDetails',()=>({default:({order,onPrint})=><section aria-label="Detalhes da peça de reposição">{order.reason}<button onClick={()=>onPrint(order)}>Imprimir etiqueta da peça</button></section>}));
+vi.mock('./ReplacementPieceDetailDialog',()=>({default:({order,open,onOpenChange,onPrint,onApprove})=>open?<div role="dialog" aria-label="Detalhes da peça"><section aria-label="Detalhes da peça de reposição">{order.reason}</section><button onClick={()=>onPrint(order)}>Imprimir etiqueta</button>{onApprove&&<button onClick={()=>onApprove(order)}>Aprovar reposição</button>}<button onClick={()=>onOpenChange(false)}>Fechar</button></div>:null}));
 const order={id:'r1',replacement_code:'REP-REAL',status:'requested',priority:'high',created_at:'2026-10-15T12:00:00Z',general_lot_code:'15921',order_number:'146390',reason:'Peça não embalada na lista externa',original_piece:{traceability_code:'10093116',piece_code:'ITEM-N-FUN01',machining_side_a:'FUN01023A',machining_side_b:'FUN01023B',piece_name:'FUNDO',length:986.5,width:2500,thickness:6,material:'MDF',color:'Branco'}};
 function setup(permissions={}){const props={orders:[order],selectedIds:[],onToggleSelect:vi.fn(),onPrint:vi.fn(),onApprove:vi.fn(),onRelease:vi.fn(),onReport:vi.fn(),onHistory:vi.fn(),onComplete:vi.fn(),onCancel:vi.fn(),userPermissions:permissions};render(<MemoryRouter><ReplacementOrderTable {...props}/></MemoryRouter>);return props;}
 describe('fila compacta de reposição',()=>{

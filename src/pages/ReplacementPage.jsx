@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -34,6 +34,13 @@ import { createReplacementReportDefinition } from '@/lib/reports/replacementRepo
 import { useAuth } from '@/lib/AuthContext';
 import { hasUserPermission } from '@/config/appRoutes';
 import ReplacementOrderTable from '@/components/replacement/ReplacementOrderTable';
+import ReplacementOrderCard from '@/components/replacement/ReplacementOrderCard';
+
+// Phones and small tablets get one card per order; the wide table needs ~1000 px.
+const COMPACT_QUERY = '(max-width: 1023px)';
+const subscribeCompact = notify => { const query = typeof window !== 'undefined' ? window.matchMedia?.(COMPACT_QUERY) : null; query?.addEventListener?.('change', notify); return () => query?.removeEventListener?.('change', notify); };
+const compactSnapshot = () => typeof window !== 'undefined' && window.matchMedia?.(COMPACT_QUERY)?.matches === true;
+function useCompactLayout() { return useSyncExternalStore(subscribeCompact, compactSnapshot, () => false); }
 import ReplacementApproveModal from '@/components/replacement/ReplacementApproveModal';
 import ReplacementLabelPreviewModal from '@/components/replacement/ReplacementLabelPreviewModal';
 import ReplacementBatchPrintModal from '@/components/replacement/ReplacementBatchPrintModal';
@@ -43,6 +50,7 @@ import ReplacementForceCompleteModal from '@/components/replacement/ReplacementF
 import '@/styles/operations-workspace.css';
 
 export default function ReplacementPage() {
+  const compact = useCompactLayout();
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -338,6 +346,11 @@ export default function ReplacementPage() {
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Não há ordens registradas para os filtros selecionados nesta aba.</p>
         </div>
       ) : (
+        compact ? <div className="grid gap-3" aria-label="Ordens de reposição">{filteredOrders.map(order => <ReplacementOrderCard key={order.id} order={order}
+          userPermissions={userPermissions} isSelected={selectedIds.includes(order.id)} onToggleSelect={() => toggleOne(order.id)}
+          onApprove={item => setApproveOrderId(item.id)} onRelease={handleRelease} onComplete={setForceCompleteOrder}
+          onCancel={item => { setCancelOrder(item); setCancelReason(''); }} onOpenLabelModal={setLabelModalOrder}
+          onOpenPdfReport={singleOrder => exportPdf({ singleOrder, reportType: 'individual' })} onOpenHistoryModal={() => setShowHistoryModal(true)} />)}</div> :
         <ReplacementOrderTable
           orders={filteredOrders} selectedIds={selectedIds} onToggleSelect={toggleOne}
           userPermissions={userPermissions}

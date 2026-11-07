@@ -28,18 +28,18 @@ export default function ReplacementOrderCard({ order, onApprove, onRelease, onCo
           <p className="mt-2 break-words text-sm font-semibold">{piece.piece_name || 'Peça não informada'}</p>
         </div>
       </div>
-      <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setExpanded(true)} className="gap-2 rounded-xl"><FileSearch className="h-4 w-4" />Exibir detalhes</Button>
+      <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setExpanded(true)} className="h-10 w-full gap-2 rounded-xl sm:h-9 sm:w-auto"><FileSearch className="h-4 w-4" />Exibir detalhes</Button>
     </header>
     {expanded && <ReplacementPieceDetailDialog open order={order} completed={order.status === 'completed'} onOpenChange={setExpanded} onPrint={value => { setExpanded(false); onOpenLabelModal(value); }} onReport={onOpenPdfReport} onApprove={canApprove ? value => { setExpanded(false); onApprove(value); } : undefined} />}
     <div className="grid gap-3 rounded-2xl bg-secondary/20 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
       {[['Lote',piece.general_lot_code],['Pedido',piece.order_number],...(piece.pcp_order_load_code ? [['Carga',piece.pcp_order_load_code]] : []),['Rastreabilidade',piece.traceability_code],['Usinagem',pieceMachiningText(piece)]].map(([label,value]) => <div key={label} className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-all font-mono font-bold">{value || 'Não informado'}</p></div>)}
       <p className="break-words text-xs text-muted-foreground sm:col-span-2 xl:col-span-4">{piece.customer_name} · {piece.environment} · {order.reason || 'Motivo não informado'}</p>
     </div>
-    <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border/50 pt-3">
+    <footer className="grid grid-cols-2 gap-2 border-t border-border/50 pt-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end [&>*]:min-h-10 sm:[&>*]:min-h-0">
       <Button asChild variant="ghost" size="sm"><Link to="/rastreabilidade?tab=kanban"><Layers className="mr-1.5 h-4 w-4" />Kanban</Link></Button>
       <Button variant="ghost" size="sm" onClick={() => onOpenHistoryModal(order)}><History className="mr-1.5 h-4 w-4" />Histórico</Button>
       <Button variant="ghost" size="sm" onClick={() => onOpenPdfReport(order)}><FileText className="mr-1.5 h-4 w-4" />Relatório</Button>
-      {!expanded && <Button variant="outline" size="sm" disabled={order.status === 'cancelled'} onClick={() => onOpenLabelModal(order)}><Printer className="mr-1.5 h-4 w-4" />Imprimir etiqueta</Button>}
+      <Button variant="outline" size="sm" disabled={order.status === 'cancelled'} onClick={() => onOpenLabelModal(order)}><Printer className="mr-1.5 h-4 w-4" />Imprimir etiqueta</Button>
       {canApprove && <Button size="sm" onClick={() => onApprove(order)}>Aprovar Reposição</Button>}
       {canRelease && <Button size="sm" className="bg-emerald-700 text-white hover:bg-emerald-800" onClick={() => onRelease(order)}>Liberar para fabricação</Button>}
       {canComplete && <Button size="sm" variant="outline" onClick={() => onComplete(order)}>Concluir Forçada</Button>}

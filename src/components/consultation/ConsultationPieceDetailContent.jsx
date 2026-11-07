@@ -23,7 +23,7 @@ const PieceAssemblyPanel = lazy(() => import('@/components/assembly/PieceAssembl
 export const CONSULTATION_PIECE_DIALOG_CLASS = 'consultation-piece-dialog flex max-h-[calc(100dvh-2rem)] max-w-[1020px] flex-col gap-3 overflow-hidden p-4 sm:p-5';
 
 // Both hosts retain their authorized reads, current-workspace barriers and actions.
-export default function ConsultationPieceDetailContent({ piece, sector, drawingPiece = piece, detailPhysicalRows = [], sourceOrderPiece = null, feedback = null, children }) {
+export default function ConsultationPieceDetailContent({ piece, sector, drawingPiece = piece, detailPhysicalRows = [], sourceOrderPiece = null, feedback = null, children, replacementOrderId = null, extraPanels = null }) {
   const [view, setView] = useState('details');
   const scroll = useRef(null);
   const scrollTop = useRef(0);
@@ -37,7 +37,8 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
   const load = useQuery({
     queryKey: ['pcp-order-load', sector?.accountId, sector?.id, sector?.generation, batchId, orderNumber],
     queryFn: ({ signal }) => getPcpOrderLoadCode(batchId, orderNumber, sector.id, signal),
-    enabled: Boolean(sector?.id && batchId && orderNumber),
+    // Replacement hosts already carry the load code from the replacement order.
+    enabled: Boolean(sector?.id && batchId && orderNumber && !(replacementOrderId && piece?.pcp_order_load_code)),
     retry: false,
   });
   if (!piece) return null;
@@ -69,7 +70,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
           {piece.is_documented_missing && <p className="piece-reference-source">Arquivo: <strong>{piece.source_file_name}</strong> · Linha {piece.source_row} · Item: <strong>{piece.source_item_code || 'Não informado'}</strong> · Cliente: <strong>{piece.source_customer || 'Não informado'}</strong></p>}
           {sourceOrderPiece && <Link className="piece-reference-source text-primary underline" to={`/consulta-pedidos?kind=order&id=${encodeURIComponent(sourceOrderPiece.production_order_id)}&source=pcp`}>Consultar componentes do pedido {piece.order_number} no PCP</Link>}
           <div className="piece-reference-specification">
-            <div className="piece-reference-drawing">{drawingPiece ? <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${drawingPiece.id}:${drawingPiece.pcp_import_batch_id}:${drawingPiece.traceability_code}`} piece={drawingPiece} sector={sector} compact />
+            <div className="piece-reference-drawing">{drawingPiece ? <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${drawingPiece.id}:${drawingPiece.pcp_import_batch_id}:${drawingPiece.traceability_code}`} piece={drawingPiece} sector={sector} replacementOrderId={replacementOrderId} compact />
               : <section className="rounded-xl border border-border/60 p-3 text-sm"><h4 className="font-semibold">Produto informado no CSV</h4><p className="mt-2 text-muted-foreground">O arquivo documenta este produto como faltante. Não há desenho de uma peça física única vinculado a este registro.</p>{detailPhysicalRows.length > 0 && <ul className="mt-2 space-y-2">{detailPhysicalRows.map(component => <li key={component.id}><Link className="text-primary underline" to={`/consulta-pedidos?kind=piece&id=${encodeURIComponent(component.id)}&source=pcp`}>{component.traceability_code || component.piece_name} · conferir componente do PCP</Link></li>)}</ul>}</section>}</div>
             <dl className="piece-reference-facts">{[
               ['Quantidade', piece.quantity ?? '—'],
@@ -108,10 +109,11 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
           {piece.needs_review ? <>{classification.review_reasons.map(reason => <p key={reason} className="piece-reference-review-reason">{reason}</p>)}{progress.state === 'unknown' && <p className="piece-reference-review-reason">Roteiro não definido: conclusão não presumida.</p>}{!(piece.quantity > 0) && <p className="piece-reference-review-reason">Quantidade ausente/inválida: não incluída nos totais em peças.</p>}<p className="piece-reference-source">Esta tela não altera o cadastro. Corrija a informação na origem/PCP e consulte novamente.</p></> : <p className="piece-reference-source">Nenhuma pendência de revisão identificada nos dados disponíveis.</p>}
         </section>
       </div>
+      {extraPanels}
     </div>
-    {view === '3d' && <div className="min-h-0 overflow-y-auto overscroll-contain"><Suspense fallback={<p role="status">Carregando 3D…</p>}><PieceAssemblyPanel key={`${sector?.accountId}:${sector?.id}:${sector?.generation}:${piece.id}`} piece={piece} drawingPiece={drawingPiece} sector={sector} onDetails={() => changeView('details')} /></Suspense></div>}
+    {view === '3d' && <div className="min-h-0 overflow-y-auto overscroll-contain"><Suspense fallback={<p role="status">Carregando 3D…</p>}><PieceAssemblyPanel key={`${sector?.accountId}:${sector?.id}:${sector?.generation}:${piece.id}`} piece={piece} drawingPiece={drawingPiece} sector={sector} replacementOrderId={replacementOrderId} onDetails={() => changeView('details')} /></Suspense></div>}
     {feedback}
-    {piece.is_replacement && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
+    {piece.is_replacement && !replacementOrderId && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
     {children}
   </>;
 }
