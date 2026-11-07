@@ -8,8 +8,8 @@ vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({user:{id:'synthetic',perm
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({id:'lsm',accountId:'synthetic',generation:1}) }));
 vi.mock('@/lib/operatorAdminService', () => ({ fetchOperatorEmployeeRecords: async () => ({ available:true,employers:[{id:'fixture-employer',name:'Empresa sintética'}],candidates:[
   {id:'person',name:'Pessoa Sintética',corporate_id:'000123',employer_id:'fixture-employer',revision:7,active:true,cell_id:'cut',source_shift:'Turno 2',job_title:'Operador(a)'}]}) }));
-describe('HR selection in the real operator form', () => {
-  it('preserves an authorized machine when editing with no primary machine and no PIN change', async () => {
+describe('operator form without the HR picker', () => {
+  it('preserves an authorized machine when editing with no primary machine and no password change', async () => {
     const submit=vi.fn(),client=new QueryClient({defaultOptions:{queries:{retry:false}}});
     render(<QueryClientProvider client={client}><OperatorFormModal
       operator={{id:'operator',name:'Pessoa Sintética',login_name:'synthetic.packaging',corporate_id:'000456',
@@ -22,34 +22,27 @@ describe('HR selection in the real operator form', () => {
       onClose={vi.fn()} onSubmit={submit} /></QueryClientProvider>);
     expect(screen.getByLabelText('Máquina Principal')).toHaveValue('');
     expect(screen.getByRole('checkbox',{name:'Projepack'})).toBeChecked();
-    expect(screen.getByLabelText(/PIN de acesso/)).toHaveValue('');
-    await waitFor(()=>expect(screen.getByLabelText('Empresa')).toHaveValue('fixture-employer'));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Salvar Alterações'})).toBeEnabled());
     await userEvent.click(screen.getByRole('button',{name:'Salvar Alterações'}));
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       primary_machine_id:null,machine_ids:['machine'],cell_ids:['pack'],
       registration:'',corporate_id:'000456',employer_id:'fixture-employer',shift_start_time:'14:00:00',shift_end_time:'22:00:00',
-      replacement_enabled:true,
+      replacement_enabled:true,login_name:'synthetic.packaging',
     }));
     client.clear();
   });
-  it('fills known identity and sends explicit HR linkage with a separately entered PIN', async () => {
+  it('generates the login from the machine (station) and avoids logins already in use', async () => {
     const submit=vi.fn(),client=new QueryClient({defaultOptions:{queries:{retry:false}}});
-    render(<QueryClientProvider client={client}><OperatorFormModal activeCells={[{id:'cut',name:'Corte'}]} allMachines={[]} onClose={vi.fn()} onSubmit={submit} /></QueryClientProvider>);
-    await waitFor(()=>expect(screen.getByRole('combobox',{name:'Colaborador cadastrado'})).toBeEnabled());
-    await userEvent.selectOptions(screen.getByRole('combobox',{name:'Colaborador cadastrado'}),'person');
-    expect(screen.getByLabelText('Nome Completo')).toHaveValue('Pessoa Sintética');
-    expect(screen.getByTestId('operator-corporate-id')).toHaveValue('000123');
-    expect(screen.getByLabelText(/PIN de acesso/)).toHaveValue('');
-    expect(screen.getByLabelText('Turno Padrão')).toHaveValue('2º Turno');
-    await userEvent.type(screen.getByLabelText(/PIN de acesso/),'987654');
-    await userEvent.click(screen.getByRole('button', { name: 'Mostrar PIN' }));
-    expect(screen.getByLabelText(/PIN de acesso/)).toHaveAttribute('type', 'text');
-    expect(submit).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Ocultar PIN' }));
-    expect(screen.getByLabelText(/PIN de acesso/)).toHaveAttribute('type', 'password');
-    await userEvent.click(screen.getByRole('button',{name:/Salvar|Cadastrar/i}));
-    expect(submit).toHaveBeenCalledWith(expect.objectContaining({employee_id:'person',employee_revision:7,corporate_id:'000123',employer_id:'fixture-employer',registration:'987654',cell_ids:['cut']}));
-    expect(submit.mock.calls[0][0].employee_request_id).toMatch(/^[a-f0-9-]{36}$/);
+    render(<QueryClientProvider client={client}><OperatorFormModal takenLogins={['jprojepack']} activeCells={[{id:'pack',name:'Embalagem'}]}
+      allMachines={[{id:'machine',name:'Projepack',cell_id:'pack',cell_name:'Embalagem',active:true}]} onClose={vi.fn()} onSubmit={submit} /></QueryClientProvider>);
+    await userEvent.type(screen.getByLabelText('Nome Completo'),'José Lima');
+    await userEvent.type(screen.getByTestId('operator-corporate-id'),'4321');
+    await userEvent.selectOptions(screen.getByLabelText('Célula Principal'),'pack');
+    await userEvent.selectOptions(screen.getByLabelText('Máquina Principal'),'machine');
+    expect(screen.getByLabelText('Login (gerado)')).toHaveValue('jprojepack2');
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Salvar Alterações'})).toBeEnabled());
+    await userEvent.click(screen.getByRole('button',{name:'Salvar Alterações'}));
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({login_name:'jprojepack2',registration:'4321',corporate_id:'4321',primary_machine_id:'machine'}));
     client.clear();
   });
 });
