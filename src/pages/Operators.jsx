@@ -887,7 +887,8 @@ export function OperatorFormModal({
     if (employeeQuery.isLoading) return toast.warning('Aguarde a conferência das matrículas do setor.');
     const matricula = corporateId.trim();
     if (!name.trim()) return toast.warning('Informe o nome completo.');
-    if (!/^[0-9]{1,40}$/.test(matricula)) return toast.warning('Informe a matrícula (somente números, até 40 dígitos).');
+    // Legacy operators outside People keep editing without a number; every new person needs one.
+    if ((!operator || personnelAvailable || matricula) && !/^[0-9]{1,40}$/.test(matricula)) return toast.warning('Informe a matrícula (somente números, até 40 dígitos).');
     if (!primaryCellId && !areaName.trim()) return toast.warning('Selecione a célula principal (posto) ou informe a área do colaborador administrativo.');
     if (primaryCellId && !cellIds.includes(primaryCellId)) return toast.warning('A célula principal deve estar entre as células autorizadas.');
     if (personnelAvailable && employers.length > 1 && !employerId) return toast.warning('Selecione a empresa do colaborador.');
@@ -895,7 +896,7 @@ export function OperatorFormModal({
     if (!/^[a-z0-9.]+$/.test(loginNormalized)) return toast.warning('Não foi possível gerar o login. Confira o nome e o posto.');
     if (employeeId && !employee) return toast.warning('Atualize o vínculo do colaborador antes de salvar.');
     // A senha da coleta é a matrícula: sempre no cadastro novo e, na edição, quando pedida.
-    const password = !operator || resetPassword ? matricula : '';
+    const password = (!operator || resetPassword) && matricula ? matricula : '';
     const employeePayload = personnelAvailable ? {
       employee_id: employee?.id || null, employee_revision: employeeRevision,
       corporate_id: matricula, employer_id: employerId || (employers.length === 1 ? employers[0].id : ''),
@@ -954,7 +955,7 @@ export function OperatorFormModal({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="form-op-corporate-id" className="text-xs font-bold text-muted-foreground">Matrícula</Label>
-              <Input id="form-op-corporate-id" data-testid="operator-corporate-id" type="text" inputMode="numeric" maxLength={40} value={corporateId} onChange={event => setCorporateId(event.target.value.replace(/\D/g, ''))} placeholder="Ex: 00101010" required className="rounded-lg h-9 bg-background/50 focus:bg-background" />
+              <Input id="form-op-corporate-id" data-testid="operator-corporate-id" type="text" inputMode="numeric" maxLength={40} value={corporateId} onChange={event => setCorporateId(event.target.value.replace(/\D/g, ''))} placeholder="Ex: 00101010" required={!operator || personnelAvailable} className="rounded-lg h-9 bg-background/50 focus:bg-background" />
             </div>
             {employers.length > 1 && <div className="space-y-1.5"><Label htmlFor="form-op-employer" className="text-xs font-bold text-muted-foreground">Empresa</Label><select id="form-op-employer" value={employerId} onChange={event => setEmployerId(event.target.value)} disabled={!!employee} required className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Selecione a empresa</option>{employers.map(row => <option key={row.id} value={row.id}>{row.name}{row.establishment_name ? ` · ${row.establishment_name}` : ''}</option>)}</select></div>}
             <div className="space-y-1.5"><Label htmlFor="form-op-job-title" className="text-xs font-bold text-muted-foreground">Função</Label><Input id="form-op-job-title" value={jobTitle} maxLength={160} onChange={event => setJobTitle(event.target.value)} placeholder="Opcional" className="rounded-lg h-9 bg-background/50 focus:bg-background" /></div>
