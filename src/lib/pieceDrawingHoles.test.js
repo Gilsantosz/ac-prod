@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateDrawingHoles, maskFromVector } from './pieceDrawingHoles.mjs';
+import { drawingEdgeFaces, estimateDrawingHoles, maskFromVector } from './pieceDrawingHoles.mjs';
 
 // Synthetic Promob-like drawing: outline, two filled dots near the ends, grain arrows in the middle.
 function drawing({ width = 480, height = 120, frame = { x: 30, y: 40, w: 420, h: 46 }, dots = [[40, 63], [440, 63]], radius = 4, arrows = true } = {}) {
@@ -38,5 +38,33 @@ describe('estimateDrawingHoles', () => {
     expect(estimateDrawingHoles(drawing({ dots: [] }), row, [744, 80, 15]).holes).toEqual([]);
     expect(estimateDrawingHoles(drawing(), row, [300, 300, 15]).reason).toMatch(/Proporção|orientação|Contorno/);
     expect(estimateDrawingHoles(null, row, [744, 80, 15]).reason).toMatch(/Desenho/);
+  });
+});
+
+describe('círculos vazados e fita de borda do desenho', () => {
+  // Hinge cup drawn as a ring overlapping the outline, with two screw-hole loops.
+  function ringDrawing() {
+    const width = 480, height = 200, frame = { x: 30, y: 40, w: 420, h: 130 }, mask = new Uint8Array(width * height);
+    const set = (x, y) => { if (x >= 0 && y >= 0 && x < width && y < height) mask[y * width + x] = 1; };
+    for (let x = frame.x; x < frame.x + frame.w; x++) for (let t = 0; t < 3; t++) { set(x, frame.y + t); set(x, frame.y + frame.h - 1 - t); }
+    for (let y = frame.y; y < frame.y + frame.h; y++) for (let t = 0; t < 3; t++) { set(frame.x + t, y); set(frame.x + frame.w - 1 - t, y); }
+    const ring = (cx, cy, inner, outer) => { for (let y = -outer; y <= outer; y++) for (let x = -outer; x <= outer; x++) { const d = x * x + y * y; if (d <= outer * outer && d > inner * inner) set(cx + x, cy + y); } };
+    ring(100, 52, 7, 12); ring(80, 56, 3, 5); ring(120, 56, 3, 5);
+    const rects = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (mask[y * width + x]) { let end = x; while (end + 1 < width && mask[y * width + end + 1]) end++; rects.push([x, y, end - x + 1, 1]); x = end; }
+    return { width, height, rects };
+  }
+  it('reads hollow circles touching the outline, such as a hinge cup and its screw holes', () => {
+    const result = estimateDrawingHoles(ringDrawing(), ['', '', '', '', '', '646', '200', '18'], [646, 200, 18]);
+    const sorted = [...result.holes].sort((a, b) => b.diameter - a.diameter);
+    expect(result.holes).toHaveLength(3);
+    expect(sorted[0].diameter).toBeGreaterThan(25); expect(sorted[0].diameter).toBeLessThan(40);
+    expect(sorted[1].diameter).toBeLessThan(sorted[0].diameter / 2);
+    expect(sorted[0].source).toMatch(/vazado/);
+  });
+  it('maps the drawing sides to the piece edges by the drawing axis', () => {
+    expect(drawingEdgeFaces(['top', 'left'], 0)).toEqual(['Y+', 'X-']);
+    expect(drawingEdgeFaces(['top', 'bottom', 'left', 'right'], 1)).toEqual(['X+', 'X-', 'Y-', 'Y+']);
+    expect(drawingEdgeFaces(['top'], null)).toEqual([]);
   });
 });

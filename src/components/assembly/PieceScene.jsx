@@ -54,6 +54,9 @@ const MODES=[['real','Real'],['technical','Técnico'],['transparent','Transparen
 const segment=active=>`shrink-0 whitespace-nowrap rounded-md px-3 py-2 sm:py-1.5 min-h-11 sm:min-h-0 text-sm font-medium transition-colors ${active?'bg-primary text-primary-foreground shadow-sm':'text-foreground hover:bg-background'}`;
 function IconButton({label,onClick,children}){return <button type="button" title={label} aria-label={label} onClick={onClick} className="inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{children}</button>;}
 const OP_LABEL={hole:'Furo',slot:'Rasgo',pocket:'Rebaixo',profile:'Contorno'};
+// Unbanded MDF edge (raw core) when the drawing states which sides carry tape.
+const RAW_EDGE_COLOR='#c8b089';
+const EDGE_NAME={'Y+':'topo superior','Y-':'topo inferior','X-':'topo esquerdo','X+':'topo direito'};
 const mm=v=>finite(v)?v.toLocaleString('pt-BR',{maximumFractionDigits:2}):'—';
 
 export default function PieceScene({parts,selectedId,onSelect,isolated=false,transparent=false,separation=0,technicalByPiece,onOperationSelect}) {
@@ -97,9 +100,11 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         const edge=doc.edges.find(e=>e.side===face),faceSource=appearance.faces[face],override=faceSource?.base_color||edge?.material?.base_color;
         const faceAppearance=faceSource?technicalAppearance(part.piece,{...source,material:{...source?.material,...faceSource},grain:source?.grain}):appearance;
         const technicalMode=displayMode==='technical',isEdge=!['A','B','core'].includes(face);
-        const realColor=/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'?faceAppearance.baseColor:appearance.coreColor;
+        // Edge bands marked on the Promob drawing (B1…) say exactly which sides are banded.
+        const drawnEdges=!edge&&isEdge&&Array.isArray(part.piece.drawing_edges)&&part.piece.drawing_edges.length?part.piece.drawing_edges:null,drawnBand=drawnEdges?.includes(face);
+        const realColor=/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'?faceAppearance.baseColor:drawnEdges?(drawnBand?faceAppearance.baseColor:RAW_EDGE_COLOR):appearance.coreColor;
         // Technical mode (Dinabox style): neutral panel, banded edges in blue.
-        const color=technicalMode?(isEdge&&(edge||appearance.edgeBanded)?(edge?'#2563eb':'#93c5fd'):'#e5e7eb'):realColor;
+        const color=technicalMode?(isEdge&&(edge||drawnBand||(!drawnEdges&&appearance.edgeBanded))?(edge||drawnBand?'#2563eb':'#93c5fd'):'#e5e7eb'):realColor;
         const seeThrough=(transparent&&!chosen)||(displayMode==='transparent'&&chosen);
         const material=new THREE.MeshStandardMaterial({color,roughness:faceAppearance.roughness,metalness:0,transparent:seeThrough,opacity:transparent&&!chosen?.13:displayMode==='transparent'&&chosen?.35:1,depthWrite:!seeThrough});resources.push(material);
         if(!simplified&&!technicalMode&&(face==='A'||face==='B'||faceSource)){
@@ -146,7 +151,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         // Without machine programs, the holes marked on the Promob drawing are shown on face A as estimates.
         const fromDrawing=drawingMarks&&!doc.operations.length&&!doc.pendingOperations.length?(part.piece.drawing_holes?.holes||[]):[];
         for(const op of fromDrawing){const visual=operationVisual(op,dimensions,resources);if(!visual)continue;visual.traverse(child=>{child.userData.pieceId=part.piece.id;if(child.isMesh)markerObjects.push(child);});mesh.add(visual);}
-        if(fromDrawing.length)sceneNotices.push(`${fromDrawing.length} furo(s) lido(s) do desenho Promob na face A. Posição estimada (±${mm(part.piece.drawing_holes.uncertainty_mm)} mm); diâmetro aproximado e profundidade não informados no desenho.`);
+        if(!doc.edges.length&&part.piece.drawing_edges?.length)sceneNotices.push(`Fita de borda lida do desenho Promob (B1): ${part.piece.drawing_edges.map(side=>EDGE_NAME[side]).join(', ')}. Os demais topos ficam na cor do miolo.`);
+        if(fromDrawing.length)sceneNotices.push(`${fromDrawing.length} furo(s) lido(s) do desenho Promob na face A (círculos cheios e vazados, como caneco de dobradiça). Posição estimada (±${mm(part.piece.drawing_holes.uncertainty_mm)} mm); diâmetro aproximado e profundidade não informados no desenho.`);
         if(parts.length===1||isolated){
           // Axes as in the drilling interface: X red (comprimento), Y green (largura), Z blue (espessura), at the face A origin.
           const axes=new THREE.AxesHelper(Math.max(...dimensions)*.18);axes.position.set(-dimensions[0]/2,-dimensions[1]/2,dimensions[2]/2);axes.renderOrder=6;axes.material.depthTest=false;resources.push(axes.geometry,axes.material);mesh.add(axes);
