@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+
 import { FileDown, Printer, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
@@ -12,8 +13,13 @@ import { REPLACEMENT_STATUS_LABELS } from '@/lib/replacementService';
 /** A replacement order shaped as the consultation piece the standard modal renders. */
 export function replacementConsultationPiece(order, { completed = false, currentStep = null } = {}) {
   const display = replacementDisplayPiece(order);
+  // The stored PCP axes (F = width, G = height) drive the drawing and the 3D. The display model
+  // rewrites length/width from the description, which mixed axes (510×80 became 80×80).
+  const original = order.original_piece || {};
+  const stored = ['length', 'width', 'height', 'thickness'].every(key => original[key] == null) ? {}
+    : { length: original.length ?? display.length, width: original.width ?? display.width, height: original.height ?? null, thickness: original.thickness ?? display.thickness };
   const route = Array.isArray(display.route_steps) ? display.route_steps : [];
-  const piece = { ...display, is_replacement: true, is_active: true,
+  const piece = { ...display, ...stored, is_replacement: true, is_active: true,
     completed_steps: completed ? route : display.completed_steps || [],
     current_stage: currentStep || display.current_stage || null,
     quantity: display.quantity ?? 1 };
@@ -31,7 +37,7 @@ export default function ReplacementPieceDetailDialog({ order, open, onOpenChange
   const sector = workspace?.context || getWorkspaceContext();
   const piece = useMemo(() => order ? replacementConsultationPiece(order, { completed, currentStep }) : null, [order, completed, currentStep]);
   // The original piece owns the exact PCP drawing even when the replacement uses a new barcode.
-  const drawingPiece = useMemo(() => order?.original_piece && piece ? { ...order.original_piece, length: piece.length, width: piece.width, thickness: piece.thickness } : null, [order?.original_piece, piece]);
+  const drawingPiece = order?.original_piece || null;
   if (!order || !piece) return null;
   const status = REPLACEMENT_STATUS_LABELS[order.status]?.label || order.status;
   const originalTrace = order.original_piece?.traceability_code;

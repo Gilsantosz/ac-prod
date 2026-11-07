@@ -37,3 +37,12 @@ describe('modal de detalhes da reposição', () => {
     expect(replacementConsultationPiece(order).progress.pending_steps).toEqual(['cut', 'edge', 'drill']);
   });
 });
+
+describe('medidas da reposição no 3D', () => {
+  it('keeps the stored PCP axes so the 3D matches the drawing (510 × 80 × 15, not 80 × 80 × 15)', async () => {
+    const { pieceBoxDimensions } = await import('@/lib/pieceAssemblyModel.mjs');
+    const travessa = { id: 'r2', status: 'approved', route_steps: ['cut'],
+      original_piece: { id: 'p2', pcp_import_batch_id: 'b1', traceability_code: '10135487', piece_name: 'TRAVESSA 510X80X15X80MM BRANCO TX', length: '80.00', width: '510.00', height: '80.00', thickness: '15.00' } };
+    expect(pieceBoxDimensions(replacementConsultationPiece(travessa))).toEqual([510, 80, 15]);
+  });
+});
