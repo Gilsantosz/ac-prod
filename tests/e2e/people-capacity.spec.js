@@ -779,7 +779,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await navigatePeoplePage(page, 'Calendário');
     await expect(page.getByRole('tab', {name:'Mês',exact:true})).toHaveAttribute('aria-selected','true');
     await expect(page.getByRole('heading',{name:'Calendário de pessoas',exact:true})).toBeVisible();
-    expect(state.sectors[LSM].vacations.at(-1).status).toBe('draft');
+    expect(state.sectors[LSM].vacations.at(-1).status).toBe('approved');
   });
   for(const route of ['pessoas-capacidade','capacidade-pessoas'])test(`${route} permanece visível quando referências chegam antes das metas`,async({page})=>{
     const state=await fixture(page);let releaseGoals;
