@@ -3,7 +3,7 @@ import { analyzeDiagram } from './pcpDiagram.mjs';
 // Holes drawn on the Promob drawing (filled dots inside the piece outline), placed on face A
 // in millimetres. The drawing is a raster: positions carry about one pixel of uncertainty and
 // diameters/depths are not encoded, so every hole is marked as estimated, never as a program.
-export const DRAWING_HOLES_VERSION = 'drawing-holes-1';
+export const DRAWING_HOLES_VERSION = 'drawing-holes-2';
 const MAX_PIXELS = 4_000_000;
 
 /** Rebuilds the binary image from the lossless vector (ink rectangles) used by labels and reports. */
@@ -57,6 +57,53 @@ function isFilledDot(image, blob, frame) {
   return Math.min(horizontal, vertical) / (blob.w * blob.h) >= 0.8;
 }
 
+// Hollow circles (hinge cups, through holes) are rings: a small round blank region fully
+// enclosed by ink. Rings may overlap the outline (hinge cups at the edge), so the blank
+// region is searched instead of the ink blob. The piece interior itself is far larger.
+function enclosedDiscs(image, frame) {
+  const { width, height, mask } = image, discs = [];
+  const limit = Math.max(6, Math.min(frame.w, frame.h) * 0.3);
+  const x0 = Math.max(0, frame.x - 2), x1 = Math.min(width - 1, frame.x + frame.w + 1), y0 = Math.max(0, frame.y - 2), y1 = Math.min(height - 1, frame.y + frame.h + 1);
+  const seen = new Uint8Array(mask.length), stack = new Int32Array(mask.length);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const origin = y * width + x;
+    if (mask[origin] || seen[origin]) continue;
+    let length = 1, count = 0, minX = x, maxX = x, minY = y, maxY = y, open = false;
+    stack[0] = origin; seen[origin] = 1;
+    while (length) {
+      const p = stack[--length], px = p % width, py = (p - px) / width;
+      count++; if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py;
+      if (px === x0 || px === x1 || py === y0 || py === y1) open = true;
+      for (const q of [px > x0 ? p - 1 : -1, px < x1 ? p + 1 : -1, py > y0 ? p - width : -1, py < y1 ? p + width : -1]) {
+        if (q >= 0 && !mask[q] && !seen[q]) { seen[q] = 1; stack[length++] = q; }
+      }
+    }
+    const w = maxX - minX + 1, h = maxY - minY + 1, ratio = w / h, fill = count / (w * h);
+    if (open || w < 3 || h < 3 || w > limit || h > limit || ratio < 0.7 || ratio > 1.4 || fill < (w * h <= 64 ? 0.45 : 0.6)) continue; // tiny pixelated discs fill less
+    const cx = minX + (w - 1) / 2, cy = minY + (h - 1) / 2;
+    if (cx < frame.x || cx > frame.x + frame.w - 1 || cy < frame.y || cy > frame.y + frame.h - 1) continue;
+    // Ring stroke: shortest ink run leaving the blank disc (screw-hole ears and the outline
+    // can lengthen some directions, never all four).
+    const run = (dx, dy, sx, sy) => { let n = 0; for (let px = sx + dx, py = sy + dy; px >= 0 && py >= 0 && px < width && py < height && mask[py * width + px] && n < w; px += dx, py += dy) n++; return n; };
+    const rx = Math.round(cx), ry = Math.round(cy);
+    const stroke = Math.min(run(1, 0, maxX, ry), run(-1, 0, minX, ry), run(0, 1, rx, maxY), run(0, -1, rx, minY));
+    // Diameter at the middle of the stroke: the symbol stroke is drawn thick, not to scale.
+    discs.push({ x: minX - stroke / 2, y: minY - stroke / 2, w: w + stroke, h: h + stroke, cx, cy, ring: true });
+    if (discs.length > 500) break;
+  }
+  return discs;
+}
+
+/**
+ * Edge-band sides marked (B1…) around the drawing, as piece faces. axis 0: image horizontal is
+ * the length (X), image up is +Y; axis 1: image horizontal is the width (Y), image up is +X.
+ */
+export function drawingEdgeFaces(sides, axis) {
+  if (!Array.isArray(sides) || ![0, 1].includes(axis)) return [];
+  const map = axis === 0 ? { left: 'X-', right: 'X+', top: 'Y+', bottom: 'Y-' } : { left: 'Y-', right: 'Y+', top: 'X+', bottom: 'X-' };
+  return [...new Set(sides.map(side => map[side]).filter(Boolean))];
+}
+
 /**
  * @param vector  drawing vector from the PCP image (label.DESENHO_VETOR)
  * @param rawCells the piece's CSV row, used to confirm which image axis is the length (F)
@@ -79,16 +126,17 @@ export function estimateDrawingHoles(vector, rawCells, dimensions) {
   // axis 0: image horizontal = length (F); axis 1: image horizontal = width (G).
   const [lengthPx, widthPx] = axis === 0 ? [frame.w, frame.h] : [frame.h, frame.w];
   const mmPerPixel = Math.max(dims[0] / lengthPx, dims[1] / widthPx);
-  const holes = interiorBlobs(image, frame).filter(blob => isFilledDot(image, blob, frame)).map((blob, index) => {
-    const cx = blob.x + (blob.w - 1) / 2, cy = blob.y + (blob.h - 1) / 2;
+  const dots = interiorBlobs(image, frame).filter(blob => isFilledDot(image, blob, frame)).map(blob => ({ ...blob, cx: blob.x + (blob.w - 1) / 2, cy: blob.y + (blob.h - 1) / 2 }));
+  const holes = [...dots, ...enclosedDiscs(image, frame)].sort((a, b) => a.cx - b.cx || a.cy - b.cy).map((blob, index) => {
+    const { cx, cy } = blob;
     const u = (cx - frame.x) / frame.w, v = (frame.y + frame.h - 1 - cy) / frame.h;
     const [fx, fy] = axis === 0 ? [u, v] : [v, u];
     const drawn = ((axis === 0 ? blob.w * dims[0] / frame.w : blob.h * dims[0] / frame.h) + (axis === 0 ? blob.h * dims[1] / frame.h : blob.w * dims[1] / frame.w)) / 2;
     const x = Math.min(Math.max(fx, 0), 1) * dims[0], y = Math.min(Math.max(fy, 0), 1) * dims[1];
     return { id: `desenho-furo-${index + 1}`, type: 'hole', face: 'A', x, y,
-      diameter: Math.min(Math.max(drawn, 5), Math.min(35, dims[1] * 0.6)), depth: null, through: null,
-      estimated: true, source: 'Desenho Promob (posição estimada)' };
+      diameter: Math.min(Math.max(drawn, 5), Math.min(blob.ring ? 40 : 35, dims[1] * 0.6)), depth: null, through: null,
+      estimated: true, source: blob.ring ? 'Desenho Promob · círculo vazado (posição estimada)' : 'Desenho Promob (posição estimada)' };
   });
-  return { version: DRAWING_HOLES_VERSION, holes, axis, uncertainty_mm: mmPerPixel,
+  return { version: DRAWING_HOLES_VERSION, holes, axis, uncertainty_mm: mmPerPixel, edge_sides: analysis.sides || [],
     reason: holes.length ? '' : 'Nenhum furo marcado no desenho desta peça.' };
 }

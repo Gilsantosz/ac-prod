@@ -109,7 +109,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
         </section>
       </div>
     </div>
-    {view === '3d' && <div className="min-h-0 overflow-y-auto overscroll-contain"><Suspense fallback={<p role="status">Carregando 3D…</p>}><PieceAssemblyPanel key={`${sector?.accountId}:${sector?.id}:${sector?.generation}:${piece.id}`} piece={piece} sector={sector} onDetails={() => changeView('details')} /></Suspense></div>}
+    {view === '3d' && <div className="min-h-0 overflow-y-auto overscroll-contain"><Suspense fallback={<p role="status">Carregando 3D…</p>}><PieceAssemblyPanel key={`${sector?.accountId}:${sector?.id}:${sector?.generation}:${piece.id}`} piece={piece} drawingPiece={drawingPiece} sector={sector} onDetails={() => changeView('details')} /></Suspense></div>}
     {feedback}
     {piece.is_replacement && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
     {children}
