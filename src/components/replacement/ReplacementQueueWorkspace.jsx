@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, PackageCheck, RefreshCw } from 'lucide-react';
+import { Box, ChevronRight, PackageCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { getCanonicalReplacementOrder } from '@/lib/replacementCanonicalService';
@@ -8,6 +8,10 @@ import { matchesReplacementSearch, replacementDisplayPiece } from '@/lib/replace
 import ReplacementSearch from './ReplacementSearch';
 import ReplacementPieceDetails from './ReplacementPieceDetails';
 import ReplacementLabelPreviewModal from './ReplacementLabelPreviewModal';
+import ReplacementPieceDetailDialog from './ReplacementPieceDetailDialog';
+
+// Phones and small tablets open the standard detail modal on tap; the side panel is for wide screens.
+const compactScreen = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1023px)')?.matches === true;
 
 export default function ReplacementQueueWorkspace({ queue, loading, pendingLoading, pendingOffset, onSearchChange, onPendingPageChange, detailScope }) {
   const workspace = useSectorWorkspace();
@@ -16,6 +20,7 @@ export default function ReplacementQueueWorkspace({ queue, loading, pendingLoadi
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [printOrder, setPrintOrder] = useState(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [requestedOffset, setRequestedOffset] = useState(0);
   const groups = [['available','Disponíveis agora'],['awaiting_release','Solicitadas · aguardando liberação'],['on_way','A caminho'],['completed','Últimas baixas do turno']];
   const page = queue.awaiting_release_page;
@@ -71,16 +76,18 @@ export default function ReplacementQueueWorkspace({ queue, loading, pendingLoadi
     {(loading && !items.length) || awaitingSearch ? <p role="status" className="flex gap-2 p-5"><RefreshCw className="h-4 w-4 animate-spin" />Carregando peças…</p> : !matches.length ? <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center"><PackageCheck className="mx-auto mb-2 h-6 w-6 text-muted-foreground" /><p>Nenhuma peça corresponde à busca neste grupo.</p></div> : <div className="grid items-start gap-3 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
       <aside aria-label="Selecionar peça da fila" className="max-h-[75vh] space-y-2 overflow-y-auto">
         <p className="p-2 text-xs text-muted-foreground">{matches.length} peça(s) · selecione para conferir</p>
-        {matches.map(item => { const piece = replacementDisplayPiece(item); const dimensions = [piece.length, piece.width, piece.thickness].every(value => Number(value) > 0) ? [piece.length, piece.width, piece.thickness].map(value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })).join(' × ') : null; return <button key={item.reading_id || item.replacement_order_id} aria-pressed={selected === item} onClick={() => setSelectedId(item.replacement_order_id)} className={`relative w-full space-y-1.5 rounded-lg border p-3 pr-7 text-left transition-colors ${selected === item ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-border/60 hover:bg-secondary/30'}`}>
+        {matches.map(item => { const piece = replacementDisplayPiece(item); const dimensions = [piece.length, piece.width, piece.thickness].every(value => Number(value) > 0) ? [piece.length, piece.width, piece.thickness].map(value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })).join(' × ') : null; return <button key={item.reading_id || item.replacement_order_id} aria-pressed={selected === item} onClick={() => { setSelectedId(item.replacement_order_id); if (compactScreen()) setDialogOpen(true); }} className={`relative w-full space-y-1.5 rounded-lg border p-3 pr-7 text-left transition-colors ${selected === item ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-border/60 hover:bg-secondary/30'}`}>
           <p className="text-[11px] font-semibold">{item.replacement_code} · Lote {piece.general_lot_code || '—'} · Pedido {piece.order_number || '—'}{piece.pcp_order_load_code && <> · Carga {piece.pcp_order_load_code}</>}</p>
           <p className="break-words text-xs font-semibold">{piece.piece_name}{dimensions && <span className="font-normal text-muted-foreground"> · {dimensions} mm</span>}</p><p className="break-all font-mono text-xs text-muted-foreground">{piece.traceability_code}</p><ChevronRight className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         </button>; })}
       </aside>
       <div className="lf-queue-detail min-w-0 rounded-xl border border-border/60 bg-card p-3 sm:p-4" key={selected.replacement_order_id}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-sm font-semibold">{selected.replacement_code}</p><span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">{groups.find(([key]) => key === activeGroup)?.[1]}</span></div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-sm font-semibold">{selected.replacement_code}</p><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">{groups.find(([key]) => key === activeGroup)?.[1]}</span><Button size="sm" variant="outline" className="gap-1.5 rounded-lg" aria-haspopup="dialog" disabled={!currentOrder} onClick={() => setDialogOpen(true)}><Box className="h-4 w-4" />Detalhes e 3D</Button></div></div>
         {detail.isPending ? <p role="status">Carregando dados da peça…</p> : detail.isError ? <div role="alert"><p>Não foi possível confirmar os detalhes desta reposição.</p><Button variant="outline" className="mt-3" onClick={() => detail.refetch()}>Tentar novamente</Button></div> : <ReplacementPieceDetails order={currentOrder} currentStep={selected.current_step} completed={currentOrder.status === 'completed'} onPrint={setPrintOrder} />}
       </div>
     </div>}
+    {dialogOpen && currentOrder && <ReplacementPieceDetailDialog open order={currentOrder} currentStep={selected?.current_step} completed={currentOrder.status === 'completed'}
+      onOpenChange={setDialogOpen} onPrint={order => { setDialogOpen(false); setPrintOrder(order); }} />}
     {printOrder && <ReplacementLabelPreviewModal open order={printOrder} onOpenChange={open => { if (!open) setPrintOrder(null); }} />}
   </section>;
 }
