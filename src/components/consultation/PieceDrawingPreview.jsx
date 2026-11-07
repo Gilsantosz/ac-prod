@@ -15,12 +15,13 @@ const measure = value => {
 
 export default function PieceDrawingPreview({ piece, sector, replacementOrderId, compact = false }) {
   const [expanded, setExpanded] = useState(false);
-  const identity = [sector?.accountId, sector?.id, sector?.generation, piece.id, piece.pcp_import_batch_id, piece.traceability_code, replacementOrderId];
+  const identity = [sector?.accountId, sector?.id, sector?.generation, piece.id, piece.pcp_import_batch_id, piece.traceability_code, replacementOrderId ?? null];
   const enabled = Boolean(sector?.id && piece.id && (replacementOrderId || piece.pcp_import_batch_id && piece.traceability_code));
   const drawing = useQuery({
     queryKey: ['consultation-piece-drawing', ...identity],
     queryFn: ({ signal }) => replacementOrderId ? loadReplacementPieceDrawing(piece, sector, signal, replacementOrderId) : loadConsultationPieceDrawing(piece, sector, signal),
-    enabled, retry: false, staleTime: 30_000, gcTime: 60_000,
+    // Same key and cache as the 3D view, so opening both downloads/vectorizes once.
+    enabled, retry: false, staleTime: 10 * 60_000, gcTime: 30 * 60_000,
     refetchOnWindowFocus: false, refetchOnReconnect: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });

@@ -5,7 +5,7 @@ import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
 
 /** Same exact PCP origin and private Storage reader used by the production label. Read only. */
-export async function loadConsultationPieceDrawing(piece, sector, signal) {
+export async function loadConsultationPieceDrawing(piece, sector, signal, { getSources } = {}) {
   const assertWorkspace = beginWorkspaceExport();
   const current = getWorkspaceContext();
   if (!piece?.id || !sector?.id || (current &&
@@ -16,7 +16,8 @@ export async function loadConsultationPieceDrawing(piece, sector, signal) {
   };
   check();
   if (!piece.pcp_import_batch_id || !piece.traceability_code) return { label: null, warnings: [] };
-  const sources = await loadPieceLabelSources([piece], sector.id, signal);
+  // getSources lets a caller share one authorized PCP-row read between views.
+  const sources = getSources ? await getSources() : await loadPieceLabelSources([piece], sector.id, signal);
   check();
   // A machining code can belong to many pieces. Never use it as a unique image key.
   const matches = sources.filter(source => source.batch_id === piece.pcp_import_batch_id &&
@@ -33,3 +34,9 @@ export async function loadConsultationPieceDrawing(piece, sector, signal) {
   return { label, source, warnings };
 }
 
+
+/** One query identity per scoped piece, shared by the detail drawing and the 3D view. */
+export const consultationDrawingKey = (piece, sector) => ['consultation-piece-drawing', sector?.accountId, sector?.id,
+  sector?.generation, piece?.id, piece?.pcp_import_batch_id, piece?.traceability_code, null];
+// The stored images are immutable per path; a reopen within the session should not wait again.
+export const CONSULTATION_DRAWING_CACHE = { staleTime: 10 * 60_000, gcTime: 30 * 60_000 };
