@@ -36,6 +36,7 @@ import MesAlertRules from './MesAlertRules';
 import { mesAlertFullDetailTarget } from '@/lib/mesAlertDetailNavigation';
 
 const MesAlertFullDetailDialog = lazy(() => import('./MesAlertFullDetailDialog'));
+import { CONSULTATION_PIECE_DIALOG_CLASS } from '@/components/consultation/ConsultationPieceDetailContent';
 
 function FullAlertDetailButton({ piece, lot, alert, onOpen }) {
   const target = mesAlertFullDetailTarget({ piece, lot, alert });
@@ -1689,7 +1690,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         <Dialog open onOpenChange={open => { if (!open) setFullDetail(null); }}><DialogContent onCloseAutoFocus={event => event.preventDefault()}><DialogHeader><DialogTitle>Detalhamento completo</DialogTitle><DialogDescription>Preparando os detalhes do alerta.</DialogDescription></DialogHeader><p role="status">Carregando detalhamento completo…</p></DialogContent></Dialog>
       }>
         <MesAlertFullDetailDialog key={`${scopeKey}:${fullDetail.alertId}:${fullDetail.target.kind}:${fullDetail.target.id}`}
-          target={fullDetail.target} returnFocus={fullDetail.returnFocus} clientLotId={contextScope?.clientLot || null} onClose={() => setFullDetail(null)} />
+          target={fullDetail.target} returnFocus={fullDetail.returnFocus} clientLotId={contextScope?.clientLot || null} onClose={() => setFullDetail(null)}
+          pieceDialogClassName={CONSULTATION_PIECE_DIALOG_CLASS} />
       </Suspense>}
     </div>
   );

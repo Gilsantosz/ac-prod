@@ -1,4 +1,4 @@
-import { Layers, User, Clock, RefreshCw, AlertOctagon, HelpCircle, Tag } from 'lucide-react';
+import { Layers, User, Clock, RefreshCw, AlertOctagon, HelpCircle, Tag, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -11,6 +11,7 @@ export default function CollectionPieceDetailPanel({
   loading = false,
   onReject,
   onOpenTraceability,
+  onOpenDetails,
   onRefresh,
   onReplacement,
   canReject = false
@@ -249,6 +250,15 @@ export default function CollectionPieceDetailPanel({
           >
             <Layers className="w-4 h-4" /> Rastreabilidade
           </Button>
+          {onOpenDetails && piece.id && (
+            <Button
+              onClick={() => onOpenDetails(piece)}
+              variant="outline"
+              className="flex-1 font-bold text-xs gap-1.5 h-9 rounded-xl border-border/60 hover:bg-secondary/40 text-foreground"
+            >
+              <FileText className="w-4 h-4" /> Detalhes
+            </Button>
+          )}
         </div>
       </div>
 

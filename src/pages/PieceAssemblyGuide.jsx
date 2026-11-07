@@ -9,6 +9,7 @@ import { AssemblyView } from '@/components/assembly/PieceAssemblyPanel';
 import { pieceBoxDimensions } from '@/lib/pieceAssemblyModel.mjs';
 import { technicalWorkspace } from '@/lib/pieceTechnicalService';
 const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePieceCapture'));
+import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
 
 export default function PieceAssemblyGuide({ external = false }) {
   const workspace = useSectorWorkspace();
@@ -69,7 +70,8 @@ export default function PieceAssemblyGuide({ external = false }) {
     {result?.piece && <>
       {result.technicalWarning && <p role="alert" className="text-sm">Referência técnica indisponível. {result.technicalWarning}</p>}
       <AssemblyView key={`${result.piece.id}:${result.document?.version}`} piece={result.piece} document={result.document} technicalByPiece={result.technicalByPiece} sector={external ? undefined : sector} external={external} onDetails={selected => setDetails(value => value?.id === selected.id ? null : selected)} />
-      {details && <section className="rounded-xl border border-border p-4 space-y-2" aria-label="Detalhes da peça no guia"><h2 className="font-bold">{details.piece_name}</h2><p>{details.traceability_code || 'Sem código físico'}</p><p>Medidas · {pieceBoxDimensions(details)?.join(' × ') || 'Não informadas'} mm</p><p>Material · {details.material || 'Não informado'}</p><p>Ambiente · {result.document?.environment || details.environment || 'Não informado'}</p></section>}
+      {details && !external && <PieceDetailDialog pieceId={details.id} onClose={() => setDetails(null)} />}
+      {details && external && <section className="rounded-xl border border-border p-4 space-y-2" aria-label="Detalhes da peça no guia"><h2 className="font-bold">{details.piece_name}</h2><p>{details.traceability_code || 'Sem código físico'}</p><p>Medidas · {pieceBoxDimensions(details)?.join(' × ') || 'Não informadas'} mm</p><p>Material · {details.material || 'Não informado'}</p><p>Ambiente · {result.document?.environment || details.environment || 'Não informado'}</p></section>}
       <Button variant="outline" onClick={() => { setResult(null); setCode(''); setCamera(true); }}>Ler outra etiqueta</Button>
     </>}
   </main>;

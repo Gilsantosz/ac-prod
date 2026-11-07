@@ -32,6 +32,8 @@ import CollectionRecentReadsPanel from '@/components/collection/CollectionRecent
 import CollectionPieceDetailPanel from '@/components/collection/CollectionPieceDetailPanel';
 import CollectionRejectPieceModal from '@/components/collection/CollectionRejectPieceModal';
 import CollectionPieceTraceabilityDrawer from '@/components/collection/CollectionPieceTraceabilityDrawer';
+import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
+import { canUserViewRoute } from '@/config/appRoutes';
 import TraceabilityKpiCards from '@/components/traceability/TraceabilityKpiCards';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
 import DowntimeDialog from '@/components/collection/DowntimeDialog';
@@ -163,6 +165,7 @@ export default function TraceabilityCollection({ embedded = false }) {
   const [traceSelectionIntent, setTraceSelectionIntent] = useState({ kind: 'automatic', sequence: 0 });
   const [traceabilityCodeForDrawer, setTraceabilityCodeForDrawer] = useState(null);
   const [traceabilityOpen, setTraceabilityOpen] = useState(false);
+  const [detailPieceId, setDetailPieceId] = useState(null);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [pieceToReject, setPieceToReject] = useState(null);
   const [refreshReadsSignal, setRefreshReadsSignal] = useState(0);
@@ -1396,6 +1399,7 @@ export default function TraceabilityCollection({ embedded = false }) {
             loading={loadingPieceEvents}
             onReject={handleOpenRejectModal}
             onOpenTraceability={handleOpenTraceabilityDrawer}
+            onOpenDetails={canUserViewRoute(user, '/consulta-pedidos') ? piece => setDetailPieceId(piece.id) : undefined}
             onRefresh={() => { refreshSelectedPieceTraceability({ refreshSignalWillChange: true }); setRefreshReadsSignal(prev => prev + 1); }}
             onReplacement={handleRequestReplacement}
             canReject={true}
@@ -1431,6 +1435,8 @@ export default function TraceabilityCollection({ embedded = false }) {
         canReject={true}
         onReject={handleOpenRejectModal}
       />
+
+      <PieceDetailDialog pieceId={detailPieceId} onClose={() => setDetailPieceId(null)} />
 
       <OccurrenceQuickDialog
         open={readingOccurrenceOpen}
