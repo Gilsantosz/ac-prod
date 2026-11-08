@@ -222,10 +222,10 @@ await db.query("SELECT set_config('test.sector',$1,false),set_config('test.autho
 await assert.rejects(value("SELECT public.get_order_consultation_summary_v2('general_lot',$1)",[batch]),/ORDER_CONSULTATION_ACCESS_DENIED/);checks++;
 await db.exec('RESET ROLE');
 const beforeInitialRollback=await value('SELECT to_jsonb(c) FROM private.consultation_paging_config_v2 c');
-await db.exec(initialRollback);await db.exec(initialRollback);
+// The initial-page migration and rollback guard their own baseline: remove the category first.
+await db.exec(fileteRollback);await db.exec(initialRollback);await db.exec(initialRollback);
 eq(await value("SELECT has_function_privilege('authenticated','public.get_order_consultation_initial_v2(text,uuid,integer,integer)','EXECUTE')"),false,'initial rollback disables only its new read entry point');
-// The initial-page migration guards its own baseline: remove the category, re-run it, then re-apply.
-await db.exec(fileteRollback);await db.exec(initialMigration);await db.exec(initialMigration);await db.exec(fileteMigration);
+await db.exec(initialMigration);await db.exec(initialMigration);await db.exec(fileteMigration);
 eq(await value('SELECT to_jsonb(c) FROM private.consultation_paging_config_v2 c'),beforeInitialRollback,'initial reapply preserves generation, capture and paging flags');
 const leaks=await db.query("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('private','public') AND p.proname LIKE '%consultation%v2' AND has_function_privilege('anon',p.oid,'EXECUTE')");
 eq(leaks.rows,[],'anon cannot call any V2 helper or RPC');
