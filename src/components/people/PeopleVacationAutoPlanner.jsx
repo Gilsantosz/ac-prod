@@ -1,8 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, FileText, AlertTriangle, Settings, X, Save } from 'lucide-react';
 import { QueryClientContext } from '@tanstack/react-query';
-import { savePeopleControlVacation } from '@/lib/peopleControlService';
-import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -83,6 +81,9 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
     if (bulk?.running) return;
     const state = { running: true, done: 0, total: suggestions.length, saved: 0, failed: [] };
     setBulk({ ...state });
+    // Carregado só ao salvar: a revisão das sugestões não depende do cliente do banco.
+    const [{ savePeopleControlVacation }, { refreshPeopleAfterSave }] = await Promise.all([
+      import('@/lib/peopleControlService'), import('@/lib/peopleRefresh')]);
     for (const suggestion of suggestions) {
       try {
         await savePeopleControlVacation({ requestId: crypto.randomUUID(), payload: { employee_id: suggestion.employee_id,
