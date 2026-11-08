@@ -6,10 +6,22 @@ import { formatConsultationMeasures } from '@/lib/consultationMeasures.mjs';
 import { parsePieceMeasureSearch, splitPieceSearchQuery } from '@/lib/pieceMeasureSearch.mjs';
 import { profileAuthorizationRevision } from '@/lib/profileAuthorizationRevision';
 import { consultationIntentFromHistory, parseConsultationQuestion, consultationNavigationAnswer, consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
+import { isPieceDetailQuestion } from '../../../shared/pieceAnswers.mjs';
 
 const quantity = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 6 });
 const clean = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 const aborted = () => new DOMException('Consulta cancelada.', 'AbortError');
+// Pedido de desenho/3D: o chat abre o modal de detalhes da peça sem sair da tela atual.
+const DRAWING_REQUEST = /\b(desenhos?|3d|tridimensional|visualiza\w*|croqui|imagem|planta|modelo)\b/i;
+export const isDrawingRequest = question => DRAWING_REQUEST.test(String(question || ''));
+const pieceDetailAction = (row, label) => ({ action: 'open_piece_detail', pieceId: row.id,
+  label: label || `Desenho e 3D · ${clean(row.traceability_code || row.piece_name || 'peça')}` });
+/** "desenho 10154168" → pergunta de peça reconhecida pelo mesmo analisador da consulta. */
+function normalizeDrawingQuestion(question) {
+  if (!isDrawingRequest(question) || /\b(pe[cç]a|pedido|lote|carga|rastreabilidade|c[oó]digo)\b/i.test(question)) return question;
+  const code = String(question).match(/\b\d{6,14}\b/)?.[0];
+  return code ? `desenho da peça ${code}` : question;
+}
 function checkScope(scope, signal) {
   if (signal?.aborted) throw aborted();
   if (getWorkspaceContext() !== scope) throw workspaceError();
@@ -80,8 +92,12 @@ export async function answerConsultationQuestion(question, { user, history = [],
   const stored = conversationContext?.lastConsultationSearch;
   const context = stored && scope?.id && stored.sectorId === scope.id && stored.generation === scope.generation
     && (!scope.accountId || stored.accountId === scope.accountId) ? stored.request : null;
+  const drawing = isDrawingRequest(question);
+  question = normalizeDrawingQuestion(question);
   const intent = history.length ? consultationIntentFromHistory(question, history) : parseConsultationQuestion(question, { context });
   if (!intent) return null;
+  // "Espessura do filete miranda": categoria sem lote/pedido é pergunta sobre a peça, não um pedido de alvo.
+  if (intent.requiresTarget && intent.request?.category && !intent.request?.pieceSearch && isPieceDetailQuestion(question)) return null;
   if (!user?.id || user.active === false || !canUserViewRoute(user, '/consulta-pedidos')) return { content: 'Seu perfil não possui acesso à Consulta de Lotes e Pedidos.', actions: [], mode: 'consultation_navigation' };
   if (signal?.aborted) throw aborted();
   if (scope?.accountId && scope.accountId !== user.id) throw workspaceError();
@@ -141,5 +157,12 @@ export async function answerConsultationQuestion(question, { user, history = [],
     `Fonte: composição autorizada da Consulta de Lotes e Pedidos. Leitura em ${new Date(snapshot.as_of).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (Brasília).`,
   ].join('\n\n');
   checkScope(scope, signal);
-  return { ...answer, content, actions };
+  // Uma peça: botão (ou abertura direta, se pedido) do desenho/3D em modal, sem trocar de página.
+  const pieceRow = target.kind === 'piece' ? view.rows[0] || snapshot.rows[0] : null;
+  if (pieceRow) return { ...answer, content: drawing ? `Abri o desenho e o 3D da peça.\n\n${content}` : content,
+    actions: [pieceDetailAction(pieceRow, 'Ver desenho e 3D'), ...actions], openPieceId: drawing ? pieceRow.id : null };
+  // Desenho de várias peças: um botão por peça abre o modal na própria tela.
+  const drawingActions = drawing ? view.rows.slice(0, 5).map(row => pieceDetailAction(row)) : [];
+  return { ...answer, content: drawing && drawingActions.length ? `${content}\n\nToque em uma peça para abrir o desenho e o 3D aqui mesmo.` : content,
+    actions: [...drawingActions, ...actions] };
 }

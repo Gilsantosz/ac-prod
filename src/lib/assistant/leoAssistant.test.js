@@ -4,11 +4,13 @@ import { askLeoAssistant } from './leoAssistant';
 const mocks = vi.hoisted(() => ({
   consultation: vi.fn(), operational: vi.fn(), isOperational: vi.fn(),
   production: vi.fn(), isProduction: vi.fn(), classify: vi.fn(),
-  fetchLot: vi.fn(), fetchProduction: vi.fn(),
+  fetchLot: vi.fn(), fetchProduction: vi.fn(), piece: vi.fn(),
 }));
 vi.mock('@/lib/ai/aiConsultationSearchService', () => ({ answerConsultationQuestion: mocks.consultation }));
 vi.mock('@/lib/ai/aiPromptService', () => ({ askOperationalCopilot: mocks.operational, isOperationalAiQuestion: mocks.isOperational }));
 vi.mock('@/lib/ai/aiProductionSearchService', () => ({ answerProductionQuestion: mocks.production, isProductionSearchQuestion: mocks.isProduction }));
+vi.mock('@/lib/ai/aiPieceSearchService', async () => ({ answerPieceQuestion: mocks.piece,
+  isPieceDetailQuestion: (await import('../../../shared/pieceAnswers.mjs')).isPieceDetailQuestion }));
 vi.mock('./assistantData', () => ({ fetchLotSnapshot: mocks.fetchLot, fetchProductionSnapshot: mocks.fetchProduction }));
 vi.mock('./assistantEngine', () => ({
   buildInsightsAnswer: vi.fn(), buildLotAnswer: vi.fn(), classifyAssistantIntent: mocks.classify,
@@ -21,6 +23,7 @@ beforeEach(() => {
   mocks.isOperational.mockReturnValue(false);
   mocks.isProduction.mockReturnValue(false);
   mocks.classify.mockReturnValue('greeting');
+  mocks.piece.mockResolvedValue(null);
 });
 
 describe('Encaminhamento do assistente Leo', () => {
@@ -81,5 +84,18 @@ describe('Encaminhamento do assistente Leo', () => {
     expect(mocks.consultation).toHaveBeenCalledOnce();
     expect(mocks.consultation.mock.calls[0][0]).toBe('Olá');
     expect(mocks.consultation.mock.calls[0][1].user).toBeUndefined();
+  });
+
+  it('pergunta de medida/material de peça sem código vai para a busca de peças do setor', async () => {
+    const answer = { content: 'Filete', mode: 'piece_search' };
+    mocks.piece.mockResolvedValue(answer);
+    await expect(askLeoAssistant('Qual a espessura do filete miranda?', { user: { id: 'u' } })).resolves.toBe(answer);
+    expect(mocks.piece).toHaveBeenCalledTimes(1);
+  });
+
+  it('pergunta de produção com a palavra peças não vira busca de peças', async () => {
+    mocks.classify.mockReturnValue('greeting');
+    await askLeoAssistant('Quantas peças produzimos hoje?', { user: { id: 'u' } });
+    expect(mocks.piece).not.toHaveBeenCalled();
   });
 });

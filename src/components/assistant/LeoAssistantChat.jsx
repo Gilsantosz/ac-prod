@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAiConversationScope } from '@/hooks/useAiConversationScope';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -8,6 +8,9 @@ import { askLeoAssistant } from '@/lib/assistant/leoAssistant';
 import { executeAiAction } from '@/lib/ai/aiActionExecutor';
 import { cn } from '@/lib/utils';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+
+// Desenho e 3D da peça abertos sobre a tela atual, sem navegar.
+const PieceDetailDialog = lazy(() => import('@/components/consultation/PieceDetailDialog'));
 
 const WELCOME = {
   id: 'welcome',
@@ -57,6 +60,9 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [pieceDetail, setPieceDetail] = useState(null);
+  const pieceDetailRef = useRef(null);
+  pieceDetailRef.current = pieceDetail;
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState(() => loadMessages(scopeKey));
@@ -95,7 +101,8 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
 
   useEffect(() => {
     const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setOpen(false);
+      // Com o desenho aberto, o Esc fecha só o modal e a conversa continua.
+      if (event.key === 'Escape' && !pieceDetailRef.current) setOpen(false);
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
@@ -117,10 +124,12 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
     if (answer.pendingAction) {
       setConversationContext((current) => ({ ...current, pendingAction: answer.pendingAction }));
     }
+    const { openPieceId, ...message } = answer;
     setMessages((current) => [
       ...current,
-      { id: `assistant-${Date.now()}`, role: 'assistant', ...answer },
+      { id: `assistant-${Date.now()}`, role: 'assistant', ...message },
     ]);
+    if (openPieceId) setPieceDetail(openPieceId);
   };
 
   const sendQuestion = async (value = input) => {
@@ -168,6 +177,10 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
     if (busy.current) return;
     if (!action?.action) {
       goTo(action?.path);
+      return;
+    }
+    if (action.action === 'open_piece_detail') {
+      if (action.pieceId) setPieceDetail(action.pieceId);
       return;
     }
 
@@ -379,6 +392,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
         {open ? <MessageCircle className="w-6 h-6" /> : <Sparkles className="w-6 h-6" />}
         {!open && <span className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-[#76FB91] border-2 border-[#00522d]" />}
       </button>
+      {pieceDetail && <Suspense fallback={null}><PieceDetailDialog pieceId={pieceDetail} onClose={() => setPieceDetail(null)} /></Suspense>}
     </div>
   );
 }

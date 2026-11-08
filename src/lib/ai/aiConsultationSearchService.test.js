@@ -166,6 +166,26 @@ describe('leitura canônica e navegação da IA',()=>{
     const r=await answer('rastreabilidade 00001234',{user});expect(r.content).toContain('Reposições');expect(r.content).toContain('Encontrei 1 peça(s) com quantidade válida em 1 registro(s)');
   });
 
+  it('pedido de desenho abre o modal da peça no próprio chat, sem navegar',async()=>{
+    mocks.search.mockResolvedValue({sector_id:'sector',has_more:false,options:[{kind:'piece',id,code:'00001234'}]});
+    mocks.load.mockResolvedValue(snapshot([rawPiece(1,{id})],{target:{kind:'piece',id,code:'00001234'}}));
+    const r=await answer('mostre o desenho da peça 00001234',{user});
+    expect(r.openPieceId).toBe(id);expect(r.actions[0]).toEqual({action:'open_piece_detail',pieceId:id,label:'Ver desenho e 3D'});
+    expect(r.content).toContain('Abri o desenho e o 3D da peça');
+  });
+
+  it('entende "desenho 00001234" como pedido de peça',async()=>{
+    mocks.search.mockResolvedValue({sector_id:'sector',has_more:false,options:[{kind:'piece',id,code:'00001234'}]});
+    mocks.load.mockResolvedValue(snapshot([rawPiece(1,{id})],{target:{kind:'piece',id,code:'00001234'}}));
+    const r=await answer('desenho 00001234',{user});expect(r.openPieceId).toBe(id);
+  });
+
+  it('consulta comum de peça oferece o desenho sem abrir sozinho',async()=>{
+    mocks.search.mockResolvedValue({sector_id:'sector',has_more:false,options:[{kind:'piece',id,code:'00001234'}]});
+    mocks.load.mockResolvedValue(snapshot([rawPiece(1,{id})],{target:{kind:'piece',id,code:'00001234'}}));
+    const r=await answer('rastreabilidade 00001234',{user});expect(r.openPieceId).toBeNull();expect(r.actions[0].action).toBe('open_piece_detail');
+  });
+
   it('usa o UUID canônico do contexto sem repetir busca de identificadores',async()=>{
     const r=await answer('2600x120',{user,conversationContext:{lastConsultationSearch:{accountId:user.id,sectorId:'sector',generation:1,request:{kind:'order',id}}}});
     expect(r.content).toContain('Encontrei 1 peça(s) com quantidade válida em 1 registro(s)');expect(mocks.search).not.toHaveBeenCalled();expect(mocks.load).toHaveBeenCalledTimes(1);
