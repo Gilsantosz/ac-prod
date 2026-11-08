@@ -6,7 +6,7 @@ export const isConsultationLoadCode = value => typeof value === 'string' && /^[\
 const categories = [
   ['tamburato', /\btamburatos?\b/], ['sorrento', /\bsorrentos?\b/], ['pivotante', /\bpivotantes?\b/],
   ['gallardo', /\bgallardos?\b/], ['maranello', /\bmaranell?os?\b/], ['regua', /\breguas?\b/],
-  ['paileo', /\bpaileos?\b/], ['painel_edi', /\bpaine(?:l|is)\s+edi\b/], ['mao_amiga', /\bmao\s+amiga\b/],
+  ['paileo', /\bpaileos?\b/], ['painel_edi', /\bpaine(?:l|is)\s+edi\b/], ['mao_amiga', /\bmao\s+amiga\b/], ['filete_miranda', /\bfiletes?\s+miranda\b/],
   ['large', /(?:acima|maior(?:es)?|mais)\s+(?:de|que)\s*1[.,]?200\s*(?:mm|milimetros)?/],
   ['joinery', /\bmarcenaria(?:\s+especial)?\b|\bmao\s+francesa\b/], ['special', /\b(?:pecas?\s+)?especiais\b/],
 ];

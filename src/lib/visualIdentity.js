@@ -3,7 +3,7 @@ import {
   Factory, FileText, Flag, Layers, LineChart, Package, Ruler, Scissors, Settings,
   Shuffle, TreePine, Truck, Drill, UsersRound, Target, Warehouse, Building2,
   Clock3, CalendarRange, CalendarX2, FileBadge, FileSpreadsheet, GitBranch,
-  CircleDollarSign, Scale, Pencil, Trash2, Umbrella, DoorOpen, TriangleRight, MoveHorizontal,
+  CircleDollarSign, Scale, Pencil, Trash2, Umbrella, DoorOpen, TriangleRight, MoveHorizontal, RectangleHorizontal,
 } from 'lucide-react';
 
 const tones = {
@@ -92,6 +92,7 @@ const productKinds = {
   paileo: visual('paileo', Layers, 'slate'),
   painel_edi: visual('painel_edi', Layers, 'blue'),
   mao_amiga: visual('mao_amiga', MoveHorizontal, 'cyan'),
+  filete_miranda: visual('filete_miranda', RectangleHorizontal, 'amber'),
   large: visual('large', Ruler, 'blue'),
   painel_grande: visual('large', Ruler, 'blue'),
   dimensao_especial: visual('large', Ruler, 'blue'),

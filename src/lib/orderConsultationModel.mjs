@@ -6,7 +6,7 @@ export const CONSULTATION_CATEGORIES = [
   ['tamburato', 'Tamburato'], ['sorrento', 'Sorrento'], ['pivotante', 'Pivotante'],
   ['gallardo', 'Gallardo'], ['maranello', 'Maranelo'],
   ['regua', 'Réguas'], ['paileo', 'PaiLeo'], ['painel_edi', 'Painel Edi'],
-  ['mao_amiga', 'Mão amiga'], ['large', 'Dimensões > 1.200 mm'],
+  ['mao_amiga', 'Mão amiga'], ['filete_miranda', 'Filete Miranda'], ['large', 'Dimensões > 1.200 mm'],
   ['joinery', 'Marcenaria especial'],
 ];
 export const CATEGORY_LABELS = Object.fromEntries([...CONSULTATION_CATEGORIES,
@@ -42,6 +42,7 @@ const rules = [
   ['mao_francesa', /\bmao[\s-]+francesa\b/], ['mao_amiga', /\bmao[\s-]+amiga\b/],
   ['gallardo', /\bgallardos?\b/], ['maranello', /\bmaranell?os?\b/],
   ['regua', /\breguas?\b/], ['paileo', /\bpaileos?\b/], ['painel_edi', /\bpaine(?:l|is)[\s_-]+edi\b/],
+  ['filete_miranda', /\bfiletes?\b.*\bmiranda\b/],
 ];
 // Consultation grouping only: never adds or completes a production route step.
 const joineryProducts = new Set(['tamburato','sorrento','pivotante','mao_francesa','gallardo','maranello','regua','paileo','painel_edi']);
