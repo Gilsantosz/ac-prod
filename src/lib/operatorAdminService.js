@@ -27,6 +27,8 @@ export async function fetchOperators() {
       cell_assignments:operator_cell_assignments(cell_id, is_primary, active, cells(name)),
       machine_assignments:operator_machine_assignments(machine_id, is_primary, active, production_machines(name))
     `)
+    // Operadores excluídos ficam arquivados (histórico preservado) e saem da lista.
+    .is('deactivated_at', null)
     .order('name'), fetchOperatorEmployeeRecords()]);
 
   if (error) {

@@ -175,7 +175,7 @@ export default function Operators() {
       invalidateOperators();
       queryClient.invalidateQueries({ queryKey: ['operators'] });
       toast.success(
-        'Operador excluído. O nome foi preservado nos históricos produtivos.',
+        'Colaborador excluído. O histórico produtivo continua identificado com o nome dele.',
       );
       setOperatorToDelete(null);
     },
@@ -687,9 +687,10 @@ function DeleteOperatorModal({ operator, loading, onClose, onConfirm }) {
               Excluir operador definitivamente
             </h3></DismissibleModalTitle>
             <p className="mt-1 text-sm text-muted-foreground">
-              O acesso, os vínculos e as sessões serão removidos. O nome
-              permanecerá gravado nas coletas e eventos já realizados para
-              preservar a rastreabilidade.
+              O colaborador sai das listas de operadores e de Pessoas. O acesso,
+              os vínculos e as sessões são encerrados, e o login e a matrícula
+              ficam livres para um novo cadastro. As coletas e eventos já
+              realizados continuam identificados com o nome dele.
             </p>
           </div>
         </div>
