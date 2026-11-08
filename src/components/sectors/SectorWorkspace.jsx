@@ -2,11 +2,12 @@ import { usePeopleDataSync } from '@/hooks/usePeopleDataSync';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Building2, ChevronDown, RefreshCw } from 'lucide-react';
+import { Building2, ChevronDown, RefreshCw, Star } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
-import { supabase, supabaseProjectRef } from '@/lib/supabaseClient';
+import { supabase } from '@/lib/supabaseClient';
 import { refreshSystemSettingsCatalog } from '@/lib/systemSettingsService';
-import { getSectors } from '@/lib/sectorService';
+import { getSectors, setMyDefaultSector } from '@/lib/sectorService';
+import { consumeSectorFreshLogin, pickInitialSector, readSavedSector, writeSavedSector } from '@/lib/savedSector';
 import { sectorRuntime, pendingBelongsToSector } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { getEventsByStatus } from '@/lib/collectionEventQueue';
 import { getQueue } from '@/lib/offlineQueue';
@@ -18,7 +19,10 @@ import { settingsWorkspaceSearch } from '@/lib/settingsNavigation.mjs';
 
 const Context = createContext(null);
 export const useSectorWorkspace = () => useContext(Context);
-const savedKey = (id) => `acprod:active-sector:${supabaseProjectRef}:${id}`;
+// Falhas de rede ao acordar o aparelho não são revogação: tenta de novo antes
+// de ocultar os dados, e restaura sozinho o mesmo setor quando o servidor confirma.
+const TRANSIENT_FAILURES_BEFORE_LOCK = 3;
+const TRANSIENT_RETRY_MS = 5000;
 export function SectorWorkspaceProvider({ children }) {
   const { user } = useAuth();
   const location = useLocation();
@@ -29,7 +33,9 @@ export function SectorWorkspaceProvider({ children }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [switching, setSwitching] = useState(false);
+  const [defaultSectorId, setDefaultSectorId] = useState(user?.default_sector_id || null);
   const busy = useRef(false);
+  const restoreRef = useRef(null);
   const identity = useRef(user?.id);
   const clientRef = useRef(null);
   const activeRef = useRef(null);
@@ -64,7 +70,8 @@ export function SectorWorkspaceProvider({ children }) {
       clientRef.current.clear();
       rootClient.removeQueries({ predicate: q => !['me', 'auth'].includes(q.queryKey[0]) });
       setContext(ready);
-      try { sessionStorage.setItem(savedKey(identityAtStart), ready.id); } catch { /* per-tab memory remains authoritative */ }
+      writeSavedSector(identityAtStart, ready.id);
+      restoreRef.current = null;
       // Keep only the configuration tab; operational filters and old record IDs are discarded.
       const search = location.pathname === '/configuracoes' ? settingsWorkspaceSearch(location.search) : '';
       if (!initial) navigate({ pathname: location.pathname, search, hash: '' }, { replace: true });
@@ -83,52 +90,85 @@ export function SectorWorkspaceProvider({ children }) {
     sectorRuntime.reset(); refreshSystemSettingsCatalog(); setContext(null); setSectors([]); setLoading(true); setError(''); setSwitching(false);
     if (!user?.id) { setLoading(false); return () => { alive = false; }; }
     sectorRuntime.enable();
+    let retryTimer;
+    let attempts = 0;
     const load = async () => {
       try {
         const available = (await getSectors()).filter(s => s.active === true);
         if (!alive) return;
-        setSectors(available);
-        let saved; try { saved = sessionStorage.getItem(savedKey(user.id)); } catch { /* noop */ }
-        if (available.some(s => s.id === saved)) void changeRef.current(saved, { initial: true });
-        else if (available.length === 1) void changeRef.current(available[0].id, { initial: true });
-      } catch (e) { if (alive) setError(e.message || 'Falha ao validar os setores.'); }
-      finally { if (alive) setLoading(false); }
+        setSectors(available); setError('');
+        const preferred = pickInitialSector({ available, saved: readSavedSector(user.id),
+          defaultSectorId: user.default_sector_id, freshLogin: consumeSectorFreshLogin() });
+        if (preferred) void changeRef.current(preferred, { initial: true });
+        if (alive) setLoading(false);
+      } catch (e) {
+        if (!alive) return;
+        // Rede ainda acordando: tenta de novo sozinho antes de pedir ação.
+        attempts += 1;
+        if (attempts < TRANSIENT_FAILURES_BEFORE_LOCK) { retryTimer = setTimeout(load, TRANSIENT_RETRY_MS); return; }
+        setError(e.message || 'Falha ao validar os setores.'); setLoading(false);
+      }
     };
     void load();
-    return () => { alive = false; ++turnRef.current; sectorRuntime.reset(); refreshSystemSettingsCatalog(); activeRef.current = null; };
+    const onOnline = () => { if (alive && !activeRef.current && attempts >= TRANSIENT_FAILURES_BEFORE_LOCK) { attempts = 0; setLoading(true); void load(); } };
+    window.addEventListener('online', onOnline);
+    return () => { alive = false; clearTimeout(retryTimer); window.removeEventListener('online', onOnline); ++turnRef.current; sectorRuntime.reset(); refreshSystemSettingsCatalog(); activeRef.current = null; };
   }, [user?.id, user?.permission_version]);
+  useEffect(() => { setDefaultSectorId(user?.default_sector_id || null); }, [user?.id, user?.default_sector_id]);
   useEffect(() => {
     if (!user?.id) return undefined;
-    let disposed = false, validating = false;
+    let disposed = false, validating = false, failures = 0, retryTimer;
+    const hide = async (message, restoreId) => {
+      sectorRuntime.lock(); refreshSystemSettingsCatalog(); activeRef.current = null; setContext(null);
+      restoreRef.current = restoreId || null;
+      await clientRef.current.cancelQueries(); clientRef.current.clear();
+      setError(message);
+    };
     const revalidate = async () => {
       if (validating || busy.current) return;
       validating = true;
       try {
         const available = (await getSectors()).filter(s => s.active === true);
         if (disposed) return;
+        failures = 0; clearTimeout(retryTimer);
         setSectors(available);
         const active = activeRef.current;
         const current = available.find(s => s.id === active?.id);
-        if (active && (!current || current.updated_at !== active.updated_at)) {
-          // Revocation/changed cell membership immediately removes every operational view.
-          sectorRuntime.lock(); refreshSystemSettingsCatalog(); activeRef.current = null; setContext(null);
-          await clientRef.current.cancelQueries(); clientRef.current.clear();
-          setError('As permissões do setor mudaram. Selecione e valide novamente.');
+        if (active && !current) {
+          // Revocation immediately removes every operational view.
+          await hide('Seu acesso a este setor foi removido. Selecione outro setor.');
+        } else if (active && current.updated_at !== active.updated_at) {
+          // Cadastro do setor mudou (células, vínculos): oculta e revalida o mesmo setor no servidor.
+          await hide('O cadastro do setor mudou. Validando o acesso novamente…', active.id);
+          if (!disposed) void changeRef.current(active.id, { initial: true });
+        } else if (!active && restoreRef.current && available.some(s => s.id === restoreRef.current)) {
+          // A conexão voltou: reabre o setor que estava aberto, com nova validação no servidor.
+          const restoreId = restoreRef.current;
+          restoreRef.current = null;
+          void changeRef.current(restoreId, { initial: true });
         }
       } catch {
-        if (!disposed && activeRef.current) {
-          sectorRuntime.lock(); refreshSystemSettingsCatalog(); activeRef.current = null; setContext(null);
-          await clientRef.current.cancelQueries(); clientRef.current.clear();
-          setError('A conexão não confirmou o acesso ao setor. Os dados foram ocultados até nova validação.');
+        if (disposed) return;
+        failures += 1;
+        if (activeRef.current && failures >= TRANSIENT_FAILURES_BEFORE_LOCK) {
+          await hide('A conexão não confirmou o acesso ao setor. Os dados foram ocultados e o setor será reaberto quando a conexão voltar.', activeRef.current.id);
+        } else if (failures < TRANSIENT_FAILURES_BEFORE_LOCK) {
+          clearTimeout(retryTimer); retryTimer = setTimeout(() => { void revalidate(); }, TRANSIENT_RETRY_MS);
         }
       } finally { validating = false; }
     };
     const timer = setInterval(revalidate, 30000);
     window.addEventListener('focus', revalidate);
+    window.addEventListener('online', revalidate);
     window.addEventListener('sector-grants-changed', revalidate);
-    return () => { disposed = true; clearInterval(timer); window.removeEventListener('focus', revalidate); window.removeEventListener('sector-grants-changed', revalidate); };
+    return () => { disposed = true; clearInterval(timer); clearTimeout(retryTimer); window.removeEventListener('focus', revalidate); window.removeEventListener('online', revalidate); window.removeEventListener('sector-grants-changed', revalidate); };
   }, [user?.id]);
-  const value = { context, sectors, error, loading, switching,
+  const setDefaultSector = useCallback(async (id) => {
+    const saved = await setMyDefaultSector(id || null);
+    setDefaultSectorId(saved);
+    return saved;
+  }, []);
+  const value = { context, sectors, error, loading, switching, defaultSectorId, setDefaultSector,
     changeSector: (id) => changeSector(id, { initial: !activeRef.current }),
     retry: async () => { try { setSectors((await getSectors()).filter(s => s.active === true)); setError(''); } catch (e) { setError(e.message); } } };
   return <Context.Provider value={value}><QueryClientProvider client={client}>{children}</QueryClientProvider></Context.Provider>;
@@ -149,6 +189,7 @@ export function SectorSwitcher({ floating = false, compact = false, iconOnly = f
       </select>
     </label>
     {state.error && <p role="alert" className="sr-only">{state.error}</p>}
+    {!iconOnly && <DefaultSectorToggle state={state} />}
   </div>;
   return <div className={floating ? 'fixed bottom-3 left-3 z-30 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 shadow-sm' : compact ? 'min-w-0 text-foreground' : 'flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2'} data-testid="sector-switcher">
     <label title={`Setor atual: ${currentName}. Trocar setor`} className={iconOnly ? 'relative flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl text-muted-foreground hover:bg-secondary focus-within:ring-2 focus-within:ring-ring' : 'flex min-w-0 items-center gap-2 text-sm'}><Building2 className="h-4 w-4 shrink-0 text-primary" /><span className={compact || iconOnly ? 'sr-only' : 'whitespace-nowrap'}>Setor atual</span>
@@ -160,6 +201,29 @@ export function SectorSwitcher({ floating = false, compact = false, iconOnly = f
     </label>
     {state.error && <p role="alert" className={iconOnly ? 'sr-only' : 'max-w-44 text-xs text-destructive'}>{state.error}</p>}
     {!state.sectors.length && !state.loading && <button type="button" aria-label="Atualizar setores" onClick={state.retry} className="p-2"><RefreshCw className="h-4 w-4" /></button>}
+  </div>;
+}
+function DefaultSectorToggle({ state }) {
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const currentId = state.context?.id;
+  if (!currentId || !state.setDefaultSector || state.sectors.length < 2) return null;
+  const isDefault = state.defaultSectorId === currentId;
+  const toggle = async () => {
+    setSaving(true); setMessage('');
+    try {
+      await state.setDefaultSector(isDefault ? null : currentId);
+      setMessage(isDefault ? 'Setor padrão removido.' : 'Este setor abre ao entrar.');
+    } catch (error) { setMessage(error.message || 'Não foi possível salvar o setor padrão.'); }
+    finally { setSaving(false); }
+  };
+  return <div className="mt-1 flex items-center justify-between gap-2 px-1">
+    <button type="button" onClick={toggle} disabled={saving} aria-pressed={isDefault}
+      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold text-muted-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+      <Star aria-hidden="true" className={`size-3.5 ${isDefault ? 'fill-amber-400 text-amber-500' : ''}`} />
+      {isDefault ? 'Setor padrão' : 'Definir como padrão'}
+    </button>
+    {message && <span role="status" className="truncate text-[11px] text-muted-foreground">{message}</span>}
   </div>;
 }
 function ScopedRealtime() {
