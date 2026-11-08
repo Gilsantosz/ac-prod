@@ -3,10 +3,10 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-const mock = vi.hoisted(() => ({ rpc: vi.fn(), list: vi.fn(), events: vi.fn(), queue: vi.fn(), channels: vi.fn(), logout: vi.fn(), user: { id:'user-a',role:'admin',active:true } }));
+const mock = vi.hoisted(() => ({ setDefault: vi.fn(), rpc: vi.fn(), list: vi.fn(), events: vi.fn(), queue: vi.fn(), channels: vi.fn(), logout: vi.fn(), user: { id:'user-a',role:'admin',active:true } }));
 vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:mock.user})}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{rpc:mock.rpc,removeAllChannels:mock.channels},supabaseProjectRef:'test-only'}));
-vi.mock('@/lib/sectorService',()=>({getSectors:mock.list}));
+vi.mock('@/lib/sectorService',()=>({getSectors:mock.list,setMyDefaultSector:mock.setDefault}));
 vi.mock('@/lib/collectionEventQueue',()=>({getEventsByStatus:mock.events}));
 vi.mock('@/lib/offlineQueue',()=>({getQueue:mock.queue}));
 vi.mock('@/lib/operatorSessionService',()=>({clearOperatorSession:mock.logout}));
@@ -26,7 +26,7 @@ const select=async(id)=>{
  await waitFor(()=>expect(screen.getByRole('combobox',{name:'Trocar setor'})).not.toBeDisabled());
  fireEvent.change(screen.getByRole('combobox',{name:'Trocar setor'}),{target:{value:id}});
 };
-beforeEach(()=>{vi.clearAllMocks();mock.user={id:'user-a',role:'admin',active:true};sessionStorage.clear();sectorRuntime.reset();mock.list.mockResolvedValue([lsm,cs]);mock.events.mockResolvedValue([]);mock.queue.mockReturnValue([]);mock.channels.mockResolvedValue([]);mock.logout.mockResolvedValue();mock.rpc.mockImplementation(async(name,args)=>({data:name==='get_workspace_release_v1'?{version:1}:args.p_sector_id===lsm.id?lsm:cs,error:null}));});
+beforeEach(()=>{vi.clearAllMocks();mock.user={id:'user-a',role:'admin',active:true};sessionStorage.clear();localStorage.clear();mock.setDefault.mockImplementation(async id=>id);sectorRuntime.reset();mock.list.mockResolvedValue([lsm,cs]);mock.events.mockResolvedValue([]);mock.queue.mockReturnValue([]);mock.channels.mockResolvedValue([]);mock.logout.mockResolvedValue();mock.rpc.mockImplementation(async(name,args)=>({data:name==='get_workspace_release_v1'?{version:1}:args.p_sector_id===lsm.id?lsm:cs,error:null}));});
 afterEach(()=>{cleanup();sectorRuntime.reset();});
 describe('workspace integration',()=>{
  it('preserves only the alerts settings tab while discarding old sector identifiers',async()=>{start('/configuracoes?tab=alerts&rule=old&cell=Corte');await select(lsm.id);await screen.findByText('Pedido LSM');await select(cs.id);await screen.findByText('Sem dados');await waitFor(()=>expect(screen.getByTestId('filters')).toHaveTextContent('?tab=alerts'));expect(screen.getByTestId('filters')).not.toHaveTextContent('old');});
@@ -39,4 +39,8 @@ describe('workspace integration',()=>{
  it('logout/login removes old queries and does not reuse another account sector',async()=>{const app=start();await select(lsm.id);await screen.findByText('Pedido LSM');mock.user=null;app.rerender(tree());await waitFor(()=>expect(screen.queryByText('Pedido LSM')).toBeNull());expect(sectorRuntime.snapshot().context).toBeNull();mock.user={id:'user-b',role:'operator',active:true};app.rerender(tree());await screen.findByText('Escolha o setor de trabalho');await select(cs.id);await screen.findByText('Sem dados');expect(screen.queryByText('Pedido LSM')).toBeNull();expect(sectorRuntime.snapshot().context.accountId).toBe('user-b');});
  it('permission revision hides old data until server validation completes',async()=>{const app=start();await select(lsm.id);await screen.findByText('Pedido LSM');let resolve;mock.rpc.mockImplementation(name=>name==='get_workspace_release_v1'?Promise.resolve({data:{version:1}}):new Promise(r=>{resolve=r}));mock.user={...mock.user,permission_version:2};app.rerender(tree());await waitFor(()=>expect(resolve).toBeTypeOf('function'));expect(screen.queryByText('Pedido LSM')).toBeNull();resolve({data:lsm,error:null});await screen.findByText('Pedido LSM');});
  it.each(['processing','error'])('preserves %s captures and refuses switching',async status=>{start();await select(lsm.id);await screen.findByText('Pedido LSM');mock.events.mockImplementation(async value=>value===status?[{sector_id:lsm.id}]:[]);await select(cs.id);await screen.findByRole('alert');expect(screen.getByTestId('page-sector')).toHaveTextContent('LSM');expect(mock.logout).not.toHaveBeenCalled();});
+
+ it('reopens the last sector after the tab is discarded (screen off) instead of asking again',async()=>{const app=start();await select(cs.id);await screen.findByText('Sem dados');app.unmount();sessionStorage.clear();sectorRuntime.reset();start();await screen.findByText('Sem dados');expect(screen.getByTestId('page-sector')).toHaveTextContent('CS');expect(screen.queryByText('Escolha o setor de trabalho')).toBeNull();});
+ it('opens the profile default sector on a fresh login',async()=>{localStorage.setItem('acprod:active-sector:test-only:user-a',cs.id);localStorage.setItem('acprod:sector-fresh-login:test-only','1');mock.user={...mock.user,default_sector_id:lsm.id};start();await screen.findByText('Pedido LSM');expect(screen.getByTestId('page-sector')).toHaveTextContent('LSM');});
+ it('keeps the open sector during a short connection failure when the device wakes up',async()=>{start();await select(lsm.id);await screen.findByText('Pedido LSM');mock.list.mockRejectedValueOnce(new Error('Failed to fetch'));fireEvent(window,new Event('focus'));await new Promise(r=>setTimeout(r,20));expect(screen.getByText('Pedido LSM')).toBeInTheDocument();expect(screen.queryByText('Escolha o setor de trabalho')).toBeNull();});
 });

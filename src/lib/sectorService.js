@@ -55,6 +55,13 @@ export async function getSectors() {
   return data.map(normalizeSector);
 }
 
+/** Preferência do usuário: setor aberto ao entrar. Não concede acesso. */
+export async function setMyDefaultSector(sectorId) {
+  const { data, error } = await supabase.rpc('set_my_default_sector_v1', { p_sector_id: sectorId || null });
+  if (error) throw sectorError(error);
+  return data?.default_sector_id || null;
+}
+
 export async function getSectorOptions() {
   const { data, error } = await supabase.rpc('get_sector_options_v1');
   if (error) throw sectorError(error);

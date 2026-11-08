@@ -18,6 +18,7 @@ import { profileAuthorizationRevision } from '@/lib/profileAuthorizationRevision
 import { resolveSessionPolicy } from '@/lib/sessionPolicy';
 import SessionTimeoutWarning from '@/components/auth/SessionTimeoutWarning';
 import { isAuthAccessDeniedError, isInvalidAuthSessionError } from '@/lib/authErrors';
+import { markSectorFreshLogin } from '@/lib/savedSector';
 
 const AuthContext = createContext();
 const AUTH_STEP_TIMEOUT_MS = 3000;
@@ -53,6 +54,7 @@ const readProfile = async (supabaseUser) => {
     role: profile.role, cell: profile.cell || '',
     permissions,
     dashboard_layout: profile.dashboard_layout || null, managed_cells: profile.managed_cells || [],
+    default_sector_id: profile.default_sector_id || null,
     report_delivery_enabled: profile.report_delivery_enabled === true,
     receives_daily_report: profile.receives_daily_report === true, active: true,
   };
@@ -126,6 +128,7 @@ export const AuthProvider = ({ children }) => {
     lockAuthSession(reason);
     clearPersistedAuthSession();
     clearSessionActivity();
+    markSectorFreshLogin();
     checkInactivityRef.current = () => true;
     userRef.current = null;
     setUser(null);
