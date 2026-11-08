@@ -18,7 +18,9 @@ describe('integrated operator save service', () => {
   it('uses the HR number for the operator list rather than its PIN', async () => {
     mocks.rpc.mockResolvedValue({ data: { sector_id: 'lsm', candidates: [{ id: 'person', operator_id: 'op', corporate_id: '000123', revision: 7 }] }, error: null });
     const order = vi.fn().mockResolvedValue({ data: [{ id: 'op', registration_normalized: '7249' }], error: null });
-    mocks.from.mockReturnValue({ select: () => ({ order }) });
+    const is = vi.fn(() => ({ order }));
+    mocks.from.mockReturnValue({ select: () => ({ is }) });
     expect(await fetchOperators()).toEqual([{ id: 'op', registration_normalized: '7249', corporate_id: '000123', employee_id: 'person', employee_revision: 7 }]);
+    expect(is).toHaveBeenCalledWith('deactivated_at', null);
   });
 });
