@@ -211,7 +211,7 @@ export function formatInsightAnswer(context, analysis, { focus = 'production' } 
   let lines;
   if (focus === 'quality') {
     lines = [
-      `Análise de qualidade confirmada de ${periodLabel(context.filters)}:`,
+      `🧪 Análise de qualidade confirmada de ${periodLabel(context.filters)}:`,
       `Não conformidades: ${kpis.nonconformities} registro(s), ${kpis.nonconformingQuantity} peça(s); abertas: ${kpis.openNonconformities}; críticas: ${kpis.criticalNonconformities}.`,
       `FPY estimado pelos apontamentos de produção/refugo: ${kpis.estimatedFpy.toFixed(1)}%. Ações 5W2H vencidas: ${kpis.overdueQualityActions}.`,
     ];
@@ -220,7 +220,7 @@ export function formatInsightAnswer(context, analysis, { focus = 'production' } 
     }
   } else if (focus === 'downtime') {
     lines = [
-      `Análise de paradas confirmada de ${periodLabel(context.filters)}:`,
+      `⏱️ Análise de paradas confirmada de ${periodLabel(context.filters)}:`,
       `Tempo de parada contabilizado: ${kpis.downtime.toLocaleString('pt-BR')} min em ${kpis.occurrences} ocorrência(s).`,
       analysis.topReasons.length
         ? `Principais causas: ${analysis.topReasons.slice(0, 3).map((item) => `${item.reason} (${item.minutes} min)`).join('; ')}.`
@@ -229,29 +229,29 @@ export function formatInsightAnswer(context, analysis, { focus = 'production' } 
   } else if (focus === 'predictive') {
     const prediction = analysis.prediction;
     lines = [
-      `Análise preditiva baseada nos dados de ${periodLabel(context.filters)}:`,
+      `🔮 Análise preditiva baseada nos dados de ${periodLabel(context.filters)}:`,
       `Tendência de risco: ${prediction.risk} (confiança ${prediction.confidence}). ${prediction.detail}`,
       `Variação entre os dois recortes: eficiência ${prediction.efficiencyDelta >= 0 ? '+' : ''}${prediction.efficiencyDelta.toFixed(1)} p.p.; refugo ${prediction.scrapRateDelta >= 0 ? '+' : ''}${prediction.scrapRateDelta.toFixed(1)} p.p.; não conformidades ${prediction.nonconformityDelta >= 0 ? '+' : ''}${prediction.nonconformityDelta}.`,
       'Esta é uma estimativa operacional, não uma garantia: a confiança cresce conforme o histórico diário fica mais completo.',
     ];
   } else if (focus === 'lots') {
     lines = [
-      `Resumo de lotes confirmado de ${periodLabel(context.filters)}:`,
+      `📦 Resumo de lotes confirmado de ${periodLabel(context.filters)}:`,
       `Lotes: ${kpis.lots}; bloqueados: ${kpis.blockedLots}; em atraso: ${kpis.lateLots}; concluídos: ${kpis.completedLots}.`,
       'Informe o código do lote ou do pedido para eu detalhar cada etapa da rota, quantidade concluída e previsão.',
     ];
   } else {
     lines = [
-      `Análise confirmada de ${periodLabel(context.filters)}:`,
-      `Produzido ${kpis.produced.toLocaleString('pt-BR')} de ${kpis.target.toLocaleString('pt-BR')} (${kpis.efficiency.toFixed(1)}% de eficiência).`,
-      `Refugo ${kpis.scrap.toLocaleString('pt-BR')} (${kpis.scrapRate.toFixed(1)}%) e ${kpis.downtime.toLocaleString('pt-BR')} min de parada.`,
+      `📊 Análise confirmada de ${periodLabel(context.filters)}:`,
+      `🏭 Produzido ${kpis.produced.toLocaleString('pt-BR')} de ${kpis.target.toLocaleString('pt-BR')} (${kpis.efficiency.toFixed(1)}% de eficiência).`,
+      `♻️ Refugo ${kpis.scrap.toLocaleString('pt-BR')} (${kpis.scrapRate.toFixed(1)}%) e ${kpis.downtime.toLocaleString('pt-BR')} min de parada.`,
       `Lotes: ${kpis.lots}; bloqueados: ${kpis.blockedLots}; em atraso: ${kpis.lateLots}; concluídos: ${kpis.completedLots}.`,
     ];
   }
 
   if (analysis.recommendations.length) {
-    lines.push('', 'Ações sugeridas:', ...analysis.recommendations.slice(0, 4).map((item) => `• ${item}`));
+    lines.push('', '💡 Ações sugeridas:', ...analysis.recommendations.slice(0, 4).map((item) => `• ${item}`));
   }
-  if (context.warnings.length) lines.push('', `Cobertura parcial: ${context.warnings.join(' ')}`);
+  if (context.warnings.length) lines.push('', `⚠️ Cobertura parcial: ${context.warnings.join(' ')}`);
   return lines.join('\n');
 }

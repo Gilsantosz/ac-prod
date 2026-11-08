@@ -55,6 +55,9 @@ describe('lotes em andamento no chat', () => {
     expect(r.content).toContain('Filete Miranda 9');
     expect(r.actions[0].path).toBe(`/consulta-pedidos?kind=general_lot&id=${lotId(1)}`);
     expect(mocks.summary).toHaveBeenCalledTimes(2);
+    expect(r.charts[0]).toEqual(expect.objectContaining({ type: 'progress' }));
+    expect(r.charts[0].items.map(item => item.label)).toEqual(['Lote 16012', 'Lote 16005']);
+    expect(r.charts[1].items[0]).toEqual({ label: 'Marcenaria especial', value: 962 });
   });
 
   it('filete miranda sem lote soma os lotes em andamento em vez de pedir o alvo', async () => {

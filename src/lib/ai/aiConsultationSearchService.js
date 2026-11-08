@@ -1,13 +1,14 @@
 import { canUserViewRoute } from '@/config/appRoutes';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { searchOrderConsultation, loadOrderConsultation } from '@/lib/orderConsultationService';
-import { buildConsultationView, isConsultationTarget, KIND_LABELS, STATE_LABELS, STAGE_LABELS, CATEGORY_LABELS } from '@/lib/orderConsultationModel.mjs';
+import { buildConsultationView, isConsultationTarget, KIND_LABELS, STATE_LABELS, STAGE_LABELS, CATEGORY_LABELS, CONSULTATION_CATEGORIES } from '@/lib/orderConsultationModel.mjs';
 import { formatConsultationMeasures } from '@/lib/consultationMeasures.mjs';
 import { parsePieceMeasureSearch, splitPieceSearchQuery } from '@/lib/pieceMeasureSearch.mjs';
 import { profileAuthorizationRevision } from '@/lib/profileAuthorizationRevision';
 import { consultationCategoriesIn, consultationIntentFromHistory, parseConsultationQuestion, consultationNavigationAnswer, consultationSearchHref, stripConsultationCategoryTerms } from '../../../shared/consultationSearchIntent.mjs';
 import { isPieceDetailQuestion } from '../../../shared/pieceAnswers.mjs';
 import { answerActiveLotsQuestion, isActiveLotsQuestion } from './aiActiveLotsService';
+import { barsChart } from './chatCharts';
 
 const quantity = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 6 });
 const clean = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -87,6 +88,24 @@ function describePiece(row) {
   return `• ${cells.join(' · ')}`;
 }
 
+const KIND_EMOJI = { general_lot: '🏭', lot: '🏭', order: '🧾', piece: '🧱', load: '🚚' };
+const STATE_TONES = { completed: 'green', pending: 'amber', blocked: 'red', unknown: 'slate' };
+
+// Situação e tipos da população inteira (não só a página de 5 registros).
+function compositionCharts(snapshot, view, population) {
+  const states = {};
+  for (const row of snapshot.rows) {
+    if (Boolean(row.is_replacement) !== (population === 'replacement')) continue;
+    states[row.progress.state] = (states[row.progress.state] || 0) + row.counted_quantity;
+  }
+  const situation = Object.entries(STATE_LABELS).map(([state, label]) => ({ label, value: states[state] || 0, tone: STATE_TONES[state] }))
+    .filter(item => item.value > 0);
+  return [
+    situation.length ? { type: 'bars', title: '📊 Situação das peças', unit: 'peças', items: situation } : null,
+    barsChart('🧩 Tipos de peça', CONSULTATION_CATEGORIES.map(([code, label]) => [label, view.summary.categories?.[code] || 0]), { unit: 'peças' }),
+  ].filter(Boolean);
+}
+
 // One canonical lookup followed by at most one complete composition. No model.
 export async function answerConsultationQuestion(question, { user, history = [], conversationContext, includeData = true, signal, queryClient } = {}) {
   const scope = getWorkspaceContext();
@@ -162,19 +181,20 @@ export async function answerConsultationQuestion(question, { user, history = [],
   const invalidQuantity = view.summary.invalid_quantity_records;
   const archived = snapshot.target.archived === true;
   const content = [
-    `${KIND_LABELS[target.kind]} ${clean(snapshot.target.code || target.code || '')}. ${filterDescription({ ...request, population }, parsed)}.`,
-    `Encontrei ${quantity(view.filtered_quantity)} peça(s) com quantidade válida em ${quantity(view.filtered_records)} registro(s) correspondente(s)${archived ? ' entre os registros ativos disponíveis' : ''}.`,
-    `${archived ? 'Há detalhes arquivados. Estes resultados abrangem somente os registros ativos disponíveis e não representam o total histórico. População ativa disponível' : 'Composição completa dessa população'}: ${quantity(view.summary.records)} registro(s), ${quantity(view.summary.quantity)} peça(s) com quantidade válida.${invalidQuantity ? ` Há ${quantity(invalidQuantity)} registro(s) com quantidade inválida na população; essas quantidades não foram presumidas.` : ''}`,
-    ...(view.rows.length ? [`${view.filtered_records > 5 ? 'Primeiros 5 registros correspondentes:' : 'Registros correspondentes:'}\n${view.rows.map(describePiece).join('\n')}`] : [archived ? 'Nenhum registro ativo disponível corresponde aos filtros informados. O histórico pode conter outros registros arquivados.' : 'Nenhuma peça corresponde aos filtros informados na composição completa.']),
-    `Fonte: composição autorizada da Consulta de Lotes e Pedidos. Leitura em ${new Date(snapshot.as_of).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (Brasília).`,
+    `${KIND_EMOJI[target.kind] || '🔎'} ${KIND_LABELS[target.kind]} ${clean(snapshot.target.code || target.code || '')}. ${filterDescription({ ...request, population }, parsed)}.`,
+    `🔎 Encontrei ${quantity(view.filtered_quantity)} peça(s) com quantidade válida em ${quantity(view.filtered_records)} registro(s) correspondente(s)${archived ? ' entre os registros ativos disponíveis' : ''}.`,
+    `📊 ${archived ? 'Há detalhes arquivados. Estes resultados abrangem somente os registros ativos disponíveis e não representam o total histórico. População ativa disponível' : 'Composição completa dessa população'}: ${quantity(view.summary.records)} registro(s), ${quantity(view.summary.quantity)} peça(s) com quantidade válida.${invalidQuantity ? ` Há ${quantity(invalidQuantity)} registro(s) com quantidade inválida na população; essas quantidades não foram presumidas.` : ''}`,
+    ...(view.rows.length ? [`🗂️ ${view.filtered_records > 5 ? 'Primeiros 5 registros correspondentes:' : 'Registros correspondentes:'}\n${view.rows.map(describePiece).join('\n')}`] : [archived ? 'Nenhum registro ativo disponível corresponde aos filtros informados. O histórico pode conter outros registros arquivados.' : 'Nenhuma peça corresponde aos filtros informados na composição completa.']),
+    `🕒 Fonte: composição autorizada da Consulta de Lotes e Pedidos. Leitura em ${new Date(snapshot.as_of).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (Brasília).`,
   ].join('\n\n');
   checkScope(scope, signal);
   // Uma peça: botão (ou abertura direta, se pedido) do desenho/3D em modal, sem trocar de página.
   const pieceRow = target.kind === 'piece' ? view.rows[0] || snapshot.rows[0] : null;
+  const charts = target.kind === 'piece' ? undefined : compositionCharts(snapshot, view, population);
   if (pieceRow) return { ...answer, content: drawing ? `Abri o desenho e o 3D da peça.\n\n${content}` : content,
     actions: [pieceDetailAction(pieceRow, 'Ver desenho e 3D'), ...actions], openPieceId: drawing ? pieceRow.id : null };
   // Desenho de várias peças: um botão por peça abre o modal na própria tela.
   const drawingActions = drawing ? view.rows.slice(0, 5).map(row => pieceDetailAction(row)) : [];
-  return { ...answer, content: drawing && drawingActions.length ? `${content}\n\nToque em uma peça para abrir o desenho e o 3D aqui mesmo.` : content,
-    actions: [...drawingActions, ...actions] };
+  return { ...answer, content: drawing && drawingActions.length ? `${content}\n\n👉 Toque em uma peça para abrir o desenho e o 3D aqui mesmo.` : content,
+    actions: [...drawingActions, ...actions], ...(charts?.length ? { charts } : {}) };
 }

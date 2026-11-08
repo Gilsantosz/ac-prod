@@ -5,6 +5,7 @@ import { recordAiRequest } from './aiAuditService';
 import { routeAction } from './aiActionRouter';
 import { listAiCapabilities } from './aiCapabilityService';
 import { answerConsultationQuestion } from './aiConsultationSearchService';
+import { insightCharts } from './chatCharts';
 
 function filtersFromQuestion(question) {
   const normalized = normalizeText(question);
@@ -80,10 +81,12 @@ export async function askOperationalCopilot(question, { user, conversationContex
     sourceTables: context.sources,
     durationMs: Math.round(performance.now() - started),
   });
+  const charts = insightCharts(analysis, focus);
   return {
     content,
     actions: [{ label: 'Ver análise completa', path: '/ia-operacional' }],
     context: { capabilities },
+    ...(charts.length ? { charts } : {}),
   };
 }
 

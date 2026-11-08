@@ -8,6 +8,9 @@ import { askLeoAssistant } from '@/lib/assistant/leoAssistant';
 import { executeAiAction } from '@/lib/ai/aiActionExecutor';
 import { cn } from '@/lib/utils';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import ChatCharts from './ChatCharts';
+import ChatRichText from './ChatRichText';
+import { sanitizeChatCharts } from '@/lib/ai/chatCharts';
 
 // Desenho e 3D da peça abertos sobre a tela atual, sem navegar.
 const PieceDetailDialog = lazy(() => import('@/components/consultation/PieceDetailDialog'));
@@ -32,6 +35,7 @@ function storedMessage(message) {
   return {
     id: message.id, role: message.role, content: message.content,
     ...(message.error ? { error: true } : {}),
+    ...(sanitizeChatCharts(message.charts) ? { charts: sanitizeChatCharts(message.charts) } : {}),
     ...(message.suggestions ? { suggestions: message.suggestions.filter((value) => typeof value === 'string') } : {}),
     ...(message.actions ? { actions: message.actions.filter((action) => action.path && !action.action).map(({ label, path }) => ({ label, path })) } : {}),
   };
@@ -288,8 +292,9 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
                       ? 'bg-foreground text-background border-foreground'
                       : 'bg-card text-foreground border-border/80',
                   )}>
-                    {message.content}
+                    {message.role === 'assistant' ? <ChatRichText text={message.content} /> : message.content}
                   </div>
+                  {message.role === 'assistant' && <ChatCharts charts={message.charts} />}
                   {!!message.actions?.length && (
                     <div className="flex flex-wrap gap-1.5">
                       {message.actions.map((action) => (
