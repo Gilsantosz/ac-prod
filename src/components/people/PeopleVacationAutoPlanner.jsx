@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, FileText, AlertTriangle, Settings, X } from 'lucide-react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Sparkles, FileText, AlertTriangle, Settings, X, Save } from 'lucide-react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { savePeopleControlVacation } from '@/lib/peopleControlService';
+import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,11 +19,16 @@ import { PeopleVacationDateInput } from './PeopleVacationDates';
 import './peopleVacationReferences.css';
 
 const impactLevel=suggestion=>!suggestion.production_ranked?['pending','A conferir']:suggestion.production_impact.score<=.1?['low','Baixo']:suggestion.production_impact.score<=.3?['medium','Médio']:['high','Alto'];
-export default function PeopleVacationAutoPlanner({ filters, onUse, standalone = false, onOpenStandalone }) {
+export default function PeopleVacationAutoPlanner({ filters, onUse, standalone = false, onOpenStandalone, canSaveAll = false }) {
+  // Opcional: a revisão isolada do gerador pode não ter um QueryClient (testes de unidade).
+  const queryClient = useContext(QueryClientContext);
   const [open, setOpen] = useState(standalone);
   const [from, setFrom] = useState(validPeopleDateRange(filters.from,filters.from)?filters.from:civilToday());
   const [to, setTo] = useState(() => validPeopleDateRange(from,filters.to) && filters.to <= addCivilDays(from, 365) ? filters.to : addCivilDays(from, 365));
   const [days, setDays] = useState('30');
+  // Padrão: cada pessoa recebe o saldo do período aquisitivo (CLT). Digitar dias passa para duração fixa.
+  const [durationMode, setDurationMode] = useState('acquisitive');
+  const [bulk, setBulk] = useState(null);
   const [employee, setEmployee] = useState('');
   const [personMode,setPersonMode]=useState('team');
   const [generated, setGenerated] = useState(null);
@@ -31,7 +39,7 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
   const workerTimeout=useRef(null);
   const cells = filters.cells || [], shifts = filters.shifts || [];
   const validWindow = validPeopleDateRange(from, to) && to <= addCivilDays(from, 365);
-  const validDuration=validWindow&&Number.isInteger(Number(days))&&Number(days)>=1&&Number(days)<=61&&addCivilDays(from,Number(days)-1)<=to;
+  const validDuration=validWindow&&(durationMode==='acquisitive'||(Number.isInteger(Number(days))&&Number(days)>=1&&Number(days)<=61&&addCivilDays(from,Number(days)-1)<=to));
   const workspace = usePeopleWorkspace({ from, to, cell: cells, shift: shifts, capacity: false, goals: true, detail: true, enabled: open && validWindow });
   const today=civilToday();
   const historicalTo=validWindow&&from<today?addCivilDays(from,-1):addCivilDays(today,-1);
@@ -40,7 +48,7 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
   const data = workspace.data;
   const production=sources.production;
   const goalFingerprint=useMemo(()=>JSON.stringify([workspace.goalsLoading,data?.goalError,data?.goalContext]),[workspace.goalsLoading,data?.goalError,data?.goalContext]);
-  const fingerprint = JSON.stringify([goalFingerprint,from, to, days, employee, personMode, cells, shifts, workspace.scope?.id, workspace.scope?.generation, workspace.user?.id, workspace.user?.permission_version, data?.revision, data?.config?.revision, production?.state, production?.source_revision]);
+  const fingerprint = JSON.stringify([goalFingerprint,from, to, days, durationMode, employee, personMode, cells, shifts, workspace.scope?.id, workspace.scope?.generation, workspace.user?.id, workspace.user?.permission_version, data?.revision, data?.config?.revision, production?.state, production?.source_revision]);
   const result = generated?.fingerprint === fingerprint ? generated.result : null;
   useEffect(() => { setError('');setRunning(false);setProgress(null);clearTimeout(workerTimeout.current);worker.current?.terminate();worker.current=null;return()=>{clearTimeout(workerTimeout.current);worker.current?.terminate();worker.current=null;}; }, [fingerprint]);
   const cancel=()=>{clearTimeout(workerTimeout.current);worker.current?.terminate();worker.current=null;setRunning(false);setProgress(null);setError('Geração cancelada. Nenhuma sugestão foi salva.');};
@@ -51,7 +59,7 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
       if(workspace.goalsLoading)throw new Error('Aguarde a consulta das metas antes de gerar a proposta.');
       if(!validDuration)throw new Error('Informe de 1 a 61 dias e uma janela que comporte todo o período.');
       if(personMode==='person'&&!employee)throw new Error('Selecione o colaborador para gerar a proposta individual.');
-      const params={data,from,to,days,cells,shifts,employee:personMode==='person'?employee:'',today};
+      const params={data,from,to,days,mode:durationMode,cells,shifts,employee:personMode==='person'?employee:'',today};
       const finish=value=>{clearTimeout(workerTimeout.current);setGenerated({fingerprint,result:value});setRunning(false);setProgress(null);worker.current?.terminate();worker.current=null;};
       const fallback=message=>{setError(message);try{finish(generateVacationPlan(params));}catch(failure){clearTimeout(workerTimeout.current);worker.current?.terminate();worker.current=null;setRunning(false);setProgress(null);setError(failure.message||message);}};
       if(typeof Worker==='undefined'){finish(generateVacationPlan(params));return;}
@@ -71,6 +79,21 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
     } catch (failure) { setRunning(false);setError(failure.message); }
   };
   const team = data ? registeredPeopleTeam(data, { from, to, cells, shifts }) : [];
+  const saveAll = async suggestions => {
+    if (bulk?.running) return;
+    const state = { running: true, done: 0, total: suggestions.length, saved: 0, failed: [] };
+    setBulk({ ...state });
+    for (const suggestion of suggestions) {
+      try {
+        await savePeopleControlVacation({ requestId: crypto.randomUUID(), payload: { employee_id: suggestion.employee_id,
+          start_date: suggestion.start_date, end_date: suggestion.end_date, abono_days: 0, control_confirmed: false } });
+        state.saved += 1;
+      } catch (failure) { state.failed.push(`${suggestion.name}: ${failure.message}`); }
+      state.done += 1; setBulk({ ...state });
+    }
+    setBulk({ ...state, running: false });
+    if (queryClient) await refreshPeopleAfterSave(queryClient);
+  };
   const review= suggestion=>onUse(suggestion);
   const setupUrl=entity=>{const params=new URLSearchParams({tab:'coverage',editor:entity,from,to});for(const cell of cells)params.append('cell',cell);for(const shift of shifts)params.append('shift',shift);if(workspace.scope?.id)params.set('sector',workspace.scope.id);return '/capacidade-pessoas?'+params;};
   const pendingReferences=result?.suggestions.filter(s=>s.reference_pending)||[];
@@ -82,7 +105,8 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
       <div className="people-auto-planner-fields">
         <div><Label htmlFor="auto-vacation-from">Início da janela</Label><PeopleVacationDateInput id="auto-vacation-from" disabled={running} value={from} onChange={e => setFrom(e.target.value)} /></div>
         <div><Label htmlFor="auto-vacation-to">Fim da janela</Label><PeopleVacationDateInput id="auto-vacation-to" disabled={running} value={to} onChange={e => setTo(e.target.value)} /></div>
-        <div><Label htmlFor="auto-vacation-days">Dias por colaborador</Label><Input id="auto-vacation-days" type="number" min="1" max="61" step="1" disabled={running} value={days} onChange={e => setDays(e.target.value)} /></div>
+        <fieldset disabled={running}><legend>Duração das férias</legend><div className="people-auto-planner-person"><label><input type="radio" name="people-planner-duration" value="acquisitive" checked={durationMode==='acquisitive'} onChange={()=>setDurationMode('acquisitive')} />Saldo do período aquisitivo (CLT)</label><label><input type="radio" name="people-planner-duration" value="fixed" checked={durationMode==='fixed'} onChange={()=>setDurationMode('fixed')} />Dias informados</label></div></fieldset>
+        <div><Label htmlFor="auto-vacation-days">Dias por colaborador</Label><Input id="auto-vacation-days" type="number" min="1" max="61" step="1" disabled={running} value={days} onChange={e => { setDays(e.target.value); setDurationMode('fixed'); }} /></div>
         <fieldset disabled={running}><legend>Gerar para</legend><div className="people-auto-planner-person"><label><input type="radio" name="people-planner-mode" value="team" checked={personMode==='team'} onChange={()=>{setPersonMode('team');setEmployee('');}} />Toda a equipe filtrada</label><label><input type="radio" name="people-planner-mode" value="person" checked={personMode==='person'} onChange={()=>setPersonMode('person')} />Um colaborador</label><select aria-label="Colaborador da proposta" className="people-field" value={employee} disabled={personMode!=='person'} onChange={e=>setEmployee(e.target.value)}><option value="">Selecione um colaborador</option>{team.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}</select></div></fieldset>
         <Button type="button" disabled={running||!validDuration||!data||workspace.isFetching||workspace.goalsLoading||production?.state==='loading'||!!workspace.error} onClick={generate}><Sparkles aria-hidden="true" />{running?'Avaliando janelas…':'Gerar melhores datas'}</Button>
       </div>
@@ -96,8 +120,9 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
       {running&&<div className="people-planner-generation-status" role="status">{progress?`${progress.completed} de ${progress.total} colaboradores avaliados`:'Preparando modelos e jornadas…'}<Button variant="ghost" onClick={cancel}><X aria-hidden="true" />Cancelar geração</Button></div>}
     </div>
     {result&&<><div className="people-planner-source-note" role="status"><strong>{result.suggestions.length} sugestões geradas</strong> · Menor equipe prevista na janela: {result.before} antes → {result.after} com as sugestões. Nenhuma sugestão foi salva ou aprovada.</div>
+      {canSaveAll&&result.suggestions.length>0&&<div className="people-planner-source-note flex flex-wrap items-center gap-3"><Button type="button" disabled={!!bulk?.running||workspace.isFetching} onClick={()=>saveAll(result.suggestions)}><Save aria-hidden="true" />{bulk?.running?`Salvando ${bulk.done} de ${bulk.total}…`:'Salvar todas como planejamento'}</Button><span>As férias ficam como <strong>planejadas</strong> para revisão e aprovação; nada é aprovado automaticamente.</span>{bulk&&!bulk.running&&<span role="status">{bulk.saved} salvas{bulk.failed.length?` · ${bulk.failed.length} com erro: ${bulk.failed.join('; ')}`:''}</span>}</div>}
       <div className="people-auto-planner-results"><section><header><h3>Impacto previsto por célula e turno</h3><p>Comparativo da equipe disponível antes e com as sugestões de férias.</p></header><div><table><thead><tr><th>Célula</th><th>Turno</th><th>Colaboradores cadastrados</th><th>Menor equipe antes<br />(no período)</th><th>Menor equipe com sugestões<br />(no período)</th></tr></thead><tbody>{result.groups.map(group=><tr key={`${group.cell}/${group.shift}`}><td>{group.cell}{group.context_pending&&<span className="block">Contexto a conferir</span>}</td><td>{group.shift}</td><td>{group.registered_people}</td><td>{group.before}</td><td>{group.after}{group.after===0&&<span className="block text-destructive">Sem cobertura no pico</span>}</td></tr>)}</tbody></table></div></section>
-      <section><header><h3>Sugestões de férias ({result.suggestions.length})</h3><p>Datas sugeridas priorizando menor impacto entre as janelas avaliadas.</p></header><div><table><thead><tr><th>Colaborador</th><th>Célula</th><th>Período sugerido</th><th>Dias</th><th>Impacto no grupo</th><th aria-label="Ações" /></tr></thead><tbody>{result.suggestions.map(s=>{const [level,label]=impactLevel(s);return <tr key={s.employee_id}><th>{s.name}</th><td>{s.impact.map(group=>group.cell).filter((value,index,array)=>array.indexOf(value)===index).join(', ')}</td><td title={civilDate(s.start_date)+' a '+civilDate(s.end_date)}>{s.start_date.slice(0,4)===s.end_date.slice(0,4)?civilDate(s.start_date).slice(0,5)+' a '+civilDate(s.end_date).slice(0,5):civilDate(s.start_date)+' a '+civilDate(s.end_date)}</td><td>{s.days}</td><td><span className="people-planner-level" data-level={level}><i />{label}</span></td><td><Button type="button" variant="outline" aria-label="Revisar para salvar" disabled={workspace.isFetching||!!workspace.error||workspace.isSaving} onClick={()=>review(s)}>Revisar</Button></td></tr>;})}</tbody></table></div></section></div>
+      <section><header><h3>Sugestões de férias ({result.suggestions.length})</h3><p>Datas sugeridas priorizando menor impacto entre as janelas avaliadas.</p></header><div><table><thead><tr><th>Colaborador</th><th>Célula</th><th>Período sugerido</th><th>Dias</th><th>Impacto no grupo</th><th aria-label="Ações" /></tr></thead><tbody>{result.suggestions.map(s=>{const [level,label]=impactLevel(s);return <tr key={s.employee_id}><th>{s.name}</th><td>{s.impact.map(group=>group.cell).filter((value,index,array)=>array.indexOf(value)===index).join(', ')}</td><td title={civilDate(s.start_date)+' a '+civilDate(s.end_date)}>{s.start_date.slice(0,4)===s.end_date.slice(0,4)?civilDate(s.start_date).slice(0,5)+' a '+civilDate(s.end_date).slice(0,5):civilDate(s.start_date)+' a '+civilDate(s.end_date)}{s.deadline&&<span className="block text-xs text-muted-foreground">Prazo legal: {civilDate(s.deadline)}{s.approval_kind==='emergency'?' · fora do prazo':''}</span>}</td><td>{s.days}</td><td><span className="people-planner-level" data-level={level}><i />{label}</span></td><td><Button type="button" variant="outline" aria-label="Revisar para salvar" disabled={workspace.isFetching||!!workspace.error||workspace.isSaving} onClick={()=>review(s)}>Revisar</Button></td></tr>;})}</tbody></table></div></section></div>
       <p className="people-planner-source-note">{ranked?`${ranked} ${ranked===1?'proposta com comparação produtiva completa':'propostas com comparação produtiva completa'}. Até 8 janelas por colaborador, após os critérios de prazo e cobertura. Indicador: exposição à meta ou perda pelo modelo, conforme identificado em cada proposta. Baixo: até 10%; médio: até 30%; alto: acima de 30%. As bases não se misturam no ranking.`:'Comparação produtiva pendente. As datas usam a heurística de cobertura da equipe; não representam produção estimada.'} Histórico consultado: {civilDate(historicalFrom)} a {civilDate(historicalTo)}. Recursos e unidades permanecem separados.</p>
       {ranked<result.suggestions.length&&<nav className="people-planner-setup-links" aria-label="Completar base para simulação produtiva">{canEditPeopleEntity(data?.permissions,'schedule')&&<Link to={setupUrl('schedule')}>Configurar jornadas</Link>}{canEditPeopleEntity(data?.permissions,'capacity_model')&&<Link to={setupUrl('capacity_model')}>Configurar modelos de capacidade</Link>}{canEditPeopleEntity(data?.permissions,'schedule')?<Link to="/pessoas-capacidade?tab=references">Conferir referências</Link>:<span>Solicite ao responsável a conferência de jornadas, modelos e referências.</span>}</nav>}
       <details className="people-planner-production-details"><summary>Conferir modelos, amostra e impacto por recurso</summary>{result.suggestions.map(s=><section key={s.employee_id}><h4 className="mt-3 font-semibold">{s.name} · {s.production_candidates||0} janelas produtivas avaliadas</h4>{s.production_impact?.score_basis&&<p>{s.production_impact.score_basis==='goal_deficit'?'Exposição à meta':s.production_impact.score_basis==='model_loss'?'Perda pelo modelo · meta/carga não comparável':'Base do indicador a conferir'}</p>}{(s.production_pending||s.production_impact?.pending||['Comparação produtiva não disponível neste ambiente.']).map(message=><p key={message}>{message}</p>)}{!!s.production_impact?.rows?.length&&<div className="overflow-x-auto"><table><thead><tr><th>Data</th><th>Célula / turno</th><th>Recurso / unidade</th><th>Capacidade antes</th><th>Com proposta</th><th>Variação</th><th>Amostra observada</th></tr></thead><tbody>{s.production_impact.rows.map(row=><tr key={row.id}><td>{civilDate(row.date)}</td><td>{row.cell} · {row.shift}</td><td>{row.machine_name||row.machine_id||'Célula'} · {row.unit?getUnitLabel(row.unit):'Unidade a conferir'}</td><td>{fmtNumber(row.before_capacity)}</td><td>{fmtNumber(row.after_capacity)}</td><td>{fmtNumber(row.delta_capacity)}</td><td>{fmtNumber(row.observed_quantity)} · {row.observed_days} dias</td></tr>)}</tbody></table></div>}</section>)}</details>

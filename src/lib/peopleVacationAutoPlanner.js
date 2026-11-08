@@ -2,6 +2,7 @@ import { registeredPeopleTeam } from './peopleRegisteredTeam';
 import { buildPeopleControlImpact } from './peopleControlImpact';
 import { addCivilDays, daysInclusive } from './peopleCapacityDomain';
 import { validPeopleDateRange } from './peopleDashboardNavigation';
+import { acquisitiveVacationNeed, isAllowedVacationStart } from './vacationAcquisitivePeriods';
 
 export function compareVacationScores(a,b) { for(let i=0;i<Math.max(a.length,b.length);i++){const difference=(a[i]||0)-(b[i]||0);if(difference)return difference;}return 0;}
 
@@ -34,11 +35,15 @@ const referenceFor = (data, person, start, end, today) => {
 // Deterministic, bounded staffing heuristic. It evaluates every possible start,
 // prioritizes regular acquisition/concession windows, then minimizes simultaneous
 // absences by cell/shift. Suggestions are never persisted or approved here.
-export function generateVacationPlan({ data = {}, from, to, days, cells = [], shifts = [], employee = '', today = civil(new Date()), evaluateCandidate, productionCandidateLimit = 8, onProgress } = {}) {
-  const length = Number(days);
-  if (!validPeopleDateRange(from, to) || daysInclusive(from, to) > 366 || !Number.isInteger(length) || length < 1 || length > 61)
+// mode 'acquisitive': cada pessoa recebe o saldo do período aquisitivo mais antigo
+// (até 30 dias), dentro do prazo concessivo, com aviso de 30 dias e início de
+// segunda a quarta-feira. mode 'fixed': mesma duração para todos (comportamento original).
+export function generateVacationPlan({ data = {}, from, to, days, mode = 'fixed', cells = [], shifts = [], employee = '', today = civil(new Date()), evaluateCandidate, productionCandidateLimit = 8, onProgress } = {}) {
+  const acquisitive = mode === 'acquisitive';
+  const length = acquisitive ? 30 : Number(days);
+  if (!validPeopleDateRange(from, to) || daysInclusive(from, to) > 366 || (!acquisitive && (!Number.isInteger(length) || length < 1 || length > 61)))
     throw new Error('Defina uma janela de até 366 dias e férias de 1 a 61 dias.');
-  if (daysInclusive(from, to) < length) throw new Error('A janela precisa comportar todos os dias de férias.');
+  if (!acquisitive && daysInclusive(from, to) < length) throw new Error('A janela precisa comportar todos os dias de férias.');
   const filters = { from, to, cells, shifts };
   const team = registeredPeopleTeam(data, filters);
   const ids = new Set(team.map(p => p.id));
@@ -64,24 +69,33 @@ export function generateVacationPlan({ data = {}, from, to, days, cells = [], sh
   const counts = new Map(groups.map(group => [group.key, new Map(dates.map(day => [day, [...unavailable.get(day)].filter(id => group.ids.has(id)).length]))]));
   const count = (group, day) => counts.get(group.key).get(day);
   const beforeDays = new Map(dates.map(day => [day, new Set(unavailable.get(day))]));
+  const needs = new Map(acquisitive ? team.map(p => [p.id, acquisitiveVacationNeed(data, p, { from, to, today })]) : []);
   const selected = team.filter(p => !employee || employee === p.id).sort((a, b) => {
-    const deadline = p => referenceFor(data, p, from, addCivilDays(from, length - 1), today).deadline || '9999';
+    const deadline = p => (acquisitive ? needs.get(p.id)?.deadline : referenceFor(data, p, from, addCivilDays(from, length - 1), today).deadline) || '9999';
     return deadline(a).localeCompare(deadline(b)) || a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id);
   });
   const suggestions = [], skipped = [];
   for (const person of selected) {
-    if (existing.some(v => v.employee_id === person.id && overlaps(v, { start_date: from, end_date: to }))) {
+    const need = needs.get(person.id);
+    if (acquisitive && need?.skip) { skipped.push({ employee_id: person.id, name: person.name, reason: need.skip }); continue; }
+    const personLength = acquisitive ? need.days : length;
+    if (!acquisitive && existing.some(v => v.employee_id === person.id && overlaps(v, { start_date: from, end_date: to }))) {
       skipped.push({ employee_id: person.id, name: person.name, reason: 'Já possui férias salvas nesta janela; o registro foi preservado.' });
       continue;
     }
     const affected = groups.filter(g => g.ids.has(person.id));
     let best;
     const candidates=[];
-    for (let offset = 0; offset <= dates.length - length; offset++) {
-      const start = dates[offset], end = dates[offset + length - 1];
-      const interval = dates.slice(offset, offset + length);
+    for (let offset = 0; offset <= dates.length - personLength; offset++) {
+      const start = dates[offset], end = dates[offset + personLength - 1];
+      if (acquisitive && (start < need.windowStart || start > need.windowEnd || !isAllowedVacationStart(start)
+        || (need.approval_kind === 'regular' && end > need.deadline))) continue;
+      const interval = dates.slice(offset, offset + personLength);
       if (interval.some(day => unavailable.get(day).has(person.id))) continue;
-      const reference = referenceFor(data, person, start, end, today);
+      const reference = acquisitive
+        ? { employment_id: need.employment_id, period_id: need.period_id, approval_kind: need.approval_kind, reference_pending: false,
+            deadline: need.deadline, acquisition_start: need.period.acquisition_start, acquisition_end: need.period.acquisition_end, derived_period: need.derived_period }
+        : referenceFor(data, person, start, end, today);
       let worst = 1, crowding = 0;
       for (const group of affected) for (const day of interval) {
         const absent = count(group, day) + 1;
@@ -89,7 +103,7 @@ export function generateVacationPlan({ data = {}, from, to, days, cells = [], sh
         crowding += absent * absent / group.ids.size;
       }
       const score = [reference.approval_kind === 'emergency' ? 1 : 0, -worst, crowding, offset];
-      const candidate = { employee_id: person.id, name: person.name, corporate_id: person.corporate_id, start_date: start, end_date: end, days: length, score, ...reference,
+      const candidate = { employee_id: person.id, name: person.name, corporate_id: person.corporate_id, start_date: start, end_date: end, days: personLength, score, ...reference,
           impact: affected.map(group => ({ cell: group.cell, shift: group.shift, context_pending: !!group.context_pending,
             registered_people: group.ids.size,
             before: Math.min(...interval.map(day => group.ids.size - count(group, day))),
@@ -107,7 +121,9 @@ export function generateVacationPlan({ data = {}, from, to, days, cells = [], sh
       const chosen=comparable?ranked[0]:evaluated.find(candidate=>candidate.start_date===best.start_date)||best;
       best={...chosen,production_ranked:comparable,production_candidates:evaluated.length,production_pending:[...new Set([...evaluated.flatMap(candidate=>candidate.production_impact?.pending||[]),...basisPending])]};
     }
-    if (!best) { skipped.push({ employee_id: person.id, name: person.name, reason: 'Não há uma janela livre com a duração solicitada.' }); continue; }
+    if (!best) { skipped.push({ employee_id: person.id, name: person.name, reason: acquisitive
+      ? `Não há início livre (segunda a quarta) entre ${need.windowStart.split('-').reverse().join('/')} e ${need.windowEnd.split('-').reverse().join('/')} para ${personLength} dias.`
+      : 'Não há uma janela livre com a duração solicitada.' }); continue; }
     suggestions.push(best);
     onProgress?.({completed:suggestions.length+skipped.length,total:selected.length});
     for (const date of dates) if (date >= best.start_date && date <= best.end_date) {
@@ -124,5 +140,5 @@ export function generateVacationPlan({ data = {}, from, to, days, cells = [], sh
   return { suggestions, skipped, groups: groupImpact, registered_people: team.length,
     before: baseline.days.length ? Math.min(...baseline.days.map(d => d.projected_people)) : null,
     after: Math.min(...dates.map(day => team.length - unavailable.get(day).size)),
-    from, to, days: length, workspace_revision: data.config?.revision ?? null };
+    from, to, days: acquisitive ? null : length, mode, workspace_revision: data.config?.revision ?? null };
 }
