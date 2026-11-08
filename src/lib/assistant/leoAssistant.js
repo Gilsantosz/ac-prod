@@ -12,6 +12,7 @@ import { fetchLotSnapshot, fetchProductionSnapshot } from './assistantData';
 import { askOperationalCopilot, isOperationalAiQuestion } from '@/lib/ai/aiPromptService';
 import { answerProductionQuestion, isProductionSearchQuestion } from '@/lib/ai/aiProductionSearchService';
 import { answerConsultationQuestion } from '@/lib/ai/aiConsultationSearchService';
+import { answerPieceQuestion, isPieceDetailQuestion } from '@/lib/ai/aiPieceSearchService';
 
 function navigationResponse(topic) {
   return {
@@ -24,6 +25,11 @@ export async function askLeoAssistant(question, context = {}) {
   const { user, lastLotCode, currentPath, conversationContext, history, queryClient, signal } = context;
   const consultation = await answerConsultationQuestion(question, { user, conversationContext, history, queryClient, signal });
   if (consultation) return consultation;
+  // Medidas, material ou desenho de peças sem código: busca as peças do setor.
+  if (isPieceDetailQuestion(question)) {
+    const pieces = await answerPieceQuestion(question, { user, signal });
+    if (pieces) return pieces;
+  }
   if (isOperationalAiQuestion(question)) {
     return askOperationalCopilot(question, { user, conversationContext, history, queryClient, signal });
   }

@@ -6,6 +6,7 @@ import { formatConsultationMeasures } from '@/lib/consultationMeasures.mjs';
 import { parsePieceMeasureSearch, splitPieceSearchQuery } from '@/lib/pieceMeasureSearch.mjs';
 import { profileAuthorizationRevision } from '@/lib/profileAuthorizationRevision';
 import { consultationIntentFromHistory, parseConsultationQuestion, consultationNavigationAnswer, consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
+import { isPieceDetailQuestion } from '../../../shared/pieceAnswers.mjs';
 
 const quantity = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 6 });
 const clean = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -95,6 +96,8 @@ export async function answerConsultationQuestion(question, { user, history = [],
   question = normalizeDrawingQuestion(question);
   const intent = history.length ? consultationIntentFromHistory(question, history) : parseConsultationQuestion(question, { context });
   if (!intent) return null;
+  // "Espessura do filete miranda": categoria sem lote/pedido é pergunta sobre a peça, não um pedido de alvo.
+  if (intent.requiresTarget && intent.request?.category && !intent.request?.pieceSearch && isPieceDetailQuestion(question)) return null;
   if (!user?.id || user.active === false || !canUserViewRoute(user, '/consulta-pedidos')) return { content: 'Seu perfil não possui acesso à Consulta de Lotes e Pedidos.', actions: [], mode: 'consultation_navigation' };
   if (signal?.aborted) throw aborted();
   if (scope?.accountId && scope.accountId !== user.id) throw workspaceError();
