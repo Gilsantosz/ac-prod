@@ -1,7 +1,7 @@
 import { COPILOT_VERSION, MODEL, HttpError, validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt } from './copilot-core.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
 import { consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
-import { lookupPiece, pieceAnswer, searchPiecesForQuestion, pieceContextPrompt } from './copilot-pieces.mjs';
+import { lookupPiece, pieceAnswer, pieceSearchText, searchPiecesForQuestion, pieceContextPrompt } from './copilot-pieces.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const TRUSTED_ORIGINS = new Set(['https://leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
@@ -120,7 +120,12 @@ export async function handleRequest(request, env, fetcher = fetch) {
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
     const body = validateBody(await bodyJson(request));
     if (body.webSearch) throw new HttpError(403, 'Pesquisa externa desativada para preservar o sigilo dos dados. Use os comandos e relatórios locais.');
-    const consultation = consultationIntentFromHistory(body.question, body.history);
+    const parsedConsultation = consultationIntentFromHistory(body.question, body.history);
+    // "Espessura do filete miranda" cita uma categoria, mas não um lote/pedido: em vez de pedir
+    // o alvo, responde pela busca de peças (abaixo), como as demais perguntas sobre peças.
+    const asksPieceDetail = /\b(medidas?|espessura|comprimento|largura|dimens\w*|tamanho|material|cor)\b/i.test(body.question);
+    const consultation = parsedConsultation?.requiresTarget && parsedConsultation.request?.category && !parsedConsultation.request?.pieceSearch
+      && asksPieceDetail && pieceSearchText(body.question) ? null : parsedConsultation;
     if (consultation) {
       // Reuse the page's canonical authorization; this narrow command needs no
       // production snapshot or inference. Codes remain text until the page's
