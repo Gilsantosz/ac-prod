@@ -3,7 +3,7 @@ import { analyzeDiagram } from './pcpDiagram.mjs';
 // Holes drawn on the Promob drawing (filled dots inside the piece outline), placed on face A
 // in millimetres. The drawing is a raster: positions carry about one pixel of uncertainty and
 // diameters/depths are not encoded, so every hole is marked as estimated, never as a program.
-export const DRAWING_HOLES_VERSION = 'drawing-holes-2';
+export const DRAWING_HOLES_VERSION = 'drawing-holes-3';
 const MAX_PIXELS = 4_000_000;
 
 /** Rebuilds the binary image from the lossless vector (ink rectangles) used by labels and reports. */
@@ -18,10 +18,24 @@ export function maskFromVector(vector) {
   return { width, height, mask };
 }
 
+// Thickness of the outline stroke, measured from each side inward at several points.
+// Holes near the edge (system 32 at 37 mm, dowels at 9.5 mm) sit just inside the stroke;
+// a fixed percentage margin hid them on long pieces.
+function outlineStroke(image, frame) {
+  const { width, height, mask } = image, cap = Math.max(2, Math.round(Math.min(frame.w, frame.h) * 0.06)), runs = [];
+  const run = (x, y, dx, dy) => { let n = 0; while (n < cap && x >= 0 && y >= 0 && x < width && y < height && mask[y * width + x]) { n++; x += dx; y += dy; } return n; };
+  for (const t of [0.17, 0.33, 0.5, 0.67, 0.83]) {
+    const x = Math.round(frame.x + frame.w * t), y = Math.round(frame.y + frame.h * t);
+    runs.push(run(x, frame.y, 0, 1), run(x, frame.y + frame.h - 1, 0, -1), run(frame.x, y, 1, 0), run(frame.x + frame.w - 1, y, -1, 0));
+  }
+  const solid = runs.filter(n => n > 0 && n < cap).sort((a, b) => a - b);
+  return solid.length ? solid[Math.floor(solid.length / 2)] : 3;
+}
+
 function interiorBlobs(image, frame) {
   const { width, mask } = image, seen = new Uint8Array(mask.length), stack = new Int32Array(mask.length), blobs = [];
-  // Skip the outline stroke: start a few pixels inside the detected frame.
-  const inset = Math.max(2, Math.round(Math.min(frame.w, frame.h) * 0.02));
+  // Skip only the outline stroke itself; ink touching the outline is never a hole dot.
+  const inset = Math.max(2, outlineStroke(image, frame) + 1);
   const x0 = frame.x + inset, x1 = frame.x + frame.w - 1 - inset, y0 = frame.y + inset, y1 = frame.y + frame.h - 1 - inset;
   if (x1 <= x0 || y1 <= y0) return blobs;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -46,7 +60,9 @@ function interiorBlobs(image, frame) {
 function isFilledDot(image, blob, frame) {
   const ratio = blob.w / blob.h, fill = blob.count / (blob.w * blob.h);
   const limit = Math.max(6, Math.min(frame.w, frame.h) * 0.45);
-  if (blob.w < 3 || blob.h < 3 || blob.w > limit || blob.h > limit || ratio < 0.65 || ratio > 1.5 || fill < 0.55 || fill > 0.96) return false;
+  // At small scale a drawn dot is rasterized as a solid square: allow full fill up to 8 px.
+  const maxFill = Math.max(blob.w, blob.h) <= 8 ? 1 : 0.96;
+  if (blob.w < 3 || blob.h < 3 || blob.w > limit || blob.h > limit || ratio < 0.65 || ratio > 1.5 || fill < 0.55 || fill > maxFill) return false;
   // Filled circles are mirror-symmetric; arrows and letters are not.
   let horizontal = 0, vertical = 0;
   for (let y = 0; y < blob.h; y++) for (let x = 0; x < blob.w; x++) {
@@ -55,6 +71,26 @@ function isFilledDot(image, blob, frame) {
     vertical += at(x, y) === at(x, blob.h - 1 - y) ? 1 : 0;
   }
   return Math.min(horizontal, vertical) / (blob.w * blob.h) >= 0.8;
+}
+
+// Two dots drawn touching (dowel pairs, double holes) form one blob about twice as long:
+// split it at the narrowest column/row and accept it only when both halves are dots.
+function twinDots(image, blob, frame) {
+  const ratio = blob.w / blob.h;
+  const horizontal = ratio >= 1.6 && ratio <= 2.6, vertical = ratio <= 1 / 1.6 && ratio >= 1 / 2.6;
+  if (!horizontal && !vertical) return [];
+  const span = horizontal ? blob.w : blob.h, across = horizontal ? blob.h : blob.w;
+  const inkAt = i => { let n = 0; for (let j = 0; j < across; j++) n += image.mask[horizontal ? (blob.y + j) * image.width + blob.x + i : (blob.y + i) * image.width + blob.x + j]; return n; };
+  let cut = -1, least = Infinity;
+  for (let i = Math.round(span * 0.35); i <= Math.round(span * 0.65); i++) { const n = inkAt(i); if (n < least) { least = n; cut = i; } }
+  if (cut < 2 || least > across * 0.75) return [];
+  const count = (x0, y0, w, h) => { let n = 0; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) n += image.mask[y * image.width + x]; return n; };
+  const halves = horizontal
+    // The touching column belongs to both circles.
+    ? [{ x: blob.x, y: blob.y, w: cut + 1, h: blob.h }, { x: blob.x + cut, y: blob.y, w: blob.w - cut, h: blob.h }]
+    : [{ x: blob.x, y: blob.y, w: blob.w, h: cut + 1 }, { x: blob.x, y: blob.y + cut, w: blob.w, h: blob.h - cut }];
+  const parts = halves.map(part => ({ ...part, count: count(part.x, part.y, part.w, part.h) }));
+  return parts.every(part => part.w >= 3 && part.h >= 3 && isFilledDot(image, part, frame)) ? parts : [];
 }
 
 // Hollow circles (hinge cups, through holes) are rings: a small round blank region fully
@@ -126,7 +162,8 @@ export function estimateDrawingHoles(vector, rawCells, dimensions) {
   // axis 0: image horizontal = length (F); axis 1: image horizontal = width (G).
   const [lengthPx, widthPx] = axis === 0 ? [frame.w, frame.h] : [frame.h, frame.w];
   const mmPerPixel = Math.max(dims[0] / lengthPx, dims[1] / widthPx);
-  const dots = interiorBlobs(image, frame).filter(blob => isFilledDot(image, blob, frame)).map(blob => ({ ...blob, cx: blob.x + (blob.w - 1) / 2, cy: blob.y + (blob.h - 1) / 2 }));
+  const dots = interiorBlobs(image, frame).flatMap(blob => isFilledDot(image, blob, frame) ? [blob] : twinDots(image, blob, frame))
+    .map(blob => ({ ...blob, cx: blob.x + (blob.w - 1) / 2, cy: blob.y + (blob.h - 1) / 2 }));
   const holes = [...dots, ...enclosedDiscs(image, frame)].sort((a, b) => a.cx - b.cx || a.cy - b.cy).map((blob, index) => {
     const { cx, cy } = blob;
     const u = (cx - frame.x) / frame.w, v = (frame.y + frame.h - 1 - cy) / frame.h;
