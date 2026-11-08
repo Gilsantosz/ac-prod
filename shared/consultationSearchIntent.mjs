@@ -5,7 +5,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isConsultationLoadCode = value => typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(value) && value === value.trim();
 const categories = [
   ['tamburato', /\btamburatos?\b/], ['sorrento', /\bsorrentos?\b/], ['pivotante', /\bpivotantes?\b/],
-  ['gallardo', /\bgallardos?\b/], ['maranello', /\bmaranell?os?\b/], ['regua', /\breguas?\b/],
+  ['gallardo', /\bgallardos?\b/], ['maranello', /\bmarane(?:l|ll)os?\b|\bmaranh(?:ao|oes|elos?)\b/], ['regua', /\breguas?\b/],
   ['paileo', /\bpaileos?\b/], ['painel_edi', /\bpaine(?:l|is)\s+edi\b/], ['mao_amiga', /\bmao\s+amiga\b/], ['filete_miranda', /\bfiletes?\s+miranda\b/],
   ['large', /(?:acima|maior(?:es)?|mais)\s+(?:de|que)\s*1[.,]?200\s*(?:mm|milimetros)?/],
   ['joinery', /\bmarcenaria(?:\s+especial)?\b|\bmao\s+francesa\b/], ['special', /\b(?:pecas?\s+)?especiais\b/],
@@ -97,6 +97,19 @@ function description(text) {
   if (explicit || quoted) return (explicit || quoted).trim();
   const product = text.match(/\b(?:prateleira|pra|prat|painel|pan|porta|frente|lateral|fundo|base|tampo|m[aã]o\s+francesa)\b.*$/i)?.[0];
   return product?.replace(/\b(?:do|no|da|na)\s+(?:lote|pedido)\b.*$/i, '').replace(/\b(?:pendentes?|conclu[ií]das?|bloqueadas?|originais|reposi[cç][aã]o|faltantes?)\b.*$/i,'').trim() || '';
+}
+/** Todos os tipos citados ("pivotante e porta maranelo"); "marcenaria"/"especiais" só quando nenhum tipo específico foi citado. */
+export function consultationCategoriesIn(question) {
+  const normalized = normalize(question);
+  const keys = categories.filter(([, pattern]) => pattern.test(normalized)).map(([key]) => key);
+  const specific = keys.filter(key => !['special', 'joinery'].includes(key));
+  return specific.length ? specific : keys.filter(key => key === 'joinery').concat(keys.includes('joinery') ? [] : keys);
+}
+/** Remove os nomes de tipo e palavras vazias do texto livre: "porta maranhão" → "porta". */
+export function stripConsultationCategoryTerms(text) {
+  let normalized = normalize(text);
+  for (const [, pattern] of categories) normalized = normalized.replace(new RegExp(pattern.source, 'g'), ' ');
+  return normalized.replace(/\b(?:pecas?|que|estao|esta|na|no|nas|nos|da|do|de|em|e|com|as|os|a|o|tem|ha|quais|quantas?|quantos?)\b/g, ' ').replace(/\s+/g, ' ').trim();
 }
 export function parseConsultationQuestion(question, { context = null } = {}) {
   const text = String(question || '').trim();
