@@ -12,6 +12,7 @@ import { IndustrialSectionCard } from '@/components/industrial';
 import { supabase } from '@/lib/supabaseClient';
 import { askConversation, getConversationStatus } from '@/lib/ai/aiConversationService';
 import AiAssistantPanel from './AiAssistantPanel';
+import ChatCharts from '@/components/assistant/ChatCharts';
 
 const welcome = { role: 'assistant', content: 'Vamos conversar! Posso ajudar a melhorar a produção, investigar gargalos, discutir qualidade e liderança, explicar cálculos e debater outros assuntos. Para analisar a fábrica, ative os dados da operação e selecione o setor. Esta conversa sugere ações; a aba Comandos e relatórios mantém as funções operacionais.' };
 const prompts = [
@@ -137,9 +138,10 @@ function ScopedAiConversationPanel({ user }) {
       <div role="log" aria-label="Conversa com a IA" aria-live="polite" aria-busy={loading} className="h-[min(540px,58vh)] min-h-64 overflow-y-auto space-y-4 pr-1">
         {messages.map((message, index) => <article key={index} className={`rounded-xl border p-4 text-sm max-w-[96%] ${message.role === 'user' ? 'ml-auto bg-primary/10 border-primary/20' : 'mr-auto bg-card border-border'}`}>
           <div className="font-semibold text-xs mb-2 text-muted-foreground">{message.role === 'user' ? 'Você' : 'Copilot'}</div>
-          <div className="space-y-2 break-words [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:font-bold [&_h3]:font-semibold [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3">
+          <div className="space-y-2 break-words [&_p]:my-2 [&_p]:whitespace-pre-line [&_li]:whitespace-pre-line [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:font-bold [&_h3]:font-semibold [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3">
             <ReactMarkdown skipHtml components={{ a: SafeLink, img: () => null }}>{message.content}</ReactMarkdown>
           </div>
+          {message.role === 'assistant' && message.charts && <div className="mt-3"><ChatCharts charts={message.charts} /></div>}
           {message.actions?.filter(action => isConsultationSearchHref(action.path)).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{message.actions.filter(action => isConsultationSearchHref(action.path)).map(action => <Button key={action.path} asChild size="sm" variant="outline"><Link to={action.path}>{action.label}</Link></Button>)}</div>}
           {message.generatedAt && <p className="text-[11px] text-muted-foreground mt-3">{message.webUsed ? 'Internet consultada · fontes abaixo' : 'Internet não consultada'} · {new Date(message.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</p>}
           {message.sources?.length > 0 && <div className="mt-2 space-y-1">{message.sources.map((source, sourceIndex) => <p key={source.url}><SafeLink href={source.url}>[{source.number || sourceIndex + 1}] {source.title}</SafeLink>{source.publishedAt && <span className="text-xs text-muted-foreground"> · Publicação: {source.publishedAt}</span>}</p>)}</div>}

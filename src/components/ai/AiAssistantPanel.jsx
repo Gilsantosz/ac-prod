@@ -11,6 +11,8 @@ import { IndustrialSectionCard } from '@/components/industrial';
 import { askLeoAssistant } from '@/lib/assistant/leoAssistant';
 import { askOperationalCopilot, isOperationalAiQuestion } from '@/lib/ai/aiPromptService';
 import { executeAiAction } from '@/lib/ai/aiActionExecutor';
+import ChatCharts from '@/components/assistant/ChatCharts';
+import ChatRichText from '@/components/assistant/ChatRichText';
 
 const initialMessage = {
   role: 'assistant',
@@ -135,7 +137,8 @@ function ScopedAiAssistantPanel({ user }) {
                   <Icon className="w-4 h-4" />
                 </div>
                 <div className={`max-w-[82%] border rounded-md p-3 text-sm whitespace-pre-line ${message.role === 'user' ? 'bg-foreground text-background border-foreground' : 'bg-card border-border'}`}>
-                  {message.content}
+                  {message.role === 'assistant' ? <ChatRichText text={message.content} /> : message.content}
+                  {message.role === 'assistant' && message.charts && <div className="mt-3 whitespace-normal"><ChatCharts charts={message.charts} /></div>}
                   {message.actions?.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {message.actions.map((action, idx) => {

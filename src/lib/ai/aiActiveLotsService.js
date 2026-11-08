@@ -2,6 +2,7 @@ import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntim
 import { listOngoingConsultationLots, loadOrderConsultationSummary } from '@/lib/orderConsultationService';
 import { CATEGORY_LABELS, CONSULTATION_CATEGORIES } from '@/lib/orderConsultationModel.mjs';
 import { consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
+import { barsChart, progressTone } from './chatCharts';
 
 const normalize = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const count = value => Number(value || 0).toLocaleString('pt-BR');
@@ -89,25 +90,38 @@ export async function loadActiveLotsOverview({ signal } = {}) {
 
 const lotHref = (lot, extra = {}) => consultationSearchHref({ kind: 'general_lot', id: lot.id, ...extra });
 const listPreview = (items, size, format) => `${items.slice(0, size).map(format).join(', ')}${items.length > size ? ` e mais ${items.length - size}` : ''}`;
-const progressText = lot => Number.isFinite(lot.progress) ? ` · ${lot.progress.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% concluído` : '';
+const progressEmoji = percent => percent >= 100 ? '✅' : percent >= 90 ? '🟢' : percent >= 50 ? '🔵' : percent > 0 ? '🟡' : '⚪';
+const progressText = lot => Number.isFinite(lot.progress) ? ` · ${progressEmoji(lot.progress)} ${lot.progress.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% concluído` : '';
 
 function highlights(lot) {
   if (!lot.categories) return '';
   const items = CONSULTATION_CATEGORIES.map(([code, label]) => [label, Number(lot.categories[code] || 0)]).filter(([, value]) => value > 0)
     .sort((a, b) => b[1] - a[1]).slice(0, 6);
-  return items.length ? `\n  Tipos: ${items.map(([label, value]) => `${label} ${count(value)}`).join(' · ')}` : '';
+  return items.length ? `\n  🧩 Tipos: ${items.map(([label, value]) => `${label} ${count(value)}`).join(' · ')}` : '';
+}
+
+function activeLotsCharts(lots) {
+  const progress = lots.filter(lot => Number.isFinite(lot.progress)).map(lot => ({ label: `Lote ${lot.code}`, value: lot.progress,
+    hint: `${count(lot.quantity)} peças`, tone: progressTone(lot.progress) }));
+  const totals = {};
+  for (const lot of lots) for (const [code, label] of CONSULTATION_CATEGORIES) totals[label] = (totals[label] || 0) + Number(lot.categories?.[code] || 0);
+  return [
+    progress.length ? { type: 'progress', title: '📈 Progresso dos lotes', items: progress } : null,
+    barsChart('🧩 Tipos de peça nos lotes em andamento', Object.entries(totals), { unit: 'peças' }),
+  ].filter(Boolean);
 }
 
 export function formatActiveLotsAnswer(overview) {
   const { lots, hasMore } = overview;
   if (!lots.length) return { content: 'Não há lotes em andamento no setor selecionado.', actions: [{ label: 'Abrir consulta', path: '/consulta-pedidos' }], mode: 'active_lots' };
   const blocks = lots.map(lot => {
-    const orders = lot.orders.length ? `\n  Pedidos (${lot.orders.length}): ${listPreview(lot.orders, 6, order => order.customer ? `${order.number} ${order.customer}` : order.number)}` : '';
-    const covers = lot.covers.length ? `\n  Capas (${lot.covers.length}): ${listPreview(lot.covers, 8, cover => cover.code || cover.customer)}` : '';
-    return `• Lote ${lot.code} — ${count(lot.quantity)} peças${progressText(lot)}${orders}${covers}${highlights(lot)}`;
+    const orders = lot.orders.length ? `\n  🧾 Pedidos (${lot.orders.length}): ${listPreview(lot.orders, 6, order => order.customer ? `${order.number} ${order.customer}` : order.number)}` : '';
+    const covers = lot.covers.length ? `\n  📦 Capas (${lot.covers.length}): ${listPreview(lot.covers, 8, cover => cover.code || cover.customer)}` : '';
+    return `🏭 Lote ${lot.code} — ${count(lot.quantity)} peças${progressText(lot)}${orders}${covers}${highlights(lot)}`;
   });
   return {
-    content: `Lotes em andamento no setor (${lots.length}${hasMore ? '+' : ''}):\n\n${blocks.join('\n\n')}${hasMore ? '\n\nHá mais lotes na Consulta de Lotes e Pedidos.' : ''}`,
+    content: `📋 Lotes em andamento no setor (${lots.length}${hasMore ? '+' : ''}):\n\n${blocks.join('\n\n')}${hasMore ? '\n\nℹ️ Há mais lotes na Consulta de Lotes e Pedidos.' : ''}`,
+    charts: activeLotsCharts(lots),
     actions: lots.slice(0, 8).map(lot => ({ label: `Abrir lote ${lot.code}`, path: lotHref(lot) })),
     mode: 'active_lots',
   };
@@ -123,14 +137,15 @@ function categorySection(overview, category, filters) {
   const withPieces = counted.filter(item => item.original + item.replacement > 0).sort((a, b) => (b.original + b.replacement) - (a.original + a.replacement));
   const total = withPieces.reduce((sum, item) => sum + item.original, 0);
   const replacements = withPieces.reduce((sum, item) => sum + item.replacement, 0);
-  if (!withPieces.length) return { text: `${label}: nenhuma peça nos ${counted.length} lotes em andamento.`, actions: [] };
+  if (!withPieces.length) return { text: `🔎 ${label}: nenhuma peça nos ${counted.length} lotes em andamento.`, actions: [] };
   const lines = withPieces.map(({ lot, original, replacement }) => {
     const orders = lot.orders.length ? ` · ${lot.orders.length} ${lot.orders.length === 1 ? 'pedido' : 'pedidos'}` : '';
-    return `• Lote ${lot.code}: ${count(original)} peça(s)${replacement ? ` + ${count(replacement)} reposição(ões)` : ''}${orders}${progressText(lot)}`;
+    return `🏭 Lote ${lot.code}: ${count(original)} peça(s)${replacement ? ` + ${count(replacement)} reposição(ões)` : ''}${orders}${progressText(lot)}`;
   });
   return {
-    text: `${label}: ${count(total)} peça(s)${replacements ? ` e ${count(replacements)} reposição(ões)` : ''} em ${withPieces.length} lote(s) em andamento.\n${lines.join('\n')}`,
+    text: `🔎 ${label}: ${count(total)} peça(s)${replacements ? ` e ${count(replacements)} reposição(ões)` : ''} em ${withPieces.length} lote(s) em andamento.\n${lines.join('\n')}`,
     actions: withPieces.map(({ lot }) => ({ label: `${label} · lote ${lot.code}`, path: lotHref(lot, { ...filters, category }) })),
+    chart: barsChart(`${label} por lote`, withPieces.map(({ lot, original, replacement }) => [`Lote ${lot.code}`, original + replacement, replacement ? `${count(replacement)} reposição(ões)` : '']), { unit: 'peças', tone: 'amber' }),
   };
 }
 
@@ -146,7 +161,8 @@ export function formatCategoryAcrossLots(overview, { categories, pieceSearch = '
   ].filter(Boolean).join(' ');
   const actions = sections.flatMap(section => section.actions);
   return {
-    content: `${sections.map(section => section.text).join('\n\n')}${note ? `\n\n${note}` : ''}${actions.length ? '\n\nAbra um lote para ver as peças, medidas e desenhos já filtrados.' : ''}`,
+    content: `${sections.map(section => section.text).join('\n\n')}${note ? `\n\nℹ️ ${note}` : ''}${actions.length ? '\n\n👉 Abra um lote para ver as peças, medidas e desenhos já filtrados.' : ''}`,
+    charts: sections.map(section => section.chart).filter(Boolean),
     actions: actions.length ? actions.slice(0, 8) : [{ label: 'Abrir consulta', path: '/consulta-pedidos' }],
     mode: 'active_lots_category',
   };

@@ -18,21 +18,21 @@ export function pieceMeasure(row) {
 }
 
 export function describePiece(row) {
-  const lines = [`**${row.piece_name || row.description || 'Peça'}** — código ${row.traceability_code || row.piece_uid}`];
+  const lines = [`🧱 **${row.piece_name || row.description || 'Peça'}** — código ${row.traceability_code || row.piece_uid}`];
   const measure = pieceMeasure(row);
-  lines.push(`- Medidas: ${measure || 'não informadas no PCP'}`);
-  if (row.material) lines.push(`- Material: ${row.material}${row.color && row.color !== '0' ? ` · cor ${row.color}` : ''}`);
+  lines.push(`📐 Medidas: ${measure || 'não informadas no PCP'}`);
+  if (row.material) lines.push(`🪵 Material: ${row.material}${row.color && row.color !== '0' ? ` · cor ${row.color}` : ''}`);
   const order = [row.order_number && `pedido ${row.order_number}`, row.general_lot_code && `lote geral ${row.general_lot_code}`, row.environment && `ambiente ${row.environment}`].filter(Boolean);
-  if (order.length) lines.push(`- Origem: ${order.join(' · ')}${row.customer_name ? ` · cliente ${row.customer_name}` : ''}`);
+  if (order.length) lines.push(`🧾 Origem: ${order.join(' · ')}${row.customer_name ? ` · cliente ${row.customer_name}` : ''}`);
   if (Array.isArray(row.route_steps) && row.route_steps.length) {
     const done = new Set(row.completed_steps || []);
-    lines.push(`- Roteiro: ${row.route_steps.map(step => `${stage(step)}${done.has(step) ? ' ✓' : ''}`).join(' → ')}`);
+    lines.push(`🛠️ Roteiro: ${row.route_steps.map(step => `${stage(step)}${done.has(step) ? ' ✓' : ''}`).join(' → ')}`);
   }
   const situation = [STATUS[row.status] || row.status, row.current_stage && `etapa atual: ${stage(row.current_stage)}`].filter(Boolean);
-  if (situation.length) lines.push(`- Situação: ${situation.join(' · ')}${row.is_replacement ? ' · peça de reposição' : ''}`);
+  if (situation.length) lines.push(`📍 Situação: ${situation.join(' · ')}${row.is_replacement ? ' · peça de reposição' : ''}`);
   const machining = [row.machining_code, row.machining_side_a && `lado A ${row.machining_side_a}`, row.machining_side_b && `lado B ${row.machining_side_b}`].filter(Boolean);
-  if (machining.length) lines.push(`- Usinagem: ${machining.join(' · ')}`);
-  if (row.piece_code) lines.push(`- Código do item no PCP: ${row.piece_code}`);
+  if (machining.length) lines.push(`⚙️ Usinagem: ${machining.join(' · ')}`);
+  if (row.piece_code) lines.push(`🏷️ Código do item no PCP: ${row.piece_code}`);
   return lines.join('\n');
 }
 
