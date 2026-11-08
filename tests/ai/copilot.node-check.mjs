@@ -130,3 +130,63 @@ test('configured external keys cannot override confidentiality or receive questi
  assert.equal((await status.json()).webSearch, false);
 });
 
+test('piece question answers measures and material from the authorized consultation search', async () => {
+ let inferred = 0; const seen = [];
+ const base = mockFetch();
+ const piece = { id: 'p1', traceability_code: '10154168', piece_uid: '10154168', piece_name: 'FILETE 2720X30X7', width: 2720, height: 30, thickness: 7,
+  material: 'MDF JEQUITIBA ROSA 18MM', order_number: '147229', general_lot_code: '16012', route_steps: ['cut', 'edge'], completed_steps: ['cut'], status: 'planned', current_stage: 'edge' };
+ const fetcher = (url, options) => {
+  if (String(url).endsWith('/rpc/can_view_order_consultation')) return Promise.resolve(Response.json(true));
+  if (String(url).includes('/rpc/search_mobile_pieces_v1?')) {
+   seen.push({ url: new URL(url), options });
+   return Promise.resolve(Response.json({ rows: [piece], exact_piece_id: 'p1', has_more: false, sector_id: SECTOR }));
+  }
+  return base(url, options);
+ };
+ const response = await handleRequest(req({ question: 'Qual a medida da peça 10154168?', sectorId: SECTOR }), envFor({ AI: { run: async () => { inferred++; return { response: 'x' }; } } }), fetcher);
+ const body = await response.json();
+ assert.equal(response.status, 200); assert.equal(inferred, 0); assert.equal(body.mode, 'consultation_piece');
+ assert.match(body.content, /2\.720 × 30 × 7 mm/); assert.match(body.content, /MDF JEQUITIBA ROSA/); assert.match(body.content, /pedido 147229/);
+ assert.match(body.content, /Corte ✓ → Bordo/);
+ assert.equal(seen.length, 1); assert.equal(seen[0].options.method, 'GET');
+ assert.equal(seen[0].url.searchParams.get('p_query'), '10154168');
+ assert.equal(seen[0].options.headers['x-client-info'], `acprod-workspace/1/${SECTOR}`);
+ assert.match(body.actions[0].path, /searchText=10154168/);
+});
+test('piece lookup failure keeps the navigation answer and never infers', async () => {
+ const base = mockFetch(); let inferred = 0;
+ const fetcher = (url, options) => String(url).endsWith('/rpc/can_view_order_consultation') ? Promise.resolve(Response.json(true))
+  : String(url).includes('/rpc/search_mobile_pieces_v1?') ? Promise.resolve(new Response('{}', { status: 500 })) : base(url, options);
+ const response = await handleRequest(req({ question: 'medidas da peça 10154168', sectorId: SECTOR }), envFor({ AI: { run: async () => { inferred++; return { response: 'x' }; } } }), fetcher);
+ const body = await response.json();
+ assert.equal(response.status, 200); assert.equal(inferred, 0); assert.equal(body.mode, 'consultation_navigation');
+});
+test('unknown piece code says so within the selected sector', async () => {
+ const base = mockFetch();
+ const fetcher = (url, options) => String(url).endsWith('/rpc/can_view_order_consultation') ? Promise.resolve(Response.json(true))
+  : String(url).includes('/rpc/search_mobile_pieces_v1?') ? Promise.resolve(Response.json({ rows: [], has_more: false, sector_id: SECTOR })) : base(url, options);
+ const body = await (await handleRequest(req({ question: 'peça 99999999', sectorId: SECTOR }), envFor(), fetcher)).json();
+ assert.match(body.content, /Não encontrei a peça 99999999 no setor selecionado/);
+});
+test('free-text piece questions give the model only the authorized piece search results', async () => {
+ let prompt = ''; const queries = [];
+ const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => {
+  if (String(url).includes('/rpc/search_mobile_pieces_v1?')) {
+   queries.push(new URL(url).searchParams.get('p_query'));
+   return Promise.resolve(Response.json({ rows: [{ id: 'p1', traceability_code: '10154168', piece_name: 'FILETE MIRANDA 2720X30X7', width: 2720, height: 30, thickness: 7, material: 'MDF ITAPUA' }], has_more: false, sector_id: SECTOR }));
+  }
+  return base(url, options);
+ };
+ const response = await handleRequest(req({ question: 'Qual a espessura do filete miranda?', includeData: true, sectorId: SECTOR }),
+  envFor({ AI: { run: async (_model, { messages }) => { prompt = messages[0].content; return { response: 'A espessura é 7 mm.' }; } } }), fetcher);
+ assert.equal(response.status, 200);
+ assert.deepEqual(queries, ['filete miranda']);
+ assert.match(prompt, /BUSCA DE PEÇAS NO SISTEMA/); assert.match(prompt, /2\.720 × 30 × 7 mm/); assert.match(prompt, /Não invente valores/);
+});
+test('general conversation does not search pieces', async () => {
+ let searched = 0; const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => { if (String(url).includes('search_mobile_pieces')) searched++; return base(url, options); };
+ await handleRequest(req({ question: 'Como melhorar a liderança da equipe?', includeData: true, sectorId: SECTOR }), envFor(), fetcher);
+ assert.equal(searched, 0);
+});
