@@ -10,7 +10,7 @@ jobs:
   published:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -25,9 +25,22 @@ jobs:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           node --input-type=module <<'JS'
+          // Este fluxo começa quando o Deploy termina, mas a publicação no Cloudflare
+          // roda em outro fluxo logo depois. Aguarda o SHA novo (até 10 min) antes de testar.
+          const servedSha = async host => {
+            try {
+              const response = await fetch(`${host}/build-info.json`, {cache:'no-store'});
+              return response.ok ? (await response.json()).commit_sha : null;
+            } catch { return null; }
+          };
           for (const host of ['https://leoflow.net','https://ac-prod2.gilsantos-pereira.workers.dev']) {
-            const response = await fetch(`${host}/build-info.json`, {cache:'no-store'});
-            if (!response.ok || (await response.json()).commit_sha !== process.env.EXPECTED_SHA) throw new Error('Published SHA mismatch');
+            const deadline = Date.now() + 10 * 60_000;
+            let served = await servedSha(host);
+            while (served !== process.env.EXPECTED_SHA && Date.now() < deadline) {
+              await new Promise(resolve => setTimeout(resolve, 15_000));
+              served = await servedSha(host);
+            }
+            if (served !== process.env.EXPECTED_SHA) throw new Error(`Published SHA mismatch on ${host}: ${served}`);
             const page = await fetch(`${host}/acompanhamento-lotes`);
             if (!page.ok || !(await page.text()).includes('<html')) throw new Error('Published deep link unavailable');
             const integrity = await fetch(`${host}/integridade-lote?generalLot=SYNTH-OUTSIDE`);
