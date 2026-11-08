@@ -68,3 +68,29 @@ describe('círculos vazados e fita de borda do desenho', () => {
     expect(drawingEdgeFaces(['top'], null)).toEqual([]);
   });
 });
+
+describe('furos que o 3D deixava de mostrar', () => {
+  // Long piece: 2.700 mm across 600 px. A dot 37 mm from the end lies ~8 px inside the outline,
+  // inside the old 2% margin (9 px) that discarded it.
+  it('keeps holes close to the edge of long pieces', () => {
+    const frame = { x: 20, y: 30, w: 600, h: 100 };
+    const result = estimateDrawingHoles(drawing({ width: 660, height: 170, frame, dots: [[30, 80], [609, 80], [320, 38]], radius: 3, arrows: false }),
+      ['', '', '', '', '', '2700', '450', '18'], [2700, 450, 18]);
+    expect(result.holes).toHaveLength(3);
+    const xs = result.holes.map(h => h.x).sort((a, b) => a - b);
+    expect(xs[0]).toBeLessThan(80); expect(xs[2]).toBeGreaterThan(2620);
+  });
+
+  it('reads tiny dots rasterized as solid squares', () => {
+    const base = drawing({ dots: [] });
+    const rects = [...base.rects, ...[0, 1, 2, 3].map(dy => [60, 60 + dy, 4, 1]), ...[0, 1, 2, 3].map(dy => [400, 60 + dy, 4, 1])];
+    expect(estimateDrawingHoles({ ...base, rects }, row, [744, 80, 15]).holes).toHaveLength(2);
+  });
+
+  it('splits two touching dots into two holes', () => {
+    const result = estimateDrawingHoles(drawing({ dots: [[100, 63], [108, 63]], radius: 4, arrows: false }), row, [744, 80, 15]);
+    expect(result.holes).toHaveLength(2);
+    const [a, b] = [...result.holes].sort((p, q) => p.x - q.x);
+    expect(b.x - a.x).toBeGreaterThan(10); expect(b.x - a.x).toBeLessThan(18);
+  });
+});
