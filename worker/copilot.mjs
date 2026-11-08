@@ -1,6 +1,7 @@
 import { COPILOT_VERSION, MODEL, HttpError, validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt } from './copilot-core.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
 import { consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
+import { lookupPiece, pieceAnswer, searchPiecesForQuestion, pieceContextPrompt } from './copilot-pieces.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const TRUSTED_ORIGINS = new Set(['https://leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
@@ -128,7 +129,13 @@ export async function handleRequest(request, env, fetcher = fetch) {
         ...(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId) ? {'x-client-info':`acprod-workspace/1/${body.sectorId}`} : {}) };
       const access = await fetcher(`${DATABASE}/rest/v1/rpc/can_view_order_consultation`, { method:'GET',headers:scopedHeaders,signal:AbortSignal.timeout(8000) });
       if (!access.ok || await access.json() !== true) throw new HttpError(403, 'Seu perfil não possui acesso à Consulta de Lotes e Pedidos.');
-      return json(request, { ...consultationNavigationAnswer(consultation), version:COPILOT_VERSION,generatedAt:new Date().toISOString(),webUsed:false,sources:[],snapshot:null });
+      const navigation = consultationNavigationAnswer(consultation);
+      // Pergunta sobre uma peça: responde direto com os dados autorizados da consulta.
+      const code = !consultation.clarification && consultation.request.searchMode === 'barcode' && !consultation.request.kind ? consultation.request.searchText : null;
+      const piece = code ? await lookupPiece({ code, sectorId: body.sectorId, headers, fetcher }) : null;
+      const answer = piece ? { ...navigation, content: pieceAnswer(code, piece), mode: 'consultation_piece',
+        actions: navigation.actions.map(action => ({ ...action, label: 'Abrir na consulta' })) } : navigation;
+      return json(request, { ...answer, version:COPILOT_VERSION,generatedAt:new Date().toISOString(),webUsed:false,sources:[],snapshot:null });
     }
     if (!env.AI) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
     const now = new Date(); let snapshot = null;
@@ -136,8 +143,10 @@ export async function handleRequest(request, env, fetcher = fetch) {
       try { snapshot = await loadSnapshot(body, profile, headers, fetcher, now); }
       catch (error) { snapshot = { generatedAt: now.toISOString(), status: 'unavailable', warning: error instanceof HttpError ? error.message : 'Consulta operacional indisponível; não representa zero.' }; }
     }
+    // Perguntas sobre peças sem código: busca as peças autorizadas e entrega ao modelo como contexto.
+    const pieces = body.includeData ? await searchPiecesForQuestion({ question: body.question, sectorId: body.sectorId, headers, fetcher }) : null;
     const model = env.COPILOT_MODEL || MODEL;
-    const result = await env.AI.run(model, { messages: [{ role: 'system', content: systemPrompt(now.toISOString(), snapshot) }, ...body.history, { role: 'user', content: body.question }], max_tokens: 1600, temperature: 0.35 });
+    const result = await env.AI.run(model, { messages: [{ role: 'system', content: systemPrompt(now.toISOString(), snapshot) + pieceContextPrompt(pieces) }, ...body.history, { role: 'user', content: body.question }], max_tokens: 1600, temperature: 0.35 });
     const content = typeof result?.response === 'string' ? result.response.trim() : result?.choices?.[0]?.message?.content?.trim();
     if (!content) throw new HttpError(503, 'O modelo não retornou uma resposta. Tente novamente.');
     return json(request, { content, mode: 'conversation', model, version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
