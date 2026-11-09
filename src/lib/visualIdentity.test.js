@@ -36,4 +36,15 @@ describe('shared semantic visual identities', () => {
     expect(getVisualIdentity({ name: 'Área piloto', category: 'cell' }).key).toBe('cell');
     expect(getVisualIdentity({ name: 'Tema novo' }).key).toBe('people');
   });
+  it('gives every Central do Turno shortcut and data-health item a system icon instead of an emoji', async () => {
+    const { SHIFT_CENTER_SHORTCUTS } = await import('./shiftCenterNavigation');
+    for (const item of SHIFT_CENTER_SHORTCUTS) {
+      expect(item.emoji).toBeUndefined();
+      expect(getVisualIdentity({ kind: item.kind, category: 'management' }).key).toBe(item.kind);
+    }
+    for (const id of ['downtime', 'collection', 'blocked', 'targets', 'analysis', 'deadline']) {
+      expect(getVisualIdentity({ kind: id, category: 'management' }).key).toBe(id);
+    }
+    expect(getVisualIdentity({ kind: 'novo', category: 'management' }).key).toBe('analysis');
+  });
 });

@@ -19,3 +19,7 @@
 .lf-shift-bar { height: 12px; width: 100%; overflow: hidden; border: 1px solid hsl(var(--border) / .35); border-radius: 999px; background: hsl(var(--secondary) / .6); padding: 2px; }
 .lf-shift-bar > div { height: 100%; border-radius: 999px; transition: width .8s ease-out; }
 @media (max-width: 767px) { .lf-shift-trail { padding: 6px 10px; } .lf-shift-shortcut { padding: 6px 11px; font-size: 11px; } }
+/* Selos de identidade visual nos atalhos e ponto de situação nas linhas (sem emojis). */
+.lf-shift-shortcut { padding: 4px 13px 4px 5px; }
+.lf-shift-shortcut--back { padding: 7px 14px; }
+.lf-shift-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 999px; box-shadow: 0 0 0 2px hsl(var(--background) / .9); }

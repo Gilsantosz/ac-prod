@@ -31,6 +31,8 @@ import {
 import CollectionRecentReadsPanel from '@/components/collection/CollectionRecentReadsPanel';
 import CollectionPieceDetailPanel from '@/components/collection/CollectionPieceDetailPanel';
 import CollectionRejectPieceModal from '@/components/collection/CollectionRejectPieceModal';
+import CollectionBlockedPieceModal from '@/components/collection/CollectionBlockedPieceModal';
+import { blockedFlowFromFeedback } from '@/lib/collectionBlockedFlow';
 import CollectionPieceTraceabilityDrawer from '@/components/collection/CollectionPieceTraceabilityDrawer';
 import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
 import { canUserViewRoute } from '@/config/appRoutes';
@@ -196,6 +198,17 @@ export default function TraceabilityCollection({ embedded = false }) {
   // A troca de sessão oculta o feedback antigo já no primeiro render.
   const feedback = feedbackState?.operator_session_id === feedbackSessionId ? feedbackState : null;
   const latestClientEventIdRef = useRef(feedback?.client_event_id || null);
+  // Bloqueio por etapa pulada abre o aviso uma única vez por leitura; o feedback
+  // restaurado do armazenamento local (recarga da página) nunca reabre o aviso.
+  const [blockedRead, setBlockedRead] = useState(null);
+  const blockedSeenRef = useRef(new Set(feedback?.client_event_id ? [feedback.client_event_id] : []));
+  useEffect(() => {
+    const block = blockedFlowFromFeedback(feedback);
+    if (!block?.clientEventId || blockedSeenRef.current.has(block.clientEventId)) return;
+    blockedSeenRef.current.add(block.clientEventId);
+    setBlockedRead(block);
+    navigator.vibrate?.([200, 80, 200]);
+  }, [feedback]);
   const feedbackRef = useRef(feedback);
   const activeCollectionScopeRef = useRef(null);
   const feedbackCollectionScopeRef = useRef(null);
@@ -932,6 +945,8 @@ export default function TraceabilityCollection({ embedded = false }) {
         if (result?.success) {
           toast.success(result.message || 'Leitura aprovada');
           navigator.vibrate?.([70, 40, 70]);
+        } else if (blockedFlowFromFeedback(result)) {
+          // O aviso "Coleta bloqueada" explica a etapa pulada; sem toast duplicado.
         } else if (['wrong_step', 'wrong_cell', 'duplicated'].includes(result?.status)) {
           toast.warning(result.message || 'Leitura bloqueada');
         } else {
@@ -1137,7 +1152,7 @@ export default function TraceabilityCollection({ embedded = false }) {
 
   const pageClass = embedded ? 'lf-operations lf-collection space-y-4' : 'lf-operations lf-collection p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4 sm:space-y-5';
 
-  const isAnyModalOpen = traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || kioskOpen;
+  const isAnyModalOpen = traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || kioskOpen || Boolean(blockedRead);
 
   const scanner = useMemo(() => (
     <TraceabilityScannerPanel
@@ -1220,7 +1235,7 @@ export default function TraceabilityCollection({ embedded = false }) {
     <CollectionIdlePrompt
       lastActivityAt={lastActivityAt}
       blocked={!opSession || !cellName || !collectionContextReady || Boolean(activeDowntime)
-        || downtimeDialogOpen || traceabilityOpen || rejectModalOpen || readingOccurrenceOpen}
+        || downtimeDialogOpen || traceabilityOpen || rejectModalOpen || readingOccurrenceOpen || Boolean(blockedRead)}
       onRegister={startIso => {
         setDowntimePrefill({ mode: 'past', startedAt: startIso, endedAt: new Date().toISOString() });
         setDowntimeDialogOpen(true);
@@ -1437,6 +1452,11 @@ export default function TraceabilityCollection({ embedded = false }) {
       </div>
 
       {/* Modais e Dialogs */}
+      <CollectionBlockedPieceModal
+        block={blockedRead}
+        onClose={() => setBlockedRead(null)}
+        onOpenHistory={code => { setBlockedRead(null); handleOpenTraceabilityDrawer(code); }}
+      />
       <CollectionRejectPieceModal
         open={rejectModalOpen}
         onOpenChange={(open) => {
@@ -1487,7 +1507,7 @@ export default function TraceabilityCollection({ embedded = false }) {
         <CollectionFullscreenKiosk
           team={opSession?.team}
           open={kioskOpen}
-          modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen}
+          modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || Boolean(blockedRead)}
           volumeEntry={scanner.props.volumeEntry}
           onClose={() => setKioskOpen(false)}
           cellName={cellName}
