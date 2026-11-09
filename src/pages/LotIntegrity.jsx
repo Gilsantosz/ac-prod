@@ -12,6 +12,8 @@ import {
   ProductionRouteFlow,
 } from '@/components/lot-tracking/LotTrackingCards';
 import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifiers';
+import SeparationForecastDialog from '@/components/lot-tracking/SeparationForecastDialog';
+import LotSpecialPiecesCard from '@/components/lot-tracking/LotSpecialPiecesCard';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
 import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/styles/operations-admin.css';
@@ -80,6 +82,13 @@ async function runLotDetailQuery(request, label, signal) {
     window.clearTimeout(timeoutId);
     signal?.removeEventListener('abort', abort);
   }
+}
+
+export async function fetchLotSpecialPieces(batchId, signal) {
+  const { data, error } = await runLotDetailQuery(supabase.rpc('get_lot_special_pieces_v1', { p_batch_id: batchId }), 'peças especiais', signal);
+  if (error) throw error;
+  if (!data || data.version !== 1 || typeof data.lots !== 'object' || Array.isArray(data.lots)) throw new Error('Resposta inválida das peças especiais.');
+  return data;
 }
 
 export async function fetchLotIntegrityPieces(lotId, signal) {
@@ -451,6 +460,15 @@ export default function LotIntegrity() {
   const selectedGeneralLot = selectedError ? null
     : selectedTracking?.general_lots?.find(lot => lot.batch_id === selectedBatchId) || null;
 
+  // Peças especiais por pedido (mesma classificação da Consulta), para a integridade e a previsão de separação.
+  const { data: specialPieces, error: specialPiecesError, isLoading: loadingSpecialPieces } = useQuery({
+    queryKey: ['general-lot-tracking', 'special-pieces', selectedBatchId, ...cacheScope],
+    queryFn: ({ signal }) => fetchLotSpecialPieces(selectedBatchId, signal),
+    enabled: Boolean(selectedBatchId),
+    ...LOT_QUERY_OPTIONS,
+    refetchInterval: query => query.state.error ? false : 60_000,
+  });
+
   const originalClientLots = useMemo(() => {
     return selectedGeneralLot?.client_lots || [];
   }, [selectedGeneralLot]);
@@ -623,6 +641,14 @@ export default function LotIntegrity() {
 
     return () => window.clearTimeout(timeoutId);
   }, [focusedLotId]);
+
+  const handleOpenForecastLot = (lotId) => {
+    const lot = originalClientLots.find(item => item.lot_id === lotId);
+    if (!lot) return;
+    setClientLotSearch(''); setFilterStatus('all'); setFilterCell('all'); setFilterBalance('all');
+    if (expandedLotIds.includes(lotId)) setFocusedLotId(lotId);
+    else handleToggleClientLot(lot);
+  };
 
   const handleToggleClientLot = (lot) => {
     const lotId = lot?.lot_id;
@@ -948,6 +974,14 @@ export default function LotIntegrity() {
             <p className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros. PDF com cores e quantidades por pedido e chapas equivalentes no resumo do lote.</p>
             <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={!clientLotSearch && filterStatus === 'all' && filterCell === 'all' && filterBalance === 'all'} onClick={() => { setClientLotSearch(''); setFilterStatus('all'); setFilterCell('all'); setFilterBalance('all'); }}>Limpar filtros</Button>
+            <SeparationForecastDialog
+              clientLots={originalClientLots}
+              specials={specialPieces}
+              specialsError={specialPiecesError}
+              generalLotCode={selectedGeneralLot?.general_lot_code || ''}
+              onOpenLot={handleOpenForecastLot}
+              disabled={loadingSelectedBatch || !selectedGeneralLot}
+            />
             <Button variant="outline" onClick={() => handleExportPdf(true)}
               disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
               className="rounded-xl gap-2 shrink-0">
@@ -973,6 +1007,7 @@ export default function LotIntegrity() {
           ) : (
             <ClientLotHierarchy
               clientLots={filteredClientLots}
+              specialsByLot={specialPieces?.lots || null}
               selectedLotIds={expandedLotIds}
               onSelect={(lot) => {
                 handleToggleClientLot(lot);
@@ -1014,6 +1049,11 @@ export default function LotIntegrity() {
                   {/* ABA 1: INTEGRIDADE DO LOTE */}
                   <TabsContent value="integrity" className="space-y-6 focus-visible:outline-none">
                     <OrderPieceIdentifiers key={lot.lot_id} pieces={identifierPieces} loading={loadingIdentifiers} error={identifiersError} onRetry={retryIdentifiers} />
+                    <LotSpecialPiecesCard
+                      special={specialPieces ? specialPieces.lots?.[lot.lot_id] || { special_quantity: 0 } : null}
+                      loading={loadingSpecialPieces}
+                      error={specialPiecesError}
+                    />
                     {integrityError ? (
                       <LotDetailLoadError
                         title="Falha ao carregar a integridade deste lote"
