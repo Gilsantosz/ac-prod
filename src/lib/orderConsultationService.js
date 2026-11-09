@@ -37,6 +37,7 @@ function pagingFilters(filters = {}) {
   return {
     category: filters.category || 'all', status: filters.status || 'all', population: filters.population || 'original',
     descriptionSearch: String(filters.descriptionSearch || ''), search: String(filters.search || ''),
+    ...(filters.routeMode ? { routeMode: filters.routeMode } : {}),
     measure: { completed: measure.completed, prefix: measure.prefix },
   };
 }
@@ -78,13 +79,13 @@ function validatePage(data, revision, size, includeTotals) {
     throw new Error('O servidor não confirmou a página e os totais da consulta.');
   }
 }
-function decoratePagedRows(rows) {
+function decoratePagedRows(rows, routeMode) {
   const physical = new Map(decorateConsultationPieces(rows.filter(row => !row.is_documented_missing)).map(row => [row.id, row]));
   return rows.map(row => {
     if (!row.is_documented_missing) {
       const result = physical.get(row.id);
       if (!result) throw new Error('A página contém uma peça indisponível para consulta.');
-      return result;
+      return routeMode ? { ...result, progress: consultationProgress(result, { routeMode }) } : result;
     }
     if (!isConsultationTarget('piece', row.source_import_id) || !isCount(row.source_row) || row.source_row < 1
       || !isCount(row.source_quantity) || row.source_quantity < 1 || row.source_quantity > 20000
@@ -152,7 +153,7 @@ export async function loadOrderConsultationPage({ kind, id, revision, after = nu
   }, sectorId, signal);
   validatePage(data, revision, pageSize, includeTotals);
   if (data.next_after && !isConsultationTarget('piece', data.next_after)) throw new Error('O servidor não confirmou o cursor da consulta.');
-  return { ...data, rows: decoratePagedRows(data.rows) };
+  return { ...data, rows: decoratePagedRows(data.rows, filters.routeMode) };
 }
 export async function loadOrderConsultationMissingPage({ id, revision, after = null, pageSize = 50, filters = {}, includeTotals = true }, sectorId, signal) {
   pagedTarget('general_lot', id);

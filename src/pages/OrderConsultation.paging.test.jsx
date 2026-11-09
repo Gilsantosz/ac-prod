@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { buildConsultationView, decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
+import { buildConsultationView, consultationProgress, decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
 const mocks = vi.hoisted(() => ({ summary: vi.fn(), page: vi.fn(), missing: vi.fn(), full: vi.fn(), revision: vi.fn(), pdf: vi.fn(), packagingStatus: vi.fn() }));
@@ -49,7 +49,7 @@ const withOfficial = revision => ({
   initial_page: { version: 2, revision, rows: officialRows, filtered_records: 1, filtered_quantity: 1, has_more: false, next_after: null },
 });
 let client;
-function start(extraSearch = '') {
+function start(extraSearch = '&view=all') {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=general_lot&id=${id(800)}${extraSearch}`]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
 }
@@ -117,7 +117,7 @@ it('opens only official missing rows and fetches full composition only after the
 it('does not show or fetch the full lot while the active CSV status and paged summary settle', async () => {
   let reportStatus;
   mocks.packagingStatus.mockImplementation(notify => { reportStatus = notify; });
-  start();
+  start('&view=missing');
 
   expect(await screen.findByRole('button', { name: 'Ver lote completo' })).toBeVisible();
   expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
@@ -205,22 +205,50 @@ it('keeps explicit selections from earlier pages and exports exactly those IDs',
   expect(mocks.pdf.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([id(1), id(51)]);
 });
 
-it('restarts from the first cursor on a revision change without mixing old rows', async () => {
+it('keeps the visible page and rows while a new revision is loading', async () => {
   const user = userEvent.setup(); start();
-  await user.click(await screen.findByLabelText('Selecionar peça 00000001'));
-  mocks.summary.mockResolvedValue(summary('2'));
-  const normal = mocks.page.getMockImplementation();
-  mocks.page.mockImplementation(async input => {
-    if (input.after && input.revision === '1') throw Object.assign(new Error('Os dados mudaram. A leitura será reiniciada a partir de uma nova revisão.'), { code: '40001', revisionChanged: true });
-    return normal(input);
-  });
-  await user.click(screen.getByRole('button', { name: 'Próxima', exact: true }));
-  await waitFor(() => expect(mocks.summary).toHaveBeenCalledTimes(2));
   await screen.findByLabelText('Selecionar peça 00000001');
-  expect(screen.getByLabelText('Selecionar peça 00000001')).not.toBeChecked();
-  expect(screen.queryByLabelText('Selecionar peça 00000051')).not.toBeInTheDocument();
-  expect(screen.getByText(/consulta foi reiniciada/)).toBeInTheDocument();
-  expect(mocks.page.mock.calls.at(-1)[0]).toMatchObject({ after: null, revision: '2' });
+  await user.click(screen.getByRole('button', { name: 'Próxima', exact: true }));
+  const row = await screen.findByLabelText('Selecionar peça 00000051');
+  let release;
+  const normal = mocks.page.getMockImplementation();
+  mocks.page.mockImplementation(input => input.revision === '2'
+    ? new Promise(resolve => { release = () => resolve(normal(input)); })
+    : normal(input));
+  const detailKey = client.getQueryCache().findAll({ queryKey: ['order-consultation'] })[0].queryKey;
+  await act(async () => { client.setQueryData(detailKey, summary('2')); });
+  await waitFor(() => expect(release).toBeTypeOf('function'));
+  expect(screen.getByText('Página 2 de 3')).toBeVisible();
+  expect(screen.getByLabelText('Selecionar peça 00000051')).toBe(row);
+  expect(row).toBeDisabled();
+  await act(async () => { release(); });
+  await waitFor(() => expect(row).toBeEnabled());
+  expect(mocks.page.mock.calls.at(-1)[0]).toMatchObject({ after: id(50), revision: '2' });
+});
+
+it('shows physical pending pieces by default and distinguishes the complementary route', async () => {
+  const user = userEvent.setup();
+  const specimens = [
+    { ...rows[0], route_steps: ['cut', 'separation', 'packaging'], completed_steps: ['cut'] },
+    { ...rows[1], route_steps: ['cut'], completed_steps: [] },
+  ];
+  mocks.summary.mockResolvedValue(withOfficial('1'));
+  mocks.packagingStatus.mockImplementation(notify => notify({ active: official }));
+  mocks.page.mockImplementation(async ({ revision, filters }) => {
+    const visible = specimens.map(row => ({ ...row, progress: consultationProgress(row, filters) }))
+      .filter(row => row.progress.state !== 'completed');
+    return { revision, rows: visible, filtered_records: visible.length, filtered_quantity: visible.length };
+  });
+  start('');
+  expect(await screen.findByLabelText('Selecionar peça 00000002')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('live');
+  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Percurso' }), 'extended');
+  expect(await screen.findByLabelText('Selecionar peça 00000001')).toBeVisible();
+  expect(screen.getByText('2 peças · 2 registros no filtro')).toBeVisible();
+  expect(mocks.page.mock.calls.at(-1)[0].filters).toMatchObject({ status: 'pending', routeMode: 'extended' });
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Mostrar na consulta' }), 'missing');
+  expect(await screen.findByLabelText('Selecionar peça CSV-1 · linha 2')).toBeVisible();
 });
 
 it('does not export when the authoritative revision guard detects a newer composition', async () => {
@@ -232,15 +260,16 @@ it('does not export when the authoritative revision guard detects a newer compos
   expect(mocks.full).not.toHaveBeenCalled(); expect(mocks.pdf).not.toHaveBeenCalled();
 });
 
-it('closes an open detail on a new revision without automatically downloading the composition again', async () => {
+it('keeps an open detail on a new revision without automatically downloading the composition again', async () => {
   const user = userEvent.setup(); start();
   await user.click(await screen.findByRole('button', { name: 'Ver detalhes da peça 00000001', exact: true }));
   await waitFor(() => expect(mocks.full).toHaveBeenCalledOnce());
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   const detailKey = client.getQueryCache().findAll({ queryKey: ['order-consultation'] })[0].queryKey;
   await act(async () => { client.setQueryData(detailKey, summary('2')); });
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
   expect(mocks.full).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole('button', { name: 'Fechar detalhes' }));
   await user.click(await screen.findByRole('button', { name: 'Ver detalhes da peça 00000001', exact: true }));
   await waitFor(() => expect(mocks.full).toHaveBeenCalledTimes(2));
 });
