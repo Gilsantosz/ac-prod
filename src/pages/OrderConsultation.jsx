@@ -787,7 +787,7 @@ export default function OrderConsultation() {
     </Dialog>
     <Dialog open={Boolean(selectedPiece)} onOpenChange={open => { if (!open) setPieceId(null); }}>
       <DialogContent className={CONSULTATION_PIECE_DIALOG_CLASS}>
-        {selectedPiece && <ConsultationPieceDetailContent piece={selectedPiece} sector={sector} drawingPiece={drawingPiece} detailPhysicalRows={detailPhysicalRows} sourceOrderPiece={sourceOrderPiece}
+        {selectedPiece && <ConsultationPieceDetailContent piece={selectedPiece} sector={sector} drawingPiece={drawingPiece} detailPhysicalRows={detailPhysicalRows} sourceOrderPiece={sourceOrderPiece} routeMode={missingOnly ? undefined : routeMode}
           feedback={pagedReads && !detailRevisionMatches ? <p className="text-xs text-muted-foreground">A consulta recebeu uma nova revisão. Reabra o detalhe para executar ações nesta revisão.</p> : exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}>
           <DialogFooter className="piece-reference-footer shrink-0">
             <Button variant="outline" disabled={!canExport || selectedPiece.is_replacement || !detailLabelRows.length} onClick={() => exportLabels(true, [selectedPiece.id])}><Printer aria-hidden="true" />Imprimir etiqueta</Button>

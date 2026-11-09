@@ -21,7 +21,10 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   const canonicalTotals = filters.category === 'all' && filters.status === 'all'
     && !String(filters.measureSearch || '').trim() && !String(filters.descriptionSearch || '').trim()
     && !String(filters.search || '').trim();
-  const includeTotals = !canonicalTotals;
+  const confirmed = lastConfirmed.current;
+  const cachedTotals = confirmed?.scope === scope && confirmed.view.revision === summary?.revision
+    ? confirmed.view : null;
+  const includeTotals = !canonicalTotals && !cachedTotals;
   const seededPage = enabled && page === 1 && canonicalTotals && filters.population === 'original'
     && summary?.initial_missing === Boolean(missingOnly) && pageSize === (missingOnly ? 3 : 50)
     && summary?.initial_page?.revision === summary.revision ? summary.initial_page : undefined;
@@ -92,7 +95,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   const population = filters.population === 'replacement' ? 'replacement' : 'original';
   const canonicalSummary = (missingOnly ? summary?.missing_summary_by_population : summary?.summary_by_population)?.[population];
   const totals = result?.filtered_records != null ? result : canonicalTotals && canonicalSummary
-    ? { filtered_records: canonicalSummary.records, filtered_quantity: canonicalSummary.quantity } : null;
+    ? { filtered_records: canonicalSummary.records, filtered_quantity: canonicalSummary.quantity } : cachedTotals;
   const pastEnd = Boolean(result && page > 1 && result.rows.length === 0);
   const fresh = Boolean(result && totals && !pastEnd && !readError);
   const canDisplay = enabled && summary?.found && !denied;
