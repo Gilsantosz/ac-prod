@@ -192,6 +192,7 @@ export function ClientLotHierarchy({
   selectedLotIds = [],
   onSelect,
   renderDetailPanel,
+  specialsByLot = null,
 }) {
   const grouped = groupClientLotsByCustomer(clientLots);
   const expandedIds = new Set(
@@ -258,6 +259,17 @@ export function ClientLotHierarchy({
                           <span className="flex items-center gap-1 text-muted-foreground"><PackageCheck className="w-3.5 h-3.5" /> Peças</span>
                           <strong className="block mt-1">{lot.ready_for_separation_pieces || 0}/{lot.total_pieces || 0}</strong>
                         </div>
+                        {specialsByLot?.[lot.lot_id] && Number(specialsByLot[lot.lot_id].special_quantity) > 0 && (
+                          <div className="col-span-2 flex items-center justify-between rounded-xl bg-amber-500/10 px-3 py-2" title="Peças especiais do pedido (marcenaria, réguas, pivotantes, grandes…)">
+                            <span className="text-amber-700">🧩 Peças especiais</span>
+                            <strong className="text-amber-800">
+                              {Number(specialsByLot[lot.lot_id].special_quantity)}
+                              {Number(specialsByLot[lot.lot_id].special_pending_quantity) > 0
+                                ? ` · ${Number(specialsByLot[lot.lot_id].special_pending_quantity)} pendentes`
+                                : ' · prontas'}
+                            </strong>
+                          </div>
+                        )}
                         <div className="col-span-2 flex flex-col gap-1.5 rounded-xl bg-secondary/35 p-3">
                           <div className="flex items-center justify-between w-full">
                             <span className="text-muted-foreground">Previsão: {formatForecastDate(lot.predicted_ready_at)}</span>
