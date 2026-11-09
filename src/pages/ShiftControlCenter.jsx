@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, AlertTriangle, ArrowUpRight, BellRing, CheckCircle2, CircleDashed, ClipboardCheck, Factory, Gauge, Layers3,
-  PackageOpen, Radar, RefreshCw, RotateCcw, ShieldCheck, Target, Trophy, UsersRound,
+  Activity, ArrowUpRight, BellRing, ClipboardCheck, Factory, Gauge, Layers3, Radar, RefreshCw, RotateCcw, ShieldCheck, Target,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ReferenceMetric, ReferencePage, ReferencePageHeader, ReferencePanel } from '@/components/design/ReferencePage';
@@ -24,7 +23,10 @@ import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLot
 import {
   ageLabel, buildCellBoard, buildDataHealth, fetchShiftCenterSummary, groupAlertsByCause, isOlderThan, rankLots,
 } from '@/lib/shiftCenter';
+import ShiftCenterShortcuts from '@/components/management/ShiftCenterShortcuts';
+import { markShiftCenterTrail } from '@/lib/shiftCenterNavigation';
 import '@/styles/reference-pages.css';
+import '@/styles/shift-center.css';
 
 const REFRESH_MS = 60_000;
 const QUERY = { refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1, staleTime: 30_000, refetchInterval: REFRESH_MS };
@@ -32,7 +34,15 @@ const todayInSaoPaulo = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Amer
 const fmt = value => Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const timeLabel = iso => (Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '—');
 const toneFor = percent => percent == null ? 'slate' : percent >= 100 ? 'green' : percent >= 80 ? 'amber' : 'rose';
-const BAR = { green: 'bg-emerald-500', amber: 'bg-amber-500', rose: 'bg-rose-500', slate: 'bg-slate-400', blue: 'bg-primary' };
+// Degradês no padrão do progresso consolidado do painel (GeneralLotProgressPanel).
+const BAR = {
+  green: 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-400 shadow-[0_0_10px_rgba(16,185,129,0.35)]',
+  amber: 'bg-gradient-to-r from-amber-500 via-orange-400 to-yellow-400 shadow-[0_0_10px_rgba(245,158,11,0.35)]',
+  rose: 'bg-gradient-to-r from-rose-500 via-red-500 to-orange-500 shadow-[0_0_10px_rgba(244,63,94,0.35)]',
+  slate: 'bg-gradient-to-r from-slate-400 to-slate-300',
+  blue: 'bg-gradient-to-r from-blue-500 via-sky-500 to-indigo-600 shadow-[0_0_12px_rgba(59,130,246,0.4)]',
+};
+const STATUS_EMOJI = { green: '🟢', amber: '🟡', rose: '🔴', slate: '⚪', blue: '🔵' };
 const SEVERITY = {
   critical: ['Crítico', 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'],
   high: ['Alto', 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'],
@@ -42,15 +52,15 @@ const SEVERITY = {
 
 function Bar({ value, tone = 'blue', label }) {
   const width = Math.max(0, Math.min(100, Number(value) || 0));
-  return <div className="h-2 w-full overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(width)}>
-    <div className={`h-full rounded-full ${BAR[tone]}`} style={{ width: `${width}%` }} />
+  return <div className="lf-shift-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(width)}>
+    <div className={BAR[tone]} style={{ width: `${width}%` }} />
   </div>;
 }
 
 function PanelState({ loading, error, empty, children }) {
-  if (error) return <p role="alert" className="text-xs text-rose-600">Não foi possível carregar agora. Use Atualizar.</p>;
+  if (error) return <p role="alert" className="text-xs text-rose-600">❌ Não foi possível carregar agora. Use Atualizar.</p>;
   if (loading) return <p role="status" className="text-xs text-muted-foreground">Carregando…</p>;
-  if (empty) return <p className="text-xs text-muted-foreground">{empty}</p>;
+  if (empty) return <p className="text-xs text-muted-foreground">✅ {empty}</p>;
   return children;
 }
 
@@ -58,32 +68,42 @@ function PanelLink({ to, children }) {
   return <Link to={to} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">{children}<ArrowUpRight aria-hidden="true" className="h-3 w-3" /></Link>;
 }
 
+/** Cartão de indicador que leva à fonte do número. */
+function MetricLink({ to, ...metric }) {
+  const card = <ReferenceMetric {...metric}>{to && <span className="lf-shift-card-hint" aria-hidden="true">Abrir <ArrowUpRight className="h-3 w-3" /></span>}</ReferenceMetric>;
+  return to ? <Link to={to} className="lf-shift-card">{card}</Link> : card;
+}
+
+const cellHref = cell => `/?cell=${encodeURIComponent(cell)}`;
+
 function CellBoard({ board, loading, error, partialExternal }) {
-  return <ReferencePanel title="Meta x realizado por célula" icon={Target}
-    description="Hoje, na mesma base do painel de produtividade. Peças, metros e chapas não são somados."
+  return <ReferencePanel title="🎯 Meta x realizado por célula" icon={Target}
+    description="Hoje, na mesma base do painel de produtividade. Peças, metros e chapas não são somados. Toque na célula para abrir o painel dela."
     actions={<PanelLink to="/">Painéis</PanelLink>}>
     <PanelState loading={loading} error={error} empty={!board.rows.length && 'Nenhuma meta ou produção registrada hoje neste setor.'}>
-      <ul className="space-y-3" aria-label="Células do turno">
+      <ul className="space-y-2.5" aria-label="Células do turno">
         {board.rows.map(row => {
           const tone = row.state === 'confirmed' ? toneFor(row.attainment) : 'slate';
           const isBottleneck = board.bottleneck?.key === row.key;
-          return <li key={row.key} className={`rounded-lg border px-3 py-2.5 ${isBottleneck ? 'border-rose-500/40 bg-rose-500/[0.05]' : 'border-border/60'}`}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-sm font-bold text-foreground">{row.cell}
-                {isBottleneck && <span className="ml-2 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">Gargalo</span>}
+          return <li key={row.key}>
+            <Link to={cellHref(row.cell)} className={`lf-shift-row border px-3.5 py-3 ${isBottleneck ? 'border-rose-500/40 bg-rose-500/[0.05]' : 'border-border/50 bg-secondary/20'}`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-sm font-bold text-foreground"><span aria-hidden="true">{STATUS_EMOJI[tone]} </span>{row.cell}
+                  {isBottleneck && <span className="ml-2 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">🚨 Gargalo</span>}
+                </p>
+                <p className="text-xs tabular-nums text-muted-foreground">
+                  <strong className="text-foreground">{fmt(row.produced)}</strong>{row.target != null && <> de {fmt(row.target)}</>} {row.unitLabel}
+                  {row.state === 'confirmed' && <strong className={`ml-2 text-base ${tone === 'green' ? 'text-emerald-600' : tone === 'amber' ? 'text-amber-600' : 'text-rose-600'}`}>{fmt(row.attainment)}%</strong>}
+                </p>
+              </div>
+              <div className="mt-2"><Bar value={row.progress ?? 0} tone={tone} label={`Andamento de ${row.cell}`} /></div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                {row.state === 'confirmed' ? (row.gap ? `Faltam ${fmt(row.gap)} ${row.unitLabel} para a meta do dia.` : '🏆 Meta do dia alcançada.')
+                  : row.state === 'partial' ? 'Parcial: inclui baixas confirmadas sem turno ou meta incompatível; o percentual fica suspenso.'
+                    : row.state === 'no_production' ? 'Meta prevista sem apontamento até agora.' : 'Produção sem meta cadastrada nesta unidade.'}
+                {row.readings > 0 && <> · 📦 {fmt(row.readings)} bipagens, última às {timeLabel(row.lastReadingAt)}</>}
               </p>
-              <p className="text-xs tabular-nums text-muted-foreground">
-                <strong className="text-foreground">{fmt(row.produced)}</strong>{row.target != null && <> de {fmt(row.target)}</>} {row.unitLabel}
-                {row.state === 'confirmed' && <strong className={`ml-2 ${tone === 'green' ? 'text-emerald-600' : tone === 'amber' ? 'text-amber-600' : 'text-rose-600'}`}>{fmt(row.attainment)}%</strong>}
-              </p>
-            </div>
-            <div className="mt-2"><Bar value={row.progress ?? 0} tone={tone} label={`Andamento de ${row.cell}`} /></div>
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              {row.state === 'confirmed' ? (row.gap ? `Faltam ${fmt(row.gap)} ${row.unitLabel} para a meta do dia.` : 'Meta do dia alcançada.')
-                : row.state === 'partial' ? 'Parcial: inclui baixas confirmadas sem turno ou meta incompatível; o percentual fica suspenso.'
-                  : row.state === 'no_production' ? 'Meta prevista sem apontamento até agora.' : 'Produção sem meta cadastrada nesta unidade.'}
-              {row.readings > 0 && <> · {fmt(row.readings)} bipagens, última às {timeLabel(row.lastReadingAt)}</>}
-            </p>
+            </Link>
           </li>;
         })}
       </ul>
@@ -94,24 +114,30 @@ function CellBoard({ board, loading, error, partialExternal }) {
 
 function LotsPanel({ lots, loading, error }) {
   const rows = [...lots.active, ...lots.done].slice(0, 8);
-  return <ReferencePanel title="Lotes em produção" icon={Layers3}
-    description="Mais adiantados primeiro: são os próximos a liberar pedidos para a separação."
+  return <ReferencePanel title="🏭 Lotes em produção" icon={Layers3}
+    description="Mais adiantados primeiro: são os próximos a liberar pedidos para a separação. Toque no lote para o acompanhamento."
     actions={<PanelLink to="/acompanhamento-lotes">Acompanhamento</PanelLink>}>
     <PanelState loading={loading} error={error} empty={!rows.length && 'Nenhum lote em produção neste setor.'}>
-      <ul className="space-y-3" aria-label="Lotes em produção">
-        {rows.map(lot => <li key={lot.batch_id} className="rounded-lg border border-border/60 px-3 py-2.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-bold text-foreground">Lote {lot.code}
-              {lot.progress >= 100 && <span className="ml-2 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">Produção concluída</span>}
-            </p>
-            <p className="text-xs tabular-nums text-muted-foreground"><strong className="text-foreground">{fmt(lot.progress)}%</strong> das operações · {fmt(lot.completedParts)}/{fmt(lot.totalParts)} peças · {fmt(lot.customers_count)} clientes</p>
-          </div>
-          <div className="mt-2"><Bar value={lot.progress} tone={lot.progress >= 100 ? 'green' : lot.progress >= 50 ? 'blue' : 'amber'} label={`Andamento do lote ${lot.code}`} /></div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-            <PanelLink to={`/integridade-lote?generalLot=${encodeURIComponent(lot.code)}&separacao=1`}>Qual pedido sai primeiro?</PanelLink>
-            <PanelLink to={`/consulta-pedidos?kind=general_lot&id=${encodeURIComponent(lot.batch_id)}`}>Composição e especiais</PanelLink>
-          </div>
-        </li>)}
+      <ul className="space-y-2.5" aria-label="Lotes em produção">
+        {rows.map(lot => {
+          const tone = lot.progress >= 100 ? 'green' : lot.progress >= 50 ? 'blue' : 'amber';
+          return <li key={lot.batch_id} className="rounded-xl border border-border/50 bg-secondary/20">
+            <Link to={`/acompanhamento-lotes?generalLot=${encodeURIComponent(lot.code)}`} className="lf-shift-row px-3.5 pt-3 pb-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-sm font-bold text-foreground"><span aria-hidden="true">🏭 </span>Lote <span className="font-mono">{lot.code}</span>
+                  {lot.progress >= 100 && <span className="ml-2 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">✅ Produção concluída</span>}
+                </p>
+                <p className="text-xs tabular-nums text-muted-foreground"><strong className={`text-base ${tone === 'green' ? 'text-emerald-600' : tone === 'blue' ? 'text-blue-600 dark:text-blue-400' : 'text-amber-600'}`}>{fmt(lot.progress)}%</strong> das operações</p>
+              </div>
+              <div className="mt-2"><Bar value={lot.progress} tone={tone} label={`Andamento do lote ${lot.code}`} /></div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">🧩 {fmt(lot.completedParts)}/{fmt(lot.totalParts)} peças finalizadas · 👤 {fmt(lot.customers_count)} clientes</p>
+            </Link>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 px-3.5 pb-2.5">
+              <PanelLink to={`/integridade-lote?generalLot=${encodeURIComponent(lot.code)}&separacao=1`}>🥇 Qual pedido sai primeiro?</PanelLink>
+              <PanelLink to={`/consulta-pedidos?kind=general_lot&id=${encodeURIComponent(lot.batch_id)}`}>🔎 Composição e especiais</PanelLink>
+            </div>
+          </li>;
+        })}
       </ul>
     </PanelState>
   </ReferencePanel>;
@@ -119,52 +145,70 @@ function LotsPanel({ lots, loading, error }) {
 
 function ReplacementsPanel({ replacements, loading, error }) {
   const now = new Date();
-  return <ReferencePanel title="Reposições abertas" icon={RotateCcw}
+  const max = Math.max(1, ...((replacements?.by_cell || []).map(cell => Number(cell.open) || 0)));
+  return <ReferencePanel title="🔄 Reposições abertas" icon={RotateCcw}
     description="Pedidos esperando peça de reposição, da mais antiga para a mais nova. Acima de 24 h trava a separação."
-    actions={<PanelLink to="/reposicao">Reposições</PanelLink>}>
+    actions={<PanelLink to="/reposicao?prazo=atrasadas">Atrasadas</PanelLink>}>
     <PanelState loading={loading} error={error} empty={replacements && !replacements.open && 'Nenhuma reposição aberta.'}>
       {replacements && <>
         <ul className="space-y-2" aria-label="Reposições por pedido">
           {(replacements.by_lot || []).map(row => {
             const late = isOlderThan(row.oldest_at, 24, now);
-            return <li key={`${row.general_lot_code}-${row.lot_code}-${row.order_number}`} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-foreground">Pedido {row.order_number || row.lot_code || '—'}{row.general_lot_code ? ` · lote ${row.general_lot_code}` : ''}</p>
-                {row.customer_name && <p className="truncate text-[11px] text-muted-foreground" title={row.customer_name}>{row.customer_name}</p>}
-              </div>
-              <div className="shrink-0 text-right text-[11px]">
-                <p className="font-bold tabular-nums text-foreground">{fmt(row.open)} peça(s)</p>
-                <p className={late ? 'font-semibold text-rose-600' : 'text-muted-foreground'}>há {ageLabel(row.oldest_at, now)}</p>
-              </div>
+            const order = row.order_number || row.lot_code || '';
+            return <li key={`${row.general_lot_code}-${row.lot_code}-${row.order_number}`}>
+              <Link to={`/reposicao?busca=${encodeURIComponent(order)}`} className="lf-shift-row flex items-center justify-between gap-3 border border-border/50 bg-secondary/20 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-foreground"><span aria-hidden="true">{late ? '🔴 ' : '🟡 '}</span>Pedido {order || '—'}{row.general_lot_code ? ` · lote ${row.general_lot_code}` : ''}</p>
+                  {row.customer_name && <p className="truncate text-[11px] text-muted-foreground" title={row.customer_name}>{row.customer_name}</p>}
+                </div>
+                <div className="shrink-0 text-right text-[11px]">
+                  <p className="font-bold tabular-nums text-foreground">{fmt(row.open)} peça(s)</p>
+                  <p className={late ? 'font-semibold text-rose-600' : 'text-muted-foreground'}>há {ageLabel(row.oldest_at, now)}</p>
+                </div>
+              </Link>
             </li>;
           })}
         </ul>
-        {(replacements.by_cell || []).length > 0 && <p className="mt-3 text-[11px] text-muted-foreground">Origem: {(replacements.by_cell || []).map(cell => `${cell.cell} ${fmt(cell.open)}`).join(' · ')}</p>}
+        {(replacements.by_cell || []).length > 0 && <div className="mt-3 space-y-1.5" aria-label="Reposições por célula de origem">
+          <p className="text-[11px] font-semibold text-muted-foreground">📊 Origem das reposições</p>
+          {(replacements.by_cell || []).map(cell => <div key={cell.cell} className="grid grid-cols-[110px_1fr_44px] items-center gap-2 text-[11px]">
+            <span className="truncate text-muted-foreground" title={cell.cell}>{cell.cell}</span>
+            <Bar value={(Number(cell.open) / max) * 100} tone="rose" label={`Reposições de ${cell.cell}`} />
+            <strong className="text-right tabular-nums text-foreground">{fmt(cell.open)}</strong>
+          </div>)}
+        </div>}
       </>}
     </PanelState>
   </ReferencePanel>;
 }
 
 function AlertsPanel({ alerts, loading, error }) {
-  return <ReferencePanel title="Alertas por causa" icon={BellRing}
+  const max = Math.max(1, ...((alerts?.causes || []).map(cause => cause.count)));
+  return <ReferencePanel title="🚨 Alertas por causa" icon={BellRing}
     description="Alertas ativos agrupados pelo motivo. Resolva a causa, não cada aviso."
-    actions={<PanelLink to="/alertas-mes">Alertas MES</PanelLink>}>
+    actions={<PanelLink to="/alertas-mes/dashboard">Painel de alertas</PanelLink>}>
     <PanelState loading={loading} error={error} empty={alerts && !alerts.causes.length && 'Nenhum alerta ativo.'}>
       {alerts && <ul className="space-y-2" aria-label="Alertas por causa">
         {alerts.causes.slice(0, 7).map(cause => {
           const [label, className] = SEVERITY[cause.severity] || SEVERITY.info;
-          return <li key={cause.kind} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-foreground">{cause.label}</p>
-              <p className="truncate text-[11px] text-muted-foreground">
-                {cause.lots.length ? `Lotes ${cause.lots.slice(0, 4).join(', ')}${cause.lots.length > 4 ? '…' : ''}` : 'Sem lote informado'}
-                {cause.pieces > 0 && ` · ${fmt(cause.pieces)} peças`}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${className}`}>{label}</span>
-              <strong className="w-10 text-right text-sm tabular-nums text-foreground">{fmt(cause.count)}</strong>
-            </div>
+          const tone = ['critical', 'high'].includes(cause.severity) ? 'rose' : cause.severity === 'warning' ? 'amber' : 'slate';
+          return <li key={cause.kind}>
+            <Link to="/alertas-mes/dashboard" className="lf-shift-row border border-border/50 bg-secondary/20 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-foreground"><span aria-hidden="true">{STATUS_EMOJI[tone]} </span>{cause.label}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {cause.lots.length ? `🏭 Lotes ${cause.lots.slice(0, 4).join(', ')}${cause.lots.length > 4 ? '…' : ''}` : 'Sem lote informado'}
+                    {cause.pieces > 0 && ` · 🧩 ${fmt(cause.pieces)} peças`}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${className}`}>{label}</span>
+                  <strong className="w-10 text-right text-sm tabular-nums text-foreground">{fmt(cause.count)}</strong>
+                </div>
+              </div>
+              <div className="mt-2"><Bar value={(cause.count / max) * 100} tone={tone} label={`Volume de ${cause.label}`} /></div>
+            </Link>
           </li>;
         })}
       </ul>}
@@ -172,20 +216,27 @@ function AlertsPanel({ alerts, loading, error }) {
   </ReferencePanel>;
 }
 
+const HEALTH_EMOJI = { downtime: '⏱️', collection: '📦', blocked: '❌', targets: '🎯', analysis: '⚠️', deadline: '📅' };
 function DataHealthPanel({ items, loading }) {
-  return <ReferencePanel title="Confiabilidade dos números" icon={ShieldCheck}
+  return <ReferencePanel title="🛡️ Confiabilidade dos números" icon={ShieldCheck}
     description="O que falta registrar para a central refletir a fábrica. Nenhum valor é estimado para cobrir a falta.">
     <PanelState loading={loading} empty={!items.length && 'Os dados de hoje estão completos.'}>
       <ul className="grid gap-2 md:grid-cols-2" aria-label="Pendências de dados">
-        {items.map(item => <li key={item.id} className="flex gap-3 rounded-lg border border-border/60 px-3 py-2.5">
-          {item.tone === 'slate' ? <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            : <AlertTriangle aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${item.tone === 'rose' ? 'text-rose-600' : 'text-amber-600'}`} />}
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-foreground">{item.title}</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">{item.detail}</p>
-            {item.action && <div className="mt-1"><PanelLink to={item.action.path}>{item.action.label}</PanelLink></div>}
-          </div>
-        </li>)}
+        {items.map(item => {
+          const body = <>
+            <span aria-hidden="true" className="text-lg leading-none">{HEALTH_EMOJI[item.id] || '⚠️'}</span>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-foreground">{item.title}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{item.detail}</p>
+              {item.action && <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary">{item.action.label}<ArrowUpRight aria-hidden="true" className="h-3 w-3" /></span>}
+            </div>
+          </>;
+          const tone = item.tone === 'rose' ? 'border-rose-500/30 bg-rose-500/[0.04]' : item.tone === 'amber' ? 'border-amber-500/30 bg-amber-500/[0.05]' : 'border-border/60';
+          return <li key={item.id}>
+            {item.action ? <Link to={item.action.path} className={`lf-shift-row flex gap-3 border px-3.5 py-3 ${tone}`}>{body}</Link>
+              : <div className={`flex gap-3 rounded-xl border px-3.5 py-3 ${tone}`}>{body}</div>}
+          </li>;
+        })}
       </ul>
     </PanelState>
   </ReferencePanel>;
@@ -244,8 +295,10 @@ function ShiftCenterContent({ scope, userId, user }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
   const mainLoading = analysisStatus === 'loading';
   const partialExternal = board.rows.some(row => row.state === 'partial');
+  // Qualquer link aberto daqui mantém os atalhos da central na página de destino.
+  const rememberTrail = event => { if (event.target.closest?.('a[href]')) markShiftCenterTrail(userId); };
 
-  return <ReferencePage className="lf-shift-center" data-reference-page="shift-center">
+  return <ReferencePage className="lf-shift-center" data-reference-page="shift-center" onClickCapture={rememberTrail}>
     <ReferencePageHeader eyebrow="Gestão" title="Central do Turno" icon={Radar}
       description={`${scope.name || 'Setor'} · ${today.split('-').reverse().join('/')} · meta, lotes, problemas e confiabilidade dos dados em uma tela. Atualiza a cada minuto.`}
       filters={<label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">Turno
@@ -254,27 +307,29 @@ function ShiftCenterContent({ scope, userId, user }) {
           <option value="all">Dia inteiro</option>{shifts.map(item => <option key={item} value={item}>{item}</option>)}
         </select></label>}
       actions={<>
-        <span className="text-[11px] text-muted-foreground">{updatedAt ? `Atualizado às ${timeLabel(new Date(updatedAt).toISOString())}` : ''}</span>
+        <span className="text-[11px] text-muted-foreground">{updatedAt ? `🕒 Atualizado às ${timeLabel(new Date(updatedAt).toISOString())}` : ''}</span>
         <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing} className="gap-2"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Atualizar</Button>
       </>} />
 
+    <ShiftCenterShortcuts user={user} pathname="/central-turno" />
+
     <div className="lf-reference-metrics" aria-label="Indicadores do turno">
-      <ReferenceMetric label="Meta do dia" icon={Gauge} tone={toneFor(board.attainment)}
+      <MetricLink to="/" label="🎯 Meta do dia" icon={Gauge} tone={toneFor(board.attainment)}
         value={mainLoading ? '…' : board.attainment == null ? '—' : `${fmt(board.attainment)}%`}
         caption={board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem célula com meta e produção comparáveis'} />
-      <ReferenceMetric label="Gargalo agora" icon={Activity} tone={board.bottleneck ? 'rose' : 'green'}
+      <MetricLink to={board.bottleneck ? cellHref(board.bottleneck.cell) : '/'} label="🚨 Gargalo agora" icon={Activity} tone={board.bottleneck ? 'rose' : 'green'}
         value={mainLoading ? '…' : board.bottleneck?.cell || 'Nenhum'}
         caption={board.bottleneck ? `${fmt(board.bottleneck.attainment)}% · faltam ${fmt(board.bottleneck.gap)} ${board.bottleneck.unitLabel}` : 'Nenhuma célula comparável abaixo da meta'} />
-      {can.lots && <ReferenceMetric label="Lotes em produção" icon={Factory} tone="blue"
+      {can.lots && <MetricLink to="/acompanhamento-lotes" label="🏭 Lotes em produção" icon={Factory} tone="blue"
         value={summary.isLoading ? '…' : fmt(lots.total)} caption={lots.average == null ? 'Sem lotes abertos' : `Andamento médio ${fmt(lots.average)}% · ${lots.done.length} com produção concluída`} />}
-      {can.replacements && <ReferenceMetric label="Reposições abertas" icon={RotateCcw} tone={replacements?.delayed ? 'rose' : replacements?.open ? 'amber' : 'green'}
-        value={summary.isLoading ? '…' : fmt(replacements?.open)}
-        caption={replacements?.open ? `${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}` : 'Nada aguardando reposição'} />}
-      {can.alerts && <ReferenceMetric label="Alertas ativos" icon={BellRing} tone={alertCauses?.critical ? 'rose' : alertCauses?.total ? 'amber' : 'green'}
-        value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)}
+      {can.replacements && <MetricLink to={replacements?.delayed ? '/reposicao?prazo=atrasadas' : '/reposicao'} label="🔄 Reposições abertas" icon={RotateCcw}
+        tone={replacements?.delayed ? 'rose' : replacements?.open ? 'amber' : 'green'} value={summary.isLoading ? '…' : fmt(replacements?.open)}
+        caption={replacements?.open ? `🔴 ${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}` : 'Nada aguardando reposição'} />}
+      {can.alerts && <MetricLink to="/alertas-mes/dashboard" label="🚨 Alertas ativos" icon={BellRing}
+        tone={alertCauses?.critical ? 'rose' : alertCauses?.total ? 'amber' : 'green'} value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)}
         caption={alertCauses ? `${fmt(alertCauses.critical)} altos/críticos em ${alertCauses.causes.length} causa(s)` : 'Alertas indisponíveis'} />}
-      {can.quality && <ReferenceMetric label="Não conformidades" icon={ClipboardCheck} tone={quality?.critical || quality?.overdue ? 'rose' : quality?.open ? 'amber' : 'green'}
-        value={summary.isLoading ? '…' : fmt(quality?.open)}
+      {can.quality && <MetricLink to="/qualidade/nao-conformidades" label="🧪 Não conformidades" icon={ClipboardCheck}
+        tone={quality?.critical || quality?.overdue ? 'rose' : quality?.open ? 'amber' : 'green'} value={summary.isLoading ? '…' : fmt(quality?.open)}
         caption={quality?.open ? `${fmt(quality.critical)} graves · ${fmt(quality.overdue)} com prazo vencido` : 'Nenhuma NC aberta'} />}
     </div>
 
@@ -286,14 +341,6 @@ function ShiftCenterContent({ scope, userId, user }) {
     </div>
 
     <DataHealthPanel items={health} loading={summary.isLoading} />
-
-    <nav aria-label="Atalhos de gestão" className="flex flex-wrap gap-2">
-      {[['/resumo-diario', 'Resumo diário', ClipboardCheck], ['/oee', 'OEE', Gauge], ['/capacidade-pessoas', 'Cobertura de pessoas', UsersRound],
-        ['/integridade-lote', 'Integridade do lote', PackageOpen], ['/gamificacao', 'Ranking', Trophy], ['/qualidade', 'Qualidade', CheckCircle2]]
-        .filter(([path]) => canUserViewRoute(user, path))
-        .map(([path, label, Icon]) => <Link key={path} to={path} className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
-          <Icon aria-hidden="true" className="h-3.5 w-3.5" />{label}</Link>)}
-    </nav>
   </ReferencePage>;
 }
 

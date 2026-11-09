@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight, CheckCircle2, CheckSquare, Download, FileText,
@@ -57,9 +57,12 @@ export default function ReplacementPage() {
   const [activeTab, setActiveTab] = useState('active');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
-  const [deadlineFilter, setDeadlineFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [searchDraft, setSearchDraft] = useState('');
+  // Links da Central do Turno: ?prazo=atrasadas e ?busca=<pedido>.
+  const [entryParams] = useSearchParams();
+  const entrySearch = String(entryParams.get('busca') || '').trim().slice(0, 80);
+  const [deadlineFilter, setDeadlineFilter] = useState(() => (entryParams.get('prazo') === 'atrasadas' ? 'delayed' : 'all'));
+  const [search, setSearch] = useState(entrySearch);
+  const [searchDraft, setSearchDraft] = useState(entrySearch);
   const [searchMode, setSearchMode] = useState('all');
   const [page, setPage] = useState(0);
   const workspace = useSectorWorkspace();

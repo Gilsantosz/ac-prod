@@ -54,9 +54,18 @@ describe('Central do Turno', () => {
     expect(within(metrics).getByText('76,7%')).toBeInTheDocument();
     expect(within(metrics).getByText('1 de 3 células na meta')).toBeInTheDocument();
     expect(within(metrics).getByText('465')).toBeInTheDocument();
+    // Cada indicador abre a fonte da informação.
+    expect(within(metrics).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+      '/', '/?cell=Borda', '/acompanhamento-lotes', '/reposicao?prazo=atrasadas', '/alertas-mes/dashboard', '/qualidade/nao-conformidades']);
+    // Atalhos no topo, e o clique guarda a trilha para manter os atalhos na página de destino.
+    const shortcuts = screen.getByRole('navigation', { name: 'Atalhos da Central do Turno' });
+    expect(within(shortcuts).getByRole('link', { name: /Resumo diário/ })).toHaveAttribute('href', '/resumo-diario');
+    within(shortcuts).getByRole('link', { name: /OEE/ }).click();
+    expect(JSON.parse(sessionStorage.getItem('lf-shift-center-trail:v1'))).toEqual(expect.objectContaining({ userId: 'gestor' }));
 
     const cells = screen.getByRole('list', { name: 'Células do turno' });
-    expect(within(cells).getAllByRole('listitem')[0]).toHaveTextContent('BordaGargalo');
+    expect(within(cells).getAllByRole('listitem')[0]).toHaveTextContent(/Borda.*Gargalo/);
+    expect(within(cells).getAllByRole('link')[0]).toHaveAttribute('href', '/?cell=Borda');
     expect(within(cells).getAllByRole('listitem')[2]).toHaveTextContent('374 bipagens');
 
     const lots = screen.getByRole('list', { name: 'Lotes em produção' });

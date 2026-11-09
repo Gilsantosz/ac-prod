@@ -111,7 +111,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     from: format(new Date(), 'yyyy-MM-dd'),
     to: format(new Date(), 'yyyy-MM-dd'),
     shift: 'all',
-    cell: 'all',
+    // ?cell= vem da Central do Turno; uma célula fora do setor volta a "todas" (efeito abaixo).
+    cell: String(originParams.get('cell') || '').trim() || 'all',
   });
   const selectedPeriod = useMemo(() => resolveDashboardPeriod(filters), [filters]);
   const annualMode = selectedPeriod.mode === 'year';
