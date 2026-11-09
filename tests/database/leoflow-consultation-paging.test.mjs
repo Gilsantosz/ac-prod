@@ -233,11 +233,16 @@ const routeName = (await readdir(new URL('../../supabase/migrations/', import.me
   .find(name => name.endsWith('_consultation_route_views_v1.sql'));
 const routeMigration = await readFile(new URL('../../supabase/migrations/' + routeName, import.meta.url), 'utf8');
 const routeRollback = await readFile(new URL('../../supabase/rollbacks/' + routeName, import.meta.url), 'utf8');
+const boundedName = (await readdir(new URL('../../supabase/migrations/', import.meta.url)))
+  .find(name => name.endsWith('_consultation_route_views_bounded_v1.sql'));
+const boundedMigration = await readFile(new URL('../../supabase/migrations/' + boundedName, import.meta.url), 'utf8');
+const boundedRollback = await readFile(new URL('../../supabase/rollbacks/' + boundedName, import.meta.url), 'utf8');
 await db.exec(routeMigration);
-await db.exec(routeMigration);
+await db.exec(boundedMigration);
+await db.exec(boundedMigration);
 eq(await value("SELECT has_function_privilege('anon','private.consultation_route_state_v1(text[],text[],boolean,text)','EXECUTE')"),false);
 await db.query("SELECT set_config('test.authorized','true',false),set_config('test.sector',$1,false)", [sector]);
-await db.query("UPDATE public.production_pieces SET route_steps=ARRAY['Corte','Separação','Embalagem'], completed_steps=ARRAY['cut'] WHERE id=$1", [id(1)]);
+await db.query("UPDATE public.production_pieces SET route_steps=ARRAY['Corte','Separação','Embalagem'], completed_steps=ARRAY['cut'], production_order_id=NULL, pcp_import_batch_id=NULL WHERE id=$1", [id(1)]);
 await db.exec('SET ROLE authenticated');
 const pieceRevision = await value("SELECT public.get_order_consultation_revision_v2('order',$1)", [order]);
 const routed = (mode, status, revision = pieceRevision.revision) => value(
@@ -252,11 +257,13 @@ await db.exec('SET ROLE authenticated');
 const completedRevision = await value("SELECT public.get_order_consultation_revision_v2('order',$1)", [order]);
 eq((await routed('extended','pending',completedRevision.revision)).filtered_quantity,0);
 await db.exec('RESET ROLE');
+await db.exec(boundedRollback);
 await db.exec(routeRollback);
 eq(await value("SELECT to_regprocedure('private.consultation_route_state_v1(text[],text[],boolean,text)') IS NULL"),true);
 await db.exec(routeMigration);
+await db.exec(boundedMigration);
 
-const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName,routeName]};
+const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName,routeName,boundedName]};
 if(process.env.LEOFLOW_INITIAL_GOLDEN==='1'){
  await db.query("SELECT set_config('test.authorized','true',false),set_config('test.sector',$1,false)",[sector]);
  evidence.initial_golden=[];
