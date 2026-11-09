@@ -10,6 +10,7 @@ import NotificationCenter from '@/components/layout/NotificationCenter';
 import LeoAssistantChat from '@/components/assistant/LeoAssistantChat';
 import { SectorSwitcher } from '@/components/sectors/SectorWorkspace';
 import PcpImportStatus from '@/components/promob/PcpImportStatus';
+import ShiftCenterTrail from '@/components/management/ShiftCenterTrail';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { activeSidebarPath, buildSidebarGroups, readSidebarPreferences, writeSidebarPreferences } from '@/lib/sidebarNavigation.mjs';
@@ -268,7 +269,7 @@ function AppShell() {
           )}
 
           <PcpImportStatus />
-          <main ref={mainRef} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none" data-app-scroll data-testid="app-content"><Outlet /></main>
+          <main ref={mainRef} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none" data-app-scroll data-testid="app-content"><ShiftCenterTrail /><Outlet /></main>
         </div>
         {user && <LeoAssistantChat user={user} />}
       </div>
