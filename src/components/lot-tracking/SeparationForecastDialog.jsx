@@ -79,8 +79,9 @@ function groupByCover(ranked) {
 }
 
 /** Botão + janela: qual pedido (e qual capa) fica pronto primeiro para a separação. */
-export default function SeparationForecastDialog({ clientLots = [], specials = null, specialsError = null, generalLotCode = '', onOpenLot, disabled = false }) {
-  const [open, setOpen] = useState(false);
+export default function SeparationForecastDialog({ clientLots = [], specials = null, specialsError = null, generalLotCode = '', onOpenLot, disabled = false, defaultOpen = false, onClose }) {
+  const [open, setOpenState] = useState(defaultOpen);
+  const setOpen = next => { setOpenState(next); if (!next) onClose?.(); };
   const [includeSpecial, setIncludeSpecial] = useState(true);
   const [view, setView] = useState('orders');
   const ranked = useMemo(() => (open ? forecastSeparationOrder(clientLots, specials, { includeSpecial }) : []), [open, clientLots, specials, includeSpecial]);

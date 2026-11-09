@@ -37,6 +37,7 @@ import { canUserViewRoute } from '@/config/appRoutes';
 import TraceabilityKpiCards from '@/components/traceability/TraceabilityKpiCards';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
 import DowntimeDialog from '@/components/collection/DowntimeDialog';
+import CollectionIdlePrompt from '@/components/collection/CollectionIdlePrompt';
 import CollectionFullscreenKiosk from '@/components/collection/CollectionFullscreenKiosk';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
 import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
@@ -175,6 +176,9 @@ export default function TraceabilityCollection({ embedded = false }) {
 
   // Estado para registro de paradas operacionais e modo kiosk em tela cheia
   const [downtimeDialogOpen, setDowntimeDialogOpen] = useState(false);
+  const [downtimePrefill, setDowntimePrefill] = useState(null);
+  // Última atividade do posto (leitura capturada, início da sessão, parada). Base do aviso de posto parado.
+  const [lastActivityAt, setLastActivityAt] = useState(() => Date.now());
   const [kioskOpen, setKioskOpen] = useState(false);
 
   const feedbackSessionId = opSession?.session_id || null;
@@ -900,6 +904,7 @@ export default function TraceabilityCollection({ embedded = false }) {
 
     const clientEventId = await enqueue(eventPayload, { autoFlush: false });
     latestClientEventIdRef.current = clientEventId;
+    setLastActivityAt(Date.now());
     updateFeedback({
       success: false,
       status: 'captured_local',
@@ -1209,6 +1214,20 @@ export default function TraceabilityCollection({ embedded = false }) {
 
   const isCellLocked = Boolean(confirmedContext || (opSession && opSession.cells?.length <= 1));
 
+  // Troca de operador, célula ou máquina recomeça a contagem do posto parado.
+  useEffect(() => { setLastActivityAt(Date.now()); }, [opSession?.session_id, cellName, machine?.id]);
+  const idlePrompt = (
+    <CollectionIdlePrompt
+      lastActivityAt={lastActivityAt}
+      blocked={!opSession || !cellName || !collectionContextReady || Boolean(activeDowntime)
+        || downtimeDialogOpen || traceabilityOpen || rejectModalOpen || readingOccurrenceOpen}
+      onRegister={startIso => {
+        setDowntimePrefill({ mode: 'past', startedAt: startIso, endedAt: new Date().toISOString() });
+        setDowntimeDialogOpen(true);
+      }}
+    />
+  );
+
   return (
     <div className={pageClass}>
       {!embedded && (
@@ -1310,8 +1329,9 @@ export default function TraceabilityCollection({ embedded = false }) {
 
       {/* O leitor permanece próximo do contexto fixado da estação. */}
       {activeDowntime && (
-        <ActiveDowntimeBanner activeDowntime={activeDowntime} onDowntimeFinished={() => { refetchActiveDowntime(); refreshData(); }} />
+        <ActiveDowntimeBanner activeDowntime={activeDowntime} onDowntimeFinished={() => { setLastActivityAt(Date.now()); refetchActiveDowntime(); refreshData(); }} />
       )}
+      {!kioskOpen && idlePrompt}
       {scanner}
 
       {/* Detalhamento de Peças da Estação / Célula */}
@@ -1448,7 +1468,8 @@ export default function TraceabilityCollection({ embedded = false }) {
 
       <DowntimeDialog
         open={downtimeDialogOpen}
-        onOpenChange={setDowntimeDialogOpen}
+        onOpenChange={next => { setDowntimeDialogOpen(next); if (!next) setDowntimePrefill(null); }}
+        prefill={downtimePrefill}
         cellId={displayCells.find(c => c.name === cellName)?.id || null}
         cellName={cellName}
         machineId={machine?.id || null}
@@ -1456,6 +1477,7 @@ export default function TraceabilityCollection({ embedded = false }) {
         operatorName={operator}
         shift={shift}
         onDowntimeStarted={() => {
+          setLastActivityAt(Date.now());
           refetchActiveDowntime();
           refreshData();
         }}
@@ -1488,6 +1510,7 @@ export default function TraceabilityCollection({ embedded = false }) {
           refetchActiveDowntime={refetchActiveDowntime}
           refreshData={refreshData}
           onOpenDowntime={() => setDowntimeDialogOpen(true)}
+          idlePrompt={idlePrompt}
           selectedPiece={selectedPiece}
           onSelectPiece={selectPieceByUser}
           handleOpenRejectModal={handleOpenRejectModal}

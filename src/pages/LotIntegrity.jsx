@@ -981,6 +981,11 @@ export default function LotIntegrity() {
               generalLotCode={selectedGeneralLot?.general_lot_code || ''}
               onOpenLot={handleOpenForecastLot}
               disabled={loadingSelectedBatch || !selectedGeneralLot}
+              defaultOpen={searchParams.get('separacao') === '1'}
+              onClose={() => {
+                if (searchParams.get('separacao') !== '1') return;
+                const next = new URLSearchParams(searchParams); next.delete('separacao'); setSearchParams(next, { replace: true });
+              }}
             />
             <Button variant="outline" onClick={() => handleExportPdf(true)}
               disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}

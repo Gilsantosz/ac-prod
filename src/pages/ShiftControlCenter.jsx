@@ -1,0 +1,311 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Activity, AlertTriangle, ArrowUpRight, BellRing, CheckCircle2, CircleDashed, ClipboardCheck, Factory, Gauge, Layers3,
+  PackageOpen, Radar, RefreshCw, RotateCcw, ShieldCheck, Target, Trophy, UsersRound,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { ReferenceMetric, ReferencePage, ReferencePageHeader, ReferencePanel } from '@/components/design/ReferencePage';
+import { useAuth } from '@/lib/AuthContext';
+import { useSectors } from '@/hooks/useSectors';
+import { useCells } from '@/hooks/useCells';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { resolveDashboardSectorScope } from '@/lib/dashboardSectorScope';
+import { canUserViewRoute } from '@/config/appRoutes';
+import { supabase } from '@/lib/supabaseClient';
+import { ANNUAL_FILTER_DISABLED } from '@/lib/dashboardPeriod';
+import { fetchDashboardGoalContext, fetchDashboardProductionEntries } from '@/lib/dashboardData';
+import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
+import { buildDashboardGoalAnalysis } from '@/lib/dashboardGoalAnalysis';
+import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
+import { fetchMesAlerts } from '@/lib/mesAlertsDashboard';
+import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
+import {
+  ageLabel, buildCellBoard, buildDataHealth, fetchShiftCenterSummary, groupAlertsByCause, isOlderThan, rankLots,
+} from '@/lib/shiftCenter';
+import '@/styles/reference-pages.css';
+
+const REFRESH_MS = 60_000;
+const QUERY = { refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1, staleTime: 30_000, refetchInterval: REFRESH_MS };
+const todayInSaoPaulo = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const fmt = value => Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const timeLabel = iso => (Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '—');
+const toneFor = percent => percent == null ? 'slate' : percent >= 100 ? 'green' : percent >= 80 ? 'amber' : 'rose';
+const BAR = { green: 'bg-emerald-500', amber: 'bg-amber-500', rose: 'bg-rose-500', slate: 'bg-slate-400', blue: 'bg-primary' };
+const SEVERITY = {
+  critical: ['Crítico', 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'],
+  high: ['Alto', 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'],
+  warning: ['Atenção', 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'],
+  info: ['Informativo', 'border-border bg-secondary/40 text-muted-foreground'],
+};
+
+function Bar({ value, tone = 'blue', label }) {
+  const width = Math.max(0, Math.min(100, Number(value) || 0));
+  return <div className="h-2 w-full overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(width)}>
+    <div className={`h-full rounded-full ${BAR[tone]}`} style={{ width: `${width}%` }} />
+  </div>;
+}
+
+function PanelState({ loading, error, empty, children }) {
+  if (error) return <p role="alert" className="text-xs text-rose-600">Não foi possível carregar agora. Use Atualizar.</p>;
+  if (loading) return <p role="status" className="text-xs text-muted-foreground">Carregando…</p>;
+  if (empty) return <p className="text-xs text-muted-foreground">{empty}</p>;
+  return children;
+}
+
+function PanelLink({ to, children }) {
+  return <Link to={to} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">{children}<ArrowUpRight aria-hidden="true" className="h-3 w-3" /></Link>;
+}
+
+function CellBoard({ board, loading, error, partialExternal }) {
+  return <ReferencePanel title="Meta x realizado por célula" icon={Target}
+    description="Hoje, na mesma base do painel de produtividade. Peças, metros e chapas não são somados."
+    actions={<PanelLink to="/">Painéis</PanelLink>}>
+    <PanelState loading={loading} error={error} empty={!board.rows.length && 'Nenhuma meta ou produção registrada hoje neste setor.'}>
+      <ul className="space-y-3" aria-label="Células do turno">
+        {board.rows.map(row => {
+          const tone = row.state === 'confirmed' ? toneFor(row.attainment) : 'slate';
+          const isBottleneck = board.bottleneck?.key === row.key;
+          return <li key={row.key} className={`rounded-lg border px-3 py-2.5 ${isBottleneck ? 'border-rose-500/40 bg-rose-500/[0.05]' : 'border-border/60'}`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm font-bold text-foreground">{row.cell}
+                {isBottleneck && <span className="ml-2 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">Gargalo</span>}
+              </p>
+              <p className="text-xs tabular-nums text-muted-foreground">
+                <strong className="text-foreground">{fmt(row.produced)}</strong>{row.target != null && <> de {fmt(row.target)}</>} {row.unitLabel}
+                {row.state === 'confirmed' && <strong className={`ml-2 ${tone === 'green' ? 'text-emerald-600' : tone === 'amber' ? 'text-amber-600' : 'text-rose-600'}`}>{fmt(row.attainment)}%</strong>}
+              </p>
+            </div>
+            <div className="mt-2"><Bar value={row.progress ?? 0} tone={tone} label={`Andamento de ${row.cell}`} /></div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              {row.state === 'confirmed' ? (row.gap ? `Faltam ${fmt(row.gap)} ${row.unitLabel} para a meta do dia.` : 'Meta do dia alcançada.')
+                : row.state === 'partial' ? 'Parcial: inclui baixas confirmadas sem turno ou meta incompatível; o percentual fica suspenso.'
+                  : row.state === 'no_production' ? 'Meta prevista sem apontamento até agora.' : 'Produção sem meta cadastrada nesta unidade.'}
+              {row.readings > 0 && <> · {fmt(row.readings)} bipagens, última às {timeLabel(row.lastReadingAt)}</>}
+            </p>
+          </li>;
+        })}
+      </ul>
+      {partialExternal && <p className="mt-3 text-[11px] text-muted-foreground">Baixas confirmadas por arquivo oficial contam no volume, mas não informam operador, turno nem parada.</p>}
+    </PanelState>
+  </ReferencePanel>;
+}
+
+function LotsPanel({ lots, loading, error }) {
+  const rows = [...lots.active, ...lots.done].slice(0, 8);
+  return <ReferencePanel title="Lotes em produção" icon={Layers3}
+    description="Mais adiantados primeiro: são os próximos a liberar pedidos para a separação."
+    actions={<PanelLink to="/acompanhamento-lotes">Acompanhamento</PanelLink>}>
+    <PanelState loading={loading} error={error} empty={!rows.length && 'Nenhum lote em produção neste setor.'}>
+      <ul className="space-y-3" aria-label="Lotes em produção">
+        {rows.map(lot => <li key={lot.batch_id} className="rounded-lg border border-border/60 px-3 py-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-bold text-foreground">Lote {lot.code}
+              {lot.progress >= 100 && <span className="ml-2 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">Produção concluída</span>}
+            </p>
+            <p className="text-xs tabular-nums text-muted-foreground"><strong className="text-foreground">{fmt(lot.progress)}%</strong> das operações · {fmt(lot.completedParts)}/{fmt(lot.totalParts)} peças · {fmt(lot.customers_count)} clientes</p>
+          </div>
+          <div className="mt-2"><Bar value={lot.progress} tone={lot.progress >= 100 ? 'green' : lot.progress >= 50 ? 'blue' : 'amber'} label={`Andamento do lote ${lot.code}`} /></div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            <PanelLink to={`/integridade-lote?generalLot=${encodeURIComponent(lot.code)}&separacao=1`}>Qual pedido sai primeiro?</PanelLink>
+            <PanelLink to={`/consulta-pedidos?kind=general_lot&id=${encodeURIComponent(lot.batch_id)}`}>Composição e especiais</PanelLink>
+          </div>
+        </li>)}
+      </ul>
+    </PanelState>
+  </ReferencePanel>;
+}
+
+function ReplacementsPanel({ replacements, loading, error }) {
+  const now = new Date();
+  return <ReferencePanel title="Reposições abertas" icon={RotateCcw}
+    description="Pedidos esperando peça de reposição, da mais antiga para a mais nova. Acima de 24 h trava a separação."
+    actions={<PanelLink to="/reposicao">Reposições</PanelLink>}>
+    <PanelState loading={loading} error={error} empty={replacements && !replacements.open && 'Nenhuma reposição aberta.'}>
+      {replacements && <>
+        <ul className="space-y-2" aria-label="Reposições por pedido">
+          {(replacements.by_lot || []).map(row => {
+            const late = isOlderThan(row.oldest_at, 24, now);
+            return <li key={`${row.general_lot_code}-${row.lot_code}-${row.order_number}`} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-foreground">Pedido {row.order_number || row.lot_code || '—'}{row.general_lot_code ? ` · lote ${row.general_lot_code}` : ''}</p>
+                {row.customer_name && <p className="truncate text-[11px] text-muted-foreground" title={row.customer_name}>{row.customer_name}</p>}
+              </div>
+              <div className="shrink-0 text-right text-[11px]">
+                <p className="font-bold tabular-nums text-foreground">{fmt(row.open)} peça(s)</p>
+                <p className={late ? 'font-semibold text-rose-600' : 'text-muted-foreground'}>há {ageLabel(row.oldest_at, now)}</p>
+              </div>
+            </li>;
+          })}
+        </ul>
+        {(replacements.by_cell || []).length > 0 && <p className="mt-3 text-[11px] text-muted-foreground">Origem: {(replacements.by_cell || []).map(cell => `${cell.cell} ${fmt(cell.open)}`).join(' · ')}</p>}
+      </>}
+    </PanelState>
+  </ReferencePanel>;
+}
+
+function AlertsPanel({ alerts, loading, error }) {
+  return <ReferencePanel title="Alertas por causa" icon={BellRing}
+    description="Alertas ativos agrupados pelo motivo. Resolva a causa, não cada aviso."
+    actions={<PanelLink to="/alertas-mes">Alertas MES</PanelLink>}>
+    <PanelState loading={loading} error={error} empty={alerts && !alerts.causes.length && 'Nenhum alerta ativo.'}>
+      {alerts && <ul className="space-y-2" aria-label="Alertas por causa">
+        {alerts.causes.slice(0, 7).map(cause => {
+          const [label, className] = SEVERITY[cause.severity] || SEVERITY.info;
+          return <li key={cause.kind} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-foreground">{cause.label}</p>
+              <p className="truncate text-[11px] text-muted-foreground">
+                {cause.lots.length ? `Lotes ${cause.lots.slice(0, 4).join(', ')}${cause.lots.length > 4 ? '…' : ''}` : 'Sem lote informado'}
+                {cause.pieces > 0 && ` · ${fmt(cause.pieces)} peças`}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${className}`}>{label}</span>
+              <strong className="w-10 text-right text-sm tabular-nums text-foreground">{fmt(cause.count)}</strong>
+            </div>
+          </li>;
+        })}
+      </ul>}
+    </PanelState>
+  </ReferencePanel>;
+}
+
+function DataHealthPanel({ items, loading }) {
+  return <ReferencePanel title="Confiabilidade dos números" icon={ShieldCheck}
+    description="O que falta registrar para a central refletir a fábrica. Nenhum valor é estimado para cobrir a falta.">
+    <PanelState loading={loading} empty={!items.length && 'Os dados de hoje estão completos.'}>
+      <ul className="grid gap-2 md:grid-cols-2" aria-label="Pendências de dados">
+        {items.map(item => <li key={item.id} className="flex gap-3 rounded-lg border border-border/60 px-3 py-2.5">
+          {item.tone === 'slate' ? <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            : <AlertTriangle aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${item.tone === 'rose' ? 'text-rose-600' : 'text-amber-600'}`} />}
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-foreground">{item.title}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">{item.detail}</p>
+            {item.action && <div className="mt-1"><PanelLink to={item.action.path}>{item.action.label}</PanelLink></div>}
+          </div>
+        </li>)}
+      </ul>
+    </PanelState>
+  </ReferencePanel>;
+}
+
+function ShiftCenterContent({ scope, userId, user }) {
+  const queryClient = useQueryClient();
+  const today = todayInSaoPaulo();
+  const [shift, setShift] = useState('all');
+  const { activeCells: authorizedCells } = useCells();
+  const cellNames = useMemo(() => (scope.cellNames === undefined ? (authorizedCells || []).map(cell => cell.name) : scope.cellNames)
+    .map(name => String(name).trim().replace(/\s+/g, ' ')).filter(Boolean), [scope.cellNames, authorizedCells]);
+  const period = useMemo(() => ({ mode: 'range', valid: true, from: today, to: today }), [today]);
+  const readOptions = { cellNames: scope.cellNames, period };
+  const key = ['shift-center', userId, scope.id, today];
+  const can = {
+    lots: canShowOperationalLotProgress(user), replacements: canUserViewRoute(user, '/reposicao'),
+    alerts: canUserViewRoute(user, '/alertas-mes'), quality: canUserViewRoute(user, '/qualidade'),
+  };
+
+  const production = useQuery({ queryKey: [...key, 'production', scope.cellNames], ...QUERY,
+    queryFn: ({ signal }) => fetchDashboardProductionEntries(today, ANNUAL_FILTER_DISABLED, { ...readOptions, signal }) });
+  const goals = useQuery({ queryKey: [...key, 'goals', scope.cellNames], ...QUERY, refetchInterval: 5 * REFRESH_MS,
+    queryFn: ({ signal }) => fetchDashboardGoalContext(today, ANNUAL_FILTER_DISABLED, { ...readOptions, signal }) });
+  const external = useQuery({ queryKey: [...key, 'external', scope.cellNames], ...QUERY, refetchInterval: 5 * REFRESH_MS,
+    queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(today, ANNUAL_FILTER_DISABLED, { ...readOptions, dateRange: { from: today, to: today }, partitioned: true, signal }) });
+  const summary = useQuery({ queryKey: [...key, 'summary'], ...QUERY, queryFn: ({ signal }) => fetchShiftCenterSummary({ signal }) });
+  const alerts = useQuery({ queryKey: [...key, 'alerts'], ...QUERY, enabled: can.alerts,
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, { resolved: false }) });
+
+  const shifts = useMemo(() => [...new Set((goals.data?.goals || []).map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goals.data]);
+  const analysisStatus = production.isError || goals.isError || external.isError ? 'error'
+    : production.data && goals.data && external.data ? 'ready' : 'loading';
+  const analysis = useMemo(() => {
+    const physical = (production.data || []).filter(entry => !isAuditedCompletionEntry(entry));
+    return buildDashboardGoalAnalysis([...physical, ...(external.data?.entries || [])], goals.data?.goals || [], {
+      period: { from: today, to: today }, filters: { cell: 'all', shift }, validCells: cellNames,
+      calendar: goals.data?.calendar || [], status: analysisStatus, includeInsights: false,
+    });
+  }, [production.data, external.data, goals.data, today, shift, cellNames, analysisStatus]);
+  const board = useMemo(() => buildCellBoard(analysisStatus === 'ready' ? analysis.cells : [], summary.data?.collection), [analysis, analysisStatus, summary.data]);
+  const lots = useMemo(() => rankLots(summary.data?.lots), [summary.data]);
+  const alertCauses = useMemo(() => (alerts.data ? groupAlertsByCause(alerts.data) : null), [alerts.data]);
+  // Células produtivas = as que têm meta ou produção hoje (ADM, almoxarifado etc. não entram na cobrança de bipagem).
+  const productiveCells = useMemo(() => {
+    const names = [...new Set(board.rows.map(row => row.cell))];
+    return names.length ? names : cellNames;
+  }, [board.rows, cellNames]);
+  const health = useMemo(() => buildDataHealth({ summary: summary.data, board, cellNames: productiveCells, analysisStatus, missingTargets: analysis.missingTargets || 0 }),
+    [summary.data, board, productiveCells, analysisStatus, analysis.missingTargets]);
+  const replacements = summary.data?.replacements;
+  const quality = summary.data?.quality;
+  const refreshing = [production, goals, external, summary, alerts].some(query => query.isFetching);
+  const updatedAt = Math.max(production.dataUpdatedAt || 0, summary.dataUpdatedAt || 0);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: key });
+  const mainLoading = analysisStatus === 'loading';
+  const partialExternal = board.rows.some(row => row.state === 'partial');
+
+  return <ReferencePage className="lf-shift-center" data-reference-page="shift-center">
+    <ReferencePageHeader eyebrow="Gestão" title="Central do Turno" icon={Radar}
+      description={`${scope.name || 'Setor'} · ${today.split('-').reverse().join('/')} · meta, lotes, problemas e confiabilidade dos dados em uma tela. Atualiza a cada minuto.`}
+      filters={<label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">Turno
+        <select aria-label="Turno da central" value={shift} onChange={event => setShift(event.target.value)}
+          className="h-9 rounded-lg border border-input bg-background px-3 text-xs font-semibold text-foreground">
+          <option value="all">Dia inteiro</option>{shifts.map(item => <option key={item} value={item}>{item}</option>)}
+        </select></label>}
+      actions={<>
+        <span className="text-[11px] text-muted-foreground">{updatedAt ? `Atualizado às ${timeLabel(new Date(updatedAt).toISOString())}` : ''}</span>
+        <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing} className="gap-2"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Atualizar</Button>
+      </>} />
+
+    <div className="lf-reference-metrics" aria-label="Indicadores do turno">
+      <ReferenceMetric label="Meta do dia" icon={Gauge} tone={toneFor(board.attainment)}
+        value={mainLoading ? '…' : board.attainment == null ? '—' : `${fmt(board.attainment)}%`}
+        caption={board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem célula com meta e produção comparáveis'} />
+      <ReferenceMetric label="Gargalo agora" icon={Activity} tone={board.bottleneck ? 'rose' : 'green'}
+        value={mainLoading ? '…' : board.bottleneck?.cell || 'Nenhum'}
+        caption={board.bottleneck ? `${fmt(board.bottleneck.attainment)}% · faltam ${fmt(board.bottleneck.gap)} ${board.bottleneck.unitLabel}` : 'Nenhuma célula comparável abaixo da meta'} />
+      {can.lots && <ReferenceMetric label="Lotes em produção" icon={Factory} tone="blue"
+        value={summary.isLoading ? '…' : fmt(lots.total)} caption={lots.average == null ? 'Sem lotes abertos' : `Andamento médio ${fmt(lots.average)}% · ${lots.done.length} com produção concluída`} />}
+      {can.replacements && <ReferenceMetric label="Reposições abertas" icon={RotateCcw} tone={replacements?.delayed ? 'rose' : replacements?.open ? 'amber' : 'green'}
+        value={summary.isLoading ? '…' : fmt(replacements?.open)}
+        caption={replacements?.open ? `${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}` : 'Nada aguardando reposição'} />}
+      {can.alerts && <ReferenceMetric label="Alertas ativos" icon={BellRing} tone={alertCauses?.critical ? 'rose' : alertCauses?.total ? 'amber' : 'green'}
+        value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)}
+        caption={alertCauses ? `${fmt(alertCauses.critical)} altos/críticos em ${alertCauses.causes.length} causa(s)` : 'Alertas indisponíveis'} />}
+      {can.quality && <ReferenceMetric label="Não conformidades" icon={ClipboardCheck} tone={quality?.critical || quality?.overdue ? 'rose' : quality?.open ? 'amber' : 'green'}
+        value={summary.isLoading ? '…' : fmt(quality?.open)}
+        caption={quality?.open ? `${fmt(quality.critical)} graves · ${fmt(quality.overdue)} com prazo vencido` : 'Nenhuma NC aberta'} />}
+    </div>
+
+    <div className="lf-reference-columns">
+      <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} />
+      {can.lots ? <LotsPanel lots={lots} loading={summary.isLoading} error={summary.isError} /> : <span />}
+      {can.replacements && <ReplacementsPanel replacements={replacements} loading={summary.isLoading} error={summary.isError} />}
+      {can.alerts && <AlertsPanel alerts={alertCauses} loading={alerts.isLoading} error={alerts.isError} />}
+    </div>
+
+    <DataHealthPanel items={health} loading={summary.isLoading} />
+
+    <nav aria-label="Atalhos de gestão" className="flex flex-wrap gap-2">
+      {[['/resumo-diario', 'Resumo diário', ClipboardCheck], ['/oee', 'OEE', Gauge], ['/capacidade-pessoas', 'Cobertura de pessoas', UsersRound],
+        ['/integridade-lote', 'Integridade do lote', PackageOpen], ['/gamificacao', 'Ranking', Trophy], ['/qualidade', 'Qualidade', CheckCircle2]]
+        .filter(([path]) => canUserViewRoute(user, path))
+        .map(([path, label, Icon]) => <Link key={path} to={path} className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
+          <Icon aria-hidden="true" className="h-3.5 w-3.5" />{label}</Link>)}
+    </nav>
+  </ReferencePage>;
+}
+
+export default function ShiftControlCenter() {
+  const { user } = useAuth();
+  const { sectors = [], isLoading, error, refetch, accessEnforced, isAdmin: serverAdmin } = useSectors();
+  const workspace = useSectorWorkspace();
+  const isAdmin = serverAdmin === true && user?.active !== false;
+  const scope = useMemo(() => resolveDashboardSectorScope({ sectors, selectedId: workspace?.context?.id, isAdmin, enforced: accessEnforced }),
+    [sectors, workspace?.context?.id, isAdmin, accessEnforced]);
+  if (isLoading) return <div className="p-8" role="status">Verificando acesso aos setores…</div>;
+  if (error) return <div className="space-y-3 p-8" role="alert"><p>Não foi possível confirmar seu acesso aos setores.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>;
+  if (!user || !scope.allowed) return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
+  return <ShiftCenterContent key={`${user.id}:${scope.id}`} scope={scope} userId={user.id} user={user} />;
+}
