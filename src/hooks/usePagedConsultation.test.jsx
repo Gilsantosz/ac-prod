@@ -47,7 +47,7 @@ describe('active consultation revision polling',()=>{
   });
   it('restarts a changed revision once and prevents the old scope from polling after switch',async()=>{
     const hook=mount();await tick();calls.revision.mockRejectedValue(Object.assign(new Error('CONSULTATION_REVISION_CHANGED'),{code:'40001',revisionChanged:true}));
-    await tick(4101);await tick(1);expect(hook.props.refresh).toHaveBeenCalledTimes(1);expect(hook.result.current.revisionNotice).toContain('reiniciada');
+    await tick(4101);await tick(1);expect(hook.props.refresh).toHaveBeenCalledTimes(1);expect(hook.props.setPage).toHaveBeenCalledTimes(1);
     await tick(4100);expect(hook.props.refresh).toHaveBeenCalledTimes(1);
     calls.revision.mockResolvedValue({found:true,revision:'revision-2'});
     hook.rerender({...hook.props,id:'batch-b',summary:{...hook.props.summary,revision:'revision-2'}});await tick();

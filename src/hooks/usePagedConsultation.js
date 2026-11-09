@@ -1,29 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { assertOrderConsultationRevision, loadOrderConsultationPage, loadOrderConsultationMissingPage } from '@/lib/orderConsultationService';
+import { consultationProgress } from '@/lib/orderConsultationModel.mjs';
+import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { retryConsultationRead, consultationReadRetryDelay } from '@/lib/consultationReadRetry';
 
-/** A cursor belongs to one authority, resource, revision and filter set. */
+/** Keep position anchors across revisions of the same authorized view. */
 export function usePagedConsultation({ enabled, sector, kind, id, summary, missingOnly, filters, page, pageSize, setPage, refresh }) {
-  const client = useQueryClient();
   const [cursors, setCursors] = useState({ scope: '', values: [null] });
-  const [revisionNotice, setRevisionNotice] = useState('');
   const [blockedScope, setBlockedScope] = useState(null);
   const restarted = useRef(null);
+  const lastConfirmed = useRef(null);
   const [refreshBudget] = useState(() => 4000 + Math.floor(Math.random() * 200));
-  const revisionIdentity = [sector?.accountId, sector?.id, sector?.generation, kind, id, summary?.revision];
-  const revisionScope = JSON.stringify(revisionIdentity);
-  const scope = JSON.stringify([...revisionIdentity, missingOnly, filters, pageSize]);
+  const authority = [sector?.accountId, sector?.id, sector?.generation, kind, id];
+  const revisionScope = JSON.stringify([...authority, summary?.revision]);
+  const scope = JSON.stringify([...authority, missingOnly, missingOnly ? summary?.official_import?.id : null, filters, pageSize]);
+  const queryScope = JSON.stringify([scope, summary?.revision]);
   const knownCursors = cursors.scope === scope ? cursors.values : [null];
   const after = knownCursors[page - 1];
   const canonicalTotals = filters.category === 'all' && filters.status === 'all'
     && !String(filters.measureSearch || '').trim() && !String(filters.descriptionSearch || '').trim()
     && !String(filters.search || '').trim();
-  const includeTotals = page === 1 && !canonicalTotals;
+  const confirmed = lastConfirmed.current;
+  const cachedTotals = confirmed?.scope === scope && confirmed.view.revision === summary?.revision
+    ? confirmed.view : null;
+  const includeTotals = !canonicalTotals && !cachedTotals;
   const seededPage = enabled && page === 1 && canonicalTotals && filters.population === 'original'
     && summary?.initial_missing === Boolean(missingOnly) && pageSize === (missingOnly ? 3 : 50)
     && summary?.initial_page?.revision === summary.revision ? summary.initial_page : undefined;
-  const queryKey = ['order-consultation-page', scope, after];
+  const initialData = seededPage && filters.routeMode ? {
+    ...seededPage, rows: seededPage.rows.map(row => ({ ...row, progress: consultationProgress(row, { routeMode: filters.routeMode }) })),
+  } : seededPage;
+  const queryKey = ['order-consultation-page', queryScope, after];
   const revisionQuery = useQuery({
     queryKey: ['order-consultation-revision', sector?.accountId, sector?.id, sector?.generation, kind, id, summary?.revision],
     queryFn: async ({ signal }) => { await assertOrderConsultationRevision({ kind, id, revision: summary.revision }, sector.id, signal); return true; },
@@ -37,7 +45,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   });
   const query = useQuery({
     queryKey,
-    initialData: seededPage,
+    initialData,
     queryFn: ({ signal }) => missingOnly
       ? loadOrderConsultationMissingPage({ id, revision: summary.revision, after, pageSize, filters, includeTotals }, sector.id, signal)
       : loadOrderConsultationPage({ kind, id, revision: summary.revision, after, pageSize, filters, includeTotals }, sector.id, signal),
@@ -52,8 +60,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
     setCursors(previous => {
       const values = previous.scope === scope ? [...previous.values] : [null];
       if (values[page] === query.data.next_after) return previous;
-      values[page] = query.data.next_after;
-      return { scope, values };
+      return { scope, values: [...values.slice(0, page), query.data.next_after] };
     });
   }, [enabled, scope, page, query.data]);
   useEffect(() => { if (enabled) setPage(1); }, [enabled, scope, setPage]);
@@ -65,10 +72,8 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
     // entire scope until the summary supplies a new revision or a manual retry
     // validates it. Shared invalidations must not restart a rejected page.
     setBlockedScope(revisionScope);
-    setRevisionNotice('A composição mudou. A consulta foi reiniciada para conferir a nova revisão.');
-    setPage(1);
     void refresh({ cancelRefetch: false });
-  }, [enabled, revisionScope, query.error, revisionQuery.error, setPage, refresh]);
+  }, [enabled, revisionScope, query.error, revisionQuery.error, refresh]);
   const retry = async () => {
     const checked = await revisionQuery.refetch({ cancelRefetch: false });
     if (!checked.error) {
@@ -82,20 +87,32 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
     }
     return refresh({ cancelRefetch: false });
   };
-  const first = client.getQueryData(['order-consultation-page', scope, null]);
   const readError = query.error || revisionQuery.error;
   const revisionBlocked = blockedScope === revisionScope || revisionQuery.error?.revisionChanged;
-  const result = !revisionBlocked && query.data && String(query.data.revision) === String(summary?.revision) ? query.data : null;
+  const denied = isAuthAccessDeniedError(query.error) || isAuthAccessDeniedError(revisionQuery.error);
+  const result = enabled && !denied && !revisionBlocked && query.data
+    && String(query.data.revision) === String(summary?.revision) ? query.data : null;
   const population = filters.population === 'replacement' ? 'replacement' : 'original';
   const canonicalSummary = (missingOnly ? summary?.missing_summary_by_population : summary?.summary_by_population)?.[population];
   const totals = result?.filtered_records != null ? result : canonicalTotals && canonicalSummary
-    ? { filtered_records: canonicalSummary.records, filtered_quantity: canonicalSummary.quantity } : first;
-  const view = !summary?.found ? summary : canonicalSummary ? {
-    ...summary, rows: result?.rows || [], summary: canonicalSummary, population, page, page_size: pageSize,
+    ? { filtered_records: canonicalSummary.records, filtered_quantity: canonicalSummary.quantity } : cachedTotals;
+  const pastEnd = Boolean(result && page > 1 && result.rows.length === 0);
+  const fresh = Boolean(result && totals && !pastEnd && !readError);
+  const canDisplay = enabled && summary?.found && !denied;
+  const previous = canDisplay && lastConfirmed.current?.scope === scope ? lastConfirmed.current : null;
+  const nextView = canDisplay && canonicalSummary ? {
+    ...summary, rows: result?.rows || [], summary: canonicalSummary, population, page, page_size: pageSize, has_more: Boolean(result?.has_more),
     filtered_records: totals?.filtered_records ?? 0, filtered_quantity: totals?.filtered_quantity ?? 0,
-    page_pending: (!result || !totals) && !readError && !revisionBlocked,
+    page_pending: (!result || !totals || pastEnd) && !readError && !revisionBlocked,
     page_error: readError?.message || (revisionBlocked ? 'A composição mudou. Atualize a consulta.' : null),
   } : null;
-  return { query, revisionQuery, view, revisionNotice, result, scope, retry };
+  useLayoutEffect(() => {
+    if (!canDisplay) lastConfirmed.current = null;
+    else if (fresh && nextView) lastConfirmed.current = { scope, view: nextView };
+  });
+  useEffect(() => { if (pastEnd) setPage(page - 1); }, [pastEnd, page, setPage]);
+  const view = !summary?.found ? summary : fresh || !previous ? nextView : previous.view;
+  const isRetainingView = Boolean(previous && !fresh);
+  return { query, revisionQuery, view, result, scope, retry, isRetainingView, denied };
 }
 

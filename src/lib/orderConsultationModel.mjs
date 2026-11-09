@@ -84,10 +84,14 @@ export function classifyConsultationPiece(piece) {
   return {categories,reasons,packaging,review_reasons,needs_review:review_reasons.length>0,version:4};
 }
 const logisticsSteps = new Set(['packaging', 'shipping']);
-export function consultationProgress(piece, { includeLogistics = false } = {}) {
+export function consultationProgress(piece, { includeLogistics = false, routeMode } = {}) {
   const steps=Array.isArray(piece.route_steps) ? piece.route_steps : [];
   const completed=Array.isArray(piece.completed_steps) ? piece.completed_steps : [];
-  const required_steps=[...new Set(steps.map(canonicalStep).filter(s=>s && (includeLogistics || !logisticsSteps.has(s))))];
+  const route = steps.map(canonicalStep).filter(Boolean);
+  const productive = route.filter(step => step !== 'separation' && !logisticsSteps.has(step));
+  const required_steps = [...new Set(routeMode
+    ? routeMode === 'extended' && productive.length ? [...productive, 'separation', 'packaging'] : productive
+    : route.filter(step => includeLogistics || !logisticsSteps.has(step)))];
   const done=new Set(completed.map(canonicalStep));
   const pending_steps=required_steps.filter(s=>!done.has(s));
   return {required_steps,pending_steps,state:piece.is_blocked===true ? 'blocked' : !required_steps.length ? 'unknown' : pending_steps.length ? 'pending' : 'completed'};

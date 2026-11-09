@@ -1,7 +1,7 @@
 import { loadOrderConsultation, assertOrderConsultationRevision } from './orderConsultationService';
 import { loadExternalPackaging } from './externalPackagingService';
 import { buildMissingConsultationSnapshot } from './consultationMissingSelection.mjs';
-import { filterConsultationRows } from './orderConsultationModel.mjs';
+import { consultationProgress, filterConsultationRows } from './orderConsultationModel.mjs';
 
 /** Full reads belong to an explicit document/detail action, never page navigation. */
 export async function loadConsultationRevisionDocument({ target, sectorId, revision, missingOnly, importId, filters, selection }, signal) {
@@ -15,8 +15,12 @@ export async function loadConsultationRevisionDocument({ target, sectorId, revis
     projection = buildMissingConsultationSnapshot(snapshot, reconciliation.selection);
   }
   await assertRevision();
-  const activeSnapshot = projection?.snapshot || snapshot;
-  const availableRows = filterConsultationRows(activeSnapshot, filters);
+  const source = projection?.snapshot || snapshot;
+  const { routeMode, ...rowFilters } = filters;
+  const activeSnapshot = routeMode ? {
+    ...source, rows: source.rows.map(row => ({ ...row, progress: consultationProgress(row, { routeMode }) })),
+  } : source;
+  const availableRows = filterConsultationRows(activeSnapshot, rowFilters);
   const ids = selection === null ? null : selection?.all
     ? availableRows.filter(row => !selection.excluded.includes(row.id)).map(row => row.id)
     : selection;

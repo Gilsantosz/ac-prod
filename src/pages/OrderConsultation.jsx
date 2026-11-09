@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import {
   CONSULTATION_PACKAGING, CATEGORY_LABELS, STATE_LABELS, KIND_LABELS,
   isConsultationTarget,
-  buildConsultationView, filterConsultationRows,
+  buildConsultationView, consultationProgress, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
 import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots } from '@/lib/orderConsultationService';
 import { usePagedConsultation } from '@/hooks/usePagedConsultation';
@@ -93,7 +93,8 @@ export default function OrderConsultation() {
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
-  const [pieceDetailRevision, setPieceDetailRevision] = useState(null);
+  const [openedPiece, setOpenedPiece] = useState(null);
+  const [routeMode, setRouteMode] = useState('required');
   const autoDetail = useRef(null);
   const [selection, setSelection] = useState({ scope: null, ids: [] });
   const [exporting, setExporting] = useState(false);
@@ -183,16 +184,20 @@ export default function OrderConsultation() {
     ...officialImport, import_id: officialImport.id, declared_missing_quantity: officialImport.source_quantity_total,
     source_row_count: officialImport.source_item_count,
   } : reconciliationData?.selection : null;
-  const requestedView = consultationMode.scope === reconciliationScope ? consultationMode.value : navigation.view;
+  const requestedView = consultationMode.scope === reconciliationScope ? consultationMode.value
+    : navigation.view || (pagedReads && !fromPcp && !navigation.status ? 'live' : undefined);
   const activeCsvId = reconciliationReadable && reconciliationData?.active?.state === 'completed' ? reconciliationData.active.id : null;
   const awaitingPagedImport = pagedReads && Boolean(activeCsvId && activeCsvId !== officialImport?.id);
   // The status read may settle after the composition, or see a more recent CSV.
   // Wait for the official file before showing the default view.
-  const awaitingMissingView = validTarget && kind === 'general_lot' && detail.data?.found !== false && requestedView !== 'all' && !missingAccessDenied
+  const awaitingMissingView = validTarget && kind === 'general_lot' && detail.data?.found !== false && requestedView !== 'all' && requestedView !== 'live' && !missingAccessDenied
     && (awaitingPagedImport || (!missingSelection && (!reconciliationReadable || reconciliationData?.latest?.state === 'applying')));
-  const consultationView = requestedView !== 'all' && !missingAccessDenied
+  const consultationView = requestedView === 'live' ? 'live' : kind === 'general_lot' && requestedView !== 'all' && !missingAccessDenied
     && (requestedView === 'missing' || missingSelection || awaitingMissingView) ? 'missing' : 'all';
   const missingOnly = kind === 'general_lot' && consultationView === 'missing';
+  const liveOnly = pagedReads && consultationView === 'live';
+  const effectiveStatus = liveOnly ? 'pending' : status;
+  const routeFilters = pagedReads && !missingOnly ? { routeMode } : {};
   const missingFileUnavailable = missingOnly && detail.data?.found && !awaitingMissingView && !missingSelection;
   useEffect(() => {
     const refreshScope = `${reconciliationScope}:${activeCsvId}`;
@@ -202,7 +207,7 @@ export default function OrderConsultation() {
     void detail.refetch({ cancelRefetch: false });
   }, [awaitingMissingView, awaitingPagedImport, reconciliationScope, activeCsvId, detail.data?.found, detail.isFetching, detail.isError, detail.refetch]);
   const paged = usePagedConsultation({ enabled: pagedReads && !awaitingMissingView && !missingFileUnavailable, sector, kind, id, summary: detail.data, missingOnly,
-    filters: { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch },
+    filters: { category, status: effectiveStatus, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch, ...routeFilters },
     page, pageSize: missingOnly && !missingExpanded ? 3 : 50, setPage, refresh: detail.refetch });
   const missingProjection = useMemo(() => {
     if (!missingSelection || !detail.data?.found) return null;
@@ -252,33 +257,37 @@ export default function OrderConsultation() {
   const accessDenied = isAuthAccessDeniedError(detail.error) || /acesso não autorizado|o setor mudou/i.test(detail.error?.message || '');
   const snapshotMatchesTarget = Boolean(validTarget && !accessDenied && sector?.id === consultationSnapshot?.sector_id
     && (consultationSnapshot?.found === false || (consultationSnapshot?.target?.kind === kind && consultationSnapshot?.target?.id === id)));
+  const displaySnapshot = useMemo(() => pagedReads || missingOnly || !consultationSnapshot?.rows
+    ? consultationSnapshot : { ...consultationSnapshot, rows: consultationSnapshot.rows.map(row => ({
+      ...row, progress: consultationProgress(row, { routeMode }),
+    })) }, [pagedReads, missingOnly, consultationSnapshot, routeMode]);
   const data = useMemo(() => snapshotMatchesTarget
-    ? pagedReads ? paged.view : buildConsultationView(consultationSnapshot,{category,status,population,measureSearch:appliedMeasureSearch,descriptionSearch:appliedDescriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
-    [snapshotMatchesTarget,pagedReads,paged.view,consultationSnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
+    ? pagedReads ? paged.view : buildConsultationView(displaySnapshot,{category,status,population,measureSearch:appliedMeasureSearch,descriptionSearch:appliedDescriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
+    [snapshotMatchesTarget,pagedReads,paged.view,displaySnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
   const remainingCompletionBatches = data?.target?.completion_batches?.filter(batch => kind !== 'general_lot' || !ongoingData?.options.some(lot => lot.id === batch.id)) || [];
   const rows = data?.rows || [];
   const fullPiece = useQuery({
-    queryKey: ['order-consultation-document-detail', sector?.accountId, sector?.id, sector?.generation, kind, id, detail.data?.revision, missingOnly, pieceId],
+    queryKey: ['order-consultation-document-detail', sector?.accountId, sector?.id, sector?.generation, kind, id, openedPiece?.revision, missingOnly, pieceId],
     queryFn: ({ signal }) => loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
-      sectorId: sector.id, revision: detail.data.revision, missingOnly, importId: missingSelection?.import_id,
-      filters: { category, status, population, measureSearch, descriptionSearch }, selection: [pieceId] }, signal),
-    enabled: Boolean(pagedReads && pieceId && detail.data?.found && pieceDetailRevision === detail.data.revision), retry: false, staleTime: 0, gcTime: 0,
+      sectorId: sector.id, revision: openedPiece.revision, missingOnly, importId: missingSelection?.import_id,
+      filters: { category, status: effectiveStatus, population, measureSearch, descriptionSearch, ...routeFilters }, selection: [pieceId] }, signal),
+    enabled: Boolean(pagedReads && pieceId && detail.data?.found && openedPiece?.revision === detail.data.revision), retry: false, staleTime: 0, gcTime: 0,
   });
-  const detailRevisionMatches = !pagedReads || pieceDetailRevision === detail.data?.revision;
-  const selectedPiece = detailRevisionMatches ? fullPiece.data?.snapshot.rows.find(row => row.id === pieceId) || rows.find(row => row.id === pieceId) : null;
-  useEffect(() => {
-    if (pagedReads && pieceId && !detailRevisionMatches) setPieceId(null);
-  }, [pagedReads, pieceId, detailRevisionMatches]);
+  const detailRevisionMatches = !pagedReads || openedPiece?.revision === detail.data?.revision;
+  const selectedPiece = pieceId && snapshotMatchesTarget && !paged.denied && !isAuthAccessDeniedError(fullPiece.error)
+    ? rows.find(row => row.id === pieceId) || fullPiece.data?.snapshot.rows.find(row => row.id === pieceId)
+      || (openedPiece?.scope === reconciliationScope && openedPiece.row.id === pieceId ? openedPiece.row : null)
+    : null;
   useEffect(() => {
     const request = `${sector?.id}:${sector?.generation}:${kind}:${id}`;
     if (params.get('detail') !== '1' || kind !== 'piece' || !snapshotMatchesTarget || !rows.some(row => row.id === id) || autoDetail.current === request) return;
     autoDetail.current = request;
     setPieceId(id);
   }, [params, kind, id, rows, sector?.id, sector?.generation, snapshotMatchesTarget]);
-  const availableRows = useMemo(() => snapshotMatchesTarget ? pagedReads ? paged.result?.rows || [] : filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
-    [snapshotMatchesTarget, pagedReads, paged.result, consultationSnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
-  const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}:${pagedReads ? detail.data?.revision : ''}`;
+  const availableRows = useMemo(() => snapshotMatchesTarget ? pagedReads ? paged.result?.rows || [] : filterConsultationRows(displaySnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
+    [snapshotMatchesTarget, pagedReads, paged.result, displaySnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
+  const selectionScope = `${routeMode}:${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}:${pagedReads ? detail.data?.revision : ''}`;
   const currentSelectionScope = useRef(selectionScope);
   currentSelectionScope.current = selectionScope;
   const replacementPermission = useQuery({
@@ -340,7 +349,7 @@ export default function OrderConsultation() {
       return { ...previous, ids: previous.ids.filter(id => availableIds.has(id)) };
     });
   }, [availableIds, selectionScope, pagedReads]);
-  const pageCount = Math.max(1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
+  const pageCount = Math.max(1, data?.page || 1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
   const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
   const applyMeasurements = value => { setMeasureSearch(value); setPieceSearch([descriptionSearch, value].filter(Boolean).join(' ')); setPage(1); setPieceId(null); };
@@ -367,25 +376,27 @@ export default function OrderConsultation() {
     setLotNavigation({ scope: lotScope, after: null, previous: [] });
     if (!lotPage.after) ongoing.refetch();
   };
-  const pageError = paged.query.error || paged.revisionQuery.error || (data?.page_error ? { message: data.page_error } : null);
+  const revisionError = paged.query.error || paged.revisionQuery.error;
+  const expectedRefresh = paged.isRetainingView && (revisionError?.revisionChanged || detail.isFetching);
+  const pageError = expectedRefresh ? null : revisionError || (data?.page_error ? { message: data.page_error } : null);
   const showSavedMissingRows = pagedReads && !accessDenied
     && !isAuthAccessDeniedError(paged.query.error) && !isAuthAccessDeniedError(paged.revisionQuery.error)
     && (awaitingMissingView || detail.isPending || detail.isError || Boolean(pageError));
   const currentError = validTarget ? detail.error || (pagedReads ? pageError : null) : options.error;
-  const canSelect = Boolean(data?.found && !data.page_pending && !data.page_error && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.query.isFetching && !paged.query.isError));
+  const canSelect = Boolean(data?.found && !data.page_pending && !data.page_error && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.isRetainingView && !paged.query.isFetching && !paged.query.isError));
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
     (kind !== 'general_lot' || (pagedReads ? detail.data?.found : reconciliationReadable)) && reconciliationData?.latest?.state !== 'applying' &&
-    (!pagedReads || !pieceId || fullPiece.isSuccess) &&
+    (!pagedReads || !pieceId || fullPiece.isSuccess && detailRevisionMatches) &&
     (!missingOnly || missingProjection?.snapshot));
   const canRequestReplacement = canExport && kind !== 'load' && !data?.target?.production_closed && !detail.isFetching && !detail.isError
     && replacementPermission.data === true && !replacementPermission.isFetching;
   const resolveDocument = async ids => {
-    if (!pagedReads) return { snapshot: consultationSnapshot, projection: missingOnly ? missingProjection : null,
+    if (!pagedReads) return { snapshot: displaySnapshot, projection: missingOnly ? missingProjection : null,
       availableRows, ids, physicalSnapshot: detail.data };
     return loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
       sectorId: sector.id, revision: detail.data.revision, missingOnly, importId: missingSelection?.import_id,
-      filters: { category, status, population, measureSearch, descriptionSearch }, selection: ids });
+      filters: { category, status: effectiveStatus, population, measureSearch, descriptionSearch, ...routeFilters }, selection: ids });
   };
   const openReplacement = async ids => {
     if (!canRequestReplacement || !(ids?.all || ids?.length)) return;
@@ -425,7 +436,7 @@ export default function OrderConsultation() {
     detail.refetch();
   };
   const documentInput = (complete, ids) => {
-    const input = { snapshot: complete.snapshot, sector, filters: { category, status, population, measureSearch, descriptionSearch } };
+    const input = { snapshot: complete.snapshot, sector, filters: { category, status: effectiveStatus, population, measureSearch, descriptionSearch } };
     return ids === null ? input : buildSelectedConsultationInput(input, complete.availableRows, ids);
   };
   const exportPdf = async (print, ids = null) => {
@@ -565,7 +576,7 @@ export default function OrderConsultation() {
         <Button type="button" variant="outline" size="sm" disabled={!sector?.id || ongoing.isFetching} onClick={refreshLots} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', ongoing.isFetching && 'animate-spin')} />Atualizar lotes</Button>
       </div>
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
-      {ongoing.isFetching && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
+      {ongoing.isPending && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
       <QuickLotAccess options={ongoingData?.options || []}
         current={kind === 'general_lot' && validTarget && (data?.found || detail.isPending && (currentQuickLot || ongoingData?.options.some(lot => lot.id === id))) ? { kind, id, code: data?.target?.code || currentQuickLot?.code || ongoingData?.options.find(lot => lot.id === id)?.code,
           context: data?.target?.description || currentQuickLot?.context || ongoingData?.options.find(lot => lot.id === id)?.context,
@@ -573,29 +584,38 @@ export default function OrderConsultation() {
           status: data?.target?.production_closed ? 'Produção encerrada' : data?.target?.archived ? 'Detalhes arquivados' : data?.found ? 'Consulta atual' : 'Carregando consulta' } : null}
         onChoose={option => choose(option, true)}
         renderActions={option => ongoingData?.options.some(lot => lot.id === option.id) ? <ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /> : null} />
-      {ongoingData && !ongoingData.options.length && !ongoing.isFetching && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, abra o Histórico do PCP e use Consultar lote.</p></div>}
+      {ongoingData && !ongoingData.options.length && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, abra o Histórico do PCP e use Consultar lote.</p></div>}
       {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" disabled={!lotPage.previous.length || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: lotPage.previous.at(-1), previous: lotPage.previous.slice(0, -1) })}><ChevronLeft className="mr-1 h-4 w-4" />Lotes anteriores</Button>
         <Button type="button" variant="outline" size="sm" disabled={!ongoingData?.next_after || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: ongoingData.next_after, previous: [...lotPage.previous, lotPage.after] })}>Próximos lotes<ChevronRight className="ml-1 h-4 w-4" /></Button>
       </div></div>}
     </section>
-    {validTarget && (detail.isPending || pagedReads && paged.query.isFetching) && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
-    {pagedReads && paged.revisionNotice && <p role="status" className="text-xs text-muted-foreground">{paged.revisionNotice}</p>}
+    {validTarget && !data?.rows?.length && (detail.isPending || data?.page_pending && !paged.isRetainingView) && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados pelo atalho no Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
     {data?.found && data.target.production_closed && kind !== 'load' && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
 
     {data?.found && summary && <>
       <section className="block1-target-panel">
       <div className="block1-target-header">
-        <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><div className="block1-target-context"><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span></div></div>
+        <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><div className="block1-target-context"><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p><span className="text-xs text-muted-foreground">{`Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span></div></div>
         <div className="block1-target-controls">
           {kind === 'load' && <Button type="button" variant="outline" size="sm" onClick={() =>
             setParams({ searchMode: 'load', searchText: id })} className="gap-2 rounded-xl">
             <ChevronLeft aria-hidden="true" className="h-4 w-4" />Ver pedidos da carga
           </Button>}
-          {kind==='general_lot' && <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => selectConsultationView(event.target.value)} className={`${selectClass} ml-2`}>
-            <option value="all">Lote completo</option><option value="missing" disabled={!missingSelection}>Faltantes do CSV</option>
+          {(pagedReads || kind==='general_lot') && <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => selectConsultationView(event.target.value)} className={`${selectClass} ml-2`}>
+            {pagedReads && <option value="live">Faltantes agora</option>}
+            <option value="all">Todas as peças</option>
+            {kind==='general_lot' && <option value="missing" disabled={!missingSelection}>CSV original de faltantes</option>}
           </select></label>}
+          {!missingOnly && <label className="flex items-center gap-2 text-xs font-medium">Percurso
+            <select aria-label="Percurso" value={routeMode} className={selectClass} onChange={event => {
+              setRouteMode(event.target.value); setPage(1); setPieceId(null);
+            }}>
+              <option value="required">Obrigatório · roteiro do CSV</option>
+              <option value="extended">Ampliado · com Separação e Embalagem</option>
+            </select>
+          </label>}
         <label className="flex items-center gap-2 text-xs font-medium">Composição
           <select aria-label="Composição" value={population} disabled={kind==='piece'} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
             <option value="original">{missingOnly && missingProjection?.documented ? 'Produtos do CSV' : 'Peças originais'} ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
@@ -629,7 +649,10 @@ export default function OrderConsultation() {
         switch (card) {
           case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'load' ? 'Peças da carga' : kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />;
           case 'special': return <Metric kind="special" label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => applyCategory('special')} />;
-          case 'pending': return <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />;
+          case 'pending': return pagedReads && !missingOnly
+             ? <Metric kind="pending" label={liveOnly ? 'Faltantes no filtro' : 'Peças no filtro'} value={data.filtered_quantity}
+               note={liveOnly ? 'Conforme o percurso selecionado' : 'Abra os faltantes por percurso'} onClick={() => selectConsultationView('live')} />
+             : <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />;
           case 'review': return <Metric kind="review" label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => applyCategory('all', 'review')} />;
           default: return null;
         }
@@ -659,7 +682,7 @@ export default function OrderConsultation() {
       <p role="status" className="text-sm text-muted-foreground">{missingFileUnavailable ? 'Este lote ainda não tem um CSV de faltantes vigente.' : 'Conferindo o arquivo de faltantes do lote…'}</p>
       <Button variant="outline" size="sm" onClick={() => selectConsultationView('all')}>Ver lote completo</Button>
     </div>}
-    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel title="Conciliação de faltantes por CSV" key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} showSavedMissingRows={showSavedMissingRows} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
+    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel title="Conciliação de faltantes por CSV" key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} showSavedMissingRows={showSavedMissingRows} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${officialImport?.id || ''}`} />}
     {data?.found && summary && <>
       {remainingCompletionBatches.length > 0 && <section aria-label="Baixa sem arquivo dos lotes desta consulta" className="block1-completion-batches space-y-2 rounded-xl border border-border p-4">
         <p className="text-sm font-semibold">Lotes desta consulta</p><div className="flex flex-wrap gap-3">{remainingCompletionBatches.map(batch => <div key={batch.id} className="flex flex-wrap items-center gap-2 text-sm"><span>Lote {batch.general_lot_code || batch.file_name}</span><ConsultationBatchCompletion context={sector} batch={batch} onSelect={selectCompletion} /></div>)}</div>
@@ -685,7 +708,7 @@ export default function OrderConsultation() {
         {pieceSearch && <Button type="button" variant="outline" onClick={() => applyPieceSearch('')}>Limpar busca</Button>}</div>
 
         </section>
-          <label className="flex items-center gap-2 text-xs">Situação<select aria-label="Situação" value={status} onChange={e => applyStatus(e.target.value)} className={selectClass}>
+          <label className="flex items-center gap-2 text-xs">Situação<select aria-label="Situação" value={effectiveStatus} disabled={liveOnly} onChange={e => applyStatus(e.target.value)} className={selectClass}>
             <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
           </select></label>
           <label className="block1-category-filter flex items-center gap-2 text-xs">Categoria<select aria-label="Categoria das peças" value={category} onChange={event => applyCategory(event.target.value, status)} className={selectClass}><option value="all">Todas</option><option value="special">Especiais</option>{Object.entries(CATEGORY_LABELS).map(([code, label]) => <option key={code} value={code}>{label} ({number(summary.categories?.[code])})</option>)}</select></label>
@@ -726,13 +749,13 @@ export default function OrderConsultation() {
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
             <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
             <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onPointerEnter={() => prefetchDrawing(piece)} onPointerDown={() => prefetchDrawing(piece)} onFocus={() => prefetchDrawing(piece)} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onPointerEnter={() => prefetchDrawing(piece)} onPointerDown={() => prefetchDrawing(piece)} onFocus={() => prefetchDrawing(piece)} onClick={() => { setOpenedPiece({ row: piece, revision: data.revision, scope: reconciliationScope }); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : data.page_error ? 'A relação de peças aguarda uma nova leitura. Use Tentar novamente para atualizar.' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">Conclusão produtiva considera o roteiro aplicável anterior à embalagem/expedição, módulos atualmente fora da operação. Não significa que o pedido foi entregue. Use Atualizar para conferir novas movimentações. Totais só são exibidos após a leitura completa da composição selecionada.</p></details>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">O percurso obrigatório considera as etapas produtivas do CSV. O ampliado acompanha também Separação e Embalagem como etapas complementares. A consulta usa baixas confirmadas e sincroniza em segundo plano.</p></details>
           {missingOnly && data.filtered_records > 3 && <Button variant="outline" size="sm" aria-expanded={missingExpanded} onClick={() => { setMissingExpanded(value => !value); setPage(1); setPieceId(null); }}>{missingExpanded ? 'Recolher produtos' : 'Ver mais produtos'}</Button>}
-          {(!missingOnly || missingExpanded) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={data.page>=pageCount || !canSelect} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
+          {(!missingOnly || missingExpanded) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={(pagedReads ? !data.has_more : data.page>=pageCount) || !canSelect} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
         </div>
       </section>
 
@@ -764,8 +787,8 @@ export default function OrderConsultation() {
     </Dialog>
     <Dialog open={Boolean(selectedPiece)} onOpenChange={open => { if (!open) setPieceId(null); }}>
       <DialogContent className={CONSULTATION_PIECE_DIALOG_CLASS}>
-        {selectedPiece && <ConsultationPieceDetailContent piece={selectedPiece} sector={sector} drawingPiece={drawingPiece} detailPhysicalRows={detailPhysicalRows} sourceOrderPiece={sourceOrderPiece}
-          feedback={exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}>
+        {selectedPiece && <ConsultationPieceDetailContent piece={selectedPiece} sector={sector} drawingPiece={drawingPiece} detailPhysicalRows={detailPhysicalRows} sourceOrderPiece={sourceOrderPiece} routeMode={missingOnly ? undefined : routeMode}
+          feedback={pagedReads && !detailRevisionMatches ? <p className="text-xs text-muted-foreground">A consulta recebeu uma nova revisão. Reabra o detalhe para executar ações nesta revisão.</p> : exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}>
           <DialogFooter className="piece-reference-footer shrink-0">
             <Button variant="outline" disabled={!canExport || selectedPiece.is_replacement || !detailLabelRows.length} onClick={() => exportLabels(true, [selectedPiece.id])}><Printer aria-hidden="true" />Imprimir etiqueta</Button>
             <Button variant="outline" aria-label="Relatório PDF da peça" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])}><FileDown aria-hidden="true" />Relatório PDF</Button>

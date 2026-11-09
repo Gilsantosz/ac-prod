@@ -23,7 +23,7 @@ const PieceAssemblyPanel = lazy(() => import('@/components/assembly/PieceAssembl
 export const CONSULTATION_PIECE_DIALOG_CLASS = 'consultation-piece-dialog flex max-h-[calc(100dvh-2rem)] max-w-[1020px] flex-col gap-3 overflow-hidden p-4 sm:p-5';
 
 // Both hosts retain their authorized reads, current-workspace barriers and actions.
-export default function ConsultationPieceDetailContent({ piece, sector, drawingPiece = piece, detailPhysicalRows = [], sourceOrderPiece = null, feedback = null, children, replacementOrderId = null, extraPanels = null }) {
+export default function ConsultationPieceDetailContent({ piece, sector, drawingPiece = piece, detailPhysicalRows = [], sourceOrderPiece = null, feedback = null, children, replacementOrderId = null, extraPanels = null, routeMode }) {
   const [view, setView] = useState('details');
   const scroll = useRef(null);
   const scrollTop = useRef(0);
@@ -49,7 +49,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
   const classification = piece.classification;
   const progress = piece.progress;
   const hasPhysicalIdentity = !piece.is_documented_missing || piece.physical_identity_available === true;
-  const route = hasPhysicalIdentity ? consultationProgress(piece, { includeLogistics: true }) : progress;
+  const route = hasPhysicalIdentity ? consultationProgress(piece, routeMode ? { routeMode } : { includeLogistics: true }) : progress;
   const activeStep = canonicalStep(piece.current_stage);
   const machining = pieceMachiningText(piece);
   return <>
@@ -88,7 +88,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
           <section className="piece-reference-panel piece-reference-route" aria-label="Roteiro e situação"><h4><ClipboardList aria-hidden="true" />Roteiro e situação</h4>
             <ol>{route.required_steps.map(step => {
               const pending = route.pending_steps.includes(step), active = pending && step === activeStep;
-              return <li key={step} className={cn(!pending && 'is-complete', active && 'is-current')}><span className="piece-reference-route-marker" aria-hidden="true">{!pending ? <Check /> : <span />}</span><strong>{STAGE_LABELS[step] || step}</strong><span>{pending ? active ? piece.status === 'in_progress' ? 'Em produção' : 'Etapa atual' : 'Aguardando' : 'Concluída'}</span></li>;
+              return <li key={step} className={cn(!pending && 'is-complete', active && 'is-current')}><span className="piece-reference-route-marker" aria-hidden="true">{!pending ? <Check /> : <span />}</span><strong>{STAGE_LABELS[step] || step}{routeMode === 'extended' && ['separation', 'packaging'].includes(step) ? ' · complementar' : ''}</strong><span>{pending ? active ? piece.status === 'in_progress' ? 'Em produção' : 'Etapa atual' : 'Aguardando' : 'Concluída'}</span></li>;
             })}</ol>
             {!route.required_steps.length && <p className="piece-reference-source">Roteiro não definido: conclusão não presumida.</p>}
             <p className="piece-reference-route-state">{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[progress.state]}</p>

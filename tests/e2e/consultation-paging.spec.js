@@ -54,7 +54,7 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
     }
     return route.fallback();
   });
-  await page.goto(`consulta-pedidos?kind=general_lot&id=${batch}`);
+  await page.goto(`consulta-pedidos?kind=general_lot&id=${batch}&view=all`);
   await expect(page.getByLabel('Selecionar peça 00000001', { exact: true })).toBeVisible();
   expect(calls.filter(call => call.name === 'get_order_consultation_initial_v2')).toHaveLength(1);
   expect(calls.filter(call => call.name === 'list_order_consultation_pieces_v2')).toHaveLength(0);
