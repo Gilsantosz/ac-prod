@@ -9,7 +9,7 @@ const admin = { id: 'admin-1', role: 'admin', permissions: {} };
 const pages = {
   operation: ['/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto'],
   consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/embalagem', '/expedicao'],
-  management: ['/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
+  management: ['/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
   admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes'],
 };
@@ -26,7 +26,7 @@ describe('organização e busca do menu lateral', () => {
       'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Embalagem', 'Expedição',
     ]);
     expect(groups.find(group => group.key === 'admin').items.find(item => item.path === '/celulas-metas').sidebarLabel).toBe('Células, máquinas e metas');
-    expect(groups.find(group => group.key === 'management').items[0].sidebarLabel).toBe('Resumo diário');
+    expect(groups.find(group => group.key === 'management').items[0].sidebarLabel).toBe('Central do turno');
   });
 
   it('pesquisa sem acentos e combina palavras, rótulos completos, grupos e aliases', () => {

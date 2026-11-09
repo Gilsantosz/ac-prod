@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { getDowntimeReasons, startDowntime, registerPastDowntime, DEFAULT_DOWNTIME_REASONS } from '@/lib/downtimeService';
 import { toast } from 'sonner';
+import { toLocalDateTimeInput } from '@/lib/collectionIdle';
 
 export function getReasonMeta(reason) {
   if (!reason) {
@@ -149,7 +150,8 @@ export default function DowntimeDialog({
   operatorId = null,
   operatorName = 'Operador',
   shift = '1',
-  onDowntimeStarted = null
+  onDowntimeStarted = null,
+  prefill = null
 }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState('start_now'); // 'start_now' | 'past'
@@ -160,6 +162,14 @@ export default function DowntimeDialog({
   const [startedAt, setStartedAt] = useState('');
   const [endedAt, setEndedAt] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Aberto pelo aviso de posto sem bipagem: período já preenchido (última leitura → agora).
+  useEffect(() => {
+    if (!open || !prefill) return;
+    setMode(prefill.mode || 'past');
+    if (prefill.startedAt) setStartedAt(toLocalDateTimeInput(prefill.startedAt));
+    if (prefill.endedAt) setEndedAt(toLocalDateTimeInput(prefill.endedAt));
+  }, [open, prefill]);
 
   useEffect(() => {
     if (open) {

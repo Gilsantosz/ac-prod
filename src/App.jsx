@@ -43,6 +43,7 @@ const ResetPassword = lazyPage(() => import('@/pages/ResetPassword'));
 const KioskDashboard = lazyPage(() => import('@/pages/KioskDashboard'));
 const Dashboard = lazyPage(() => import('@/pages/Dashboard'));
 const DailySummary = lazyPage(() => import('@/pages/DailySummary'));
+const ShiftControlCenter = lazyPage(() => import('@/pages/ShiftControlCenter'));
 const ManualDailyReportPage = lazyPage(() => import('@/pages/ManualDailyReportPage'));
 const OEE = lazyPage(() => import('@/pages/OEE'));
 const Entry = lazyPage(() => import('@/pages/Entry'));
@@ -140,6 +141,7 @@ const AuthenticatedApp = () => {
         <Route element={<AppLayout />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/painel" element={<Navigate to="/" replace />} />
+          <Route path="/central-turno" element={<ShiftControlCenter />} />
           <Route path="/resumo-diario" element={<DailySummary />} />
           <Route path="/relatorio-producao-manual" element={<ManualDailyReportPage />} />
           <Route path="/oee" element={<OEE />} />

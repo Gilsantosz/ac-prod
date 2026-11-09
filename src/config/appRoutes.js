@@ -10,7 +10,7 @@ import {
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
   ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer,
-  Columns3, Factory, FileSearch, Smartphone, ClipboardPenLine
+  Columns3, Factory, FileSearch, Smartphone, ClipboardPenLine, Radar
 } from 'lucide-react';
 
 export const routeGroups = {
@@ -31,7 +31,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/embalagem', '/expedicao',
   ]),
   management: Object.freeze([
-    '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
+    '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
     '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
@@ -299,6 +299,17 @@ export const appRoutes = [
   },
 
   // ─── GESTÃO ────────────────────────────────────────────────────────
+  {
+    path: '/central-turno',
+    label: 'Central do Turno',
+    sidebarLabel: 'Central do turno',
+    description: 'Meta x realizado por célula, gargalo, lotes, reposições, alertas e confiabilidade dos dados em uma tela',
+    icon: Radar,
+    group: 'management',
+    permission: 'view_dashboards',
+    showInSidebar: true,
+    showInDashboardHub: true
+  },
   {
     path: '/resumo-diario',
     label: 'Resumo Diário',

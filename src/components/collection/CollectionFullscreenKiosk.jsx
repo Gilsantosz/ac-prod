@@ -58,6 +58,7 @@ export default function CollectionFullscreenKiosk({
   refetchActiveDowntime,
   refreshData,
   onOpenDowntime,
+  idlePrompt = null,
   selectedPiece,
   onSelectPiece,
   handleOpenRejectModal,
@@ -159,6 +160,8 @@ export default function CollectionFullscreenKiosk({
           />
         </div>
       )}
+
+      {idlePrompt && <div className="px-4 pt-3 sm:px-6">{idlePrompt}</div>}
 
       {/* ─── Conteúdo Principal Kiosk ───────────────────────────────────────── */}
       <main className="flex-1 p-3 sm:p-5 space-y-4 max-w-[2000px] w-full mx-auto">
