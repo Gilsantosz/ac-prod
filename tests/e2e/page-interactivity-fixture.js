@@ -8,7 +8,7 @@ import { newDailyReport } from '../../supabase/functions/_shared/productionRepor
 // dedicated component and database suites; this fixture does not simulate them.
 export const PAGE_ROUTES = [
   ['/', 'Painéis de Produtividade'], ['/quiosque', /Leo Madeiras/],
-  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/qualidade/controle-estatistico/oee', /OEE/], ['/entrada', 'Apontamento MES'],
+  ['/central-turno', 'Central do Turno'], ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/qualidade/controle-estatistico/oee', /OEE/], ['/entrada', 'Apontamento MES'],
   ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
@@ -107,6 +107,9 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         from:args.p_from,to:args.p_to,sectorId:request.headers()['x-client-info']?.replace('acprod-workspace/1/','')||LSM,batchIds:[],
       }));
       if (name === 'get_mes_dashboard_summary_v1') return json(route,{ complete:true,groups:[] });
+      if (name === 'get_shift_center_summary_v1') return json(route,{ version:1, date:'2026-10-20', as_of:'2026-10-20T15:00:00Z', lots:[],
+        replacements:{ open:0, delayed:0, oldest_at:null, by_lot:[], by_cell:[] }, quality:{ open:0, critical:0, overdue:0 }, collection:[],
+        downtime:{ occurrences:0, occurrence_minutes:0, entries_with_downtime:0, entry_minutes:0 } });
       if (name === 'get_hr_workspace_v1') return json(route,{
         sector_id: LSM, from:args.p_from, to:args.p_to, complete:true,timezone:'America/Sao_Paulo',
         updated_at:'2026-10-20T12:00:00Z',config:{pilot_enabled:true,official_approvals_enabled:false},
