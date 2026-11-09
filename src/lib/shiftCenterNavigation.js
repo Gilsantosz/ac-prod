@@ -2,16 +2,16 @@
 // nas páginas abertas a partir da central, para conferir e voltar sem procurar no menu.
 export const SHIFT_CENTER_PATH = '/central-turno';
 export const SHIFT_CENTER_SHORTCUTS = Object.freeze([
-  { path: '/', emoji: '📊', label: 'Painéis' },
-  { path: '/resumo-diario', emoji: '📋', label: 'Resumo diário' },
-  { path: '/oee', emoji: '⚙️', label: 'OEE' },
-  { path: '/acompanhamento-lotes', emoji: '🏭', label: 'Lotes' },
-  { path: '/integridade-lote', emoji: '🧩', label: 'Integridade do lote' },
-  { path: '/reposicao', emoji: '🔄', label: 'Reposições' },
-  { path: '/alertas-mes/dashboard', emoji: '🚨', label: 'Alertas' },
-  { path: '/qualidade', emoji: '🧪', label: 'Qualidade' },
-  { path: '/capacidade-pessoas', emoji: '👤', label: 'Cobertura de pessoas' },
-  { path: '/gamificacao', emoji: '🏆', label: 'Ranking' },
+  { path: '/', kind: 'dashboards', label: 'Painéis' },
+  { path: '/resumo-diario', kind: 'daily', label: 'Resumo diário' },
+  { path: '/oee', kind: 'oee', label: 'OEE' },
+  { path: '/acompanhamento-lotes', kind: 'lots', label: 'Lotes' },
+  { path: '/integridade-lote', kind: 'integrity', label: 'Integridade do lote' },
+  { path: '/reposicao', kind: 'replacements', label: 'Reposições' },
+  { path: '/alertas-mes/dashboard', kind: 'alerts', label: 'Alertas' },
+  { path: '/qualidade', kind: 'quality', label: 'Qualidade' },
+  { path: '/capacidade-pessoas', kind: 'coverage', label: 'Cobertura de pessoas' },
+  { path: '/gamificacao', kind: 'ranking', label: 'Ranking' },
 ]);
 const KEY = 'lf-shift-center-trail:v1';
 const MAX_AGE_MS = 12 * 60 * 60 * 1000;

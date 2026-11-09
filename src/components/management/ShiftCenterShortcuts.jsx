@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, X } from 'lucide-react';
 import { canUserViewRoute } from '@/config/appRoutes';
+import VisualIcon from '@/components/ui/VisualIcon';
 import { activeShortcut, markShiftCenterTrail, SHIFT_CENTER_PATH, SHIFT_CENTER_SHORTCUTS } from '@/lib/shiftCenterNavigation';
 
 /**
@@ -24,7 +25,7 @@ export default function ShiftCenterShortcuts({ user, pathname, variant = 'center
           <Link key={item.path} to={item.path} aria-current={active === item.path ? 'page' : undefined}
             onClick={() => markShiftCenterTrail(user?.id)}
             className={`lf-shift-shortcut ${active === item.path ? 'is-active' : ''}`}>
-            <span aria-hidden="true">{item.emoji}</span>{item.label}
+            <VisualIcon kind={item.kind} category="management" className="size-6 rounded-lg" iconClassName="size-3.5" />{item.label}
           </Link>
         ))}
       </div>

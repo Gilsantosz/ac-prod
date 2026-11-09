@@ -69,7 +69,7 @@ describe('Ações e sobreposições do modo foco', () => {
   it('liga os estados reais da coleta ao foco e limita o CSS ao escopo ativo', () => {
     const read = file => readFileSync(path.resolve(process.cwd(), file), 'utf8');
     const page = read('src/pages/TraceabilityCollection.jsx');
-    expect(page).toContain('modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen}');
+    expect(page).toContain('modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || Boolean(blockedRead)}');
     expect(page).toContain('volumeEntry={scanner.props.volumeEntry}');
     const css = read('src/styles/collection-focus.css');
     expect(css).toContain(':root[data-collection-focus="true"] [data-ui-layer="modal"]');

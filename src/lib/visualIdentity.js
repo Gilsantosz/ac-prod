@@ -4,6 +4,8 @@ import {
   Shuffle, TreePine, Truck, Drill, UsersRound, Target, Warehouse, Building2,
   Clock3, CalendarRange, CalendarX2, FileBadge, FileSpreadsheet, GitBranch,
   CircleDollarSign, Scale, Pencil, Trash2, Umbrella, DoorOpen, TriangleRight, MoveHorizontal, RectangleHorizontal,
+  LayoutDashboard, Gauge, ShieldCheck, RotateCcw, BellRing, ShieldAlert, Trophy, Activity, ClipboardCheck, Lock,
+  AlertTriangle, ScanLine, Search, Radar, History,
 } from 'lucide-react';
 
 const tones = {
@@ -98,12 +100,43 @@ const productKinds = {
   dimensao_especial: visual('large', Ruler, 'blue'),
   joinery: visual('joinery', TreePine, 'green'),
 };
+// Gestão (Central do Turno, atalhos e alertas): mesmos ícones do menu, em selo colorido.
+const managementKinds = {
+  center: visual('center', Radar),
+  dashboards: visual('dashboards', LayoutDashboard),
+  daily: visual('daily', ClipboardList),
+  oee: visual('oee', Gauge, 'cyan'),
+  lots: visual('lots', Factory),
+  integrity: visual('integrity', ShieldCheck, 'green'),
+  replacements: visual('replacements', RotateCcw, 'orange'),
+  alerts: visual('alerts', BellRing, 'rose'),
+  quality: visual('quality', ShieldAlert, 'green'),
+  coverage: visual('coverage', UsersRound),
+  ranking: visual('ranking', Trophy, 'amber'),
+  goal: visual('goal', Target),
+  bottleneck: visual('bottleneck', Activity, 'rose'),
+  nonconformity: visual('nonconformity', ClipboardCheck, 'rose'),
+  health: visual('health', ShieldCheck, 'slate'),
+  downtime: visual('downtime', Clock3, 'amber'),
+  collection: visual('collection', ScanLine, 'cyan'),
+  blocked: visual('blocked', Lock, 'rose'),
+  targets: visual('targets', Target, 'orange'),
+  analysis: visual('analysis', AlertTriangle, 'amber'),
+  deadline: visual('deadline', CalendarClock, 'amber'),
+  pieces: visual('pieces', Package),
+  customers: visual('customers', UsersRound, 'slate'),
+  separation: visual('separation', Shuffle, 'orange'),
+  consultation: visual('consultation', Search),
+  history: visual('history', History, 'slate'),
+  done: visual('done', CheckCircle2, 'green'),
+};
 const normalize = name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 // One identity resolver for the validated industrial symbols and people themes.
 // New names inherit a matching semantic family; unknown names keep a category fallback.
 export function getVisualIdentity({ name, kind, category = 'people' } = {}) {
   if (category === 'product') return productKinds[kind] || visual('piece', Layers);
+  if (category === 'management') return managementKinds[kind] || managementKinds.analysis;
   if (peopleKinds[kind]) return peopleKinds[kind];
   const text = normalize(name);
   if (category === 'cell') return cellRules.find(([rule]) => rule.test(text))?.[1] || visual('cell', Factory);
