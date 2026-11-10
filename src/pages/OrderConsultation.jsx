@@ -413,7 +413,8 @@ export default function OrderConsultation() {
     (kind !== 'general_lot' || (pagedReads ? detail.data?.found : reconciliationReadable)) && reconciliationData?.latest?.state !== 'applying' &&
     (!pagedReads || !pieceId || fullPiece.isSuccess && detailRevisionMatches) &&
     (!missingOnly || missingProjection?.snapshot));
-  const canRequestReplacement = canExport && kind !== 'load' && !data?.target?.production_closed && !detail.isError
+  const canRequestReplacement = canExport && kind !== 'load' && !data?.target?.production_closed && !detail.isFetching && !detail.isError
+    && (!pagedReads || !paged.isRetainingView && !paged.query.isFetching)
     && replacementPermission.data === true && !replacementPermission.isFetching;
   const resolveDocument = async ids => {
     if (!pagedReads) return { snapshot: displaySnapshot, projection: missingOnly ? missingProjection : null,
