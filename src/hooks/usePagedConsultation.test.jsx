@@ -32,6 +32,32 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();for(const client of clients)client.clear();clients.clear();focusManager.setFocused(undefined);vi.useRealTimers();});
 
 describe('active consultation revision polling',()=>{
+  it('keeps a confirmed page interactive during recovery and exposes a real refresh failure',async()=>{
+    let finish;
+    const refresh=vi.fn(()=>new Promise(resolve=>{finish=resolve;}));
+    const hook=mount({refresh,summary:{found:true,revision:'revision-1',initial_missing:false,
+      initial_page:{revision:'revision-1',rows:[{id:'piece'}],has_more:false},
+      summary_by_population:{original:{records:1,quantity:1}}}});
+    await tick(10);
+    calls.revision.mockRejectedValueOnce(Object.assign(new Error('changed'),{revisionChanged:true}));
+    await tick(4100);
+    expect(hook.result.current.isRefreshing).toBe(true);
+    expect(hook.result.current.view.rows.map(row=>row.id)).toEqual(['piece']);
+    const error=new Error('Conexão indisponível');
+    await act(async()=>finish({error}));await tick(1);
+    expect(hook.result.current.isRefreshing).toBe(false);
+    expect(hook.result.current.recoveryError).toBe(error);
+    expect(hook.result.current.view.rows.map(row=>row.id)).toEqual(['piece']);
+  });
+  it('does not silently retain a changed page forever when recovery returns the rejected revision',async()=>{
+    const hook=mount({refresh:vi.fn().mockResolvedValue({data:{revision:'revision-1'}}),summary:{found:true,revision:'revision-1',initial_missing:false,
+      initial_page:{revision:'revision-1',rows:[{id:'piece'}],has_more:false},
+      summary_by_population:{original:{records:1,quantity:1}}}});await tick(10);
+    calls.revision.mockRejectedValueOnce(Object.assign(new Error('changed'),{revisionChanged:true}));
+    await tick(4100);
+    expect(hook.result.current.isRefreshing).toBe(false);
+    expect(hook.result.current.recoveryError.message).toContain('Tente novamente');
+  });
   it('shows an atomic filtered refresh without replaying a stale page or immediately chasing the next revision',async()=>{
     const currentFilters={...filters,status:'pending',routeMode:'required'};
     const atomicSummary=revision=>({found:true,revision,summary_by_population:{original:{records:1000,quantity:1000}},

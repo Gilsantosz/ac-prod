@@ -810,6 +810,10 @@ export default function TraceabilityCollection({ embedded = false }) {
         id: COLLECTION_STATUS_TOAST_ID,
       });
       if (isLatest) navigator.vibrate?.([70, 40, 70]);
+    } else if (isLatest && blockedFlowFromFeedback(domainResult)) {
+      // The route dialog owns this warning. A second toast would cover its
+      // title and explanation on narrow screens (including queued results).
+      toast.dismiss(COLLECTION_STATUS_TOAST_ID);
     } else if ([
       COLLECTION_STATES.BLOCKED,
       COLLECTION_STATES.DUPLICATED,
@@ -935,10 +939,9 @@ export default function TraceabilityCollection({ embedded = false }) {
         const result = updateFeedback({ ...response, client_event_id: clientEventId }) || response;
 
         if (result?.pending || result?.status === 'queued') {
-          toast.info(
-            result.message || 'Leitura recebida e aguardando validação.',
-            { id: COLLECTION_STATUS_TOAST_ID },
-          );
+          // Pending capture is already visible in the scanner feedback. A
+          // transient toast can still cover the blocked-route dialog while
+          // its dismissal animates after the server's immediate decision.
           return result;
         }
 
