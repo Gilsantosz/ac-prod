@@ -195,6 +195,9 @@ describe('AC.Prod2 asynchronous collection v9.2.3 contract', () => {
     expect(service).toContain('filter = `cell_id=eq.${cellId}`');
     expect(queryKeys).toContain('DEFAULT_INVALIDATION_DELAY_MS = 750');
     expect(queryKeys).toContain('pendingInvalidations = new WeakMap()');
-    expect(page).toContain('Leitura recebida e aguardando validação.');
+    // Pending and terminal decisions share the scanner's inline feedback.
+    // A separate transient toast must not cover the blocked-route dialog.
+    expect(page).toContain('updateFeedback({ ...response, client_event_id: clientEventId })');
+    expect(page).toContain('feedback={displayFeedback}');
   });
 });

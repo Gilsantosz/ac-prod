@@ -827,7 +827,7 @@ export default function OrderConsultation() {
         </ConsultationPieceDetailContent>}
       </DialogContent>
     </Dialog>
-    {referenceLabelRequest?.scope === selectionScope && <DocumentedLabelReview key={`${selectionScope}:${referenceLabelRequest.ids?.join(',') || 'interval'}`} request={referenceLabelRequest} onClose={() => setReferenceLabelRequest(null)} onGenerate={measurements => {
+    {referenceLabelRequest?.scope === documentScope && <DocumentedLabelReview key={`${documentScope}:${referenceLabelRequest.ids?.join(',') || 'interval'}`} request={referenceLabelRequest} onClose={() => setReferenceLabelRequest(null)} onGenerate={measurements => {
       const request = referenceLabelRequest; setReferenceLabelRequest(null);
       exportLabels(request.print, request.ids, { scope: request.scope, measurements });
     }} />}
