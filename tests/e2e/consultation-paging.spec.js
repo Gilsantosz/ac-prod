@@ -15,6 +15,18 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
   await page.setViewportSize({ width, height: 844 });
   await page.routeWebSocket('**supabase.co**', socket => socket.close());
   const errors = [], calls = [], interactions = [];
+  let revision = '1.0.synthetic';
+  const pageRows = args => {
+    const description = (args.p_filters?.descriptionSearch || '').toLowerCase();
+    const matching = pieces.map(piece => revision === '2.0.synthetic' && piece.id === id(123)
+      ? { ...piece, piece_name: 'Painel exclusivo após coleta' } : piece)
+      .filter(piece => description.split(/\s+/).every(word => piece.piece_name.toLowerCase().includes(word)));
+    const rows = matching.filter(piece => !args.p_after || piece.id > args.p_after).slice(0, args.p_limit || 50);
+    const hasMore = rows.length > 0 && matching.some(piece => piece.id > rows.at(-1).id);
+    return { version:2, found:true, sector_id:LSM, revision, rows,
+      filtered_records:matching.length, filtered_quantity:matching.length, has_more:hasMore,
+      next_after:hasMore ? rows.at(-1).id : null };
+  };
   page.on('pageerror', error => errors.push(error.message));
   await pcpFixture(page); await choosePcpSector(page, LSM);
   await page.route('**/rest/v1/**', async route => {
@@ -26,17 +38,14 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
     if (name === 'list_order_consultation_lots_v1') return json([]);
     if (name === 'file_processing_capabilities_v1') return json({ contract_version: 1, external: false, pcp: false });
     if (['get_external_packaging_v1', 'get_external_packaging_status_v2'].includes(name)) return json({ batch_id: batch, sector_id: LSM, latest: null, active: null, history: [], rows: [], can_mutate: false });
-    if (name === 'get_order_consultation_revision_v2') return json({ version: 2, found: true, sector_id: LSM, revision: '1.0.synthetic' });
-    if (['get_order_consultation_summary_v2', 'get_order_consultation_initial_v2'].includes(name)) {
-      calls.push({ name });
+    if (name === 'get_order_consultation_revision_v2') return json({ version: 2, found: true, sector_id: LSM, revision });
+    if (['get_order_consultation_summary_v2', 'get_order_consultation_initial_v2', 'get_order_consultation_view_v2'].includes(name)) {
+      calls.push({ name, args });
       const record = { id: batch, general_lot_code: 'SYNTH-100', file_name: 'synthetic.csv' };
-      return json({ version: 2, found: true, sector_id: LSM, revision: '1.0.synthetic', as_of: '2026-10-29T20:00:00Z',
+      return json({ version: 2, found: true, sector_id: LSM, revision, as_of: '2026-10-29T20:00:00Z',
         context: { kind: 'general_lot', id: batch, record, lots: [], orders: [], batches: [record] },
         summary_by_population: summaries, missing_summary_by_population: null, official_import: null,
-        ...(name === 'get_order_consultation_initial_v2' ? { initial_missing: false, initial_page: {
-          version: 2, found: true, sector_id: LSM, revision: '1.0.synthetic', rows: pieces.slice(0, 50),
-          filtered_records: pieces.length, filtered_quantity: pieces.length, has_more: true, next_after: id(50),
-        } } : {}) });
+        ...(name !== 'get_order_consultation_summary_v2' ? { initial_missing: false, initial_page: pageRows(args) } : {}) });
     }
     if (name === 'list_order_consultation_pieces_v2') {
       calls.push({ name, args });
@@ -56,7 +65,7 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
   });
   await page.goto(`consulta-pedidos?kind=general_lot&id=${batch}&view=all`);
   await expect(page.getByLabel('Selecionar peça 00000001', { exact: true })).toBeVisible();
-  expect(calls.filter(call => call.name === 'get_order_consultation_initial_v2')).toHaveLength(1);
+  expect(calls.filter(call => ['get_order_consultation_initial_v2','get_order_consultation_view_v2'].includes(call.name))).toHaveLength(1);
   expect(calls.filter(call => call.name === 'list_order_consultation_pieces_v2')).toHaveLength(0);
   await page.evaluate(() => {
     window.__consultationLongTasks = [];
@@ -78,6 +87,16 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
   await expect(input).toBeFocused();
   expect(calls.filter(call => call.name === 'get_general_lot_consultation_v1')).toHaveLength(0);
   expect(calls.find(call => call.args?.p_after)?.args.p_after).toBe(id(50));
+  // A collection changes the server revision while a filter remains open.
+  // Recovery returns the new rows and summary together, with no stale-page GET.
+  revision = '2.0.synthetic';
+  const readsBefore = calls.filter(call => call.name === 'list_order_consultation_pieces_v2').length;
+  await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
+  await expect(page.getByText('Painel exclusivo após coleta', { exact: true })).toBeVisible();
+  await expect(input).toHaveValue('exclusivo');
+  await expect(page.getByText('1 peça · 1 registro no filtro', { exact: true })).toBeVisible();
+  expect(calls.at(-1)).toMatchObject({name:'get_order_consultation_view_v2',args:{p_filters:{descriptionSearch:'exclusivo'}}});
+  expect(calls.filter(call => call.name === 'list_order_consultation_pieces_v2')).toHaveLength(readsBefore);
   expect(errors).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   if (process.env.LEOFLOW_FIX_OUTPUT) {

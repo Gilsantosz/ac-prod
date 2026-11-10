@@ -4,6 +4,7 @@ import { assertOrderConsultationRevision, loadOrderConsultationPage, loadOrderCo
 import { consultationProgress } from '@/lib/orderConsultationModel.mjs';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { retryConsultationRead, consultationReadRetryDelay } from '@/lib/consultationReadRetry';
+import { consultationViewRequestKey } from '@/lib/orderConsultationViewRequest';
 
 /** Keep position anchors across revisions of the same authorized view. */
 export function usePagedConsultation({ enabled, sector, kind, id, summary, missingOnly, filters, page, pageSize, setPage, refresh }) {
@@ -25,15 +26,21 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   const cachedTotals = confirmed?.scope === scope && confirmed.view.revision === summary?.revision
     ? confirmed.view : null;
   const includeTotals = !canonicalTotals && !cachedTotals;
-  const seededPage = enabled && page === 1 && canonicalTotals && filters.population === 'original'
-    && summary?.initial_missing === Boolean(missingOnly) && pageSize === (missingOnly ? 3 : 50)
+  const requestedView = { filters, missingOnly, after, pageSize };
+  const atomicPage = enabled && after !== undefined && summary?.initial_request_key === consultationViewRequestKey(requestedView)
     && summary?.initial_page?.revision === summary.revision ? summary.initial_page : undefined;
+  const seededPage = atomicPage || (enabled && !summary?.initial_request_key && page === 1 && canonicalTotals && filters.population === 'original'
+    && summary?.initial_missing === Boolean(missingOnly) && pageSize === (missingOnly ? 3 : 50)
+    && summary?.initial_page?.revision === summary.revision ? summary.initial_page : undefined);
   const initialData = seededPage && filters.routeMode ? {
     ...seededPage, rows: seededPage.rows.map(row => ({ ...row, progress: consultationProgress(row, { routeMode: filters.routeMode }) })),
   } : seededPage;
   const queryKey = ['order-consultation-page', queryScope, after];
   const revisionQuery = useQuery({
     queryKey: ['order-consultation-revision', sector?.accountId, sector?.id, sector?.generation, kind, id, summary?.revision],
+    // An atomic page already proved this revision. Give it a full polling
+    // interval before checking again, even while collections keep arriving.
+    initialData: atomicPage ? true : undefined,
     queryFn: async ({ signal }) => { await assertOrderConsultationRevision({ kind, id, revision: summary.revision }, sector.id, signal); return true; },
     enabled: Boolean(enabled && summary?.found && summary.revision != null && blockedScope !== revisionScope), retry: false,
     // Resource revisions are the bounded fallback when a realtime message is
@@ -113,6 +120,6 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   useEffect(() => { if (pastEnd) setPage(page - 1); }, [pastEnd, page, setPage]);
   const view = !summary?.found ? summary : fresh || !previous ? nextView : previous.view;
   const isRetainingView = Boolean(previous && !fresh);
-  return { query, revisionQuery, view, result, scope, retry, isRetainingView, denied };
+  return { query, revisionQuery, view, result, scope, retry, isRetainingView, denied, requestedView };
 }
 

@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/pages/OrderConsultation*'
       - 'src/lib/orderConsultation*'
+      - 'src/hooks/usePagedConsultation*'
       - 'src/lib/consultationMeasures*'
       - 'src/lib/pieceProjectSpecification*'
       - 'src/lib/exportOrderConsultation*'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'src/pages/OrderConsultation*'
       - 'src/lib/orderConsultation*'
+      - 'src/hooks/usePagedConsultation*'
       - 'src/lib/consultationMeasures*'
       - 'src/lib/pieceProjectSpecification*'
       - 'src/lib/exportOrderConsultation*'
@@ -44,6 +46,10 @@ jobs:
       - run: npm ci
       - name: Interface, escolha por UUID e descarte de respostas de outro setor
         run: npx vitest run src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx src/lib/orderConsultationOngoingLots.test.js
+      - name: Atualização durante coleta e fotografia atômica filtrada
+        run: |
+          npx vitest run src/hooks/usePagedConsultation.test.jsx src/lib/orderConsultationPaging.test.js src/pages/OrderConsultation.paging.test.jsx
+          node tests/database/leoflow-consultation-paging.test.mjs
       - name: Busca, código de barras, filtros e fontes de etiquetas
         run: |
           node --experimental-vm-modules tests/order-consultation/check.mjs
