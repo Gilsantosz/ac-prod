@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'supabase/migrations/*operator_machine_primary_null_safe*'
+      - 'supabase/migrations/*operator_credential_scope*'
       - 'supabase/rollbacks/*operator_machine_primary_null_safe*'
       - 'tests/operators/**'
       - 'src/pages/Operators*'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/*operator_machine_primary_null_safe*'
+      - 'supabase/migrations/*operator_credential_scope*'
       - 'supabase/rollbacks/*operator_machine_primary_null_safe*'
       - 'tests/operators/**'
       - 'src/pages/Operators*'
@@ -31,4 +33,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node tests/operators/database.mjs
+      - run: node tests/operators/credential-scope.mjs
       - run: npx vitest run src/pages/Operators.employee.test.jsx

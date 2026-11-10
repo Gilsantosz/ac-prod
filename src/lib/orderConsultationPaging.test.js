@@ -12,6 +12,19 @@ beforeEach(()=>{
  mocks.rpc.mockImplementation(()=>({abortSignal:async()=>mocks.reply}));
 });
 describe('server-paginated consultation contracts',()=>{
+ it('reads a filtered live page and summary atomically without requiring the filtered count to equal the whole batch',async()=>{
+  const filters={status:'pending',routeMode:'required',category:'all',population:'original'};
+  const data={...base(),context:{kind:'general_lot',id:batch,record:{id:batch},lots:[],orders:[],batches:[]},
+   summary_by_population:{original:{...summary(),records:8,quantity:8},replacement:summary()},missing_summary_by_population:null,official_import:null,
+   initial_missing:false,initial_page:{...base(),rows:[],has_more:false,next_after:null,filtered_records:0,filtered_quantity:0}};
+  mocks.reply={data};
+  const result=await loadOrderConsultationInitial({kind:'general_lot',id:batch,view:{filters,pageSize:50}},sector);
+  expect(result.initial_page.filtered_records).toBe(0);expect(result.summary_by_population.original.records).toBe(8);
+  expect(result.initial_request_key).toBeTruthy();expect(mocks.rpc).toHaveBeenCalledOnce();
+  expect(mocks.rpc).toHaveBeenCalledWith('get_order_consultation_view_v2',expect.objectContaining({p_kind:'general_lot',p_missing:false,p_filters:expect.objectContaining(filters)}));
+  data.initial_page.revision='another';
+  await expect(loadOrderConsultationInitial({kind:'general_lot',id:batch,view:{filters}},sector)).rejects.toThrow('página');
+ });
  it('uses server global summaries with the same target header and zero implicit full composition reads',async()=>{
   mocks.reply={data:{...base(),as_of:'2026-10-29T23:00:00Z',context:{kind:'general_lot',id:batch,record:{id:batch,general_lot_code:'015940',file_name:'composition.csv'},lots:[],orders:[],batches:[]},summary_by_population:{original:summary(),replacement:summary()},missing_summary_by_population:null,official_import:null}};
   const result=await loadOrderConsultationSummary({kind:'general_lot',id:batch},sector);

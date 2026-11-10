@@ -119,6 +119,7 @@ export default function OrderConsultation() {
   const [missingExpanded, setMissingExpanded] = useState(false);
   const reconciliationScope = `${sector?.id}:${sector?.generation}:${kind}:${id}:${fromPcp ? 'pcp' : 'direct'}`;
   const currentReconciliationScope = useRef(reconciliationScope);
+  const initialViewRequest = useRef(null);
   currentReconciliationScope.current = reconciliationScope;
   const onReconciliationLoaded = useCallback(result => {
     if (currentReconciliationScope.current !== reconciliationScope) return;
@@ -160,7 +161,8 @@ export default function OrderConsultation() {
   });
   const detail = useQuery({
     queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : kind === 'load' ? [sector?.accountId] : [])],
-    queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationInitial : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
+    queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationInitial : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {}),
+      ...(pagedReads && initialViewRequest.current?.scope === reconciliationScope ? { view: initialViewRequest.current.view } : {})}, sector.id, signal),
     enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000,
@@ -209,6 +211,10 @@ export default function OrderConsultation() {
   const paged = usePagedConsultation({ enabled: pagedReads && !awaitingMissingView && !missingFileUnavailable, sector, kind, id, summary: detail.data, missingOnly,
     filters: { category, status: effectiveStatus, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch, ...routeFilters },
     page, pageSize: missingOnly && !missingExpanded ? 3 : 50, setPage, refresh: detail.refetch });
+  // Refetch the current cursor/filter atomically with the new summary. The
+  // scope check prevents another target or sector from inheriting this request.
+  initialViewRequest.current = paged.requestedView.after !== undefined && (!missingOnly || missingSelection)
+    ? { scope: reconciliationScope, view: paged.requestedView } : null;
   const missingProjection = useMemo(() => {
     if (!missingSelection || !detail.data?.found) return null;
     if (pagedReads) return { documented: true, selectionKey: missingSelection.import_id,
@@ -377,7 +383,7 @@ export default function OrderConsultation() {
     if (!lotPage.after) ongoing.refetch();
   };
   const revisionError = paged.query.error || paged.revisionQuery.error;
-  const expectedRefresh = paged.isRetainingView && (revisionError?.revisionChanged || detail.isFetching);
+  const expectedRefresh = paged.isRetainingView && detail.isFetching;
   const pageError = expectedRefresh ? null : revisionError || (data?.page_error ? { message: data.page_error } : null);
   const showSavedMissingRows = pagedReads && !accessDenied
     && !isAuthAccessDeniedError(paged.query.error) && !isAuthAccessDeniedError(paged.revisionQuery.error)

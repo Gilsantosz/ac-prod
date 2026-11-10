@@ -10,6 +10,7 @@ vi.mock('@/lib/orderConsultationService',()=>({
   loadOrderConsultationMissingPage:calls.missing,
 }));
 import {usePagedConsultation} from './usePagedConsultation';
+import { consultationViewRequestKey } from '@/lib/orderConsultationViewRequest';
 
 const clients=new Set();
 const filters={category:'all',status:'all',population:'original',measureSearch:'',descriptionSearch:''};
@@ -31,6 +32,29 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();for(const client of clients)client.clear();clients.clear();focusManager.setFocused(undefined);vi.useRealTimers();});
 
 describe('active consultation revision polling',()=>{
+  it('shows an atomic filtered refresh without replaying a stale page or immediately chasing the next revision',async()=>{
+    const currentFilters={...filters,status:'pending',routeMode:'required'};
+    const atomicSummary=revision=>({found:true,revision,summary_by_population:{original:{records:1000,quantity:1000}},
+      initial_request_key:consultationViewRequestKey({filters:currentFilters,pageSize:50}),initial_missing:false,
+      initial_page:{revision,rows:[{id:'piece',progress:{state:'pending'}}],has_more:false,next_after:null,filtered_records:1,filtered_quantity:1}});
+    const hook=mount({filters:currentFilters,summary:atomicSummary('revision-1')});await tick(10);
+    expect(calls.page).not.toHaveBeenCalled();expect(calls.revision).not.toHaveBeenCalled();
+    expect(hook.result.current.view.filtered_records).toBe(1);
+    calls.revision.mockRejectedValueOnce(Object.assign(new Error('changed'),{revisionChanged:true}));
+    await tick(4100);expect(hook.props.refresh).toHaveBeenCalledOnce();
+    hook.rerender({...hook.props,summary:atomicSummary('revision-2')});await tick(10);
+    expect(hook.result.current.view.revision).toBe('revision-2');
+    expect(hook.result.current.isRetainingView).toBe(false);
+    expect(calls.page).not.toHaveBeenCalled();expect(calls.revision).toHaveBeenCalledOnce();
+    await tick(4000);expect(calls.revision).toHaveBeenCalledOnce();
+  });
+  it('does not seed an atomic page into different filters',async()=>{
+    const hook=mount({summary:{found:true,revision:'revision-1',summary_by_population:{original:{records:1,quantity:1}},
+      initial_request_key:consultationViewRequestKey({filters:{...filters,status:'pending'}}),
+      initial_page:{revision:'revision-1',rows:[{id:'wrong-filter'}]}}});await tick(10);
+    expect(calls.page).toHaveBeenCalledOnce();
+    expect(hook.result.current.result.rows).toEqual([]);
+  });
   it('polls the lightweight resource every4.1s while leaving page reads demand-led',async()=>{
     mount();await tick();expect(calls.revision).toHaveBeenCalledTimes(1);expect(calls.page).toHaveBeenCalledTimes(1);
     await tick(4099);expect(calls.revision).toHaveBeenCalledTimes(1);

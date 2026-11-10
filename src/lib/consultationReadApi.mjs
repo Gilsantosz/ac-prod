@@ -2,6 +2,7 @@
 // explicit; an unavailable RPC must fail visibly rather than change the load.
 const apis = Object.freeze({
   'paged-v2': Object.freeze({
+    view: 'get_order_consultation_view_v2',
     initial: 'get_order_consultation_initial_v2',
     summary: 'get_order_consultation_summary_v2',
     pieces: 'list_order_consultation_pieces_v2',

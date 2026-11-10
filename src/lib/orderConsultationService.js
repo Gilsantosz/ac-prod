@@ -6,6 +6,7 @@ import { pieceMachining, pieceMachiningText } from './pieceMachining.mjs';
 import { isConsultationProductionClosed, isPcpProductionClosed } from './orderConsultationLifecycle.mjs';
 import { consultationIdentifierReads, invalidateConsultationIdentifierReads } from './consultationIdentifierReadCache';
 import { getConsultationReadApi } from './consultationReadApi.mjs';
+import { consultationViewRequestKey } from './orderConsultationViewRequest';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
@@ -117,8 +118,34 @@ export async function loadOrderConsultationSummary({ kind, id, source }, sectorI
 }
 /** Default original/all initial state, one statement and one authorized feature
  * scan for the physical view. Filtered cursors continue using normal loaders. */
-export async function loadOrderConsultationInitial({ kind, id, source }, sectorId, signal) {
+export async function loadOrderConsultationInitial({ kind, id, source, view }, sectorId, signal) {
   pagedTarget(kind, id);
+  if (view && import.meta.env?.VITE_CONSULTATION_CACHE_V3 !== 'true') {
+    const { filters = {}, missingOnly = false, after = null, pageSize = 50 } = view;
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100
+      || missingOnly && kind !== 'general_lot'
+      || after && !(missingOnly ? /^(source:[0-9]{10}|replacement:[0-9a-f-]{36})$/.test(after) : isConsultationTarget('piece', after))) {
+      throw new Error('Página de consulta inválida. Atualize a leitura.');
+    }
+    const result = await pagedRead('view', {
+      p_kind: kind, p_target_id: id, p_filters: pagingFilters(filters),
+      p_missing: Boolean(missingOnly), p_after: after, p_limit: pageSize,
+    }, sectorId, signal);
+    const summary = normalizedPagedSummary(result, { kind, id, source }, sectorId, signal);
+    if (!summary.found) return { ...summary, initial_page: null, initial_missing: false };
+    const page = result.initial_page;
+    if (missingOnly && (!summary.official_import || summary.missing_access_denied)
+      && result.initial_missing === false && page === null) return summary;
+    if (result.initial_missing !== Boolean(missingOnly) || page?.version !== 2 || page.sector_id !== sectorId) {
+      throw new Error('O servidor não confirmou a página inicial da consulta.');
+    }
+    validatePage(page, result.revision, pageSize, true);
+    if (page.next_after && !(missingOnly ? /^(source:[0-9]{10}|replacement:[0-9a-f-]{36})$/.test(page.next_after) : isConsultationTarget('piece', page.next_after))) {
+      throw new Error('O servidor não confirmou o cursor da consulta.');
+    }
+    return { ...summary, initial_page: { ...page, rows: decoratePagedRows(page.rows, filters.routeMode) },
+      initial_request_key: consultationViewRequestKey(view) };
+  }
   const result = await pagedRead('initial', {
     p_kind: kind, p_target_id: id, p_limit: 50, p_missing_limit: 3,
   }, sectorId, signal);

@@ -131,6 +131,7 @@ try {
   await db.exec(migration);
   await scope();
   equal((await save(id,edit)).success,true);
+  await globalThis.__OPERATOR_AFTER_DATABASE_TESTS?.(db, { uid, sector, otherSector, actor, cell, machine, input });
   console.log(`OPERATOR_MACHINE_PRIMARY_OK ${checks} checks: reproduced failure, create/edit, optional primary, PIN preservation, scope and history`);
 } catch (error) {
   console.error('OPERATOR_MACHINE_PRIMARY_FAILED', error.message);

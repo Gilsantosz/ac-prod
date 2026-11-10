@@ -271,6 +271,34 @@ await db.exec(routeMigration);
 await db.exec(boundedMigration);
 await db.exec(totalsMigration);
 
+const atomicViewName = '20261110143633_order_consultation_atomic_view.sql';
+await db.exec(await readFile(new URL('../../supabase/migrations/' + atomicViewName, import.meta.url), 'utf8'));
+eq(await value("SELECT prosecdef FROM pg_proc WHERE oid='public.get_order_consultation_view_v2(text,uuid,jsonb,boolean,text,integer)'::regprocedure"),false,'atomic reader remains an invoker');
+eq(await value("SELECT has_function_privilege('anon','public.get_order_consultation_view_v2(text,uuid,jsonb,boolean,text,integer)','EXECUTE')"),false);
+await db.exec('SET ROLE authenticated');
+const atomicView = (kind='order', target=order, filters={status:'pending',routeMode:'required'}, after=null, missing=false) => value(
+ 'SELECT public.get_order_consultation_view_v2($1,$2,$3,$4,$5,50)', [kind,target,filters,missing,after]);
+const beforeCollection = await atomicView();
+eq(beforeCollection.initial_page.revision,beforeCollection.revision,'filtered page and summary share one snapshot');
+const expectedAtomicPage = await value('SELECT public.list_order_consultation_pieces_v2($1,$2,$3,NULL,50,$4,true)', ['order',order,beforeCollection.revision,{status:'pending',routeMode:'required'}]);
+eq(beforeCollection.initial_page,expectedAtomicPage,'atomic filtering retains exact rows and totals');
+await db.exec('RESET ROLE');
+await db.query("UPDATE public.production_pieces SET completed_steps=route_steps WHERE id=$1", [id(4)]);
+await db.exec('SET ROLE authenticated');
+await assert.rejects(value('SELECT public.list_order_consultation_pieces_v2($1,$2,$3,NULL,50,$4,true)', ['order',order,beforeCollection.revision,{status:'pending',routeMode:'required'}]), /CONSULTATION_REVISION_CHANGED/); checks++;
+const afterCollection = await atomicView();
+eq(afterCollection.initial_page.revision,afterCollection.revision,'recovers from an intervening collection without another revision race');
+eq(afterCollection.initial_page.rows.some(row=>row.id===id(4)),false,'completed piece leaves the live pending list');
+const cursorView=await atomicView('order',order,{status:'all'},id(50));
+eq(cursorView.initial_page.rows.every(row=>row.id>id(50)),true,'refresh preserves a bounded cursor');
+await assert.rejects(atomicView('order',order,{},null,true),/CONSULTATION_PAGE_INVALID/);checks++;
+await db.query("SELECT set_config('test.sector',$1,false)", [otherSector]);
+eq((await atomicView()).found,false,'atomic snapshot cannot cross sectors');
+await db.query("SELECT set_config('test.sector',$1,false),set_config('test.authorized','false',false)", [sector]);
+await assert.rejects(atomicView(),/ORDER_CONSULTATION_ACCESS_DENIED/);checks++;
+await db.exec('RESET ROLE');
+await db.query("SELECT set_config('test.authorized','true',false)");
+
 const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName,routeName,boundedName,totalsName]};
 if(process.env.LEOFLOW_INITIAL_GOLDEN==='1'){
  await db.query("SELECT set_config('test.authorized','true',false),set_config('test.sector',$1,false)",[sector]);
