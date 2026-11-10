@@ -9,18 +9,19 @@ const pieces = Array.from({ length: 123 }, (_, index) => ({ id: id(index + 1),
   traceability_code: String(index + 1).padStart(8, '0'), piece_name: index === 122 ? 'Painel exclusivo final' : `Painel ${index + 1}`,
   quantity: 1, length: 500, width: 400, thickness: 15, is_active: true, is_replacement: false,
   pcp_import_batch_id: batch, route_steps: ['cut'], completed_steps: [], order_number: '000001' }));
-const snapshot = { found: true, rows: decorateConsultationPieces(pieces) };
-const summaries = Object.fromEntries(['original', 'replacement'].map(population => [population, buildConsultationView(snapshot, { population }).summary]));
 for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, cursor, seleção global e filtro sem composição integral`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await page.routeWebSocket('**supabase.co**', socket => socket.close());
   const errors = [], calls = [], interactions = [];
   let revision = '1.0.synthetic';
+  const currentPieces = () => pieces.map(piece => (revision !== '1.0.synthetic' && piece.id === id(123)
+    || revision === '3.0.synthetic' && piece.id === id(1))
+    ? { ...piece, completed_steps: ['cut'] } : piece);
   const pageRows = args => {
     const description = (args.p_filters?.descriptionSearch || '').toLowerCase();
-    const matching = pieces.map(piece => revision === '2.0.synthetic' && piece.id === id(123)
-      ? { ...piece, piece_name: 'Painel exclusivo após coleta' } : piece)
-      .filter(piece => description.split(/\s+/).every(word => piece.piece_name.toLowerCase().includes(word)));
+    const matching = currentPieces()
+      .filter(piece => description.split(/\s+/).every(word => piece.piece_name.toLowerCase().includes(word)))
+      .filter(piece => args.p_filters?.status !== 'pending' || !piece.completed_steps.length);
     const rows = matching.filter(piece => !args.p_after || piece.id > args.p_after).slice(0, args.p_limit || 50);
     const hasMore = rows.length > 0 && matching.some(piece => piece.id > rows.at(-1).id);
     return { version:2, found:true, sector_id:LSM, revision, rows,
@@ -41,6 +42,9 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
     if (name === 'get_order_consultation_revision_v2') return json({ version: 2, found: true, sector_id: LSM, revision });
     if (['get_order_consultation_summary_v2', 'get_order_consultation_initial_v2', 'get_order_consultation_view_v2'].includes(name)) {
       calls.push({ name, args });
+      if (revision !== '1.0.synthetic') await new Promise(resolve => setTimeout(resolve, 500));
+      const snapshot = { found: true, rows: decorateConsultationPieces(currentPieces()) };
+      const summaries = Object.fromEntries(['original', 'replacement'].map(population => [population, buildConsultationView(snapshot, { population }).summary]));
       const record = { id: batch, general_lot_code: 'SYNTH-100', file_name: 'synthetic.csv' };
       return json({ version: 2, found: true, sector_id: LSM, revision, as_of: '2026-10-29T20:00:00Z',
         context: { kind: 'general_lot', id: batch, record, lots: [], orders: [], batches: [record] },
@@ -49,13 +53,9 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
     }
     if (name === 'list_order_consultation_pieces_v2') {
       calls.push({ name, args });
-      const description = args.p_filters.descriptionSearch.toLowerCase();
-      const matching = pieces.filter(piece => description.split(/\s+/).every(word => piece.piece_name.toLowerCase().includes(word)));
-      const after = args.p_after ? matching.findIndex(piece => piece.id === args.p_after) + 1 : 0;
-      const rows = matching.slice(after, after + args.p_limit);
-      return json({ version: 2, found: true, sector_id: LSM, revision: '1.0.synthetic', rows,
-        filtered_records: args.p_include_totals ? matching.length : null, filtered_quantity: args.p_include_totals ? matching.length : null,
-        has_more: after + args.p_limit < matching.length, next_after: after + args.p_limit < matching.length ? rows.at(-1).id : null });
+      const result=pageRows(args);
+      return json({...result,filtered_records:args.p_include_totals ? result.filtered_records : null,
+        filtered_quantity:args.p_include_totals ? result.filtered_quantity : null});
     }
     if (name === 'get_general_lot_consultation_v1') {
       calls.push({ name });
@@ -87,16 +87,54 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
   await expect(input).toBeFocused();
   expect(calls.filter(call => call.name === 'get_general_lot_consultation_v1')).toHaveLength(0);
   expect(calls.find(call => call.args?.p_after)?.args.p_after).toBe(id(50));
-  // A collection changes the server revision while a filter remains open.
-  // Recovery returns the new rows and summary together, with no stale-page GET.
+  // Observe the actual automatic refresh, including every painted frame while
+  // the new page is delayed. A manual refresh hid the transient error banner.
+  await page.getByText('Painel exclusivo final', { exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole('button', {name:'Mais ações da seleção', exact:true}).click();
+  await page.getByRole('button', {name:'Selecionar todos do filtro', exact:true}).click();
+  await page.keyboard.press('Escape');
+  await page.getByText('Painel exclusivo final', { exact: true }).scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const root = document.querySelector('.block1-piece-list');
+    const row = root.querySelector('tbody tr');
+    const input = document.querySelector('#consultation-piece-search');
+    window.__consultationStability = { root, row, input, issues: [], active: true };
+    const initialTop = row.getBoundingClientRect().top;
+    const sample = () => {
+      const state = window.__consultationStability;
+      if (!state.active) return;
+      if (!row.isConnected || document.querySelector('.block1-piece-list') !== root) state.issues.push('rows replaced');
+      if (!input.isConnected || input.value !== 'exclusivo') state.issues.push('filter lost');
+      if (row.querySelector('input[type="checkbox"]').disabled) state.issues.push('selection blink');
+      if (!row.querySelector('input[type="checkbox"]').checked) state.issues.push('selection lost');
+      if (Math.abs(row.getBoundingClientRect().top - initialTop) > 1) state.issues.push('layout jumped');
+      if ([...document.querySelectorAll('[role="alert"]')].some(el => /revis|composição|mudou/i.test(el.textContent))) state.issues.push('revision alert');
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
   revision = '2.0.synthetic';
   const readsBefore = calls.filter(call => call.name === 'list_order_consultation_pieces_v2').length;
-  await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
-  await expect(page.getByText('Painel exclusivo após coleta', { exact: true })).toBeVisible();
+  await expect(page.locator('.block1-piece-list tbody [data-state="completed"]')).toBeVisible({timeout:12000});
+  const stability = await page.evaluate(() => { window.__consultationStability.active = false; return [...new Set(window.__consultationStability.issues)]; });
+  expect(stability).toEqual([]);
+  await expect(page.getByLabel('Selecionar peça 00000123', {exact:true})).toBeChecked();
   await expect(input).toHaveValue('exclusivo');
   await expect(page.getByText('1 peça · 1 registro no filtro', { exact: true })).toBeVisible();
   expect(calls.at(-1)).toMatchObject({name:'get_order_consultation_view_v2',args:{p_filters:{descriptionSearch:'exclusivo'}}});
   expect(calls.filter(call => call.name === 'list_order_consultation_pieces_v2')).toHaveLength(readsBefore);
+  await input.fill('');
+  await page.getByLabel('Mostrar na consulta', {exact:true}).selectOption('live');
+  await expect(page.getByText('122 peças · 122 registros no filtro', {exact:true})).toBeVisible();
+  await page.evaluate(() => {
+    window.__pendingRoot=document.querySelector('.block1-piece-list');
+    window.__pendingRow=document.querySelector('input[aria-label="Selecionar peça 00000002"]').closest('tr');
+  });
+  revision='3.0.synthetic';
+  await expect(page.getByText('121 peças · 121 registros no filtro', {exact:true})).toBeVisible({timeout:12000});
+  await expect(page.locator('[data-card-id="pending"]')).toContainText('121');
+  await expect(page.getByLabel('Selecionar peça 00000001', {exact:true})).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__pendingRoot===document.querySelector('.block1-piece-list') && window.__pendingRow.isConnected)).toBe(true);
   expect(errors).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   if (process.env.LEOFLOW_FIX_OUTPUT) {

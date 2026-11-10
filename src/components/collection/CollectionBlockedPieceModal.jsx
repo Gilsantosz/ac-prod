@@ -26,7 +26,7 @@ async function fetchBlockedPiece(pieceId, signal) {
 function InfoCell({ label, value, mono = false }) {
   return <div className="min-w-0">
     <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</p>
-    <p className={cn('mt-1 truncate text-sm font-bold text-foreground', mono && 'font-mono')} title={value || undefined}>{value || '—'}</p>
+    <p className={cn('mt-1 break-words text-sm font-bold text-foreground [overflow-wrap:anywhere]', mono && 'font-mono')} title={value || undefined}>{value || '—'}</p>
   </div>;
 }
 
@@ -34,14 +34,14 @@ function RouteStep({ step }) {
   const look = STATE[step.state] || STATE.waiting;
   const CaptionIcon = look.icon;
   return <li data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}
-    className={cn('flex w-[150px] shrink-0 flex-col gap-2 rounded-xl border p-3', look.card)}>
-    <div className="flex items-center justify-between gap-2">
+    className={cn('grid w-full min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-xl border p-3 sm:flex sm:w-[150px] sm:shrink-0 sm:flex-col sm:gap-2', look.card)}>
+    <div className="col-start-2 flex flex-wrap items-center justify-between gap-2">
       <span className="font-mono text-[11px] font-bold text-muted-foreground">{String(step.order).padStart(2, '0')}</span>
       {look.badgeText && <span className={cn('rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide', look.badge)}>{look.badgeText}</span>}
     </div>
-    <VisualIcon name={step.label} category="cell" className="size-9 rounded-xl" iconClassName="size-5" />
-    <p className="truncate text-sm font-bold text-foreground" title={step.label}>{step.label}</p>
-    <p className={cn('flex items-center gap-1 text-[11px] font-semibold', look.captionClass)}>
+    <VisualIcon name={step.label} category="cell" className="col-start-1 row-span-3 row-start-1 size-9 self-center rounded-xl sm:self-start" iconClassName="size-5" />
+    <p className="col-start-2 break-words text-sm font-bold text-foreground" title={step.label}>{step.label}</p>
+    <p className={cn('col-start-2 flex items-center gap-1 text-xs font-semibold', look.captionClass)}>
       <CaptionIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{look.caption}
     </p>
   </li>;
@@ -72,15 +72,16 @@ export default function CollectionBlockedPieceModal({ block, fallbackPiece, onCl
   return <Dialog open={open} onOpenChange={next => { if (!next) onClose?.(); }}>
     <DialogContent ref={contentRef} data-testid="collection-blocked-modal"
       onOpenAutoFocus={event => { event.preventDefault(); contentRef.current?.focus(); }}
-      className="max-w-3xl gap-5 border-amber-500/30 p-0 sm:p-0">
-      <div className="space-y-5 p-5 sm:p-6">
+      style={{ animation: 'none' }}
+      className="flex max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-3xl flex-col gap-0 overflow-hidden border-amber-500/30 p-0 data-[state=open]:animate-none data-[state=closed]:animate-none sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] sm:p-0 [&>button]:right-1 [&>button]:top-1 [&>button]:flex [&>button]:size-11 [&>button]:items-center [&>button]:justify-center">
+      <div data-testid="collection-blocked-body" className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:space-y-5 sm:p-6">
         <div className="flex items-start gap-3.5 pr-8">
           <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 ring-1 ring-amber-500/30 dark:text-amber-400">
             <TriangleAlert className="size-6" />
           </span>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <DialogTitle className="text-xl font-extrabold tracking-tight">Coleta bloqueada</DialogTitle>
+              <DialogTitle className="text-lg font-extrabold leading-tight tracking-tight sm:text-xl">Coleta bloqueada</DialogTitle>
               {skipped > 0 && <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                 {skipped} {skipped === 1 ? 'etapa pendente' : 'etapas pendentes'}
               </span>}
@@ -96,17 +97,17 @@ export default function CollectionBlockedPieceModal({ block, fallbackPiece, onCl
             <InfoCell label="Pedido" value={data.order_number} mono />
             <InfoCell label="Cliente" value={data.customer_name} />
           </div>
-          {(description || piece.isLoading) && <p className="mt-3 truncate border-t border-border/50 pt-3 text-xs text-muted-foreground" title={description}>
+          {(description || piece.isLoading) && <p className="mt-3 break-words border-t border-border/50 pt-3 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={description}>
             {piece.isLoading && !description ? 'Carregando dados da peça…' : description}
           </p>}
         </div>
 
         <section aria-label="Roteiro da peça" className="space-y-2.5">
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Roteiro da peça</p>
-          <ol className="flex items-stretch gap-1.5 overflow-x-auto pb-1">
+          <ol className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-1.5 sm:overflow-x-auto sm:pb-1">
             {route.map((step, index) => <Fragment key={step.code}>
               <RouteStep step={step} />
-              {index < route.length - 1 && <li aria-hidden="true" className="flex shrink-0 items-center text-muted-foreground/50"><ChevronRight className="h-4 w-4" /></li>}
+              {index < route.length - 1 && <li aria-hidden="true" className="hidden shrink-0 items-center text-muted-foreground/50 sm:flex"><ChevronRight className="h-4 w-4" /></li>}
             </Fragment>)}
           </ol>
           {piece.isError && <p role="status" className="text-[11px] text-muted-foreground">Roteiro completo indisponível agora; exibindo as etapas informadas pela validação.</p>}
@@ -121,13 +122,13 @@ export default function CollectionBlockedPieceModal({ block, fallbackPiece, onCl
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-border/60 bg-secondary/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p className="flex items-center gap-2 text-xs text-muted-foreground"><Lock aria-hidden="true" className="h-3.5 w-3.5" />Esta leitura não foi registrada como produção.</p>
+      <div className="flex shrink-0 flex-col gap-3 border-t border-border/60 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6 sm:py-4">
+        <p className="flex items-center gap-2 text-xs text-muted-foreground"><Lock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />Esta leitura não foi registrada como produção.</p>
         <div className="flex flex-col gap-2 sm:flex-row">
-          {onOpenHistory && code && <Button type="button" variant="outline" className="gap-2" onClick={() => onOpenHistory(code)}>
+          {onOpenHistory && code && <Button type="button" variant="outline" className="min-h-11 whitespace-normal gap-2" onClick={() => onOpenHistory(code)}>
             <History aria-hidden="true" className="h-4 w-4" />Ver histórico da peça
           </Button>}
-          <Button type="button" className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => onClose?.()}>
+          <Button type="button" className="min-h-11 whitespace-normal gap-2 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => onClose?.()}>
             Entendi, voltar à coleta
           </Button>
         </div>

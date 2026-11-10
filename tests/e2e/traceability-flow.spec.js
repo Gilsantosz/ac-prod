@@ -250,6 +250,12 @@ async function mockSupabase(page) {
       ]);
     }
     if (path.endsWith('/rest/v1/production_stage_readings')) return fulfill(state.readings);
+    if (path.endsWith('/rest/v1/rpc/get_collection_piece_details_v1')) return fulfill({
+      id: 'piece-skipped', piece_uid: '09950003', lot_code: lot.lot_code, order_number: lot.order_number,
+      customer_name: 'Cliente com nome extenso para conferir a leitura no celular',
+      piece_name: 'Painel lateral de armário com descrição extensa e acabamento de madeira', color: 'Nogueira',
+      route_steps: ['cut', 'edge', 'drill', 'cnc', 'joinery', 'separation', 'packaging', 'shipping'], completed_steps: [],
+    });
     if (path.endsWith('/rest/v1/quality_defect_catalog')) return fulfill([qualityDefect]);
 
     if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking_base')) return fulfill(trackingPayload(true));
@@ -302,6 +308,13 @@ async function mockSupabase(page) {
         }],
       });
       state.processCount += 1;
+      if (payload.rawValue === '09950003') return respond({
+        success: false, status: 'wrong_step', reason_code: 'PRODUCTION_FLOW_BLOCKED',
+        message: 'ENTRADA BLOQUEADA: A peça pulou etapas obrigatórias anteriores: cut, edge, drill',
+        piece_id: 'piece-skipped', piece_uid: payload.rawValue, step_code: 'cnc',
+        lot, item: { ...item, piece_id: 'piece-skipped' }, reading: null,
+        kpiUpdate: { total: 1, approved: 0, rejected: 0, blocked: 1 },
+      });
       if (payload.rawValue === '09950002') {
         return respond({
           success: false,
@@ -393,6 +406,51 @@ async function mockSupabase(page) {
   });
 
   return state;
+}
+
+for (const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390}]) {
+  test(`aviso de etapas puladas no celular ${viewport.width}x${viewport.height}`, async ({page}) => {
+    await page.setViewportSize(viewport);
+    await serveStaticBuild(page);
+    const state = await mockSupabase(page);
+    await page.goto('login');
+    await page.getByLabel(/E-mail Corporativo/i).fill('operador.teste@leo.com.br');
+    await page.getByLabel('Senha', {exact:true}).fill('SenhaTeste123!');
+    await page.getByRole('button', {name:/Entrar no Leo Flow/i}).click();
+    await expect(page).toHaveURL(/\/ac-prod\/?$/);
+    await page.goto('entrada');
+    await page.getByLabel('Nome/Login do operador').fill('operador.teste');
+    await page.getByLabel('Matrícula').fill('00123');
+    await page.getByRole('button', {name:'Entrar na Produção'}).click();
+    await page.getByRole('tab', {name:'Coleta Código / RFID'}).click();
+    const scanner = page.getByLabel('Identificação produtiva');
+    await scanner.fill('09950003'); await scanner.press('Enter');
+    const dialog = page.getByTestId('collection-blocked-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('3 etapas pendentes')).toBeVisible();
+    await expect(dialog.getByText('Expedição', {exact:true})).toBeAttached();
+    await page.keyboard.press('Enter'); await expect(dialog).toBeVisible();
+    await expect(page.locator('[data-sonner-toast]').filter({hasText:/ENTRADA BLOQUEADA|Aguardando registro no banco/})).toHaveCount(0);
+    const bounds = await dialog.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0); expect(bounds.y).toBeGreaterThanOrEqual(0);
+    expect(bounds.x+bounds.width).toBeLessThanOrEqual(viewport.width);
+    expect(bounds.y+bounds.height).toBeLessThanOrEqual(viewport.height);
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const close = dialog.getByRole('button', {name:'Entendi, voltar à coleta'});
+    const button = await close.boundingBox();
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.y+button.height).toBeLessThanOrEqual(viewport.height);
+    await dialog.screenshot({path:test.info().outputPath('blocked-mobile-top.png')});
+    const body = page.getByTestId('collection-blocked-body');
+    await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(dialog.getByText('Como regularizar', {exact:true})).toBeVisible();
+    expect(await close.boundingBox()).toEqual(button);
+    if (viewport.width < 640) expect(await dialog.locator('ol').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await dialog.screenshot({path:test.info().outputPath('blocked-mobile.png')});
+    await close.click(); await expect(dialog).toBeHidden();
+    await expect(scanner).toBeFocused();
+    expect(state.readings).toHaveLength(0); expect(state.processCount).toBe(1);
+  });
 }
 
 test('fluxo principal de entrada e rastreabilidade produtiva', async ({ page }) => {

@@ -114,6 +114,7 @@ export default function OrderConsultation() {
   const [reconciliation, setReconciliation] = useState({ scope: null, data: null, readable: false });
   const [snapshotInvalidation, setSnapshotInvalidation] = useState({ scope: null, revision: 0 });
   const [reconciliationRefresh, setReconciliationRefresh] = useState(0);
+  const [manualRefreshScope, setManualRefreshScope] = useState(null);
   const [consultationMode, setConsultationMode] = useState({ scope: null, value: 'all' });
   const refreshedMissingImport = useRef(null);
   const [missingExpanded, setMissingExpanded] = useState(false);
@@ -291,11 +292,15 @@ export default function OrderConsultation() {
     autoDetail.current = request;
     setPieceId(id);
   }, [params, kind, id, rows, sector?.id, sector?.generation, snapshotMatchesTarget]);
-  const availableRows = useMemo(() => snapshotMatchesTarget ? pagedReads ? paged.result?.rows || [] : filterConsultationRows(displaySnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
-    [snapshotMatchesTarget, pagedReads, paged.result, displaySnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
-  const selectionScope = `${routeMode}:${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}:${pagedReads ? detail.data?.revision : ''}`;
-  const currentSelectionScope = useRef(selectionScope);
-  currentSelectionScope.current = selectionScope;
+  const availableRows = useMemo(() => snapshotMatchesTarget ? pagedReads ? data?.rows || [] : filterConsultationRows(displaySnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
+    [snapshotMatchesTarget, pagedReads, data, displaySnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
+  const selectionScope = `${routeMode}:${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}`;
+  // Checkboxes belong to the view. Documents and writes still belong to one
+  // exact revision and are cancelled if it changes while an action is running.
+  const documentScope = `${selectionScope}:${pagedReads ? data?.revision : ''}`;
+  const currentDocumentScope = useRef(documentScope);
+  currentDocumentScope.current = documentScope;
+  const previousSelectionPage = useRef(null);
   const replacementPermission = useQuery({
     queryKey: ['consultation-replacement-permission', sector?.id, sector?.generation],
     queryFn: ({ signal }) => canRequestConsultationReplacements(sector, signal),
@@ -345,9 +350,21 @@ export default function OrderConsultation() {
     ? { ...previous, excluded: toggleConsultationSelection(previous.excluded, ids, !checked) }
     : { scope: selectionScope, ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked) });
   useEffect(() => {
-    setReferenceLabelRequest(null);
-    setSelection({ scope: selectionScope, ids: [] }); setReplacementIds([]); setReplacementFeedback(null);
+    setSelection({ scope: selectionScope, ids: [] });
   }, [selectionScope]);
+  useEffect(() => {
+    setReferenceLabelRequest(null); setReplacementIds([]); setReplacementFeedback(null);
+  }, [documentScope]);
+  useEffect(() => {
+    if (!pagedReads || !data?.found || paged.isRetainingView || data.page_pending || data.page_error) return;
+    const previous = previousSelectionPage.current;
+    const ids = new Set(data.rows.map(row => row.id));
+    previousSelectionPage.current = { scope: selectionScope, revision: data.revision, page: data.page, ids };
+    if (previous?.scope !== selectionScope || previous.page !== data.page || previous.revision === data.revision) return;
+    const removed = new Set([...previous.ids].filter(id => !ids.has(id)));
+    if (removed.size) setSelection(current => current.scope === selectionScope && !current.all
+      ? { ...current, ids: current.ids.filter(id => !removed.has(id)) } : current);
+  }, [pagedReads, data, paged.isRetainingView, selectionScope]);
   // On refresh, remove selections that are no longer in this same filtered population.
   useEffect(() => {
     setSelection(previous => {
@@ -383,34 +400,35 @@ export default function OrderConsultation() {
     if (!lotPage.after) ongoing.refetch();
   };
   const revisionError = paged.query.error || paged.revisionQuery.error;
-  const expectedRefresh = paged.isRetainingView && detail.isFetching;
-  const pageError = expectedRefresh ? null : revisionError || (data?.page_error ? { message: data.page_error } : null);
+  const expectedRefresh = paged.isRefreshing && !detail.isError;
+  const pageError = expectedRefresh ? null : paged.recoveryError || revisionError || (data?.page_error ? { message: data.page_error } : null);
   const showSavedMissingRows = pagedReads && !accessDenied
     && !isAuthAccessDeniedError(paged.query.error) && !isAuthAccessDeniedError(paged.revisionQuery.error)
     && (awaitingMissingView || detail.isPending || detail.isError || Boolean(pageError));
   const currentError = validTarget ? detail.error || (pagedReads ? pageError : null) : options.error;
-  const canSelect = Boolean(data?.found && !data.page_pending && !data.page_error && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.isRetainingView && !paged.query.isFetching && !paged.query.isError));
+  const canSelect = Boolean(data?.found && !data.page_pending && !data.page_error && snapshotMatchesTarget && !searchPending
+    && (!pagedReads || expectedRefresh || !paged.isRetainingView && !paged.query.isError));
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
     (kind !== 'general_lot' || (pagedReads ? detail.data?.found : reconciliationReadable)) && reconciliationData?.latest?.state !== 'applying' &&
     (!pagedReads || !pieceId || fullPiece.isSuccess && detailRevisionMatches) &&
     (!missingOnly || missingProjection?.snapshot));
-  const canRequestReplacement = canExport && kind !== 'load' && !data?.target?.production_closed && !detail.isFetching && !detail.isError
+  const canRequestReplacement = canExport && kind !== 'load' && !data?.target?.production_closed && !detail.isError
     && replacementPermission.data === true && !replacementPermission.isFetching;
   const resolveDocument = async ids => {
     if (!pagedReads) return { snapshot: displaySnapshot, projection: missingOnly ? missingProjection : null,
       availableRows, ids, physicalSnapshot: detail.data };
     return loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
-      sectorId: sector.id, revision: detail.data.revision, missingOnly, importId: missingSelection?.import_id,
+      sectorId: sector.id, revision: data.revision, missingOnly, importId: missingSelection?.import_id,
       filters: { category, status: effectiveStatus, population, measureSearch, descriptionSearch, ...routeFilters }, selection: ids });
   };
   const openReplacement = async ids => {
     if (!canRequestReplacement || !(ids?.all || ids?.length)) return;
-    const operationScope = selectionScope;
+    const operationScope = documentScope;
     let complete;
     try { complete = await resolveDocument(ids); }
     catch (error) { setReplacementFeedback({ error: true, message: error.message }); return; }
-    if (operationScope !== currentSelectionScope.current) return;
+    if (operationScope !== currentDocumentScope.current) return;
     const physicalIds = (complete.projection ? physicalMissingConsultationRows(complete.projection, complete.availableRows, complete.ids)
       : complete.availableRows.filter(row => complete.ids.includes(row.id))).map(row => row.id);
     if (!physicalIds.length || physicalIds.length > MAX_CONSULTATION_REPLACEMENTS) {
@@ -422,24 +440,26 @@ export default function OrderConsultation() {
   };
   const sendReplacements = async () => {
     if (!canRequestReplacement || replacementLock.current || !replacementIds.length) return;
-    const scope = selectionScope;
+    const scope = documentScope;
     replacementLock.current = true; setReplacementBusy(true); setReplacementFeedback(null);
     try {
       const result = await requestConsultationReplacements({ sector, kind, targetId: id, pieceIds: replacementIds, reason: replacementReason });
       onReconciliationApplied();
-      if (scope !== currentSelectionScope.current) return;
-      setReplacementIds([]); setSelection({ scope, ids: [] });
+      if (scope !== currentDocumentScope.current) return;
+      setReplacementIds([]); setSelection({ scope: selectionScope, ids: [] });
       setReplacementFeedback({ message: `${number(result.requested_count)} reposição(ões) solicitada(s). ${number(result.existing_count)} já estava(m) em reposição e foi(ram) mantida(s). Confira o andamento em Reposição.` });
       if (kind === 'general_lot') setReconciliationRefresh(value => value + 1);
     } catch (error) {
-      if (scope === currentSelectionScope.current) setReplacementFeedback({ error: true, message: error.message || 'Não foi possível solicitar reposição. Atualize antes de tentar novamente.' });
+      if (scope === currentDocumentScope.current) setReplacementFeedback({ error: true, message: error.message || 'Não foi possível solicitar reposição. Atualize antes de tentar novamente.' });
     } finally { replacementLock.current = false; setReplacementBusy(false); }
   };
-  const refreshConsultation = () => {
+  const refreshConsultation = async () => {
+    setManualRefreshScope(reconciliationScope);
     if (kind === 'general_lot') {
       setReconciliationRefresh(value => value + 1);
     }
-    detail.refetch();
+    try { await detail.refetch({ cancelRefetch: false }); }
+    finally { setManualRefreshScope(current => current === reconciliationScope ? null : current); }
   };
   const documentInput = (complete, ids) => {
     const input = { snapshot: complete.snapshot, sector, filters: { category, status: effectiveStatus, population, measureSearch, descriptionSearch } };
@@ -447,19 +467,19 @@ export default function OrderConsultation() {
   };
   const exportPdf = async (print, ids = null) => {
     if (!canExport || exportLock.current) return;
-    const operationScope = selectionScope;
+    const operationScope = documentScope;
     const viewer = print ? reserveConsultationPdfViewer() : null;
     let viewerPassed = false;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
       const complete = await resolveDocument(ids);
-      if (operationScope !== currentSelectionScope.current) return;
+      if (operationScope !== currentDocumentScope.current) return;
       const result = await exportOrderConsultationPdf({ ...documentInput(complete, complete.ids), includePcpOrderLoads: kind !== 'load' }, { print, ...(print ? { viewer } : {}) });
       viewerPassed = true;
-      if (operationScope !== currentSelectionScope.current) return;
+      if (operationScope !== currentDocumentScope.current) return;
       setExportFeedback({ message: `PDF A4 vertical com ${number(result.records)} registros ${ids === null ? 'do filtro' : 'selecionados'}. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
     } catch (error) {
-      if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar o PDF. Tente novamente.' });
+      if (operationScope === currentDocumentScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar o PDF. Tente novamente.' });
     } finally {
       if (viewer && !viewer.closed && !viewerPassed) viewer.close();
       exportLock.current = false; setExporting(false);
@@ -467,13 +487,13 @@ export default function OrderConsultation() {
   };
   const exportLabels = async (print, ids = null, review = null) => {
     if (!canExport || exportLock.current) return;
-    const operationScope = selectionScope;
+    const operationScope = documentScope;
     const viewer = print ? reserveConsultationPdfViewer() : null;
     let viewerPassed = false;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
       const complete = await resolveDocument(ids);
-      if (operationScope !== currentSelectionScope.current) return;
+      if (operationScope !== currentDocumentScope.current) return;
       const physical = selected => complete.projection ? physicalMissingConsultationRows(complete.projection, complete.availableRows, selected)
         : selected === null ? complete.availableRows : complete.availableRows.filter(row => selected.includes(row.id));
       const labelRows = missingOnly && complete.projection ? consultationLabelRows(complete.availableRows, complete.ids, physical) : physical(complete.ids);
@@ -494,11 +514,11 @@ export default function OrderConsultation() {
         ...(print ? { viewer } : {}),
         ...(referenceRows.length ? { allowDocumentedReferences: true, referenceMeasurements: review.measurements } : {}) });
       viewerPassed = true;
-      if (operationScope !== currentSelectionScope.current) return;
+      if (operationScope !== currentDocumentScope.current) return;
       const pageFormat = result.pageFormat || pieceLabelPageFormat(feedOrientation);
       setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? `PDF aberto em nova aba, uma etiqueta por página de ${pageFormat.label}. No PDF, clique em Imprimir e escolha a Zebra, o papel correspondente e Tamanho real / 100%, sem rotação adicional.` : 'Download concluído.'}${result.warnings?.length ? ` Atenção: ${result.warnings.length} aviso(s) de desenho; foi usado esquema dimensional nas peças sem desenho disponível.` : ''}` });
     } catch (error) {
-      if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
+      if (operationScope === currentDocumentScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
     } finally {
       if (viewer && !viewer.closed && !viewerPassed) viewer.close();
       exportLock.current = false; setExporting(false);
@@ -506,16 +526,16 @@ export default function OrderConsultation() {
   };
   const openLabels = async () => {
     if (!canExport || exportLock.current) return;
-    const operationScope = selectionScope;
+    const operationScope = documentScope;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
       const complete = await resolveDocument(null);
-      if (operationScope !== currentSelectionScope.current) return;
+      if (operationScope !== currentDocumentScope.current) return;
       const physical = ids => complete.projection ? physicalMissingConsultationRows(complete.projection, complete.availableRows, ids) : complete.availableRows;
       const labels = missingOnly && complete.projection ? consultationLabelRows(complete.availableRows, null, physical) : physical(null);
       setLabelDialogCount(labels.length); setLabelStart('1'); setLabelEnd(String(Math.min(200, labels.length))); setLabelsOpen(true);
     } catch (error) {
-      if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error.message });
+      if (operationScope === currentDocumentScope.current) setExportFeedback({ error: true, message: error.message });
     } finally { exportLock.current = false; setExporting(false); }
   };
 
@@ -527,7 +547,7 @@ export default function OrderConsultation() {
         <div><p className="block1-eyebrow">CONSULTAS</p><h1 className="font-display text-xl font-bold sm:text-2xl">Consulta de Lotes e Pedidos</h1>
           <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção. <span className="block1-sector-context">{sector?.name || 'Selecione o setor'}</span></p></div>
       </div>
-      <div className="block1-header-actions flex flex-wrap items-center gap-2"><Button asChild variant="outline" className="min-h-11"><Link aria-label="Consultar pelo celular / câmera" to="/consulta-mobile"><Camera aria-hidden="true" className="h-4 w-4" />Consultar pelo celular</Link></Button>{validTarget && <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button>}</div>
+      <div className="block1-header-actions flex flex-wrap items-center gap-2"><Button asChild variant="outline" className="min-h-11"><Link aria-label="Consultar pelo celular / câmera" to="/consulta-mobile"><Camera aria-hidden="true" className="h-4 w-4" />Consultar pelo celular</Link></Button>{validTarget && <Button variant="outline" size="sm" disabled={manualRefreshScope === reconciliationScope || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', manualRefreshScope === reconciliationScope && 'animate-spin')} />Atualizar</Button>}</div>
     </header>
 
     <section className="consultation-search-section block1-search-band rounded-xl border border-border/60 bg-card p-3 shadow-sm">

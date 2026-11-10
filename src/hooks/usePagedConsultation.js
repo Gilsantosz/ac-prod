@@ -10,6 +10,7 @@ import { consultationViewRequestKey } from '@/lib/orderConsultationViewRequest';
 export function usePagedConsultation({ enabled, sector, kind, id, summary, missingOnly, filters, page, pageSize, setPage, refresh }) {
   const [cursors, setCursors] = useState({ scope: '', values: [null] });
   const [blockedScope, setBlockedScope] = useState(null);
+  const [recoveryFailure, setRecoveryFailure] = useState(null);
   const restarted = useRef(null);
   const lastConfirmed = useRef(null);
   const [refreshBudget] = useState(() => 4000 + Math.floor(Math.random() * 200));
@@ -79,8 +80,16 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
     // entire scope until the summary supplies a new revision or a manual retry
     // validates it. Shared invalidations must not restart a rejected page.
     setBlockedScope(revisionScope);
-    void refresh({ cancelRefetch: false });
-  }, [enabled, revisionScope, query.error, revisionQuery.error, refresh]);
+    setRecoveryFailure(null);
+    let current = true;
+    void Promise.resolve(refresh({ cancelRefetch: false })).then(result => {
+      if (!current) return;
+      const failure = result?.error || (result?.data?.revision === summary?.revision
+        ? new Error('Não foi possível atualizar a situação das peças. Tente novamente.') : null);
+      if (failure) setRecoveryFailure({ scope: revisionScope, error: failure });
+    }).catch(error => { if (current) setRecoveryFailure({ scope: revisionScope, error }); });
+    return () => { current = false; };
+  }, [enabled, revisionScope, summary?.revision, query.error, revisionQuery.error, refresh]);
   const retry = async () => {
     const checked = await revisionQuery.refetch({ cancelRefetch: false });
     if (!checked.error) {
@@ -88,6 +97,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
       if (!pageResult.error) {
         restarted.current = null;
         setBlockedScope(null);
+        setRecoveryFailure(null);
       }
       if (pageResult.error?.revisionChanged) return refresh({ cancelRefetch: false });
       return pageResult;
@@ -120,6 +130,11 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   useEffect(() => { if (pastEnd) setPage(page - 1); }, [pastEnd, page, setPage]);
   const view = !summary?.found ? summary : fresh || !previous ? nextView : previous.view;
   const isRetainingView = Boolean(previous && !fresh);
-  return { query, revisionQuery, view, result, scope, retry, isRetainingView, denied, requestedView };
+  const recoveryError = recoveryFailure?.scope === revisionScope ? recoveryFailure.error : null;
+  // A revision notification is normal live data, not a failed screen. Keep
+  // the confirmed view interactive until its replacement arrives atomically.
+  const isRefreshing = isRetainingView && !recoveryError && Boolean(readError?.revisionChanged
+    || /CONSULTATION_REVISION_CHANGED/.test(readError?.message || ''));
+  return { query, revisionQuery, view, result, scope, retry, isRetainingView, isRefreshing, recoveryError, denied, requestedView };
 }
 
