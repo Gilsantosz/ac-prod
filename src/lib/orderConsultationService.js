@@ -468,12 +468,14 @@ async function loadConsolidatedConsultation(id, sectorId, signal) {
     throw new Error('Os pedidos da carga mudaram. Atualize a consulta.');
   }
 
-  const orderCount = new Set(assignments.map(row => row.order_number)).size;
-  return consultationSnapshot({
+  const loadOrders = [...new Set(assignments.map(row => row.order_number))].sort();
+  const orderCount = loadOrders.length;
+  const snapshot = consultationSnapshot({
     kind: 'load', id, record: { lot_code: assignments[0].load_code,
       customer_name: `${orderCount.toLocaleString('pt-BR')} ${orderCount === 1 ? 'pedido vinculado' : 'pedidos vinculados'}` },
     lots, pieces: unique(pieces), orders, batches,
   }, sectorId, signal);
+  return { ...snapshot, target: { ...snapshot.target, load_orders: loadOrders } };
 }
 
 export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
@@ -620,3 +622,4 @@ export async function loadPieceModule(moduleKey, sectorId, signal) {
     .eq('pcp_import_batch_id', moduleKey.batch_id).in('traceability_code', codes).limit(codes.length + 1), sectorId, signal);
   return { rows, pieces: pieces || [] };
 }
+

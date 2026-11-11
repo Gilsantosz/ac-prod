@@ -256,6 +256,7 @@ await check('consolidated load includes orders beyond the results page, with exa
   const result=await api.loadOrderConsultation({kind:'load',id:'00_6'},id(900));
   assert.equal(result.target.code,'00_6');
   assert.equal(result.target.description,'21 pedidos vinculados');
+  assert.deepEqual(Array.from(result.target.load_orders),orderNumbers);
   assert.equal(result.rows.length,1003);
   assert.equal(result.rows.find(row=>row.id===id(1101))?.order_number,'120');
   assert.equal(result.rows.every(row=>row.pcp_order_load_code==='00_6'),true);
@@ -445,4 +446,5 @@ await check('an incomplete or foreign server bundle never becomes a partial cons
  await assert.rejects(api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900)),/consulta completa/);assert.equal(calls,0);
 });
 console.log(`\n${passed} checks passed. No production data or external services were modified.`);
+
 

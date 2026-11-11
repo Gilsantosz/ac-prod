@@ -52,6 +52,19 @@ import { sanitizeConsultationSearch } from '../../shared/consultationSearchInten
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
+const emptyLoadOrders = [];
+
+function focusConsultationSection(section) {
+  if (!section) return;
+  const content = section.closest('[data-app-scroll]');
+  if (content) {
+    // Scroll only the app content so navigation stays in place.
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const top = content.scrollTop + section.getBoundingClientRect().top - content.getBoundingClientRect().top - 16;
+    content.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'auto' : 'smooth' });
+  }
+  section.focus({ preventScroll: true });
+}
 
 export default function OrderConsultation() {
   const queryClient = useQueryClient();
@@ -91,6 +104,7 @@ export default function OrderConsultation() {
   const appliedDescriptionSearch = useDeferredValue(descriptionSearch);
   const searchPending = appliedMeasureSearch !== measureSearch || appliedDescriptionSearch !== descriptionSearch;
   const [selectedPopulation, setPopulation] = useState('original');
+  const [loadOrderSelection, setLoadOrderSelection] = useState(null);
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
   const [openedPiece, setOpenedPiece] = useState(null);
@@ -141,18 +155,11 @@ export default function OrderConsultation() {
   }, [queryClient, reconciliationScope, sector?.id, sector?.generation, sector?.accountId, kind, id, fromPcp, pagedReads]);
   useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation, measureSearch, descriptionSearch]);
   const resultRef = useRef(null);
+  const loadOrdersRef = useRef(null);
+  const requestedLoadFocus = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
   useEffect(() => {
-    if (!resultRequest) return;
-    const result = resultRef.current;
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    const content = result?.closest('[data-app-scroll]');
-    if (content) {
-      // Scroll the content pane only: scrollIntoView also moves the app shell.
-      const top = content.scrollTop + result.getBoundingClientRect().top - content.getBoundingClientRect().top - 16;
-      content.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'auto' : 'smooth' });
-    }
-    result?.focus({ preventScroll: true });
+    if (resultRequest) focusConsultationSection(resultRef.current);
   }, [resultRequest]);
   const resetFilters = () => { setCategory('all'); setStatus('all'); setMeasureSearch(''); setDescriptionSearch(''); setPieceSearch(''); setPopulation('original'); setPage(1); setPieceId(null); };
   const options = useQuery({
@@ -264,10 +271,29 @@ export default function OrderConsultation() {
   const accessDenied = isAuthAccessDeniedError(detail.error) || /acesso não autorizado|o setor mudou/i.test(detail.error?.message || '');
   const snapshotMatchesTarget = Boolean(validTarget && !accessDenied && sector?.id === consultationSnapshot?.sector_id
     && (consultationSnapshot?.found === false || (consultationSnapshot?.target?.kind === kind && consultationSnapshot?.target?.id === id)));
+  const loadOrders = kind === 'load' && snapshotMatchesTarget ? consultationSnapshot.target?.load_orders || emptyLoadOrders : emptyLoadOrders;
+  useEffect(() => {
+    if (kind !== 'load' || requestedLoadFocus.current !== id || !loadOrders.length) return;
+    requestedLoadFocus.current = null;
+    focusConsultationSection(loadOrdersRef.current);
+  }, [kind, id, loadOrders.length]);
+  const loadOrderScope = JSON.stringify([sector?.accountId, sector?.id, sector?.generation, id]);
+  const selectedOrderNumbers = loadOrderSelection?.scope === loadOrderScope ? loadOrderSelection.orders : null;
+  const selectedLoadOrders = useMemo(() => {
+    if (selectedOrderNumbers === null) return new Set(loadOrders);
+    const selected = new Set(selectedOrderNumbers);
+    return new Set(loadOrders.filter(order => selected.has(order)));
+  }, [loadOrders, selectedOrderNumbers]);
+  const allLoadOrdersSelected = selectedLoadOrders.size === loadOrders.length;
+  const changeLoadOrders = orders => {
+    setLoadOrderSelection({ scope: loadOrderScope, orders });
+    setPage(1); setPieceId(null); setLabelsOpen(false); setExportFeedback(null);
+  };
   const displaySnapshot = useMemo(() => pagedReads || missingOnly || !consultationSnapshot?.rows
-    ? consultationSnapshot : { ...consultationSnapshot, rows: consultationSnapshot.rows.map(row => ({
-      ...row, progress: consultationProgress(row, { routeMode }),
-    })) }, [pagedReads, missingOnly, consultationSnapshot, routeMode]);
+    ? consultationSnapshot : { ...consultationSnapshot, rows: (allLoadOrdersSelected
+      ? consultationSnapshot.rows : consultationSnapshot.rows.filter(row => selectedLoadOrders.has(row.order_number))).map(row => ({
+        ...row, progress: consultationProgress(row, { routeMode }),
+      })) }, [pagedReads, missingOnly, consultationSnapshot, routeMode, allLoadOrdersSelected, selectedLoadOrders]);
   const data = useMemo(() => snapshotMatchesTarget
     ? pagedReads ? paged.view : buildConsultationView(displaySnapshot,{category,status,population,measureSearch:appliedMeasureSearch,descriptionSearch:appliedDescriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
     [snapshotMatchesTarget,pagedReads,paged.view,displaySnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
@@ -294,7 +320,7 @@ export default function OrderConsultation() {
   }, [params, kind, id, rows, sector?.id, sector?.generation, snapshotMatchesTarget]);
   const availableRows = useMemo(() => snapshotMatchesTarget ? pagedReads ? data?.rows || [] : filterConsultationRows(displaySnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
     [snapshotMatchesTarget, pagedReads, data, displaySnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
-  const selectionScope = `${routeMode}:${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}`;
+  const selectionScope = `${routeMode}:${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch, selectedOrderNumbers])}`;
   // Checkboxes belong to the view. Documents and writes still belong to one
   // exact revision and are cancelled if it changes while an action is running.
   const documentScope = `${selectionScope}:${pagedReads ? data?.revision : ''}`;
@@ -380,6 +406,8 @@ export default function OrderConsultation() {
   const selectConsultationView = value => { setConsultationMode({ scope: reconciliationScope, value }); resetFilters(); setMissingExpanded(false); };
   const choose = (option, keepIntent = false) => {
     setQuickSelected(option.kind === 'general_lot' ? { ...option, scope: lotScope } : null); resetFilters();
+    setLoadOrderSelection(null);
+    requestedLoadFocus.current = option.kind === 'load' ? option.id : null;
     setConsultationMode({ scope: null, value: 'all' });
     const filters = keepIntent && search?.origin === 'navigation' ? Object.fromEntries(Object.entries(navigation).filter(([key]) => ['pieceSearch','category','status','population','view'].includes(key))) : {};
     setParams({ kind: option.kind, id: option.id, ...filters });
@@ -410,6 +438,7 @@ export default function OrderConsultation() {
     && (!pagedReads || expectedRefresh || !paged.isRetainingView && !paged.query.isError));
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
+    (kind !== 'load' || selectedLoadOrders.size > 0) &&
     (kind !== 'general_lot' || (pagedReads ? detail.data?.found : reconciliationReadable)) && reconciliationData?.latest?.state !== 'applying' &&
     (!pagedReads || !pieceId || fullPiece.isSuccess && detailRevisionMatches) &&
     (!missingOnly || missingProjection?.snapshot));
@@ -582,8 +611,8 @@ export default function OrderConsultation() {
     {!validTarget && search && !options.isError && options.data && <section className="space-y-3" aria-label="Resultados da busca">
       <h2 className="text-sm font-semibold">Resultados para “{search.text}”</h2>
       {search.mode === 'load' && options.data.sector_id === sector?.id && options.data.options?.length > 0 &&
-        <Button type="button" onClick={() => choose({ kind: 'load', id: search.text }, true)} className="min-h-11 gap-2 rounded-xl">
-          Ver carga consolidada {search.text}<ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+        <Button type="button" onClick={() => choose({ kind: 'load', id: search.text }, true)} className="h-auto min-h-11 max-w-full gap-2 whitespace-normal rounded-xl py-2 text-left">
+          Selecionar todos os pedidos da carga {search.text}<ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0" />
         </Button>}
       {options.data.options?.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{options.data.options.map(option =>
         <div key={`${option.kind}:${option.id}`} className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option, true)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -660,6 +689,28 @@ export default function OrderConsultation() {
       </div>
 
 
+      {loadOrders.length > 0 && <section ref={loadOrdersRef} tabIndex={-1} aria-label="Pedidos da carga" className="space-y-3 rounded-xl border border-border bg-card p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Pedidos da carga</h3>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={allLoadOrdersSelected} onClick={() => changeLoadOrders(null)}>Selecionar todos os pedidos</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={!selectedLoadOrders.size} onClick={() => changeLoadOrders([])}>Limpar seleção de pedidos</Button>
+          </div>
+        </div>
+        <p role="status" className="text-sm text-muted-foreground">
+          {number(selectedLoadOrders.size)} de {number(loadOrders.length)} pedidos selecionados · <strong className="text-foreground">{number(summary.original_quantity)} peças originais</strong>
+          {summary.replacement_quantity > 0 && <> · {number(summary.replacement_quantity)} reposições</>}
+        </p>
+        <ul className="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+          {loadOrders.map(order => <li key={order}>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 text-sm">
+              <input type="checkbox" checked={selectedLoadOrders.has(order)} className="size-4 accent-primary"
+                onChange={event => changeLoadOrders(toggleConsultationSelection([...selectedLoadOrders], [order], event.target.checked))} />
+              Pedido {order}
+            </label>
+          </li>)}
+        </ul>
+      </section>}
       {kind === 'load' && data.target.production_closed && <p className="mt-3 text-sm text-muted-foreground">Produção encerrada · consulta das peças disponíveis</p>}
       {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
         <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{pieceMachiningText(detail.data.rows[0]) || 'Não informada'}</strong>.</p>
@@ -686,8 +737,8 @@ export default function OrderConsultation() {
       }}</ConsultationCardGrid>
       <details className="block1-target-help"><summary>Como os totais e a composição são calculados</summary>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : kind === 'load' ? 'Consulta da carga completa' : 'Consulta do lote completo'}</h3>
-            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias e relatório mostram todos os produtos e quantidades do CSV. Etiquetas e reposições usam os vínculos físicos comprovados com o PCP.' : kind === 'load' ? 'Os totais, relatórios e etiquetas consideram os pedidos vinculados à carga.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
+          <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : kind === 'load' ? 'Consulta da carga' : 'Consulta do lote completo'}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias e relatório mostram todos os produtos e quantidades do CSV. Etiquetas e reposições usam os vínculos físicos comprovados com o PCP.' : kind === 'load' ? 'Os totais, relatórios e etiquetas consideram os pedidos selecionados.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
 
         </div>
       <p className="block1-composition-note text-xs text-muted-foreground">Reposições separadas da composição original. Retrabalho não cria uma nova peça nesta contagem.</p>
@@ -843,4 +894,5 @@ function LabelFeedChoice({ value, onChange, disabled }) {
 function Metric({kind,label,value,note,onClick,highlight=false}) {
   return <button type="button" onClick={onClick} className={cn('consultation-metric rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',highlight ? 'border-primary/40 bg-primary/5' : 'border-border/60')}><ConsultationReferenceIcon kind={kind} className="mb-3" /><span className="text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-2 block text-3xl font-extrabold tracking-tight',highlight && 'text-primary')}>{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
 }
+
 

@@ -6,10 +6,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
-const mocks = vi.hoisted(() => ({ workspace: { context: null }, load: vi.fn(), pdf: vi.fn(), labels: vi.fn(),
+const mocks = vi.hoisted(() => ({ workspace: { context: null }, load: vi.fn(), search: vi.fn(), pdf: vi.fn(), labels: vi.fn(),
   reconciliation: null, notify: null, applied: null, autoReconciliation: true, replacement: vi.fn(), readOnly: false }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
-vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load, searchOrderConsultation: vi.fn(), listOngoingConsultationLots: async () => ({ options: [], has_more: false }) }));
+vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load, searchOrderConsultation: mocks.search, listOngoingConsultationLots: async () => ({ options: [], has_more: false }) }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
 vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationReplacements: () => Promise.resolve(true), requestConsultationReplacements: mocks.replacement, MAX_CONSULTATION_REPLACEMENTS: 200 }));
@@ -53,12 +53,51 @@ const startRefresh = async pending => {
 beforeEach(() => {
   mocks.workspace.context = sector;
   mocks.load.mockReset().mockResolvedValue(snapshot());
+  mocks.search.mockReset();
   mocks.pdf.mockReset().mockResolvedValue({ records: 2, printed: false });
   mocks.labels.mockReset().mockResolvedValue({ records: 2, printed: true, warnings: [] });
   mocks.replacement.mockReset().mockResolvedValue({ requested_count: 1, existing_count: 0 });
   mocks.reconciliation = missing(); mocks.autoReconciliation = true; mocks.notify = null; mocks.applied = null;
 });
 afterEach(() => { cleanup(); client?.clear(); });
+
+it('selects all load orders across search pages and recalculates piece quantities for a subset', async () => {
+  const code = '424682';
+  mocks.search.mockResolvedValue({
+    sector_id: sector.id, has_more: true, next_after: 20,
+    options: [{ kind: 'lot', id: id(811), code, label: 'Carga', context: 'Pedido 147333' }],
+  });
+  mocks.load.mockResolvedValue({
+    ...snapshot(code, 'load'),
+    target: { kind: 'load', id: code, code, load_orders: ['147333', '147335', '147337'] },
+    rows: decorateConsultationPieces([
+      { ...piece(1), order_number: '147333', quantity: 4 },
+      { ...piece(2), order_number: '147335', quantity: 7 },
+      { ...piece(3), order_number: '147335', quantity: 2, is_replacement: true },
+    ]),
+  });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/consulta-pedidos']}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Consultar por'), 'load');
+  await user.type(screen.getByLabelText('Número ou código'), code);
+  await user.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+  await user.click(await screen.findByRole('button', { name: /Selecionar todos os pedidos da carga 424682/ }));
+  const orders = within(await screen.findByRole('region', { name: 'Pedidos da carga' }));
+  expect(orders.getByRole('status')).toHaveTextContent('3 de 3 pedidos selecionados · 11 peças originais · 2 reposições');
+  expect(orders.getByRole('checkbox', { name: 'Pedido 147337' })).toBeChecked();
+  await user.click(orders.getByRole('checkbox', { name: 'Pedido 147335' }));
+  expect(orders.getByRole('status')).toHaveTextContent('2 de 3 pedidos selecionados · 4 peças originais');
+  expect(screen.queryByLabelText('Selecionar peça 00000002')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
+  expect(mocks.pdf.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([id(1)]);
+  await user.click(orders.getByRole('button', { name: 'Limpar seleção de pedidos' }));
+  expect(orders.getByRole('status')).toHaveTextContent('0 de 3 pedidos selecionados · 0 peças originais');
+  expect(screen.getByRole('button', { name: 'Baixar PDF', exact: true })).toBeDisabled();
+  await user.click(orders.getByRole('button', { name: 'Selecionar todos os pedidos', exact: true }));
+  expect(orders.getByRole('status')).toHaveTextContent('3 de 3 pedidos selecionados · 11 peças originais');
+  expect(mocks.load).toHaveBeenCalledTimes(1);
+});
 
 it('keeps selection, piece details and confirmed-snapshot documents available during a pending background read', async () => {
   const user = userEvent.setup(); renderPage();
@@ -270,3 +309,4 @@ it('organizes cards accessibly, cancels without saving and restores the confirme
   expect(order()).toEqual(['pieces', 'special', 'review', 'pending']);
   localStorage.clear();
 });
+
