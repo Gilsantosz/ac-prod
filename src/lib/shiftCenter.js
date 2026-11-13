@@ -134,3 +134,188 @@ export function buildDataHealth({ summary, board, cellNames = [], analysisStatus
     detail: 'Sem a data de entrega dos pedidos, a central mostra o andamento, mas não o atraso em relação ao cliente. Será ativado quando a data vier do PCP.', action: null });
   return items;
 }
+
+// ---------------------------------------------------------------------------
+// Consolidação do roteiro produtivo e filtros da Central do Turno (BI).
+// Nenhuma consulta nova no banco: o roteiro vem do mesmo endpoint do
+// Acompanhamento de Lotes (get_lot_route_metrics_bundle_v1), um lote por vez.
+// ---------------------------------------------------------------------------
+export const ROUTE_STAGES = [
+  { code: 'cut', label: 'Corte' }, { code: 'edge', label: 'Bordo' }, { code: 'drill', label: 'Furação' },
+  { code: 'cnc', label: 'Usinagem CNC' }, { code: 'joinery', label: 'Marcenaria' },
+  { code: 'separation', label: 'Separação' }, { code: 'packaging', label: 'Embalagem' },
+];
+const STAGE_ALIASES = {
+  cut: 'cut', corte: 'cut', edge: 'edge', bordo: 'edge', borda: 'edge', drill: 'drill', furacao: 'drill', furadeira: 'drill',
+  cnc: 'cnc', usinagem: 'cnc', 'usinagem cnc': 'cnc', joinery: 'joinery', marcenaria: 'joinery',
+  separation: 'separation', separacao: 'separation', packaging: 'packaging', embalagem: 'packaging',
+};
+const plain = value => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+const sameText = (a, b) => plain(a) === plain(b);
+
+/** Etapa do roteiro correspondente a uma célula (Borda/Bordo, Usinagem/Usinagem CNC…); null quando a célula não é etapa do roteiro. */
+export const stageCodeForCell = cell => STAGE_ALIASES[plain(cell)] || null;
+
+/** Roteiro de um lote geral: etapas do lote e de cada pedido. Leitura invoker, isolada por setor. */
+export async function fetchLotRouteMetrics(batchId, { signal } = {}) {
+  let request = supabase.rpc('get_lot_route_metrics_bundle_v1', { p_batch_id: batchId });
+  if (signal) request = request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  const route = data?.route_progress;
+  if (!route || !Array.isArray(route.batch_stages)) throw new Error('Roteiro do lote incompleto. Atualize novamente.');
+  return { batch_id: batchId, batch_stages: route.batch_stages, lot_stages: route.lot_stages && typeof route.lot_stages === 'object' ? route.lot_stages : {} };
+}
+
+/** Pedidos (lotes de cliente) de um lote geral, para o filtro por pedido. */
+export async function fetchLotOrders(batchId, { signal } = {}) {
+  let request = supabase.from('production_lots').select('id, lot_code, customer_name, order_number, pcp_import_batch_id')
+    .eq('pcp_import_batch_id', batchId).order('order_number', { ascending: true }).limit(500);
+  if (signal) request = request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  return (data || []).filter(row => row.pcp_import_batch_id === batchId).map(row => ({
+    id: row.id, order: String(row.order_number || row.lot_code || '').trim(), lotCode: String(row.lot_code || '').trim(), customer: String(row.customer_name || '').trim(),
+  }));
+}
+
+/**
+ * Consolida o roteiro (peças necessárias, concluídas, aguardando reposição e
+ * pendentes por etapa) somando os lotes informados. Com `orderId`, usa só as
+ * etapas daquele pedido; com `cell`, só a etapa correspondente à célula.
+ * `routes` é um mapa batch_id -> retorno de fetchLotRouteMetrics; lotes ainda
+ * não carregados ficam fora da soma e são contados em `missing`.
+ */
+export function consolidateRoute({ lots = [], routes = {}, orderId = '', cell = '' } = {}) {
+  const stageFilter = cell ? stageCodeForCell(cell) : null;
+  const byCode = new Map(ROUTE_STAGES.map((stage, index) => [stage.code, { ...stage, order: index + 1, required: 0, completed: 0, replacement: 0 }]));
+  let loaded = 0;
+  for (const lot of lots || []) {
+    const route = routes[lot.batch_id];
+    if (!route) continue;
+    loaded += 1;
+    const stages = orderId ? route.lot_stages?.[orderId] || [] : route.batch_stages || [];
+    for (const stage of stages) {
+      const target = byCode.get(stage.stage_code);
+      if (!target) continue;
+      const required = num(stage.required_pieces);
+      const replacement = Math.min(required, num(stage.replacement_pending_pieces));
+      target.required += required;
+      target.replacement += replacement;
+      target.completed += Math.max(0, Math.min(required - replacement, num(stage.completed_pieces ?? stage.effective_completed_pieces)));
+    }
+  }
+  const percent = (done, total) => (total > 0 ? Math.round((done / total) * 1000) / 10 : null);
+  const stages = [...byCode.values()].filter(stage => stage.required > 0 && (!cell || stage.code === stageFilter))
+    .map(stage => ({ ...stage, pending: Math.max(0, stage.required - stage.completed - stage.replacement), progress: percent(stage.completed, stage.required) }));
+  const totals = stages.reduce((sum, stage) => ({ required: sum.required + stage.required, completed: sum.completed + stage.completed,
+    replacement: sum.replacement + stage.replacement, pending: sum.pending + stage.pending }), { required: 0, completed: 0, replacement: 0, pending: 0 });
+  const open = stages.filter(stage => stage.pending + stage.replacement > 0);
+  return {
+    stages, totals: { ...totals, progress: percent(totals.completed, totals.required) },
+    // Etapa com mais peças ainda por fazer: onde está o maior volume de trabalho do roteiro.
+    heaviest: open.sort((a, b) => (b.pending + b.replacement) - (a.pending + a.replacement) || a.order - b.order)[0] || null,
+    loaded, missing: (lots || []).length - loaded, cellOutsideRoute: Boolean(cell) && !stageFilter,
+  };
+}
+
+const matchesSearch = (search, ...values) => !search || values.some(value => plain(value).includes(search));
+const alertCell = alert => alert?.cell || alert?.metadata?.cell_name || '';
+const alertOrder = alert => alert?.metadata?.order_number || alert?.metadata?.client_lot_code || alert?.metadata?.lot_code || '';
+
+/**
+ * Aplica os filtros da tela (lote, pedido, célula, situação e busca) sobre o
+ * que já foi lido — nenhum filtro dispara consulta. `order` é o pedido
+ * escolhido ({ id, order, lotCode }) dentro do lote selecionado.
+ */
+export function applyShiftFilters({ lots = { active: [], done: [] }, replacements = null, alerts = null, boardRows = [] } = {}, filters = {}) {
+  const { lot = '', order = null, cell = '', status = '' } = filters;
+  const search = plain(filters.search);
+  const all = [...(lots.active || []), ...(lots.done || [])];
+  const selectedLot = lot ? all.find(row => row.batch_id === lot) || null : null;
+  const lotCode = selectedLot?.code || '';
+  const orderKeys = order ? [order.order, order.lotCode].filter(Boolean) : [];
+  const inOrder = value => !order || orderKeys.some(key => sameText(key, value));
+  const keepLot = row => (!lot || row.batch_id === lot) && (!status || (status === 'done') === (row.progress >= 100));
+  // A busca recorta a lista de lotes só quando o texto bate com algum código de lote;
+  // caso contrário ela está procurando pedido/cliente e os lotes continuam visíveis.
+  const searchHitsLot = Boolean(search) && all.some(row => keepLot(row) && plain(row.code).includes(search));
+  const visible = row => keepLot(row) && (!searchHitsLot || plain(row.code).includes(search));
+  const active = (lots.active || []).filter(visible);
+  const done = (lots.done || []).filter(visible);
+  const shown = [...active, ...done];
+  const scopedCodes = lot || status || searchHitsLot ? new Set(shown.map(row => plain(row.code))) : null;
+  const inLotScope = code => !scopedCodes || scopedCodes.has(plain(code));
+
+  const byLot = (replacements?.by_lot || []).filter(row => inLotScope(row.general_lot_code)
+    && (inOrder(row.order_number) || inOrder(row.lot_code))
+    && (searchHitsLot || matchesSearch(search, row.order_number, row.lot_code, row.customer_name, row.general_lot_code)));
+  const byCell = (replacements?.by_cell || []).filter(row => !cell || sameText(row.cell, cell));
+  const narrowedByLot = Boolean(scopedCodes || order || (search && !searchHitsLot));
+  const replacementView = replacements ? {
+    ...replacements, by_lot: byLot, by_cell: byCell,
+    // Com recorte de lote/pedido/busca o total vem só da lista (os pedidos mais antigos); com célula, da origem.
+    open: narrowedByLot ? byLot.reduce((sum, row) => sum + num(row.open), 0) : cell ? byCell.reduce((sum, row) => sum + num(row.open), 0) : num(replacements.open),
+    partial: narrowedByLot, filtered: narrowedByLot || Boolean(cell),
+  } : null;
+
+  const alertView = alerts ? alerts.filter(alert => (!cell || sameText(alertCell(alert), cell))
+    && (!scopedCodes || inLotScope(alert.metadata?.general_lot_code))
+    && inOrder(alertOrder(alert))
+    && (searchHitsLot || matchesSearch(search, alertOrder(alert), alert.metadata?.customer_name, alert.metadata?.general_lot_code, alert.message))) : null;
+
+  return {
+    lots: { ...lots, active, done, total: shown.length, average: shown.length ? Math.round((shown.reduce((sum, row) => sum + row.progress, 0) / shown.length) * 10) / 10 : null },
+    selectedLot, lotCode, replacements: replacementView, alerts: alertView,
+    boardRows: (boardRows || []).filter(row => !cell || sameText(row.cell, cell)),
+    filtered: Boolean(lot || order || cell || status || search),
+  };
+}
+
+const UNIT_SERIES = { pieces: ['Peças', '#289df2'], meters: ['Metros (Bordo)', '#a66af3'], sheets: ['Chapas', '#ffc52c'], covers: ['Tampos', '#19c79b'] };
+
+/**
+ * Evolução do realizado por unidade (peças, metros e chapas nunca são somados).
+ * Um único dia vira série por hora; um intervalo, série por dia. Recebe as
+ * entradas já normalizadas pela análise de metas (metric_unit + produced).
+ */
+export function buildProductionTrend(entries = [], { from, to, cell = '' } = {}) {
+  const hourly = from === to;
+  const buckets = new Map();
+  if (!hourly && from && to) {
+    for (let day = new Date(`${from}T12:00:00Z`), end = new Date(`${to}T12:00:00Z`); day <= end; day.setUTCDate(day.getUTCDate() + 1)) {
+      const key = day.toISOString().slice(0, 10);
+      buckets.set(key, { key, name: `${key.slice(8, 10)}/${key.slice(5, 7)}` });
+    }
+  }
+  const units = new Set();
+  let withoutHour = 0;
+  for (const entry of entries || []) {
+    if (cell && !sameText(entry.cell, cell)) continue;
+    const unit = UNIT_SERIES[entry.metric_unit] ? entry.metric_unit : null;
+    const produced = num(entry.produced);
+    if (!unit || produced <= 0) continue;
+    let key = entry.date;
+    if (hourly) {
+      const hour = /^\s*(\d{1,2})/.exec(String(entry.hour ?? ''))?.[1];
+      if (hour == null || Number(hour) > 23) { withoutHour += 1; continue; }
+      key = String(Number(hour)).padStart(2, '0');
+      if (!buckets.has(key)) buckets.set(key, { key, name: `${key}h` });
+    }
+    const bucket = buckets.get(key);
+    if (!bucket) continue;
+    units.add(unit);
+    bucket[unit] = Math.round(((bucket[unit] || 0) + produced) * 10) / 10;
+  }
+  const series = Object.keys(UNIT_SERIES).filter(unit => units.has(unit)).map(unit => ({ key: unit, name: UNIT_SERIES[unit][0], color: UNIT_SERIES[unit][1] }));
+  const data = [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key)).map(bucket => ({ ...Object.fromEntries(series.map(item => [item.key, 0])), ...bucket }));
+  return { data, series, hourly, withoutHour };
+}
+
+/** Período da tela: hoje, 7 ou 14 dias terminando hoje (datas de São Paulo). */
+export function shiftPeriod(value, today) {
+  const days = value === '14d' ? 14 : value === '7d' ? 7 : 1;
+  const start = new Date(`${today}T12:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+  return { value: days === 1 ? 'today' : value, days, from: start.toISOString().slice(0, 10), to: today };
+}
