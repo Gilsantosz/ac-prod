@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { createCollectionQueryInvalidator } from '@/hooks/collectionQueryInvalidation';
+import { createCollectionQueryInvalidator, REMOTE_QUERY_REFRESH_FLOOR_MS } from '@/hooks/collectionQueryInvalidation';
 
 describe('collection invalidation backpressure', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -194,6 +194,60 @@ describe('collection invalidation backpressure', () => {
     expect(paged.queryFn).toHaveBeenCalledTimes(2);
     expect(legacy.queryFn).toHaveBeenCalledTimes(3);
     invalidator.stop(); stopPaged(); stopLegacy(); client.clear();
+  });
+
+  it('aviso remoto sob coleta contínua relê cada tela no máximo uma vez por piso, sem perder a última mudança', async () => {
+    vi.setSystemTime(100_000);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const options = { queryKey: ['pcp-batches', 'sector'], queryFn: vi.fn().mockResolvedValue(['rows']), staleTime: Infinity };
+    await client.fetchQuery(options);
+    const observer = new QueryObserver(client, options), unsubscribe = observer.subscribe(() => {});
+    const invalidator = createCollectionQueryInvalidator(client);
+    // 60 s de coleta: um evento remoto a cada 300 ms.
+    for (let tick = 0; tick < 200; tick += 1) {
+      invalidator.enqueue({ queryKey: ['pcp-batches'], remote: true });
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    const duringStorm = options.queryFn.mock.calls.length - 1;
+    expect(duringStorm).toBeLessThanOrEqual(Math.ceil(60_000 / REMOTE_QUERY_REFRESH_FLOOR_MS));
+    expect(duringStorm).toBeGreaterThanOrEqual(8);
+    // A última leitura da rajada ainda é refletida sem novo evento.
+    await vi.advanceTimersByTimeAsync(REMOTE_QUERY_REFRESH_FLOOR_MS + 750);
+    const settled = options.queryFn.mock.calls.length;
+    expect(settled).toBeGreaterThan(duringStorm);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(options.queryFn).toHaveBeenCalledTimes(settled);
+    invalidator.stop(); unsubscribe(); client.clear();
+  });
+
+  it('confirmação local não espera o piso remoto, mesmo com avisos remotos pendentes', async () => {
+    vi.setSystemTime(100_000);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const options = { queryKey: ['collection-kpis', 'Corte'], queryFn: vi.fn().mockResolvedValue(['kpi']), staleTime: Infinity };
+    await client.fetchQuery(options);
+    const observer = new QueryObserver(client, options), unsubscribe = observer.subscribe(() => {});
+    const invalidator = createCollectionQueryInvalidator(client);
+    invalidator.enqueue({ queryKey: ['collection-kpis'], remote: true });
+    await vi.advanceTimersByTimeAsync(750);
+    expect(options.queryFn).toHaveBeenCalledTimes(1);
+    invalidator.enqueue({ queryKey: ['collection-kpis', 'Corte'] }, 'local');
+    await vi.advanceTimersByTimeAsync(750);
+    expect(options.queryFn).toHaveBeenCalledTimes(2);
+    invalidator.stop(); unsubscribe(); client.clear();
+  });
+
+  it('primeiro aviso remoto depois de um período parado atualiza a tela na janela normal', async () => {
+    vi.setSystemTime(100_000);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const options = { queryKey: ['production-lots'], queryFn: vi.fn().mockResolvedValue(['lots']), staleTime: Infinity };
+    await client.fetchQuery(options);
+    const observer = new QueryObserver(client, options), unsubscribe = observer.subscribe(() => {});
+    const invalidator = createCollectionQueryInvalidator(client);
+    await vi.advanceTimersByTimeAsync(60_000);
+    invalidator.enqueue({ queryKey: ['production-lots'], remote: true });
+    await vi.advanceTimersByTimeAsync(750);
+    expect(options.queryFn).toHaveBeenCalledTimes(2);
+    invalidator.stop(); unsubscribe(); client.clear();
   });
 
   it('marca cache inativo como desatualizado sem gastar rede ou aguardar o orçamento', async () => {
