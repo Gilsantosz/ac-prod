@@ -112,7 +112,13 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Baixa sem turno informado');
     expect(screen.getByLabelText('Origem das baixas confirmadas')).toHaveTextContent('hora indicam a confirmação');
     const query = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' })[0];
-    expect(query.meta).toEqual({ revisionTracked: true, recoveryStaleTimeMs: 60_000, manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 });
+    expect(query.meta).toEqual({
+      revisionTracked: true,
+      recoveryStaleTimeMs: 60_000,
+      manualRecoveryOnError: true,
+      minRefreshIntervalMs: 60_000,
+      errorRecoveryIntervalMs: expect.any(Function),
+    });
     // The selected day and the earlier history are separate active projections.
     const activeCsvQueries = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' });
     expect(activeCsvQueries.map(active => active.queryKey[1]).sort()).toEqual(['history', 'selected-period']);
@@ -158,7 +164,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     mocks.external.mockRejectedValue(new Error('CSV timeout'));
     mount(Dashboard);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
-    await screen.findByText(/Não foi possível confirmar as baixas confirmadas/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Baixas por CSV e encerramento administrativo pendentes.');
     await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([10, 30]));
     expect(data('physical-analysis').map((entry) => entry.produced)).toEqual([10, 30]);
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Indisponível');
