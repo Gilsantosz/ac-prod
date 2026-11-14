@@ -67,7 +67,9 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
             ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             : 'border-border bg-secondary/50 text-muted-foreground'
         }`}>
-          {styled && !digitCount && !manual ? `${PRODUCTION_SCAN_LENGTH} dígitos` : `${digitCount}/${PRODUCTION_SCAN_LENGTH}`}
+          {styled && !digitCount && !manual
+            ? `${PRODUCTION_SCAN_LENGTH} dígitos`
+            : <>{digitCount}/{PRODUCTION_SCAN_LENGTH}</>}
         </span>
       </div>
 
