@@ -15,7 +15,7 @@ function setup(queryFn, options = {}) {
   const observer = new QueryObserver(client, { ...dashboardExternalCompletionRefreshOptions(), queryKey: key(), queryFn, ...options });
   subscriptions.push(observer.subscribe(() => {}));
   const invalidator = createCollectionQueryInvalidator(client); invalidators.push(invalidator);
-  const recovery = () => PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => invalidator.enqueue({ queryKey, recoveryOnly:true }));
+  const recovery = (untrackedOnly = false) => PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => invalidator.enqueue({ queryKey, recoveryOnly: true, untrackedOnly }));
   return { client, observer, invalidator, recovery };
 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-18T12:00:00Z')); });
@@ -98,6 +98,34 @@ describe('orçamento de atualização das conclusões por CSV', () => {
     await observer.refetch();
     expect(external).toHaveBeenCalledTimes(2);
     expect(client.getQueryData(key())).toEqual({ completed: 2096 });
+  });
+
+  it('recupera um timeout temporário sem revisão nova e conserva a última base até validar a nova', async () => {
+    const external = vi.fn().mockResolvedValueOnce({ completed: 2096 })
+      .mockRejectedValueOnce({ code: '57014', message: 'statement timeout' })
+      .mockResolvedValueOnce({ completed: 2300 });
+    const { client, observer, recovery } = setup(external);
+    await vi.advanceTimersByTimeAsync(0);
+    await observer.refetch();
+    expect(client.getQueryState(key()).status).toBe('error');
+    expect(client.getQueryData(key())).toEqual({ completed: 2096 });
+
+    recovery(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    recovery(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(external).toHaveBeenCalledTimes(2);
+
+    recovery(true);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(external).toHaveBeenCalledTimes(3);
+    expect(client.getQueryState(key()).status).toBe('success');
+    expect(client.getQueryData(key())).toEqual({ completed: 2300 });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    recovery(true);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(external).toHaveBeenCalledTimes(3);
   });
 
   it('apply, delete e atualização manual furam frescor, sem consultar outro setor inativo', async () => {

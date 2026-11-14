@@ -91,9 +91,9 @@ describe('origem administrativa das baixas confirmadas', () => {
 });
 
 describe('leitura serial completa por batch',()=>{
-  function prepare({changed=false,partError=null,onPart}={}){
+  function prepare({changed=false,partError=null,onPart,batchIds=[TEST_BATCH_A,TEST_BATCH_B]}={}){
     mocks.workspace.mockReturnValue({id:TEST_SECTOR,accountId:'actor-a',generation:1});
-    const manifest=batchManifest({batchIds:[TEST_BATCH_A,TEST_BATCH_B]});
+    const manifest=batchManifest({batchIds});
     let manifests=0,active=0,maximum=0;
     mocks.rpc.mockImplementation((name,args)=>{
       active++;maximum=Math.max(maximum,active);
@@ -111,6 +111,13 @@ describe('leitura serial completa por batch',()=>{
     return {manifest,getMaximum:()=>maximum};
   }
   const options={partitioned:true,dateRange:{from:'2026-10-01',to:'2026-10-30'}};
+  it('usa o manifesto validado como fotografia completa quando o período não tem lotes', async () => {
+    prepare({ batchIds: [] });
+    const value = await fetchDashboardExternalCompletionMetrics('2026-10-31', 'disabled', options);
+    expect(value.entries).toEqual([]);
+    expect(value.coverage.additive_piece_stage_operations).toBe(0);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
   it('agenda manifesto, partes e conferência final sem requests paralelos',async()=>{
     const state=prepare(),schedule=vi.fn(read=>read());
     const value=await fetchDashboardExternalCompletionMetrics('2026-10-31','disabled',{...options,runPartition:schedule});

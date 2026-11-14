@@ -76,7 +76,7 @@
 
 .productivity-workspace .panel-move-handle { left: auto; transform: none; right: 11px; top: 9px; width: 24px; height: 21px; }
 .productivity-workspace .modern-chart-header { padding-right: 24px; }
-.productivity-workspace:not(.productivity-tv) .dashboard-panel-content > .modern-chart-card {
+.productivity-workspace .dashboard-panel-content > .modern-chart-card {
   background: var(--production-card);
   border: 1px solid var(--production-border);
   box-shadow: 0 2px 6px #1b315207;
@@ -116,6 +116,94 @@
 .productivity-lot-state { border-radius: 5px; background: var(--production-selected); color: var(--production-accent); padding: 3px 6px; font-weight: 620; font-size: 10px; }
 .productivity-lot-table [data-complete="true"] .productivity-lot-state { background: var(--production-finished-bg); color: var(--production-finished-text); }
 
+.productivity-data-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 14px;
+  min-height: 22px;
+}
+.productivity-data-status, .productivity-tv-cycle {
+  color: var(--production-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.productivity-tv-cycle { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.productivity-tv-shell { height: 100dvh; overflow: auto; }
+.leoflow-workspace .productivity-tv.lf-reference-page { min-height: 100dvh; }
+.productivity-tv-header {
+  display: grid;
+  grid-template-columns: minmax(255px, .7fr) minmax(610px, 1.3fr);
+  align-items: center;
+  gap: 12px 18px;
+}
+.productivity-tv-brand { display: flex; align-items: center; gap: 12px; }
+.productivity-tv-brand .report-tv-heading > p { color: var(--production-muted); }
+.productivity-tv-brand .report-tv-heading h1 {
+  color: var(--production-text);
+  font-size: clamp(27px, 2.6vw, 38px);
+  letter-spacing: -.025em;
+  line-height: 1.1;
+}
+.productivity-tv-brand .report-tv-heading h1 > span { color: var(--production-muted); font-size: 12px; }
+.productivity-theme { width: 34px; height: 34px; flex-shrink: 0; }
+.productivity-tv-selectors, .productivity-tv-actions { display: grid; gap: 8px; }
+.productivity-tv-selectors { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; }
+.productivity-tv-actions { grid-template-columns: repeat(6, auto); }
+.productivity-tv-selectors > label, .productivity-tv-cell, .productivity-tv-layout,
+.productivity-tv-actions > button, .productivity-theme {
+  min-width: 0;
+  border-radius: 9px;
+  border-color: var(--production-border);
+  background: var(--production-card);
+  color: var(--production-text);
+}
+.productivity-tv-selectors > label, .productivity-tv-cell, .productivity-tv-layout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 3px 9px;
+  border: 1px solid var(--production-border);
+  font-size: 12px;
+}
+.productivity-tv-selectors :is(button, select) { min-width: 0; max-width: 100%; font-size: 12px; background: var(--production-card); }
+.productivity-tv-cell > button { height: 29px; flex: 1; padding: 0; border: 0; box-shadow: none; }
+.productivity-tv-cell > button > span { text-align: left; }
+.productivity-tv-layout label { display: flex; align-items: center; flex: 1; gap: 7px; min-width: 0; }
+.productivity-tv-layout select { width: 100%; padding: 4px 0; font-weight: 650; }
+.productivity-tv-actions > button { height: 36px; gap: 6px; padding: 4px 8px; font-size: 12px; }
+.productivity-tv-actions svg, .productivity-theme svg { width: 15px; height: 15px; flex-shrink: 0; }
+.productivity-tv-actions .productivity-tv-exit { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.productivity-tv-actions .productivity-tv-exit:hover { background: hsl(var(--primary) / .85); }
+.productivity-tv .production-kpis-compact .executive-kpi-value { font-size: clamp(27px, 3.3vw, 58px); }
+.productivity-tv .production-kpis-compact .executive-kpi-value[data-unavailable="true"] { font-size: clamp(18px, 2vw, 30px); }
+.productivity-tv .report-executive-title h2 { font-size: clamp(12px, 1.2vw, 18px); }
+.productivity-workspace.productivity-tv .report-executive .executive-kpi-note { display: block; }
+.productivity-tv .modern-chart-header { padding-right: 0; }
+.productivity-tv .modern-chart-title { font-size: clamp(14px, 1.16vw, 21px); }
+.productivity-tv .modern-chart-subtitle { font-size: clamp(11px, .9vw, 15px); }
+.productivity-tv .dashboard-panel-grid { gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.productivity-tv .dashboard-panel-grid > .dashboard-sortable-panel { height: clamp(276px, calc(100dvh - 340px), 680px); }
+.productivity-tv .dashboard-panel-grid > :is([data-panel-size="full"], :only-child) { grid-column: 1 / -1; }
+.productivity-tv[data-tv-layout="all"] .dashboard-panel-grid > .dashboard-sortable-panel {
+  height: clamp(245px, calc((100dvh - 352px) / 2), 400px);
+}
+.productivity-tv .productivity-lot-table > header { padding-right: 14px; }
+.productivity-tv .productivity-lot-table :is(th, td) { padding-block: 8px; font-size: clamp(12px, 1vw, 16px); }
+.productivity-tv .productivity-lot-state { font-size: inherit; }
+.productivity-tv .production-mix-total > strong { font-size: clamp(22px, 1.7vw, 36px); }
+.productivity-tv .production-mix-legend strong { font-size: 11px; }
+
+@media (max-width: 1179px) {
+  .productivity-tv .dashboard-panel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .productivity-tv .dashboard-panel-grid > .dashboard-sortable-panel { height: 300px; }
+}
+@media (max-width: 940px) {
+  .productivity-tv-header { grid-template-columns: 1fr; }
+}
 @media (max-width: 1130px) {
   .production-kpi-sparkline { width: 45px; right: 7px; top: 38px; }
   .production-kpis-compact .report-executive-card:has(.production-kpi-sparkline) > div:nth-child(2) { margin-right: 45px; }
@@ -133,4 +221,8 @@
   .productivity-workspace .production-kpis-compact .report-metric-icon svg { width: 15px; height: 15px; }
   .production-kpis-compact .report-executive-card:has(.production-kpi-sparkline) > div:nth-child(2) { margin-right: 0; }
   .production-kpi-sparkline { position: static; width: 64px; height: 22px; margin-top: 5px; }
+  .productivity-tv-selectors { grid-template-columns: 1fr; }
+  .productivity-tv-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .productivity-tv-actions > button { font-size: 10px; gap: 4px; }
+  .productivity-tv .dashboard-panel-grid { grid-template-columns: minmax(0, 1fr); }
 }

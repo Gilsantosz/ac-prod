@@ -1,7 +1,7 @@
 import { expect } from 'playwright/test';
 import { pcpFixture, choosePcpSector, LSM } from './pcp-fixture';
 import { localNetworkFence } from './page-interactivity-fixture';
-import { batchManifest } from '../admin-completion-metrics/partition-fixtures.mjs';
+import { TEST_BATCH_A, batchManifest, batchPart, singleSourceMetrics } from '../admin-completion-metrics/partition-fixtures.mjs';
 
 export const PRODUCTIVITY_DATE = '2026-10-31';
 export const productivityCells = ['Embalagem', 'Montagem', 'Pintura', 'Usinagem'].map((name, index) => ({
@@ -14,7 +14,7 @@ const entries = productivityCells.map((cell, index) => ({ id: `reference-product
   downtime: [5, 5, 4, 4][index], scrap: 0, source: 'collector', entry_mode: 'scan', approval_status: 'valid',
   created_at: `${PRODUCTIVITY_DATE}T12:00:00Z`,
 }));
-const json = (route, body) => route.fulfill({ contentType: 'application/json', headers: {
+const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: {
   'content-range': Array.isArray(body) ? body.length ? `0-${body.length - 1}/${body.length}` : '*/0' : '0-0/1',
   'access-control-expose-headers': 'content-range',
 }, body: JSON.stringify(body) });
@@ -27,6 +27,9 @@ export async function productivityReferenceFixture(page, baseURL) {
   const profile = { id: '00000000-0000-4000-8000-000000000001', email: 'admin.fixture@example.test',
     name: 'Administrador de teste', role: 'admin', active: true, permissions: {}, dashboard_layout: null };
   const preferenceWrites = [], businessWrites = [], requests = [];
+  const audit = { pieces: 0, revision: 0, timeoutOnce: false };
+  const auditManifest = args => batchManifest({ from: args.p_from, to: args.p_to, sectorId: LSM,
+    batchIds: audit.pieces && args.p_to === PRODUCTIVITY_DATE ? [TEST_BATCH_A] : [], revision: audit.revision });
   await page.route('**://*.supabase.co/**', async route => {
     const request = route.request(), url = new URL(request.url()), name = url.pathname.split('/').pop();
     const args = request.method() === 'POST' || request.method() === 'PATCH' ? request.postDataJSON() : {};
@@ -56,9 +59,25 @@ export async function productivityReferenceFixture(page, baseURL) {
       pending_parts: total - [620, 410, 180][index], total_operations: total, completed_operations: [620, 410, 180][index],
       progress_percent: [77.5, 68.33, 45][index], client_lots_count: 1, customers_count: 1, created_at: `${PRODUCTIVITY_DATE}T12:00:00Z`,
     })));
-    if (name === 'get_dashboard_external_completion_manifest_v2') return json(route, batchManifest({ from: args.p_from, to: args.p_to, sectorId: LSM, batchIds: [] }));
+    if (name === 'get_dashboard_external_completion_manifest_v2') {
+      if (audit.timeoutOnce && args.p_to === PRODUCTIVITY_DATE) {
+        audit.timeoutOnce = false;
+        return json(route, { code: '57014', message: 'canceling statement due to statement timeout' }, 500);
+      }
+      return json(route, auditManifest(args));
+    }
+    if (name === 'get_dashboard_external_completion_batch_v2') {
+      const manifest = auditManifest(args);
+      const metrics = singleSourceMetrics({ from: manifest.from, to: manifest.to, sectorId: LSM, entries: [
+        { id: 'audit-piece-count', source: 'official_missing_csv', date: PRODUCTIVITY_DATE, hour: '15:00', cell: 'Embalagem',
+          process_step: 'packing', metric_unit: 'pieces', produced: audit.pieces, pieces_quantity: audit.pieces, is_additive: true },
+      ] });
+      return json(route, batchPart(manifest, TEST_BATCH_A, metrics));
+    }
     if (name === 'get_dashboard_external_completion_metrics_v1') return json(route, { version: 1, entries: [], cutting: [], coverage: {}, warnings: [] });
-    if (name === 'get_production_refresh_revision_v1') return json(route, { version: 1, sector_id: LSM, enabled: false, tables: {} });
+    if (name === 'get_production_refresh_revision_v1') return json(route, {
+      version: 1, sector_id: LSM, enabled: true, tables: { promob_import_batches: String(audit.revision) },
+    });
     if (url.pathname.includes('/rest/v1/') && !url.pathname.includes('/rpc/') && !['GET', 'HEAD'].includes(request.method())) {
       businessWrites.push({ name, method: request.method() });
       return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'Synthetic reference fixture rejects business writes.' }) });
@@ -66,5 +85,5 @@ export async function productivityReferenceFixture(page, baseURL) {
     return route.fallback();
   });
   await choosePcpSector(page, LSM);
-  return { state, profile, preferenceWrites, businessWrites, requests, fence };
+  return { state, profile, preferenceWrites, businessWrites, requests, fence, audit };
 }

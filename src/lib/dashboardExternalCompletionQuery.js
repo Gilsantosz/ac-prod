@@ -4,6 +4,14 @@
 export const DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT = 'dashboard-external-completion';
 export const DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS = 60_000;
 
+const TRANSIENT_AUDIT_CODES = new Set(['40001', '57014', 'PGRST000', 'PGRST001', 'PGRST002', 'PGRST003', 'PGRST504']);
+
+export function isTransientDashboardCompletionError(error) {
+  return Boolean(error) && (TRANSIENT_AUDIT_CODES.has(error.code)
+    || [429, 502, 503, 504].includes(error.status)
+    || (!error.code && /failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '')));
+}
+
 // Day cards must not wait for the monthly audit ledger. Historical data ends
 // before the selected day, so merging the two responses cannot double count it.
 export function dashboardExternalCompletionRanges(period, historyRange) {
@@ -14,7 +22,8 @@ export function dashboardExternalCompletionRanges(period, historyRange) {
   return { active, history: { from: historyRange.startDate, to: previous.toISOString().slice(0, 10) } };
 }
 
-export function dashboardExternalCompletionRefreshOptions({ annualMode = false } = {}) {
+export function dashboardExternalCompletionRefreshOptions({ annualMode = false, historical = false } = {}) {
+  const errorCooldown = annualMode ? 15 * 60_000 : historical ? 5 * 60_000 : DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS;
   return {
     staleTime: DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS,
     retry: false,
@@ -23,7 +32,13 @@ export function dashboardExternalCompletionRefreshOptions({ annualMode = false }
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
     refetchInterval: false,
-    meta: { revisionTracked:true, manualRecoveryOnError: true, minRefreshIntervalMs: DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS, recoveryStaleTimeMs: annualMode ? 15 * 60_000 : DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS },
+    meta: {
+      revisionTracked: true,
+      manualRecoveryOnError: true,
+      errorRecoveryIntervalMs: error => isTransientDashboardCompletionError(error) ? errorCooldown : 0,
+      minRefreshIntervalMs: DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS,
+      recoveryStaleTimeMs: annualMode ? 15 * 60_000 : DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS,
+    },
   };
 }
 

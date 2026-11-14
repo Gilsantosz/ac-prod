@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { ChevronDown, FileCheck2 } from 'lucide-react';
 import { formatMetric } from '@/lib/operationalAnalysis';
+import { isTransientDashboardCompletionError } from '@/lib/dashboardExternalCompletionQuery';
 
 const cellName = (value) => String(value || '').trim().replace(/\s+/g, ' ');
 const number = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -21,7 +22,11 @@ export default function DashboardExternalCompletionNotice({ metrics, period, fil
     }
     return [...groups.values()];
   }, [metrics, inPeriod]);
-  if (error) return <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as baixas confirmadas. Os volumes exibidos contêm somente a última base disponível; percentuais consolidados estão suspensos. Atualize produção e metas.</div>;
+  if (error) return <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+    {metrics ? 'As baixas exibidas são da última consulta concluída.' : 'Baixas por CSV e encerramento administrativo pendentes.'}{' '}
+    Percentuais consolidados aguardam confirmação.{' '}
+    {isTransientDashboardCompletionError(error) ? 'O Painel vai tentar novamente.' : 'Use Atualizar para tentar novamente.'}
+  </div>;
   if (!rows.length && !metrics?.warnings?.length) return loading ? <p role="status" className="text-xs text-muted-foreground">Conferindo baixas confirmadas…</p> : null;
   const meters = rows.filter((row) => row.metric_unit === 'meters');
   // A fully unmeasured drawing group has no meter row. Its pieces must still
