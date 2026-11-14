@@ -1,0 +1,116 @@
+.lf-collection-workstation .lf-scanner-panel-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: 13px;
+  container-type: inline-size;
+}
+.lf-scanner-panel-compact .lf-reader-modes-group { display: grid; gap: 12px; }
+.lf-scanner-panel-compact .lf-reader-heading { min-height: 24px; }
+.lf-scanner-panel-compact .lf-reader-heading h2 { gap: 8px; font-size: 16px; font-weight: 750; }
+.lf-scanner-panel-compact .lf-reader-heading .lf-kpi-icon {
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--station-action);
+}
+.lf-scanner-panel-compact .lf-reader-heading svg { width: 17px; height: 17px; }
+.lf-scanner-panel-compact .lf-reader-ready { font-size: 11px; font-weight: 700; }
+.lf-scanner-panel-compact .lf-reader-ready i { background: #11c49a; }
+.lf-scanner-panel-compact .lf-reading-modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.lf-scanner-panel-compact .lf-reading-modes button {
+  min-width: 0;
+  min-height: 38px;
+  height: auto;
+  padding: 5px 6px;
+  border-color: var(--station-line);
+  border-radius: 8px;
+  background: var(--station-card);
+  color: var(--station-text);
+  font-size: 12px;
+  line-height: 1.2;
+  box-shadow: none;
+}
+.lf-scanner-panel-compact .lf-reading-modes button:not([aria-checked="true"]):hover { background: var(--station-soft); }
+.lf-scanner-panel-compact .lf-reading-modes button[aria-checked="true"] { border-color: var(--station-action); background: var(--station-action); color: #fff; }
+.lf-scanner-panel-compact .lf-reading-modes button:focus-visible, .lf-scanner-panel-compact .lf-result-actions button:focus-visible {
+  outline: 2px solid var(--station-action);
+  outline-offset: 2px;
+}
+.lf-scanner-panel-compact .lf-reading-modes svg { width: 14px; height: 14px; }
+@container (min-width: 485px) {
+  .lf-scanner-panel-compact .lf-reading-modes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.lf-scanner-panel-compact .lf-tag-form { display: grid; gap: 5px; }
+.lf-scanner-panel-compact .lf-tag-label { font-size: 12px; font-weight: 700; color: var(--station-text); }
+:root .lf-collection-workstation .lf-scanner-panel-compact .lf-tag-field .lf-production-input {
+  min-height: 52px;
+  height: 52px;
+  padding-inline: 43px 66px;
+  border: 1px solid var(--station-action);
+  border-radius: 9px;
+  background: var(--station-card);
+  color: var(--station-text);
+  font-size: 15px;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+:root .lf-collection-workstation .lf-scanner-panel-compact .lf-tag-field .lf-production-input::placeholder {
+  color: var(--station-muted);
+  opacity: 1;
+}
+:root .lf-collection-workstation .lf-scanner-panel-compact .lf-tag-field .lf-production-input:focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--station-action) 17%, transparent);
+}
+:root.dark .lf-collection-workstation .lf-scanner-panel-compact .lf-tag-field .lf-production-input { border-color: #76b2ff; }
+.lf-scanner-panel-compact .lf-tag-field > svg { left: 13px; width: 18px; height: 18px; color: var(--station-action); }
+.lf-scanner-panel-compact .lf-tag-field > svg.text-muted-foreground { color: var(--station-muted); }
+.lf-scanner-panel-compact .lf-tag-count {
+  right: 11px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--station-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+}
+.lf-scanner-panel-compact .lf-tag-help { color: var(--station-muted); font-size: 11px; }
+
+.lf-scanner-panel-compact .lf-collection-result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 9px 11px;
+  border-radius: 9px;
+}
+.lf-scanner-panel-compact .lf-collection-result .lf-result-icon { width: 31px; height: 31px; }
+.lf-scanner-panel-compact .lf-collection-result .lf-result-icon svg { width: 18px; height: 18px; }
+.lf-scanner-panel-compact .lf-collection-result h3 { font-size: 14px; font-weight: 740; }
+.lf-scanner-panel-compact .lf-collection-result .lf-result-piece { gap: 3px 7px; color: var(--station-text); font-size: 12px; }
+.lf-scanner-panel-compact .lf-collection-result .lf-result-piece strong { font-size: 13px; }
+.lf-scanner-panel-compact .lf-collection-result :is(.lf-result-message, .lf-result-time) { font-size: 11px; }
+.lf-scanner-panel-compact .lf-result-actions { display: grid; justify-items: end; gap: 6px; text-align: end; }
+.lf-scanner-panel-compact .lf-result-actions .lf-result-time { color: var(--station-muted); }
+.lf-scanner-panel-compact .lf-result-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+.lf-scanner-panel-compact .lf-result-actions button:hover { text-decoration: underline; }
+.lf-scanner-panel-compact .lf-result-actions button svg { width: 13px; height: 13px; }
+@container (max-width: 360px) {
+  .lf-scanner-panel-compact .lf-collection-result { grid-template-columns: auto minmax(0, 1fr); gap: 6px 9px; }
+  .lf-scanner-panel-compact .lf-result-actions { grid-column: 2; justify-items: start; text-align: start; }
+}

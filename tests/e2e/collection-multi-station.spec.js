@@ -80,6 +80,7 @@ function createSharedBackend() {
     inFlightByProfile: new Map(),
     maxInFlightByProfile: new Map(),
     queryCounts: { snapshot: 0, history: 0, historyCount: 0, shiftKpis: 0 },
+    historyRows: [],
     queryCountsByPage: new Map(),
     realtimeSubscriptions: new Map(),
     realtimeJoins: [],
@@ -424,11 +425,14 @@ async function installSupabaseMock(context, backend, persona, browserProfile) {
     }
     if (requestPath.endsWith('/rest/v1/rpc/get_collection_history')) {
       countQuery('history');
-      return fulfill([]);
+      const { p_status, p_limit, p_offset } = request.postDataJSON();
+      const rows = backend.state.historyRows.filter(row => !p_status || row.event_status === p_status);
+      return fulfill(rows.slice(p_offset, p_offset + p_limit));
     }
     if (requestPath.endsWith('/rest/v1/rpc/get_collection_history_count')) {
       countQuery('historyCount');
-      return fulfill(0);
+      const { p_status } = request.postDataJSON();
+      return fulfill(backend.state.historyRows.filter(row => !p_status || row.event_status === p_status).length);
     }
     if (requestPath.endsWith('/rest/v1/rpc/get_operator_shift_kpis_v2')) {
       countQuery('shiftKpis');
@@ -528,6 +532,99 @@ async function expectIntegrityMetric(page, label, value) {
   const card = panel.getByText(label, { exact: true }).locator('..');
   await expect(card).toContainText(String(value));
 }
+
+test('Coleta em 1416 px reproduz a referência e mantém leitura, histórico e foco operacionais', async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize({ width: 1480, height: 950 });
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  const backend = createSharedBackend();
+  const persona = PERSONAS.corte;
+  backend.state.historyRows = ['approved', 'duplicated', 'rejected', 'approved', 'approved'].map((event_status, index) => {
+    const code = String(58024176 - index);
+    return {
+      id: `design-reading-${index}`, raw_value: code, traceability_code: code, event_status,
+      created_at: new Date(Date.now() - index * 60_000).toISOString(),
+      piece_name: ['Lateral direita', 'Prateleira fixa', 'Frente de gaveta', 'Painel inferior', 'Travessa'][index],
+      cell_name: persona.cellName, shift: '1º Turno',
+    };
+  });
+  await installSupabaseMock(page.context(), backend, persona, 'workstation-reference');
+  await loginSystem(page, persona);
+  const scanner = await loginOperator(page, persona);
+  await expectLot(page, persona.activeContext);
+  const workstation = page.locator('.lf-collection-workstation');
+  const history = workstation.getByRole('table', { name: 'Leituras recentes da célula' });
+  const selectedPiece = workstation.getByRole('region', { name: 'Peça selecionada', exact: true });
+  await expect(history.locator('tbody tr')).toHaveCount(4);
+  await expect(history.getByText('Lateral direita', { exact: true })).toBeVisible();
+  await expect(history.getByText('Duplicada', { exact: true })).toBeVisible();
+  await expect(history.getByText('Reprovada', { exact: true })).toBeVisible();
+  await expect(workstation.getByText('Turno da estação', { exact: true })).toBeVisible();
+  await expectIntegrityMetric(page, 'Previsto', 100);
+  await scanner.fill(persona.code);
+  await scanner.press('Enter');
+  await expect.poll(() => feedbackState(page)).toBe('APPROVED');
+  await expect(selectedPiece).toContainText(persona.code);
+
+  const geometry = await workstation.evaluate(element => {
+    const surface = element.getBoundingClientRect();
+    const bounds = selector => {
+      const box = element.querySelector(selector).getBoundingClientRect();
+      return { x: Math.round(box.x - surface.x), y: Math.round(box.y - surface.y),
+        width: Math.round(box.width), height: Math.round(box.height) };
+    };
+    return { width: Math.round(surface.width), context: bounds('.lf-collection-context'),
+      lot: bounds('[data-testid="collection-lot-banner"]'), scanner: bounds('.lf-scanner-panel'),
+      history: bounds('.lf-history-panel'), metrics: bounds('.lf-collection-metrics'), piece: bounds('.lf-collection-piece') };
+  });
+  expect(geometry.width).toBe(1416);
+  expect(geometry.context.x).toBeGreaterThanOrEqual(19);
+  expect(geometry.context.x).toBeLessThanOrEqual(24);
+  expect(geometry.scanner.y).toBe(geometry.history.y);
+  expect(geometry.scanner.height).toBe(geometry.history.height);
+  expect(geometry.scanner.width).toBeGreaterThan(geometry.history.width);
+  expect(geometry.lot.y).toBeGreaterThan(geometry.context.y);
+  expect(geometry.metrics.y).toBeGreaterThanOrEqual(geometry.scanner.y + geometry.scanner.height);
+  expect(geometry.piece.y).toBeGreaterThanOrEqual(geometry.metrics.y + geometry.metrics.height);
+  await testInfo.attach('coleta-geometria-referencia', { body: JSON.stringify(geometry), contentType: 'application/json' });
+
+  await page.mouse.move(1478, 2);
+  await workstation.screenshot({ path: testInfo.outputPath('coleta-referencia-1416-claro.png'), animations: 'disabled' });
+  await page.evaluate(() => {
+    localStorage.setItem('theme', 'dark');
+    window.dispatchEvent(new CustomEvent('theme-change', { detail: 'dark' }));
+  });
+  await expect(page.locator('html')).toHaveClass(/(?:^|\s)dark(?:\s|$)/);
+  await workstation.screenshot({ path: testInfo.outputPath('coleta-referencia-1416-escuro.png'), animations: 'disabled' });
+
+  const pieceDetails = selectedPiece.getByLabel('Peça selecionada, abrir detalhes', { exact: true });
+  await pieceDetails.click();
+  await expect(selectedPiece.getByRole('button', { name: 'Reprovar Peça', exact: true })).toBeVisible();
+  await pieceDetails.click();
+  await expect(selectedPiece.getByRole('button', { name: 'Reprovar Peça', exact: true })).toBeHidden();
+  await selectedPiece.getByRole('button', { name: 'Rastreabilidade', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Histórico de Rastreabilidade MES', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Histórico de Rastreabilidade MES', exact: true })).toBeHidden();
+
+  await workstation.getByRole('button', { name: 'Carregar mais', exact: true }).click();
+  await expect(history.getByText('Travessa', { exact: true })).toBeVisible();
+  await workstation.getByLabel('Status das leituras', { exact: true }).selectOption('rejected');
+  await expect(history.locator('tbody tr')).toHaveCount(1);
+  await expect(history.getByText('Frente de gaveta', { exact: true })).toBeVisible();
+  await history.getByRole('button', { name: 'Ver leitura 58024174', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Detalhes da leitura', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await workstation.getByRole('button', { name: 'Mais filtros', exact: true }).click();
+  await expect(page.getByLabel('Período das leituras', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await workstation.getByRole('button', { name: 'Modo Foco', exact: true }).click();
+  const focusMode = page.getByTestId('collection-fullscreen-kiosk');
+  await expect(focusMode).toBeVisible();
+  await expect(focusMode.locator('.lf-production-input')).toBeFocused();
+  await focusMode.getByRole('button', { name: 'Sair do foco', exact: true }).click();
+  await expect(focusMode).toBeHidden();
+  await expect(scanner).toBeFocused();
+});
 
 test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam fatos sob concorrência', async ({ browser, baseURL }) => {
   const backend = createSharedBackend();

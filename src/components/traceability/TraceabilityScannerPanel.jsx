@@ -4,6 +4,7 @@ import ProductionTagInput from './ProductionTagInput';
 import ScannerModeSelector from './ScannerModeSelector';
 import MobileCameraScanner from './MobileCameraScanner';
 import CollectionScanFeedback from '@/components/collection/CollectionScanFeedback';
+import '@/styles/collection-scan.css';
 import { collectionFeedbackMessage } from '@/lib/collectionFeedback';
 import {
   getProductionScanCodeError,
@@ -32,6 +33,7 @@ export default function TraceabilityScannerPanel({
   readerContext,
   onOpenDowntime,
   onToggleKiosk,
+  onOpenFeedbackDetails,
   activeDowntime,
   volumeEntry,
   modalOpen = false,
@@ -73,16 +75,19 @@ export default function TraceabilityScannerPanel({
         && activeElement?.getAttribute('role') === 'tab'
         && activeElement.getAttribute('aria-selected') === 'true'
         && activeElement.getAttribute('aria-controls') === panelId);
+      const returningFromFocus = compact && activeElement?.matches('.lf-open-focus')
+        && inputRef.current?.closest('.lf-collection-workstation')?.contains(activeElement);
       const userIsUsingAnotherControl = (activeElement
         && activeElement !== document.body
         && activeElement !== inputRef.current
         && !activatingScannerTab
+        && !returningFromFocus
         && !activeElement.matches?.('.lf-focus-reading-mode, .lf-focus-stop')
         && (!focus || inputRef.current?.closest('.lf-focus-workspace')?.contains(activeElement))
         && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(activeElement.tagName)) || hasOpenDialog;
       if (!userIsUsingAnotherControl) inputRef.current?.focus();
     }, 20);
-  }, [mode, contextReady, isSuspended, focus]);
+  }, [mode, contextReady, isSuspended, focus, compact]);
 
   const resumeScanner = (event) => {
     if (mode !== 'scanner' || !contextReady) return;
@@ -294,7 +299,9 @@ export default function TraceabilityScannerPanel({
   const styled = focus || compact;
 
   return (
-    <div className={focus ? 'lf-focus-scanner' : 'lf-scanner-panel lf-panel space-y-4 border border-border/70 bg-card p-4 shadow-sm sm:p-5'}>
+    <div className={focus ? 'lf-focus-scanner' : compact
+      ? 'lf-scanner-panel lf-panel lf-scanner-panel-compact'
+      : 'lf-scanner-panel lf-panel space-y-4 border border-border/70 bg-card p-4 shadow-sm sm:p-5'}>
       {focus && <CollectionScanFeedback feedback={feedback} focus ready={contextReadyOverride ?? localContextReady} stopped={Boolean(activeDowntime)} />}
       {focus ? (
         <div className="lf-focus-reader-heading">
@@ -328,8 +335,6 @@ export default function TraceabilityScannerPanel({
               ? <MobileCameraScanner active onDetected={submitCamera} onManual={() => onModeChange('manual')} feedback={feedback} />
               : null
           ) : (
-            <>
-            {compact && <p className="lf-tag-label">Código de rastreabilidade</p>}
             <ProductionTagInput
               ref={inputRef}
               mode={mode}
@@ -344,14 +349,13 @@ export default function TraceabilityScannerPanel({
               capturedCount={capturedCount}
               variant={focus ? 'focus' : compact ? 'compact' : 'default'}
             />
-            </>
           )}
 
           {mode === 'camera' && readerContext}
         </>
       )}
 
-      {compact && <CollectionScanFeedback feedback={feedback} ready={contextReady} stopped={Boolean(activeDowntime)} />}
+      {!focus && compact && <CollectionScanFeedback feedback={feedback} ready={contextReady} stopped={Boolean(activeDowntime)} onOpenDetails={onOpenFeedbackDetails} />}
       {!styled && feedback && (
         <div
           role="status"

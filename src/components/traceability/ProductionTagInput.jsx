@@ -21,6 +21,7 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
   const [confirmed, setConfirmed] = useState(false);
   const id = useId();
   const styled = variant !== 'default';
+  const compact = variant === 'compact';
   const manual = mode === 'manual';
   const digitCount = String(value || '').length;
   const complete = digitCount === PRODUCTION_SCAN_LENGTH;
@@ -38,21 +39,27 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
   const helperText = useMemo(() => {
     if (manual) return `Digite exatamente ${PRODUCTION_SCAN_LENGTH} dígitos e confirme a identificação.`;
     if (capturedCount > 0) return `${capturedCount} leitura(s) capturada(s) localmente e aguardando confirmação do servidor.`;
+    if (compact) return 'Use o scanner físico para registrar a próxima peça.';
     return `A coleta é disparada automaticamente no ${PRODUCTION_SCAN_LENGTH}º dígito — não é necessário pressionar Enter.`;
-  }, [capturedCount, manual]);
+  }, [capturedCount, compact, manual]);
+  const placeholder = styled
+    ? manual ? 'Digite o código da peça' : compact ? 'Aproxime a etiqueta do leitor' : 'Bipe a etiqueta da peça'
+    : 'Leia os 8 dígitos da etiqueta — ex.: 09950001';
 
   return (
     <form onSubmit={submit} className={styled ? 'lf-tag-form' : 'space-y-3'}>
+      {compact && <label htmlFor={`${id}-tag`} className="lf-tag-label">Código de rastreabilidade</label>}
       <div className={cn('relative', styled && 'lf-tag-field')}>
         {manual
           ? <Keyboard className="absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-muted-foreground" />
           : <Barcode className="absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-primary" />}
         <Input
+          id={compact ? `${id}-tag` : undefined}
           ref={ref}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
-          placeholder={styled ? manual ? 'Digite o código da peça' : 'Bipe a etiqueta da peça' : 'Leia os 8 dígitos da etiqueta — ex.: 09950001'}
+          placeholder={placeholder}
           autoComplete="off"
           inputMode="numeric"
           enterKeyHint="done"
@@ -73,8 +80,8 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
         </span>
       </div>
 
-      <div id={`${id}-help`} className={styled && !manual && !capturedCount ? 'sr-only' : 'flex items-center gap-2 text-xs font-medium text-muted-foreground'}>
-        {!manual && <Zap className="h-4 w-4 shrink-0 text-amber-500" />}
+      <div id={`${id}-help`} className={styled && !compact && !manual && !capturedCount ? 'sr-only' : 'lf-tag-help flex items-center gap-2 text-xs font-medium text-muted-foreground'}>
+        {!manual && !compact && <Zap className="h-4 w-4 shrink-0 text-amber-500" />}
         <span>{helperText}</span>
       </div>
 

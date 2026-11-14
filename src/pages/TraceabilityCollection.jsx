@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCollectionPieceTraceability } from '@/hooks/useCollectionPieceTraceability';
 import { useStaggeredQueryPolling } from '@/hooks/useStaggeredQueryPolling';
-import { Activity, AlertTriangle, BellRing, CheckCircle2, ClipboardList, Clock3, Maximize2, RadioTower, RotateCcw, ScanLine, Users, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, BellRing, CheckCircle2, ClipboardList, Clock3, Factory, LockKeyhole, Maximize2, Monitor, RadioTower, RotateCcw, ScanLine, Users, Wifi, WifiOff, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -1022,7 +1022,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     setRejectModalOpen(true);
   };
 
-  const handleOpenTraceabilityDrawer = (piece) => {
+  const handleOpenTraceabilityDrawer = useCallback((piece) => {
     if (!piece) return;
     const code = typeof piece === 'string'
       ? piece
@@ -1033,7 +1033,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     }
     setTraceabilityCodeForDrawer(code);
     setTraceabilityOpen(true);
-  };
+  }, []);
 
   const handleRejectPieceSubmit = async (formData) => {
     if (!pieceToReject) return;
@@ -1171,6 +1171,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
       onRead={handleRead}
       loading={false}
       feedback={displayFeedback}
+      onOpenFeedbackDetails={embedded ? handleOpenTraceabilityDrawer : undefined}
       cellName={cellName}
       shift={shift}
       operator={operator}
@@ -1221,6 +1222,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     handleRead,
     feedback,
     displayFeedback,
+    handleOpenTraceabilityDrawer,
     cellName,
     shift,
     operator,
@@ -1284,7 +1286,8 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
       {!embedded && <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />}
       {/* Contexto de coleta (célula, máquina, turno, operador) */}
       <div className="lf-collection-context lf-panel grid gap-3 border border-border/70 bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="lf-context-field space-y-1.5 flex-1">
+        <div className={`lf-context-field flex-1 ${embedded ? '' : 'space-y-1.5'}`}>
+          {embedded && <Factory className="lf-context-icon" aria-hidden="true" />}
           <label htmlFor="traceability-cell" className="text-xs font-semibold text-muted-foreground">Célula da coleta</label>
           <select
             id="traceability-cell"
@@ -1301,10 +1304,12 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             {displayCells.map((cell) => <option key={cell.id} value={cell.name}>{cell.name}</option>)}
           </select>
           {isCellLocked && <p className={embedded ? 'sr-only' : 'text-[11px] text-muted-foreground'}>Célula definida pelo login operacional.</p>}
+          {embedded && isCellLocked && <LockKeyhole className="lf-context-lock" aria-hidden="true" />}
         </div>
 
-        <div className="lf-context-field space-y-1.5 flex-1">
-          <label htmlFor="traceability-machine" className="text-xs font-semibold text-muted-foreground">Máquina / Posto</label>
+        <div className={`lf-context-field flex-1 ${embedded ? '' : 'space-y-1.5'}`}>
+          {embedded && <Monitor className="lf-context-icon" aria-hidden="true" />}
+          <label htmlFor="traceability-machine" className="text-xs font-semibold text-muted-foreground">{embedded ? 'Máquina / posto' : 'Máquina / Posto'}</label>
           <select
             id="traceability-machine"
             value={machine?.id || ''}
@@ -1321,9 +1326,11 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             )}
             {displayMachines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
+          {embedded && confirmedContext && <LockKeyhole className="lf-context-lock" aria-hidden="true" />}
         </div>
 
-        <div className="lf-context-field space-y-1.5 flex-1">
+        <div className={`lf-context-field flex-1 ${embedded ? '' : 'space-y-1.5'}`}>
+          {embedded && <Clock3 className="lf-context-icon" aria-hidden="true" />}
           <label htmlFor="traceability-shift" className="text-xs font-semibold text-muted-foreground">Turno</label>
           <select
             id="traceability-shift"
@@ -1335,11 +1342,13 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           </select>
         </div>
 
-        <div className="lf-context-field space-y-1.5 flex-1">
+        <div className={`lf-context-field flex-1 ${embedded ? '' : 'space-y-1.5'}`}>
+          {embedded && <Users className="lf-context-icon" aria-hidden="true" />}
           <label className="text-xs font-semibold text-muted-foreground">{embedded ? 'Operador / equipe' : 'Operador'}</label>
           <div className="lf-context-operator h-10 rounded-xl border border-input bg-secondary/50 px-3 flex items-center text-sm font-medium truncate">
             {embedded && opSession?.team?.members?.length > 1 ? opSession.team.members.map(member => member.name).join(' · ') : operator || 'Não identificado'}
           </div>
+          {embedded && opSession && <LockKeyhole className="lf-context-lock" aria-hidden="true" />}
         </div>
       </div>
 
@@ -1412,12 +1421,13 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             </div>
           )}
           {/* Painel de Integridade da Estação */}
-          <div data-testid="collection-integrity-panel" className="lf-panel bg-card border border-border/60 p-4 shadow-sm space-y-4">
-            <div className="flex flex-wrap justify-between items-center gap-3 pb-2">
+          <div data-testid="collection-integrity-panel" className={`lf-panel bg-card border border-border/60 p-4 shadow-sm ${embedded ? '' : 'space-y-4'}`}>
+            <div className="lf-collection-metric-header flex flex-wrap justify-between items-center gap-3 pb-2">
               <h4 className={embedded ? 'lf-collection-metric-heading' : 'text-xs font-bold text-muted-foreground uppercase tracking-wider'}>
                 {embedded ? 'Lote em coleta' : `Lote em coleta · ${cellName}`}
               </h4>
-              <div className="flex items-center gap-2">
+              {embedded && currentGeneralLot?.general_lot_code && <span>Lote {currentGeneralLot.general_lot_code}</span>}
+              <div className={embedded ? 'sr-only' : 'flex items-center gap-2'}>
                 <span className={`h-2 w-2 rounded-full ${
                   collectionOnline && !kpisUnavailable && !shiftKpisUnavailable
                     ? 'bg-emerald-500 animate-pulse'
@@ -1437,19 +1447,22 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
 
             <div className="lf-lot-kpis grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               <CollectionMetric icon={ClipboardList} label="Previsto" value={kpisUpdatedAt ? cellStats.expected : '—'} caption="Peças no lote" tone="text-primary" />
-              <CollectionMetric icon={CheckCircle2} label={scopedCollectionMetrics ? 'Volume aprovado' : 'Aprovado'} value={kpisUpdatedAt ? cellStats.approved : '—'} caption="Sucesso no lote" tone="text-emerald-600 dark:text-emerald-400" />
-              <CollectionMetric icon={XCircle} label={scopedCollectionMetrics ? 'Volume reprovado' : 'Reprovado'} value={kpisUpdatedAt ? cellStats.rejected : '—'} caption="NC do lote" tone="text-rose-600 dark:text-rose-400" />
+              <CollectionMetric icon={CheckCircle2} label={scopedCollectionMetrics ? 'Volume aprovado' : 'Aprovado'} value={kpisUpdatedAt ? cellStats.approved : '—'} caption="Peças aprovadas" tone="text-emerald-600 dark:text-emerald-400" />
+              <CollectionMetric icon={XCircle} label={scopedCollectionMetrics ? 'Volume reprovado' : 'Reprovado'} value={kpisUpdatedAt ? cellStats.rejected : '—'} caption="Não conformes" tone="text-rose-600 dark:text-rose-400" />
               <CollectionMetric icon={Clock3} label="Pendente" value={kpisUpdatedAt ? cellStats.pending : '—'} caption="Aguardando bipagem" tone="text-amber-600 dark:text-amber-400" />
               <CollectionMetric icon={RotateCcw} label="Retrabalho" value={kpisUpdatedAt ? cellStats.rework : '—'} caption="Na célula" tone="text-primary" />
               <CollectionMetric icon={BellRing} label="Reposição" value={kpisUpdatedAt ? cellStats.replacement : '—'} caption="Na célula" tone="text-amber-600 dark:text-amber-400" />
             </div>
           </div>
 
-          {scopedCollectionMetrics && <p className="lf-collection-global-note text-xs text-muted-foreground">Volumes registrados nesta célula e posto. Previsto, pendente, retrabalho e reposição aguardam programação própria por célula.</p>}
+          {scopedCollectionMetrics && !embedded && <p className="lf-collection-global-note text-xs text-muted-foreground">Volumes registrados nesta célula e posto. Previsto, pendente, retrabalho e reposição aguardam programação própria por célula.</p>}
           {/* Segunda linha: Leituras do Turno, Aprovadas, Reprovadas, Bloqueadas */}
           <section className={embedded ? 'lf-collection-shift-panel' : undefined}>
-          <h3 className="flex items-center gap-2 text-sm font-bold"><Activity className="h-4 w-4 text-primary" />Turno da estação</h3>
-          {shiftKpisUpdatedAt ? <TraceabilityKpiCards kpis={{
+          <div className="lf-collection-metric-header flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-bold">{!embedded && <Activity className="h-4 w-4 text-primary" />}Turno da estação</h3>
+            {embedded && <span>{shift}</span>}
+          </div>
+          {shiftKpisUpdatedAt ? <TraceabilityKpiCards compact={embedded} kpis={{
             ...kpis,
             ...shiftKpis,
             total: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
@@ -1483,6 +1496,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
 
         <div className="h-full">
           <CollectionPieceDetailPanel
+            compact={embedded}
             piece={selectedPiece}
             events={selectedPieceEvents}
             loading={loadingPieceEvents}
@@ -1496,6 +1510,12 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         </div>
       </div>
 
+      {embedded ? <details className="lf-collection-reader-info">
+        <summary><RadioTower aria-hidden="true" />Informações do leitor</summary>
+        <RfidReadinessPanel />
+        <p>Câmeras exigem HTTPS em produção. Scanner físico e modo manual continuam disponíveis sem câmera.</p>
+        {scopedCollectionMetrics && <p>Os indicadores mostram o volume registrado nesta célula e posto. O planejamento por célula aparece quando estiver disponível.</p>}
+      </details> : <>
       <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between pt-2">
         <RfidReadinessPanel />
       </div>
@@ -1504,6 +1524,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         <RadioTower className="w-4 h-4" />
         Câmeras exigem HTTPS em produção. Scanner físico e modo manual continuam disponíveis sem câmera.
       </div>
+      </>}
 
       {/* Modais e Dialogs */}
       <CollectionBlockedPieceModal
