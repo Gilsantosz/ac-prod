@@ -399,7 +399,13 @@ export default function OrderConsultation() {
     });
   }, [availableIds, selectionScope, pagedReads]);
   const pageCount = Math.max(1, data?.page || 1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
-  const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
+  // Os cartões contam todas as peças da categoria. Em "Em andamento" a lista só
+  // mostra as não concluídas e uma categoria já concluída aparecia vazia; ao
+  // escolher uma categoria, a relação passa a mostrar todas as peças dela.
+  const applyCategory = (value, nextStatus = 'all') => {
+    if (liveOnly && value !== 'all') setConsultationMode({ scope: reconciliationScope, value: 'all' });
+    setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1);
+  };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
   const applyMeasurements = value => { setMeasureSearch(value); setPieceSearch([descriptionSearch, value].filter(Boolean).join(' ')); setPage(1); setPieceId(null); };
   const applyPieceSearch = value => { const parsed = splitPieceSearchQuery(value); setPieceSearch(value); setMeasureSearch(parsed.measureSearch); setDescriptionSearch(parsed.descriptionSearch); setPage(1); setPieceId(null); };
