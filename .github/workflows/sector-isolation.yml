@@ -28,6 +28,7 @@ jobs:
         env:
           PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
       - run: node tests/sectors/workspace-read-performance.test.mjs
+      - run: node tests/sectors/workspace-indexed-read-lot-items-replacements.test.mjs
       - run: node tests/sectors/workspace-relational-read.test.mjs && node tests/sectors/workspace-write-index.test.mjs && node tests/sectors/production-refresh.test.mjs
         env:
           PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
