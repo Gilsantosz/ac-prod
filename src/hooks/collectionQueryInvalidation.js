@@ -2,6 +2,13 @@
 // e confirmações locais. Debounce reiniciado por leitura nunca termina sob
 // carga contínua; esta janela tem prazo fixo e não cancela GETs em andamento.
 export const COLLECTION_QUERY_REFRESH_INTERVAL_MS = 750;
+// Piso para releituras originadas por avisos remotos (Postgres Changes ou
+// Broadcast). Sob coleta contínua, uma tela aberta não pode refazer a mesma
+// consulta mais de uma vez nesse intervalo: a última mudança fica pendente e
+// é lida ao fim do prazo. Confirmações locais e atualização manual não passam
+// por este piso. Uma query pode declarar um orçamento próprio em
+// meta.minRefreshIntervalMs (maior ou menor).
+export const REMOTE_QUERY_REFRESH_FLOOR_MS = 5_000;
 
 const invalidators = new WeakMap();
 
@@ -25,10 +32,12 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
   let running = false;
   let stopped = false;
 
-  const keepPending = (query, forceRefresh) => {
+  const keepPending = (query, forceRefresh, remote = false) => {
     const key = JSON.stringify(query.queryKey);
     const previous = pending.get(key);
-    pending.set(key, { queryKey: query.queryKey, forceRefresh: forceRefresh || previous?.forceRefresh === true });
+    // O pendente só continua "remoto" se nenhuma origem local o reforçou.
+    pending.set(key, { queryKey: query.queryKey, forceRefresh: forceRefresh || previous?.forceRefresh === true,
+      remote: remote && (!previous || previous.remote === true) });
   };
 
   const schedule = () => {
@@ -51,6 +60,9 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
           const matching=filters.filter(filter => matchesFilter(query, filter));
           const recoveryOnly = matching.every(filter => filter.recoveryOnly);
           const forceRefresh=matching.some(filter=>filter.forceRefresh);
+          const remoteOnly = matching.every(filter => filter.remote === true);
+          const refreshBudget = query.meta?.minRefreshIntervalMs > 0 ? query.meta.minRefreshIntervalMs
+            : remoteOnly ? REMOTE_QUERY_REFRESH_FLOOR_MS : 0;
           const recoveryBudget = query.meta?.recoveryStaleTimeMs;
           // A watchdog checks freshness; a real mutation still invalidates immediately.
           if (recoveryOnly && !query.state?.isInvalidated && recoveryBudget > 0
@@ -64,13 +76,13 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
             // Um GET iniciado antes do evento pode devolver fotografia antiga.
             // Mantemos um trailing refresh só desta query, sem bloquear KPIs
             // atrás de um relatório ou histórico lento de outra consulta.
-            keepPending(query, forceRefresh);
-          } else if (!forceRefresh && query.meta?.minRefreshIntervalMs > 0 && query.state?.dataUpdatedAt > 0
-            && Date.now() - query.state.dataUpdatedAt < query.meta.minRefreshIntervalMs
+            keepPending(query, forceRefresh, remoteOnly);
+          } else if (!forceRefresh && refreshBudget > 0 && query.state?.dataUpdatedAt > 0
+            && Date.now() - query.state.dataUpdatedAt < refreshBudget
             && query.isActive?.() !== false) {
             // Keep the last real change until the expensive query's budget
             // expires. A periodic freshness check alone needs no trailing read.
-            if (!recoveryOnly) keepPending(query, false);
+            if (!recoveryOnly) keepPending(query, false, remoteOnly);
           } else {
             ready.add(query.queryHash);
           }

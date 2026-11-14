@@ -39,7 +39,10 @@ export class FixturePostgresClient {
   if(this.pending)throw new Error('Concurrent statements require separate fixture clients');
   return new Promise((resolve,reject)=>{
    const marker=`__HR_FIXTURE_${++this.sequence}__`;
-   const timer=setTimeout(()=>{this.pending=null;this.process.kill('SIGTERM');reject(new Error('Local PostgreSQL fixture statement timed out after 30 seconds'));},30000);
+   // Guarda contra travamento, não meta de desempenho. Runners lentos podem pedir
+   // mais tempo pela variável (entre 30 s e 5 min); o padrão continua 30 s.
+   const limit=Math.min(300000,Math.max(30000,Number(process.env.HR_TEST_STATEMENT_TIMEOUT_MS)||30000));
+   const timer=setTimeout(()=>{this.pending=null;this.process.kill('SIGTERM');reject(new Error(`Local PostgreSQL fixture statement timed out after ${limit/1000} seconds`));},limit);
    this.pending={marker,resolve,reject,lines:[],errors:'',json,timer};
    this.process.stdin.write(`${sql}\n\\echo ${marker} :SQLSTATE\n`);
   });

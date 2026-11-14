@@ -41,7 +41,7 @@ export function useProductionRealtimeSync(options = {}) {
       ) : queryKey[0] === 'operator-shift-kpis' ? (query) => (
         !eventOperator || query.queryKey?.[1] === eventOperator
       ) : undefined;
-      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate, forceRefresh, skipRevisionManagedConsultation: true },
+      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate, forceRefresh, remote: true, skipRevisionManagedConsultation: true },
         JSON.stringify([queryKey, eventCell, eventMachine, eventOperator]));
     };
     const recoverAllActive = ({untrackedOnly=false}={}) => {
