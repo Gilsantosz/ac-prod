@@ -171,7 +171,7 @@ test('abre a carga consolidada no mesmo detalhe e volta aos cartões dos pedidos
   const results = page.getByRole('region', { name: 'Resultados da busca' });
   await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2048/ })).toBeVisible();
   await expect(results.getByRole('button', { name: /Carga 0042614 Pedido 2049/ })).toBeVisible();
-  await results.getByRole('button', { name: 'Ver carga consolidada 0042614' }).click();
+  await results.getByRole('button', { name: 'Selecionar todos os pedidos da carga 0042614' }).click();
   await expect(page).toHaveURL(/kind=load&id=0042614/);
   await expect(page.getByRole('heading', { name: 'Carga 0042614' })).toBeVisible();
   await expect(page.getByText('2 pedidos vinculados', { exact: true })).toBeVisible();

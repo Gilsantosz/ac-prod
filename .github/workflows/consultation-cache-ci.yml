@@ -85,6 +85,8 @@ jobs:
           HR_TEST_PGDATABASE: hr_fixture
           HR_TEST_PGPASSWORD: cache-fixture-only
           LEOFLOW_CACHE_PROOF_OUTPUT: ${{ runner.temp }}/consultation-cache-${{ matrix.suite }}
+          # A leitura canônica de 20.000 peças passa de 30 s em runners lentos.
+          HR_TEST_STATEMENT_TIMEOUT_MS: '120000'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
