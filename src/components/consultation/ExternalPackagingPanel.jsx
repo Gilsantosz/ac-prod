@@ -48,6 +48,9 @@ function Counts({ summary, compact = false }) {
       <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
     </div>)}
   </dl>
+    {Number(summary.admin_reopen_count) > 0 && summary.state !== 'completed' && <p role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+      {number(summary.admin_reopen_count)} {Number(summary.admin_reopen_count) === 1 ? 'peça encerrada administrativamente consta' : 'peças encerradas administrativamente constam'} como faltante neste arquivo e {Number(summary.admin_reopen_count) === 1 ? 'será reaberta' : 'serão reabertas'} ao aplicar. Se o lote estiver encerrado, ele volta a ficar aberto até um novo encerramento.
+    </p>}
     <details open={!compact} className="space-y-2">
     <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Detalhes das associações e reposições</summary>
     {Number(summary.replacement_completion_count) > 0 && <p className="text-sm text-emerald-800"><strong>{number(summary.replacement_completion_count)} reposição(ões)</strong> {summary.state === 'completed' ? 'concluída(s) pelo relatório oficial e retirada(s) da fila ativa.' : 'será(ão) concluída(s) pelo relatório oficial, pois a peça não aparece mais como faltante.'} O histórico mantém o vínculo com o arquivo.</p>}

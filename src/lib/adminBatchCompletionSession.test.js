@@ -21,6 +21,17 @@ describe('executor administrativo em blocos', () => {
     expect(normal.session.getSnapshot()).toMatchObject({ status: 'completed', job: { processed: 75 } });
     expect(normal.refresh).toHaveBeenCalledOnce();
   });
+  it('acompanha o encerramento feito no servidor sem exigir avanço a cada consulta', async () => {
+    const waitRetry = vi.fn().mockResolvedValue(), { session, apply } = setup({ waitRetry });
+    apply.mockResolvedValueOnce({ ...job(10), background: true })
+      .mockResolvedValueOnce({ ...job(10), background: true })
+      .mockResolvedValueOnce({ ...job(75, 'completed'), background: true });
+    await session.start(job(), {}, {});
+    expect(apply).toHaveBeenCalledTimes(3);
+    expect(waitRetry).toHaveBeenCalledTimes(2);
+    expect(waitRetry).toHaveBeenCalledWith(2000);
+    expect(session.getSnapshot()).toMatchObject({ status: 'completed', job: { processed: 75 } });
+  });
   it('pausa após o bloco em curso e não envia outro', async () => {
     const gate = deferred(), { session, apply } = setup(); apply.mockImplementationOnce(() => gate.promise);
     const running = session.start(job(), {}, {}); await Promise.resolve(); session.pause(); gate.resolve(job(25)); await running;

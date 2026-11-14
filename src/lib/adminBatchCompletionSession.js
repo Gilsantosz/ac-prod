@@ -1,6 +1,7 @@
 import { applyAdminBatchCompletionChunk, assertAdminBatchCompletionScope, getAdminBatchCompletion, stopAdminBatchCompletion, refreshAfterAdminBatchCompletion } from './adminBatchCompletionService';
 
 const sessions = new Map();
+export const BACKGROUND_POLL_MS = 2000;
 /** The database owns the job. This in-memory runner survives route changes;
  * reloading a document never starts or resumes a mutation automatically. */
 export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompletionChunk, get = getAdminBatchCompletion, stop = stopAdminBatchCompletion,
@@ -59,7 +60,14 @@ export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompl
           }
           assertScope(scope);
           if (!['applying', 'completed', 'stopped'].includes(confirmed.state) || confirmed.total !== previous.total) throw new Error('O servidor devolveu um estado divergente. Consulte o encerramento salvo.');
-          if (confirmed.processed < previous.processed || (confirmed.state === 'applying' && confirmed.processed === previous.processed)) throw new Error('O bloco não confirmou avanço. Consulte o estado salvo para retomar.');
+          if (confirmed.processed < previous.processed) throw new Error('O bloco não confirmou avanço. Consulte o estado salvo para retomar.');
+          // The server worker holds the batch: show its saved progress and poll.
+          if (confirmed.background === true && confirmed.state === 'applying') {
+            update({ job: confirmed });
+            await waitRetry(BACKGROUND_POLL_MS);
+            continue;
+          }
+          if (confirmed.state === 'applying' && confirmed.processed === previous.processed) throw new Error('O bloco não confirmou avanço. Consulte o estado salvo para retomar.');
           update({ job: confirmed });
           if (confirmed.state === 'stopped') throw new Error(confirmed.last_error || 'O encerramento foi interrompido. Gere uma nova prévia para conferir as pendências.');
           if (confirmed.state === 'completed') {
