@@ -610,10 +610,10 @@ export async function loadPieceLabelSources(pieces, sectorId, signal) {
 export async function loadPieceModule(moduleKey, sectorId, signal) {
   if (!moduleKey?.batch_id || !moduleKey.order || !moduleKey.item) return null;
   await authorize(sectorId, signal);
-  const { data: rows } = await read(supabase.from('pcp_import_rows')
-    .select('batch_id,barcode_normalized,row_number,raw_cells')
-    .eq('batch_id', moduleKey.batch_id).eq('raw_cells->>28', moduleKey.order).eq('raw_cells->>31', moduleKey.item)
-    .order('row_number').limit(301), sectorId, signal);
+  // Indexed module lookup with the same workspace authorization per row.
+  const { data: rows } = await read(supabase.rpc('get_pcp_module_rows_v1', {
+    p_batch_id: moduleKey.batch_id, p_order: String(moduleKey.order), p_item: String(moduleKey.item),
+  }), sectorId, signal);
   if (!rows?.length) return null;
   if (rows.length > 300) throw new Error('Módulo com mais de 300 registros; a vista do módulo não é exibida.');
   const codes = [...new Set(rows.map(row => row.barcode_normalized).filter(code => /^\d{8}$/.test(code || '')))];
