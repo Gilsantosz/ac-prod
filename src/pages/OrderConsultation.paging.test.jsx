@@ -260,7 +260,10 @@ it('shows every piece of a category chosen from the attention cards, even when a
   expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('live');
   await user.selectOptions(screen.getByRole('combobox', { name: 'Categoria das peças' }), 'joinery');
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('all'));
-  await waitFor(() => expect(mocks.page.mock.calls.at(-1)[0].filters).toMatchObject({ category: 'joinery', status: 'all' }));
+  const requested = () => [...mocks.page.mock.calls, ...mocks.summary.mock.calls]
+    .map(([input]) => input?.filters || input?.view?.filters).filter(Boolean);
+  await waitFor(() => expect(requested().some(filters => filters.category === 'joinery' && filters.status === 'all')).toBe(true));
+  expect(requested().some(filters => filters.category === 'joinery' && filters.status === 'pending')).toBe(false);
 });
 
 it('does not export when the authoritative revision guard detects a newer composition', async () => {
