@@ -24,7 +24,7 @@ export default function DashboardExternalCompletionNotice({ metrics, period, fil
   }, [metrics, inPeriod]);
   if (error) return <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
     {metrics ? 'As baixas exibidas são da última consulta concluída.' : 'Baixas por CSV e encerramento administrativo pendentes.'}{' '}
-    Percentuais consolidados aguardam confirmação.{' '}
+    Os percentuais consolidados estão suspensos até a confirmação.{' '}
     {isTransientDashboardCompletionError(error) ? 'O Painel vai tentar novamente.' : 'Use Atualizar para tentar novamente.'}
   </div>;
   if (!rows.length && !metrics?.warnings?.length) return loading ? <p role="status" className="text-xs text-muted-foreground">Conferindo baixas confirmadas…</p> : null;
