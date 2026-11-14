@@ -12,12 +12,16 @@ export const REMOTE_QUERY_REFRESH_FLOOR_MS = 5_000;
 
 const invalidators = new WeakMap();
 
+const errorRecoveryInterval = query => query.state?.error
+  ? (query.meta?.errorRecoveryIntervalMs?.(query.state.error) || 0)
+  : 0;
+
 function matchesFilter(query, filter) {
   // Resource revision polling owns V2 composition freshness. A generic remote
   // batch notification must not schedule a second expensive initial snapshot.
   // Explicit local mutations/manual invalidations leave this filter unset.
   if (filter.skipRevisionManagedConsultation && query.meta?.consultationRevisionManaged) return false;
-  if(filter.untrackedOnly && query.meta?.revisionTracked) return false;
+  if (filter.untrackedOnly && query.meta?.revisionTracked && !errorRecoveryInterval(query)) return false;
   if(filter.revisionTrackedOnly && !query.meta?.revisionTracked) return false;
   if (filter.queryKey) {
     const prefix = query.queryKey?.slice(0, filter.queryKey.length);
@@ -64,14 +68,15 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
           const refreshBudget = query.meta?.minRefreshIntervalMs > 0 ? query.meta.minRefreshIntervalMs
             : remoteOnly ? REMOTE_QUERY_REFRESH_FLOOR_MS : 0;
           const recoveryBudget = query.meta?.recoveryStaleTimeMs;
-          // A watchdog checks freshness; a real mutation still invalidates immediately.
-          if (recoveryOnly && !query.state?.isInvalidated && recoveryBudget > 0
+          const retryDelay = errorRecoveryInterval(query);
+          // An opted-in query may recover from a transient error even when
+          // the revision and the last successful snapshot have not changed.
+          if (query.meta?.manualRecoveryOnError && query.state?.error
+            && (!retryDelay || Date.now() - query.state.errorUpdatedAt < retryDelay)) continue;
+          if (recoveryOnly && !retryDelay && !query.state?.isInvalidated && recoveryBudget > 0
             && Date.now() - (query.state?.dataUpdatedAt || 0) < recoveryBudget) continue;
           // A periodic check is not evidence of a change during this GET.
           if (recoveryOnly && query.state?.fetchStatus === 'fetching') continue;
-          // Expensive tracking reads explicitly opt in. Realtime recovery must
-          // not override their manual error recovery or freshness budget.
-          if (query.meta?.manualRecoveryOnError && query.state?.error) continue;
           if (query.state?.fetchStatus === 'fetching') {
             // Um GET iniciado antes do evento pode devolver fotografia antiga.
             // Mantemos um trailing refresh só desta query, sem bloquear KPIs

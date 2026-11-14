@@ -26,7 +26,8 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
   if (phase === 'after') {
     await page.locator('.productivity-origin >summary').click();
     await expect(page.locator('.productivity-origin .executive-kpi-coverage >summary')).toHaveText('4/4 grupos com meta compatível');
-    await expect(page.locator('.productivity-origin').getByRole('status')).toContainText('Última consulta:');
+    await expect(page.locator('.productivity-data-status')).toContainText('Apontamentos às');
+    await expect(page.locator('.productivity-data-status')).toContainText('Baixas às');
     await page.locator('.productivity-origin >summary').click();
   }
   await page.mouse.move(width - 2, 2);
@@ -186,16 +187,17 @@ if (phase === 'after') {
     const fixture = await productivityReferenceFixture(page, baseURL);
     await page.goto('quiosque');
     const indicator = page.getByTestId('tv-page-indicator');
-    await expect(indicator).toContainText('Painel 1 de 3');
+    await expect(indicator).toContainText('Painel 1 de 2');
     await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
     await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toHaveCount(1);
-    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 2 de 3');
+    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 2 de 2');
+    await expect(page.getByRole('table', { name: 'Andamento atual dos lotes PCP' })).toBeVisible();
     await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();
-    await page.clock.fastForward(40000); await expect(indicator).toContainText('Painel 2 de 3');
-    await page.getByRole('button', { name: 'Próximo', exact: true }).click(); await expect(indicator).toContainText('Painel 3 de 3');
-    await page.getByRole('button', { name: 'Anterior', exact: true }).click(); await expect(indicator).toContainText('Painel 2 de 3');
+    await page.clock.fastForward(40000); await expect(indicator).toContainText('Painel 2 de 2');
+    await page.getByRole('button', { name: 'Próximo', exact: true }).click(); await expect(indicator).toContainText('Painel 1 de 2');
+    await page.getByRole('button', { name: 'Anterior', exact: true }).click(); await expect(indicator).toContainText('Painel 2 de 2');
     await page.getByRole('button', { name: 'Alternar a cada 20 s', exact: true }).click();
-    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 3 de 3');
+    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 1 de 2');
     await page.getByLabel('Layout do modo TV', { exact: true }).selectOption('single'); await expect(indicator).toContainText('Painel 1 de 5');
     await page.getByLabel('Layout do modo TV', { exact: true }).selectOption('all'); await expect(indicator).toContainText('Painel 1 de 1');
     await expect(page.getByRole('button', { name: 'Próximo', exact: true })).toBeDisabled();
@@ -231,7 +233,7 @@ if (phase === 'after') {
     await expect(page.getByRole('heading', { name: 'Painéis de Produtividade', exact: true })).toBeVisible();
     expect(fixture.preferenceWrites).toEqual([]); expect(fixture.businessWrites).toEqual([]); expect(fixture.state.mutations).toEqual([]);
   });
-  test('TV comparação exata da referência 4 em 1298x732 claro', async ({ page, baseURL }) => {
+  test('TV mostra os quatro gráficos do Painel em 1298x732 claro', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1298, height: 732 });
     await page.addInitScript(() => localStorage.setItem('theme', 'light'));
     const errors = []; page.on('pageerror', error => errors.push(error.message));
@@ -242,21 +244,47 @@ if (phase === 'after') {
     await expect(page.locator('[data-kpi="target"] .executive-kpi-value')).toHaveText('1.600');
     await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
     await expect(page.locator('.productivity-tv-actions >button')).toHaveCount(6);
-    await expect(page.locator('.dashboard-sortable-panel')).toHaveCount(2);
+    await expect(page.locator('.dashboard-sortable-panel')).toHaveCount(4);
     const bounds = await page.locator('.productivity-tv-shell').evaluate(element => ({
       width: innerWidth, height: innerHeight, scrollHeight: element.scrollHeight, scrollWidth: document.documentElement.scrollWidth,
       chartTop: element.querySelector('.dashboard-sortable-panel').getBoundingClientRect().top,
       kpiBottom: element.querySelector('[data-testid=executive-kpis]').getBoundingClientRect().bottom,
       chartBottom: Math.max(...[...element.querySelectorAll('.dashboard-sortable-panel')].map(panel => panel.getBoundingClientRect().bottom)),
+      chartColumns: new Set([...element.querySelectorAll('.dashboard-sortable-panel')].map(panel => panel.getBoundingClientRect().left)).size,
     }));
     expect(bounds.chartTop - bounds.kpiBottom).toBeLessThanOrEqual(18);
     expect(bounds.chartBottom).toBeLessThanOrEqual(722);
     expect(bounds.scrollHeight).toBeLessThanOrEqual(733);
     expect(bounds.scrollWidth).toBeLessThanOrEqual(1298);
+    expect(bounds.chartColumns).toBe(4);
     expect(fixture.businessWrites).toEqual([]); expect(fixture.preferenceWrites).toEqual([]); expect(fixture.state.mutations).toEqual([]); expect(errors).toEqual([]);
     await page.mouse.move(1296, 2);
     await page.screenshot({ path: `${output}/tv-1298-light-reference.png`, animations: 'disabled' });
     await writeFile(`${output}/exact-reference-tv-1298-light.json`, JSON.stringify({ bounds, errors, businessWrites: fixture.businessWrites, preferenceWrites: fixture.preferenceWrites, standaloneKiosk: true }, null, 2));
+  });
+
+  test('Painel recupera a leitura de CSV e atualiza o total com a tela aberta', async ({ page, baseURL }) => {
+    await page.clock.install({ time: new Date('2026-10-31T12:00:00Z') });
+    const fixture = await productivityReferenceFixture(page, baseURL);
+    await page.clock.setSystemTime(new Date('2026-10-31T12:00:00Z'));
+    fixture.audit.pieces = 60;
+    await page.goto('');
+    const produced = page.locator('[data-kpi="produced"] .executive-kpi-value');
+    await expect(produced).toHaveText('1.300');
+    await page.clock.fastForward(33_000);
+    await expect.poll(() => fixture.requests.filter(row => row.name === 'get_production_refresh_revision_v1').length).toBeGreaterThan(0);
+
+    Object.assign(fixture.audit, { pieces: 95, revision: 1, timeoutOnce: true });
+    await page.clock.fastForward(31_000);
+    await page.clock.fastForward(1_000);
+    await expect(page.getByRole('alert')).toContainText('O Painel vai tentar novamente.');
+    await expect(produced).toHaveText('1.300');
+
+    await page.clock.fastForward(90_000);
+    await page.clock.fastForward(1_000);
+    await expect(produced).toHaveText('1.335');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(fixture.businessWrites).toEqual([]);
   });
 
 }

@@ -81,15 +81,16 @@ export async function fetchDashboardExternalCompletionMetrics(referenceDate, yea
         assertCurrent(); assertScope(before, options.signal);
         let request = supabase.rpc(name, args);
         if (options.signal) request = request.abortSignal(options.signal);
-        const { data, error } = await request;
+        const { data, error, status } = await request;
         assertCurrent(); assertScope(before, options.signal);
-        if (error) throw error;
+        if (error) throw Object.assign(error, { status });
         return data;
       };
       return options.runPartition ? options.runPartition(operation) : operation();
     };
     const args = { p_from: range.from, p_to: range.to };
     const manifest = validateDashboardBatchManifest(await read('get_dashboard_external_completion_manifest_v2', args), range, before.id);
+    if (!manifest.batches.length) return normalizeExternalCompletionMetrics(mergeDashboardBatchMetrics(manifest, []), options);
     const parts = [];
     for (const batch of manifest.batches) {
       const part = await read('get_dashboard_external_completion_batch_v2', { ...args, p_batch_id: batch.id });
