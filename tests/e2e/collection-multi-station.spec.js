@@ -795,7 +795,7 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     await expect.poll(() => feedbackState(approvedCortePage)).toBe('APPROVED');
     await expectLot(approvedCortePage, immediateContext);
     const snapshotsBeforeStaleGet = backend.state.queryCounts.snapshot;
-    await approvedCortePage.getByRole('button', { name: 'Atualizar', exact: true }).click();
+    await approvedCortePage.getByRole('button', { name: 'Atualizar leituras', exact: true }).click();
     await expect.poll(() => backend.state.queryCounts.snapshot).toBeGreaterThan(snapshotsBeforeStaleGet);
     await expectLot(approvedCortePage, immediateContext);
     await expectIntegrityMetric(approvedCortePage, 'Aprovado', 22);
