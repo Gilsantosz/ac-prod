@@ -108,7 +108,7 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
           {Array.isArray(job.summary.errors) && job.summary.errors.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{job.summary.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
           {(running || ['paused', 'error'].includes(state.status) || job.state === 'applying') && <div role="status" className="space-y-2 rounded-xl border p-4 text-sm">
             <p>{job.processed.toLocaleString('pt-BR')} de {job.total.toLocaleString('pt-BR')} peças confirmadas.</p>
-            <p className="text-xs text-muted-foreground">{running ? 'Você pode fechar esta janela e navegar. O processamento continua nesta sessão; trocar de conta ou setor interrompe novos blocos.' : 'Os blocos confirmados foram preservados. Consulte o estado salvo para continuar.'}</p>
+            <p className="text-xs text-muted-foreground">{job.state === 'applying' ? 'O encerramento continua no servidor, mesmo que você feche esta janela ou o sistema. Os números atualizam sozinhos.' : 'Os blocos confirmados foram preservados. Consulte o estado salvo para continuar.'}</p>
           </div>}
           {job.state === 'stopped' && <p role="status" className="text-sm">Encerramento interrompido. Os blocos já confirmados foram preservados; gere uma nova prévia para continuar.</p>}
           {state.refreshing && <p role="status" className="text-xs text-muted-foreground">Atualizando indicadores e Histórico…</p>}
