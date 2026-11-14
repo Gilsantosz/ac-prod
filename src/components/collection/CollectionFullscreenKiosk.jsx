@@ -143,6 +143,8 @@ export default function CollectionFullscreenKiosk({
     if (mode !== 'scanner' || modalOpen || activeDowntime) return;
     event.preventDefault();
     requestAnimationFrame(() => {
+      // The frame can fire after the page (or a test environment) is gone.
+      if (typeof document === 'undefined') return;
       if (document.querySelector('[role="dialog"][data-state="open"]')) return;
       document.querySelector('.lf-focus-workspace .lf-production-input:enabled')?.focus({ preventScroll: true });
     });
