@@ -233,8 +233,8 @@ begin
  src:=pg_get_functiondef('private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure);
  patched:=src;
  patched:=replace(patched,
-  $a$    when d.action='missing' and (p.before_state->>'packaging_status'='packed'$a$,
-  $b$    when d.action='missing' and private.admin_reopen_eligible_v1(p.piece_id,p_batch_id) is null and (p.before_state->>'packaging_status'='packed'$b$);
+  $a$when d.action='missing' and (p.before_state->>'packaging_status'='packed'$a$,
+  $b$when d.action='missing' and private.admin_reopen_eligible_v1(p.piece_id,p_batch_id) is null and (p.before_state->>'packaging_status'='packed'$b$);
  patched:=replace(patched,
   $a$l.status in('cancelled','shipped','closed','blocked_for_shipping','blocked')) then 'Lote bloqueado$a$,
   $b$l.status in('cancelled','shipped','closed','blocked_for_shipping','blocked') and not (l.status='closed' and exists(select 1 from pg_temp.external_packaging_allocations) and private.admin_closed_parent_v1('production_lots',l.id))) then 'Lote bloqueado$b$);
