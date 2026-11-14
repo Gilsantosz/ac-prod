@@ -30,4 +30,17 @@ describe('shared background alert detection',()=>{
   await waitFor(()=>expect(mock.rpc).toHaveBeenCalled());
   expect(result.current[0].canDiagnose).toBe(false);expect(mock.run).not.toHaveBeenCalled();
  });
+ it('skips the full diagnostic when another tab of the sector already ran it',async()=>{
+  mock.rpc.mockImplementation(async name=>({data:name==='claim_mes_alert_diagnostic_v1'?false:true}));
+  mock.run.mockResolvedValue({success:true,alertsTriggeredCount:8});
+  const {result}=mount();await waitFor(()=>expect(result.current[0].data?.skipped).toBe(true));
+  expect(mock.run).not.toHaveBeenCalled();
+  expect(mock.rpc).toHaveBeenCalledWith('claim_mes_alert_diagnostic_v1',{p_min_interval_seconds:240});
+ });
+ it('keeps running the diagnostic when the claim is unavailable',async()=>{
+  mock.rpc.mockImplementation(async name=>name==='claim_mes_alert_diagnostic_v1'?{data:null,error:{code:'PGRST202'}}:{data:true});
+  mock.run.mockResolvedValue({success:true,alertsTriggeredCount:3});
+  const {result}=mount();await waitFor(()=>expect(result.current[0].data?.alertsTriggeredCount).toBe(3));
+  expect(mock.run).toHaveBeenCalledTimes(1);
+ });
 });

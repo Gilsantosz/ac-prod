@@ -6,6 +6,17 @@ import { supabase } from '@/lib/supabaseClient';
 import { runOperationalAlertDiagnostics } from '@/lib/operationalAlertService';
 
 export const ALERT_DIAGNOSTIC_INTERVAL = 300_000;
+const CLAIM_INTERVAL_SECONDS = Math.floor(ALERT_DIAGNOSTIC_INTERVAL / 1000) - 60;
+
+async function claimAlertDiagnostic() {
+  try {
+    const { data, error } = await supabase.rpc('claim_mes_alert_diagnostic_v1', { p_min_interval_seconds: CLAIM_INTERVAL_SECONDS });
+    if (error) return true;
+    return data !== false;
+  } catch {
+    return true;
+  }
+}
 
 // All bell/central/dashboard mounts share one diagnostic per authorized scope.
 export function useOperationalAlertDiagnostics({ enabled = true } = {}) {
@@ -29,6 +40,9 @@ export function useOperationalAlertDiagnostics({ enabled = true } = {}) {
     queryKey: ['mes-alert-diagnostic', ...scope],
     enabled: permitted && access.data === true,
     queryFn: async () => {
+      // Um diagnóstico por setor a cada intervalo: as outras abas/TVs só leem os
+      // alertas já gravados. Sem a reserva (versão antiga do banco), roda como antes.
+      if (!(await claimAlertDiagnostic())) return { success: true, skipped: true };
       const result = await runOperationalAlertDiagnostics();
       if (!result.success) throw new Error(result.error || 'Não foi possível diagnosticar os alertas.');
       for (const key of ['all-alerts-list', 'unresolved-alerts-list', 'mes-hub-kpis', 'alert-action-history']) {
