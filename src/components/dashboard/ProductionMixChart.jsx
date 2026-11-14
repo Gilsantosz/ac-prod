@@ -5,13 +5,13 @@ import ResponsiveContainer from './PanelResponsiveContainer';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import useChartMotion from '@/hooks/useChartMotion';
 import { formatMetric } from '@/lib/operationalAnalysis';
-
-const COLORS = ['#00afe3', '#39d4f4', '#a486fa', '#a744f5', '#10b995', '#427ff1', '#66778c', '#db4b98'];
+import { PRODUCTION_CHART_COLORS } from './ReferenceProductionCharts';
 
 export default function ProductionMixChart({ grouped = [], unitLabel = '', percentLegend = false }) {
   const id = useId().replace(/:/g, '');
   const isAnimated = useChartMotion();
-  const data = grouped.filter((group) => Number.isFinite(group.produced) && group.produced > 0).map((group, index) => ({ name: group.key, value: group.produced, color: COLORS[index % COLORS.length] }));
+  const data = grouped.flatMap((group, index) => Number.isFinite(group.produced) && group.produced > 0
+    ? [{ name: group.key, value: group.produced, color: PRODUCTION_CHART_COLORS[index % PRODUCTION_CHART_COLORS.length] }] : []);
   const total = data.reduce((sum, item) => sum + item.value, 0);
 
   return <GlassChartCard title="Participação na produção" subtitle={`Volume por célula · ${unitLabel || 'selecione uma unidade'}`} icon={ChartPie}>

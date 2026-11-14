@@ -238,6 +238,8 @@ export default function CollectionRecentReadsPanel({
   periodicReconciliationEnabled = true,
   refetchOnMount = true,
   localResultGenerationRef,
+  compact = false,
+  onReadingDetailsOpenChange,
 }) {
   const [limit, setLimit] = useState(50);
   const queryClient = useQueryClient();
@@ -522,7 +524,7 @@ export default function CollectionRecentReadsPanel({
   }
 
   return (
-    <div className="lf-recent-reads bg-card border border-border/60 rounded-xl p-4 space-y-4 flex flex-col h-full">
+    <div className={`lf-recent-reads bg-card border border-border/60 rounded-xl p-4 space-y-4 flex flex-col h-full ${compact ? 'lf-recent-reads-compact' : ''}`}>
       
       {/* Cabeçalho */}
       <div className="space-y-3 pb-3 border-b border-border/40">
@@ -663,7 +665,8 @@ export default function CollectionRecentReadsPanel({
           </p>
         </div>
       ) : (
-        <div className="space-y-3 flex-1 overflow-y-auto max-h-[55vh] pr-1">
+        <div className={compact ? 'lf-history-table-wrap' : 'space-y-3 flex-1 overflow-y-auto max-h-[55vh] pr-1'}>
+          {compact && <div className="lf-history-table-header" aria-hidden="true"><span>Hora</span><span>Código</span><span>Peça</span><span>Situação</span><span>Ações</span></div>}
           {readings.map((read) => (
             <CollectionReadItem
               key={read.id || read.event_id}
@@ -674,6 +677,8 @@ export default function CollectionRecentReadsPanel({
               onCreateOccurrence={onCreateOccurrence}
               onOpenTraceability={onOpenTraceability}
               canReject={canReject}
+              compact={compact}
+              onDetailsOpenChange={onReadingDetailsOpenChange}
             />
           ))}
 

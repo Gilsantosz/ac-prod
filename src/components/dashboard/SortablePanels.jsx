@@ -16,9 +16,23 @@ export default function SortablePanels({
   const [keyboardMoving, setKeyboardMoving] = useState(null);
   const ordered = useMemo(() => order.map(id => panels.find(panel => panel.id === id)).filter(Boolean), [order, panels]);
   const desktopLayout = useMemo(() => buildPanelGrid(ordered.map(panel => panel.id), sizes, grid, false, layoutOptions), [ordered, sizes, grid, layoutOptions]);
-  const mobile = width < 768;
-  const layout = mobile ? desktopLayout.map((item, index) => ({ ...item, x: 0,
-    y: desktopLayout.slice(0, index).reduce((sum, value) => sum + value.h, 0), w: 1, minW: 1, maxW: 1 })) : desktopLayout;
+  const fourColumns = layoutOptions?.normalWidth === 3;
+  const mobile = width < (fourColumns ? 660 : 768);
+  const twoColumns = fourColumns && !mobile && width < 1080;
+  const responsive = mobile || twoColumns;
+  const layout = useMemo(() => {
+    if (!responsive) return desktopLayout;
+    // At intermediate widths, four desktop cards become two readable cards.
+    let row = 0, column = 0, rowHeight = 0;
+    return desktopLayout.map(item => {
+      const full = mobile || item.w > 6;
+      if (full && column) { row += rowHeight; column = 0; rowHeight = 0; }
+      const next = { ...item, x: column, y: row, w: mobile ? 1 : full ? 2 : 1, minW: 1, maxW: mobile ? 1 : 2 };
+      if (full || column === 1) { row += Math.max(item.h, rowHeight); column = 0; rowHeight = 0; }
+      else { column = 1; rowHeight = item.h; }
+      return next;
+    });
+  }, [desktopLayout, mobile, responsive]);
 
   const movePanel = (index, destination) => {
     if (destination < 0 || destination >= ordered.length || index === destination) return;
@@ -28,7 +42,7 @@ export default function SortablePanels({
     onReorder(ids);
   };
   const commit = next => {
-    const normalized = mobile ? desktopLayout.map(item => ({ ...item, h: next.find(value => value.i === item.i)?.h ?? item.h })) : next;
+    const normalized = responsive ? desktopLayout.map(item => ({ ...item, h: next.find(value => value.i === item.i)?.h ?? item.h })) : next;
     if (onCommitGrid) onCommitGrid(normalized);
     else onReorder([...normalized].sort((a, b) => a.y - b.y || a.x - b.x).map(item => item.i));
   };
@@ -71,9 +85,9 @@ export default function SortablePanels({
     {!editable || !mounted ? <div className="dashboard-panel-grid grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
       {ordered.map(panel => <div key={panel.id} data-panel-id={panel.id} className={`dashboard-sortable-panel relative min-w-0 ${sizes[panel.id] === 'half' ? 'col-span-1' : 'col-span-1 md:col-span-2'}`}><div className="dashboard-panel-content"><ResizablePanelContext.Provider value={fillHeight}>{panel.node}</ResizablePanelContext.Provider></div></div>)}
     </div> : <GridLayout width={width} layout={layout} compactor={verticalCompactor}
-      gridConfig={{ cols: mobile ? 1 : 12, rowHeight: 20, margin: [12, 12], containerPadding: [0, 0] }}
-      dragConfig={{ enabled: !mobile, handle: '.panel-move-handle', cancel: '.panel-resize-handle' }}
-      resizeConfig={{ enabled: true, handles: mobile ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
+      gridConfig={{ cols: mobile ? 1 : twoColumns ? 2 : 12, rowHeight: 20, margin: [12, 12], containerPadding: [0, 0] }}
+      dragConfig={{ enabled: !responsive, handle: '.panel-move-handle', cancel: '.panel-resize-handle' }}
+      resizeConfig={{ enabled: true, handles: responsive ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
       onDragStop={commit} onResizeStop={commit}>
       {ordered.map((panel, index) => <div key={panel.id} data-panel-id={panel.id} role="group" aria-label={`Painel ${panel.title || panel.id}`}
         className="dashboard-sortable-panel relative min-w-0">

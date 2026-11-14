@@ -7,7 +7,7 @@ import ResponsiveContainer from './PanelResponsiveContainer';
 import { sortByHour } from '@/lib/productionMetrics';
 import { ReferenceHourlyChart } from './ReferenceProductionCharts';
 
-export default function HourlyChart({ grouped, unitLabel = '', subtitle, title = 'Produtividade por Hora', variant }) {
+export default function HourlyChart({ grouped, unitLabel = '', subtitle, title = 'Produtividade por Hora', variant, compact = false }) {
   const id = useId().replace(/:/g, '');
   const isAnimated = useChartMotion();
   const data = sortByHour(grouped).map((g) => ({
@@ -16,7 +16,7 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle, title =
     Meta: g.target,
     Eficiência: g.efficiency,
   }));
-  if (variant === 'reference') return <ReferenceHourlyChart title={title} subtitle={subtitle} grouped={grouped} unitLabel={unitLabel} />;
+  if (variant === 'reference') return <ReferenceHourlyChart title={title} subtitle={subtitle} grouped={grouped} unitLabel={unitLabel} compact={compact} />;
 
   return (
     <GlassChartCard

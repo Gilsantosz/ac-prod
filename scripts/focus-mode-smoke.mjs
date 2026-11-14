@@ -101,31 +101,53 @@ try {
     const focus=page.getByTestId('collection-fullscreen-kiosk');await focus.waitFor();
     if(fullscreen==='native')await page.waitForFunction(()=>document.fullscreenElement===document.documentElement);
     else assert.equal(await page.evaluate(()=>Boolean(document.fullscreenElement)),false);
-    const stopButton=focus.getByRole('button',{name:/Registrar.*Parada|^Parada$/}).first();await stopButton.click();
+    if(!baseline) {
+      assert.equal(await focus.getByText('Últimas leituras da célula').count(),0);
+      assert.equal(await focus.getByText('Lote em coleta',{exact:true}).count(),0);
+      const scanner=focus.getByRole('textbox',{name:'Identificação produtiva',exact:true});
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Identificação produtiva');
+      await scanner.pressSequentially('09950001');
+      await page.waitForFunction(()=>window.fixture.scans.length===1);
+      assert.equal(await page.evaluate(()=>window.fixture.scans[0].rawValue),'09950001');
+      await focus.getByRole('button',{name:'Indicadores',exact:true}).click();
+      const indicators=await visibleDialog(page,'Indicadores da coleta');
+      await indicators.getByText('Previsto',{exact:true}).waitFor();
+      await page.keyboard.press('Escape');
+      await indicators.waitFor({state:'detached'});
+      assert.equal(await focus.count(),1);
+    }
+    const stopButton=focus.getByRole('button',{name:/Registrar.*Parada|^Parada$/i}).first();await stopButton.click();
     if(baseline){
       await page.getByRole('dialog',{name:'Registrar Parada na Coleta',exact:true}).waitFor();let z=await layerOrder(page);assert.ok(z.dialog<z.focus);await snapshot(page,'hidden-downtime');results.push({action:'Registrar parada',...z,bugReproduced:true});
       await page.reload();await page.getByRole('button',{name:'Abrir modo foco',exact:true}).click();await focus.getByRole('button',{name:'Histórico',exact:true}).click();await page.getByRole('dialog',{name:'Histórico de Rastreabilidade MES',exact:true}).waitFor();z=await layerOrder(page);assert.ok(z.dialog<z.focus);await snapshot(page,'hidden-history');results.push({action:'Histórico',...z,bugReproduced:true});await context.close();continue;
     }
     let dialog=await visibleDialog(page,'Registrar Parada na Coleta');
     await dialog.getByLabel('Observações / Detalhes (Opcional)',{exact:true}).fill('09950001 teste de parada');
-    assert.equal(await page.evaluate(()=>window.fixture.scans.length),0,'Typing in a modal must not scan');
+    assert.equal(await page.evaluate(()=>window.fixture.scans.length),1,'Typing in a modal must not scan');
     await snapshot(page,`${name}-downtime`);
     await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();await dialog.waitFor({state:'detached'});assert.equal(await focus.count(),1);
     // The second entry point in the scanner must open the same usable dialog.
-    await focus.getByRole('button',{name:'Registrar Parada',exact:true}).last().click();dialog=await visibleDialog(page,'Registrar Parada na Coleta');
+    await focus.getByRole('button',{name:'Registrar parada',exact:true}).last().click();dialog=await visibleDialog(page,'Registrar Parada na Coleta');
     await dialog.getByRole('button',{name:'Iniciar Parada Agora',exact:true}).last().click();await dialog.waitFor({state:'detached'});
     await focus.getByRole('button',{name:'Encerrar Parada',exact:true}).click();await focus.getByRole('button',{name:'Encerrar Parada',exact:true}).waitFor({state:'detached'});
     assert.deepEqual(await page.evaluate(()=>window.fixture.starts.map(s=>[s.cellName,s.machineId,s.operatorId,s.shift])),[['Embalagem','machine-1','op-1','1º Turno']]);
     assert.deepEqual(await page.evaluate(()=>window.fixture.finishes),['stop-1']);
-    await focus.getByRole('button',{name:'Histórico',exact:true}).click();dialog=await visibleDialog(page,'Histórico de Rastreabilidade MES');await dialog.getByText('Peça sintética',{exact:true}).waitFor();
+    await focus.getByRole('button',{name:'Histórico',exact:true}).click();
+    let recent=await visibleDialog(page,'Histórico da coleta');
+    await recent.getByRole('button',{name:'Histórico',exact:true}).click();dialog=await visibleDialog(page,'Histórico de Rastreabilidade MES');await dialog.getByText('Peça sintética',{exact:true}).waitFor();
     await snapshot(page,`${name}-history`);await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await focus.count(),1,'Escape must close the history, not focus mode');
     assert.deepEqual(await page.evaluate(()=>window.fixture.historyCodes),['09950001']);
-    await focus.getByRole('button',{name:'Ocorrência',exact:true}).click();dialog=await visibleDialog(page,'Registrar Ocorrência de Qualidade / Refugo');
+    await focus.getByRole('button',{name:'Histórico',exact:true}).click();
+    recent=await visibleDialog(page,'Histórico da coleta');
+    await recent.getByRole('button',{name:'Ocorrência',exact:true}).click();dialog=await visibleDialog(page,'Registrar Ocorrência de Qualidade / Refugo');
     await dialog.getByLabel('Detalhamento / Ação Corretiva',{exact:true}).fill('Ocorrência sintética');await dialog.getByRole('button',{name:'Confirmar Ocorrência',exact:true}).click();await dialog.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>window.fixture.occurrences.length),1);
-    await focus.getByRole('button',{name:'Reprovar',exact:true}).click();dialog=await visibleDialog(page,'Reprovar Peça de Produção');await dialog.getByLabel('Motivo do Defeito (Catálogo 6M) *',{exact:true}).selectOption('defect-1');await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await focus.count(),1);
+    await focus.getByRole('button',{name:'Histórico',exact:true}).click();
+    recent=await visibleDialog(page,'Histórico da coleta');
+    await recent.getByRole('button',{name:'Reprovar',exact:true}).click();dialog=await visibleDialog(page,'Reprovar Peça de Produção');await dialog.getByLabel('Motivo do Defeito (Catálogo 6M) *',{exact:true}).selectOption('defect-1');await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await focus.count(),1);
     assert.equal(await page.evaluate(()=>window.fixture.rejections.length),0,'Cancelling must not reject the piece');
-    await focus.getByRole('radio',{name:'Baixa por volume',exact:true}).click();const volume=focus.getByTestId('collection-volume-entry');await volume.waitFor();
+    await focus.getByRole('button',{name:'Modo de leitura',exact:true}).click();
+    await page.getByRole('menuitemradio',{name:'Baixa por volume',exact:true}).click();const volume=focus.getByTestId('collection-volume-entry');await volume.waitFor();
     await volume.getByRole('combobox').click();const option=page.getByRole('option',{name:/Lote TEST-100/});await option.waitFor();
     assert.ok(await page.getByRole('listbox').evaluate(el=>Number(getComputedStyle(el).zIndex))>9999);
     await option.click();await volume.getByLabel('Digite o volume produzido *',{exact:true}).fill('5');

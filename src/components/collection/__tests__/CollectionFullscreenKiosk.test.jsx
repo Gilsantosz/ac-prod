@@ -80,13 +80,16 @@ describe('CollectionFullscreenKiosk Component', () => {
     // Kiosk Container
     expect(screen.getByTestId('collection-fullscreen-kiosk')).toBeInTheDocument();
 
-    // Lotes e progresso geral
+    // Só os identificadores do lote ficam expostos durante a bipagem.
     expect(screen.getByText('26072640')).toBeInTheDocument();
     expect(screen.getByText('LOTE-CLI-001')).toBeInTheDocument();
+    expect(screen.queryByText('Cliente Exemplo LTDA')).not.toBeInTheDocument();
+    expect(screen.queryByText('Previsto')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Indicadores' }));
     expect(screen.getByText('Cliente Exemplo LTDA')).toBeInTheDocument();
     expect(screen.getByText('42,5%')).toBeInTheDocument();
 
-    // KPIs do lote geral seguem visíveis no modo foco
+    // Os mesmos KPIs estão disponíveis sob demanda.
     expect(screen.getByText('Lote em coleta')).toBeInTheDocument();
     expect(screen.getByText('Previsto')).toBeInTheDocument();
     expect(screen.getByText('Aprovado')).toBeInTheDocument();
@@ -110,7 +113,7 @@ describe('CollectionFullscreenKiosk Component', () => {
 
     // Painéis de coleta e histórico recente
     expect(screen.getByTestId('mock-scanner-panel')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-recent-reads-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-recent-reads-panel')).not.toBeInTheDocument();
   });
 
   it('renderiza como overlay no body e bloqueia a rolagem da página de trás', () => {
@@ -149,6 +152,7 @@ describe('CollectionFullscreenKiosk Component', () => {
     );
 
     expect(screen.getByText('143352')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Indicadores' }));
     expect(screen.getByText('22,5%')).toBeInTheDocument();
   });
 
@@ -161,7 +165,7 @@ describe('CollectionFullscreenKiosk Component', () => {
     expect(defaultProps.onOpenDowntime).toHaveBeenCalledTimes(1);
 
     // Sair Tela Cheia
-    const closeBtn = screen.getByRole('button', { name: /Sair Tela Cheia/i });
+    const closeBtn = screen.getByRole('button', { name: /Sair do foco/i });
     fireEvent.click(closeBtn);
     expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
   });
@@ -173,6 +177,7 @@ describe('CollectionFullscreenKiosk Component', () => {
       periodicReconciliationEnabled={false}
     />);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Histórico' }));
     expect(screen.getByTestId('mock-recent-reads-panel'))
       .toHaveAttribute('data-realtime-enabled', 'false');
     expect(screen.getByTestId('mock-recent-reads-panel'))

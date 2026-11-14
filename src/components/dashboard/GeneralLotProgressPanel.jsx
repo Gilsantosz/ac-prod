@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Layers3, PackageCheck, PackageSearch, UsersRound } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronLeft, ChevronRight, Eye, Layers3, PackageCheck, PackageSearch, UsersRound } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { canUserViewRoute } from '@/config/appRoutes';
 
 export const canShowOperationalLotProgress = user =>
@@ -31,7 +34,7 @@ export async function fetchPcpBatchProgress(lotIds = [], { operational = false, 
   return [...batches.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20);
 }
 
-export default function GeneralLotProgressPanel({ lotIds = [], operational = false, scopeKey = '', querySchedule, compact = false }) {
+export default function GeneralLotProgressPanel({ lotIds = [], operational = false, scopeKey = '', querySchedule, compact = false, table = false }) {
   const { data: batches = [], isLoading, isError } = useQuery({
     queryKey: ['pcp-batches', 'dashboard', operational ? 'current' : 'production-period', scopeKey, lotIds],
     queryFn: ({ signal }) => querySchedule
@@ -44,6 +47,11 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
     meta: { recoveryStaleTimeMs: 60_000 },
   });
   const visible = batches;
+  if (table) return <LotProgressTable key={scopeKey} batches={visible} isLoading={isLoading} isError={isError} operational={operational} />;
+  return <LotProgressDetails visible={visible} isLoading={isLoading} isError={isError} operational={operational} compact={compact} />;
+}
+
+function LotProgressDetails({ visible, isLoading, isError, operational, compact }) {
   const totalPieces = visible.reduce((sum, batch) => sum + Number(batch.total_parts || 0), 0);
   const completedPieces = visible.reduce((sum, batch) => sum + Number(batch.completed_parts || 0), 0);
   const pendingPieces = visible.reduce((sum, batch) => sum + Number(batch.pending_parts ?? Math.max(0, Number(batch.total_parts || 0) - Number(batch.completed_parts || 0))), 0);
@@ -158,6 +166,62 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
     })}</div>}
     <details className="productivity-lot-details"><summary>Conferir peças, pedidos e operações</summary><div>{detail}</div></details>
   </section>;
+}
+
+const lotNumber = value => value != null && Number.isFinite(Number(value)) ? Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—';
+const lotPair = (done, total) => total != null ? `${lotNumber(done)} / ${lotNumber(total)}` : '—';
+
+function LotProgressTable({ batches, isLoading, isError, operational }) {
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(5);
+  const pages = Math.ceil(batches.length / pageSize) || 1;
+  const current = Math.min(page, pages - 1);
+  return (
+    <section className="productivity-lot-table">
+      <header>
+        <h3>Andamento atual dos lotes <span>PCP</span></h3>
+        {batches.length > 0 && <nav aria-label="Páginas dos lotes PCP">
+          <button type="button" aria-label="Página anterior" onClick={() => setPage(current - 1)} disabled={current === 0}><ChevronLeft aria-hidden="true" /></button>
+          {Array.from({ length: pages }, (_, index) => <button type="button" key={index} aria-label={`Página ${index + 1}`}
+            aria-current={current === index ? 'page' : undefined} onClick={() => setPage(index)}>{index + 1}</button>)}
+          <button type="button" aria-label="Próxima página" onClick={() => setPage(current + 1)} disabled={current === pages - 1}><ChevronRight aria-hidden="true" /></button>
+          <select aria-label="Lotes por página" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(0); }}>
+            {[5, 10, 20].map(size => <option key={size} value={size}>{size} por página</option>)}
+          </select>
+        </nav>}
+      </header>
+      {isError && <p role="alert">Não foi possível carregar os lotes do recorte.</p>}
+      {isLoading && <p role="status">Carregando lotes PCP…</p>}
+      {!isLoading && !isError && !batches.length && <p>Nenhum lote PCP autorizado disponível neste setor.</p>}
+      {batches.length > 0 && <div className="productivity-lot-table-scroll">
+        <table aria-label="Andamento atual dos lotes PCP">
+          <thead><tr><th>Lote geral</th><th>Pedidos</th><th>Operações concluídas</th><th>Peças finalizadas</th><th>Faltantes</th><th>Progresso</th><th>Situação</th><th>Ações</th></tr></thead>
+          <tbody>{batches.slice(current * pageSize, (current + 1) * pageSize).map(batch => {
+            const percent = batch.progress_percent != null && Number.isFinite(Number(batch.progress_percent))
+              ? Math.min(100, Math.max(0, Number(batch.progress_percent))) : null;
+            const lot = batch.general_lot_code || batch.file_name || '—';
+            const finished = percent === 100;
+            const pending = batch.pending_parts ?? (batch.total_parts != null && batch.completed_parts != null ? Math.max(0, Number(batch.total_parts) - Number(batch.completed_parts)) : null);
+            return <tr key={batch.id} data-complete={finished}>
+              <td><strong>{lot}</strong></td>
+              <td>{lotNumber(batch.client_lots_count)}</td>
+              <td>{lotPair(batch.completed_operations, batch.total_operations)}</td>
+              <td>{lotPair(batch.completed_parts, batch.total_parts)}</td>
+              <td>{lotNumber(pending)}</td>
+              <td><span className="productivity-lot-progress">{percent != null && <i aria-hidden="true"><b style={{ width: `${percent}%` }} /></i>}<strong>{percent == null ? '—' : `${lotNumber(percent)}%`}</strong></span></td>
+              <td><span className="productivity-lot-state">{finished ? 'Operações concluídas' : percent == null ? 'Sem progresso informado' : 'Em andamento'}</span></td>
+              <td><Dialog>
+                <DialogTrigger asChild><Button type="button" variant="outline" size="icon" aria-label={`Detalhes do lote ${lot}`}><Eye aria-hidden="true" /></Button></DialogTrigger>
+                <DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Lote {lot}</DialogTitle><DialogDescription>Peças, pedidos e operações confirmadas.</DialogDescription></DialogHeader>
+                  <LotProgressDetails visible={[batch]} operational={operational} />
+                </DialogContent>
+              </Dialog></td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>}
+    </section>
+  );
 }
 
 function Summary({ icon: Icon, label, value }) {
