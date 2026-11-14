@@ -614,8 +614,14 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     await expectIntegrityMetric(bordo, 'Pendente', 78);
     await expect(bordo.getByText('Produzido no turno', { exact: true }).locator('..')).toContainText('22');
     await expect(duplicatedCortePage.getByText('Produzido no turno', { exact: true }).locator('..')).toContainText('21');
-    await expect(bordo.getByText('Etapa da leitura: Bordo', { exact: true })).toBeVisible();
-    await expect(bordo.getByText('Etapa atual da peça: Separação', { exact: true })).toBeVisible();
+    await bordo.getByRole('button', { name: `Ver leitura ${PERSONAS.bordo.code}`, exact: true }).click();
+    const reading = bordo.getByRole('dialog', { name: 'Detalhes da leitura', exact: true });
+    await expect(reading.getByText('Etapa da leitura: Bordo', { exact: true })).toBeVisible();
+    await expect(reading.getByText('Etapa atual da peça: Separação', { exact: true })).toBeVisible();
+    await expect(bordoScanner).toBeDisabled();
+    await bordo.keyboard.press('Escape');
+    await expect(reading).toBeHidden();
+    await expect(bordoScanner).toBeEnabled();
 
     // A aba que adquiriu o lock pode transportar o evento da aba irmã, mas
     // cada interface deve receber apenas a decisão de sua própria sessão.
@@ -720,10 +726,14 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     await corteA.getByRole('button', { name: /Modo Foco/i }).click();
     const kiosk = corteA.getByTestId('collection-fullscreen-kiosk');
     await expect(kiosk).toBeVisible();
-    const kioskBanner = kiosk.getByTestId('collection-lot-banner');
-    await expect(kioskBanner).toContainText(nextContext.active_general_lot_code);
-    await expect(kioskBanner).toContainText(nextContext.active_lot_code);
+    await expect(kiosk.getByText(nextContext.active_general_lot_code, { exact: true })).toBeVisible();
+    await expect(kiosk.getByText(nextContext.active_lot_code, { exact: true })).toBeVisible();
+    const indicators = corteA.getByRole('dialog', { name: 'Indicadores da coleta', exact: true });
+    const kioskBanner = indicators.getByTestId('collection-lot-banner');
+    await kiosk.getByRole('button', { name: 'Indicadores', exact: true }).click();
     await expect(kioskBanner).toContainText(nextContext.customer_name);
+    await corteA.keyboard.press('Escape');
+    await expect(indicators).toBeHidden();
     await corteA.waitForTimeout(1_000);
     expect(backend.state.queryCountsByPage.get(corteA)).toEqual(queriesBeforeKiosk);
 
@@ -732,9 +742,15 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     backend.state.activeByCell.set(PERSONAS.corte.cellName, {
       ...nextContext, active_general_lot_code: null, customer_name: null,
     });
-    await kiosk.getByRole('button', { name: 'Atualizar', exact: true }).click();
+    await kiosk.getByRole('button', { name: 'Histórico', exact: true }).click();
+    const history = corteA.getByRole('dialog', { name: 'Histórico da coleta', exact: true });
+    await history.getByRole('button', { name: 'Atualizar', exact: true }).click();
     await expect.poll(() => backend.state.queryCountsByPage.get(corteA).snapshot).toBeGreaterThan(queriesBeforeKiosk.snapshot);
+    await corteA.keyboard.press('Escape');
+    await expect(history).toBeHidden();
+    await kiosk.getByRole('button', { name: 'Indicadores', exact: true }).click();
     await expect(kioskBanner).toContainText(nextContext.active_general_lot_code);
+    await expect(kioskBanner).toContainText(nextContext.active_lot_code);
     await expect(kioskBanner).toContainText(nextContext.customer_name);
 
     // O contexto da outra célula não sofre vazamento quando Corte troca lote.

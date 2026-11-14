@@ -81,23 +81,24 @@ if (phase === 'after') {
     await page.goto('');
     const panels = page.locator('.dashboard-resizable-grid .dashboard-sortable-panel');
     await expect(panels).toHaveCount(5);
-    await expect(page.locator('[data-panel-id=shiftChart] .recharts-legend-wrapper')).toHaveCount(0);
-    await expect(page.locator('[data-panel-id=shiftChart] [data-goal-marker]')).toHaveCount(0);
+    await expect(page.locator('[data-panel-id=shiftChart] .recharts-legend-wrapper')).toContainText('Meta');
+    await expect(page.locator('[data-panel-id=shiftChart] [data-goal-marker="1350"]')).toBeVisible();
     await page.locator('[data-panel-id=shiftChart] .recharts-bar-rectangle').first().hover();
     await expect(page.locator('[data-panel-id=shiftChart] .recharts-tooltip-wrapper')).toContainText('Meta');
     await expect(page.locator('[data-panel-id=shiftChart] .recharts-tooltip-wrapper')).toContainText('1.350 peças');
     const boxes = await panels.evaluateAll(nodes => Object.fromEntries(nodes.map(node => { const box = node.getBoundingClientRect(); return [node.dataset.panelId, { x: Math.round(box.x), y: Math.round(box.y), height: box.height }]; })));
-    expect(new Set(Object.values(boxes).map(item => item.x)).size).toBe(3);
-    expect(boxes.hourly.height).toBeGreaterThan(boxes.cellChart.height * 1.9);
-    expect(boxes.generalLotProgress.y).toBe(boxes.cellChart.y);
-    expect(boxes.productionMix.y).toBe(boxes.shiftChart.y);
+    const firstRow = [boxes.cellChart, boxes.productionMix, boxes.shiftChart, boxes.hourly];
+    expect(new Set(firstRow.map(item => item.x)).size).toBe(4);
+    expect(new Set(firstRow.map(item => item.y)).size).toBe(1);
+    expect(new Set(firstRow.map(item => item.height)).size).toBe(1);
+    expect(boxes.generalLotProgress.y).toBeGreaterThan(boxes.cellChart.y);
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /Configurar painéis/i });
     await expect(dialog.locator('.productivity-layout-list >.productivity-layout-row')).toHaveCount(6);
     await expect(dialog.locator('.productivity-layout-options')).not.toHaveAttribute('open');
     await dialog.locator('.productivity-layout-options >summary').click();
     await expect(dialog.getByRole('checkbox')).toHaveCount(10);
-    await expect(dialog.getByRole('button', { name: 'Restaurar grade de 3 colunas', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Restaurar grade de 4 colunas', exact: true })).toBeVisible();
     await dialog.locator('.productivity-layout-options >summary').click();
     await dialog.getByRole('checkbox', { name: 'Mostrar Distribuição por célula', exact: true }).uncheck();
     await dialog.getByRole('radio', { name: 'Largura total de Comparativo por célula', exact: true }).check();
@@ -111,7 +112,7 @@ if (phase === 'after') {
     await handle.focus(); await page.keyboard.press('Space');
     const dragging = dialog.locator('.productivity-layout-row.is-dragging');
     await expect(dragging).toBeVisible();
-    for (let step = 0; step < 2; step++) { const previous = await dragging.getAttribute('style'); await page.keyboard.press('ArrowUp'); await expect.poll(() => dragging.getAttribute('style')).not.toBe(previous); }
+    for (let step = 0; step < 3; step++) { const previous = await dragging.getAttribute('style'); await page.keyboard.press('ArrowUp'); await expect.poll(() => dragging.getAttribute('style')).not.toBe(previous); }
     await page.keyboard.press('Space');
     await expect.poll(() => dialog.locator('.productivity-layout-list >.productivity-layout-row').first().getAttribute('data-panel-id')).toBe('hourly');
     await dialog.getByRole('checkbox', { name: 'Mostrar Distribuição por célula', exact: true }).uncheck();
@@ -126,11 +127,12 @@ if (phase === 'after') {
     const hourly = panels.filter({ has: page.getByRole('heading', { name: 'Confirmações por hora', exact: true }) });
     const right = hourly.locator('.react-resizable-handle-e');
     await right.focus(); await page.keyboard.press('ArrowRight');
-    await expect.poll(() => fixture.profile.dashboard_layout.grid.hourly.w).toBe(5);
+    await expect.poll(() => fixture.profile.dashboard_layout.grid.hourly.w).toBe(4);
+    const heightBeforeResize = fixture.profile.dashboard_layout.grid.hourly.h;
     const south = await hourly.locator('.react-resizable-handle-s').boundingBox();
     await page.mouse.move(south.x + south.width / 2, south.y + south.height / 2); await page.mouse.down();
     await page.mouse.move(south.x + south.width / 2, south.y + south.height / 2 + 64, { steps: 8 }); await page.mouse.up();
-    await expect.poll(() => fixture.profile.dashboard_layout.grid.hourly.h).toBeGreaterThan(16);
+    await expect.poll(() => fixture.profile.dashboard_layout.grid.hourly.h).toBeGreaterThan(heightBeforeResize);
     const saved = structuredClone(fixture.profile.dashboard_layout);
     await page.reload(); await expect(panels).toHaveCount(4);
     expect(fixture.profile.dashboard_layout).toEqual(saved);
@@ -138,7 +140,7 @@ if (phase === 'after') {
     expect(fixture.businessWrites).toEqual([]); expect(fixture.state.mutations).toEqual([]);
   });
 
-  test('grade legada e resize customizado permanecem até restaurar três colunas e salvar', async ({ page, baseURL }) => {
+  test('grade legada e resize customizado permanecem até restaurar quatro colunas e salvar', async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     const fixture = await productivityReferenceFixture(page, baseURL);
     const order = ['productionMix', 'cellChart', 'hourly', 'shiftChart', 'generalLotProgress', 'weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
@@ -151,7 +153,7 @@ if (phase === 'after') {
     await page.goto('');
     const normalPanels = page.locator('.dashboard-resizable-grid .dashboard-sortable-panel');
     await expect(normalPanels).toHaveCount(5);
-    await expect.poll(() => normalPanels.evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().x))).size)).toBe(3);
+    await expect.poll(() => normalPanels.evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().x))).size)).toBe(4);
     expect(fixture.preferenceWrites).toEqual([]);
     fixture.profile.dashboard_layout = { order, hidden, sizes, grid };
     await page.reload();
@@ -159,16 +161,16 @@ if (phase === 'after') {
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /Configurar painéis/i });
     await dialog.locator('.productivity-layout-options >summary').click();
-    await dialog.getByRole('button', { name: 'Restaurar grade de 3 colunas', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Restaurar grade de 4 colunas', exact: true }).click();
     await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
     expect(fixture.preferenceWrites).toEqual([]); expect(fixture.profile.dashboard_layout.grid).toEqual(grid);
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     await dialog.locator('.productivity-layout-options >summary').click();
-    await dialog.getByRole('button', { name: 'Restaurar grade de 3 colunas', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Restaurar grade de 4 colunas', exact: true }).click();
     await dialog.getByRole('button', { name: 'Salvar configuração', exact: true }).click();
     await expect.poll(() => fixture.preferenceWrites.length).toBe(1);
     expect(fixture.profile.dashboard_layout).toMatchObject({ order, hidden, sizes });
-    expect(fixture.profile.dashboard_layout.grid.hourly).toMatchObject({ w: 4, h: 16 });
+    expect(fixture.profile.dashboard_layout.grid.hourly).toMatchObject({ w: 3, h: 8 });
     expect(fixture.profile.dashboard_layout.grid.shiftChart.w).toBe(12);
     await page.reload();
     await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
