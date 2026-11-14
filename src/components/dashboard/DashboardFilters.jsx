@@ -11,7 +11,7 @@ export default function DashboardFilters({ filters, setFilters, cells, years = [
   return (
     <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full sm:w-auto">
       {allowPeriods && <Select value={mode} onValueChange={(periodMode) => setFilters((f) => ({ ...f, periodMode, year: periodMode === 'year' ? (isAnnualFilterActive(f.year) ? f.year : years[0] || f.date.slice(0, 4)) : ANNUAL_FILTER_DISABLED }))}>
-        <SelectTrigger aria-label="Período do painel" className="w-full sm:w-44 rounded-full"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label="Período do painel" className="w-full sm:w-44 rounded-full"><span className="productivity-filter-caption" aria-hidden="true">Período</span><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="day">Dia</SelectItem><SelectItem value="month">Mês</SelectItem><SelectItem value="year">Ano</SelectItem><SelectItem value="custom">Período personalizado</SelectItem></SelectContent>
       </Select>}
       {(!allowPeriods || annualMode) && years.length > 0 && (
@@ -42,13 +42,17 @@ export default function DashboardFilters({ filters, setFilters, cells, years = [
       {/* Seletor de Data em Cápsula */}
       {(!allowPeriods || mode === 'day') && (
       <div
-        className={`flex items-center gap-2 bg-card border border-border/80 rounded-full px-4 py-2 w-full sm:w-auto shrink-0 shadow-sm ${annualMode ? 'opacity-50' : ''}`}
+        className={`${allowPeriods ? 'productivity-calendar' : ''} flex items-center gap-2 bg-card border border-border/80 rounded-full px-4 py-2 w-full sm:w-auto shrink-0 shadow-sm ${annualMode ? 'opacity-50' : ''}`}
         title={annualMode ? 'Desative o filtro anual para selecionar uma data' : 'Selecionar data'}
       >
-        <Calendar className="w-4 h-4 text-muted-foreground shrink-0" />
+        {allowPeriods && <span className="productivity-filter-caption" aria-hidden="true">Data</span>}
+        {allowPeriods && <span className="productivity-date-display" aria-hidden="true">{filters.date.split('-').reverse().join('/')}</span>}
+        {allowPeriods && <Calendar className="productivity-date-icon" aria-hidden="true" />}
+        {!allowPeriods && <Calendar className="w-4 h-4 text-muted-foreground shrink-0" />}
         <Input 
           aria-label="Data do painel"
-          type="date" 
+          type="date"
+          lang="pt-BR"
           value={filters.date} 
           onChange={(e) => { if (e.target.value) set('date', e.target.value); }}
           disabled={annualMode}

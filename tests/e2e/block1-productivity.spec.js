@@ -75,6 +75,66 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
 });
 
 if (phase === 'after') {
+  test('Painel reproduz as proporções da referência validada em uma área de 1784 px', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1848, height: 1170 });
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await productivityReferenceFixture(page, baseURL);
+    await page.goto('');
+    const workspace = page.locator('.productivity-workspace');
+    await expect(workspace.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
+    await expect(workspace.locator('.productivity-date-display')).toHaveText('31/10/2026');
+    await expect(workspace.getByRole('table', { name: 'Andamento atual dos lotes PCP' })).toBeVisible();
+    const geometry = await workspace.evaluate(element => {
+      const surface = element.getBoundingClientRect();
+      const bounds = node => {
+        const box = node.getBoundingClientRect();
+        return { x: Math.round(box.x - surface.x), y: Math.round(box.y - surface.y),
+          right: Math.round(surface.right - box.right), h: Math.round(box.height) };
+      };
+      const cards = [...element.querySelectorAll('.report-executive-card')].map(bounds);
+      const charts = ['cellChart', 'productionMix', 'shiftChart', 'hourly'].map(id => bounds(element.querySelector(`[data-panel-id="${id}"]`)));
+      return { width: surface.width, cards, charts, lots: bounds(element.querySelector('[data-panel-id="generalLotProgress"]')) };
+    });
+    expect(geometry.width).toBe(1784);
+    expect(geometry.cards).toHaveLength(4);
+    expect(geometry.cards[0].x).toBeGreaterThanOrEqual(30);
+    expect(geometry.cards[0].x).toBeLessThanOrEqual(38);
+    expect(geometry.cards.at(-1).right).toBeLessThanOrEqual(38);
+    expect(geometry.cards[0].y).toBeGreaterThanOrEqual(161);
+    expect(geometry.cards[0].y).toBeLessThanOrEqual(186);
+    expect(geometry.cards[0].h).toBeGreaterThanOrEqual(135);
+    expect(geometry.cards[0].h).toBeLessThanOrEqual(143);
+    expect(new Set(geometry.charts.map(chart => chart.x)).size).toBe(4);
+    expect(new Set(geometry.charts.map(chart => chart.y)).size).toBe(1);
+    expect(geometry.charts[0].h).toBeGreaterThanOrEqual(320);
+    expect(geometry.charts[0].h).toBeLessThanOrEqual(334);
+    expect(geometry.lots.y).toBeGreaterThanOrEqual(663);
+    expect(geometry.lots.y).toBeLessThanOrEqual(691);
+    expect(geometry.lots.h).toBeGreaterThanOrEqual(320);
+    expect(geometry.lots.h).toBeLessThanOrEqual(334);
+    const labels = workspace.locator('[data-panel-id="cellChart"] .reference-chart-tick');
+    await expect(labels).toHaveCount(4);
+    expect(await labels.evaluateAll(nodes => nodes.every(node => node.getBBox().x >= 0))).toBe(true);
+    for (const [id, selector, attribute] of [
+      ['cellChart', '.recharts-bar-rectangle [fill^="url(#"]', 'fill'],
+      ['shiftChart', '.recharts-bar-rectangle [fill^="url(#"]', 'fill'],
+      ['productionMix', '.recharts-pie-sector path[fill^="url(#"]', 'fill'],
+      ['hourly', '.recharts-line-curve[stroke^="url(#"]', 'stroke'],
+    ]) {
+      const mark = workspace.locator(`[data-panel-id="${id}"] ${selector}`).first();
+      await expect(mark).toBeVisible();
+      const gradient = await mark.evaluate((node, name) => {
+        const reference = node.getAttribute(name)?.match(/^url\(#(.+)\)$/)?.[1];
+        return [...(document.getElementById(reference)?.querySelectorAll('stop') ?? [])]
+          .map(stop => getComputedStyle(stop).stopColor);
+      }, attribute);
+      expect(new Set(gradient).size).toBeGreaterThanOrEqual(2);
+    }
+    await mkdir(output, { recursive: true });
+    await page.mouse.move(1846, 2);
+    await workspace.screenshot({ path: `${output}/dashboard-reference-1784-light.png`, animations: 'disabled' });
+  });
+
   test('layout salva só ao confirmar, permite arrastar, ocultar, redimensionar e persiste ao reabrir', async ({ page, baseURL }) => {
     test.setTimeout(120000);
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -82,7 +142,7 @@ if (phase === 'after') {
     await page.goto('');
     const panels = page.locator('.dashboard-resizable-grid .dashboard-sortable-panel');
     await expect(panels).toHaveCount(5);
-    await expect(page.locator('[data-panel-id=shiftChart] .recharts-legend-wrapper')).toContainText('Meta');
+    await expect(page.locator('[data-panel-id=shiftChart] .reference-chart-legend')).toContainText('Meta');
     await expect(page.locator('[data-panel-id=shiftChart] [data-goal-marker="1350"]')).toBeVisible();
     await page.locator('[data-panel-id=shiftChart] .recharts-bar-rectangle').first().hover();
     await expect(page.locator('[data-panel-id=shiftChart] .recharts-tooltip-wrapper')).toContainText('Meta');

@@ -2,11 +2,11 @@
   --production-bg: #edf4f7;
   --production-card: #fff;
   --production-border: #e1eaf0;
-  --production-text: #18273e;
-  --production-muted: #53657a;
+  --production-text: #17263c;
+  --production-muted: #51657c;
   --production-soft: #f4f8fb;
-  --production-selected: #e9f2fe;
-  --production-accent: #165aab;
+  --production-selected: #e6f0fd;
+  --production-accent: #075ab6;
   --production-finished-bg: #e1f5ee;
   --production-finished-text: #14634f;
 }
@@ -197,6 +197,127 @@
 .productivity-tv .production-mix-total > strong { font-size: clamp(22px, 1.7vw, 36px); }
 .productivity-tv .production-mix-legend strong { font-size: 11px; }
 
+.leoflow-workspace .productivity-workspace:not(.productivity-tv).lf-reference-page {
+  gap: 17px;
+  padding: 24px clamp(19px, 1.95vw, 35px) 32px;
+  font-family: Outfit, system-ui, sans-serif;
+}
+.productivity-workspace:not(.productivity-tv) .productivity-heading h1 {
+  font-size: clamp(26px, 2.45vw, 44px);
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.productivity-workspace:not(.productivity-tv) .productivity-header-filters,
+.productivity-workspace:not(.productivity-tv) .productivity-header-filters > div,
+.productivity-workspace:not(.productivity-tv) :is(.productivity-toolbar, .productivity-toolbar-actions) { gap: 11px; }
+.productivity-workspace:not(.productivity-tv) .productivity-toolbar { margin-top: -5px; }
+.productivity-workspace .productivity-header :is(button, input, label),
+.productivity-workspace .productivity-toolbar :is(button, label, .productivity-origin > summary) { font-size: 15px; }
+.productivity-workspace:not(.productivity-tv) .productivity-header :is(button, [aria-label="Mês do painel"], .productivity-calendar) {
+  min-height: 56px;
+  background: var(--production-card);
+  border: 1px solid var(--production-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px #142b4206;
+  color: var(--production-text);
+  font-weight: 620;
+}
+.productivity-workspace .productivity-header [aria-label="Período do painel"] { width: 122px; }
+.productivity-workspace .productivity-header [aria-label="Turno do painel"] { width: 179px; }
+.productivity-workspace .productivity-header [aria-label="Célula do painel"] { width: 183px; }
+.productivity-workspace .productivity-header [aria-label="Período do painel"],
+.productivity-workspace .productivity-header .productivity-calendar { display: grid; grid-template-columns: minmax(0,1fr) auto; align-content: center; text-align: left; gap: 1px 8px; padding-inline: 15px; }
+.productivity-filter-caption { grid-row: 1; grid-column: 1; color: var(--production-muted); font-size: 12px; line-height: 1.15; font-weight: 500; }
+.productivity-workspace .productivity-header [aria-label="Período do painel"] > span:nth-child(2) { grid-row: 2; grid-column: 1; }
+.productivity-workspace .productivity-header [aria-label="Período do painel"] > svg { grid-row: 1 / 3; grid-column: 2; align-self: center; }
+.productivity-workspace .productivity-header .productivity-calendar { position: relative; width: 181px; grid-template-columns: 1fr; }
+.productivity-workspace .productivity-header [aria-label="Data do painel"] { width: 100%; padding: 0; grid-row: 2; grid-column: 1; font-weight: 620; }
+.productivity-date-display { grid-row: 2; grid-column: 1; pointer-events: none; font-size: 16px; font-weight: 620; }
+.productivity-date-icon { position: absolute; width: 15px; height: 15px; right: 15px; top: calc(50% - 7px); pointer-events: none; color: var(--production-muted); }
+.productivity-workspace .productivity-calendar:not(:focus-within) [aria-label="Data do painel"] { opacity: 0; }
+.productivity-calendar:focus-within .productivity-date-display { visibility: hidden; }
+.productivity-calendar:focus-within .productivity-date-icon { display: none; }
+.productivity-calendar:not(:focus-within) input::-webkit-calendar-picker-indicator { position: absolute; inset: 0 0 0 auto; width: 37px; height: auto; cursor: pointer; }
+.productivity-workspace .productivity-header .productivity-refresh { padding-inline: 18px; }
+.productivity-workspace .productivity-toolbar :is(label, .productivity-origin > summary, .productivity-toolbar-actions > button) {
+  min-height: 49px;
+  border-radius: 12px;
+  gap: 10px;
+  border-color: var(--production-border);
+  background: var(--production-card);
+  color: var(--production-text);
+  box-shadow: 0 1px 2px #142b4206;
+}
+.productivity-workspace .productivity-toolbar :is(button, label, summary) svg { flex-shrink: 0; width: 17px; height: 17px; }
+.productivity-workspace .productivity-toolbar > label { min-width: 149px; }
+.productivity-workspace .productivity-toolbar > label select { background: transparent; width: 85px; }
+.productivity-workspace .productivity-toolbar > label:has(option[value="all"]) select { width: auto; }
+.productivity-workspace .productivity-toolbar-actions > button { padding-inline: 16px; font-weight: 600; }
+.productivity-workspace .productivity-origin > summary { min-width: 236px; padding-inline: 16px; justify-content: flex-start; }
+.productivity-workspace .productivity-origin > summary::after { content: none; }
+.productivity-workspace .productivity-origin > summary > svg { color: var(--production-muted); }
+.productivity-workspace .productivity-origin > summary > svg:last-child { margin-left: auto; width: 13px; }
+.productivity-workspace:not(.productivity-tv) .productivity-unit-tabs { border-radius: 12px; padding: 4px; }
+.productivity-workspace:not(.productivity-tv) .productivity-unit-tabs button { min-height: 38px; padding-inline: 14px; border-radius: 8px; font-weight: 500; }
+.productivity-workspace:not(.productivity-tv) .productivity-unit-tabs button[aria-pressed="true"] { color: var(--production-accent); font-weight: 750; }
+.productivity-workspace:not(.productivity-tv) .report-four-metrics { gap: 16px; }
+:root .leoflow-workspace .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-card {
+  min-height: 139px; padding: 18px 18px 17px; border-radius: 14px; border-top-color: var(--production-border); box-shadow: 0 2px 5px #192e4010;
+}
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-title { padding-left: 62px; padding-right: 0; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-title h2 { color: var(--production-text); font-size: clamp(13px, 1.09vw, 17px); font-weight: 750; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-card > div:nth-child(2) { margin-left: 62px; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-metric-icon { width: 46px; height: 46px; inset: 0 auto auto 0; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-metric-icon svg { width: 23px; height: 23px; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-value { font-size: clamp(26px, 3vw, 46px); font-weight: 800; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-value[data-unavailable="true"] { font-size: clamp(17px, 1.7vw, 26px); }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-value > span { font-size: inherit; margin: 0; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact [data-kpi="downtime"] .executive-kpi-value > span { font-size: .39em; margin-left: .32em; color: var(--production-muted); }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-metric-unit { display: none; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-note { margin: auto 0 0; padding-top: 7px; font-size: 14px; }
+.productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-note:empty { display: none; }
+.productivity-workspace:not(.productivity-tv) .production-kpi-sparkline { width: clamp(57px, 7.1vw, 125px); height: 48px; top: 53px; right: 18px; }
+.productivity-workspace:not(.productivity-tv) .productivity-charts > .dashboard-resizable-grid { margin-top: 0; }
+.productivity-workspace:not(.productivity-tv) .dashboard-panel-content > .modern-chart-card { border-radius: 14px; padding: 15px; box-shadow: 0 2px 5px #192e4010; }
+.productivity-workspace:not(.productivity-tv) .modern-chart-title { color: var(--production-text); font-size: clamp(15px, 1.04vw, 19px); }
+.productivity-workspace:not(.productivity-tv) .modern-chart-subtitle { color: var(--production-muted); font-size: clamp(12px, .8vw, 14px); }
+.productivity-workspace:not(.productivity-tv) .panel-move-handle { width: 29px; height: 28px; top: 13px; right: 14px; border-radius: 8px; background: var(--production-soft); color: var(--production-muted); border-color: var(--production-border); opacity: 1; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table { border-radius: 14px; box-shadow: 0 2px 5px #192e4010; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table > header { padding: 10px 47px 10px 18px; min-height: 60px; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table h3 { font-size: 21px; font-weight: 780; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table h3 span { font-size: 16px; margin-left: 11px; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table nav { gap: 7px; font-size: 14px; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table nav > * { min-width: 33px; min-height: 33px; padding-inline: 8px; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table nav select { margin-left: 6px; padding-inline: 10px; font-weight: 650; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table table { min-width: 980px; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table :is(th, td) { height: 44px; font-size: 15px; padding: 4px 12px; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table th { height: 41px; font-weight: 700; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table :is(th, td):first-child { padding-left: 21px; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table :is(th, td):last-child { text-align: center; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table td button { width: 32px; height: 32px; border-color: var(--production-border); color: var(--production-text); }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-table td button svg { width: 15px; height: 15px; }
+.lot-column-lot { width: 11%; }
+.lot-column-orders { width: 8%; }
+.lot-column-operations { width: 20%; }
+.lot-column-completed { width: 15%; }
+.lot-column-missing { width: 11%; }
+.lot-column-progress { width: 15%; }
+.lot-column-state { width: 13%; }
+.lot-column-actions { width: 7%; }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-progress i { width: clamp(63px, 7.6vw, 135px); height: 7px; }
+.productivity-lot-progress b { background: linear-gradient(90deg, color-mix(in srgb, var(--lot-color) 76%, #77c9ff), var(--lot-color)); }
+.productivity-workspace:not(.productivity-tv) .productivity-lot-state { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 3px 9px; border-radius: 9px; }
+.productivity-lot-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.productivity-footer { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px 16px; }
+.productivity-data-status { display: flex; align-items: center; gap: 8px; }
+.productivity-data-status svg, .productivity-context > summary svg { width: 15px; height: 15px; flex-shrink: 0; }
+.productivity-footer .productivity-data-status { font-size: 14px; padding-top: 2px; }
+.productivity-footer .productivity-context { background: transparent; border: 0; padding: 0; margin-left: auto; }
+.productivity-context[open] { flex-basis: 100%; }
+.productivity-context > summary { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 15px; color: var(--production-accent); }
+.productivity-context > summary::-webkit-details-marker { display: none; }
+.productivity-context[open] > summary svg { transform: rotate(180deg); }
+
 @media (min-width: 1180px) {
   .productivity-tv:not([data-tv-layout="all"]) { height: 100dvh; }
   .productivity-tv:not([data-tv-layout="all"]) > :not(.productivity-charts) { flex-shrink: 0; }
@@ -237,4 +358,19 @@
   .productivity-tv-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .productivity-tv-actions > button { font-size: 10px; gap: 4px; }
   .productivity-tv .dashboard-panel-grid { grid-template-columns: minmax(0, 1fr); }
+  .leoflow-workspace .productivity-workspace:not(.productivity-tv).lf-reference-page { padding: 16px 12px; gap: 12px; }
+  .productivity-workspace:not(.productivity-tv) .productivity-toolbar { margin-top: 0; }
+  .productivity-workspace:not(.productivity-tv) .productivity-header [aria-label],
+  .productivity-workspace:not(.productivity-tv) .productivity-header .productivity-calendar { width: 100%; }
+  .productivity-workspace:not(.productivity-tv) .productivity-header :is(button, .productivity-calendar),
+  .productivity-workspace .productivity-toolbar :is(label,.productivity-origin > summary,.productivity-toolbar-actions > button) { min-height: 42px; font-size: 12px; }
+  .productivity-workspace .productivity-origin > summary { min-width: 170px; }
+  .productivity-workspace:not(.productivity-tv) .report-four-metrics { gap: 8px; }
+  :root .leoflow-workspace .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-card { padding: 10px; }
+  .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-title { padding-left: 32px; }
+  .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-card > div:nth-child(2) { margin: 0 0 0 32px; }
+  .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-metric-icon { width: 25px; height: 25px; }
+  .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-metric-icon svg { width: 16px; height: 16px; }
+  .productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-note { font-size: 11px; }
+  .productivity-workspace:not(.productivity-tv) .production-kpi-sparkline { height: 22px; }
 }

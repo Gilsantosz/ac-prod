@@ -127,6 +127,22 @@ try {
       return performance.now()-previous.since>450;
     },null,{timeout:10000});
     await page.locator('.mes-trend-card .recharts-line-dot').first().waitFor();
+    const chartGradients = await page.locator('.mes-chart-grid').evaluate(grid => {
+      const hasGradient = (selector, attribute) => {
+        const node = grid.querySelector(selector);
+        const id = node?.getAttribute(attribute)?.match(/^url\(#(.+)\)$/)?.[1];
+        const gradient = id && document.getElementById(id);
+        if (!gradient) return false;
+        const colors = [...gradient.querySelectorAll('stop')].map(stop => getComputedStyle(stop).stopColor);
+        return colors.length >= 2 && new Set(colors).size > 1;
+      };
+      return {
+        bars: hasGradient('.recharts-bar-rectangle [fill^="url(#"]', 'fill'),
+        pie: hasGradient('.recharts-pie-sector path[fill^="url(#"]', 'fill'),
+        line: hasGradient('.recharts-line-curve[stroke^="url(#"]', 'stroke'),
+      };
+    });
+    assert.deepEqual(chartGradients, { bars: true, pie: true, line: true });
     for (const dark of [false,true]) {
       await page.evaluate(d=>document.documentElement.classList.toggle('dark',d),dark);
       await page.screenshot({path:path.join(artifacts,`dashboard-${width}-${dark?'dark':'light'}.png`),fullPage:true});

@@ -1,4 +1,5 @@
 import BarGradientStops from '@/components/ui/BarGradientStops';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import { useMemo, useId } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -64,7 +65,10 @@ export default function AnnualProductionSummary({ entries = [], analysis, year, 
           <>
             <ResponsiveContainer width="100%" height={310}>
               <ComposedChart data={months} margin={{ top: 8, right: 0, left: -16, bottom: 0 }}>
-                <defs><BarGradientStops id={gradientId} /></defs>
+                <defs>
+                  <BarGradientStops id={gradientId} />
+                  <ChartGradientStops id={`${gradientId}-attainment`} color="hsl(var(--chart-1))" viewport />
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} />
                 <YAxis yAxisId="quantity" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} />
@@ -79,10 +83,15 @@ export default function AnnualProductionSummary({ entries = [], analysis, year, 
                     fontSize: 13,
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} payload={[
+                  { value: 'Meta', color: '#a78bfa', type: 'rect' },
+                  { value: 'Produzido', color: '#22d3ee', type: 'rect' },
+                  { value: 'Atingimento', color: 'hsl(var(--chart-1))', type: 'line' },
+                ]} />
                 <Bar yAxisId="quantity" dataKey="target" name="Meta" fill={`url(#${gradientId}-target)`} isAnimationActive={false} radius={[5, 5, 0, 0]} />
                 <Bar yAxisId="quantity" dataKey="produced" name="Produzido" fill={`url(#${gradientId}-produced)`} isAnimationActive={false} radius={[5, 5, 0, 0]} />
-                <Line yAxisId="percent" type="monotone" dataKey="attainment" name="Atingimento" isAnimationActive={false} connectNulls={false} stroke="hsl(var(--chart-1))" strokeWidth={2.5} dot={{ r: 3 }} />
+                <Line yAxisId="percent" type="monotone" dataKey="attainment" name="Atingimento" isAnimationActive={false} connectNulls={false}
+                  stroke={`url(#${gradientId}-attainment)`} strokeWidth={2.5} dot={{ r: 3, fill: 'hsl(var(--chart-1))', stroke: 'none' }} />
               </ComposedChart>
             </ResponsiveContainer>
 

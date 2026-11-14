@@ -1,0 +1,109 @@
+.productivity-dashboard {
+  --reference-chart-track: #f1f5f8;
+  --reference-chart-grid: #d7e6ef;
+  --reference-chart-marker: #7c90a7;
+  --reference-chart-hover: #dfeefa40;
+}
+
+.dark .productivity-dashboard {
+  --reference-chart-track: #2c3b46;
+  --reference-chart-grid: #384c5b;
+  --reference-chart-marker: #a2b8ca;
+  --reference-chart-hover: #344a5d66;
+}
+
+.productivity-dashboard .reference-chart-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.reference-chart-content .dashboard-chart-empty {
+  flex: 1;
+}
+
+.reference-chart-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.reference-chart-plot {
+  height: 100%;
+  min-height: 120px;
+}
+
+.productivity-dashboard .reference-chart-content .reference-chart-tick {
+  fill: var(--production-muted, hsl(var(--muted-foreground)));
+  font-size: clamp(11px, .79vw, 14px);
+}
+
+.reference-chart-value {
+  fill: var(--production-text, hsl(var(--foreground)));
+  font-weight: 700;
+  font-size: clamp(12px, .82vw, 15px);
+  font-variant-numeric: tabular-nums;
+}
+
+.reference-chart-grid line { stroke: var(--reference-chart-grid); }
+.reference-chart-track { fill: var(--reference-chart-track); }
+rect.reference-chart-goal, .reference-chart-target { fill: var(--reference-chart-marker); }
+
+.reference-chart-footer {
+  display: grid;
+  place-items: center;
+  padding-block: 10px 3px;
+}
+
+.reference-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 7px 18px;
+  color: var(--production-muted, hsl(var(--muted-foreground)));
+  font-size: clamp(11px, .76vw, 13px);
+}
+
+.reference-chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.reference-chart-dot { width: 9px; height: 9px; border-radius: 50%; }
+.reference-chart-legend .reference-chart-goal { width: 2.5px; height: 14px; background: var(--reference-chart-marker); }
+.reference-chart-tooltip { padding: 8px 10px; }
+
+.productivity-dashboard .reference-mix-card .production-mix-layout {
+  gap: clamp(8px, .9vw, 16px);
+}
+
+.productivity-dashboard .reference-mix-card .production-mix-visual { flex-basis: 38%; }
+
+.productivity-dashboard .reference-mix-card .production-mix-total > strong {
+  color: var(--production-text, hsl(var(--foreground)));
+  font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(20px, 1.77vw, 32px);
+  font-weight: 800;
+  line-height: 1.1;
+  max-width: 65%;
+}
+
+.productivity-dashboard .reference-mix-card .production-mix-total > span {
+  color: var(--production-muted, hsl(var(--muted-foreground)));
+  font-size: clamp(10px, .73vw, 13px);
+}
+
+.productivity-dashboard .reference-mix-card .production-mix-legend li {
+  min-height: 30px;
+  gap: 7px;
+  font-size: clamp(11px, .8vw, 14px);
+  color: var(--production-text, hsl(var(--foreground)));
+}
+
+.productivity-dashboard .reference-mix-card .production-mix-dot { width: 9px; height: 9px; }
+.productivity-dashboard .reference-mix-card .production-mix-legend.is-percent-only li > span:last-child {
+  font-size: clamp(11px, .78vw, 14px);
+  font-weight: 700;
+}

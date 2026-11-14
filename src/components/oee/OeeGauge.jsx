@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 
 /* ─── Dark mode hook ─────────────────────────────────────────────────── */
 function useDark() {
@@ -87,7 +88,7 @@ export default function OeeGauge({ value = 0, title, subtitle, index = 0, compac
   const valueAngle = ARC_START + (v / 100) * ARC_TOTAL;
   const segStep = (v / 100) * ARC_TOTAL / SEGS;
 
-  const gradId = `gg_grad_${index}`;
+  const gradId = `oee-gauge-${useId().replace(/:/g, '')}`;
   const mainColor = cfg.colors[2];
 
   /* ── Cores por tema ── */
@@ -104,7 +105,13 @@ export default function OeeGauge({ value = 0, title, subtitle, index = 0, compac
   const dotBorder     = dark ? '#1e293b' : '#fff';
   const waveColor     = dark ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.26)';
 
-  if (compact) return <article className="report-oee-metric" style={{ '--oee-color': cfg.statusText }}><div><h2>{title}</h2><strong>{value == null ? '—' : `${Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`}</strong><p>{subtitle}</p><span>{statusLabel}</span></div><svg viewBox="0 0 100 100" role="img" aria-label={`${title}: ${value == null ? 'sem base' : `${Number(value).toFixed(1)}%`}`}><circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" strokeWidth="9" className="text-muted" /><circle cx="50" cy="50" r="38" fill="none" stroke="var(--oee-color)" strokeWidth="9" strokeDasharray={`${v * 2.3876} 238.76`} transform="rotate(-90 50 50)" strokeLinecap="round" /></svg></article>;
+  if (compact) return <article className="report-oee-metric" style={{ '--oee-color': cfg.statusText }}><div><h2>{title}</h2><strong>{value == null ? '—' : `${Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`}</strong><p>{subtitle}</p><span>{statusLabel}</span></div>
+    <svg viewBox="0 0 100 100" role="img" aria-label={`${title}: ${value == null ? 'sem base' : `${Number(value).toFixed(1)}%`}`}>
+      <defs><ChartGradientStops id={gradId} color={cfg.statusText} direction="diagonal" /></defs>
+      <circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" strokeWidth="9" className="text-muted" />
+      <circle cx="50" cy="50" r="38" fill="none" stroke={`url(#${gradId})`} strokeWidth="9" strokeDasharray={`${v * 2.3876} 238.76`} transform="rotate(-90 50 50)" strokeLinecap="round" />
+    </svg>
+  </article>;
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}

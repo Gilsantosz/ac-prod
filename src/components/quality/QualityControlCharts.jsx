@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Activity, Box, CheckCircle2, Percent, Target, AlertTriangle, Info } from 'lucide-react';
 import { ResponsiveContainer, ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { ReferenceMetric } from '@/components/design/ReferencePage';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 
 const number = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const percent = value => Number(value).toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
 
 export default function QualityControlCharts({ metrics = {}, loading = false, unavailable = false }) {
   const [chart, setChart] = useState('p');
+  const observedId = `quality-observed-${useId().replace(/:/g, '')}`;
   const rows = metrics.pChartData || [];
   const sampled = rows.filter(row => Number(row.sampleSize) > 0);
   const inspected = sampled.reduce((sum, row) => sum + Number(row.sampleSize), 0);
@@ -53,14 +55,15 @@ export default function QualityControlCharts({ metrics = {}, loading = false, un
         : <div className="quality-control-chart" role="img" aria-label={`Carta ${chart} com ${sampled.length} amostras e ${exceptions} pontos fora dos limites`}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 20, right: 20, bottom: 8, left: 0 }}>
+              <defs><ChartGradientStops id={observedId} color="#008bff" viewport /></defs>
               <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical />
               <XAxis dataKey="date" tickFormatter={date => date.slice(5).split('-').reverse().join('/')} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />
               <YAxis domain={[0, 'auto']} tickFormatter={formatValue} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} width={65} axisLine={false} tickLine={false} />
-              <Tooltip labelFormatter={date => String(date).split('-').reverse().join('/')} formatter={(value, name) => [formatValue(value), name]} contentStyle={{ background: 'hsl(var(--card))', color: 'hsl(var(--foreground))', border: '1px solid hsl(var(--border))', borderRadius: 10, fontSize: 12 }} />
+              <Tooltip labelFormatter={date => String(date).split('-').reverse().join('/')} formatter={(value, name) => [formatValue(value), name]} itemStyle={{ color: 'hsl(var(--foreground))' }} contentStyle={{ background: 'hsl(var(--card))', color: 'hsl(var(--foreground))', border: '1px solid hsl(var(--border))', borderRadius: 10, fontSize: 12 }} />
               <Line type="linear" dataKey="upper" name="Limite superior (UCL)" stroke="#f43f5e" strokeWidth={2} strokeDasharray="8 5" dot={false} isAnimationActive={false} connectNulls={false} />
               <Line type="linear" dataKey="lower" name="Limite inferior (LCL)" stroke="#10b981" strokeWidth={2} strokeDasharray="8 5" dot={false} isAnimationActive={false} connectNulls={false} />
               <Line type="linear" dataKey="mean" name={isP ? 'Média (p̄)' : 'Média (ū)'} stroke="#8a9bb5" strokeWidth={2} strokeDasharray="8 5" dot={false} isAnimationActive={false} connectNulls={false} />
-              <Line type="linear" dataKey="value" name={isP ? 'Proporção rejeitada (p)' : 'Defeitos por unidade (u)'} stroke="#008bff" strokeWidth={2.5} dot={{ r: 3.5, fill: 'hsl(var(--card))', strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} connectNulls={false} />
+              <Line type="linear" dataKey="value" name={isP ? 'Proporção rejeitada (p)' : 'Defeitos por unidade (u)'} stroke={`url(#${observedId})`} strokeWidth={2.5} dot={{ r: 3.5, fill: 'hsl(var(--card))', stroke: '#008bff', strokeWidth: 2 }} activeDot={{ r: 5, fill: '#008bff' }} isAnimationActive={false} connectNulls={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>}
@@ -76,4 +79,3 @@ export default function QualityControlCharts({ metrics = {}, loading = false, un
     </div>
   </section>;
 }
-

@@ -1,6 +1,7 @@
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { Package, Target, Gauge, Clock, CheckCircle2, Info } from 'lucide-react';
 import { formatMetric } from '@/lib/operationalAnalysis';
+import { useId } from 'react';
 import './referenceReports.css';
 
 const styles = {
@@ -17,6 +18,7 @@ export function ExecutiveGoalCoverage({ analysis }) {
 }
 
 function ProductionTrend({ values, label }) {
+  const gradient = useId();
   if (!values || values.filter(Number.isFinite).length < 2) return null;
   const known = values.filter(Number.isFinite);
   const min = Math.min(...known), max = Math.max(...known);
@@ -25,19 +27,48 @@ function ProductionTrend({ values, label }) {
     ? [2 + index * 96 / (values.length - 1), max === min ? 21 : 32 - (value - min) * 26 / (max - min)]
     : null);
   const path = points.map((point, index) => point ? `${points[index - 1] ? 'L' : 'M'}${point.join(' ')}` : '').join(' ');
+  const area = points.map((point, index) => {
+    if (!point) return '';
+    const start = !points[index - 1] ? `M${point[0]} 37` : '';
+    return `${start}L${point.join(' ')}${!points[index + 1] ? `L${point[0]} 37Z` : ''}`;
+  }).join(' ');
   return <svg className="production-kpi-sparkline" viewBox={`0 0 ${width} ${height}`} role="img"
     aria-label={`${label}, últimos ${values.length} dias: ${values.map(value => Number.isFinite(value) ? formatMetric(value) : 'sem base').join(', ')}`}>
-    <path d={path} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+    <defs>
+      <linearGradient id={`${gradient}-area`} x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stopColor="currentColor" stopOpacity=".24" />
+        <stop offset="1" stopColor="currentColor" stopOpacity=".08" />
+      </linearGradient>
+      <linearGradient id={`${gradient}-line`} gradientUnits="userSpaceOnUse" x1="0" x2="100">
+        <stop offset="0" stopColor="currentColor" stopOpacity=".72" />
+        <stop offset="1" stopColor="currentColor" />
+      </linearGradient>
+    </defs>
+    <path d={area} fill={`url(#${gradient}-area)`} />
+    <path d={path} fill="none" stroke={`url(#${gradient}-line)`} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
     {points.map((point, index) => point && !points[index - 1] && !points[index + 1]
       ? <circle key={index} cx={point[0]} cy={point[1]} r="2" fill="currentColor" /> : null)}
   </svg>;
 }
 
-export default function ExecutiveDashboard({ analysis, showCoverage = true, compact = false, trend }) {
+export default function ExecutiveDashboard({ analysis, showCoverage = true, compact = false, trend, periodMode }) {
   if (!analysis) return null;
   const linked = Boolean(analysis.goalCoverage);
   const unavailable = linked && analysis.status !== 'ready';
   const hasExternal = analysis.entries?.some(isAuditedCompletionEntry);
+  const unit = analysis.units[0];
+  const unitLabel = unit?.unitLabel ? unit.unitLabel[0].toUpperCase() + unit.unitLabel.slice(1) : '';
+  const periodLabel = periodMode === 'day' ? 'no dia' : 'no período';
+  const targetLabel = { sheets: 'Chapas planejadas', pieces: 'Peças planejadas', covers: 'Capas planejadas', meters: 'Metros planejados' }[unit?.key];
+  const gapNote = unit?.gap == null ? '' : unit.gap > 0
+    ? `${formatMetric(unit.gap)} ${unit.unitLabel} para a meta`
+    : 'Meta alcançada';
+  const compactNotes = {
+    produced: hasExternal ? 'Apontamentos e baixas confirmadas' : unitLabel && `${unitLabel} ${periodLabel}`,
+    target: targetLabel,
+    attainment: gapNote,
+    downtime: `${formatMetric(analysis.recordCount)} ${analysis.recordCount === 1 ? 'apontamento' : 'apontamentos'} ${periodLabel}`,
+  };
   const cards = [
     { label: hasExternal ? 'Volume registrado' : 'Produção registrada', field: 'produced', note: hasExternal ? 'Apontamentos e baixas confirmadas. Operações por célula; a mesma peça pode concluir várias etapas.' : linked ? 'Somente a unidade medida; sem conversões presumidas.' : 'Volume de operações por unidade.' },
     { label: linked ? 'Meta vigente do período' : 'Meta do recorte', field: 'target', note: linked ? 'Uma meta por dia, célula e turno. Cadastro vigente.' : 'Soma das metas lançadas.' },
@@ -64,7 +95,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true, comp
               {field === 'attainment' && value == null && <p className="report-metric-warning">{unit.measurementPending ? 'Medição parcial: falta conferir a base completa' : unit.unassignedShiftCount ? 'Baixa sem turno informado: volume exibido, atingimento sem base' : !unit.count ? 'Aguardando apontamentos' : 'Confira o vínculo com as metas'}</p>}
             </div>;
           })}</div> : <p className="report-metric-warning">{unavailable ? analysis.status === 'loading' ? 'Carregando base' : 'Base indisponível' : 'Sem registros'}</p>}
-          <p className="executive-kpi-note">{note}</p>
+          <p className="executive-kpi-note">{compact ? compactNotes[field] || (field === 'attainment' ? '' : note) : note}</p>
           {compact && <ProductionTrend values={trend?.[field]} label={label} />}
         </article>;
       })}

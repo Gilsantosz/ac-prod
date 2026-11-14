@@ -1,4 +1,6 @@
+import { useId } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 
 const colors = ['#289df2', '#a66af3', '#ffd231', '#19bf99', '#ff963d', '#8996a8', '#aeb8c6'];
 const statusColors = { active: '#ff4562', resolved: '#1dc89b' };
@@ -10,10 +12,18 @@ function ChartTooltip({ active, payload, label }) {
 }
 
 export function MesSparkline({ data, color, label = 'Registros por dia' }) {
+  const id = `mes-spark-${useId().replace(/:/g, '')}`;
   if (data.length < 2) return null;
   const max = Math.max(1, ...data);
   const points = data.map((value, index) => `${index * 100 / (data.length - 1)},${35 - value / max * 30}`).join(' ');
-  return <svg className="mes-kpi-sparkline" viewBox="0 0 100 40" role="img" aria-label={`${label}: ${data.join(', ')}`}><polygon points={`0,40 ${points} 100,40`} fill={color} opacity=".08" /><polyline points={points} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg className="mes-kpi-sparkline" viewBox="0 0 100 40" role="img" aria-label={`${label}: ${data.join(', ')}`}>
+    <defs>
+      <ChartGradientStops id={id} color={color} viewport />
+      <ChartGradientStops id={`${id}-area`} color={color} direction="vertical" fade />
+    </defs>
+    <polygon points={`0,40 ${points} 100,40`} fill={`url(#${id}-area)`} />
+    <polyline points={points} fill="none" stroke={`url(#${id})`} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
 }
 
 /**
@@ -22,17 +32,19 @@ export function MesSparkline({ data, color, label = 'Registros por dia' }) {
  * (ex.: 100 para percentuais) e `colorFor` troca a cor por linha.
  */
 export function MesRankedChart({ rows, onSelect, label, emptyText = 'Nenhum alerta ativo neste recorte.', valueName = 'Alertas', unit = '', max, colorFor }) {
+  const id = `mes-bar-${useId().replace(/:/g, '')}`;
   if (!rows.length) return <p className="mes-chart-empty">{emptyText}</p>;
   const format = value => `${Number(value).toLocaleString('pt-BR')}${unit}`;
   return <>
     <div className="mes-ranked-chart">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} layout="vertical" margin={{ top: 0, right: unit ? 38 : 23, bottom: 0, left: 0 }} barSize={17}>
+          <defs>{rows.map((row, index) => <ChartGradientStops key={row.key} id={`${id}-${index}`} color={colorFor?.(row, index) || colors[index % colors.length]} />)}</defs>
           <XAxis type="number" hide domain={max ? [0, max] : undefined} />
           <YAxis type="category" dataKey="name" width={108} interval={0} axisLine={false} tickLine={false} tick={({ x, y, payload }) => <text x={x - 3} y={y} dy={3} textAnchor="end" fontSize={10} fill="var(--mes-muted)">{String(payload.value).length > 16 ? `${String(payload.value).slice(0, 15)}…` : payload.value}</text>} />
           <Tooltip cursor={{ fill: 'var(--mes-hover)' }} content={<ChartTooltip />} />
           <Bar dataKey="count" name={valueName} unit={unit} radius={[0, 3, 3, 0]} onClick={onSelect} label={{ position: 'right', fontSize: 10, fill: 'var(--mes-muted)', formatter: unit ? format : undefined }}>
-            {rows.map((row, index) => <Cell key={row.key} fill={colorFor?.(row, index) || colors[index % colors.length]} cursor={onSelect ? 'pointer' : undefined} />)}
+            {rows.map((row, index) => <Cell key={row.key} fill={`url(#${id}-${index})`} cursor={onSelect ? 'pointer' : undefined} />)}
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -43,10 +55,17 @@ export function MesRankedChart({ rows, onSelect, label, emptyText = 'Nenhum aler
 
 /** Rosca com total no centro e legenda com quantidade e percentual. */
 export function MesStatusDonut({ rows, colorOf, centerValue, centerLabel, onSelect }) {
+  const id = `mes-donut-${useId().replace(/:/g, '')}`;
   const total = rows.reduce((sum, row) => sum + row.count, 0);
   return <div className="mes-status-chart">
     <div className="mes-donut">
-      <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={rows} dataKey="count" nameKey="name" innerRadius="65%" outerRadius="92%" paddingAngle={total ? 2 : 0} onClick={onSelect}>{rows.map(row => <Cell key={row.key} fill={colorOf(row)} cursor={onSelect ? 'pointer' : undefined} />)}</Pie><Tooltip content={<ChartTooltip />} /></PieChart></ResponsiveContainer>
+      <ResponsiveContainer width="100%" height="100%"><PieChart>
+        <defs>{rows.map((row, index) => <ChartGradientStops key={row.key} id={`${id}-${index}`} color={colorOf(row)} direction="diagonal" />)}</defs>
+        <Pie data={rows} dataKey="count" nameKey="name" innerRadius="65%" outerRadius="92%" paddingAngle={total ? 2 : 0} onClick={onSelect}>
+          {rows.map((row, index) => <Cell key={row.key} fill={`url(#${id}-${index})`} cursor={onSelect ? 'pointer' : undefined} />)}
+        </Pie>
+        <Tooltip content={<ChartTooltip />} />
+      </PieChart></ResponsiveContainer>
       <div className="mes-donut-value" aria-hidden="true"><strong>{centerValue}</strong><span>{centerLabel}</span></div>
     </div>
     <div className="mes-status-legend">{rows.map(row => <button type="button" key={row.key} onClick={() => onSelect?.(row)}><span className="mes-dot" style={{ background: colorOf(row) }} /><span>{row.name}</span><strong>{row.count.toLocaleString('pt-BR')}</strong><small>{total ? (row.count / total * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '0'}%</small></button>)}</div>
@@ -55,13 +74,15 @@ export function MesStatusDonut({ rows, colorOf, centerValue, centerLabel, onSele
 
 /** Linhas de evolução com legenda; `series` = [{ key, name, color }]. */
 export function MesTrendChart({ data, series, onSelect, allowDecimals = false }) {
+  const id = `mes-line-${useId().replace(/:/g, '')}`;
   return <>
     <div className="mes-trend-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={data} margin={{ top: 10, right: 8, bottom: 0, left: -28 }} onClick={onSelect}>
+      <defs>{series.map((item, index) => <ChartGradientStops key={item.key} id={`${id}-${index}`} color={item.color} viewport />)}</defs>
       <CartesianGrid strokeDasharray="3 3" stroke="var(--mes-border)" vertical />
       <XAxis dataKey="name" axisLine={false} tickLine={false} minTickGap={8} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
       <YAxis allowDecimals={allowDecimals} axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
       <Tooltip content={<ChartTooltip />} />
-      {series.map((item, index) => <Line key={item.key} type="linear" dataKey={item.key} name={item.name} stroke={item.color} strokeWidth={2} dot={{ r: 3, fill: item.color, stroke: item.color }} activeDot={index === 0 ? { r: 5 } : undefined} />)}
+      {series.map((item, index) => <Line key={item.key} type="linear" dataKey={item.key} name={item.name} stroke={`url(#${id}-${index})`} strokeWidth={2} dot={{ r: 3, fill: item.color, stroke: item.color }} activeDot={index === 0 ? { r: 5, fill: item.color } : undefined} />)}
     </LineChart></ResponsiveContainer></div>
     <div className="mes-trend-legend">{series.map(item => <span key={item.key}><i style={{ background: item.color }} />{item.name}</span>)}</div>
   </>;
