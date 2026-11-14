@@ -251,6 +251,18 @@ it('shows physical pending pieces by default and distinguishes the complementary
   expect(await screen.findByLabelText('Selecionar peça CSV-1 · linha 2')).toBeVisible();
 });
 
+it('shows every piece of a category chosen from the attention cards, even when all of them are completed', async () => {
+  const user = userEvent.setup();
+  mocks.summary.mockResolvedValue(withOfficial('1'));
+  mocks.packagingStatus.mockImplementation(notify => notify({ active: official }));
+  start('');
+  await screen.findByLabelText('Selecionar peça 00000001');
+  expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('live');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Categoria das peças' }), 'joinery');
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('all'));
+  await waitFor(() => expect(mocks.page.mock.calls.at(-1)[0].filters).toMatchObject({ category: 'joinery', status: 'all' }));
+});
+
 it('does not export when the authoritative revision guard detects a newer composition', async () => {
   const user = userEvent.setup(); start();
   await screen.findByLabelText('Selecionar peça 00000001');
