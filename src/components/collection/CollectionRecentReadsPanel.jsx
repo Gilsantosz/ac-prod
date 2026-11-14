@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Layers, RefreshCw, AlertCircle, Filter, Calendar } from 'lucide-react';
+import { Layers, RefreshCw, AlertCircle, Filter, Calendar, ChevronDown, History, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   getCollectionHistory,
   getCollectionHistoryCount,
@@ -11,6 +12,7 @@ import {
 import CollectionReadItem from './CollectionReadItem';
 import { scheduleCollectionQueryInvalidation } from '@/hooks/collectionQueryInvalidation';
 import { resolveCollectionSnapshotAfterLocalUpdates, scheduleCollectionCounterReconciliation } from '@/hooks/collectionCounterReconciliation';
+import './collectionRecentReads.css';
 
 export const COLLECTION_HISTORY_FALLBACK_MIN_MS = 60_000;
 export const COLLECTION_HISTORY_FALLBACK_MAX_MS = 90_000;
@@ -27,6 +29,22 @@ const TERMINAL_HISTORY_STATUSES = new Set([
   'invalid',
   'not_found',
 ]);
+
+const HISTORY_FETCH_SIZE = 50;
+const COMPACT_PAGE_SIZE = 4;
+
+function ReadingFilter({ label, value, onChange, icon: Icon, children, inline }) {
+  return <label className={inline ? 'lf-history-inline-filter' : 'lf-history-filter-option'}>
+    {!inline && <span>{label}</span>}
+    <span className="lf-history-filter-select">
+      {Icon && <Icon aria-hidden="true" />}
+      <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>
+        {children}
+      </select>
+      {inline && <ChevronDown aria-hidden="true" />}
+    </span>
+  </label>;
+}
 
 export function getCollectionHistoryFallbackDelay(randomValue = Math.random()) {
   const numericValue = Number(randomValue);
@@ -241,7 +259,8 @@ export default function CollectionRecentReadsPanel({
   compact = false,
   onReadingDetailsOpenChange,
 }) {
-  const [limit, setLimit] = useState(50);
+  const [limit, setLimit] = useState(HISTORY_FETCH_SIZE);
+  const [visibleLimit, setVisibleLimit] = useState(COMPACT_PAGE_SIZE);
   const queryClient = useQueryClient();
   const ownGenerationRef = useRef(0);
   const generationRef = localResultGenerationRef || ownGenerationRef;
@@ -507,9 +526,29 @@ export default function CollectionRecentReadsPanel({
     onSelectPiece(pieceDetail);
   };
 
+  const visibleReadings = compact ? readings.slice(0, visibleLimit) : readings;
+  const canLoadMore = visibleReadings.length < Math.max(readings.length, totalCount);
   const handleLoadMore = () => {
-    setLimit(prev => prev + 50);
+    if (compact) {
+      const nextVisible = visibleLimit + COMPACT_PAGE_SIZE;
+      setVisibleLimit(nextVisible);
+      if (readings.length >= nextVisible || readings.length >= totalCount) return;
+    }
+    setLimit(prev => prev + HISTORY_FETCH_SIZE);
   };
+
+  const renderReading = read => <CollectionReadItem
+    key={read.id || read.event_id}
+    read={read}
+    isSelected={selectedPiece && (selectedPiece.piece_uid === read.traceability_code || selectedPiece.id === read.piece_id)}
+    onSelect={handleSelect}
+    onReject={onRejectPiece}
+    onCreateOccurrence={onCreateOccurrence}
+    onOpenTraceability={onOpenTraceability}
+    canReject={canReject}
+    compact={compact}
+    onDetailsOpenChange={onReadingDetailsOpenChange}
+  />;
 
   if (!cellName) {
     return (
@@ -523,8 +562,95 @@ export default function CollectionRecentReadsPanel({
     );
   }
 
+  if (compact) {
+    const updateFilter = setter => value => {
+      setter(value);
+      setVisibleLimit(COMPACT_PAGE_SIZE);
+      setLimit(HISTORY_FETCH_SIZE);
+    };
+    const moreFilters = period !== '24h' || operatorScope !== 'cell' || machineScope !== 'cell';
+    const showCount = visibleReadings.length;
+    return (
+      <section className="lf-recent-reads lf-recent-reads-compact lf-history-panel" aria-label="Últimas leituras da célula" aria-busy={loading}>
+        <header className="lf-history-panel-header">
+          <div className="lf-history-heading">
+            <h3><History aria-hidden="true" />Últimas leituras da célula</h3>
+            <Button
+              type="button" size="icon" variant="outline" aria-label="Atualizar leituras" title="Atualizar leituras"
+              onClick={fetchReadings} disabled={loading} className="lf-history-refresh"
+            >
+              <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : undefined} />
+            </Button>
+          </div>
+          <div className="lf-history-quick-filters">
+            <ReadingFilter inline label="Turno das leituras" value={shiftScope} onChange={updateFilter(setShiftScope)}>
+              <option value="current">{shift || 'Turno atual'}</option>
+              <option value="all">Todos os turnos</option>
+            </ReadingFilter>
+            <ReadingFilter inline label="Status das leituras" value={statusFilter} onChange={updateFilter(setStatusFilter)}>
+              <option value="all">Todas as situações</option>
+              <option value="approved">Aprovadas</option>
+              <option value="approved_via_replacement">Via reposição</option>
+              <option value="rejected">Reprovadas</option>
+              <option value="blocked">Bloqueadas</option>
+              <option value="duplicated">Duplicadas</option>
+              <option value="not_found">Não localizadas</option>
+              <option value="error">Erros de sincronismo</option>
+            </ReadingFilter>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" className="lf-history-more-filters" data-filtered={moreFilters}>
+                  <SlidersHorizontal aria-hidden="true" />Mais filtros
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="lf-history-filter-popover" aria-label="Mais filtros de leitura">
+                <ReadingFilter label="Período das leituras" value={period} onChange={updateFilter(setPeriod)} icon={Calendar}>
+                  <option value="24h">Últimas 24h</option>
+                  <option value="7days">Últimos 7 dias</option>
+                  <option value="month">Últimos 30 dias</option>
+                  <option value="all">Sem limites</option>
+                </ReadingFilter>
+                <ReadingFilter label="Máquina das leituras" value={machineScope} onChange={updateFilter(setMachineScope)}>
+                  <option value="cell">Todas as máquinas</option>
+                  <option value="current" disabled={!workstationId}>Máquina selecionada</option>
+                </ReadingFilter>
+                <ReadingFilter label="Operador das leituras" value={operatorScope} onChange={updateFilter(setOperatorScope)}>
+                  <option value="cell">Toda a célula</option>
+                  <option value="mine" disabled={!operatorId}>Minhas coletas</option>
+                </ReadingFilter>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </header>
+
+        <div className="lf-history-table-wrap">
+          <table className="lf-history-table" aria-label="Leituras recentes da célula">
+            <thead><tr className="lf-history-table-header">
+              <th scope="col">Hora</th><th scope="col">Código</th><th scope="col">Peça</th><th scope="col">Situação</th><th scope="col">Ações</th>
+            </tr></thead>
+            <tbody>
+              {visibleReadings.map(renderReading)}
+              {!showCount && <tr><td colSpan={5} className="lf-history-message">
+                {loading ? <p role="status">Carregando leituras do banco...</p> : error ? <>
+                  <p role="alert">{error}</p><Button type="button" variant="link" onClick={fetchReadings}>Tentar novamente</Button>
+                </> : <p>Nenhuma coleta encontrada</p>}
+              </td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {error && showCount > 0 && <p role="status" className="lf-history-error">{error} Exibindo a última lista confirmada.</p>}
+        <footer className="lf-history-footer">
+          <span role="status">{showCount} {showCount === 1 ? 'leitura exibida' : 'leituras exibidas'}</span>
+          {canLoadMore && <Button type="button" variant="link" disabled={loading} className="lf-history-load-more" onClick={handleLoadMore}>
+            Carregar mais<ChevronDown aria-hidden="true" />
+          </Button>}
+        </footer>
+      </section>
+    );
+  }
+
   return (
-    <div className={`lf-recent-reads bg-card border border-border/60 rounded-xl p-4 space-y-4 flex flex-col h-full ${compact ? 'lf-recent-reads-compact' : ''}`}>
+    <div className="lf-recent-reads bg-card border border-border/60 rounded-xl p-4 space-y-4 flex flex-col h-full">
       
       {/* Cabeçalho */}
       <div className="space-y-3 pb-3 border-b border-border/40">
@@ -665,22 +791,8 @@ export default function CollectionRecentReadsPanel({
           </p>
         </div>
       ) : (
-        <div className={compact ? 'lf-history-table-wrap' : 'space-y-3 flex-1 overflow-y-auto max-h-[55vh] pr-1'}>
-          {compact && <div className="lf-history-table-header" aria-hidden="true"><span>Hora</span><span>Código</span><span>Peça</span><span>Situação</span><span>Ações</span></div>}
-          {readings.map((read) => (
-            <CollectionReadItem
-              key={read.id || read.event_id}
-              read={read}
-              isSelected={selectedPiece && (selectedPiece.piece_uid === read.traceability_code || selectedPiece.id === read.piece_id)}
-              onSelect={handleSelect}
-              onReject={onRejectPiece}
-              onCreateOccurrence={onCreateOccurrence}
-              onOpenTraceability={onOpenTraceability}
-              canReject={canReject}
-              compact={compact}
-              onDetailsOpenChange={onReadingDetailsOpenChange}
-            />
-          ))}
+        <div className="space-y-3 flex-1 overflow-y-auto max-h-[55vh] pr-1">
+          {readings.map(renderReading)}
 
           {readings.length < totalCount && (
             <Button

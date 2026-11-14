@@ -36,6 +36,22 @@ function renderScanner(overrides = {}) {
 }
 
 describe('TraceabilityScannerPanel — captura rápida de 8 dígitos', () => {
+  it('mostra a referência visual do leitor normal e abre o detalhe da peça confirmada', async () => {
+    const user = userEvent.setup();
+    const onOpenFeedbackDetails = vi.fn();
+    const item = { id: 'piece-1', traceability_code: '58024176', piece_name: 'Lateral direita' };
+    const { input } = renderScanner({
+      compact: true,
+      onOpenFeedbackDetails,
+      feedback: { success: true, status: 'approved', item, reading: { created_at: '2026-11-14T22:42:18Z' } },
+    });
+    expect(input).toHaveAttribute('placeholder', 'Aproxime a etiqueta do leitor');
+    expect(screen.getByText('Use o scanner físico para registrar a próxima peça.')).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Última leitura às 19:42:18');
+    await user.click(screen.getByRole('button', { name: 'Ver detalhes da peça' }));
+    expect(onOpenFeedbackDetails).toHaveBeenCalledWith(item);
+  });
+
   it('foca a coleta ao confirmar contexto depois da ativação da própria aba', async () => {
     const panel = (ready) => <>
       <button role="tab" aria-controls="collection-panel" aria-selected="true" autoFocus>Coleta</button>
@@ -60,6 +76,20 @@ describe('TraceabilityScannerPanel — captura rápida de 8 dígitos', () => {
     view.rerender(panel(true));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     expect(screen.getByRole('button', { name: 'Outra ação' })).toHaveFocus();
+  });
+
+  it('retoma o leitor normal quando o Modo Foco devolve o foco ao botão que o abriu', async () => {
+    const panel = (open) => <div className="lf-collection-workstation">
+      <button className="lf-open-focus" autoFocus>Modo Foco</button>
+      <TraceabilityScannerPanel compact mode="scanner" contextReady modalOpen={open}
+        cellName="Corte" shift="1º Turno" operator="Operador" onRead={vi.fn()} />
+      {open && <div role="dialog">Modo Foco ativo</div>}
+    </div>;
+    const view = render(panel(true));
+    expect(screen.getByLabelText('Identificação produtiva')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Modo Foco' })).toHaveFocus();
+    view.rerender(panel(false));
+    await waitFor(() => expect(screen.getByLabelText('Identificação produtiva')).toHaveFocus());
   });
 
   it('não dispara com 7 dígitos e dispara imediatamente no oitavo', async () => {

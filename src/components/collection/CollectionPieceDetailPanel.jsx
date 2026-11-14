@@ -1,11 +1,51 @@
-import { Layers, User, Clock, RefreshCw, AlertOctagon, HelpCircle, Tag, FileText } from 'lucide-react';
+import { Layers, User, Clock, RefreshCw, AlertOctagon, HelpCircle, Tag, FileText, Package, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
 import PieceProductionFlow from './PieceProductionFlow';
 
-export default function CollectionPieceDetailPanel({
+const summaryStatus = {
+  approved: ['Aprovada', 'green'], active: ['Ativa', 'blue'],
+  rejected: ['Reprovada', 'red'], blocked: ['Bloqueada', 'amber'],
+  rework: ['Retrabalho', 'violet'], replaced: ['Substituída', 'blue'],
+  duplicated: ['Duplicada', 'amber'],
+};
+
+function SelectedPieceSummary({ piece, loading, onOpenTraceability, children }) {
+  const code = piece?.piece_uid || piece?.traceability_code || piece?.piece_code;
+  const length = piece?.length || piece?.length_mm || piece?.height;
+  const width = piece?.width || piece?.width_mm;
+  const thickness = piece?.thickness || piece?.thickness_mm;
+  const measurements = length && width ? `${[length, width, thickness].filter(Boolean).join(' × ')} mm` : '—';
+  const status = summaryStatus[piece?.status];
+  const heading = <><Package aria-hidden="true" />Peça selecionada</>;
+  return <section className="lf-selected-piece" aria-label="Peça selecionada">
+    <div className="lf-selected-piece-header">
+      {piece ? <details className="lf-selected-piece-details">
+        <summary aria-label="Peça selecionada, abrir detalhes" title="Abrir detalhes da peça">{heading}</summary>
+        <div>{children}</div>
+      </details> : <h3>{heading}</h3>}
+      {piece && onOpenTraceability && <Button type="button" variant="ghost" onClick={() => onOpenTraceability(piece)}>
+        Rastreabilidade <ChevronRight aria-hidden="true" />
+      </Button>}
+    </div>
+    {piece ? <dl>
+      <div><dt>Código</dt><dd>{code || '—'}</dd></div>
+      <div><dt>Descrição</dt><dd>{piece.piece_name || piece.description || '—'}</dd></div>
+      <div><dt>Medidas</dt><dd>{measurements}</dd></div>
+      <div><dt>Material</dt><dd>{piece.material_name || piece.material || piece.material_description || '—'}</dd></div>
+      <div><dt>Situação</dt><dd>{status ? <span className="lf-selected-piece-status" data-tone={status[1]}>{status[0]}</span> : piece.status || '—'}</dd></div>
+    </dl> : <p role="status">{loading ? 'Carregando detalhes da peça…' : 'Nenhuma peça selecionada'}</p>}
+  </section>;
+}
+
+export default function CollectionPieceDetailPanel(props) {
+  if (props.compact) return <SelectedPieceSummary {...props}><FullPieceDetailPanel {...props} /></SelectedPieceSummary>;
+  return <FullPieceDetailPanel {...props} />;
+}
+
+function FullPieceDetailPanel({
   piece,
   events = [],
   loading = false,

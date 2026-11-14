@@ -1,14 +1,29 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CalendarDays, Clock, Eye, Layers, MapPin, Monitor, User } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Clock, Ellipsis, Eye, Layers, MapPin, Monitor, User } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import {
   COLLECTION_STATES,
   collectionStateFromResult,
   isCollectionTerminalState,
 } from '@/lib/collectionStateMachine';
+
+const compactStatuses = {
+  [COLLECTION_STATES.APPROVED]: ['Aprovada', 'green'],
+  [COLLECTION_STATES.REJECTED]: ['Reprovada', 'red'],
+  [COLLECTION_STATES.BLOCKED]: ['Bloqueada', 'amber'],
+  [COLLECTION_STATES.DUPLICATED]: ['Duplicada', 'amber'],
+  [COLLECTION_STATES.CAPTURED_LOCAL]: ['Capturada local', 'neutral'],
+  [COLLECTION_STATES.PENDING_DATABASE]: ['Aguardando envio', 'neutral'],
+  [COLLECTION_STATES.DATABASE_ACKNOWLEDGED]: ['Registrada no banco', 'neutral'],
+  [COLLECTION_STATES.PROCESSING]: ['Processando', 'neutral'],
+  [COLLECTION_STATES.RETRYING]: ['Reenvio', 'neutral'],
+  [COLLECTION_STATES.PENDING_REVIEW]: ['Em revisão', 'amber'],
+  [COLLECTION_STATES.DEAD_LETTERED]: ['Análise manual', 'red'],
+};
 
 function formatStage(stage) {
   const labels = {
@@ -50,6 +65,8 @@ export default function CollectionReadItem({
   const isNotFound = ['not_found', 'invalid'].includes(readingStatus);
   const entryType = read.entry_type || read.result_payload?.entry_type || read.result_payload?.source;
   const isReplacementEntry = ['baixa_reposicao', 'replacement_approval'].includes(entryType) || isApprovedViaReplacement;
+  const canReportOccurrence = !!onCreateOccurrence && (isCollectionTerminalState(collectionState) || isApprovedViaReplacement || isRework);
+  const canRejectReading = canReject && isApproved && !pieceReplaced && !!read.piece_id && !!onReject;
   const readingStage = formatStage(read.reading_stage_name || read.operation_name || read.result_payload?.route?.step_name || read.current_stage_name);
   const currentPieceStage = read.piece_current_stage ? formatStage(read.piece_current_stage) : null;
   const traceabilityCode = isReplacementEntry
@@ -95,27 +112,49 @@ export default function CollectionReadItem({
     return <Badge variant="outline" className="text-[10px]">{readingStatus}</Badge>;
   };
 
-  if (compact) return (
-    <div className="lf-history-row" data-tone={isApproved || isApprovedViaReplacement ? 'green' : isRejected ? 'red' : isBlocked || isDuplicated ? 'amber' : 'neutral'} data-selected={Boolean(isSelected)}>
-      <time dateTime={read.created_at || undefined}>{formatHour(read.created_at)}</time>
-      <Button type="button" variant="link" className="lf-history-code" disabled={!read.piece_id} aria-pressed={Boolean(isSelected)}
-        aria-label={`Selecionar peça ${traceabilityCode}`} onClick={() => onSelect(read)}>{traceabilityCode}</Button>
-      <span className="lf-history-piece-name" title={read.piece_name}>{read.piece_name || '—'}</span>
-      <span className="lf-history-badge">{getStatusBadge()}</span>
-      <Dialog open={detailsOpen} onOpenChange={changeDetails}>
-        <DialogTrigger asChild>
-          <Button type="button" variant="outline" size="icon" className="lf-history-detail" aria-label={`Ver leitura ${traceabilityCode}`}><Eye aria-hidden="true" /></Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Detalhes da leitura</DialogTitle><DialogDescription>{traceabilityCode}</DialogDescription></DialogHeader>
-          <CollectionReadItem read={read} isSelected={isSelected} onSelect={onSelect} canReject={canReject}
-            onReject={onReject && (item => { changeDetails(false); onReject(item); })}
-            onCreateOccurrence={onCreateOccurrence && (item => { changeDetails(false); onCreateOccurrence(item); })}
-            onOpenTraceability={onOpenTraceability && (item => { changeDetails(false); onOpenTraceability(item); })} />
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
+  if (compact) {
+    const [label, tone] = isNotFound ? ['Não localizada', 'neutral']
+      : isRework ? ['Retrabalho', 'purple']
+      : isApprovedViaReplacement ? ['Aprovada via reposição', 'green']
+      : compactStatuses[collectionState] || [readingStatus || 'Sem situação', 'neutral'];
+    return (
+      <tr className="lf-history-row" data-tone={tone} data-selected={Boolean(isSelected)}>
+        <td><time title={formatDate(read.created_at)} dateTime={read.created_at || undefined}>{formatHour(read.created_at)}</time></td>
+        <td><Button type="button" variant="link" className="lf-history-code" disabled={!read.piece_id} aria-pressed={Boolean(isSelected)}
+          aria-label={`Selecionar peça ${traceabilityCode}`} onClick={() => onSelect(read)}>{traceabilityCode}</Button></td>
+        <td><span className="lf-history-piece-name" title={read.piece_name}>{read.piece_name || '—'}</span></td>
+        <td><span className="lf-history-status">{label}</span></td>
+        <td><div className="lf-history-row-actions">
+          <Dialog open={detailsOpen} onOpenChange={changeDetails}>
+            <DialogTrigger asChild>
+              <Button type="button" variant="outline" size="icon" className="lf-history-detail" aria-label={`Ver leitura ${traceabilityCode}`}><Eye aria-hidden="true" /></Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Detalhes da leitura</DialogTitle><DialogDescription>{traceabilityCode}</DialogDescription></DialogHeader>
+              <CollectionReadItem read={read} isSelected={isSelected} onSelect={onSelect} canReject={canReject}
+                onReject={onReject && (item => { changeDetails(false); onReject(item); })}
+                onCreateOccurrence={onCreateOccurrence && (item => { changeDetails(false); onCreateOccurrence(item); })}
+                onOpenTraceability={onOpenTraceability && (item => { changeDetails(false); onOpenTraceability(item); })} />
+            </DialogContent>
+          </Dialog>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="icon" className="lf-history-detail" aria-label={`Mais ações da leitura ${traceabilityCode}`}>
+                <Ellipsis aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => changeDetails(true)}>Ver detalhes</DropdownMenuItem>
+              {read.piece_id && <DropdownMenuItem onSelect={() => onSelect(read)}>Selecionar peça</DropdownMenuItem>}
+              {canReportOccurrence && <DropdownMenuItem onSelect={() => onCreateOccurrence(read)}>Registrar ocorrência</DropdownMenuItem>}
+              {canRejectReading && <DropdownMenuItem onSelect={() => onReject(read)}>Reprovar peça</DropdownMenuItem>}
+              {read.piece_id && onOpenTraceability && <DropdownMenuItem onSelect={() => onOpenTraceability(read)}>Rastreabilidade</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div></td>
+      </tr>
+    );
+  }
 
   return (
     <div
@@ -221,7 +260,7 @@ export default function CollectionReadItem({
 
       {/* Ações rápidas no card */}
       <div className="flex flex-wrap gap-2 pt-1.5" onClick={(e) => e.stopPropagation()}>
-        {onCreateOccurrence && (isCollectionTerminalState(collectionState) || isApprovedViaReplacement || isRework) && (
+        {canReportOccurrence && (
           <Button
             type="button"
             size="sm"
@@ -232,7 +271,7 @@ export default function CollectionReadItem({
             <AlertTriangle className="w-3 h-3 mr-1" /> Ocorrência
           </Button>
         )}
-        {canReject && isApproved && !pieceReplaced && read.piece_id && (
+        {canRejectReading && (
           <Button
             type="button"
             size="sm"
@@ -243,7 +282,7 @@ export default function CollectionReadItem({
             Reprovar
           </Button>
         )}
-        {read.piece_id && (
+        {read.piece_id && onOpenTraceability && (
           <Button
             type="button"
             size="sm"
