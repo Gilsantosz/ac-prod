@@ -101,6 +101,10 @@ test('fontes lentas do Painel são serializadas no início, nas revisões perió
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.clock.fastForward(1_000);
     await expect.poll(() => state.revisionReads.length).toBeGreaterThan(beforeInitialRevision);
+    await page.clock.fastForward(1_000);
+    // A first revision may start a second snapshot. Include its full
+    // manifest, batch and final manifest before checking an unchanged cursor.
+    await expect.poll(() => count('external:') % 3).toBe(0);
     await expect.poll(() => state.active.size).toBe(0);
     expect(state.maxFamilies).toBe(1);
     expect(state.maxRequests).toBe(1);
@@ -152,15 +156,18 @@ test('fontes lentas do Painel são serializadas no início, nas revisões perió
 
     state.failExternal = true;
     await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
-    await expect(page.getByText(/Não foi possível confirmar as baixas confirmadas/)).toBeVisible();
+    const auditNotice = page.getByRole('alert').filter({ hasText: 'O Painel vai tentar novamente.' });
+    await expect(auditNotice).toBeVisible();
     await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
     const afterError = count(state.failedFamily);
-    await page.clock.fastForward(121_000);
+    await page.clock.fastForward(31_000);
     await expect.poll(() => state.active.size).toBe(0);
     expect(count(state.failedFamily)).toBe(afterError);
-    await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
-    await expect(page.getByText(/Não foi possível confirmar as baixas confirmadas/)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
+    await page.clock.fastForward(61_000);
+    await page.clock.fastForward(1_000);
+    await expect.poll(() => count(state.failedFamily)).toBeGreaterThan(afterError);
+    await expect(auditNotice).toHaveCount(0);
+    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('10');
     expect(state.maxFamilies).toBe(1);
     expect(state.maxRequests).toBe(1);
     expect(errors).toEqual([]);
