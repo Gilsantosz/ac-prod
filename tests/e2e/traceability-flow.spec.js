@@ -516,7 +516,7 @@ test('fluxo principal de entrada e rastreabilidade produtiva', async ({ page }) 
 
   await expect(page.getByText('LSM-TEST-001', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Últimas leituras')).toBeVisible();
-  await expect(page.getByText('Reprovadas', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.lf-collection-shift-panel').getByText('Reprovadas', { exact: true })).toBeVisible();
   expect(state.readings).toHaveLength(2);
 });
 
