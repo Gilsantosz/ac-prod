@@ -125,8 +125,11 @@ describe('Central do Turno', () => {
     expect(within(screen.getByRole('list', { name: 'Células do turno' })).getAllByRole('listitem')).toHaveLength(1);
     expect(within(metrics).getByText('40%')).toBeInTheDocument();
 
-    // Nenhum filtro releu produção, metas, resumo, alertas ou roteiro.
-    expect(reads()).toEqual(before);
+    // Lote e célula não releram nada; o pedido só refez o resumo de alertas, filtrado no servidor.
+    expect(fetchMesAlerts).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), { resolved: false, search: '147002' });
+    expect(reads()).toEqual(before.map((count, index) => (index === 4 ? count + 1 : count)));
+    // Célula + pedido: o resumo não cruza origem e pedido, então o total de reposições fica indisponível.
+    expect(within(metrics).getByText('Célula com lote ou pedido: total não disponível')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Limpar filtros/ }));
     expect(await within(metrics).findByText('25%')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: /Pedidos do lote/ })).not.toBeInTheDocument();

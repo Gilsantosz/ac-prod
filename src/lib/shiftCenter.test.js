@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ageLabel, applyShiftFilters, buildCellBoard, buildDataHealth, buildProductionTrend, consolidateRoute, groupAlertsByCause, isOlderThan,
-  orderRouteRows, rankLots, shiftPeriod, stageCodeForCell,
+  orderRouteRows, rankLots, shiftPeriod, stageCodeForCell, alertServerSearch,
 } from './shiftCenter';
 
 const cell = (name, produced, target, attainment, extra = {}) => ({ cell: name, metric_unit: 'pieces', unitLabel: 'peças', produced, target, attainment, count: 1, ...extra });
@@ -122,10 +122,11 @@ describe('Central do Turno — roteiro produtivo e filtros', () => {
         { general_lot_code: '16012', lot_code: 'L-3', order_number: '150000', customer_name: 'CLIENTE C', open: 2 },
       ],
       by_cell: [{ cell: 'Corte', open: 300 }, { cell: 'Borda', open: 165 }] },
+    // Mesmo formato do get_mes_dashboard_summary_v1: metadata só com type, general_lot_code e piece_count.
     alerts: [
-      { cell: 'Corte', severity: 'high', _count: 3, metadata: { type: 'late_lot', general_lot_code: '16002', order_number: '147001', customer_name: 'CLIENTE A' } },
-      { cell: 'Borda', severity: 'warning', _count: 2, metadata: { type: 'stuck_pieces_group', general_lot_code: '16002', order_number: '147002' } },
-      { cell: 'Corte', severity: 'warning', _count: 5, metadata: { type: 'collection_error', general_lot_code: '16012' } },
+      { cell: 'Corte', severity: 'high', _count: 3, metadata: { type: 'late_lot', general_lot_code: '16002', piece_count: 0 } },
+      { cell: 'Borda', severity: 'warning', _count: 2, metadata: { type: 'stuck_pieces_group', general_lot_code: '16002', piece_count: 6 } },
+      { cell: 'Corte', severity: 'warning', _count: 5, metadata: { type: 'collection_error', general_lot_code: '16012', piece_count: 0 } },
     ],
     boardRows: [{ cell: 'Corte' }, { cell: 'Borda' }],
   };
@@ -149,10 +150,26 @@ describe('Central do Turno — roteiro produtivo e filtros', () => {
     expect(total(view.alerts)).toBe(5);
   });
 
-  it('filtro por pedido dentro do lote', () => {
-    const view = applyShiftFilters(source, { lot: 'b1', order: { id: 'p2', order: '147002', lotCode: 'L-2' } });
+  it('filtro por pedido dentro do lote: reposições aqui, alertas pelo filtro do servidor (o resumo não traz pedido)', () => {
+    const order = { id: 'p2', order: '147002', lotCode: 'L-2' };
+    const view = applyShiftFilters(source, { lot: 'b1', order });
     expect(view.replacements.by_lot.map(row => row.order_number)).toEqual(['147002']);
-    expect(view.alerts.map(alert => alert.metadata.order_number)).toEqual(['147002']);
+    // Os grupos já chegam filtrados pelo pedido no servidor; o filtro local não pode zerá-los por falta do campo.
+    expect(total(view.alerts)).toBe(5);
+    expect(alertServerSearch({ lots: LOTS, order, search: 'ignorado' })).toBe('147002');
+  });
+
+  it('busca de alertas vai ao servidor, exceto quando o texto é código de lote', () => {
+    expect(alertServerSearch({ lots: LOTS, search: ' Cliente A ' })).toBe('Cliente A');
+    expect(alertServerSearch({ lots: LOTS, search: '1601' })).toBe('');
+    expect(alertServerSearch({ lots: LOTS, search: '' })).toBe('');
+  });
+
+  it('célula junto com lote, pedido ou busca: total de reposições indisponível, nunca o de todas as células', () => {
+    const view = applyShiftFilters(source, { lot: 'b1', cell: 'Borda' });
+    expect(view.replacements).toEqual(expect.objectContaining({ open: null, unavailable: true, partial: false }));
+    expect(applyShiftFilters(source, { search: 'cliente a', cell: 'Corte' }).replacements.unavailable).toBe(true);
+    expect(applyShiftFilters(source, { cell: 'Borda' }).replacements).toEqual(expect.objectContaining({ open: 165, unavailable: false }));
   });
 
   it('filtro por célula recorta alertas, origem das reposições e linhas de meta, tratando acento e caixa', () => {
@@ -168,7 +185,7 @@ describe('Central do Turno — roteiro produtivo e filtros', () => {
     const byCustomer = applyShiftFilters(source, { search: 'cliente a' });
     expect(byCustomer.lots.total).toBe(3);
     expect(byCustomer.replacements.by_lot.map(row => row.order_number)).toEqual(['147001']);
-    expect(total(byCustomer.alerts)).toBe(3);
+    expect(total(byCustomer.alerts)).toBe(10);
     expect(applyShiftFilters(source, { status: 'done' }).lots.done.map(row => row.code)).toEqual(['15990']);
     expect(applyShiftFilters(source, { status: 'active' }).lots.total).toBe(2);
   });

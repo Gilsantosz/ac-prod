@@ -221,7 +221,19 @@ export function consolidateRoute({ lots = [], routes = {}, orderId = '', cell = 
 
 const matchesSearch = (search, ...values) => !search || values.some(value => plain(value).includes(search));
 const alertCell = alert => alert?.cell || alert?.metadata?.cell_name || '';
-const alertOrder = alert => alert?.metadata?.order_number || alert?.metadata?.client_lot_code || alert?.metadata?.lot_code || '';
+
+/**
+ * Texto enviado ao resumo de alertas (filtro `search` do próprio servidor, que procura em pedido,
+ * cliente e mensagem). Pedido escolhido tem prioridade; uma busca que é código de lote fica no
+ * filtro local por lote, porque o servidor não procura o lote geral nesse campo.
+ */
+export function alertServerSearch({ lots = { active: [], done: [] }, order = null, search = '' } = {}) {
+  if (order) return String(order.order || order.lotCode || '').trim();
+  const text = plain(search);
+  if (!text) return '';
+  const hitsLot = [...(lots.active || []), ...(lots.done || [])].some(row => plain(row.code).includes(text));
+  return hitsLot ? '' : String(search).trim();
+}
 
 /**
  * Aplica os filtros da tela (lote, pedido, célula, situação e busca) sobre o
@@ -252,17 +264,20 @@ export function applyShiftFilters({ lots = { active: [], done: [] }, replacement
     && (searchHitsLot || matchesSearch(search, row.order_number, row.lot_code, row.customer_name, row.general_lot_code)));
   const byCell = (replacements?.by_cell || []).filter(row => !cell || sameText(row.cell, cell));
   const narrowedByLot = Boolean(scopedCodes || order || (search && !searchHitsLot));
+  // O resumo traz reposições por pedido e por célula de origem em listas independentes: a interseção
+  // (célula + lote/pedido/busca) não existe nos dados lidos e fica indisponível, sem total inventado.
+  const unavailable = narrowedByLot && Boolean(cell);
   const replacementView = replacements ? {
     ...replacements, by_lot: byLot, by_cell: byCell,
     // Com recorte de lote/pedido/busca o total vem só da lista (os pedidos mais antigos); com célula, da origem.
-    open: narrowedByLot ? byLot.reduce((sum, row) => sum + num(row.open), 0) : cell ? byCell.reduce((sum, row) => sum + num(row.open), 0) : num(replacements.open),
-    partial: narrowedByLot, filtered: narrowedByLot || Boolean(cell),
+    open: unavailable ? null : narrowedByLot ? byLot.reduce((sum, row) => sum + num(row.open), 0) : cell ? byCell.reduce((sum, row) => sum + num(row.open), 0) : num(replacements.open),
+    partial: narrowedByLot && !unavailable, filtered: narrowedByLot || Boolean(cell), unavailable,
   } : null;
 
+  // O resumo de alertas do banco agrupa por célula, tipo, gravidade, dia e lote geral: não traz pedido
+  // nem cliente. Pedido e busca são aplicados no servidor (alertServerSearch); aqui só célula e lote.
   const alertView = alerts ? alerts.filter(alert => (!cell || sameText(alertCell(alert), cell))
-    && (!scopedCodes || inLotScope(alert.metadata?.general_lot_code))
-    && inOrder(alertOrder(alert))
-    && (searchHitsLot || matchesSearch(search, alertOrder(alert), alert.metadata?.customer_name, alert.metadata?.general_lot_code, alert.message))) : null;
+    && (!scopedCodes || inLotScope(alert.metadata?.general_lot_code))) : null;
 
   return {
     lots: { ...lots, active, done, total: shown.length, average: shown.length ? Math.round((shown.reduce((sum, row) => sum + row.progress, 0) / shown.length) * 10) / 10 : null },

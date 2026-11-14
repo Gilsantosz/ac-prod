@@ -24,7 +24,7 @@ import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { buildDailyTrend, fetchMesAlerts } from '@/lib/mesAlertsDashboard';
 import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
 import {
-  ageLabel, applyShiftFilters, buildCellBoard, buildDataHealth, buildProductionTrend, consolidateRoute, fetchLotOrders, fetchLotRouteMetrics,
+  ageLabel, alertServerSearch, applyShiftFilters, buildCellBoard, buildDataHealth, buildProductionTrend, consolidateRoute, fetchLotOrders, fetchLotRouteMetrics,
   fetchShiftCenterSummary, groupAlertsByCause, isOlderThan, orderRouteRows, rankLots, ROUTE_STAGES, sameName, shiftPeriod, stageCodeForCell,
 } from '@/lib/shiftCenter';
 import ShiftCenterShortcuts from '@/components/management/ShiftCenterShortcuts';
@@ -36,6 +36,7 @@ import '@/styles/shift-center.css';
 const REFRESH_MS = 60_000;
 const SLOW_REFRESH_MS = 5 * REFRESH_MS;
 const ROUTE_PARALLEL = 2;
+const SEARCH_DELAY_MS = 400;
 const EMPTY = Object.freeze([]);
 // Orçamento de atualização, como no painel: avisos remotos não relêem antes do intervalo e erro espera o Atualizar.
 const budget = ms => ({ manualRecoveryOnError: true, minRefreshIntervalMs: ms, recoveryStaleTimeMs: ms });
@@ -163,8 +164,9 @@ function ReplacementsPanel({ replacements, loading, error }) {
   return <ReferencePanel title="Reposições abertas" icon={RotateCcw}
     description="Pedidos esperando peça de reposição, da mais antiga para a mais nova. Acima de 24 h trava a separação."
     actions={<PanelLink to="/reposicao?prazo=atrasadas">Atrasadas</PanelLink>}>
-    <PanelState loading={loading} error={error} empty={replacements && !replacements.open && 'Nenhuma reposição aberta neste recorte.'}>
+    <PanelState loading={loading} error={error} empty={replacements && replacements.open === 0 && 'Nenhuma reposição aberta neste recorte.'}>
       {replacements && <>
+        {replacements.unavailable && <p role="note" className="mb-2 text-[11px] text-muted-foreground">A reposição é registrada por pedido e por célula de origem em contagens separadas; com célula e lote ou pedido juntos, os pedidos abaixo incluem todas as células.</p>}
         <ul className="space-y-2" aria-label="Reposições por pedido">
           {(replacements.by_lot || []).map(row => {
             const late = isOlderThan(row.oldest_at, 24, now);
@@ -312,8 +314,6 @@ function ShiftCenterContent({ scope, userId, user }) {
   const external = useQuery({ queryKey: [...key, 'external', scope.cellNames, range.from], ...slowQuery,
     queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(today, ANNUAL_FILTER_DISABLED, { ...readOptions, dateRange: { from: range.from, to: range.to }, partitioned: true, signal }) });
   const summary = useQuery({ queryKey: [...key, 'summary'], ...QUERY, meta: budget(REFRESH_MS), queryFn: ({ signal }) => fetchShiftCenterSummary({ signal }) });
-  const alerts = useQuery({ queryKey: [...key, 'alerts'], ...QUERY, meta: budget(REFRESH_MS), enabled: can.alerts,
-    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, { resolved: false }) });
 
   // Roteiro: a mesma leitura do Acompanhamento de Lotes, um lote aberto por vez (no máximo duas
   // simultâneas) e renovada só a cada 5 min. Filtros reaproveitam o que já está em memória.
@@ -351,6 +351,13 @@ function ShiftCenterContent({ scope, userId, user }) {
   const rankedLots = useMemo(() => rankLots(summary.data?.lots), [summary.data]);
   const orderOptions = orders.data || EMPTY;
   const selectedOrder = orderOptions.find(order => order.id === filters.orderId) || null;
+  // Pedido e busca filtram os alertas no servidor (o resumo não traz pedido nem cliente). A busca
+  // espera a digitação parar; os números anteriores ficam na tela até a resposta chegar.
+  const [typedSearch, setTypedSearch] = useState('');
+  useEffect(() => { const timer = setTimeout(() => setTypedSearch(filters.search), SEARCH_DELAY_MS); return () => clearTimeout(timer); }, [filters.search]);
+  const alertSearch = alertServerSearch({ lots: rankedLots, order: selectedOrder, search: typedSearch });
+  const alerts = useQuery({ queryKey: [...key, 'alerts', alertSearch], ...QUERY, placeholderData: keepPreviousData, meta: budget(REFRESH_MS), enabled: can.alerts,
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, { resolved: false, ...(alertSearch && { search: alertSearch }) }) });
   const view = useMemo(() => applyShiftFilters({ lots: rankedLots, replacements: summary.data?.replacements, alerts: alerts.data || null },
     { lot: filters.lot, order: selectedOrder, cell: filters.cell, status: filters.status, search: filters.search }),
   [rankedLots, summary.data, alerts.data, filters, selectedOrder]);
@@ -444,9 +451,10 @@ function ShiftCenterContent({ scope, userId, user }) {
         helper={`${fmt(route.totals.completed)} de ${fmt(route.totals.required)} peças-etapa concluídas`}
         caption={route.heaviest ? `${routeScope} · maior pendência: ${route.heaviest.label}` : `${routeScope} · andamento por etapa`} />}
       {can.replacements && <MesKpi as={Link} to={replacements?.delayed && !replacements.filtered ? '/reposicao?prazo=atrasadas' : '/reposicao'} label="Reposições abertas" icon={RotateCcw}
-        tone={replacements?.open ? 'rose' : 'green'} color={replacements?.open ? KPI_COLOR.rose : KPI_COLOR.green} value={summary.isLoading ? '…' : fmt(replacements?.open)}
+        tone={replacements?.unavailable ? 'blue' : replacements?.open ? 'rose' : 'green'} color={replacements?.unavailable ? KPI_COLOR.blue : replacements?.open ? KPI_COLOR.rose : KPI_COLOR.green}
+        value={summary.isLoading ? '…' : replacements?.unavailable ? '—' : fmt(replacements?.open)}
         sparkline={(replacements?.by_cell || []).length > 1 ? replacements.by_cell.map(row => Number(row.open) || 0) : EMPTY} sparklineLabel="Reposições por célula de origem"
-        caption={!replacements?.open ? 'Nada aguardando reposição neste recorte' : replacements.partial ? 'Recorte entre os pedidos mais antigos' : replacements.filtered ? 'Abertas com origem nesta célula'
+        caption={replacements?.unavailable ? 'Célula com lote ou pedido: total não disponível' : !replacements?.open ? 'Nada aguardando reposição neste recorte' : replacements.partial ? 'Recorte entre os pedidos mais antigos' : replacements.filtered ? 'Abertas com origem nesta célula'
           : `${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}`} />}
       {can.alerts && <MesKpi as={Link} to="/alertas-mes/dashboard" label="Alertas ativos" icon={BellRing} tone="violet" color={KPI_COLOR.violet}
         value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)} sparkline={alertTrend} sparklineLabel="Alertas ativos por dia"
