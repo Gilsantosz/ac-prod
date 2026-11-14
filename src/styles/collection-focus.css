@@ -26,7 +26,7 @@
   color: var(--focus-main);
 }
 
-:root.dark .lf-focus-workspace {
+:root.dark .lf-focus-workspace.lf-operations {
   --focus-surface: #1c262e;
   --focus-field: #222d35;
   --focus-line: #34434d;
@@ -151,7 +151,7 @@
 .lf-focus-reader-heading h3 { font-size: 16px; font-weight: 680; }
 .lf-focus-reading-mode { display: flex; align-items: center; gap: 6px; background: var(--focus-field); color: var(--focus-muted); border: 1px solid var(--focus-line); border-radius: 8px; padding: 5px 9px; font-size: 12px; }
 .lf-focus-workspace .lf-tag-form { display: grid; gap: 9px; }
-.lf-focus-workspace .lf-production-input {
+:root .lf-focus-workspace .lf-tag-form .lf-tag-field .lf-production-input {
   min-height: clamp(68px, 10vh, 90px);
   padding-left: 60px;
   padding-right: 91px;
@@ -163,7 +163,7 @@
   font-size: clamp(19px, 2.35vw, 33px);
   letter-spacing: -.017em;
 }
-.lf-focus-workspace .lf-production-input::placeholder { color: var(--focus-main); opacity: 1; }
+:root .lf-focus-workspace .lf-tag-form .lf-tag-field .lf-production-input::placeholder { color: var(--focus-main); opacity: 1; }
 .lf-focus-workspace .lf-tag-count { padding: 0; border: 0; background: none; font-family: inherit; font-weight: 500; color: var(--focus-muted); }
 .lf-focus-scanner > [role="status"]:not(.lf-focus-result), .lf-focus-scanner > div:not([class]) { margin-bottom: 8px; }
 .lf-focus-footer { display: grid; place-items: center; min-height: 64px; border-top: 1px solid var(--focus-line); }
@@ -182,7 +182,7 @@
   .lf-focus-result { min-height: 218px; }
   .lf-focus-result .lf-result-icon { width: 52px; height: 52px; }
   .lf-focus-result .lf-result-icon svg { width: 31px; height: 31px; }
-  .lf-focus-workspace .lf-production-input { padding-left: 44px; padding-right: 62px; min-height: 66px; }
+  :root .lf-focus-workspace .lf-tag-form .lf-tag-field .lf-production-input { padding-left: 44px; padding-right: 62px; min-height: 66px; font-size: clamp(16px, 4.8vw, 19px); }
   .lf-focus-workspace .lf-tag-field > svg { left: 12px; width: 20px; height: 20px; }
   .lf-focus-workspace .lf-tag-count { right: 10px; }
 }
