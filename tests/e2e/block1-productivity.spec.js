@@ -245,6 +245,10 @@ if (phase === 'after') {
     await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
     await expect(page.locator('.productivity-tv-actions >button')).toHaveCount(6);
     await expect(page.locator('.dashboard-sortable-panel')).toHaveCount(4);
+    // Reserve space for font metrics and wrapped text in the TV header.
+    await page.locator('.productivity-tv-header').evaluate(header => {
+      header.style.minHeight = `${header.getBoundingClientRect().height + 24}px`;
+    });
     const bounds = await page.locator('.productivity-tv-shell').evaluate(element => ({
       width: innerWidth, height: innerHeight, scrollHeight: element.scrollHeight, scrollWidth: document.documentElement.scrollWidth,
       chartTop: element.querySelector('.dashboard-sortable-panel').getBoundingClientRect().top,
