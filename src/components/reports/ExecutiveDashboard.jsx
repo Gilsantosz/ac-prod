@@ -16,7 +16,24 @@ export function ExecutiveGoalCoverage({ analysis }) {
   return <details className="report-support-context executive-kpi-coverage"><summary>{unavailable || analysis.goalCoverage.linked < analysis.goalCoverage.groups ? <Info aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}{unavailable ? 'Base aguardando confirmação' : `${analysis.goalCoverage.linked}/${analysis.goalCoverage.groups} grupos com meta compatível`}</summary><div className="space-y-2 pt-3 text-xs text-muted-foreground"><p>{analysis.goalCoverage.inherited} meta(s) herdadas do cadastro vigente. Confira os vínculos no cadastro de metas.</p>{analysis.units.map(unit => <p key={unit.key}>{unit.unitLabel}: {unit.attainment == null ? 'Sem base comparável completa.' : unit.attainment >= 100 ? `${formatMetric(Math.max(0, unit.produced - unit.target))} acima da meta.` : `Restam ${formatMetric(unit.gap)} para a meta.`}</p>)}{hasExternal && <p>Somente as paradas dos apontamentos. Baixas confirmadas não informam paradas.</p>}</div></details>;
 }
 
-export default function ExecutiveDashboard({ analysis, showCoverage = true }) {
+function ProductionTrend({ values, label }) {
+  if (!values || values.filter(Number.isFinite).length < 2) return null;
+  const known = values.filter(Number.isFinite);
+  const min = Math.min(...known), max = Math.max(...known);
+  const width = 100, height = 38;
+  const points = values.map((value, index) => Number.isFinite(value)
+    ? [2 + index * 96 / (values.length - 1), max === min ? 21 : 32 - (value - min) * 26 / (max - min)]
+    : null);
+  const path = points.map((point, index) => point ? `${points[index - 1] ? 'L' : 'M'}${point.join(' ')}` : '').join(' ');
+  return <svg className="production-kpi-sparkline" viewBox={`0 0 ${width} ${height}`} role="img"
+    aria-label={`${label}, últimos ${values.length} dias: ${values.map(value => Number.isFinite(value) ? formatMetric(value) : 'sem base').join(', ')}`}>
+    <path d={path} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+    {points.map((point, index) => point && !points[index - 1] && !points[index + 1]
+      ? <circle key={index} cx={point[0]} cy={point[1]} r="2" fill="currentColor" /> : null)}
+  </svg>;
+}
+
+export default function ExecutiveDashboard({ analysis, showCoverage = true, compact = false, trend }) {
   if (!analysis) return null;
   const linked = Boolean(analysis.goalCoverage);
   const unavailable = linked && analysis.status !== 'ready';
@@ -27,7 +44,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true }) {
     { label: 'Atingimento da meta', field: 'attainment', note: 'Avanço sobre a meta integral do período. Não é OEE.' },
     { label: 'Paradas registradas', field: 'downtime', note: 'Minutos apontados; não é tempo de máquina disponível.' },
   ];
-  return <section aria-label="Indicadores de produção e metas" className="executive-kpis report-executive" data-testid="executive-kpis">
+  return <section aria-label="Indicadores de produção e metas" className={`executive-kpis report-executive${compact ? ' production-kpis-compact' : ''}`} data-testid="executive-kpis">
     <div className="report-four-metrics">
       {cards.map(({ label, field, note }) => {
         const { icon: Icon, tone } = styles[field];
@@ -48,6 +65,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true }) {
             </div>;
           })}</div> : <p className="report-metric-warning">{unavailable ? analysis.status === 'loading' ? 'Carregando base' : 'Base indisponível' : 'Sem registros'}</p>}
           <p className="executive-kpi-note">{note}</p>
+          {compact && <ProductionTrend values={trend?.[field]} label={label} />}
         </article>;
       })}
     </div>

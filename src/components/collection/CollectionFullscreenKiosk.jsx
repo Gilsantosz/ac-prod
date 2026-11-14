@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { cloneElement, isValidElement, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Minimize2, 
@@ -6,12 +6,15 @@ import {
   CheckCircle2, 
   XCircle, 
   Clock, 
-  User, 
-  Activity, 
+  Activity,
+  ChartNoAxesColumnIncreasing,
+  History,
   Wifi,
   WifiOff
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import LeoLogo from '@/components/ui/LeoLogo';
 import TraceabilityScannerPanel from '@/components/traceability/TraceabilityScannerPanel';
 import CollectionRecentReadsPanel from '@/components/collection/CollectionRecentReadsPanel';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
@@ -73,8 +76,13 @@ export default function CollectionFullscreenKiosk({
   modalOpen = false,
   volumeEntry,
 }) {
+  const [activePanel, setActivePanel] = useState(null);
+
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) {
+      setActivePanel(null);
+      return undefined;
+    }
     const previousFocusLayer = document.documentElement.getAttribute('data-collection-focus');
     document.documentElement.setAttribute('data-collection-focus', 'true');
     const previousBodyOverflow = document.body.style.overflow;
@@ -131,77 +139,69 @@ export default function CollectionFullscreenKiosk({
   const shiftRejected = cellStats?.shiftRejected ?? '—';
   const shiftBlocked = cellStats?.shiftBlocked ?? '—';
 
+  const returnToScanner = (event) => {
+    if (mode !== 'scanner' || modalOpen || activeDowntime) return;
+    event.preventDefault();
+    requestAnimationFrame(() => {
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      document.querySelector('.lf-focus-workspace .lf-production-input:enabled')?.focus({ preventScroll: true });
+    });
+  };
+
   const kioskMarkup = (
-    <div 
-      className="leoflow-workspace lf-operations lf-focus-workspace fixed left-0 top-0 right-0 bottom-0 z-[9999] flex h-[100dvh] w-[100dvw] max-h-[100dvh] max-w-[100dvw] flex-col overflow-y-auto overscroll-contain bg-background text-foreground"
-      style={{ margin: 0 }}
-      data-testid="collection-fullscreen-kiosk"
-    >
-      <header className="shrink-0 border-b border-border/70 bg-card px-4 py-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3"><h1 className="text-xl font-black sm:text-2xl">Coleta em modo foco</h1><span className="rounded-lg border border-border/70 bg-secondary/20 px-3 py-2 text-sm text-muted-foreground">{cellName || 'Célula não selecionada'}{machine?.name ? ` · ${machine.name}` : ''} · {shift}</span></div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-2 rounded-lg border border-border/70 bg-secondary/10 px-3 py-2 text-xs font-semibold"><User className="h-4 w-4" />{operator || 'Operador'}</span>
-          <span className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${online ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>{online ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}{online ? 'Online' : 'Offline'}</span>
-          <Button variant="outline" size="sm" type="button" onClick={onOpenDowntime} className="h-9 gap-2 rounded-lg border-amber-500/20 bg-amber-500/10 text-xs font-semibold text-amber-700 dark:text-amber-300"><AlertTriangle className="h-4 w-4" />Registrar Parada</Button>
-          <Button variant="outline" size="sm" type="button" onClick={onClose} className="h-9 gap-2 rounded-lg text-xs font-semibold" title="Sair do Modo Foco (ESC)"><Minimize2 className="h-4 w-4" /><span>Sair Tela Cheia</span><kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">Esc</kbd></Button>
+    <div className="leoflow-workspace lf-operations lf-focus-workspace fixed inset-0 z-[9999] h-[100dvh] w-[100dvw] overflow-y-auto overscroll-contain"
+      data-testid="collection-fullscreen-kiosk">
+      <header className="lf-focus-header">
+        <div className="lf-focus-station">
+          <LeoLogo size="sm" />
+          <div><h1>Modo Foco</h1><p>{[cellName || 'Célula não selecionada', machine?.name, shift].filter(Boolean).join(' · ')}</p></div>
+        </div>
+        <div className="lf-focus-actions">
+          <span className={online ? 'lf-focus-online' : 'lf-focus-offline'}>{online ? <Wifi size={15} /> : <WifiOff size={15} />}{online ? 'Online' : 'Offline'}</span>
+          <Button variant="outline" type="button" onClick={onOpenDowntime} className="lf-focus-stop"><AlertTriangle aria-hidden="true" />Registrar parada</Button>
+          <Button variant="outline" type="button" onClick={onClose} title="Sair do Modo Foco (ESC)" aria-label="Sair do foco">
+            <Minimize2 aria-hidden="true" /><span>Sair do foco</span><kbd>Esc</kbd>
+          </Button>
         </div>
       </header>
-      {team && <div className="px-4 pt-3 sm:px-6"><CollectionTeamBanner team={team} operator={operator} cellName={cellName} machineName={machine?.name} /></div>}
 
-      {/* ─── Banner de Parada Ativa se existir ────────────────────────────── */}
-      {activeDowntime && (
-        <div className="p-4 sm:px-6">
-          <ActiveDowntimeBanner
+      <main className="lf-focus-main">
+        <div className="lf-focus-console">
+          <dl className="lf-focus-lot" aria-label="Lote em coleta">
+            <div><dt>Lote geral</dt><dd>{currentGeneralLot?.general_lot_code || '—'}</dd></div>
+            <div><dt>Pedido</dt><dd>{currentClientLotCode || '—'}</dd></div>
+          </dl>
+          {activeDowntime && <ActiveDowntimeBanner activeDowntime={activeDowntime} onDowntimeFinished={() => {
+            refetchActiveDowntime?.();
+            refreshData?.();
+          }} />}
+          {idlePrompt}
+          <TraceabilityScannerPanel
+            focus
+            mode={mode}
+            onModeChange={setMode}
+            onRead={handleRead}
+            loading={false}
+            feedback={feedback}
+            cellName={cellName}
+            shift={shift}
+            operator={operator}
+            machine={machine}
+            modalOpen={modalOpen || Boolean(activePanel)}
+            volumeEntry={isValidElement(volumeEntry) ? cloneElement(volumeEntry, { idPrefix: 'focus-volume' }) : volumeEntry}
+            contextReady={contextReady}
+            contextMessage={contextMessage}
             activeDowntime={activeDowntime}
-            onDowntimeFinished={() => {
-              refetchActiveDowntime?.();
-              refreshData?.();
-            }}
           />
         </div>
-      )}
+      </main>
 
-      {idlePrompt && <div className="px-4 pt-3 sm:px-6">{idlePrompt}</div>}
-
-      {/* ─── Conteúdo Principal Kiosk ───────────────────────────────────────── */}
-      <main className="flex-1 p-3 sm:p-5 space-y-4 max-w-[2000px] w-full mx-auto">
-
-        {/* 1. Lotes em Andamento & Progresso Geral Banner */}
-        <CollectionLotBanner
-          generalLot={currentGeneralLot}
-          clientLotCode={currentClientLotCode}
-          customerName={currentCustomerName}
-          clientLotProgress={currentClientLotProgress}
-          cellStats={cellStats}
-          focus
-        />
-
-        {/* 4. Área de Coleta Principal (Bipagem / Scanner Físico / Câmera / Manual) */}
-        <section className="lf-focus-reader-grid grid items-start gap-4 xl:grid-cols-[1.25fr_1fr]">
-          <div className="lf-focus-reader min-w-0">
-            <TraceabilityScannerPanel
-              focus
-              mode={mode}
-              onModeChange={setMode}
-              onRead={handleRead}
-              loading={false}
-              feedback={feedback}
-              cellName={cellName}
-              shift={shift}
-              operator={operator}
-              machine={machine}
-              modalOpen={modalOpen}
-              volumeEntry={React.isValidElement(volumeEntry) ? React.cloneElement(volumeEntry, { idPrefix: 'focus-volume' }) : volumeEntry}
-              contextReady={contextReady}
-              contextMessage={contextMessage}
-              onOpenDowntime={onOpenDowntime}
-              activeDowntime={activeDowntime}
-            />
-          </div>
-
-          {/* 5. Painel de Leituras Recentes em Tempo Real */}
-          <div className="lf-focus-history min-w-0 h-full flex flex-col">
-            <div className="flex-1 min-h-[350px]">
+      <footer className="lf-focus-footer">
+        <nav aria-label="Consulta rápida">
+          <Dialog open={activePanel === 'history'} onOpenChange={value => setActivePanel(value ? 'history' : null)}>
+            <DialogTrigger asChild><Button variant="ghost" type="button"><History aria-hidden="true" />Histórico</Button></DialogTrigger>
+            <DialogContent className="lf-focus-drawer" onCloseAutoFocus={returnToScanner}>
+              <DialogHeader><DialogTitle>Histórico da coleta</DialogTitle><DialogDescription>Leituras da célula e detalhes das peças.</DialogDescription></DialogHeader>
               <CollectionRecentReadsPanel
                 cellId={cellId}
                 cellName={cellName}
@@ -210,9 +210,9 @@ export default function CollectionFullscreenKiosk({
                 shift={shift}
                 selectedPiece={selectedPiece}
                 onSelectPiece={onSelectPiece}
-                onRejectPiece={handleOpenRejectModal}
-                onCreateOccurrence={handleOpenReadingOccurrence}
-                onOpenTraceability={handleOpenTraceabilityDrawer}
+                onRejectPiece={handleOpenRejectModal && (read => { setActivePanel(null); handleOpenRejectModal(read); })}
+                onCreateOccurrence={handleOpenReadingOccurrence && (read => { setActivePanel(null); handleOpenReadingOccurrence(read); })}
+                onOpenTraceability={handleOpenTraceabilityDrawer && (read => { setActivePanel(null); handleOpenTraceabilityDrawer(read); })}
                 refreshSignal={refreshReadsSignal}
                 canReject={true}
                 realtimeEnabled={realtimeEnabled}
@@ -220,10 +220,20 @@ export default function CollectionFullscreenKiosk({
                 refetchOnMount={false}
                 localResultGenerationRef={localResultGenerationRef}
               />
-            </div>
-          </div>
-        </section>
-
+            </DialogContent>
+          </Dialog>
+          <Dialog open={activePanel === 'indicators'} onOpenChange={value => setActivePanel(value ? 'indicators' : null)}>
+            <DialogTrigger asChild><Button variant="ghost" type="button"><ChartNoAxesColumnIncreasing aria-hidden="true" />Indicadores</Button></DialogTrigger>
+            <DialogContent className="lf-focus-drawer" onCloseAutoFocus={returnToScanner}>
+              <DialogHeader><DialogTitle>Indicadores da coleta</DialogTitle><DialogDescription>Produção do lote e do turno da estação.</DialogDescription></DialogHeader>
+              <CollectionTeamBanner team={team} operator={operator} cellName={cellName} machineName={machine?.name} />
+        <CollectionLotBanner
+          generalLot={currentGeneralLot}
+          clientLotCode={currentClientLotCode}
+          customerName={currentCustomerName}
+          clientLotProgress={currentClientLotProgress}
+          cellStats={cellStats}
+        />
         <div className="grid gap-4 2xl:grid-cols-2">
         {/* 2. Indicadores do lote geral em coleta */}
         <section className="lf-panel space-y-3 border border-border/60 bg-card p-4">
@@ -253,8 +263,10 @@ export default function CollectionFullscreenKiosk({
         </section>
 
         </div>
-
-      </main>
+            </DialogContent>
+          </Dialog>
+        </nav>
+      </footer>
     </div>
   );
 

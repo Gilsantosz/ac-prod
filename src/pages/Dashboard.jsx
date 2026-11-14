@@ -8,7 +8,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, isCancelledError } from '@tanstack/react-query';
 import { dashboardActorKey, refreshDashboardSources, useDashboardQuerySchedule } from '@/hooks/useDashboardQuerySchedule';
 import { format, subDays } from 'date-fns';
-import { Monitor, Minimize2, Maximize2, LayoutDashboard, Sun, Moon, ChevronLeft, ChevronRight, Pause, Play, RefreshCw, LogOut, Info } from 'lucide-react';
+import { Monitor, Minimize2, Maximize2, Sun, Moon, ChevronLeft, ChevronRight, Pause, Play, RefreshCw, LogOut, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/lib/AuthContext';
@@ -26,6 +26,7 @@ import { aggregateAnalysis } from '@/lib/operationalAnalysis';
 import { buildDashboardGoalAnalysis, aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
 import '@/components/reports/referenceReports.css';
 import '@/components/dashboard/productivityReference.css';
+import '@/styles/productivity-workspace.css';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import TvBrandHeading from '@/components/dashboard/TvBrandHeading';
 import { useKiosk } from '@/lib/KioskContext';
@@ -72,13 +73,22 @@ import {
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, dashboardExternalCompletionRefreshOptions, dashboardExternalCompletionRanges } from '@/lib/dashboardExternalCompletionQuery';
 
-const PRIMARY_PANELS = ['cellChart', 'productionMix', 'hourly', 'shiftChart', 'generalLotProgress', 'weeklyTrend'];
+const PRIMARY_PANELS = ['cellChart', 'productionMix', 'shiftChart', 'hourly', 'generalLotProgress', 'weeklyTrend'];
 const PANEL_IDS = [...PRIMARY_PANELS, 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
-const LAYOUT_OPTIONS = { presetVersion: 2, normalWidth: 4, defaultHeight: 8, defaultHalfPanels: PRIMARY_PANELS,
+const QUARTER_PANELS = ['cellChart', 'productionMix', 'shiftChart', 'hourly', 'weeklyTrend'];
+const DEFAULT_HIDDEN = ['weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const LAYOUT_OPTIONS = { presetVersion: 3, normalWidth: 3, defaultHeight: 8, defaultHalfPanels: QUARTER_PANELS,
   legacyOrder: ['cellChart', 'productionMix', 'hourly', 'generalLotProgress', 'shiftChart', 'productivity', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'],
-  defaultHidden: ['weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'],
-  defaultGrid: { cellChart: { x: 0, y: 0, w: 4, h: 8 }, productionMix: { x: 0, y: 8, w: 4, h: 8 },
-    hourly: { x: 4, y: 0, w: 4, h: 16 }, generalLotProgress: { x: 8, y: 0, w: 4, h: 8 }, shiftChart: { x: 8, y: 8, w: 4, h: 8 } } };
+  defaultHidden: DEFAULT_HIDDEN,
+  defaultGrid: { cellChart: { x: 0, y: 0, w: 3, h: 8 }, productionMix: { x: 3, y: 0, w: 3, h: 8 },
+    shiftChart: { x: 6, y: 0, w: 3, h: 8 }, hourly: { x: 9, y: 0, w: 3, h: 8 }, generalLotProgress: { x: 0, y: 8, w: 12, h: 9 } },
+  previousPreset: {
+    order: ['cellChart', 'productionMix', 'hourly', 'shiftChart', 'generalLotProgress', 'weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'],
+    normalWidth: 4, defaultHeight: 8, defaultHalfPanels: PRIMARY_PANELS, defaultHidden: DEFAULT_HIDDEN,
+    defaultGrid: { cellChart: { x: 0, y: 0, w: 4, h: 8 }, productionMix: { x: 0, y: 8, w: 4, h: 8 },
+      hourly: { x: 4, y: 0, w: 4, h: 16 }, generalLotProgress: { x: 8, y: 0, w: 4, h: 8 }, shiftChart: { x: 8, y: 8, w: 4, h: 8 } },
+  },
+};
 
 export default function Dashboard({ kioskModeOverride = false }) {
   const { user } = useAuth();
@@ -357,9 +367,15 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       const date = format(subDays(new Date(`${week.to}T12:00:00`), 6 - i), 'uuuu-MM-dd');
       const group = groups.find((g) => g.key === date);
       return { date, label: date.slice(8) + '/' + date.slice(5, 7), produced: group?.produced ?? null,
-        target: group?.target ?? null, efficiency: group?.attainment ?? null };
+        target: group?.target ?? null, efficiency: group?.attainment ?? null, downtime: group?.downtime ?? null };
     }).filter((entry) => entry.date >= week.from);
   }, [historyAnalysis, filters.date, period.to]);
+  const executiveTrend = dayMode && historyStatus === 'ready' ? {
+    produced: weeklyTrend.map(day => day.produced),
+    target: weeklyTrend.map(day => day.target),
+    attainment: weeklyTrend.map(day => day.efficiency),
+    downtime: weeklyTrend.map(day => day.downtime),
+  } : null;
   const weeklyTrendLabel = `${activeCell === 'all' ? 'Todas as células' : activeCell} · ${chartUnit?.unitLabel || ''} · metas vigentes`;
   const goalProgress = useMemo(() => !dayMode ? [] : analysis.goalBuckets
     .filter((b) => b.target > 0 && !b.measurementPending && !b.unavailable), [dayMode, analysis]);
@@ -387,19 +403,19 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
       { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart percentLegend grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
     ];
-    if (canReadLots && origin === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes PCP', node: <GeneralLotProgressPanel compact operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
+    if (canReadLots && origin === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes PCP', node: <GeneralLotProgressPanel compact table={!kiosk} operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
 
     if (dayMode) {
       result.push(
-        { id: 'hourly', title: 'Confirmações por hora', node: <HourlyChart variant="reference" title="Confirmações por hora" grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle="Hora da confirmação · volume e acumulado medidos" /> },
+        { id: 'hourly', title: 'Confirmações por hora', node: <HourlyChart variant="reference" compact={!kiosk} title="Confirmações por hora" grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle={kiosk ? 'Hora da confirmação · volume e acumulado medidos' : `Volume confirmado · ${chartUnit?.unitLabel || ''}`} /> },
         { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel variant="reference" title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" columns title="Comparativo por turno" subtitle={`Produção · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" columns={kiosk} title="Comparativo por turno" subtitle={`Produção e meta · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
         { id: 'weeklyTrend', title: 'Tendência Semanal', node: <WeeklyEfficiencyChart data={weeklyTrend} cellLabel={weeklyTrendLabel} /> },
       );
     } else {
       result.push(
         { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel variant="reference" title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" columns title="Comparativo por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" columns={kiosk} title="Comparativo por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
       );
     }
 
@@ -451,7 +467,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p></div>
       <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
         <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
-        {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
+        {kiosk && chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
         {!kiosk && <details className="productivity-help"><summary>Como organizar</summary><p>Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</p></details>}
       </div>
       <ExecutiveGoalCoverage analysis={selectedPeriod.valid ? analysis : null} />
@@ -459,19 +475,25 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   );
 
   return (
-    <div className={`lf-reference-page report-dashboard dashboard-modern productivity-dashboard ${kiosk ? 'dashboard-tv productivity-tv' : ''}`}>
+    <div className={`lf-reference-page report-dashboard dashboard-modern productivity-dashboard ${kiosk ? 'dashboard-tv productivity-tv' : 'productivity-workspace'}`}>
       {!selectedPeriod.valid && <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-destructive">{selectedPeriod.error}</p>}
       <LowEfficiencyAlertModal open={lowEff.open} alerts={lowEff.alerts} onDismiss={lowEff.dismiss} />
       {!kiosk && (
         <>
           <header className="productivity-header">
-            <div className="productivity-heading"><span className="productivity-heading-icon"><LayoutDashboard aria-hidden="true" /></span><div><p>{!selectedPeriod.valid ? 'Escolha um período válido para consultar os resultados.' : annualMode
-              ? `Resumo consolidado de janeiro a dezembro de ${filters.year}.`
-              : dayMode ? 'Indicadores automáticos por turno, célula e hora.' : `Resultados de ${selectedPeriod.label}.`}</p><h1>Painéis de Produtividade</h1></div></div>
-            <DashboardFilters filters={filters} setFilters={(update) => { const next = typeof update === 'function' ? update(filters) : update; if (next.cell !== filters.cell) setSelectedUnit(''); setFilters(next); }} cells={cells} years={availableYears} allowPeriods />
+            <div className="productivity-heading"><h1>Painéis de Produtividade</h1></div>
+            <div className="productivity-header-filters">
+              <DashboardFilters filters={filters} setFilters={(update) => { const next = typeof update === 'function' ? update(filters) : update; if (next.cell !== filters.cell) setSelectedUnit(''); setFilters(next); }} cells={cells} years={availableYears} allowPeriods />
+              <Button variant="outline" className="productivity-refresh" aria-label="Atualizar produção e metas" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}><RefreshCw className={manualRefreshing ? 'animate-spin' : ''} />Atualizar</Button>
+            </div>
           </header>
           <div className="report-dashboard-toolbar productivity-toolbar">
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
+            <DismissibleDetails className="productivity-origin"><summary>{productionOriginLabel(origin)}</summary><div className="productivity-support-popover"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />{indicatorSupport}</div></DismissibleDetails>
+            {chartUnits.length > 0 && <div className="productivity-unit-tabs" role="group" aria-label="Unidade dos indicadores">
+              {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)}>{unit.unitLabel}</button>)}
+            </div>}
+            <div className="productivity-toolbar-actions">
             <CellReportButton
               cells={cells}
               allEntries={volumeEntries}
@@ -480,7 +502,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
               periodLabel={dayMode ? '' : selectedPeriod.label}
             />
             <ExportMenu entries={chartEntries} allEntries={volumeEntries} goalContext={goalContext} filters={{ ...filters, cell: activeCell, origin, metric_unit: chartUnit?.key }} chartsRef={chartsRef} />
-            <DashboardLayoutSettings normalColumns={3} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
+            <DashboardLayoutSettings normalColumns={4} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
             <Button
               variant="outline"
               className="gap-2 bg-card border-border/80 text-foreground hover:bg-secondary/60 rounded-full shadow-sm"
@@ -488,8 +510,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
             >
               <Monitor className="w-4 h-4" /> Modo TV
             </Button>
-            <Button variant="outline" className="productivity-refresh" aria-label="Atualizar produção e metas" title="Atualizar produção e metas" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}><RefreshCw className={manualRefreshing ? 'animate-spin' : ''} /></Button>
-            <DismissibleDetails className="productivity-origin"><summary>Origem da produção</summary><div className="productivity-support-popover"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />{indicatorSupport}</div></DismissibleDetails>
+            </div>
           </div>
         </>
       )}
@@ -518,12 +539,12 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
       {selectedPeriod.valid && needsExternal && externalError && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
 
-      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} />}
+      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} compact={!kiosk} trend={executiveTrend} />}
       <div key="sortable-panels" className="productivity-charts">
         <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
-      {!kiosk && <details className="report-support-context"><summary>Contexto da equipe, origem e histórico de produção</summary><div className="space-y-4 pt-4">
+      {!kiosk && <details className="report-support-context"><summary>Outros indicadores e contexto da produção</summary><div className="space-y-4 pt-4">
       {!kiosk && selectedPeriod.valid && <PeopleCoverageSummary from={period.from} to={period.to} cells={activeCell && activeCell !== 'all' ? [activeCell] : []} compact />}
       {!kiosk && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3"><p className="max-w-xl text-xs text-muted-foreground">{productionOriginLabel(origin)} · O volume selecionado usa as metas vigentes do período. Relatórios manuais não encerram peças rastreadas. <Button variant="link" className="h-auto p-0 text-xs" onClick={() => navigate('/resumo-diario?manual=1')}>Abrir lançamento manual</Button></p></div>}
       {!kiosk && <AnnualProductionHistoryPanel />}

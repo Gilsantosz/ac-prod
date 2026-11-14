@@ -4,9 +4,11 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCollectionPieceTraceability } from '@/hooks/useCollectionPieceTraceability';
 import { useStaggeredQueryPolling } from '@/hooks/useStaggeredQueryPolling';
-import { Activity, BellRing, CheckCircle2, ClipboardList, Clock3, RadioTower, RotateCcw, ScanLine, Wifi, WifiOff, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, BellRing, CheckCircle2, ClipboardList, Clock3, Maximize2, RadioTower, RotateCcw, ScanLine, Users, Wifi, WifiOff, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
+import { Button } from '@/components/ui/button';
+import '@/styles/collection-workstation.css';
 import TraceabilityScannerPanel from '@/components/traceability/TraceabilityScannerPanel';
 import RfidReadinessPanel from '@/components/traceability/RfidReadinessPanel';
 import OccurrenceQuickDialog from '@/components/entry/OccurrenceQuickDialog';
@@ -146,7 +148,7 @@ function mergeCanonicalPiece(previous, traceability) {
 }
 
 
-export default function TraceabilityCollection({ embedded = false }) {
+export default function TraceabilityCollection({ embedded = false, onChangeOperator }) {
   const { user } = useAuth();
   const { session: opSession, setContext: setOpSessionContext } = useOperatorSession();
   const { activeCells, isLoading: cellsLoading } = useCells();
@@ -253,6 +255,8 @@ export default function TraceabilityCollection({ embedded = false }) {
         const toSave = {
           operator_session_id: feedbackSessionId,
           client_event_id: newFeedback.client_event_id,
+          captured_at_client: newFeedback.captured_at_client,
+          decided_at: newFeedback.decided_at,
           collection_state: newFeedback.collection_state,
           success: newFeedback.success,
           status: newFeedback.status,
@@ -291,6 +295,7 @@ export default function TraceabilityCollection({ embedded = false }) {
           } : null,
           reading: newFeedback.reading ? {
             id: newFeedback.reading.id,
+            created_at: newFeedback.reading.created_at,
             tag_id: newFeedback.reading.tag_id,
             tag_value: newFeedback.reading.tag_value,
             reader_type: newFeedback.reading.reader_type,
@@ -1153,12 +1158,14 @@ export default function TraceabilityCollection({ embedded = false }) {
     }
   };
 
-  const pageClass = embedded ? 'lf-operations lf-collection space-y-4' : 'lf-operations lf-collection p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4 sm:space-y-5';
+  const pageClass = embedded ? 'lf-operations lf-collection lf-collection-workstation' : 'lf-operations lf-collection p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4 sm:space-y-5';
 
-  const isAnyModalOpen = traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || kioskOpen || Boolean(blockedRead);
+  const [compactReadingOpen, setCompactReadingOpen] = useState(false);
+  const isAnyModalOpen = traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || kioskOpen || compactReadingOpen || Boolean(detailPieceId || blockedRead);
 
   const scanner = useMemo(() => (
     <TraceabilityScannerPanel
+      compact={embedded}
       mode={mode}
       onModeChange={setMode}
       onRead={handleRead}
@@ -1171,8 +1178,8 @@ export default function TraceabilityCollection({ embedded = false }) {
       contextReady={collectionContextReady}
       contextMessage={collectionContextMessage}
       modalOpen={isAnyModalOpen}
-      onOpenDowntime={() => setDowntimeDialogOpen(true)}
-      onToggleKiosk={() => setKioskOpen(true)}
+      onOpenDowntime={embedded ? undefined : () => setDowntimeDialogOpen(true)}
+      onToggleKiosk={embedded ? undefined : () => setKioskOpen(true)}
       activeDowntime={activeDowntime}
       volumeEntry={(
         <CollectionVolumeEntryPanel
@@ -1198,7 +1205,7 @@ export default function TraceabilityCollection({ embedded = false }) {
           }}
         />
       )}
-      readerContext={(
+      readerContext={!embedded && (
         <CollectionLotBanner
           generalLot={currentGeneralLot}
           clientLotCode={currentClientLotCode}
@@ -1210,6 +1217,7 @@ export default function TraceabilityCollection({ embedded = false }) {
     />
   ), [
     mode,
+    embedded,
     handleRead,
     feedback,
     displayFeedback,
@@ -1248,6 +1256,17 @@ export default function TraceabilityCollection({ embedded = false }) {
 
   return (
     <div className={pageClass}>
+      {embedded && <header className="lf-collection-header">
+        <h1>Coleta / Bipagem</h1>
+        <div className="lf-collection-actions">
+          <span className="lf-collection-connection" data-online={collectionOnline} title={collectionOnline ? 'Conexão ativa' : 'Leituras locais preservadas'}>
+            {collectionOnline ? <Wifi size={16} aria-hidden="true" /> : <WifiOff size={16} aria-hidden="true" />}{collectionOnline ? 'Online' : 'Offline'}
+          </span>
+          {onChangeOperator && <Button type="button" variant="outline" onClick={onChangeOperator}><Users aria-hidden="true" />Trocar operador / equipe</Button>}
+          <Button type="button" variant="outline" className="lf-collection-stop" onClick={() => setDowntimeDialogOpen(true)}><AlertTriangle aria-hidden="true" />Registrar parada</Button>
+          <Button type="button" className="lf-open-focus" onClick={() => setKioskOpen(true)}><Maximize2 aria-hidden="true" />Modo Foco</Button>
+        </div>
+      </header>}
       {!embedded && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PageHeader
@@ -1262,10 +1281,10 @@ export default function TraceabilityCollection({ embedded = false }) {
         </div>
       )}
 
-      <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />
+      {!embedded && <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />}
       {/* Contexto de coleta (célula, máquina, turno, operador) */}
       <div className="lf-collection-context lf-panel grid gap-3 border border-border/70 bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="space-y-1.5 flex-1">
+        <div className="lf-context-field space-y-1.5 flex-1">
           <label htmlFor="traceability-cell" className="text-xs font-semibold text-muted-foreground">Célula da coleta</label>
           <select
             id="traceability-cell"
@@ -1281,10 +1300,10 @@ export default function TraceabilityCollection({ embedded = false }) {
             )}
             {displayCells.map((cell) => <option key={cell.id} value={cell.name}>{cell.name}</option>)}
           </select>
-          {isCellLocked && <p className="text-[11px] text-muted-foreground">Célula definida pelo login operacional.</p>}
+          {isCellLocked && <p className={embedded ? 'sr-only' : 'text-[11px] text-muted-foreground'}>Célula definida pelo login operacional.</p>}
         </div>
 
-        <div className="space-y-1.5 flex-1">
+        <div className="lf-context-field space-y-1.5 flex-1">
           <label htmlFor="traceability-machine" className="text-xs font-semibold text-muted-foreground">Máquina / Posto</label>
           <select
             id="traceability-machine"
@@ -1304,7 +1323,7 @@ export default function TraceabilityCollection({ embedded = false }) {
           </select>
         </div>
 
-        <div className="space-y-1.5 flex-1">
+        <div className="lf-context-field space-y-1.5 flex-1">
           <label htmlFor="traceability-shift" className="text-xs font-semibold text-muted-foreground">Turno</label>
           <select
             id="traceability-shift"
@@ -1316,16 +1335,16 @@ export default function TraceabilityCollection({ embedded = false }) {
           </select>
         </div>
 
-        <div className="space-y-1.5 flex-1">
-          <label className="text-xs font-semibold text-muted-foreground">Operador</label>
-          <div className="h-10 rounded-xl border border-input bg-secondary/50 px-3 flex items-center text-sm font-medium truncate">
-            {operator || 'Não identificado'}
+        <div className="lf-context-field space-y-1.5 flex-1">
+          <label className="text-xs font-semibold text-muted-foreground">{embedded ? 'Operador / equipe' : 'Operador'}</label>
+          <div className="lf-context-operator h-10 rounded-xl border border-input bg-secondary/50 px-3 flex items-center text-sm font-medium truncate">
+            {embedded && opSession?.team?.members?.length > 1 ? opSession.team.members.map(member => member.name).join(' · ') : operator || 'Não identificado'}
           </div>
         </div>
       </div>
 
       {confirmedContext && (
-        <p className="text-xs text-muted-foreground">Posto fixo nesta sessão. Para mudar, use Trocar Operador.</p>
+        <p className={embedded ? 'sr-only' : 'text-xs text-muted-foreground'}>Posto fixo nesta sessão. Para mudar, use Trocar Operador.</p>
       )}
 
       {contextSyncError && (
@@ -1338,25 +1357,55 @@ export default function TraceabilityCollection({ embedded = false }) {
       )}
 
       {/* Painel de status da fila */}
-      <CollectionQueuePanel
+      {embedded && <CollectionLotBanner
+        generalLot={currentGeneralLot}
+        clientLotCode={currentClientLotCode}
+        customerName={currentCustomerName}
+        clientLotProgress={currentClientLotProgressDisplay}
+        cellStats={cellStats}
+        compact
+      />}
+
+      {(!embedded || !collectionOnline || queueStats.pending > 0 || queueStats.processing > 0 || queueStats.error > 0 || queueStats.hasStalePending || queueStats.hasSlowEnqueue) && <CollectionQueuePanel
         stats={queueStats}
         flushing={flushing}
         onRetry={retryQueueErrors}
         online={collectionOnline}
-      />
+      />}
 
       {/* O leitor permanece próximo do contexto fixado da estação. */}
       {activeDowntime && (
         <ActiveDowntimeBanner activeDowntime={activeDowntime} onDowntimeFinished={() => { setLastActivityAt(Date.now()); refetchActiveDowntime(); refreshData(); }} />
       )}
       {!kioskOpen && idlePrompt}
-      {scanner}
+      <div className={embedded ? 'lf-collection-reader-grid' : undefined}>
+        {scanner}
+        {embedded && <CollectionRecentReadsPanel
+          compact
+          cellId={selectedCellId}
+          cellName={cellName}
+          workstationId={machine?.id}
+          operatorId={operatorId}
+          shift={shift}
+          selectedPiece={selectedPiece}
+          onSelectPiece={selectPieceByUser}
+          onRejectPiece={handleOpenRejectModal}
+          onCreateOccurrence={handleOpenReadingOccurrence}
+          onOpenTraceability={handleOpenTraceabilityDrawer}
+          refreshSignal={refreshReadsSignal}
+          canReject
+          realtimeEnabled={false}
+          periodicReconciliationEnabled={false}
+          localResultGenerationRef={collectionSnapshotGenerationRef}
+          onReadingDetailsOpenChange={setCompactReadingOpen}
+        />}
+      </div>
 
       {/* Detalhamento de Peças da Estação / Célula */}
       {cellName && (
-        <div className="space-y-4">
+        <div className={embedded ? 'lf-collection-metrics' : 'space-y-4'}>
           {(kpisUnavailable || shiftKpisUnavailable || kpis.lot_kpis_stale) && (
-            <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
+            <div role="status" className="lf-collection-global-note rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
               {kpis.lot_kpis_stale
                 ? 'Novo lote identificado. Atualizando seus indicadores; a captura das leituras continua disponível.'
                 : 'Indicadores temporariamente indisponíveis. Os últimos valores confirmados são preservados; isso não significa produção zerada. A captura das leituras continua independente.'}
@@ -1365,8 +1414,8 @@ export default function TraceabilityCollection({ embedded = false }) {
           {/* Painel de Integridade da Estação */}
           <div data-testid="collection-integrity-panel" className="lf-panel bg-card border border-border/60 p-4 shadow-sm space-y-4">
             <div className="flex flex-wrap justify-between items-center gap-3 pb-2">
-              <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Lote em coleta · {cellName}
+              <h4 className={embedded ? 'lf-collection-metric-heading' : 'text-xs font-bold text-muted-foreground uppercase tracking-wider'}>
+                {embedded ? 'Lote em coleta' : `Lote em coleta · ${cellName}`}
               </h4>
               <div className="flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${
@@ -1386,7 +1435,7 @@ export default function TraceabilityCollection({ embedded = false }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="lf-lot-kpis grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               <CollectionMetric icon={ClipboardList} label="Previsto" value={kpisUpdatedAt ? cellStats.expected : '—'} caption="Peças no lote" tone="text-primary" />
               <CollectionMetric icon={CheckCircle2} label={scopedCollectionMetrics ? 'Volume aprovado' : 'Aprovado'} value={kpisUpdatedAt ? cellStats.approved : '—'} caption="Sucesso no lote" tone="text-emerald-600 dark:text-emerald-400" />
               <CollectionMetric icon={XCircle} label={scopedCollectionMetrics ? 'Volume reprovado' : 'Reprovado'} value={kpisUpdatedAt ? cellStats.rejected : '—'} caption="NC do lote" tone="text-rose-600 dark:text-rose-400" />
@@ -1396,8 +1445,9 @@ export default function TraceabilityCollection({ embedded = false }) {
             </div>
           </div>
 
-          {scopedCollectionMetrics && <p className="text-xs text-muted-foreground">Volumes registrados nesta célula e posto. Previsto, pendente, retrabalho e reposição aguardam programação própria por célula.</p>}
+          {scopedCollectionMetrics && <p className="lf-collection-global-note text-xs text-muted-foreground">Volumes registrados nesta célula e posto. Previsto, pendente, retrabalho e reposição aguardam programação própria por célula.</p>}
           {/* Segunda linha: Leituras do Turno, Aprovadas, Reprovadas, Bloqueadas */}
+          <section className={embedded ? 'lf-collection-shift-panel' : undefined}>
           <h3 className="flex items-center gap-2 text-sm font-bold"><Activity className="h-4 w-4 text-primary" />Turno da estação</h3>
           {shiftKpisUpdatedAt ? <TraceabilityKpiCards kpis={{
             ...kpis,
@@ -1405,12 +1455,13 @@ export default function TraceabilityCollection({ embedded = false }) {
             total: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
             produced_this_shift: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
           }} /> : <p className="text-sm text-muted-foreground">Indicadores do turno aguardando confirmação do servidor.</p>}
+          </section>
         </div>
       )}
 
       {/* 2 Colunas: Últimas leituras da célula e Detalhe da peça selecionada */}
-      <div className="grid md:grid-cols-2 gap-6 items-stretch">
-        <div className="h-full">
+      <div className={embedded ? 'lf-collection-piece' : 'grid md:grid-cols-2 gap-6 items-stretch'}>
+        {!embedded && <div className="h-full">
           <CollectionRecentReadsPanel
             cellId={selectedCellId}
             cellName={cellName}
@@ -1428,7 +1479,7 @@ export default function TraceabilityCollection({ embedded = false }) {
             periodicReconciliationEnabled={false}
             localResultGenerationRef={collectionSnapshotGenerationRef}
           />
-        </div>
+        </div>}
 
         <div className="h-full">
           <CollectionPieceDetailPanel

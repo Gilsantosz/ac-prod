@@ -17,7 +17,7 @@ export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTION
       : (OLD_CHARTS.includes(id) && ['full', 'half'].includes(source.sizes?.charts)) ? source.sizes.charts
       : (options.defaultHalfPanels || DEFAULT_HALF_PANELS).includes(id) ? 'half' : 'full']));
   let grid = normalizePanelGrid(source.grid, defaultIds);
-  if (options.presetVersion === 2 && saved != null && !(Number(source.gridPresetVersion) >= 2)) {
+  if (options.presetVersion >= 2 && saved != null && !(Number(source.gridPresetVersion) >= 2)) {
     const legacyOrder = !expand(source.order).filter(id => defaultIds.includes(id)).length && options.legacyOrder ? options.legacyOrder : order;
     const visible = legacyOrder.filter(id => !hidden.includes(id));
     const legacySizes = Object.fromEntries(defaultIds.map(id => [id,
@@ -41,6 +41,18 @@ export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTION
       } else sizes = legacySizes;
       grid = gridById(buildPanelGrid(order.filter(id => !hidden.includes(id)), sizes, {}, false, options));
     }
+  }
+  const previous = options.previousPreset;
+  if (previous && Number(source.gridPresetVersion) === 2
+    && order.join('|') === previous.order.join('|')
+    && hidden.length === previous.defaultHidden.length && previous.defaultHidden.every(id => hidden.includes(id))
+    && defaultIds.every(id => sizes[id] === (previous.defaultHalfPanels.includes(id) ? 'half' : 'full'))) {
+    const visible = order.filter(id => !hidden.includes(id));
+    const expected = gridById(buildPanelGrid(visible, sizes, {}, false, previous));
+    const storedIds = Object.keys(grid);
+    const isDefaultGrid = !storedIds.length || storedIds.length === visible.length
+      && visible.every(id => ['x', 'y', 'w', 'h'].every(key => grid[id]?.[key] === expected[id]?.[key]));
+    if (isDefaultGrid) return mergeDashboardLayout(null, defaultIds, options);
   }
   return { order, hidden, sizes, grid,
     ...(options.presetVersion ? { gridPresetVersion: Math.max(options.presetVersion, Number(source.gridPresetVersion) || 0) } : {}) };

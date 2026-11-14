@@ -218,7 +218,7 @@ export default function CollectionPieceDetailPanel({
 
       {/* 5. Ações de Detalhe da Peça */}
       <div className="flex flex-col gap-2 pt-4 border-t border-border/40">
-        <div className="flex gap-2.5">
+        <div className="flex flex-wrap gap-2.5">
           {canReject && !isRejected && piece.status !== 'replaced' && (
             <Button
               onClick={() => onReject(piece)}

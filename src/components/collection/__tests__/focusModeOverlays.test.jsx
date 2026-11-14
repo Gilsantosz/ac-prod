@@ -51,7 +51,7 @@ describe('Ações e sobreposições do modo foco', () => {
       return <><Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogTitle>Parada teste</DialogTitle><DialogDescription>Dados sintéticos</DialogDescription><input aria-label="Motivo teste" /></DialogContent></Dialog><CollectionFullscreenKiosk {...props} modalOpen={open} onOpenDowntime={() => setOpen(true)} /></>;
     }
     render(<Fixture />);
-    fireEvent.click(screen.getByRole('button', { name: /Parada/ }));
+    fireEvent.click(screen.getByRole('button', { name: /parada/i }));
     expect(screen.getByRole('dialog')).toHaveAttribute('data-ui-layer', 'modal');
     fireEvent.keyDown(screen.getByLabelText('Motivo teste'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

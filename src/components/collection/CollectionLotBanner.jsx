@@ -17,6 +17,7 @@ export default function CollectionLotBanner({
   clientLotProgress,
   cellStats,
   focus = false,
+  compact = false,
 }) {
   const scoped = cellStats?.metrics_scope === 'cell_recorded_volume_v1';
   const progress = scoped ? calculateProgressFallback(cellStats) : clientLotProgress ?? generalLot?.progress_percent ?? calculateProgressFallback(cellStats);
@@ -24,11 +25,11 @@ export default function CollectionLotBanner({
   return (
     <section
       data-testid="collection-lot-banner"
-      className={`lf-lot-banner rounded-xl border border-border/60 border-l-4 border-l-emerald-600 bg-secondary/15 px-5 py-3 text-foreground ${focus ? 'sm:px-6 sm:py-4' : ''}`}
+      className={`lf-lot-banner rounded-xl border border-border/60 border-l-4 border-l-emerald-600 bg-secondary/15 px-5 py-3 text-foreground ${focus ? 'sm:px-6 sm:py-4' : ''} ${compact ? 'lf-lot-compact' : ''}`}
     >
       <div className="grid gap-4 sm:grid-cols-[1.2fr_1fr_auto] sm:items-center">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Lote</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{compact ? 'Lote geral' : 'Lote'}</p>
           <p className="mt-1 break-all font-mono text-2xl font-black leading-tight text-emerald-700 dark:text-emerald-300 sm:text-3xl">
             {generalLot?.general_lot_code || 'Aguardando identificação'}
           </p>
@@ -39,11 +40,12 @@ export default function CollectionLotBanner({
           {customerName && <p className="mt-1 text-xs font-medium text-muted-foreground">{customerName}</p>}
         </div>
         <div className="border-border px-4 sm:border-l sm:text-right">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Atendimento do Pedido</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{compact ? 'Atendimento do pedido na célula' : 'Atendimento do Pedido'}</p>
           <p className="mt-1 text-2xl font-black tabular-nums">
             {progressKnown ? `${Number(progress).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—'}
           </p>
-          <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">por célula produtiva</p>
+          {compact ? <div className="lf-collection-lot-progress" aria-hidden="true"><i style={{ width: `${progressKnown ? clampPercent(Number(progress)) : 0}%` }} /></div> :
+            <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">por célula produtiva</p>}
         </div>
       </div>
     </section>

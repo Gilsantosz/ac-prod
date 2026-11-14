@@ -1,6 +1,8 @@
-import { AlertTriangle, CalendarDays, Clock, Layers, MapPin, Monitor, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, CalendarDays, Clock, Eye, Layers, MapPin, Monitor, User } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import {
   COLLECTION_STATES,
@@ -23,8 +25,15 @@ export default function CollectionReadItem({
   onReject,
   onCreateOccurrence,
   onOpenTraceability,
-  canReject = false
+  canReject = false,
+  compact = false,
+  onDetailsOpenChange,
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const changeDetails = open => { setDetailsOpen(open); onDetailsOpenChange?.(open); };
+  useEffect(() => {
+    if (detailsOpen) return () => onDetailsOpenChange?.(false);
+  }, [detailsOpen, onDetailsOpenChange]);
   // O snapshot da decisão é prioritário no histórico. Em itens locais, o
   // estado canônico da fila prevalece sobre aliases legados de transporte.
   const canonicalState = collectionStateFromResult({ collection_state: read.collection_state });
@@ -50,7 +59,7 @@ export default function CollectionReadItem({
   const formatHour = (isoString) => {
     try {
       const d = new Date(isoString);
-      return d.toTimeString().slice(0, 5);
+      return Number.isFinite(+d) ? d.toTimeString().slice(0, compact ? 8 : 5) : read.hour || '—';
     } catch {
       return read.hour || '';
     }
@@ -85,6 +94,28 @@ export default function CollectionReadItem({
     if (collectionState === COLLECTION_STATES.DEAD_LETTERED) return <Badge className="bg-red-700 text-white border-0 text-[10px]">ANÁLISE MANUAL</Badge>;
     return <Badge variant="outline" className="text-[10px]">{readingStatus}</Badge>;
   };
+
+  if (compact) return (
+    <div className="lf-history-row" data-tone={isApproved || isApprovedViaReplacement ? 'green' : isRejected ? 'red' : isBlocked || isDuplicated ? 'amber' : 'neutral'} data-selected={Boolean(isSelected)}>
+      <time dateTime={read.created_at || undefined}>{formatHour(read.created_at)}</time>
+      <Button type="button" variant="link" className="lf-history-code" disabled={!read.piece_id} aria-pressed={Boolean(isSelected)}
+        aria-label={`Selecionar peça ${traceabilityCode}`} onClick={() => onSelect(read)}>{traceabilityCode}</Button>
+      <span className="lf-history-piece-name" title={read.piece_name}>{read.piece_name || '—'}</span>
+      <span className="lf-history-badge">{getStatusBadge()}</span>
+      <Dialog open={detailsOpen} onOpenChange={changeDetails}>
+        <DialogTrigger asChild>
+          <Button type="button" variant="outline" size="icon" className="lf-history-detail" aria-label={`Ver leitura ${traceabilityCode}`}><Eye aria-hidden="true" /></Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Detalhes da leitura</DialogTitle><DialogDescription>{traceabilityCode}</DialogDescription></DialogHeader>
+          <CollectionReadItem read={read} isSelected={isSelected} onSelect={onSelect} canReject={canReject}
+            onReject={onReject && (item => { changeDetails(false); onReject(item); })}
+            onCreateOccurrence={onCreateOccurrence && (item => { changeDetails(false); onCreateOccurrence(item); })}
+            onOpenTraceability={onOpenTraceability && (item => { changeDetails(false); onOpenTraceability(item); })} />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 
   return (
     <div

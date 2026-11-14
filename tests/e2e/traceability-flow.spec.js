@@ -480,15 +480,19 @@ test('fluxo principal de entrada e rastreabilidade produtiva', async ({ page }) 
   await expect(scanner).toBeFocused();
   await scanner.fill('09950001');
   await scanner.press('Enter');
-  await expect(page.getByRole('status').filter({ hasText: 'Leitura aprovada' })).toBeVisible();
+  const scanFeedback = page.locator('[role="status"][data-collection-state]');
+  await expect(scanFeedback).toHaveAttribute('data-collection-state', 'APPROVED');
+  await expect(scanFeedback.getByText('Peça aprovada', { exact: true })).toBeVisible();
 
   await scanner.fill('09950001');
   await scanner.press('Enter');
-  await expect(page.getByRole('status').filter({ hasText: 'já foi baixada' })).toBeVisible();
+  await expect(scanFeedback).toHaveAttribute('data-collection-state', 'DUPLICATED');
+  await expect(scanFeedback).toContainText('já foi baixada');
 
   await scanner.fill('09950002');
   await scanner.press('Enter');
-  await expect(page.getByRole('status').filter({ hasText: 'Etapa esperada' })).toBeVisible();
+  await expect(scanFeedback).toHaveAttribute('data-collection-state', 'BLOCKED');
+  await expect(scanFeedback).toContainText('Etapa esperada');
 
   await page.getByRole('button', { name: 'Reprovar Peça', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -512,7 +516,7 @@ test('fluxo principal de entrada e rastreabilidade produtiva', async ({ page }) 
 
   await expect(page.getByText('LSM-TEST-001', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Últimas leituras')).toBeVisible();
-  await expect(page.getByText('Reprovadas', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.lf-collection-shift-panel').getByText('Reprovadas', { exact: true })).toBeVisible();
   expect(state.readings).toHaveLength(2);
 });
 

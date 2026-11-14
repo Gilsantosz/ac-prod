@@ -1,7 +1,8 @@
-import { forwardRef, useEffect, useMemo, useState } from 'react';
+import { forwardRef, useEffect, useId, useMemo, useState } from 'react';
 import { Barcode, CheckCircle2, Keyboard, Loader2, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { PRODUCTION_SCAN_LENGTH } from '@/lib/productionScanCode';
 
 const ProductionTagInput = forwardRef(function ProductionTagInput({
@@ -15,8 +16,11 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
   afterInput,
   scanError = null,
   capturedCount = 0,
+  variant = 'default',
 }, ref) {
   const [confirmed, setConfirmed] = useState(false);
+  const id = useId();
+  const styled = variant !== 'default';
   const manual = mode === 'manual';
   const digitCount = String(value || '').length;
   const complete = digitCount === PRODUCTION_SCAN_LENGTH;
@@ -38,8 +42,8 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
   }, [capturedCount, manual]);
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="relative">
+    <form onSubmit={submit} className={styled ? 'lf-tag-form' : 'space-y-3'}>
+      <div className={cn('relative', styled && 'lf-tag-field')}>
         {manual
           ? <Keyboard className="absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-muted-foreground" />
           : <Barcode className="absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-primary" />}
@@ -48,7 +52,7 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
-          placeholder="Leia os 8 dígitos da etiqueta — ex.: 09950001"
+          placeholder={styled ? manual ? 'Digite o código da peça' : 'Bipe a etiqueta da peça' : 'Leia os 8 dígitos da etiqueta — ex.: 09950001'}
           autoComplete="off"
           inputMode="numeric"
           enterKeyHint="done"
@@ -56,24 +60,26 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
           disabled={!ready || (manual && loading)}
           className="lf-production-input h-16 rounded-lg border-2 border-primary/50 bg-background pl-14 pr-24 text-base font-semibold tracking-[0.12em] focus:border-primary sm:h-20 sm:text-xl"
           aria-label="Identificação produtiva"
-          aria-describedby="production-scan-helper production-scan-error"
+          aria-describedby={scanError ? `${id}-help ${id}-error` : `${id}-help`}
         />
-        <span className={`absolute right-4 top-1/2 -translate-y-1/2 rounded-full border px-2.5 py-1 font-mono text-xs font-black tabular-nums ${
+        <span className={`lf-tag-count absolute right-4 top-1/2 -translate-y-1/2 rounded-full border px-2.5 py-1 font-mono text-xs font-black tabular-nums ${
           complete
             ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             : 'border-border bg-secondary/50 text-muted-foreground'
         }`}>
-          {digitCount}/{PRODUCTION_SCAN_LENGTH}
+          {styled && !digitCount && !manual
+            ? `${PRODUCTION_SCAN_LENGTH} dígitos`
+            : <>{digitCount}/{PRODUCTION_SCAN_LENGTH}</>}
         </span>
       </div>
 
-      <div id="production-scan-helper" className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+      <div id={`${id}-help`} className={styled && !manual && !capturedCount ? 'sr-only' : 'flex items-center gap-2 text-xs font-medium text-muted-foreground'}>
         {!manual && <Zap className="h-4 w-4 shrink-0 text-amber-500" />}
         <span>{helperText}</span>
       </div>
 
       {scanError && (
-        <div id="production-scan-error" role="alert" className="rounded-xl border border-rose-500/25 bg-rose-500/8 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300">
+        <div id={`${id}-error`} role="alert" className="rounded-xl border border-rose-500/25 bg-rose-500/8 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300">
           {scanError}
         </div>
       )}

@@ -344,8 +344,8 @@ test('offline e ACK permanecem neutros até APPROVED após a reconexão', async 
 
   const feedback = page.locator('[role="status"][data-collection-state]');
   await expect(feedback).toHaveAttribute('data-collection-state', 'CAPTURED_LOCAL');
-  await expect(feedback).not.toHaveClass(/border-emerald-300/);
-  await expect(page.getByText('PEÇA LIBERADA — OK')).toHaveCount(0);
+  await expect(feedback).toHaveAttribute('data-tone', 'neutral');
+  await expect(feedback.getByText('Peça aprovada', { exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__collectionApprovalAudioStarts)).toBe(0);
   await expect.poll(() => page.evaluate(() => window.__collectionVibrations)).toBe(0);
 
@@ -355,8 +355,8 @@ test('offline e ACK permanecem neutros até APPROVED após a reconexão', async 
     'DATABASE_ACKNOWLEDGED',
     { timeout: 10_000 },
   );
-  await expect(feedback).not.toHaveClass(/border-emerald-300/);
-  await expect(page.getByText('PEÇA LIBERADA — OK')).toHaveCount(0);
+  await expect(feedback).toHaveAttribute('data-tone', 'neutral');
+  await expect(feedback.getByText('Peça aprovada', { exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__collectionApprovalAudioStarts)).toBe(0);
   await expect.poll(() => page.evaluate(() => window.__collectionVibrations)).toBe(0);
 
@@ -384,8 +384,8 @@ test('offline e ACK permanecem neutros até APPROVED após a reconexão', async 
     'APPROVED',
     { timeout: 10_000 },
   );
-  await expect(feedback).toHaveClass(/border-emerald-300/);
-  await expect(page.getByText('PEÇA LIBERADA — OK')).toBeVisible();
+  await expect(feedback).toHaveAttribute('data-tone', 'approved');
+  await expect(feedback.getByText('Peça aprovada', { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__collectionApprovalAudioStarts)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__collectionVibrations)).toBe(1);
 });
