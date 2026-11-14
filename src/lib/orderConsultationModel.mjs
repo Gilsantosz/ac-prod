@@ -41,9 +41,15 @@ const rules = [
   ['tamburato', /\btamburato\b/], ['sorrento', /\bsorrento\b/], ['pivotante', /\bpivotantes?\b/],
   ['mao_francesa', /\bmao[\s-]+francesa\b/], ['mao_amiga', /\bmao[\s-]+amiga\b/],
   ['gallardo', /\bgallardos?\b/], ['maranello', /\bmaranell?os?\b/],
-  ['regua', /\breguas?\b/], ['paileo', /\bpaileos?\b/], ['painel_edi', /\bpaine(?:l|is)[\s_-]+edi\b/],
+  ['regua', /\breguas?\b/], ['paileo', /\bpaileos?\b/],
+  // Painel editável: "PAINEL EDI", "PAINEL PAILEO EDIT", "PAINEL EDITÁVEL"... (mesma regra do banco).
+  // Separadores explícitos (não \b) para "_" contar como separador igual no Postgres.
+  ['painel_edi', /(?:^|[^a-z0-9])(?:paine(?:l|is)|paileos?)(?:[^a-z0-9].*)?[^a-z0-9]edi(?:t|tave(?:l|is))?(?:[^a-z0-9]|$)/s],
   ['filete_miranda', /\bfiletes?\b.*\bmiranda\b/],
 ];
+// Painel Edi e PaiLeo são produtos diferentes (embalagem padrão × caixa): o painel
+// editável que cita PaiLeo no nome conta só como Painel Edi.
+const exclusiveCategories = [['painel_edi', 'paileo']];
 // Consultation grouping only: never adds or completes a production route step.
 const joineryProducts = new Set(['tamburato','sorrento','pivotante','mao_francesa','gallardo','maranello','regua','paileo','painel_edi']);
 export function classifyConsultationPiece(piece) {
@@ -55,6 +61,11 @@ export function classifyConsultationPiece(piece) {
       categories.push(code);
       reasons.push({category:code,source:'Texto importado',detail:`${CATEGORY_LABELS[code]} identificado no nome/descrição. Conta peças/componentes, não conjuntos montados.`});
     } else if (pattern.test(material)) review_reasons.push(`${CATEGORY_LABELS[code]} consta apenas no material; confirmar o tipo da peça.`);
+  }
+  for (const [winner, loser] of exclusiveCategories) {
+    if (!categories.includes(winner) || !categories.includes(loser)) continue;
+    categories.splice(categories.indexOf(loser), 1);
+    reasons.splice(reasons.findIndex(reason => reason.category === loser), 1);
   }
   const joinerySteps = [piece.current_stage, ...(Array.isArray(piece.route_steps) ? piece.route_steps : []),
     ...(Array.isArray(piece.completed_steps) ? piece.completed_steps : [])].map(canonicalStep);

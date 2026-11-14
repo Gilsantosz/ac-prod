@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { buildConsultationView, decorateConsultationPieces } from '../../src/lib/orderConsultationModel.mjs';
+import { buildConsultationView, classifyConsultationPiece, decorateConsultationPieces } from '../../src/lib/orderConsultationModel.mjs';
+import { CONSULTATION_CATEGORY_CASES } from '../../src/lib/consultationCategoryCases.fixture.mjs';
 process.on('uncaughtException', error => { const position=Number(error.position || error.internalPosition);console.error(JSON.stringify({message:error.message,code:error.code,where:error.where,position,context:position?(error.query || error.internalQuery || '').slice(Math.max(0,position-180),position+180):undefined})); process.exit(1); });
 
 const migrationName = (await readdir(new URL('../../supabase/migrations/', import.meta.url))).find(name => name.endsWith('_leoflow_consultation_paging_v2.sql'));
@@ -298,6 +299,61 @@ await db.query("SELECT set_config('test.sector',$1,false),set_config('test.autho
 await assert.rejects(atomicView(),/ORDER_CONSULTATION_ACCESS_DENIED/);checks++;
 await db.exec('RESET ROLE');
 await db.query("SELECT set_config('test.authorized','true',false)");
+
+// Painel Edi × PaiLeo: peças gravadas com a regra antiga são recalculadas, o banco
+// devolve as mesmas categorias do frontend em todos os casos e o rollback restaura.
+{
+ const edBatch=id(9101),edLot=id(9102),edOrder=id(9103),edImport=id(9104);
+ const edName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_painel_edi_paileo_v1.sql'));
+ const edMigration=await readFile(new URL('../../supabase/migrations/'+edName,import.meta.url),'utf8');
+ const edRollback=await readFile(new URL('../../supabase/rollbacks/'+edName,import.meta.url),'utf8');
+ await db.query("INSERT INTO public.promob_import_batches(id,general_lot_code,file_name,created_at,test_sector) VALUES($1,'016012','painel-edi.csv',now(),$2)",[edBatch,sector]);
+ await db.query("INSERT INTO public.production_orders(id,order_number,created_at,test_sector) VALUES($1,'147217',now(),$2)",[edOrder,sector]);
+ await db.query("INSERT INTO public.production_lots(id,lot_code,production_order_id,pcp_import_batch_id,created_at,test_sector) VALUES($1,'016012.1',$2,$3,now(),$4)",[edLot,edOrder,edBatch,sector]);
+ const edPieces=CONSULTATION_CATEGORY_CASES.map((item,n)=>({id:id(91000+n),traceability_code:'ED'+String(n).padStart(6,'0'),is_active:true,is_replacement:false,
+  route_steps:['cut','edge'],completed_steps:['cut'],lot_id:edLot,production_order_id:edOrder,pcp_import_batch_id:edBatch,test_sector:sector,...item.piece}));
+ for(const row of edPieces){const keys=Object.keys(row);await db.query('INSERT INTO public.production_pieces('+keys.join(',')+') VALUES('+keys.map((_,i)=>'$'+(i+1)).join(',')+')',Object.values(row));}
+ const screenshotId=edPieces[0].id;
+ const storedCategories=async pieceId=>value('SELECT categories FROM private.consultation_piece_features_v2 WHERE piece_id=$1',[pieceId]);
+ eq(await storedCategories(screenshotId),['paileo','joinery'],'regra antiga grava o painel editável em PaiLeo');
+ // Linha do arquivo oficial (faltante) gravada com a regra antiga.
+ await db.query("INSERT INTO private.external_packaging_imports(id,batch_id,sector_id,file_name,state,summary,is_active,source_kind,fingerprint) VALUES($1,$2,$3,'painel-edi-oficial.csv','completed','{}',false,'official_csv','ed')",[edImport,edBatch,sector]);
+ await db.query("INSERT INTO private.consultation_source_features_v2(import_id,source_row,generation,fingerprint,row_key,body,categories,quantity,state,needs_review,invalid_quantity) VALUES($1,1,0,'ed','ed-1',$2,ARRAY['paileo','joinery'],1,'pending',false,false)",
+  [edImport,{piece_name:CONSULTATION_CATEGORY_CASES[0].piece.piece_name,length:450,width:626,quantity:1,route_steps:['cut']}]);
+ const featuresDef=async()=>value("SELECT md5(pg_get_functiondef('private.consultation_features_v2(jsonb)'::regprocedure))");
+ const baselineDef=await featuresDef();
+ // Esta cadeia de fixture usa o bump original (linha de revisão); em produção ele grava uma marca em deltas.
+ const authority=async()=>Number(await value("SELECT coalesce((SELECT revision FROM private.consultation_resource_revisions_v2 WHERE kind='authority' AND target_id='00000000-0000-0000-0000-000000000000'),0)"));
+ const authorityBefore=await authority();
+ await db.exec(edMigration);
+ const fixedDef=await featuresDef();
+ await db.exec(edMigration); // idempotente
+ eq(await featuresDef(),fixedDef,'reaplicar não altera a função corrigida');
+ eq(await authority()>authorityBefore,true,'invalida a revisão global da consulta');
+ eq(await storedCategories(screenshotId),['painel_edi','joinery'],'peça já gravada é recalculada para Painel Edi');
+ eq(await value('SELECT categories FROM private.consultation_source_features_v2 WHERE import_id=$1',[edImport]),['painel_edi','joinery'],'linha do arquivo oficial é recalculada');
+ for(const [n,item] of CONSULTATION_CATEGORY_CASES.entries()){
+  eq(await storedCategories(edPieces[n].id),classifyConsultationPiece(item.piece).categories,'banco = frontend (gravado): '+item.note);
+  eq(await value('SELECT categories FROM private.consultation_features_v2($1)',[item.piece]),item.categories,'banco = caso esperado: '+item.note);
+ }
+ await db.exec('SET ROLE authenticated');
+ const edSummary=await value("SELECT public.get_order_consultation_summary_v2('general_lot',$1)",[edBatch]);
+ await db.exec('RESET ROLE');
+ const edExpected=buildConsultationView({found:true,rows:decorateConsultationPieces(edPieces)},{population:'original'}).summary;
+ eq(edSummary.summary_by_population.original.categories,edExpected.categories,'cards do banco = cards do frontend');
+ eq([edSummary.summary_by_population.original.categories.paileo,edSummary.summary_by_population.original.categories.painel_edi],[3,7],'PaiLeo 3 e Painel Edi 7 no lote de casos');
+ // Rollback: volta a regra e as categorias antigas; reaplicar restaura a correção.
+ await db.exec(edRollback);await db.exec(edRollback);
+ eq(await featuresDef(),baselineDef,'rollback restaura o corpo exato da função');
+ eq(await storedCategories(screenshotId),['paileo','joinery'],'rollback devolve PaiLeo à peça');
+ eq(await value('SELECT categories FROM private.consultation_source_features_v2 WHERE import_id=$1',[edImport]),['paileo','joinery'],'rollback devolve PaiLeo à linha do arquivo');
+ await db.exec(edMigration);
+ eq(await featuresDef(),fixedDef,'reaplicação após rollback');
+ eq(await storedCategories(screenshotId),['painel_edi','joinery'],'reaplicação recalcula de novo');
+ // Gatilho: peça nova ou editada já entra com a regra corrigida.
+ await db.query("UPDATE public.production_pieces SET piece_name='PAINEL EDITAVEL 600X400X15MM' WHERE id=$1",[edPieces[9].id]);
+ eq(await storedCategories(edPieces[9].id),['painel_edi','joinery'],'edição da peça usa a regra corrigida');
+}
 
 const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName,routeName,boundedName,totalsName]};
 if(process.env.LEOFLOW_INITIAL_GOLDEN==='1'){

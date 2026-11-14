@@ -101,7 +101,7 @@ describe('gramática econômica de busca na consulta', () => {
     expect(parse('buscar item 2600x120').request).toEqual({searchMode:'barcode',searchText:'2600x120'});
     expect(parse('código 2600x120').request).toEqual({searchMode:'barcode',searchText:'2600x120'});
   });
-  it.each([['Tamburato','tamburato'],['Sorrento','sorrento'],['Pivotante','pivotante'],['Gallardos','gallardo'],['Maranello','maranello'],['Réguas','regua'],['PaiLeo','paileo'],['Painel Edi','painel_edi'],['Mão amiga','mao_amiga'],['marcenaria especial','joinery'],['maiores que 1200 mm','large'],['especiais','special']])('reconhece categoria %s', (label, category) => {
+  it.each([['Tamburato','tamburato'],['Sorrento','sorrento'],['Pivotante','pivotante'],['Gallardos','gallardo'],['Maranello','maranello'],['Réguas','regua'],['PaiLeo','paileo'],['Painel Edi','painel_edi'],['painéis editáveis','painel_edi'],['painel PaiLeo edit','painel_edi'],['PaiLeo editável','painel_edi'],['PaiLeo ripado','paileo'],['Mão amiga','mao_amiga'],['marcenaria especial','joinery'],['maiores que 1200 mm','large'],['especiais','special']])('reconhece categoria %s', (label, category) => {
     expect(parse(`mostre peças ${label} no pedido 001234`).request).toMatchObject({searchMode:'order',searchText:'001234',category});
   });
   it.each([['pendentes','pending'],['não concluídas','pending'],['concluídas','completed'],['bloqueadas','blocked'],['dados a revisar','review']])('reconhece situação %s', (label, status) => expect(parse(`busque peças ${label} do lote 15955`).request.status).toBe(status));

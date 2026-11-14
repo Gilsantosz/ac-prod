@@ -72,8 +72,10 @@ await check('PaiLeo uses a special box and Painel Edi uses standard packaging wi
   assert.equal(model.classifyConsultationPiece(base()).packaging,null);
   assert.equal(model.classifyConsultationPiece(base(1,{material:'PaiLeo'})).packaging,null);
 });
-await check('conflicting packaging types require review instead of an arbitrary default',()=>{
-  const c=model.classifyConsultationPiece(base(1,{piece_name:'PaiLeo Painel Edi'}));assert.equal(c.packaging.code,'review');assert.equal(c.needs_review,true);assert.ok(c.review_reasons.some(reason=>reason.includes('embalagem')));
+await check('an editable panel that mentions PaiLeo is Painel Edi with standard packaging, not a packaging conflict',()=>{
+  for(const piece_name of ['PaiLeo Painel Edi','PAINEL PAILEO EDIT 450X626X15 626X450X15X450MM ROSA INFINITO']) {
+    const c=model.classifyConsultationPiece(base(1,{piece_name}));assert.deepEqual(c.categories,['painel_edi','joinery']);assert.equal(c.packaging.code,'standard_packaging');assert.equal(c.needs_review,false);
+  }
 });
 await check('manual Gallardo pieces are special even without the original five named types',()=>{
   const pieces=[6,15].map((thickness,i)=>base(i+1,{piece_name:`PAINEL GALLARDO ZERO ${thickness}MM`,length:576,width:706,thickness,manual_joinery:true,requires_joinery:true,manual_joinery_reason:'Peça especial sem código de barras — baixa manual na Marcenaria',route_steps:['joinery','cut','separation','packaging']}));
