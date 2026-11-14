@@ -76,7 +76,7 @@
 
 .productivity-workspace .panel-move-handle { left: auto; transform: none; right: 11px; top: 9px; width: 24px; height: 21px; }
 .productivity-workspace .modern-chart-header { padding-right: 24px; }
-.productivity-workspace .dashboard-panel-content > .modern-chart-card {
+.productivity-workspace:not(.productivity-tv) .dashboard-panel-content > .modern-chart-card {
   background: var(--production-card);
   border: 1px solid var(--production-border);
   box-shadow: 0 2px 6px #1b315207;
@@ -88,6 +88,7 @@
 
 .productivity-lot-table { display: flex; flex-direction: column; gap: 0; height: 100%; background: var(--production-card); border: 1px solid var(--production-border); border-radius: 11px; overflow: hidden; }
 .productivity-lot-table > header { padding: 8px 40px 8px 14px; min-height: 47px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.productivity-workspace [data-panel-id="generalLotProgress"] > .panel-keyboard-controls { top: 48px; right: 11px; }
 .productivity-lot-table > header h3 { font-size: 17px; font-weight: 740; }
 .productivity-lot-table > header h3 span { margin-left: 7px; font-size: 12px; font-weight: 500; color: var(--production-muted); }
 .productivity-lot-table nav { display: flex; gap: 4px; align-items: center; font-size: 11px; }
@@ -99,9 +100,9 @@
 .productivity-lot-table > p { padding: 13px; color: var(--production-muted); font-size: 12px; }
 .productivity-lot-table-scroll { min-height: 0; overflow: auto; }
 .productivity-lot-table table { width: 100%; min-width: 710px; border-collapse: collapse; text-align: left; }
-.productivity-lot-table :is(th, td) { padding: 4px 9px; border-block: 1px solid var(--production-border); font-size: 11px; white-space: nowrap; }
-.productivity-lot-table th { position: sticky; z-index: 1; top: 0; height: 30px; background: var(--production-soft); color: var(--production-muted); }
-.productivity-lot-table :is(th, td):first-child { padding-left: 15px; }
+.productivity-workspace .productivity-lot-table :is(th, td) { padding: 4px 9px; border-block: 1px solid var(--production-border); font-size: 11px; white-space: nowrap; }
+.productivity-workspace .productivity-lot-table th { position: sticky; z-index: 1; top: 0; height: 30px; background: var(--production-soft); color: var(--production-muted); }
+.productivity-workspace .productivity-lot-table :is(th, td):first-child { padding-left: 15px; }
 .productivity-lot-table td:first-child { position: relative; }
 .productivity-lot-table tr { --lot-color: #289df2; }
 .productivity-lot-table tr[data-complete="true"] { --lot-color: #1dc89b; }
