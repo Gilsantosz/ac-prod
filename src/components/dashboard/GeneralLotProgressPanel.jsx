@@ -195,6 +195,7 @@ function LotProgressTable({ batches, isLoading, isError, operational }) {
       {!isLoading && !isError && !batches.length && <p>Nenhum lote PCP autorizado disponível neste setor.</p>}
       {batches.length > 0 && <div className="productivity-lot-table-scroll">
         <table aria-label="Andamento atual dos lotes PCP">
+          <colgroup>{['lot', 'orders', 'operations', 'completed', 'missing', 'progress', 'state', 'actions'].map(column => <col key={column} className={`lot-column-${column}`} />)}</colgroup>
           <thead><tr><th>Lote geral</th><th>Pedidos</th><th>Operações concluídas</th><th>Peças finalizadas</th><th>Faltantes</th><th>Progresso</th><th>Situação</th><th>Ações</th></tr></thead>
           <tbody>{batches.slice(current * pageSize, (current + 1) * pageSize).map(batch => {
             const percent = batch.progress_percent != null && Number.isFinite(Number(batch.progress_percent))

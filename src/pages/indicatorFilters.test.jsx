@@ -254,7 +254,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Setor do painel' }), 'packing');
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([50]));
     expect(screen.getByRole('button', { name: 'peças', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: 'metros', exact: true })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'metros', exact: true })).toHaveAttribute('aria-pressed', 'false');
     expect(mocks.production).toHaveBeenCalledWith('2026-08-01', 'disabled', expect.objectContaining({ cellNames: ['Embalagem'] }));
     expect(mocks.quality).toHaveBeenCalledWith('2026-08-01', 'disabled', expect.objectContaining({ cellNames: ['Embalagem'] }));
     expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:packing' });

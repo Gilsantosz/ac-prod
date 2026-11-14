@@ -1,4 +1,5 @@
 import BarGradientStops from '@/components/ui/BarGradientStops';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import { useId } from 'react';
 import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatMetric } from '@/lib/operationalAnalysis';
@@ -36,13 +37,17 @@ export default function ProductionAnalysisCharts({ report }) {
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 mb-4">{unit.unitLabel} · atingimento no eixo direito</p>
           <ResponsiveContainer width="100%" height={300}>
             <ComposedChart data={monthly} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-              <defs><BarGradientStops id={`${id}-monthly`} /></defs>
+              <defs>
+                <BarGradientStops id={`${id}-monthly`} />
+                <ChartGradientStops id={`${id}-monthly-attainment`} color="#0284c7" viewport />
+              </defs>
               <CartesianGrid vertical={false} stroke="hsl(var(--border) / 0.5)" strokeDasharray="3 3" />
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
               <YAxis yAxisId="volume" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} tickFormatter={formatMetric} axisLine={false} tickLine={false} />
               <YAxis yAxisId="percent" orientation="right" unit="%" domain={[0, 'auto']} width={48} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={CHART_TOOLTIP}
+                itemStyle={{ color: 'hsl(var(--foreground))' }}
                 formatter={(value, name) => [`${formatMetric(value)}${name === 'Atingimento' ? '%' : ` ${unit.unitLabel}`}`, name]}
               />
               <Legend
@@ -52,10 +57,15 @@ export default function ProductionAnalysisCharts({ report }) {
                 iconType="circle"
                 iconSize={8}
                 wrapperStyle={{ fontSize: 12, paddingBottom: 12 }}
+                payload={[
+                  { id: 'target', value: 'Meta', type: 'circle', color: '#a78bfa' },
+                  { id: 'produced', value: 'Produzido', type: 'circle', color: '#22d3ee' },
+                  { id: 'attainment', value: 'Atingimento', type: 'circle', color: '#0284c7' },
+                ]}
               />
               <Bar yAxisId="volume" dataKey="target" name="Meta" fill={`url(#${id}-monthly-target)`} maxBarSize={22} radius={[6, 6, 0, 0]} isAnimationActive={isAnimated} animationDuration={1000} animationEasing="ease-out" />
               <Bar yAxisId="volume" dataKey="produced" name="Produzido" fill={`url(#${id}-monthly-produced)`} maxBarSize={22} radius={[6, 6, 0, 0]} isAnimationActive={isAnimated} animationDuration={1000} animationEasing="ease-out" />
-              <Line yAxisId="percent" dataKey="attainment" name="Atingimento" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 3, fill: '#0284c7', stroke: '#fff', strokeWidth: 1.5 }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={isAnimated} animationDuration={1000} animationEasing="ease-out" />
+              <Line yAxisId="percent" dataKey="attainment" name="Atingimento" stroke={`url(#${id}-monthly-attainment)`} strokeWidth={2.5} dot={{ r: 3, fill: '#0284c7', stroke: '#fff', strokeWidth: 1.5 }} activeDot={{ r: 5, fill: '#0284c7' }} connectNulls={false} isAnimationActive={isAnimated} animationDuration={1000} animationEasing="ease-out" />
             </ComposedChart>
           </ResponsiveContainer>
         </article>

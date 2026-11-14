@@ -4,7 +4,8 @@ import { ReferencePageHeader } from '@/components/design/ReferencePage';
 import '@/styles/settings-quality.css';
 import '@/styles/quality-reference-v3.css';
 import GradientBarShape from '@/components/ui/GradientBarShape';
-import { useMemo, useState } from 'react';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
+import { useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { QualityInspections, QualityActionRegister } from '@/components/quality/QualityInspectionViews';
 import { useQuery } from '@tanstack/react-query';
@@ -70,6 +71,7 @@ function QualityKpiCard({ icon: Icon, label, value, helper, tone }) {
 }
 
 export default function QualityPage({ initialTab = 'pareto' }) {
+  const chartId = `quality-${useId().replace(/:/g, '')}`;
   const { user } = useAuth();
   const { context: sector } = useSectorWorkspace();
   const [searchParams] = useSearchParams();
@@ -325,21 +327,22 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={metrics.paretoData} margin={{ top: 20, right: 15, left: -20, bottom: 20 }}>
                     <defs>
-                      <linearGradient id="paretoBarGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#f59e0b" />
-                        <stop offset="100%" stopColor="#d97706" />
-                      </linearGradient>
+                      <ChartGradientStops id={`${chartId}-pareto-bar`} color="#f59e0b" direction="vertical" />
+                      <ChartGradientStops id={`${chartId}-pareto-line`} color="#ef4444" viewport />
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                     <XAxis dataKey="defect" tick={{ fontSize: 11 }} interval={0} angle={-10} textAnchor="end" />
                     <YAxis yAxisId="left" tick={{ fontSize: 11 }} allowDecimals={false} label={{ value: 'Quantidade de Ocorrências', angle: -90, position: 'insideLeft', fontSize: 10 }} />
                     <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 11 }} label={{ value: '% Acumulado', angle: 90, position: 'insideRight', fontSize: 10 }} />
                     <Tooltip contentStyle={{ background: 'hsl(var(--card) / 0.92)', backdropFilter: 'blur(8px)', border: '1px solid hsl(var(--border) / 0.7)', borderRadius: '12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }} />
-                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                    <Bar shape={<GradientBarShape />} yAxisId="left" dataKey="count" name="Quantidade de Ocorrências" fill="url(#paretoBarGrad)" radius={[6, 6, 0, 0]}>
+                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} payload={[
+                      { id: 'count', value: 'Quantidade de Ocorrências', type: 'square', color: '#f59e0b' },
+                      { id: 'cumulativePercentage', value: '% Acumulado', type: 'line', color: '#ef4444' },
+                    ]} />
+                    <Bar shape={<GradientBarShape />} yAxisId="left" dataKey="count" name="Quantidade de Ocorrências" fill={`url(#${chartId}-pareto-bar)`} radius={[6, 6, 0, 0]}>
                       <LabelList dataKey="count" position="top" style={{ fontSize: '11px', fontWeight: 'bold', fill: '#d97706' }} />
                     </Bar>
-                    <Line yAxisId="right" type="monotone" dataKey="cumulativePercentage" name="% Acumulado" stroke="#ef4444" strokeWidth={2.5} dot={{ r: 5, fill: '#ef4444' }}>
+                    <Line yAxisId="right" type="monotone" dataKey="cumulativePercentage" name="% Acumulado" stroke={`url(#${chartId}-pareto-line)`} strokeWidth={2.5} dot={{ r: 5, fill: '#ef4444', stroke: '#ef4444' }}>
                       <LabelList dataKey="cumulativePercentage" position="top" formatter={(val) => `${val}%`} style={{ fontSize: '11px', fontWeight: 'bold', fill: '#ef4444' }} />
                     </Line>
                   </ComposedChart>
@@ -377,6 +380,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                 <>
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
+                      <defs>{metrics.sixMData.map((entry, index) => <ChartGradientStops key={entry.name} id={`${chartId}-6m-${index}`} color={SIX_M_COLORS[entry.name] || '#64748b'} direction="diagonal" />)}</defs>
                       <Pie
                         data={metrics.sixMData}
                         cx="50%"
@@ -386,8 +390,8 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                         paddingAngle={4}
                         dataKey="value"
                       >
-                        {metrics.sixMData.map((entry) => (
-                          <Cell key={entry.name} fill={SIX_M_COLORS[entry.name] || '#64748b'} />
+                        {metrics.sixMData.map((entry, index) => (
+                          <Cell key={entry.name} fill={`url(#${chartId}-6m-${index})`} />
                         ))}
                       </Pie>
                       <Tooltip contentStyle={{ borderRadius: '12px', fontSize: '12px' }} />
@@ -454,14 +458,18 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                 {metrics.pChartData?.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={metrics.pChartData} margin={{ top: 10, right: 10, left: -20, bottom: 10 }}>
+                      <defs><ChartGradientStops id={`${chartId}-rejection`} color="#0ea5e9" viewport /></defs>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                       <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                       <YAxis yAxisId="quantity" tick={{ fontSize: 10 }} allowDecimals={false} label={{ value: 'Reprovações', angle: -90, position: 'insideLeft', fontSize: 10, fill: '#ef4444' }} />
                       <YAxis yAxisId="rate" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} label={{ value: 'Taxa de reprovação (%)', angle: 90, position: 'insideRight', fontSize: 10, fill: '#0ea5e9' }} />
                       <Tooltip contentStyle={{ background: 'hsl(var(--card) / 0.92)', backdropFilter: 'blur(8px)', border: '1px solid hsl(var(--border) / 0.7)', borderRadius: '12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }} />
-                      <Legend wrapperStyle={{ fontSize: '11px' }} />
+                      <Legend wrapperStyle={{ fontSize: '11px' }} payload={[
+                        { id: 'rejected', value: 'Reprovadas', type: 'square', color: '#ef4444' },
+                        { id: 'rejectionRate', value: 'Taxa de reprovação (%)', type: 'line', color: '#0ea5e9' },
+                      ]} />
                       <Bar shape={<GradientBarShape />} yAxisId="quantity" dataKey="rejected" name="Reprovadas" fill="#ef4444" radius={[5, 5, 0, 0]} />
-                      <Line yAxisId="rate" type="monotone" dataKey="rejectionRate" name="Taxa de reprovação (%)" stroke="#0ea5e9" strokeWidth={3} dot={{ r: 4 }} />
+                      <Line yAxisId="rate" type="monotone" dataKey="rejectionRate" name="Taxa de reprovação (%)" stroke={`url(#${chartId}-rejection)`} strokeWidth={3} dot={{ r: 4, stroke: '#0ea5e9' }} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 ) : (

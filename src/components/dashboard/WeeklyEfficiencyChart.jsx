@@ -1,5 +1,6 @@
 import useChartMotion from '@/hooks/useChartMotion';
 import { useId } from 'react';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
@@ -20,10 +21,8 @@ export default function WeeklyEfficiencyChart({ data, cellLabel }) {
       <ResponsiveContainer width="100%" height={290}>
         <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
           <defs>
-            <linearGradient id={`${id}-area-grad`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#2563eb" stopOpacity={0.25} />
-              <stop offset="100%" stopColor="#2563eb" stopOpacity={0.01} />
-            </linearGradient>
+            <ChartGradientStops id={`${id}-area-grad`} color="#2563eb" direction="vertical" fade />
+            <ChartGradientStops id={`${id}-line-grad`} color="#2563eb" viewport />
           </defs>
           <CartesianGrid strokeDasharray="2 6" stroke="hsl(var(--border) / 0.5)" vertical={false} />
           <XAxis dataKey="label" fontSize={12} tick={{ fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
@@ -47,7 +46,7 @@ export default function WeeklyEfficiencyChart({ data, cellLabel }) {
           <Area
             type="monotone"
             dataKey="efficiency"
-            stroke="#2563eb"
+            stroke={`url(#${id}-line-grad)`}
             strokeWidth={3}
             fill={`url(#${id}-area-grad)`}
             dot={{ r: 3.5, fill: '#2563eb', stroke: 'hsl(var(--card))', strokeWidth: 1.5 }}

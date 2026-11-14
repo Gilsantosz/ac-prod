@@ -85,7 +85,8 @@ export default function SortablePanels({
     {!editable || !mounted ? <div className="dashboard-panel-grid grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
       {ordered.map(panel => <div key={panel.id} data-panel-id={panel.id} data-panel-size={sizes[panel.id] === 'half' ? 'half' : 'full'} className={`dashboard-sortable-panel relative min-w-0 ${sizes[panel.id] === 'half' ? 'col-span-1' : 'col-span-1 md:col-span-2'}`}><div className="dashboard-panel-content"><ResizablePanelContext.Provider value={fillHeight}>{panel.node}</ResizablePanelContext.Provider></div></div>)}
     </div> : <GridLayout width={width} layout={layout} compactor={verticalCompactor}
-      gridConfig={{ cols: mobile ? 1 : twoColumns ? 2 : 12, rowHeight: 20, margin: [12, 12], containerPadding: [0, 0] }}
+      gridConfig={{ cols: mobile ? 1 : twoColumns ? 2 : 12, rowHeight: layoutOptions?.rowHeight ?? 20,
+        margin: [layoutOptions?.gap ?? 12, layoutOptions?.gap ?? 12], containerPadding: [0, 0] }}
       dragConfig={{ enabled: !responsive, handle: '.panel-move-handle', cancel: '.panel-resize-handle' }}
       resizeConfig={{ enabled: true, handles: responsive ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
       onDragStop={commit} onResizeStop={commit}>

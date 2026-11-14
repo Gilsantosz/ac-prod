@@ -1,6 +1,7 @@
 import useChartMotion from '@/hooks/useChartMotion';
 import { useId } from 'react';
 import BarGradientStops from '@/components/ui/BarGradientStops';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import { Bar, XAxis, YAxis, Tooltip, Line, ComposedChart, CartesianGrid, Legend } from 'recharts';
 import ResponsiveContainer from './PanelResponsiveContainer';
@@ -25,7 +26,10 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle, title =
     >
       <ResponsiveContainer width="100%" height={290}>
         <ComposedChart accessibilityLayer data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-          <defs><BarGradientStops id={id} /></defs>
+          <defs>
+            <BarGradientStops id={id} />
+            <ChartGradientStops id={`${id}-attainment`} color="var(--dashboard-trend, #b45309)" viewport />
+          </defs>
           <CartesianGrid strokeDasharray="2 6" stroke="hsl(var(--border) / 0.5)" vertical={false} />
           <XAxis dataKey="hora" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
           <YAxis yAxisId="volume" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
@@ -53,6 +57,11 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle, title =
             iconType="circle"
             iconSize={8}
             wrapperStyle={{ fontSize: 12, paddingBottom: 12 }}
+            payload={[
+              { value: 'Meta', color: '#a78bfa', type: 'circle' },
+              { value: title === 'Confirmações por hora' ? 'Volume registrado' : 'Produzido', color: '#22d3ee', type: 'circle' },
+              { value: 'Atingimento', color: 'var(--dashboard-trend, #b45309)', type: 'circle' },
+            ]}
           />
           <Bar
             yAxisId="volume"
@@ -79,7 +88,7 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle, title =
           <Line
             type="monotone"
             dataKey="Eficiência"
-            stroke="var(--dashboard-trend, #b45309)"
+            stroke={`url(#${id}-attainment)`}
             strokeWidth={3}
             dot={{ r: 3, fill: 'var(--dashboard-trend, #b45309)', stroke: 'hsl(var(--card))', strokeWidth: 1.5 }}
             activeDot={{ r: 5 }}
