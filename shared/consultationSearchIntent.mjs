@@ -6,7 +6,8 @@ export const isConsultationLoadCode = value => typeof value === 'string' && /^[\
 const categories = [
   ['tamburato', /\btamburatos?\b/], ['sorrento', /\bsorrentos?\b/], ['pivotante', /\bpivotantes?\b/],
   ['gallardo', /\bgallardos?\b/], ['maranello', /\bmarane(?:l|ll)os?\b|\bmaranh(?:ao|oes|elos?)\b/], ['regua', /\breguas?\b/],
-  ['paileo', /\bpaileos?\b/], ['painel_edi', /\bpaine(?:l|is)\s+edi\b/], ['mao_amiga', /\bmao\s+amiga\b/], ['filete_miranda', /\bfiletes?\s+miranda\b/],
+  // "painel PaiLeo editável" é Painel Edi, não PaiLeo (mesma regra das categorias da consulta).
+  ['paileo', /\bpaileos?\b(?!\s+edi(?:t|tave(?:l|is))?\b)/], ['painel_edi', /\b(?:paine(?:l|is)\s+(?:paileos?\s+)?|paileos?\s+)edi(?:t|tave(?:l|is))?\b/], ['mao_amiga', /\bmao\s+amiga\b/], ['filete_miranda', /\bfiletes?\s+miranda\b/],
   ['large', /(?:acima|maior(?:es)?|mais)\s+(?:de|que)\s*1[.,]?200\s*(?:mm|milimetros)?/],
   ['joinery', /\bmarcenaria(?:\s+especial)?\b|\bmao\s+francesa\b/], ['special', /\b(?:pecas?\s+)?especiais\b/],
 ];
