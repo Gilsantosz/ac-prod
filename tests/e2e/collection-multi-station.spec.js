@@ -577,14 +577,18 @@ test('Coleta em 1416 px reproduz a referência e mantém leitura, histórico e f
       history: bounds('.lf-history-panel'), metrics: bounds('.lf-collection-metrics'), piece: bounds('.lf-collection-piece') };
   });
   expect(geometry.width).toBe(1416);
-  expect(geometry.context.x).toBeGreaterThanOrEqual(19);
-  expect(geometry.context.x).toBeLessThanOrEqual(24);
+  const reference = {
+    context: { x: 21, y: 85, height: 46 }, lot: { x: 21, y: 145, height: 81 },
+    scanner: { x: 21, y: 240, width: 704, height: 303 }, history: { x: 737, y: 240, width: 659, height: 303 },
+    metrics: { x: 21, y: 558, height: 132 }, piece: { x: 21, y: 705, height: 90 },
+  };
+  for (const [section, referenceBounds] of Object.entries(reference)) {
+    for (const [property, expected] of Object.entries(referenceBounds)) {
+      expect(Math.abs(geometry[section][property] - expected), `${section}.${property}`).toBeLessThanOrEqual(5);
+    }
+  }
   expect(geometry.scanner.y).toBe(geometry.history.y);
   expect(geometry.scanner.height).toBe(geometry.history.height);
-  expect(geometry.scanner.width).toBeGreaterThan(geometry.history.width);
-  expect(geometry.lot.y).toBeGreaterThan(geometry.context.y);
-  expect(geometry.metrics.y).toBeGreaterThanOrEqual(geometry.scanner.y + geometry.scanner.height);
-  expect(geometry.piece.y).toBeGreaterThanOrEqual(geometry.metrics.y + geometry.metrics.height);
   await testInfo.attach('coleta-geometria-referencia', { body: JSON.stringify(geometry), contentType: 'application/json' });
 
   await page.mouse.move(1478, 2);
@@ -617,6 +621,7 @@ test('Coleta em 1416 px reproduz a referência e mantém leitura, histórico e f
   await workstation.getByRole('button', { name: 'Mais filtros', exact: true }).click();
   await expect(page.getByLabel('Período das leituras', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Mais filtros de leitura' })).toBeHidden();
   await workstation.getByRole('button', { name: 'Modo Foco', exact: true }).click();
   const focusMode = page.getByTestId('collection-fullscreen-kiosk');
   await expect(focusMode).toBeVisible();
@@ -709,8 +714,8 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     await expectIntegrityMetric(approvedCortePage, 'Pendente', 78);
     await expectIntegrityMetric(bordo, 'Aprovado', 21);
     await expectIntegrityMetric(bordo, 'Pendente', 78);
-    await expect(bordo.getByText('Produzido no turno', { exact: true }).locator('..')).toContainText('22');
-    await expect(duplicatedCortePage.getByText('Produzido no turno', { exact: true }).locator('..')).toContainText('21');
+    await expect(bordo.locator('.lf-collection-workstation [data-shift-metric="produced_this_shift"]')).toContainText('22');
+    await expect(duplicatedCortePage.locator('.lf-collection-workstation [data-shift-metric="produced_this_shift"]')).toContainText('21');
     await bordo.getByRole('button', { name: `Ver leitura ${PERSONAS.bordo.code}`, exact: true }).click();
     const reading = bordo.getByRole('dialog', { name: 'Detalhes da leitura', exact: true });
     await expect(reading.getByText('Etapa da leitura: Bordo', { exact: true })).toBeVisible();

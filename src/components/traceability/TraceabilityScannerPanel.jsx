@@ -69,7 +69,9 @@ export default function TraceabilityScannerPanel({
       refocusTimerRef.current = null;
       if (!mountedRef.current || typeof document === 'undefined') return;
       const activeElement = document.activeElement;
-      const hasOpenDialog = Boolean(document.querySelector('[role="dialog"], [data-state="open"]'));
+      const hasOpenDialog = Boolean(document.querySelector(
+        ':is([role="dialog"], [role="alertdialog"]):not([data-state="closed"]), [data-ui-layer="popup"][data-state="open"]',
+      ));
       const panelId = inputRef.current?.closest('[role="tabpanel"]')?.id;
       const activatingScannerTab = Boolean(panelId
         && activeElement?.getAttribute('role') === 'tab'

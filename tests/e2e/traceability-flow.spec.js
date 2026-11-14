@@ -494,7 +494,9 @@ test('fluxo principal de entrada e rastreabilidade produtiva', async ({ page }) 
   await expect(scanFeedback).toHaveAttribute('data-collection-state', 'BLOCKED');
   await expect(scanFeedback).toContainText('Etapa esperada');
 
-  await page.getByRole('button', { name: 'Reprovar Peça', exact: true }).click();
+  const selectedPiece = page.getByRole('region', { name: 'Peça selecionada', exact: true });
+  await selectedPiece.getByLabel('Peça selecionada, abrir detalhes', { exact: true }).click();
+  await selectedPiece.getByRole('button', { name: 'Reprovar Peça', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByLabel('Motivo do Defeito (Catálogo 6M) *', { exact: true }).selectOption(qualityDefect.id);
   await page.getByLabel('Observações / Detalhes').fill('Avaria identificada no teste E2E');
