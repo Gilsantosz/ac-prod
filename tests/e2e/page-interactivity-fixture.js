@@ -117,6 +117,9 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         cells:[], ...Object.fromEntries(arrays.map(key => [key,[]])),
       });
       if (name === 'get_people_lsm_source_v1') return json(route,{complete:true,rows:[],state:'empty'});
+      // Reserva de vez do diagnóstico de alertas: coordenação, não dado de negócio.
+      // "false" = outra aba já diagnosticou; a tela só lê os alertas gravados.
+      if (name === 'claim_mes_alert_diagnostic_v1') return json(route,false);
       if (!/^(get_|list_|can_|has_|current_|resolve_|search_)/.test(name)) {
         businessWrites.push({ name, method:request.method() });
         return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Business mutation forbidden in route smoke.'},403);
