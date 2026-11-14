@@ -8,6 +8,8 @@ import { CellIcon } from '@/components/daily/DailyTableElements';
 import { PeoplePanel } from './PeopleShared';
 
 const COLORS = ['#1686ff','#7be6b7','#ffb11b','#a36be4','#dc58bc','#56b9c4','#9da9b5'];
+const tooltipText = { color: 'hsl(var(--foreground))' };
+const tooltipSurface = { backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: 8, ...tooltipText };
 function ChartModes({ label, value, onChange, options }) {
   return <div className="people-chart-modes" role="group" aria-label={label}>
     {options.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}
@@ -60,7 +62,7 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
             <Pie isAnimationActive={!dashboard} data={donutComplete ? donutStatus : []} dataKey="value" nameKey="label" innerRadius={49} outerRadius={72} paddingAngle={2} onClick={row => navigate(donutLink(row))}>
               {donutStatus.map(row => <Cell key={row.id} fill={`url(#${id}-status-${row.id})`} />)}
             </Pie>
-            <Tooltip />
+            <Tooltip itemStyle={tooltipText} contentStyle={tooltipSurface} />
           </PieChart></ResponsiveContainer>
           <div className="people-donut-total" aria-hidden="true"><strong>{donutTotal ?? '—'}</strong><span>{donutComplete ? 'registros' : 'base pendente'}</span></div>
         </div>
@@ -69,7 +71,7 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
         <div className="people-chart" role="img" aria-label="Gráfico de barras das situações de férias">
           <ResponsiveContainer width="100%" height={235}><BarChart data={charts.status} margin={{ left: -20, right: 10 }}>
             <defs>{charts.status.map(row => <ChartGradientStops key={row.id} id={`${id}-status-${row.id}`} color={row.color} direction="vertical" />)}</defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} /><YAxis allowDecimals={false} /><Tooltip />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} /><YAxis allowDecimals={false} /><Tooltip itemStyle={tooltipText} contentStyle={tooltipSurface} />
             <Bar isAnimationActive={!dashboard} dataKey="value" name="Registros" radius={[7, 7, 0, 0]} onClick={row => navigate(statusLink(row))}>{charts.status.map(row => <Cell key={row.id} fill={`url(#${id}-status-${row.id})`} />)}</Bar>
           </BarChart></ResponsiveContainer>
         </div>
@@ -83,7 +85,7 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
             <defs>{charts.cells.map((row, i) => <ChartGradientStops key={row.label} id={`${id}-cell-${i}`} color={COLORS[i % COLORS.length]} direction="diagonal" />)}</defs>
             <Pie isAnimationActive={!dashboard} data={charts.cells} dataKey="value" nameKey="label" innerRadius={dashboard ? 44 : 54} outerRadius={dashboard ? 68 : 85} paddingAngle={3} onClick={row => cellLink(row) && navigate(cellLink(row))}>
               {charts.cells.map((row, i) => <Cell key={row.label} fill={`url(#${id}-cell-${i})`} />)}
-            </Pie><Tooltip /><Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} payload={charts.cells.map((row, i) => ({ id: row.label, value: row.label, type: 'circle', color: COLORS[i % COLORS.length] }))} />
+            </Pie><Tooltip itemStyle={tooltipText} contentStyle={tooltipSurface} /><Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} payload={charts.cells.map((row, i) => ({ id: row.label, value: row.label, type: 'circle', color: COLORS[i % COLORS.length] }))} />
           </PieChart></ResponsiveContainer>}
         </div>
         <div className="people-chart-links">{charts.cells.map(row => cellLink(row) ? <Link key={row.label} to={cellLink(row)}>{row.label}: <b>{row.value}</b></Link> : <span key={row.label}>{row.label}: <b>{row.value}</b> · cadastro de RH</span>)}</div>
@@ -94,7 +96,7 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
       <div className="people-chart" role="img" aria-label={monthMode === 'line' ? 'Gráfico de linha de férias por mês' : 'Gráfico de colunas de férias por mês'}>
         <ResponsiveContainer width="100%" height={dashboard ? 160 : 235}><MonthlyChart data={monthlyRows} margin={{ top: 18, left: -25, right: 12 }} onClick={event => event?.activePayload?.[0]?.payload && navigate(monthLink(event.activePayload[0].payload))}>
           <defs>{monthlySeries.map(series => <ChartGradientStops key={series.id} id={`${id}-month-${series.id}`} color={series.color} direction={isMonthlyLine ? 'horizontal' : 'vertical'} viewport={isMonthlyLine} />)}</defs>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 10 }} tickLine={false} /><YAxis allowDecimals={false} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} /><Tooltip /><Legend verticalAlign={dashboard ? "top" : "bottom"} wrapperStyle={{ fontSize: 10 }} iconType="square" payload={monthlySeries.map(series => ({ id: series.id, value: series.label, type: 'square', color: series.color }))} />
+          <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 10 }} tickLine={false} /><YAxis allowDecimals={false} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} /><Tooltip itemStyle={tooltipText} contentStyle={tooltipSurface} /><Legend verticalAlign={dashboard ? "top" : "bottom"} wrapperStyle={{ fontSize: 10 }} iconType="square" payload={monthlySeries.map(series => ({ id: series.id, value: series.label, type: 'square', color: series.color }))} />
           {monthlySeries.map(series => isMonthlyLine
             ? <Line key={series.id} isAnimationActive={!dashboard} type="monotone" dataKey={series.id} name={series.label} stroke={`url(#${id}-month-${series.id})`} strokeWidth={2.5} dot={{ r: 3, stroke: series.color }} />
             : <Bar key={series.id} isAnimationActive={!dashboard} stackId={dashboard ? 'vacations' : undefined} dataKey={series.id} name={series.label} fill={`url(#${id}-month-${series.id})`} radius={[4, 4, 0, 0]} maxBarSize={24}><LabelList dataKey={series.id} position="top" fill={series.color} fontSize={10} /></Bar>)}

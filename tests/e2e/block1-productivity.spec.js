@@ -112,6 +112,9 @@ if (phase === 'after') {
     expect(geometry.lots.y).toBeLessThanOrEqual(691);
     expect(geometry.lots.h).toBeGreaterThanOrEqual(320);
     expect(geometry.lots.h).toBeLessThanOrEqual(334);
+    const labels = workspace.locator('[data-panel-id="cellChart"] .reference-chart-tick');
+    await expect(labels).toHaveCount(4);
+    expect(await labels.evaluateAll(nodes => nodes.every(node => node.getBBox().x >= 0))).toBe(true);
     for (const [id, selector, attribute] of [
       ['cellChart', '.recharts-bar-rectangle [fill^="url(#"]', 'fill'],
       ['shiftChart', '.recharts-bar-rectangle [fill^="url(#"]', 'fill'],

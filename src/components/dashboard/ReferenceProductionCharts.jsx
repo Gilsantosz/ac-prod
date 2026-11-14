@@ -8,6 +8,8 @@ import './referenceProductionCharts.css';
 
 const tooltip = { background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 10, color: 'hsl(var(--foreground))', fontSize: 12 };
 const number = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const maxCategoryCharacters = 18;
+const categoryLabel = name => name.length > maxCategoryCharacters ? `${name.slice(0, maxCategoryCharacters - 1)}…` : name;
 export const PRODUCTION_CHART_COLORS = ['#249bed', '#a463ef', '#ffc125', '#17bf97', '#8193a7', '#ec8649', '#60a4ae'];
 
 function ChartTick({ x, y, textAnchor, verticalAnchor, payload, tickFormatter = String, index }) {
@@ -55,10 +57,10 @@ function VolumeBar({ x, y, width, height, fill, payload, background, domainMax, 
 export function ReferenceVolumeChart({ title, subtitle, grouped, unitLabel = '', columns = false }) {
   const id = useId().replace(/:/g, '');
   const animated = useChartMotion();
-  const data = grouped.map(group => ({ name: group.key, Produzido: group.produced, Meta: group.target }))
+  const data = grouped.map(group => ({ name: String(group.key ?? 'Sem identificação'), Produzido: group.produced, Meta: group.target }))
     .sort((a, b) => b.Produzido - a.Produzido);
   const domainMax = Math.max(1, ...data.flatMap(row => [row.Produzido, row.Meta])) * 1.04;
-  const labelWidth = Math.min(142, Math.max(84, ...data.map(row => Math.min(row.name.length, 18) * 7.1 + 13)));
+  const labelWidth = Math.max(110, ...data.map(row => categoryLabel(row.name).length * 8 + 20));
   const valueWidth = Math.max(46, ...data.map(row => number(row.Produzido).length * 8 + 14));
   const chartHeight = Math.max(130, data.length * 32);
   const shape = props => <VolumeBar {...props} domainMax={domainMax} valueWidth={valueWidth} />;
@@ -78,7 +80,7 @@ export function ReferenceVolumeChart({ title, subtitle, grouped, unitLabel = '',
             <XAxis hide={!columns} type={columns ? 'category' : 'number'} dataKey={columns ? 'name' : undefined}
               domain={columns ? undefined : [0, domainMax]} tick={<ChartTick />} axisLine={false} tickLine={false} />
             <YAxis type={columns ? 'number' : 'category'} dataKey={columns ? undefined : 'name'}
-              tickFormatter={columns ? number : name => name.length > 18 ? `${name.slice(0, 17)}…` : name}
+              tickFormatter={columns ? number : categoryLabel}
               width={columns ? 44 : labelWidth} tick={<ChartTick />} tickMargin={9} axisLine={false} tickLine={false} />
             <Tooltip content={<VolumeTooltip unitLabel={unitLabel} />} cursor={{ fill: 'var(--reference-chart-hover)' }} />
             <Bar dataKey="Produzido" fill={`url(#${id}-production)`} shape={columns ? undefined : shape}

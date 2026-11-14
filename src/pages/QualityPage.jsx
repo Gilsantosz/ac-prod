@@ -51,6 +51,7 @@ const SIX_M_COLORS = {
   'Medição': '#06b6d4',
   'Meio ambiente': '#10b981'
 };
+const chartTooltipText = { color: 'hsl(var(--foreground))' };
 
 function QualityKpiCard({ icon: Icon, label, value, helper, tone }) {
   return (
@@ -334,7 +335,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                     <XAxis dataKey="defect" tick={{ fontSize: 11 }} interval={0} angle={-10} textAnchor="end" />
                     <YAxis yAxisId="left" tick={{ fontSize: 11 }} allowDecimals={false} label={{ value: 'Quantidade de Ocorrências', angle: -90, position: 'insideLeft', fontSize: 10 }} />
                     <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 11 }} label={{ value: '% Acumulado', angle: 90, position: 'insideRight', fontSize: 10 }} />
-                    <Tooltip contentStyle={{ background: 'hsl(var(--card) / 0.92)', backdropFilter: 'blur(8px)', border: '1px solid hsl(var(--border) / 0.7)', borderRadius: '12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }} />
+                    <Tooltip itemStyle={chartTooltipText} contentStyle={{ background: 'hsl(var(--card) / 0.92)', color: 'hsl(var(--foreground))', backdropFilter: 'blur(8px)', border: '1px solid hsl(var(--border) / 0.7)', borderRadius: '12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }} />
                     <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} payload={[
                       { id: 'count', value: 'Quantidade de Ocorrências', type: 'square', color: '#f59e0b' },
                       { id: 'cumulativePercentage', value: '% Acumulado', type: 'line', color: '#ef4444' },
@@ -394,7 +395,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                           <Cell key={entry.name} fill={`url(#${chartId}-6m-${index})`} />
                         ))}
                       </Pie>
-                      <Tooltip contentStyle={{ borderRadius: '12px', fontSize: '12px' }} />
+                      <Tooltip itemStyle={chartTooltipText} contentStyle={{ backgroundColor: 'hsl(var(--card))', color: 'hsl(var(--foreground))', borderColor: 'hsl(var(--border))', borderRadius: '12px', fontSize: '12px' }} />
                     </PieChart>
                   </ResponsiveContainer>
 
@@ -463,7 +464,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                       <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                       <YAxis yAxisId="quantity" tick={{ fontSize: 10 }} allowDecimals={false} label={{ value: 'Reprovações', angle: -90, position: 'insideLeft', fontSize: 10, fill: '#ef4444' }} />
                       <YAxis yAxisId="rate" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} label={{ value: 'Taxa de reprovação (%)', angle: 90, position: 'insideRight', fontSize: 10, fill: '#0ea5e9' }} />
-                      <Tooltip contentStyle={{ background: 'hsl(var(--card) / 0.92)', backdropFilter: 'blur(8px)', border: '1px solid hsl(var(--border) / 0.7)', borderRadius: '12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }} />
+                      <Tooltip itemStyle={chartTooltipText} contentStyle={{ background: 'hsl(var(--card) / 0.92)', color: 'hsl(var(--foreground))', backdropFilter: 'blur(8px)', border: '1px solid hsl(var(--border) / 0.7)', borderRadius: '12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }} />
                       <Legend wrapperStyle={{ fontSize: '11px' }} payload={[
                         { id: 'rejected', value: 'Reprovadas', type: 'square', color: '#ef4444' },
                         { id: 'rejectionRate', value: 'Taxa de reprovação (%)', type: 'line', color: '#0ea5e9' },
