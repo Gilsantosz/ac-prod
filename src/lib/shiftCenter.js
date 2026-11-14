@@ -319,3 +319,21 @@ export function shiftPeriod(value, today) {
   start.setUTCDate(start.getUTCDate() - (days - 1));
   return { value: days === 1 ? 'today' : value, days, from: start.toISOString().slice(0, 10), to: today };
 }
+
+export const sameName = sameText;
+
+/** Andamento de cada pedido do lote, etapa a etapa (mesma base do roteiro do lote). */
+export function orderRouteRows(route, orders = []) {
+  if (!route) return [];
+  return (orders || []).map(order => {
+    const stages = Object.fromEntries((route.lot_stages?.[order.id] || []).filter(stage => num(stage.required_pieces) > 0).map(stage => {
+      const required = num(stage.required_pieces);
+      const completed = Math.max(0, Math.min(required, num(stage.completed_pieces ?? stage.effective_completed_pieces)));
+      return [stage.stage_code, { required, completed, progress: Math.round((completed / required) * 1000) / 10 }];
+    }));
+    const list = Object.values(stages);
+    const required = list.reduce((sum, stage) => sum + stage.required, 0);
+    const completed = list.reduce((sum, stage) => sum + stage.completed, 0);
+    return { ...order, stages, progress: required > 0 ? Math.round((completed / required) * 1000) / 10 : null };
+  }).filter(row => row.progress != null).sort((a, b) => b.progress - a.progress || a.order.localeCompare(b.order, 'pt-BR', { numeric: true }));
+}

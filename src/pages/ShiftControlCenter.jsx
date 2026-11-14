@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, ArrowUpRight, BellRing, CheckCircle2, ClipboardCheck, Factory, Gauge, Layers3, Package, Radar, RefreshCw, RotateCcw,
-  ScanLine, ShieldCheck, Target, UsersRound, XCircle,
+  Activity, ArrowUpRight, BellRing, CalendarDays, CheckCircle2, Factory, FilterX, Gauge, Layers3, Package, RefreshCw, RotateCcw,
+  ScanLine, Search, ShieldCheck, Target, UsersRound, XCircle,
 } from 'lucide-react';
 import VisualIcon from '@/components/ui/VisualIcon';
 import { Button } from '@/components/ui/button';
-import { ReferenceMetric, ReferencePage, ReferencePageHeader, ReferencePanel } from '@/components/design/ReferencePage';
+import { ReferencePanel } from '@/components/design/ReferencePage';
+import { MesKpi, MesRankedChart, MesStatusDonut, MesTrendChart } from '@/components/traceability/MesDashboardCharts';
 import { useAuth } from '@/lib/AuthContext';
 import { useSectors } from '@/hooks/useSectors';
 import { useCells } from '@/hooks/useCells';
@@ -20,17 +21,24 @@ import { fetchDashboardGoalContext, fetchDashboardProductionEntries } from '@/li
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
 import { buildDashboardGoalAnalysis } from '@/lib/dashboardGoalAnalysis';
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
-import { fetchMesAlerts } from '@/lib/mesAlertsDashboard';
+import { buildDailyTrend, fetchMesAlerts } from '@/lib/mesAlertsDashboard';
 import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
 import {
-  ageLabel, buildCellBoard, buildDataHealth, fetchShiftCenterSummary, groupAlertsByCause, isOlderThan, rankLots,
+  ageLabel, applyShiftFilters, buildCellBoard, buildDataHealth, buildProductionTrend, consolidateRoute, fetchLotOrders, fetchLotRouteMetrics,
+  fetchShiftCenterSummary, groupAlertsByCause, isOlderThan, orderRouteRows, rankLots, ROUTE_STAGES, sameName, shiftPeriod, stageCodeForCell,
 } from '@/lib/shiftCenter';
 import ShiftCenterShortcuts from '@/components/management/ShiftCenterShortcuts';
 import { markShiftCenterTrail } from '@/lib/shiftCenterNavigation';
 import '@/styles/reference-pages.css';
+import '@/styles/mes-reference.css';
 import '@/styles/shift-center.css';
 
 const REFRESH_MS = 60_000;
+const SLOW_REFRESH_MS = 5 * REFRESH_MS;
+const ROUTE_PARALLEL = 2;
+const EMPTY = Object.freeze([]);
+// Orçamento de atualização, como no painel: avisos remotos não relêem antes do intervalo e erro espera o Atualizar.
+const budget = ms => ({ manualRecoveryOnError: true, minRefreshIntervalMs: ms, recoveryStaleTimeMs: ms });
 const QUERY = { refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1, staleTime: 30_000, refetchInterval: REFRESH_MS };
 const todayInSaoPaulo = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const fmt = value => Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -78,19 +86,13 @@ function PanelLink({ to, children }) {
   return <Link to={to} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">{children}<ArrowUpRight aria-hidden="true" className="h-3 w-3" /></Link>;
 }
 
-/** Cartão de indicador que leva à fonte do número. */
-function MetricLink({ to, ...metric }) {
-  const card = <ReferenceMetric {...metric}>{to && <span className="lf-shift-card-hint" aria-hidden="true">Abrir <ArrowUpRight className="h-3 w-3" /></span>}</ReferenceMetric>;
-  return to ? <Link to={to} className="lf-shift-card">{card}</Link> : card;
-}
-
 const cellHref = cell => `/?cell=${encodeURIComponent(cell)}`;
 
-function CellBoard({ board, loading, error, partialExternal }) {
+function CellBoard({ board, loading, error, partialExternal, periodLabel = 'Hoje' }) {
   return <ReferencePanel title="Meta x realizado por célula" icon={Target}
-    description="Hoje, na mesma base do painel de produtividade. Peças, metros e chapas não são somados. Toque na célula para abrir o painel dela."
+    description={`${periodLabel}, na mesma base do painel de produtividade. Peças, metros e chapas não são somados. Toque na célula para abrir o painel dela.`}
     actions={<PanelLink to="/">Painéis</PanelLink>}>
-    <PanelState loading={loading} error={error} empty={!board.rows.length && 'Nenhuma meta ou produção registrada hoje neste setor.'}>
+    <PanelState loading={loading} error={error} empty={!board.rows.length && 'Nenhuma meta ou produção registrada neste recorte.'}>
       <ul className="space-y-2.5" aria-label="Células do turno">
         {board.rows.map(row => {
           const tone = row.state === 'confirmed' ? toneFor(row.attainment) : 'slate';
@@ -109,7 +111,7 @@ function CellBoard({ board, loading, error, partialExternal }) {
               </div>
               <div className="mt-2"><Bar value={row.progress ?? 0} tone={tone} label={`Andamento de ${row.cell}`} /></div>
               <p className="mt-1.5 text-[11px] text-muted-foreground">
-                {row.state === 'confirmed' ? (row.gap ? `Faltam ${fmt(row.gap)} ${row.unitLabel} para a meta do dia.` : <><Inline icon={CheckCircle2} />Meta do dia alcançada.</>)
+                {row.state === 'confirmed' ? (row.gap ? `Faltam ${fmt(row.gap)} ${row.unitLabel} para a meta.` : <><Inline icon={CheckCircle2} />Meta alcançada.</>)
                   : row.state === 'partial' ? 'Parcial: inclui baixas confirmadas sem turno ou meta incompatível; o percentual fica suspenso.'
                     : row.state === 'no_production' ? 'Meta prevista sem apontamento até agora.' : 'Produção sem meta cadastrada nesta unidade.'}
                 {row.readings > 0 && <> · <Inline icon={ScanLine} />{fmt(row.readings)} bipagens, última às {timeLabel(row.lastReadingAt)}</>}
@@ -123,12 +125,12 @@ function CellBoard({ board, loading, error, partialExternal }) {
   </ReferencePanel>;
 }
 
-function LotsPanel({ lots, loading, error }) {
+function LotsPanel({ lots, loading, error, selectedId, onSelect }) {
   const rows = [...lots.active, ...lots.done].slice(0, 8);
   return <ReferencePanel title="Lotes em produção" icon={Layers3}
     description="Mais adiantados primeiro: são os próximos a liberar pedidos para a separação. Toque no lote para o acompanhamento."
     actions={<PanelLink to="/acompanhamento-lotes">Acompanhamento</PanelLink>}>
-    <PanelState loading={loading} error={error} empty={!rows.length && 'Nenhum lote em produção neste setor.'}>
+    <PanelState loading={loading} error={error} empty={!rows.length && 'Nenhum lote em produção neste recorte.'}>
       <ul className="space-y-2.5" aria-label="Lotes em produção">
         {rows.map(lot => {
           const tone = lot.progress >= 100 ? 'green' : lot.progress >= 50 ? 'blue' : 'amber';
@@ -144,6 +146,7 @@ function LotsPanel({ lots, loading, error }) {
               <p className="mt-1.5 text-[11px] text-muted-foreground"><Inline icon={Package} />{fmt(lot.completedParts)}/{fmt(lot.totalParts)} peças finalizadas · <Inline icon={UsersRound} />{fmt(lot.customers_count)} clientes</p>
             </Link>
             <div className="flex flex-wrap gap-x-4 gap-y-1 px-3.5 pb-2.5">
+              <button type="button" aria-pressed={selectedId === lot.batch_id} onClick={() => onSelect(lot.batch_id)} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">{selectedId === lot.batch_id ? 'Ver todos os lotes' : 'Roteiro e pedidos aqui'}</button>
               <PanelLink to={`/integridade-lote?generalLot=${encodeURIComponent(lot.code)}&separacao=1`}>Qual pedido sai primeiro?</PanelLink>
               <PanelLink to={`/consulta-pedidos?kind=general_lot&id=${encodeURIComponent(lot.batch_id)}`}>Composição e especiais</PanelLink>
             </div>
@@ -160,7 +163,7 @@ function ReplacementsPanel({ replacements, loading, error }) {
   return <ReferencePanel title="Reposições abertas" icon={RotateCcw}
     description="Pedidos esperando peça de reposição, da mais antiga para a mais nova. Acima de 24 h trava a separação."
     actions={<PanelLink to="/reposicao?prazo=atrasadas">Atrasadas</PanelLink>}>
-    <PanelState loading={loading} error={error} empty={replacements && !replacements.open && 'Nenhuma reposição aberta.'}>
+    <PanelState loading={loading} error={error} empty={replacements && !replacements.open && 'Nenhuma reposição aberta neste recorte.'}>
       {replacements && <>
         <ul className="space-y-2" aria-label="Reposições por pedido">
           {(replacements.by_lot || []).map(row => {
@@ -193,12 +196,12 @@ function ReplacementsPanel({ replacements, loading, error }) {
   </ReferencePanel>;
 }
 
-function AlertsPanel({ alerts, loading, error }) {
+function AlertsPanel({ alerts, loading, error, quality }) {
   const max = Math.max(1, ...((alerts?.causes || []).map(cause => cause.count)));
   return <ReferencePanel title="Alertas por causa" icon={BellRing}
     description="Alertas ativos agrupados pelo motivo. Resolva a causa, não cada aviso."
-    actions={<PanelLink to="/alertas-mes/dashboard">Painel de alertas</PanelLink>}>
-    <PanelState loading={loading} error={error} empty={alerts && !alerts.causes.length && 'Nenhum alerta ativo.'}>
+    actions={<>{quality && <PanelLink to="/qualidade/nao-conformidades">{fmt(quality.open)} NC aberta(s)</PanelLink>}<PanelLink to="/alertas-mes/dashboard">Painel de alertas</PanelLink></>}>
+    <PanelState loading={loading} error={error} empty={alerts && !alerts.causes.length && 'Nenhum alerta ativo neste recorte.'}>
       {alerts && <ul className="space-y-2" aria-label="Alertas por causa">
         {alerts.causes.slice(0, 7).map(cause => {
           const [label, className] = SEVERITY[cause.severity] || SEVERITY.info;
@@ -252,30 +255,83 @@ function DataHealthPanel({ items, loading }) {
   </ReferencePanel>;
 }
 
+const KPI_COLOR = { rose: '#ff4562', violet: '#9146f4', green: '#1dc89b', blue: '#289df2', amber: '#f5a524' };
+const stageColor = progress => progress >= 100 ? '#19bf99' : progress >= 60 ? '#289df2' : progress >= 30 ? '#ffd231' : '#ff963d';
+const ROUTE_STATUS_COLORS = { completed: '#1dc89b', pending: '#ffc52c', replacement: '#ff4562' };
+const EMPTY_FILTERS = { cell: '', lot: '', orderId: '', status: '', search: '' };
+
+function ChartNote({ children }) { return <p className="lf-shift-chart-note">{children}</p>; }
+
+function OrdersPanel({ lotCode, rows, stages, loading, error, selectedId, onSelect }) {
+  return <section className="mes-latest-panel" aria-label={`Pedidos do lote ${lotCode}`}>
+    <div className="mes-table-heading"><h2>Pedidos do lote {lotCode}</h2>
+      <p className="lf-shift-chart-note">Andamento de cada pedido por etapa do roteiro. Toque no pedido para filtrar a tela por ele.</p></div>
+    {error ? <p className="mes-error" role="alert">Não foi possível carregar os pedidos deste lote. Use Atualizar.</p>
+      : loading ? <p className="mes-loading" role="status">Carregando pedidos do lote…</p>
+        : !rows.length ? <p className="mes-table-empty">Nenhum pedido com roteiro neste lote.</p>
+          : <div className="mes-table-scroll lf-shift-orders" tabIndex={0} role="region" aria-label="Tabela de pedidos; deslize para ver todas as colunas">
+            <table aria-label={`Pedidos do lote ${lotCode}`}><thead><tr><th>Pedido</th><th>Cliente</th>{stages.map(stage => <th key={stage.code}>{stage.label}</th>)}<th>Roteiro</th></tr></thead>
+              <tbody>{rows.map(row => <tr key={row.id} data-status={row.progress >= 100 ? 'resolved' : 'active'} aria-selected={selectedId === row.id}>
+                <td><button type="button" className="lf-shift-order-button" aria-pressed={selectedId === row.id} onClick={() => onSelect(selectedId === row.id ? '' : row.id)}>{row.order || '—'}</button></td>
+                <td>{row.customer || 'Não informado'}</td>
+                {stages.map(stage => <td key={stage.code} className="tabular-nums">{row.stages[stage.code] ? `${fmt(row.stages[stage.code].progress)}%` : '—'}</td>)}
+                <td className="tabular-nums"><strong>{fmt(row.progress)}%</strong></td>
+              </tr>)}</tbody></table></div>}
+  </section>;
+}
+
 function ShiftCenterContent({ scope, userId, user }) {
   const queryClient = useQueryClient();
   const today = todayInSaoPaulo();
   const [shift, setShift] = useState('all');
+  const [periodValue, setPeriodValue] = useState('today');
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const setFilter = (name, value) => setFilters(old => ({ ...old, [name]: value, ...(name === 'lot' && { orderId: '' }) }));
   const { activeCells: authorizedCells } = useCells();
   const cellNames = useMemo(() => (scope.cellNames === undefined ? (authorizedCells || []).map(cell => cell.name) : scope.cellNames)
     .map(name => String(name).trim().replace(/\s+/g, ' ')).filter(Boolean), [scope.cellNames, authorizedCells]);
-  const period = useMemo(() => ({ mode: 'range', valid: true, from: today, to: today }), [today]);
+  const range = useMemo(() => shiftPeriod(periodValue, today), [periodValue, today]);
+  const ranged = range.days > 1;
+  const period = useMemo(() => ({ mode: 'range', valid: true, from: range.from, to: range.to }), [range]);
   const readOptions = { cellNames: scope.cellNames, period };
   const key = ['shift-center', userId, scope.id, today];
   const can = {
     lots: canShowOperationalLotProgress(user), replacements: canUserViewRoute(user, '/reposicao'),
     alerts: canUserViewRoute(user, '/alertas-mes'), quality: canUserViewRoute(user, '/qualidade'),
   };
+  // Trocar o período mantém os números anteriores na tela até a nova leitura chegar (sem piscar);
+  // intervalos maiores que um dia atualizam a cada 5 min, como os históricos do painel.
+  const productionQuery = { ...QUERY, placeholderData: keepPreviousData, refetchInterval: ranged ? SLOW_REFRESH_MS : REFRESH_MS,
+    meta: budget(ranged ? SLOW_REFRESH_MS : REFRESH_MS) };
+  const slowQuery = { ...QUERY, placeholderData: keepPreviousData, refetchInterval: SLOW_REFRESH_MS, meta: budget(SLOW_REFRESH_MS) };
 
-  const production = useQuery({ queryKey: [...key, 'production', scope.cellNames], ...QUERY,
+  const production = useQuery({ queryKey: [...key, 'production', scope.cellNames, range.from], ...productionQuery,
     queryFn: ({ signal }) => fetchDashboardProductionEntries(today, ANNUAL_FILTER_DISABLED, { ...readOptions, signal }) });
-  const goals = useQuery({ queryKey: [...key, 'goals', scope.cellNames], ...QUERY, refetchInterval: 5 * REFRESH_MS,
+  const goals = useQuery({ queryKey: [...key, 'goals', scope.cellNames, range.from], ...slowQuery,
     queryFn: ({ signal }) => fetchDashboardGoalContext(today, ANNUAL_FILTER_DISABLED, { ...readOptions, signal }) });
-  const external = useQuery({ queryKey: [...key, 'external', scope.cellNames], ...QUERY, refetchInterval: 5 * REFRESH_MS,
-    queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(today, ANNUAL_FILTER_DISABLED, { ...readOptions, dateRange: { from: today, to: today }, partitioned: true, signal }) });
-  const summary = useQuery({ queryKey: [...key, 'summary'], ...QUERY, queryFn: ({ signal }) => fetchShiftCenterSummary({ signal }) });
-  const alerts = useQuery({ queryKey: [...key, 'alerts'], ...QUERY, enabled: can.alerts,
+  const external = useQuery({ queryKey: [...key, 'external', scope.cellNames, range.from], ...slowQuery,
+    queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(today, ANNUAL_FILTER_DISABLED, { ...readOptions, dateRange: { from: range.from, to: range.to }, partitioned: true, signal }) });
+  const summary = useQuery({ queryKey: [...key, 'summary'], ...QUERY, meta: budget(REFRESH_MS), queryFn: ({ signal }) => fetchShiftCenterSummary({ signal }) });
+  const alerts = useQuery({ queryKey: [...key, 'alerts'], ...QUERY, meta: budget(REFRESH_MS), enabled: can.alerts,
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, { resolved: false }) });
+
+  // Roteiro: a mesma leitura do Acompanhamento de Lotes, um lote aberto por vez (no máximo duas
+  // simultâneas) e renovada só a cada 5 min. Filtros reaproveitam o que já está em memória.
+  const lotIds = useMemo(() => (can.lots ? (summary.data?.lots || []).map(lot => lot.batch_id).filter(Boolean) : []), [can.lots, summary.data]);
+  const [routeWindow, setRouteWindow] = useState(ROUTE_PARALLEL);
+  const routeQueries = useQueries({ queries: lotIds.map((id, index) => ({
+    queryKey: [...key, 'route', id], queryFn: ({ signal }) => fetchLotRouteMetrics(id, { signal }), enabled: index < routeWindow,
+    retry: false, retryOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false, staleTime: SLOW_REFRESH_MS,
+    refetchInterval: query => (query.state.error ? false : SLOW_REFRESH_MS), meta: budget(SLOW_REFRESH_MS),
+  })) });
+  const routeSettled = routeQueries.filter(query => query.isSuccess || query.isError).length;
+  useEffect(() => { setRouteWindow(current => Math.max(current, routeSettled + ROUTE_PARALLEL)); }, [routeSettled]);
+  const routeStamp = routeQueries.map(query => query.dataUpdatedAt).join(',');
+  // routeStamp resume as respostas: a lista de consultas muda de identidade a cada render.
+  const routes = useMemo(() => Object.fromEntries(lotIds.map((id, index) => [id, routeQueries[index]?.data]).filter(([, data]) => data)), [lotIds, routeStamp]);
+  const routeErrors = routeQueries.filter(query => query.isError).length;
+  const orders = useQuery({ queryKey: [...key, 'orders', filters.lot], enabled: Boolean(filters.lot) && can.lots, ...QUERY, refetchInterval: false,
+    staleTime: 2 * SLOW_REFRESH_MS, meta: budget(2 * SLOW_REFRESH_MS), queryFn: ({ signal }) => fetchLotOrders(filters.lot, { signal }) });
 
   const shifts = useMemo(() => [...new Set((goals.data?.goals || []).map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goals.data]);
   const analysisStatus = production.isError || goals.isError || external.isError ? 'error'
@@ -283,75 +339,160 @@ function ShiftCenterContent({ scope, userId, user }) {
   const analysis = useMemo(() => {
     const physical = (production.data || []).filter(entry => !isAuditedCompletionEntry(entry));
     return buildDashboardGoalAnalysis([...physical, ...(external.data?.entries || [])], goals.data?.goals || [], {
-      period: { from: today, to: today }, filters: { cell: 'all', shift }, validCells: cellNames,
+      period: { from: range.from, to: range.to }, filters: { cell: 'all', shift }, validCells: cellNames,
       calendar: goals.data?.calendar || [], status: analysisStatus, includeInsights: false,
     });
-  }, [production.data, external.data, goals.data, today, shift, cellNames, analysisStatus]);
-  const board = useMemo(() => buildCellBoard(analysisStatus === 'ready' ? analysis.cells : [], summary.data?.collection), [analysis, analysisStatus, summary.data]);
-  const lots = useMemo(() => rankLots(summary.data?.lots), [summary.data]);
-  const alertCauses = useMemo(() => (alerts.data ? groupAlertsByCause(alerts.data) : null), [alerts.data]);
+  }, [production.data, external.data, goals.data, range, shift, cellNames, analysisStatus]);
+  const readyCells = analysisStatus === 'ready' ? analysis.cells : EMPTY;
+  // Bipagens e última leitura são de hoje; em intervalos maiores ficam fora das linhas.
+  const fullBoard = useMemo(() => buildCellBoard(readyCells, ranged ? [] : summary.data?.collection), [readyCells, ranged, summary.data]);
+  const board = useMemo(() => (filters.cell ? buildCellBoard(readyCells.filter(cell => sameName(cell.cell, filters.cell)), ranged ? [] : summary.data?.collection) : fullBoard),
+    [filters.cell, readyCells, ranged, summary.data, fullBoard]);
+  const rankedLots = useMemo(() => rankLots(summary.data?.lots), [summary.data]);
+  const orderOptions = orders.data || EMPTY;
+  const selectedOrder = orderOptions.find(order => order.id === filters.orderId) || null;
+  const view = useMemo(() => applyShiftFilters({ lots: rankedLots, replacements: summary.data?.replacements, alerts: alerts.data || null },
+    { lot: filters.lot, order: selectedOrder, cell: filters.cell, status: filters.status, search: filters.search }),
+  [rankedLots, summary.data, alerts.data, filters, selectedOrder]);
+  const lots = view.lots;
+  const visibleLots = useMemo(() => [...lots.active, ...lots.done], [lots]);
+  const route = useMemo(() => consolidateRoute({ lots: visibleLots, routes, orderId: selectedOrder?.id || '', cell: filters.cell }), [visibleLots, routes, selectedOrder, filters.cell]);
+  const orderRows = useMemo(() => (filters.lot ? orderRouteRows(routes[filters.lot], orderOptions) : EMPTY), [filters.lot, routes, orderOptions]);
+  const alertCauses = useMemo(() => (view.alerts ? groupAlertsByCause(view.alerts) : null), [view.alerts]);
+  const alertTrend = useMemo(() => (view.alerts ? buildDailyTrend(view.alerts).slice(-Math.max(7, range.days)).map(day => day.count) : EMPTY), [view.alerts, range.days]);
+  const trend = useMemo(() => buildProductionTrend(analysisStatus === 'ready' ? analysis.entries : EMPTY, { from: range.from, to: range.to, cell: filters.cell }),
+    [analysis, analysisStatus, range, filters.cell]);
   // Células produtivas = as que têm meta ou produção hoje (ADM, almoxarifado etc. não entram na cobrança de bipagem).
   const productiveCells = useMemo(() => {
-    const names = [...new Set(board.rows.map(row => row.cell))];
+    const names = [...new Set(fullBoard.rows.map(row => row.cell))];
     return names.length ? names : cellNames;
-  }, [board.rows, cellNames]);
-  const health = useMemo(() => buildDataHealth({ summary: summary.data, board, cellNames: productiveCells, analysisStatus, missingTargets: analysis.missingTargets || 0 }),
-    [summary.data, board, productiveCells, analysisStatus, analysis.missingTargets]);
-  const replacements = summary.data?.replacements;
+  }, [fullBoard.rows, cellNames]);
+  const health = useMemo(() => buildDataHealth({ summary: summary.data, board: fullBoard, cellNames: productiveCells, analysisStatus, missingTargets: analysis.missingTargets || 0 }),
+    [summary.data, fullBoard, productiveCells, analysisStatus, analysis.missingTargets]);
+  const replacements = view.replacements;
   const quality = summary.data?.quality;
   const refreshing = [production, goals, external, summary, alerts].some(query => query.isFetching);
   const updatedAt = Math.max(production.dataUpdatedAt || 0, summary.dataUpdatedAt || 0);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: key });
+  // Atualizar renova as leituras do turno; o roteiro dos lotes segue o próprio orçamento de 5 min
+  // (só o lote selecionado é relido), para não disparar uma consulta pesada por lote a cada clique.
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: key, predicate: query => query.queryKey[4] !== 'route' });
+    if (filters.lot) queryClient.invalidateQueries({ queryKey: [...key, 'route', filters.lot] });
+  };
   const mainLoading = analysisStatus === 'loading';
   const partialExternal = board.rows.some(row => row.state === 'partial');
   // Qualquer link aberto daqui mantém os atalhos da central na página de destino.
   const rememberTrail = event => { if (event.target.closest?.('a[href]')) markShiftCenterTrail(userId); };
 
-  return <ReferencePage className="lf-shift-center" data-reference-page="shift-center" onClickCapture={rememberTrail}>
-    <ReferencePageHeader eyebrow="Gestão" title="Central do Turno" icon={Radar}
-      description={`${scope.name || 'Setor'} · ${today.split('-').reverse().join('/')} · meta, lotes, problemas e confiabilidade dos dados em uma tela. Atualiza a cada minuto.`}
-      filters={<label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">Turno
-        <select aria-label="Turno da central" value={shift} onChange={event => setShift(event.target.value)}
-          className="h-9 rounded-lg border border-input bg-background px-3 text-xs font-semibold text-foreground">
-          <option value="all">Dia inteiro</option>{shifts.map(item => <option key={item} value={item}>{item}</option>)}
-        </select></label>}
-      actions={<>
-        <span className="text-[11px] text-muted-foreground">{updatedAt ? `Atualizado às ${timeLabel(new Date(updatedAt).toISOString())}` : ''}</span>
-        <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing} className="gap-2"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Atualizar</Button>
-      </>} />
+  const periodLabel = ranged ? `Últimos ${range.days} dias` : 'Hoje';
+  const routeLoading = can.lots && (summary.isLoading || (route.missing > 0 && route.missing > routeErrors));
+  const routeScope = selectedOrder ? `Pedido ${selectedOrder.order}` : view.selectedLot ? `Lote ${view.lotCode}` : route.loaded === 1 ? '1 lote aberto' : `${fmt(route.loaded)} lotes abertos`;
+  const stageRows = route.stages.map(stage => ({ key: stage.code, name: stage.label, count: stage.progress ?? 0,
+    detail: `${fmt(stage.completed)} de ${fmt(stage.required)} peças · faltam ${fmt(stage.pending)}${stage.replacement ? ` · ${fmt(stage.replacement)} aguardando reposição` : ''}` }));
+  const statusRows = [
+    { key: 'completed', name: 'Concluídas', count: route.totals.completed }, { key: 'pending', name: 'Pendentes', count: route.totals.pending },
+    { key: 'replacement', name: 'Aguard. reposição', count: route.totals.replacement },
+  ];
+  const cellRows = fullBoard.rows.filter(row => row.attainment != null || row.progress != null).map(row => ({ key: row.key, cell: row.cell, name: row.cell,
+    count: Math.round((row.attainment ?? row.progress) * 10) / 10,
+    detail: `${fmt(row.produced)}${row.target != null ? ` de ${fmt(row.target)}` : ''} ${row.unitLabel}${row.state === 'confirmed' ? '' : ' · parcial, atingimento não confirmado'}` }));
+  const cellForStage = code => cellNames.find(name => stageCodeForCell(name) === code) || '';
+  const toggleCell = name => { if (name) setFilter('cell', sameName(filters.cell, name) ? '' : name); };
+  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const trendSpark = trend.series.length ? trend.data.map(point => point[trend.series[0].key] || 0) : EMPTY;
+  const metaTone = toneFor(board.attainment);
+
+  return <div className="mes-reference mes-dashboard lf-shift-center mx-auto max-w-[1700px]" data-reference-page="shift-center" onClickCapture={rememberTrail}>
+    <header className="mes-dashboard-header">
+      <div className="min-w-0"><h1>Central do Turno</h1>
+        <p className="lf-shift-subtitle">{scope.name || 'Setor'} · {today.split('-').reverse().join('/')}{updatedAt ? ` · Atualizado às ${timeLabel(new Date(updatedAt).toISOString())}` : ''}</p></div>
+      <div className="mes-primary-filters">
+        <label className="mes-period-control"><span>Período</span><CalendarDays aria-hidden="true" />
+          <select aria-label="Período" value={periodValue} onChange={event => setPeriodValue(event.target.value)}>
+            <option value="today">Hoje</option><option value="7d">Últimos 7 dias</option><option value="14d">Últimos 14 dias</option></select></label>
+        <label><span className="sr-only">Célula</span><select aria-label="Célula" value={filters.cell} onChange={event => setFilter('cell', event.target.value)}>
+          <option value="">Todas as células</option>{cellNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+        <label><span className="sr-only">Lote</span><select aria-label="Lote" value={filters.lot} disabled={!can.lots} onChange={event => setFilter('lot', event.target.value)}>
+          <option value="">Todos os lotes</option>{[...rankedLots.active, ...rankedLots.done].map(lot => <option key={lot.batch_id} value={lot.batch_id}>Lote {lot.code}</option>)}</select></label>
+        <Button variant="outline" onClick={refresh} disabled={refreshing} className="mes-refresh"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Atualizar</Button>
+      </div>
+    </header>
+    <div className="mes-secondary-filters" aria-label="Filtros da Central do Turno">
+      <label className="mes-search"><Search aria-hidden="true" /><span className="sr-only">Lote, pedido ou cliente</span>
+        <input aria-label="Lote, pedido ou cliente" placeholder="Buscar por lote, pedido ou cliente…" value={filters.search} onChange={event => setFilter('search', event.target.value)} /></label>
+      <label title={filters.lot ? undefined : 'Escolha um lote para filtrar por pedido.'}><span className="sr-only">Pedido</span>
+        <select aria-label="Pedido" value={filters.orderId} disabled={!filters.lot || !orderOptions.length} onChange={event => setFilter('orderId', event.target.value)}>
+          <option value="">{filters.lot ? orders.isLoading ? 'Carregando pedidos…' : 'Todos os pedidos' : 'Todos os pedidos (escolha um lote)'}</option>
+          {orderOptions.map(order => <option key={order.id} value={order.id}>{order.order || order.lotCode}{order.customer ? ` · ${order.customer}` : ''}</option>)}</select></label>
+      <label><span className="sr-only">Situação dos lotes</span><select aria-label="Situação dos lotes" value={filters.status} onChange={event => setFilter('status', event.target.value)}>
+        <option value="">Todas as situações</option><option value="active">Em produção</option><option value="done">Produção concluída</option></select></label>
+      <label><span className="sr-only">Turno</span><select aria-label="Turno da central" value={shift} onChange={event => setShift(event.target.value)}>
+        <option value="all">Dia inteiro</option>{shifts.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+      <button type="button" className="lf-shift-clear" disabled={!activeFilters} onClick={() => setFilters(EMPTY_FILTERS)}><FilterX aria-hidden="true" />Limpar filtros{activeFilters > 0 && <span aria-label={`${activeFilters} filtro(s) aplicado(s)`}>{activeFilters}</span>}</button>
+    </div>
 
     <ShiftCenterShortcuts user={user} pathname="/central-turno" />
 
-    <div className="lf-reference-metrics" aria-label="Indicadores do turno">
-      <MetricLink to="/" label="Meta do dia" icon={Gauge} tone={toneFor(board.attainment)}
-        value={mainLoading ? '…' : board.attainment == null ? '—' : `${fmt(board.attainment)}%`}
-        caption={board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem célula com meta e produção comparáveis'} />
-      <MetricLink to={board.bottleneck ? cellHref(board.bottleneck.cell) : '/'} label="Gargalo agora" icon={Activity} tone={board.bottleneck ? 'rose' : 'green'}
-        value={mainLoading ? '…' : board.bottleneck?.cell || 'Nenhum'}
-        caption={board.bottleneck ? `${fmt(board.bottleneck.attainment)}% · faltam ${fmt(board.bottleneck.gap)} ${board.bottleneck.unitLabel}` : 'Nenhuma célula comparável abaixo da meta'} />
-      {can.lots && <MetricLink to="/acompanhamento-lotes" label="Lotes em produção" icon={Factory} tone="blue"
-        value={summary.isLoading ? '…' : fmt(lots.total)} caption={lots.average == null ? 'Sem lotes abertos' : `Andamento médio ${fmt(lots.average)}% · ${lots.done.length} com produção concluída`} />}
-      {can.replacements && <MetricLink to={replacements?.delayed ? '/reposicao?prazo=atrasadas' : '/reposicao'} label="Reposições abertas" icon={RotateCcw}
-        tone={replacements?.delayed ? 'rose' : replacements?.open ? 'amber' : 'green'} value={summary.isLoading ? '…' : fmt(replacements?.open)}
-        caption={replacements?.open ? `${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}` : 'Nada aguardando reposição'} />}
-      {can.alerts && <MetricLink to="/alertas-mes/dashboard" label="Alertas ativos" icon={BellRing}
-        tone={alertCauses?.critical ? 'rose' : alertCauses?.total ? 'amber' : 'green'} value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)}
-        caption={alertCauses ? `${fmt(alertCauses.critical)} altos/críticos em ${alertCauses.causes.length} causa(s)` : 'Alertas indisponíveis'} />}
-      {can.quality && <MetricLink to="/qualidade/nao-conformidades" label="Não conformidades" icon={ClipboardCheck}
-        tone={quality?.critical || quality?.overdue ? 'rose' : quality?.open ? 'amber' : 'green'} value={summary.isLoading ? '…' : fmt(quality?.open)}
-        caption={quality?.open ? `${fmt(quality.critical)} graves · ${fmt(quality.overdue)} com prazo vencido` : 'Nenhuma NC aberta'} />}
-    </div>
+    <section className="mes-kpi-grid" aria-label="Indicadores do turno">
+      <MesKpi as={Link} to="/" label={ranged ? 'Meta do período' : 'Meta do dia'} icon={Gauge} tone={metaTone === 'slate' ? 'blue' : metaTone} color={KPI_COLOR[metaTone] || KPI_COLOR.blue}
+        value={mainLoading ? '…' : board.attainment == null ? '—' : `${fmt(board.attainment)}%`} sparkline={trendSpark} sparklineLabel={trend.hourly ? 'Realizado por hora' : 'Realizado por dia'}
+        helper={board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem célula com meta e produção comparáveis'}
+        caption={board.bottleneck ? `Gargalo: ${board.bottleneck.cell} (${fmt(board.bottleneck.attainment)}%)` : board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem meta e produção comparáveis'} />
+      {can.lots && <MesKpi as={Link} to={view.selectedLot ? `/acompanhamento-lotes?generalLot=${encodeURIComponent(view.lotCode)}` : '/acompanhamento-lotes'} label="Roteiro concluído" icon={Factory} tone="blue" color={KPI_COLOR.blue}
+        value={route.totals.progress == null ? (routeLoading ? '…' : '—') : `${fmt(route.totals.progress)}%`} sparkline={route.stages.map(stage => stage.progress ?? 0)} sparklineLabel="Andamento por etapa do roteiro (%)"
+        helper={`${fmt(route.totals.completed)} de ${fmt(route.totals.required)} peças-etapa concluídas`}
+        caption={route.heaviest ? `${routeScope} · maior pendência: ${route.heaviest.label}` : `${routeScope} · andamento por etapa`} />}
+      {can.replacements && <MesKpi as={Link} to={replacements?.delayed && !replacements.filtered ? '/reposicao?prazo=atrasadas' : '/reposicao'} label="Reposições abertas" icon={RotateCcw}
+        tone={replacements?.open ? 'rose' : 'green'} color={replacements?.open ? KPI_COLOR.rose : KPI_COLOR.green} value={summary.isLoading ? '…' : fmt(replacements?.open)}
+        sparkline={(replacements?.by_cell || []).length > 1 ? replacements.by_cell.map(row => Number(row.open) || 0) : EMPTY} sparklineLabel="Reposições por célula de origem"
+        caption={!replacements?.open ? 'Nada aguardando reposição neste recorte' : replacements.partial ? 'Recorte entre os pedidos mais antigos' : replacements.filtered ? 'Abertas com origem nesta célula'
+          : `${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}`} />}
+      {can.alerts && <MesKpi as={Link} to="/alertas-mes/dashboard" label="Alertas ativos" icon={BellRing} tone="violet" color={KPI_COLOR.violet}
+        value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)} sparkline={alertTrend} sparklineLabel="Alertas ativos por dia"
+        caption={alertCauses ? `${fmt(alertCauses.critical)} altos/críticos · registros por dia` : 'Alertas indisponíveis'} />}
+    </section>
+
+    <section className="mes-chart-grid" aria-label="Gráficos da Central do Turno">
+      <section className="mes-chart-card" aria-label="Roteiro produtivo por etapa"><h2>Roteiro produtivo por etapa</h2>
+        {!can.lots ? <p className="mes-chart-empty">Seu perfil não acompanha o roteiro dos lotes.</p> : route.cellOutsideRoute ? <p className="mes-chart-empty">{filters.cell} não é uma etapa do roteiro das peças.</p>
+          : <MesRankedChart rows={stageRows} unit="%" max={100} valueName="Concluído" label="Filtrar pela etapa do roteiro" colorFor={row => stageColor(row.count)}
+            onSelect={entry => toggleCell(cellForStage((entry?.payload || entry)?.key))}
+            emptyText={routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Nenhuma peça em roteiro neste recorte.'} />}
+        {can.lots && (route.missing > 0 || routeErrors > 0) && <ChartNote>{routeErrors ? `${routeErrors} lote(s) sem roteiro confirmado; ` : ''}{fmt(route.loaded)} de {fmt(visibleLots.length)} lote(s) somados{routeLoading ? '…' : '.'}</ChartNote>}
+      </section>
+      <section className="mes-chart-card" aria-label="Situação do roteiro"><h2>Situação do roteiro</h2>
+        {route.totals.required > 0 ? <MesStatusDonut rows={statusRows} colorOf={row => ROUTE_STATUS_COLORS[row.key]} centerValue={`${fmt(route.totals.progress)}%`} centerLabel="do roteiro concluído" />
+          : <p className="mes-chart-empty">{routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Sem peças em roteiro neste recorte.'}</p>}
+        {route.totals.required > 0 && <ChartNote>{routeScope} · peças × etapas do percurso.</ChartNote>}
+      </section>
+      <section className="mes-chart-card" aria-label="Meta x realizado por célula"><h2>Meta x realizado por célula</h2>
+        <MesRankedChart rows={cellRows} unit="%" max={Math.max(100, ...cellRows.map(row => row.count))} valueName="Atingimento" label="Filtrar pela célula"
+          colorFor={row => (filters.cell && !sameName(row.cell, filters.cell) ? '#aeb8c6' : row.count >= 100 ? '#19bf99' : row.count >= 80 ? '#ffd231' : '#ff4562')}
+          onSelect={entry => toggleCell((entry?.payload || entry)?.cell)}
+          emptyText={mainLoading ? 'Carregando produção e metas…' : analysisStatus === 'error' ? 'Produção e metas não confirmadas. Use Atualizar.' : 'Nenhuma célula com meta e produção no período.'} />
+        {cellRows.length > 0 && <ChartNote>{periodLabel} · cada célula na sua unidade (Bordo em metros).</ChartNote>}
+      </section>
+      <section className="mes-chart-card mes-trend-card" aria-label="Evolução do realizado"><h2>Evolução do realizado {trend.hourly ? 'por hora' : 'por dia'}</h2>
+        {trend.series.length ? <MesTrendChart data={trend.data} series={trend.series} allowDecimals />
+          : <p className="mes-chart-empty">{mainLoading ? 'Carregando produção…' : trend.hourly && trend.withoutHour ? 'As baixas de hoje não informam a hora. Use um período maior para ver a evolução por dia.' : 'Nenhum apontamento no período.'}</p>}
+        {trend.series.length > 0 && trend.hourly && trend.withoutHour > 0 && <ChartNote>{fmt(trend.withoutHour)} baixa(s) sem hora ficam fora da curva.</ChartNote>}
+      </section>
+    </section>
+
+    {can.lots && view.selectedLot && <OrdersPanel lotCode={view.lotCode} rows={orderRows} stages={ROUTE_STAGES.filter(stage => orderRows.some(row => row.stages[stage.code]))}
+      loading={orders.isLoading || (!routes[filters.lot] && !routeQueries[lotIds.indexOf(filters.lot)]?.isError)} error={orders.isError || routeQueries[lotIds.indexOf(filters.lot)]?.isError}
+      selectedId={filters.orderId} onSelect={id => setFilter('orderId', id)} />}
 
     <div className="lf-reference-columns">
-      <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} />
-      {can.lots ? <LotsPanel lots={lots} loading={summary.isLoading} error={summary.isError} /> : <span />}
+      <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} periodLabel={periodLabel} />
+      {can.lots ? <LotsPanel lots={lots} loading={summary.isLoading} error={summary.isError} selectedId={filters.lot} onSelect={id => setFilter('lot', filters.lot === id ? '' : id)} /> : <span />}
       {can.replacements && <ReplacementsPanel replacements={replacements} loading={summary.isLoading} error={summary.isError} />}
-      {can.alerts && <AlertsPanel alerts={alertCauses} loading={alerts.isLoading} error={alerts.isError} />}
+      {can.alerts && <AlertsPanel alerts={alertCauses} loading={alerts.isLoading} error={alerts.isError} quality={can.quality ? quality : null} />}
     </div>
 
     <DataHealthPanel items={health} loading={summary.isLoading} />
-  </ReferencePage>;
+  </div>;
 }
 
 export default function ShiftControlCenter() {

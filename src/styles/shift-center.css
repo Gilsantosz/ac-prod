@@ -23,3 +23,24 @@
 .lf-shift-shortcut { padding: 4px 13px 4px 5px; }
 .lf-shift-shortcut--back { padding: 7px 14px; }
 .lf-shift-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 999px; box-shadow: 0 0 0 2px hsl(var(--background) / .9); }
+/* Central do Turno no modelo do Dashboard de Alertas MES: mesma superfície, tons extras e notas dos gráficos. */
+.lf-shift-center { display: flex; flex-direction: column; gap: 14px; }
+.lf-shift-center > :is(.mes-dashboard-header, .mes-secondary-filters, .mes-kpi-grid, .mes-chart-grid) { margin-bottom: 0; }
+.lf-shift-subtitle { margin-top: 4px; color: var(--mes-muted); font-size: 11px; }
+.lf-shift-center a.mes-kpi { color: inherit; text-decoration: none; }
+.lf-shift-center .mes-kpi[data-tone="blue"] .mes-kpi-icon { background: #289df2; box-shadow: 0 0 0 4px #289df212; }
+.lf-shift-center .mes-kpi[data-tone="amber"] .mes-kpi-icon { background: #f5a524; box-shadow: 0 0 0 4px #f5a52412; }
+.lf-shift-center .mes-kpi-caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-shift-center .mes-kpi-content strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-shift-chart-note { margin-top: 4px; color: var(--mes-muted); font-size: 9px; line-height: 1.4; }
+.lf-shift-clear { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--mes-border); border-radius: 9px; background: var(--mes-panel); color: var(--mes-muted); font-size: 10px; white-space: nowrap; }
+.lf-shift-clear:not(:disabled):hover { color: var(--mes-text); border-color: var(--mes-accent); }
+.lf-shift-clear:disabled { opacity: .55; cursor: default; }
+.lf-shift-clear:focus-visible, .lf-shift-order-button:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 1px; }
+.lf-shift-clear svg { width: 14px; height: 14px; }
+.lf-shift-clear span { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--mes-accent); color: var(--mes-panel); }
+.lf-shift-orders { max-height: 320px; overflow-y: auto; }
+.lf-shift-center td .lf-shift-order-button { width: auto; height: auto; border: 0; border-radius: 4px; padding: 2px 4px; color: var(--mes-accent); font-weight: 700; }
+.lf-shift-center tr[aria-selected="true"] { background: var(--mes-hover); box-shadow: inset 0 0 0 1px var(--mes-accent); }
+.lf-shift-center .mes-table-heading { flex-wrap: wrap; }
+@media (max-width: 767px) { .lf-shift-orders table { min-width: 720px; } }
