@@ -1,0 +1,161 @@
+{
+  "name": "parecida-b",
+  "title": "parecida-b",
+  "source_hash": "deeedc95287c870e20330cbbfa3a6a4c443fa597ad91ede763139a9ee5b2286d",
+  "source_file": "synthetic raster",
+  "dimensions_mm": [
+    200,
+    120,
+    18
+  ],
+  "image_pixels": [
+    470,
+    310
+  ],
+  "calibration": {
+    "status": "candidate",
+    "confirmed": false,
+    "source_region": {
+      "x": 35,
+      "y": 35,
+      "width": 400,
+      "height": 240
+    },
+    "dimensions_mm": [
+      200,
+      120,
+      18
+    ],
+    "mm_per_pixel": [
+      0.5,
+      0.5
+    ],
+    "rotation_degrees": 0,
+    "horizontal_axis": 0,
+    "relative_aspect_error": 0,
+    "clipped_stroke": false,
+    "orientation": "Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.",
+    "uncertainty": {
+      "localization_pixels": 2.7,
+      "localization_mm": 1.35,
+      "manufacturing_tolerance_mm": null
+    },
+    "dimension_conflicts": []
+  },
+  "deviation": {
+    "contour_vs_dimensional_reference_mm": 1.4210854715202004e-14,
+    "contour_reference": "Contorno independente usado para rasterizar a fixture.",
+    "centers_vs_known_reference_mm": [
+      {
+        "mark_index": 0,
+        "reference_index": 0,
+        "residual_mm": 7.105427357601002e-15
+      },
+      {
+        "mark_index": 1,
+        "reference_index": 1,
+        "residual_mm": 0
+      }
+    ],
+    "maximum_center_residual_mm": 7.105427357601002e-15
+  },
+  "applied_operations": [
+    "drawing-outline"
+  ],
+  "confirmed_test_operations": [],
+  "pending_operations": [
+    {
+      "id": "desenho-furo-1",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 60,
+      "y": 55.00000000000001,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "parecida-b.synthetic",
+        "hash": "deeedc95287c870e20330cbbfa3a6a4c443fa597ad91ede763139a9ee5b2286d",
+        "revision": "fixture-1",
+        "kind": "raster_circle",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 147.5,
+          "y": 157.5,
+          "width": 16,
+          "height": 16
+        },
+        "original_pixel_region": {
+          "x": 147.5,
+          "y": 157.5,
+          "width": 16,
+          "height": 16
+        },
+        "uncertainty": {
+          "localization_pixels": 2.7,
+          "localization_mm": 1.35,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    },
+    {
+      "id": "desenho-furo-2",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 150,
+      "y": 90,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "parecida-b.synthetic",
+        "hash": "deeedc95287c870e20330cbbfa3a6a4c443fa597ad91ede763139a9ee5b2286d",
+        "revision": "fixture-1",
+        "kind": "raster_circle",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 325.5,
+          "y": 85.5,
+          "width": 20,
+          "height": 20
+        },
+        "original_pixel_region": {
+          "x": 325.5,
+          "y": 85.5,
+          "width": 20,
+          "height": 20
+        },
+        "uncertainty": {
+          "localization_pixels": 2.7,
+          "localization_mm": 1.35,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    }
+  ],
+  "source_program_comparisons": [],
+  "geometry_issues": [],
+  "automatic_real_piece_only": false,
+  "local_dimensional_bench_only": false,
+  "visual_precision_is_not_manufacturing_tolerance": true
+}

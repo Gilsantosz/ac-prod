@@ -1,0 +1,479 @@
+{
+  "schema_version": 1,
+  "state": "pending",
+  "validation": {
+    "validated": false
+  },
+  "source_dimensions": [
+    350,
+    152,
+    15
+  ],
+  "native_document": {
+    "schema_version": 1,
+    "source_dimensions": [
+      350,
+      152,
+      15
+    ],
+    "operations": [
+      {
+        "type": "hole",
+        "x": 7.5,
+        "y": 20,
+        "diameter": 5,
+        "width": null,
+        "depth": 12.5,
+        "path": null,
+        "through": false,
+        "id": "cix-A-1",
+        "face": "A",
+        "source": {
+          "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "name": "GAV00329397A.cix",
+          "revision": "local-audit",
+          "native_parameters": {
+            "type": "hole",
+            "x": 7.5,
+            "y": 20,
+            "diameter": 5,
+            "width": null,
+            "depth": 12.5,
+            "path": null,
+            "through": false
+          }
+        },
+        "state": "pending",
+        "confirmed": {}
+      },
+      {
+        "type": "hole",
+        "x": 7.5,
+        "y": 52,
+        "diameter": 8,
+        "width": null,
+        "depth": 12.5,
+        "path": null,
+        "through": false,
+        "id": "cix-A-2",
+        "face": "A",
+        "source": {
+          "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "name": "GAV00329397A.cix",
+          "revision": "local-audit",
+          "native_parameters": {
+            "type": "hole",
+            "x": 7.5,
+            "y": 52,
+            "diameter": 8,
+            "width": null,
+            "depth": 12.5,
+            "path": null,
+            "through": false
+          }
+        },
+        "state": "pending",
+        "confirmed": {}
+      },
+      {
+        "type": "hole",
+        "x": 7.5,
+        "y": 115,
+        "diameter": 5,
+        "width": null,
+        "depth": 12.5,
+        "path": null,
+        "through": false,
+        "id": "cix-A-3",
+        "face": "A",
+        "source": {
+          "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "name": "GAV00329397A.cix",
+          "revision": "local-audit",
+          "native_parameters": {
+            "type": "hole",
+            "x": 7.5,
+            "y": 115,
+            "diameter": 5,
+            "width": null,
+            "depth": 12.5,
+            "path": null,
+            "through": false
+          }
+        },
+        "state": "pending",
+        "confirmed": {}
+      },
+      {
+        "type": "hole",
+        "x": 337.5,
+        "y": 115,
+        "diameter": 5,
+        "width": null,
+        "depth": 12.5,
+        "path": null,
+        "through": false,
+        "id": "cix-A-4",
+        "face": "A",
+        "source": {
+          "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "name": "GAV00329397A.cix",
+          "revision": "local-audit",
+          "native_parameters": {
+            "type": "hole",
+            "x": 337.5,
+            "y": 115,
+            "diameter": 5,
+            "width": null,
+            "depth": 12.5,
+            "path": null,
+            "through": false
+          }
+        },
+        "state": "pending",
+        "confirmed": {}
+      },
+      {
+        "type": "hole",
+        "x": 337.5,
+        "y": 52,
+        "diameter": 8,
+        "width": null,
+        "depth": 12.5,
+        "path": null,
+        "through": false,
+        "id": "cix-A-5",
+        "face": "A",
+        "source": {
+          "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "name": "GAV00329397A.cix",
+          "revision": "local-audit",
+          "native_parameters": {
+            "type": "hole",
+            "x": 337.5,
+            "y": 52,
+            "diameter": 8,
+            "width": null,
+            "depth": 12.5,
+            "path": null,
+            "through": false
+          }
+        },
+        "state": "pending",
+        "confirmed": {}
+      },
+      {
+        "type": "hole",
+        "x": 337.5,
+        "y": 20,
+        "diameter": 5,
+        "width": null,
+        "depth": 12.5,
+        "path": null,
+        "through": false,
+        "id": "cix-A-6",
+        "face": "A",
+        "source": {
+          "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "name": "GAV00329397A.cix",
+          "revision": "local-audit",
+          "native_parameters": {
+            "type": "hole",
+            "x": 337.5,
+            "y": 20,
+            "diameter": 5,
+            "width": null,
+            "depth": 12.5,
+            "path": null,
+            "through": false
+          }
+        },
+        "state": "pending",
+        "confirmed": {}
+      },
+      {
+        "type": "slot",
+        "x": null,
+        "y": null,
+        "diameter": null,
+        "width": 7,
+        "depth": 6,
+        "path": [
+          [
+            -2,
+            139
+          ],
+          [
+            352,
+            139
+          ]
+        ],
+        "through": null,
+        "id": "cix-A-7",
+        "face": "A",
+        "end_style": "square",
+        "source": {
+          "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+          "name": "GAV00329397A.cix",
+          "revision": "local-audit",
+          "native_parameters": {
+            "type": "slot",
+            "x": null,
+            "y": null,
+            "diameter": null,
+            "width": 7,
+            "depth": 6,
+            "path": [
+              [
+                -2,
+                139
+              ],
+              [
+                352,
+                139
+              ]
+            ],
+            "through": null
+          }
+        },
+        "state": "pending",
+        "confirmed": {}
+      }
+    ]
+  },
+  "frame": {
+    "units": "mm",
+    "confirmed": false,
+    "source": "Candidato CIX espelhado em Y; ainda não homologado.",
+    "drawing_transform": {
+      "source_origin": "top-left",
+      "rotation_degrees": 0,
+      "mirror_x": false,
+      "mirror_y": false
+    }
+  },
+  "operations": [
+    {
+      "type": "hole",
+      "x": 7.5,
+      "y": 132,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-1",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 7.5,
+          "y": 20,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        }
+      },
+      "state": "pending",
+      "confirmed": {}
+    },
+    {
+      "type": "hole",
+      "x": 7.5,
+      "y": 100,
+      "diameter": 8,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-2",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 7.5,
+          "y": 52,
+          "diameter": 8,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        }
+      },
+      "state": "pending",
+      "confirmed": {}
+    },
+    {
+      "type": "hole",
+      "x": 7.5,
+      "y": 37,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-3",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 7.5,
+          "y": 115,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        }
+      },
+      "state": "pending",
+      "confirmed": {}
+    },
+    {
+      "type": "hole",
+      "x": 337.5,
+      "y": 37,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-4",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 337.5,
+          "y": 115,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        }
+      },
+      "state": "pending",
+      "confirmed": {}
+    },
+    {
+      "type": "hole",
+      "x": 337.5,
+      "y": 100,
+      "diameter": 8,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-5",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 337.5,
+          "y": 52,
+          "diameter": 8,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        }
+      },
+      "state": "pending",
+      "confirmed": {}
+    },
+    {
+      "type": "hole",
+      "x": 337.5,
+      "y": 132,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-6",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 337.5,
+          "y": 20,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        }
+      },
+      "state": "pending",
+      "confirmed": {}
+    },
+    {
+      "type": "slot",
+      "x": null,
+      "y": null,
+      "diameter": null,
+      "width": 7,
+      "depth": 6,
+      "path": [
+        [
+          -2,
+          13
+        ],
+        [
+          352,
+          13
+        ]
+      ],
+      "through": null,
+      "id": "cix-A-7",
+      "face": "A",
+      "end_style": "square",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "slot",
+          "x": null,
+          "y": null,
+          "diameter": null,
+          "width": 7,
+          "depth": 6,
+          "path": [
+            [
+              -2,
+              139
+            ],
+            [
+              352,
+              139
+            ]
+          ],
+          "through": null
+        }
+      },
+      "state": "pending",
+      "confirmed": {}
+    }
+  ]
+}

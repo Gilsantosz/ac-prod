@@ -22,7 +22,9 @@ function technicalDraft(piece, input) {
     validation: { validated: false, ...data.validation },
     frame: { units: 'mm', origin: 'lower-left-A', face_a: 'positive-z', face_b: 'negative-z', confirmed: false, source: '', ...data.frame },
     operations: Array.isArray(data.operations) ? clone(data.operations) : [],
-    annotations: Array.isArray(data.annotations) ? clone(data.annotations) : [],
+    annotations: [...(Array.isArray(data.annotations) ? clone(data.annotations) : []), ...(piece.drawing_reconstruction?.annotations || []),
+      ...(piece.drawing_reference_evidence || []).flatMap(reference => reference.operations.map(op => ({ ...op, label: `${reference.name} · ${op.type} · coordenadas nativas` }))),
+      ...(piece.drawing_reconstruction?.profile ? [{ ...piece.drawing_reconstruction.profile, label: 'Contorno do desenho', face: null }] : [])].filter((a, i, all) => all.findIndex(other => other.id === a.id) === i),
     material: { state: piece.material ? 'approximate' : 'missing', name: piece.material || '', base_color: null, roughness: null,
       texture_file_id: null, texture_width_mm: null, texture_height_mm: null, texture_source: '', texture_authorized: false,
       grain_axis_degrees: null, source: '', ...data.material, aliases: Array.isArray(data.material?.aliases) ? data.material.aliases.filter(alias => typeof alias === 'string') : [] },
@@ -86,8 +88,13 @@ export default function PieceTechnicalEditor({ piece, document: input, sector, o
   function updateMaterial(patch) { update({ material: { ...draft.material, ...patch, state: patch.state || 'approximate' } }); }
   function updateGrain(patch) { update({ grain: { ...draft.grain, ...patch, state: patch.state || 'unknown' } }); }
   function addOperation(annotation) {
-    update({ operations: [...draft.operations, { id: crypto.randomUUID(), type: 'hole', face: annotation?.face || '', x: annotation?.x ?? null, y: annotation?.y ?? null,
-      diameter: null, width: null, depth: null, length: null, through: false, angle: 0, source: annotation?.source || '', confirmed: {}, state: 'pending' }] });
+    const linear = annotation?.type === 'linear_mark';
+    const type = linear ? 'slot' : ['hole','slot','pocket','profile'].includes(annotation?.type) ? annotation.type : 'hole';
+    update({ operations: [...draft.operations, { ...annotation, id: crypto.randomUUID(), type, face: annotation?.face || '',
+      subtype: linear ? 'crease' : annotation?.subtype, section: annotation?.section ?? null, x: annotation?.x ?? null, y: annotation?.y ?? null,
+      diameter: annotation?.diameter ?? null, width: annotation?.width ?? null, depth: annotation?.depth ?? null,
+      length: annotation?.length ?? null, through: annotation?.through ?? null, angle: annotation?.angle ?? 0,
+      source: annotation?.source ? { ...annotation.source, annotation_id: annotation.id } : '', confirmed: {}, state: 'pending' }] });
   }
   async function action(kind) {
     setBusy(true); setError(''); setMessage('');
@@ -179,8 +186,11 @@ export default function PieceTechnicalEditor({ piece, document: input, sector, o
             </>}
           </div>
           {(!op.source || typeof op.source === 'string') && <label className={`${fieldClass} mt-3`}>Origem e revisão da operação<Input value={sourceText(op.source)} maxLength={500} placeholder="Desenho cotado, medição ou regra técnica conferida" onChange={event => updateOperation(index, { source: event.target.value, confirmed: {}, state: 'pending' })} /></label>}
-          {op.source?.hash && <p className="mt-2 break-all text-xs text-muted-foreground">Fonte · {op.source.label || op.source.file_id} · SHA-256 {op.source.hash}</p>}
+          {op.source?.hash && <p className="mt-2 break-all text-xs text-muted-foreground">Fonte · {op.source.label || op.source.name || op.source.file_id} · SHA-256 {op.source.hash}</p>}
           {Array.isArray(op.path) && op.path.length > 0 && <div className="mt-2 space-y-1"><p className="text-xs">Trajeto com {op.path.length} ponto(s). Edite e confira as coordenadas no JSON avançado.</p><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!op.confirmed?.path} aria-label={`Confirmar trajeto da operação ${index + 1}`} onChange={event => confirm(index, 'path', event.target.checked)} />Trajeto conferido na fonte</label></div>}
+          {op.segments && <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={!!op.confirmed?.curves} onChange={event => confirm(index, 'curves', event.target.checked)} />Linhas, arcos e raios conferidos na fonte (edite no JSON avançado).</label>}
+          {op.roundover && <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={!!op.confirmed?.roundover} onChange={event => confirm(index, 'roundover', event.target.checked)} />Seção circular e raio de arredondamento na espessura conferidos.</label>}
+          {op.type === 'slot' && <div className="mt-2 space-y-2"><label className={fieldClass}>Seção do sulco<select className={selectClass} value={op.section || ''} onChange={event => parameter(index, 'section', event.target.value || null)}><option value="">Pendente</option><option value="rectangular">Retangular</option><option value="v">Em V, extremidades retas</option></select></label><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!op.confirmed?.section} disabled={!op.section} onChange={event => confirm(index, 'section', event.target.checked)} />Seção conferida na referência</label></div>}
           {op.type === 'profile' && <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={op.purpose === 'final_outline' && !!op.confirmed?.profile} onChange={event => updateOperation(index, { purpose: event.target.checked ? 'final_outline' : null, state: 'pending', confirmed: { ...op.confirmed, profile: event.target.checked } })} />Este contorno representa o perfil final da peça.</label>}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Confirmar posição da operação ${index + 1}`} disabled={op.x == null || op.y == null} checked={!!op.confirmed?.position} onChange={event => confirm(index, 'position', event.target.checked)} />Posição XY conferida</label>

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { normalizeTechnicalDocument, technicalFaceFrame, technicalFacePoint } from './pieceTechnicalModel.mjs';
+import { normalizeTechnicalDocument, technicalFaceFrame, technicalFacePoint, technicalPolygonIssues } from './pieceTechnicalModel.mjs';
+
+import { sampleProfileSegments } from './pieceProfilePath.mjs';
 
 // A bounded, local BSP boolean. It subtracts confirmed final solids; it does not
 // execute a CNC program, interpret tool compensation, or infer a tool diameter.
@@ -150,6 +152,18 @@ function cutterGeometry(op, dimensions) {
     geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal));
     const point = new THREE.Vector3(...technicalFacePoint(op.face, dimensions, op.x, op.y, op.depth / 2)).addScaledVector(normal, op.through ? 0 : extra / 2);
     geometry.translate(point.x, point.y, point.z);
+  } else if (op.section === 'v') {
+    const [a, b] = op.path, dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    const half = op.width / 2 * (1 + extra / op.depth);
+    const crossSection = closedShape([[-half, extra], [half, extra], [0, -op.depth]]);
+    geometry = new THREE.ExtrudeGeometry(crossSection, { depth: length, bevelEnabled: false, steps: 1 });
+    const u = new THREE.Vector3(...frame.u), v = new THREE.Vector3(...frame.v);
+    const along = u.clone().multiplyScalar(dx / length).addScaledVector(v, dy / length);
+    const across = u.clone().multiplyScalar(-dy / length).addScaledVector(v, dx / length);
+    const matrix = new THREE.Matrix4().makeBasis(across, normal, along);
+    matrix.setPosition(new THREE.Vector3(...technicalFacePoint(op.face, dimensions, ...a)));
+    geometry.applyMatrix4(matrix);
+    if (matrix.determinant() < 0) reverseWinding(geometry);
   } else {
     geometry = new THREE.ExtrudeGeometry(cavityProfile(op), { depth: op.depth + extra * (op.through ? 2 : 1), bevelEnabled: false, curveSegments: 24, steps: 1 });
     const u = new THREE.Vector3(...frame.u), v = new THREE.Vector3(...frame.v), inward = normal.clone().negate();
@@ -159,25 +173,37 @@ function cutterGeometry(op, dimensions) {
     // A face frame can be left-handed because A/B share the same XY coordinates.
     // Reverse triangle winding when the affine basis changes handedness.
     if (matrix.determinant() < 0) {
-      const p = geometry.attributes.position, n = geometry.attributes.normal, uv = geometry.attributes.uv;
-      for (let i = 0; i < p.count; i += 3) for (const attr of [p, n, uv]) for (let axis = 0; axis < attr.itemSize; axis++) {
-        const a = (i + 1) * attr.itemSize + axis, b = (i + 2) * attr.itemSize + axis;
-        [attr.array[a], attr.array[b]] = [attr.array[b], attr.array[a]];
-      }
+      reverseWinding(geometry);
     }
   }
   return geometry;
+}
+
+function reverseWinding(geometry) {
+  for (let i = 0; i < geometry.attributes.position.count; i += 3)
+    for (const attr of Object.values(geometry.attributes)) for (let axis = 0; axis < attr.itemSize; axis++) {
+      const a = (i + 1) * attr.itemSize + axis, b = (i + 2) * attr.itemSize + axis;
+      [attr.array[a], attr.array[b]] = [attr.array[b], attr.array[a]];
+    }
 }
 
 export function buildPieceTechnicalGeometry(piece, input) {
   const document = normalizeTechnicalDocument(piece, input), issues = [...document.warnings];
   if (!document.dimensions) return { geometry: null, document, issues: ['Medidas estruturadas indisponíveis.'], appliedOperationIds: [] };
   const dimensions = document.dimensions;
-  const profile = document.operations.find(op => op.type === 'profile');
+  const confirmedProfile = document.operations.find(op => op.type === 'profile');
+  const reconstruction = piece?.drawing_reconstruction;
+  const recovered = reconstruction?.calibration?.status === 'candidate' && reconstruction.dimensions_mm?.every((n, i) => n === dimensions[i]) ? reconstruction.profile : null;
+  const profile = confirmedProfile || (recovered && !technicalPolygonIssues(recovered.path).length ? recovered : null);
+  const profileSource = confirmedProfile ? 'validated' : profile ? 'drawing' : 'dimensions';
   let base;
   if (profile) {
-    base = new THREE.ExtrudeGeometry(closedShape(profile.path), { depth: dimensions[2], bevelEnabled: false, steps: 1 });
-    base.translate(-dimensions[0] / 2, -dimensions[1] / 2, -dimensions[2] / 2);
+    const curvePoints = profile.segments ? sampleProfileSegments(profile.segments, profileSource === 'drawing' ? Math.min(.5, reconstruction.uncertainty_mm / 3) : .05) : null;
+    const path = curvePoints && !technicalPolygonIssues(curvePoints, 2048).length ? curvePoints : profile.path;
+    const radius = confirmedProfile?.roundover?.radius || 0;
+    base = new THREE.ExtrudeGeometry(closedShape(path), { depth: dimensions[2] - 2 * radius, bevelEnabled: radius > 0,
+      bevelSize: radius, bevelThickness: radius, bevelOffset: -radius, bevelSegments: 12, steps: 1 });
+    base.translate(-dimensions[0] / 2, -dimensions[1] / 2, -dimensions[2] / 2 + radius);
     base.userData.finalProfile=true;
   } else base = new THREE.BoxGeometry(...dimensions);
   const basePolygons = polygonsFromGeometry(base); base.dispose();
@@ -191,10 +217,10 @@ export function buildPieceTechnicalGeometry(piece, input) {
   } catch (error) {
     // Preserve a useful unmachined model; never present partially failed cuts as
     // the complete confirmed result. UI retains all operation references.
-    issues.push(`${error.message} Exibida somente a geometria pelas medidas.`);
-    polygons = basePolygons; appliedOperationIds = [];
+    issues.push(`${error.message} Contorno preservado; usinagens exibidas como pendentes.`);
+    polygons = basePolygons; appliedOperationIds = profile ? [profile.id] : [];
   }
   const geometry = geometryFromPolygons(polygons, dimensions);
-  geometry.userData = { appliedOperationIds, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
-  return { geometry, document, issues, appliedOperationIds };
+  geometry.userData = { appliedOperationIds, profileSource, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
+  return { geometry, document, issues, appliedOperationIds, profileSource };
 }

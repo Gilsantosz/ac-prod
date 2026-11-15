@@ -1,0 +1,156 @@
+{
+  "name": "vinco",
+  "title": "vinco",
+  "source_hash": "23afcff846e8de8afdfcc57b6aaf96416ad0afe5eb08f6b7302508f77cd4186b",
+  "source_file": "synthetic raster",
+  "dimensions_mm": [
+    200,
+    120,
+    18
+  ],
+  "image_pixels": [
+    470,
+    310
+  ],
+  "calibration": {
+    "status": "candidate",
+    "confirmed": false,
+    "source_region": {
+      "x": 35,
+      "y": 35,
+      "width": 400,
+      "height": 240
+    },
+    "dimensions_mm": [
+      200,
+      120,
+      18
+    ],
+    "mm_per_pixel": [
+      0.5,
+      0.5
+    ],
+    "rotation_degrees": 0,
+    "horizontal_axis": 0,
+    "relative_aspect_error": 0,
+    "clipped_stroke": false,
+    "orientation": "Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.",
+    "uncertainty": {
+      "localization_pixels": 2.7,
+      "localization_mm": 1.35,
+      "manufacturing_tolerance_mm": null
+    },
+    "dimension_conflicts": []
+  },
+  "deviation": {
+    "contour_vs_dimensional_reference_mm": 1.4210854715202004e-14,
+    "contour_reference": "Contorno independente usado para rasterizar a fixture.",
+    "centers_vs_known_reference_mm": [],
+    "maximum_center_residual_mm": null
+  },
+  "applied_operations": [
+    "drawing-outline",
+    "vinco"
+  ],
+  "confirmed_test_operations": [
+    {
+      "id": "vinco",
+      "type": "slot",
+      "subtype": "crease",
+      "section": "v",
+      "face": "A",
+      "path": [
+        [
+          30,
+          40
+        ],
+        [
+          160,
+          40
+        ]
+      ],
+      "width": 4,
+      "end_style": "square",
+      "depth": 2,
+      "through": false,
+      "source": "Fixture dimensional conhecida",
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "diameter": true,
+        "depth": true,
+        "through": true,
+        "path": true,
+        "width": true,
+        "end_style": true,
+        "section": true,
+        "profile": true,
+        "curves": true,
+        "roundover": true
+      }
+    }
+  ],
+  "pending_operations": [
+    {
+      "id": "desenho-traco-1",
+      "type": "linear_mark",
+      "face": null,
+      "display_face": "A",
+      "x": 95,
+      "y": 40.00000000000001,
+      "path": [
+        [
+          29.5,
+          40.00000000000001
+        ],
+        [
+          160.5,
+          40.00000000000001
+        ]
+      ],
+      "width": null,
+      "depth": null,
+      "through": null,
+      "end_style": null,
+      "estimated": true,
+      "state": "pending",
+      "pending_parameters": [
+        "interpretation",
+        "face",
+        "section",
+        "depth"
+      ],
+      "source": {
+        "name": "vinco.synthetic",
+        "hash": "23afcff846e8de8afdfcc57b6aaf96416ad0afe5eb08f6b7302508f77cd4186b",
+        "revision": "fixture-1",
+        "kind": "raster_line",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 94,
+          "y": 194,
+          "width": 263,
+          "height": 3
+        },
+        "original_pixel_region": {
+          "x": 94,
+          "y": 194,
+          "width": 263,
+          "height": 3
+        },
+        "uncertainty": {
+          "localization_pixels": 2.7,
+          "localization_mm": 1.35,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "confirmed": {}
+    }
+  ],
+  "source_program_comparisons": [],
+  "geometry_issues": [],
+  "automatic_real_piece_only": false,
+  "local_dimensional_bench_only": false,
+  "visual_precision_is_not_manufacturing_tolerance": true
+}

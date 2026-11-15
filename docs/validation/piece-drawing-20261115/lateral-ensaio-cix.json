@@ -1,0 +1,735 @@
+{
+  "name": "lateral-ensaio-cix",
+  "title": "Lateral — ensaio CIX, orientação candidata",
+  "source_hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+  "source_file": "GAV00329397A.bmp",
+  "source_row": 1610,
+  "dimensions_mm": [
+    350,
+    152,
+    15
+  ],
+  "image_pixels": [
+    800,
+    583
+  ],
+  "calibration": {
+    "status": "candidate",
+    "confirmed": false,
+    "source_region": {
+      "x": 111,
+      "y": 105,
+      "width": 629,
+      "height": 273.5
+    },
+    "dimensions_mm": [
+      350,
+      152,
+      15
+    ],
+    "mm_per_pixel": [
+      0.5564387917329093,
+      0.5557586837294333
+    ],
+    "rotation_degrees": 0,
+    "horizontal_axis": 0,
+    "relative_aspect_error": 0.0012229987987783387,
+    "clipped_stroke": false,
+    "orientation": "Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.",
+    "uncertainty": {
+      "localization_pixels": 6.7,
+      "localization_mm": 3.728139904610493,
+      "manufacturing_tolerance_mm": null
+    },
+    "dimension_conflicts": []
+  },
+  "deviation": {
+    "contour_vs_dimensional_reference_mm": 2.842170943040401e-14,
+    "contour_reference": "Retângulo nominal PCP; não estabelece raio ou tolerância do desenho.",
+    "centers_vs_known_reference_mm": [
+      {
+        "mark_index": 0,
+        "reference_index": 0,
+        "residual_mm": 0.6359012192584189
+      },
+      {
+        "mark_index": 1,
+        "reference_index": 2,
+        "residual_mm": 0.5699156988213279
+      },
+      {
+        "mark_index": 2,
+        "reference_index": 1,
+        "residual_mm": 1.1503962115803066
+      },
+      {
+        "mark_index": 3,
+        "reference_index": 5,
+        "residual_mm": 0.28588350874773477
+      },
+      {
+        "mark_index": 4,
+        "reference_index": 3,
+        "residual_mm": 0.04650724333450505
+      },
+      {
+        "mark_index": 5,
+        "reference_index": 4,
+        "residual_mm": 0.353520153325465
+      }
+    ],
+    "maximum_center_residual_mm": 1.1503962115803066
+  },
+  "applied_operations": [
+    "drawing-outline",
+    "cix-A-1",
+    "cix-A-2",
+    "cix-A-3",
+    "cix-A-4",
+    "cix-A-5",
+    "cix-A-6",
+    "cix-A-7"
+  ],
+  "confirmed_test_operations": [
+    {
+      "type": "hole",
+      "x": 7.5,
+      "y": 132,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-1",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 7.5,
+          "y": 20,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        },
+        "test_only": true,
+        "note": "Ensaio local: origem superior esquerda, rasgo cego e extremidades fora da peça. Não é validação de produção."
+      },
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "path": true,
+        "diameter": true,
+        "width": true,
+        "depth": true,
+        "through": true,
+        "end_style": true,
+        "overrun": true
+      }
+    },
+    {
+      "type": "hole",
+      "x": 7.5,
+      "y": 100,
+      "diameter": 8,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-2",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 7.5,
+          "y": 52,
+          "diameter": 8,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        },
+        "test_only": true,
+        "note": "Ensaio local: origem superior esquerda, rasgo cego e extremidades fora da peça. Não é validação de produção."
+      },
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "path": true,
+        "diameter": true,
+        "width": true,
+        "depth": true,
+        "through": true,
+        "end_style": true,
+        "overrun": true
+      }
+    },
+    {
+      "type": "hole",
+      "x": 7.5,
+      "y": 37,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-3",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 7.5,
+          "y": 115,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        },
+        "test_only": true,
+        "note": "Ensaio local: origem superior esquerda, rasgo cego e extremidades fora da peça. Não é validação de produção."
+      },
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "path": true,
+        "diameter": true,
+        "width": true,
+        "depth": true,
+        "through": true,
+        "end_style": true,
+        "overrun": true
+      }
+    },
+    {
+      "type": "hole",
+      "x": 337.5,
+      "y": 37,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-4",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 337.5,
+          "y": 115,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        },
+        "test_only": true,
+        "note": "Ensaio local: origem superior esquerda, rasgo cego e extremidades fora da peça. Não é validação de produção."
+      },
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "path": true,
+        "diameter": true,
+        "width": true,
+        "depth": true,
+        "through": true,
+        "end_style": true,
+        "overrun": true
+      }
+    },
+    {
+      "type": "hole",
+      "x": 337.5,
+      "y": 100,
+      "diameter": 8,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-5",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 337.5,
+          "y": 52,
+          "diameter": 8,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        },
+        "test_only": true,
+        "note": "Ensaio local: origem superior esquerda, rasgo cego e extremidades fora da peça. Não é validação de produção."
+      },
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "path": true,
+        "diameter": true,
+        "width": true,
+        "depth": true,
+        "through": true,
+        "end_style": true,
+        "overrun": true
+      }
+    },
+    {
+      "type": "hole",
+      "x": 337.5,
+      "y": 132,
+      "diameter": 5,
+      "width": null,
+      "depth": 12.5,
+      "path": null,
+      "through": false,
+      "id": "cix-A-6",
+      "face": "A",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "hole",
+          "x": 337.5,
+          "y": 20,
+          "diameter": 5,
+          "width": null,
+          "depth": 12.5,
+          "path": null,
+          "through": false
+        },
+        "test_only": true,
+        "note": "Ensaio local: origem superior esquerda, rasgo cego e extremidades fora da peça. Não é validação de produção."
+      },
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "path": true,
+        "diameter": true,
+        "width": true,
+        "depth": true,
+        "through": true,
+        "end_style": true,
+        "overrun": true
+      }
+    },
+    {
+      "type": "slot",
+      "x": null,
+      "y": null,
+      "diameter": null,
+      "width": 7,
+      "depth": 6,
+      "path": [
+        [
+          -2,
+          13
+        ],
+        [
+          352,
+          13
+        ]
+      ],
+      "through": false,
+      "id": "cix-A-7",
+      "face": "A",
+      "end_style": "square",
+      "source": {
+        "hash": "9c0ed064bc71fe701d7973832d728b6aaf150c104f2c498c357588e4cee14e9f",
+        "name": "GAV00329397A.cix",
+        "revision": "local-audit",
+        "native_parameters": {
+          "type": "slot",
+          "x": null,
+          "y": null,
+          "diameter": null,
+          "width": 7,
+          "depth": 6,
+          "path": [
+            [
+              -2,
+              139
+            ],
+            [
+              352,
+              139
+            ]
+          ],
+          "through": null
+        },
+        "test_only": true,
+        "note": "Ensaio local: origem superior esquerda, rasgo cego e extremidades fora da peça. Não é validação de produção."
+      },
+      "state": "validated",
+      "confirmed": {
+        "face": true,
+        "position": true,
+        "path": true,
+        "diameter": true,
+        "width": true,
+        "depth": true,
+        "through": true,
+        "end_style": true,
+        "overrun": true
+      }
+    }
+  ],
+  "pending_operations": [
+    {
+      "id": "desenho-furo-1",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 8.068362480127186,
+      "y": 131.71480804387568,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "GAV00329397A.bmp",
+        "hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "revision": "fixture-1",
+        "row_number": 1610,
+        "kind": "raster_center",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 117,
+          "y": 132,
+          "width": 18,
+          "height": 20
+        },
+        "original_pixel_region": {
+          "x": 117,
+          "y": 132,
+          "width": 18,
+          "height": 20
+        },
+        "uncertainty": {
+          "localization_pixels": 6.7,
+          "localization_mm": 3.728139904610493,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    },
+    {
+      "id": "desenho-furo-2",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 8.068362480127186,
+      "y": 36.95795246800731,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "GAV00329397A.bmp",
+        "hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "revision": "fixture-1",
+        "row_number": 1610,
+        "kind": "raster_center",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 117,
+          "y": 303,
+          "width": 18,
+          "height": 19
+        },
+        "original_pixel_region": {
+          "x": 117,
+          "y": 303,
+          "width": 18,
+          "height": 19
+        },
+        "uncertainty": {
+          "localization_pixels": 6.7,
+          "localization_mm": 3.728139904610493,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    },
+    {
+      "id": "desenho-furo-3",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 8.624801271860095,
+      "y": 99.75868372943327,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "GAV00329397A.bmp",
+        "hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "revision": "fixture-1",
+        "row_number": 1610,
+        "kind": "raster_center",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 117,
+          "y": 187,
+          "width": 20,
+          "height": 25
+        },
+        "original_pixel_region": {
+          "x": 117,
+          "y": 187,
+          "width": 20,
+          "height": 25
+        },
+        "uncertainty": {
+          "localization_pixels": 6.7,
+          "localization_mm": 3.728139904610493,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    },
+    {
+      "id": "desenho-furo-4",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 337.48012718600955,
+      "y": 131.71480804387568,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "GAV00329397A.bmp",
+        "hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "revision": "fixture-1",
+        "row_number": 1610,
+        "kind": "raster_center",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 708,
+          "y": 132,
+          "width": 20,
+          "height": 20
+        },
+        "original_pixel_region": {
+          "x": 708,
+          "y": 132,
+          "width": 20,
+          "height": 20
+        },
+        "uncertainty": {
+          "localization_pixels": 6.7,
+          "localization_mm": 3.728139904610493,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    },
+    {
+      "id": "desenho-furo-5",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 337.48012718600955,
+      "y": 36.95795246800731,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "GAV00329397A.bmp",
+        "hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "revision": "fixture-1",
+        "row_number": 1610,
+        "kind": "raster_center",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 708,
+          "y": 303,
+          "width": 20,
+          "height": 19
+        },
+        "original_pixel_region": {
+          "x": 708,
+          "y": 303,
+          "width": 20,
+          "height": 19
+        },
+        "uncertainty": {
+          "localization_pixels": 6.7,
+          "localization_mm": 3.728139904610493,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    },
+    {
+      "id": "desenho-furo-6",
+      "type": "hole",
+      "face": null,
+      "display_face": "A",
+      "x": 337.758346581876,
+      "y": 99.75868372943327,
+      "diameter": null,
+      "depth": null,
+      "through": null,
+      "estimated": true,
+      "state": "pending",
+      "source": {
+        "name": "GAV00329397A.bmp",
+        "hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "revision": "fixture-1",
+        "row_number": 1610,
+        "kind": "raster_center",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 706,
+          "y": 187,
+          "width": 25,
+          "height": 25
+        },
+        "original_pixel_region": {
+          "x": 706,
+          "y": 187,
+          "width": 25,
+          "height": 25
+        },
+        "uncertainty": {
+          "localization_pixels": 6.7,
+          "localization_mm": 3.728139904610493,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "pending_parameters": [
+        "face",
+        "diameter",
+        "depth",
+        "through"
+      ],
+      "confirmed": {}
+    },
+    {
+      "id": "desenho-traco-1",
+      "type": "slot",
+      "face": null,
+      "display_face": "A",
+      "x": 175,
+      "y": 13.06032906764168,
+      "path": [
+        [
+          3.338632750397456,
+          13.06032906764168
+        ],
+        [
+          346.66136724960256,
+          13.06032906764168
+        ]
+      ],
+      "width": null,
+      "depth": null,
+      "through": null,
+      "end_style": null,
+      "estimated": true,
+      "state": "pending",
+      "pending_parameters": [
+        "face",
+        "width",
+        "depth",
+        "through",
+        "end_style"
+      ],
+      "source": {
+        "name": "GAV00329397A.bmp",
+        "hash": "215559c13766b2a9f0be83d4aff5ff0acd8c9aaa1204f4d05631f53e8bcd96a7",
+        "revision": "fixture-1",
+        "row_number": 1610,
+        "kind": "raster_parallel_lines",
+        "parser_version": "piece-drawing-1",
+        "pixel_region": {
+          "x": 117,
+          "y": 344,
+          "width": 618,
+          "height": 23
+        },
+        "original_pixel_region": {
+          "x": 117,
+          "y": 344,
+          "width": 618,
+          "height": 23
+        },
+        "uncertainty": {
+          "localization_pixels": 6.7,
+          "localization_mm": 3.728139904610493,
+          "manufacturing_tolerance_mm": null
+        }
+      },
+      "confirmed": {}
+    }
+  ],
+  "source_program_comparisons": [],
+  "geometry_issues": [],
+  "automatic_real_piece_only": false,
+  "local_dimensional_bench_only": true,
+  "visual_precision_is_not_manufacturing_tolerance": true
+}

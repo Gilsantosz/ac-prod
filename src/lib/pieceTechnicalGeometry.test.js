@@ -76,3 +76,22 @@ describe('confirmed physical operation geometry',()=>{
   expect(result.appliedOperationIds).toEqual(['outline']);expect(new Set(result.geometry.groups.map(g=>g.materialIndex))).toEqual(new Set([0,1,2,3,4,5,6]));result.geometry.dispose();
  });
 });
+
+describe('documented circular profiles and thickness sections',()=>{
+ it('cuts a V section on B at the same XY coordinates, with an exact blind floor',()=>{
+  const crease={...hole,id:'crease-b',type:'slot',subtype:'crease',face:'B',section:'v',path:[[30,40],[160,40]],width:4,depth:2,end_style:'square',confirmed:{...hole.confirmed,path:true,width:true,end_style:true,section:true}};
+  const result=buildPieceTechnicalGeometry(piece,doc([crease]));
+  expect(result.issues).toEqual([]);expect(result.appliedOperationIds).toEqual(['crease-b']);
+  expect(ray(result.geometry,70,40,'B')).toBeCloseTo(-5.5,5);expect(ray(result.geometry,70,39,'B')).toBeCloseTo(-6.5,5);
+  expect(ray(result.geometry,70,40,'A')).toBeCloseTo(7.5,5);result.geometry.dispose();
+ });
+ it('preserves a stated planar radius and rounds thickness only from a confirmed section',()=>{
+  const profile={id:'radius',type:'profile',face:'A',purpose:'final_outline',path:[[20,0],[330,0],[350,20],[350,132],[330,152],[20,152],[0,132],[0,20]],
+   segments:[{type:'line',from:[20,0],to:[330,0]},{type:'arc',from:[330,0],to:[350,20],center:[330,20],radius:20,clockwise:false},{type:'line',from:[350,20],to:[350,132]},{type:'arc',from:[350,132],to:[330,152],center:[330,132],radius:20,clockwise:false},{type:'line',from:[330,152],to:[20,152]},{type:'arc',from:[20,152],to:[0,132],center:[20,132],radius:20,clockwise:false},{type:'line',from:[0,132],to:[0,20]},{type:'arc',from:[0,20],to:[20,0],center:[20,20],radius:20,clockwise:false}],
+   state:'validated',source:'R20 no desenho, R2 na seção',confirmed:{face:true,path:true,profile:true,curves:true,roundover:true}};
+  let result=buildPieceTechnicalGeometry(piece,doc([profile]));expect(result.appliedOperationIds).toEqual(['radius']);expect(ray(result.geometry,2,2)).toBeUndefined();expect(ray(result.geometry,20,2)).toBeCloseTo(7.5);result.geometry.dispose();
+  result=buildPieceTechnicalGeometry(piece,doc([{...profile,roundover:{radius:2,section:'quarter_circle',faces:'both'}}]));
+  expect(result.appliedOperationIds).toEqual(['radius']);expect(result.geometry.boundingBox.getSize(new THREE.Vector3()).toArray()).toEqual([350,152,15]);
+  expect(ray(result.geometry,175,.5)).toBeLessThan(7.5);expect(ray(result.geometry,175,4)).toBeCloseTo(7.5);result.geometry.dispose();
+ });
+});

@@ -21,12 +21,20 @@ describe('estimateDrawingHoles', () => {
     const image = maskFromVector({ width: 4, height: 2, rects: [[1, 0, 2, 2]] });
     expect([...image.mask]).toEqual([0, 1, 1, 0, 0, 1, 1, 0]);
   });
+  it('retains source coordinates after the lossless PCP vector removes outer whitespace',()=>{
+    const vector={...drawing(),origin:[24,17],source_width:530,source_height:160};
+    const result=estimateDrawingHoles(vector,row,[744,80,15],{source:{hash:'source-revision',row_number:10}});
+    const source=result.holes[0].source;
+    expect(source.hash).toBe('source-revision');expect(source.vector_origin).toEqual([24,17]);
+    expect(source.original_pixel_region.x).toBe(source.pixel_region.x+24);
+    expect(source.original_pixel_region.y).toBe(source.pixel_region.y+17);
+  });
 
   it('places the drawn dots on face A in millimetres and ignores the grain arrows', () => {
     const result = estimateDrawingHoles(drawing(), row, [744, 80, 15]);
     expect(result.holes).toHaveLength(2);
     const [left, right] = [...result.holes].sort((a, b) => a.x - b.x);
-    expect(left.face).toBe('A');
+    expect(left.face).toBeNull(); expect(left.display_face).toBe('A'); expect(left.diameter).toBeNull();
     expect(left.estimated).toBe(true);
     expect(left.x).toBeGreaterThan(14); expect(left.x).toBeLessThan(22);
     expect(right.x).toBeGreaterThan(722); expect(right.x).toBeLessThan(730);
@@ -56,15 +64,16 @@ describe('círculos vazados e fita de borda do desenho', () => {
   }
   it('reads hollow circles touching the outline, such as a hinge cup and its screw holes', () => {
     const result = estimateDrawingHoles(ringDrawing(), ['', '', '', '', '', '646', '200', '18'], [646, 200, 18]);
-    const sorted = [...result.holes].sort((a, b) => b.diameter - a.diameter);
+    const sorted = [...result.holes].sort((a, b) => b.source.pixel_region.width - a.source.pixel_region.width);
     expect(result.holes).toHaveLength(3);
-    expect(sorted[0].diameter).toBeGreaterThan(25); expect(sorted[0].diameter).toBeLessThan(40);
-    expect(sorted[1].diameter).toBeLessThan(sorted[0].diameter / 2);
-    expect(sorted[0].source).toMatch(/vazado/);
+    expect(sorted.every(hole => hole.diameter === null && hole.depth === null)).toBe(true);
+    expect(sorted[0].source.kind).toBe('raster_circle');
+    expect(sorted[0].source.pixel_region.width).toBeGreaterThan(sorted[1].source.pixel_region.width);
   });
   it('maps the drawing sides to the piece edges by the drawing axis', () => {
     expect(drawingEdgeFaces(['top', 'left'], 0)).toEqual(['Y+', 'X-']);
-    expect(drawingEdgeFaces(['top', 'bottom', 'left', 'right'], 1)).toEqual(['X+', 'X-', 'Y-', 'Y+']);
+    expect(drawingEdgeFaces(['top', 'bottom', 'left', 'right'], 1)).toEqual(['X-', 'X+', 'Y-', 'Y+']);
+    expect(drawingEdgeFaces(['top', 'left'], 0, 180)).toEqual(['Y-', 'X+']);
     expect(drawingEdgeFaces(['top'], null)).toEqual([]);
   });
 });

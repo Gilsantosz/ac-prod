@@ -5,13 +5,15 @@ import { usePageAccess } from '@/hooks/usePageAccess';
 import { assemblyWorkspace } from '@/lib/pieceAssemblyService';
 import { pieceBoxDimensions } from '@/lib/pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument } from '@/lib/pieceTechnicalModel.mjs';
-import { technicalWorkspace } from '@/lib/pieceTechnicalService';
+import { technicalWorkspace, loadPieceDrawingReferences } from '@/lib/pieceTechnicalService';
 import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
 import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
 import { cutPlanAttributes, exactCutPlanRow, grainLabel } from '@/lib/pieceCutPlanSource.mjs';
 import { loadReplacementPieceDrawing } from '@/lib/replacementPieceDrawingService';
 import { CONSULTATION_DRAWING_CACHE, consultationDrawingKey, loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
-import { drawingEdgeFaces, estimateDrawingHoles } from '@/lib/pieceDrawingHoles.mjs';
+import { drawingEdgeFaces, DRAWING_HOLES_VERSION } from '@/lib/pieceDrawingHoles.mjs';
+import { reconstructPieceDrawing, analyzeDrawingReferences } from '@/lib/pieceReconstructionClient';
+import { readDrawingDimensions } from '@/lib/pieceDrawingDimensions';
 import AssemblyEditor from './AssemblyEditor';
 const PieceScene = lazy(() => import('./PieceScene'));
 const PieceTechnicalEditor = lazy(() => import('./PieceTechnicalEditor'));
@@ -35,7 +37,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   const moduleParts = estimate?.parts?.length ? estimate.parts : null;
   const [operation, setOperation] = useState(null);
   const single = useMemo(() => [{ piece, position: [0, 0, 0], rotation: [0, 0, 0], location: '' }], [piece]);
-  const parts = document?.validated ? document.parts : moduleParts || single;
+  const parts = useMemo(() => (document?.validated ? document.parts : moduleParts || single).map(part => part.piece.id === piece.id ? { ...part, piece } : part), [document, moduleParts, single, piece]);
   const showModule = Boolean(moduleParts) && mode !== 'isolated';
   const current = parts.find(part => part.piece.id === selected) || parts[0];
   const documents = technicalByPiece || document?.technical_by_piece || {};
@@ -63,7 +65,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
       {mode === 'exploded' && (document?.validated || moduleParts) && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
       {(document?.validated || showModule) && mode !== 'isolated' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transparent} onChange={e => setTransparent(e.target.checked)} />Outras peças transparentes</label>}
       <Suspense fallback={<p role="status">Preparando visualização 3D…</p>}><PieceScene parts={parts} selectedId={current.piece.id} onSelect={setSelected} technicalByPiece={documents} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} isolated={mode === 'isolated'} transparent={transparent} separation={mode === 'exploded' ? separation : 0} /></Suspense>
-      {!external && sector && <Suspense fallback={<p role="status">Conferindo fonte original…</p>}><PieceSourceEvidence key={current.piece.id} piece={current.piece} sector={sector} document={documents[current.piece.id]} onOperationSelect={setOperation} /></Suspense>}
+      {!external && sector && <Suspense fallback={<p role="status">Conferindo fonte original…</p>}><PieceSourceEvidence key={current.piece.id} piece={current.piece} sector={sector} document={documents[current.piece.id]} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} /></Suspense>}
     </div>
     <aside className="space-y-3 rounded-xl border border-border p-3 min-w-0">
       <p className="text-xs font-semibold text-primary">▣ Peça selecionada · contorno azul</p>
@@ -71,7 +73,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
       <p className="font-mono text-sm break-all">{current.piece.traceability_code || 'Sem código físico'}</p>
       <p className="text-sm">{pieceBoxDimensions(current.piece).join(' × ')} mm</p>
       <p className="text-sm">{current.piece.material || 'Material não informado'}</p>
-      <p className="text-xs text-muted-foreground">{technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : 'Geometria simplificada pelas medidas.'} {technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</p>
+      <p className="text-xs text-muted-foreground">{technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : current.piece.drawing_reconstruction?.profile ? 'Contorno calibrado pelo desenho · aproximação visual.' : 'Geometria simplificada pelas medidas.'} {technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</p>
       <p className="text-xs text-muted-foreground">{technical.appearance.label}</p>
       <p className="text-xs text-muted-foreground">{technical.appearance.edgeLabel}</p>
       <p className="text-xs text-muted-foreground">{grainLabel(technical.grain)}</p>
@@ -102,7 +104,7 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
   const sourcesQuery = {
     queryKey: ['piece-label-sources', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id, sourcePiece.pcp_import_batch_id, sourcePiece.traceability_code],
     queryFn: ({ signal }) => loadPieceLabelSources([sourcePiece], sector.id, signal),
-    retry: false, staleTime: 300000,
+    retry: false, staleTime: 30000,
   };
   const drawingQuery = {
     queryKey: replacement ? [...consultationDrawingKey(sourcePiece, sector).slice(0, -1), replacementOrderId] : consultationDrawingKey(sourcePiece, sector),
@@ -120,24 +122,51 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
     },
     retry: false, staleTime: 300000,
   });
-  // Holes marked on the Promob drawing, placed on face A as estimates (the machine programs are not stored).
+  // The original supplies a calibrated contour and pending marks. P/Q references
+  // supplement the evidence only after the scoped reader resolves the exact files.
   // Reuses the detail view's drawing query instead of downloading and vectorizing the image again.
-  const drawing = useQuery({ ...drawingQuery, enabled: drawingEnabled });
-  const drawingHoles = useMemo(() => {
-    if (!drawing.data) return { data: undefined };
-    const { label } = drawing.data;
-    if (!label?.DESENHO_VETOR) return { data: { holes: [], edge_faces: [], reason: 'Desenho da peça indisponível.' } };
-    const result = estimateDrawingHoles(label.DESENHO_VETOR, label.ORIGEM_DESENHO?.raw_cells, pieceBoxDimensions(basePiece));
-    // Edge bands: the stored B1 analysis of the image is preferred; otherwise the drawing read now.
-    const stored = label.BORDO_DESENHO;
-    const edgeFaces = stored?.status === 'detected' ? drawingEdgeFaces(stored.sides, stored.horizontal_axis) : drawingEdgeFaces(result.edge_sides, result.axis);
-    return { data: { ...result, edge_faces: edgeFaces } };
-  }, [drawing.data, basePiece]);
+  const drawing = useQuery({ ...drawingQuery, enabled: drawingEnabled, refetchInterval: 30000 });
+  const referenceSources = useQuery({
+    queryKey: ['piece-drawing-sources', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id],
+    enabled: scoped && !replacement,
+    queryFn: ({ signal }) => loadPieceDrawingReferences(sourcePiece, sector, signal), retry: false, staleTime: 15000,
+  });
+  const sourceRevision = drawing.data?.label?.DESENHO_REVISAO;
+  const reconstruction = useQuery({
+    queryKey: ['piece-drawing-reconstruction', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id,
+      sourceRevision?.hash || sourceRevision?.storage_path, drawing.data?.source?.row_hash, pieceBoxDimensions(basePiece), DRAWING_HOLES_VERSION],
+    enabled: drawingEnabled && !!drawing.data?.label?.DESENHO_VETOR,
+    queryFn: ({ signal }) => reconstructPieceDrawing({ vector: drawing.data.label.DESENHO_VETOR,
+      rawCells: drawing.data.label.ORIGEM_DESENHO?.raw_cells, dimensions: pieceBoxDimensions(basePiece),
+      options: { source: { ...sourceRevision, row_id: drawing.data.source?.id, row_number: drawing.data.source?.row_number,
+        row_hash: drawing.data.source?.row_hash, traceability_code: sourcePiece.traceability_code } } }, { signal }),
+    retry: false, staleTime: Infinity, gcTime: 10 * 60_000,
+  });
+  const referenceEvidence = useQuery({
+    queryKey: ['piece-drawing-reference-evidence', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id,
+      sourceRevision?.hash || sourceRevision?.storage_path, drawing.data?.source?.row_hash, pieceBoxDimensions(basePiece),
+      referenceSources.data?.references?.map(r => [r.id, r.hash, r.revision]), DRAWING_HOLES_VERSION],
+    enabled: !!(reconstruction.data && referenceSources.data?.references?.length),
+    queryFn: ({ signal }) => analyzeDrawingReferences(reconstruction.data, referenceSources.data.references, { signal }),
+    retry: false, staleTime: Infinity, gcTime: 10 * 60_000,
+  });
+  const drawingDimensions = useQuery({
+    queryKey: ['piece-drawing-dimensions', sector?.accountId, sector?.id, sector?.generation, sourcePiece.id,
+      sourceRevision?.hash || sourceRevision?.storage_path, drawing.data?.source?.row_hash, pieceBoxDimensions(basePiece), DRAWING_HOLES_VERSION],
+    enabled: !!reconstruction.data?.dimension_crops?.length,
+    queryFn: ({ signal }) => readDrawingDimensions(reconstruction.data.dimension_crops, pieceBoxDimensions(basePiece), { signal }),
+    retry: false, staleTime: Infinity, gcTime: 10 * 60_000,
+  });
   const piece = useMemo(() => {
     let next = cutPlan.data?.plan ? { ...basePiece, cut_plan: cutPlan.data.plan } : basePiece;
-    if (drawingHoles.data) next = { ...next, drawing_holes: drawingHoles.data, drawing_edges: drawingHoles.data.edge_faces };
+    if (reconstruction.data) {
+      const result = reconstruction.data, stored = drawing.data?.label?.BORDO_DESENHO;
+      const edgeFaces = drawingEdgeFaces(stored?.status === 'detected' ? stored.sides : result.edge_sides, result.axis, result.calibration?.rotation_degrees);
+      next = { ...next, drawing_holes: result, drawing_reconstruction: result, drawing_edges: edgeFaces,
+        drawing_vector: drawing.data?.label?.DESENHO_VETOR, drawing_references: referenceSources.data?.references, drawing_reference_evidence: referenceEvidence.data, drawing_dimensions: drawingDimensions.data, drawing_dimensions_pending: drawingDimensions.isFetching, drawing_programs: drawing.data?.label?.ORIGEM_DESENHO?.raw_cells?.slice(15, 17) };
+    }
     return next;
-  }, [basePiece, cutPlan.data, drawingHoles.data]);
+  }, [basePiece, cutPlan.data, drawing.data, reconstruction.data, referenceSources.data, referenceEvidence.data, drawingDimensions.data, drawingDimensions.isFetching]);
   const [moduleEnabled, setModuleEnabled] = useState(false);
   const moduleKey = cutPlan.data?.moduleKey || null;
   const moduleQuery = useQuery({
@@ -167,9 +196,12 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
   const documents = useMemo(() => ({ ...(moduleTechnical.error ? {} : moduleTechnical.data), [piece.id]: technical.error ? null : technical.data }), [moduleTechnical.data, moduleTechnical.error, technical.data, technical.error, piece.id]);
   const changed = data => {
     if (data?.schema_version) client.setQueryData(technicalKey, data);
-    for (const key of ['piece-technical', 'module-technical', 'piece-assembly']) void client.invalidateQueries({ queryKey: [key, sector?.accountId, sector?.id, sector?.generation] });
+    for (const key of ['piece-technical', 'module-technical', 'piece-assembly', 'piece-drawing-sources']) void client.invalidateQueries({ queryKey: [key, sector?.accountId, sector?.id, sector?.generation] });
   };
   return <div className="space-y-3 min-w-0">
+    {reconstruction.isFetching && <p role="status" className="text-sm">Reconstruindo contorno e marcas do desenho…</p>}
+    {referenceSources.error && <p role="status" className="text-xs">{referenceSources.error.message}</p>}
+    {reconstruction.error && <p role="alert" className="text-sm">{reconstruction.error.message}</p>}
     {query.isPending && <p role="status" className="text-sm">Conferindo vínculo de montagem…</p>}
     {query.error && <p role="alert" className="text-sm">{query.error.message} <Button variant="link" onClick={() => query.refetch()}>Tentar novamente</Button></p>}
     {technical.error && <p role="alert" className="text-sm">Referência técnica indisponível. {technical.error.message} As medidas e o detalhamento permanecem disponíveis.</p>}

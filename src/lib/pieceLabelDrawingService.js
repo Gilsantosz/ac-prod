@@ -10,7 +10,7 @@ import { inspectPcpDrawing } from './pcpDiagramClient';
 // query returned that path in the current workspace; failures are never cached.
 const VECTOR_CACHE_LIMIT = 300;
 const vectorCache = new Map();
-const vectorKey = (asset, rawCells) => `${asset.storage_path}|${JSON.stringify(rawCells || [])}`;
+const vectorKey = (asset, rawCells) => `drawing-v2|${asset.sha256 || asset.storage_path}|${JSON.stringify(rawCells || [])}`;
 function rememberVector(key, value) {
   vectorCache.delete(key); vectorCache.set(key, value);
   while (vectorCache.size > VECTOR_CACHE_LIMIT) vectorCache.delete(vectorCache.keys().next().value);
@@ -28,7 +28,7 @@ export async function loadPieceLabelDrawings(labels, assertWorkspace = () => {},
     const group = groups.get(source.batch_id) || new Set(); group.add(source.file_key); groups.set(source.batch_id, group);
   }
   for (const [batch, keys] of groups) {
-    let query = supabase.from('pcp_piece_images').select('id,batch_id,file_key,storage_path,diagram_analysis').eq('batch_id', batch).in('file_key', [...keys]);
+    let query = supabase.from('pcp_piece_images').select('id,batch_id,file_key,storage_path,sha256,created_at,diagram_analysis').eq('batch_id', batch).in('file_key', [...keys]);
     if (signal) query = query.abortSignal(signal);
     const { data, error } = await query;
     assertWorkspace();
@@ -71,6 +71,8 @@ export async function loadPieceLabelDrawings(labels, assertWorkspace = () => {},
     const asset = assets.get(`${label.ORIGEM_DESENHO?.batch_id}:${label.ORIGEM_DESENHO?.file_key}`);
     if (asset?.vector) {
       label.DESENHO_VETOR = asset.vector;
+      label.DESENHO_REVISAO = { image_id: asset.id, hash: asset.sha256, storage_path: asset.storage_path,
+        name: asset.file_key, revision: asset.created_at, batch_id: asset.batch_id };
       label.BORDO_DESENHO = asset.diagram_analysis;
       label.ORIENTACAO_DESENHO = asset.orientation;
       label.DESENHO = 'Desenho da peça';

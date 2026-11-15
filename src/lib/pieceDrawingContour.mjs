@@ -1,0 +1,290 @@
+// Raster coordinates refer to pixel centres; canonical XY is mm, origin lower-left of A.
+// Geometry is a visual reconstruction. Stroke width bounds localization, not shop tolerance.
+export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-1';
+const positive = n => Number.isFinite(n) && n > 0;
+const area = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2;
+
+export function pixelToPiece(point, calibration) {
+  const { source_region: r, dimensions_mm: d, rotation_degrees: rotation = 0 } = calibration;
+  const u = (point[0] - r.x) / r.width, v = 1 - (point[1] - r.y) / r.height;
+  if (rotation === 90) return [(1 - v) * d[0], u * d[1]];
+  if (rotation === 180) return [(1 - u) * d[0], (1 - v) * d[1]];
+  if (rotation === 270) return [v * d[0], (1 - u) * d[1]];
+  return [u * d[0], v * d[1]];
+}
+export function pieceToPixel(point, calibration) {
+  const { source_region: r, dimensions_mm: d, rotation_degrees: rotation = 0 } = calibration;
+  const x = point[0] / d[0], y = point[1] / d[1];
+  const [u, v] = rotation === 90 ? [y, 1 - x] : rotation === 180 ? [1 - x, 1 - y] : rotation === 270 ? [1 - y, x] : [x, y];
+  return [r.x + u * r.width, r.y + (1 - v) * r.height];
+}
+
+function components(mask, width, height, predicate = v => !!v) {
+  const seen = new Uint8Array(mask.length), queue = new Int32Array(mask.length), result = [];
+  for (let i = 0; i < mask.length; i++) {
+    if (seen[i] || !predicate(mask[i])) continue;
+    let start = 0, end = 1, x0 = width, x1 = 0, y0 = height, y1 = 0, border = false;
+    queue[0] = i; seen[i] = 1;
+    while (start < end) {
+      const p = queue[start++], x = p % width, y = (p - x) / width;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      border ||= x === 0 || x === width - 1 || y === 0 || y === height - 1;
+      for (const q of [x > 0 ? p - 1 : -1, x < width - 1 ? p + 1 : -1, y > 0 ? p - width : -1, y < height - 1 ? p + width : -1]) {
+        if (q >= 0 && !seen[q] && predicate(mask[q])) { seen[q] = 1; queue[end++] = q; }
+      }
+    }
+    // Retain only substantial regions; symbols and labels are not physical panels.
+    if (end >= 64) result.push({ x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1, border, pixels: queue.slice(0, end) });
+    if (result.length > 5000) throw new Error('Desenho complexo demais para reconhecer o perímetro.');
+  }
+  return result;
+}
+
+function strokeWidth(image, region) {
+  const { mask, width } = image, counts = new Map(), limit = Math.max(3, Math.min(20, Math.min(region.width, region.height) * .08));
+  for (let y = region.y; y < region.y + region.height; y++) {
+    let run = 0;
+    for (let x = region.x; x <= region.x + region.width; x++) {
+      if (x < region.x + region.width && mask[y * width + x]) run++;
+      else { if (run > 0 && run <= limit) counts.set(run, (counts.get(run) || 0) + 1); run = 0; }
+    }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || 1;
+}
+
+// Euclidean chamfer distance removes half the outline stroke. Its subpixel error is
+// included in the localization budget. No closing is done: an open drawing stays open.
+function insetMask(mask, width, height, amount) {
+  const d = new Float32Array(mask.length), root2 = Math.SQRT2;
+  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? 1e6 : 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const p = y * width + x;
+    if (!mask[p]) continue;
+    d[p] = Math.min(d[p], x ? d[p - 1] + 1 : 1, y ? d[p - width] + 1 : 1,
+      x && y ? d[p - width - 1] + root2 : 1e6, x < width - 1 && y ? d[p - width + 1] + root2 : 1e6);
+  }
+  for (let y = height - 1; y >= 0; y--) for (let x = width - 1; x >= 0; x--) {
+    const p = y * width + x;
+    if (!mask[p]) continue;
+    d[p] = Math.min(d[p], x < width - 1 ? d[p + 1] + 1 : 1, y < height - 1 ? d[p + width] + 1 : 1,
+      x < width - 1 && y < height - 1 ? d[p + width + 1] + root2 : 1e6, x && y < height - 1 ? d[p + width - 1] + root2 : 1e6);
+  }
+  return Uint8Array.from(d, n => n > amount ? 1 : 0);
+}
+
+function boundary(mask, width, height) {
+  const edges = new Map(), stride = width + 1;
+  const edge = (a, b) => { const list = edges.get(a) || []; list.push(b); edges.set(a, list); };
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (mask[y * width + x]) {
+    const a = y * stride + x, b = a + 1, c = b + stride, d = a + stride;
+    if (!y || !mask[(y - 1) * width + x]) edge(a, b);
+    if (x === width - 1 || !mask[y * width + x + 1]) edge(b, c);
+    if (y === height - 1 || !mask[(y + 1) * width + x]) edge(c, d);
+    if (!x || !mask[y * width + x - 1]) edge(d, a);
+  }
+  const loops = [];
+  while (edges.size) {
+    const first = edges.keys().next().value, points = []; let p = first;
+    do {
+      points.push([p % stride - .5, Math.floor(p / stride) - .5]);
+      const list = edges.get(p); if (!list?.length) return null;
+      const q = list.pop(); if (!list.length) edges.delete(p); p = q;
+      if (points.length > 24000) return null;
+    } while (p !== first);
+    loops.push(points);
+  }
+  return loops.sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)))[0] || null;
+}
+const segmentDistance = (p, a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+};
+function simplifyLine(points, tolerance) {
+  if (points.length <= 2) return points;
+  const keep = new Set([0, points.length - 1]), stack = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop(); let maximum = tolerance, index = -1;
+    for (let i = a + 1; i < b; i++) { const d = segmentDistance(points[i], points[a], points[b]); if (d > maximum) { maximum = d; index = i; } }
+    if (index >= 0) { keep.add(index); stack.push([a, index], [index, b]); }
+  }
+  return [...keep].sort((a, b) => a - b).map(i => points[i]);
+}
+export function simplifyClosedContour(points, tolerance = .7) {
+  let farthest = 0;
+  for (let i = 1; i < points.length; i++) if (Math.hypot(...points[i].map((v, j) => v - points[0][j])) > Math.hypot(...points[farthest].map((v, j) => v - points[0][j]))) farthest = i;
+  return [...simplifyLine(points.slice(0, farthest + 1), tolerance).slice(0, -1), ...simplifyLine([...points.slice(farthest), points[0]], tolerance).slice(0, -1)];
+}
+
+export function fitContourSegments(points, tolerance) {
+  const segments = []; let start = 0;
+  const closed = [...points, points[0]];
+  while (start < points.length) {
+    let best = null;
+    for (let end = start + 4; end <= points.length; end++) {
+      const a = closed[start], b = closed[Math.floor((start + end) / 2)], c = closed[end];
+      const det = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+      if (Math.abs(det) < 1e-8) continue;
+      const sq = p => p[0] ** 2 + p[1] ** 2;
+      const center = [(sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / det,
+        (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / det];
+      const radius = Math.hypot(a[0] - center[0], a[1] - center[1]), run = closed.slice(start, end + 1);
+      // Bound the complete source segments, not just their vertices. Endpoints of
+      // a long straight notch can fit a circle while the arc bows far from its floor.
+      const segmentResiduals = run.slice(1).map((p, i) => {
+        const q=run[i],dx=p[0]-q[0],dy=p[1]-q[1];
+        const t=Math.max(0,Math.min(1,((center[0]-q[0])*dx+(center[1]-q[1])*dy)/(dx*dx+dy*dy||1)));
+        return Math.abs(Math.hypot(q[0]+t*dx-center[0],q[1]+t*dy-center[1])-radius);
+      });
+      const residual = Math.max(...run.map(p => Math.abs(Math.hypot(p[0] - center[0], p[1] - center[1]) - radius)), ...segmentResiduals);
+      let sweep = 0, direction = 0, consistent = true;
+      for (let i = 1; i < run.length; i++) {
+        const before = Math.atan2(run[i - 1][1] - center[1], run[i - 1][0] - center[0]);
+        const after = Math.atan2(run[i][1] - center[1], run[i][0] - center[0]);
+        const delta = Math.atan2(Math.sin(after - before), Math.cos(after - before));
+        if (direction && Math.sign(delta) !== direction) consistent = false;
+        direction = Math.sign(delta); sweep += delta;
+      }
+      if (consistent && residual <= tolerance && Math.abs(sweep) >= Math.PI / 8 && Math.abs(sweep) <= Math.PI * 1.6) best = { end, type: 'arc', from: a, to: c, center, radius, clockwise: sweep < 0, sweep, estimated: true, residual_mm: residual };
+    }
+    if (best) { const { end, ...segment } = best; segments.push(segment); start = end; }
+    else { segments.push({ type: 'line', from: closed[start], to: closed[start + 1] }); start++; }
+  }
+  return segments;
+}
+
+export function reconstructContour(image, dimensions, options = {}) {
+  const { width, height, mask } = image;
+  const unavailable = (reason, extra = {}) => ({ status: 'unavailable', reason, ...extra });
+  if (!Array.isArray(dimensions) || dimensions.length !== 3 || !dimensions.every(positive)) return { calibration: unavailable('Medidas do PCP indisponíveis.') };
+  const blanks = components(mask, width, height, v => !v).filter(c => !c.border);
+  const fill = Uint8Array.from(mask);
+  for (const c of blanks) for (const p of c.pixels) fill[p] = 1;
+  const candidates = components(fill, width, height).filter(c => c.width >= 20 && c.height >= 8 && c.pixels.length > 128)
+    .filter(c => blanks.some(b => b.pixels.length > 64 && b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height))
+    .sort((a, b) => b.pixels.length - a.pixels.length);
+  if (!candidates.length) return { calibration: unavailable('Contorno físico fechado não identificado; confira a região do desenho.') };
+  const candidate = candidates[0], stroke = strokeWidth(image, candidate);
+  const solid = new Uint8Array(mask.length); for (const p of candidate.pixels) solid[p] = 1;
+  let outline = boundary(insetMask(solid, width, height, Math.floor(stroke / 2)), width, height);
+  if (!outline?.length) return { calibration: unavailable('Perímetro acima do limite visual.') };
+  // Long, continuous physical sides constrain outward annotation arrows. They never
+  // replace inward notches: clip the recovered silhouette, not its bounding rectangle.
+  const frame = options.rectangularFrame;
+  if (frame) outline = outline.map(([x, y]) => {
+    const snap = (v, a, b) => v <= a + stroke / 2 + 1 ? a : v >= b - stroke / 2 - 1 ? b : v;
+    return [snap(x, frame.x, frame.x + frame.width), snap(y, frame.y, frame.y + frame.height)];
+  });
+  outline = outline.filter((p, i) => i === 0 || p.some((v, j) => v !== outline[i - 1][j]));
+  if (outline.length > 1 && outline[0].every((v, i) => v === outline.at(-1)[i])) outline.pop();
+  let changed = true;
+  while (changed && outline.length > 3) {
+    changed = false;
+    outline = outline.filter((b, i) => {
+      const a = outline[(i + outline.length - 1) % outline.length], c = outline[(i + 1) % outline.length];
+      if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) < 1e-9) { changed = true; return false; }
+      return true;
+    });
+  }
+  if (outline.length < 3) return { calibration: unavailable('Perímetro degenerado.') };
+  const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
+  const region = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  const errors = [0, 1].map(axis => Math.abs(Math.log(region.width / region.height / (dimensions[axis] / dimensions[1 - axis]))));
+  const axis = errors[0] <= errors[1] ? 0 : 1;
+  const rotation = [0, 90, 180, 270].includes(options.rotation_degrees) ? options.rotation_degrees : axis ? 90 : 0;
+  const selectedAxis = rotation % 180 ? 1 : 0;
+  const localizationPixels = stroke / 2 + 1.2;
+  const maxError = Math.max(.025, localizationPixels / region.width + localizationPixels / region.height);
+  if (errors[selectedAxis] > maxError) return { calibration: unavailable('Proporção do desenho diverge das medidas do PCP.', { source_region: region,
+    dimension_conflicts: [{ pcp_mm: dimensions.slice(0, 2), drawing_aspect: region.width / region.height, relative_aspect_error: errors[selectedAxis] }] }) };
+  if (candidates[1]?.pixels.length > candidate.pixels.length * .8) return { calibration: unavailable('Mais de um contorno físico candidato; selecione a região na conferência.') };
+  const mmPerPixel = [dimensions[selectedAxis] / region.width, dimensions[1 - selectedAxis] / region.height];
+  const calibration = { status: 'candidate', confirmed: false, source_region: region, dimensions_mm: dimensions,
+    mm_per_pixel: mmPerPixel, rotation_degrees: rotation, horizontal_axis: selectedAxis,
+    relative_aspect_error: errors[selectedAxis], clipped_stroke: candidate.border,
+    orientation: options.rotation_degrees == null ? 'Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.' : 'Rotação informada na conferência.',
+    uncertainty: { localization_pixels: localizationPixels, localization_mm: Math.max(...mmPerPixel) * localizationPixels, manufacturing_tolerance_mm: null } };
+  let simple = simplifyClosedContour(outline, .7);
+  // A shallow raster diagonal contains long staircases. The 1.2 px fallback is
+  // already included in the localization budget; never discard it by truncation.
+  if (simple.length > 128) simple = simplifyClosedContour(outline, 1.2);
+  if (simple.length > 128) return { calibration: unavailable('Contorno excede 128 segmentos; precisa de referência vetorial.', { source_region: region }) };
+  const path = simple.map(p => pixelToPiece(p, calibration));
+  return { calibration, profile: { id: 'drawing-outline', type: 'profile', purpose: 'final_outline', face: 'A', path,
+    segments: fitContourSegments(path, Math.max(...mmPerPixel) * .8), estimated: true, source: { ...options.source, kind: 'raster_outline', pixel_region: region,
+      original_pixel_region: { ...region, x: region.x + (options.source?.vector_origin?.[0] || 0), y: region.y + (options.source?.vector_origin?.[1] || 0) },
+      parser_version: DRAWING_RECONSTRUCTION_VERSION, uncertainty: calibration.uncertainty } }, stroke_pixels: stroke };
+}
+
+function groups(values) {
+  const result = [];
+  for (const value of values) {
+    const prior = result.at(-1);
+    if (prior && value === prior[1] + 1) prior[1] = value;
+    else result.push([value, value]);
+  }
+  return result;
+}
+
+export function rectangularDrawingFrame(image) {
+  const { width, height, mask } = image;
+  const runs = [];
+  let longest = 0;
+  for (let y = 0; y < height; y++) {
+    let start = -1;
+    for (let x = 0; x <= width; x++) {
+      if (x < width && mask[y * width + x]) { if (start < 0) start = x; }
+      else if (start >= 0) {
+        if (x - start > width * 0.2) { runs.push({ x: start, y, width: x - start }); longest = Math.max(longest, x - start); }
+        start = -1;
+      }
+    }
+  }
+  if (longest < width * 0.25) return null;
+  const edges = runs.filter(run => run.width >= longest * 0.93);
+  const bands = groups([...new Set(edges.map(run => run.y))]);
+  if (bands.length < 2) return null;
+  const top = bands[0], bottom = bands.at(-1);
+  const first = edges.find(run => run.y === top[0]);
+  const last = edges.find(run => run.y === bottom[1]);
+  if (bottom[1] - top[0] < 20 || Math.abs(first.x - last.x) > longest * 0.03) return null;
+  const columns = [];
+  for (let x = Math.max(0, first.x - 12); x < Math.min(width, first.x + longest + 12); x++) {
+    let ink = 0;
+    for (let y = top[0]; y <= bottom[1]; y++) ink += mask[y * width + x] ? 1 : 0;
+    if (ink / (bottom[1] - top[0] + 1) >= 0.92) columns.push(x);
+  }
+  const sides = groups(columns).filter(side => side[1] - side[0] < longest * 0.08);
+  const left = sides.find(side => Math.abs(side[0] - first.x) < longest * 0.04);
+  const right = sides.findLast(side => Math.abs(side[1] - (first.x + first.width - 1)) < longest * 0.04);
+  if (!left || !right || right[0] - left[1] < 20) return null;
+  return { left, right, top, bottom, x: (left[0] + left[1]) / 2, y: (top[0] + top[1]) / 2,
+    width: (right[0] + right[1] - left[0] - left[1]) / 2,
+    height: (bottom[0] + bottom[1] - top[0] - top[1]) / 2,
+    cropped: left[0] === 0 || right[1] === width - 1 || top[0] === 0 || bottom[1] === height - 1 };
+}
+
+
+/** Internal enclosed regions retain their own perimeter, including rounded slot ends. */
+export function internalDrawingProfiles(image, frame, stroke) {
+  const { width, height, mask } = image;
+  const elongated = c => {
+    let x=0,y=0,xx=0,yy=0,xy=0;
+    for(const p of c.pixels){const px=p%width,py=Math.floor(p/width);x+=px;y+=py;xx+=px*px;yy+=py*py;xy+=px*py;}
+    const n=c.pixels.length,a=xx/n-(x/n)**2,b=yy/n-(y/n)**2,k=xy/n-x*y/n**2;
+    const root=Math.hypot(a-b,2*k),major=(a+b+root)/2,minor=(a+b-root)/2;
+    return major>minor*8;
+  };
+  return components(mask, width, height, v => !v).filter(c => !c.border
+    && c.x > frame.x && c.y > frame.y && c.x + c.width < frame.x + frame.width && c.y + c.height < frame.y + frame.height
+    && c.pixels.length < frame.width * frame.height * .3
+    && Math.max(c.width, c.height) > Math.max(stroke * 4, Math.max(frame.width, frame.height) * .05)
+    && Math.min(c.width, c.height) >= 3
+    && (c.width / c.height > 2.5 || c.height / c.width > 2.5 || c.pixels.length / (c.width * c.height) > .85 || elongated(c)))
+    .slice(0, 32).map(c => {
+      const fill = new Uint8Array(mask.length); for (const p of c.pixels) fill[p] = 1;
+      const path = boundary(fill, width, height);
+      let simple = path ? simplifyClosedContour(path, .7) : [];
+      if(simple.length>128)simple=simplifyClosedContour(path,1.2);
+      return { x: c.x, y: c.y, w: c.width, h: c.height, path: simple };
+    }).filter(c => c.path.length >= 3 && c.path.length <= 128);
+}

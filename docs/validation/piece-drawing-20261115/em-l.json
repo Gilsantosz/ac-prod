@@ -1,0 +1,61 @@
+{
+  "name": "em-l",
+  "title": "em-l",
+  "source_hash": "f33faba765d4d1e61479b271bf59c5528b4175ebe2d88e63b72ea51232a78d9c",
+  "source_file": "synthetic raster",
+  "dimensions_mm": [
+    200,
+    120,
+    18
+  ],
+  "image_pixels": [
+    470,
+    310
+  ],
+  "calibration": {
+    "status": "candidate",
+    "confirmed": false,
+    "source_region": {
+      "x": 34.5,
+      "y": 34.5,
+      "width": 401,
+      "height": 241
+    },
+    "dimensions_mm": [
+      200,
+      120,
+      18
+    ],
+    "mm_per_pixel": [
+      0.49875311720698257,
+      0.4979253112033195
+    ],
+    "rotation_degrees": 0,
+    "horizontal_axis": 0,
+    "relative_aspect_error": 0.001661129950076487,
+    "clipped_stroke": false,
+    "orientation": "Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.",
+    "uncertainty": {
+      "localization_pixels": 2.7,
+      "localization_mm": 1.346633416458853,
+      "manufacturing_tolerance_mm": null
+    },
+    "dimension_conflicts": []
+  },
+  "deviation": {
+    "contour_vs_dimensional_reference_mm": 0.8432659451063254,
+    "contour_reference": "Contorno independente usado para rasterizar a fixture.",
+    "centers_vs_known_reference_mm": [],
+    "maximum_center_residual_mm": null
+  },
+  "applied_operations": [
+    "drawing-outline"
+  ],
+  "confirmed_test_operations": [],
+  "pending_operations": [],
+  "source_program_comparisons": [],
+  "geometry_issues": [],
+  "automatic_real_piece_only": false,
+  "local_dimensional_bench_only": false,
+  "visual_precision_is_not_manufacturing_tolerance": true
+}

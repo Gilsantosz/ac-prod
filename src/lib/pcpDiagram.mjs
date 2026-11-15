@@ -131,7 +131,7 @@ export function traceDiagram(image) {
     }
     previous=current;if(rects.length>30000)throw new Error('Desenho complexo demais para impressão vetorial.');
   }
-  return {width:maxX-minX+1,height:maxY-minY+1,rects};
+  return {width:maxX-minX+1,height:maxY-minY+1,rects,origin:[minX,minY],source_width:w,source_height:h};
 }
 export async function inspectDiagram(file,rows){const image=await decodeDiagram(file);return analyzeDiagram(image,rows);}
 // Share the exact decoder, orientation analysis and lossless vector tracer with

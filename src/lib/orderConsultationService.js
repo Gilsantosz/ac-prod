@@ -594,7 +594,7 @@ export async function loadPieceLabelSources(pieces, sectorId, signal) {
     const keys = [...codes];
     for (let i = 0; i < keys.length; i += 100) {
       const { data } = await read(supabase.from('pcp_import_rows')
-        .select('batch_id,barcode_normalized,row_number,raw_cells,normalized_payload')
+        .select('id,batch_id,barcode_normalized,row_number,row_hash,raw_cells,normalized_payload')
         .eq('batch_id', batch).in('barcode_normalized', keys.slice(i, i + 100)).limit(201), sectorId, signal);
       if (data?.length > 200) throw new Error('Origem PCP ambígua. Confira os registros antes de gerar as etiquetas.');
       sources.push(...(data || []));

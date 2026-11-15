@@ -65,6 +65,16 @@ describe('technical source and validation model', () => {
   const changed=transformTechnicalSource(document,[350,152,15],{rotation_degrees:0,mirror_x:true,mirror_y:false,source_origin:'top-left'});
   expect([changed.operations[0].x,changed.operations[0].y]).toEqual([337.5,132]);expect(document.operations[0]).toEqual(hole);
  });
+ it('transforms arc centres and winding together while retaining their literal radius',()=>{
+  const segment={type:'arc',from:[10,0],to:[20,10],center:[10,10],radius:10,clockwise:false};
+  const source={...document,operations:[{...hole,type:'profile',path:[[10,0],[20,10],[10,10]],segments:[segment],confirmed:{curves:true}}]};
+  const options={rotation_degrees:0,source_origin:'top-left',mirror_x:false,mirror_y:false};
+  const mapped=transformTechnicalSource(source,[350,152,15],options);
+  expect(mapped.operations[0].segments[0]).toEqual({...segment,from:[10,152],to:[20,142],center:[10,142],clockwise:true});
+  expect(mapped.operations[0].confirmed.curves).toBe(false);
+  expect(transformTechnicalSource(mapped,[350,152,15],options).operations).toEqual(mapped.operations);
+  expect(source.operations[0].segments[0]).toEqual(segment);
+ });
  it('keeps documented slot overrun only after explicit review without clamping coordinates',()=>{
   const op={...hole,type:'slot',path:[[-2,139],[352,139]],width:7,depth:6,end_style:'square',confirmed:{...hole.confirmed,path:true,width:true,end_style:true}};
   expect(technicalOperationIssues(op,[350,152,15]).join(' ')).toMatch(/Sobrecurso/);
