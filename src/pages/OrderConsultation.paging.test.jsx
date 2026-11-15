@@ -266,6 +266,22 @@ it('shows every piece of a category chosen from the attention cards, even when a
   expect(requested().some(filters => filters.category === 'joinery' && filters.status === 'pending')).toBe(false);
 });
 
+it('opens the attention card category with a single click while showing the pieces in progress', async () => {
+  const user = userEvent.setup();
+  mocks.summary.mockResolvedValue(withOfficial('1'));
+  mocks.packagingStatus.mockImplementation(notify => notify({ active: official }));
+  start('');
+  await screen.findByLabelText('Selecionar peça 00000001');
+  expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('live');
+  const card = screen.getByRole('button', { name: /^Marcenaria especial / });
+  await user.click(card);
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Mostrar na consulta' })).toHaveValue('all'));
+  // A troca de visão não pode apagar a categoria escolhida no mesmo clique.
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Marcenaria especial / })).toHaveAttribute('aria-pressed', 'true'));
+  expect(screen.getByRole('combobox', { name: 'Categoria das peças' })).toHaveValue('joinery');
+  await waitFor(() => expect(mocks.page.mock.calls.at(-1)?.[0].filters).toMatchObject({ category: 'joinery', status: 'all' }));
+});
+
 it('does not export when the authoritative revision guard detects a newer composition', async () => {
   const user = userEvent.setup(); start();
   await screen.findByLabelText('Selecionar peça 00000001');
