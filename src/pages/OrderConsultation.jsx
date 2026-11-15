@@ -75,6 +75,11 @@ export default function OrderConsultation() {
   const navigation = useMemo(() => sanitizeConsultationSearch(Object.fromEntries(params)), [params]);
   const navigationKey = JSON.stringify(navigation);
   const receivedNavigation = useRef(null);
+  // Filtro escolhido junto com a troca de visão (ex.: um card de categoria em
+  // "Em andamento" passa para todas as peças). A limpeza que acompanha a troca
+  // de visão aplica este filtro em vez de apagá-lo; sem isso o 1º clique só
+  // trocava a lista e era preciso clicar de novo na categoria.
+  const viewFilterIntent = useRef(null);
   const kind = params.get('kind');
   const id = params.get('id');
   const fromPcp = params.get('source') === 'pcp';
@@ -236,8 +241,10 @@ export default function OrderConsultation() {
   [awaitingMissingView, missingFileUnavailable, missingOnly, detail.data, missingProjection]);
   const missingScopeKey = missingProjection?.selectionKey || missingSelection?.import_id || '';
   useEffect(() => {
+    const intent = viewFilterIntent.current; viewFilterIntent.current = null;
+    const keep = intent?.scope === reconciliationScope && intent.view === consultationView;
     setMissingExpanded(false); setPage(1); setPieceId(null);
-    setCategory('all'); setStatus('all'); setPopulation('original');
+    setCategory(keep ? intent.category : 'all'); setStatus(keep ? intent.status : 'all'); setPopulation('original');
     setMeasureSearch(''); setDescriptionSearch(''); setPieceSearch('');
   }, [reconciliationScope, missingScopeKey, consultationView]);
   useEffect(() => {
@@ -403,7 +410,10 @@ export default function OrderConsultation() {
   // mostra as não concluídas e uma categoria já concluída aparecia vazia; ao
   // escolher uma categoria, a relação passa a mostrar todas as peças dela.
   const applyCategory = (value, nextStatus = 'all') => {
-    if (liveOnly && value !== 'all') setConsultationMode({ scope: reconciliationScope, value: 'all' });
+    if (liveOnly && value !== 'all') {
+      viewFilterIntent.current = { scope: reconciliationScope, view: 'all', category: value, status: nextStatus };
+      setConsultationMode({ scope: reconciliationScope, value: 'all' });
+    }
     setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1);
   };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
