@@ -35,6 +35,9 @@ async function install(page) {
     if (name === 'can_view_order_consultation') return json(true);
     if (name === 'can_request_consultation_replacements_v1') return json(false);
     if (name === 'production_pieces') return json(pieces.filter(piece => url.search.includes(piece.id)));
+    if (name === 'get_general_lot_consultation_v1') return json({version:1,complete:true,found:true,sector_id:LSM,batch_id:PCP_BATCH,
+      record:{id:PCP_BATCH,general_lot_code:'DESENHOS',file_name:'fixture.csv'},pieces,piece_count:pieces.length,
+      lots:[],orders:[],batches:[{id:PCP_BATCH,general_lot_code:'DESENHOS'}]});
     if (name === 'list_order_consultation_lots_v1') return json([]);
     if (name === 'get_order_consultation_revision_v2') return json({version:2,found:true,sector_id:LSM,revision:'drawing-fixture-1'});
     if (['get_order_consultation_summary_v2','get_order_consultation_initial_v2','get_order_consultation_view_v2'].includes(name)) {

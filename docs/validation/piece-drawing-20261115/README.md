@@ -70,7 +70,7 @@ Os centros das quatro fixtures com círculos coincidem à precisão numérica co
 - 166 testes em 16 arquivos: reconstrução, booleanos, referências, transformações, material/veio, leitura do PCP, editor e consulta paginada.
 - 72 verificações da consulta e suas fontes, além de 13 testes do pipeline de imagens PCP.
 - Teste PostgreSQL local com PGlite: vínculo P/Q exato, revisão corrente, lote, setor, autorização, linha ambígua, remoção de preview privado e rollback.
-- Chromium desktop 1440 px e celular 390 px: dois BMPs reais, abertura somente na aba 3D, sobreposição da malha, seis marcas, A/B, cache, canvas estável após OCR, ausência de escrita, cabeçalho de setor e fechamento ao trocar setor. Backend e autenticação interceptados; nenhum dado de produção alterado.
+- Chromium desktop 1440 px e celular 390 px, nas consultas com e sem paginação: dois BMPs reais, abertura somente na aba 3D, sobreposição da malha, seis marcas, A/B, cache, canvas estável após OCR, ausência de escrita, cabeçalho de setor e fechamento ao trocar setor. Backend e autenticação interceptados; nenhum dado de produção alterado.
 - Lint, verificação de tipos e compilação de produção. Evidências de execução ficam nos logs locais; resultados são deste checkout e destas fixtures.
 
 ## Reproduzir
@@ -81,4 +81,4 @@ node scripts/render-piece-drawing-report.mjs /tmp/piece-drawing-report
 node tests/piece-drawing/database.mjs
 ```
 
-Para incluir a auditoria de programas locais no relatório, passe o JSON gerado por `scripts/audit-piece-fidelity-sources.mjs` como terceiro argumento do primeiro comando. Esse JSON não é necessário para os casos raster/sintéticos. O teste E2E requer o servidor local com `VITE_CONSULTATION_PAGING_V2=true`; todas as chamadas Supabase são interceptadas pela fixture.
+Para incluir a auditoria de programas locais no relatório, passe o JSON gerado por `scripts/audit-piece-fidelity-sources.mjs` como terceiro argumento do primeiro comando. Esse JSON não é necessário para os casos raster/sintéticos. O teste E2E suporta a consulta com `VITE_CONSULTATION_PAGING_V2` ligada ou desligada; todas as chamadas Supabase são interceptadas pela fixture.
