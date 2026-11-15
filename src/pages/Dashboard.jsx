@@ -78,7 +78,7 @@ import { REPORT_TIME_ZONE } from '@/lib/reports/reportDataUtils';
 import { getUnitLabel } from '@/lib/productionUnitRules';
 
 const PRIMARY_PANELS = ['cellChart', 'productionMix', 'shiftChart', 'hourly', 'generalLotProgress', 'weeklyTrend'];
-const PANEL_IDS = [...PRIMARY_PANELS, 'productivity', 'realtimeProgress', 'machineGoals', 'monthlyTracker', 'goalProgress'];
+const PANEL_IDS = [...PRIMARY_PANELS, 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
 const QUARTER_PANELS = ['cellChart', 'productionMix', 'shiftChart', 'hourly', 'weeklyTrend'];
 const STANDARD_UNITS = ['pieces', 'sheets', 'meters'];
 const DEFAULT_HIDDEN = ['weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
@@ -454,8 +454,6 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       });
     }
 
-    if (machineGoals.length) result.push({ id: 'machineGoals', title: 'Atingimento por máquina', node: <MachineGoalPanel rows={machineAnalysis} loading={productionLoading} /> });
-
     result.push({
       id: 'monthlyTracker',
       title: annualMode ? `Resumo Anual ${filters.year}` : 'Acompanhamento Mensal',
@@ -469,7 +467,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     }
 
     return result;
-  }, [machineGoals.length, machineAnalysis, annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, origin, canReadLots, lotScope, scopedQualityRecords, qualityStatus, lotQuerySchedule]);
+  }, [annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, origin, canReadLots, lotScope, scopedQualityRecords, qualityStatus, lotQuerySchedule]);
 
   const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
   const tvPages = useMemo(() => {
@@ -595,6 +593,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
         <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
+      {/* Fora da grade de layout: não altera layouts salvos; aparece só com meta por máquina. */}
+      {!kiosk && selectedPeriod.valid && machineGoals.length > 0 && <section aria-label="Atingimento por máquina" className="productivity-machine-goals"><MachineGoalPanel rows={machineAnalysis} loading={productionLoading} /></section>}
       {!kiosk && <div className="productivity-footer">
       {selectedPeriod.valid && productionStatus}
       <details className="report-support-context productivity-context"><summary>Outros indicadores<ChevronDown aria-hidden="true" /></summary><div className="space-y-4 pt-4">
