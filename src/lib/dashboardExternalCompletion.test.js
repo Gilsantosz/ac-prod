@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), workspace: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: mocks.rpc } }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: mocks.workspace }));
-import { ADMIN_COMPLETION_SOURCE, ADMIN_COMPLETION_SHIFT, EXTERNAL_COMPLETION_SHIFT, fetchDashboardExternalCompletionMetrics, normalizeExternalCompletionMetrics } from './dashboardExternalCompletion';
+import { ADMIN_COMPLETION_SOURCE, ADMIN_COMPLETION_SHIFT, DEFAULT_SHEET_MM, EXTERNAL_COMPLETION_SHIFT, cuttingSheetEntries, cuttingSheetEquivalents, fetchDashboardExternalCompletionMetrics, normalizeExternalCompletionMetrics, splitSheetLeftover } from './dashboardExternalCompletion';
 import {batchManifest,batchPart,singleSourceMetrics,TEST_BATCH_A,TEST_BATCH_B,TEST_SECTOR} from '../../tests/admin-completion-metrics/partition-fixtures.mjs';
 
 const row = (patch = {}) => ({ id: 'audit-1', source: 'official_missing_csv', sector_id: 'LSM', date: '2026-10-18', hour: '10:35',
@@ -137,5 +137,32 @@ describe('leitura serial completa por batch',()=>{
     prepare({onPart:()=>mocks.workspace.mockReturnValue({id:TEST_SECTOR,accountId:'actor-b',generation:1})});
     await expect(fetchDashboardExternalCompletionMetrics('2026-10-31','disabled',options)).rejects.toThrow(/mudou/);
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Corte em chapas equivalentes', () => {
+  const cut = (patch = {}) => ({ cell: 'Corte', date: '2026-11-13', hour: '17:00', source: 'official_missing_csv', material: 'MDF BRANCO 2750X1850X15MM',
+    thickness_mm: 15, sheet_width_mm: 2750, sheet_height_mm: 1850, pieces_quantity: 21, area_m2: 1.03361, area_known_pieces: 21,
+    sheet_equivalents: 0.20316658476658478, sheet_known_pieces: 21, unmeasured_pieces: 0, measurement_complete: true, ...patch });
+  it('usa o formato da chapa do PCP e a chapa padrão 2.750 × 1.850 mm quando o PCP não informa', () => {
+    expect(cuttingSheetEquivalents(cut())).toBeCloseTo(0.20316658, 6);
+    expect(cuttingSheetEquivalents(cut({ sheet_width_mm: null, sheet_height_mm: null, sheet_equivalents: null, sheet_known_pieces: 0, area_m2: 5.0875 }))).toBeCloseTo(1, 9);
+    // Parte das peças com formato (1,0175 m² = 0,2 chapa) e o restante pela chapa padrão.
+    expect(cuttingSheetEquivalents(cut({ area_m2: 2, sheet_equivalents: 0.2, sheet_known_pieces: 10 }))).toBeCloseTo(0.2 + 0.9825 / 5.0875, 9);
+    expect(DEFAULT_SHEET_MM).toEqual({ width: 2750, height: 1850 });
+  });
+  it('conta chapas inteiras quando a área soma uma chapa e o restante como sobra', () => {
+    expect(splitSheetLeftover(10.4)).toEqual({ whole: 10, leftover: expect.closeTo(0.4, 9) });
+    expect(splitSheetLeftover(3)).toEqual({ whole: 3, leftover: 0 });
+    expect(splitSheetLeftover(0.2)).toEqual({ whole: 0, leftover: expect.closeTo(0.2, 9) });
+  });
+  it('gera um lançamento de chapas por hora e célula, pendente quando falta medida de peça', () => {
+    const rows = cuttingSheetEntries([cut(), cut({ material: 'MDF CINZA', area_m2: 5.0875, sheet_equivalents: 1, pieces_quantity: 4, area_known_pieces: 3 }),
+      cut({ hour: '18:00', source: 'admin_production_confirmation' })]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ cell: 'Corte', hour: '17:00', metric_unit: 'sheets', pieces_quantity: 25, unmeasured_pieces: 1,
+      measurement_complete: false, shift: 'Não informado no arquivo', _externalCompletion: true });
+    expect(rows[0].produced).toBeCloseTo(1.20316658, 6);
+    expect(rows[1]).toMatchObject({ hour: '18:00', shift: 'Não informado na confirmação', measurement_complete: true });
   });
 });
