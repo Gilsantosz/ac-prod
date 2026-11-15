@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis, LabelList, Cell } from 'recharts';
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis, LabelList, Cell } from 'recharts';
 import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import ResponsiveContainer from './PanelResponsiveContainer';
@@ -124,20 +124,27 @@ export function ReferenceHourlyChart({ title, subtitle, grouped, unitLabel = '',
     {data.length > 0 ? <div className="reference-chart-viewport">
       <div className="reference-chart-plot">
         <ResponsiveContainer width="100%" height={220}>
-          <LineChart accessibilityLayer data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
+          <ComposedChart accessibilityLayer data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
             <defs>
               <ChartGradientStops id={`${id}-hourly`} color={PRODUCTION_CHART_COLORS[0]} viewport />
+              <ChartGradientStops id={`${id}-hourly-fill`} color={PRODUCTION_CHART_COLORS[0]} direction="vertical" fade />
               {!compact && <ChartGradientStops id={`${id}-accumulated`} color={PRODUCTION_CHART_COLORS[1]} viewport />}
+              {!compact && <ChartGradientStops id={`${id}-accumulated-fill`} color={PRODUCTION_CHART_COLORS[1]} direction="vertical" fade />}
             </defs>
             <CartesianGrid className="reference-chart-grid" strokeDasharray="3 4" vertical={compact} />
             <XAxis dataKey="hour" tick={<ChartTick />} tickFormatter={formatHour} minTickGap={14} axisLine={false} tickLine={false} />
             <YAxis tick={<ChartTick />} width={38} tickFormatter={number} axisLine={false} tickLine={false} />
             <Tooltip formatter={(value, name) => [`${number(value)} ${measuredUnit}`, name]} contentStyle={tooltip} />
+            {/* Degradê sob a linha: só preenchimento, sem item próprio na legenda ou na dica. */}
+            {!compact && <Area className="reference-line-fill" type="monotone" dataKey="accumulated" fill={`url(#${id}-accumulated-fill)`} stroke="none"
+              tooltipType="none" legendType="none" activeDot={false} isAnimationActive={animated} connectNulls={false} />}
+            <Area className="reference-line-fill" type={compact ? 'linear' : 'monotone'} dataKey="volume" fill={`url(#${id}-hourly-fill)`} stroke="none"
+              tooltipType="none" legendType="none" activeDot={false} isAnimationActive={animated} connectNulls={false} />
             <Line name={volumeLabel} type={compact ? 'linear' : 'monotone'} dataKey="volume" stroke={`url(#${id}-hourly)`} strokeWidth={2.5}
               dot={{ r: 3.2, fill: PRODUCTION_CHART_COLORS[0], stroke: 'none' }} isAnimationActive={animated} connectNulls={false} />
             {!compact && <Line name="Acumulado com hora" type="monotone" dataKey="accumulated" stroke={`url(#${id}-accumulated)`} strokeWidth={2.5}
               dot={{ r: 3.2, fill: PRODUCTION_CHART_COLORS[1], stroke: 'none' }} isAnimationActive={animated} connectNulls={false} />}
-          </LineChart>
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
     </div> : <div className="dashboard-chart-empty">Sem confirmações no recorte selecionado.</div>}

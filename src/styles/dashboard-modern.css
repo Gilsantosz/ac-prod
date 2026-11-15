@@ -64,11 +64,6 @@
 .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { left: -4px; }
 .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-ne, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { cursor: nesw-resize; }
 .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-se { cursor: nwse-resize; }
-.panel-resize-arrow { opacity: 0; pointer-events: none; font-size: 18px; line-height: 1; color: hsl(var(--dashboard-accent)); background: hsl(var(--card)); border-radius: 4px; }
-.panel-resize-handle:hover .panel-resize-arrow, .panel-resize-handle:focus-visible .panel-resize-arrow { opacity: 1; }
-.react-resizable-handle-n .panel-resize-arrow, .react-resizable-handle-s .panel-resize-arrow { transform: rotate(90deg); }
-.react-resizable-handle-nw .panel-resize-arrow, .react-resizable-handle-se .panel-resize-arrow { transform: rotate(45deg); }
-.react-resizable-handle-ne .panel-resize-arrow, .react-resizable-handle-sw .panel-resize-arrow { transform: rotate(-45deg); }
 .panel-keyboard-controls { position: absolute; top: 8px; right: 28px; z-index: 30; display: flex; gap: 4px; padding: 4px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); box-shadow: 0 6px 18px #0002; opacity: 0; pointer-events: none; }
 .dashboard-sortable-panel:hover > .panel-keyboard-controls, .dashboard-sortable-panel:focus-within > .panel-keyboard-controls { opacity: 1; pointer-events: auto; }
 .panel-keyboard-controls button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: hsl(var(--foreground)); }
