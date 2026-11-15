@@ -54,6 +54,7 @@ import CellForm from '@/components/cells/CellForm';
 import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
 import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
+import MachineGoalEditor from '@/components/daily/MachineGoalEditor';
 import MonthlyGoalsManager from '@/components/monthlygoals/MonthlyGoalsManager';
 import { format, addDays, subDays, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -1002,6 +1003,7 @@ export default function CellsAndGoals() {
             headerActions={dateControls}
             appearance="management"
           />
+          <MachineGoalEditor canEdit={canEdit} />
           <Card className="cells-goals-table-card">
             <header className="cells-section-heading">
               <DailyTableTitle type="matrix">

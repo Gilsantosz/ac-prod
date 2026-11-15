@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
+import { buildMachineGoalAnalysis, effectiveMachineGoals, withMachineGoalFallback } from './machineGoals';
+import { buildDashboardGoalAnalysis } from './dashboardGoalAnalysis';
+
+const homag = 'm-homag', nanxing = 'm-nanxing';
+const mgoal = (patch = {}) => ({ id: `${patch.machine_id || homag}:${patch.date || '2026-11-01'}:${patch.shift || '1º Turno'}`, date: '2026-11-01', shift: '1º Turno',
+  machine_id: homag, cell_name: 'Bordo', metric_unit: 'meters', target: 1200, capacity: 1500, machine: { name: 'Homag' }, ...patch });
+const entry = (patch = {}) => ({ id: `e${Math.random()}`, date: '2026-11-13', cell: 'Bordo', shift: '1º Turno', metric_unit: 'meters', produced: 600, edge_meters: 600,
+  target: 0, scrap: 0, downtime: 0, machine_id: homag, ...patch });
+const period = { from: '2026-11-13', to: '2026-11-13' };
+
+describe('metas por máquina', () => {
+  it('usa a última revisão por máquina e turno até a data; troca de unidade encerra a anterior', () => {
+    const goals = [mgoal(), mgoal({ date: '2026-11-10', target: 1400 }), mgoal({ date: '2026-11-20', target: 2000 }),
+      mgoal({ machine_id: nanxing, date: '2026-11-05', metric_unit: 'pieces', target: 300 }), mgoal({ machine_id: nanxing, date: '2026-11-08', metric_unit: 'meters', target: 800 })];
+    const current = effectiveMachineGoals(goals, '2026-11-13');
+    expect(current.map((goal) => [goal.machine_id, goal.metric_unit, goal.target])).toEqual([[homag, 'meters', 1400], [nanxing, 'meters', 800]]);
+  });
+  it('calcula o atingimento de cada máquina só com a produção apontada nela, no turno da meta', () => {
+    const goals = [mgoal({ target: 1200 }), mgoal({ machine_id: nanxing, target: 800, machine: { name: 'Nanxing' } })];
+    const rows = buildMachineGoalAnalysis([entry(), entry({ produced: 300, edge_meters: 300 }), entry({ machine_id: nanxing, produced: 200, edge_meters: 200 }),
+      entry({ shift: '2º Turno', produced: 999, edge_meters: 999 }), entry({ machine_id: null, produced: 500, edge_meters: 500 })], goals, { period });
+    expect(rows.map((row) => [row.machine_name, row.produced, row.target, row.capacity, row.attainment])).toEqual([
+      ['Homag', 900, 1200, 1500, 75], ['Nanxing', 200, 800, 1500, 25]]);
+  });
+  it('não aplica a meta da máquina em dia fora do calendário', () => {
+    const saturday = { from: '2026-11-14', to: '2026-11-14' };
+    const [row] = buildMachineGoalAnalysis([entry({ date: '2026-11-14' })], [mgoal()], { period: saturday });
+    expect(row).toMatchObject({ shifts: 0, target: 0, attainment: null });
+  });
+  it('célula sem meta própria no turno usa a soma das metas das máquinas; meta da célula prevalece', () => {
+    const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
+    const machineGoals = [mgoal({ target: 1200 }), mgoal({ machine_id: nanxing, target: 800 }), mgoal({ shift: '2º Turno', target: 1000 })];
+    const cellGoals = [{ id: 'cell-2', date: '2026-07-27', cell_name: 'Bordo', shift: '2º Turno', metric_unit: 'meters', target: 2315 }];
+    const goals = withMachineGoalFallback(cellGoals, machineGoals, range);
+    expect(goals.filter((goal) => goal.from_machines).map((goal) => [goal.shift, goal.target, goal.capacity])).toEqual([['1º Turno', 2000, 3000]]);
+    const analysis = buildDashboardGoalAnalysis([entry({ produced: 1500, edge_meters: 1500, machine_id: null })], goals, { period, validCells: ['Bordo'] });
+    expect(analysis.units.find((unit) => unit.key === 'meters')).toMatchObject({ target: 2000 + 2315 });
+  });
+  it('sem metas por máquina, as metas da célula não mudam', () => {
+    const cellGoals = [{ id: 'c', date: '2026-07-27', cell_name: 'Bordo', shift: '1º Turno', metric_unit: 'meters', target: 3000 }];
+    expect(withMachineGoalFallback(cellGoals, [], { startDate: '2026-11-13', endDate: '2026-11-14' })).toBe(cellGoals);
+  });
+});
