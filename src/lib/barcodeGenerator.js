@@ -70,12 +70,15 @@ export function drawCode128Pdf(doc, text, { x, y, width, height = 12, moduleWidt
   if (width < geometry.width || height < 12) throw new Error('Espaço insuficiente para imprimir o código de barras legível.');
   doc.setFillColor(255, 255, 255); doc.rect(x, y, width, height, 'F');
   let cursor = x + (width - geometry.width) / 2 + geometry.quietZone;
+  // One fill keeps the PDF rasterizer from rounding each narrow bar outward at 203 dpi.
+  const style = geometry.moduleWidth < 0.254 ? null : 'F';
   doc.setFillColor(0, 0, 0);
   [...geometry.modules].forEach((units, index) => {
     const barWidth = Number(units) * geometry.moduleWidth;
-    if (index % 2 === 0) doc.rect(cursor, y, barWidth, height, 'F');
+    if (index % 2 === 0) doc.rect(cursor, y, barWidth, height, style);
     cursor += barWidth;
   });
+  if (style === null) doc.fill();
   return geometry;
 }
 
