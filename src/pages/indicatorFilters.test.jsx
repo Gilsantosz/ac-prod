@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
+import { REPORT_TIME_ZONE } from '@/lib/reports/reportDataUtils';
 
 const mocks = vi.hoisted(() => ({ production: vi.fn(), goals: vi.fn(), report: vi.fn(), quality: vi.fn(), external: vi.fn() }));
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: mocks.production, fetchDashboardGoalContext: mocks.goals, fetchDashboardQualityContext: mocks.quality, fetchDashboardYearBounds: async () => ({ oldestDate: '2025-01-01', newestDate: '2026-12-31' }) }));
@@ -214,7 +215,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
   });
 
   it('Quiosque aplica a célula escolhida e permite voltar a todas', async () => {
-    const today = new Date().toLocaleDateString('en-CA');
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: REPORT_TIME_ZONE });
     mocks.production.mockResolvedValue(entries.filter(e => e.date === '2026-08-01').map(e => ({ ...e, date: today })));
     const user = mount(() => <Dashboard kioskModeOverride />);
     await screen.findByTestId('executive-kpis');
@@ -235,7 +236,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
   });
   it('modo TV mantém as baixas nos cards e gráficos sem mostrar o aviso de CSV', async () => {
-    const today = new Date().toLocaleDateString('en-CA');
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: REPORT_TIME_ZONE });
     mocks.production.mockResolvedValue([row(today, 'Corte', 40, '1º Turno', { metric_unit: 'pieces', pieces_quantity: 40, source: 'collection_fabric_v3' })]);
     mocks.external.mockResolvedValue({ version: 1, entries: [{ id: 'csv-tv', date: today, hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv', entry_mode: 'external_completion', produced: 100, pieces_quantity: 100, metric_unit: 'pieces', is_additive: true, _externalCompletion: true }], cutting: [], coverage: {}, warnings: ['Data da conciliação'] });
     const user = mount(() => <Dashboard kioskModeOverride />);

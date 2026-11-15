@@ -37,11 +37,12 @@ export function createVectorLabelPage(documentRef, metrics, draw) {
     setLineWidth(value) { lineWidth = value; },
     line(x1, y1, x2, y2) { add('line', { x1, y1, x2, y2, stroke, 'stroke-width': lineWidth }); },
     rect(x, y, width, height, style) {
-      if (style !== 'F') { add('rect', { x, y, width, height, ...shape(style) }); return; }
+      if (style !== 'F' && style !== null) { add('rect', { x, y, width, height, ...shape(style) }); return; }
       if (filledRects && filledRects.fill !== fill) flushRects();
       filledRects ??= { fill, paths: [] };
       filledRects.paths.push(`M${x} ${y}h${width}v${height}h${-width}Z`);
     },
+    fill: flushRects,
     roundedRect(x, y, width, height, rx, ry, style) { add('rect', { x, y, width, height, rx, ry, ...shape(style) }); },
     text(value, x, y, options = {}) {
       const rows = Array.isArray(value) ? value : [value];

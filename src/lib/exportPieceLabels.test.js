@@ -44,6 +44,33 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(page).toContain('(15587) Tj');
     expect(page.indexOf('(004) Tj')).toBeLessThan(page.indexOf('(Cliente: '));
   });
+  it.each([
+    ['PAI01036001A', 'PAI01036001B'],
+    ['', 'PAI01036001B'],
+    ['', ''],
+  ])('imprime o rastreio completo da Marcenaria e os programas P/Q disponíveis (%s, %s)', async (sideA, sideB) => {
+    const data = input();
+    const trace = 'MARCENARIA-16001-147300-PTB01-000000001';
+    const batch = 'pcp-marcenaria';
+    data.snapshot.rows = decorateConsultationPieces([{ ...piece, manual_joinery: true, traceability_code: trace,
+      pcp_import_batch_id: batch, machining_code: null, machining_side_a: null, machining_side_b: null }]);
+    const cells = Array(33).fill('');
+    cells[13] = 'PTB01.000000001';
+    cells[15] = sideA;
+    cells[16] = sideB;
+    mocks.sources.mockResolvedValue([{ batch_id: batch, barcode_normalized: trace, raw_cells: cells }]);
+
+    await exportPieceLabels(data);
+
+    const page = pdfPage(mocks.docs[0]);
+    expect(mocks.sources).toHaveBeenCalledWith([expect.objectContaining({ traceability_code: trace })], sector.id);
+    expect(page).toContain(`(${trace}) Tj`);
+    expect(page).not.toContain('Sem etiqueta de rastreio');
+    expect(page).not.toContain('ID interno');
+    expect(page).not.toContain('(PTB01.000000001) Tj');
+    expect(page.includes('(PAI01036001A) Tj')).toBe(Boolean(sideA));
+    expect(page.includes('(PAI01036001B) Tj')).toBe(Boolean(sideB));
+  });
   it('prints a reviewed CSV reference with its source and no fabricated machine or collection barcode', async () => {
     const row = { ...piece, id: 'csv:import:16', is_documented_missing: true, source_import_id: 'import', source_row: 16, source_file_name: '15940.csv',
       source_item_code: 'TAMB01.00014226', source_description: 'TAMBURATO 1436X42X215MM 1436X215X42X215MM PEROLA ABSOLUTO', source_quantity: 1,
