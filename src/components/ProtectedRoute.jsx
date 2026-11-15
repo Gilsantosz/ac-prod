@@ -46,7 +46,7 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
       return <Navigate to={landingPage} replace />;
     }
 
-    const requiredPermissionLabel = permissionLabels[access.viewPermission] || access.viewPermission;
+    const requiredPermissionLabel = `Permissão requerida: ${permissionLabels[access.viewPermission] || access.viewPermission || 'acesso à página'}`;
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
         {/* Efeito de luz ambiente de fundo */}

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as authErrors from '../../supabase/functions/_shared/adminAuthErrors.mjs';
+import * as landingPages from '../../supabase/functions/_shared/defaultLandingPage.mjs';
 import * as delegation from '../../supabase/functions/_shared/pagePermissionDelegation.mjs';
 import * as phone from '../../supabase/functions/_shared/reportPhone.mjs';
 
@@ -40,6 +41,7 @@ function fixture({ createError = null, role = 'admin', callerPermissions = {}, l
     require: id => {
       if (id.startsWith('https:')) return { createClient: () => admin };
       if (id.includes('adminAuthErrors')) return authErrors;
+      if (id.includes('defaultLandingPage')) return landingPages;
       if (id.includes('pagePermissionDelegation')) return delegation;
       if (id.includes('reportPhone')) return phone;
       if (id.includes('sectorWorkspaceTransport')) return { requestSectorId: () => null };
@@ -89,8 +91,19 @@ describe('cadastro administrativo com erro real de autenticação', () => {
     const result = await test.send();
     expect(result.status).toBe(201);
     expect(result.body.user).toMatchObject({ id: accountId, email: 'embalagem@leoflow.net', role: 'operator', managed_cells: ['Corte'], permissions: { view_order_consultation: true }, active: true });
+    expect(result.body.user.access_scope.default_page).toBeNull();
     expect(test.writes.filter(write => write.table === 'profiles')).toHaveLength(1);
     expect(test.auth.listUsers).not.toHaveBeenCalled();
+  });
+
+  it.each(['/consulta-mobile', '/coleta', '/embalagem', '//example.test'])('stores only a permitted landing page for a delegated registration (%s)', async path => {
+    const permissions = { view_order_consultation: true };
+    const test = fixture({ role: 'manager', callerPermissions: { ...permissions, view_users: true, manage_users: true } });
+    const result = await test.send({ permissions, access_scope: { default_page: path, machines: ['Outside'], people_teams: { invalid: {} } } });
+    expect(result.status).toBe(201);
+    expect(result.body.user.access_scope).toEqual({
+      cells: ['Corte'], machines: [], default_page: path === '/consulta-mobile' ? path : null,
+    });
   });
 
   it('finds a confirmed orphaned duplicate beyond the first page and completes only that account', async () => {

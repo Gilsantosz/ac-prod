@@ -38,21 +38,22 @@ export default function Login() {
 
   useEffect(() => {
     // Finish entry when a valid session recovers after a transient failure.
-    if (user && isAuthenticated && !isLoadingAuth && !authError) {
+    if (!loading && user && isAuthenticated && !isLoadingAuth && !authError) {
       navigate(getDefaultLandingPage(user) ?? '/', { replace: true });
     }
-  }, [user, isAuthenticated, isLoadingAuth, authError, navigate]);
+  }, [loading, user, isAuthenticated, isLoadingAuth, authError, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
+      const profile = await login(email, password);
       try {
         if (remember) localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
         else localStorage.removeItem(REMEMBERED_EMAIL_KEY);
       } catch { /* Sign-in does not depend on browser preference storage. */ }
+      navigate(getDefaultLandingPage(profile) ?? '/', { replace: true });
     } catch (err) {
       setError(err?.message || 'Falha ao entrar. Verifique suas credenciais.');
       setLoading(false);
