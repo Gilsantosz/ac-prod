@@ -16,7 +16,10 @@ describe('reposicionamento discreto dos painéis', () => {
     render(<SortablePanels panels={panels} order={['production', 'quality']} onReorder={onReorder} />);
     const dragHandle = screen.getByRole('button', { name: /Reposicionar Produção/ });
     expect(dragHandle).toHaveClass('panel-move-handle');
-    expect(screen.getByRole('group', { name: 'Painel Produção' }).querySelectorAll('.panel-resize-handle')).toHaveLength(8);
+    const resizeHandles = [...screen.getByRole('group', { name: 'Painel Produção' }).querySelectorAll('.panel-resize-handle')];
+    expect(resizeHandles).toHaveLength(8);
+    // Bordas redimensionáveis sem setas desenhadas ao redor do card.
+    expect(resizeHandles.every(handle => handle.textContent === '' && !handle.querySelector('.panel-resize-arrow'))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Mover para baixo: Produção' }));
     expect(onReorder).toHaveBeenCalledWith(['quality', 'production']);
   });

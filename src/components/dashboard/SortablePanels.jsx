@@ -55,7 +55,7 @@ export default function SortablePanels({
       event.preventDefault(); event.stopPropagation();
       const id = event.currentTarget.closest('[data-panel-id]')?.dataset.panelId;
       commit(resizePanelWithKey(layout, id, direction, event.key));
-    }}><span className="panel-resize-arrow" aria-hidden="true">↔</span></span>;
+    }} />;
 
   const controls = (panel, index) => {
     const title = panel.title || panel.id;

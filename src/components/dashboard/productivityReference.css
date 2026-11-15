@@ -62,7 +62,6 @@
 .productivity-dashboard .dashboard-panel-content >.modern-chart-card >:last-child { min-height:0; }
 .productivity-dashboard .dashboard-panel-content >.modern-chart-card >:last-child >.recharts-responsive-container { min-height:120px; }
 .productivity-dashboard .panel-move-handle { width:44px; height:22px; top:-9px; }
-.productivity-dashboard .panel-resize-arrow { opacity:.7; font-size:14px; }
 .productivity-dashboard .production-mix-layout { flex-wrap:nowrap; gap:8px; min-height:150px; }
 .productivity-dashboard .production-mix-visual { flex:0 0 47%; height:100%; min-height:150px; }
 .productivity-dashboard .dashboard-panel-content .production-mix-visual >.recharts-responsive-container { min-height:140px !important; }
