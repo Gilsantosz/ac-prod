@@ -90,6 +90,16 @@ function machiningBarcodes(data) {
   ];
   return [{ code: a || b || data.USINAGEM, label: `Código de usinagem${a ? ' A' : b ? ' B' : ''}`, x: DETAIL_X, width: DETAIL_WIDTH }];
 }
+function traceabilityBarcode(code) {
+  const joinery = code?.startsWith('MARCENARIA-');
+  const width = joinery ? PIECE_LABEL_FORMAT.width - 2 * DETAIL_X : DETAIL_WIDTH;
+  const geometry = joinery ? code128PrintGeometry(code) : null;
+  // Round down the module width to leave the complete symbol and its quiet zones inside the print area.
+  const moduleWidth = geometry && geometry.width > width
+    ? Math.floor(1000 * width * geometry.moduleWidth / geometry.width) / 1000
+    : undefined;
+  return { code, label: 'Código de rastreabilidade', x: DETAIL_X, y: 69, width, moduleWidth };
+}
 function detailBlocks(data) {
   const { C, L, E } = data.MEDIDAS_MM;
   const edges = Object.entries(data.BORDAS).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ');
@@ -141,10 +151,11 @@ function detailLayout(doc, data, headerOffset) {
   }
   throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira descrições e observações; nenhum dado foi cortado.`);
 }
-function barcode(doc, code, label, x, y, width, height = 12) {
+function barcode(doc, { code, label, x, y, width, moduleWidth }) {
+  const height = 12;
   font(doc, 7.25, true); doc.text(label, x, y - .9);
   if (!code) { font(doc, 7); doc.text(label.includes('rastreabilidade') ? 'Sem etiqueta de rastreio' : 'Não informado', x + width / 2, y + 6, { align: 'center' }); return; }
-  drawCode128Pdf(doc, code, { x, y, width, height });
+  drawCode128Pdf(doc, code, { x, y, width, height, moduleWidth });
   fitTextCentered(doc, code, x + width / 2, y + height + 2.4, width, 8);
 }
 
@@ -163,8 +174,9 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
   doc.setProperties({ title: `Leo Flow - Etiquetas ${label}`, author: 'Leo Flow', subject: 'Uma etiqueta por página, em tamanho real e sem rotação adicional' });
   // Preflight every page before allowing any download or print; never partially export.
   const plans = labels.map(data => {
-    for (const [code, max] of [...machiningBarcodes(data).map(item => [item.code, item.width]), [data.RASTREABILIDADE, DETAIL_WIDTH]]) {
-      if (code && code128PrintGeometry(code).width > max) throw new Error(`O código ${code} excede o espaço de barras legíveis na etiqueta de ${label}.`);
+    const barcodes = [...machiningBarcodes(data).map(item => ({ ...item, y: 51 })), traceabilityBarcode(data.RASTREABILIDADE)];
+    for (const { code, width, moduleWidth } of barcodes) {
+      if (code && code128PrintGeometry(code, { moduleWidth }).width > width) throw new Error(`O código ${code} excede o espaço de barras legíveis na etiqueta de ${label}.`);
     }
     const referenceLines = data.DOCUMENTO_CSV ? ['ETIQUETA DO PRODUTO INFORMADO NO CSV',
       `Item: ${data.ITEM_ORIGEM}`, `Arquivo: ${data.ARQUIVO_ORIGEM} · Linha: ${data.LINHA_ORIGEM}`,
@@ -175,13 +187,12 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
     const longLoad = data.CARGA && doc.getTextWidth(data.CARGA) > 19;
     const loadLines = longLoad ? doc.splitTextToSize(`Carga: ${data.CARGA}`, DETAIL_WIDTH) : [];
     const headerOffset = loadLines.length * 2.4;
-    return { details: detailLayout(doc, data, headerOffset), referenceLines, loadLines, headerOffset };
+    return { details: detailLayout(doc, data, headerOffset), referenceLines, loadLines, headerOffset, barcodes };
   });
   return { doc, plans, pageFormat, feedOrientation };
 }
 function drawPieceLabel(doc, d, plan) {
   // Leave the cut/feed margins blank: no printed frame or decorative dividers.
-  // Physical size, barcode modules and quiet zones stay unchanged.
   font(doc, 7.5);
   doc.text('Pedido', DETAIL_X, 5.5);
   doc.text('Lote', d.CARGA ? 33 : 44, 5.5);
@@ -209,9 +220,7 @@ function drawPieceLabel(doc, d, plan) {
     font(doc, 8); doc.text(plan.referenceLines, DETAIL_X, 54, { lineHeightFactor: 1.18 });
     return;
   }
-  // Each program has its own symbol; preserve module width, height and quiet zones.
-  for (const item of machiningBarcodes(d)) barcode(doc, item.code, item.label, item.x, 51, item.width);
-  barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', DETAIL_X, 69, DETAIL_WIDTH);
+  for (const item of plan.barcodes) barcode(doc, item);
 }
 export async function createPieceLabelsPdf(labels, options = {}) {
   const { doc, plans, pageFormat, feedOrientation } = await preparePieceLabels(labels, options);

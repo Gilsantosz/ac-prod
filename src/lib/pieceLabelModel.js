@@ -58,7 +58,7 @@ export function buildPieceLabelData(selection, sources = []) {
     const specification = pieceProjectSpecification(p, source);
     if (![specification.length, specification.width, specification.thickness].every(positive)) throw new Error(`Peça ${p.traceability_code || p.id}: confira comprimento, largura e espessura reais antes de etiquetar.`);
     const trace = text(p.traceability_code);
-    const physical = Boolean(trace) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(trace);
+    const internalOnly = trace.startsWith('PCP-SEM-ETIQUETA-');
     const steps = Array.isArray(p.route_steps) ? p.route_steps.map(s => STAGE_LABELS[s] || ({ canal: 'Rasgo', sorrento: 'Sorrento' })[s] || text(s)) : [];
     return {
       V: 1, PEDIDO: absent(p.order_number || imported.orderCode), LOTE: absent(p.general_lot_code || imported.generalLotCode),
@@ -75,7 +75,7 @@ export function buildPieceLabelData(selection, sources = []) {
       QTD: positive(p.quantity) ? Number(p.quantity) : 'Não informada',
       MODULO: absent(p.module_name || imported.moduleName), ID_PCP: absent(cells[31]),
       ROTEIRO: steps.length ? steps : ['Não informado'], USINAGEM: specification.machiningCode,
-      RASTREABILIDADE: physical ? trace : '', IDENTIFICACAO_INTERNA: physical ? '' : trace,
+      RASTREABILIDADE: internalOnly ? '' : trace, IDENTIFICACAO_INTERNA: internalOnly ? trace : '',
       MATERIA_PRIMA: appearance.material,
       BORDAS: { F: text(p.edge_front), T: text(p.edge_back), E: text(p.edge_left), D: text(p.edge_right) },
       ORIGEM_DESENHO: { batch_id: p.pcp_import_batch_id, file_key: imageReference(source), raw_cells: cells },

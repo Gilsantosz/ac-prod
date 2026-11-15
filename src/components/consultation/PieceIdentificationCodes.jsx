@@ -13,7 +13,7 @@ function IdentificationCode({ label, barcodeLabel, value }) {
   return <div role="group" aria-label={label} className="min-w-0 rounded-lg border border-border/60 p-2.5">
     <h5 className="text-xs text-muted-foreground">{label}</h5>
     <p className="mt-1 break-all font-mono text-lg font-bold leading-tight tabular-nums">{code || 'Indisponível'}</p>
-    {svg && <div role="img" aria-label={`${barcodeLabel}: ${code}`} className="mt-2 overflow-x-auto rounded bg-white p-1 [&_svg]:block [&_svg]:max-w-none" dangerouslySetInnerHTML={{ __html: svg }} />}
+    {svg && <div role="img" aria-label={`${barcodeLabel}: ${code}`} className="mt-2 rounded bg-white p-1 [&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />}
     {code && !svg && <p className="mt-1 text-xs text-muted-foreground">Código de barras indisponível para este identificador.</p>}
   </div>;
 }

@@ -55,18 +55,18 @@ export function getCode128Modules(text) {
   return encodeCode128(text).map(code => CODE128_PATTERNS[code]).join('');
 }
 
-/** Print geometry in mm: 10 mil modules and at least 10X quiet zones. */
+/** Print geometry in mm: 10 mil modules by default, 8 mil minimum, and 10X quiet zones. */
 export function code128PrintGeometry(text, { moduleWidth = 0.254, quietModules = 10 } = {}) {
   const modules = getCode128Modules(text);
   const units = [...modules].reduce((sum, value) => sum + Number(value), 0);
-  const x = Math.max(0.254, Number(moduleWidth) || 0.254);
+  const x = Math.max(0.2032, Number(moduleWidth) || 0.254);
   const quiet = Math.max(10, Number(quietModules) || 10) * x;
   return { modules, moduleWidth: x, quietZone: quiet, width: units * x + 2 * quiet };
 }
 
-/** Vector rectangles, never resampled or compressed to fit a narrow column. */
-export function drawCode128Pdf(doc, text, { x, y, width, height = 12 } = {}) {
-  const geometry = code128PrintGeometry(text);
+/** Draw vector rectangles using the selected module width and quiet zones. */
+export function drawCode128Pdf(doc, text, { x, y, width, height = 12, moduleWidth } = {}) {
+  const geometry = code128PrintGeometry(text, { moduleWidth });
   if (width < geometry.width || height < 12) throw new Error('Espaço insuficiente para imprimir o código de barras legível.');
   doc.setFillColor(255, 255, 255); doc.rect(x, y, width, height, 'F');
   let cursor = x + (width - geometry.width) / 2 + geometry.quietZone;
