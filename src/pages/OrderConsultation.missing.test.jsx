@@ -47,7 +47,11 @@ it('finds measurements beyond the visible page and applies the same filter to PD
   const user = userEvent.setup(); renderPage();
   const field = await screen.findByRole('searchbox', { name: 'Buscar peças por descrição ou medidas' });
   expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000080' })).not.toBeInTheDocument();
-  await user.type(field, '450 x 96 x 15 x 96');
+  // One paste instead of 18 keystrokes: each keystroke re-filters and re-renders
+  // the 80-piece lot, which pushed this test past 5 s on the GitHub runner.
+  await user.click(field);
+  await user.paste('450 x 96 x 15 x 96');
+  expect(field).toHaveValue('450 x 96 x 15 x 96');
   expect(screen.getByRole('checkbox', { name: 'Selecionar peça 00000080' })).toBeInTheDocument();
   expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000001' })).not.toBeInTheDocument();
   expect(screen.getByText('450 × 96 × 15 × 96 mm')).toBeInTheDocument();
@@ -61,7 +65,7 @@ it('finds measurements beyond the visible page and applies the same filter to PD
   await user.click(screen.getByRole('button', { name: 'Limpar busca' }));
   expect(screen.getByText('0 item(ns) selecionado(s)')).toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: 'Selecionar peça 00000001' })).toBeInTheDocument();
-});
+}, 15_000);
 
 it('keeps a dimension sequence typed in the main lookup inside the open lot', async () => {
   const source = snapshot(20);
