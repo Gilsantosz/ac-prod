@@ -10,13 +10,7 @@ const now=new Date();
 const day=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
 const hour=`${String(now.getHours()).padStart(2,'0')}:00`;
 const shift=now.getHours()>=6&&now.getHours()<14?'1º Turno':now.getHours()>=14&&now.getHours()<22?'2º Turno':'3º Turno';
-const covers=Array.from({length:4},(_,index)=>({id:`cover-synthetic-${index+1}`,cover_code:`CP-SINT-100${index+1}`,customer_name_exact:['Loja Casa & Decoração','Móveis Planejados Silva','Construtora Horizonte','Cliente Residencial'][index],status:'packed',total_lots:1,general_lot_code:`LT-GERAL-${index+1}`}));
-const lot={id:'lot-synthetic-1',customer_cover_id:covers[0].id,lot_code:'LT-SINT-1001',status:'packed',current_stage:'packaging',planned_quantity:8,pending_quantity:3,production_orders:{order_code:'PED-SINT-5522',customer_name:covers[0].customer_name_exact}};
-const pieces=Array.from({length:8},(_,index)=>({id:`piece-synthetic-${index+1}`,piece_uid:`PR-SINT-${4581+index}`,piece_name:['Lateral esquerda','Lateral direita','Fundo','Prateleira','Divisória','Porta','Tampo','Suporte'][index],lot_id:lot.id,status:index<5?'packed':'completed',current_stage:'packaging',requires_packaging:true,width:350,length:600,height:600,thickness:18,material:'MDF',color:'Branco'}));
-const volumes=[{id:'volume-synthetic-1',customer_cover_id:covers[0].id,volume_code:'CP-SINT-1001-V001',status:'open',created_at:now.toISOString()},{id:'volume-synthetic-2',customer_cover_id:covers[0].id,volume_code:'CP-SINT-1001-V002',status:'closed',created_at:now.toISOString()}];
-const packedItems=pieces.slice(0,5).map((piece,index)=>({id:`packing-item-${index+1}`,volume_id:volumes[0].id,piece_id:piece.id,production_pieces:piece,scanned_at:now.toISOString()}));
-const shipment={id:'shipment-synthetic-1',customer_cover_id:covers[0].id,shipment_code:'CARGA-SINT-2026-0107',status:'pending',carrier:'Logística Sintética',driver:'Motorista Sintético',vehicle:'ABC1D23',created_at:now.toISOString()};
-const shipmentItems=Array.from({length:4},(_,index)=>({id:`shipment-item-${index+1}`,shipment_id:shipment.id,status:index<3?'scanned':'pending',volume_id:`shipping-volume-${index+1}`,packing_volumes:{id:`shipping-volume-${index+1}`,volume_code:`CX-SINT-000${index+1}`},production_pieces:null}));
+const hiddenStationPaths=['embalagem','expedicao','rastreabilidade/embalagem','rastreabilidade/expedicao'];
 const entries=Array.from({length:5},(_,index)=>({id:`entry-synthetic-${index+1}`,created_at:new Date(now.getTime()-index*3600000).toISOString(),date:day,hour:index===0?hour:`${String((now.getHours()-index+24)%24).padStart(2,'0')}:00`,shift,cell:'Corte LSM',operator:'Colaborador Sintético',produced:120+index*3,target:150,scrap:5-index,downtime:index?0:10,approval_status:'valid',notes:'Registro sintético para validação visual.',entry_mode:'manual',traceability_status:'limited'}));
 
 async function install(page) {
@@ -41,20 +35,13 @@ async function install(page) {
     }
     if(name==='production_daily_goals'){goalReads.push(request.url());return respond([{id:'goal-synthetic-1',date:day,shift,cell_name:'Corte LSM',target:1200,capacity:1200,metric_unit:'pieces'}]);}
     if(name==='production_entries')return respond(entries);
-    if(name==='v_customer_cover_summary')return respond(url.searchParams.has('id')?covers.filter(cover=>`eq.${cover.id}`===url.searchParams.get('id')):covers);
-    if(name==='production_lots')return respond([lot]);
-    if(name==='production_pieces')return respond(pieces);
-    if(name==='packing_volumes')return respond(volumes);
-    if(name==='packing_volume_items')return respond(packedItems);
-    if(name==='shipments')return respond([shipment]);
-    if(name==='shipment_items')return respond(shipmentItems);
     return route.fallback();
   });
   await choosePcpSector(page,LSM);
   return {blocked,logins,goalReads};
 }
 
-for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations reference v3 ${width} ${theme}`,async({page},testInfo)=>{
+for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations reference v3 ${width} ${theme}`,async({page,baseURL},testInfo)=>{
   test.setTimeout(120000);
   page.setDefaultTimeout(20000);
   await page.setViewportSize({width,height:1000});
@@ -116,36 +103,15 @@ for(const [width,theme] of [[1440,'light'],[390,'dark']])test(`operations refere
   expect(goalReads.length).toBeLessThanOrEqual(4);
   expect(logins).toHaveLength(1);
   expect(logins[0]).toMatchObject({p_login_name:'operador.sintetico',p_registration:'synthetic-1001'});
-  await page.goto('embalagem');
-  await expect(page.getByRole('region',{name:'Volume em embalagem'})).toContainText('Número do volume');
-  await expect(page.getByRole('region',{name:'Relação de peças da capa'}).getByRole('columnheader',{name:'Descrição'})).toBeVisible();
-  await page.getByLabel('Buscar capa, cliente ou pedido').fill('fila-sem-resultados');
-  await expect(page.getByText('Nenhum resultado',{exact:true})).toBeVisible();
-  await assertColumns('.st-columns');
-  await capture('packaging-empty');
-  await page.getByLabel('Buscar capa, cliente ou pedido').fill('');
-  await page.getByRole('button',{name:/^Abrir capa CP-SINT-1001/}).click();
-  await page.getByRole('button',{name:/Vol\. 001/}).click();
-  await expect(page.getByText('CP-SINT-1001-V001',{exact:true})).toBeVisible();
-  await expect(page.getByText('Lateral esquerda',{exact:true}).first()).toBeVisible();
-  await expect(page.getByRole('button',{name:'Novo volume',exact:true})).toBeDisabled();
-  await expect(page.getByRole('button',{name:'Fechar',exact:true})).toBeDisabled();
-  await capture('packaging-selected');
-  if(width<500){await page.getByRole('region',{name:'Volume em embalagem'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('packaging-volume',{top:false});await page.getByRole('region',{name:'Relação de peças da capa'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('packaging-pieces',{top:false});}
-  await page.goto('expedicao');
-  await expect(page.getByLabel('Transportadora',{exact:true})).toHaveValue('');
-  await expect(page.getByRole('button',{name:'Liberar carga para expedição'})).toBeDisabled();
-  await page.getByLabel('Buscar por pedido, cliente ou item').fill('fila-sem-resultados');
-  await expect(page.getByText('Nenhum resultado',{exact:true})).toBeVisible();
-  await assertColumns('.st-columns');
-  await capture('shipping-empty');
-  await page.getByLabel('Buscar por pedido, cliente ou item').fill('');
-  await page.getByRole('button',{name:/Loja Casa & Decoração/}).click();
-  await expect(page.getByLabel('Motorista',{exact:true})).toHaveValue('Motorista Sintético');
-  await expect(page.getByText('CX-SINT-0004',{exact:true}).first()).toBeVisible();
-  for(const button of await page.getByRole('button',{name:/liberar.*carga/i}).all())await expect(button).toBeDisabled();
-  await capture('shipping-selected');
-  if(width<500){await page.getByRole('region',{name:'Dados do Transporte'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('shipping-transport',{top:false});await page.getByRole('region',{name:'Checklist da expedição'}).evaluate(el=>el.scrollIntoView({block:'start'}));await capture('shipping-checklist',{top:false});}
+  const hiddenRedirects=[];
+  const dashboardUrl=new URL('./',baseURL).href.replace(/\/$/,'');
+  for(const path of hiddenStationPaths) {
+    await page.goto(path);
+    await expect(page).toHaveURL(url=>url.href.replace(/\/$/,'')===dashboardUrl);
+    await expect(page.getByRole('heading',{name:'Painéis de Produtividade',exact:true})).toBeVisible();
+    await expect(page.getByRole('heading',{name:/Embalagem \(Scan-to-Pack\)|Expedição de Cargas/})).toHaveCount(0);
+    hiddenRedirects.push(path);
+  }
   expect(blocked).toEqual([]);expect(errors).toEqual([]);
-  await writeFile(`${out}/results-${width}-${theme}.json`,JSON.stringify({width,theme,captures,blocked,logins:logins.length,goalReads:goalReads.length,errors},null,2));
+  await writeFile(`${out}/results-${width}-${theme}.json`,JSON.stringify({width,theme,captures,hiddenRedirects,blocked,logins:logins.length,goalReads:goalReads.length,errors},null,2));
 });
