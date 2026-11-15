@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { consultationDrawingKey } from '@/lib/consultationDrawingService';
 const mocks = vi.hoisted(() => ({ search: vi.fn(), load: vi.fn(), save: vi.fn(), recipients: vi.fn(), print: vi.fn(), captureDispose: vi.fn(), captureReference: null, sector: { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' } }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.sector, switching: false }) }));
 vi.mock('@/lib/mobilePieceSearchService', () => ({ searchMobilePieces: mocks.search }));
@@ -18,9 +20,15 @@ import MobilePieceConsultation from './MobilePieceConsultation';
 const id = '00000000-0000-4000-8000-000000000001';
 const row = { id, traceability_code: '0010012989', piece_name: 'LATERAL ESQUERDA', order_number: '143364', general_lot_code: '15783', customer_name: 'CLIENTE TESTE', environment: 'COZINHA', material: 'MDF CINZA', color: 'CINZA', length: 700, width: 590, thickness: 15, machining_code: 'LAT00360661A', is_replacement: false };
 const answer = rows => ({ sector_id: mocks.sector.id, sector_generation: mocks.sector.generation, rows, has_more: false, match_kind: 'candidates', exact_piece_id: null });
-const mount = () => render(<MemoryRouter><MobilePieceConsultation /></MemoryRouter>);
-const input = () => screen.getByRole('textbox', { name: 'Código, lote, pedido ou descrição' });
-const find = async (text = '0010012989') => { await userEvent.type(input(), text); await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true })); return screen.findByRole('button', { name: /Conferir esta peça/ }); };
+const mount = (drawing) => {
+  const client = new QueryClient();
+  if (drawing) client.setQueryData(consultationDrawingKey(row, mocks.sector), drawing);
+  return render(<MemoryRouter><MobilePieceConsultation /></MemoryRouter>, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+};
+const input = () => screen.getByRole('textbox', { name: 'Código, lote, pedido ou cliente' });
+const find = async (text = '0010012989') => { await userEvent.type(input(), text); await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true })); return screen.findByRole('button', { name: /Ver detalhes de/ }); };
 beforeEach(() => {
   mocks.sector = { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' };
   mocks.search.mockReset().mockImplementation(async () => answer([row]));
@@ -50,12 +58,18 @@ describe('consulta móvel de peças', () => {
     expect(input()).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ler etiqueta', exact: true })).toBeVisible();
   });
+  it('reuses an imported drawing that is already cached for the selected piece', async () => {
+    mount({ label: { DESENHO_VETOR: { width: 64, height: 32, rects: [[1, 2, 25, 13]] } } });
+    await find();
+    await waitFor(() => expect(screen.getByRole('article').querySelector('.lf-locate-thumbnail svg')).toHaveAttribute('viewBox', '0 0 64 32'));
+    expect(mocks.load).toHaveBeenCalledOnce();
+  });
   it('applies measurements explicitly selected from a photo with no barcode as a single bounded search', async () => {
     mocks.captureReference = { query: '', filters: {}, measureSearch: '500x150.75x150.75mm', origin: 'measure_photo' };
     mount();
     await userEvent.click(screen.getByRole('button', { name: 'Buscar medidas por foto' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Usar código extraído para revisar' }));
-    expect(await screen.findByRole('button', { name: /Conferir esta peça/ })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /Ver detalhes de/ })).toBeVisible();
     expect(screen.getByText('Medidas consultadas: 500x150.75x150.75mm')).toBeVisible();
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
     expect(mocks.search).toHaveBeenCalledTimes(1);
@@ -78,7 +92,7 @@ describe('consulta móvel de peças', () => {
     await userEvent.type(screen.getByLabelText('Largura (mm)'), '590');
     expect(mocks.search).not.toHaveBeenCalled();
     await userEvent.type(screen.getByLabelText('Espessura (mm)'), '15{Enter}');
-    expect(await screen.findByRole('button', { name: /Conferir esta peça/ })).toHaveTextContent('LATERAL ESQUERDA');
+    expect(await screen.findByRole('button', { name: 'Ver detalhes de LATERAL ESQUERDA' })).toBeVisible();
     expect(mocks.search).toHaveBeenCalledExactlyOnceWith({ query: '', filters: { length: 700, width: 590, thickness: 15 }, limit: 20, offset: 0, sectorId: mocks.sector.id }, expect.any(AbortSignal));
     expect(screen.getByText(/Medidas consultadas:/)).toHaveTextContent('Comprimento: 700 mm · Largura: 590 mm · Espessura: 15 mm');
     expect(await screen.findByText('Pedido 143364 · Lote 15783')).toBeVisible();
@@ -118,12 +132,15 @@ describe('consulta móvel de peças', () => {
     expect(mocks.search).not.toHaveBeenCalled(); expect(mocks.save).not.toHaveBeenCalled();
   });
   it('shows the imported Item separately and never treats it as an absent A/B machining program', async () => {
-    mocks.search.mockResolvedValue(answer([{ ...row, piece_code: 'FUN01.000232339', machining_code: 'FUN01.000232339', machining_side_a: null, machining_side_b: null }]));
-    mount(); const card = await find();
-    expect(within(card).getByText('Usinagem:')).toBeVisible();
-    expect(within(card).getByText('Não informada')).toBeVisible();
-    expect(within(card).getByText('Item:')).toBeVisible();
-    expect(within(card).getByText('FUN01.000232339')).toBeVisible();
+    const item = { ...row, piece_code: 'FUN01.000232339', machining_code: 'FUN01.000232339', machining_side_a: null, machining_side_b: null };
+    mocks.search.mockResolvedValue(answer([item]));
+    mocks.load.mockResolvedValue({ found: true, sector_id: mocks.sector.id, rows: [item] });
+    mount(); await userEvent.click(await find());
+    const details = within(await screen.findByRole('region', { name: 'Conferência da peça selecionada' }));
+    expect(details.getByText('Usinagem:')).toBeVisible();
+    expect(details.getByText('Não informada')).toBeVisible();
+    expect(details.getByText('Item:')).toBeVisible();
+    expect(details.getByText('FUN01.000232339')).toBeVisible();
     expect(mocks.load).toHaveBeenCalledOnce(); expect(mocks.print).not.toHaveBeenCalled();
   });
   it('does not search or activate a camera on load or typing; one explicit action sends a bounded search', async () => {
@@ -131,14 +148,14 @@ describe('consulta móvel de peças', () => {
     await userEvent.type(input(), '0010012989'); expect(mocks.search).not.toHaveBeenCalled();
     expect(screen.queryByText('Usar código extraído para revisar')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
-    expect(await screen.findByRole('button', { name: /Conferir esta peça/ })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /Ver detalhes de/ })).toBeVisible();
     expect(mocks.search).toHaveBeenCalledWith({ query: '0010012989', filters: {}, limit: 20, offset: 0, sectorId: mocks.sector.id }, expect.any(AbortSignal));
     expect(mocks.load).toHaveBeenCalledOnce(); expect(mocks.print).not.toHaveBeenCalled();
   });
   it('keeps ambiguity visible and never selects or prints a piece automatically', async () => {
     mocks.search.mockResolvedValue(answer([row, { ...row, id: '00000000-0000-4000-8000-000000000002', traceability_code: '0010012990' }]));
     mount(); await userEvent.type(input(), 'LATERAL'); await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
-    expect(await screen.findByText(/Há mais de uma peça/)).toBeVisible(); expect(screen.getAllByRole('button', { name: /Conferir esta peça/ })).toHaveLength(2);
+    expect(await screen.findByText(/Há mais de uma peça/)).toBeVisible(); expect(screen.getAllByRole('button', { name: /Ver detalhes de/ })).toHaveLength(2);
     expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.print).not.toHaveBeenCalled();
   });
   it('uses all reviewed filters, including positive typed measures, only when submitting', async () => {
@@ -154,7 +171,7 @@ describe('consulta móvel de peças', () => {
   it('explicitly labels a candidate matched by swapped face axes without changing its registered dimensions', async () => {
     mocks.search.mockResolvedValue(answer([{ ...row, length: 590, width: 700, matched_measure_orientation: 'swapped_face' }]));
     mount(); await find('LATERAL');
-    expect(screen.getByText('Medidas encontradas com os eixos da face invertidos; confira a etiqueta.')).toBeVisible();
+    expect(screen.getByText(/Medidas encontradas com os eixos da face invertidos/)).toBeVisible();
     expect(screen.getByText('590 × 700 × 15 mm')).toBeVisible();
     expect(mocks.load).toHaveBeenCalledOnce(); expect(mocks.print).not.toHaveBeenCalled();
   });
@@ -174,10 +191,11 @@ describe('consulta móvel de peças', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Usar código extraído para revisar' }));
     expect(input()).toHaveValue('0010012989'); expect(mocks.search).toHaveBeenCalledOnce();
     expect(await screen.findByText(/Referências extraídas da etiqueta/)).toBeVisible();
-    expect(await screen.findByRole('heading', { name: 'Candidatos para conferência' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Identificador exato localizado' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Resultados' })).toBeVisible();
+    expect(screen.getByText(/Confira os dados desta leitura/)).toBeVisible();
     expect(mocks.print).not.toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Salvar para imprimir no computador' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: /Ver detalhes de/ }));
     expect(screen.getByRole('region', { name: 'Conferência da peça selecionada' })).toHaveFocus();
   });
   it('aborts and discards results, selected pieces and capture sessions on sector generation changes', async () => {
@@ -230,7 +248,7 @@ describe('consulta móvel de peças', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Usar código extraído para revisar' }));
     await screen.findByRole('checkbox', { name: /Conferi pedido/ });
     expect(mocks.search.mock.calls[0][0].filters).toEqual({});
-    expect(screen.queryByLabelText('Cliente')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Cliente')).not.toBeVisible();
     await userEvent.click(screen.getByText('Refinar com outros dados extraídos'));
     await userEvent.click(screen.getByRole('button', { name: 'Cliente: CL1ENTE COM ERRO' }));
     expect(screen.getByLabelText('Cliente')).toHaveValue('CL1ENTE COM ERRO');
@@ -252,7 +270,7 @@ describe('consulta móvel de peças', () => {
       expect(signal.aborted).toBe(true); expect(mocks.search).toHaveBeenCalledOnce();
       expect(screen.getByRole('button', { name: 'Consultar', exact: true })).toBeEnabled();
       await act(async () => { resolve(answer([row])); });
-      expect(screen.queryByRole('button', { name: /Conferir esta peça/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Ver detalhes de/ })).not.toBeInTheDocument();
       expect(mocks.load).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
   });

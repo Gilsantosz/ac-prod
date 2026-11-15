@@ -16,6 +16,8 @@ function AppRoutes() {
     <Route path="/forgot-password" element={<input aria-label="E-mail de recuperação" />} />
     <Route element={<ProtectedRoute unauthenticatedElement={<div>Credencial exigida</div>} />}>
       <Route path="/" element={<div>Área protegida</div>} />
+      <Route path="/coleta" element={<div>Coleta liberada</div>} />
+      <Route path="/relatorios" element={<div>Relatórios liberados</div>} />
     </Route>
   </Routes></AuthRouteBoundary>;
 }
@@ -58,7 +60,7 @@ describe('formulário de autenticação estável durante recuperação', () => {
     expect(button).toBeDisabled();
     expect(screen.queryByText('Área protegida')).not.toBeInTheDocument();
     mocks.auth = { ...mocks.auth, isLoadingAuth: false, isAuthenticated: true, user: { id: 'user', role: 'admin', permissions: {} } };
-    await act(async () => { finish(); });
+    await act(async () => { finish(); view.rerender(tree('/login')); });
     expect(await screen.findByText('Área protegida')).toBeInTheDocument();
     expect(mocks.login).toHaveBeenCalledTimes(1);
   });
@@ -86,11 +88,34 @@ describe('formulário de autenticação estável durante recuperação', () => {
     expect(mocks.login).not.toHaveBeenCalled();
   });
 
-  it('continua aplicando a permissão da página para sessão validada', () => {
-    mocks.auth = { ...mocks.auth, isAuthenticated: true, user: { id: 'user', role: 'operator', permissions: { view_dashboards: false } } };
-    render(tree('/'));
-    expect(screen.getByText('Acesso Restrito')).toBeInTheDocument();
+  it('abre a página inicial escolhida em uma sessão validada', async () => {
+    mocks.auth = { ...mocks.auth, isAuthenticated: true, user: {
+      id: 'user', role: 'operator', default_page: '/relatorios', permissions: { view_reports: true },
+    } };
+    render(tree('/login'));
+    expect(await screen.findByText('Relatórios liberados')).toBeInTheDocument();
     expect(screen.queryByText('Área protegida')).not.toBeInTheDocument();
+  });
+
+  it('abre uma página autorizada quando Painéis e a seleção anterior perderam o acesso', async () => {
+    mocks.auth = { ...mocks.auth, isAuthenticated: true, user: {
+      id: 'user', role: 'operator', default_page: '/relatorios',
+      permissions: { view_dashboards: false, view_reports: false, view_collection: true },
+    } };
+    render(tree('/'));
+    expect(await screen.findByText('Coleta liberada')).toBeInTheDocument();
+    expect(screen.queryByText('Área protegida')).not.toBeInTheDocument();
+  });
+
+  it('continua aplicando a permissão da página ao abrir um link restrito na sessão validada', () => {
+    mocks.auth = { ...mocks.auth, isAuthenticated: true, user: {
+      id: 'user', role: 'operator', default_page: '/coleta', permissions: { view_collection: true, view_reports: false },
+    } };
+    render(tree('/relatorios'));
+    expect(screen.getByText('Acesso Restrito')).toBeInTheDocument();
+    expect(screen.queryByText('Relatórios liberados')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Ir para a página inicial' }));
+    expect(screen.getByText('Coleta liberada')).toBeInTheDocument();
   });
 
   it('não libera página privada durante validação nem para perfil recusado', () => {

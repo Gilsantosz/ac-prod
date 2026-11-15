@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Box, Drill, Eye, EyeOff, Hammer, Loader2, Lock, Mail, Moon, PanelTop, Scissors, ShieldAlert, Sun } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
+import { getDefaultLandingPage } from '@/config/appRoutes';
 import { useTheme } from '@/hooks/useTheme';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,7 +24,7 @@ function rememberedEmail() {
 }
 
 export default function Login() {
-  const { login, authError, isAuthenticated, isLoadingAuth } = useAuth();
+  const { login, user, authError, isAuthenticated, isLoadingAuth } = useAuth();
   const navigate = useNavigate();
   const [theme, setTheme] = useTheme();
   const [email, setEmail] = useState(rememberedEmail);
@@ -37,8 +38,10 @@ export default function Login() {
 
   useEffect(() => {
     // Finish entry when a valid session recovers after a transient failure.
-    if (isAuthenticated && !isLoadingAuth && !authError) navigate('/', { replace: true });
-  }, [isAuthenticated, isLoadingAuth, authError, navigate]);
+    if (user && isAuthenticated && !isLoadingAuth && !authError) {
+      navigate(getDefaultLandingPage(user) ?? '/', { replace: true });
+    }
+  }, [user, isAuthenticated, isLoadingAuth, authError, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -50,7 +53,6 @@ export default function Login() {
         if (remember) localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
         else localStorage.removeItem(REMEMBERED_EMAIL_KEY);
       } catch { /* Sign-in does not depend on browser preference storage. */ }
-      navigate('/', { replace: true });
     } catch (err) {
       setError(err?.message || 'Falha ao entrar. Verifique suas credenciais.');
       setLoading(false);

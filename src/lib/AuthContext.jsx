@@ -55,6 +55,7 @@ const readProfile = async (supabaseUser) => {
     permissions,
     dashboard_layout: profile.dashboard_layout || null, managed_cells: profile.managed_cells || [],
     default_sector_id: profile.default_sector_id || null,
+    default_page: profile.access_scope?.default_page ?? null,
     report_delivery_enabled: profile.report_delivery_enabled === true,
     receives_daily_report: profile.receives_daily_report === true, active: true,
   };

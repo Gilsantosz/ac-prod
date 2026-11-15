@@ -8,7 +8,7 @@ import {
 const admin = { id: 'admin-1', role: 'admin', permissions: {} };
 const pages = {
   operation: ['/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto'],
-  consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/embalagem', '/expedicao'],
+  consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote'],
   management: ['/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
   admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes'],
@@ -23,7 +23,7 @@ describe('organização e busca do menu lateral', () => {
     expect(new Set(allItems(groups).map(item => item.path)).size).toBe(allItems(groups).length);
     expect(allItems(groups).map(item => item.path).sort()).toEqual(activeAppRoutes.filter(item => item.showInSidebar).map(item => item.path).sort());
     expect(groups.find(group => group.key === 'consultation').items.map(item => item.sidebarLabel)).toEqual([
-      'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Embalagem', 'Expedição',
+      'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote',
     ]);
     expect(groups.find(group => group.key === 'admin').items.find(item => item.path === '/celulas-metas').sidebarLabel).toBe('Células, máquinas e metas');
     expect(groups.find(group => group.key === 'management').items[0].sidebarLabel).toBe('Central do turno');
@@ -99,6 +99,8 @@ describe('página selecionada e subrotas do menu', () => {
     ['/logs-integridade', '/configuracoes'], ['/downloads-backups', '/configuracoes'],
     ['/automacoes', '/configuracoes'], ['/configuracoes?tab=system-logs', '/configuracoes'],
     ['/consulta-pedidos/', '/consulta-pedidos'], ['/rota-inexistente', null],
+    ['/embalagem', null], ['/expedicao', null],
+    ['/rastreabilidade/embalagem', null], ['/rastreabilidade/expedicao', null],
   ])('destaca %s em %s sem confundir o prefixo da página inicial', (path, expected) => {
     expect(activeSidebarPath(path)).toBe(expected);
   });

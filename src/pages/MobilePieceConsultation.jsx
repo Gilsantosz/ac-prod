@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { BookmarkPlus, Camera, ChevronLeft, ChevronRight, ListChecks, Loader2, PackageSearch, Printer, Search, SlidersHorizontal, X } from 'lucide-react';
+import { BookmarkPlus, Camera, ChevronDown, ChevronLeft, ChevronRight, Layers3, ListChecks, Loader2, Package, PackageSearch, Printer, Ruler, ScanBarcode, Search, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
@@ -8,14 +9,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
 import { searchMobilePieces } from '@/lib/mobilePieceSearchService';
 import { loadOrderConsultation } from '@/lib/orderConsultationService';
+import { pieceDrawingVector } from '@/lib/consultationDrawingModel.mjs';
+import { consultationDrawingKey } from '@/lib/consultationDrawingService';
 import { buildMobilePieceFilters, isGeneratedPieceCode, mobilePieceMeasures } from '@/lib/mobilePieceRecognition.mjs';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import { savePieceLabel } from '@/lib/savedPieceLabelsService';
 import { withLabelDeadline } from '@/lib/savedPieceLabelSelection';
 import { ReferencePageHeader } from '@/components/design/ReferencePage';
-import '@/styles/operations-reference.css';
 import SavedLabelSharing from '@/components/consultation/SavedLabelSharing';
+import '@/styles/locate-piece.css';
 
 const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePieceCapture'));
 const PieceDrawingPreview = lazy(() => import('@/components/consultation/PieceDrawingPreview'));
@@ -25,25 +28,54 @@ const additionalFields = fields.filter(([field]) => !['length', 'width', 'thickn
 const PAGE_SIZE = 20;
 const MAX_OFFSET = 300;
 const loadingNote = <p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</p>;
+const compactLayout = '(max-width: 899px)';
+const compactLayoutSnapshot = () => window.matchMedia?.(compactLayout)?.matches ?? false;
+const subscribeToCompactLayout = listener => {
+  const media = window.matchMedia?.(compactLayout);
+  media?.addEventListener?.('change', listener);
+  return () => media?.removeEventListener?.('change', listener);
+};
 
-function PieceCard({ piece, selected, onSelect }) {
-  return <button type="button" aria-pressed={selected} onClick={() => onSelect(piece)} className="lf-mobile-piece-card min-w-0 rounded-xl border border-border bg-card p-3 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:border-primary">
-    <div className="flex flex-wrap items-start justify-between gap-2"><span className="text-sm">Pedido <strong className="text-xl text-primary">{piece.order_number || 'Não informado'}</strong></span><span className="text-xs text-muted-foreground">Lote <strong>{piece.general_lot_code || piece.lot_code || 'Não informado'}</strong></span></div>
-    <p className="mt-3 break-words text-sm font-bold">{piece.piece_name || piece.description || 'Peça sem descrição'}</p>
-    <dl className="mt-3 space-y-1 text-xs"><div><dt className="inline text-muted-foreground">Rastreabilidade: </dt><dd className="inline break-all font-mono font-bold">{piece.traceability_code || 'Sem código físico'}</dd></div>
-      <div><dt className="inline text-muted-foreground">Usinagem: </dt><dd className="inline break-all font-mono">{pieceMachiningText(piece) || 'Não informada'}</dd></div>
-      {piece.piece_code && <div><dt className="inline text-muted-foreground">Item: </dt><dd className="inline break-all font-mono">{piece.piece_code}</dd></div>}
-      <div><dt className="inline text-muted-foreground">Medidas: </dt><dd className="inline">{mobilePieceMeasures(piece)}</dd></div>
-      <div><dt className="inline text-muted-foreground">Cliente: </dt><dd className="inline break-words">{piece.customer_name || 'Não informado'}</dd></div>
-      {piece.environment && <div><dt className="inline text-muted-foreground">Ambiente: </dt><dd className="inline break-words">{piece.environment}</dd></div>}
-      <div><dt className="inline text-muted-foreground">Material / cor: </dt><dd className="inline break-words">{[piece.material, piece.color].filter(Boolean).join(' · ') || 'Não informado'}</dd></div>
-    </dl>{piece.matched_measure_orientation === 'swapped_face' && <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs">Medidas encontradas com os eixos da face invertidos; confira a etiqueta.</p>}<p className="mt-3 text-sm font-semibold text-primary">Conferir esta peça</p>
-  </button>;
+function ImportedPieceThumbnail({ piece, sector }) {
+  // PieceDrawingPreview owns the request. The result card only reads its cached drawing.
+  const { data } = useQuery({ queryKey: consultationDrawingKey(piece, sector), queryFn: skipToken });
+  const vector = useMemo(() => pieceDrawingVector(data?.label?.DESENHO_VETOR), [data]);
+  return vector ? <svg viewBox={`0 0 ${vector.width} ${vector.height}`} focusable="false">
+    <path d={vector.path} fill="currentColor" />
+  </svg> : <Package />;
+}
+
+function PieceResultCard({ piece, selected, drawingPiece, sector, showContext, onSelect }) {
+  const name = piece.piece_name || piece.description || 'Peça sem descrição';
+  return <article className="lf-locate-result">
+    <div className="lf-locate-thumbnail" aria-hidden="true">
+      {drawingPiece ? <ImportedPieceThumbnail piece={drawingPiece} sector={sector} /> : <Package />}
+    </div>
+    <div className="lf-locate-result-info">
+      <h3>{name}</h3>
+      <dl>
+        <div><dt className="sr-only">Rastreabilidade</dt><dd><ScanBarcode aria-hidden="true" />{piece.traceability_code || piece.piece_uid || 'Sem código físico'}</dd></div>
+        <div><dt className="sr-only">Medidas</dt><dd><Ruler aria-hidden="true" />{mobilePieceMeasures(piece)}</dd></div>
+        <div><dt className="sr-only">Material e cor</dt><dd><Layers3 aria-hidden="true" />{[piece.material, piece.color].filter(Boolean).join(' · ') || 'Material não informado'}</dd></div>
+        <div className="lf-locate-result-order"><dt><Package aria-hidden="true" /> Lote</dt><dd>{piece.general_lot_code || piece.lot_code || 'Não informado'}</dd></div>
+        <div className="lf-locate-result-order"><dt><ShoppingCart aria-hidden="true" /> Pedido</dt><dd>{piece.order_number || 'Não informado'}</dd></div>
+      </dl>
+      {showContext && <p className="lf-locate-result-context">
+        {[piece.customer_name, piece.environment, pieceMachiningText(piece), piece.piece_code && `Item ${piece.piece_code}`].filter(Boolean).join(' · ')}
+      </p>}
+    </div>
+    <Button type="button" variant="outline" className="lf-locate-result-action" aria-controls={selected ? 'lf-locate-selected-piece' : undefined} aria-label={`Ver detalhes de ${name}`} onClick={() => onSelect(piece)}>
+      Ver detalhes
+    </Button>
+    {piece.matched_measure_orientation === 'swapped_face' && <p className="lf-locate-orientation rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs">Medidas encontradas com os eixos da face invertidos. Confira a etiqueta.</p>}
+  </article>;
 }
 
 function MobilePieceWorkspace({ sector }) {
+  const compact = useSyncExternalStore(subscribeToCompactLayout, compactLayoutSnapshot, () => false);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState({});
+  const [measuresOpen, setMeasuresOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureMode, setCaptureMode] = useState('label');
@@ -64,7 +96,7 @@ function MobilePieceWorkspace({ sector }) {
   const [recipientIds, setRecipientIds] = useState([]);
   const searchController = useRef(null), detailController = useRef(null);
   const automaticKey = useRef(null), hadAutomatic = useRef(false), preserveInputFocus = useRef(false);
-  const searchAction = useRef(null), resultAnchor = useRef(null), detailAnchor = useRef(null);
+  const searchAction = useRef(null), resultAnchor = useRef(null), detailAnchor = useRef(null), revealDetails = useRef(false);
   const saveController = useRef(null), saveLock = useRef(false);
   const searchTurn = useRef(0), detailTurn = useRef(0), alive = useRef(true), printer = useRef(null), printLock = useRef(false);
   useEffect(() => {
@@ -73,9 +105,9 @@ function MobilePieceWorkspace({ sector }) {
   }, []);
   useEffect(() => {
     if (preserveInputFocus.current) return;
-    const anchor = selected ? detailAnchor.current : result ? resultAnchor.current : null;
+    const anchor = selected && revealDetails.current ? detailAnchor.current : result ? resultAnchor.current : null;
     anchor?.focus({ preventScroll: true });
-    anchor?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+    anchor?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
   }, [selected, result]);
   const resetSelection = () => { if (saveLock.current) return; detailController.current?.abort(); detailTurn.current += 1; setSelected(null); setSnapshot(null); setConfirmed(false); setDetailError(''); setPrintFeedback(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); printer.current = null; };
   const search = async (next, offset = 0, { automatic = false } = {}) => {
@@ -107,7 +139,7 @@ function MobilePieceWorkspace({ sector }) {
       if (attempt > 0) { setQuery(used.query); setFilters(used.filters); }
       setResult(data);
       // A single search candidate may be inspected immediately; saving/printing still needs explicit confirmation.
-      if (data.rows.length === 1 && !data.has_more) void choose(data.rows[0], { automatic });
+      if (data.rows.length === 1 && !data.has_more) void choose(data.rows[0], { automatic, reveal: false });
     } catch (cause) { if (alive.current && turn === searchTurn.current && !controller.signal.aborted) setError(cause.message || 'Não foi possível consultar as peças.'); }
     finally { if (alive.current && turn === searchTurn.current) setBusy(false); }
   };
@@ -150,6 +182,7 @@ function MobilePieceWorkspace({ sector }) {
     setBusy(false); setDetailsBusy(false); setResult(null); setRequest(null); setSelected(null); setSnapshot(null); printer.current = null;
     hadAutomatic.current = false;
     setCaptureOpen(false); setQuery(value.query || ''); setFilters({ ...(value.filters || {}), ...(value.measureSearch ? { measure_search: value.measureSearch } : {}) }); setFiltersOpen(false);
+    if (value.measureSearch || measureFields.some(([field]) => value.filters?.[field])) setMeasuresOpen(true);
     setReference({ origin: value.origin, unassignedCodes: value.unassignedCodes || [], suggestedFilters: value.suggestedFilters || {} });
     setConfirmed(false); setError(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]);
     try {
@@ -158,15 +191,21 @@ function MobilePieceWorkspace({ sector }) {
       else setFiltersOpen(true);
     } catch (cause) { setError(cause.message); setFiltersOpen(true); }
   }, []);
-  const choose = async (piece, { automatic = false } = {}) => {
+  const choose = async (piece, { automatic = false, reveal = true } = {}) => {
     preserveInputFocus.current = automatic;
     if (printLock.current || saveLock.current) return;
+    revealDetails.current = reveal;
+    if (reveal && selected === piece.id) {
+      detailAnchor.current?.focus({ preventScroll: true });
+      detailAnchor.current?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+      if (snapshot || detailsBusy) return;
+    }
     detailController.current?.abort(); const controller = new AbortController(), turn = ++detailTurn.current;
     detailController.current = controller;
     setSelected(piece.id); setSnapshot(null); setConfirmed(false); setDetailsBusy(true); setDetailError(''); setPrintFeedback(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); printer.current = null;
     try {
       const data = await withLabelDeadline(signal => loadOrderConsultation({ kind: 'piece', id: piece.id, source: 'pcp' }, sector.id, signal),
-        { signal: controller.signal, timeoutMs: 12000, timeoutMessage: 'Os detalhes demoraram mais de 12 segundos. Toque em Conferir esta peça para tentar novamente.' });
+        { signal: controller.signal, timeoutMs: 12000, timeoutMessage: 'Os detalhes demoraram mais de 12 segundos. Toque em Ver detalhes para tentar novamente.' });
       if (!alive.current || turn !== detailTurn.current || controller.signal.aborted) return;
       if (data.sector_id !== sector.id || !data.found || data.rows?.length !== 1 || data.rows[0].id !== piece.id) throw new Error('A peça não está mais disponível nesta consulta. Atualize a busca.');
       // Details and saving a reference do not wait for the PDF engine download on a phone.
@@ -207,37 +246,113 @@ function MobilePieceWorkspace({ sector }) {
   const piece = snapshot?.rows?.[0];
   const extracted = reference.origin !== 'manual';
   const extractedResult = request?.origin !== 'manual';
-  return <main className="lf-reference-page lf-mobile-piece-page">
-    <ReferencePageHeader eyebrow={`Consulta no setor ${sector.name}`} title="Localizar peça" icon={PackageSearch} description="Busque medidas, código, lote ou pedido e confira os dados das peças encontradas." actions={<Link to="/etiquetas-salvas" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-semibold"><ListChecks className="h-4 w-4" />Etiquetas salvas da minha conta</Link>} />
-    <div className="lf-mobile-piece-workspace">
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-border bg-card p-4">
-      <label className="block space-y-2 text-sm font-semibold">Código, lote, pedido ou descrição<Input autoComplete="off" maxLength={120} placeholder="Rastreabilidade, usinagem, nome, cliente…" value={query} onChange={event => { setQuery(event.target.value); setConfirmed(false); }} className="min-h-12 text-base" /></label>
-      <label className="block space-y-2 text-sm font-semibold">Descrição da peça<Input aria-label="Descrição da peça" placeholder="Ex.: painel ou pra inf dir" autoComplete="off" maxLength={80} value={filters.name || ''} onChange={event => { setFilters(previous => ({ ...previous, name: event.target.value })); setConfirmed(false); }} className="min-h-12 text-base" /></label>
-      <Button type="button" variant="outline" className="min-h-12 w-full gap-2" onClick={() => { setCaptureMode('measures'); setCaptureOpen(true); }}><Camera className="h-4 w-4" />Buscar medidas por foto</Button>
-      <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3"><legend className="px-1 text-sm font-semibold">Medidas da peça (mm)</legend><div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-3">{measureFields.map(([field, label]) => <label key={field} className="block min-w-0 space-y-1 text-xs font-medium">{label}<Input aria-label={label} inputMode="decimal" autoComplete="off" enterKeyHint="search" maxLength={80} value={filters[field] || ''} onChange={event => { setFilters(previous => ({ ...previous, [field]: event.target.value })); setConfirmed(false); }} className="min-h-12 min-w-0 text-base" /></label>)}</div><p className="text-xs text-muted-foreground">Preencha uma ou mais medidas e toque Consultar. Não é necessário informar um código. Aceita decimais com vírgula, como 18,5.</p></fieldset>
-      <div className="grid grid-cols-2 gap-2"><Button type="submit" disabled={busy} className="min-h-12 gap-2">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Consultar</Button><Button type="button" variant="outline" className="min-h-12 gap-2" onClick={() => { setCaptureMode('label'); setCaptureOpen(true); }}><Camera className="h-4 w-4" />Ler etiqueta</Button></div>
-      <Button type="button" variant="ghost" aria-expanded={filtersOpen} className="min-h-11 w-full justify-between" onClick={() => setFiltersOpen(value => !value)}><span className="flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />Outros filtros</span><span>{filtersOpen ? 'Ocultar' : 'Abrir'}</span></Button>
-      {filtersOpen && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{additionalFields.map(([field, label]) => <label key={field} className="space-y-1 text-xs font-medium">{label}<Input aria-label={label} inputMode="text" maxLength={80} value={filters[field] || ''} onChange={event => { setFilters(previous => ({ ...previous, [field]: event.target.value })); setConfirmed(false); }} className="min-h-11 text-base" /></label>)}<p className="col-span-2 text-xs text-muted-foreground sm:col-span-3">Os filtros preenchidos se combinam com as medidas. Informe lote ou pedido para restringir os resultados, se necessário.</p></div>}
+  const updateFilter = (field, value) => {
+    setFilters(previous => ({ ...previous, [field]: value }));
+    setConfirmed(false);
+  };
+  const clearFields = () => {
+    if (saveLock.current) return;
+    searchController.current?.abort();
+    ++searchTurn.current;
+    resetSelection();
+    setBusy(false); setError(''); setResult(null); setRequest(null);
+    setQuery(''); setFilters({}); setReference({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} });
+  };
+  const openCapture = mode => { setCaptureMode(mode); setCaptureOpen(true); };
+  const actions = <div className="lf-locate-actions">
+    <Button type="submit" disabled={busy} className="lf-locate-submit">
+      {busy ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Search aria-hidden="true" />}Consultar
+    </Button>
+    <Button type="button" variant="outline" onClick={() => openCapture('label')}>
+      <ScanBarcode aria-hidden="true" />Ler etiqueta
+    </Button>
+  </div>;
+
+  return <div className="lf-reference-page lf-locate-page">
+    <ReferencePageHeader className="lf-locate-header" eyebrow={`Setor ${sector.name}`} title="Localizar peça" icon={PackageSearch}
+      actions={<Link to="/etiquetas-salvas" className="lf-locate-saved"><ListChecks aria-hidden="true" />Etiquetas salvas</Link>} />
+    <p className="lf-locate-mobile-intro">Busque por medidas, código, lote ou pedido e confira os dados da peça.</p>
+    <div className="lf-locate-workspace">
+    <form onSubmit={submit} className="lf-locate-form" aria-label="Buscar peça">
+      <div className="lf-locate-search">
+        <h2>Buscar peça</h2>
+        <div className="lf-locate-field lf-locate-query">
+          <label htmlFor="lf-locate-query">Código, lote, pedido ou cliente</label>
+          <div>
+            <Input id="lf-locate-query" autoComplete="off" enterKeyHint="search" maxLength={120} placeholder="Ex.: rastreabilidade ou usinagem" value={query} onChange={event => { setQuery(event.target.value); setConfirmed(false); }} />
+            {(query || Object.values(filters).some(Boolean)) && <Button type="button" variant="ghost" size="icon" className="lf-locate-clear" aria-label="Limpar campos" title="Limpar campos" onClick={clearFields}><X aria-hidden="true" /></Button>}
+          </div>
+        </div>
+        {compact && actions}
+        {compact && <Button type="button" variant="outline" aria-expanded={measuresOpen} aria-controls="lf-locate-measure-fields" className="lf-locate-disclosure" onClick={() => setMeasuresOpen(value => !value)}>
+          <Ruler aria-hidden="true" />Descrição e medidas<ChevronDown aria-hidden="true" className="lf-locate-chevron" />
+        </Button>}
+        <div id="lf-locate-measure-fields" className="lf-locate-measure-fields" hidden={compact && !measuresOpen}>
+          <label className="lf-locate-field">
+            Descrição da peça
+            <Input placeholder="Ex.: painel ou lateral" autoComplete="off" maxLength={80} value={filters.name || ''} onChange={event => updateFilter('name', event.target.value)} />
+          </label>
+          <fieldset className="lf-locate-measures">
+            <legend>Medidas da peça (mm)</legend>
+            <Button type="button" variant="outline" className="lf-locate-photo" onClick={() => openCapture('measures')}>
+              <Camera aria-hidden="true" />Buscar medidas por foto
+            </Button>
+            <div className="lf-locate-measure-inputs">
+              {measureFields.map(([field, label]) => <label key={field} className="lf-locate-field">
+                {label.replace(' (mm)', '')}
+                <Input aria-label={label} aria-describedby="lf-locate-measure-hint" inputMode="decimal" autoComplete="off" enterKeyHint="search" maxLength={80} value={filters[field] || ''} onChange={event => updateFilter(field, event.target.value)} />
+              </label>)}
+            </div>
+            <p id="lf-locate-measure-hint">Busque só pelas medidas, se preferir. Aceita decimais com vírgula, como 18,5.</p>
+          </fieldset>
+        </div>
+        {!compact && actions}
+        <Button type="button" variant={compact ? 'outline' : 'ghost'} aria-expanded={filtersOpen} aria-controls="lf-locate-other-filters" className="lf-locate-disclosure" onClick={() => setFiltersOpen(value => !value)}>
+          <SlidersHorizontal aria-hidden="true" />Outros filtros<ChevronDown aria-hidden="true" className="lf-locate-chevron" />
+        </Button>
+        <div id="lf-locate-other-filters" hidden={!filtersOpen} className="lf-locate-extra-filters">
+          {additionalFields.map(([field, label]) => <label key={field} className="lf-locate-field">
+            {label}
+            <Input inputMode="text" maxLength={80} value={filters[field] || ''} onChange={event => updateFilter(field, event.target.value)} />
+          </label>)}
+          <p>Os filtros se combinam com as medidas. Informe lote ou pedido para restringir os resultados.</p>
+        </div>
       {extracted && <div role="note" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs"><p>Referências extraídas da etiqueta: confira possíveis erros de leitura. A busca cruza as referências legíveis. Se o código não for encontrado, tenta os demais dados da etiqueta; confira os candidatos antes de salvar ou imprimir.</p>{reference.unassignedCodes.length > 0 && <div className="flex flex-wrap gap-2"><span>Consultar outro código identificado:</span>{reference.unassignedCodes.map(code => <button key={code} type="button" className="min-h-11 break-all rounded border border-border px-2 py-1 font-mono" onClick={() => onReference({ ...reference, query: code, filters: {} })}>{code}</button>)}</div>}
         {Object.keys(reference.suggestedFilters).length > 0 && <details><summary className="min-h-11 cursor-pointer py-3 font-semibold">Refinar com outros dados extraídos</summary><p className="mb-2">Toque somente nos dados corretos para adicioná-los aos filtros editáveis. Depois use Consultar.</p><div className="flex flex-wrap gap-2">{fields.filter(([field]) => reference.suggestedFilters[field]).map(([field, label]) => <button key={field} type="button" className="min-h-11 max-w-full break-words rounded border border-border px-2 py-1 text-left" onClick={() => { setFilters(previous => ({ ...previous, [field]: reference.suggestedFilters[field] })); setFiltersOpen(true); setConfirmed(false); }}>{label}: {reference.suggestedFilters[field]}</button>)}</div></details>}
       </div>}
-      {(query || Object.values(filters).some(Boolean)) && <button type="button" className="min-h-11 text-sm font-semibold text-muted-foreground" onClick={() => { setQuery(''); setFilters({}); setReference({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} }); setConfirmed(false); }}>Limpar campos</button>}
-      <p className="text-xs text-muted-foreground">Digite e toque Consultar, ou escolha uma referência no leitor. Um resultado único abre os detalhes para conferência. A consulta não registra coleta nem baixa.</p>
+      </div>
     </form>
-    <div className="lf-mobile-piece-results">
-    {!busy && !result && !error && <section className="lf-mobile-piece-empty rounded-xl border border-dashed border-border bg-card p-8"><PackageSearch className="mb-3 h-8 w-8 text-primary" /><h2 className="font-bold">Encontre e confira a peça</h2><p className="mt-2 text-sm text-muted-foreground">Use a referência do lote, pedido, etiqueta ou medidas. Os resultados e a conferência aparecem neste painel.</p></section>}
+    <div className="lf-locate-results">
+    {!busy && !result && !error && <section className="lf-locate-empty">
+      <PackageSearch aria-hidden="true" />
+      <h2>Encontre e confira a peça</h2>
+      <p>Informe uma referência, use as medidas ou leia a etiqueta para consultar.</p>
+    </section>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">{error}</p>}
-    {busy && <p role="status" className="text-sm text-muted-foreground">Consultando somente as peças autorizadas deste setor…</p>}
-    <Button variant="outline" asChild><Link to="/consulta-mobile/guia">Guia de montagem · Ler etiqueta e ver em 3D</Link></Button>
+    {busy && <p role="status" className="lf-locate-results-panel flex items-center gap-2 text-sm"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />Consultando peças do setor…</p>}
     {request?.partialPhoto && <p role="note" className="rounded-xl border border-amber-500/30 p-3 text-sm">Busca por referências parciais da foto. Confira cliente, ambiente, medidas e rastreabilidade antes de escolher a peça.</p>}
-    {result && <section ref={resultAnchor} tabIndex={-1} className="scroll-mt-4 space-y-3 focus:outline-none" aria-label="Resultados da busca"><div><h2 className="font-bold">{result.match_kind === 'exact_identifier' && !extractedResult ? 'Identificador exato localizado' : 'Candidatos para conferência'}</h2><p className="text-xs text-muted-foreground">{result.rows.length} peças nesta página da última busca.{extractedResult && ' Mesmo uma referência extraída com resultado único precisa ser conferida.'}{result.rows.length > 1 && ' Há mais de uma peça: confira lote, pedido, cliente e medidas.'}</p>{request.filters.measure_search && <p className="mt-1 text-sm font-medium">Medidas consultadas: {request.filters.measure_search}</p>}{request.filters.name && <p className="mt-1 text-sm font-medium">Descrição consultada: {request.filters.name}</p>}{measureFields.some(([field]) => request.filters[field] !== undefined) && <p className="mt-1 text-sm font-medium">Medidas consultadas: {measureFields.filter(([field]) => request.filters[field] !== undefined).map(([field, label]) => `${label.replace(' (mm)', '')}: ${Number(request.filters[field]).toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })} mm`).join(' · ')}</p>}</div>
-      {result.rows.length ? <div className="grid gap-3 sm:grid-cols-2">{result.rows.map(row => <PieceCard key={row.id} piece={row} selected={selected === row.id} onSelect={choose} />)}</div> : <p role="status" className="rounded-xl border border-dashed border-border p-5 text-sm">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
+    {result && <section ref={resultAnchor} tabIndex={-1} className="lf-locate-results-panel scroll-mt-4 focus:outline-none" aria-label="Resultados da busca">
+      <header className="lf-locate-results-heading">
+        <h2>Resultados</h2>
+        <p>{result.rows.length === 1 ? '1 peça encontrada' : `${result.rows.length} peças encontradas`}{(request.offset > 0 || result.has_more) && ' nesta página'}</p>
+      </header>
+      {result.rows.length > 1 && <p className="lf-locate-result-context">Há mais de uma peça. Confira lote, pedido, cliente e medidas.</p>}
+      {extractedResult && <p className="lf-locate-result-context">Confira os dados desta leitura antes de salvar ou imprimir.</p>}
+      {request.filters.measure_search && <p className="lf-locate-result-context">Medidas consultadas: {request.filters.measure_search}</p>}
+      {request.filters.name && <p className="lf-locate-result-context">Descrição consultada: {request.filters.name}</p>}
+      {measureFields.some(([field]) => request.filters[field] !== undefined) && <p className="lf-locate-result-context">Medidas consultadas: {measureFields.filter(([field]) => request.filters[field] !== undefined).map(([field, label]) => `${label.replace(' (mm)', '')}: ${Number(request.filters[field]).toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })} mm`).join(' · ')}</p>}
+      {result.rows.length ? result.rows.map(row => <PieceResultCard key={row.id} piece={row} selected={selected === row.id} drawingPiece={piece?.id === row.id ? piece : null} sector={sector} showContext={result.rows.length > 1 || extractedResult} onSelect={choose} />) : <p role="status" className="lf-locate-empty">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
       {(request.offset > 0 || result.has_more) && <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>Página {Math.floor(request.offset / PAGE_SIZE) + 1}</span><div className="flex gap-2"><Button type="button" variant="outline" disabled={busy || request.offset === 0} onClick={() => search(request, Math.max(0, request.offset - PAGE_SIZE))}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button type="button" variant="outline" disabled={busy || !result.has_more || request.offset + PAGE_SIZE > MAX_OFFSET} onClick={() => search(request, request.offset + PAGE_SIZE)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
       {result.has_more && request.offset + PAGE_SIZE > MAX_OFFSET && <p className="text-sm text-muted-foreground">Refine lote, pedido ou descrição para continuar. A consulta limita páginas para manter o carregamento rápido.</p>}
     </section>}
-    {selected && <section ref={detailAnchor} tabIndex={-1} aria-label="Conferência da peça selecionada" className="scroll-mt-4 focus:outline-none space-y-4 rounded-2xl border border-primary/30 bg-card p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">Detalhes da peça · confira antes de etiquetar</h2><Button type="button" variant="ghost" size="icon" disabled={printing || saveState === 'saving'} aria-label="Fechar detalhes da peça" onClick={resetSelection}><X /></Button></div>
+    <Link className="lf-locate-guide" to="/consulta-mobile/guia">
+      <Package aria-hidden="true" />
+      <span><strong>Guia de montagem</strong><span>Ler etiqueta e ver em 3D</span></span>
+      <ChevronRight aria-hidden="true" />
+    </Link>
+    {selected && <section id="lf-locate-selected-piece" ref={detailAnchor} tabIndex={-1} aria-label="Conferência da peça selecionada" className="scroll-mt-4 focus:outline-none space-y-4 rounded-2xl border border-primary/30 bg-card p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">Detalhes da peça · confira antes de etiquetar</h2><Button type="button" variant="ghost" size="icon" disabled={printing || saveState === 'saving'} aria-label="Fechar detalhes da peça" onClick={resetSelection}><X /></Button></div>
       {detailsBusy && loadingNote}{detailError && <p role="alert" className="text-sm text-destructive">{detailError}</p>}
-      {piece && <><div><p className="text-xl font-bold text-primary">Pedido {piece.order_number || 'Não informado'} · Lote {piece.general_lot_code || 'Não informado'}</p><p className="mt-2 font-bold">{piece.piece_name}</p><p className="mt-1 text-sm">Cliente: <strong>{piece.customer_name || 'Não informado'}</strong></p><p className="text-sm">Ambiente: <strong>{piece.environment || piece.environment_name || 'Não informado'}</strong></p><p className="mt-2 break-all font-mono text-sm">Rastreabilidade: {piece.traceability_code || 'Sem código físico'}</p>{!isGeneratedPieceCode(piece.traceability_code) && <PieceSearchBarcode value={piece.traceability_code} />}<p className="mt-2 break-all text-sm">Usinagem: {pieceMachiningText(piece) || 'Não informada'}</p><p className="mt-1 text-sm">Material: <strong>{piece.material || 'Não informado'}</strong> · Cor: <strong>{piece.color || 'Não informada'}</strong></p></div>
+      {piece && <><div><p className="text-xl font-bold text-primary">Pedido {piece.order_number || 'Não informado'} · Lote {piece.general_lot_code || 'Não informado'}</p><p className="mt-2 font-bold">{piece.piece_name}</p><p className="mt-1 text-sm">Cliente: <strong>{piece.customer_name || 'Não informado'}</strong></p><p className="text-sm">Ambiente: <strong>{piece.environment || piece.environment_name || 'Não informado'}</strong></p><p className="mt-2 break-all font-mono text-sm">Rastreabilidade: {piece.traceability_code || 'Sem código físico'}</p>{!isGeneratedPieceCode(piece.traceability_code) && <PieceSearchBarcode value={piece.traceability_code} />}<p className="mt-2 break-all text-sm">Usinagem: <strong>{pieceMachiningText(piece) || 'Não informada'}</strong></p>{piece.piece_code && <p className="mt-1 break-all text-sm">Item: <strong>{piece.piece_code}</strong></p>}<p className="mt-1 text-sm">Material: <strong>{piece.material || 'Não informado'}</strong> · Cor: <strong>{piece.color || 'Não informada'}</strong></p></div>
         <Suspense fallback={loadingNote}><PieceDrawingPreview piece={piece} sector={sector} /></Suspense>
         <p className="text-xs text-muted-foreground">A etiqueta usa os dados atuais do sistema, data e hora de emissão e o formato validado {PIECE_LABEL_FORMAT.label}. Um esquema dimensional gerado não é desenho oficial de fabricação.</p>
         {piece.is_replacement ? <p className="rounded-xl border border-border p-3 text-sm">Esta peça é uma reposição. Imprima pelo fluxo de Reposição, que registra a via e o motivo da reimpressão.</p> : <><SavedLabelSharing key={piece.id} sector={sector} selectedIds={recipientIds} disabled={printing || saveState === 'saving' || saveState === 'uncertain'} onChange={ids => { setRecipientIds(ids); setSaveState('idle'); setSaveFeedback(''); }} /><label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={confirmed} disabled={printing || saveState === 'saving'} onChange={event => setConfirmed(event.target.checked)} /><span>Conferi pedido, cliente, peça, códigos e medidas. Esta é a peça que quero etiquetar.</span></label><Button type="button" className="h-auto min-h-12 w-full gap-2 whitespace-normal py-3" disabled={!confirmed || printing || saveState !== 'idle'} onClick={save}>{saveState === 'saving' ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookmarkPlus className="h-4 w-4" />}{saveState === 'saved' ? 'Etiqueta salva para imprimir no computador' : 'Salvar para imprimir no computador'}</Button>{saveState === 'saving' && <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => saveController.current?.abort()}>Cancelar salvamento</Button>}<Button type="button" variant="outline" className="min-h-12 w-full gap-2" disabled={!confirmed || printing || saveState === 'saving' || !printer.current} onClick={print}>{printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}Imprimir etiqueta {PIECE_LABEL_FORMAT.label}</Button></>}
@@ -248,7 +363,7 @@ function MobilePieceWorkspace({ sector }) {
     </section>}
     </div></div>
     <Dialog open={captureOpen} onOpenChange={setCaptureOpen}><DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto p-4 [&>button:last-child]:hidden"><DialogHeader className="sr-only"><DialogTitle>Leitura da etiqueta</DialogTitle><DialogDescription>Leitura local por câmera ou foto para preparar uma busca revisável.</DialogDescription></DialogHeader>{captureOpen && <Suspense fallback={loadingNote}><MobilePieceCapture mode={captureMode} onReference={onReference} onClose={() => setCaptureOpen(false)} /></Suspense>}</DialogContent></Dialog>
-  </main>;
+  </div>;
 }
 
 export default function MobilePieceConsultation() {
@@ -257,5 +372,3 @@ export default function MobilePieceConsultation() {
   if (!sector?.id || workspace.switching) return <p role="status" className="p-5 text-sm text-muted-foreground">Selecione e valide um setor para consultar as peças.</p>;
   return <MobilePieceWorkspace key={`${sector.id}:${sector.generation}`} sector={sector} />;
 }
-
-

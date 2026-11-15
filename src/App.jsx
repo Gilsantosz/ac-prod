@@ -65,8 +65,6 @@ const SystemSettings = lazyPage(() => import('@/pages/SystemSettings'));
 const AiOperations = lazyPage(() => import('@/pages/AiOperations'));
 const ProductionRoutes = lazyPage(() => import('@/pages/ProductionRoutes'));
 const CollectionPage = lazyPage(() => import('@/pages/CollectionPage'));
-const PackagingPage = lazyPage(() => import('@/pages/PackagingPage'));
-const ShippingPage = lazyPage(() => import('@/pages/ShippingPage'));
 const MesAlertsPage = lazyPage(() => import('@/pages/MesAlertsPage'));
 const MesAlertsDashboardPage = lazyPage(() => import('@/pages/MesAlertsDashboardPage'));
 const LotIntegrity = lazyPage(() => import('@/pages/LotIntegrity'));
@@ -176,8 +174,8 @@ const AuthenticatedApp = () => {
           <Route path="/rastreabilidade/buscar" element={<Navigate to="/rastreabilidade?tab=search" replace />} />
           <Route path="/rastreabilidade/historico" element={<Navigate to="/rastreabilidade?tab=timeline" replace />} />
           <Route path="/rastreabilidade/marcenaria" element={<Navigate to="/marcenaria" replace />} />
-          <Route path="/rastreabilidade/embalagem" element={<Navigate to="/embalagem" replace />} />
-          <Route path="/rastreabilidade/expedicao" element={<Navigate to="/expedicao" replace />} />
+          <Route path="/rastreabilidade/embalagem" element={<Navigate to="/" replace />} />
+          <Route path="/rastreabilidade/expedicao" element={<Navigate to="/" replace />} />
           <Route path="/rastreabilidade/alertas" element={<Navigate to="/alertas-mes" replace />} />
 
           <Route path="/pcp" element={<PromobIntegration />} />
@@ -191,8 +189,8 @@ const AuthenticatedApp = () => {
 
           <Route path="/coleta" element={<CollectionPage />} />
           <Route path="/baixa-manual" element={<Navigate to="/" replace />} />
-          <Route path="/embalagem" element={<PackagingPage readOnly />} />
-          <Route path="/expedicao" element={<ShippingPage readOnly />} />
+          <Route path="/embalagem" element={<Navigate to="/" replace />} />
+          <Route path="/expedicao" element={<Navigate to="/" replace />} />
           <Route element={<WorkspaceSectionNavigation label="Áreas de Alertas MES" sections={alertsSections} />}>
             <Route path="/alertas-mes" element={<MesAlertsPage />} />
             <Route path="/alertas-mes/dashboard" element={<MesAlertsDashboardPage />} />

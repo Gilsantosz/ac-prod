@@ -27,6 +27,8 @@ import {
   normalizeSystemRole,
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
+import DefaultPageSelect from '@/components/users/DefaultPageSelect';
+import { getAvailableLandingPages } from '@/config/appRoutes';
 import ExternalPackagingPermissionPanel from '@/components/users/ExternalPackagingPermissionPanel';
 import PeoplePermissionPanel from '@/components/users/PeoplePermissionPanel';
 import ResetPasswordDialog from '@/components/users/ResetPasswordDialog';
@@ -176,6 +178,7 @@ function UserCard({
         : user.cell ? [user.cell] : [],
   );
   const [editPermissions, setEditPermissions] = useState(() => user.permissions || getRoleDefaultPermissions(user.role));
+  const [selectedDefaultPage, setSelectedDefaultPage] = useState(user.access_scope?.default_page || '');
   const [editReportDelivery, setEditReportDelivery] = useState(Boolean(user.report_delivery_enabled));
   const [editDailyReport, setEditDailyReport] = useState(Boolean(user.receives_daily_report));
   const [editReportEmail, setEditReportEmail] = useState(user.report_email || user.email || '');
@@ -189,6 +192,10 @@ function UserCard({
   const canEditProfiles = !readOnly && normalizeSystemRole(currentUser?.role) === 'admin';
   const activePermissionsCount = Object.values(user.permissions || {}).filter(Boolean).length;
 
+  const savedPermissions = normalizePagePermissions(editPermissions, editRole);
+  const landingPages = getAvailableLandingPages({ role: editRole, permissions: savedPermissions });
+  const defaultPage = landingPages.some((page) => page.path === selectedDefaultPage) ? selectedDefaultPage : '';
+
   const resetEditingState = () => {
     setEditName(user.name || '');
     setEditRole(normalizeSystemRole(user.role));
@@ -200,6 +207,7 @@ function UserCard({
           : user.cell ? [user.cell] : [],
     );
     setEditPermissions(user.permissions || getRoleDefaultPermissions(user.role));
+    setSelectedDefaultPage(user.access_scope?.default_page || '');
     setEditReportDelivery(Boolean(user.report_delivery_enabled));
     setEditDailyReport(Boolean(user.receives_daily_report));
     setEditReportEmail(user.report_email || user.email || '');
@@ -228,8 +236,9 @@ function UserCard({
       access_scope: {
         ...editScope,
         cells: editManagedCells,
+        default_page: defaultPage || null,
       },
-      permissions: normalizePagePermissions(editPermissions, editRole),
+      permissions: savedPermissions,
       report_delivery_enabled: editReportDelivery,
       receives_daily_report: editReportDelivery && editDailyReport,
       report_email: editReportDelivery ? editReportEmail.trim().toLowerCase() : null,
@@ -309,6 +318,9 @@ function UserCard({
               })}
             </div>
           </div>
+
+          <DefaultPageSelect id={`edit-default-page-${user.id}`} pages={landingPages} value={defaultPage}
+            onChange={setSelectedDefaultPage} disabled={saving} />
 
           <div className="user-editor-permissions-grid"><section aria-label="Permissões por página"><PageAccessMatrix role={editRole} permissions={editPermissions} onChange={setEditPermissions} disabled={editRole === 'admin'} /></section><section className="space-y-4" aria-label="Escopos e permissões específicas">
           {['admin', 'manager', 'supervisor'].includes(editRole) && <PeopleTeamScopeFields value={editScope} onChange={setEditScope} disabled={saving} />}

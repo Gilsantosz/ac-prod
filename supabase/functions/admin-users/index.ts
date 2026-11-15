@@ -4,6 +4,7 @@ import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { classifyAdminAuthError, findAuthUserByEmail } from '../_shared/adminAuthErrors.mjs';
+import { normalizeDefaultLandingPage } from '../_shared/defaultLandingPage.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -140,6 +141,11 @@ Deno.serve(async (request) => {
       if (!Object.prototype.hasOwnProperty.call(payload, 'report_phone')) return json({ success: false, error: 'Informe o celular ou deixe o campo vazio para removê-lo.' }, 422);
       try { payload.report_phone = normalizeReportPhone(payload.report_phone) || null; }
       catch { return json({ success: false, error: 'Informe um celular válido com DDD.' }, 422); }
+      if (payload.access_scope && Object.hasOwn(payload.access_scope, 'default_page') && payload.role && payload.permissions) {
+        payload.access_scope.default_page = normalizeDefaultLandingPage(
+          payload.access_scope.default_page, normalizeRole(payload.role), payload.permissions,
+        );
+      }
       // postgrest-js prefixes global x-client-info. The shared transport writes
       // the canonical marker after SDK processing and validates the caller's sector.
       const scopedAdmin = createWorkspaceClient(request, supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -358,6 +364,7 @@ Deno.serve(async (request) => {
 
     const reportDeliveryEnabled = Boolean(body.report_delivery_enabled ?? body.report_settings?.report_delivery_enabled);
     const receivesDailyReport = Boolean(body.receives_daily_report ?? body.report_settings?.receives_daily_report);
+    const defaultPage = normalizeDefaultLandingPage(accessScope.default_page, role, permissions);
 
     const { data: profile, error: profileError } = await admin
       .from('profiles')
@@ -369,8 +376,8 @@ Deno.serve(async (request) => {
         cell: canonicalManagedCells[0] || cell,
         managed_cells: canonicalManagedCells,
         access_scope: callerRole === 'admin'
-          ? { ...accessScope, cells: canonicalManagedCells }
-          : { cells: canonicalManagedCells, machines: [] },
+          ? { ...accessScope, cells: canonicalManagedCells, default_page: defaultPage }
+          : { cells: canonicalManagedCells, machines: [], default_page: defaultPage },
         permissions,
         active: true,
         report_delivery_enabled: reportDeliveryEnabled,

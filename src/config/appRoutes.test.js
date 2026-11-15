@@ -3,9 +3,13 @@ import {
   activeAppRoutes,
   canUserEditRoute,
   canUserViewRoute,
+  getAvailableLandingPages,
+  getDefaultLandingPage,
+  getDefaultPermissions,
   getRouteAccess,
   isRouteOnStandby,
   pageAccessCatalog,
+  routeAccessCatalog,
   hasUserPermission,
   STANDBY_PAGE_PATHS,
 } from './appRoutes';
@@ -99,30 +103,28 @@ describe('controle granular de acesso às páginas', () => {
     expect(canUserEditRoute(user, '/qualidade')).toBe(false);
   });
 
-  it('mantém reativadas as páginas dos dois blocos e seus aliases', () => {
-    expect(STANDBY_PAGE_PATHS).toEqual(['/baixa-manual']);
-    for (const path of ['/embalagem', '/expedicao', '/pcp/historico', '/relatorio-producao-manual']) {
+  it('mantém o histórico de importações e o relatório manual disponíveis', () => {
+    expect(STANDBY_PAGE_PATHS).toEqual(['/baixa-manual', '/embalagem', '/expedicao']);
+    for (const path of ['/pcp/historico', '/relatorio-producao-manual']) {
       expect(isRouteOnStandby(path)).toBe(false);
       expect(activeAppRoutes.some(route => route.path === path)).toBe(true);
       expect(pageAccessCatalog.some(route => route.path === path)).toBe(true);
     }
-    for (const alias of ['/rastreabilidade/embalagem', '/rastreabilidade/expedicao', '/integracoes/promob/historico']) {
-      expect(isRouteOnStandby(alias)).toBe(false);
-    }
+    expect(isRouteOnStandby('/integracoes/promob/historico')).toBe(false);
   });
 
-  it.each([['/embalagem', 'view_packaging'], ['/expedicao', 'view_shipping']])('reativa %s apenas para consulta autorizada', (path, permission) => {
+  it.each([['/embalagem', 'view_packaging'], ['/expedicao', 'view_shipping']])('oculta %s e seu alias mesmo com a permissão de consulta', (path, permission) => {
     const reader = { role: 'viewer', permissions: { [permission]: true } };
-    expect(isRouteOnStandby(path)).toBe(false);
     for (const route of [path, `/rastreabilidade${path}`]) {
       expect(getRouteAccess(route).path).toBe(path);
-      expect(isRouteOnStandby(route)).toBe(false);
-      expect(canUserViewRoute(reader, route)).toBe(true);
-      expect(canUserEditRoute(reader, route)).toBe(false);
+      expect(isRouteOnStandby(route)).toBe(true);
+      expect(canUserViewRoute(reader, route)).toBe(false);
+      expect(canUserViewRoute({ role: 'admin' }, route)).toBe(false);
       expect(canUserEditRoute({ role: 'admin' }, route)).toBe(false);
-      expect(canUserViewRoute({ role: 'viewer', permissions: { [permission]: false } }, route)).toBe(false);
+      expect(getDefaultLandingPage({ role: 'admin', default_page: route })).toBe('/');
     }
-    expect(activeAppRoutes.some(route => route.path === path && route.group === 'consultation')).toBe(true);
+    expect(activeAppRoutes.some(route => route.path === path)).toBe(false);
+    expect(pageAccessCatalog.some(route => route.path === path)).toBe(false);
   });
 
   it('ativa as páginas do segundo bloco sem ampliar permissões de leitura ou escrita', () => {
@@ -249,5 +251,37 @@ describe('seções integradas e baixa manual retirada', () => {
     expect(isRouteOnStandby(path)).toBe(true);
     expect(canUserViewRoute({ role: 'admin' }, path)).toBe(false);
     expect(activeAppRoutes.some(route => route.path === path)).toBe(false);
+  });
+});
+
+const permissions = new Set(Object.keys(getDefaultPermissions('operator')));
+routeAccessCatalog.forEach((page) => {
+  if (page.viewPermission) permissions.add(page.viewPermission);
+});
+const noPagePermissions = Object.fromEntries([...permissions].map((permission) => [permission, false]));
+const operator = (allowed = {}, default_page) => ({
+  role: 'operator',
+  permissions: { ...noPagePermissions, ...allowed },
+  default_page,
+});
+
+describe('post-login landing page', () => {
+  it('opens the selected available page while keeping Painéis accessible', () => {
+    const user = operator({ view_dashboards: true, view_order_consultation: true }, '/consulta-mobile');
+    expect(getDefaultLandingPage(user)).toBe('/consulta-mobile');
+    expect(canUserViewRoute(user, '/')).toBe(true);
+  });
+
+  it('opens the sole permitted page when the stored preference was revoked', () => {
+    const user = operator({ view_reports: true }, '/consulta-mobile');
+    expect(getAvailableLandingPages(user).map(({ path }) => path)).toEqual(['/relatorios']);
+    expect(getDefaultLandingPage(user)).toBe('/relatorios');
+  });
+
+  it('keeps existing dashboard defaults and rejects unregistered preferences', () => {
+    expect(getDefaultLandingPage({ role: 'admin' })).toBe('/');
+    const user = operator({ view_reports: true }, '//external.invalid');
+    expect(getDefaultLandingPage(user)).toBe('/relatorios');
+    expect(getDefaultLandingPage(operator())).toBeNull();
   });
 });

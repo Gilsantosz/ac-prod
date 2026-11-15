@@ -23,7 +23,6 @@ export const PAGE_ROUTES = [
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
   ['/rotas-produtivas', 'Rotas Produtivas MES'], ['/marcenaria', 'Marcenaria'],
-  ['/embalagem', 'Embalagem (Scan-to-Pack)'], ['/expedicao', 'Expedição de Cargas'],
   ['/integridade-lote', 'Painel de Integridade de Lote'],
   ['/acompanhamento-lotes', 'Acompanhamento e Previsão de Lotes'],
   ['/configuracoes', 'Configurações'], ['/automacoes','Alertas e automações'],
@@ -31,17 +30,17 @@ export const PAGE_ROUTES = [
   ['/qualidade/controle-estatistico','Controle Estatístico'], ['/qualidade/nao-conformidades','Não Conformidades & 5W2H'], ['/relatorio-operacional','Prévia do relatório operacional'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password', '/guia-montagem'];
-export const STANDBY_ROUTES = [];
+export const STANDBY_ROUTES = ['/baixa-manual', '/embalagem', '/expedicao', '/rastreabilidade/embalagem', '/rastreabilidade/expedicao'];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
   ['/analise-paradas','/ocorrencias'],['/analise-tendencia','/relatorios?tab=trend'],
   ['/metas','/celulas-metas'],['/celulas','/celulas-metas'],
   ['/rastreabilidade/kanban','/rastreabilidade?tab=kanban'],['/rastreabilidade/buscar','/rastreabilidade?tab=search'],
   ['/rastreabilidade/historico','/rastreabilidade?tab=timeline'],['/rastreabilidade/marcenaria','/marcenaria'],
-  ['/rastreabilidade/embalagem','/embalagem'],['/rastreabilidade/expedicao','/expedicao'],
+  ['/rastreabilidade/embalagem','/'],['/rastreabilidade/expedicao','/'],
   ['/rastreabilidade/alertas','/alertas-mes'],['/integracoes/promob/historico','/pcp/historico'],['/pcp/importar','/pcp?tab=import'],
   ['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
-  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/baixa-manual','/'],['/mes','/'],
+  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/baixa-manual','/'],['/embalagem','/'],['/expedicao','/'],['/mes','/'],
   ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
   ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/'],['/lancamento-manual','/'],['/pcp/manual','/'],
 ];

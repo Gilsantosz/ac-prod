@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { Lock, ShieldAlert, ArrowLeft, LogOut } from 'lucide-react';
-import { canUserViewRoute, getRouteAccess, isRouteOnStandby, permissionLabels } from '@/config/appRoutes';
-import { navTo } from '@/lib/navigation';
+import { canUserViewRoute, getDefaultLandingPage, getRouteAccess, isRouteOnStandby, permissionLabels } from '@/config/appRoutes';
 
 
 const DefaultFallback = () => (
@@ -38,25 +37,16 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
     return unauthenticatedElement;
   }
 
-  if (isRouteOnStandby(location.pathname)) {
-    return <Navigate to="/" replace />;
-  }
-
-  // Controle de Rota baseado em Permissões Granulares (RBAC)
   const path = location.pathname;
-  let hasPermission = true;
-  let requiredPermissionLabel = '';
-
-  if (user) {
+  const standby = isRouteOnStandby(path);
+  if (standby || !canUserViewRoute(user, path)) {
+    const landingPage = getDefaultLandingPage(user);
     const access = getRouteAccess(path);
-    hasPermission = canUserViewRoute(user, path);
-    if (!hasPermission) {
-      requiredPermissionLabel = `Permissão requerida: ${permissionLabels[access.viewPermission] || access.viewPermission || 'acesso à página'}`;
+    if (landingPage && (standby || access.path === '/' || access.path === user?.default_page)) {
+      return <Navigate to={landingPage} replace />;
     }
-  }
 
-  // Se o usuário não tiver permissão para a rota atual, renderiza a tela de Acesso Restrito
-  if (!hasPermission) {
+    const requiredPermissionLabel = permissionLabels[access.viewPermission] || access.viewPermission;
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 relative overflow-hidden">
         {/* Efeito de luz ambiente de fundo */}
@@ -71,13 +61,13 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-xl font-bold text-slate-100">Acesso Restrito</h2>
+            <h2 className="text-xl font-bold text-slate-100">{landingPage ? 'Acesso Restrito' : 'Nenhuma página liberada'}</h2>
             <p className="text-sm text-slate-400 leading-relaxed">
-              Sua conta atual não possui privilégios necessários para acessar esta página.
+              {landingPage ? 'Sua conta atual não possui privilégios necessários para acessar esta página.' : 'Peça ao administrador para liberar uma página para sua conta.'}
             </p>
           </div>
 
-          {requiredPermissionLabel && (
+          {landingPage && requiredPermissionLabel && (
             <div className="bg-slate-950/80 border border-slate-800/60 px-4 py-3 rounded-xl text-left space-y-1.5">
               <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block">Permissão Requerida</span>
               <span className="text-sm text-amber-400 font-medium flex items-center gap-2">
@@ -88,12 +78,12 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
           )}
 
           <div className="flex flex-col gap-2.5 pt-2">
-            <button
-              onClick={() => navTo('/')}
+            {landingPage && <Link
+              to={landingPage}
               className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-primary/10 hover:translate-y-[-1px] active:translate-y-0"
             >
-              <ArrowLeft className="w-4 h-4" /> Voltar para o Painel Principal
-            </button>
+              <ArrowLeft className="w-4 h-4" /> Ir para a página inicial
+            </Link>}
             <button
               onClick={() => logout()}
               className="w-full border border-slate-850 hover:bg-slate-800/40 text-slate-400 hover:text-slate-350 font-medium text-sm py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 hover:translate-y-[-1px] active:translate-y-0"

@@ -32,6 +32,8 @@ import {
   normalizeSystemRole,
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
+import DefaultPageSelect from '@/components/users/DefaultPageSelect';
+import { getAvailableLandingPages } from '@/config/appRoutes';
 import ExternalPackagingPermissionPanel from '@/components/users/ExternalPackagingPermissionPanel';
 import PeoplePermissionPanel from '@/components/users/PeoplePermissionPanel';
 import SectorAccessFields from '@/components/sectors/SectorAccessFields';
@@ -53,8 +55,13 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
   const [sectorOptionsReady, setSectorOptionsReady] = useState(false);
   const canAssignSectors = normalizeSystemRole(creator?.role) === 'admin';
   const [permissions, setPermissions] = useState(() => getRoleDefaultPermissions('operator'));
+  const [selectedDefaultPage, setSelectedDefaultPage] = useState('');
   const [reportDeliveryEnabled, setReportDeliveryEnabled] = useState(false);
   const [receivesDailyReport, setReceivesDailyReport] = useState(false);
+
+  const savedPermissions = normalizePagePermissions(permissions, role);
+  const landingPages = getAvailableLandingPages({ role, permissions: savedPermissions });
+  const defaultPage = landingPages.some((page) => page.path === selectedDefaultPage) ? selectedDefaultPage : '';
 
   const availableRoles = useMemo(() => {
     if (normalizeSystemRole(creator?.role) === 'admin') return SYSTEM_ROLE_OPTIONS;
@@ -105,6 +112,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
     setSectorIds([]);
     setTeamScope({});
     setPermissions(getRoleDefaultPermissions('operator'));
+    setSelectedDefaultPage('');
     setReportDeliveryEnabled(false);
     setReceivesDailyReport(false);
   };
@@ -133,11 +141,11 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
       role,
       name.trim(),
       password.trim(),
-      normalizePagePermissions(permissions, role),
+      savedPermissions,
       managedCells[0] || '',
       managedCells,
       {
-        access_scope: teamScope,
+        access_scope: { ...teamScope, default_page: defaultPage || null },
         report_delivery_enabled: reportDeliveryEnabled,
         report_phone: reportPhone,
         receives_daily_report: receivesDailyReport,
@@ -289,6 +297,9 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
               </span>
             </label>
           </div>
+
+          <DefaultPageSelect id="create-default-page" pages={landingPages}
+            value={defaultPage} onChange={setSelectedDefaultPage} disabled={saving} />
 
           <div className="pt-2">
             <PageAccessMatrix

@@ -20,8 +20,8 @@ test('o catálogo smoke enumera todas as páginas reais do Router, sem substitui
   const paths = [...source.matchAll(/<Route path="([^"]+)" element=\{(.*?)\s*\/>/gs)]
     .filter(([,path,element]) => path !== '*' && !/<(?:Navigate|AcProdRedirect)\b/.test(element))
     .map(([,path]) => path).sort();
-  expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES].sort()).toEqual(paths);
-  expect(paths).toHaveLength(54);
+  expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES].sort()).toEqual(paths);
+  expect(paths).toHaveLength(52);
   const redirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<Navigate to="([^"]+)"/g)]
     .map(([,from,to])=>[from,to]);
   expect(redirects).toEqual(REDIRECT_ROUTES);
@@ -196,5 +196,3 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     await page.evaluate(()=>clearInterval(window.__pcpSmokeTicker)).catch(()=>{});
   }
 });
-
-

@@ -28,7 +28,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto',
   ]),
   consultation: Object.freeze([
-    '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/embalagem', '/expedicao',
+    '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote',
   ]),
   management: Object.freeze([
     '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
@@ -42,7 +42,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
 });
 
 // Rotas indisponíveis no produto. Inclui os endereços antigos por alias.
-export const STANDBY_PAGE_PATHS = Object.freeze(['/baixa-manual']);
+export const STANDBY_PAGE_PATHS = Object.freeze(['/baixa-manual', '/embalagem', '/expedicao']);
 
 const standbyPagePaths = new Set(STANDBY_PAGE_PATHS);
 
@@ -536,8 +536,10 @@ export const appRoutes = [
   }
 ];
 
-export const isRouteOnStandby = (path = '/') => {
-  const cleanPath = String(path).split('?')[0].replace(/\/$/, '') || '/';
+const cleanRoutePath = (path = '/') => String(path).split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase() || '/';
+
+export const isRouteOnStandby = (path) => {
+  const cleanPath = cleanRoutePath(path);
   if (standbyPagePaths.has(cleanPath)) return true;
   const route = appRoutes.find((item) => (
     item.path === cleanPath
@@ -613,7 +615,7 @@ export const pageAccessCatalog = routeAccessCatalog.filter(
 );
 
 const normalizePath = (path = '/') => {
-  const cleanPath = String(path).split('?')[0].replace(/\/$/, '') || '/';
+  const cleanPath = cleanRoutePath(path);
   const redirects = { '/painel': '/', '/mes': '/', '/quiosque': '/', '/analise-paradas': '/ocorrencias',
     '/analise-tendencia': '/relatorios', '/metas': '/celulas-metas', '/celulas': '/celulas-metas', '/backups': '/downloads-backups' };
   if (redirects[cleanPath]) return redirects[cleanPath];
@@ -665,6 +667,22 @@ export const canUserViewRoute = (user, path) => {
   if (access.path === '/qualidade/controle-estatistico' && canUserViewRoute(user, '/oee')) return true;
   if (access.adminOnly && user?.role !== 'admin') return false;
   return getPermissionValue(user, access.viewPermission, access.legacyViewPermission || access.editPermission);
+};
+
+const sidebarLandingOrder = Object.values(SIDEBAR_ROUTE_ORDER).flat();
+
+export const getAvailableLandingPages = (user) => pageAccessCatalog.filter(
+  (route) => (!route.adminOnly || user?.role === 'admin') && canUserViewRoute(user, route.path),
+);
+
+export const getDefaultLandingPage = (user) => {
+  const allowedPages = getAvailableLandingPages(user);
+  const allowedPaths = new Set(allowedPages.map(({ path }) => path));
+  if (allowedPaths.has(user?.default_page)) return user.default_page;
+  return sidebarLandingOrder.find((path) => allowedPaths.has(path))
+    ?? allowedPages[0]?.path
+    ?? activeAppRoutes.find((route) => canUserViewRoute(user, route.path))?.path
+    ?? null;
 };
 
 export const canUserEditRoute = (user, path) => {

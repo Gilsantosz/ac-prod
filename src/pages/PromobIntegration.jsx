@@ -914,16 +914,6 @@ export default function PromobIntegration({ historyOnly = false }) {
                           <Button asChild variant="outline" size="sm" className="h-7 text-[10px]">
                             <Link to="/rastreabilidade?tab=kanban">Kanban</Link>
                           </Button>
-                          {(order.status === 'released' || order.status === 'in_production' || order.status === 'in_progress') && (
-                            <Button asChild variant="outline" size="sm" className="h-7 text-[10px] text-amber-600 hover:text-amber-700">
-                              <Link to="/rastreabilidade?tab=packaging">Embalar</Link>
-                            </Button>
-                          )}
-                          {order.status === 'completed' && (
-                            <Button asChild variant="outline" size="sm" className="h-7 text-[10px] text-emerald-600 hover:text-emerald-700">
-                              <Link to="/rastreabilidade?tab=shipping">Expedir</Link>
-                            </Button>
-                          )}
                         </td>
                       </tr>
                     ))}
