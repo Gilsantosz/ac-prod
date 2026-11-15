@@ -165,25 +165,55 @@ const meters = (analysis) => analysis.units.find((u) => u.key === 'meters');
 describe('conclusões oficiais de CSV em volumes e metas', () => {
   const csv = (patch = {}) => entry({ source: 'official_missing_csv', entry_mode: 'external_completion',
     shift: 'Não informado no arquivo', produced: 100, pieces_quantity: 100, measurement_complete: true, ...patch });
-  it('conta o volume por célula sem atribuir a meta de um turno desconhecido', () => {
+  it('compara a baixa sem turno pelo total do dia da célula, sem atribuí-la a um turno', () => {
     const a = analyze([entry(), csv()], [goal()], opts);
-    expect(meters(a)).toMatchObject({ produced: 975, target: 3000, externalProduced: 100, unassignedShiftCount: 1, attainment: null });
+    expect(meters(a)).toMatchObject({ produced: 975, target: 3000, externalProduced: 100, unassignedShiftCount: 0, attainment: 975 / 3000 * 100 });
     expect(a.goalBuckets.find((bucket) => bucket.shift === '1º Turno').produced).toBe(875);
-    expect(a.goalBuckets.find((bucket) => bucket.shift === 'Não informado no arquivo')).toMatchObject({ produced: 100, target: null });
+    expect(a.goalBuckets.find((bucket) => bucket.shift === 'Não informado no arquivo')).toMatchObject({ produced: 100, target: null, status: 'day_goal' });
+  });
+  it('soma as metas de todos os turnos da célula no dia para a baixa sem turno', () => {
+    const goals = [goal(), goal({ id: 'goal-2', shift: '2º Turno', target: 2000 })];
+    const a = analyze([csv({ produced: 2500 })], goals, opts);
+    expect(meters(a)).toMatchObject({ produced: 2500, target: 5000, attainment: 50, gap: 2500 });
+  });
+  it('não compara a baixa sem turno num dia fora do calendário de trabalho', () => {
+    const saturday = '2026-11-14';
+    const a = analyze([csv({ date: saturday })], [goal()], { ...opts, period: { from: saturday, to: saturday } });
+    expect(meters(a)).toMatchObject({ target: null, attainment: null, unassignedShiftCount: 1 });
+  });
+  it('peças do Bordo, cuja meta é em metros B1, aparecem no volume e ficam fora do atingimento em peças', () => {
+    const embalagem = goal({ id: 'goal-emb', cell_name: 'Embalagem', metric_unit: 'pieces', target: 1000 });
+    const a = analyze([csv({ metric_unit: 'meters', edge_meters: 400, produced: 400 }), csv({ id: 'p1', metric_unit: 'pieces', produced: 384, pieces_quantity: 384 }),
+      csv({ id: 'p2', cell: 'Embalagem', metric_unit: 'pieces', produced: 411, pieces_quantity: 411 })], [goal(), embalagem], opts);
+    const pieces = a.units.find((u) => u.key === 'pieces');
+    expect(pieces).toMatchObject({ produced: 795, comparableProduced: 411, target: 1000 });
+    expect(pieces.attainment).toBeCloseTo(41.1, 6);
+    expect(meters(a)).toMatchObject({ produced: 400, target: 3000, attainment: 400 / 3000 * 100 });
+    expect(a.goalBuckets.find((bucket) => bucket.cell === 'Bordo' && bucket.metric_unit === 'pieces')).toMatchObject({ status: 'other_unit_goal' });
+  });
+  it('mantém sem base uma célula com produção e nenhuma meta em nenhuma unidade', () => {
+    const embalagem = goal({ id: 'goal-emb', cell_name: 'Embalagem', metric_unit: 'pieces', target: 1000 });
+    const a = analyze([csv({ cell: 'Embalagem', metric_unit: 'pieces', produced: 411 }), csv({ id: 'f', cell: 'Furação', metric_unit: 'pieces', produced: 213 })], [embalagem], opts);
+    expect(a.units.find((u) => u.key === 'pieces')).toMatchObject({ target: 1000, attainment: null });
   });
   it('mantém os filtros por turno sem distribuir CSV entre turnos conhecidos', () => {
     const a = analyze([entry(), csv()], [goal()], { ...opts, filters: { shift: '1º Turno' } });
     expect(meters(a)).toMatchObject({ produced: 875, attainment: 875 / 3000 * 100, externalProduced: 0 });
   });
-  it('mostra os metros conhecidos como base parcial e suspende percentual/refugo', () => {
+  it('Bordo: peça sem desenho ou sem B1 conta 0 m e não suspende o percentual', () => {
     const a = analyze([csv({ edge_meters: 75.25, produced: 75.25, pieces_quantity: 100, unmeasured_pieces: 20, measurement_complete: false })], [goal()], opts);
-    expect(meters(a)).toMatchObject({ produced: 75.25, measurementPending: 20, attainment: null, scrapRate: null });
-    expect(a.goalBuckets.find((bucket) => bucket.count)).toMatchObject({ status: 'pending_measurement' });
+    expect(meters(a)).toMatchObject({ produced: 75.25, measurementPending: 0, attainment: 75.25 / 3000 * 100, scrapRate: null });
+    expect(a.goalBuckets.find((bucket) => bucket.count)).toMatchObject({ status: 'day_goal' });
   });
-  it('não associa nem uma meta cujo nome de turno imite o rótulo sem turno do CSV', () => {
+  it('chapas equivalentes sem área conhecida continuam com medição pendente', () => {
+    const corte = goal({ id: 'goal-corte', cell_name: 'Corte', metric_unit: 'sheets', target: 150 });
+    const a = analyze([csv({ cell: 'Corte', metric_unit: 'sheets', produced: 12.4, sheet_count: 12.4, unmeasured_pieces: 3, measurement_complete: false })], [corte], opts);
+    expect(a.units.find((u) => u.key === 'sheets')).toMatchObject({ produced: 12.4, measurementPending: 3, attainment: null });
+  });
+  it('não vincula diretamente uma meta cujo nome de turno imite o rótulo sem turno do CSV', () => {
     const a = analyze([csv()], [goal({ shift: 'Não informado no arquivo' })], opts);
-    expect(meters(a).attainment).toBeNull();
-    expect(a.goalBuckets.find((bucket) => bucket.count).target).toBeNull();
+    expect(a.goalBuckets.find((bucket) => bucket.count)).toMatchObject({ target: null, status: 'day_goal' });
+    expect(meters(a).attainment).toBe(100 / 3000 * 100);
   });
   it('exporta a proveniência e mantém refugo e parada do CSV desconhecidos', () => {
     const report = createProductionAnalysisReport({ entries: [csv()], period: opts.period, goalContext: { goals: [goal()], validCells: opts.validCells } });
@@ -206,7 +236,8 @@ describe('encerramento administrativo nos indicadores', () => {
     shift: 'Não informado na confirmação', produced: 100, pieces_quantity: 100, measurement_complete: true, ...patch });
   it('soma volume e mantém metas e qualidade desconhecidas mesmo com meta de turno homônimo', () => {
     const a = analyze([entry({ produced: 90, scrap: 10 }), confirmation({ produced: 900 })], [goal({ shift: 'Não informado na confirmação' })], opts);
-    expect(meters(a)).toMatchObject({ produced: 990, externalProduced: 900, externalCount: 1, unassignedShiftCount: 1, attainment: null, scrapRate: null });
+    // A coleta do 1º turno não tem meta; o encerramento usa a meta do dia da célula.
+    expect(meters(a)).toMatchObject({ produced: 990, externalProduced: 900, externalCount: 1, unassignedShiftCount: 0, attainment: null, scrapRate: null });
     expect(a.goalBuckets.find(b => b.shift === 'Não informado na confirmação' && b.count)).toMatchObject({ target: null });
     expect(a.insights.find(insight => insight.id === 'scrap').evidence).toContain('10% de refugo');
   });

@@ -7,7 +7,7 @@ const n = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
 const text = (value) => normalizeRuleText(value).replace(/\s+/g, ' ');
 const sector = (row) => String(row.sector_id ?? row.sectorId ?? row.sector ?? '');
 const alias = (name) => ({ borda: 'bordo', furadeira: 'furacao', usinagem: 'usinagem cnc' }[text(name)] || text(name));
-export const goalStatusLabel = (status) => ({ matched: 'Meta vinculada', inherited: 'Meta vigente', zero: 'Meta zerada', missing: 'Sem meta compatível', invalid: 'Meta inválida', pending_measurement: 'Medição pendente', non_workday: 'Fora do calendário', unavailable: 'Base indisponível' }[status] || status);
+export const goalStatusLabel = (status) => ({ matched: 'Meta vinculada', inherited: 'Meta vigente', zero: 'Meta zerada', missing: 'Sem meta compatível', invalid: 'Meta inválida', pending_measurement: 'Medição pendente', non_workday: 'Fora do calendário', unavailable: 'Base indisponível', day_goal: 'Meta do dia (baixa sem turno)', other_unit_goal: 'Meta em outra unidade' }[status] || status);
 
 // Presentation-only normalization. Never update the ledger or infer meters/sheets
 // from a piece counter. The known collection protocols supply pieces_quantity.
@@ -68,10 +68,13 @@ export function aggregateGoalBuckets(buckets, keyFor) {
   for (const b of buckets) {
     const key = keyFor(b);
     const g = groups.get(key) || { key, cell: b.cell, metric_unit: b.metric_unit, unitLabel: b.unitLabel,
-      produced: 0, target: 0, scrap: 0, downtime: 0, count: 0, missingTargets: 0,
+      produced: 0, comparableProduced: 0, target: 0, scrap: 0, downtime: 0, count: 0, missingTargets: 0,
       buckets: 0, matchedGoals: 0, inheritedGoals: 0, noProduction: 0, measurementPending: 0, knownTargets: 0,
       externalProduced: 0, externalCount: 0, unassignedShiftCount: 0, unreportedFactCount: 0 };
     for (const field of ['produced', 'scrap', 'downtime', 'count']) g[field] += b[field];
+    // Volume medido em outra unidade (ex.: peças do Bordo, cuja meta é em metros)
+    // aparece no volume, mas não entra no atingimento desta unidade.
+    if (!b.otherUnitGoal) g.comparableProduced += b.produced;
     g.target += b.target ?? 0;
     g.buckets++;
     g.knownTargets += b.target != null ? 1 : 0;
@@ -85,13 +88,15 @@ export function aggregateGoalBuckets(buckets, keyFor) {
     g.unreportedFactCount += b.unreportedFactCount || 0;
     // A known plan without readings is visible, not silently dropped. A reading
     // without comparable goals makes the aggregate partial, never 100% by default.
-    g.missingTargets += (b.count > 0 && !(b.target > 0)) || b.measurementPending || b.unassignedShiftCount || b.unavailable ? 1 : 0;
+    // Baixa sem turno comparada ao total do dia da célula não é falta de meta.
+    const dayLevel = b.dayGoal || b.otherUnitGoal;
+    g.missingTargets += (!dayLevel && ((b.count > 0 && !(b.target > 0)) || b.unassignedShiftCount)) || b.measurementPending || b.unavailable ? 1 : 0;
     groups.set(key, g);
   }
   return [...groups.values()].map((g) => ({ ...g,
     target: g.knownTargets ? g.target : null,
-    attainment: g.count && !g.missingTargets ? ratio(g.produced, g.target) : null,
-    gap: g.count && !g.missingTargets && g.target > 0 ? Math.max(0, g.target - g.produced) : null,
+    attainment: g.count && !g.missingTargets ? ratio(g.comparableProduced, g.target) : null,
+    gap: g.count && !g.missingTargets && g.target > 0 ? Math.max(0, g.target - g.comparableProduced) : null,
     scrap: g.unreportedFactCount ? null : g.scrap,
     downtime: g.unreportedFactCount ? null : g.downtime,
     scrapRate: g.externalCount || g.unreportedFactCount ? null : ratio(g.scrap, g.produced + g.scrap),
@@ -161,12 +166,35 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
       b.externalProduced += entry.produced;
       b.externalCount++;
       b.unassignedShiftCount++;
-      // A known subset of B1 meters is a lower bound. It must never imply that
-      // the unmeasured remainder is zero or that a compatible target was met.
-      if (entry.measurement_complete === false) {
+      // Bordo: os metros vêm dos lados B1 do desenho; peça sem desenho ou sem B1
+      // conta 0 m (regra confirmada com a operação em 13/11/2026). Chapas
+      // equivalentes sem área conhecida continuam pendentes.
+      if (entry.measurement_complete === false && entry.metric_unit !== 'meters') {
         b.measurementPending += n(entry.unmeasured_pieces);
         b.status = 'pending_measurement';
       }
+    }
+  }
+  // Baixas confirmadas não informam turno. Quando a célula tem meta vigente no
+  // dia na mesma unidade, o total do dia (todas as origens) é comparado com a soma
+  // das metas de todos os turnos; o comparativo por turno continua "não informado".
+  // Volume de uma unidade sem meta, numa célula cuja meta está em outra unidade
+  // também medida no dia (peças do Bordo × metros B1), fica fora do atingimento.
+  const cellDay = (b) => JSON.stringify([b.date, sector(b), text(b.cell)]);
+  const plannedUnits = new Map(), auditedUnits = new Map();
+  const addUnit = (map, key, unit) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(unit); };
+  for (const b of buckets.values()) {
+    if (b.externalCount) addUnit(auditedUnits, cellDay(b), b.metric_unit);
+    else if (b.goal_id && b.target != null) addUnit(plannedUnits, cellDay(b), b.metric_unit);
+  }
+  for (const b of buckets.values()) {
+    const units = b.externalCount && !b.unavailable ? plannedUnits.get(cellDay(b)) : null;
+    if (!units?.size) continue;
+    if (units.has(b.metric_unit)) {
+      b.dayGoal = true; b.unassignedShiftCount = 0;
+      if (b.status !== 'pending_measurement') b.status = 'day_goal';
+    } else if ([...units].some((unit) => auditedUnits.get(cellDay(b))?.has(unit))) {
+      b.otherUnitGoal = true; b.unassignedShiftCount = 0; b.status = 'other_unit_goal';
     }
   }
   // A piece-only reading cannot demonstrate zero meters/sheets or target failure.
@@ -228,12 +256,14 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     'Atingimento = volume medido / metas compatíveis. Sem base completa ou com falha de consulta, não é calculado. Não é OEE e não é previsão de demanda.',
     ...(selected.some((entry) => isAuditedCompletionEntry(entry)) ? [
       'Conclusões por CSV oficial e encerramento administrativo usam a data e a hora da confirmação, não o momento físico da fabricação. Não informam operador, turno, parada ou refugo; não participam do OEE nem dos alertas de produtividade.',
-      'Peças concluídas e metros B1 são unidades separadas. Metros parciais mostram somente os lados conhecidos; área e chapas equivalentes não são chapas efetivamente consumidas nem compõem metas em chapas.',
+      'Baixas sem turno: quando a célula tem meta vigente no dia na mesma unidade, o total do dia é comparado com a soma das metas de todos os turnos. O comparativo por turno mostra essas baixas como turno não informado.',
+      'Peças concluídas e metros B1 são unidades separadas. Bordo: metros pelos lados B1 do desenho; peça sem desenho ou sem B1 conta 0 m.',
+      'Corte: chapas equivalentes = área das peças cortadas ÷ área da chapa do PCP (2.750 × 1.850 mm quando o PCP não informa). Chapas inteiras contam quando a área soma uma chapa; o restante é a sobra. Não é o consumo real nem a otimização do plano de corte.',
     ] : []),
     ...base.methodology.filter((t) => t.startsWith('Fonte:') || t.startsWith('Refugo =')),
   ];
   return { ...base, entries: selected, units, cells, goalBuckets: rows, period, status, insights, methodology,
-    missingTargets: rows.filter((b) => b.count > 0 && !(b.target > 0)).length,
+    missingTargets: rows.filter((b) => b.count > 0 && !(b.target > 0) && !b.dayGoal && !b.otherUnitGoal).length,
     goalCoverage: { groups: rows.length, linked: rows.filter((b) => b.target > 0 && !b.measurementPending && !b.unavailable).length,
       inherited: rows.filter((b) => b.is_inherited).length, pendingMeasurements: mismatches.length },
     excludedCount: source.filter((e) => e.date >= period.from && e.date <= period.to && !isValidProductionEntry(e)).length };

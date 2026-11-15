@@ -172,7 +172,7 @@ function productionQuery(page) {
 
   it('escopo vazio impede consultas de produção, metas, calendário e anos', async () => {
     expect(await fetchDashboardProductionEntries('2026-09-21', 'disabled', { cellNames: [] })).toEqual([]);
-    expect(await fetchDashboardGoalContext('2026-09-21', 'disabled', { cellNames: [] })).toEqual({ goals: [], calendar: [] });
+    expect(await fetchDashboardGoalContext('2026-09-21', 'disabled', { cellNames: [] })).toEqual({ goals: [], calendar: [], machineGoals: [], range: null });
     expect(await fetchDashboardYearBounds({ cellNames: [] })).toEqual({ oldestDate: undefined, newestDate: undefined });
     expect(await fetchDashboardQualityContext('2026-09-21', 'disabled', { cellNames: [] })).toEqual([]);
     expect(fromMock).not.toHaveBeenCalled();

@@ -449,3 +449,19 @@ describe('escolha do formato e novas mensagens', () => {
   expect(screen.queryByRole('button',{name:'Salvar / atualizar relatório'})).not.toBeInTheDocument();
  });
 });
+
+describe('máquinas cadastradas no relatório manual',()=>{
+ it('lista a máquina da célula mesmo quando o nome difere só em espaços ou maiúsculas',async()=>{
+  const original=mocks.command.getMockImplementation();
+  mocks.command.mockImplementation(async args=>({...await original(args),cells:[...cells,{id:'fur',name:'Furação '}],
+   machines:[{id:'nanshing',name:'Nanshing',cell_name:'furação',metric_unit:'pieces'},{id:'outra',name:'Outra',cell_name:'Corte',metric_unit:'sheets'}]}));
+  renderPanel();
+  const cell=await screen.findByLabelText('Outra célula para apontamento manual');
+  fireEvent.change(cell,{target:{value:'fur'}});
+  const machine=screen.getByLabelText('Máquina para apontamento manual');
+  expect(within(machine).getAllByRole('option').map(option=>option.textContent)).toEqual(['Consolidado da célula','Nanshing']);
+  fireEvent.change(machine,{target:{value:'nanshing'}});
+  fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
+  expect(await screen.findAllByText('Nanshing')).not.toHaveLength(0);
+ });
+});

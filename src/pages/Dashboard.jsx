@@ -71,6 +71,8 @@ import {
   fetchDashboardQualityContext,
 } from '@/lib/dashboardData';
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
+import { buildMachineGoalAnalysis, withMachineGoalFallback } from '@/lib/machineGoals';
+import MachineGoalPanel from '@/components/dashboard/MachineGoalPanel';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, dashboardExternalCompletionRefreshOptions, dashboardExternalCompletionRanges } from '@/lib/dashboardExternalCompletionQuery';
 import { REPORT_TIME_ZONE } from '@/lib/reports/reportDataUtils';
 import { getUnitLabel } from '@/lib/productionUnitRules';
@@ -175,7 +177,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     refetchInterval: false,
     meta: { revisionTracked:true,recoveryStaleTimeMs: 5 * 60_000 },
   });
-  const goals = goalData?.goals || [];
+  const machineGoals = useMemo(() => goalData?.machineGoals || [], [goalData]);
+  const goals = useMemo(() => withMachineGoalFallback(goalData?.goals || [], machineGoals, goalData?.range), [goalData, machineGoals]);
   const calendar = goalData?.calendar || [];
   const mainFetched = productionFetched && goalsFetched;
 
@@ -338,6 +341,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const [selectedUnit, setSelectedUnit] = useState('');
   const setKioskFilterCell = useCallback((cell) => { setKioskCell(cell); setSelectedUnit(''); }, []);
   const scopeFilters = useMemo(() => ({ ...filters, cell: activeCell, origin }), [filters, activeCell, origin]);
+  const machineAnalysis = useMemo(() => buildMachineGoalAnalysis(physicalEntries, machineGoals, {
+    period, calendar, filters: scopeFilters,
+  }), [physicalEntries, machineGoals, period, calendar, scopeFilters]);
   const allUnitAnalysis = useMemo(() => buildDashboardGoalAnalysis(volumeEntries, goals, {
     period, filters: scopeFilters, validCells: validCellNames, calendar, status: analysisStatus, includeInsights: false,
   }), [volumeEntries, goals, calendar, period, scopeFilters, validCellNames, analysisStatus]);
@@ -587,6 +593,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
         <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
+      {/* Fora da grade de layout: não altera layouts salvos; aparece só com meta por máquina. */}
+      {!kiosk && selectedPeriod.valid && machineGoals.length > 0 && <section aria-label="Atingimento por máquina" className="productivity-machine-goals"><MachineGoalPanel rows={machineAnalysis} loading={productionLoading} /></section>}
       {!kiosk && <div className="productivity-footer">
       {selectedPeriod.valid && productionStatus}
       <details className="report-support-context productivity-context"><summary>Outros indicadores<ChevronDown aria-hidden="true" /></summary><div className="space-y-4 pt-4">

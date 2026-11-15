@@ -63,7 +63,54 @@ export function normalizeExternalCompletionMetrics(result, { cellNames } = {}) {
       approval_status: 'valid', _externalCompletion: true };
   }).filter((row) => !names || names.has(row.cell));
   const cutting = result.cutting.filter((row) => !names || names.has(String(row.cell || row.cell_name || '').trim()));
-  return { ...result, entries, cutting };
+  return { ...result, entries: [...entries, ...cuttingSheetEntries(cutting)], cutting };
+}
+
+// Chapa padrão de MDF quando o PCP não informa o formato da chapa do material.
+export const DEFAULT_SHEET_MM = Object.freeze({ width: 2750, height: 1850 });
+const DEFAULT_SHEET_M2 = DEFAULT_SHEET_MM.width * DEFAULT_SHEET_MM.height / 1e6;
+
+/** Chapas equivalentes de um grupo do Corte: área das peças ÷ área da chapa do PCP;
+ * a área das peças sem formato no PCP usa a chapa padrão. Peças sem medidas não
+ * entram na área e deixam a medição pendente. */
+export function cuttingSheetEquivalents(row) {
+  const area = Number(row.area_m2) || 0;
+  const known = Number(row.sheet_equivalents) || 0;
+  const width = Number(row.sheet_width_mm), height = Number(row.sheet_height_mm);
+  const formatArea = width > 0 && height > 0 ? width * height / 1e6 : 0;
+  const remaining = Math.max(0, area - known * formatArea);
+  return known + remaining / DEFAULT_SHEET_M2;
+}
+
+/** Chapas inteiras quando a área soma uma chapa; o restante é a sobra. */
+export function splitSheetLeftover(sheets) {
+  const total = Math.max(0, Number(sheets) || 0);
+  const whole = Math.floor(total + 1e-9);
+  return { whole, leftover: Math.max(0, total - whole) };
+}
+
+/** Lançamentos de chapas (somente leitura) derivados das baixas do Corte. */
+export function cuttingSheetEntries(cutting = []) {
+  const groups = new Map();
+  for (const row of cutting) {
+    const cell = String(row.cell || row.cell_name || '').trim().replace(/\s+/g, ' ');
+    if (!cell || !validDate(row.date) || !/^\d{2}:\d{2}$/.test(row.hour || '')) continue;
+    const key = JSON.stringify([row.source, row.date, row.hour, cell]);
+    const group = groups.get(key) || { source: row.source, date: row.date, hour: row.hour, cell, produced: 0, pieces_quantity: 0, unmeasured_pieces: 0 };
+    group.produced += cuttingSheetEquivalents(row);
+    group.pieces_quantity += Number(row.pieces_quantity) || 0;
+    group.unmeasured_pieces += Math.max(0, (Number(row.pieces_quantity) || 0) - (Number(row.area_known_pieces) || 0));
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => {
+    const admin = group.source === ADMIN_COMPLETION_SOURCE;
+    return { ...group, id: `${admin ? 'admin-confirmation' : 'official-csv'}:sheets:${group.date}:${group.hour}:${group.cell}`,
+      shift: admin ? ADMIN_COMPLETION_SHIFT : EXTERNAL_COMPLETION_SHIFT,
+      source_label: admin ? 'Encerramento administrativo' : 'Conclusão por CSV oficial', entry_mode: 'external_completion',
+      metric_unit: 'sheets', sheet_count: group.produced, sheet_equivalent: true, is_additive: true,
+      measurement_complete: group.unmeasured_pieces === 0,
+      target: 0, scrap: null, downtime: null, operator: null, approval_status: 'valid', _externalCompletion: true };
+  });
 }
 
 export async function fetchDashboardExternalCompletionMetrics(referenceDate, year, options = {}) {

@@ -3,8 +3,8 @@ import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from './dashboardExternalCom
 // Only tables verified in supabase_realtime. Legacy aliases are query keys,
 // not real tables: subscribing to them can prevent a healthy channel join.
 const roots = {
-  cells: ['cells', 'cells-admin-list', 'cells-goals-summary', 'cellKpis', 'productionDailyGoals', 'production-effective-goals', 'dailyGoals', 'daily-summary-history-goals', 'report'],
-  production_machines: ['machines-admin-list', 'production-machines-admin', 'production-machines', 'cells-goals-summary', 'cellKpis'],
+  cells: ['cells', 'cells-admin-list', 'cells-goals-summary', 'cellKpis', 'productionDailyGoals', 'production-effective-goals', 'dailyGoals', 'daily-summary-history-goals', 'report', 'manual-daily-report'],
+  production_machines: ['machines-admin-list', 'production-machines-admin', 'production-machines', 'cells-goals-summary', 'cellKpis', 'manual-daily-report'],
   production_entries: ['production', 'productionEntries', 'recent-entries', 'daily-summary-history', 'test-entries-list', 'mes-hub-kpis', 'cellKpis', 'oeeStats', 'downtimeStats', 'gamification-production-teams', 'dashboard-production-year-bounds', 'daily-summary-year-bounds', 'report', 'annual-production-history'],
   production_daily_goals: ['productionDailyGoals', 'production-daily-goals', 'production-effective-goals', 'cells-goals-summary', 'dailyGoals', 'daily-summary-history-goals', 'cellKpis', 'goals-list', 'report', 'collection-kpis', 'cell-detailed-stats', 'oeeStats', 'gamification-production-teams', 'people-goal-context', 'people-dashboard-sources', 'people-workspace'],
   production_stage_policies: ['production-stage-policies'],

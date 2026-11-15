@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getDashboardPeriodRange, isAnnualFilterActive, nextCalendarDate } from '@/lib/dashboardPeriod';
+import { fetchMachineGoals } from '@/lib/machineGoals';
 
 const PAGE_SIZE = 1000;
 
@@ -37,6 +38,8 @@ export const DASHBOARD_PRODUCTION_SELECT = [
   'edge_meters',
   'pieces_quantity',
   'covers_quantity',
+  'machine_id',
+  'machine_name',
 ].join(',');
 
 // This is a query scope, not an authorization boundary: RLS independently
@@ -128,7 +131,7 @@ export async function fetchDashboardDailyGoals(referenceDate, year, options = {}
 export async function fetchDashboardGoalContext(referenceDate, year, options = {}) {
   assertRead(options);
   const names = scopeNames(options);
-  if (names?.length === 0) return { goals: [], calendar: [] };
+  if (names?.length === 0) return { goals: [], calendar: [], machineGoals: [], range: null };
   const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
   const loadCalendar = async () => {
     const rows = [];
@@ -152,7 +155,10 @@ export async function fetchDashboardGoalContext(referenceDate, year, options = {
   assertRead(options);
   const calendar = await loadCalendar();
   assertRead(options);
-  return { goals, calendar };
+  // Metas por máquina: mesma vigência; a célula sem meta própria usa a soma delas.
+  const machineGoals = await fetchMachineGoals({ endDate, cellNames: names, signal: options.signal, assertScope: options.assertScope });
+  assertRead(options);
+  return { goals, calendar, machineGoals, range: { startDate, endDate } };
 }
 
 const qualityZone = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', timeZoneName: 'shortOffset' });
