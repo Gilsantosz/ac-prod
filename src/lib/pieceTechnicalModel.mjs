@@ -1,4 +1,5 @@
 import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
+import { profileSegmentIssues, sampleProfileSegments } from './pieceProfilePath.mjs';
 import { materialPattern } from './pieceCutPlanSource.mjs';
 
 export const TECHNICAL_FACES = ['A', 'B', 'X-', 'X+', 'Y-', 'Y+'];
@@ -48,8 +49,8 @@ function intersects(a, b, c, d) {
   return on(a, b, c) || on(a, b, d) || on(c, d, a) || on(c, d, b);
 }
 
-export function technicalPolygonIssues(path) {
-  if (!Array.isArray(path) || path.length < 3 || path.length > 128 || !path.every(numberPair)) return ['Contorno fechado precisa de 3 a 128 pontos em milímetros.'];
+export function technicalPolygonIssues(path, limit = 128) {
+  if (!Array.isArray(path) || path.length < 3 || path.length > limit || !path.every(numberPair)) return ['Contorno fechado precisa de 3 a 128 pontos em milímetros.'];
   const points = path.length > 3 && path[0].every((v, i) => v === path.at(-1)[i]) ? path.slice(0, -1) : path;
   if (new Set(points.map(p => p.join(':'))).size !== points.length) return ['O contorno contém pontos repetidos.'];
   const area = points.reduce((sum, p, i) => sum + p[0] * points[(i + 1) % points.length][1] - p[1] * points[(i + 1) % points.length][0], 0) / 2;
@@ -72,6 +73,18 @@ export function technicalOperationIssues(op, dimensions) {
   if (op.type === 'profile') {
     if (!['A', 'B'].includes(op.face) || op.purpose !== 'final_outline' || !confirmed(op, 'profile')) issues.push('Confirme que o contorno representa a peça final.');
     issues.push(...technicalPolygonIssues(op.path));
+    if (op.segments) {
+      if (!confirmed(op, 'curves')) issues.push('Linhas, arcos e raios pendentes de conferência.');
+      issues.push(...profileSegmentIssues(op.segments));
+      const sampled = sampleProfileSegments(op.segments);
+      if (sampled) {
+        issues.push(...technicalPolygonIssues(sampled, 2048));
+        if (sampled.some(p => p[0] < -1e-6 || p[1] < -1e-6 || p[0] > frame.width + 1e-6 || p[1] > frame.height + 1e-6)) issues.push('Arco fora das medidas estruturadas da peça.');
+      }
+    }
+    if (op.roundover) {
+      if (!confirmed(op, 'roundover') || !positive(op.roundover.radius) || op.roundover.radius * 2 >= dimensions[2] || op.roundover.section !== 'quarter_circle' || op.roundover.faces !== 'both') issues.push('Arredondamento na espessura requer seção circular, raio e ambas as faces conferidos.');
+    }
     if (!confirmed(op, 'path')) issues.push('Trajeto do contorno pendente.');
     if (Array.isArray(op.path) && op.path.some(p => numberPair(p) && (p[0] < 0 || p[1] < 0 || p[0] > frame.width || p[1] > frame.height))) issues.push('Contorno fora das medidas estruturadas da peça.');
     return issues;
@@ -84,6 +97,8 @@ export function technicalOperationIssues(op, dimensions) {
     if (!positive(op.diameter) || !confirmed(op, 'diameter')) issues.push('Diâmetro pendente de conferência.');
     if (finite(op.x) && finite(op.y) && positive(op.diameter) && (op.x - op.diameter / 2 < 0 || op.y - op.diameter / 2 < 0 || op.x + op.diameter / 2 > frame.width || op.y + op.diameter / 2 > frame.height)) issues.push('Furação ultrapassa o limite da face.');
   } else if (op.type === 'slot' || op.type === 'pocket') {
+    if (op.subtype === 'crease' && (!confirmed(op, 'section') || !['rectangular', 'v'].includes(op.section))) issues.push('Seção do vinco pendente de conferência.');
+    if (op.section === 'v' && (!confirmed(op, 'section') || op.type !== 'slot' || op.path?.length !== 2 || op.end_style !== 'square' || op.through !== false)) issues.push('Sulco em V requer trajeto reto, extremidades retas, seção e profundidade cega conferidos.');
     if (Array.isArray(op.path) && op.path.length >= 3) {
       issues.push(...technicalPolygonIssues(op.path));
       if (!confirmed(op, 'path')) issues.push('Perfil final da cavidade pendente de conferência.');
@@ -214,7 +229,7 @@ export function technicalModelSignature(piece, document) {
   const normalized = normalizeTechnicalDocument(piece, document);
   return JSON.stringify({ dimensions: normalized.dimensions, frame: normalized.frame, operations: normalized.operations,
     material: document?.material,base_material:piece?.material,base_color:piece?.color,grain: document?.grain,cut_plan_grain:piece?.cut_plan?.grain, edges: normalized.edges,
-    annotations:normalized.annotations,drawing:document?.drawing||document?.drawing_revision,revision: document?.revision, source_revision: document?.source_revision });
+    annotations:normalized.annotations,reconstruction:piece?.drawing_reconstruction?.profile,drawing:document?.drawing||document?.drawing_revision,revision: document?.revision, source_revision: document?.source_revision });
 }
 
 /** An explicit source mapping always produces a new draft and preserves native values. */
@@ -237,6 +252,12 @@ export function transformTechnicalSource(document, dimensions, options) {
     if(!['A','B'].includes(op.face))return result;
     if(finite(op.x)&&finite(op.y))[result.x,result.y]=transform([op.x,op.y]);
     if(Array.isArray(op.path)&&op.path.every(numberPair))result.path=op.path.map(transform);
+    if(Array.isArray(op.segments)) {
+      const reverses = (options.source_origin === 'top-left') !== (mirrorX !== mirrorY);
+      result.segments = op.segments.map(segment => ({ ...segment, from:transform(segment.from), to:transform(segment.to),
+        ...(segment.type === 'arc' ? { center:transform(segment.center), clockwise:reverses ? !segment.clockwise : segment.clockwise } : {}) }));
+      result.confirmed.curves = false;
+    }
     if(finite(op.angle)){
       let a=op.angle*(options.source_origin==='top-left'?-1:1)+rotation;
       if(mirrorX)a=180-a;if(mirrorY)a=-a;result.angle=((a%360)+360)%360;result.confirmed.angle=false;
@@ -246,7 +267,7 @@ export function transformTechnicalSource(document, dimensions, options) {
   return {...original,native_document:native,state:'pending',validation:{...original.validation,validated:false},
     frame:{...original.frame,confirmed:false,drawing_transform:{...options,source_width_mm:width,source_height_mm:height,output_width_mm:outputWidth,output_height_mm:outputHeight},
       dimension_conflict:Math.abs(outputWidth-dimensions[0])>1e-8||Math.abs(outputHeight-dimensions[1])>1e-8},
-    operations:[...(native.operations||[]).map(op=>map({...op,...(original.operations||[]).find(current=>current.id===op.id),x:op.x,y:op.y,path:op.path,angle:op.angle})),
+    operations:[...(native.operations||[]).map(op=>map({...op,...(original.operations||[]).find(current=>current.id===op.id),x:op.x,y:op.y,path:op.path,segments:op.segments,angle:op.angle})),
       ...(original.operations||[]).filter(op=>!(native.operations||[]).some(source=>source.id===op.id)).map(op=>({...op,state:'pending',confirmed:{...op.confirmed,position:false,path:false}}))],
     annotations:(native.annotations||[]).map(map)};
 }

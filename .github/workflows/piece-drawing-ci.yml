@@ -1,0 +1,38 @@
+name: Piece drawing reconstruction
+on:
+  pull_request:
+    paths: ['src/lib/pieceDrawing*', 'src/lib/pieceReconstruction*', 'src/lib/pieceRasterEvidence*', 'src/lib/pieceProfilePath*', 'src/lib/pieceTechnical*', 'src/lib/pieceLabelDrawingService*', 'src/lib/pcpDiagram*', 'src/components/assembly/**', 'tests/fixtures/piece-reconstruction/**', 'tests/piece-drawing/**', 'tests/e2e/piece-reconstruction.spec.js', 'supabase/migrations/*piece_drawing_sources*', 'supabase/rollbacks/*piece_drawing_sources*', '.github/workflows/piece-drawing-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reconstruct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      VITE_APP_BASE: /ac-prod/
+      VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+      VITE_SUPABASE_ANON_KEY: fixture-public-key
+      VITE_CONSULTATION_PAGING_V2: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Source, calibration, mesh and review regressions
+        run: npx vitest run src/lib/pieceReconstruction.test.js src/lib/pieceReconstructionClient.test.js src/lib/pieceTechnicalGeometry.test.js src/lib/pieceTechnicalModel.test.js src/lib/pieceReferenceFormats.test.js src/lib/pieceDrawingHoles.test.js src/lib/pieceRasterEvidence.test.js src/lib/pieceLabelDrawingService.worker.test.js src/lib/pcpDiagramClient.test.js src/lib/pcpDiagramProcessor.test.js src/lib/pieceCutPlanSource.test.js src/lib/pieceMaterialAppearance.test.js src/lib/pieceSurfaceTexture.test.js src/lib/orderConsultationService.paging.test.js src/components/assembly/PieceTechnicalEditor.test.jsx src/components/assembly/PieceSourceEvidence.test.jsx
+      - run: node tests/piece-drawing/database.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/e2e/piece-reconstruction.spec.js --workers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: piece-drawing-browser
+          path: test-results/
+          retention-days: 14

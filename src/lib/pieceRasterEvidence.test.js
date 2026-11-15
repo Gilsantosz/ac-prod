@@ -23,7 +23,7 @@ describe('raster marks retain evidence without manufacturing geometry',()=>{
   expect(marks).toHaveLength(6);
   expect(result.annotations.filter(a=>a.type==='linear_mark')).toHaveLength(1);
   const left=marks.filter(a=>a.x<30).sort((a,b)=>a.y-b.y);
-  expect(left[1].y-left[0].y).toBeLessThan(left[2].y-left[1].y);
+  expect(left[1].y-left[0].y).toBeGreaterThan(left[2].y-left[1].y);
   expect(result.operations).toEqual([]);
   expect(marks.every(a=>a.diameter===null&&a.depth===null&&!a.confirmed.position)).toBe(true);
   expect(result.calibration.uncertainty.manufacturing_tolerance_mm).toBeNull();
@@ -33,13 +33,13 @@ describe('raster marks retain evidence without manufacturing geometry',()=>{
   const result=extractRasterEvidence(diagram({marks:false}),[350,152,15]);
   expect(result.annotations).toEqual([]);expect(result.operations).toEqual([]);
  });
- it('refuses cropped, rotated and nonuniformly scaled drawings',()=>{
+ it('refuses divergent crops/scales and records a rotated source',()=>{
   const crop=extractRasterEvidence(diagram({cropped:true}),[350,152,15]);
   expect(crop.calibration.status).toBe('unavailable');expect(crop.annotations).toEqual([]);
   const distorted=extractRasterEvidence(diagram({distort:1.2}),[350,152,15]);
   expect(distorted.calibration.status).toBe('unavailable');
   const rotated=extractRasterEvidence(diagram(),[152,350,15]);
-  expect(rotated.calibration.reason).toContain('Rotação');
+  expect(rotated.calibration.status).toBe('candidate'); expect(rotated.calibration.rotation_degrees).toBe(90);
  });
  it('accepts bounded RGBA pixels and refuses malformed or oversized buffers',()=>{
   const source=diagram(),rgba=new Uint8ClampedArray(source.width*source.height*4);
@@ -52,8 +52,8 @@ describe('raster marks retain evidence without manufacturing geometry',()=>{
   const raster=extractRasterEvidence(diagram(),[350,152,15]);
   const reference={dimensions_mm:[350,152,15],operations:[20,52,115].flatMap(y=>[10,330].map(x=>({type:'hole',x,y})))};
   const result=compareRasterToTechnical(raster,reference);
-  expect(result.confirmed).toBe(false);expect(result.comparisons.find(c=>c.name==='identity').within_visual_uncertainty,JSON.stringify(result)).toBe(true);
-  expect(result.comparisons.find(c=>c.name==='mirror_y').within_visual_uncertainty).toBe(false);
+  expect(result.confirmed).toBe(false);expect(result.comparisons.find(c=>c.name==='mirror_y').within_visual_uncertainty,JSON.stringify(result)).toBe(true);
+  expect(result.comparisons.find(c=>c.name==='identity').within_visual_uncertainty).toBe(false);
   expect(result.comparisons.every(c=>!c.confirmed && c.manufacturing_tolerance_mm===null)).toBe(true);
  });
 });

@@ -1,9 +1,10 @@
 import { analyzeDiagram } from './pcpDiagram.mjs';
+import { reconstructContour, rectangularDrawingFrame, internalDrawingProfiles, pixelToPiece, DRAWING_RECONSTRUCTION_VERSION } from './pieceDrawingContour.mjs';
 
 // Holes drawn on the Promob drawing (filled dots inside the piece outline), placed on face A
 // in millimetres. The drawing is a raster: positions carry about one pixel of uncertainty and
 // diameters/depths are not encoded, so every hole is marked as estimated, never as a program.
-export const DRAWING_HOLES_VERSION = 'drawing-holes-3';
+export const DRAWING_HOLES_VERSION = DRAWING_RECONSTRUCTION_VERSION;
 const MAX_PIXELS = 4_000_000;
 
 /** Rebuilds the binary image from the lossless vector (ink rectangles) used by labels and reports. */
@@ -11,8 +12,11 @@ export function maskFromVector(vector) {
   const width = Number(vector?.width), height = Number(vector?.height);
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width * height > MAX_PIXELS || !Array.isArray(vector.rects)) return null;
   const mask = new Uint8Array(width * height);
+  if (vector.rects.length > 30000) return null;
   for (const rect of vector.rects) {
+    if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isInteger)) return null;
     const [x, y, w, h] = rect;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > width || y + h > height) return null;
     for (let row = Math.max(0, y); row < Math.min(height, y + h); row++) mask.fill(1, row * width + Math.max(0, x), row * width + Math.min(width, x + w));
   }
   return { width, height, mask };
@@ -32,11 +36,12 @@ function outlineStroke(image, frame) {
   return solid.length ? solid[Math.floor(solid.length / 2)] : 3;
 }
 
-function interiorBlobs(image, frame) {
+function interiorBlobs(image, frame, physicalFrame) {
   const { width, mask } = image, seen = new Uint8Array(mask.length), stack = new Int32Array(mask.length), blobs = [];
   // Skip only the outline stroke itself; ink touching the outline is never a hole dot.
   const inset = Math.max(2, outlineStroke(image, frame) + 1);
-  const x0 = frame.x + inset, x1 = frame.x + frame.w - 1 - inset, y0 = frame.y + inset, y1 = frame.y + frame.h - 1 - inset;
+  const x0 = physicalFrame ? physicalFrame.left[1] + 1 : frame.x + inset, x1 = physicalFrame ? physicalFrame.right[0] - 1 : frame.x + frame.w - 1 - inset,
+    y0 = physicalFrame ? physicalFrame.top[1] + 1 : frame.y + inset, y1 = physicalFrame ? physicalFrame.bottom[0] - 1 : frame.y + frame.h - 1 - inset;
   if (x1 <= x0 || y1 <= y0) return blobs;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const origin = y * width + x;
@@ -51,7 +56,7 @@ function interiorBlobs(image, frame) {
         if (q >= 0 && mask[q] && !seen[q]) { seen[q] = 1; stack[length++] = q; }
       }
     }
-    if (!touches) blobs.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, count });
+    blobs.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, count, touches });
     if (blobs.length > 2000) break;
   }
   return blobs;
@@ -70,7 +75,7 @@ function isFilledDot(image, blob, frame) {
     horizontal += at(x, y) === at(blob.w - 1 - x, y) ? 1 : 0;
     vertical += at(x, y) === at(x, blob.h - 1 - y) ? 1 : 0;
   }
-  return Math.min(horizontal, vertical) / (blob.w * blob.h) >= 0.8;
+  return Math.min(horizontal, vertical) / (blob.w * blob.h) >= 0.7;
 }
 
 // Two dots drawn touching (dowel pairs, double holes) form one blob about twice as long:
@@ -132,11 +137,17 @@ function enclosedDiscs(image, frame) {
 
 /**
  * Edge-band sides marked (B1…) around the drawing, as piece faces. axis 0: image horizontal is
- * the length (X), image up is +Y; axis 1: image horizontal is the width (Y), image up is +X.
+ * the length (X), image up is +Y; axis 1 is a clockwise raster rotation of 90°.
  */
-export function drawingEdgeFaces(sides, axis) {
+export function drawingEdgeFaces(sides, axis, rotation = axis === 1 ? 90 : 0) {
   if (!Array.isArray(sides) || ![0, 1].includes(axis)) return [];
-  const map = axis === 0 ? { left: 'X-', right: 'X+', top: 'Y+', bottom: 'Y-' } : { left: 'Y-', right: 'Y+', top: 'X+', bottom: 'X-' };
+  const maps = {
+    0: { left: 'X-', right: 'X+', top: 'Y+', bottom: 'Y-' },
+    90: { left: 'Y-', right: 'Y+', top: 'X-', bottom: 'X+' },
+    180: { left: 'X+', right: 'X-', top: 'Y-', bottom: 'Y+' },
+    270: { left: 'Y+', right: 'Y-', top: 'X+', bottom: 'X-' },
+  };
+  const map = maps[rotation]; if (!map) return [];
   return [...new Set(sides.map(side => map[side]).filter(Boolean))];
 }
 
@@ -145,35 +156,114 @@ export function drawingEdgeFaces(sides, axis) {
  * @param rawCells the piece's CSV row, used to confirm which image axis is the length (F)
  * @param dimensions [length F, width G, thickness] in mm, as pieceBoxDimensions
  */
-export function estimateDrawingHoles(vector, rawCells, dimensions) {
-  const empty = reason => ({ version: DRAWING_HOLES_VERSION, holes: [], reason });
-  const dims = Array.isArray(dimensions) ? dimensions.map(Number) : null;
-  if (!dims || dims.length < 2 || !dims.slice(0, 2).every(v => Number.isFinite(v) && v > 0)) return empty('Medidas da peça indisponíveis.');
+export function estimateDrawingHoles(vector, rawCells, dimensions, options = {}) {
   const image = maskFromVector(vector);
-  if (!image) return empty('Desenho indisponível.');
-  const analysis = analyzeDiagram(image, Array.isArray(rawCells) ? [{ raw_cells: rawCells }] : []);
-  const frame = analysis.frame;
-  if (!frame || frame.w < 20 || frame.h < 8) return empty('Contorno da peça não identificado no desenho.');
-  const ratio = frame.w / frame.h;
-  const axis = Number.isInteger(analysis.horizontal_axis) ? analysis.horizontal_axis
-    : Math.abs(Math.log(ratio / (dims[0] / dims[1]))) <= Math.abs(Math.log(ratio / (dims[1] / dims[0]))) ? 0 : 1;
-  const error = Math.abs(Math.log(ratio / (axis === 0 ? dims[0] / dims[1] : dims[1] / dims[0])));
-  if (error > 0.2) return empty('Proporção do desenho diverge das medidas; furos não posicionados.');
-  // axis 0: image horizontal = length (F); axis 1: image horizontal = width (G).
-  const [lengthPx, widthPx] = axis === 0 ? [frame.w, frame.h] : [frame.h, frame.w];
-  const mmPerPixel = Math.max(dims[0] / lengthPx, dims[1] / widthPx);
-  const dots = interiorBlobs(image, frame).flatMap(blob => isFilledDot(image, blob, frame) ? [blob] : twinDots(image, blob, frame))
+  if (!image) return { version: DRAWING_HOLES_VERSION, holes: [], annotations: [], reason: 'Desenho indisponível.' };
+  return reconstructDrawing(image, rawCells, dimensions, { ...options, source: { ...options.source,
+    vector_origin: vector.origin || [0,0], original_pixels: [vector.source_width || vector.width, vector.source_height || vector.height] } });
+}
+
+const pointInside = (p, path) => {
+  let inside = false;
+  for (let i = 0, j = path.length - 1; i < path.length; j = i++) {
+    const a = path[i], b = path[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+};
+
+function diagonalTrace(image, blob, stroke) {
+  if (Math.min(blob.w,blob.h) < stroke * 2 || Math.max(blob.w,blob.h) < Math.max(12,stroke*4)) return null;
+  const points=[];let sx=0,sy=0,xx=0,yy=0,xy=0;
+  for(let y=blob.y;y<blob.y+blob.h;y++)for(let x=blob.x;x<blob.x+blob.w;x++)if(image.mask[y*image.width+x]) {
+    points.push([x,y]);sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;
+  }
+  const n=points.length;if(n<12)return null;
+  const cx=sx/n,cy=sy/n,angle=.5*Math.atan2(2*(xy/n-cx*cy),xx/n-cx*cx-yy/n+cy*cy),ux=Math.cos(angle),uy=Math.sin(angle);
+  let min=Infinity,max=-Infinity,across=0;
+  for(const [x,y]of points){const u=(x-cx)*ux+(y-cy)*uy;min=Math.min(min,u);max=Math.max(max,u);across=Math.max(across,Math.abs(-(x-cx)*uy+(y-cy)*ux));}
+  if(across>stroke*.8 || max-min<stroke*6)return null;
+  return [[cx+min*ux,cy+min*uy],[cx+max*ux,cy+max*uy]];
+}
+
+/** The same calibrated perimeter/marks feed 3D, the original overlay and technical review. */
+export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
+  const dims = dimensions?.map(Number), rectangularFrame = rectangularDrawingFrame(image);
+  const result = reconstructContour(image, dims, { ...options, rectangularFrame });
+  const { calibration, profile } = result;
+  const base = { version: DRAWING_HOLES_VERSION, ...result, holes: [], annotations: [], operations: [], edge_sides: [],
+    source: options.source, reason: calibration.reason || '', dimensions_mm: dims };
+  if (!profile) return base;
+  const r = calibration.source_region, stroke = result.stroke_pixels;
+  const frame = { x: Math.max(0, Math.floor(r.x - stroke / 2)), y: Math.max(0, Math.floor(r.y - stroke / 2)),
+    w: Math.ceil(r.width + stroke), h: Math.ceil(r.height + stroke) };
+  frame.w = Math.min(frame.w, image.width - frame.x); frame.h = Math.min(frame.h, image.height - frame.y);
+  const blobs = interiorBlobs(image, frame, rectangularFrame);
+  const dots = blobs.flatMap(blob => isFilledDot(image, blob, frame) ? [blob] : twinDots(image, blob, frame))
     .map(blob => ({ ...blob, cx: blob.x + (blob.w - 1) / 2, cy: blob.y + (blob.h - 1) / 2 }));
-  const holes = [...dots, ...enclosedDiscs(image, frame)].sort((a, b) => a.cx - b.cx || a.cy - b.cy).map((blob, index) => {
-    const { cx, cy } = blob;
-    const u = (cx - frame.x) / frame.w, v = (frame.y + frame.h - 1 - cy) / frame.h;
-    const [fx, fy] = axis === 0 ? [u, v] : [v, u];
-    const drawn = ((axis === 0 ? blob.w * dims[0] / frame.w : blob.h * dims[0] / frame.h) + (axis === 0 ? blob.h * dims[1] / frame.h : blob.w * dims[1] / frame.w)) / 2;
-    const x = Math.min(Math.max(fx, 0), 1) * dims[0], y = Math.min(Math.max(fy, 0), 1) * dims[1];
-    return { id: `desenho-furo-${index + 1}`, type: 'hole', face: 'A', x, y,
-      diameter: Math.min(Math.max(drawn, 5), Math.min(blob.ring ? 40 : 35, dims[1] * 0.6)), depth: null, through: null,
-      estimated: true, source: blob.ring ? 'Desenho Promob · círculo vazado (posição estimada)' : 'Desenho Promob (posição estimada)' };
+  const source = (blob, kind) => ({ ...options.source, kind, parser_version: DRAWING_HOLES_VERSION,
+    pixel_region: { x: blob.x, y: blob.y, width: blob.w, height: blob.h },
+    original_pixel_region: { x: blob.x + (options.source?.vector_origin?.[0] || 0), y: blob.y + (options.source?.vector_origin?.[1] || 0), width: blob.w, height: blob.h },
+    uncertainty: calibration.uncertainty });
+  const discs = enclosedDiscs(image, frame).filter(ring => !dots.some(dot => Math.hypot(dot.cx - ring.cx, dot.cy - ring.cy) < Math.max(dot.w, dot.h) / 2));
+  const holes = [...dots, ...discs].sort((a, b) => a.cx - b.cx || a.cy - b.cy).flatMap((blob, index) => {
+    const [x, y] = pixelToPiece([blob.cx, blob.cy], calibration);
+    if (!pointInside([x, y], profile.path)) return [];
+    return [{ id: `desenho-furo-${index + 1}`, type: 'hole', face: options.face || null, display_face: options.face || 'A', x, y,
+      diameter: null, depth: null, through: null, estimated: true, state: 'pending',
+      source: source(blob, blob.ring ? 'raster_circle' : 'raster_center'),
+      pending_parameters: ['face', 'diameter', 'depth', 'through'], confirmed: {} }];
   });
-  return { version: DRAWING_HOLES_VERSION, holes, axis, uncertainty_mm: mmPerPixel, edge_sides: analysis.sides || [],
-    reason: holes.length ? '' : 'Nenhum furo marcado no desenho desta peça.' };
+  // Thin straight traces can be grooves, folds, dimensions or direction marks. Keep
+  // their geometry as evidence; only a section/depth from a reference makes a cut.
+  const lineCandidates = blobs.filter(b => (b.w >= Math.max(12, stroke * 4) && b.h <= stroke * 1.5 && b.w > b.h * 6)
+    || (b.h >= Math.max(12, stroke * 4) && b.w <= stroke * 1.5 && b.h > b.w * 6));
+  const lines = [];
+  for (const blob of lineCandidates) {
+    const horizontal = blob.w >= blob.h;
+    const pair = lines.find(line => line.horizontal === horizontal
+      && Math.abs((horizontal ? line.blob.y + line.blob.h / 2 : line.blob.x + line.blob.w / 2) - (horizontal ? blob.y + blob.h / 2 : blob.x + blob.w / 2)) <= stroke * 4
+      && Math.abs(horizontal ? line.blob.x - blob.x : line.blob.y - blob.y) <= stroke * 2);
+    if (pair) {
+      const x = Math.min(pair.blob.x, blob.x), y = Math.min(pair.blob.y, blob.y);
+      pair.blob = { x, y, w: Math.max(pair.blob.x + pair.blob.w, blob.x + blob.w) - x, h: Math.max(pair.blob.y + pair.blob.h, blob.y + blob.h) - y };
+      pair.paired = true;
+    } else lines.push({ blob: { ...blob }, horizontal, paired: false });
+  }
+  const marks = lines.flatMap(({ blob, horizontal, paired }, index) => {
+    const center = [blob.x + (blob.w - 1) / 2, blob.y + (blob.h - 1) / 2];
+    const [x, y] = pixelToPiece(center, calibration);
+    if (!pointInside([x, y], profile.path)) return [];
+    const path = (horizontal ? [[blob.x, center[1]], [blob.x + blob.w - 1, center[1]]] : [[center[0], blob.y], [center[0], blob.y + blob.h - 1]]).map(p => pixelToPiece(p, calibration));
+    return [{ id: `desenho-traco-${index + 1}`, type: paired ? 'slot' : 'linear_mark', face: options.face || null, display_face: options.face || 'A',
+      x, y, path, width: null, depth: null, through: null, end_style: null, estimated: true, state: 'pending',
+      pending_parameters: paired ? ['face', 'width', 'depth', 'through', 'end_style'] : ['interpretation', 'face', 'section', 'depth'],
+      source: source(blob, paired ? 'raster_parallel_lines' : 'raster_line'), confirmed: {} }];
+  });
+  for (const blob of blobs.filter(blob => !lineCandidates.includes(blob))) {
+    const pixelPath=diagonalTrace(image,blob,stroke);if(!pixelPath)continue;
+    const path=pixelPath.map(p=>pixelToPiece(p,calibration)),x=(path[0][0]+path[1][0])/2,y=(path[0][1]+path[1][1])/2;
+    if(!pointInside([x,y],profile.path))continue;
+    marks.push({id:`desenho-traco-${marks.length+1}`,type:'linear_mark',face:options.face||null,display_face:options.face||'A',x,y,path,
+      width:null,depth:null,through:null,end_style:null,estimated:true,state:'pending',confirmed:{},
+      pending_parameters:['interpretation','face','section','depth'],source:source(blob,'raster_diagonal_line')});
+  }
+  const profiles = internalDrawingProfiles(image, r, stroke).filter(blob => !marks.some(mark => {
+    const region = mark.source.pixel_region;
+    return blob.x >= region.x - stroke && blob.y >= region.y - stroke && blob.x + blob.w <= region.x + region.width + stroke && blob.y + blob.h <= region.y + region.height + stroke;
+  })).map((blob, index) => {
+    const [x,y] = pixelToPiece([blob.x + blob.w / 2, blob.y + blob.h / 2], calibration);
+    return { id: `desenho-perfil-${index + 1}`, type: 'pocket', face: options.face || null, display_face: options.face || 'A', x, y,
+      path: blob.path.map(p => pixelToPiece(p, calibration)), width: null, depth: null, through: null, state: 'pending', estimated: true,
+      pending_parameters: ['face','path','depth','through'], source: source(blob, 'raster_internal_profile'), confirmed: {} };
+  });
+  const edge = analyzeDiagram(image, Array.isArray(rawCells) ? [{ raw_cells: rawCells }] : []);
+  const rawDims = [5, 6, 7].map(i => Number(String(rawCells?.[i] || '').replace(',', '.')));
+  const conflicts = rawDims.flatMap((n, i) => n > 0 && Math.abs(n - dims[i]) > .001 ? [{ axis: ['F / X', 'G / Y', 'H / espessura'][i], pcp_mm: n, registered_mm: dims[i] }] : []);
+  calibration.dimension_conflicts = conflicts;
+  // A conflicting occurrence cannot borrow another set of scales silently.
+  if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
+  return { ...base, holes, annotations: [...holes, ...marks, ...profiles], axis: calibration.horizontal_axis,
+    edge_sides: edge.sides || [], uncertainty_mm: calibration.uncertainty.localization_mm,
+    reason: holes.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.' };
 }

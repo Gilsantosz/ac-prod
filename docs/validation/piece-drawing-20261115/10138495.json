@@ -1,0 +1,62 @@
+{
+  "name": "10138495",
+  "title": "Fundo 10138495",
+  "source_hash": "e52db342565152b1f35741fa74e496c9c5e402090518a119aa1697fc84ec765c",
+  "source_file": "FUN00096107A.bmp",
+  "source_row": 729,
+  "dimensions_mm": [
+    2180,
+    620,
+    6
+  ],
+  "image_pixels": [
+    800,
+    583
+  ],
+  "calibration": {
+    "status": "candidate",
+    "confirmed": false,
+    "source_region": {
+      "x": 53,
+      "y": 211,
+      "width": 742.5,
+      "height": 211.5
+    },
+    "dimensions_mm": [
+      2180,
+      620,
+      6
+    ],
+    "mm_per_pixel": [
+      2.936026936026936,
+      2.9314420803782504
+    ],
+    "rotation_degrees": 0,
+    "horizontal_axis": 0,
+    "relative_aspect_error": 0.0015628055534755213,
+    "clipped_stroke": true,
+    "orientation": "Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.",
+    "uncertainty": {
+      "localization_pixels": 6.7,
+      "localization_mm": 19.67138047138047,
+      "manufacturing_tolerance_mm": null
+    },
+    "dimension_conflicts": []
+  },
+  "deviation": {
+    "contour_vs_dimensional_reference_mm": 0,
+    "contour_reference": "Retângulo nominal PCP; não estabelece raio ou tolerância do desenho.",
+    "centers_vs_known_reference_mm": [],
+    "maximum_center_residual_mm": null
+  },
+  "applied_operations": [
+    "drawing-outline"
+  ],
+  "confirmed_test_operations": [],
+  "pending_operations": [],
+  "source_program_comparisons": [],
+  "geometry_issues": [],
+  "automatic_real_piece_only": true,
+  "local_dimensional_bench_only": false,
+  "visual_precision_is_not_manufacturing_tolerance": true
+}

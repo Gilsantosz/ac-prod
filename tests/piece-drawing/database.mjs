@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+const db = new PGlite();
+await db.exec(`CREATE SCHEMA private; CREATE ROLE anon; CREATE ROLE authenticated;
+CREATE TABLE public.production_pieces(id uuid primary key,pcp_import_batch_id uuid,traceability_code text,is_active boolean);
+CREATE TABLE public.pcp_import_rows(id uuid,batch_id uuid,barcode_normalized text,row_number integer,row_hash text,raw_cells jsonb);
+CREATE TABLE private.piece_reference_files_v2(id uuid,sector_id uuid,batch_id uuid,is_current boolean,kind text,state text,file_key text,original_name text,sha256 text,revision int,analysis jsonb);
+CREATE TABLE private.piece_reference_links_v2(file_id uuid,piece_id uuid);
+CREATE FUNCTION private.ws_requested_sector() RETURNS uuid LANGUAGE sql AS $$SELECT current_setting('test.sector')::uuid$$;
+CREATE FUNCTION private.piece_technical_access_v2(uuid,boolean) RETURNS boolean LANGUAGE sql AS $$SELECT current_setting('test.allowed')='true' AND $1='00000000-0000-4000-8000-000000000001'::uuid AND private.ws_requested_sector()='00000000-0000-4000-8000-000000000003'::uuid$$;`);
+await db.exec(await readFile('supabase/migrations/20261115053000_piece_drawing_sources.sql','utf8'));
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const row=Array(33).fill('');row[15]='PROG-A';row[16]='PROG-B';
+await db.query('insert into production_pieces values($1,$2,$3,true)',[id(1),id(2),'12345678']);
+await db.query('insert into pcp_import_rows values($1,$2,$3,7,$4,$5)',[id(4),id(2),'12345678','row-revision',JSON.stringify(row)]);
+for(const [n,key,sector,batch,current]of [[5,'PROG-A.CIX',3,2,true],[6,'PROG-B.XML',3,2,true],[7,'PROG-A.CIX',8,2,true],[9,'PROG-A.CIX',3,10,true],[11,'PROG-A.CIX',3,2,false],[12,'PROG-A-SIMILAR.CIX',3,2,true]]){
+ await db.query('insert into private.piece_reference_files_v2 values($1,$2,$3,$4,\'machining\',\'review_required\',$5,$5,$6,2,$7)',[id(n),id(sector),id(batch),current,key,`hash-${n}`,JSON.stringify({operations:[{type:'hole',diameter:8}],preview_data_url:'private-preview'})]);
+ await db.query('insert into private.piece_reference_links_v2 values($1,$2)',[id(n),id(1)]);
+}
+await db.exec(`SET test.allowed='true'; SET test.sector='${id(3)}'`);
+const result=(await db.query('select public.piece_drawing_sources_v1($1) as data',[id(1)])).rows[0].data;
+assert.deepEqual(result.references.map(r=>r.face),['A','B']);assert.equal(result.references.length,2);assert.equal(result.row_hash,'row-revision');assert.equal(result.references[0].analysis.operations[0].diameter,8);assert.ok(!('preview_data_url'in result.references[0].analysis));
+await db.exec(`SET test.sector='${id(8)}'`);await assert.rejects(db.query('select public.piece_drawing_sources_v1($1)',[id(1)]),e=>e.code==='42501');
+await db.exec(`SET test.sector='${id(3)}'; SET test.allowed='false'`);await assert.rejects(db.query('select public.piece_drawing_sources_v1($1)',[id(1)]),e=>e.code==='42501');
+await db.exec(`SET test.allowed='true'`);
+await db.query('insert into pcp_import_rows values($1,$2,$3,8,$4,$5)',[id(13),id(2),'12345678','duplicate',JSON.stringify(row)]);
+assert.deepEqual((await db.query('select public.piece_drawing_sources_v1($1) as data',[id(1)])).rows[0].data.references,[]);
+assert.equal((await db.query("select has_function_privilege('anon','public.piece_drawing_sources_v1(uuid)','execute') as allowed")).rows[0].allowed,false);
+await db.exec(await readFile('supabase/rollbacks/20261115053000_piece_drawing_sources.sql','utf8'));await db.close();
+console.log('PASS: exact P/Q links, current revision, one occurrence, sector/permission denial, ambiguous row, private preview stripping and rollback.');

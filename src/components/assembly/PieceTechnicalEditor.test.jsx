@@ -20,6 +20,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('technical reference editing', () => {
+  it('prefills literal P/Q parameters while preserving provenance and requiring confirmation', async () => {
+    const user = userEvent.setup();
+    const source={file_id:'reference-a',hash:'a'.repeat(64),revision:3,name:'GAV-test.cix'};
+    render(<PieceTechnicalEditor piece={{...piece,drawing_reference_evidence:[{name:'GAV-test.cix',operations:[{id:'reference-a:hole-1',type:'hole',face:'A',x:7.5,y:20,diameter:5,depth:12.5,through:false,source}]}]}}
+      sector={sector} document={{schema_version:1,revision:1,operations:[]}} />);
+    await user.click(screen.getByText('Marcações do desenho · parâmetros técnicos pendentes'));
+    await user.click(screen.getByRole('button',{name:'Cadastrar parâmetros da marcação'}));
+    expect(screen.getByLabelText('Diâmetro (mm)')).toHaveValue(5);
+    expect(screen.getByLabelText('Profundidade (mm)')).toHaveValue(12.5);
+    expect(screen.getByRole('button',{name:'Concluir conferência da operação'})).toBeDisabled();
+    await user.click(screen.getByRole('button',{name:'Salvar rascunho técnico'}));
+    const saved=mocks.workspace.mock.calls.find(([action])=>action==='save')[1].document.operations[0];
+    expect(saved).toMatchObject({diameter:5,depth:12.5,state:'pending',confirmed:{},source:{...source,annotation_id:'reference-a:hole-1'}});
+  });
   it('keeps undocumented dimensions empty and blocks validation of unsaved changes', async () => {
     const user = userEvent.setup();
     render(<PieceTechnicalEditor piece={piece} sector={sector} document={{ schema_version: 1, revision: 1, operations: [] }} />);

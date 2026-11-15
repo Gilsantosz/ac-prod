@@ -133,3 +133,15 @@ export async function loadTechnicalOriginal(piece, sector, signal) {
   drawings.set(cacheKey, result); while (drawings.size > 8) drawings.delete(drawings.keys().next().value);
   return result;
 }
+
+/** Linked reference parameters for the opened occurrence only, under existing sector access. */
+export async function loadPieceDrawingReferences(piece, sector, signal) {
+  guard(sector);
+  let query = supabase.rpc('piece_drawing_sources_v1', { p_piece_id: piece.id });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  guard(sector);
+  if (signal?.aborted) throw Object.assign(new Error('Consulta encerrada.'), { name: 'AbortError' });
+  if (error) throw new Error(error.code === 'PGRST202' ? 'Leitura automática das referências aguarda atualização do serviço. A conferência técnica continua disponível.' : error.message);
+  return data;
+}
