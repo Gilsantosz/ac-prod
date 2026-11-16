@@ -7,12 +7,13 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
   state.telegramActions = [];
   state.whatsappConnected = false;
   state.whatsappActions = [];
+  state.whatsappReports = [];
   await page.route('https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev/reports/**', async route => {
     const request = route.request(), action = new URL(request.url()).pathname.split('/').at(-1);
     const body = request.postDataJSON();
     state.whatsappActions.push({ action, ...body, sector: request.headers()['x-client-info']?.slice(19) });
-    const result = action === 'state' ? { success: true, state: state.whatsappConnected ? 'connected' : 'stopped', phoneSuffix: '0000', canConfigure: true, reports: [] }
-      : action === 'prepare' ? { success: true, id: body.requestId, text: 'Relatório autorizado para WhatsApp: 12 chapas', hasProduction: true, state: 'preview' }
+    const result = action === 'state' ? { success: true, state: state.whatsappConnected ? 'connected' : 'stopped', phoneSuffix: '0000', canConfigure: true, reports: state.whatsappReports }
+      : action === 'prepare' ? { success: true, id: body.requestId, reportType: body.reportType || 'daily_production', text: body.reportType === 'production_goals' ? 'Produção e metas: Corte LSM · 620 chapas · Meta 800 · 77,5%' : 'Relatório autorizado para WhatsApp: 12 chapas', hasProduction: true, state: 'preview', ...(body.reportType === 'production_goals' ? {previewSummary:{title:'Produção e metas por célula',rows:[{cell:'Corte LSM',metricUnit:'sheets',unitLabel:'chapas',produced:620,target:800,attainment:77.5}],totalsByUnit:[{metricUnit:'sheets',unitLabel:'chapas',produced:620,target:800,attainment:77.5}]}} : {}) }
       : { success: true, id: body.id, state: 'queued' };
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(result) });
   });
@@ -111,6 +112,33 @@ test('três canais e WhatsApp pausado preservam o envio Telegram ativo',async({p
  await expect(page.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
  expect(state.telegramActions.some(a=>a.action==='send'||a.action==='toggle_schedule')).toBe(false);
 });
+test('WhatsApp cadastra celular e escolhe o relatório real antes de confirmar',async({page})=>{
+ const state=await setup(page,{ready:true});state.whatsappConnected=true;
+ await page.goto('envio-relatorios?tab=schedules&channel=whatsapp');
+ await page.getByRole('button',{name:'Cadastrar telefone',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Adicionar contato do WhatsApp'});
+ await dialog.getByLabel('Nome do contato',{exact:true}).fill('Contato do WhatsApp de teste');
+ await dialog.getByLabel('Celular com DDD',{exact:true}).fill('(11) 96666-5555');
+ await dialog.getByRole('checkbox',{name:'Permitir Corte LSM para o contato',exact:true}).click();
+ await dialog.getByRole('button',{name:'Salvar e selecionar contato',exact:true}).click();
+ await expect(dialog).not.toBeVisible();
+ await expect(page.getByLabel('Contato do WhatsApp',{exact:true})).toHaveValue('contact:external-created');
+ expect(state.telegramActions.find(action=>action.action==='save_external_contact')).toMatchObject({phone:'+5511966665555',name:'Contato do WhatsApp de teste',cells:['Corte LSM'],enabled:true});
+ await page.getByLabel('Tipo de relatório do WhatsApp',{exact:true}).selectOption('production_goals');
+ await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
+ await expect(page.getByRole('table',{name:'Produção e metas autorizadas para Contato do WhatsApp de teste'})).toBeVisible();
+ expect(state.whatsappActions.find(action=>action.action==='prepare')).toMatchObject({reportType:'production_goals',contactId:'external-created',cells:['Corte LSM']});
+ expect(state.whatsappActions.some(action=>action.action==='send')).toBe(false);
+ await page.getByLabel('Tipo de relatório do WhatsApp',{exact:true}).selectOption('daily_production');
+ await expect(page.getByRole('button',{name:'Enviar pelo LeoFlow',exact:true})).not.toBeVisible();
+ await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
+ await expect(page.getByText('Relatório autorizado para WhatsApp: 12 chapas',{exact:true})).toBeVisible();
+ const prepared=state.whatsappActions.filter(action=>action.action==='prepare');
+ expect(prepared.at(-1)).toMatchObject({reportType:'daily_production',contactId:'external-created'});
+ await page.getByRole('button',{name:'Enviar pelo LeoFlow',exact:true}).click();
+ expect(state.whatsappActions.filter(action=>action.action==='send')).toEqual([{action:'send',id:prepared.at(-1).requestId,confirmed:true,sector:LSM}]);
+});
+
 test('WhatsApp próprio envia a prévia somente após confirmação no setor ativo',async({page})=>{
  const state=await setup(page,{ready:true});state.whatsappConnected=true;
  await page.goto('envio-relatorios?channel=whatsapp');

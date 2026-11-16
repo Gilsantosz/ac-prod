@@ -8,9 +8,11 @@ const actor = '11111111-1111-4111-8111-111111111111';
 const sector = '22222222-2222-4222-8222-222222222222';
 const contact = '33333333-3333-4333-8333-333333333333';
 let activeActor = actor, activeSector = sector, enabled = true, allowed = true, validAuth = true, source = 'Relatório autorizado: 10 peças', admin = false;
+let previewCalls: any[] = [], summaryTarget = 20, wrongPreviewType = false;
 
 beforeEach(() => {
   activeActor = actor; activeSector = sector; enabled = true; allowed = true; validAuth = true; admin = false; source = 'Relatório autorizado: 10 peças';
+  previewCalls = []; summaryTarget = 20; wrongPreviewType = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
     if (url.endsWith('/auth/v1/user')) return Response.json(validAuth ? { id: activeActor } : { error: 'denied' }, { status: validAuth ? 200 : 401 });
@@ -20,7 +22,15 @@ beforeEach(() => {
       if (!allowed) return Response.json({ success: false, error: 'REPORT_ACCESS_DENIED' }, { status: 403 });
       if (body.action === 'state') return Response.json({ success: true, sector: { id: activeSector }, canConfigureBot: admin,
         contacts: [{ id: contact, name: 'Contato de teste', report_phone: '+5511999990000', report_delivery_enabled: enabled }], recipients: [] });
-      if (body.action === 'preview_message') return Response.json({ success: true, text: source, hasProduction: true });
+      if (body.action === 'preview_message') {
+        previewCalls.push(body);
+        return Response.json({ success: true, text: source, hasProduction: true,
+          ...(body.reportType === 'production_goals' && !wrongPreviewType ? { reportType: body.reportType, previewSummary: {
+            title: 'Produção e metas por célula', rows: [{ cell: 'Corte', metricUnit: 'pieces', unitLabel: 'peças', produced: 10, target: summaryTarget, attainment: 50, privateNote: 'must not persist' }],
+            totalsByUnit: [{ metricUnit: 'pieces', unitLabel: 'peças', produced: 10, target: summaryTarget, attainment: 50 }], privatePhone: '+5511111111111',
+          } } : {}),
+        });
+      }
     }
     throw new Error('Unexpected external request');
   });
@@ -79,6 +89,46 @@ describe('LeoFlow reports authorization', () => {
     const state = await call('state');
     expect(state.body.qr).toBeNull();
     expect(state.body.canConfigure).toBe(false);
+  });
+
+  it('validates report types, freezes the authorized summary and rejects a different type for the same identifier', async () => {
+    const request = selection();
+    expect((await call('prepare', { ...request, reportType: 'executive_summary' })).body.error).toBe('REPORT_TYPE_INVALID');
+    expect(previewCalls).toHaveLength(0);
+    const response = await call('prepare', { ...request, reportType: 'production_goals' });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ reportType: 'production_goals', previewSummary: { rows: [{ cell: 'Corte', produced: 10, target: 20 }] } });
+    expect(JSON.stringify(response.body)).not.toContain('private');
+    const stub = env.WHATSAPP.getByName('leoflow-self-test-v1');
+    expect((await stub.readReport(request.requestId, actor, sector))?.draft.selection.reportType).toBe('production_goals');
+    activeActor = '44444444-4444-4444-8444-444444444444';
+    expect((await call('state')).body.reports.some((row: any) => row.id === request.requestId)).toBe(false);
+    expect((await call('send', { id: request.requestId, confirmed: true })).status).toBe(404);
+    activeActor = actor;
+    expect((await call('prepare', request)).body.error).toBe('IDEMPOTENCY_CONFLICT');
+    // A source change cannot replace either the text or the visual summary of
+    // a prior UUID, even when its textual fixture happens to remain identical.
+    summaryTarget = 40;
+    expect((await call('prepare', { ...request, reportType: 'production_goals' })).body.error).toBe('IDEMPOTENCY_CONFLICT');
+    expect((await stub.readReport(request.requestId, actor, sector))?.draft.previewSummary?.rows[0].target).toBe(20);
+    expect((await call('send', { id: request.requestId, confirmed: true, reportType: 'daily_production' })).body.error).toBe('REPORT_SOURCE_CHANGED');
+    expect(previewCalls.at(-1).reportType).toBe('production_goals');
+    const history = (await call('state')).body.reports.find((row: any) => row.id === request.requestId);
+    expect(history.reportType).toBe('production_goals');
+    expect(history).not.toHaveProperty('previewSummary');
+    expect(history).not.toHaveProperty('text');
+  });
+
+  it('keeps the legacy daily default and blocks an old backend from silently substituting another type', async () => {
+    const request = selection();
+    const legacy = await call('prepare', request);
+    const explicit = await call('prepare', { ...request, reportType: 'daily_production' });
+    expect(explicit.body).toEqual(legacy.body);
+    expect(explicit.body.reportType).toBe('daily_production');
+    wrongPreviewType = true;
+    const unavailable = selection();
+    expect((await call('prepare', { ...unavailable, reportType: 'production_goals' })).body.error).toBe('REPORT_TYPE_UNAVAILABLE');
+    expect((await call('state')).body.reports.some((row: any) => row.id === unavailable.requestId)).toBe(false);
   });
 });
 

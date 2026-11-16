@@ -3,6 +3,11 @@ import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { telegramErrorLabels } from '@/lib/telegramReports';
 
+export const whatsappReportTypes = [
+  { value: 'daily_production', label: 'Resumo diário de produção', description: 'Produção por item e turno, supervisores e totais de ausências.' },
+  { value: 'production_goals', label: 'Produção e metas por célula', description: 'Produzido, meta e atingimento por célula, com totais separados por unidade.' },
+];
+
 export const whatsappGatewayUrl = 'https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev';
 export const whatsappStateLabels = {
   connected: 'WhatsApp conectado', connecting: 'Conectando ao WhatsApp…', recovering: 'Recuperando a conexão…',
@@ -13,6 +18,9 @@ export const whatsappStateLabels = {
 export const whatsappDeliveryLabels = { preview: 'Prévia preparada', queued: 'Na fila', sending: 'Enviando', sent: 'Enviado pelo serviço', unknown: 'Envio a confirmar no WhatsApp', expired: 'Prazo expirado' };
 const errors = {
   ...telegramErrorLabels,
+  REPORT_TYPE_INVALID: 'Escolha um dos tipos de relatório disponíveis.',
+  REPORT_TYPE_UNAVAILABLE: 'Este tipo de relatório ainda não está disponível no serviço. Atualize e tente novamente.',
+  REPORT_PREVIEW_INVALID: 'Não foi possível conferir os dados deste relatório. Gere uma nova prévia.',
   AUTH_REQUIRED: 'Sua sessão expirou. Entre novamente para continuar.',
   WHATSAPP_NOT_CONNECTED: 'Aguarde o WhatsApp ficar conectado antes de enviar.',
   REPORT_GATEWAY_UNAVAILABLE: 'Não foi possível consultar a conexão do WhatsApp. Tente novamente.',

@@ -57,6 +57,10 @@ As rotas `/reports/*` aceitam `POST` JSON e retornam `Cache-Control: no-store`. 
 
 O backend verifica telefone cadastrado e recebimento habilitado. Mudanças no telefone, nas permissões ou no relatório exigem nova prévia. Um identificador não pode ser reutilizado para outro conteúdo, usuário ou setor. Trocar de setor invalida respostas em andamento e remonta os controles da interface.
 
+`prepare` aceita `reportType: "daily_production"` (Resumo diário de produção) ou `"production_goals"` (Produção e metas por célula). O tipo ausente conserva o resumo diário anterior. A seleção validada participa da identidade da prévia e da revalidação antes do envio. O servidor rejeita outros tipos; o navegador não escolhe um catálogo arbitrário nem fornece o texto.
+
+Produção e metas retorna também `previewSummary`, com `rows` por célula/unidade e `totalsByUnit`. Somente quantidades positivas do recorte autorizado entram na tabela. Metas ou atingimentos indisponíveis são `null`, e unidades diferentes não formam um total geral. O resumo visual é congelado junto ao texto e não aparece no histórico resumido. Repetir o ID nunca substitui a prévia congelada por métricas novas. Publicar essa modalidade exige atualizar primeiro a função Supabase `telegram-reports`; um backend anterior é recusado para esse tipo, em vez de enviar silenciosamente o resumo diário.
+
 O limite operacional inicial é de **500 relatórios por 24 horas**, compartilhado pelo remetente. Há até 100 prévias válidas por usuário e 50 contatos por distribuição na interface. A fila espaça envios e limita cada execução; isso controla trabalho, sem garantir aceitação ou capacidade do WhatsApp.
 
 A prévia deve ser confirmada em até 15 minutos. Após a confirmação, o envio ganha um prazo separado de **60 minutos na fila**, contado da aceitação; confirmar novamente o mesmo ID não renova esse prazo. Se a tentativa não começar nessa janela, o histórico mostra “Prazo expirado”, sem enviar o relatório antigo.

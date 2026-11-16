@@ -13,7 +13,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ShieldAlert, Users as UsersIcon, Shield, Clock, ShieldCheck,
-  Activity, CheckCircle2, RefreshCw, Send, UserCheck, Check, Loader2, Search, Plus, LayoutGrid
+  ClipboardCheck, CheckCircle2, RefreshCw, Send, UserCheck, UserRound, Check, Loader2, Search, Plus, LayoutGrid
 } from 'lucide-react';
 import CreateUserModal from '@/components/users/CreateUserModal';
 import AccountSectorAccessPanel from '@/components/sectors/AccountSectorAccessPanel';
@@ -23,9 +23,9 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { profileCellNames, visibleProfileCells } from '@/lib/selectedSectorPresentation';
 import UserList from '@/components/users/UserList';
 import ReportSchedulesManager from '@/components/users/ReportSchedulesManager';
-import PageHeader from '@/components/ui/PageHeader';
 import { ReferencePageHeader } from '@/components/design/ReferencePage';
 import '@/components/users/adminDesignRevision.css';
+import '@/styles/report-delivery-page.css';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -332,17 +332,20 @@ export default function Users({ reportsOnly = false }) {
   const schedulesReady = enabledSchedules.length > 0 && enabledSchedules.every((schedule) => schedule.next_run_at);
 
   return (
-    <div className={reportsOnly ? "p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6" : "lf-reference-page people-admin-users b3-users-reference"}>
-      {reportsOnly ? <PageHeader
-        title={reportsOnly ? "Envio de relatórios" : "Controle Operacional & Acessos"}
-        subtitle={reportsOnly ? "Escolha os contatos ou um grupo, defina o horário e confira o relatório antes de enviar." : "Gerenciamento de contas e permissões de acesso por célula e setor."}
-        icon={UsersIcon}
-      /> : <ReferencePageHeader title="Usuários" eyebrow="Controle Operacional & Acessos" icon={LayoutGrid} actions={<><div className="b3-header-search"><Search aria-hidden="true" className="size-4" /><Input aria-label="Buscar contas" value={accountSearch} disabled={accountEditing} onChange={event => setAccountSearch(event.target.value)} placeholder="Buscar por nome, e-mail ou papel..." /></div>{canManageUsers && <Button onClick={() => setIsCreateModalOpen(true)}><Plus className="size-4" />Cadastrar usuário</Button>}</>} />}
+    <div className={reportsOnly ? "report-delivery-page" : "lf-reference-page people-admin-users b3-users-reference"}>
+      {reportsOnly ? <header className="report-delivery-header">
+        <span className="report-delivery-header-icon" aria-hidden="true"><LayoutGrid /></span>
+        <div className="report-delivery-heading">
+          <p className="report-delivery-eyebrow">Relatórios</p>
+          <h1>Envio de relatórios</h1>
+          <p className="report-delivery-description">Escolha os contatos ou um grupo, defina o horário e confira o relatório antes de enviar.</p>
+        </div>
+      </header> : <ReferencePageHeader title="Usuários" eyebrow="Controle Operacional & Acessos" icon={LayoutGrid} actions={<><div className="b3-header-search"><Search aria-hidden="true" className="size-4" /><Input aria-label="Buscar contas" value={accountSearch} disabled={accountEditing} onChange={event => setAccountSearch(event.target.value)} placeholder="Buscar por nome, e-mail ou papel..." /></div>{canManageUsers && <Button onClick={() => setIsCreateModalOpen(true)}><Plus className="size-4" />Cadastrar usuário</Button>}</>} />}
 
 
 
-      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1 rounded-xl">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className={reportsOnly ? "report-delivery-tabs" : "space-y-6"}>
+        <TabsList className={reportsOnly ? "report-delivery-nav" : "flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1 rounded-xl"} aria-label={reportsOnly ? "Áreas de envio de relatórios" : undefined}>
           {!reportsOnly && <TabsTrigger value="accounts" className="gap-2 rounded-lg">
             <UsersIcon className="w-4 h-4" /> Contas
           </TabsTrigger>}
@@ -356,7 +359,7 @@ export default function Users({ reportsOnly = false }) {
               <TabsTrigger value="schedules" className="gap-2 rounded-lg">
                 <Send className="w-4 h-4" /> Envios
               </TabsTrigger>
-              <TabsTrigger value="recipients" className="gap-2 rounded-lg"><UserCheck className="w-4 h-4"/>Destinatários</TabsTrigger>
+              <TabsTrigger value="recipients" className="gap-2 rounded-lg"><UserRound className="w-4 h-4"/>Destinatários</TabsTrigger>
               <TabsTrigger value="groups" className="gap-2 rounded-lg">
                 <UsersIcon className="w-4 h-4" /> Grupos de contatos
               </TabsTrigger>
@@ -364,7 +367,7 @@ export default function Users({ reportsOnly = false }) {
                 <Clock className="w-4 h-4" /> Histórico
               </TabsTrigger>
               <TabsTrigger value="diagnostics" className="gap-2 rounded-lg">
-                <Activity className="w-4 h-4" /> Diagnósticos
+                <ClipboardCheck className="w-4 h-4" /> Diagnósticos
               </TabsTrigger>
             </>
           )}
