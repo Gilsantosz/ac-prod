@@ -30,5 +30,12 @@ describe('Content Security Policy', () => {
     expect(policy).toContain(`https://${projectRef}.supabase.co`);
     expect(policy).toContain(`wss://${projectRef}.supabase.co`);
   });
+
+  it('permite o gateway próprio de WhatsApp sem liberar origens arbitrárias', () => {
+    const connections = contentSecurityPolicy().split(';').find(part => part.trim().startsWith('connect-src')).trim().split(/\s+/).slice(1);
+    expect(connections).toContain('https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev');
+    expect(connections).not.toContain('https:');
+    expect(connections).not.toContain('*');
+  });
 });
 

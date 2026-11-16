@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "leoflow-whatsapp-pilot",
+  "account_id": "ba7c0b12a6721edd8f4395e4b49da264",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-16",
+  "compatibility_flags": ["no_nodejs_compat", "no_nodejs_compat_v2"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "WHATSAPP", "class_name": "WhatsAppSession" }]
+  },
+  "exports": { "WhatsAppSession": { "type": "durable-object", "storage": "sqlite" } },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  },
+  "vars": { "MODE": "reports" }
+}

@@ -1,0 +1,45 @@
+import { supabase } from '@/lib/supabaseClient';
+import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { telegramErrorLabels } from '@/lib/telegramReports';
+
+export const whatsappGatewayUrl = 'https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev';
+export const whatsappStateLabels = {
+  connected: 'WhatsApp conectado', connecting: 'Conectando ao WhatsApp…', recovering: 'Recuperando a conexão…',
+  waiting_for_qr: 'Escaneie o QR Code para conectar', stopped: 'WhatsApp pausado', closed: 'Aguardando reconexão',
+  logged_out: 'Conecte novamente pelo QR Code', wrong_number: 'Use o número autorizado para esta conexão',
+  setup_error: 'A conexão precisa de um ajuste', update_required: 'A conexão precisa ser atualizada', restricted: 'Conexão temporariamente restrita',
+};
+export const whatsappDeliveryLabels = { preview: 'Prévia preparada', queued: 'Na fila', sending: 'Enviando', sent: 'Enviado pelo serviço', unknown: 'Envio a confirmar no WhatsApp', expired: 'Prazo expirado' };
+const errors = {
+  ...telegramErrorLabels,
+  AUTH_REQUIRED: 'Sua sessão expirou. Entre novamente para continuar.',
+  WHATSAPP_NOT_CONNECTED: 'Aguarde o WhatsApp ficar conectado antes de enviar.',
+  REPORT_GATEWAY_UNAVAILABLE: 'Não foi possível consultar a conexão do WhatsApp. Tente novamente.',
+  REPORT_RECIPIENT_PAUSED: 'O recebimento automático deste contato está pausado. Confira o cadastro do contato.',
+  REPORT_RECIPIENT_CHANGED: 'O telefone do contato mudou. Gere uma nova prévia antes de enviar.',
+  REPORT_SOURCE_CHANGED: 'O relatório ou suas permissões mudaram. Confira uma nova prévia antes de enviar.',
+  REPORT_PREVIEW_EXPIRED: 'A prévia expirou após 15 minutos. Gere uma nova prévia.',
+  REPORT_PREVIEW_LIMIT: 'Há muitas prévias recentes. Aguarde a expiração das anteriores antes de gerar novas.',
+  REPORT_DAILY_LIMIT: 'O limite operacional de 500 relatórios em 24 horas foi atingido. Confira os envios antes de ampliar esse limite.',
+  REPORT_TEXT_TOO_LARGE: 'O relatório é muito extenso para este envio. Selecione menos células ou um único turno.',
+  IDEMPOTENCY_CONFLICT: 'Esta solicitação já foi usada em outra prévia. Atualize a prévia para continuar.',
+};
+
+export async function whatsappReportAction(action, body = {}) {
+  const captured = getWorkspaceContext();
+  if (!captured || runtimeEnvironment.projectRef !== 'uozuzdfvnufsjsonswag') throw workspaceError();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (captured.generation !== getWorkspaceContext()?.generation) throw workspaceError();
+  if (!session?.access_token) throw new Error(errors.AUTH_REQUIRED);
+  const response = await fetch(`${whatsappGatewayUrl}/reports/${action}`, {
+    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(60_000),
+    headers: { Authorization: `Bearer ${session.access_token}`, apikey: runtimeEnvironment.supabaseAnonKey,
+      'x-client-info': `acprod-workspace/1/${captured.id}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (captured.generation !== getWorkspaceContext()?.generation) throw workspaceError();
+  if (!response.ok || data.success !== true) throw Object.assign(new Error(errors[data.error] || 'Não foi possível concluir esta ação no WhatsApp.'), { code: data.error });
+  return data;
+}

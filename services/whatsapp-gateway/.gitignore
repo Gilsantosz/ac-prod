@@ -1,0 +1,7 @@
+.dev.vars*
+!.dev.vars.example
+src/bridge.wasm
+worker-configuration.d.ts
+.wrangler/
+dist/
+node_modules/

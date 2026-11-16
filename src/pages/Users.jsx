@@ -506,7 +506,7 @@ export default function Users({ reportsOnly = false }) {
           </TabsContent>
         )}
 
-        {canManageUsers && <TabsContent value="groups"><ReportGroupsPanel groups={groups} groupsLoading={groupsLoading} groupsError={groupsError} onRetryGroups={refetchGroups} onManageContacts={()=>handleTabChange('recipients')} onCreateSend={group=>setSearchParams({tab:'schedules',channel:searchParams.get('channel')==='email'?'email':'telegram',group:group.id},{replace:true})}/></TabsContent>}
+        {canManageUsers && <TabsContent value="groups"><ReportGroupsPanel groups={groups} groupsLoading={groupsLoading} groupsError={groupsError} onRetryGroups={refetchGroups} onManageContacts={()=>handleTabChange('recipients')} onCreateSend={group=>setSearchParams({tab:'schedules',channel:['email','telegram','whatsapp'].includes(searchParams.get('channel'))?searchParams.get('channel'):'telegram',group:group.id},{replace:true})}/></TabsContent>}
 
         {/* ─── 5. ABA HISTÓRICO ───────────────────────────────────── */}
         {canManageUsers && (
