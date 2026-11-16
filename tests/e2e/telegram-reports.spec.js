@@ -5,6 +5,17 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
   const state = await pcpFixture(page);
   const inviteExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   state.telegramActions = [];
+  state.whatsappConnected = false;
+  state.whatsappActions = [];
+  await page.route('https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev/reports/**', async route => {
+    const request = route.request(), action = new URL(request.url()).pathname.split('/').at(-1);
+    const body = request.postDataJSON();
+    state.whatsappActions.push({ action, ...body, sector: request.headers()['x-client-info']?.slice(19) });
+    const result = action === 'state' ? { success: true, state: state.whatsappConnected ? 'connected' : 'stopped', phoneSuffix: '0000', canConfigure: true, reports: [] }
+      : action === 'prepare' ? { success: true, id: body.requestId, text: 'Relatório autorizado para WhatsApp: 12 chapas', hasProduction: true, state: 'preview' }
+      : { success: true, id: body.id, state: 'queued' };
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(result) });
+  });
   state.reportExternalContacts=[];
   state.reportRemovedRecipients=[];
   state.reportPrivateDestinations=[];
@@ -82,13 +93,13 @@ for(const width of [390,1280])test(`manual preview respects the schedule scope a
  expect(warnings.some(message=>message.includes('Missing `Description`'))).toBe(false);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
 });
-test('três canais e WhatsApp pendente de conexão preservam o envio Telegram ativo',async({page})=>{
+test('três canais e WhatsApp pausado preservam o envio Telegram ativo',async({page})=>{
  const state=await setup(page,{ready:true});state.telegramSchedules[0].enabled=true;
  await telegramTab(page);
  await expect(page.getByRole('tab',{name:'E-mail',exact:true})).toBeVisible();
  await page.getByRole('tab',{name:'WhatsApp',exact:true}).click();
- await expect(page.getByText('Automação aguardando conexão empresarial',{exact:true})).toBeVisible();
- await page.getByLabel('Contato do WhatsApp').selectOption('member-fixture');
+ await expect(page.getByText('WhatsApp pausado',{exact:true})).toBeVisible();
+ await page.getByLabel('Contato do WhatsApp').selectOption('profile:member-fixture');
  await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
  await expect(page.locator('pre').filter({hasText:'12 chapas'})).toBeVisible();
  await expect(page.getByRole('link',{name:'Abrir WhatsApp para conferir'})).toHaveAttribute('href',/wa.me\/5511999999999/);
@@ -99,6 +110,22 @@ test('três canais e WhatsApp pendente de conexão preservam o envio Telegram at
  await page.getByRole('tab',{name:'Telegram',exact:true}).click();
  await expect(page.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
  expect(state.telegramActions.some(a=>a.action==='send'||a.action==='toggle_schedule')).toBe(false);
+});
+test('WhatsApp próprio envia a prévia somente após confirmação no setor ativo',async({page})=>{
+ const state=await setup(page,{ready:true});state.whatsappConnected=true;
+ await page.goto('envio-relatorios?channel=whatsapp');
+ await expect(page.getByText('WhatsApp conectado · final 0000',{exact:true})).toBeVisible();
+ await page.getByLabel('Contato do WhatsApp').selectOption('profile:member-fixture');
+ await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
+ await expect(page.locator('pre')).toContainText('12 chapas');
+ expect(state.whatsappActions.some(action=>action.action==='send')).toBe(false);
+ const prepared=state.whatsappActions.find(action=>action.action==='prepare');
+ expect(prepared).toMatchObject({sector:LSM,profileId:'member-fixture',cells:['Corte LSM']});
+ expect(prepared.phone).toBeUndefined();expect(prepared.text).toBeUndefined();
+ await page.getByRole('button',{name:'Enviar pelo LeoFlow',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Envio solicitado',exact:true})).toBeDisabled();
+ expect(state.whatsappActions.filter(action=>action.action==='send')).toEqual([{action:'send',id:prepared.requestId,confirmed:true,sector:LSM}]);
+ expect(state.telegramActions.some(action=>['send','toggle_schedule','save_schedule'].includes(action.action))).toBe(false);
 });
 test('excluir contato pede confirmação e preserva a conta e o histórico',async({page})=>{
  const state=await setup(page,{ready:true});

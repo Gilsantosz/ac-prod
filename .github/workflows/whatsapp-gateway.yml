@@ -1,0 +1,32 @@
+name: WhatsApp Cloudflare — validação
+
+on:
+  pull_request:
+    paths: ['services/whatsapp-gateway/**', '.github/workflows/whatsapp-gateway.yml']
+  push:
+    branches: [main]
+    paths: ['services/whatsapp-gateway/**', '.github/workflows/whatsapp-gateway.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/whatsapp-gateway
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/whatsapp-gateway/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run types
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:runtime
+      - run: npm run build
