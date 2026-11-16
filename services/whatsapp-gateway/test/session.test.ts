@@ -1,6 +1,6 @@
 import { env, exports } from 'cloudflare:workers';
 import { runInDurableObject, evictDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retryPolicy, samePhone } from '../src/policy';
 
 const fake = vi.hoisted(() => ({ sockets: [] as any[], openCount: 0, number: '5511999990000', send: vi.fn() }));
@@ -20,13 +20,27 @@ vi.mock('../src/connection', () => ({
   },
 }));
 
-const object = () => env.WHATSAPP.getByName(crypto.randomUUID());
+const testObjects: ReturnType<typeof env.WHATSAPP.getByName>[] = [];
+const object = () => {
+  const stub = env.WHATSAPP.getByName(crypto.randomUUID());
+  testObjects.push(stub);
+  return stub;
+};
 const settle = () => new Promise(resolve => setTimeout(resolve, 25));
 const emit = (stub: any, value: any) => runInDurableObject(stub, async () => { fake.sockets.at(-1).update(value); await settle(); });
 const auth = { Authorization: 'Bearer local-test-only-32-characters-long-secret' };
 const report = () => ({ id: crypto.randomUUID(), actor: crypto.randomUUID(), sector: crypto.randomUUID(), name: 'Synthetic recipient', phone: '+5511999988888', text: 'Produção autorizada: 12 peças', selection: { date: '2026-11-16', cells: ['Corte'], shifts: ['1º Turno'], contactId: crypto.randomUUID() } });
 
 beforeEach(() => { fake.sockets = []; fake.openCount = 0; fake.number = '5511999990000'; fake.send.mockReset().mockResolvedValue({ key: { id: 'server-id' } }); });
+afterEach(async () => {
+  // Recovery alarms survive eviction. Stop each test's objects before the next
+  // test resets shared connection mocks, otherwise an older session can wake
+  // and increment the next test's socket counter after its three-second alarm.
+  for (const stub of testObjects.splice(0)) {
+    await stub.pause();
+    await evictDurableObject(stub);
+  }
+});
 
 describe('pilot boundaries', () => {
   it('denies unauthenticated access and never sends QR in a cacheable response', async () => {
