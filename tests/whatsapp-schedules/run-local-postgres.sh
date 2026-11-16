@@ -44,12 +44,12 @@ printf '%s\n' 'Concurrent SKIP LOCKED check passed'
 if "${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261116141249_whatsapp_report_schedules.sql" >"$DIR/rollback.log" 2>&1; then
   printf '%s\n' 'Rollback should refuse delivery evidence' >&2; exit 1
 fi
-rg -q 'WHATSAPP_SCHEDULE_DATA_PRESENT' "$DIR/rollback.log"
+grep -Fq 'WHATSAPP_SCHEDULE_DATA_PRESENT' "$DIR/rollback.log"
 "${PSQL[@]}" -c "CREATE TABLE public.goals_schedules_before AS SELECT id,to_jsonb(s) payload FROM private.whatsapp_report_schedules s; CREATE TABLE public.goals_runs_before AS SELECT id,to_jsonb(r) payload FROM private.whatsapp_report_runs r; UPDATE private.whatsapp_report_schedules SET config=config||'{\"includeGoals\":true}' WHERE id=(SELECT id FROM private.whatsapp_report_schedules LIMIT 1);"
 if "${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261116142723_whatsapp_schedule_goals.sql" >"$DIR/goals-rollback.log" 2>&1; then
   printf '%s\n' 'Goals rollback should refuse accepted goals configuration' >&2; exit 1
 fi
-rg -q 'WHATSAPP_GOALS_DATA_PRESENT' "$DIR/goals-rollback.log"
+grep -Fq 'WHATSAPP_GOALS_DATA_PRESENT' "$DIR/goals-rollback.log"
 "${PSQL[@]}" -c "UPDATE private.whatsapp_report_schedules s SET config=b.payload->'config' FROM public.goals_schedules_before b WHERE b.id=s.id;"
 "${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261116142723_whatsapp_schedule_goals.sql"
 "${PSQL[@]}" -c "DO \$\$ BEGIN IF EXISTS(SELECT 1 FROM public.goals_schedules_before b FULL JOIN private.whatsapp_report_schedules s USING(id) WHERE b.payload IS DISTINCT FROM to_jsonb(s)) OR EXISTS(SELECT 1 FROM public.goals_runs_before b FULL JOIN private.whatsapp_report_runs r USING(id) WHERE b.payload IS DISTINCT FROM to_jsonb(r)) OR EXISTS(SELECT 1 FROM public.goals_functions_before b JOIN pg_proc p ON p.oid=b.oid WHERE b.prosrc IS DISTINCT FROM p.prosrc OR b.proacl IS DISTINCT FROM p.proacl) THEN RAISE EXCEPTION 'goals rollback changed existing ledger or baseline guards'; END IF; END \$\$;"
