@@ -1,5 +1,6 @@
 import { authorized } from './policy';
 import { handleReports } from './reports';
+import { handleScheduledReports } from './scheduled-reports';
 export { WhatsAppSession } from './session';
 
 const headers = { 'Cache-Control': 'no-store, max-age=0', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
@@ -10,6 +11,7 @@ const routes = new Map([['/status', 'GET'], ['/connect', 'POST'], ['/pause', 'PO
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/internal/scheduled-report') return handleScheduledReports(request, env);
     if (url.pathname.startsWith('/reports/')) return handleReports(request, env);
     if (!routes.has(url.pathname)) return json({ error: 'NOT_FOUND' }, 404);
     if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 32) return json({ error: 'NOT_CONFIGURED' }, 503);
