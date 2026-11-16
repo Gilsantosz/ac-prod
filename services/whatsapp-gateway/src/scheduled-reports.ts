@@ -1,4 +1,5 @@
 import type { ReportDraft, ReportPreviewSummary } from './report-outbox';
+import { reportTextLimit } from './report-outbox';
 import { validRequestId } from './policy';
 
 const CALLBACK = 'https://uozuzdfvnufsjsonswag.supabase.co/functions/v1/whatsapp-report-schedules';
@@ -57,7 +58,7 @@ function draftFrom(body: any): ReportDraft {
   if (!validRequestId(body.runId || '') || !uuid.test(body.actor || '') || !uuid.test(body.sector || '')
     || typeof body.name !== 'string' || !body.name.trim() || body.name.length > 160
     || typeof body.phone !== 'string' || !/^\+[1-9]\d{7,14}$/.test(body.phone)
-    || typeof body.text !== 'string' || !body.text.trim() || body.text.length > 12_000) fail('REPORT_CONFIGURATION_INVALID');
+    || typeof body.text !== 'string' || !body.text.trim() || body.text.length > reportTextLimit(selected?.reportType)) fail('REPORT_CONFIGURATION_INVALID');
   if (!object(selected) || !/^\d{4}-\d{2}-\d{2}$/.test(selected.date || '')
     || !Number.isFinite(Date.parse(selected.date + 'T00:00:00Z')) || new Date(selected.date + 'T00:00:00Z').toISOString().slice(0, 10) !== selected.date
     || !['daily_production', 'production_goals', 'production_alerts', 'lot_progress'].includes(selected.reportType)

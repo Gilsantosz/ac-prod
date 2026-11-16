@@ -37,7 +37,7 @@ export async function buildRecipientDeliveryPreview(client: any, {
   const parsed = new Date(selection.date + 'T12:00:00Z');
   if (!Number.isFinite(+parsed) || parsed.toISOString().slice(0, 10) !== selection.date) throw new Error('REPORT_CONFIGURATION_INVALID');
   const source = recipientReportSourceClient(client, { actor, sector, selection, cells });
-  if (reportType === 'lot_progress') return fetchLotProgressMessage(source, { cells, sector: context, reference });
+  if (reportType === 'lot_progress') return fetchLotProgressMessage(client, { actor, cells, sector: context, selection, reference });
   const period = resolveReportPeriod({ period_mode: 'previous_day', cell_filter: cells,
     shift_filter: selectedShifts.length ? selectedShifts : shifts }, reference,
   { date: selection.date, cells, shifts: selectedShifts.length ? selectedShifts : shifts });

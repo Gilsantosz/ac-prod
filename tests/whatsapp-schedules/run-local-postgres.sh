@@ -17,6 +17,11 @@ PSQL=("$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$DIR" -p 55479 -U fixture -d post
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/20261116142723_whatsapp_schedule_goals.sql"
 "${PSQL[@]}" -f "$ROOT/tests/whatsapp-schedules/assertions.sql"
 "${PSQL[@]}" -f "$ROOT/tests/whatsapp-schedules/goals-assertions.sql"
+"${PSQL[@]}" -c "CREATE TABLE public.cometa_function_before AS SELECT prosrc,proacl FROM pg_proc WHERE oid='public.whatsapp_report_run_v1(text,uuid,uuid,jsonb)'::regprocedure;"
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/20261116145856_whatsapp_cometa_text_limit.sql"
+"${PSQL[@]}" -f "$ROOT/tests/whatsapp-schedules/cometa-text-limits.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261116145856_whatsapp_cometa_text_limit.sql"
+"${PSQL[@]}" -c "DO \$\$ BEGIN IF EXISTS(SELECT 1 FROM public.cometa_function_before b,pg_proc p WHERE p.oid='public.whatsapp_report_run_v1(text,uuid,uuid,jsonb)'::regprocedure AND (p.prosrc IS DISTINCT FROM b.prosrc OR p.proacl IS DISTINCT FROM b.proacl)) THEN RAISE EXCEPTION 'COMETA limit rollback changed existing authorization'; END IF; END \$\$;"
 # Coordinate the exact opposing-lock interleaving, without timing assumptions:
 # the owner holds the schedule; release holds the parent and waits for owner.
 "${PSQL[@]}" -f "$ROOT/tests/whatsapp-schedules/concurrent-pause-setup.sql"

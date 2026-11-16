@@ -1,109 +1,73 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchLotProgressMessage } from '../../supabase/functions/_shared/productionReports/lotProgressMessage.mjs';
+import { options, fixture, emptyFixture } from './cometa-fixture.mjs';
 
-const options = { cells: ['Corte'], sector: { id: 'sector-a', name: 'Setor de teste' }, reference: '2026-11-16T14:30:48Z' };
-const lot = (index = 1, extra = {}) => ({ id: `lot-${String(index).padStart(4, '0')}`, lot_code: `LT-${String(index).padStart(4, '0')}`, current_cell: 'Corte', current_stage: 'cut', status: 'in_progress', planned_quantity: 10, updated_at: '2026-11-16T12:30:42Z', ...extra });
-const fact = (index = 1, extra = {}) => ({ reading_id: `read-${String(index).padStart(5, '0')}`, lot_id: 'lot-0001', cell_name: 'Corte', step_code_canonico: 'cut', quantity: 2, unit_of_measure: 'pecas', read_at: '2026-11-16T12:32:59Z', status: 'approved', ...extra });
-function client(lots = [lot()], facts = [fact()], config = {}) {
+function client(data = fixture(), error = null) {
   const calls = [];
-  return { calls, rpc() { throw new Error('No batch-wide RPC is allowed'); }, from(table) {
-    assert.ok(['production_lots', 'collection_stage_facts'].includes(table));
-    const filters = []; const orders = []; let columns;
-    const query = {
-      select(value) { columns = value; return query; },
-      in(key, values) { filters.push(row => values.includes(row[key])); calls.push({ table, key, values }); return query; },
-      eq(key, value) { filters.push(row => row[key] === value); return query; },
-      not(key, operator, value) { assert.equal(operator, 'in'); const values = value.slice(1, -1).split(','); filters.push(row => !values.includes(row[key])); return query; },
-      order(key) { orders.push(key); return query; },
-      async range(from, to) {
-        calls.push({ table, from, to, columns });
-        if (config.fail?.(table, from)) return { error: new Error('synthetic database error'), data: null };
-        if (config.nullData) return { error: null, data: null };
-        const records = (table === 'production_lots' ? lots : facts).filter(row => filters.every(filter => filter(row))).sort((a, b) => {
-          for (const key of orders) { if (a[key] < b[key]) return -1; if (a[key] > b[key]) return 1; } return 0;
-        });
-        let data = records.slice(from, to + 1);
-        if (config.mutate) data = config.mutate(table, from, data);
-        return { error: null, data, count: config.missingCount ? null : records.length };
-      },
-    }; return query;
-  } };
+  return { calls, async rpc(name, args) { calls.push({ name, args }); return { data, error }; },
+    from() { throw new Error('No raw tables or batch-wide tracking query is allowed'); } };
 }
 
-test('current lots and approved reading volumes stay inside authorized cells without global percentages or personal data', async () => {
-  const db = client([lot(1, { progress_percent: 99, customer_name: 'Private customer', notes: 'Private note' }), lot(2, { current_cell: 'Other' }), lot(3, { status: 'shipped' })],
-    [fact(), fact(2, { quantity: 3 }), fact(3, { cell_name: 'Other', quantity: 999 }), fact(4, { status: 'rejected', quantity: 800 }), fact(5, { lot_id: 'other-sector-lot', quantity: 700 })]);
-  const result = await fetchLotProgressMessage(db, options);
+test('COMETA calls only the dedicated actor/recipient RPC and preserves canonical cells', async () => {
+  const db = client();
+  const result = await fetchLotProgressMessage(db, { ...options, cells: ['Corte', 'Bordo', 'Corte'] });
   assert.equal(result.reportType, 'lot_progress'); assert.equal(result.hasProduction, true);
-  assert.match(result.text, /Lote LT-0001 • Em andamento/);
-  assert.match(result.text, /Célula atual: Corte • Etapa: Corte/);
-  assert.match(result.text, /Leituras aprovadas • Corte \/ Corte: 5 peças/);
-  assert.match(result.text, /não representam peças únicas nem avanço completo/);
-  assert.doesNotMatch(result.text, /Private|LT-0002|LT-0003|999|800|700|99%/);
-  assert.ok(db.calls.some(call => call.table === 'production_lots' && call.key === 'current_cell' && call.values[0] === 'Corte'));
-  assert.ok(db.calls.some(call => call.table === 'collection_stage_facts' && call.key === 'cell_name' && call.values[0] === 'Corte'));
-  for (const call of db.calls.filter(call => call.columns)) assert.doesNotMatch(call.columns, /customer|operator|notes|progress_percent/);
+  assert.deepEqual(db.calls, [{ name: 'report_recipient_lot_progress_v1', args: {
+    p_actor: 'actor-a', p_sector: 'sector-a', p_profile: null, p_contact: 'contact-a', p_cells: ['Bordo', 'Corte'],
+  } }]);
+  const profile = client();
+  await fetchLotProgressMessage(profile, { ...options, selection: { ...options.selection, contactId: null, profileId: 'profile-a' } });
+  assert.equal(profile.calls[0].args.p_profile, 'profile-a'); assert.equal(profile.calls[0].args.p_contact, null);
+  const canonical = fixture(); canonical.scope_cells = ['Corte', 'Furação '];
+  const canonicalDb = client(canonical);
+  await fetchLotProgressMessage(canonicalDb, { ...options, cells: ['Furação ', 'Corte'] });
+  assert.deepEqual(canonicalDb.calls[0].args.p_cells, ['Corte', 'Furação ']);
 });
 
-test('uses source timestamps to minute precision and remains stable across preview/send clocks', async () => {
-  const first = await fetchLotProgressMessage(client(), options);
-  const later = await fetchLotProgressMessage(client(), { ...options, reference: '2026-12-01T00:00:00Z' });
-  assert.equal(first.text, later.text); assert.match(first.text, /16\/11\/2026,? 09:32/); assert.doesNotMatch(first.text, /09:32:59/);
-  const noTimestamp = await fetchLotProgressMessage(client([lot(1, { updated_at: null })], []), options);
-  assert.doesNotMatch(noTimestamp.text, /2026/);
+test('preview and send produce identical text despite different execution clocks and input order', async () => {
+  const data = fixture();
+  const before = structuredClone(data);
+  const first = await fetchLotProgressMessage(client(data), options);
+  const reversed = { ...data, source_updated_at: '2099-12-01T03:00:00Z', lots: [...data.lots].reverse(), orders: [...data.orders].reverse(), scope_cells: [...data.scope_cells].reverse() };
+  const later = await fetchLotProgressMessage(client(reversed), { ...options, reference: '2099-12-01T00:00:00Z' });
+  assert.equal(first.text, later.text); assert.deepEqual(data, before);
+  assert.doesNotMatch(first.text, /16\/11\/2026|11:30:48|2099|Atualização dos registros/);
+  const noTimestamp = await fetchLotProgressMessage(client({ ...data, source_updated_at: null }), options);
+  assert.equal(first.text, noTimestamp.text);
 });
 
-test('empty scope is denied and an empty result remains explanatory and clock-independent', async () => {
-  await assert.rejects(fetchLotProgressMessage(client(), { ...options, cells: [] }), /REPORT_RECIPIENT_CELL_DENIED/);
-  const empty = await fetchLotProgressMessage(client([], []), options);
-  const later = await fetchLotProgressMessage(client([], []), { ...options, reference: '2099-01-01' });
-  assert.equal(empty.hasProduction, false); assert.equal(empty.text, later.text); assert.match(empty.text, /Nenhum lote ativo/);
+test('empty source has an honest explanation and never invents an active lot or percentage', async () => {
+  const data = emptyFixture(); data.excluded_pending_batches = 2;
+  const result = await fetchLotProgressMessage(client(data), options);
+  assert.equal(result.hasProduction, false);
+  assert.match(result.text, /Nenhum lote com peças físicas contabilizáveis/);
+  assert.match(result.text, /2 lotes com base de peças ainda pendente ficaram fora dos totais/);
+  assert.match(result.text, /Atendimento geral · sem peças planejadas/);
+  assert.doesNotMatch(result.text, /Atendimento geral · \d|Simulação|Carga 0/);
 });
 
-test('paginates all eligible lots, renders at most20 and reports the exact remaining count', async () => {
-  const db = client(Array.from({ length: 401 }, (_, index) => lot(index + 1)), []);
-  const result = await fetchLotProgressMessage(db, options);
-  assert.equal((result.text.match(/^Lote /gm) || []).length, 20);
-  assert.match(result.text, /Exibidos 20 de 401 lotes.*381 não exibidos/);
-  assert.deepEqual(db.calls.filter(call => call.table === 'production_lots' && call.from !== undefined).map(call => call.from), [0, 200, 400]);
-  assert.ok(result.text.length < 12000);
+test('invalid scope or recipient stops before data access; full-sector denial never falls back', async () => {
+  const db = client();
+  for (const cells of [[], null, [''], [null]]) await assert.rejects(fetchLotProgressMessage(db, { ...options, cells }), /REPORT_RECIPIENT_CELL_DENIED/);
+  for (const selection of [{}, { profileId: 'a', contactId: 'b' }, { profileId: 3, contactId: 'b' }])
+    await assert.rejects(fetchLotProgressMessage(db, { ...options, selection }), /REPORT_RECIPIENT_DENIED/);
+  assert.equal(db.calls.length, 0);
+  for (const message of ['REPORT_LOT_FULL_SCOPE_REQUIRED', 'REPORT_ACCESS_DENIED', 'WORKSPACE_ACCESS_DENIED']) {
+    const denied = client(null, { message });
+    await assert.rejects(fetchLotProgressMessage(denied, options), new RegExp(message));
+    assert.equal(denied.calls.length, 1);
+  }
 });
 
-test('distinguishes exactly1000 rows from truncation and labels the query ceiling', async () => {
-  const exact = await fetchLotProgressMessage(client(Array.from({ length: 1000 }, (_, i) => lot(i + 1)), []), options);
-  assert.doesNotMatch(exact.text, /há outros lotes além desse limite/);
-  const truncated = await fetchLotProgressMessage(client(Array.from({ length: 1005 }, (_, i) => lot(i + 1)), []), options);
-  assert.match(truncated.text, /Exibidos 20 de 1\.005 lotes.*985 não exibidos/);
-  assert.match(truncated.text, /primeiros 1.000 lotes/);
-});
-
-test('a truncated reading query omits totals instead of presenting an incomplete sum as production', async () => {
-  const rows = Array.from({ length: 1001 }, (_, i) => fact(i + 1));
-  const result = await fetchLotProgressMessage(client([lot()], rows), options);
-  assert.equal(result.hasProduction, true); assert.match(result.text, /mais de 1.000 leituras; totais por etapa não exibidos/);
-  assert.doesNotMatch(result.text, /Leituras aprovadas •|2\.000 peças/);
-});
-
-test('the sentinel proves truncation without inventing a total when count metadata is unavailable', async () => {
-  const result = await fetchLotProgressMessage(client(Array.from({ length: 1005 }, (_, i) => lot(i + 1)), [], { missingCount: true }), options);
-  assert.match(result.text, /pelo menos 981 outros não exibidos/);
-  assert.match(result.text, /Total exato indisponível/);
-  assert.doesNotMatch(result.text, /de 1\.005 lotes/);
-});
-
-test('separates recorded units and treats unknown/invalid volumes as unavailable without inventing progress', async () => {
-  const separate = await fetchLotProgressMessage(client([lot()], [fact(), fact(2, { quantity: 3, unit_of_measure: 'chapas' })]), options);
-  assert.match(separate.text, /2 peças/); assert.match(separate.text, /3 chapas/); assert.doesNotMatch(separate.text, /5 peças|5 chapas|%/);
-  const invalid = await fetchLotProgressMessage(client([lot(1, { planned_quantity: null })], [fact(1, { quantity: null })]), options);
-  assert.match(invalid.text, /Volume indisponível/); assert.doesNotMatch(invalid.text, /Quantidade planejada|0 peças|%/);
-});
-
-test('query failures, null responses, overlapping pages and out-of-scope rows fail closed', async () => {
-  await assert.rejects(fetchLotProgressMessage(client([], [], { nullData: true }), options), /REPORT_QUERY_INCOMPLETE/);
-  await assert.rejects(fetchLotProgressMessage(client([lot()], [], { fail: table => table === 'collection_stage_facts' }), options), /REPORT_QUERY_INCOMPLETE/);
-  const lots = Array.from({ length: 201 }, (_, index) => lot(index + 1));
-  await assert.rejects(fetchLotProgressMessage(client(lots, [], { fail: (table, from) => table === 'production_lots' && from === 200 }), options), /REPORT_QUERY_INCOMPLETE/);
-  await assert.rejects(fetchLotProgressMessage(client(lots, [], { mutate: (table, from, data) => table === 'production_lots' && from === 200 ? [lot(1)] : data }), options), /REPORT_QUERY_INCOMPLETE/);
-  await assert.rejects(fetchLotProgressMessage(client([lot()], [fact()], { mutate: (table, _from, data) => table === 'collection_stage_facts' ? data.map(row => ({ ...row, cell_name: 'Forbidden' })) : data }), options), /REPORT_CELL_DENIED/);
+test('null, failed or malformed snapshots cannot become a partial COMETA message', async () => {
+  await assert.rejects(fetchLotProgressMessage(client(null), options), /REPORT_QUERY_INCOMPLETE/);
+  await assert.rejects(fetchLotProgressMessage(client(null, { message: 'private database detail' }), options), /REPORT_QUERY_INCOMPLETE/);
+  await assert.rejects(fetchLotProgressMessage({ rpc: async () => { throw new Error('private connection detail'); } }, options), /REPORT_QUERY_INCOMPLETE/);
+  const other = fixture(); other.sector_id = 'sector-b';
+  await assert.rejects(fetchLotProgressMessage(client(other), options), /REPORT_CELL_DENIED/);
+  const partial = fixture(); partial.scope_cells = ['Corte'];
+  await assert.rejects(fetchLotProgressMessage(client(partial), options), /REPORT_CELL_DENIED/);
+  const omittedOrder = fixture(); omittedOrder.orders.pop();
+  await assert.rejects(fetchLotProgressMessage(client(omittedOrder), options), /REPORT_SOURCE_CHANGED/);
 });

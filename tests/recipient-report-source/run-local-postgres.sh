@@ -17,6 +17,11 @@ PSQL=("$BIN/psql" -X -q -v ON_ERROR_STOP=1 -h "$DIR" -p 55480 -U fixture -d post
 "${PSQL[@]}" -f "$ROOT/tests/recipient-report-source/manual-fixture.sql"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/20261116142720_recipient_manual_absences.sql"
 "${PSQL[@]}" -f "$ROOT/tests/recipient-report-source/manual-assertions.sql"
+"${PSQL[@]}" -f "$ROOT/tests/recipient-report-source/cometa-fixture.sql"
+"${PSQL[@]}" -f "$ROOT/tests/recipient-report-source/cometa-accounting-fixture.sql"
+"${PSQL[@]}" -c 'SET ROLE cometa_reader_owner;' -f "$ROOT/supabase/migrations/20261116150157_recipient_cometa_progress.sql"
+"${PSQL[@]}" -f "$ROOT/tests/recipient-report-source/cometa-assertions.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261116150157_recipient_cometa_progress.sql"
 "${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261116142720_recipient_manual_absences.sql"
 "${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261116140854_report_recipient_source_reader.sql"
 printf '%s\n' 'Additive reader rollback passed'

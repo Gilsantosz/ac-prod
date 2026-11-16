@@ -7,7 +7,7 @@ export const whatsappReportTypes = [
   { value: 'daily_production', label: 'Resumo diário de produção', description: 'Produção por item e turno, supervisores e ausências com nome e motivo registrado.' },
   { value: 'production_goals', label: 'Produção e metas por célula', description: 'Produzido, meta e atingimento por célula, com totais separados por unidade.' },
   { value: 'production_alerts', label: 'Alertas produtivos', description: 'Refugo, paradas e metas sem medição, conforme os dados reais das células autorizadas.' },
-  { value: 'lot_progress', label: 'Andamento dos lotes', description: 'Posição atual dos lotes nas células autorizadas, consultada no momento do relatório.' },
+  { value: 'lot_progress', label: 'Andamento dos lotes', description: 'COMETA: peças concluídas por lote, pedidos e cargas. Requer acesso a todas as células do setor.' },
 ];
 
 export const whatsappGatewayUrl = 'https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev';
@@ -34,7 +34,11 @@ const errors = {
   REPORT_PREVIEW_EXPIRED: 'A prévia expirou após 15 minutos. Gere uma nova prévia.',
   REPORT_PREVIEW_LIMIT: 'Há muitas prévias recentes. Aguarde a expiração das anteriores antes de gerar novas.',
   REPORT_DAILY_LIMIT: 'O limite operacional de 500 relatórios em 24 horas foi atingido. Confira os envios antes de ampliar esse limite.',
-  REPORT_TEXT_TOO_LARGE: 'O relatório é muito extenso para este envio. Selecione menos células ou um único turno.',
+  REPORT_TEXT_TOO_LARGE: 'O relatório completo excedeu o tamanho permitido para uma mensagem. Nenhum conteúdo foi cortado ou enviado.',
+  REPORT_MESSAGE_TOO_LONG: 'A listagem completa de lotes, pedidos e cargas excedeu o tamanho permitido. Nenhum pedido foi omitido e a mensagem não foi enviada.',
+  REPORT_LOT_FULL_SCOPE_REQUIRED: 'O COMETA reúne o andamento completo do setor. Selecione todas as células e um destinatário autorizado a recebê-las.',
+  REPORT_LOT_REPORT_TOO_LARGE: 'A base de lotes excedeu o limite deste relatório. Nenhum total parcial foi apresentado.',
+  REPORT_LOT_SOURCE_INCOMPLETE: 'Não foi possível conferir toda a base de peças e pedidos. Atualize os dados antes de gerar o COMETA.',
   IDEMPOTENCY_CONFLICT: 'Esta solicitação já foi usada em outra prévia. Atualize a prévia para continuar.',
 };
 
