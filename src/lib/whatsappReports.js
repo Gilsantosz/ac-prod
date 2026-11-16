@@ -10,7 +10,7 @@ export const whatsappStateLabels = {
   logged_out: 'Conecte novamente pelo QR Code', wrong_number: 'Use o número autorizado para esta conexão',
   setup_error: 'A conexão precisa de um ajuste', update_required: 'A conexão precisa ser atualizada', restricted: 'Conexão temporariamente restrita',
 };
-export const whatsappDeliveryLabels = { preview: 'Prévia preparada', queued: 'Na fila', sending: 'Enviando', sent: 'Enviado pelo serviço', unknown: 'Envio a confirmar no WhatsApp', expired: 'Prévia expirada' };
+export const whatsappDeliveryLabels = { preview: 'Prévia preparada', queued: 'Na fila', sending: 'Enviando', sent: 'Enviado pelo serviço', unknown: 'Envio a confirmar no WhatsApp', expired: 'Prazo expirado' };
 const errors = {
   ...telegramErrorLabels,
   AUTH_REQUIRED: 'Sua sessão expirou. Entre novamente para continuar.',

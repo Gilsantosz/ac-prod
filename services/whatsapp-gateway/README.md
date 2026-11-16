@@ -59,6 +59,8 @@ O backend verifica telefone cadastrado e recebimento habilitado. Mudanças no te
 
 O limite operacional inicial é de **500 relatórios por 24 horas**, compartilhado pelo remetente. Há até 100 prévias válidas por usuário e 50 contatos por distribuição na interface. A fila espaça envios e limita cada execução; isso controla trabalho, sem garantir aceitação ou capacidade do WhatsApp.
 
+A prévia deve ser confirmada em até 15 minutos. Após a confirmação, o envio ganha um prazo separado de **60 minutos na fila**, contado da aceitação; confirmar novamente o mesmo ID não renova esse prazo. Se a tentativa não começar nessa janela, o histórico mostra “Prazo expirado”, sem enviar o relatório antigo.
+
 `sent` significa que a biblioteca aceitou o envio, **não que houve confirmação de entrega no celular**. Falha, timeout ou reinício durante uma tentativa resultam em `unknown`, sem repetição automática. Uma confirmação tardia pode atualizar `unknown` para `sent`. Repetir o mesmo ID consulta o resultado registrado, inclusive após pausa ou reinício.
 
 ## Diagnóstico administrativo

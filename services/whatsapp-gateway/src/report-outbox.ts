@@ -52,7 +52,10 @@ export class ReportOutbox {
     if (row.expires_at <= Date.now()) return { error: 'REPORT_PREVIEW_EXPIRED', httpStatus: 409 };
     const count = this.storage.sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM report_jobs WHERE state NOT IN('preview','expired') AND created_at>?", Date.now() - 86_400_000).one().count;
     if (count >= 500) return { error: 'REPORT_DAILY_LIMIT', httpStatus: 429 };
-    this.storage.sql.exec("UPDATE report_jobs SET state='queued',updated_at=? WHERE id=?", Date.now(), id);
+    const acceptedAt = Date.now();
+    // Confirmation ends the preview window. Give an accepted delivery its own
+    // bounded queue window, even when confirmed just before the preview expires.
+    this.storage.sql.exec("UPDATE report_jobs SET state='queued',updated_at=?,expires_at=? WHERE id=?", acceptedAt, acceptedAt + 60 * 60_000, id);
     return this.publicRow(this.row(id, actor, sector)!);
   }
   claim() {

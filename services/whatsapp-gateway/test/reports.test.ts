@@ -83,6 +83,28 @@ describe('LeoFlow reports authorization', () => {
 });
 
 describe('report outbox durability', () => {
+  it('gives a confirmed delivery one hour in the queue independently of preview expiration', async () => {
+    const stub = env.WHATSAPP.getByName(crypto.randomUUID());
+    await runInDurableObject(stub, async (_instance, state) => {
+      const acceptedAt = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(acceptedAt);
+      try {
+        const queue = new ReportOutbox(state.storage);
+        const draft = { id: crypto.randomUUID(), actor, sector, name: 'Synthetic', phone: '+5511999990000', text: 'Synthetic report', selection: { date: '2026-11-16', cells: ['Corte'], shifts: ['1º Turno'], contactId: contact } };
+        queue.prepare(draft);
+        state.storage.sql.exec('UPDATE report_jobs SET expires_at=? WHERE id=?', acceptedAt + 1, draft.id);
+        expect(queue.commit(draft.id, actor, sector)).toMatchObject({ state: 'queued', expiresAt: acceptedAt + 60 * 60_000 });
+        clock.mockReturnValue(acceptedAt + 2);
+        expect(queue.get(draft.id, actor, sector)?.state).toBe('queued');
+        // Retrying confirmation does not renew the queue window indefinitely.
+        expect(queue.commit(draft.id, actor, sector)).toMatchObject({ state: 'queued', expiresAt: acceptedAt + 60 * 60_000 });
+        clock.mockReturnValue(acceptedAt + 60 * 60_000 + 1);
+        expect(queue.claim()).toBeNull();
+        expect(queue.get(draft.id, actor, sector)?.state).toBe('expired');
+      } finally { clock.mockRestore(); }
+    });
+  });
+
   it('expires an unconfirmed preview without delivering it', async () => {
     const stub = env.WHATSAPP.getByName(crypto.randomUUID());
     await runInDurableObject(stub, async (_instance, state) => {
