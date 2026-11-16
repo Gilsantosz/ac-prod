@@ -1,4 +1,7 @@
 export type ReportType = 'daily_production' | 'production_goals' | 'production_alerts' | 'lot_progress';
+// COMETA includes every authorized order/load line; keep a bounded report
+// without truncating a delivery or treating a partial list as the total.
+export const reportTextLimit = (type?: ReportType) => type === 'lot_progress' ? 30_000 : 12_000;
 export type ReportSummaryRow = { cell?: string; metricUnit: string; unitLabel: string; produced: number; target: number | null; attainment: number | null };
 export type ReportPreviewSummary = { title: string; rows: ReportSummaryRow[]; totalsByUnit: ReportSummaryRow[] };
 export type ReportSelection = { date: string; cells: string[]; shifts: string[]; contactId?: string; profileId?: string; reportType?: ReportType; includeGoals?: boolean };

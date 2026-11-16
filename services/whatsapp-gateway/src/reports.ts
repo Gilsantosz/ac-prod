@@ -1,5 +1,6 @@
 import { validRequestId } from './policy';
 import type { ReportDraft, ReportSelection, ReportPreviewSummary, ReportSummaryRow } from './report-outbox';
+import { reportTextLimit } from './report-outbox';
 
 const SUPABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const origins = new Set(['https://leoflow.net', 'https://www.leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'http://localhost:5173', 'http://127.0.0.1:5173']);
@@ -145,7 +146,7 @@ export async function handleReports(request: Request, env: Env): Promise<Respons
       const preview = await context.api({ action: 'preview_message', ...selection });
       const summary = previewSummary(preview, selection);
       if (!preview.hasProduction) return json({ success: true, reportType: selection.reportType || 'daily_production', text: preview.text, hasProduction: false, ...(summary ? { previewSummary: summary } : {}) });
-      if (typeof preview.text !== 'string' || !preview.text.trim() || preview.text.length > 12_000) fail('REPORT_TEXT_TOO_LARGE');
+      if (typeof preview.text !== 'string' || !preview.text.trim() || preview.text.length > reportTextLimit(selection.reportType)) fail('REPORT_TEXT_TOO_LARGE');
       const draft: ReportDraft = { id: body.requestId, actor: context.actor, sector: context.sector, name: to.name, phone: to.phone, text: preview.text, selection, ...(summary ? { previewSummary: summary } : {}) };
       const result = await session.prepareReport(draft);
       if ('error' in result) return json({ success: false, error: result.error }, result.httpStatus);

@@ -6,8 +6,12 @@ function client(permitted) {
  const scopes = [];
  return { scopes, rpc: async (name, args) => {
   if (name === 'report_message_recipient_cells_v1') return { data: permitted, error: null };
-  assert.equal(name, 'report_recipient_source_rows_v1'); scopes.push(args.p_cells);
-  return { data: { rows: [], count: 0 }, error: null };
+  assert.equal(name, 'report_recipient_lot_progress_v1'); scopes.push(args.p_cells);
+  assert.equal(args.p_actor, 'actor'); assert.equal(args.p_sector, 'sector');
+  assert.equal(args.p_contact, 'contact'); assert.equal(args.p_profile, null);
+  return { data: { schema_version: 'cometa_progress_v1', sector_id: 'sector', sector_name: 'Setor',
+   source_updated_at: null, scope_cells: args.p_cells, lots: [], orders: [], excluded_pending_batches: 0,
+   totals: { planned: 0, completed: 0, lot_count: 0, order_count: 0, load_count: 0 } }, error: null };
  } };
 }
 const input = { actor: 'actor', sector: 'sector', context: { id: 'sector', name: 'Setor', active: true },
