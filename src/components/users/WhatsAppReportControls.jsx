@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { MessageCircle, Copy, Send, RefreshCw } from 'lucide-react';
+import { Copy, Send, RefreshCw, FileText, UserPlus, Users, Clock3, CheckCircle2, Info } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useCells } from '@/hooks/useCells';
 import { useReportContacts, useReportGroupMembers } from '@/hooks/useReportContacts';
 import { useWhatsAppReports } from '@/hooks/useWhatsAppReports';
 import { reportRecipients, normalizeReportPhone } from '@/lib/reportAudience';
 import { telegramReportAction } from '@/lib/telegramReports';
-import { whatsappReportAction, whatsappStateLabels, whatsappDeliveryLabels } from '@/lib/whatsappReports';
+import { whatsappReportAction, whatsappStateLabels, whatsappDeliveryLabels, whatsappReportTypes } from '@/lib/whatsappReports';
+import ReportChannelIcon from './ReportChannelIcon';
+import WhatsAppContactDialog from './WhatsAppContactDialog';
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const shifts = ['1º Turno', '2º Turno', '3º Turno'];
@@ -22,6 +23,9 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
   const members = useReportGroupMembers(groups);
   const gateway = useWhatsAppReports({ enabled: Boolean(state.data) });
   const [date, setDate] = useState(today);
+  const [reportType, setReportType] = useState('daily_production');
+  const [contactDialog, setContactDialog] = useState(false);
+  const [allHistory, setAllHistory] = useState(false);
   const [recipientId, setRecipientId] = useState(initialGroup?.id ? `group:${initialGroup.id}` : '');
   const [shift, setShift] = useState('all');
   const [previews, setPreviews] = useState([]);
@@ -36,6 +40,12 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
   const selected = groupId ? [...new Set(groupMembers.map(member => member.contact_id ? `contact:${member.contact_id}` : member.profile_id ? `profile:${member.profile_id}` : 'unsupported'))].map(key => people.find(person => recipientKey(person) === key)) : [people.find(person => recipientKey(person) === recipientId)].filter(Boolean);
   const ready = gateway.data?.state === 'connected';
   const preview = previews[previewIndex];
+  const type = whatsappReportTypes.find(item => item.value === reportType);
+  const history = gateway.data?.reports || [];
+  const shownHistory = allHistory ? history : history.slice(0, 3);
+  const reportDate = date ? new Date(date + 'T12:00:00').toLocaleDateString('pt-BR') : 'Escolha a data';
+  const number = value => value == null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value);
+  const percent = value => value == null ? '—' : number(value) + '%';
 
   useEffect(() => {
     let active = true;
@@ -48,7 +58,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
 
   const change = (setter, value) => { setter(value); setPreviews([]); setPreviewIndex(0); setSent(false); setError(''); };
   const selection = person => ({
-    date, shifts: shift === 'all' ? shifts : [shift],
+    date, reportType, shifts: shift === 'all' ? shifts : [shift],
     cells: person.managed_cells?.length ? activeCells.filter(cell => person.managed_cells.includes(cell.name)).map(cell => cell.name) : person.cell ? [person.cell] : activeCells.map(cell => cell.name),
     ...(person.kind === 'contact' ? { contactId: person.id } : { profileId: person.id }),
   });
@@ -96,49 +106,75 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
     finally { setBusy(false); }
   }
 
-  return <div className={workspace ? 'reference-report-workspace reference-report-whatsapp' : 'space-y-4'}>
-    <Card className="reference-report-config space-y-3 p-4">
-      {channelSelector}
-      <h3 className="flex items-center gap-2 font-semibold"><MessageCircle className="size-5" />WhatsApp próprio do LeoFlow</h3>
-      <p className="text-sm font-semibold" role="status">{gateway.error ? 'Conexão temporariamente indisponível' : whatsappStateLabels[gateway.data?.state] || 'Consultando a conexão…'}{ready && gateway.data?.phoneSuffix ? ` · final ${gateway.data.phoneSuffix}` : ''}</p>
-      <p className="text-sm text-muted-foreground">Confira o relatório e envie pelo LeoFlow, sem rodapé de propaganda. Os grupos internos entregam uma mensagem individual para cada contato.</p>
-      {gateway.data?.canConfigure && <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={busy || ['connected', 'connecting', 'waiting_for_qr'].includes(gateway.data.state)} onClick={() => connection('connect')}>Conectar WhatsApp</Button>
-        <Button variant="outline" disabled={busy || gateway.data.state === 'stopped'} onClick={() => connection('pause')}>Pausar conexão</Button>
-      </div>}
-      <Button variant="ghost" disabled={busy || gateway.isFetching} onClick={() => gateway.refetch()}><RefreshCw className="mr-2 size-4" />Atualizar conexão</Button>
-      {qrImage && gateway.data?.canConfigure && <div className="space-y-2"><img src={qrImage} width="280" height="280" alt="QR Code para conectar o WhatsApp ao LeoFlow" /><p className="text-sm">No WhatsApp do número autorizado, abra Aparelhos conectados → Conectar um aparelho e escaneie este código.</p></div>}
-    </Card>
-    <Card className="reference-report-preview space-y-4 p-4">
-      <h4 className="font-semibold">Conferir relatório para enviar</h4>
-      <p className="text-sm text-muted-foreground">Produção positiva, supervisores informados e totais de ausências, conforme as permissões do setor e do destinatário.</p>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="space-y-1 text-sm">Data produtiva<Input type="date" aria-label="Data produtiva do WhatsApp" value={date} disabled={busy} onChange={event => change(setDate, event.target.value)} /></label>
-        <label className="space-y-1 text-sm">Turno<select aria-label="Turno do WhatsApp" className="h-10 w-full rounded-md border bg-background px-3" value={shift} disabled={busy} onChange={event => change(setShift, event.target.value)}><option value="all">Dia consolidado</option>{shifts.map(value => <option key={value}>{value}</option>)}</select></label>
-        <label className="space-y-1 text-sm">Contato ou grupo<select aria-label="Contato do WhatsApp" className="h-10 w-full rounded-md border bg-background px-3" value={recipientId} disabled={busy} onChange={event => change(setRecipientId, event.target.value)}><option value="">Selecione o destinatário</option><optgroup label="Contatos">{people.filter(person => person.report_phone).map(person => <option key={recipientKey(person)} value={recipientKey(person)}>{person.name}</option>)}</optgroup>{groups.length > 0 && <optgroup label="Grupos internos">{groups.map(group => <option key={group.id} value={`group:${group.id}`} disabled={!members.data || Boolean(members.error)}>{group.name}</option>)}</optgroup>}</select></label>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !selected.length || !date} onClick={generate}>{busy ? 'Processando…' : 'Conferir relatório'}</Button>
-        {onManageContacts && <Button variant="outline" onClick={onManageContacts}>Gerenciar contatos</Button>}
-        {onManageGroups && <Button variant="outline" onClick={onManageGroups}>Gerenciar grupos</Button>}
-      </div>
-      {(error || state.error) && <p role="alert" className="text-sm text-destructive">{error || state.error.message}</p>}
-      {previews.length > 1 && <label className="block space-y-1 text-sm">Conferir destinatário<select aria-label="Prévia por destinatário" className="h-10 w-full rounded-md border bg-background px-3" value={previewIndex} onChange={event => setPreviewIndex(Number(event.target.value))}>{previews.map((item, index) => <option key={item.id || index} value={index}>{item.name}</option>)}</select></label>}
-      {preview && <>
-        <pre className="whitespace-pre-wrap rounded-lg border p-3 text-xs [overflow-wrap:anywhere]">{preview.text}</pre>
-        {!preview.hasProduction && <p className="text-sm">Nenhuma quantidade positiva de produção foi registrada neste recorte.</p>}
-        <div className="flex flex-wrap gap-2">
-          {previews.some(item => item.id && item.hasProduction) && <Button disabled={busy || sent || !ready} onClick={send}><Send className="mr-2 size-4" />{sent ? 'Envio solicitado' : previews.length > 1 ? `Enviar para ${previews.filter(item => item.hasProduction).length} contatos` : 'Enviar pelo LeoFlow'}</Button>}
-          <Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(preview.text); toast.success('Relatório copiado.'); } catch { toast.error('Não foi possível copiar. Selecione o texto do relatório.'); } }}><Copy className="mr-2 size-4" />Copiar relatório</Button>
-          {previews.length === 1 && preview.hasProduction && !preview.id && <a className="inline-flex min-h-10 items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground" href={`https://wa.me/${preview.phone.replace(/\D/g, '')}?text=${encodeURIComponent(preview.text)}`} target="_blank" rel="noreferrer">Abrir WhatsApp para conferir</a>}
+  return <>
+    <div className={workspace ? 'reference-report-workspace reference-report-whatsapp' : 'reference-report-whatsapp space-y-4'}>
+      <section className="reference-report-config reference-surface report-whatsapp-config" aria-label="Configuração do envio WhatsApp">
+        {channelSelector}
+        <div className="report-config-body">
+          <h3>Configuração do envio (WhatsApp)</h3>
+          <label className="report-field">Destinatário
+            <span className="report-field-control"><Users aria-hidden="true"/><select aria-label="Contato do WhatsApp" value={recipientId} disabled={busy} onChange={event => change(setRecipientId, event.target.value)}><option value="">Selecione o contato ou grupo</option><optgroup label="Contatos">{people.filter(person => person.report_phone).map(person => <option key={recipientKey(person)} value={recipientKey(person)}>{person.name}</option>)}</optgroup>{groups.length > 0 && <optgroup label="Grupos internos">{groups.map(group => <option key={group.id} value={'group:' + group.id} disabled={!members.data || Boolean(members.error)}>{group.name}</option>)}</optgroup>}</select></span>
+          </label>
+          <div className="report-contact-actions">
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setContactDialog(true)}><UserPlus aria-hidden="true"/>Cadastrar telefone</Button>
+            {onManageContacts && <Button variant="ghost" size="sm" onClick={onManageContacts}>Gerenciar contatos</Button>}
+            {onManageGroups && <Button variant="ghost" size="sm" onClick={onManageGroups}>Gerenciar grupos</Button>}
+          </div>
+          <label className="report-field">Tipo de relatório
+            <span className="report-field-control"><FileText aria-hidden="true"/><select aria-label="Tipo de relatório do WhatsApp" value={reportType} disabled={busy} onChange={event => change(setReportType, event.target.value)}>{whatsappReportTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></span>
+          </label>
+          <p className="report-field-help">{type.description}</p>
+          <div className="report-date-fields">
+            <label className="report-field">Data produtiva<Input type="date" aria-label="Data produtiva do WhatsApp" value={date} disabled={busy} onChange={event => change(setDate, event.target.value)} /></label>
+            <label className="report-field">Turno<select aria-label="Turno do WhatsApp" value={shift} disabled={busy} onChange={event => change(setShift, event.target.value)}><option value="all">Dia consolidado</option>{shifts.map(value => <option key={value}>{value}</option>)}</select></label>
+          </div>
+          <div className="report-scope-note"><Info aria-hidden="true"/><p>{groupId ? 'Cada integrante recebe uma mensagem individual, com as células permitidas para ele.' : 'O relatório inclui somente as células autorizadas para este destinatário.'}</p></div>
+          {(error || state.error) && <p role="alert" className="report-inline-error">{error || state.error.message}</p>}
+          <Button className="report-primary-action" disabled={busy || !selected.length || !date} onClick={generate}><FileText aria-hidden="true"/>{busy ? 'Processando…' : 'Conferir relatório'}</Button>
         </div>
-        {preview.id && !sent && <p className="text-xs text-muted-foreground">A prévia vale por 15 minutos. O botão de envio confirma o conteúdo exibido para os contatos selecionados.</p>}
-      </>}
-    </Card>
-    <Card className="reference-report-active space-y-3 p-4">
-      <h3 className="text-sm font-bold">Seus envios pelo WhatsApp</h3>
-      <p className="text-xs text-muted-foreground">“Enviado pelo serviço” confirma a aceitação pela conexão. Confira no WhatsApp quando um envio aparecer como incerto; ele não será repetido automaticamente.</p>
-      {!gateway.data?.reports?.length ? <p className="text-sm text-muted-foreground">Nenhum relatório enviado por esta conta neste setor.</p> : <ul className="space-y-2">{gateway.data.reports.map(item => <li key={item.id} className="rounded-lg border p-3 text-sm"><span className="font-medium">{item.name}</span> · final {item.phoneSuffix}<br /><span>{whatsappDeliveryLabels[item.state] || item.state}</span><span className="ml-2 text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString('pt-BR')}</span></li>)}</ul>}
-    </Card>
-  </div>;
+      </section>
+
+      <section className="reference-report-preview reference-surface report-whatsapp-preview" aria-label="Prévia do relatório WhatsApp">
+        <div className="report-panel-heading"><h3>Prévia do relatório</h3>{preview && <span className="report-count">{previews.length} {previews.length === 1 ? 'contato' : 'contatos'}</span>}</div>
+        {previews.length > 1 && <label className="report-field">Conferir destinatário<select aria-label="Prévia por destinatário" value={previewIndex} onChange={event => setPreviewIndex(Number(event.target.value))}>{previews.map((item, index) => <option key={item.id || index} value={index}>{item.name}</option>)}</select></label>}
+        <div className="report-document">
+          <div className="report-document-heading"><strong className="report-document-brand">LeoFlow</strong><div><h4>{preview?.previewSummary?.title || type.label}</h4><p>{shift === 'all' ? 'Produção · Diário' : 'Produção · ' + shift}</p><p>{reportDate}</p></div></div>
+          {preview ? <>
+            <p className="report-document-recipient">Destinatário: <strong>{preview.name}</strong></p>
+            {preview.previewSummary ? <>
+              <div className="report-preview-table-wrap"><table className="report-preview-table"><caption className="sr-only">Produção e metas autorizadas para {preview.name}</caption><thead><tr><th scope="col">Célula</th><th scope="col">Produzido</th><th scope="col">Meta</th><th scope="col">Atingimento</th></tr></thead><tbody>{preview.previewSummary.rows.map(row => <tr key={row.cell + ':' + row.metricUnit}><th scope="row">{row.cell}<small>{row.unitLabel}</small></th><td>{number(row.produced)}</td><td>{number(row.target)}</td><td>{percent(row.attainment)}</td></tr>)}</tbody></table></div>
+              {preview.previewSummary.totalsByUnit.map(total => <div className="report-preview-totals" key={total.metricUnit}><div><span>Total · {total.unitLabel}</span><strong>{number(total.produced)}</strong></div><div><span>Meta</span><strong>{number(total.target)}</strong></div><div><span>Atingimento</span><strong>{percent(total.attainment)}</strong></div></div>)}
+              <details className="report-message-detail"><summary>Conferir mensagem completa</summary><pre className="report-message-text">{preview.text}</pre></details>
+            </> : <pre className="report-message-text">{preview.text}</pre>}
+            {!preview.hasProduction && <p className="report-empty-note">Nenhuma quantidade positiva de produção foi registrada neste recorte.</p>}
+          </> : <div className="report-document-placeholder"><span><FileText aria-hidden="true"/></span><h4>Confira antes de enviar</h4><p>Escolha o destinatário, o tipo de relatório e a data. Depois, clique em <strong>Conferir relatório</strong>.</p><small>A prévia mostra os dados reais permitidos para cada contato.</small></div>}
+        </div>
+        {preview && <div className="report-preview-actions">
+          {previews.some(item => item.id && item.hasProduction) && <Button className="report-primary-action" disabled={busy || sent || !ready} onClick={send}><Send aria-hidden="true"/>{sent ? 'Envio solicitado' : previews.length > 1 ? 'Enviar para ' + previews.filter(item => item.hasProduction).length + ' contatos' : 'Enviar pelo LeoFlow'}</Button>}
+          <Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(preview.text); toast.success('Relatório copiado.'); } catch { toast.error('Não foi possível copiar. Selecione o texto do relatório.'); } }}><Copy aria-hidden="true"/>Copiar relatório</Button>
+          {previews.length === 1 && preview.hasProduction && !preview.id && <a className="report-manual-share" href={'https://wa.me/' + preview.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(preview.text)} target="_blank" rel="noreferrer">Abrir WhatsApp para conferir</a>}
+          {preview.id && !sent && <p className="report-field-help">A prévia vale por 15 minutos. Confirme o conteúdo para enviar aos contatos selecionados.</p>}
+          {sent && <p className="report-submitted"><CheckCircle2 aria-hidden="true"/>Envio solicitado. Acompanhe o resultado ao lado.</p>}
+        </div>}
+      </section>
+
+      <aside className="reference-report-active report-whatsapp-sidebar" aria-label="Conexão e envios do WhatsApp">
+        <section className="reference-surface report-whatsapp-history">
+          <div className="report-panel-heading"><h3>Seus envios</h3><span className="report-count" aria-label={history.length + ' envios no histórico'}>{history.length}</span>{history.length > 3 && <Button variant="outline" size="sm" onClick={() => setAllHistory(value => !value)}>{allHistory ? 'Ver menos' : 'Ver todos'}</Button>}</div>
+          {!history.length ? <div className="report-history-empty"><Clock3 aria-hidden="true"/><strong>Nenhum envio neste setor</strong><p>Depois de confirmar o relatório, acompanhe aqui o envio para cada contato.</p></div> : <ul className="report-delivery-list">{shownHistory.map(item => <li key={item.id}><span className="report-channel-tile" data-channel="whatsapp"><ReportChannelIcon channel="whatsapp"/></span><div className="report-delivery-info"><h4>{whatsappReportTypes.find(type => type.value === item.reportType)?.label || 'Relatório de produção'}</h4><p>{item.name}</p><small>Celular · final {item.phoneSuffix}</small><time dateTime={new Date(item.createdAt).toISOString()}>{new Date(item.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</time><span className="report-delivery-state" data-state={item.state}>{whatsappDeliveryLabels[item.state] || item.state}</span></div></li>)}</ul>}
+        </section>
+        <section className="reference-surface report-connection-panel" data-connected={ready && !gateway.error}>
+          <div className="report-connection-heading"><span className="report-connection-icon"><ReportChannelIcon channel="whatsapp"/></span><div><h3>Conexão do WhatsApp</h3><p role="status">{gateway.error ? 'Conexão temporariamente indisponível' : whatsappStateLabels[gateway.data?.state] || 'Consultando a conexão…'}{ready && gateway.data?.phoneSuffix ? ' · final ' + gateway.data.phoneSuffix : ''}</p></div><Button variant="ghost" size="icon" aria-label="Atualizar conexão" title="Atualizar conexão" disabled={busy || gateway.isFetching} onClick={() => gateway.refetch()}><RefreshCw aria-hidden="true"/></Button></div>
+          <p className="report-connection-description">{ready ? 'Pronto para enviar pelo LeoFlow. Confira a prévia e confirme o envio.' : 'Conecte o número autorizado para enviar os relatórios pelo LeoFlow.'}</p>
+          {gateway.data?.canConfigure && <div className="report-connection-actions">
+            {!ready && <Button variant="outline" size="sm" disabled={busy || ['connecting', 'waiting_for_qr'].includes(gateway.data.state)} onClick={() => connection('connect')}>Conectar WhatsApp</Button>}
+            <Button variant="outline" size="sm" disabled={busy || gateway.data.state === 'stopped'} onClick={() => connection('pause')}>Pausar conexão</Button>
+          </div>}
+          {qrImage && gateway.data?.canConfigure && <div className="report-pairing"><img src={qrImage} width="280" height="280" alt="QR Code para conectar o WhatsApp ao LeoFlow"/><p>No WhatsApp do número autorizado, abra Aparelhos conectados → Conectar um aparelho e escaneie este código.</p></div>}
+        </section>
+        <p className="report-delivery-help">“Enviado pelo serviço” indica que a conexão aceitou a mensagem. Confira no WhatsApp um envio a confirmar; ele não será repetido automaticamente.</p>
+      </aside>
+    </div>
+    <WhatsAppContactDialog open={contactDialog} onOpenChange={setContactDialog} onSaved={contact => change(setRecipientId, 'contact:' + contact.id)}/>
+  </>;
 }

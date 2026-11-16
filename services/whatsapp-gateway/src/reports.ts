@@ -1,5 +1,5 @@
 import { validRequestId } from './policy';
-import type { ReportDraft, ReportSelection } from './report-outbox';
+import type { ReportDraft, ReportSelection, ReportPreviewSummary, ReportSummaryRow } from './report-outbox';
 
 const SUPABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const origins = new Set(['https://leoflow.net', 'https://www.leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'http://localhost:5173', 'http://127.0.0.1:5173']);
@@ -55,6 +55,7 @@ export async function reportContext(request: Request) {
 
 function selectionFrom(body: any): ReportSelection {
   if (!body || !/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) fail('REPORT_CONFIGURATION_INVALID');
+  if (body.reportType !== undefined && !['daily_production', 'production_goals'].includes(body.reportType)) fail('REPORT_TYPE_INVALID');
   const hasContact = uuid.test(body.contactId || '');
   const hasProfile = uuid.test(body.profileId || '');
   if (hasContact === hasProfile) fail('REPORT_RECIPIENTS_EMPTY');
@@ -62,7 +63,28 @@ function selectionFrom(body: any): ReportSelection {
   if (cells.length > 100 || cells.some(cell => typeof cell !== 'string' || cell.length > 160)) fail('REPORT_CONFIGURATION_INVALID');
   const shifts = Array.isArray(body.shifts) ? [...new Set(body.shifts)] : [];
   if (!shifts.length || shifts.some(shift => !['1º Turno', '2º Turno', '3º Turno'].includes(String(shift)))) fail('REPORT_CONFIGURATION_INVALID');
-  return { date: body.date, cells: cells.sort() as string[], shifts: shifts.sort() as string[], ...(hasContact ? { contactId: body.contactId } : { profileId: body.profileId }) };
+  return { date: body.date, cells: cells.sort() as string[], shifts: shifts.sort() as string[], ...(hasContact ? { contactId: body.contactId } : { profileId: body.profileId }),
+    // Keep the daily default byte-compatible with drafts prepared before types
+    // were introduced. Explicit daily and omitted type have the same identity.
+    ...(body.reportType === 'production_goals' ? { reportType: 'production_goals' as const } : {}) };
+}
+
+function previewSummary(preview: any, selection: ReportSelection): ReportPreviewSummary | undefined {
+  if ((preview.reportType || 'daily_production') !== (selection.reportType || 'daily_production')) fail('REPORT_TYPE_UNAVAILABLE', 409);
+  if (selection.reportType !== 'production_goals') return undefined;
+  const summary = preview.previewSummary;
+  if (!summary || !Array.isArray(summary.rows) || !Array.isArray(summary.totalsByUnit) || summary.rows.length > 500 || summary.totalsByUnit.length > 20) fail('REPORT_PREVIEW_INVALID', 502);
+  const clean = (row: any, withCell: boolean): ReportSummaryRow => {
+    if (!row || (withCell && (typeof row.cell !== 'string' || !row.cell || row.cell.length > 160 || selection.cells.length > 0 && !selection.cells.includes(row.cell)))
+      || typeof row.metricUnit !== 'string' || !row.metricUnit || row.metricUnit.length > 160
+      || typeof row.unitLabel !== 'string' || !row.unitLabel || row.unitLabel.length > 160
+      || !Number.isFinite(row.produced) || row.produced <= 0
+      || row.target !== null && (!Number.isFinite(row.target) || row.target <= 0)
+      || row.attainment !== null && (!Number.isFinite(row.attainment) || row.attainment < 0)) fail('REPORT_PREVIEW_INVALID', 502);
+    return { ...(withCell ? { cell: row.cell } : {}), metricUnit: row.metricUnit, unitLabel: row.unitLabel,
+      produced: row.produced, target: row.target, attainment: row.attainment };
+  };
+  return { title: 'Produção e metas por célula', rows: summary.rows.map((row: any) => clean(row, true)), totalsByUnit: summary.totalsByUnit.map((row: any) => clean(row, false)) };
 }
 
 function recipient(context: Awaited<ReturnType<typeof reportContext>>, selection: ReportSelection) {
@@ -110,9 +132,10 @@ export async function handleReports(request: Request, env: Env): Promise<Respons
       const selection = selectionFrom(body);
       const to = recipient(context, selection);
       const preview = await context.api({ action: 'preview_message', ...selection });
-      if (!preview.hasProduction) return json({ success: true, text: preview.text, hasProduction: false });
+      const summary = previewSummary(preview, selection);
+      if (!preview.hasProduction) return json({ success: true, reportType: selection.reportType || 'daily_production', text: preview.text, hasProduction: false, ...(summary ? { previewSummary: summary } : {}) });
       if (typeof preview.text !== 'string' || !preview.text.trim() || preview.text.length > 12_000) fail('REPORT_TEXT_TOO_LARGE');
-      const draft: ReportDraft = { id: body.requestId, actor: context.actor, sector: context.sector, name: to.name, phone: to.phone, text: preview.text, selection };
+      const draft: ReportDraft = { id: body.requestId, actor: context.actor, sector: context.sector, name: to.name, phone: to.phone, text: preview.text, selection, ...(summary ? { previewSummary: summary } : {}) };
       const result = await session.prepareReport(draft);
       if ('error' in result) return json({ success: false, error: result.error }, result.httpStatus);
       return json({ success: true, ...result, hasProduction: true });
@@ -127,7 +150,8 @@ export async function handleReports(request: Request, env: Env): Promise<Respons
         // Revalidate scope and source immediately before accepting the snapshot.
         // Never substitute new content that the user has not reviewed.
         const fresh = await context.api({ action: 'preview_message', ...record.draft.selection });
-        if (!fresh.hasProduction || fresh.text !== record.draft.text) fail('REPORT_SOURCE_CHANGED', 409);
+        const summary = previewSummary(fresh, record.draft.selection);
+        if (!fresh.hasProduction || fresh.text !== record.draft.text || JSON.stringify(summary) !== JSON.stringify(record.draft.previewSummary)) fail('REPORT_SOURCE_CHANGED', 409);
       }
       const result = await session.commitReport(body.id, context.actor, context.sector);
       if ('error' in result) return json({ success: false, error: result.error }, result.httpStatus);

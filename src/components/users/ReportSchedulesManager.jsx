@@ -1,6 +1,7 @@
 import '@/styles/settings-quality.css';
 import '@/styles/report-delivery-v3.css';
 import WhatsAppReportControls from './WhatsAppReportControls';
+import ReportChannelIcon from './ReportChannelIcon';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/lib/localDb';
@@ -13,7 +14,7 @@ import EmailScheduleForm from './EmailScheduleForm';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
 import ReportAutomationControl from './ReportAutomationControl';
 import { toast } from 'sonner';
-import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Mail, Trash2, Edit3, MessageCircle } from 'lucide-react';
+import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Mail, Trash2, Edit3 } from 'lucide-react';
 import TelegramReportControls from './TelegramReportControls';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useCells } from '@/hooks/useCells';
@@ -305,6 +306,6 @@ export default function ReportSchedulesManager({initialGroup=null,onManageContac
   const [params,setParams]=useSearchParams();
   const channel=['email','whatsapp'].includes(params.get('channel'))?params.get('channel'):'telegram';
   const context=getWorkspaceContext();
-  const channelSelector = <div className="reference-channel-selector space-y-3"><h3 className="text-sm font-bold">Canal de entrega</h3><p className="text-xs text-muted-foreground">E-mail, Telegram e WhatsApp no mesmo painel.</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-secondary/20"><TabsTrigger value="telegram" className="gap-1 text-xs"><Send className="h-4 w-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-1 text-xs"><Mail className="h-4 w-4"/>E-mail</TabsTrigger><TabsTrigger value="whatsapp" className="gap-1 text-xs"><MessageCircle className="h-4 w-4"/>WhatsApp</TabsTrigger></TabsList></Tabs><p className="text-xs text-muted-foreground">Cada canal mantém sua configuração e seus envios. No WhatsApp, confira a prévia antes de enviar pelo LeoFlow.</p></div>;
+  const channelSelector = <div className="reference-channel-selector space-y-3"><h3 className="text-sm font-bold">Canal de entrega</h3><p className="text-xs text-muted-foreground">E-mail, Telegram e WhatsApp no mesmo painel.</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-secondary/20"><TabsTrigger value="telegram" data-channel="telegram"><ReportChannelIcon channel="telegram"/>Telegram</TabsTrigger><TabsTrigger value="email" data-channel="email"><ReportChannelIcon channel="email"/>E-mail</TabsTrigger><TabsTrigger value="whatsapp" data-channel="whatsapp"><ReportChannelIcon channel="whatsapp"/>WhatsApp</TabsTrigger></TabsList></Tabs><p className="text-xs text-muted-foreground">Cada canal mantém sua configuração e seus envios. No WhatsApp, confira a prévia antes de enviar pelo LeoFlow.</p></div>;
   return <div className="reference-reports space-y-4">{channel==='whatsapp'?<WhatsAppReportControls key={`${context?.id}:${initialGroup?.id || ''}`} workspace channelSelector={channelSelector} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:channel==='telegram'?<TelegramReportControls key={`${context?.id}:${initialGroup?.id || ''}`} workspace channelSelector={channelSelector} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:<EmailReportSchedulesManager key={`${context?.id}:${initialGroup?.id || ''}`} channelSelector={channelSelector} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>}</div>;
 }

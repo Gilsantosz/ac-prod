@@ -1,7 +1,10 @@
-export type ReportSelection = { date: string; cells: string[]; shifts: string[]; contactId?: string; profileId?: string };
+export type ReportType = 'daily_production' | 'production_goals';
+export type ReportSummaryRow = { cell?: string; metricUnit: string; unitLabel: string; produced: number; target: number | null; attainment: number | null };
+export type ReportPreviewSummary = { title: string; rows: ReportSummaryRow[]; totalsByUnit: ReportSummaryRow[] };
+export type ReportSelection = { date: string; cells: string[]; shifts: string[]; contactId?: string; profileId?: string; reportType?: ReportType };
 export type ReportDraft = {
   id: string; actor: string; sector: string; name: string; phone: string;
-  text: string; selection: ReportSelection;
+  text: string; selection: ReportSelection; previewSummary?: ReportPreviewSummary;
 };
 type Row = { id: string; actor: string; sector: string; payload: string; state: string; created_at: number; expires_at: number; updated_at: number; message_id: string };
 
@@ -22,7 +25,9 @@ export class ReportOutbox {
   }
   private publicRow(row: Row) {
     const draft: ReportDraft = JSON.parse(row.payload);
-    return { id: row.id, state: row.state, name: draft.name, phoneSuffix: draft.phone.slice(-4), text: draft.text, createdAt: row.created_at, expiresAt: row.expires_at, updatedAt: row.updated_at };
+    return { id: row.id, state: row.state, name: draft.name, phoneSuffix: draft.phone.slice(-4), text: draft.text,
+      reportType: draft.selection.reportType || 'daily_production', ...(draft.previewSummary ? { previewSummary: draft.previewSummary } : {}),
+      createdAt: row.created_at, expiresAt: row.expires_at, updatedAt: row.updated_at };
   }
   prepare(draft: ReportDraft) {
     this.expire();
@@ -73,7 +78,7 @@ export class ReportOutbox {
   history(actor: string, sector: string) {
     this.expire();
     return this.storage.sql.exec<Row>('SELECT * FROM report_jobs WHERE actor=? AND sector=? ORDER BY created_at DESC LIMIT 30', actor, sector).toArray().map(row => {
-      const { text: _text, ...summary } = this.publicRow(row);
+      const { text: _text, previewSummary: _previewSummary, ...summary } = this.publicRow(row);
       return summary;
     });
   }

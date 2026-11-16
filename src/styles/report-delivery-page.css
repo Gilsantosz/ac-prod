@@ -1,0 +1,169 @@
+/* The delivery page owns these rules; the Users account/permission views do not. */
+.report-delivery-page {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 28px;
+}
+
+.report-delivery-page .report-delivery-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.report-delivery-page .report-delivery-header-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin-top: 3px;
+  border: 1px solid hsl(var(--border) / .45);
+  border-radius: 15px;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  box-shadow: 0 3px 12px hsl(var(--foreground) / .025);
+}
+
+.report-delivery-page .report-delivery-header-icon svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.4;
+}
+
+.report-delivery-page .report-delivery-heading {
+  min-width: 0;
+}
+
+.report-delivery-page .report-delivery-eyebrow {
+  margin: 0 0 5px;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.4;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+
+.report-delivery-page .report-delivery-heading h1 {
+  margin: 0;
+  color: hsl(var(--foreground));
+  font-size: clamp(28px, 2.3vw, 36px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+}
+
+.report-delivery-page .report-delivery-description {
+  margin: 7px 0 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.report-delivery-page .report-delivery-tabs {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+}
+
+.report-delivery-page .report-delivery-tabs > [role="tabpanel"] {
+  min-width: 0;
+  margin: 0;
+}
+
+.report-delivery-page .report-delivery-nav[role="tablist"] {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 54px;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  overflow-x: auto;
+  padding: 2px;
+  border: 1px solid hsl(var(--border) / .7);
+  border-radius: 13px;
+  background: hsl(var(--card) / .72);
+  color: hsl(var(--muted-foreground));
+  scrollbar-width: thin;
+}
+
+.report-delivery-page .report-delivery-nav > [role="tab"] {
+  position: relative;
+  min-height: 48px;
+  flex: 0 0 auto;
+  gap: 11px;
+  padding: 10px 24px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.report-delivery-page .report-delivery-nav > [role="tab"] svg {
+  width: 21px;
+  height: 21px;
+  flex: 0 0 auto;
+  stroke-width: 2;
+}
+
+.report-delivery-page .report-delivery-nav > [role="tab"] + [role="tab"]::before {
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  width: 1px;
+  height: 25px;
+  background: hsl(var(--border) / .8);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.report-delivery-page .report-delivery-nav > [role="tab"][data-state="active"] {
+  border-color: hsl(var(--primary) / .7);
+  border-radius: 10px;
+  background: hsl(var(--primary) / .045);
+  color: hsl(var(--primary));
+  font-weight: 750;
+  box-shadow: 0 0 0 1px hsl(var(--primary) / .08);
+}
+
+.report-delivery-page .report-delivery-nav > [role="tab"][data-state="active"]::before,
+.report-delivery-page .report-delivery-nav > [role="tab"][data-state="active"] + [role="tab"]::before {
+  opacity: 0;
+}
+
+.report-delivery-page .report-delivery-nav > [role="tab"]:hover {
+  color: hsl(var(--primary));
+}
+
+.report-delivery-page .report-delivery-nav > [role="tab"]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -4px;
+}
+
+@media (max-width: 1100px) {
+  .report-delivery-page { padding: 22px; }
+  .report-delivery-page .report-delivery-nav > [role="tab"] { padding-inline: 17px; }
+}
+
+@media (max-width: 767px) {
+  .report-delivery-page { padding: 16px 14px; }
+  .report-delivery-page .report-delivery-header { gap: 11px; margin-bottom: 18px; }
+  .report-delivery-page .report-delivery-header-icon { width: 42px; height: 42px; border-radius: 12px; }
+  .report-delivery-page .report-delivery-header-icon svg { width: 24px; height: 24px; }
+  .report-delivery-page .report-delivery-heading h1 { font-size: 26px; }
+  .report-delivery-page .report-delivery-eyebrow { font-size: 10px; }
+  .report-delivery-page .report-delivery-description { margin-top: 6px; font-size: 12px; }
+  .report-delivery-page .report-delivery-tabs { gap: 16px; }
+  .report-delivery-page .report-delivery-nav[role="tablist"] { min-height: 50px; }
+  .report-delivery-page .report-delivery-nav > [role="tab"] { min-height: 44px; gap: 8px; padding: 8px 15px; font-size: 12px; }
+  .report-delivery-page .report-delivery-nav > [role="tab"] svg { width: 19px; height: 19px; }
+}
