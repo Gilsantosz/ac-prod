@@ -58,6 +58,15 @@ DO $$ DECLARE denied boolean:=false; BEGIN
 END $$;
 ROLLBACK;
 BEGIN;
+-- An active order can exist without a physical root. Never omit it and then
+-- redefine the order total to make an incomplete listing appear complete.
+INSERT INTO public.production_lots(id,sector_id,pcp_import_batch_id,order_number) VALUES(gen_random_uuid(),'11111111-1111-4111-8111-111111111111','10000000-0000-4000-8000-000000000001','EMPTY-ORDER');
+DO $$ DECLARE denied boolean:=false; BEGIN
+ BEGIN PERFORM public.fixture_cometa(); EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'REPORT_LOT_SOURCE_INCOMPLETE' THEN RAISE; END IF; denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'active order without roots silently omitted'; END IF;
+END $$;
+ROLLBACK;
+BEGIN;
 INSERT INTO public.production_lots(id,sector_id,pcp_import_batch_id,order_number) SELECT gen_random_uuid(),'11111111-1111-4111-8111-111111111111','10000000-0000-4000-8000-000000000001','EXCESS-'||n FROM generate_series(1,1001)n;
 DO $$ DECLARE denied boolean:=false; BEGIN
  BEGIN PERFORM public.fixture_cometa(); EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'REPORT_LOT_REPORT_TOO_LARGE' THEN RAISE; END IF; denied:=true; END;

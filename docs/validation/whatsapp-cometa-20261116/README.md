@@ -6,6 +6,8 @@ A RPC aditiva `report_recipient_lot_progress_v1` calcula peças lógicas únicas
 
 A autorização exige serviço autenticado, ator ativo, setor selecionado, destinatário autorizado e cobertura de todas as células ativas do setor, tanto nas permissões quanto na seleção. Recortes insuficientes recebem `REPORT_LOT_FULL_SCOPE_REQUIRED`; não são apresentados como conclusão global. A leitura é limitada a 50 lotes gerais, 1.000 pedidos e 100.000 raízes. Exceder o limite causa erro explícito, sem totais parciais. Bases ainda pendentes são informadas separadamente.
 
+A revisão final confirmou 208 pedidos ativos e 208 representados em produção, sem omissões atuais. A migration aditiva `20261116151735_cometa_complete_order_guard.sql` acrescenta uma conferência entre a população declarada de pedidos e a lista retornada: se um pedido ativo estiver sem raízes físicas elegíveis, o relatório falha com `REPORT_LOT_SOURCE_INCOMPLETE` em vez de omiti-lo ou inventar uma quantidade planejada zero. O teste isolado reproduz esse caso; o rollback restaura exatamente o corpo, as permissões e a configuração anteriores da RPC. A migration original já aplicada permanece intacta.
+
 Arquivos principais:
 
 - `supabase/migrations/20261116150157_recipient_cometa_progress.sql` e rollback correspondente: nova projeção autorizada, sem alterar as tabelas ou helpers canônicos.
@@ -23,4 +25,4 @@ Validação concluída:
 - RPC real em produção, sob `service_role` e somente leitura: **19.281 peças previstas, 14.040 concluídas, 7 lotes gerais, 208 pedidos e 85 cargas**; uma base pendente ficou fora dos totais. O destinatário de teste cobre as 13 células ativas. A consulta canônica independente coincidiu com os totais atuais dos sete lotes.
 - Mensagem real completa: **10.750 unidades UTF-16, 11.744 bytes UTF-8 e 399 linhas**, incluindo todos os pedidos e cargas, sem truncamento. Conteúdo e identificadores reais não foram reproduzidos neste documento.
 
-O teste pelo cron agendado para **12h06 de Brasília em 16/11/2026** ainda estava pendente no fechamento deste registro. As validações acima não constituem confirmação de recebimento dessa mensagem. Antes de remover a RPC por rollback, é necessário restaurar o bundle anterior das funções que a utilizam.
+O teste pelo cron agendado para **12h06 de Brasília em 16/11/2026** gerou uma única entrega, reconciliada como `sent` às 12h08. O destinatário autorizado final 5386 confirmou o recebimento no formato solicitado. A agenda de teste foi encerrada automaticamente, sem repetição ativa. Antes de remover a RPC por rollback, é necessário restaurar o bundle anterior das funções que a utilizam.
