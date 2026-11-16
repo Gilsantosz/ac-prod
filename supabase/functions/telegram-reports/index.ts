@@ -1,7 +1,5 @@
 import { canReadRecipientReport } from '../_shared/recipientReportScope.mjs';
-import { fetchCanonicalReportData, buildReportSnapshot } from '../_shared/productionReports/reportData.mjs';
-import { fetchManualDeliverySource } from '../_shared/productionReports/manualDeliveryMessage.mjs';
-import { recipientMessagePreview, recipientReportType } from '../_shared/productionReports/recipientMessagePreview.mjs';
+import { buildRecipientDeliveryPreview } from '../_shared/recipientDeliveryPreview.ts';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../_shared/reportDistribution.ts';
 import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
@@ -86,14 +84,7 @@ Deno.serve(async request => {
       return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients:recipients.filter((r:any)=>!removedProfiles.includes(r.id)), contacts:authorizedContacts, removedRecipients, groups, destinations, restrictedSchedules, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && !r.duplicateRunId && cellsAllowed(r.filters?.cells)) }, 200, cors);
     }
     if (body.action === 'preview_message') {
-      const reportType=recipientReportType(body.reportType);
-      const permitted=await checked(client.rpc('report_message_recipient_cells_v1',{p_actor:actor,p_sector:sector,p_profile:body.profileId || null,p_contact:body.contactId || null}));
-      const requested=arrays(body.cells),cells=permitted.filter((cell:string)=>!requested.length || requested.includes(cell)),shifts=arrays(body.shifts);
-      if (!cells.length) throw new Error('REPORT_RECIPIENT_CELL_DENIED');
-      if (!cellsAllowed(cells)) throw new Error('REPORT_CELL_DENIED');
-      const period=resolveReportPeriod({period_mode:'previous_day',cell_filter:cells,shift_filter:shifts.length?shifts:['1º Turno','2º Turno','3º Turno']},new Date(),{date:String(body.date),cells,shifts:shifts.length?shifts:['1º Turno','2º Turno','3º Turno']});
-      const [data,manual]=await Promise.all([fetchCanonicalReportData(client,period.from,period.to,undefined,period),reportType==='daily_production'?fetchManualDeliverySource(client,period):Promise.resolve(null)]);
-      const message=recipientMessagePreview(buildReportSnapshot(data,period,context),manual,data.cells,reportType);
+      const message=await buildRecipientDeliveryPreview(client,{actor,sector,context,selection:body});
       return response({success:true,...message},200,cors);
     }
     if (body.action === 'configure_bot' || body.action === 'confirm_capacity') {

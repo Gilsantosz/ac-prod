@@ -1,10 +1,11 @@
-export type ReportType = 'daily_production' | 'production_goals';
+export type ReportType = 'daily_production' | 'production_goals' | 'production_alerts' | 'lot_progress';
 export type ReportSummaryRow = { cell?: string; metricUnit: string; unitLabel: string; produced: number; target: number | null; attainment: number | null };
 export type ReportPreviewSummary = { title: string; rows: ReportSummaryRow[]; totalsByUnit: ReportSummaryRow[] };
-export type ReportSelection = { date: string; cells: string[]; shifts: string[]; contactId?: string; profileId?: string; reportType?: ReportType };
+export type ReportSelection = { date: string; cells: string[]; shifts: string[]; contactId?: string; profileId?: string; reportType?: ReportType; includeGoals?: boolean };
 export type ReportDraft = {
   id: string; actor: string; sector: string; name: string; phone: string;
   text: string; selection: ReportSelection; previewSummary?: ReportPreviewSummary;
+  scheduled?: { runId: string; scheduleId: string; scheduledFor: string; snapshotHash: string };
 };
 type Row = { id: string; actor: string; sector: string; payload: string; state: string; created_at: number; expires_at: number; updated_at: number; message_id: string };
 
@@ -16,6 +17,9 @@ export class ReportOutbox {
       updated_at INTEGER NOT NULL,message_id TEXT NOT NULL
     )`);
     storage.sql.exec('CREATE INDEX IF NOT EXISTS report_jobs_scope ON report_jobs(sector,actor,created_at)');
+    storage.sql.exec('CREATE TABLE IF NOT EXISTS scheduled_report_attempts (id TEXT PRIMARY KEY, attempts INTEGER NOT NULL, next_at INTEGER NOT NULL, error TEXT)');
+    // No transport starts in authorizing. Eviction here is safe to reauthorize.
+    storage.sql.exec("UPDATE report_jobs SET state='queued',updated_at=? WHERE state='authorizing'", Date.now());
     storage.sql.exec("UPDATE report_jobs SET state='unknown',updated_at=? WHERE state='sending'", Date.now());
     storage.sql.exec("UPDATE report_jobs SET state='expired',updated_at=? WHERE state IN('preview','queued') AND expires_at<?", Date.now(), Date.now());
     storage.sql.exec('DELETE FROM report_jobs WHERE created_at<?', Date.now() - 90 * 86_400_000);
@@ -26,7 +30,7 @@ export class ReportOutbox {
   private publicRow(row: Row) {
     const draft: ReportDraft = JSON.parse(row.payload);
     return { id: row.id, state: row.state, name: draft.name, phoneSuffix: draft.phone.slice(-4), text: draft.text,
-      reportType: draft.selection.reportType || 'daily_production', ...(draft.previewSummary ? { previewSummary: draft.previewSummary } : {}),
+      reportType: draft.selection.reportType || 'daily_production', ...(!draft.selection.reportType || draft.selection.reportType === 'daily_production' ? { includeGoals: draft.selection.includeGoals === true } : {}), ...(draft.previewSummary ? { previewSummary: draft.previewSummary } : {}),
       createdAt: row.created_at, expiresAt: row.expires_at, updatedAt: row.updated_at };
   }
   prepare(draft: ReportDraft) {
@@ -65,15 +69,37 @@ export class ReportOutbox {
   }
   claim() {
     this.expire();
-    const row = this.storage.sql.exec<Row>("SELECT * FROM report_jobs WHERE state='queued' ORDER BY created_at,id LIMIT 1").toArray()[0];
+    // A worker repeatedly evicted during authorization still has a bounded
+    // attempt budget. No WhatsApp call has happened in this state.
+    this.storage.sql.exec("UPDATE report_jobs SET state='blocked',updated_at=? WHERE state='queued' AND id IN(SELECT id FROM scheduled_report_attempts WHERE attempts>=3)", Date.now());
+    this.storage.sql.exec("UPDATE scheduled_report_attempts SET error=coalesce(error,'REPORT_AUTHORIZATION_UNAVAILABLE') WHERE id IN(SELECT id FROM report_jobs WHERE state='blocked')");
+    const row = this.storage.sql.exec<Row>("SELECT j.* FROM report_jobs j LEFT JOIN scheduled_report_attempts a ON a.id=j.id WHERE j.state='queued' AND coalesce(a.next_at,0)<=? ORDER BY j.created_at,j.id LIMIT 1", Date.now()).toArray()[0];
     if (!row) return null;
-    this.storage.sql.exec("UPDATE report_jobs SET state='sending',updated_at=? WHERE id=? AND state='queued'", Date.now(), row.id);
-    return { ...row, draft: JSON.parse(row.payload) as ReportDraft };
+    const draft = JSON.parse(row.payload) as ReportDraft;
+    this.storage.sql.exec("UPDATE report_jobs SET state=?,updated_at=? WHERE id=? AND state='queued'", draft.scheduled ? 'authorizing' : 'sending', Date.now(), row.id);
+    if (draft.scheduled) this.storage.sql.exec('INSERT INTO scheduled_report_attempts VALUES(?,1,0,NULL) ON CONFLICT(id) DO UPDATE SET attempts=attempts+1', row.id);
+    return { ...row, draft };
+  }
+  beginScheduledSend(id: string) {
+    this.storage.sql.exec("UPDATE report_jobs SET state='sending',updated_at=? WHERE id=? AND state='authorizing'", Date.now(), id);
+    this.storage.sql.exec('UPDATE scheduled_report_attempts SET error=NULL WHERE id=?', id);
+  }
+  rejectAuthorization(id: string, error: string, retryable: boolean) {
+    const attempts = this.storage.sql.exec<{ attempts: number }>('SELECT attempts FROM scheduled_report_attempts WHERE id=?', id).one().attempts;
+    const retry = retryable && attempts < 3;
+    this.storage.sql.exec("UPDATE report_jobs SET state=?,updated_at=? WHERE id=? AND state='authorizing'", retry ? 'queued' : 'blocked', Date.now(), id);
+    this.storage.sql.exec('UPDATE scheduled_report_attempts SET error=?,next_at=? WHERE id=?', error, retry ? Date.now() + 30_000 * attempts : 0, id);
+  }
+  scheduledStatus(id: string, actor: string, sector: string) {
+    const record = this.get(id, actor, sector);
+    if (!record?.draft.scheduled) return null;
+    const error = this.storage.sql.exec<{ error: string | null }>('SELECT error FROM scheduled_report_attempts WHERE id=?', id).toArray()[0]?.error;
+    return { id, state: record.state === 'authorizing' ? 'queued' : record.state, ...(error ? { error } : {}) };
   }
   finish(id: string, state: 'sent' | 'unknown') {
     this.storage.sql.exec("UPDATE report_jobs SET state=?,updated_at=? WHERE id=? AND state IN('sending','unknown')", state, Date.now(), id);
   }
-  release(id: string) { this.storage.sql.exec("UPDATE report_jobs SET state='queued' WHERE id=? AND state='sending'", id); }
+  release(id: string) { this.storage.sql.exec("UPDATE report_jobs SET state='queued' WHERE id=? AND state IN('sending','authorizing')", id); }
   hasPending() { return this.storage.sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM report_jobs WHERE state='queued'").one().count > 0; }
   history(actor: string, sector: string) {
     this.expire();
@@ -85,5 +111,6 @@ export class ReportOutbox {
   private expire() {
     this.storage.sql.exec("UPDATE report_jobs SET state='expired',updated_at=? WHERE state IN('preview','queued') AND expires_at<?", Date.now(), Date.now());
     this.storage.sql.exec('DELETE FROM report_jobs WHERE created_at<?', Date.now() - 90 * 86_400_000);
+    this.storage.sql.exec('DELETE FROM scheduled_report_attempts WHERE id NOT IN(SELECT id FROM report_jobs)');
   }
 }

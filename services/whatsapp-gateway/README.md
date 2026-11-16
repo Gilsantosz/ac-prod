@@ -2,7 +2,7 @@
 
 Conexão mantida por um Worker e um Durable Object SQLite na conta Cloudflare existente. Usa `@oxidezap/baileyrs/host` com motor Rust/WASM, sem assinatura de API intermediária e sem acrescentar propaganda ao texto enviado.
 
-O painel **Relatórios → WhatsApp** permite consultar a conexão, conferir o relatório e confirmar o envio. Contatos, grupos internos, produção e permissões continuam no Supabase do LeoFlow. Cada membro de um grupo interno recebe uma mensagem individual com seu recorte autorizado. Esta versão realiza envios confirmados pelo usuário; não ativa disparos por horário nem altera os agendamentos dos outros canais.
+O painel **Relatórios → WhatsApp** permite consultar a conexão, conferir o relatório e confirmar o envio. Contatos, grupos internos, produção e permissões continuam no Supabase do LeoFlow. Cada membro de um grupo interno recebe uma mensagem individual com seu recorte autorizado. Agendamentos autorizados no Supabase usam uma entrada interna separada e a mesma fila persistente.
 
 ## Arquitetura
 
@@ -10,6 +10,7 @@ O painel **Relatórios → WhatsApp** permite consultar a conexão, conferir o r
 - `src/session.ts`: conexão, recuperação por alarme, pausa persistente e processamento da fila. O remetente fica restrito ao telefone autorizado no segredo `PILOT_PHONE`.
 - `src/reports.ts`: autentica o JWT original no Supabase e reutiliza `telegram-reports` para conferir setor, permissões, destinatário e conteúdo. Não aceita texto nem telefone livres do navegador e não armazena chave `service_role`.
 - `src/report-outbox.ts`: prévias e tentativas identificadas por UUID, isoladas por usuário e setor. Persiste a tentativa antes da operação externa.
+- `src/scheduled-reports.ts`: autentica o agendador com segredo dedicado e revalida a autorização e o snapshot congelado antes de cada envio agendado.
 - `src/index.ts`: rotas de relatórios e diagnóstico administrativo com autenticações separadas.
 - `scripts/pilot-panel.mjs`: console local de pareamento em português. O computador só administra; a conexão reside na Cloudflare.
 
@@ -34,6 +35,7 @@ Segredos exigidos:
 
 - `ADMIN_TOKEN`: segredo aleatório com pelo menos 32 caracteres, exclusivamente no servidor.
 - `PILOT_PHONE`: remetente autorizado, somente dígitos internacionais.
+- `WHATSAPP_SCHEDULE_SECRET`: segredo independente com pelo menos 32 caracteres, compartilhado apenas com a função Supabase `whatsapp-report-schedules`. Sem ele o envio manual continua funcionando; a entrada de agendamento recusa chamadas.
 
 Use um arquivo temporário privado com `wrangler secret bulk CAMINHO_DO_ARQUIVO`. Não coloque o token em URL, argumento de linha de comando, frontend ou controle de versão. Remova o arquivo após guardar a credencial no cofre e publicar os segredos.
 
@@ -66,6 +68,16 @@ O limite operacional inicial é de **500 relatórios por 24 horas**, compartilha
 A prévia deve ser confirmada em até 15 minutos. Após a confirmação, o envio ganha um prazo separado de **60 minutos na fila**, contado da aceitação; confirmar novamente o mesmo ID não renova esse prazo. Se a tentativa não começar nessa janela, o histórico mostra “Prazo expirado”, sem enviar o relatório antigo.
 
 `sent` significa que a biblioteca aceitou o envio, **não que houve confirmação de entrega no celular**. Falha, timeout ou reinício durante uma tentativa resultam em `unknown`, sem repetição automática. Uma confirmação tardia pode atualizar `unknown` para `sent`. Repetir o mesmo ID consulta o resultado registrado, inclusive após pausa ou reinício.
+
+## Entrada interna de agendamentos
+
+`POST /internal/scheduled-report` exige `x-whatsapp-secret`, JSON de até 128 KiB e nenhuma origem de navegador. Não usa JWT de usuário e não oferece CORS. `action: "enqueue"` recebe `runId` UUIDv4, `actor`, `sector`, `name`, `phone`, `text`, `selection`, `previewSummary` opcional e `scheduleId`, `scheduledFor`, `snapshotHash`. A seleção inclui data dinâmica já resolvida, células, turnos, destinatário e tipo. Todos os campos ficam congelados na identidade; repetir a ocorrência só consulta o registro existente. O limite diário de 500 é compartilhado com os envios manuais.
+
+`action: "status"` recebe somente `runId`, `actor` e `sector`. As respostas internas expõem `id`, `state` e eventual código de erro seguro, sem texto, nome ou telefone. Estados possíveis: `queued`, `sending`, `sent`, `unknown`, `expired` e `blocked`. Uma sessão pausada permanece pausada; a fila expira após 60 minutos se não puder enviar.
+
+Imediatamente antes do transporte, o gateway chama `whatsapp-report-schedules` com `{action:"authorize_run",runId}` e o mesmo segredo dedicado. A resposta deve conter `success:true`, `authorized:true`, `runId`, `draft` e `snapshotHash`. O hash SHA256 produzido pelo JSONB do Postgres é tratado como opaco; compara-se sua igualdade e a igualdade estrutural de todo o draft. Redirecionamentos são recusados. Pausa/revogação ou alteração de snapshot bloqueiam a ocorrência. Indisponibilidade ou timeout de autorização permite até três tentativas, com espera de 30 e 60 segundos; nenhum envio WhatsApp foi iniciado nessa fase.
+
+Uma evicção durante a autorização pode repetir somente a autorização. O estado `sending` é persistido antes de chamar o WhatsApp; a partir daí uma interrupção é `unknown` e nunca provoca reenvio automático. Os logs registram apenas eventos e códigos, sem payload ou segredo.
 
 ## Diagnóstico administrativo
 

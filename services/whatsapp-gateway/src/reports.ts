@@ -8,6 +8,15 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 class ReportError extends Error { constructor(public code: string, public status = 422) { super(code); } }
 function fail(code: string, status = 422): never { throw new ReportError(code, status); }
 
+async function backendFetch(url: string, init: RequestInit) {
+  // Workers implements follow/manual, but rejects redirect:"error" before
+  // sending a request. Keep credentials on the fixed Supabase origin and
+  // explicitly reject redirects instead of letting fetch follow them.
+  const response = await fetch(url, { ...init, redirect: 'manual' });
+  if (response.status >= 300 && response.status < 400) fail('REPORT_BACKEND_REDIRECT', 502);
+  return response;
+}
+
 async function limitedJSON(request: Request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) fail('REPORT_CONTENT_TYPE', 415);
   const reader = request.body?.getReader();
@@ -36,7 +45,7 @@ export async function reportContext(request: Request) {
   if (!authorization.startsWith('Bearer ') || authorization.length > 4096 || !apikey || apikey.length > 4096) fail('AUTH_REQUIRED', 401);
   const headers = { Authorization: authorization, apikey, 'x-client-info': marker, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
   const api = async (body: Record<string, unknown>) => {
-    const response = await fetch(SUPABASE + '/functions/v1/telegram-reports', { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(25_000) });
+    const response = await backendFetch(SUPABASE + '/functions/v1/telegram-reports', { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
     const data: any = await response.json();
     if (!response.ok || data.success !== true) fail(typeof data.error === 'string' && /^[A-Z_]{3,80}$/.test(data.error) ? data.error : 'REPORT_ACCESS_DENIED', response.status === 401 ? 401 : 403);
     return data;
@@ -44,7 +53,7 @@ export async function reportContext(request: Request) {
   // Both calls use the original user JWT. No service-role credential is stored
   // here; sector and recipient authorization remain in LeoFlow's existing API.
   const [userResponse, state] = await Promise.all([
-    fetch(SUPABASE + '/auth/v1/user', { headers, redirect: 'error', signal: AbortSignal.timeout(10_000) }),
+    backendFetch(SUPABASE + '/auth/v1/user', { headers, signal: AbortSignal.timeout(10_000) }),
     api({ action: 'state' }),
   ]);
   if (!userResponse.ok) fail('AUTH_REQUIRED', 401);
@@ -55,7 +64,8 @@ export async function reportContext(request: Request) {
 
 function selectionFrom(body: any): ReportSelection {
   if (!body || !/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) fail('REPORT_CONFIGURATION_INVALID');
-  if (body.reportType !== undefined && !['daily_production', 'production_goals'].includes(body.reportType)) fail('REPORT_TYPE_INVALID');
+  if (body.reportType !== undefined && !['daily_production', 'production_goals', 'production_alerts', 'lot_progress'].includes(body.reportType)) fail('REPORT_TYPE_INVALID');
+  if (body.includeGoals !== undefined && typeof body.includeGoals !== 'boolean') fail('REPORT_CONFIGURATION_INVALID');
   const hasContact = uuid.test(body.contactId || '');
   const hasProfile = uuid.test(body.profileId || '');
   if (hasContact === hasProfile) fail('REPORT_RECIPIENTS_EMPTY');
@@ -64,13 +74,14 @@ function selectionFrom(body: any): ReportSelection {
   const shifts = Array.isArray(body.shifts) ? [...new Set(body.shifts)] : [];
   if (!shifts.length || shifts.some(shift => !['1º Turno', '2º Turno', '3º Turno'].includes(String(shift)))) fail('REPORT_CONFIGURATION_INVALID');
   return { date: body.date, cells: cells.sort() as string[], shifts: shifts.sort() as string[], ...(hasContact ? { contactId: body.contactId } : { profileId: body.profileId }),
-    // Keep the daily default byte-compatible with drafts prepared before types
-    // were introduced. Explicit daily and omitted type have the same identity.
-    ...(body.reportType === 'production_goals' ? { reportType: 'production_goals' as const } : {}) };
+    // Explicit daily and omitted type have the same identity. The goals option
+    // is frozen even when false so changing it requires another preview.
+    ...(body.reportType && body.reportType !== 'daily_production' ? { reportType: body.reportType as ReportSelection['reportType'] } : { includeGoals: body.includeGoals === true }) };
 }
 
 function previewSummary(preview: any, selection: ReportSelection): ReportPreviewSummary | undefined {
   if ((preview.reportType || 'daily_production') !== (selection.reportType || 'daily_production')) fail('REPORT_TYPE_UNAVAILABLE', 409);
+  if ((!selection.reportType || selection.reportType === 'daily_production') && (preview.includeGoals === true) !== (selection.includeGoals === true)) fail('REPORT_TYPE_UNAVAILABLE', 409);
   if (selection.reportType !== 'production_goals') return undefined;
   const summary = preview.previewSummary;
   if (!summary || !Array.isArray(summary.rows) || !Array.isArray(summary.totalsByUnit) || summary.rows.length > 500 || summary.totalsByUnit.length > 20) fail('REPORT_PREVIEW_INVALID', 502);

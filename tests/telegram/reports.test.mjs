@@ -22,6 +22,19 @@ function recipientPreviewFixture() {
   return { cells, snapshot };
 }
 
+test('daily recipient preview carries scoped absence names and reasons but the goals report does not', () => {
+  const { cells, snapshot } = recipientPreviewFixture();
+  const manual = { id: 'manual', revision: 3, absenceDetails: true, report: { rows: [], absences: [
+    { cell_name: 'Corte', shift: '1º Turno', name: 'Pessoa autorizada', type: 'afastamento', reason: 'Compromisso familiar registrado' },
+    { cell_name: 'Outro setor', shift: '1º Turno', name: 'PRIVATE-PERSON', type: 'falta', reason: 'PRIVATE-REASON' },
+  ] } };
+  const daily = recipientMessagePreview(snapshot, manual, cells, 'daily_production');
+  assert.match(daily.text, /Pessoa autorizada/); assert.match(daily.text, /Compromisso familiar registrado/);
+  assert.doesNotMatch(daily.text, /PRIVATE/);
+  const goals = recipientMessagePreview(snapshot, manual, cells, 'production_goals');
+  assert.doesNotMatch(goals.text, /Pessoa autorizada|Compromisso familiar registrado|ABSENTEÍSMO|PRIVATE/);
+});
+
 test('recipient report types produce different real messages and reject unknown types', () => {
   const { cells, snapshot } = recipientPreviewFixture();
   const before = structuredClone(snapshot);
@@ -39,6 +52,21 @@ test('recipient report types produce different real messages and reject unknown 
   assert.throws(() => recipientMessagePreview(snapshot, null, cells, 'executive_summary'), /REPORT_TYPE_INVALID/);
   assert.throws(() => recipientReportType(null), /REPORT_TYPE_INVALID/);
   assert.deepEqual(snapshot, before);
+});
+
+test('daily report can include goals without replacing its production message or broadening recipient scope', () => {
+  const { cells, snapshot } = recipientPreviewFixture();
+  const without = recipientMessagePreview(snapshot, null, cells, 'daily_production');
+  const withGoals = recipientMessagePreview(snapshot, null, cells, 'daily_production', { includeGoals: true });
+  assert.equal(without.includeGoals, false);
+  assert.equal(withGoals.includeGoals, true);
+  assert.equal(withGoals.reportType, 'daily_production');
+  assert.ok(withGoals.text.startsWith(without.text + '\n\n'));
+  assert.match(withGoals.text, /Meta: 24 chapas/);
+  assert.doesNotMatch(without.text, /PRODUÇÃO E METAS POR CÉLULA|Meta: 24 chapas/);
+  assert.doesNotMatch(withGoals.text, /Outro setor|999/);
+  assert.throws(() => recipientMessagePreview(snapshot, null, cells, 'daily_production', { includeGoals: 'false' }), /REPORT_CONFIGURATION_INVALID/);
+  assert.equal(recipientMessagePreview(snapshot, null, cells, 'daily_production', { includeGoals: false }).text, without.text);
 });
 
 test('recipient goal previews expose only positive authorized cells and keep quantity units separate', () => {

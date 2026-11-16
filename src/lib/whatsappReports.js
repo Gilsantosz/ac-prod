@@ -4,8 +4,10 @@ import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntim
 import { telegramErrorLabels } from '@/lib/telegramReports';
 
 export const whatsappReportTypes = [
-  { value: 'daily_production', label: 'Resumo diário de produção', description: 'Produção por item e turno, supervisores e totais de ausências.' },
+  { value: 'daily_production', label: 'Resumo diário de produção', description: 'Produção por item e turno, supervisores e ausências com nome e motivo registrado.' },
   { value: 'production_goals', label: 'Produção e metas por célula', description: 'Produzido, meta e atingimento por célula, com totais separados por unidade.' },
+  { value: 'production_alerts', label: 'Alertas produtivos', description: 'Refugo, paradas e metas sem medição, conforme os dados reais das células autorizadas.' },
+  { value: 'lot_progress', label: 'Andamento dos lotes', description: 'Posição atual dos lotes nas células autorizadas, consultada no momento do relatório.' },
 ];
 
 export const whatsappGatewayUrl = 'https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev';
@@ -21,6 +23,8 @@ const errors = {
   REPORT_TYPE_INVALID: 'Escolha um dos tipos de relatório disponíveis.',
   REPORT_TYPE_UNAVAILABLE: 'Este tipo de relatório ainda não está disponível no serviço. Atualize e tente novamente.',
   REPORT_PREVIEW_INVALID: 'Não foi possível conferir os dados deste relatório. Gere uma nova prévia.',
+  REPORT_RECIPIENT_DENIED: 'O destinatário não está disponível para envios neste setor. Confira o cadastro e as permissões.',
+  WORKSPACE_ACCESS_DENIED: 'Seu acesso ao setor mudou. Selecione novamente o setor.',
   AUTH_REQUIRED: 'Sua sessão expirou. Entre novamente para continuar.',
   WHATSAPP_NOT_CONNECTED: 'Aguarde o WhatsApp ficar conectado antes de enviar.',
   REPORT_GATEWAY_UNAVAILABLE: 'Não foi possível consultar a conexão do WhatsApp. Tente novamente.',

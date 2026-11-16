@@ -3,6 +3,7 @@ import type { HostConnectionUpdate, HostWASocket } from '@oxidezap/baileyrs/host
 import { createProtocolStore } from './storage';
 import { openConnection } from './connection';
 import { ReportOutbox, type ReportDraft } from './report-outbox';
+import { authorizeScheduledReport } from './scheduled-reports';
 import { phoneFromJid, retryPolicy, samePhone, SELF_TEST_TEXT, RECONNECT_TEST_TEXT, validRequestId } from './policy';
 
 type Control = { desired: boolean; state: string; retryAt: number; failures: number; pairingUntil: number; error?: string; connectedAt?: number };
@@ -213,6 +214,19 @@ export class WhatsAppSession extends DurableObject<Env> {
   }
   async readReport(id: string, actor: string, sector: string) { return this.reports.get(id, actor, sector); }
   async reportHistory(actor: string, sector: string) { return this.reports.history(actor, sector); }
+  async scheduledReportStatus(id: string, actor: string, sector: string) { return this.reports.scheduledStatus(id, actor, sector); }
+  async enqueueScheduledReport(draft: ReportDraft) {
+    if (!draft.scheduled || draft.scheduled.runId !== draft.id) return failure('REPORT_CONFIGURATION_INVALID', 400);
+    const prepared = this.reports.prepare(draft);
+    if ('error' in prepared) return prepared;
+    // A durable queue accepts disconnected sessions; an explicit pause remains
+    // paused, and expiry bounds how long an occurrence may wait for reconnect.
+    const committed = this.reports.commit(draft.id, draft.actor, draft.sector);
+    if ('error' in committed) return committed;
+    await this.ctx.storage.sync();
+    this.kickReports();
+    return this.reports.scheduledStatus(draft.id, draft.actor, draft.sector)!;
+  }
   async commitReport(id: string, actor: string, sector: string) {
     const existing = this.reports.get(id, actor, sector);
     if (existing && !['preview', 'expired'].includes(existing.state)) {
@@ -238,6 +252,18 @@ export class WhatsAppSession extends DurableObject<Env> {
       const job = this.reports.claim();
       if (!job) break;
       await this.ctx.storage.sync();
+      if (job.draft.scheduled) {
+        const authorization = await authorizeScheduledReport(job.draft, this.env.WHATSAPP_SCHEDULE_SECRET);
+        if (!authorization.authorized) {
+          this.reports.rejectAuthorization(job.id, authorization.error, authorization.retryable);
+          await this.ctx.storage.sync();
+          console.error(JSON.stringify({ event: 'whatsapp_scheduled_authorization_failed', error: authorization.error, retryable: authorization.retryable }));
+          continue;
+        }
+        this.reports.beginScheduledSend(job.id);
+        // Once sending is durable, eviction must never schedule another send.
+        await this.ctx.storage.sync();
+      }
       const socket = this.socket;
       if (!socket?.isConnected || this.control().state !== 'connected') { this.reports.release(job.id); break; }
       let timer: ReturnType<typeof setTimeout> | undefined;
