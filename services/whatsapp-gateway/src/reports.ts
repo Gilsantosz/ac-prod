@@ -64,7 +64,8 @@ export async function reportContext(request: Request) {
 
 function selectionFrom(body: any): ReportSelection {
   if (!body || !/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) fail('REPORT_CONFIGURATION_INVALID');
-  if (body.reportType !== undefined && !['daily_production', 'production_goals'].includes(body.reportType)) fail('REPORT_TYPE_INVALID');
+  if (body.reportType !== undefined && !['daily_production', 'production_goals', 'production_alerts', 'lot_progress'].includes(body.reportType)) fail('REPORT_TYPE_INVALID');
+  if (body.includeGoals !== undefined && typeof body.includeGoals !== 'boolean') fail('REPORT_CONFIGURATION_INVALID');
   const hasContact = uuid.test(body.contactId || '');
   const hasProfile = uuid.test(body.profileId || '');
   if (hasContact === hasProfile) fail('REPORT_RECIPIENTS_EMPTY');
@@ -73,13 +74,14 @@ function selectionFrom(body: any): ReportSelection {
   const shifts = Array.isArray(body.shifts) ? [...new Set(body.shifts)] : [];
   if (!shifts.length || shifts.some(shift => !['1º Turno', '2º Turno', '3º Turno'].includes(String(shift)))) fail('REPORT_CONFIGURATION_INVALID');
   return { date: body.date, cells: cells.sort() as string[], shifts: shifts.sort() as string[], ...(hasContact ? { contactId: body.contactId } : { profileId: body.profileId }),
-    // Keep the daily default byte-compatible with drafts prepared before types
-    // were introduced. Explicit daily and omitted type have the same identity.
-    ...(body.reportType === 'production_goals' ? { reportType: 'production_goals' as const } : {}) };
+    // Explicit daily and omitted type have the same identity. The goals option
+    // is frozen even when false so changing it requires another preview.
+    ...(body.reportType && body.reportType !== 'daily_production' ? { reportType: body.reportType as ReportSelection['reportType'] } : { includeGoals: body.includeGoals === true }) };
 }
 
 function previewSummary(preview: any, selection: ReportSelection): ReportPreviewSummary | undefined {
   if ((preview.reportType || 'daily_production') !== (selection.reportType || 'daily_production')) fail('REPORT_TYPE_UNAVAILABLE', 409);
+  if ((!selection.reportType || selection.reportType === 'daily_production') && (preview.includeGoals === true) !== (selection.includeGoals === true)) fail('REPORT_TYPE_UNAVAILABLE', 409);
   if (selection.reportType !== 'production_goals') return undefined;
   const summary = preview.previewSummary;
   if (!summary || !Array.isArray(summary.rows) || !Array.isArray(summary.totalsByUnit) || summary.rows.length > 500 || summary.totalsByUnit.length > 20) fail('REPORT_PREVIEW_INVALID', 502);

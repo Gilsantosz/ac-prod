@@ -1,0 +1,60 @@
+name: WhatsApp — agendamentos persistentes
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/whatsapp-schedules.yml'
+      - 'supabase/functions/whatsapp-report-schedules/**'
+      - 'supabase/functions/_shared/whatsapp*'
+      - 'supabase/functions/_shared/recipientDeliveryPreview.ts'
+      - 'supabase/functions/_shared/recipientReportSourceClient.mjs'
+      - 'supabase/functions/_shared/productionReports/**'
+      - 'supabase/functions/_shared/reportTime.mjs'
+      - 'supabase/migrations/*whatsapp_report_schedules*'
+      - 'supabase/migrations/*report_recipient_source_reader*'
+      - 'supabase/migrations/*recipient_manual_absences*'
+      - 'supabase/migrations/*whatsapp_schedule_goals*'
+      - 'tests/whatsapp-schedules/**'
+      - 'tests/recipient-report-source/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/whatsapp-schedules.yml'
+      - 'supabase/functions/whatsapp-report-schedules/**'
+      - 'supabase/functions/_shared/whatsapp*'
+      - 'supabase/functions/_shared/recipientDeliveryPreview.ts'
+      - 'supabase/functions/_shared/recipientReportSourceClient.mjs'
+      - 'supabase/functions/_shared/productionReports/**'
+      - 'supabase/functions/_shared/reportTime.mjs'
+      - 'supabase/migrations/*whatsapp_report_schedules*'
+      - 'supabase/migrations/*report_recipient_source_reader*'
+      - 'supabase/migrations/*recipient_manual_absences*'
+      - 'supabase/migrations/*whatsapp_schedule_goals*'
+      - 'tests/whatsapp-schedules/**'
+      - 'tests/recipient-report-source/**'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Horários, ocorrências, autorização e transporte
+        run: node --test tests/whatsapp-schedules/*.test.mjs tests/recipient-report-source/*.test.mjs
+      - name: Concorrência e permissões em Postgres isolado
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+        run: |
+          bash tests/recipient-report-source/run-local-postgres.sh
+          bash tests/whatsapp-schedules/run-local-postgres.sh
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Verificar função de agendamento
+        run: deno check --config supabase/functions/telegram-reports/deno.json --no-lock --node-modules-dir=none supabase/functions/whatsapp-report-schedules/index.ts

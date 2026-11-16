@@ -1,6 +1,6 @@
 import { attachManualDeliveryMessage } from './manualDeliveryMessage.mjs';
 
-export const RECIPIENT_REPORT_TYPES = ['daily_production', 'production_goals'];
+export const RECIPIENT_REPORT_TYPES = ['daily_production', 'production_goals', 'production_alerts', 'lot_progress'];
 
 export function recipientReportType(value) {
   if (value === undefined) return 'daily_production';
@@ -40,12 +40,17 @@ export function productionGoalsPreview(snapshot, cells = []) {
   return { title: 'Produção e metas por célula', rows, totalsByUnit };
 }
 
-export function recipientMessagePreview(snapshot, saved, cells, selectedType) {
+export function recipientMessagePreview(snapshot, saved, cells, selectedType, { includeGoals = false } = {}) {
+  if (typeof includeGoals !== 'boolean') throw new Error('REPORT_CONFIGURATION_INVALID');
   const reportType = recipientReportType(selectedType);
   if (reportType === 'daily_production') {
     const message = attachManualDeliveryMessage(snapshot, saved, cells);
-    return { reportType, text: message.manualMessageText, hasProduction: message.hasRecordedProduction, source: message.manualSource };
+    const goals = includeGoals && message.hasRecordedProduction
+      ? recipientMessagePreview(snapshot, null, cells, 'production_goals') : null;
+    return { reportType, includeGoals, text: goals ? `${message.manualMessageText}\n\n${goals.text}` : message.manualMessageText,
+      hasProduction: message.hasRecordedProduction, source: message.manualSource };
   }
+  if (reportType !== 'production_goals') throw new Error('REPORT_TYPE_UNAVAILABLE');
   const previewSummary = productionGoalsPreview(snapshot, cells);
   const details = row => [
     `Produzido: ${format(row.produced)} ${row.unitLabel}`,

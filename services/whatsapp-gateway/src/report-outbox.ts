@@ -1,7 +1,7 @@
-export type ReportType = 'daily_production' | 'production_goals';
+export type ReportType = 'daily_production' | 'production_goals' | 'production_alerts' | 'lot_progress';
 export type ReportSummaryRow = { cell?: string; metricUnit: string; unitLabel: string; produced: number; target: number | null; attainment: number | null };
 export type ReportPreviewSummary = { title: string; rows: ReportSummaryRow[]; totalsByUnit: ReportSummaryRow[] };
-export type ReportSelection = { date: string; cells: string[]; shifts: string[]; contactId?: string; profileId?: string; reportType?: ReportType };
+export type ReportSelection = { date: string; cells: string[]; shifts: string[]; contactId?: string; profileId?: string; reportType?: ReportType; includeGoals?: boolean };
 export type ReportDraft = {
   id: string; actor: string; sector: string; name: string; phone: string;
   text: string; selection: ReportSelection; previewSummary?: ReportPreviewSummary;
@@ -30,7 +30,7 @@ export class ReportOutbox {
   private publicRow(row: Row) {
     const draft: ReportDraft = JSON.parse(row.payload);
     return { id: row.id, state: row.state, name: draft.name, phoneSuffix: draft.phone.slice(-4), text: draft.text,
-      reportType: draft.selection.reportType || 'daily_production', ...(draft.previewSummary ? { previewSummary: draft.previewSummary } : {}),
+      reportType: draft.selection.reportType || 'daily_production', ...(!draft.selection.reportType || draft.selection.reportType === 'daily_production' ? { includeGoals: draft.selection.includeGoals === true } : {}), ...(draft.previewSummary ? { previewSummary: draft.previewSummary } : {}),
       createdAt: row.created_at, expiresAt: row.expires_at, updatedAt: row.updated_at };
   }
   prepare(draft: ReportDraft) {

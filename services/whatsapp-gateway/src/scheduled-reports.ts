@@ -15,6 +15,11 @@ export function canonicalJSON(value: any): string {
   if (object(value)) return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonicalJSON(value[key])).join(',') + '}';
   return JSON.stringify(value);
 }
+function withDailyGoalsDefault(value: any) {
+  if (object(value) && object(value.selection) && value.selection.reportType === 'daily_production' && value.selection.includeGoals === undefined)
+    return { ...value, selection: { ...value.selection, includeGoals: false } };
+  return value;
+}
 async function equalSecret(actual: string, expected: string) {
   const encode = new TextEncoder();
   const [a, b] = await Promise.all([actual, expected].map(value => crypto.subtle.digest('SHA-256', encode.encode(value))));
@@ -55,7 +60,8 @@ function draftFrom(body: any): ReportDraft {
     || typeof body.text !== 'string' || !body.text.trim() || body.text.length > 12_000) fail('REPORT_CONFIGURATION_INVALID');
   if (!object(selected) || !/^\d{4}-\d{2}-\d{2}$/.test(selected.date || '')
     || !Number.isFinite(Date.parse(selected.date + 'T00:00:00Z')) || new Date(selected.date + 'T00:00:00Z').toISOString().slice(0, 10) !== selected.date
-    || !['daily_production', 'production_goals'].includes(selected.reportType)
+    || !['daily_production', 'production_goals', 'production_alerts', 'lot_progress'].includes(selected.reportType)
+    || selected.includeGoals !== undefined && typeof selected.includeGoals !== 'boolean'
     || !Array.isArray(selected.cells) || !selected.cells.length || selected.cells.length > 500 || selected.cells.some((cell: any) => typeof cell !== 'string' || !cell.trim() || cell.length > 160)
     || !Array.isArray(selected.shifts) || !selected.shifts.length || selected.shifts.length > 3 || selected.shifts.some((shift: any) => !['1º Turno', '2º Turno', '3º Turno'].includes(shift))
     || uuid.test(selected.contactId || '') === uuid.test(selected.profileId || '')) fail('REPORT_CONFIGURATION_INVALID');
@@ -63,7 +69,8 @@ function draftFrom(body: any): ReportDraft {
   if (selected.reportType === 'production_goals' && !previewSummary) fail('REPORT_PREVIEW_INVALID');
   return { id: body.runId, actor: body.actor, sector: body.sector, name: body.name, phone: body.phone, text: body.text,
     selection: { date: selected.date, cells: selected.cells, shifts: selected.shifts,
-      ...(selected.contactId ? { contactId: selected.contactId } : { profileId: selected.profileId }), reportType: selected.reportType },
+      ...(selected.contactId ? { contactId: selected.contactId } : { profileId: selected.profileId }), reportType: selected.reportType,
+      ...(selected.reportType === 'daily_production' ? { includeGoals: selected.includeGoals === true } : {}) },
     ...(previewSummary ? { previewSummary } : {}) };
 }
 
@@ -82,7 +89,9 @@ export async function authorizeScheduledReport(draft: ReportDraft, secret?: stri
     if (!response.ok || !object(data) || data.success !== true || data.authorized !== true)
       return { authorized: false, error: safeCode(data?.error, 'REPORT_SCHEDULE_DENIED'), retryable: false };
     const { scheduled, ...frozen } = draft;
-    if (data.runId !== scheduled.runId || data.snapshotHash !== scheduled.snapshotHash || canonicalJSON(data.draft) !== canonicalJSON(frozen))
+    // Legacy queued snapshots omitted false. Normalize only that documented
+    // default for comparison; retain the original payload and snapshot hash.
+    if (data.runId !== scheduled.runId || data.snapshotHash !== scheduled.snapshotHash || canonicalJSON(withDailyGoalsDefault(data.draft)) !== canonicalJSON(withDailyGoalsDefault(frozen)))
       return { authorized: false, error: 'REPORT_SNAPSHOT_CHANGED', retryable: false };
     return { authorized: true };
   } catch {

@@ -40,3 +40,56 @@ test('new production messages keep their content and image without technical foo
  const oldParts=reportDeliveryParts(legacy);
  assert.match(oldParts[0].text,/Revisão 1/);assert.equal(oldParts.at(-1).caption,result.charts[0].caption);
 });
+
+test('scoped individual absences include the recorded person and reason only in authorized cells and shifts',()=>{
+ const source=structuredClone(saved);source.absenceDetails=true;
+ source.report.absences=[
+  {id:'PRIVATE-ABSENCE-ID',employee_id:'PRIVATE-EMPLOYEE-ID',operator_id:'PRIVATE-OPERATOR-ID',registration:'PRIVATE-REGISTRATION',cell_id:'cut',cell_name:'Corte',shift:'1º Turno',name:'Ana\nSouza',type:'afastamento',reason:'Acompanhamento\r\nfamiliar',started_on:date,ended_on:'2026-10-28'},
+  {cell_id:'cut',cell_name:'Corte',shift:'1º Turno',name:'Bruno Lima',type:'parcial',reason:'Compromisso informado',hours:2.5},
+  {cell_id:'pack',cell_name:'Embalagem',shift:'1º Turno',name:'PRIVATE-OTHER-CELL',type:'falta',reason:'PRIVATE-OTHER-REASON'},
+  {cell_id:'cut',cell_name:'Corte',shift:'3º Turno',name:'PRIVATE-OTHER-SHIFT',type:'falta',reason:'PRIVATE-SHIFT-REASON'},
+ ];
+ const before=structuredClone(source),result=attachManualDeliveryMessage(snapshot,source,cells);
+ assert.match(result.manualMessageText,/1 afastamento — Ana Souza · 1º Turno · Acompanhamento familiar · Retorno: 28\/10\/2026/);
+ assert.match(result.manualMessageText,/1 falta parcial — Bruno Lima · 1º Turno \(2,5 h\) · Compromisso informado/);
+ assert.match(result.manualMessageText,/Total: 2 ocorrências/);
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE|Ana\nSouza/);
+ assert.deepEqual(Object.keys(result.manualDocument.absences[0]).sort(),['cell_name','ended_on','name','reason','shift','started_on','type']);
+ assert.deepEqual(source,before);
+});
+
+test('legacy source does not disclose individual fields without the scoped details contract',()=>{
+ const source=structuredClone(saved);
+ source.report.absences=[{cell_name:'Corte',shift:'1º Turno',type:'falta',name:'PRIVATE-PERSON',reason:'PRIVATE-REASON',count:2}];
+ const result=attachManualDeliveryMessage(snapshot,source,cells);
+ assert.match(result.manualMessageText,/Corte · 1º Turno: 2 ocorrências/);
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+});
+
+test('missing reasons and registered absences stay explicit without inventing a diagnosis or partial hours',()=>{
+ const source=structuredClone(saved);source.absenceDetails=true;
+ source.report.absences=[
+  {cell_name:'Corte',shift:'1º Turno',name:'Pessoa cadastrada',type:'ausencia',reason:null},
+  {cell_name:'Corte',shift:'1º Turno',name:'Pessoa com falta parcial',type:'parcial',reason:'',hours:null},
+  {cell_name:'Corte',shift:'1º Turno',count:2},
+ ];
+ const result=attachManualDeliveryMessage(snapshot,source,cells);
+ assert.match(result.manualMessageText,/1 ausência cadastrada — Pessoa cadastrada · 1º Turno · Motivo não informado/);
+ assert.match(result.manualMessageText,/1 falta parcial — Pessoa com falta parcial · 1º Turno · Motivo não informado/);
+ assert.match(result.manualMessageText,/2 ocorrências · Detalhes individuais não informados/);
+ assert.match(result.manualMessageText,/Total: 4 ocorrências/);
+ assert.doesNotMatch(result.manualMessageText,/undefined|NaN|\(0 h\)|diagnóstico|atestado/i);
+});
+
+test('an exact forbidden cell or ambiguous alias cannot expose a name through a permitted alias',()=>{
+ const source=structuredClone(saved);source.absenceDetails=true;
+ source.report.absences=[
+  {cell_id:'pack',cell_name:'Corte',shift:'1º Turno',name:'PRIVATE-ID-CONFLICT',type:'falta',reason:'PRIVATE-REASON'},
+  {cell_name:'Seccionadora',shift:'1º Turno',name:'PRIVATE-EXACT-CELL',type:'falta',reason:'PRIVATE-REASON'},
+  {cell_name:'córte',shift:'1º Turno',name:'PRIVATE-AMBIGUOUS-ALIAS',type:'falta',reason:'PRIVATE-REASON'},
+ ];
+ const registry=[...cells,{id:'other-cut',name:'Seccionadora',active:true}];
+ const result=attachManualDeliveryMessage(snapshot,source,registry);
+ assert.equal(result.manualDocument.absences.length,0);
+ assert.doesNotMatch(result.manualMessageText,/PRIVATE|ABSENTEÍSMO/);
+});
