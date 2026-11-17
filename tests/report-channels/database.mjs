@@ -84,7 +84,7 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS=async(db,{A,B,admin,viewer,scope})=>{
  await denied('SELECT public.report_message_recipient_cells_v1($1,$2,$3,NULL)',[viewer,A,admin],'REPORT_RECIPIENT_CELL_DENIED');
  await db.exec('RESET ROLE');
  // Celular de contato removido volta a ser aceito; conflitos ficam explícitos.
- await db.exec(await read('../../supabase/migrations/20261117120000_report_contact_phone_reuse.sql'));checks++;
+ await db.exec(await read('../../supabase/migrations/20261117111545_report_contact_phone_reuse.sql'));checks++;
  await scope(A);
  const reuse=await scalar('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Reuse fixture','+551144449999',['Corte LSM']]);
  await scalar('SELECT public.report_recipient_remove_v1($1,$2,NULL,$3,false)',[admin,A,reuse.id]);
@@ -104,7 +104,7 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS=async(db,{A,B,admin,viewer,scope})=>{
  check(!await scalar('SELECT active FROM public.report_contacts WHERE id=$1',[parked.id]),'restore blocked while a user owns the phone');
  await db.exec('RESET ROLE');
  await db.query('UPDATE public.profiles SET report_phone=$1 WHERE id=$2',[adminPhone,admin]);
- await db.exec(await read('../../supabase/rollbacks/20261117120000_report_contact_phone_reuse.sql'));checks++;
+ await db.exec(await read('../../supabase/rollbacks/20261117111545_report_contact_phone_reuse.sql'));checks++;
  check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.report_external_contact_v1(uuid,uuid,text,text,text,text[],boolean,uuid)'::regprocedure")==='8b4f5039a85c0e154bef157a99f8b025','contact rollback restores original function');
  check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.report_recipient_remove_v1(uuid,uuid,uuid,uuid,boolean)'::regprocedure")==='2d85ff0381c717ee717f6a8f94c13852','removal rollback restores original function');
  await db.exec(await read('../../supabase/rollbacks/20261025231241_report_preview_actor_scope.sql'));checks++;
