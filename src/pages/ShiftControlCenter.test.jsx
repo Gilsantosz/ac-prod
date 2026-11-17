@@ -1,4 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import ShiftControlCenter from './ShiftControlCenter';
@@ -6,11 +8,14 @@ import { fetchDashboardGoalContext, fetchDashboardProductionEntries } from '@/li
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
 import { fetchLotOrders, fetchLotRouteMetrics, fetchShiftCenterSummary } from '@/lib/shiftCenter';
 import { fetchMesAlerts } from '@/lib/mesAlertsDashboard';
+import { useSectors } from '@/hooks/useSectors';
+import { useCells } from '@/hooks/useCells';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'gestor', role: 'admin', active: true, permissions: {} } }) }));
-vi.mock('@/hooks/useSectors', () => ({ useSectors: () => ({ sectors: [{ id: 's1', name: 'LSM', active: true, cells: [{ name: 'Corte' }, { name: 'Borda' }, { name: 'Usinagem' }] }], isLoading: false, accessEnforced: true, isAdmin: false }) }));
-vi.mock('@/hooks/useCells', () => ({ useCells: () => ({ activeCells: [] }) }));
-vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 's1' } }) }));
+vi.mock('@/hooks/useSectors', () => ({ useSectors: vi.fn() }));
+vi.mock('@/hooks/useCells', () => ({ useCells: vi.fn() }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: vi.fn(), fetchDashboardGoalContext: vi.fn() }));
 vi.mock('@/lib/dashboardExternalCompletion', () => ({ fetchDashboardExternalCompletionMetrics: vi.fn() }));
@@ -25,10 +30,16 @@ const ROUTES = {
   b2: { batch_id: 'b2', batch_stages: [stage('cut', 300, 0), stage('edge', 100, 0)], lot_stages: {} },
 };
 const goal = (cell, target) => ({ id: `g-${cell}`, date: '2026-07-01', shift: '1º Turno', cell_name: cell, cell, metric_unit: 'pieces', target });
+const sector = { id: 's1', name: 'LSM', active: true, cells: [{ name: 'Corte' }, { name: 'Borda' }, { name: 'Usinagem' }] };
+const workspaceContext = { ...sector, accountId: 'gestor', generation: 1 };
+const pending = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
 describe('Central do Turno', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useSectors.mockReturnValue({ sectors: [sector], isLoading: false, accessEnforced: true, isAdmin: false });
+    useCells.mockReturnValue({ activeCells: [] });
+    useSectorWorkspace.mockReturnValue({ context: workspaceContext });
     fetchDashboardProductionEntries.mockResolvedValue([entry('Corte', 120), entry('Borda', 40), entry('Usinagem', 90)]);
     fetchDashboardGoalContext.mockResolvedValue({ goals: [goal('Corte', 100), goal('Borda', 100), goal('Usinagem', 100)], calendar: [{ id: 'c', date: today, cell: null, shift: null, is_workday: true }] });
     fetchDashboardExternalCompletionMetrics.mockResolvedValue({ entries: [] });
@@ -86,6 +97,8 @@ describe('Central do Turno', () => {
     expect(screen.getByRole('list', { name: 'Pendências de dados' })).toHaveTextContent('Nenhuma parada registrada hoje');
     expect(screen.getByRole('list', { name: 'Pendências de dados' })).toHaveTextContent('2 de 3 células sem bipagem hoje');
     expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'], period: expect.objectContaining({ from: today, to: today }) }));
+    expect(useSectors).not.toHaveBeenCalled();
+    expect(useCells).not.toHaveBeenCalled();
   });
 
   it('consolida o roteiro de todos os lotes e filtra por lote, pedido e célula na própria tela, sem novas leituras', async () => {
@@ -134,10 +147,118 @@ describe('Central do Turno', () => {
     expect(await within(metrics).findByText('25%')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: /Pedidos do lote/ })).not.toBeInTheDocument();
 
-    // Período maior relê a produção do intervalo, mantendo os números atuais até a resposta chegar.
+    // Período maior relê a produção do intervalo com a mesma base canônica.
     fireEvent.change(screen.getByLabelText('Período'), { target: { value: '7d' } });
     await waitFor(() => expect(fetchDashboardProductionEntries).toHaveBeenLastCalledWith(today, 'disabled', expect.objectContaining({ period: expect.objectContaining({ to: today }) })));
     expect(fetchDashboardProductionEntries.mock.lastCall[2].period.from).not.toBe(today);
     expect(await within(metrics).findByText('Meta do período')).toBeInTheDocument();
+  });
+
+  it('abre os painéis pelo contexto já validado mesmo com produção ainda pendente', async () => {
+    const gate = pending();
+    fetchDashboardProductionEntries.mockReturnValue(gate.promise);
+    useSectors.mockReturnValue({ isLoading: true });
+    const { unmount } = renderWithProviders(<ShiftControlCenter />);
+    expect(await screen.findByRole('heading', { name: 'Central do Turno' })).toBeInTheDocument();
+    expect(screen.getByText('Carregando produção e metas para hoje…')).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Lotes em produção' })).toBeInTheDocument();
+    expect(useSectors).not.toHaveBeenCalled();
+    expect(useCells).not.toHaveBeenCalled();
+    unmount(); gate.resolve([]);
+  });
+
+  it.each([null, { ...workspaceContext, active: false }, { ...workspaceContext, accountId: 'outra-pessoa' },
+    { ...workspaceContext, id: '' }, { ...workspaceContext, cells: null }, { ...workspaceContext, cells: [null] }])(
+    'não usa permissões legadas nem consulta dados com contexto inválido: %j', async context => {
+      useSectorWorkspace.mockReturnValue({ context });
+      renderWithProviders(<ShiftControlCenter />);
+      expect(screen.getByRole('heading', { name: 'Nenhum setor autorizado' })).toBeInTheDocument();
+      expect(useSectors).not.toHaveBeenCalled();
+      expect(fetchDashboardProductionEntries).not.toHaveBeenCalled();
+      expect(fetchShiftCenterSummary).not.toHaveBeenCalled();
+      expect(fetchLotRouteMetrics).not.toHaveBeenCalled();
+    });
+
+  it('mantém a verificação legada somente quando não existe workspace', async () => {
+    useSectorWorkspace.mockReturnValue(null);
+    useSectors.mockReturnValue({ isLoading: true });
+    renderWithProviders(<ShiftControlCenter />);
+    expect(screen.getByText('Verificando acesso aos setores…')).toBeInTheDocument();
+    expect(fetchShiftCenterSummary).not.toHaveBeenCalled();
+    expect(fetchDashboardProductionEntries).not.toHaveBeenCalled();
+  });
+
+  it('não apresenta o resultado de hoje como se já fosse do novo período', async () => {
+    renderWithProviders(<ShiftControlCenter />);
+    const metrics = await screen.findByLabelText('Indicadores do turno');
+    expect(await within(metrics).findByText('76,7%')).toBeInTheDocument();
+    const gate = pending();
+    fetchDashboardProductionEntries.mockReturnValueOnce(gate.promise);
+    fireEvent.change(screen.getByLabelText('Período'), { target: { value: '7d' } });
+    expect(await screen.findByText('Carregando produção e metas para últimos 7 dias…')).toBeInTheDocument();
+    expect(within(metrics).queryByText('76,7%')).not.toBeInTheDocument();
+    expect(within(metrics).getByText('Aguardando os dados deste período')).toBeInTheDocument();
+    await act(async () => { gate.resolve([]); });
+    await waitFor(() => expect(screen.queryByText('Carregando produção e metas para últimos 7 dias…')).not.toBeInTheDocument());
+  });
+
+  it('limita a duas leituras na abertura e no refetch, prioriza o lote escolhido e cancela ao sair', async () => {
+    const base = await fetchShiftCenterSummary();
+    fetchShiftCenterSummary.mockClear();
+    fetchShiftCenterSummary.mockResolvedValue({ ...base, lots: Array.from({ length: 6 }, (_, index) => ({ ...base.lots[0], batch_id: `b${index + 1}`, code: String(16001 + index) })) });
+    const gates = [];
+    let active = 0, maximum = 0;
+    fetchLotRouteMetrics.mockImplementation((id, { signal }) => {
+      const gate = pending(); gates.push({ ...gate, id, signal });
+      maximum = Math.max(maximum, ++active);
+      return gate.promise.finally(() => { active--; });
+    });
+    const { queryClient, unmount } = renderWithProviders(<ShiftControlCenter />);
+    await waitFor(() => expect(gates).toHaveLength(2));
+    fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'b6' } });
+    await act(async () => { gates[0].resolve({ ...ROUTES.b1, batch_id: gates[0].id }); });
+    await waitFor(() => expect(gates).toHaveLength(3));
+    expect(gates[2].id).toBe('b6');
+    for (let index = 1; index < 6; index++) {
+      await waitFor(() => expect(gates[index]).toBeDefined());
+      await act(async () => { gates[index].resolve({ ...ROUTES.b1, batch_id: gates[index].id }); });
+    }
+    await waitFor(() => expect(active).toBe(0));
+    const isRoute = query => query.queryKey[0] === 'shift-center' && query.queryKey[4] === 'route';
+    const refreshed = queryClient.refetchQueries({ predicate: isRoute });
+    await waitFor(() => expect(gates).toHaveLength(8));
+    expect(gates[6].id).toBe('b6');
+    for (let index = 6; index < 12; index++) {
+      await waitFor(() => expect(gates[index]).toBeDefined());
+      await act(async () => { gates[index].resolve({ ...ROUTES.b1, batch_id: gates[index].id }); });
+    }
+    await refreshed;
+    expect(maximum).toBe(2);
+    const invalidated = queryClient.invalidateQueries({ predicate: isRoute });
+    await waitFor(() => expect(gates).toHaveLength(14));
+    unmount();
+    expect(gates[12].signal.aborted).toBe(true);
+    expect(gates[13].signal.aborted).toBe(true);
+    gates.slice(12).forEach(gate => gate.resolve({ ...ROUTES.b1, batch_id: gate.id }));
+    await invalidated;
+    expect(gates).toHaveLength(14);
+    expect(maximum).toBe(2);
+  });
+
+  it('retoma os roteiros em StrictMode quando o resumo já está no cache', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['shift-center', 'gestor', 's1', today, 'summary'], await fetchShiftCenterSummary());
+    const gates = [];
+    fetchLotRouteMetrics.mockImplementation((id, { signal }) => {
+      const gate = pending(); gates.push({ ...gate, id, signal });
+      // Simula uma resposta que ainda resolve depois do abort do transporte.
+      return gate.promise;
+    });
+    renderWithProviders(<StrictMode><ShiftControlCenter /></StrictMode>, { queryClient });
+    await waitFor(() => expect(gates.filter(gate => !gate.signal.aborted)).toHaveLength(2));
+    await act(async () => { gates.forEach(gate => gate.resolve(ROUTES[gate.id])); });
+    const metrics = screen.getByLabelText('Indicadores do turno');
+    expect(await within(metrics).findByText('25%')).toBeInTheDocument();
+    expect(queryClient.getQueriesData({ predicate: query => query.queryKey[4] === 'route' }).every(([, data]) => data)).toBe(true);
   });
 });
