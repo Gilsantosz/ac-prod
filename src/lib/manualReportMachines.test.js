@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
 import { manualReportMachineCandidates, machineForReportRow, linkReportMachines } from './manualReportMachines';
 import { machineDayGoal } from './machineGoals';
 
@@ -34,5 +35,16 @@ describe('máquinas do relatório manual no cadastro', () => {
     expect(machineDayGoal(goals, 'a', 'meters', '2026-10-21')).toEqual({ target: 1750, capacity: null, nominal_capacity: 2300, shifts: 2 });
     expect(machineDayGoal(goals, 'a', 'pieces', '2026-10-21')).toBeNull();
     expect(machineDayGoal(goals, 'b', 'meters', '2026-10-21')).toBeNull();
+  });
+});
+
+import { withNotesOccurrence } from './manualReportOccurrence';
+describe('observações do relatório como ocorrência', () => {
+  it('sugere a célula Embalagem uma vez e mantém o mesmo ID nas edições', () => {
+    const first = withNotesOccurrence({ notes: '' }, 'Texto', cells);
+    expect(first.notesOccurrence).toEqual({ id: expect.any(String), cell: 'Embalagem' });
+    const again = withNotesOccurrence(first, 'Texto alterado', cells);
+    expect(again.notesOccurrence).toBe(first.notesOccurrence);
+    expect(withNotesOccurrence({ notes: '' }, '   ', cells).notesOccurrence).toBeUndefined();
   });
 });

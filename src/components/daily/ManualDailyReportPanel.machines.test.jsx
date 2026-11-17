@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-const mocks = vi.hoisted(() => ({ command: vi.fn(), goals: [] }));
+const mocks = vi.hoisted(() => ({ command: vi.fn(), goals: [], sync: vi.fn() }));
 vi.mock('@/lib/manualReportImageText', () => ({ readManualReportImage: vi.fn() }));
 vi.mock('@/lib/manualDailyReportService', () => ({ manualReportCommand: mocks.command, reportRequestId: () => crypto.randomUUID() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
@@ -10,6 +10,7 @@ vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'actor', nam
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'lsm', name: 'LSM', accountId: 'actor', generation: 1 }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/reports/ExportReportMenu', () => ({ default: () => null }));
+vi.mock('@/lib/manualReportOccurrence', async (importOriginal) => ({ ...await importOriginal(), syncManualReportNotes: mocks.sync }));
 vi.mock('@/lib/machineGoals', async (importOriginal) => ({ ...await importOriginal(), fetchMachineGoals: async () => mocks.goals }));
 import Panel from './ManualDailyReportPanel';
 
@@ -23,7 +24,7 @@ function renderPanel() {
 beforeEach(() => {
   localStorage.clear();
   mocks.goals = [goal('1º Turno', 900, 1000, 1200), goal('2º Turno', 800, 900, 1100)];
-  mocks.command.mockReset();
+  mocks.command.mockReset(); mocks.sync.mockReset().mockResolvedValue({ saved: true });
   mocks.command.mockImplementation(async (args) => ({ sector_id: 'lsm', date: args.date, revision: args.report ? args.expectedRevision + 1 : 0, report: args.report || null, can_write: true, cells, machines,
     people: [], leaves: [], preferences: {}, supervisors: [{ id: 'p1', name: 'Gildemar Pereira Santos' }, { id: 'p2', name: 'Jader Sebastião' }], supervisor_defaults: {} }));
 });
@@ -66,4 +67,18 @@ describe('relatório manual ligado às máquinas cadastradas', () => {
     await waitFor(() => expect(mocks.command.mock.calls.some(([args]) => args.report)).toBe(true));
     expect(mocks.command.mock.calls.find(([args]) => args.report)[0].report.supervisors).toEqual({ '1º Turno': 'Gildemar Pereira Santos', '2º Turno': 'Jader Sebastião', '3º Turno': 'Supervisor terceirizado' });
   });
+  it('transforma as observações em ocorrência da célula escolhida depois de salvar', async () => {
+    renderPanel();
+    const notes = await screen.findByLabelText('Observações do relatório manual');
+    expect(screen.getByLabelText('Célula da ocorrência das observações')).toHaveValue('');
+    fireEvent.change(notes, { target: { value: 'Falta de fita de borda no 2º turno' } });
+    expect(screen.getByLabelText('Célula da ocorrência das observações')).toHaveValue('Embalagem');
+    fireEvent.change(screen.getByLabelText('Célula da ocorrência das observações'), { target: { value: 'Bordo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar / atualizar relatório' }));
+    await waitFor(() => expect(mocks.sync).toHaveBeenCalled());
+    const { report } = mocks.sync.mock.calls[0][0];
+    expect(report.notes).toBe('Falta de fita de borda no 2º turno');
+    expect(report.notesOccurrence).toEqual({ id: expect.any(String), cell: 'Bordo' });
+  });
 });
+
