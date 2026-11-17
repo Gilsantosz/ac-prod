@@ -181,7 +181,7 @@ BEGIN
    ORDER BY l.order_number,b.general_lot_code LIMIT 8) o),'[]'),
   'pieces',coalesce((SELECT jsonb_agg(jsonb_build_object('kind','piece','pieceId',p.id,'label','Peça '||coalesce(p.piece_code,p.piece_uid)||coalesce(' · '||left(p.piece_name,60),'')) ORDER BY p.piece_code) FROM (
    SELECT id,piece_code,piece_uid,piece_name FROM sector_workspace.production_pieces
-   WHERE (lower(piece_code)=q OR lower(piece_uid)=q OR lower(traceability_code)=q) AND NOT coalesce(is_replacement,false) LIMIT 8) p),'[]'));
+   WHERE (upper(piece_uid)=upper(q) OR upper(traceability_code)=upper(q) OR upper(piece_code)=upper(q)) AND NOT coalesce(is_replacement,false) LIMIT 8) p),'[]'));
 END $$;
 
 REVOKE ALL ON FUNCTION private.whatsapp_realtime_config_guard(uuid,jsonb) FROM PUBLIC,anon,authenticated;

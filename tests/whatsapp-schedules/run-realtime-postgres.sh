@@ -19,13 +19,13 @@ for migration in 20261116141249_whatsapp_report_schedules 20261116142723_whatsap
 done
 "${PSQL[@]}" -c "CREATE TABLE public.realtime_before AS SELECT oid,prosrc,proacl FROM pg_proc WHERE oid IN('public.whatsapp_report_schedules_v1(text,uuid,uuid,jsonb)'::regprocedure,'private.whatsapp_next_run(jsonb,timestamptz)'::regprocedure,'public.whatsapp_report_run_v1(text,uuid,uuid,jsonb)'::regprocedure);"
 "${PSQL[@]}" -f "$ROOT/tests/whatsapp-schedules/realtime-fixture.sql"
-"${PSQL[@]}" -f "$ROOT/supabase/migrations/20261117140000_whatsapp_realtime_alerts_tracking.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/20261117121523_whatsapp_realtime_alerts_tracking.sql"
 "${PSQL[@]}" -f "$ROOT/tests/whatsapp-schedules/realtime-assertions.sql"
-if "${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261117140000_whatsapp_realtime_alerts_tracking.sql" >"$DIR/rollback.log" 2>&1; then
+if "${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261117121523_whatsapp_realtime_alerts_tracking.sql" >"$DIR/rollback.log" 2>&1; then
   printf '%s\n' 'Rollback should refuse active realtime schedules' >&2; exit 1
 fi
 grep -Fq 'WHATSAPP_REALTIME_SCHEDULES_EXIST' "$DIR/rollback.log"
 "${PSQL[@]}" -c "UPDATE private.whatsapp_report_schedules SET deleted_at=now(),enabled=false WHERE config->>'reportType' IN('system_alerts','item_tracking');"
-"${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261117140000_whatsapp_realtime_alerts_tracking.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/rollbacks/20261117121523_whatsapp_realtime_alerts_tracking.sql"
 "${PSQL[@]}" -c "DO \$\$ BEGIN IF EXISTS(SELECT 1 FROM public.realtime_before b JOIN pg_proc p ON p.oid=b.oid WHERE p.prosrc IS DISTINCT FROM b.prosrc OR p.proacl IS DISTINCT FROM b.proacl) THEN RAISE EXCEPTION 'realtime rollback changed baseline'; END IF; END \$\$;"
 printf '%s\n' 'Realtime WhatsApp database checks and rollback passed'
