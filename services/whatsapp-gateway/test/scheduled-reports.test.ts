@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReportOutbox, type ReportDraft } from '../src/report-outbox';
 import { authorizeScheduledReport, handleScheduledReports } from '../src/scheduled-reports';
 
-const fake = vi.hoisted(() => ({ sockets: [] as any[], send: vi.fn() }));
+const fake = vi.hoisted(() => ({ sockets: [] as any[], send: vi.fn(), lookup: vi.fn() }));
 vi.mock('../src/connection', () => ({ async openConnection() {
   let handler: (value: any) => void = () => {};
   const socket = { user: { id: '5511999990000:1@s.whatsapp.net' }, isConnected: true,
-    ev: { on(_name: string, listener: any) { handler = listener; } }, sendMessage: fake.send,
+    ev: { on(_name: string, listener: any) { handler = listener; } }, sendMessage: fake.send, onWhatsApp: fake.lookup,
     end: vi.fn(async () => {}), logout: vi.fn(async () => {}), update(value: any) { handler(value); } };
   fake.sockets.push(socket); return socket;
 } }));
@@ -35,7 +35,7 @@ const call = (body: any, headers: Record<string, string> = {}) => exports.defaul
 const enqueue = (value: ReportDraft) => { const { id, scheduled, ...body } = value; return { action: 'enqueue', runId: id, ...body, ...scheduled }; };
 
 beforeEach(() => {
-  fake.sockets = []; fake.send.mockReset().mockResolvedValue({ key: { id: 'synthetic-provider-id' } }); drafts.clear();
+  fake.sockets = []; fake.send.mockReset().mockResolvedValue({ key: { id: 'synthetic-provider-id' } }); fake.lookup.mockReset().mockResolvedValue(undefined); drafts.clear();
   callback = value => Response.json(authorized(value));
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     // Construct in workerd so unsupported Request options cannot hide in mocks.
@@ -97,6 +97,24 @@ describe('internal scheduler contract', () => {
 });
 
 describe('scheduled delivery durability', () => {
+  it('sends to the JID WhatsApp reports for the number, including the older eight-digit form', async () => {
+    fake.lookup.mockResolvedValue([{ exists: true, jid: '551199988888@s.whatsapp.net' }]);
+    const stub = object(); const value = draft(); await connect(stub);
+    await stub.enqueueScheduledReport(value);
+    await expect.poll(async () => (await status(stub, value))?.state).toBe('sent');
+    expect(fake.lookup).toHaveBeenCalledWith('5511999988888');
+    expect(fake.send).toHaveBeenCalledExactlyOnceWith('551199988888@s.whatsapp.net', { text: value.text }, { messageId: expect.any(String) });
+  });
+
+  it('never reports a number without WhatsApp as sent', async () => {
+    fake.lookup.mockResolvedValue([{ exists: false, jid: '5511999988888@s.whatsapp.net' }]);
+    const stub = object(); const value = draft(); await connect(stub);
+    await stub.enqueueScheduledReport(value);
+    await expect.poll(async () => (await status(stub, value))?.state).toBe('blocked');
+    expect(await status(stub, value)).toMatchObject({ error: 'WHATSAPP_NUMBER_NOT_FOUND' });
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
   it('authorizes once immediately before sending and cannot resend concurrent or recovered requests', async () => {
     const stub = object(); const value = draft(); await connect(stub);
     await Promise.all([stub.enqueueScheduledReport(value), stub.enqueueScheduledReport(value)]);

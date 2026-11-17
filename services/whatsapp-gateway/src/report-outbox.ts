@@ -102,13 +102,19 @@ export class ReportOutbox {
   finish(id: string, state: 'sent' | 'unknown') {
     this.storage.sql.exec("UPDATE report_jobs SET state=?,updated_at=? WHERE id=? AND state IN('sending','unknown')", state, Date.now(), id);
   }
+  // The recipient's number has no WhatsApp account. Nothing was transmitted;
+  // the error shares the attempts table so history and scheduler can show it.
+  notOnWhatsApp(id: string) {
+    this.storage.sql.exec("UPDATE report_jobs SET state='blocked',updated_at=? WHERE id=? AND state IN('sending','unknown')", Date.now(), id);
+    this.storage.sql.exec("INSERT INTO scheduled_report_attempts(id,attempts,next_at,error) VALUES(?,0,0,'WHATSAPP_NUMBER_NOT_FOUND') ON CONFLICT(id) DO UPDATE SET error='WHATSAPP_NUMBER_NOT_FOUND',next_at=0", id);
+  }
   release(id: string) { this.storage.sql.exec("UPDATE report_jobs SET state='queued' WHERE id=? AND state IN('sending','authorizing')", id); }
   hasPending() { return this.storage.sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM report_jobs WHERE state='queued'").one().count > 0; }
   history(actor: string, sector: string) {
     this.expire();
-    return this.storage.sql.exec<Row>('SELECT * FROM report_jobs WHERE actor=? AND sector=? ORDER BY created_at DESC LIMIT 30', actor, sector).toArray().map(row => {
+    return this.storage.sql.exec<Row & { error: string | null }>('SELECT j.*,a.error FROM report_jobs j LEFT JOIN scheduled_report_attempts a ON a.id=j.id WHERE j.actor=? AND j.sector=? ORDER BY j.created_at DESC LIMIT 30', actor, sector).toArray().map(row => {
       const { text: _text, previewSummary: _previewSummary, ...summary } = this.publicRow(row);
-      return summary;
+      return row.state === 'blocked' && row.error ? { ...summary, error: row.error } : summary;
     });
   }
   private expire() {

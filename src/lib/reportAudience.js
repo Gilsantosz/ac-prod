@@ -1,11 +1,13 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { normalizeReportPhone as normalizeStoredReportPhone } from '../../supabase/functions/_shared/reportPhone.mjs';
 
+// Same rules as the backend; invalid input keeps a best-effort value so lists
+// can still be matched and reported as invalid by the caller.
 export function normalizeReportPhone(value) {
+  try { return normalizeStoredReportPhone(value); } catch { /* fall back below */ }
   const trimmed=String(value || '').trim(), digits=trimmed.replace(/\D/g,'');
   if (!digits) return '';
-  if (trimmed.startsWith('+')) return `+${digits}`;
-  if (digits.length===10 || digits.length===11) return `+55${digits}`;
   return `+${digits}`;
 }
 export function matchReportPhoneList(recipients,value) {

@@ -152,7 +152,7 @@ Deno.serve(async (request) => {
       const { data: profile, error: editError } = await scopedAdmin.rpc('admin_edit_profile_contact_v1', { p_actor: caller.id, p_sector: sector, p_target: userId, p_payload: payload });
       if (editError) {
         const duplicate = editError.code === '23505' || editError.message?.includes('REPORT_PHONE_ALREADY_REGISTERED');
-        return json({ success: false, error: duplicate ? 'Este celular já está cadastrado. Selecione o contato existente ou informe outro número.' : 'Não foi possível salvar o cadastro. Confira o setor e os dados informados.' }, duplicate ? 409 : 422);
+        return json({ success: false, error: duplicate ? 'Este celular já está cadastrado como contato de relatórios (Relatórios → Destinatários). Exclua aquele contato ou informe outro número para este usuário.' : 'Não foi possível salvar o cadastro. Confira o setor e os dados informados.' }, duplicate ? 409 : 422);
       }
       return json({ success: true, user: profile });
     }

@@ -72,6 +72,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
   const number = value => value == null ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value);
   const percent = value => value == null ? '—' : number(value) + '%';
   const locked = busy || scheduleBusy;
+  const paused = selected.filter(person => person?.report_phone && person.report_delivery_enabled !== true);
   const availableCells = [...new Set(selected.filter(Boolean).flatMap(person => person.managed_cells?.length ? activeCells.filter(cell => person.managed_cells.includes(cell.name)).map(cell => cell.name) : person.cell ? activeCells.filter(cell => cell.name === person.cell).map(cell => cell.name) : activeCells.map(cell => cell.name)))];
   const scheduleCells = scheduleDraft.cells ?? availableCells;
   const recipientName = recipient => recipient?.kind === 'group' ? groups.find(group => group.id === recipient.id)?.name || 'Grupo indisponível' : people.find(person => recipientKey(person) === `${recipient?.kind}:${recipient?.id}`)?.name || 'Contato indisponível';
@@ -109,6 +110,22 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
     cells: person.managed_cells?.length ? activeCells.filter(cell => person.managed_cells.includes(cell.name)).map(cell => cell.name) : person.cell ? [person.cell] : activeCells.map(cell => cell.name),
     ...(person.kind === 'contact' ? { contactId: person.id } : { profileId: person.id }),
   });
+
+  async function enableDelivery() {
+    setBusy(true); setErrorTarget('config'); setError('');
+    try {
+      for (const person of paused) {
+        const phone = normalizeReportPhone(person.report_phone);
+        if (person.kind === 'contact') await telegramReportAction({ action: 'save_external_contact', contactId: person.id, name: person.name, phone, email: person.report_email || '', cells: person.managed_cells || [], enabled: true });
+        else await telegramReportAction({ action: 'save_contact', profileId: person.id, phone, email: person.report_email || '', enabled: true });
+      }
+      const refreshed = await state.refetch();
+      if (refreshed?.error) throw refreshed.error;
+      setPreviews([]); setSent(false);
+      toast.success(paused.length === 1 ? 'Recebimento ativado.' : 'Recebimento ativado para os contatos selecionados.');
+    } catch (cause) { setError(cause.message || 'Não foi possível ativar o recebimento.'); }
+    finally { setBusy(false); }
+  }
 
   async function generate() {
     setBusy(true); setErrorTarget('config'); setError(''); setPreviews([]); setSent(false); setPreviewIndex(0);
@@ -211,13 +228,17 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
           <h3>Configuração do envio (WhatsApp)</h3>
           <div className="report-send-mode" role="group" aria-label="Quando enviar pelo WhatsApp"><Button type="button" variant="ghost" aria-pressed={mode === 'now'} disabled={locked} onClick={() => change(setMode, 'now')}><Send aria-hidden="true"/>Enviar agora</Button><Button type="button" variant="ghost" aria-pressed={mode === 'schedule'} disabled={locked} onClick={() => change(setMode, 'schedule')}><CalendarClock aria-hidden="true"/>Agendar envio</Button></div>
           <label className="report-field">Destinatário
-            <span className="report-field-control"><Users aria-hidden="true"/><select aria-label="Contato do WhatsApp" value={recipientId} disabled={locked} onChange={event => changeRecipient(event.target.value)}><option value="">Selecione o contato ou grupo</option><optgroup label="Contatos">{people.filter(person => person.report_phone).map(person => <option key={recipientKey(person)} value={recipientKey(person)}>{person.name}</option>)}</optgroup>{groups.length > 0 && <optgroup label="Grupos internos">{groups.map(group => <option key={group.id} value={'group:' + group.id} disabled={!members.data || Boolean(members.error)}>{group.name}</option>)}</optgroup>}</select></span>
+            <span className="report-field-control"><Users aria-hidden="true"/><select aria-label="Contato do WhatsApp" value={recipientId} disabled={locked} onChange={event => changeRecipient(event.target.value)}><option value="">Selecione o contato ou grupo</option><optgroup label="Contatos">{people.filter(person => person.report_phone).map(person => <option key={recipientKey(person)} value={recipientKey(person)}>{person.name}{person.report_delivery_enabled === true ? '' : ' (recebimento pausado)'}</option>)}</optgroup>{groups.length > 0 && <optgroup label="Grupos internos">{groups.map(group => <option key={group.id} value={'group:' + group.id} disabled={!members.data || Boolean(members.error)}>{group.name}</option>)}</optgroup>}</select></span>
           </label>
           <div className="report-contact-actions">
             <Button variant="outline" size="sm" disabled={locked} onClick={() => setContactDialog(true)}><UserPlus aria-hidden="true"/>Cadastrar telefone</Button>
             {onManageContacts && <Button variant="ghost" size="sm" onClick={onManageContacts}>Gerenciar contatos</Button>}
             {onManageGroups && <Button variant="ghost" size="sm" onClick={onManageGroups}>Gerenciar grupos</Button>}
           </div>
+          {paused.length > 0 && <div role="status" className="report-paused-notice rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <p>{paused.length === 1 ? `O recebimento de ${paused[0].name} está pausado` : `${paused.length} contatos estão com o recebimento pausado`}. Isso acontece ao restaurar um contato excluído ou ao desmarcar “Receber relatórios”.</p>
+            <Button type="button" size="sm" className="mt-2" disabled={locked} onClick={enableDelivery}><CheckCircle2 aria-hidden="true"/>{paused.length === 1 ? 'Ativar recebimento' : 'Ativar recebimento de todos'}</Button>
+          </div>}
           <label className="report-field">Tipo de relatório
             <span className="report-field-control"><FileText aria-hidden="true"/><select aria-label="Tipo de relatório do WhatsApp" value={reportType} disabled={locked} onChange={event => change(setReportType, event.target.value)}>{whatsappReportTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></span>
           </label>
@@ -274,7 +295,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
         <WhatsAppScheduleList state={scheduleState} recipientName={recipientName} busy={locked} error={scheduleListError} onEdit={editSchedule} onToggle={schedule => mutateSchedule('toggle', { id: schedule.id, version: schedule.version, enabled: !schedule.enabled }, result => { if (scheduleDraft.id === result.schedule.id) setScheduleDraft(current => ({ ...current, version: result.schedule.version, enabled: result.schedule.enabled })); setSavedSchedule(null); })} onDelete={schedule => { setScheduleListError(''); setDeletingSchedule(schedule); }}/>
         <section className="reference-surface report-whatsapp-history">
           <div className="report-panel-heading"><h3>Seus envios</h3><span className="report-count" aria-label={history.length + ' envios no histórico'}>{history.length}</span>{history.length > 3 && <Button variant="outline" size="sm" onClick={() => setAllHistory(value => !value)}>{allHistory ? 'Ver menos' : 'Ver todos'}</Button>}</div>
-          {!history.length ? <div className="report-history-empty"><Clock3 aria-hidden="true"/><strong>Nenhum envio neste setor</strong><p>Depois de confirmar o relatório, acompanhe aqui o envio para cada contato.</p></div> : <ul className="report-delivery-list">{shownHistory.map(item => <li key={item.id}><span className="report-channel-tile" data-channel="whatsapp"><ReportChannelIcon channel="whatsapp"/></span><div className="report-delivery-info"><h4>{whatsappReportTypes.find(type => type.value === item.reportType)?.label || 'Relatório de produção'}</h4><p>{item.name}</p><small>Celular · final {item.phoneSuffix}</small><time dateTime={new Date(item.createdAt).toISOString()}>{new Date(item.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</time><span className="report-delivery-state" data-state={item.state}>{whatsappDeliveryLabels[item.state] || item.state}</span></div></li>)}</ul>}
+          {!history.length ? <div className="report-history-empty"><Clock3 aria-hidden="true"/><strong>Nenhum envio neste setor</strong><p>Depois de confirmar o relatório, acompanhe aqui o envio para cada contato.</p></div> : <ul className="report-delivery-list">{shownHistory.map(item => <li key={item.id}><span className="report-channel-tile" data-channel="whatsapp"><ReportChannelIcon channel="whatsapp"/></span><div className="report-delivery-info"><h4>{whatsappReportTypes.find(type => type.value === item.reportType)?.label || 'Relatório de produção'}</h4><p>{item.name}</p><small>Celular · final {item.phoneSuffix}</small><time dateTime={new Date(item.createdAt).toISOString()}>{new Date(item.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</time><span className="report-delivery-state" data-state={item.state}>{item.error === 'WHATSAPP_NUMBER_NOT_FOUND' ? 'Não enviado: este número não tem WhatsApp' : whatsappDeliveryLabels[item.state] || item.state}</span></div></li>)}</ul>}
         </section>
         <section className="reference-surface report-connection-panel" data-connected={ready && !gateway.error}>
           <div className="report-connection-heading"><span className="report-connection-icon"><ReportChannelIcon channel="whatsapp"/></span><div><h3>Conexão do WhatsApp</h3><p role="status">{gateway.error ? 'Conexão temporariamente indisponível' : whatsappStateLabels[gateway.data?.state] || 'Consultando a conexão…'}{ready && gateway.data?.phoneSuffix ? ' · final ' + gateway.data.phoneSuffix : ''}</p></div><Button variant="ghost" size="icon" aria-label="Atualizar conexão" title="Atualizar conexão" disabled={busy || gateway.isFetching} onClick={() => gateway.refetch()}><RefreshCw aria-hidden="true"/></Button></div>
