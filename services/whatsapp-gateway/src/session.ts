@@ -267,8 +267,14 @@ export class WhatsAppSession extends DurableObject<Env> {
       const socket = this.socket;
       if (!socket?.isConnected || this.control().state !== 'connected') { this.reports.release(job.id); break; }
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const completion = Promise.resolve().then(() => socket.sendMessage(job.draft.phone.replace(/^\+/, '') + '@s.whatsapp.net', { text: job.draft.text }, { messageId: job.message_id }))
-        .then(() => { this.reports.finish(job.id, 'sent'); }, () => { this.reports.finish(job.id, 'unknown'); });
+      // Brazilian mobiles may be registered with or without the ninth digit.
+      // Ask WhatsApp for the account's real JID; a number that is confirmed
+      // absent is never "sent". An inconclusive lookup keeps the direct JID.
+      const completion = resolveRecipientJid(socket, job.draft.phone).then(jid => {
+        if (!jid) { this.reports.notOnWhatsApp(job.id); return; }
+        return socket.sendMessage(jid, { text: job.draft.text }, { messageId: job.message_id })
+          .then(() => { this.reports.finish(job.id, 'sent'); });
+      }).catch(() => { this.reports.finish(job.id, 'unknown'); });
       try {
         await Promise.race([completion, new Promise<void>(resolve => {
           timer = setTimeout(() => { this.reports.finish(job.id, 'unknown'); resolve(); }, 30_000);
@@ -322,4 +328,25 @@ export class WhatsAppSession extends DurableObject<Env> {
       this.ctx.waitUntil(completion);
     } finally { if (timer) clearTimeout(timer); }
   }
+}
+
+type RecipientLookup = { onWhatsApp?: (...phones: string[]) => Promise<{ exists: boolean; jid: string }[] | undefined> };
+export async function resolveRecipientJid(socket: unknown, phone: string, timeoutMs = 10_000): Promise<string | null> {
+  const digits = phone.replace(/^\+/, '');
+  const direct = `${digits}@s.whatsapp.net`;
+  const lookup = (socket as RecipientLookup).onWhatsApp;
+  if (typeof lookup !== 'function') return direct;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const results = await Promise.race([
+      lookup.call(socket, digits),
+      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), timeoutMs); }),
+    ]);
+    if (!Array.isArray(results) || !results.length) return direct;
+    const found = results.find(item => item?.exists && typeof item.jid === 'string' && item.jid.includes('@'));
+    if (found) return found.jid;
+    return results.every(item => item?.exists === false) ? null : direct;
+  } catch {
+    return direct;
+  } finally { if (timer) clearTimeout(timer); }
 }

@@ -28,6 +28,7 @@ const errors = {
   REPORT_SCHEDULE_CHANGED: 'O agendamento mudou antes da entrega. Esta execução foi interrompida.',
   AUTH_REQUIRED: 'Sua sessão expirou. Entre novamente para gerenciar os agendamentos.',
   WHATSAPP_NOT_CONNECTED: 'Conecte o WhatsApp para permitir os envios agendados.',
+  WHATSAPP_NUMBER_NOT_FOUND: 'O celular deste contato não tem conta no WhatsApp. Confira o número cadastrado.',
 };
 
 export const whatsappScheduleStatusLabels = {

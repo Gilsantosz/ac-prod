@@ -1,12 +1,12 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-const mocks = vi.hoisted(() => ({ manual: vi.fn(), action: vi.fn(), refetch: vi.fn(), scheduleAction: vi.fn(), scheduleRefetch: vi.fn(), contacts: [], groups: [], members: [], connection: {}, schedules: [], gatewayError: null, scopeKey: 'sector:actor:1' }));
+const mocks = vi.hoisted(() => ({ contactsRefetch: vi.fn(), manual: vi.fn(), action: vi.fn(), refetch: vi.fn(), scheduleAction: vi.fn(), scheduleRefetch: vi.fn(), contacts: [], groups: [], members: [], connection: {}, schedules: [], gatewayError: null, scopeKey: 'sector:actor:1' }));
 vi.mock('@/lib/telegramReports', () => ({ telegramReportAction: mocks.manual }));
 vi.mock('@/lib/whatsappReports', () => ({ whatsappReportAction: mocks.action, whatsappReportTypes: [{value:'daily_production',label:'Resumo diário de produção',description:'Produção por item e turno.'},{value:'production_goals',label:'Produção e metas por célula',description:'Metas por célula.'},{value:'production_alerts',label:'Alertas produtivos',description:'Refugo e paradas.'},{value:'lot_progress',label:'Andamento dos lotes',description:'Posição atual dos lotes.'}], whatsappStateLabels: { connected: 'WhatsApp conectado', stopped: 'WhatsApp pausado' }, whatsappDeliveryLabels: { sent: 'Enviado pelo serviço' } }));
 vi.mock('./WhatsAppContactDialog', () => ({default: () => null}));
 vi.mock('@/hooks/useCells', () => ({ useCells: () => ({ activeCells: [{ id: 'cut', name: 'Corte' }, { id: 'pack', name: 'Embalagem' }] }) }));
-vi.mock('@/hooks/useReportContacts', () => ({ useReportContacts: () => ({ data: { contacts: mocks.contacts, groups: mocks.groups } }), useReportGroupMembers: () => ({ data: mocks.members }) }));
+vi.mock('@/hooks/useReportContacts', () => ({ useReportContacts: () => ({ data: { contacts: mocks.contacts, groups: mocks.groups }, refetch: mocks.contactsRefetch }), useReportGroupMembers: () => ({ data: mocks.members }) }));
 vi.mock('@/hooks/useWhatsAppReports', () => ({ useWhatsAppReports: () => ({ data: mocks.connection, error: mocks.gatewayError, refetch: mocks.refetch }) }));
 vi.mock('@/hooks/useWhatsAppSchedules', () => ({ useWhatsAppSchedules: () => ({ data: { schedules: mocks.schedules, runs: [] }, scopeKey: mocks.scopeKey, refetch: mocks.scheduleRefetch }) }));
 vi.mock('@/lib/whatsappSchedules', () => ({ whatsappScheduleAction: mocks.scheduleAction, whatsappScheduleStatusLabels: { sent: 'Enviado pelo serviço' }, whatsappScheduleError: code => code }));
@@ -37,9 +37,25 @@ beforeEach(() => {
     ? { success: true, id: `job-${body.contactId}`, text: `RELATÓRIO ${body.contactId}`, hasProduction: true }
     : { success: true, state: 'queued' });
   mocks.refetch.mockReset().mockResolvedValue({});
+  mocks.contactsRefetch.mockReset().mockResolvedValue({});
 });
 
 describe('WhatsApp report delivery', () => {
+
+  it('flags a paused contact and enables delivery without leaving the screen', async () => {
+    mocks.contacts[0].report_delivery_enabled = false;
+    mocks.contacts[0].report_email = '';
+    mocks.manual.mockImplementation(async body => { if (body.action === 'save_external_contact') mocks.contacts[0].report_delivery_enabled = true; return { success: true, contact: { id: 'contact' } }; });
+    const user = userEvent.setup(); const view = render(<Controls />);
+    expect(screen.getByRole('option', { name: 'Contato de teste (recebimento pausado)' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
+    expect(screen.getByText(/O recebimento de Contato de teste está pausado/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Ativar recebimento' }));
+    await waitFor(() => expect(mocks.manual).toHaveBeenCalledWith({ action: 'save_external_contact', contactId: 'contact', name: 'Contato de teste', phone: '+551199998888', email: '', cells: ['Corte'], enabled: true }));
+    expect(mocks.contactsRefetch).toHaveBeenCalled();
+    view.rerender(<Controls />);
+    expect(screen.queryByRole('button', { name: 'Ativar recebimento' })).toBeNull();
+  });
   it('keeps goals optional and requires a fresh manual preview after the choice changes', async () => {
     const user = userEvent.setup(); render(<Controls />);
     await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
