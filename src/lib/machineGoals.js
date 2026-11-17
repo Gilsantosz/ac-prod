@@ -113,9 +113,9 @@ export function buildMachineGoalAnalysis(entries = [], machineGoals = [], { peri
       if (filters.cell && filters.cell !== 'all' && key(goal.cell_name) !== key(filters.cell)) continue;
       const id = JSON.stringify([goal.machine_id, goal.metric_unit]);
       const row = rows.get(id) || { machine_id: goal.machine_id, machine_name: names.get(goal.machine_id) || goal.machine?.name || 'Máquina', cell: text(goal.cell_name),
-        metric_unit: goal.metric_unit, unitLabel: getUnitLabel(goal.metric_unit), produced: 0, target: 0, capacity: 0, shifts: 0 };
+        metric_unit: goal.metric_unit, unitLabel: getUnitLabel(goal.metric_unit), produced: 0, target: 0, capacity: 0, nominal_capacity: 0, shifts: 0 };
       if (isScheduled(date, goal.cell_name, goal.shift, calendar, '')) {
-        row.target += Number(goal.target); row.capacity += Number(goal.capacity) || 0; row.shifts += 1;
+        row.target += Number(goal.target); row.capacity += Number(goal.capacity) || 0; row.nominal_capacity += Number(goal.nominal_capacity) || 0; row.shifts += 1;
         row.produced += production.filter((entry) => entry.date === date && entry.machine_id === goal.machine_id
           && text(entry.shift) === text(goal.shift) && entry.metric_unit === goal.metric_unit).reduce((sum, entry) => sum + entry.produced, 0);
       }
@@ -123,7 +123,8 @@ export function buildMachineGoalAnalysis(entries = [], machineGoals = [], { peri
     }
   }
   // Sem produção no recorte, a máquina fica inativa (não soma na meta da célula por máquinas).
-  return [...rows.values()].map((row) => ({ ...row, capacity: row.capacity || null, status: row.produced > 0 ? 'active' : 'inactive',
+  return [...rows.values()].map((row) => ({ ...row, capacity: row.capacity || null, nominal_capacity: row.nominal_capacity || null, status: row.produced > 0 ? 'active' : 'inactive',
+    capacityUse: row.shifts && row.capacity ? ratio(row.produced, row.capacity) : null,
     attainment: row.shifts ? ratio(row.produced, row.target) : null }))
     .sort((a, b) => a.cell.localeCompare(b.cell, 'pt-BR') || a.machine_name.localeCompare(b.machine_name, 'pt-BR'));
 }
