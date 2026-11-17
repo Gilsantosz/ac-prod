@@ -137,8 +137,8 @@ export function buildDataHealth({ summary, board, cellNames = [], analysisStatus
 
 // ---------------------------------------------------------------------------
 // Consolidação do roteiro produtivo e filtros da Central do Turno (BI).
-// Nenhuma consulta nova no banco: o roteiro vem do mesmo endpoint do
-// Acompanhamento de Lotes (get_lot_route_metrics_bundle_v1), um lote por vez.
+// O roteiro usa a projeção canônica de etapas, um lote por vez. O bundle do
+// acompanhamento também calcula métricas de conclusão que esta tela não usa.
 // ---------------------------------------------------------------------------
 export const ROUTE_STAGES = [
   { code: 'cut', label: 'Corte' }, { code: 'edge', label: 'Bordo' }, { code: 'drill', label: 'Furação' },
@@ -158,13 +158,15 @@ export const stageCodeForCell = cell => STAGE_ALIASES[plain(cell)] || null;
 
 /** Roteiro de um lote geral: etapas do lote e de cada pedido. Leitura invoker, isolada por setor. */
 export async function fetchLotRouteMetrics(batchId, { signal } = {}) {
-  let request = supabase.rpc('get_lot_route_metrics_bundle_v1', { p_batch_id: batchId });
+  let request = supabase.rpc('get_lot_route_stage_progress', { p_batch_id: batchId });
   if (signal) request = request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw error;
-  const route = data?.route_progress;
-  if (!route || !Array.isArray(route.batch_stages)) throw new Error('Roteiro do lote incompleto. Atualize novamente.');
-  return { batch_id: batchId, batch_stages: route.batch_stages, lot_stages: route.lot_stages && typeof route.lot_stages === 'object' ? route.lot_stages : {} };
+  if (!data || data.batch_id !== batchId || !Array.isArray(data.batch_stages)
+    || !data.lot_stages || typeof data.lot_stages !== 'object' || Array.isArray(data.lot_stages)) {
+    throw new Error('Roteiro do lote incompleto. Atualize novamente.');
+  }
+  return { batch_id: batchId, batch_stages: data.batch_stages, lot_stages: data.lot_stages };
 }
 
 /** Pedidos (lotes de cliente) de um lote geral, para o filtro por pedido. */

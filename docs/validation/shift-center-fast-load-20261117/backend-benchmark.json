@@ -1,0 +1,198 @@
+{
+  "measuredOn": "2026-11-17",
+  "environment": "production read-only, authenticated role with authorized workspace and actor",
+  "limits": {
+    "statementTimeoutSeconds": 20,
+    "transaction": "REPEATABLE READ READ ONLY for comparisons",
+    "load": "sequential per batch; no stress test"
+  },
+  "activeBatches": 9,
+  "functions": [
+    {
+      "name": "get_lot_route_stage_progress",
+      "sourceMd5": "d464782145146fe116d2db86c2357ad3",
+      "securityDefiner": false,
+      "searchPath": [
+        "search_path=\"\""
+      ],
+      "volatility": "v",
+      "executeRoles": [
+        "postgres",
+        "authenticated",
+        "service_role"
+      ]
+    },
+    {
+      "name": "get_lot_route_metrics_bundle_v1",
+      "sourceMd5": "90f7d30ab5c06eb16a9dcbe56fe53983",
+      "securityDefiner": false,
+      "searchPath": [
+        "search_path=\"\""
+      ],
+      "volatility": "s",
+      "executeRoles": [
+        "postgres",
+        "authenticated",
+        "service_role"
+      ]
+    }
+  ],
+  "summaryExecutionMs": {
+    "currentDay": 185.222,
+    "previousDay": 284.355
+  },
+  "bundleThenStage": [
+    {
+      "sample": 1,
+      "plannedParts": 3084,
+      "bundleMs": 441.634,
+      "stageMs": 382.221,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 33
+    },
+    {
+      "sample": 2,
+      "plannedParts": 1783,
+      "bundleMs": 352.613,
+      "stageMs": 354.602,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 20
+    },
+    {
+      "sample": 3,
+      "plannedParts": 1999,
+      "bundleMs": 364.091,
+      "stageMs": 361.726,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 33
+    },
+    {
+      "sample": 4,
+      "plannedParts": 3033,
+      "bundleMs": 1905.105,
+      "stageMs": 917.119,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 25
+    },
+    {
+      "sample": 5,
+      "plannedParts": 2791,
+      "bundleMs": 975.327,
+      "stageMs": 546.027,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 30
+    },
+    {
+      "sample": 6,
+      "plannedParts": 2559,
+      "bundleMs": 895.735,
+      "stageMs": 524.362,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 23
+    },
+    {
+      "sample": 7,
+      "plannedParts": 2811,
+      "bundleMs": 1380.382,
+      "stageMs": 655.392,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 31
+    },
+    {
+      "sample": 8,
+      "plannedParts": 3124,
+      "bundleMs": 1014.026,
+      "stageMs": 604.69,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 35
+    },
+    {
+      "sample": 9,
+      "plannedParts": 2964,
+      "bundleMs": 883.022,
+      "stageMs": 555.386,
+      "exactJsonbEqual": true,
+      "batchStagesEqual": true,
+      "lotStagesEqual": true,
+      "stages": 7,
+      "orders": 31
+    }
+  ],
+  "stageThenBundle": [
+    {
+      "sample": 1,
+      "stageMs": 450.719,
+      "bundleMs": 357.151,
+      "exactJsonbEqual": true
+    },
+    {
+      "sample": 4,
+      "stageMs": 1052.474,
+      "bundleMs": 1670.377,
+      "exactJsonbEqual": true
+    },
+    {
+      "sample": 7,
+      "stageMs": 652.94,
+      "bundleMs": 1271.794,
+      "exactJsonbEqual": true
+    }
+  ],
+  "sums": {
+    "bundleMs": 8211.935,
+    "stageMs": 4901.525
+  },
+  "explainRepresentative": {
+    "sample": 4,
+    "get_lot_route_metrics_bundle_v1": {
+      "executionMs": 2296.086,
+      "planningMs": 56.344,
+      "sharedHitBlocks": 111099,
+      "sharedReadBlocks": 0,
+      "tempWrittenBlocks": 0
+    },
+    "get_lot_route_stage_progress": {
+      "executionMs": 964.278,
+      "planningMs": 39.471,
+      "sharedHitBlocks": 94610,
+      "sharedReadBlocks": 0,
+      "tempWrittenBlocks": 0
+    }
+  },
+  "payloadRepresentative": {
+    "sample": 4,
+    "bundle_json_bytes": 74326,
+    "stage_json_bytes": 67916,
+    "same_route": true
+  },
+  "limitations": [
+    "Single sequential measurements; not throughput or browser latency.",
+    "EXPLAIN analyzed the exact canonical SQL bodies, with actor/workspace/role and scope guard, avoiding opaque PL/pgSQL plan output.",
+    "Reverse-order probes check warming on three representative batches; gains vary by batch.",
+    "No DDL, cache setting changes, writes, messages or permission changes performed."
+  ]
+}
