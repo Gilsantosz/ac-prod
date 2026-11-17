@@ -3,14 +3,21 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({ contactsRefetch: vi.fn(), manual: vi.fn(), action: vi.fn(), refetch: vi.fn(), scheduleAction: vi.fn(), scheduleRefetch: vi.fn(), contacts: [], groups: [], members: [], connection: {}, schedules: [], gatewayError: null, scopeKey: 'sector:actor:1' }));
 vi.mock('@/lib/telegramReports', () => ({ telegramReportAction: mocks.manual }));
-vi.mock('@/lib/whatsappReports', () => ({ whatsappReportAction: mocks.action, whatsappReportTypes: [{value:'daily_production',label:'Resumo diário de produção',description:'Produção por item e turno.'},{value:'production_goals',label:'Produção e metas por célula',description:'Metas por célula.'},{value:'production_alerts',label:'Alertas produtivos',description:'Refugo e paradas.'},{value:'lot_progress',label:'Andamento dos lotes',description:'Posição atual dos lotes.'}], whatsappStateLabels: { connected: 'WhatsApp conectado', stopped: 'WhatsApp pausado' }, whatsappDeliveryLabels: { sent: 'Enviado pelo serviço' } }));
+vi.mock('@/lib/whatsappReports', () => ({ whatsappReportAction: mocks.action, whatsappReportTypes: [{value:'daily_production',label:'Resumo diário de produção',description:'Produção por item e turno.'},{value:'production_goals',label:'Produção e metas por célula',description:'Metas por célula.'},{value:'production_alerts',label:'Alertas produtivos',description:'Refugo e paradas.'},{value:'lot_progress',label:'Andamento dos lotes',description:'Posição atual dos lotes.'},{value:'system_alerts',label:'Alertas do sistema em tempo real',realtime:true,description:'Alertas novos.'},{value:'item_tracking',label:'Acompanhar lote, pedido ou peça',realtime:true,description:'Etapas.'}], isRealtimeReportType: value => ['system_alerts','item_tracking'].includes(value), whatsappStateLabels: { connected: 'WhatsApp conectado', stopped: 'WhatsApp pausado' }, whatsappDeliveryLabels: { sent: 'Enviado pelo serviço' } }));
 vi.mock('./WhatsAppContactDialog', () => ({default: () => null}));
 vi.mock('@/hooks/useCells', () => ({ useCells: () => ({ activeCells: [{ id: 'cut', name: 'Corte' }, { id: 'pack', name: 'Embalagem' }] }) }));
 vi.mock('@/hooks/useReportContacts', () => ({ useReportContacts: () => ({ data: { contacts: mocks.contacts, groups: mocks.groups }, refetch: mocks.contactsRefetch }), useReportGroupMembers: () => ({ data: mocks.members }) }));
 vi.mock('@/hooks/useWhatsAppReports', () => ({ useWhatsAppReports: () => ({ data: mocks.connection, error: mocks.gatewayError, refetch: mocks.refetch }) }));
 vi.mock('@/hooks/useWhatsAppSchedules', () => ({ useWhatsAppSchedules: () => ({ data: { schedules: mocks.schedules, runs: [] }, scopeKey: mocks.scopeKey, refetch: mocks.scheduleRefetch }) }));
-vi.mock('@/lib/whatsappSchedules', () => ({ whatsappScheduleAction: mocks.scheduleAction, whatsappScheduleStatusLabels: { sent: 'Enviado pelo serviço' }, whatsappScheduleError: code => code }));
+vi.mock('@/lib/whatsappSchedules', () => ({ whatsappScheduleAction: mocks.scheduleAction, whatsappTrackingSearch: query => mocks.scheduleAction('tracking_search', { query }).then(result => result.results), whatsappScheduleStatusLabels: { sent: 'Enviado pelo serviço' }, whatsappScheduleError: code => code }));
 import Controls from './WhatsAppReportControls';
+const typeLabels = { daily_production: 'Resumo diário de produção', production_goals: 'Produção e metas por célula', production_alerts: 'Alertas produtivos', lot_progress: 'Andamento dos lotes', system_alerts: 'Alertas do sistema em tempo real', item_tracking: 'Acompanhar lote, pedido ou peça' };
+async function chooseTypes(user, values) {
+  for (const [value, label] of Object.entries(typeLabels)) {
+    const box = screen.getByRole('checkbox', { name: 'Tipo de relatório: ' + label });
+    if (box.checked !== values.includes(value)) await user.click(box);
+  }
+}
 
 beforeEach(() => {
   mocks.contacts = [{ id: 'contact', name: 'Contato de teste', report_phone: '+551199998888', report_delivery_enabled: true, managed_cells: ['Corte'] }];
@@ -41,6 +48,44 @@ beforeEach(() => {
 });
 
 describe('WhatsApp report delivery', () => {
+  it('prepares one message per selected report type and contact', async () => {
+    const user = userEvent.setup(); render(<Controls />);
+    await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
+    await chooseTypes(user, ['daily_production', 'production_goals']);
+    await user.click(screen.getByRole('button', { name: 'Conferir relatório' }));
+    expect(await screen.findByRole('button', { name: 'Enviar 2 mensagens' })).toBeVisible();
+    expect(mocks.action.mock.calls.filter(([action]) => action === 'prepare').map(([, body]) => body.reportType)).toEqual(['daily_production', 'production_goals']);
+    expect(screen.getByRole('option', { name: 'Contato de teste · Produção e metas por célula' })).toBeInTheDocument();
+  });
+
+  it('schedules real-time alerts and stage tracking as separate 15-minute schedules', async () => {
+    mocks.contacts[0].managed_cells = ['Corte', 'Embalagem'];
+    const base = mocks.scheduleAction.getMockImplementation();
+    mocks.scheduleAction.mockImplementation(async (action, body) => action === 'tracking_search'
+      ? { success: true, results: [{ kind: 'order', batchId: '44444444-4444-4444-8444-444444444444', orderNumber: '780001', label: 'Pedido 780001 · Lote 14001' }] }
+      : base(action, { ...body, schedule: body.schedule && { ...body.schedule, id: undefined } }));
+    const user = userEvent.setup(); render(<Controls />);
+    await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
+    await chooseTypes(user, ['system_alerts', 'item_tracking']);
+    expect(screen.getByRole('button', { name: 'Agendar envio', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('Frequência do WhatsApp')).toBeNull();
+    await user.type(screen.getByLabelText('Nome do agendamento WhatsApp'), 'Tempo real');
+    await user.click(screen.getByLabelText('Falha de coleta'));
+    await user.click(screen.getByRole('button', { name: 'Salvar agendamento', exact: true }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Busque e escolha o lote, pedido ou peça');
+    await user.type(screen.getByLabelText('Buscar lote, pedido ou peça'), '7800');
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    await user.click(await screen.findByLabelText('Pedido 780001 · Lote 14001'));
+    await user.click(screen.getByRole('button', { name: 'Salvar agendamento', exact: true }));
+    expect(await screen.findByText('2 agendamentos salvos e ativos.')).toBeVisible();
+    const saves = mocks.scheduleAction.mock.calls.filter(([action]) => action === 'save').map(([, body]) => body.schedule);
+    expect(saves[0]).toMatchObject({ name: 'Tempo real · Alertas do sistema em tempo real', reportType: 'system_alerts', frequency: 'every_15_minutes', timeLocal: '00:00', dateMode: 'current_day', alertSeverities: ['critical', 'high'], cells: ['Corte', 'Embalagem'] });
+    expect(saves[0].alertTypes).not.toContain('collection_error');
+    expect(saves[1]).toMatchObject({ reportType: 'item_tracking', frequency: 'every_15_minutes', tracking: { kind: 'order', orderNumber: '780001', label: 'Pedido 780001 · Lote 14001' } });
+    expect(saves[1]).not.toHaveProperty('alertTypes');
+    expect(mocks.action).not.toHaveBeenCalled();
+  });
+
 
   it('flags a paused contact and enables delivery without leaving the screen', async () => {
     mocks.contacts[0].report_delivery_enabled = false;
@@ -69,7 +114,7 @@ describe('WhatsApp report delivery', () => {
     await user.click(screen.getByRole('button', { name: 'Conferir relatório' }));
     expect(await screen.findByRole('button', { name: 'Enviar pelo LeoFlow' })).toBeVisible();
     expect(mocks.action).toHaveBeenLastCalledWith('prepare', expect.objectContaining({ includeGoals: true }));
-    await user.selectOptions(screen.getByLabelText('Tipo de relatório do WhatsApp'), 'production_alerts');
+    await chooseTypes(user, ['production_alerts']);
     expect(screen.queryByRole('checkbox', { name: 'Incluir metas na mensagem' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Conferir relatório' }));
     await screen.findByRole('button', { name: 'Enviar pelo LeoFlow' });
@@ -198,7 +243,7 @@ describe('WhatsApp report delivery', () => {
     const user = userEvent.setup(); render(<Controls />);
     await user.click(screen.getByRole('button', { name: 'Agendar envio', exact: true }));
     await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
-    await user.selectOptions(screen.getByLabelText('Tipo de relatório do WhatsApp'), 'production_goals');
+    await chooseTypes(user, ['production_goals']);
     await user.type(screen.getByLabelText('Nome do agendamento WhatsApp'), 'Metas da manhã');
     await user.selectOptions(screen.getByLabelText('Frequência do WhatsApp'), 'weekly');
     await user.clear(screen.getByLabelText('Horário do WhatsApp em Brasília'));
@@ -212,7 +257,8 @@ describe('WhatsApp report delivery', () => {
     await user.click(screen.getByRole('button', { name: 'Editar agendamento Metas da manhã' }));
     expect(screen.getByLabelText('Horário do WhatsApp em Brasília')).toHaveValue('07:15');
     expect(screen.getByLabelText('Frequência do WhatsApp')).toHaveValue('weekly');
-    expect(screen.getByLabelText('Tipo de relatório do WhatsApp')).toHaveValue('production_goals');
+    expect(screen.getByRole('checkbox', { name: 'Tipo de relatório: Produção e metas por célula' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Tipo de relatório: Resumo diário de produção' })).not.toBeChecked();
     expect(screen.getByLabelText('Terça-feira')).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Pausar envio automático' }));
     expect(await screen.findByRole('button', { name: 'Ativar envio automático' })).toBeVisible();
@@ -265,7 +311,7 @@ describe('WhatsApp report delivery', () => {
     mocks.action.mockResolvedValue({ success: true, hasProduction: false, text: reportType === 'lot_progress' ? 'Nenhum lote autorizado nesta consulta.' : 'Nenhum alerta encontrado.' });
     const user = userEvent.setup(); render(<Controls />);
     await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
-    await user.selectOptions(screen.getByLabelText('Tipo de relatório do WhatsApp'), reportType);
+    await chooseTypes(user, [reportType]);
     if (reportType === 'lot_progress') {
       expect(screen.queryByLabelText('Data produtiva do WhatsApp')).toBeNull();
       expect(screen.queryByLabelText('Turno do WhatsApp')).toBeNull();

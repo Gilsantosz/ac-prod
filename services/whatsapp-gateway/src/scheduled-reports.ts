@@ -61,7 +61,8 @@ function draftFrom(body: any): ReportDraft {
     || typeof body.text !== 'string' || !body.text.trim() || body.text.length > reportTextLimit(selected?.reportType)) fail('REPORT_CONFIGURATION_INVALID');
   if (!object(selected) || !/^\d{4}-\d{2}-\d{2}$/.test(selected.date || '')
     || !Number.isFinite(Date.parse(selected.date + 'T00:00:00Z')) || new Date(selected.date + 'T00:00:00Z').toISOString().slice(0, 10) !== selected.date
-    || !['daily_production', 'production_goals', 'production_alerts', 'lot_progress'].includes(selected.reportType)
+    // Alerts and stage tracking exist only as authorized scheduled occurrences.
+    || !['daily_production', 'production_goals', 'production_alerts', 'lot_progress', 'system_alerts', 'item_tracking'].includes(selected.reportType)
     || selected.includeGoals !== undefined && typeof selected.includeGoals !== 'boolean'
     || !Array.isArray(selected.cells) || !selected.cells.length || selected.cells.length > 500 || selected.cells.some((cell: any) => typeof cell !== 'string' || !cell.trim() || cell.length > 160)
     || !Array.isArray(selected.shifts) || !selected.shifts.length || selected.shifts.length > 3 || selected.shifts.some((shift: any) => !['1º Turno', '2º Turno', '3º Turno'].includes(shift))

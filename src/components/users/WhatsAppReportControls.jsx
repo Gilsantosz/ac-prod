@@ -10,7 +10,7 @@ import { useWhatsAppSchedules } from '@/hooks/useWhatsAppSchedules';
 import { whatsappScheduleAction } from '@/lib/whatsappSchedules';
 import { reportRecipients, normalizeReportPhone } from '@/lib/reportAudience';
 import { telegramReportAction } from '@/lib/telegramReports';
-import { whatsappReportAction, whatsappStateLabels, whatsappDeliveryLabels, whatsappReportTypes } from '@/lib/whatsappReports';
+import { whatsappReportAction, whatsappStateLabels, whatsappDeliveryLabels, whatsappReportTypes, isRealtimeReportType } from '@/lib/whatsappReports';
 import ReportChannelIcon from './ReportChannelIcon';
 import WhatsAppContactDialog from './WhatsAppContactDialog';
 import WhatsAppScheduleForm, { newWhatsAppSchedule, formatScheduledTime, scheduleFrequencyText } from './WhatsAppScheduleForm';
@@ -44,7 +44,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
   const configErrorRef = useRef(null);
   const previewErrorRef = useRef(null);
   const [date, setDate] = useState(today);
-  const [reportType, setReportType] = useState('daily_production');
+  const [reportTypes, setReportTypes] = useState(['daily_production']);
   const [includeGoals, setIncludeGoals] = useState(false);
   const [contactDialog, setContactDialog] = useState(false);
   const [allHistory, setAllHistory] = useState(false);
@@ -63,8 +63,13 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
   const selected = groupId ? [...new Set(groupMembers.map(member => member.contact_id ? `contact:${member.contact_id}` : member.profile_id ? `profile:${member.profile_id}` : 'unsupported'))].map(key => people.find(person => recipientKey(person) === key)) : [people.find(person => recipientKey(person) === recipientId)].filter(Boolean);
   const ready = gateway.data?.state === 'connected' && !gateway.error;
   const preview = previews[previewIndex];
+  // "Enviar agora" handles the regular reports; alerts and tracking are scheduled.
+  const activeTypes = mode === 'now' ? reportTypes.filter(value => !isRealtimeReportType(value)) : reportTypes;
+  const reportType = preview?.reportType || activeTypes[0] || 'daily_production';
+  const typeLabel = value => whatsappReportTypes.find(item => item.value === value)?.label || 'Relatório';
   const previewSummary = reportType === 'production_goals' ? preview?.previewSummary : null;
   const currentLots = reportType === 'lot_progress';
+  const needsDate = activeTypes.some(value => value !== 'lot_progress');
   const type = whatsappReportTypes.find(item => item.value === reportType);
   const history = gateway.data?.reports || [];
   const shownHistory = allHistory ? history : history.slice(0, 3);
@@ -104,8 +109,8 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
   const change = (setter, value) => { setter(value); setPreviews([]); setPreviewIndex(0); setSent(false); setError(''); setSavedSchedule(null); setScheduleError(''); };
   const changeRecipient = value => { change(setRecipientId, value); setScheduleDraft(current => ({ ...current, cells: null })); };
   const resetSchedule = () => { setScheduleDraft(newWhatsAppSchedule()); setSavedSchedule(null); setScheduleError(''); };
-  const selection = person => ({
-    date: currentLots ? today() : date, reportType, shifts: currentLots || shift === 'all' ? shifts : [shift],
+  const selection = (person, reportType) => ({
+    date: reportType === 'lot_progress' ? today() : date, reportType, shifts: reportType === 'lot_progress' || shift === 'all' ? shifts : [shift],
     ...(reportType === 'daily_production' ? { includeGoals } : {}),
     cells: person.managed_cells?.length ? activeCells.filter(cell => person.managed_cells.includes(cell.name)).map(cell => cell.name) : person.cell ? [person.cell] : activeCells.map(cell => cell.name),
     ...(person.kind === 'contact' ? { contactId: person.id } : { profileId: person.id }),
@@ -134,14 +139,16 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
       if (!selected.length || selected.some(person => !person?.report_phone)) throw new Error('Todos os membros precisam estar cadastrados como contatos com telefone neste setor.');
       if (selected.length > 50) throw new Error('Divida a distribuição em grupos de até 50 contatos.');
       if (groupId && (!ready || selected.some(person => person.report_delivery_enabled !== true))) throw new Error('Conecte o WhatsApp e habilite o recebimento de todos os contatos do grupo.');
+      if (!activeTypes.length) throw new Error('Escolha ao menos um tipo de relatório para enviar agora. Alertas e acompanhamento ficam em Agendar envio.');
+      if (selected.length * activeTypes.length > 50) throw new Error('Reduza os contatos ou os tipos de relatório: o limite é de 50 mensagens por envio.');
       const result = [];
-      for (const person of selected) {
-        const filters = selection(person);
+      for (const reportType of activeTypes) for (const person of selected) {
+        const filters = selection(person, reportType);
         if (!filters.cells.length) throw new Error('O contato não tem células disponíveis para este relatório.');
         const prepared = ready && person.report_delivery_enabled === true
           ? await whatsappReportAction('prepare', { ...filters, requestId: crypto.randomUUID() })
           : await telegramReportAction({ action: 'preview_message', ...filters });
-        result.push({ ...prepared, name: person.name, phone: normalizeReportPhone(person.report_phone) });
+        result.push({ ...prepared, reportType, name: person.name, phone: normalizeReportPhone(person.report_phone) });
       }
       setPreviews(result);
     } catch (cause) { setError(cause.message); }
@@ -194,28 +201,67 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
     }
   }
 
-  function saveSchedule() {
+  function scheduleFor(reportType) {
+    const realtime = isRealtimeReportType(reportType);
+    const label = typeLabel(reportType);
+    const keep = scheduleDraft.id && scheduleDraft.reportType === reportType;
+    const lots = reportType === 'lot_progress';
+    return {
+      ...(keep ? { id: scheduleDraft.id, version: scheduleDraft.version } : {}),
+      name: (reportTypes.length > 1 ? `${scheduleDraft.name.trim()} · ${label}` : scheduleDraft.name.trim()).slice(0, 120),
+      recipient: scheduleRecipient, cells: scheduleCells, reportType,
+      shifts: realtime || lots ? shifts : scheduleDraft.shifts,
+      ...(reportType === 'daily_production' ? { includeGoals: scheduleDraft.includeGoals === true } : {}),
+      ...(realtime ? { frequency: 'every_15_minutes', timeLocal: '00:00', dateMode: 'current_day' } : {
+        frequency: scheduleDraft.frequency, timeLocal: scheduleDraft.timeLocal,
+        ...(scheduleDraft.frequency === 'once' ? { runDate: scheduleDraft.runDate } : {}),
+        ...(scheduleDraft.frequency === 'weekly' ? { daysOfWeek: [...scheduleDraft.daysOfWeek].sort((a, b) => a - b) } : {}),
+        dateMode: lots ? 'current_day' : scheduleDraft.dateMode }),
+      ...(reportType === 'system_alerts' ? { alertSeverities: scheduleDraft.alertSeverities, alertTypes: scheduleDraft.alertTypes } : {}),
+      ...(reportType === 'item_tracking' ? { tracking: scheduleDraft.tracking } : {}),
+      enabled: scheduleDraft.enabled,
+    };
+  }
+
+  async function saveSchedule() {
     setScheduleError('');
+    const regular = reportTypes.filter(value => !isRealtimeReportType(value));
+    if (!reportTypes.length) return setScheduleError('Escolha ao menos um tipo de relatório.');
     if (!selected.length || selected.some(person => !person?.report_phone || person.report_delivery_enabled !== true)) return setScheduleError('Selecione contatos com telefone e recebimento habilitado neste setor.');
     if (selected.length > 50) return setScheduleError('Divida a distribuição em grupos de até 50 contatos.');
-    if (!scheduleDraft.name.trim() || !scheduleDraft.timeLocal || !currentLots && !scheduleDraft.shifts.length || !scheduleCells.length || scheduleCells.some(cell => !availableCells.includes(cell))) return setScheduleError('Confira o nome, horário, turnos e células autorizadas do agendamento.');
-    if (scheduleDraft.frequency === 'weekly' && !scheduleDraft.daysOfWeek.length) return setScheduleError('Selecione ao menos um dia da semana.');
-    if (scheduleDraft.frequency === 'once' && !scheduleDraft.runDate) return setScheduleError('Informe a data do envio.');
-    const schedule = {
-      ...(scheduleDraft.id ? { id: scheduleDraft.id, version: scheduleDraft.version } : {}), name: scheduleDraft.name.trim(),
-      recipient: scheduleRecipient, cells: scheduleCells, shifts: currentLots ? shifts : scheduleDraft.shifts, reportType,
-      ...(reportType === 'daily_production' ? { includeGoals: scheduleDraft.includeGoals === true } : {}),
-      frequency: scheduleDraft.frequency, timeLocal: scheduleDraft.timeLocal,
-      ...(scheduleDraft.frequency === 'once' ? { runDate: scheduleDraft.runDate } : {}),
-      ...(scheduleDraft.frequency === 'weekly' ? { daysOfWeek: [...scheduleDraft.daysOfWeek].sort((a, b) => a - b) } : {}),
-      dateMode: currentLots ? 'current_day' : scheduleDraft.dateMode, enabled: scheduleDraft.enabled,
-    };
-    void mutateSchedule('save', { schedule }, result => { setScheduleDraft({ ...newWhatsAppSchedule(), ...result.schedule }); setSavedSchedule(result.schedule); });
+    if (!scheduleDraft.name.trim() || !scheduleCells.length || scheduleCells.some(cell => !availableCells.includes(cell))) return setScheduleError('Confira o nome e as células autorizadas do agendamento.');
+    if (regular.length && (!scheduleDraft.timeLocal || regular.some(value => value !== 'lot_progress') && !scheduleDraft.shifts.length)) return setScheduleError('Confira o horário e os turnos do agendamento.');
+    if (regular.length && scheduleDraft.frequency === 'weekly' && !scheduleDraft.daysOfWeek.length) return setScheduleError('Selecione ao menos um dia da semana.');
+    if (regular.length && scheduleDraft.frequency === 'once' && !scheduleDraft.runDate) return setScheduleError('Informe a data do envio.');
+    if (reportTypes.includes('system_alerts') && (!scheduleDraft.alertTypes.length || !scheduleDraft.alertSeverities.length)) return setScheduleError('Escolha ao menos um tipo de alerta e uma severidade.');
+    if (reportTypes.includes('item_tracking') && !scheduleDraft.tracking) return setScheduleError('Busque e escolha o lote, pedido ou peça a acompanhar.');
+    if (scheduleOperation.current) return;
+    const scope = scheduleScope.current;
+    const current = () => scheduleMounted.current && scope === scheduleScope.current;
+    scheduleOperation.current = true; setScheduleBusy(true); setScheduleListError('');
+    const saved = [];
+    try {
+      // One schedule per report type: each keeps its own frequency and history.
+      for (const reportType of reportTypes) {
+        const result = await whatsappScheduleAction('save', { schedule: scheduleFor(reportType) });
+        if (!current()) return;
+        if (!result.schedule?.id) throw new Error('O servidor não confirmou o agendamento. Atualize a lista antes de tentar novamente.');
+        saved.push(result.schedule);
+      }
+      setScheduleDraft({ ...newWhatsAppSchedule(), ...saved[0], name: scheduleDraft.name.trim() });
+      setSavedSchedule(saved.length === 1 ? saved[0] : { ...saved[0], count: saved.length });
+    } catch (cause) {
+      if (current()) setScheduleError(saved.length ? `${saved.length} de ${reportTypes.length} agendamentos foram salvos. ${cause.message}` : cause.message);
+    } finally {
+      scheduleOperation.current = false;
+      if (scheduleMounted.current) setScheduleBusy(false);
+      if (current()) { const refreshed = await scheduleState.refetch(); if (current() && refreshed?.error) setScheduleListError('A alteração foi salva, mas a lista não foi atualizada. Clique em Atualizar agendamentos.'); }
+    }
   }
 
   function editSchedule(schedule) {
     setMode('schedule'); setScheduleDraft({ ...newWhatsAppSchedule(), ...schedule, timeLocal: schedule.timeLocal.slice(0, 5) });
-    setRecipientId(`${schedule.recipient.kind}:${schedule.recipient.id}`); setReportType(schedule.reportType);
+    setRecipientId(`${schedule.recipient.kind}:${schedule.recipient.id}`); setReportTypes([schedule.reportType]);
     setSavedSchedule(null); setScheduleError(''); setPreviews([]); setError(''); setSent(false);
     configRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   }
@@ -239,12 +285,16 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
             <p>{paused.length === 1 ? `O recebimento de ${paused[0].name} está pausado` : `${paused.length} contatos estão com o recebimento pausado`}. Isso acontece ao restaurar um contato excluído ou ao desmarcar “Receber relatórios”.</p>
             <Button type="button" size="sm" className="mt-2" disabled={locked} onClick={enableDelivery}><CheckCircle2 aria-hidden="true"/>{paused.length === 1 ? 'Ativar recebimento' : 'Ativar recebimento de todos'}</Button>
           </div>}
-          <label className="report-field">Tipo de relatório
-            <span className="report-field-control"><FileText aria-hidden="true"/><select aria-label="Tipo de relatório do WhatsApp" value={reportType} disabled={locked} onChange={event => change(setReportType, event.target.value)}>{whatsappReportTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></span>
-          </label>
-          <p className="report-field-help">{type.description}</p>
-          {mode === 'now' && reportType === 'daily_production' && <label className="report-goals-option"><input type="checkbox" checked={includeGoals} disabled={locked} onChange={event => change(setIncludeGoals, event.target.checked)}/>Incluir metas na mensagem</label>}
-          {mode === 'now' && !currentLots && <div className="report-date-fields">
+          <fieldset className="report-schedule-options report-type-options"><legend>Tipos de relatório</legend>
+            {whatsappReportTypes.map(item => {
+              const scheduleOnly = item.realtime && mode === 'now';
+              return <label key={item.value} title={item.description}><input type="checkbox" aria-label={'Tipo de relatório: ' + item.label} checked={reportTypes.includes(item.value)} disabled={locked}
+                onChange={() => { change(setReportTypes, reportTypes.includes(item.value) ? reportTypes.filter(value => value !== item.value) : [...reportTypes, item.value]); setScheduleDraft(current => ({ ...current, id: undefined, version: undefined })); if (item.realtime && !reportTypes.includes(item.value)) setMode('schedule'); }}/>
+                <span>{item.label}{scheduleOnly ? ' · só agendamento' : ''}<small className="report-field-help">{item.description}</small></span></label>;
+            })}
+          </fieldset>
+          {mode === 'now' && activeTypes.includes('daily_production') && <label className="report-goals-option"><input type="checkbox" checked={includeGoals} disabled={locked} onChange={event => change(setIncludeGoals, event.target.checked)}/>Incluir metas na mensagem</label>}
+          {mode === 'now' && needsDate && <div className="report-date-fields">
             <label className="report-field">Data produtiva<Input type="date" aria-label="Data produtiva do WhatsApp" value={date} disabled={busy} onChange={event => change(setDate, event.target.value)} /></label>
             <label className="report-field">Turno<select aria-label="Turno do WhatsApp" value={shift} disabled={busy} onChange={event => change(setShift, event.target.value)}><option value="all">Dia consolidado</option>{shifts.map(value => <option key={value}>{value}</option>)}</select></label>
           </div>}
@@ -252,19 +302,19 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
           {state.error && <p role="alert" className="report-inline-error">{state.error.message}</p>}
           {mode === 'now' ? <>
             {error && errorTarget === 'config' && <p ref={configErrorRef} tabIndex={-1} role="alert" className="report-inline-error">{error}</p>}
-            <Button className="report-primary-action" disabled={locked || !selected.length || !currentLots && !date} onClick={generate}><FileText aria-hidden="true"/>{busy ? 'Processando…' : 'Conferir relatório'}</Button>
-          </> : <WhatsAppScheduleForm draft={scheduleDraft} onChange={draft => { setScheduleDraft(draft); setSavedSchedule(null); setScheduleError(''); }} availableCells={availableCells} reportType={reportType} disabled={locked} canSave={Boolean(selected.length && !state.error && (!groupId || members.data && !members.error))} error={scheduleError} onSave={saveSchedule} onCancel={resetSchedule}/>}
+            <Button className="report-primary-action" disabled={locked || !selected.length || !activeTypes.length || needsDate && !date} onClick={generate}><FileText aria-hidden="true"/>{busy ? 'Processando…' : 'Conferir relatório'}</Button>
+          </> : <WhatsAppScheduleForm draft={scheduleDraft} onChange={draft => { setScheduleDraft(draft); setSavedSchedule(null); setScheduleError(''); }} availableCells={availableCells} reportTypes={reportTypes} disabled={locked} canSave={Boolean(selected.length && !state.error && (!groupId || members.data && !members.error))} error={scheduleError} onSave={saveSchedule} onCancel={resetSchedule}/>}
         </div>
       </section>
 
       <section className="reference-report-preview reference-surface report-whatsapp-preview" aria-label="Prévia do relatório WhatsApp">
         {mode === 'schedule' ? <>
           <div className="report-panel-heading"><h3>Resumo do agendamento</h3></div>
-          <div className="report-schedule-summary"><CalendarClock aria-hidden="true"/><h4>{scheduleDraft.name || 'Defina seu envio automático'}</h4><dl><dt>Destinatário</dt><dd>{recipientId ? recipientName(scheduleRecipient) : 'Escolha um contato ou grupo'}</dd><dt>Relatório</dt><dd>{type.label}</dd>{reportType === 'daily_production' && <><dt>Metas</dt><dd>{scheduleDraft.includeGoals ? 'Incluídas na mensagem' : 'Sem metas na mensagem'}</dd></>}<dt>Quando</dt><dd>{scheduleFrequencyText(scheduleDraft)} às {scheduleDraft.timeLocal || '—'} (Brasília)</dd><dt>Referência</dt><dd>{currentLots ? 'Posição atual dos lotes em cada execução' : scheduleDraft.dateMode === 'previous_day' ? 'Dia anterior à execução' : 'Mesmo dia da execução'}</dd>{!currentLots && <><dt>Turnos</dt><dd>{scheduleDraft.shifts.join(', ') || 'Escolha ao menos um turno'}</dd></>}<dt>Células</dt><dd>{scheduleCells.join(', ') || 'Escolha células autorizadas'}</dd></dl><p>O relatório será gerado com os dados disponíveis no momento do envio. Sem conteúdo válido para este tipo de relatório, nenhuma mensagem será enviada.</p>{!ready && <p className="report-empty-note">O WhatsApp precisa estar conectado no horário programado.</p>}</div>
-          {savedSchedule && <div role="status" className="report-schedule-saved"><CheckCircle2 aria-hidden="true"/><div><strong>Agendamento salvo{savedSchedule.enabled ? ' e ativo' : ' e pausado'}.</strong><p>Próximo envio: {formatScheduledTime(savedSchedule.nextRunAt)} · Brasília</p></div></div>}
+          <div className="report-schedule-summary"><CalendarClock aria-hidden="true"/><h4>{scheduleDraft.name || 'Defina seu envio automático'}</h4><dl><dt>Destinatário</dt><dd>{recipientId ? recipientName(scheduleRecipient) : 'Escolha um contato ou grupo'}</dd><dt>{reportTypes.length > 1 ? 'Relatórios' : 'Relatório'}</dt><dd>{reportTypes.map(typeLabel).join(', ') || 'Escolha ao menos um tipo'}</dd>{reportType === 'daily_production' && <><dt>Metas</dt><dd>{scheduleDraft.includeGoals ? 'Incluídas na mensagem' : 'Sem metas na mensagem'}</dd></>}<dt>Quando</dt><dd>{[reportTypes.some(value => !isRealtimeReportType(value)) && `${scheduleFrequencyText(scheduleDraft)} às ${scheduleDraft.timeLocal || '—'} (Brasília)`, reportTypes.some(isRealtimeReportType) && 'Alertas e acompanhamento: a cada 15 minutos, quando houver novidade'].filter(Boolean).join(' · ')}</dd>{reportTypes.includes('item_tracking') && <><dt>Acompanhando</dt><dd>{scheduleDraft.tracking?.label || 'Escolha o lote, pedido ou peça'}</dd></>}<dt>Referência</dt><dd>{currentLots ? 'Posição atual dos lotes em cada execução' : scheduleDraft.dateMode === 'previous_day' ? 'Dia anterior à execução' : 'Mesmo dia da execução'}</dd>{!currentLots && <><dt>Turnos</dt><dd>{scheduleDraft.shifts.join(', ') || 'Escolha ao menos um turno'}</dd></>}<dt>Células</dt><dd>{scheduleCells.join(', ') || 'Escolha células autorizadas'}</dd></dl><p>O relatório será gerado com os dados disponíveis no momento do envio. Sem conteúdo válido para este tipo de relatório, nenhuma mensagem será enviada.</p>{!ready && <p className="report-empty-note">O WhatsApp precisa estar conectado no horário programado.</p>}</div>
+          {savedSchedule && <div role="status" className="report-schedule-saved"><CheckCircle2 aria-hidden="true"/><div><strong>{savedSchedule.count > 1 ? `${savedSchedule.count} agendamentos salvos` : 'Agendamento salvo'}{savedSchedule.enabled ? (savedSchedule.count > 1 ? ' e ativos' : ' e ativo') : (savedSchedule.count > 1 ? ' e pausados' : ' e pausado')}.</strong><p>Próximo envio: {formatScheduledTime(savedSchedule.nextRunAt)} · Brasília</p></div></div>}
         </> : <>
         <div className="report-panel-heading"><h3>Prévia do relatório</h3>{preview && <span className="report-count">{previews.length} {previews.length === 1 ? 'contato' : 'contatos'}</span>}</div>
-        {previews.length > 1 && <label className="report-field">Conferir destinatário<select aria-label="Prévia por destinatário" value={previewIndex} onChange={event => setPreviewIndex(Number(event.target.value))}>{previews.map((item, index) => <option key={item.id || index} value={index}>{item.name}</option>)}</select></label>}
+        {previews.length > 1 && <label className="report-field">Conferir destinatário<select aria-label="Prévia por destinatário" value={previewIndex} onChange={event => setPreviewIndex(Number(event.target.value))}>{previews.map((item, index) => <option key={item.id || index} value={index}>{activeTypes.length > 1 ? item.name + ' · ' + typeLabel(item.reportType) : item.name}</option>)}</select></label>}
         <div className="report-document">
           <div className="report-document-heading"><strong className="report-document-brand">LeoFlow</strong><div><h4>{previewSummary?.title || type.label}</h4><p>{currentLots ? 'Posição atual na consulta' : shift === 'all' ? 'Produção · Diário' : 'Produção · ' + shift}</p>{!currentLots && <p>{reportDate}</p>}</div></div>
           {preview ? <>
@@ -279,7 +329,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
         </div>
         {error && errorTarget === 'preview' && <p ref={previewErrorRef} tabIndex={-1} role="alert" className="report-inline-error report-send-error">{error}</p>}
         {preview && <div className="report-preview-actions">
-          {previews.some(item => item.id && item.hasProduction) && <Button className="report-primary-action" disabled={busy || sent || !ready} onClick={send}><Send aria-hidden="true"/>{sent ? 'Envio solicitado' : previews.length > 1 ? 'Enviar para ' + previews.filter(item => item.hasProduction).length + ' contatos' : 'Enviar pelo LeoFlow'}</Button>}
+          {previews.some(item => item.id && item.hasProduction) && <Button className="report-primary-action" disabled={busy || sent || !ready} onClick={send}><Send aria-hidden="true"/>{sent ? 'Envio solicitado' : previews.length > 1 ? (activeTypes.length > 1 ? 'Enviar ' + previews.filter(item => item.hasProduction).length + ' mensagens' : 'Enviar para ' + previews.filter(item => item.hasProduction).length + ' contatos') : 'Enviar pelo LeoFlow'}</Button>}
           <Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(preview.text); toast.success('Relatório copiado.'); } catch { toast.error('Não foi possível copiar. Selecione o texto do relatório.'); } }}><Copy aria-hidden="true"/>Copiar relatório</Button>
           {previews.length === 1 && preview.hasProduction && !preview.id && <a className="report-manual-share" href={'https://wa.me/' + preview.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(preview.text)} target="_blank" rel="noreferrer">Abrir WhatsApp para conferir</a>}
           {!previews.some(item => item.hasProduction) && <Button className="report-primary-action" disabled>{currentLots || reportType === 'production_alerts' ? 'Nenhum conteúdo para enviar' : 'Nenhuma produção para enviar'}</Button>}

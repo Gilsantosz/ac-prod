@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 export const telegramStatusLabels = { preview: 'Prévia preparada', queued: 'Pendente', processing: 'Em processamento', sent: 'Aceito pelo Telegram', failed: 'Falha', blocked: 'Bloqueado', uncertain: 'Envio a confirmar', retry_wait: 'Aguardando nova tentativa', skipped: 'Ignorado' };
 export const telegramErrorLabels = {
@@ -31,5 +32,20 @@ export async function telegramReportAction(body) {
  let code = data?.error;
  if (error) { try { code = (await error.context?.json())?.error || code; } catch { /* Safe fallback. */ } }
  if (error || data?.success === false) throw Object.assign(new Error(telegramErrorLabels[code] || code || 'Não foi possível concluir a operação.'), { code, result: data });
+ return data;
+}
+
+// Saves the same contact in another sector the user can access. The function
+// still validates the user's access and cells for that sector server-side.
+export async function telegramReportActionForSector(sectorId, body) {
+ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sectorId || '')) throw workspaceError();
+ const { data: { session } = {} } = await supabase.auth.getSession();
+ if (!session?.access_token) throw new Error('Sua sessão expirou. Entre novamente para continuar.');
+ const response = await fetch(`${runtimeEnvironment.supabaseUrl}/functions/v1/telegram-reports`, { method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: runtimeEnvironment.supabaseAnonKey, 'x-client-info': `acprod-workspace/1/${sectorId}` },
+  body: JSON.stringify(body) });
+ let data = {};
+ try { data = await response.json(); } catch { /* Safe fallback below. */ }
+ if (!response.ok || data?.success === false) throw Object.assign(new Error(telegramErrorLabels[data?.error] || data?.error || 'Não foi possível concluir a operação.'), { code: data?.error, result: data });
  return data;
 }

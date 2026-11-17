@@ -8,7 +8,10 @@ export const whatsappReportTypes = [
   { value: 'production_goals', label: 'Produção e metas por célula', description: 'Produzido, meta e atingimento por célula, com totais separados por unidade.' },
   { value: 'production_alerts', label: 'Alertas produtivos', description: 'Refugo, paradas e metas sem medição, conforme os dados reais das células autorizadas.' },
   { value: 'lot_progress', label: 'Andamento dos lotes', description: 'COMETA: peças concluídas por lote, pedidos e cargas. Requer acesso a todas as células do setor.' },
+  { value: 'system_alerts', label: 'Alertas do sistema em tempo real', realtime: true, description: 'Alertas novos a cada 15 minutos, só dos tipos e severidades escolhidos. Sem alerta novo, nada é enviado.' },
+  { value: 'item_tracking', label: 'Acompanhar lote, pedido ou peça', realtime: true, description: 'Avisa a cada etapa produzida, com barra de progresso por etapa. Verificado a cada 15 minutos; só envia quando algo avança.' },
 ];
+export const isRealtimeReportType = value => whatsappReportTypes.some(item => item.value === value && item.realtime);
 
 export const whatsappGatewayUrl = 'https://leoflow-whatsapp-pilot.gilsantos-pereira.workers.dev';
 export const whatsappStateLabels = {

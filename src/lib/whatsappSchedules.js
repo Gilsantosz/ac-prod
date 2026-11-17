@@ -29,6 +29,12 @@ const errors = {
   AUTH_REQUIRED: 'Sua sessão expirou. Entre novamente para gerenciar os agendamentos.',
   WHATSAPP_NOT_CONNECTED: 'Conecte o WhatsApp para permitir os envios agendados.',
   WHATSAPP_NUMBER_NOT_FOUND: 'O celular deste contato não tem conta no WhatsApp. Confira o número cadastrado.',
+  REPORT_ALERTS_SELECTION_INVALID: 'Escolha ao menos um tipo de alerta e uma severidade.',
+  REPORT_TRACKING_INVALID: 'Escolha o lote, pedido ou peça que será acompanhado.',
+  REPORT_TRACKING_NOT_FOUND: 'O lote, pedido ou peça escolhido não foi encontrado neste setor. Busque novamente.',
+  REPORT_TRACKING_QUERY_INVALID: 'Digite ao menos 2 caracteres do lote, pedido ou código da peça.',
+  REPORT_TRACKING_EMPTY: 'Nenhuma peça ativa encontrada para o item acompanhado. A mensagem não foi enviada.',
+  REPORT_NO_CHANGES: 'Nenhuma etapa avançou desde o último aviso. A mensagem não foi repetida.',
 };
 
 export const whatsappScheduleStatusLabels = {
@@ -52,4 +58,10 @@ export async function whatsappScheduleAction(action, body = {}) {
   if (captured.generation !== getWorkspaceContext()?.generation) throw workspaceError();
   if (error || data?.success !== true) throw Object.assign(new Error(whatsappScheduleError(code)), { code });
   return data;
+}
+
+export async function whatsappTrackingSearch(query) {
+  const data = await whatsappScheduleAction('tracking_search', { query });
+  const results = data.results || {};
+  return [...(results.batches || []), ...(results.orders || []), ...(results.pieces || [])];
 }
