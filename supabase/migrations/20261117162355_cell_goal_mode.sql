@@ -2,7 +2,7 @@
 --  'cell'     = meta própria da célula (padrão, comportamento atual);
 --  'machines' = soma das metas das máquinas da célula que produziram no turno.
 --               Máquina sem produção fica inativa e fora da meta da célula.
--- Revertível por supabase/rollbacks/20261117161000_cell_goal_mode.sql
+-- Revertível por supabase/rollbacks/20261117162355_cell_goal_mode.sql
 SET lock_timeout='5s';
 ALTER TABLE public.cells ADD COLUMN IF NOT EXISTS goal_mode text NOT NULL DEFAULT 'cell';
 ALTER TABLE public.cells DROP CONSTRAINT IF EXISTS cells_goal_mode_check;

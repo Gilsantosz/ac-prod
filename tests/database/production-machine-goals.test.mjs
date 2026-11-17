@@ -69,9 +69,9 @@ await db.exec(rollback); await db.exec(rollback);
 eq(await value("SELECT to_regclass('public.production_machine_goals') IS NULL"), true, 'rollback remove a tabela');
 await db.exec(migration);
 eq(await value("SELECT to_regclass('public.production_machine_goals') IS NOT NULL"), true, 'reaplicação após rollback');
-// Capacidade nominal (20261117160000): opcional, > 0 e não menor que a real.
-const nominal = await read('../../supabase/migrations/20261117160000_machine_goal_nominal_capacity.sql');
-const nominalRollback = await read('../../supabase/rollbacks/20261117160000_machine_goal_nominal_capacity.sql');
+// Capacidade nominal (20261117162352): opcional, > 0 e não menor que a real.
+const nominal = await read('../../supabase/migrations/20261117162352_machine_goal_nominal_capacity.sql');
+const nominalRollback = await read('../../supabase/rollbacks/20261117162352_machine_goal_nominal_capacity.sql');
 await db.exec(nominal); await db.exec(nominal);
 await db.query(`INSERT INTO public.production_machine_goals(date,shift,machine_id,cell_name,metric_unit,target,capacity,nominal_capacity)
  VALUES('2026-11-17','1º Turno','${visible}','Bordo','meters',900,1000,1200)`);
@@ -81,11 +81,11 @@ await rejects(`UPDATE public.production_machine_goals SET nominal_capacity=0 WHE
 await db.exec(nominalRollback); await db.exec(nominalRollback);
 eq(await value("SELECT count(*)::int FROM information_schema.columns WHERE table_name='production_machine_goals' AND column_name='nominal_capacity'"), 0, 'rollback remove só a coluna nominal');
 eq(Number(await value("SELECT capacity FROM public.production_machine_goals WHERE date='2026-11-17'")), 1000, 'capacidade real preservada no rollback');
-// Modo da meta da célula (20261117161000).
+// Modo da meta da célula (20261117162355).
 await db.exec('CREATE TABLE public.cells(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)');
 await db.query("INSERT INTO public.cells(name) VALUES('Bordo')");
-const mode = await read('../../supabase/migrations/20261117161000_cell_goal_mode.sql');
-const modeRollback = await read('../../supabase/rollbacks/20261117161000_cell_goal_mode.sql');
+const mode = await read('../../supabase/migrations/20261117162355_cell_goal_mode.sql');
+const modeRollback = await read('../../supabase/rollbacks/20261117162355_cell_goal_mode.sql');
 await db.exec(mode); await db.exec(mode);
 eq(await value("SELECT goal_mode FROM public.cells"), 'cell', 'células existentes continuam com meta própria');
 await db.query("UPDATE public.cells SET goal_mode='machines'");

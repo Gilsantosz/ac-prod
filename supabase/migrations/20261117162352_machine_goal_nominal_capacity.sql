@@ -2,7 +2,7 @@
 -- capacity (já existente) = capacidade real esperada no turno; nominal_capacity =
 -- capacidade de catálogo/máxima da máquina no turno. Ambas opcionais e > 0.
 -- A meta (target) continua sendo o compromisso de produção. Mesma vigência por data.
--- Revertível por supabase/rollbacks/20261117160000_machine_goal_nominal_capacity.sql
+-- Revertível por supabase/rollbacks/20261117162352_machine_goal_nominal_capacity.sql
 SET lock_timeout='5s';
 ALTER TABLE public.production_machine_goals ADD COLUMN IF NOT EXISTS nominal_capacity numeric;
 ALTER TABLE public.production_machine_goals DROP CONSTRAINT IF EXISTS production_machine_goals_nominal_capacity_check;
