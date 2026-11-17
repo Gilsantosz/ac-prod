@@ -117,6 +117,14 @@ for(const width of [390,1280])test(`manual preview respects the schedule scope a
  expect(warnings.some(message=>message.includes('Missing `Description`'))).toBe(false);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
 });
+// Os tipos de relatório do WhatsApp são caixas de seleção (vários por envio).
+const whatsappTypeLabels={daily_production:'Resumo diário de produção',production_goals:'Produção e metas por célula',production_alerts:'Alertas produtivos',lot_progress:'Andamento dos lotes',system_alerts:'Alertas do sistema em tempo real',item_tracking:'Acompanhar lote, pedido ou peça'};
+async function chooseWhatsAppTypes(page,values){
+ for (const [value,label] of Object.entries(whatsappTypeLabels)) {
+  const box=page.getByRole('checkbox',{name:'Tipo de relatório: '+label,exact:true});
+  if (await box.isChecked()!==values.includes(value)) await box.click();
+ }
+}
 test('três canais e WhatsApp pausado preservam o envio Telegram ativo',async({page})=>{
  const state=await setup(page,{ready:true});state.telegramSchedules[0].enabled=true;
  await telegramTab(page);
@@ -147,12 +155,12 @@ test('WhatsApp cadastra celular e escolhe o relatório real antes de confirmar',
  await expect(dialog).not.toBeVisible();
  await expect(page.getByLabel('Contato do WhatsApp',{exact:true})).toHaveValue('contact:external-created');
  expect(state.telegramActions.find(action=>action.action==='save_external_contact')).toMatchObject({phone:'+5511966665555',name:'Contato do WhatsApp de teste',cells:['Corte LSM'],enabled:true});
- await page.getByLabel('Tipo de relatório do WhatsApp',{exact:true}).selectOption('production_goals');
+ await chooseWhatsAppTypes(page,['production_goals']);
  await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
  await expect(page.getByRole('table',{name:'Produção e metas autorizadas para Contato do WhatsApp de teste'})).toBeVisible();
  expect(state.whatsappActions.find(action=>action.action==='prepare')).toMatchObject({reportType:'production_goals',contactId:'external-created',cells:['Corte LSM']});
  expect(state.whatsappActions.some(action=>action.action==='send')).toBe(false);
- await page.getByLabel('Tipo de relatório do WhatsApp',{exact:true}).selectOption('daily_production');
+ await chooseWhatsAppTypes(page,['daily_production']);
  await expect(page.getByRole('button',{name:'Enviar pelo LeoFlow',exact:true})).not.toBeVisible();
  await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
  await expect(page.getByText('Relatório autorizado para WhatsApp: 12 chapas',{exact:true})).toBeVisible();
@@ -213,7 +221,7 @@ for (const width of [390, 1440]) test(`WhatsApp salva horários, reabre e pausa 
  await page.goto('envio-relatorios?channel=whatsapp');
  await page.getByRole('button',{name:'Agendar envio',exact:true}).click();
  await page.getByLabel('Contato do WhatsApp',{exact:true}).selectOption('profile:member-fixture');
- await page.getByLabel('Tipo de relatório do WhatsApp',{exact:true}).selectOption('production_goals');
+ await chooseWhatsAppTypes(page,['production_goals']);
  await page.getByLabel('Nome do agendamento WhatsApp',{exact:true}).fill('Metas semanais de teste');
  await page.getByLabel('Frequência do WhatsApp',{exact:true}).selectOption('weekly');
  await page.getByLabel('Horário do WhatsApp em Brasília',{exact:true}).fill('07:15');
@@ -233,7 +241,8 @@ for (const width of [390, 1440]) test(`WhatsApp salva horários, reabre e pausa 
  await page.reload();
  await page.getByRole('button',{name:'Editar agendamento Metas semanais de teste',exact:true}).click();
  await expect(page.getByLabel('Horário do WhatsApp em Brasília',{exact:true})).toHaveValue('07:15');
- await expect(page.getByLabel('Tipo de relatório do WhatsApp',{exact:true})).toHaveValue('production_goals');
+ await expect(page.getByRole('checkbox',{name:'Tipo de relatório: Produção e metas por célula',exact:true})).toBeChecked();
+ await expect(page.getByRole('checkbox',{name:'Tipo de relatório: Resumo diário de produção',exact:true})).not.toBeChecked();
  await expect(page.getByLabel('Período da produção agendada',{exact:true})).toHaveValue('previous_day');
  await expect(page.getByLabel('Terça-feira',{exact:true})).not.toBeChecked();
  await page.getByRole('button',{name:'Pausar envio automático',exact:true}).click();
@@ -251,7 +260,7 @@ test('WhatsApp oferece alertas e andamento atual dos lotes para prévia e agenda
  await page.getByLabel('Contato do WhatsApp',{exact:true}).selectOption('profile:member-fixture');
  for (const reportType of ['production_alerts','lot_progress']) {
    await page.getByRole('button',{name:'Enviar agora',exact:true}).click();
-   await page.getByLabel('Tipo de relatório do WhatsApp',{exact:true}).selectOption(reportType);
+   await chooseWhatsAppTypes(page,[reportType]);
    if (reportType==='lot_progress') {
      await expect(page.getByLabel('Data produtiva do WhatsApp',{exact:true})).toHaveCount(0);
      await expect(page.getByLabel('Turno do WhatsApp',{exact:true})).toHaveCount(0);
