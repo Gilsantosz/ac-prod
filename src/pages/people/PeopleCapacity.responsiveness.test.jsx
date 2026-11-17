@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const state=vi.hoisted(()=>({data:null,scope:null,worker:null,reports:vi.fn()}));
+vi.mock('@/components/people/MachineCapacityPanel', () => ({ default: () => null }));
 vi.mock('@/hooks/usePeopleCapacityResources',()=>({usePeopleCapacityResources:()=>({rows:[]})}));
 vi.mock('@/components/people/PeopleProductionEvidence',()=>({default:()=>null}));
 vi.mock('@/hooks/usePeopleWorkspace',()=>({usePeopleWorkspace:()=>({data:state.data,scope:state.scope,user:{id:'actor',permission_version:1},isFetching:false})}));

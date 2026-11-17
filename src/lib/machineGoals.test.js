@@ -42,4 +42,18 @@ describe('metas por máquina', () => {
     const cellGoals = [{ id: 'c', date: '2026-07-27', cell_name: 'Bordo', shift: '1º Turno', metric_unit: 'meters', target: 3000 }];
     expect(withMachineGoalFallback(cellGoals, [], { startDate: '2026-11-13', endDate: '2026-11-14' })).toBe(cellGoals);
   });
+  it('célula no modo por máquinas soma só as máquinas que produziram no turno e ignora a meta própria', () => {
+    const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
+    const machineGoals = [mgoal({ target: 1200 }), mgoal({ machine_id: nanxing, target: 800 }), mgoal({ shift: '2º Turno', target: 1000 })];
+    const cellGoals = [{ id: 'cell-1', date: '2026-07-27', cell_name: 'Bordo', shift: '1º Turno', metric_unit: 'meters', target: 9999 },
+      { id: 'corte', date: '2026-07-27', cell_name: 'Corte', shift: '1º Turno', metric_unit: 'sheets', target: 50 }];
+    const cells = [{ name: 'Bordo ', goal_mode: 'machines' }, { name: 'Corte', goal_mode: 'cell' }];
+    const goals = withMachineGoalFallback(cellGoals, machineGoals, range, { cells, entries: [entry({ produced: 300, edge_meters: 300 }), entry({ machine_id: nanxing, produced: 0, edge_meters: 0 })] });
+    expect(goals.some((goal) => goal.id === 'cell-1')).toBe(false);
+    expect(goals.some((goal) => goal.id === 'corte')).toBe(true);
+    expect(goals.filter((goal) => goal.from_machines).map((goal) => [goal.shift, goal.target, goal.from_machines])).toEqual([['1º Turno', 1200, 1]]);
+    expect(withMachineGoalFallback(cellGoals, machineGoals, range, { cells, entries: [] }).filter((goal) => goal.cell_name === 'Bordo')).toEqual([]);
+    const rows = buildMachineGoalAnalysis([entry({ produced: 300, edge_meters: 300 })], machineGoals, { period });
+    expect(rows.map((row) => [row.machine_id, row.status])).toEqual([[homag, 'active'], [nanxing, 'inactive']]);
+  });
 });

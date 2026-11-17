@@ -58,6 +58,7 @@ export async function createCell(payload) {
     description: payload.description ?? '',
     notes: payload.notes ?? '',
     active: payload.active !== false,
+    ...(payload.goal_mode === 'machines' ? { goal_mode: 'machines' } : {}),
     shift_hours: {
       shift1: Number(payload.hoursShift1 ?? 8),
       shift2: Number(payload.hoursShift2 ?? 8),
@@ -90,6 +91,7 @@ export async function updateCell(id, payload) {
   if ('description' in payload) dbPayload.description = payload.description ?? '';
   if ('notes' in payload) dbPayload.notes = payload.notes ?? '';
   if ('active' in payload) dbPayload.active = payload.active !== false;
+  if ('goal_mode' in payload) dbPayload.goal_mode = payload.goal_mode === 'machines' ? 'machines' : 'cell';
   if (hasShiftHours) {
     dbPayload.shift_hours = {
       shift1: Number(payload.hoursShift1 ?? currentShiftHours.shift1 ?? 8),

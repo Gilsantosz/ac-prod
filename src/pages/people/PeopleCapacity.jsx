@@ -15,6 +15,7 @@ import { LazyPeopleLsmSourcePanel as PeopleLsmSourcePanel } from "@/components/p
 import { LazyPeopleIndustrialPlanningPanel as PeopleIndustrialPlanningPanel } from "@/components/people/peopleLazy";
 import PeopleTeamProductionGuide from "@/components/people/PeopleTeamProductionGuide";
 import PeopleControlImpact from '@/components/people/PeopleControlImpact';
+import MachineCapacityPanel from '@/components/people/MachineCapacityPanel';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
 import {
@@ -56,7 +57,7 @@ function CapacityPage() {
   const operationalRows = analysis.data?.operationalRows || [];
   const registeredTeam = analysis.data?.team || [];
   const requestedTab = new URLSearchParams(filters.query).get('tab');
-  const tab = ['coverage','models','scenarios','industrial'].includes(requestedTab) ? requestedTab : 'coverage';
+  const tab = ['coverage','machines','models','scenarios','industrial'].includes(requestedTab) ? requestedTab : 'coverage';
   const setTab = value => { filters.setFilter('tab', value); setShowAnalysis(true); };
   const resources = usePeopleCapacityResources({ enabled: !!sourceWorkspace.data, from: filters.from, to: filters.to, user: sourceWorkspace.user });
   const resourceFor = row => resources.rows.find(resource => resource.id === row.machine_id);
@@ -169,6 +170,7 @@ function CapacityPage() {
       <div className="people-reference-capacity-toolbar"><div role="tablist" aria-label="Capacidade" className="people-tabs">
         {[
           ["coverage", "Capacidade"],
+          ["machines", "Máquinas"],
           ["models", "Modelos de capacidade"],
           ["scenarios", "Cenários salvos"],
 
@@ -415,6 +417,7 @@ function CapacityPage() {
         </PeoplePanel>
         </>
       )}
+      {tab === "machines" && <MachineCapacityPanel scopeKey={getWorkspaceContext()?.id} />}
       {tab === "scenarios" && (
         <PeoplePanel
           title="Cenários salvos"

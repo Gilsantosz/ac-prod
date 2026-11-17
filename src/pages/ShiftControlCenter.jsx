@@ -29,6 +29,7 @@ import {
   fetchShiftCenterSummary, groupAlertsByCause, isOlderThan, orderRouteRows, rankLots, ROUTE_STAGES, sameName, shiftPeriod, stageCodeForCell,
 } from '@/lib/shiftCenter';
 import ShiftCenterShortcuts from '@/components/management/ShiftCenterShortcuts';
+import ShiftMachineStatusPanel from '@/components/management/ShiftMachineStatusPanel';
 import { markShiftCenterTrail } from '@/lib/shiftCenterNavigation';
 import '@/styles/reference-pages.css';
 import '@/styles/mes-reference.css';
@@ -489,6 +490,8 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
     {can.lots && view.selectedLot && <OrdersPanel lotCode={view.lotCode} rows={orderRows} stages={ROUTE_STAGES.filter(stage => orderRows.some(row => row.stages[stage.code]))}
       loading={orders.isLoading || (!routes[filters.lot] && !routeQueries[lotIds.indexOf(filters.lot)]?.isError)} error={orders.isError || routeQueries[lotIds.indexOf(filters.lot)]?.isError}
       selectedId={filters.orderId} onSelect={id => setFilter('orderId', id)} />}
+
+    <ShiftMachineStatusPanel date={today} cellNames={cellNames} scopeKey={`${userId}:${scope.id}`} />
 
     <div className="lf-reference-columns">
       <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} periodLabel={periodLabel} />

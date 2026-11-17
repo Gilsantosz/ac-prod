@@ -36,6 +36,24 @@ describe('validated HTML production report rules', () => {
     expect(row.values[REPORT_SHIFTS[0]]).toBe(''); expect(row.total).toBe('200');
     row=editPackaging(row,REPORT_SHIFTS[0],'50'); expect(row.total).toBe('250');
   });
+  it('apagar o total limpa só o turno calculado e o novo total recalcula sem apagar à mão', () => {
+    let row = base().rows.find(r=>r.key==='emb');
+    row=editPackaging(row,REPORT_SHIFTS[0],'100'); row=editPackaging(row,'total','300');
+    expect(row.values[REPORT_SHIFTS[1]]).toBe('200'); expect(row.autoShift).toBe(REPORT_SHIFTS[1]);
+    row=editPackaging(row,'total','');
+    expect(row.values[REPORT_SHIFTS[1]]).toBe(''); expect(row.values[REPORT_SHIFTS[0]]).toBe('100'); expect(row.total).toBe('');
+    row=editPackaging(row,'total','350'); expect(row.values[REPORT_SHIFTS[1]]).toBe('250');
+    row=editPackaging(row,'total','400'); expect(row.values[REPORT_SHIFTS[1]]).toBe('300');
+    row=editPackaging(row,REPORT_SHIFTS[0],'150'); expect(row.values[REPORT_SHIFTS[1]]).toBe('250'); expect(row.total).toBe('400');
+    row=editPackaging(row,REPORT_SHIFTS[1],'260'); expect(row.autoShift).toBeUndefined(); expect(row.total).toBe('410');
+    row=editPackaging(row,'total',''); expect(row.values[REPORT_SHIFTS[1]]).toBe('260');
+  });
+  it('total menor que o turno digitado não cria valor negativo nem mantém cálculo antigo', () => {
+    let row = base().rows.find(r=>r.key==='emb');
+    row=editPackaging(row,REPORT_SHIFTS[0],'100'); row=editPackaging(row,'total','300');
+    row=editPackaging(row,'total','50');
+    expect(row.values[REPORT_SHIFTS[1]]).toBe(''); expect(row.autoShift).toBeUndefined(); expect(row.total).toBe('50');
+  });
   it('validates several people with independent reasons, partial hours, and duplicates', () => {
     const report=base();
     report.absences=[{id:'a',name:'Ana',cell_name:'Corte',shift:REPORT_SHIFTS[0],type:'falta',reason:'Imprevisto'},

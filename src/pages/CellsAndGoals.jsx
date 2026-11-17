@@ -52,6 +52,7 @@ import {
 import '@/components/cells/cellsGoalsDesign.css';
 import CellForm from '@/components/cells/CellForm';
 import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
+import ManualReportMachineImport from '@/components/cells/ManualReportMachineImport';
 import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
 import MachineGoalEditor from '@/components/daily/MachineGoalEditor';
@@ -739,6 +740,7 @@ export default function CellsAndGoals() {
         </TabsList>
 
         <TabsContent value="cells" className="space-y-5">
+          <ManualReportMachineImport cells={activeCells} machines={machines} canEdit={canEdit} createMachine={guardMutation(createWorkstation)} onCreated={async () => { invalidateMachineQueries(); await refetchMachines(); refetchSummary(); }} />
           <div className="b3-cells-catalog-filters"><div className="relative"><Search className="cells-search-icon" /><Input aria-label="Pesquisar células" placeholder="Buscar por célula, descrição ou máquina..." value={cellSearch} onChange={event => setCellSearch(event.target.value)} /></div><select aria-label="Filtrar por máquina" value={machineSearch} onChange={event => setMachineSearch(event.target.value)}><option value="">Todas as máquinas</option>{machines.map(machine => <option key={machine.id} value={machine.name}>{machine.name}</option>)}</select><select aria-label="Situação das células" value={cellStatusFilter} onChange={event => setCellStatusFilter(event.target.value)}><option value="all">Todos os status</option><option value="active">Ativas</option><option value="inactive">Inativas</option></select><span role="status">{filteredCells.length} células encontradas</span><div role="group" aria-label="Visualização das células"><Button variant="ghost" size="icon" aria-label="Cards" aria-pressed={cellView === 'cards'} onClick={() => setCellView('cards')}><LayoutGrid className="size-4" /></Button><Button variant="ghost" size="icon" aria-label="Lista" aria-pressed={cellView === 'list'} onClick={() => setCellView('list')}><List className="size-4" /></Button></div></div>
           {orphanMachines.length > 0 && (
             <Card className="border-amber-500/30 bg-amber-500/10 p-4">
