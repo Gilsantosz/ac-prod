@@ -7,7 +7,7 @@ import { ratio } from '@/lib/operationalAnalysis';
 // das metas da célula. Nunca gravadas em production_daily_goals, para que as telas
 // que leem a meta da célula não a contem duas vezes.
 const PAGE_SIZE = 1000;
-const SELECT = 'id,date,shift,machine_id,cell_name,metric_unit,target,capacity,updated_at,machine:production_machines(name,active)';
+const SELECT = 'id,date,shift,machine_id,cell_name,metric_unit,target,capacity,nominal_capacity,updated_at,machine:production_machines(name,active)';
 const text = (value) => String(value ?? '').trim().replace(/\s+/g, ' ');
 const key = (value) => text(value).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -30,11 +30,14 @@ export async function fetchMachineGoals({ endDate, cellNames, signal, assertScop
   }
 }
 
-export async function saveMachineGoal({ date, shift, machine_id, metric_unit, target, capacity }) {
+const optionalPositive = (value) => value === '' || value == null ? null : Number(value);
+
+/** capacity = capacidade real esperada no turno; nominal_capacity = capacidade de catálogo. */
+export async function saveMachineGoal({ date, shift, machine_id, metric_unit, target, capacity, nominal_capacity }) {
   const unit = normalizeProductionUnit(metric_unit);
   const { data, error } = await supabase.from('production_machine_goals')
     .upsert({ date, shift, machine_id, cell_name: '-', metric_unit: unit, target: Number(target),
-      capacity: capacity === '' || capacity == null ? null : Number(capacity) },
+      capacity: optionalPositive(capacity), nominal_capacity: optionalPositive(nominal_capacity) },
     { onConflict: 'date,shift,machine_id,metric_unit' })
     .select(SELECT).single();
   if (error) throw error;
@@ -117,4 +120,15 @@ export function buildMachineGoalAnalysis(entries = [], machineGoals = [], { peri
 
 function nextDay(date) {
   const day = new Date(`${date}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + 1); return day.toISOString().slice(0, 10);
+}
+
+/** Meta e capacidades da máquina no dia: soma dos turnos com meta vigente, na unidade da linha. */
+export function machineDayGoal(goals = [], machineId, metricUnit, date, shifts) {
+  if (!machineId) return null;
+  const unit = normalizeProductionUnit(metricUnit);
+  const current = effectiveMachineGoals(goals, date).filter((goal) => goal.machine_id === machineId
+    && normalizeProductionUnit(goal.metric_unit) === unit && (!shifts || shifts.includes(text(goal.shift))));
+  if (!current.length) return null;
+  const sum = (field) => current.every((goal) => Number(goal[field]) > 0) ? current.reduce((total, goal) => total + Number(goal[field]), 0) : null;
+  return { target: current.reduce((total, goal) => total + Number(goal.target), 0), capacity: sum('capacity'), nominal_capacity: sum('nominal_capacity'), shifts: current.length };
 }

@@ -32,26 +32,48 @@ export function newDailyReport(date, cells = [], preferences = {}) {
 export function quantity(value) { return value === '' || value == null ? null : Number(value); }
 export function rowTotal(row) { return row.total !== '' && row.total != null ? Number(row.total) : Object.values(row.values || {}).reduce((sum, value) => sum + (Number(value) || 0), 0); }
 // Recalculate on edits, never on render. Clearing a field remains an actual edit.
+// autoShift remembers the T1/T2 value the system derived from the typed total:
+// clearing the total clears that derived value, a new total recalculates it, and
+// typing in it hands the field back to the user. Typed values are never replaced.
+const empty = value => value === '' || value == null;
 export function editPackaging(row, key, value) {
   const next = { ...row, values: { ...row.values }, total: row.total ?? '' };
+  const [first, second, third] = REPORT_SHIFTS;
+  const thirdEmpty = !Number(next.values[third] || 0);
+  const derive = (target, total) => {
+    const other = target === first ? second : first;
+    const remainder = Number(total) - Number(next.values[other] || 0);
+    if (remainder >= 0) { next.values[target] = String(remainder); next.autoShift = target; return true; }
+    return false;
+  };
   if (key === 'total') {
     next.total = value;
-    if (value !== '') {
-      const missing = REPORT_SHIFTS.slice(0, 2).filter(s => next.values[s] === '' || next.values[s] == null);
-      if (missing.length === 1 && !Number(next.values[REPORT_SHIFTS[2]] || 0)) {
-        const other = REPORT_SHIFTS.slice(0, 2).find(s => s !== missing[0]);
-        const remainder = Number(value) - Number(next.values[other] || 0);
-        if (remainder >= 0) next.values[missing[0]] = String(remainder);
-      }
+    if (empty(value)) {
+      if (next.autoShift) next.values[next.autoShift] = '';
+      delete next.autoShift;
+      return next;
     }
-  } else {
-    next.values[key] = value;
-    if (value !== '' && next.total !== '' && !Number(next.values[REPORT_SHIFTS[2]] || 0)) {
-      const other = REPORT_SHIFTS.slice(0, 2).find(s => s !== key);
-      if (other && (next.values[other] == null || next.values[other] === '') && Number(next.total) >= Number(value)) next.values[other] = String(Number(next.total) - Number(value));
+    if (!thirdEmpty) { delete next.autoShift; return next; }
+    const missing = [first, second].filter(shift => empty(next.values[shift]));
+    const target = next.autoShift && [first, second].includes(next.autoShift) ? next.autoShift : missing.length === 1 ? missing[0] : null;
+    if (!target || !derive(target, value)) {
+      if (next.autoShift) next.values[next.autoShift] = '';
+      delete next.autoShift;
     }
-    next.total = Object.values(next.values).some(v => v !== '' && v != null) ? String(Object.values(next.values).reduce((sum, v) => sum + Number(v || 0), 0)) : '';
+    return next;
   }
+  next.values[key] = value;
+  // Clearing a shift never recalculates the other one; the total becomes the sum.
+  if (key === next.autoShift || empty(value)) delete next.autoShift;
+  if (!empty(value) && !empty(next.total) && thirdEmpty && [first, second].includes(key)) {
+    const other = key === first ? second : first;
+    // Keep the typed total: recompute the derived shift, or derive the empty one.
+    if (next.autoShift === other || (empty(next.values[other]) && !empty(value))) {
+      if (!derive(other, next.total)) { next.values[other] = next.autoShift === other ? '' : next.values[other]; delete next.autoShift; }
+      else return next;
+    }
+  }
+  next.total = Object.values(next.values).some(v => !empty(v)) ? String(Object.values(next.values).reduce((sum, v) => sum + Number(v || 0), 0)) : '';
   return next;
 }
 export function validateDailyReport(report) {

@@ -22,7 +22,7 @@ export default function MachineGoalEditor({ canEdit = false }) {
   const { data: machines = [] } = useQuery({ queryKey: ['production-machines', 'machine-goals'], queryFn: getWorkstations, staleTime: 60_000 });
   const { data: goals = [], isLoading } = useQuery({ queryKey: ['production-machine-goals'], queryFn: () => fetchMachineGoals({}), staleTime: 30_000 });
   const active = useMemo(() => machines.filter((machine) => machine.active !== false && String(machine.cell_name || '').trim()), [machines]);
-  const [form, setForm] = useState({ machine_id: '', shift: SHIFTS[0], date: today(), metric_unit: 'pieces', target: '', capacity: '' });
+  const [form, setForm] = useState({ machine_id: '', shift: SHIFTS[0], date: today(), metric_unit: 'pieces', target: '', capacity: '', nominal_capacity: '' });
   const [saving, setSaving] = useState(false);
   const current = useMemo(() => effectiveMachineGoals(goals, today()), [goals]);
   const names = useMemo(() => new Map(machines.map((machine) => [machine.id, machine])), [machines]);
@@ -40,12 +40,14 @@ export default function MachineGoalEditor({ canEdit = false }) {
     event.preventDefault();
     if (!canEdit) return toast.warning('Apenas perfis com permissão de metas podem cadastrar metas por máquina.');
     if (!form.machine_id || form.target === '' || Number(form.target) < 0) return toast.error('Informe a máquina e uma meta maior ou igual a zero.');
-    if (form.capacity !== '' && !(Number(form.capacity) > 0)) return toast.error('A capacidade precisa ser maior que zero.');
+    if (form.capacity !== '' && !(Number(form.capacity) > 0)) return toast.error('A capacidade real precisa ser maior que zero.');
+    if (form.nominal_capacity !== '' && !(Number(form.nominal_capacity) > 0)) return toast.error('A capacidade nominal precisa ser maior que zero.');
+    if (form.capacity !== '' && form.nominal_capacity !== '' && Number(form.capacity) > Number(form.nominal_capacity)) return toast.error('A capacidade real não pode ser maior que a nominal.');
     setSaving(true);
     try {
       await saveMachineGoal(form);
       toast.success('Meta da máquina salva. Vale a partir da data informada.');
-      setForm((value) => ({ ...value, target: '', capacity: '' }));
+      setForm((value) => ({ ...value, target: '', capacity: '', nominal_capacity: '' }));
       await refresh();
     } catch (error) {
       toast.error(error?.message || 'Não foi possível salvar a meta da máquina.');
@@ -60,9 +62,9 @@ export default function MachineGoalEditor({ canEdit = false }) {
   return <Card className="space-y-4 p-4 sm:p-5" aria-label="Metas por máquina">
     <div>
       <h3 className="text-base font-semibold">Metas por máquina</h3>
-      <p className="text-sm text-muted-foreground">Cada máquina com a sua meta e capacidade por turno. Quando a célula não tem meta própria no turno, o Painel usa a soma das metas das máquinas.</p>
+      <p className="text-sm text-muted-foreground">Por turno: <strong>capacidade nominal</strong> é o máximo de catálogo da máquina; <strong>capacidade real</strong> é o que ela entrega na prática; a <strong>meta</strong> é o compromisso de produção. Quando a célula não tem meta própria no turno, o Painel usa a soma das metas das máquinas. O relatório manual mostra a meta de cada máquina na sua linha.</p>
     </div>
-    {canEdit && <form onSubmit={save} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-7 lg:items-end">
+    {canEdit && <form onSubmit={save} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-8 lg:items-end">
       <label className="text-xs font-medium lg:col-span-2">Máquina
         <select aria-label="Máquina" className={select} value={form.machine_id} onChange={change('machine_id')}>
           <option value="">Selecione</option>
@@ -76,18 +78,21 @@ export default function MachineGoalEditor({ canEdit = false }) {
         <select aria-label="Unidade" className={select} value={form.metric_unit} onChange={change('metric_unit')}>{UNITS.map((unit) => <option key={unit} value={unit}>{getUnitLabel(unit)}</option>)}</select></label>
       <label className="text-xs font-medium">Meta
         <Input aria-label="Meta" type="number" min="0" step="any" value={form.target} onChange={change('target')} /></label>
-      <label className="text-xs font-medium">Capacidade
-        <Input aria-label="Capacidade" type="number" min="0" step="any" value={form.capacity} onChange={change('capacity')} placeholder="Opcional" /></label>
-      <Button type="submit" disabled={saving} className="sm:col-span-3 lg:col-span-7 lg:justify-self-end">{saving ? 'Salvando…' : 'Salvar meta da máquina'}</Button>
+      <label className="text-xs font-medium">Capacidade nominal
+        <Input aria-label="Capacidade nominal" type="number" min="0" step="any" value={form.nominal_capacity} onChange={change('nominal_capacity')} placeholder="Opcional" /></label>
+      <label className="text-xs font-medium">Capacidade real
+        <Input aria-label="Capacidade real" type="number" min="0" step="any" value={form.capacity} onChange={change('capacity')} placeholder="Opcional" /></label>
+      <Button type="submit" disabled={saving} className="sm:col-span-3 lg:col-span-8 lg:justify-self-end">{saving ? 'Salvando…' : 'Salvar meta da máquina'}</Button>
     </form>}
     <div className="overflow-x-auto">
       {isLoading ? <p className="text-sm text-muted-foreground">Carregando metas por máquina…</p>
         : !current.length ? <p className="text-sm text-muted-foreground">Nenhuma meta por máquina vigente.</p>
-        : <table className="w-full text-left text-sm"><thead><tr className="text-xs text-muted-foreground">{['Máquina', 'Turno', 'Meta', 'Capacidade', 'Vigente desde', ''].map((label, index) => <th key={index} className="border-b border-border p-2 font-medium">{label}</th>)}</tr></thead>
+        : <table className="w-full text-left text-sm"><thead><tr className="text-xs text-muted-foreground">{['Máquina', 'Turno', 'Meta', 'Cap. nominal', 'Cap. real', 'Vigente desde', ''].map((label, index) => <th key={index} className="border-b border-border p-2 font-medium">{label}</th>)}</tr></thead>
           <tbody>{[...current].sort((a, b) => a.cell_name.localeCompare(b.cell_name, 'pt-BR') || String(a.machine?.name).localeCompare(String(b.machine?.name), 'pt-BR') || a.shift.localeCompare(b.shift)).map((goal) => <tr key={goal.id}>
             <td className="border-b border-border/40 p-2"><strong>{goal.machine?.name || names.get(goal.machine_id)?.name || 'Máquina'}</strong><p className="text-xs text-muted-foreground">{goal.cell_name}</p></td>
             <td className="p-2">{goal.shift}</td>
             <td className="p-2 tabular-nums">{formatMetric(goal.target)} {getUnitLabel(goal.metric_unit)}</td>
+            <td className="p-2 tabular-nums">{goal.nominal_capacity ? formatMetric(goal.nominal_capacity) : '—'}</td>
             <td className="p-2 tabular-nums">{goal.capacity ? formatMetric(goal.capacity) : '—'}</td>
             <td className="p-2">{goal.date.split('-').reverse().join('/')}</td>
             <td className="p-2 text-right">{canEdit && <Button type="button" variant="ghost" size="icon" aria-label={`Remover meta de ${goal.machine?.name || 'máquina'} em ${goal.shift}`} onClick={() => remove(goal)}><Trash2 className="h-4 w-4" /></Button>}</td>
