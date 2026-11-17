@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, ArrowUpRight, BellRing, CalendarDays, CheckCircle2, Factory, FilterX, Gauge, Layers3, Package, RefreshCw, RotateCcw,
   ScanLine, Search, ShieldCheck, Target, UsersRound, XCircle,
@@ -12,6 +12,7 @@ import { MesKpi, MesRankedChart, MesStatusDonut, MesTrendChart } from '@/compone
 import { useAuth } from '@/lib/AuthContext';
 import { useSectors } from '@/hooks/useSectors';
 import { useCells } from '@/hooks/useCells';
+import { useShiftCenterRouteQueue } from '@/hooks/useShiftCenterRouteQueue';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { resolveDashboardSectorScope } from '@/lib/dashboardSectorScope';
 import { canUserViewRoute } from '@/config/appRoutes';
@@ -35,7 +36,6 @@ import '@/styles/shift-center.css';
 
 const REFRESH_MS = 60_000;
 const SLOW_REFRESH_MS = 5 * REFRESH_MS;
-const ROUTE_PARALLEL = 2;
 const SEARCH_DELAY_MS = 400;
 const EMPTY = Object.freeze([]);
 // Orçamento de atualização, como no painel: avisos remotos não relêem antes do intervalo e erro espera o Atualizar.
@@ -282,14 +282,13 @@ function OrdersPanel({ lotCode, rows, stages, loading, error, selectedId, onSele
   </section>;
 }
 
-function ShiftCenterContent({ scope, userId, user }) {
+function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const queryClient = useQueryClient();
   const today = todayInSaoPaulo();
   const [shift, setShift] = useState('all');
   const [periodValue, setPeriodValue] = useState('today');
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const setFilter = (name, value) => setFilters(old => ({ ...old, [name]: value, ...(name === 'lot' && { orderId: '' }) }));
-  const { activeCells: authorizedCells } = useCells();
   const cellNames = useMemo(() => (scope.cellNames === undefined ? (authorizedCells || []).map(cell => cell.name) : scope.cellNames)
     .map(name => String(name).trim().replace(/\s+/g, ' ')).filter(Boolean), [scope.cellNames, authorizedCells]);
   const range = useMemo(() => shiftPeriod(periodValue, today), [periodValue, today]);
@@ -297,15 +296,16 @@ function ShiftCenterContent({ scope, userId, user }) {
   const period = useMemo(() => ({ mode: 'range', valid: true, from: range.from, to: range.to }), [range]);
   const readOptions = { cellNames: scope.cellNames, period };
   const key = ['shift-center', userId, scope.id, today];
+  const readRoute = useShiftCenterRouteQueue({ scopeKey: `${userId}:${scope.id}:${scope.generation || 'legacy'}`, selectedLot: filters.lot });
   const can = {
     lots: canShowOperationalLotProgress(user), replacements: canUserViewRoute(user, '/reposicao'),
     alerts: canUserViewRoute(user, '/alertas-mes'), quality: canUserViewRoute(user, '/qualidade'),
   };
-  // Trocar o período mantém os números anteriores na tela até a nova leitura chegar (sem piscar);
-  // intervalos maiores que um dia atualizam a cada 5 min, como os históricos do painel.
-  const productionQuery = { ...QUERY, placeholderData: keepPreviousData, refetchInterval: ranged ? SLOW_REFRESH_MS : REFRESH_MS,
+  // Cada período aguarda sua própria base completa. A atualização da mesma
+  // consulta mantém o resultado anterior, sem atribuí-lo a um intervalo novo.
+  const productionQuery = { ...QUERY, refetchInterval: ranged ? SLOW_REFRESH_MS : REFRESH_MS,
     meta: budget(ranged ? SLOW_REFRESH_MS : REFRESH_MS) };
-  const slowQuery = { ...QUERY, placeholderData: keepPreviousData, refetchInterval: SLOW_REFRESH_MS, meta: budget(SLOW_REFRESH_MS) };
+  const slowQuery = { ...QUERY, refetchInterval: SLOW_REFRESH_MS, meta: budget(SLOW_REFRESH_MS) };
 
   const production = useQuery({ queryKey: [...key, 'production', scope.cellNames, range.from], ...productionQuery,
     queryFn: ({ signal }) => fetchDashboardProductionEntries(today, ANNUAL_FILTER_DISABLED, { ...readOptions, signal }) });
@@ -315,17 +315,14 @@ function ShiftCenterContent({ scope, userId, user }) {
     queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(today, ANNUAL_FILTER_DISABLED, { ...readOptions, dateRange: { from: range.from, to: range.to }, partitioned: true, signal }) });
   const summary = useQuery({ queryKey: [...key, 'summary'], ...QUERY, meta: budget(REFRESH_MS), queryFn: ({ signal }) => fetchShiftCenterSummary({ signal }) });
 
-  // Roteiro: a mesma leitura do Acompanhamento de Lotes, um lote aberto por vez (no máximo duas
-  // simultâneas) e renovada só a cada 5 min. Filtros reaproveitam o que já está em memória.
+  // A fila mantém no máximo duas leituras também nas renovações e invalidações.
+  // O lote selecionado tem prioridade entre os pendentes, sem omitir os demais.
   const lotIds = useMemo(() => (can.lots ? (summary.data?.lots || []).map(lot => lot.batch_id).filter(Boolean) : []), [can.lots, summary.data]);
-  const [routeWindow, setRouteWindow] = useState(ROUTE_PARALLEL);
-  const routeQueries = useQueries({ queries: lotIds.map((id, index) => ({
-    queryKey: [...key, 'route', id], queryFn: ({ signal }) => fetchLotRouteMetrics(id, { signal }), enabled: index < routeWindow,
+  const routeQueries = useQueries({ queries: lotIds.map(id => ({
+    queryKey: [...key, 'route', id], queryFn: ({ signal }) => readRoute(id, signal, queuedSignal => fetchLotRouteMetrics(id, { signal: queuedSignal })),
     retry: false, retryOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false, staleTime: SLOW_REFRESH_MS,
     refetchInterval: query => (query.state.error ? false : SLOW_REFRESH_MS), meta: budget(SLOW_REFRESH_MS),
   })) });
-  const routeSettled = routeQueries.filter(query => query.isSuccess || query.isError).length;
-  useEffect(() => { setRouteWindow(current => Math.max(current, routeSettled + ROUTE_PARALLEL)); }, [routeSettled]);
   const routeStamp = routeQueries.map(query => query.dataUpdatedAt).join(',');
   // routeStamp resume as respostas: a lista de consultas muda de identidade a cada render.
   const routes = useMemo(() => Object.fromEntries(lotIds.map((id, index) => [id, routeQueries[index]?.data]).filter(([, data]) => data)), [lotIds, routeStamp]);
@@ -351,12 +348,12 @@ function ShiftCenterContent({ scope, userId, user }) {
   const rankedLots = useMemo(() => rankLots(summary.data?.lots), [summary.data]);
   const orderOptions = orders.data || EMPTY;
   const selectedOrder = orderOptions.find(order => order.id === filters.orderId) || null;
-  // Pedido e busca filtram os alertas no servidor (o resumo não traz pedido nem cliente). A busca
-  // espera a digitação parar; os números anteriores ficam na tela até a resposta chegar.
+  // Pedido e busca filtram os alertas no servidor (o resumo não traz pedido nem cliente).
+  // A busca espera a digitação parar; cada consulta usa somente seu próprio resultado.
   const [typedSearch, setTypedSearch] = useState('');
   useEffect(() => { const timer = setTimeout(() => setTypedSearch(filters.search), SEARCH_DELAY_MS); return () => clearTimeout(timer); }, [filters.search]);
   const alertSearch = alertServerSearch({ lots: rankedLots, order: selectedOrder, search: typedSearch });
-  const alerts = useQuery({ queryKey: [...key, 'alerts', alertSearch], ...QUERY, placeholderData: keepPreviousData, meta: budget(REFRESH_MS), enabled: can.alerts,
+  const alerts = useQuery({ queryKey: [...key, 'alerts', alertSearch], ...QUERY, meta: budget(REFRESH_MS), enabled: can.alerts,
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, { resolved: false, ...(alertSearch && { search: alertSearch }) }) });
   const view = useMemo(() => applyShiftFilters({ lots: rankedLots, replacements: summary.data?.replacements, alerts: alerts.data || null },
     { lot: filters.lot, order: selectedOrder, cell: filters.cell, status: filters.status, search: filters.search }),
@@ -425,6 +422,7 @@ function ShiftCenterContent({ scope, userId, user }) {
         <Button variant="outline" onClick={refresh} disabled={refreshing} className="mes-refresh"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Atualizar</Button>
       </div>
     </header>
+    {mainLoading && <p role="status" className="px-1 text-sm text-muted-foreground">Carregando produção e metas para {periodLabel.toLocaleLowerCase('pt-BR')}…</p>}
     <div className="mes-secondary-filters" aria-label="Filtros da Central do Turno">
       <label className="mes-search"><Search aria-hidden="true" /><span className="sr-only">Lote, pedido ou cliente</span>
         <input aria-label="Lote, pedido ou cliente" placeholder="Buscar por lote, pedido ou cliente…" value={filters.search} onChange={event => setFilter('search', event.target.value)} /></label>
@@ -444,8 +442,8 @@ function ShiftCenterContent({ scope, userId, user }) {
     <section className="mes-kpi-grid" aria-label="Indicadores do turno">
       <MesKpi as={Link} to="/" label={ranged ? 'Meta do período' : 'Meta do dia'} icon={Gauge} tone={metaTone === 'slate' ? 'blue' : metaTone} color={KPI_COLOR[metaTone] || KPI_COLOR.blue}
         value={mainLoading ? '…' : board.attainment == null ? '—' : `${fmt(board.attainment)}%`} sparkline={trendSpark} sparklineLabel={trend.hourly ? 'Realizado por hora' : 'Realizado por dia'}
-        helper={board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem célula com meta e produção comparáveis'}
-        caption={board.bottleneck ? `Gargalo: ${board.bottleneck.cell} (${fmt(board.bottleneck.attainment)}%)` : board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem meta e produção comparáveis'} />
+        helper={mainLoading ? 'Carregando produção e metas…' : board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem célula com meta e produção comparáveis'}
+        caption={mainLoading ? 'Aguardando os dados deste período' : board.bottleneck ? `Gargalo: ${board.bottleneck.cell} (${fmt(board.bottleneck.attainment)}%)` : board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem meta e produção comparáveis'} />
       {can.lots && <MesKpi as={Link} to={view.selectedLot ? `/acompanhamento-lotes?generalLot=${encodeURIComponent(view.lotCode)}` : '/acompanhamento-lotes'} label="Roteiro concluído" icon={Factory} tone="blue" color={KPI_COLOR.blue}
         value={route.totals.progress == null ? (routeLoading ? '…' : '—') : `${fmt(route.totals.progress)}%`} sparkline={route.stages.map(stage => stage.progress ?? 0)} sparklineLabel="Andamento por etapa do roteiro (%)"
         helper={`${fmt(route.totals.completed)} de ${fmt(route.totals.required)} peças-etapa concluídas`}
@@ -503,15 +501,42 @@ function ShiftCenterContent({ scope, userId, user }) {
   </div>;
 }
 
-export default function ShiftControlCenter() {
-  const { user } = useAuth();
+function NoAuthorizedSector() {
+  return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
+}
+
+function LegacyCellsContent(props) {
+  const { activeCells } = useCells();
+  return <ShiftCenterContent {...props} authorizedCells={activeCells} />;
+}
+
+function LegacyShiftControlCenter({ user }) {
   const { sectors = [], isLoading, error, refetch, accessEnforced, isAdmin: serverAdmin } = useSectors();
-  const workspace = useSectorWorkspace();
   const isAdmin = serverAdmin === true && user?.active !== false;
-  const scope = useMemo(() => resolveDashboardSectorScope({ sectors, selectedId: workspace?.context?.id, isAdmin, enforced: accessEnforced }),
-    [sectors, workspace?.context?.id, isAdmin, accessEnforced]);
+  const scope = useMemo(() => resolveDashboardSectorScope({ sectors, isAdmin, enforced: accessEnforced }), [sectors, isAdmin, accessEnforced]);
   if (isLoading) return <div className="p-8" role="status">Verificando acesso aos setores…</div>;
   if (error) return <div className="space-y-3 p-8" role="alert"><p>Não foi possível confirmar seu acesso aos setores.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>;
-  if (!user || !scope.allowed) return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
+  if (!user || user.active === false || !scope.allowed) return <NoAuthorizedSector />;
+  if (scope.cellNames === undefined) return <LegacyCellsContent key={`${user.id}:${scope.id}`} scope={scope} userId={user.id} user={user} />;
   return <ShiftCenterContent key={`${user.id}:${scope.id}`} scope={scope} userId={user.id} user={user} />;
+}
+
+export default function ShiftControlCenter() {
+  const { user } = useAuth();
+  const workspace = useSectorWorkspace();
+  const context = workspace?.context;
+  const scope = useMemo(() => {
+    if (!user?.id || user.active === false || !context || context.active !== true
+      || typeof context.id !== 'string' || !context.id || context.accountId !== user.id
+      || !Array.isArray(context.cells) || context.cells.some(cell => !cell || typeof cell.name !== 'string')) return null;
+    const cells = context.cells.filter(cell => cell.active !== false);
+    return { id: context.id, name: context.name, generation: context.generation, cells,
+      cellNames: [...new Set(cells.map(cell => cell.name.trim().replace(/\s+/g, ' ')).filter(Boolean))].sort() };
+  }, [context, user?.id, user?.active]);
+  // The workspace already confirmed this actor/sector on the server and owns
+  // revalidation, revocation and cache isolation. Never fall back if it is present
+  // but invalid; only standalone legacy screens use their separate access hook.
+  if (!workspace) return <LegacyShiftControlCenter user={user} />;
+  if (!scope) return <NoAuthorizedSector />;
+  return <ShiftCenterContent key={`${user.id}:${scope.id}:${scope.generation}:${user.permission_version || ''}`} scope={scope} userId={user.id} user={user} />;
 }
