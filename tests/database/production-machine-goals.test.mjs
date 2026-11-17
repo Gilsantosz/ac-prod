@@ -81,5 +81,16 @@ await rejects(`UPDATE public.production_machine_goals SET nominal_capacity=0 WHE
 await db.exec(nominalRollback); await db.exec(nominalRollback);
 eq(await value("SELECT count(*)::int FROM information_schema.columns WHERE table_name='production_machine_goals' AND column_name='nominal_capacity'"), 0, 'rollback remove só a coluna nominal');
 eq(Number(await value("SELECT capacity FROM public.production_machine_goals WHERE date='2026-11-17'")), 1000, 'capacidade real preservada no rollback');
+// Modo da meta da célula (20261117161000).
+await db.exec('CREATE TABLE public.cells(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)');
+await db.query("INSERT INTO public.cells(name) VALUES('Bordo')");
+const mode = await read('../../supabase/migrations/20261117161000_cell_goal_mode.sql');
+const modeRollback = await read('../../supabase/rollbacks/20261117161000_cell_goal_mode.sql');
+await db.exec(mode); await db.exec(mode);
+eq(await value("SELECT goal_mode FROM public.cells"), 'cell', 'células existentes continuam com meta própria');
+await db.query("UPDATE public.cells SET goal_mode='machines'");
+await rejects("UPDATE public.cells SET goal_mode='outro'", /cells_goal_mode_check/, 'modo desconhecido recusado');
+await db.exec(modeRollback); await db.exec(modeRollback);
+eq(await value("SELECT count(*)::int FROM information_schema.columns WHERE table_name='cells' AND column_name='goal_mode'"), 0, 'rollback remove o modo');
 console.log(JSON.stringify({ checks, migration: name }));
 await db.close();

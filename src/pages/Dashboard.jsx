@@ -178,7 +178,6 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     meta: { revisionTracked:true,recoveryStaleTimeMs: 5 * 60_000 },
   });
   const machineGoals = useMemo(() => goalData?.machineGoals || [], [goalData]);
-  const goals = useMemo(() => withMachineGoalFallback(goalData?.goals || [], machineGoals, goalData?.range), [goalData, machineGoals]);
   const calendar = goalData?.calendar || [];
   const mainFetched = productionFetched && goalsFetched;
 
@@ -259,6 +258,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   // station assignments (useCells) must not narrow explicitly authorized sectors.
   const activeCells = useMemo(() => scope.cellNames === undefined ? authorizedCells : (scope.cells || []).map((cell) => ({ ...cell, name: cell.name.trim().replace(/\s+/g, ' ') })), [authorizedCells, scope.cellNames, scope.cells]);
   const validCellNames = useMemo(() => activeCells.map(c => c.name.trim()), [activeCells]);
+  // Meta da célula: própria ou soma das máquinas que produziram no turno (cells.goal_mode).
+  const goals = useMemo(() => withMachineGoalFallback(goalData?.goals || [], machineGoals, goalData?.range, { cells: authorizedCells, entries: physicalEntries }), [goalData, machineGoals, authorizedCells, physicalEntries]);
 
   const cells = useMemo(() => validCellNames, [validCellNames]);
 

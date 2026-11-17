@@ -11,6 +11,7 @@ const empty = {
   hoursShift2: 8,
   hoursShift3: 8,
   notes: '',
+  goal_mode: 'cell',
 };
 
 export default function CellForm({ onSubmit, saving, editing, onCancel }) {
@@ -78,6 +79,23 @@ export default function CellForm({ onSubmit, saving, editing, onCancel }) {
               onChange={(e) => set('hoursShift3', e.target.value)}
             />
           </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${formId}-goal-mode`}>Meta da célula</Label>
+          <select
+            id={`${formId}-goal-mode`}
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            value={data.goal_mode || 'cell'}
+            onChange={(e) => set('goal_mode', e.target.value)}
+          >
+            <option value="cell">Meta própria da célula</option>
+            <option value="machines">Soma das máquinas que produziram no turno</option>
+          </select>
+          <p className="text-xs text-muted-foreground">
+            {data.goal_mode === 'machines'
+              ? 'A meta do turno é a soma das metas das máquinas com produção apontada. Máquina sem produção fica inativa e fora da meta.'
+              : 'Usa a meta cadastrada para a célula. Sem meta da célula no turno, o Painel soma as metas das máquinas.'}
+          </p>
         </div>
         <div className="space-y-2">
           <Label htmlFor={`${formId}-notes`}>Observações</Label>

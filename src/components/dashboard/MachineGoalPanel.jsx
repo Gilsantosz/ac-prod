@@ -11,7 +11,7 @@ export default function MachineGoalPanel({ rows = [], loading = false }) {
       : <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm">
         <thead><tr className="text-xs text-muted-foreground">{['Máquina', 'Produzido', 'Meta', 'Atingimento'].map((label) => <th key={label} className="border-b border-border p-2 font-medium">{label}</th>)}</tr></thead>
         <tbody>{rows.map((row) => <tr key={`${row.machine_id}:${row.metric_unit}`} data-machine-id={row.machine_id}>
-          <td className="border-b border-border/40 p-2"><strong>{row.machine_name}</strong><p className="text-xs text-muted-foreground">{row.cell} · {row.unitLabel}</p></td>
+          <td className="border-b border-border/40 p-2"><strong>{row.machine_name}</strong>{row.status === 'inactive' && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" title="Sem produção apontada no recorte: fora da meta da célula por máquinas">Inativa</span>}<p className="text-xs text-muted-foreground">{row.cell} · {row.unitLabel}</p></td>
           <td className="p-2 tabular-nums">{formatMetric(row.produced)}</td>
           <td className="p-2 tabular-nums">{row.shifts ? formatMetric(row.target) : 'Fora do calendário'}{row.capacity ? <p className="text-xs text-muted-foreground">Capacidade {formatMetric(row.capacity)}</p> : null}</td>
           <td className={`p-2 font-semibold tabular-nums ${tone(row.attainment)}`}>{percent(row.attainment)}</td>
