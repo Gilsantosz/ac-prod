@@ -101,13 +101,13 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     await expect(page.getByRole('textbox', { name: 'Buscar contas', exact: true })).toBeEnabled();
 
     await page.goto('celulas-metas?tab=cells');
-    const collapse = page.getByRole('button', { name: 'Recolher postos de Corte LSM', exact: true });
+    const collapse = page.getByRole('button', { name: 'Recolher máquinas de Corte LSM', exact: true });
     await expect(collapse).toHaveAttribute('aria-expanded', 'true');
-    await page.getByLabel('Ações do posto Máquina sintética de corte', { exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Editar posto Máquina sintética de corte em Corte LSM', exact: true })).toBeVisible();
-    await page.getByLabel('Ações do posto Máquina sintética de corte', { exact: true }).click();
+    await page.getByLabel('Ações da máquina Máquina sintética de corte', { exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Editar máquina Máquina sintética de corte em Corte LSM', exact: true })).toBeVisible();
+    await page.getByLabel('Ações da máquina Máquina sintética de corte', { exact: true }).click();
     await collapse.click();
-    const expand = page.getByRole('button', { name: 'Expandir postos de Corte LSM', exact: true });
+    const expand = page.getByRole('button', { name: 'Expandir máquinas de Corte LSM', exact: true });
     await expect(expand).toHaveAttribute('aria-expanded', 'false');
     await expand.click();
     await page.getByRole('tab', { name: /Vínculos/, exact: false }).click();

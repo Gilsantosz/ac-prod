@@ -453,7 +453,7 @@ export const appRoutes = [
     path: '/celulas-metas',
     label: 'Células, Máquinas e Metas',
     sidebarLabel: 'Células, máquinas e metas',
-    description: 'Cadastre células produtivas, postos de trabalho e metas operacionais usadas na coleta, rastreabilidade e dashboards.',
+    description: 'Cadastre células produtivas, máquinas com capacidade e metas operacionais usadas na coleta, rastreabilidade e dashboards.',
     icon: Boxes,
     group: 'admin',
     permission: 'manage_cells',

@@ -116,14 +116,14 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
       }).selectOption('Serra sintética 01');
       await expect(page.locator('.b3-cell-parent-row')).toHaveCount(1);
       await expect(page.locator('.b3-unavailable-goal')).toHaveText('—');
-      await page.getByLabel('Ações do posto Serra sintética 01', {
+      await page.getByLabel('Ações da máquina Serra sintética 01', {
         exact: true
       }).click();
       await page.getByRole('button', {
-        name: 'Editar posto Serra sintética 01 em Corte LSM',
+        name: 'Editar máquina Serra sintética 01 em Corte LSM',
         exact: true
       }).click();
-      await expect(page.getByLabel('Nome da Máquina/Posto', {
+      await expect(page.getByLabel('Nome da máquina', {
         exact: true
       })).toHaveValue('Serra sintética 01');
       await page.getByRole('button', {
@@ -208,11 +208,11 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
         })).toBeVisible();
         await page.goto('celulas-metas');
         await page.getByRole('switch', {
-          name: 'Posto Serra sintética 01 ativo em Corte LSM',
+          name: 'Máquina Serra sintética 01 ativa em Corte LSM',
           exact: true
         }).click();
         await expect(page.getByRole('switch', {
-          name: 'Posto Serra sintética 01 ativo em Corte LSM',
+          name: 'Máquina Serra sintética 01 ativa em Corte LSM',
           exact: true
         })).toHaveAttribute('aria-checked', 'false');
         await page.goto('pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references');
