@@ -53,6 +53,7 @@ import '@/components/cells/cellsGoalsDesign.css';
 import CellForm from '@/components/cells/CellForm';
 import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
 import ManualReportMachineImport from '@/components/cells/ManualReportMachineImport';
+import CellMachinesEditor from '@/components/cells/CellMachinesEditor';
 import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
 import MachineGoalEditor from '@/components/daily/MachineGoalEditor';
@@ -1308,7 +1309,7 @@ export default function CellsAndGoals() {
 
       {/* DIÁLOGO MODAL: CADASTRAR/EDITAR CÉLULA */}
       <Dialog open={cellDialogOpen && canEdit} onOpenChange={setCellDialogOpen}>
-        <DialogContent className="leoflow-design-dialog cells-admin-dialog sm:max-w-[520px]">
+        <DialogContent className={`leoflow-design-dialog cells-admin-dialog ${editingCell ? 'max-h-[92vh] overflow-y-auto sm:max-w-[780px]' : 'sm:max-w-[520px]'}`}>
           <DialogHeader>
             <DialogTitle className="font-bold text-foreground">
               {editingCell
@@ -1316,8 +1317,8 @@ export default function CellsAndGoals() {
                 : 'Cadastrar Nova Célula'}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Configure o nome, notas e o número de horas estimadas por turno de
-              trabalho para esta linha produtiva.
+              Configure o nome, as horas por turno e como a meta é formada.
+              {editingCell ? ' Abaixo, vincule as máquinas desta célula e defina a meta e as capacidades de cada uma.' : ''}
             </DialogDescription>
           </DialogHeader>
           <div className="pt-3">
@@ -1330,6 +1331,8 @@ export default function CellsAndGoals() {
                 setCellDialogOpen(false);
               }}
             />
+            {editingCell && <CellMachinesEditor cell={editingCell} machines={machines} canEdit={canEdit}
+              onChanged={async () => { invalidateMachineQueries(); await refetchMachines(); refetchSummary(); }} />}
           </div>
         </DialogContent>
       </Dialog>
