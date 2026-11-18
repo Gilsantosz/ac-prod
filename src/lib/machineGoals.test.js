@@ -56,4 +56,10 @@ describe('metas por máquina', () => {
     const rows = buildMachineGoalAnalysis([entry({ produced: 300, edge_meters: 300 })], machineGoals, { period });
     expect(rows.map((row) => [row.machine_id, row.status])).toEqual([[homag, 'active'], [nanxing, 'inactive']]);
   });
+  it('célula no modo por máquinas sem nenhuma meta de máquina mantém a meta própria', () => {
+    const cellGoals = [{ id: 'bordo', date: '2026-07-27', cell_name: 'Bordo', shift: '1º Turno', metric_unit: 'meters', target: 5976 }];
+    const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
+    expect(withMachineGoalFallback(cellGoals, [], range, { cells: [{ name: 'Bordo', goal_mode: 'machines' }] })).toEqual(cellGoals);
+    expect(withMachineGoalFallback(cellGoals, [mgoal({ cell_name: 'Corte', machine_id: 'c1' })], range, { cells: [{ name: 'Bordo', goal_mode: 'machines' }] }).some((goal) => goal.id === 'bordo')).toBe(true);
+  });
 });

@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ contactsRefetch: vi.fn(), manual: vi.fn(), act
 vi.mock('@/lib/telegramReports', () => ({ telegramReportAction: mocks.manual }));
 vi.mock('@/lib/whatsappReports', () => ({ whatsappReportAction: mocks.action, whatsappReportTypes: [{value:'daily_production',label:'Resumo diário de produção',description:'Produção por item e turno.'},{value:'production_goals',label:'Produção e metas por célula',description:'Metas por célula.'},{value:'production_alerts',label:'Alertas produtivos',description:'Refugo e paradas.'},{value:'lot_progress',label:'Andamento dos lotes',description:'Posição atual dos lotes.'},{value:'system_alerts',label:'Alertas do sistema em tempo real',realtime:true,description:'Alertas novos.'},{value:'item_tracking',label:'Acompanhar lote, pedido ou peça',realtime:true,description:'Etapas.'}], isRealtimeReportType: value => ['system_alerts','item_tracking'].includes(value), whatsappStateLabels: { connected: 'WhatsApp conectado', stopped: 'WhatsApp pausado' }, whatsappDeliveryLabels: { sent: 'Enviado pelo serviço' } }));
 vi.mock('./WhatsAppContactDialog', () => ({default: () => null}));
-vi.mock('@/hooks/useCells', () => ({ useCells: () => ({ activeCells: [{ id: 'cut', name: 'Corte' }, { id: 'pack', name: 'Embalagem' }] }) }));
+vi.mock('@/hooks/useCells', () => ({ useCells: () => ({ activeCells: [{ id: 'cut', name: 'Corte', sourceName: 'Corte' }, { id: 'pack', name: 'Embalagem', sourceName: 'Embalagem ' }] }) }));
 vi.mock('@/hooks/useReportContacts', () => ({ useReportContacts: () => ({ data: { contacts: mocks.contacts, groups: mocks.groups }, refetch: mocks.contactsRefetch }), useReportGroupMembers: () => ({ data: mocks.members }) }));
 vi.mock('@/hooks/useWhatsAppReports', () => ({ useWhatsAppReports: () => ({ data: mocks.connection, error: mocks.gatewayError, refetch: mocks.refetch }) }));
 vi.mock('@/hooks/useWhatsAppSchedules', () => ({ useWhatsAppSchedules: () => ({ data: { schedules: mocks.schedules, runs: [] }, scopeKey: mocks.scopeKey, refetch: mocks.scheduleRefetch }) }));
@@ -48,6 +48,23 @@ beforeEach(() => {
 });
 
 describe('WhatsApp report delivery', () => {
+  it('andamento dos lotes usa todas as células com o nome do banco e recusa destinatário parcial', async () => {
+    const user = userEvent.setup(); render(<Controls />);
+    await user.click(screen.getByRole('button', { name: 'Agendar envio', exact: true }));
+    await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
+    await chooseTypes(user, ['lot_progress']);
+    expect(screen.queryByRole('group', { name: 'Células do agendamento' })).toBeNull();
+    await user.type(screen.getByLabelText('Nome do agendamento WhatsApp'), 'COMETA');
+    await user.click(screen.getByRole('button', { name: 'Salvar agendamento', exact: true }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('O destinatário não recebe: Embalagem');
+    expect(mocks.scheduleAction).not.toHaveBeenCalled();
+    mocks.contacts[0].managed_cells = ['Corte', 'Embalagem'];
+    await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), '');
+    await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
+    await user.click(screen.getByRole('button', { name: 'Salvar agendamento', exact: true }));
+    await waitFor(() => expect(mocks.scheduleAction).toHaveBeenCalledWith('save', { schedule: expect.objectContaining({ reportType: 'lot_progress', cells: ['Corte', 'Embalagem '] }) }));
+  });
+
   it('prepares one message per selected report type and contact', async () => {
     const user = userEvent.setup(); render(<Controls />);
     await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
@@ -79,9 +96,9 @@ describe('WhatsApp report delivery', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar agendamento', exact: true }));
     expect(await screen.findByText('2 agendamentos salvos e ativos.')).toBeVisible();
     const saves = mocks.scheduleAction.mock.calls.filter(([action]) => action === 'save').map(([, body]) => body.schedule);
-    expect(saves[0]).toMatchObject({ name: 'Tempo real · Alertas do sistema em tempo real', reportType: 'system_alerts', frequency: 'every_15_minutes', timeLocal: '00:00', dateMode: 'current_day', alertSeverities: ['critical', 'high'], cells: ['Corte', 'Embalagem'] });
+    expect(saves[0]).toMatchObject({ name: 'Tempo real · Alertas do sistema em tempo real', reportType: 'system_alerts', frequency: 'every_15_minutes', timeLocal: '00:00', dateMode: 'current_day', alertSeverities: ['critical', 'high'], cells: ['Corte', 'Embalagem '] });
     expect(saves[0].alertTypes).not.toContain('collection_error');
-    expect(saves[1]).toMatchObject({ reportType: 'item_tracking', frequency: 'every_15_minutes', tracking: { kind: 'order', orderNumber: '780001', label: 'Pedido 780001 · Lote 14001' } });
+    expect(saves[1]).toMatchObject({ reportType: 'item_tracking', frequency: 'every_15_minutes', cells: ['Corte', 'Embalagem '], tracking: { kind: 'order', orderNumber: '780001', label: 'Pedido 780001 · Lote 14001' } });
     expect(saves[1]).not.toHaveProperty('alertTypes');
     expect(mocks.action).not.toHaveBeenCalled();
   });
@@ -309,6 +326,8 @@ describe('WhatsApp report delivery', () => {
 
   it.each(['production_alerts', 'lot_progress'])('previews and schedules %s with its own content and period semantics', async reportType => {
     mocks.action.mockResolvedValue({ success: true, hasProduction: false, text: reportType === 'lot_progress' ? 'Nenhum lote autorizado nesta consulta.' : 'Nenhum alerta encontrado.' });
+    // O COMETA exige um destinatário com todas as células do setor.
+    if (reportType === 'lot_progress') mocks.contacts[0].managed_cells = ['Corte', 'Embalagem'];
     const user = userEvent.setup(); render(<Controls />);
     await user.selectOptions(screen.getByLabelText('Contato do WhatsApp'), 'contact:contact');
     await chooseTypes(user, [reportType]);
@@ -321,7 +340,7 @@ describe('WhatsApp report delivery', () => {
     expect(await screen.findByRole('button', { name: 'Nenhum conteúdo para enviar' })).toBeDisabled();
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByText(/Nenhuma quantidade positiva/)).toBeNull();
-    expect(mocks.action).toHaveBeenCalledWith('prepare', expect.objectContaining({ reportType, contactId: 'contact', cells: ['Corte'] }));
+    expect(mocks.action).toHaveBeenCalledWith('prepare', expect.objectContaining({ reportType, contactId: 'contact', cells: reportType === 'lot_progress' ? ['Corte', 'Embalagem'] : ['Corte'] }));
     await user.click(screen.getByRole('button', { name: 'Agendar envio', exact: true }));
     await user.type(screen.getByLabelText('Nome do agendamento WhatsApp'), 'Relatório de teste');
     if (reportType === 'lot_progress') {

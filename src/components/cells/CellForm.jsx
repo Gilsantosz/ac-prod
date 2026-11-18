@@ -93,7 +93,7 @@ export default function CellForm({ onSubmit, saving, editing, onCancel }) {
           </select>
           <p className="text-xs text-muted-foreground">
             {data.goal_mode === 'machines'
-              ? 'A meta do turno é a soma das metas das máquinas com produção apontada. Máquina sem produção fica inativa e fora da meta.'
+              ? 'A meta do turno é a soma das metas das máquinas com produção apontada. Máquina sem produção fica inativa e fora da meta. Enquanto nenhuma máquina desta célula tiver meta, vale a meta própria da célula.'
               : 'Usa a meta cadastrada para a célula. Sem meta da célula no turno, o Painel soma as metas das máquinas.'}
           </p>
         </div>

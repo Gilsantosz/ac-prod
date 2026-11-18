@@ -74,7 +74,10 @@ const datesBetween = (from, toExclusive) => {
 // turno é a soma das máquinas que tiveram produção apontada nele. Máquina sem
 // produção no turno fica inativa e não entra na meta da célula.
 export function withMachineGoalFallback(cellGoals = [], machineGoals = [], range, { cells = [], entries = [] } = {}) {
-  const byMachines = new Set(cells.filter((cell) => cell?.goal_mode === 'machines').map((cell) => key(cell.name)));
+  // Célula no modo por máquinas sem nenhuma meta de máquina continua com a meta própria
+  // (trocar o modo antes de cadastrar as máquinas não deixa a célula sem meta).
+  const withMachineGoals = new Set(machineGoals.map((goal) => key(goal.cell_name)));
+  const byMachines = new Set(cells.filter((cell) => cell?.goal_mode === 'machines' && withMachineGoals.has(key(cell.name))).map((cell) => key(cell.name)));
   const ownGoals = byMachines.size ? cellGoals.filter((goal) => !byMachines.has(key(goal.cell_name || goal.cell))) : cellGoals;
   if (!machineGoals.length || !range?.startDate || !range?.endDate) return ownGoals;
   const producing = new Set(normalizeDashboardProduction(entries).filter((entry) => entry.machine_id && Number(entry.produced) > 0)
