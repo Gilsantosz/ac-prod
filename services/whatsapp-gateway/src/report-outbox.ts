@@ -1,4 +1,4 @@
-export type ReportType = 'daily_production' | 'production_goals' | 'production_alerts' | 'lot_progress';
+export type ReportType = 'daily_production' | 'production_goals' | 'production_alerts' | 'lot_progress' | 'system_alerts' | 'item_tracking';
 // COMETA includes every authorized order/load line; keep a bounded report
 // without truncating a delivery or treating a partial list as the total.
 export const reportTextLimit = (type?: ReportType) => type === 'lot_progress' ? 30_000 : 12_000;

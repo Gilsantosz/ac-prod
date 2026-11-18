@@ -97,6 +97,16 @@ describe('internal scheduler contract', () => {
 });
 
 describe('scheduled delivery durability', () => {
+  it('delivers authorized real-time alert and stage-tracking occurrences as scheduled text', async () => {
+    for (const reportType of ['system_alerts', 'item_tracking'] as const) {
+      const stub = object(); const value = draft(); value.selection.reportType = reportType; value.selection.shifts = ['1º Turno', '2º Turno', '3º Turno']; value.text = `${reportType} sintético`;
+      drafts.set(value.id, value); await connect(stub);
+      await stub.enqueueScheduledReport(value);
+      await expect.poll(async () => (await status(stub, value))?.state).toBe('sent');
+      expect(fake.send).toHaveBeenLastCalledWith('5511999988888@s.whatsapp.net', { text: `${reportType} sintético` }, { messageId: expect.any(String) });
+    }
+  });
+
   it('sends to the JID WhatsApp reports for the number, including the older eight-digit form', async () => {
     fake.lookup.mockResolvedValue([{ exists: true, jid: '551199988888@s.whatsapp.net' }]);
     const stub = object(); const value = draft(); await connect(stub);

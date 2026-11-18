@@ -22,7 +22,8 @@ export async function processWhatsAppOccurrence(parent, { rpc, render, gateway, 
           const date = scheduledReportDate(run.config, run.scheduled_for);
           const message = await render(run, bundle.context, date);
           if (!message.hasProduction) {
-            const empty = run.config.reportType === 'production_alerts' ? 'REPORT_NO_ALERTS' : run.config.reportType === 'lot_progress' ? 'REPORT_NO_LOT_PROGRESS' : 'REPORT_NO_PRODUCTION';
+            const empty = ['production_alerts', 'system_alerts'].includes(run.config.reportType) ? 'REPORT_NO_ALERTS' : run.config.reportType === 'lot_progress' ? 'REPORT_NO_LOT_PROGRESS'
+              : run.config.reportType === 'item_tracking' ? 'REPORT_TRACKING_EMPTY' : 'REPORT_NO_PRODUCTION';
             await rpc('result', run.id, { status: 'skipped', error: empty });
             continue;
           }
@@ -33,6 +34,8 @@ export async function processWhatsAppOccurrence(parent, { rpc, render, gateway, 
               ...(run.config.reportType === 'daily_production' ? { includeGoals: run.config.includeGoals === true } : {}) },
             ...(message.previewSummary ? { previewSummary: message.previewSummary } : {}) };
           run = await rpc('freeze', run.id, { draft });
+          // Tracking without a stage change is skipped by the database at freeze.
+          if (run.status === 'skipped') continue;
         }
         let status = await gateway({ action: 'status', runId: run.id, actor: run.actor_id, sector: run.sector_id });
         if (status?.error === 'REPORT_NOT_FOUND') {

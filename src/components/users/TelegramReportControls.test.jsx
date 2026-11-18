@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TelegramReportControls from './TelegramReportControls';
 const { invoke, state }=vi.hoisted(()=>({invoke:vi.fn(),state:{}}));
+vi.mock('@/hooks/useSectors', () => ({ useSectors: () => ({ sectors: [] }) }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'supervisor' } }) }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'sector' }) }));
 vi.mock('@/hooks/useCells', () => ({ useCells: () => ({ activeCells: [] }) }));

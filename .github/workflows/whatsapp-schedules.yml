@@ -17,6 +17,7 @@ on:
       - 'supabase/migrations/*recipient_cometa_progress*'
       - 'supabase/migrations/*whatsapp_cometa_text_limit*'
       - 'supabase/migrations/*cometa_complete_order_guard*'
+      - 'supabase/migrations/*whatsapp_realtime*'
       - 'tests/whatsapp-schedules/**'
       - 'tests/recipient-report-source/**'
   push:
@@ -36,6 +37,7 @@ on:
       - 'supabase/migrations/*recipient_cometa_progress*'
       - 'supabase/migrations/*whatsapp_cometa_text_limit*'
       - 'supabase/migrations/*cometa_complete_order_guard*'
+      - 'supabase/migrations/*whatsapp_realtime*'
       - 'tests/whatsapp-schedules/**'
       - 'tests/recipient-report-source/**'
 
@@ -59,6 +61,7 @@ jobs:
         run: |
           bash tests/recipient-report-source/run-local-postgres.sh
           bash tests/whatsapp-schedules/run-local-postgres.sh
+          bash tests/whatsapp-schedules/run-realtime-postgres.sh
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

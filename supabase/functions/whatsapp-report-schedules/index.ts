@@ -4,6 +4,8 @@ import { createWorkspaceTransport, requestSectorId } from '../_shared/sectorWork
 import { normalizeWhatsAppSchedule, safeWhatsAppError } from '../_shared/whatsappScheduleContract.mjs';
 import { processWhatsAppOccurrence } from '../_shared/whatsappScheduleRunner.mjs';
 import { buildRecipientDeliveryPreview } from '../_shared/recipientDeliveryPreview.ts';
+import { fetchRealtimeMessage } from '../_shared/productionReports/realtimeMessages.mjs';
+import { REALTIME_TYPES } from '../_shared/whatsappScheduleContract.mjs';
 
 const origins = new Set(['https://leoflow.net', 'https://www.leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'http://localhost:5173', 'http://127.0.0.1:5173']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,7 +56,7 @@ Deno.serve(async request => {
     const body = await readBody(request);
     const url = Deno.env.get('SUPABASE_URL') || '', key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const service = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-    if (['state', 'save', 'toggle', 'delete'].includes(body.action)) {
+    if (['state', 'save', 'toggle', 'delete', 'tracking_search'].includes(body.action)) {
       const sector = requestSectorId(request);
       if (!sector) throw new Error('WORKSPACE_CONTEXT_REQUIRED');
       const jwt = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -62,6 +64,11 @@ Deno.serve(async request => {
       const { data, error } = await service.auth.getUser(jwt);
       if (error || !data.user) return json({ success: false, error: 'AUTH_REQUIRED' }, 401);
       const client = createWorkspaceClient(request, url, key);
+      if (body.action === 'tracking_search') {
+        if (typeof body.query !== 'string' || body.query.trim().length < 2 || body.query.length > 60) throw new Error('REPORT_TRACKING_QUERY_INVALID');
+        const results = await checked(client.rpc('whatsapp_tracking_search_v1', { p_actor: data.user.id, p_sector: sector, p_query: body.query }));
+        return json({ success: true, results });
+      }
       let payload = body;
       if (body.action === 'save') payload = { schedule: normalizeWhatsAppSchedule(body.schedule) };
       if (['toggle', 'delete'].includes(body.action)) {
@@ -106,6 +113,7 @@ Deno.serve(async request => {
         const scopedRequest = new Request(url, { headers: { 'x-client-info': `acprod-workspace/1/${context.id}`, Authorization: `Bearer ${key}` } });
         const fetchScoped = createWorkspaceTransport(scopedRequest, new URL(url).origin, async () => context);
         const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchScoped } });
+        if (REALTIME_TYPES.includes(run.config.reportType)) return fetchRealtimeMessage(client, run.id);
         return buildRecipientDeliveryPreview(client, { actor: run.actor_id, sector: run.sector_id, context, selection: {
           date, cells: run.target.cells, shifts: run.config.shifts, reportType: run.config.reportType,
           ...(run.config.reportType === 'daily_production' ? { includeGoals: run.config.includeGoals === true } : {}),
