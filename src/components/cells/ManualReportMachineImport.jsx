@@ -25,20 +25,23 @@ export default function ManualReportMachineImport({ cells, machines, canEdit, cr
       catch (error) { failed.push(`${item.name}: ${error?.message || 'erro'}`); }
     }
     setSaving(false); setSelected(null);
-    if (created) toast.success(`${created} ${created === 1 ? 'máquina cadastrada' : 'máquinas cadastradas'}. Defina a meta e as capacidades em Metas Produtivas.`);
+    if (created) toast.success(`${created} ${created === 1 ? 'máquina cadastrada' : 'máquinas cadastradas'}. Use “Informar capacidade” em cada uma.`);
     if (failed.length) toast.error(`Não foi possível cadastrar: ${failed.join(' · ')}`);
     await onCreated?.();
   }
-  return <Card className="space-y-3 p-4" aria-label="Máquinas do relatório manual">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h3 className="flex items-center gap-2 font-semibold"><Factory className="size-5" aria-hidden="true" />Máquinas do relatório manual</h3>
-        <p className="text-sm text-muted-foreground">{missing.length ? `${missing.length} de ${candidates.length} máquinas do relatório ainda não estão no cadastro. Cadastre para ligar cada linha do relatório à sua meta e capacidade.` : 'Todas as máquinas do relatório manual já estão cadastradas e ligadas às suas células.'}</p></div>
-      {missing.length > 0 && canEdit && <Button type="button" disabled={saving || !missing.some((item) => chosen.has(item.key))} onClick={create}>{saving ? 'Cadastrando…' : `Cadastrar ${missing.filter((item) => chosen.has(item.key)).length} selecionadas`}</Button>}
-    </div>
-    <div className="grid gap-3 sm:grid-cols-3">{byCell.map(([cell, items]) => <fieldset key={cell} className="rounded-lg border p-3"><legend className="px-1 text-sm font-medium">{cell}</legend>
-      {items.map((item) => <label key={item.key} className="flex items-center gap-2 py-0.5 text-sm">
-        <input type="checkbox" aria-label={`Cadastrar ${item.name} em ${cell}`} checked={Boolean(item.existing) || chosen.has(item.key)} disabled={Boolean(item.existing) || !canEdit || saving} onChange={() => toggle(item.key)} />
-        <span>{item.name}<small className="ml-1 text-xs text-muted-foreground">{item.existing ? '· já cadastrada' : `· ${item.metric_unit}`}</small></span></label>)}
-    </fieldset>)}</div>
+  if (!missing.length) return null;
+  return <Card className="p-3" aria-label="Máquinas do relatório manual">
+    <details>
+      <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm"><Factory className="size-4" aria-hidden="true" /><strong>{missing.length} {missing.length === 1 ? 'máquina do relatório manual ainda não está' : 'máquinas do relatório manual ainda não estão'} no cadastro</strong><span className="text-muted-foreground">· Revisar e cadastrar de uma vez</span></summary>
+      <div className="mt-3 space-y-3">
+        <p className="text-sm text-muted-foreground">Marque as que existem de fato na fábrica. Depois de cadastradas, use “Informar capacidade” em cada uma para definir a capacidade e a meta por hora. Para cadastrar uma por vez já com a capacidade, use “Nova máquina”.</p>
+        <div className="grid gap-3 sm:grid-cols-3">{byCell.map(([cell, items]) => <fieldset key={cell} className="rounded-lg border p-3"><legend className="px-1 text-sm font-medium">{cell}</legend>
+          {items.map((item) => <label key={item.key} className="flex items-center gap-2 py-0.5 text-sm">
+            <input type="checkbox" aria-label={`Cadastrar ${item.name} em ${cell}`} checked={Boolean(item.existing) || chosen.has(item.key)} disabled={Boolean(item.existing) || !canEdit || saving} onChange={() => toggle(item.key)} />
+            <span>{item.name}<small className="ml-1 text-xs text-muted-foreground">{item.existing ? '· já cadastrada' : `· ${item.metric_unit}`}</small></span></label>)}
+        </fieldset>)}</div>
+        {canEdit && <Button type="button" disabled={saving || !missing.some((item) => chosen.has(item.key))} onClick={create}>{saving ? 'Cadastrando…' : `Cadastrar ${missing.filter((item) => chosen.has(item.key)).length} selecionadas`}</Button>}
+      </div>
+    </details>
   </Card>;
 }

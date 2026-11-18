@@ -333,19 +333,19 @@ test('filtros combinados, detalhes e cadastro/edição de posto mantêm dados re
   await page.getByLabel('Horas 2º Turno').fill('7.5');
   await page.getByRole('button', { name: 'Atualizar célula' }).click();
   await expect(page.getByTestId('cell-card')).toContainText('2º · 7,5h');
-  await page.getByRole('button', { name: 'Adicionar posto em Bordo' }).click();
-  await page.getByLabel('Nome da Máquina/Posto').fill('Posto de teste');
-  await page.getByRole('button', { name: 'Salvar Posto' }).click();
+  await page.getByRole('button', { name: 'Adicionar máquina em Bordo' }).click();
+  await page.getByLabel('Nome da máquina').fill('Posto de teste');
+  await page.getByRole('button', { name: 'Cadastrar máquina' }).click();
   await expect(page.getByTestId('cell-card')).toContainText('Posto de teste');
   await page
     .getByRole('switch', {
-      name: 'Posto Posto de teste ativo em Bordo',
+      name: 'Máquina Posto de teste ativa em Bordo',
       exact: true,
     })
     .click();
   await expect(
     page.getByRole('switch', {
-      name: 'Posto Posto de teste ativo em Bordo',
+      name: 'Máquina Posto de teste ativa em Bordo',
       exact: true,
     }),
   ).toHaveAttribute('aria-checked', 'false');
@@ -353,10 +353,10 @@ test('filtros combinados, detalhes e cadastro/edição de posto mantêm dados re
     .poll(() => state.machines.find((m) => m.name === 'Posto de teste')?.active)
     .toBe(false);
   await page
-    .getByRole('button', { name: 'Editar posto Posto de teste em Bordo' })
+    .getByRole('button', { name: 'Editar máquina Posto de teste em Bordo' })
     .click();
-  await page.getByLabel('Código/Station (Opcional)').fill('03');
-  await page.getByRole('button', { name: 'Salvar Posto' }).click();
+  await page.getByLabel('Código do posto').fill('03');
+  await page.getByRole('button', { name: 'Salvar máquina' }).click();
   await expect(page.getByTestId('cell-card')).toContainText('03 · peças');
   await page
     .getByRole('switch', { name: 'Célula Bordo ativa', exact: true })

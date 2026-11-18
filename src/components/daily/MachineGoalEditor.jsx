@@ -61,7 +61,8 @@ export default function MachineGoalEditor({ canEdit = false }) {
 
   return <Card className="space-y-4 p-4 sm:p-5" aria-label="Metas por máquina">
     <div>
-      <h3 className="text-base font-semibold">Metas por máquina</h3>
+      <h3 className="text-base font-semibold">Metas por máquina · ajuste fino por turno</h3>
+      <p className="text-sm font-medium">Para cadastrar a máquina e a capacidade por hora, use “Nova máquina” ou “Editar” em Células e Máquinas. Aqui ficam o histórico e ajustes de um turno específico.</p>
       <p className="text-sm text-muted-foreground">Por turno: <strong>capacidade nominal</strong> é o máximo de catálogo da máquina; <strong>capacidade real</strong> é o que ela entrega na prática; a <strong>meta</strong> é o compromisso de produção. Quando a célula não tem meta própria no turno, o Painel usa a soma das metas das máquinas. O relatório manual mostra a meta de cada máquina na sua linha.</p>
     </div>
     {canEdit && <form onSubmit={save} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-8 lg:items-end">

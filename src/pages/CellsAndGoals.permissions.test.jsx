@@ -25,10 +25,10 @@ describe('Células, postos e metas em modo de consulta',()=>{
   await user.click(await screen.findByLabelText('Ações da célula Corte'));
   const active=screen.getByRole('switch',{name:'Célula Corte ativa'});
   expect(active).toBeDisabled();expect(screen.getByRole('button',{name:'Nova Célula'})).toBeDisabled();
-  expect(screen.getByRole('button',{name:'Novo Posto'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Nova máquina'})).toBeDisabled();
   expect(screen.getByRole('button',{name:'Editar célula Corte'})).toBeDisabled();
   expect(screen.getByRole('button',{name:'Excluir célula Corte'})).toBeDisabled();
-  expect(screen.getByRole('switch',{name:'Posto Serra ativo em Corte'})).toBeDisabled();
+  expect(screen.getByRole('switch',{name:'Máquina Serra ativa em Corte'})).toBeDisabled();
   await user.click(active);expect(state.update).not.toHaveBeenCalled();expect(state.create).not.toHaveBeenCalled();expect(state.remove).not.toHaveBeenCalled();
  });
  it('retains a granted edit action for the same manager',async()=>{
@@ -75,7 +75,7 @@ it('expires cached people, resources and sector options only after each cell or 
  await act(async()=>confirm({}));
  await waitFor(expectExpired);
  seed();expectFresh();
- await user.click(screen.getByRole('switch',{name:'Posto Serra ativo em Corte'}));
+ await user.click(screen.getByRole('switch',{name:'Máquina Serra ativa em Corte'}));
  expect(state.update).toHaveBeenLastCalledWith('saw',expect.objectContaining({name:'Serra',cell_name:'Corte',active:false}));expectFresh();
  await act(async()=>confirm({}));
  await waitFor(expectExpired);

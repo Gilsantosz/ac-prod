@@ -54,6 +54,8 @@ import CellForm from '@/components/cells/CellForm';
 import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
 import ManualReportMachineImport from '@/components/cells/ManualReportMachineImport';
 import CellMachinesEditor from '@/components/cells/CellMachinesEditor';
+import MachineDialog, { fmtNumber, machineCapacity } from '@/components/cells/MachineDialog';
+import { fetchMachineGoals } from '@/lib/machineGoals';
 import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
 import MachineGoalEditor from '@/components/daily/MachineGoalEditor';
@@ -123,10 +125,11 @@ export default function CellsAndGoals() {
   const [editingCell, setEditingCell] = useState(null);
   const [detailCell, setDetailCell] = useState(null);
 
-  // Modais de Máquina/Posto
+  // Modais de máquina
   const [machineDialogOpen, setMachineDialogOpen] = useState(false);
-  const [machineSaving, setMachineSaving] = useState(false);
   const [editingMachine, setEditingMachine] = useState(null);
+  const [machineDefaultCell, setMachineDefaultCell] = useState('');
+  const [machineInitial, setMachineInitial] = useState(null);
 
   // Modais e edição de Meta Diária
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
@@ -139,12 +142,7 @@ export default function CellsAndGoals() {
   const [gCapacity, setGCapacity] = useState('');
   const [gDate, setGDate] = useState('');
 
-  // Estados de formulário de Máquina/Posto
-  const [mName, setMName] = useState('');
-  const [mCell, setMCell] = useState('');
-  const [mStation, setMStation] = useState('');
-  const [mUnit, setMUnit] = useState('peças');
-  const [mActive, setMActive] = useState(true);
+  // Cadastro de máquina: MachineDialog
 
   // Filtros e buscas
   const [cellSearch, setCellSearch] = useState('');
@@ -171,7 +169,10 @@ export default function CellsAndGoals() {
     [cells],
   );
 
-  // Máquinas/Postos
+  // Metas e capacidades vigentes por máquina (por turno).
+  const { data: machineGoals = [] } = useQuery({ queryKey: ['production-machine-goals'], queryFn: () => fetchMachineGoals({}), staleTime: 30_000 });
+
+  // Máquinas
   const {
     data: machines = [],
     refetch: refetchMachines,
@@ -181,6 +182,7 @@ export default function CellsAndGoals() {
     queryKey: ['machines-admin-list'],
     queryFn: getWorkstations,
   });
+  const machinesWithCapacity = machines.filter((machine) => machineGoals.some((goal) => goal.machine_id === machine.id)).length;
 
   // Metas efetivas: a última meta cadastrada continua vigente até ser substituída.
   const {
@@ -293,31 +295,6 @@ export default function CellsAndGoals() {
     onError: (err) => toast.error(`Erro ao atualizar status: ${err.message}`),
   });
 
-  // Máquinas/Postos
-  const mutationCreateMachine = useMutation({
-    mutationFn: guardMutation(createWorkstation),
-    onSuccess: () => {
-      invalidateMachineQueries();
-      refetchMachines();
-      refetchSummary();
-      toast.success('Máquina/Posto cadastrado com sucesso');
-      setMachineDialogOpen(false);
-    },
-    onError: (err) => toast.error(`Erro ao cadastrar posto: ${err.message}`),
-  });
-
-  const mutationUpdateMachine = useMutation({
-    mutationFn: guardMutation(({ id, payload }) => updateWorkstation(id, payload)),
-    onSuccess: () => {
-      invalidateMachineQueries();
-      refetchMachines();
-      refetchSummary();
-      toast.success('Máquina/Posto atualizado com sucesso');
-      setEditingMachine(null);
-      setMachineDialogOpen(false);
-    },
-    onError: (err) => toast.error(`Erro ao atualizar posto: ${err.message}`),
-  });
 
   const mutationDeleteMachine = useMutation({
     mutationFn: guardMutation(deleteWorkstation),
@@ -325,9 +302,9 @@ export default function CellsAndGoals() {
       invalidateMachineQueries();
       refetchMachines();
       refetchSummary();
-      toast.success('Máquina/Posto excluído com sucesso');
+      toast.success('Máquina excluída');
     },
-    onError: (err) => toast.error(`Erro ao excluir posto: ${err.message}`),
+    onError: (err) => toast.error(`Erro ao excluir máquina: ${err.message}`),
   });
 
   const mutationToggleMachineActive = useMutation({
@@ -468,54 +445,28 @@ export default function CellsAndGoals() {
     }
   };
 
-  const openNewMachineDialog = (cellName = '') => {
+  // Máquina: uma única janela (MachineDialog) para cadastrar, editar, mover de
+  // célula e informar capacidade e meta por hora.
+  const openNewMachineDialog = (cellName = '', initial = null) => {
     setEditingMachine(null);
-    setMName('');
-    setMCell(cellName || activeCells[0]?.name || '');
-    setMStation('');
-    setMUnit('peças');
-    setMActive(true);
+    setMachineDefaultCell(cellName || '');
+    setMachineInitial(initial);
     setMachineDialogOpen(true);
   };
 
   const openEditMachineDialog = (mach) => {
+    setMachineInitial(null);
     setEditingMachine(mach);
-    setMName(mach.name || '');
-    setMCell(mach.cell_name || '');
-    setMStation(mach.station_name || '');
-    setMUnit(mach.metric_unit || 'peças');
-    setMActive(mach.active !== false);
+    setMachineDefaultCell(mach?.cell_name || '');
     setMachineDialogOpen(true);
   };
 
-  const handleMachineSubmit = async (e) => {
-    e.preventDefault();
-    if (!mName || !mCell) {
-      toast.error('Informe o nome da máquina e a célula vinculada.');
-      return;
-    }
-
-    setMachineSaving(true);
-    const payload = {
-      name: mName,
-      cell_name: mCell,
-      station_name: mStation || null,
-      metric_unit: mUnit || 'peças',
-      active: mActive,
-    };
-
-    try {
-      if (editingMachine) {
-        await mutationUpdateMachine.mutateAsync({
-          id: editingMachine.id,
-          payload,
-        });
-      } else {
-        await mutationCreateMachine.mutateAsync(payload);
-      }
-    } finally {
-      setMachineSaving(false);
-    }
+  const refreshAfterMachine = async () => {
+    invalidateMachineQueries();
+    invalidateCellQueries();
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['production-machine-goals'] }), queryClient.invalidateQueries({ queryKey: ['dailyGoals'] })]);
+    await refetchMachines();
+    refetchSummary();
   };
 
   const navigateDate = (delta) => {
@@ -645,7 +596,7 @@ export default function CellsAndGoals() {
             disabled={!canEdit || activeCells.length === 0}
             className="cells-outline-button"
           >
-            <Plus className="size-5" /> Novo Posto
+            <Plus className="size-5" /> Nova máquina
           </Button>
           <Button
             onClick={() => {
@@ -663,12 +614,12 @@ export default function CellsAndGoals() {
 
       <div
         className="cells-kpi-grid"
-        aria-label="Indicadores de células, postos e metas"
+        aria-label="Indicadores de células, máquinas e metas"
       >
         {[
           ['Total de células', 'totalCells', Boxes, 'blue'],
           ['Células ativas', 'activeCells', CheckCircle2, 'green'],
-          ['Máquinas / postos', 'totalMachines', Factory, 'slate'],
+          ['Máquinas', 'totalMachines', Factory, 'slate'],
           [
             date === todayStr() ? 'Metas no dia' : 'Metas na data',
             'activeGoals',
@@ -698,7 +649,7 @@ export default function CellsAndGoals() {
                 }
               >
                 {summaryLoading || !displaySummary ? '—' : displaySummary[key]}
-              </strong><small className="b3-kpi-caption">{{totalCells:'células produtivas',activeCells:`de ${displaySummary?.totalCells ?? '—'} células`,totalMachines:'postos cadastrados',activeGoals:'células com meta',cellsWithoutGoal:'células sem meta vigente'}[key]}</small>
+              </strong><small className="b3-kpi-caption">{{totalCells:'células produtivas',activeCells:`de ${displaySummary?.totalCells ?? '—'} células`,totalMachines:`${machinesWithCapacity} com capacidade informada`,activeGoals:'células com meta',cellsWithoutGoal:'células sem meta vigente'}[key]}</small>
             </div>
           </Card>
         ))}
@@ -787,7 +738,7 @@ export default function CellsAndGoals() {
               )}
             </div>
           ) : cellView === 'list' ? (
-            <CellsCatalogReference cells={filteredCells} machines={machines} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={cell => { if (confirm(`Deseja realmente excluir a célula "${cell.name}"? Isso pode impactar postos e metas associados.`)) mutationDeleteCell.mutate(cell.id); }} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={machine => { if (confirm(`Deseja realmente excluir a máquina/posto "${machine.name}"?`)) mutationDeleteMachine.mutate(machine.id); }} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
+            <CellsCatalogReference cells={filteredCells} machines={machines} machineGoals={machineGoals} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={cell => { if (confirm(`Deseja realmente excluir a célula "${cell.name}"? Isso pode impactar máquinas e metas associadas.`)) mutationDeleteCell.mutate(cell.id); }} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={machine => { if (confirm(`Deseja realmente excluir a máquina "${machine.name}"?`)) mutationDeleteMachine.mutate(machine.id); }} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
           ) : (
             <div className="cells-card-grid">
               {filteredCells.map((c) => {
@@ -864,15 +815,15 @@ export default function CellsAndGoals() {
                       <div className="cells-machine-heading">
                         <span>
                           <Factory className="size-5" aria-hidden="true" />{' '}
-                          Máquinas e postos
+                          Máquinas
                         </span>
                         <Button
                           variant="ghost"
                           disabled={!canEdit}
                           onClick={() => openNewMachineDialog(c.name)}
-                          aria-label={`Adicionar posto em ${c.name}`}
+                          aria-label={`Adicionar máquina em ${c.name}`}
                         >
-                          <Plus className="size-4" /> Posto
+                          <Plus className="size-4" /> Máquina
                         </Button>
                       </div>
                       <div className="cells-machine-rows">
@@ -881,8 +832,8 @@ export default function CellsAndGoals() {
                             <Factory className="size-7" />
                             <p>
                               {allMachines.length
-                                ? 'Nenhum posto corresponde à busca'
-                                : 'Nenhum posto vinculado'}
+                                ? 'Nenhuma máquina corresponde à busca'
+                                : 'Nenhuma máquina nesta célula'}
                             </p>
                           </div>
                         ) : (
@@ -891,12 +842,14 @@ export default function CellsAndGoals() {
                               <div className="min-w-0 flex-1">
                                 <h3 title={machine.name}>{machine.name}</h3>
                                 <p title={machine.station_name || undefined}>
-                                  {machine.station_name || 'Sem estação'} ·{' '}
-                                  {getUnitLabel(
-                                    normalizeProductionUnit(
-                                      machine.metric_unit || 'peças',
-                                    ),
-                                  )}
+                                  {machine.station_name ? `Posto ${machine.station_name} · ` : ''}
+                                  {(() => {
+                                    const cap = machineCapacity(machine, c, machineGoals);
+                                    const unit = getUnitLabel(normalizeProductionUnit(machine.metric_unit || 'peças'));
+                                    return cap.configured
+                                      ? `Real ${fmtNumber(cap.perHour.capacity)}/h · nominal ${fmtNumber(cap.perHour.nominal)}/h · meta ${fmtNumber(cap.perHour.target)}/h ${unit}`
+                                      : `${unit} · capacidade não informada`;
+                                  })()}
                                 </p>
                               </div>
                               <Status
@@ -905,7 +858,7 @@ export default function CellsAndGoals() {
                               />
                               <Switch
                                 className="cells-switch"
-                                aria-label={`Posto ${machine.name} ativo em ${c.name}`}
+                                aria-label={`Máquina ${machine.name} ativa em ${c.name}`}
                                 checked={machine.active !== false}
                                 disabled={!canEdit || mutationToggleMachineActive.isPending}
                                 onCheckedChange={(checked) =>
@@ -916,18 +869,18 @@ export default function CellsAndGoals() {
                                 }
                               />
                               <IconAction disabled={!canEdit}
-                                label={`Editar posto ${machine.name} em ${c.name}`}
+                                label={`Editar máquina ${machine.name} em ${c.name}`}
                                 onClick={() => openEditMachineDialog(machine)}
                               >
                                 <Pencil className="size-4" />
                               </IconAction>
                               <IconAction disabled={!canEdit}
-                                label={`Excluir posto ${machine.name} em ${c.name}`}
+                                label={`Excluir máquina ${machine.name} em ${c.name}`}
                                 destructive
                                 onClick={() => {
                                   if (
                                     confirm(
-                                      `Deseja realmente excluir a máquina/posto "${machine.name}"?`,
+                                      `Deseja realmente excluir a máquina "${machine.name}"?`,
                                     )
                                   )
                                     mutationDeleteMachine.mutate(machine.id);
@@ -980,7 +933,7 @@ export default function CellsAndGoals() {
                           onClick={() => {
                             if (
                               confirm(
-                                `Deseja realmente excluir a célula "${c.name}"? Isso pode impactar postos e metas associados.`,
+                                `Deseja realmente excluir a célula "${c.name}"? Isso pode impactar máquinas e metas associadas.`,
                               )
                             )
                               mutationDeleteCell.mutate(c.id);
@@ -1331,147 +1284,18 @@ export default function CellsAndGoals() {
                 setCellDialogOpen(false);
               }}
             />
-            {editingCell && <CellMachinesEditor cell={editingCell} machines={machines} canEdit={canEdit}
-              onChanged={async () => { invalidateMachineQueries(); await refetchMachines(); refetchSummary(); }} />}
+            {editingCell && <CellMachinesEditor cell={editingCell} machines={machines} goals={machineGoals} canEdit={canEdit}
+              onNewMachine={({ cell: name, ...initial }) => { setCellDialogOpen(false); openNewMachineDialog(name, initial.name ? initial : null); }}
+              onEditMachine={(machine) => { setCellDialogOpen(false); openEditMachineDialog(machine); }} />}
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* DIÁLOGO MODAL: CADASTRAR/EDITAR MÁQUINA/POSTO */}
-      <Dialog open={machineDialogOpen && canEdit} onOpenChange={setMachineDialogOpen}>
-        <DialogContent className="leoflow-design-dialog cells-admin-dialog sm:max-w-[480px]">
-          <DialogHeader>
-            <DialogTitle className="font-bold text-foreground">
-              {editingMachine
-                ? 'Editar Máquina/Posto'
-                : 'Cadastrar Nova Máquina/Posto'}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Postos de trabalho e coletores físicos são associados a uma célula
-              de produção para fins de auditoria MES.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleMachineSubmit} className="space-y-4 pt-3">
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="m-cell"
-                className="text-xs font-bold text-foreground"
-              >
-                Célula Vinculada
-              </Label>
-              <Select value={mCell} onValueChange={setMCell}>
-                <SelectTrigger
-                  id="m-cell"
-                  className="rounded-xl border-border/60 bg-transparent h-10 text-sm"
-                >
-                  <SelectValue placeholder="Selecione a célula" />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl">
-                  {activeCells.map((c) => (
-                    <SelectItem key={c.id} value={c.name}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="m-name"
-                className="text-xs font-bold text-foreground"
-              >
-                Nome da Máquina/Posto
-              </Label>
-              <Input
-                id="m-name"
-                value={mName}
-                onChange={(e) => setMName(e.target.value)}
-                placeholder="Ex: Serra Seccionadora 02, Mesa Embalagem 01"
-                className="rounded-xl border-border/60 h-10 text-sm bg-transparent"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="m-station"
-                  className="text-xs font-bold text-foreground"
-                >
-                  Código/Station (Opcional)
-                </Label>
-                <Input
-                  id="m-station"
-                  value={mStation}
-                  onChange={(e) => setMStation(e.target.value)}
-                  placeholder="Ex: Station-01"
-                  className="rounded-xl border-border/60 h-10 text-sm bg-transparent"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="m-unit"
-                  className="text-xs font-bold text-foreground"
-                >
-                  Unidade Métrica
-                </Label>
-                <Select value={mUnit} onValueChange={setMUnit}>
-                  <SelectTrigger
-                    id="m-unit"
-                    className="rounded-xl border-border/60 bg-transparent h-10 text-sm"
-                  >
-                    <SelectValue placeholder="Ex: peças" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="peças">Peças</SelectItem>
-                    <SelectItem value="volumes">Volumes</SelectItem>
-                    <SelectItem value="metros">Metros Lineares</SelectItem>
-                    <SelectItem value="chapas">Chapas</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl border border-border/60 bg-secondary/20">
-              <div className="space-y-0.5">
-                <Label
-                  htmlFor="m-active"
-                  className="text-xs font-bold text-foreground block"
-                >
-                  Status Ativo
-                </Label>
-                <span className="text-[10px] text-muted-foreground">
-                  Postos inativos não aparecem na tela de Coleta/Bipagem.
-                </span>
-              </div>
-              <Switch disabled={!canEdit}
-                id="m-active"
-                checked={mActive}
-                onCheckedChange={setMActive}
-              />
-            </div>
-
-            <div className="flex justify-end gap-2.5 pt-4 border-t border-border/50">
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-xl text-xs h-9 font-semibold"
-                onClick={() => setMachineDialogOpen(false)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                disabled={machineSaving}
-                className="rounded-xl text-xs h-9 font-bold bg-primary text-primary-foreground hover:bg-primary/95"
-              >
-                {machineSaving ? 'Salvando...' : 'Salvar Posto'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {/* CADASTRO ÚNICO DE MÁQUINA (identificação, capacidade e meta da célula) */}
+      <MachineDialog open={machineDialogOpen && canEdit} onOpenChange={(value) => { setMachineDialogOpen(value); if (!value) setEditingMachine(null); }}
+        machine={editingMachine} defaultCell={machineDefaultCell} initial={machineInitial} cells={activeCells} machines={machines} goals={machineGoals} canEdit={canEdit}
+        createMachine={guardMutation(createWorkstation)} updateMachine={guardMutation(updateWorkstation)} updateCellMode={guardMutation(updateCell)}
+        onSaved={refreshAfterMachine} />
 
       {/* DIÁLOGO MODAL: EDITAR META DIÁRIA */}
       <Dialog open={goalDialogOpen && canEdit} onOpenChange={setGoalDialogOpen}>

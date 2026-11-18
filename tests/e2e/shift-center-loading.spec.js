@@ -106,8 +106,17 @@ async function fixture(page, baseURL) {
   await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
   // Let the initial Dashboard reads and shared recovery finish before measuring
   // another page. The source page's startup must not count as Central traffic.
-  await expect.poll(() => state.requests.filter(row => row.name === 'cells').length).toBeGreaterThanOrEqual(2);
-  await expect.poll(() => state.pending.size).toBe(0);
+  // The recovery re-reads cells only when its revision check lands after the
+  // cells query mounted, so wait for the check and for a quiet network instead
+  // of a fixed number of cells reads.
+  await expect.poll(() => state.requests.some(row => row.name === 'cells')
+    && state.requests.some(row => row.name === 'get_production_refresh_revision_v1')).toBe(true);
+  let seen = -1;
+  await expect.poll(() => {
+    const quiet = state.pending.size === 0 && state.requests.length === seen;
+    seen = state.requests.length;
+    return quiet;
+  }, { intervals: [750], timeout: 15_000 }).toBe(true);
   return { ...base, ...state, state };
 }
 
