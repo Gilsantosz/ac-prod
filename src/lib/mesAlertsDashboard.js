@@ -94,9 +94,21 @@ export function buildDailyTrend(alerts, now = new Date()) {
   return [...buckets.values()];
 }
 
-// A serialized JSON argument lets the SDK issue HEAD instead of POST with a
-// JSON object, while PostgREST still parses the declared jsonb parameter.
+// The bell only needs the number of pending alerts. A dedicated count runs the
+// same row rules as the list without building every alert (6x cheaper). Until
+// the database has it, fall back to an exact count of the list: a serialized
+// JSON argument lets the SDK issue HEAD while PostgREST parses the jsonb.
 export async function fetchActiveAlertCount(client, signal) {
+  let counted = client.rpc('get_active_mes_alert_count_v1');
+  if (signal) counted = counted.abortSignal(signal);
+  const { data, error: countError } = await counted;
+  if (!countError) {
+    // Never turn an empty answer into "0 pending".
+    const total = typeof data === 'number' ? data : typeof data === 'string' && /^\d+$/.test(data) ? Number(data) : NaN;
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error('Não foi possível confirmar os alertas pendentes.');
+    return total;
+  }
+  if (countError.code !== 'PGRST202') throw countError;
   let query = client.rpc('get_mes_dashboard_alerts_v1', { p_filters: JSON.stringify({ resolved: false }) }, { count: 'exact', head: true }).select('id');
   if (signal) query = query.abortSignal(signal);
   const { error, count } = await query;

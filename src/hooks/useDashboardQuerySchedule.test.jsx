@@ -16,7 +16,8 @@ describe('fila de leituras do painel', () => {
     const main = schedule.run('production', async () => { starts.push('production'); await gate.promise; });
     const goals = schedule.run('goals', async () => { starts.push('goals'); });
     await flush();
-    expect(starts).toEqual(['production']);
+    // Duas pistas: produção (presa) e metas; a auditoria ocupa a pista que metas liberou.
+    expect(starts).toEqual(['production', 'goals', 'external']);
     const later = Array.from({ length: 10 }, () => schedule.run('production', async () => { starts.push('live'); }));
     gate.resolve();
     await Promise.all([first, main, goals, ...later]);
@@ -25,7 +26,7 @@ describe('fila de leituras do painel', () => {
   });
 
   it('retém a faixa até a leitura abortada resolver e descarta respostas e tarefas de escopo antigo', async () => {
-    const schedule = createDashboardRequestScheduler(), gate = pending();
+    const schedule = createDashboardRequestScheduler({ lanes: 1 }), gate = pending();
     let scope = 'one';
     const assertCurrent = () => { if (scope !== 'one') throw new Error('old scope'); };
     const first = schedule.run('production', () => gate.promise, assertCurrent);
@@ -45,16 +46,17 @@ describe('fila de leituras do painel', () => {
     expect(skipped).not.toHaveBeenCalled();
   });
 
-  it('serializa o ciclo de 60 segundos e a atualização manual que se junta à leitura em curso', async () => {
+  it('limita o ciclo de 60 segundos e a atualização manual a duas leituras, sem repetir a mesma fonte', async () => {
     vi.useFakeTimers();
-    const schedule = createDashboardRequestScheduler(), inFlight = new Map(), starts = [];
-    let active = 0, maximum = 0;
+    const schedule = createDashboardRequestScheduler(), inFlight = new Map(), starts = [], live = new Set();
+    let active = 0, maximum = 0, duplicated = false;
     const read = source => {
       if (inFlight.has(source)) return inFlight.get(source);
       const job = schedule.run(source, async () => {
         starts.push([source, Date.now()]); maximum = Math.max(maximum, ++active);
+        if (live.has(source)) duplicated = true; live.add(source);
         await new Promise(resolve => setTimeout(resolve, 3000));
-        active--; return source;
+        live.delete(source); active--; return source;
       }).finally(() => inFlight.delete(source));
       inFlight.set(source, job); return job;
     };
@@ -68,9 +70,27 @@ describe('fila de leituras do painel', () => {
     }), () => {});
     await vi.advanceTimersByTimeAsync(36000); await manual;
     clearInterval(timer);
-    expect(maximum).toBe(1);
+    expect(maximum).toBe(2);
+    expect(duplicated).toBe(false);
     expect(starts.filter(([source]) => source === 'production')).toHaveLength(2);
     expect(starts.filter(([source]) => source === 'external').length).toBeGreaterThanOrEqual(2);
+    schedule.stop();
+  });
+
+  it('usa duas pistas para fontes diferentes e espera a mesma fonte terminar', async () => {
+    const schedule = createDashboardRequestScheduler(), production = pending(), external = pending(), metas = pending(), starts = [];
+    const first = schedule.run('production', async () => { starts.push('production:1'); await production.promise; });
+    const second = schedule.run('production', async () => { starts.push('production:2'); });
+    const csv = schedule.run('external', async () => { starts.push('external'); await external.promise; });
+    const goals = schedule.run('goals', async () => { starts.push('goals'); await metas.promise; });
+    await flush();
+    expect(starts).toEqual(['production:1', 'goals']);
+    metas.resolve(); await goals; await flush();
+    expect(starts).toEqual(['production:1', 'goals', 'external']);
+    external.resolve(); await csv; await flush();
+    expect(starts).not.toContain('production:2');
+    production.resolve(); await Promise.all([first, second]);
+    expect(starts).toEqual(['production:1', 'goals', 'external', 'production:2']);
     schedule.stop();
   });
 
