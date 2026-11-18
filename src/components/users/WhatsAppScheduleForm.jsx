@@ -41,7 +41,7 @@ function TrackingPicker({ value, onChange, disabled }) {
   </fieldset>;
 }
 
-export default function WhatsAppScheduleForm({ draft, onChange, availableCells, reportTypes = [], disabled, canSave, error, onSave, onCancel }) {
+export default function WhatsAppScheduleForm({ draft, onChange, availableCells, reportTypes = [], fullScopeOnly = false, disabled, canSave, error, onSave, onCancel }) {
   const change = (key, value) => onChange({ ...draft, [key]: value });
   const regular = reportTypes.filter(type => !isRealtimeReportType(type));
   const cells = draft.cells ?? availableCells;
@@ -68,7 +68,7 @@ export default function WhatsAppScheduleForm({ draft, onChange, availableCells, 
       <fieldset className="report-schedule-options"><legend>Turnos do agendamento</legend>{shifts.map(value => <label key={value}><input type="checkbox" checked={draft.shifts.includes(value)} disabled={disabled} onChange={() => change('shifts', toggle(draft.shifts, value))}/>{value}</label>)}</fieldset>
     </>}
     </>}
-    <fieldset className="report-schedule-options"><legend>Células do agendamento</legend>{availableCells.map(cell => <label key={cell}><input type="checkbox" checked={cells.includes(cell)} disabled={disabled} onChange={() => change('cells', toggle(cells, cell))}/>{cell}</label>)}{!availableCells.length && <p className="report-field-help">Selecione um destinatário com células autorizadas.</p>}</fieldset>
+    {fullScopeOnly ? <p className="report-field-help">Andamento dos lotes e acompanhamento usam sempre todas as células do setor.</p> : <fieldset className="report-schedule-options"><legend>Células do agendamento</legend>{availableCells.map(cell => <label key={cell}><input type="checkbox" checked={cells.includes(cell)} disabled={disabled} onChange={() => change('cells', toggle(cells, cell))}/>{cell}</label>)}{!availableCells.length && <p className="report-field-help">Selecione um destinatário com células autorizadas.</p>}</fieldset>}
     <p className="report-schedule-authorization">{draft.enabled ? 'Ao salvar, você autoriza o envio automático deste relatório para o destinatário nos horários escolhidos.' : 'Este agendamento está pausado. Salvar as alterações mantém os envios pausados.'} Nenhuma mensagem é enviada ao salvar.</p>
     {error && <p role="alert" className="report-inline-error">{error}</p>}
     <Button type="submit" className="report-primary-action" disabled={disabled || !canSave}><CalendarClock aria-hidden="true"/>{disabled ? 'Salvando…' : draft.id ? 'Salvar alterações do agendamento' : 'Salvar agendamento'}</Button>
