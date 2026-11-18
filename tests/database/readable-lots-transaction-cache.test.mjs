@@ -3,14 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 
-// Prova da migração 20261118160000: o cálculo original de lotes visíveis fica
+// Prova da migração 20261118165331: o cálculo original de lotes visíveis fica
 // intacto numa função interna e a função pública só reaproveita o resultado
 // dentro da mesma transação, para o mesmo usuário e setor, enquanto a transação
 // não gravou nada.
 const root = new URL('../../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
 const md5 = text => createHash('md5').update(text).digest('hex');
-const migration = await read('supabase/migrations/20261118160000_readable_lots_transaction_cache_v1.sql');
+const migration = await read('supabase/migrations/20261118165331_readable_lots_transaction_cache_v1.sql');
 const previous = await read('supabase/migrations/20261110222512_consultation_shared_scope_read_v3.sql');
 const body = (sql, header) => {
   const start = sql.indexOf(header);
