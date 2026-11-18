@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Factory, Gauge, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -41,15 +41,22 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
   const [form, setForm] = useState(() => blank(defaultCell));
   const [useMachines, setUseMachines] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Valores carregados ao abrir: sem mudança neles, as metas por turno vigentes ficam como estão.
+  const [loaded, setLoaded] = useState(null);
+  // Máquina já criada numa tentativa anterior que falhou depois (meta ou modo da célula).
+  const createdId = useRef(null);
   const cell = cells.find((item) => cellKey(item.name) === cellKey(form.cell));
   useEffect(() => {
     if (!open) return;
+    createdId.current = null;
     if (machine) {
       const owner = cells.find((item) => cellKey(item.name) === cellKey(machine.cell_name));
       const { perHour } = machineCapacity(machine, owner, goals);
-      setForm({ cell: owner?.name || machine.cell_name || '', name: machine.name || '', unit: machine.metric_unit || 'peças', station: machine.station_name || '', active: machine.active !== false,
-        nominal: perHour.nominal == null ? '' : String(perHour.nominal), real: perHour.capacity == null ? '' : String(perHour.capacity), target: perHour.target == null ? '' : String(perHour.target) });
-    } else setForm({ ...blank(defaultCell || cells[0]?.name), ...(initial || {}) });
+      const next = { cell: owner?.name || machine.cell_name || '', name: machine.name || '', unit: machine.metric_unit || 'peças', station: machine.station_name || '', active: machine.active !== false,
+        nominal: perHour.nominal == null ? '' : String(perHour.nominal), real: perHour.capacity == null ? '' : String(perHour.capacity), target: perHour.target == null ? '' : String(perHour.target) };
+      setForm(next);
+      setLoaded(next);
+    } else { setForm({ ...blank(defaultCell || cells[0]?.name), ...(initial || {}) }); setLoaded(null); }
     // Só ao abrir: edições do formulário não devem ser sobrescritas por recargas.
   }, [open, machine?.id]);
   useEffect(() => { setUseMachines(cell?.goal_mode === 'machines'); }, [cell?.id, cell?.goal_mode, open]);
@@ -59,7 +66,13 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     const hours = Number(cell?.[hoursKey]) || 0;
     return perHour === '' || !(hours > 0) ? null : round(Number(perHour) * hours);
   });
-  const preview = { target: perShift(form.target), real: perShift(form.real), nominal: perShift(form.nominal) };
+  const capacityChanged = !loaded || ['nominal', 'real', 'target', 'unit'].some((key) => form[key] !== loaded[key]) || cellKey(form.cell) !== cellKey(loaded.cell);
+  const currentShifts = machine ? machineCapacity(machine, cell, goals).shifts : [];
+  const keepShifts = Boolean(machine) && !capacityChanged && currentShifts.some((item) => item.target != null);
+  const uneven = keepShifts && currentShifts.some((item) => item.target != null && item.hours > 0 && Math.abs(item.target / item.hours - Number(form.target)) > 0.01);
+  const preview = keepShifts
+    ? { target: currentShifts.map((item) => item.target), real: currentShifts.map((item) => item.capacity), nominal: currentShifts.map((item) => item.nominal) }
+    : { target: perShift(form.target), real: perShift(form.real), nominal: perShift(form.nominal) };
   // Soma por turno das outras máquinas ativas da célula (mesma unidade) + esta máquina.
   const cellTotals = useMemo(() => {
     if (!cell) return null;
@@ -90,9 +103,11 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     setSaving(true);
     try {
       const payload = { name, cell_name: cell.sourceName || cell.name, station_name: form.station.trim(), metric_unit: form.unit, active: form.active };
-      const saved = machine ? await updateMachine(machine.id, payload) : await createMachine(payload);
-      const id = saved?.id || machine?.id;
-      if (anyCapacity && id) {
+      const existingId = machine?.id || createdId.current;
+      const saved = existingId ? await updateMachine(existingId, payload) : await createMachine(payload);
+      const id = existingId || saved?.id;
+      if (!machine && id) createdId.current = id;
+      if (anyCapacity && id && capacityChanged) {
         for (const [index, [shift]] of MACHINE_SHIFTS.entries()) {
           if (preview.target[index] == null) continue;
           await saveGoal({ date: today(), shift, machine_id: id, metric_unit: unit, target: preview.target[index],
@@ -143,7 +158,9 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
           {form.real !== '' && form.target === '' && <Button type="button" size="sm" variant="outline" onClick={() => setForm((value) => ({ ...value, target: value.real }))}>Usar a capacidade real como meta</Button>}
           <div className="overflow-x-auto"><table className="w-full text-left text-sm" aria-label="Valores por turno da máquina"><thead><tr className="text-xs text-muted-foreground"><th className="p-1.5 font-medium">Turno</th><th className="p-1.5 font-medium">Horas</th><th className="p-1.5 font-medium">Meta</th><th className="p-1.5 font-medium">Cap. real</th><th className="p-1.5 font-medium">Cap. nominal</th></tr></thead>
             <tbody>{MACHINE_SHIFTS.map(([shift, hoursKey], index) => <tr key={shift} className="border-t"><td className="p-1.5">{shift}</td><td className="p-1.5 tabular-nums">{fmtNumber(cell?.[hoursKey])}h</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.target[index])}</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.real[index])}</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.nominal[index])}</td></tr>)}</tbody></table></div>
-          <p className="text-xs text-muted-foreground">Os valores por turno = valor por hora × horas do turno da célula. Valem a partir de hoje; o histórico fica em Metas Produtivas.</p>
+          <p className="text-xs text-muted-foreground">{keepShifts
+            ? `Metas vigentes de cada turno${uneven ? ' (com ajuste por turno)' : ''}. Salvar sem mudar os valores por hora mantém essas metas; mudar um valor recalcula os três turnos a partir de hoje.`
+            : 'Os valores por turno = valor por hora × horas do turno da célula. Valem a partir de hoje; o histórico fica em Metas Produtivas.'}</p>
         </fieldset>
 
         {cell && <fieldset className="space-y-2 rounded-lg border p-3" disabled={!canEdit || saving}>

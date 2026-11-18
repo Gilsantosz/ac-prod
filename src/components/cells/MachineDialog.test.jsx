@@ -63,4 +63,28 @@ describe('cadastro único de máquina', () => {
     expect(mocks.goal).not.toHaveBeenCalled();
     expect(mocks.cellMode).not.toHaveBeenCalled();
   });
+  it('mantém metas diferentes por turno quando só a identificação muda', async () => {
+    const uneven = [{ ...goals[0], target: 800 }, { ...goals[1], target: 400, capacity: 480, nominal_capacity: 600 }];
+    view({ machine: machines[0], goals: uneven });
+    const table = screen.getByRole('table', { name: 'Valores por turno da máquina' });
+    expect(within(table).getByText('400')).toBeInTheDocument();
+    expect(screen.getByText(/com ajuste por turno/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Nome da máquina'), { target: { value: 'Homag 1A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar máquina' }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('h1', expect.objectContaining({ name: 'Homag 1A' })));
+    expect(mocks.goal).not.toHaveBeenCalled();
+  });
+
+  it('ao repetir depois de uma falha na meta, completa a máquina já criada sem duplicar', async () => {
+    mocks.goal.mockRejectedValueOnce(new Error('falha de rede'));
+    view({ defaultCell: 'Bordo' });
+    fireEvent.change(screen.getByLabelText('Nome da máquina'), { target: { value: 'Homag 3' } });
+    fireEvent.change(screen.getByLabelText('Meta por hora'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar máquina' }));
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('falha de rede'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar máquina' }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('new', expect.objectContaining({ name: 'Homag 3' })));
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.goal.mock.calls.filter(([goal]) => goal.machine_id === 'new')).toHaveLength(4);
+  });
 });
