@@ -151,12 +151,14 @@ export async function fetchDashboardGoalContext(referenceDate, year, options = {
       if ((data || []).length < PAGE_SIZE) return rows;
     }
   };
-  const goals = await fetchDashboardDailyGoals(referenceDate, year, options);
-  assertRead(options);
-  const calendar = await loadCalendar();
-  assertRead(options);
-  // Metas por máquina: mesma vigência; a célula sem meta própria usa a soma delas.
-  const machineGoals = await fetchMachineGoals({ endDate, cellNames: names, signal: options.signal, assertScope: options.assertScope });
+  // Metas, calendário e metas por máquina não dependem entre si: uma ida e volta
+  // ao servidor em vez de três. Metas por máquina seguem a mesma vigência; a
+  // célula sem meta própria usa a soma delas.
+  const [goals, calendar, machineGoals] = await Promise.all([
+    fetchDashboardDailyGoals(referenceDate, year, options),
+    loadCalendar(),
+    fetchMachineGoals({ endDate, cellNames: names, signal: options.signal, assertScope: options.assertScope }),
+  ]);
   assertRead(options);
   return { goals, calendar, machineGoals, range: { startDate, endDate } };
 }

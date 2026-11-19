@@ -282,6 +282,50 @@ it('opens the attention card category with a single click while showing the piec
   await waitFor(() => expect(mocks.page.mock.calls.at(-1)?.[0].filters).toMatchObject({ category: 'joinery', status: 'all' }));
 });
 
+it('opens the lot summary cards with a single click while showing the missing pieces', async () => {
+  const user = userEvent.setup();
+  mocks.summary.mockResolvedValue(withOfficial('1'));
+  mocks.packagingStatus.mockImplementation(notify => notify({ active: official }));
+  start('');
+  await screen.findByLabelText('Selecionar peça 00000001');
+  const view = () => screen.getByRole('combobox', { name: 'Mostrar na consulta' });
+  const lastFilters = () => mocks.page.mock.calls.at(-1)?.[0].filters;
+  expect(view()).toHaveValue('live');
+
+  // "Peças do lote" mostra o lote inteiro, não só os faltantes.
+  await user.click(screen.getByRole('button', { name: /^Peças do lote/ }));
+  await waitFor(() => expect(view()).toHaveValue('all'));
+  await waitFor(() => expect(lastFilters()).toMatchObject({ category: 'all', status: 'all' }));
+
+  // "Dados a revisar" troca a visão e mantém a situação escolhida no mesmo clique.
+  await user.selectOptions(view(), 'live');
+  expect(await screen.findByRole('button', { name: /^Faltantes no filtro/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /^Dados a revisar/ }));
+  await waitFor(() => expect(view()).toHaveValue('all'));
+  await waitFor(() => expect(lastFilters()).toMatchObject({ category: 'all', status: 'review' }));
+
+  // O card dos faltantes volta para "Faltantes agora".
+  await user.click(screen.getByRole('button', { name: /^Peças no filtro/ }));
+  await waitFor(() => expect(view()).toHaveValue('live'));
+  expect(await screen.findByRole('button', { name: /^Faltantes no filtro/ })).toBeVisible();
+});
+
+it('shows the new filter as loading instead of zero pieces until its totals arrive', async () => {
+  const user = userEvent.setup();
+  start();
+  await screen.findByLabelText('Selecionar peça 00000001');
+  let release;
+  const base = mocks.page.getMockImplementation();
+  mocks.page.mockImplementation(input => input.filters.category === 'special'
+    ? new Promise(resolve => { release = () => resolve(base(input)); }) : base(input));
+  await user.click(screen.getByRole('button', { name: /^Peças especiais/ }));
+  expect(await screen.findByText('Contando as peças deste filtro…')).toBeVisible();
+  expect(screen.queryByText(/^0 peças/)).not.toBeInTheDocument();
+  await waitFor(() => expect(release).toBeTypeOf('function'));
+  await act(async () => { release(); });
+  expect(await screen.findByText('123 peças · 123 registros no filtro')).toBeVisible();
+});
+
 it('does not export when the authoritative revision guard detects a newer composition', async () => {
   const user = userEvent.setup(); start();
   await screen.findByLabelText('Selecionar peça 00000001');

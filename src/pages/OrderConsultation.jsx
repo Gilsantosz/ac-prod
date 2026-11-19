@@ -406,11 +406,12 @@ export default function OrderConsultation() {
     });
   }, [availableIds, selectionScope, pagedReads]);
   const pageCount = Math.max(1, data?.page || 1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
-  // Os cartões contam todas as peças da categoria. Em "Em andamento" a lista só
-  // mostra as não concluídas e uma categoria já concluída aparecia vazia; ao
-  // escolher uma categoria, a relação passa a mostrar todas as peças dela.
-  const applyCategory = (value, nextStatus = 'all') => {
-    if (liveOnly && value !== 'all') {
+  // Os cartões contam todas as peças da categoria. Em "Faltantes agora" a lista
+  // só mostra as não concluídas e uma categoria já concluída aparecia vazia; ao
+  // escolher uma categoria, uma situação (ex.: Dados a revisar) ou o card do lote
+  // inteiro, a relação passa a mostrar todas as peças no mesmo clique.
+  const applyCategory = (value, nextStatus = 'all', { openAll = value !== 'all' || nextStatus !== 'all' } = {}) => {
+    if (liveOnly && openAll) {
       viewFilterIntent.current = { scope: reconciliationScope, view: 'all', category: value, status: nextStatus };
       setConsultationMode({ scope: reconciliationScope, value: 'all' });
     }
@@ -741,11 +742,11 @@ export default function OrderConsultation() {
       {cards.feedback && <p role="status" className="text-xs text-muted-foreground">{cards.feedback}</p>}
       <ConsultationCardGrid group="summary" order={cards.layout.summary} className="consultation-summary-grid grid grid-cols-2 gap-3 lg:grid-cols-4" onMove={(id, target) => cards.save(moveConsultationCard(cards.layout, 'summary', id, target))}>{card => {
         switch (card) {
-          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'load' ? 'Peças da carga' : kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />;
+          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'load' ? 'Peças da carga' : kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all', 'all', { openAll: true })} />;
           case 'special': return <Metric kind="special" label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => applyCategory('special')} />;
           case 'pending': return pagedReads && !missingOnly
              ? <Metric kind="pending" label={liveOnly ? 'Faltantes no filtro' : 'Peças no filtro'} value={data.filtered_quantity}
-               note={liveOnly ? 'Conforme o percurso selecionado' : 'Abra os faltantes por percurso'} onClick={() => selectConsultationView('live')} />
+               note={liveOnly ? 'Conforme o percurso selecionado' : 'Abra os faltantes por percurso'} onClick={() => { selectConsultationView('live'); setResultRequest(current => current + 1); }} />
              : <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />;
           case 'review': return <Metric kind="review" label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => applyCategory('all', 'review')} />;
           default: return null;
@@ -794,7 +795,7 @@ export default function OrderConsultation() {
       </section>}
       <section ref={resultRef} tabIndex={-1} aria-labelledby="consultation-results-heading" className="block1-piece-list scroll-mt-28 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="block1-piece-toolbar">
-          <div><h3 id="consultation-results-heading" className="text-sm font-semibold">Relação de peças{category!=='all' ? ` · ${category==='special' ? 'Especiais' : CATEGORY_LABELS[category]}` : ''}</h3><p aria-live="polite" aria-atomic="true" className="mt-1 text-xs text-muted-foreground">{number(data.filtered_quantity)} {data.filtered_quantity===1 ? 'peça' : 'peças'} · {number(data.filtered_records)} {data.filtered_records===1 ? 'registro' : 'registros'} no filtro</p><p className="mt-1 text-[11px] text-muted-foreground">Exibindo {data.filtered_records ? number((data.page-1)*data.page_size+1) : '0'}–{number(Math.min(data.page*data.page_size,data.filtered_records))} de {number(data.filtered_records)} registros · Situação: {status==='all' ? 'Todas' : status==='pending' ? 'Não concluídas' : status==='review' ? 'Dados a revisar' : STATE_LABELS[status]}</p></div>
+          <div><h3 id="consultation-results-heading" className="text-sm font-semibold">Relação de peças{category!=='all' ? ` · ${category==='special' ? 'Especiais' : CATEGORY_LABELS[category]}` : ''}</h3><p aria-live="polite" aria-atomic="true" className="mt-1 text-xs text-muted-foreground">{data.totals_pending ? 'Contando as peças deste filtro…' : <>{number(data.filtered_quantity)} {data.filtered_quantity===1 ? 'peça' : 'peças'} · {number(data.filtered_records)} {data.filtered_records===1 ? 'registro' : 'registros'} no filtro</>}</p><p className="mt-1 text-[11px] text-muted-foreground">{!data.totals_pending && <>Exibindo {data.filtered_records ? number((data.page-1)*data.page_size+1) : '0'}–{number(Math.min(data.page*data.page_size,data.filtered_records))} de {number(data.filtered_records)} registros · </>}Situação: {status==='all' ? 'Todas' : status==='pending' ? 'Não concluídas' : status==='review' ? 'Dados a revisar' : STATE_LABELS[status]}</p></div>
           {(category!=='all' || status!=='all') && <Button variant="ghost" size="sm" onClick={() => applyCategory('all')}>Ver todas as peças</Button>}
         <section className="block1-piece-search" aria-label="Busca de peças">
       <label htmlFor="consultation-piece-search" className="sr-only">Buscar peças por descrição ou medidas</label>

@@ -17,6 +17,15 @@ export function ExecutiveGoalCoverage({ analysis }) {
   return <details className="report-support-context executive-kpi-coverage"><summary>{unavailable || analysis.goalCoverage.linked < analysis.goalCoverage.groups ? <Info aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}{unavailable ? 'Base aguardando confirmação' : `${analysis.goalCoverage.linked}/${analysis.goalCoverage.groups} grupos com meta compatível`}</summary><div className="space-y-2 pt-3 text-xs text-muted-foreground"><p>{analysis.goalCoverage.inherited} meta(s) herdadas do cadastro vigente. Confira os vínculos no cadastro de metas.</p>{analysis.units.map(unit => <p key={unit.key}>{unit.unitLabel}: {unit.attainment == null ? 'Sem base comparável completa.' : unit.attainment >= 100 ? `${formatMetric(Math.max(0, unit.produced - unit.target))} acima da meta.` : `Restam ${formatMetric(unit.gap)} para a meta.`}</p>)}{hasExternal && <p>Somente as paradas dos apontamentos. Baixas confirmadas não informam paradas.</p>}</div></details>;
 }
 
+// Keeps the sparkline slot visible while the seven-day history is still loading.
+function TrendPlaceholder({ label }) {
+  return <svg className="production-kpi-sparkline production-kpi-sparkline-loading" viewBox="0 0 100 38" role="img"
+    aria-label={`${label}: carregando os últimos 7 dias`} data-testid="kpi-sparkline-loading">
+    <path d="M2 27 L18 22 L34 25 L50 17 L66 21 L82 14 L98 18" fill="none" stroke="currentColor" strokeWidth={2.1}
+      strokeLinecap="round" strokeLinejoin="round" strokeDasharray="4 5" />
+  </svg>;
+}
+
 function ProductionTrend({ values, label }) {
   const gradient = useId();
   if (!values || values.filter(Number.isFinite).length < 2) return null;
@@ -51,7 +60,7 @@ function ProductionTrend({ values, label }) {
   </svg>;
 }
 
-export default function ExecutiveDashboard({ analysis, showCoverage = true, compact = false, trend, periodMode }) {
+export default function ExecutiveDashboard({ analysis, showCoverage = true, compact = false, trend, trendLoading = false, periodMode }) {
   if (!analysis) return null;
   const linked = Boolean(analysis.goalCoverage);
   const unavailable = linked && analysis.status !== 'ready';
@@ -96,7 +105,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true, comp
             </div>;
           })}</div> : <p className="report-metric-warning">{unavailable ? analysis.status === 'loading' ? 'Carregando base' : 'Base indisponível' : 'Sem registros'}</p>}
           <p className="executive-kpi-note">{compact ? compactNotes[field] || (field === 'attainment' ? '' : note) : note}</p>
-          {compact && <ProductionTrend values={trend?.[field]} label={label} />}
+          {compact && (trendLoading && !trend ? <TrendPlaceholder label={label} /> : <ProductionTrend values={trend?.[field]} label={label} />)}
         </article>;
       })}
     </div>

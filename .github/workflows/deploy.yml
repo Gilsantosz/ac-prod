@@ -119,6 +119,7 @@ jobs:
           LEOFLOW_ACTOR_EARLY_IF_PROOF=1 node tests/database/leoflow-consultation-workspace-proof.test.mjs
           node tests/database/leoflow-actor-early-if.test.mjs
           node tests/database/leoflow-consultation-readable-lots.test.mjs
+          node tests/database/readable-lots-transaction-cache.test.mjs
           node tests/database/dashboard-cache-ttl.test.mjs
           node tests/database/production-machine-goals.test.mjs
           node tests/database/manual-report-machine-match.test.mjs

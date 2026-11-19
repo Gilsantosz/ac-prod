@@ -91,7 +91,7 @@ async function dashboardFixture(page, baseURL) {
   return { state, count, ready, release, fixture, fence };
 }
 
-test('fontes lentas do Painel são serializadas no início, nas revisões periódicas, na recuperação e na atualização manual', async ({ page, baseURL }, testInfo) => {
+test('fontes lentas do Painel ficam limitadas a duas por vez no início, nas revisões periódicas, na recuperação e na atualização manual', async ({ page, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   const { state, count, ready, release, fixture, fence } = await dashboardFixture(page, baseURL);
@@ -106,8 +106,9 @@ test('fontes lentas do Painel são serializadas no início, nas revisões perió
     // manifest, batch and final manifest before checking an unchanged cursor.
     await expect.poll(() => count('external:') % 3).toBe(0);
     await expect.poll(() => state.active.size).toBe(0);
-    expect(state.maxFamilies).toBe(1);
-    expect(state.maxRequests).toBe(1);
+    // Produção e metas carregam juntas; nunca mais de duas fontes.
+    expect(state.maxFamilies).toBe(2);
+    expect(state.maxRequests).toBeLessThanOrEqual(3);
     const beforePoll = count('external:'), initialRevisions = state.revisionReads.length;
     await page.clock.fastForward(61_000);
     await expect.poll(() => state.revisionReads.length).toBeGreaterThan(initialRevisions);
@@ -139,7 +140,7 @@ test('fontes lentas do Painel são serializadas no início, nas revisões perió
     await page.clock.fastForward(61_000);
     await expect.poll(() => state.held.length).toBeGreaterThan(0);
     // Manual refresh joins the existing automated read rather than cancelling
-    // it or launching the other sources in parallel.
+    // it; the other sources share the remaining lane.
     await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
     // Filters and the last confirmed volume remain usable while CSV waits.
     await page.getByRole('combobox', { name: 'Turno do painel', exact: true }).click();
@@ -151,8 +152,8 @@ test('fontes lentas do Painel são serializadas no início, nas revisões perió
     release();
     await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
     await expect.poll(() => state.active.size).toBe(0);
-    expect(state.maxFamilies).toBe(1);
-    expect(state.maxRequests).toBe(1);
+    expect(state.maxFamilies).toBeLessThanOrEqual(2);
+    expect(state.maxRequests).toBeLessThanOrEqual(3);
 
     state.failExternal = true;
     await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
@@ -168,8 +169,8 @@ test('fontes lentas do Painel são serializadas no início, nas revisões perió
     await expect.poll(() => count(state.failedFamily)).toBeGreaterThan(afterError);
     await expect(auditNotice).toHaveCount(0);
     await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('10');
-    expect(state.maxFamilies).toBe(1);
-    expect(state.maxRequests).toBe(1);
+    expect(state.maxFamilies).toBeLessThanOrEqual(2);
+    expect(state.maxRequests).toBeLessThanOrEqual(3);
     expect(errors).toEqual([]);
     expect(fixture.mutations).toEqual([]);
     expect(fence.blocked.filter(row => !/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(row.origin))).toEqual([]);

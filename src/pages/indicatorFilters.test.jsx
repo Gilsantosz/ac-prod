@@ -19,7 +19,8 @@ vi.mock('@/hooks/useSectors', () => ({ useSectors: () => ({ sectors: [
   { id: 'machining', name: 'Usinagem', active: true, cells: [{ name: 'Corte' }, { name: 'Bordo' }] },
   { id: 'packing', name: 'Embalagem', active: true, cells: [{ name: 'Embalagem' }] },
 ], isAdmin: true, accessEnforced: true, isLoading: false, error: null }) }));
-vi.mock('@/hooks/useDashboardLayout', () => ({ useDashboardLayout: (order) => ({ order, hidden: [], sizes: {}, ready: true }) }));
+const layout = vi.hoisted(() => ({ hidden: [] }));
+vi.mock('@/hooks/useDashboardLayout', () => ({ useDashboardLayout: (order) => ({ order, hidden: layout.hidden, sizes: {}, ready: true }) }));
 vi.mock('@/hooks/usePerformanceAlert', () => ({ usePerformanceAlert: vi.fn() }));
 vi.mock('@/hooks/useEfficiencyDropAlert', () => ({ useEfficiencyDropAlert: vi.fn() }));
 vi.mock('@/hooks/useLowEfficiencyAlert', () => ({ useLowEfficiencyAlert: () => ({ open: false, alerts: [], dismiss: vi.fn() }) }));
@@ -60,6 +61,7 @@ async function selectRadix(label, text) {
   fireEvent.click(await screen.findByRole('option', { name: text, exact: true }));
 }
 beforeEach(() => {
+  layout.hidden = [];
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
   HTMLElement.prototype.hasPointerCapture = () => false;
   HTMLElement.prototype.setPointerCapture = () => {};
@@ -139,6 +141,16 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await selectRadix('Turno do painel', '1º Turno');
     await waitFor(() => expect(data('dashboard-export').every((entry) => entry.source !== 'official_missing_csv')).toBe(true));
     expect(screen.getByLabelText('Origem das baixas confirmadas')).toHaveTextContent('O turno selecionado exclui');
+  });
+
+  it('com o acompanhamento mensal escondido, o histórico de CSV cobre só os 6 dias dos minigráficos', async () => {
+    layout.hidden = ['monthlyTracker'];
+    mount(Dashboard);
+    fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-19' } });
+    await waitFor(() => expect(mocks.external.mock.calls.map(([, , options]) => options.dateRange))
+      .toEqual(expect.arrayContaining([{ from: '2026-08-13', to: '2026-08-18' }])));
+    expect(mocks.external.mock.calls.map(([, , options]) => options.dateRange.from).every(from => from >= '2026-08-13')).toBe(true);
+    expect(await screen.findByText(/Minigráficos dos últimos 7 dias/)).toBeInTheDocument();
   });
 
   it('CSV participa do mês e período e é consultado outra vez na atualização manual', async () => {

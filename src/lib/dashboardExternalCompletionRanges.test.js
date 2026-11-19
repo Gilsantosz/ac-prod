@@ -16,6 +16,18 @@ describe('carregamento prioritário do painel', () => {
     const active = { from: '2026-01-01', to: '2026-12-31' };
     expect(dashboardExternalCompletionRanges({ ...active, mode, valid: true }, { startDate: active.from })).toEqual({ active, history: null });
   });
+  it.each([
+    ['2026-11-19', '2026-10-25', '2026-11-13', '2026-11-18'],
+    ['2026-03-02', '2026-02-22', '2026-02-24', '2026-03-01'],
+    ['2027-01-03', '2026-12-25', '2026-12-28', '2027-01-02'],
+  ])('sem painel mensal, %s lê só os 6 dias dos minigráficos', (day, start, from, to) => {
+    const ranges = dashboardExternalCompletionRanges({ mode: 'day', valid: true, from: day, to: day }, { startDate: start }, { monthly: false });
+    expect(ranges).toEqual({ active: { from: day, to: day }, history: { from, to } });
+  });
+  it('sem painel mensal, nunca começa antes do histórico autorizado', () => {
+    const ranges = dashboardExternalCompletionRanges({ mode: 'day', valid: true, from: '2026-11-03', to: '2026-11-03' }, { startDate: '2026-10-30' }, { monthly: false });
+    expect(ranges.history).toEqual({ from: '2026-10-30', to: '2026-11-02' });
+  });
   it('não consulta histórico em um filtro inválido', () => {
     expect(dashboardExternalCompletionRanges({ mode: 'day', valid: false, from: '', to: '' }, {} ).history).toBeNull();
   });

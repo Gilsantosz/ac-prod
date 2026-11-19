@@ -121,6 +121,8 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
     ...summary, rows: result?.rows || [], summary: canonicalSummary, population, page, page_size: pageSize, has_more: Boolean(result?.has_more),
     filtered_records: totals?.filtered_records ?? 0, filtered_quantity: totals?.filtered_quantity ?? 0,
     page_pending: (!result || !totals || pastEnd) && !readError && !revisionBlocked,
+    // Totals of a new filter are unknown until its first page arrives: never show them as zero.
+    totals_pending: !totals && !readError && !revisionBlocked,
     page_error: readError?.message || (revisionBlocked ? 'A composição mudou. Atualize a consulta.' : null),
   } : null;
   useLayoutEffect(() => {

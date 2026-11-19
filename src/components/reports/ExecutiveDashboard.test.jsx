@@ -24,3 +24,15 @@ it('preserva o estado pendente e a ausência de cobertura ao mudar apenas sua po
   rerender(<ExecutiveGoalCoverage analysis={null} />);
   expect(screen.queryByText('Base aguardando confirmação')).not.toBeInTheDocument();
 });
+it('reserva o minigráfico enquanto os 7 dias carregam e o desenha quando chegam', () => {
+  const { rerender } = render(<ExecutiveDashboard analysis={analysis} compact trendLoading />);
+  expect(screen.getAllByTestId('kpi-sparkline-loading')).toHaveLength(4);
+  expect(screen.getByRole('img', { name: 'Produção registrada: carregando os últimos 7 dias' })).toBeInTheDocument();
+  const trend = { produced: [10, 20, 30, null, 40, 50, 60], target: [100, 100, 100, 100, 100, 100, 100], attainment: [null, null, null, null, null, null, 50], downtime: [] };
+  rerender(<ExecutiveDashboard analysis={analysis} compact trend={trend} />);
+  expect(screen.queryByTestId('kpi-sparkline-loading')).not.toBeInTheDocument();
+  expect(screen.getByRole('img', { name: /^Produção registrada, últimos 7 dias/ })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: /^Meta vigente do período, últimos 7 dias/ })).toBeInTheDocument();
+  // Sem dois pontos conhecidos não há linha para desenhar.
+  expect(screen.queryByRole('img', { name: /^Atingimento da meta, últimos/ })).not.toBeInTheDocument();
+});
