@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Box, Drill, Eye, EyeOff, Hammer, Loader2, Lock, Mail, Moon, PanelTop, Scissors, ShieldAlert, Sun } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { getDefaultLandingPage } from '@/config/appRoutes';
+import { readSessionNavigation } from '@/lib/sessionNavigation';
 import { useTheme } from '@/hooks/useTheme';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,7 +40,7 @@ export default function Login() {
   useEffect(() => {
     // Finish entry when a valid session recovers after a transient failure.
     if (!loading && user && isAuthenticated && !isLoadingAuth && !authError) {
-      navigate(getDefaultLandingPage(user) ?? '/', { replace: true });
+      navigate(readSessionNavigation(user) ?? getDefaultLandingPage(user) ?? '/', { replace: true });
     }
   }, [loading, user, isAuthenticated, isLoadingAuth, authError, navigate]);
 
