@@ -138,8 +138,12 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const period = useMemo(() => selectedPeriod.valid ? { from: selectedPeriod.from, to: selectedPeriod.to }
     : { from: filters.date, to: filters.date }, [selectedPeriod, filters.date]);
   const periodOptions = useMemo(() => ({ cellNames: scope.cellNames, ...(dayMode || annualMode ? {} : { period: selectedPeriod }) }), [scope.cellNames, dayMode, annualMode, selectedPeriod]);
+  const { order, hidden, sizes, grid, configuration, configure, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS, LAYOUT_OPTIONS);
+  // Only the monthly panel needs the whole month of CSV completions; the card
+  // sparklines read the six previous days and appear much sooner.
+  const monthlyHistory = !hidden.includes('monthlyTracker');
   const externalRanges = useMemo(() => dashboardExternalCompletionRanges(selectedPeriod,
-    getDashboardPeriodRange(filters.date, filters.year, selectedPeriod.valid ? selectedPeriod : undefined)), [selectedPeriod, filters.date, filters.year]);
+    getDashboardPeriodRange(filters.date, filters.year, selectedPeriod.valid ? selectedPeriod : undefined), { monthly: monthlyHistory }), [selectedPeriod, filters.date, filters.year, monthlyHistory]);
 
   const requestFingerprint = JSON.stringify([actorKey, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to]);
   const queryIdentity = JSON.stringify([actorKey, scope.id, scope.cellNames]);
@@ -423,7 +427,6 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const lowEff = useLowEfficiencyAlert(lowEffAlerts);
 
   const chartsRef = useRef(null);
-  const { order, hidden, sizes, grid, configuration, configure, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS, LAYOUT_OPTIONS);
 
   const panels = useMemo(() => {
     const result = [
@@ -496,7 +499,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     <div className="productivity-meta">
       <p className="text-xs text-muted-foreground" role="status">
         {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas às ${productionTime.format(goalsUpdatedAt)}.` : 'Aguardando metas.'}
-        {needsExternal && externalRanges.history && (historyError ? ' Falha na consulta do histórico mensal.' : !historyUpdatedAt ? ' Carregando histórico mensal…' : '')}
+        {needsExternal && externalRanges.history && (historyError ? ` Falha na consulta do histórico ${monthlyHistory ? 'mensal' : 'dos últimos 7 dias'}.` : !historyUpdatedAt ? ` Carregando histórico ${monthlyHistory ? 'mensal' : 'dos últimos 7 dias'}…` : '')}
       </p>
       {!kiosk && <details className="productivity-help"><summary>Como organizar</summary><p>Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</p></details>}
       <ExecutiveGoalCoverage analysis={selectedPeriod.valid ? analysis : null} />
@@ -589,7 +592,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       </div>}
       {selectedPeriod.valid && needsExternal && externalError && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
 
-      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} compact trend={executiveTrend} periodMode={selectedPeriod.mode} />}
+      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} compact trend={executiveTrend} trendLoading={dayMode && historyStatus === 'loading' && analysisStatus !== 'error'} periodMode={selectedPeriod.mode} />}
       <div key="sortable-panels" className="productivity-charts">
         <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}

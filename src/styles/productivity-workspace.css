@@ -73,6 +73,11 @@
 .productivity-workspace .production-kpis-compact .executive-kpi-note { color: var(--production-muted); font-size: 10px; margin-top: 7px; }
 .production-kpi-sparkline { display: block; color: var(--kpi-color, #289df2); width: clamp(45px, 7vw, 98px); height: 39px; position: absolute; right: 12px; top: 40px; }
 .production-kpis-compact .report-executive-card:has(.production-kpi-sparkline) > div:nth-child(2) { margin-right: clamp(45px, 7vw, 98px); }
+.production-kpi-sparkline-loading { opacity: .28; }
+@media (prefers-reduced-motion: no-preference) {
+  .production-kpi-sparkline-loading { animation: production-kpi-sparkline-wait 1.6s ease-in-out infinite; }
+}
+@keyframes production-kpi-sparkline-wait { 50% { opacity: .12; } }
 
 .productivity-workspace .panel-move-handle { left: auto; transform: none; right: 11px; top: 9px; width: 24px; height: 21px; }
 .productivity-workspace .modern-chart-header { padding-right: 24px; }

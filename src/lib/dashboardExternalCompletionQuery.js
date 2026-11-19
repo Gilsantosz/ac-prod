@@ -14,12 +14,21 @@ export function isTransientDashboardCompletionError(error) {
 
 // Day cards must not wait for the monthly audit ledger. Historical data ends
 // before the selected day, so merging the two responses cannot double count it.
-export function dashboardExternalCompletionRanges(period, historyRange) {
+// The card sparklines and the weekly trend only read the six previous days; the
+// whole month (~24 CSV lots, seconds each on a cold server cache) is read only
+// while a monthly panel is on screen, otherwise the sparklines took minutes.
+export const DASHBOARD_TREND_HISTORY_DAYS = 6;
+export function dashboardExternalCompletionRanges(period, historyRange, { monthly = true } = {}) {
   const active = { from: period.from, to: period.to };
   if (!period.valid || period.mode !== 'day' || historyRange.startDate >= period.from) return { active, history: null };
-  const previous = new Date(`${period.from}T12:00:00Z`);
-  previous.setUTCDate(previous.getUTCDate() - 1);
-  return { active, history: { from: historyRange.startDate, to: previous.toISOString().slice(0, 10) } };
+  const shift = days => {
+    const date = new Date(`${period.from}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const weekStart = shift(-DASHBOARD_TREND_HISTORY_DAYS);
+  const from = monthly || weekStart < historyRange.startDate ? historyRange.startDate : weekStart;
+  return { active, history: { from, to: shift(-1) } };
 }
 
 export function dashboardExternalCompletionRefreshOptions({ annualMode = false, historical = false } = {}) {
