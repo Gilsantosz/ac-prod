@@ -19,6 +19,7 @@ import { resolveSessionPolicy } from '@/lib/sessionPolicy';
 import SessionTimeoutWarning from '@/components/auth/SessionTimeoutWarning';
 import { isAuthAccessDeniedError, isInvalidAuthSessionError } from '@/lib/authErrors';
 import { markSectorFreshLogin } from '@/lib/savedSector';
+import { clearSessionNavigation } from '@/lib/sessionNavigation';
 
 const AuthContext = createContext();
 const AUTH_STEP_TIMEOUT_MS = 3000;
@@ -129,6 +130,7 @@ export const AuthProvider = ({ children }) => {
     lockAuthSession(reason);
     clearPersistedAuthSession();
     clearSessionActivity();
+    clearSessionNavigation();
     markSectorFreshLogin();
     checkInactivityRef.current = () => true;
     userRef.current = null;
@@ -193,6 +195,7 @@ export const AuthProvider = ({ children }) => {
       return null;
     }
     if (freshLogin || !getLastSessionActivity()) recordSessionActivity();
+    if (freshLogin) clearSessionNavigation();
     persistAuthSession(session);
     userRef.current = profile;
     setUser(profile);
@@ -252,6 +255,7 @@ export const AuthProvider = ({ children }) => {
         generationRef.current += 1;
         lockAuthSession('logout');
       }
+      if (event === 'SIGNED_OUT') clearSessionNavigation();
       if (event === 'SIGNED_IN' && !loginPendingRef.current && !isAuthSessionLocked()) {
         alignSessionIdentity(session);
       }

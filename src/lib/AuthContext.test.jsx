@@ -39,6 +39,7 @@ vi.mock('@/lib/systemSettingsService', () => ({
 
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import { readSessionNavigation, saveSessionNavigation } from '@/lib/sessionNavigation';
 import { clearSessionActivity, getLastSessionActivity, recordSessionActivity, requestSessionActivity } from '@/lib/sessionActivity';
 
 const NOW = Date.UTC(2026, 8, 5, 12);
@@ -146,10 +147,12 @@ describe('AuthProvider inactivity', () => {
 
   it('não deixa a primeira interação após suspensão ressuscitar a sessão vencida', async () => {
     await start();
+    saveSessionNavigation(profile, '/pcp/historico');
     vi.setSystemTime(NOW + 3 * 60_000);
     act(() => { expect(requestSessionActivity()).toBe(false); });
     expect(context.isAuthenticated).toBe(false);
     expect(getLastSessionActivity()).toBeNull();
+    expect(readSessionNavigation(profile)).toBeNull();
   });
 
   it('recusa um callback de scanner tardio mesmo depois de desmontar o monitor autenticado', async () => {
@@ -170,11 +173,13 @@ describe('AuthProvider inactivity', () => {
 
   it('uma busca de perfil pendente não autentica novamente após logout', async () => {
     await start();
+    saveSessionNavigation(profile, '/pcp/historico');
     const pending = deferred();
     mocks.profile.mockReturnValueOnce(pending.promise);
     act(() => mocks.authListener('SIGNED_IN', session));
     await advance(1);
     await act(async () => { await context.logout(false); });
+    expect(readSessionNavigation(profile)).toBeNull();
     await act(async () => { pending.resolve({ data: profile }); });
     expect(context.isAuthenticated).toBe(false);
     expect(mocks.lock).toEqual({ reason: 'logout' });
@@ -182,11 +187,13 @@ describe('AuthProvider inactivity', () => {
 
   it('SIGNED_OUT externo invalida uma busca de perfil ainda em voo', async () => {
     await start();
+    saveSessionNavigation(profile, '/pcp/historico');
     const pending = deferred();
     mocks.profile.mockReturnValueOnce(pending.promise);
     act(() => mocks.authListener('SIGNED_IN', session));
     await advance(1);
     act(() => mocks.authListener('SIGNED_OUT', null));
+    expect(readSessionNavigation(profile)).toBeNull();
     await advance(1);
     await act(async () => { pending.resolve({ data: profile }); });
     expect(context.isAuthenticated).toBe(false);
