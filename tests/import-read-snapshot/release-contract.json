@@ -1,6 +1,6 @@
 {
-  "migrationVersion": "20261114030000",
-  "releaseVersion": "20261114_dashboard_first_compute_v1",
+  "migrationVersion": "20261119160000",
+  "releaseVersion": "20261119_dashboard_batch_keyed_reads_v1",
   "contract": "dashboard-external-completion/2/batch/922d2731ecb1823d871bf0a59d3bb6cf",
-  "markerBody": "2eac6ecd2dab67f7696b3e0e2329ab7d"
+  "markerBody": "286be60021d16962d1c819766f1e82fa"
 }
