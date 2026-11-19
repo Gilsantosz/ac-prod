@@ -12,6 +12,7 @@ import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import AuthRouteBoundary from '@/components/auth/AuthRouteBoundary';
+import SessionNavigation from '@/components/auth/SessionNavigation';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Toaster as SonnerToaster } from 'sonner';
@@ -83,7 +84,7 @@ const AcProdRedirect = () => {
   const location = useLocation();
   const cleanPath = location.pathname.replace(/^\/ac-prod/, '');
   const target = cleanPath === '' ? '/' : cleanPath;
-  return <Navigate to={target} replace />;
+  return <Navigate to={`${target}${location.search}${location.hash}`} replace />;
 };
 
 const MissingSupabaseConfiguration = () => (
@@ -257,7 +258,7 @@ function App() {
           <AppRouter {...(!isElectron ? { basename: routerBase } : {})}>
             <CustomTitleBar />
             <ScrollToTop />
-            <SectorWorkspaceProvider><AuthenticatedApp /></SectorWorkspaceProvider>
+            <SessionNavigation><SectorWorkspaceProvider><AuthenticatedApp /></SectorWorkspaceProvider></SessionNavigation>
           </AppRouter>
 
           <Toaster />

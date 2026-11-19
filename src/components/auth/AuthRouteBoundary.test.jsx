@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AuthRouteBoundary from './AuthRouteBoundary';
 import Login from '@/pages/Login';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import { saveSessionNavigation } from '@/lib/sessionNavigation';
 
 const mocks = vi.hoisted(() => ({ auth: {}, login: vi.fn() }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => mocks.auth }));
@@ -29,6 +30,27 @@ beforeEach(() => {
 });
 
 describe('formulário de autenticação estável durante recuperação', () => {
+  it('conserva uma página privada durante indisponibilidade e oferece nova validação', () => {
+    mocks.auth.authError = { type: 'auth_unavailable' };
+    const view = render(tree('/relatorios?tab=trend'));
+    expect(screen.getByText('Reconectando sua sessão')).toBeInTheDocument();
+    expect(screen.queryByText('Relatórios liberados')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Tentar novamente'));
+    expect(mocks.auth.checkUserAuth).toHaveBeenCalledTimes(1);
+    mocks.auth = { ...mocks.auth, authError: null, isAuthenticated: true, user: { id: 'user', role: 'admin' } };
+    view.rerender(tree('/relatorios?tab=trend'));
+    expect(screen.getByText('Relatórios liberados')).toBeInTheDocument();
+  });
+
+  it('sessão já ativa na entrada pública retorna à última página autorizada', async () => {
+    const user = { id: 'user', role: 'admin' };
+    saveSessionNavigation(user, '/relatorios?tab=trend');
+    mocks.auth = { ...mocks.auth, isAuthenticated: true, user };
+    render(tree('/login'));
+    expect(await screen.findByText('Relatórios liberados')).toBeInTheDocument();
+    expect(mocks.login).not.toHaveBeenCalled();
+  });
+
   it('mantém os campos digitados durante repetidas validações de sessão', () => {
     const view = render(tree('/login'));
     const email = screen.getByLabelText('E-mail Corporativo');
