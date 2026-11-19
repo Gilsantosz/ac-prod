@@ -282,6 +282,18 @@
 .productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-note { margin: auto 0 0; padding-top: 7px; font-size: 14px; }
 .productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-note:empty { display: none; }
 .productivity-workspace:not(.productivity-tv) .production-kpi-sparkline { width: clamp(57px, 7.1vw, 125px); height: 48px; top: 53px; right: 18px; }
+/* The KPI value never breaks inside a number (11.14|4). In a narrow card the
+   sparkline moves to the bottom corner beside the note instead of squeezing the
+   value; wide cards keep it beside the value, as in the shift center. */
+@media (min-width: 768px) {
+  :root .leoflow-workspace .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-card { container-type: inline-size; }
+  .productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-value { overflow-wrap: normal; white-space: nowrap; }
+  @container (max-width: 420px) {
+    .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-card:has(.production-kpi-sparkline) > div:nth-child(2) { margin-right: 0; }
+    .productivity-workspace:not(.productivity-tv) .production-kpis-compact .production-kpi-sparkline { top: auto; bottom: 15px; right: 16px; width: 92px; height: 34px; }
+    .productivity-workspace:not(.productivity-tv) .production-kpis-compact .report-executive-card:has(.production-kpi-sparkline) .executive-kpi-note { padding-right: 100px; }
+  }
+}
 .productivity-workspace:not(.productivity-tv) .productivity-charts > .dashboard-resizable-grid { margin-top: 0; }
 .productivity-workspace:not(.productivity-tv) .dashboard-panel-content > .modern-chart-card { border-radius: 14px; padding: 15px; box-shadow: 0 2px 5px #192e4010; }
 .productivity-workspace:not(.productivity-tv) .modern-chart-title { color: var(--production-text); font-size: clamp(15px, 1.04vw, 19px); }
