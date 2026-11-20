@@ -310,7 +310,10 @@ await db.query("SELECT set_config('test.authorized','true',false)");
  await db.query("INSERT INTO public.promob_import_batches(id,general_lot_code,file_name,created_at,test_sector) VALUES($1,'016012','painel-edi.csv',now(),$2)",[edBatch,sector]);
  await db.query("INSERT INTO public.production_orders(id,order_number,created_at,test_sector) VALUES($1,'147217',now(),$2)",[edOrder,sector]);
  await db.query("INSERT INTO public.production_lots(id,lot_code,production_order_id,pcp_import_batch_id,created_at,test_sector) VALUES($1,'016012.1',$2,$3,now(),$4)",[edLot,edOrder,edBatch,sector]);
- const edPieces=CONSULTATION_CATEGORY_CASES.map((item,n)=>({id:id(91000+n),traceability_code:'ED'+String(n).padStart(6,'0'),is_active:true,is_replacement:false,
+ // The construction migration has its own full classifier/crosspiece suite.
+ // This rollback fixture exercises the earlier Painel Edi migration in isolation.
+ const edCases=CONSULTATION_CATEGORY_CASES.filter(item=>!/^TRAVESSA MARANELL?O/.test(item.piece.piece_name));
+ const edPieces=edCases.map((item,n)=>({id:id(91000+n),traceability_code:'ED'+String(n).padStart(6,'0'),is_active:true,is_replacement:false,
   route_steps:['cut','edge'],completed_steps:['cut'],lot_id:edLot,production_order_id:edOrder,pcp_import_batch_id:edBatch,test_sector:sector,...item.piece}));
  for(const row of edPieces){const keys=Object.keys(row);await db.query('INSERT INTO public.production_pieces('+keys.join(',')+') VALUES('+keys.map((_,i)=>'$'+(i+1)).join(',')+')',Object.values(row));}
  const screenshotId=edPieces[0].id;
@@ -332,7 +335,7 @@ await db.query("SELECT set_config('test.authorized','true',false)");
  eq(await authority()>authorityBefore,true,'invalida a revisão global da consulta');
  eq(await storedCategories(screenshotId),['painel_edi','joinery'],'peça já gravada é recalculada para Painel Edi');
  eq(await value('SELECT categories FROM private.consultation_source_features_v2 WHERE import_id=$1',[edImport]),['painel_edi','joinery'],'linha do arquivo oficial é recalculada');
- for(const [n,item] of CONSULTATION_CATEGORY_CASES.entries()){
+ for(const [n,item] of edCases.entries()){
   eq(await storedCategories(edPieces[n].id),classifyConsultationPiece(item.piece).categories,'banco = frontend (gravado): '+item.note);
   eq(await value('SELECT categories FROM private.consultation_features_v2($1)',[item.piece]),item.categories,'banco = caso esperado: '+item.note);
  }
@@ -443,3 +446,4 @@ if(process.env.LEOFLOW_WRITE_EVIDENCE==='1') {
 }
 console.log(JSON.stringify(evidence));
 await db.close();
+

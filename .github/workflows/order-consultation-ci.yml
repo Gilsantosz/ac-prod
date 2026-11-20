@@ -8,6 +8,11 @@ on:
       - 'src/hooks/usePagedConsultation*'
       - 'src/lib/consultationMeasures*'
       - 'src/lib/pieceProjectSpecification*'
+      - 'src/lib/pieceConstruction*'
+      - 'src/components/consultation/**'
+      - 'supabase/migrations/*piece_construction*'
+      - 'supabase/rollbacks/*piece_construction*'
+      - 'supabase/tests/fixtures/construction_features_before.sql'
       - 'src/lib/exportOrderConsultation*'
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
@@ -21,6 +26,11 @@ on:
       - 'src/hooks/usePagedConsultation*'
       - 'src/lib/consultationMeasures*'
       - 'src/lib/pieceProjectSpecification*'
+      - 'src/lib/pieceConstruction*'
+      - 'src/components/consultation/**'
+      - 'supabase/migrations/*piece_construction*'
+      - 'supabase/rollbacks/*piece_construction*'
+      - 'supabase/tests/fixtures/construction_features_before.sql'
       - 'src/lib/exportOrderConsultation*'
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
@@ -62,6 +72,11 @@ jobs:
         run: |
           node tests/order-consultation/access-database.mjs
           node tests/order-consultation/ongoing-lots-database.mjs
+      - name: Conjuntos montados, componentes e isolamento da origem
+        run: |
+          npx vitest run src/lib/pieceConstructionModel.test.js src/lib/pieceConstructionService.test.js src/components/consultation/PieceConstructionDetails.test.jsx
+          node tests/order-consultation/construction-database.mjs
       - name: Lint da interface
         run: npx eslint src/pages/OrderConsultation.jsx src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx --quiet
+
 

@@ -52,11 +52,18 @@ const rules = [
 const exclusiveCategories = [['painel_edi', 'paileo']];
 // Consultation grouping only: never adds or completes a production route step.
 const joineryProducts = new Set(['tamburato','sorrento','pivotante','mao_francesa','gallardo','maranello','regua','paileo','painel_edi']);
+export const isMaranelloCrosspiece = piece => {
+  const text = normalize(`${piece?.piece_name || ''} ${piece?.description || ''}`);
+  return /\btravessas?\b/.test(text) && /\bmaranell?os?\b/.test(text);
+};
+// Travessas belong to the common flow; historical route/readings remain intact.
+export const isCommonMaranelloCrosspiece = isMaranelloCrosspiece;
 export function classifyConsultationPiece(piece) {
   const text=normalize(`${piece.piece_name || ''} ${piece.description || ''}`);
   const material=normalize(piece.material);
   const categories=[], reasons=[], review_reasons=[];
   for (const [code,pattern] of rules) {
+    if (code === 'maranello' && isMaranelloCrosspiece(piece)) continue;
     if (pattern.test(text)) {
       categories.push(code);
       reasons.push({category:code,source:'Texto importado',detail:`${CATEGORY_LABELS[code]} identificado no nome/descrição. Conta peças/componentes, não conjuntos montados.`});
@@ -69,7 +76,8 @@ export function classifyConsultationPiece(piece) {
   }
   const joinerySteps = [piece.current_stage, ...(Array.isArray(piece.route_steps) ? piece.route_steps : []),
     ...(Array.isArray(piece.completed_steps) ? piece.completed_steps : [])].map(canonicalStep);
-  const registeredJoinery = piece.manual_joinery === true || piece.requires_joinery === true || joinerySteps.includes('joinery');
+  const registeredJoinery = !isCommonMaranelloCrosspiece(piece)
+    && (piece.manual_joinery === true || piece.requires_joinery === true || joinerySteps.includes('joinery'));
   const productJoinery = categories.filter(category => joineryProducts.has(category));
   if (registeredJoinery || productJoinery.length) {
     categories.push('joinery');
@@ -92,7 +100,7 @@ export function classifyConsultationPiece(piece) {
     packaging={code:'review',label:'Embalagem a revisar',detail:'Confirmar o tipo do produto antes de definir a embalagem.'};
   }
   if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
-  return {categories,reasons,packaging,review_reasons,needs_review:review_reasons.length>0,version:4};
+  return {categories,reasons,packaging,review_reasons,needs_review:review_reasons.length>0,version:5};
 }
 const logisticsSteps = new Set(['packaging', 'shipping']);
 export function consultationProgress(piece, { includeLogistics = false, routeMode } = {}) {

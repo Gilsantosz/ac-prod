@@ -16,6 +16,7 @@ import { getPcpOrderLoadCode } from '@/lib/pcpOrderLoadService';
 import { consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
 import PieceDrawingPreview from './PieceDrawingPreview';
 import PieceIdentificationCodes from './PieceIdentificationCodes';
+import PieceConstructionDetails from './PieceConstructionDetails';
 import './consultation-reference-modals.css';
 
 const PieceAssemblyPanel = lazy(() => import('@/components/assembly/PieceAssemblyPanel'));
@@ -100,6 +101,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
           </section>
         </div>
       </div>
+      <PieceConstructionDetails key={`${sector?.id}:${sector?.generation}:${piece.id}`} piece={piece} sector={sector} fallbackPiece={sourceOrderPiece} replacementOrderId={replacementOrderId} />
       <div className="piece-reference-review-grid">
         <section className="piece-reference-panel piece-reference-highlights"><h4><AlertTriangle aria-hidden="true" />Motivos dos destaques</h4>
           <div>{classification.reasons.map((reason, index) => <details key={index} className="piece-reference-reason"><summary><span>{CATEGORY_LABELS[reason.category] || reason.category}</span><strong>{reason.detail}</strong></summary><p>Origem: {reason.source} · Regra v{classification.version}</p></details>)}
