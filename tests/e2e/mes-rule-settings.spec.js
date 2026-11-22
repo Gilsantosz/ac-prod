@@ -188,7 +188,8 @@ test('o endereço dedicado abre a configuração e o formulário cabe no celular
 }) => {
   const state = await setup(page);
   await page.goto('automacoes');
-  await expect(page).toHaveURL(/\/automacoes$/);
+  await expect(page).toHaveURL(/\/configuracoes\?tab=alerts$/);
+  await expect(page.getByRole('tab', { name: 'Alertas e automações', exact: true })).toHaveAttribute('data-state', 'active');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Nova regra', exact: true }).click();
   const editor = page.getByRole('region', { name: 'Editor da regra MES', exact: true });

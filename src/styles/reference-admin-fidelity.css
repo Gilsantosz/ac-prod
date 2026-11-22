@@ -20,7 +20,10 @@
 .lf4-settings .reference-settings-general a strong{font-size:14px}.lf4-settings .reference-settings-general a strong+span{font-size:12px;line-height:1.4}
 .lf4-settings .reference-settings-footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px;padding:15px 0 0}.lf4-settings .lf4-save-state{margin-left:auto;color:var(--r4-muted);font-size:12px}.lf4-settings .reference-settings-footer button{min-height:40px;border-radius:9px}.lf4-settings .reference-settings-footer button[type=submit]{background:var(--r4-blue);color:white}
 .lf4-settings .reference-session-help{margin-top:12px;padding:4px 0;border:0;background:none;box-shadow:none}.lf4-settings .reference-session-help summary{font-size:11px;font-weight:500}
-.lf4-settings-child>[dir=ltr]{display:flex;flex-direction:column}.lf4-settings-child .reference-settings-tabs{order:2;margin:22px 0 0}.lf4-settings-child>[dir=ltr]>[role=tabpanel]{order:1;margin:0}
+/* Settings areas: always above the content and pinned while the page scrolls. */
+.lf4-settings .lf4-settings-nav{position:sticky;top:0;z-index:20;margin:0 calc(-1*clamp(16px,2vw,30px));padding:8px clamp(16px,2vw,30px);background:hsl(var(--background))}
+.lf4-settings>[dir=ltr]>[role=tabpanel]{margin-top:12px}
+@media(max-width:640px){.lf4-settings .lf4-settings-nav{margin:0 -14px;padding:8px 14px}}
 .lf4-operators .cells-page-header{align-items:center;background:none;border:0;box-shadow:none;margin:0 0 18px;padding:0;max-width:none}.lf4-operators .cells-page-header h1{color:var(--r4-ink)}.lf4-operators .cells-page-header p:last-child{font-size:14px;color:var(--r4-muted);margin-top:4px}
 .lf4-operators .cells-header-actions button{height:41px;min-height:0;border-radius:10px;padding:0 16px}.lf4-operators .cells-primary-button{background:var(--r4-blue);color:white}
 .lf4-operator-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}.lf4-op-metric{--tone:#2271ff;display:grid;grid-template-columns:46px minmax(0,1fr);gap:13px;align-items:start;padding:16px 15px;min-height:99px;border:1px solid var(--r4-edge);border-left:3px solid var(--tone);border-radius:11px;background:var(--r4-card);box-shadow:0 3px 13px #152b4505}.lf4-op-metric[data-tone=green]{--tone:#00ab71}.lf4-op-metric[data-tone=amber]{--tone:#f19100}.lf4-op-metric[data-tone=red]{--tone:#ef4156}

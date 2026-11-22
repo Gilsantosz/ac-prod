@@ -9,7 +9,7 @@ const admin = { id: 'admin-1', role: 'admin', permissions: {} };
 const pages = {
   operation: ['/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto'],
   consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote'],
-  management: ['/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
+  management: ['/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
   admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes'],
 };
@@ -66,6 +66,24 @@ describe('organização e busca do menu lateral', () => {
     }
   });
 
+  it('mostra o Controle Estatístico somente dentro da Qualidade, sem duplicá-lo no menu Gestão', () => {
+    const management = buildSidebarGroups(admin).find(group => group.key === 'management');
+    expect(management.items.map(item => item.path)).not.toContain('/qualidade/controle-estatistico');
+    expect(allItems(buildSidebarGroups(admin, 'controle estatistico')).map(item => item.path)).toEqual([]);
+    expect(allItems(buildSidebarGroups(admin)).some(item => item.sidebarSlot)).toBe(false);
+  });
+
+  it('mantém um caminho no menu para quem consulta apenas o OEE, no lugar da Qualidade', () => {
+    const reader = { id: 'oee-reader', role: 'viewer', permissions: { view_oee: true, view_quality: false } };
+    const management = buildSidebarGroups(reader).find(group => group.key === 'management');
+    const fallback = management.items.find(item => item.sidebarSlot === '/qualidade');
+    expect(fallback).toMatchObject({ path: '/qualidade/controle-estatistico', label: 'Controle Estatístico' });
+    expect(management.items.some(item => item.path === '/qualidade')).toBe(false);
+    expect(activeSidebarPath('/qualidade/controle-estatistico/oee')).toBe(fallback.sidebarSlot);
+    const blocked = { id: 'none', role: 'viewer', permissions: { view_oee: false, view_quality: false } };
+    expect(allItems(buildSidebarGroups(blocked)).some(item => item.path.startsWith('/qualidade'))).toBe(false);
+  });
+
   it('move Operadores para Pessoas sem exigir a permissão de pessoas ou concedê-la', () => {
     const user = { id: 'operator-view', role: 'operator', permissions: { view_operators: true, view_people_capacity: false } };
     const people = buildSidebarGroups(user).find(group => group.key === 'people');
@@ -91,7 +109,8 @@ describe('página selecionada e subrotas do menu', () => {
     ['/integracoes/promob', '/pcp'], ['/rotas-produtivas', '/pcp'],
     ['/rastreabilidade/marcenaria', '/marcenaria'], ['/rastreabilidade/alertas', '/alertas-mes'],
     ['/alertas-mes/dashboard', '/alertas-mes'], ['/reposicao/posto', '/reposicao/posto'],
-    ['/oee', '/qualidade/controle-estatistico'], ['/qualidade/nao-conformidades', '/qualidade'],
+    ['/oee', '/qualidade'], ['/qualidade/controle-estatistico/oee', '/qualidade'],
+    ['/qualidade/controle-estatistico', '/qualidade'], ['/qualidade/nao-conformidades', '/qualidade'],
     ['/acompanhamento-lotes', '/integridade-lote'],
     ['/pcp/historico', '/pcp'], ['/integracoes/promob/historico', '/pcp'],
     ['/relatorio-producao-manual', '/relatorio-producao-manual'], ['/entrada-manual', null],

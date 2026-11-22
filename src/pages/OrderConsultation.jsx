@@ -200,7 +200,8 @@ export default function OrderConsultation() {
     source_row_count: officialImport.source_item_count,
   } : reconciliationData?.selection : null;
   const requestedView = consultationMode.scope === reconciliationScope ? consultationMode.value
-    : navigation.view || (pagedReads && !fromPcp && !navigation.status ? 'live' : undefined);
+    // Closed production has no pending pieces: open its complete composition.
+    : navigation.view || (pagedReads && !fromPcp && !navigation.status && !detail.data?.target?.production_closed ? 'live' : undefined);
   const activeCsvId = reconciliationReadable && reconciliationData?.active?.state === 'completed' ? reconciliationData.active.id : null;
   const awaitingPagedImport = pagedReads && Boolean(activeCsvId && activeCsvId !== officialImport?.id);
   // The status read may settle after the composition, or see a more recent CSV.
@@ -433,7 +434,7 @@ export default function OrderConsultation() {
     event.preventDefault();
     if (!text.trim()) return;
     // A dimension sequence typed in the main search remains inside the open lot.
-    if (validTarget && kind !== 'piece' && mode !== 'barcode' && mode !== 'load' && parseConsultationMeasureSearch(text)?.length > 1) {
+    if (validTarget && kind !== 'piece' && !['barcode', 'load', 'piece'].includes(mode) && parseConsultationMeasureSearch(text)?.length > 1) {
       applyMeasurements(text.trim()); setText(''); setResultRequest(current => current + 1); return;
     }
     resetFilters(); setCodeCursors([]); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
@@ -601,19 +602,19 @@ export default function OrderConsultation() {
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="space-y-1.5 text-xs font-semibold">Consultar por
           <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-64`}>
-            <option value="lot">Lote</option><option value="order">Pedido</option><option value="load">Carga</option><option value="barcode">Código de barras / usinagem</option>
+            <option value="lot">Lote</option><option value="order">Pedido</option><option value="load">Carga</option><option value="barcode">Código de barras / usinagem</option><option value="piece">Medidas ou descrição da peça</option>
           </select>
         </label>
         <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold">Número ou código
           <Input aria-label="Número ou código" value={text} onChange={e => setText(e.target.value)} maxLength={80}
-            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : mode === 'load' ? 'Digite o código completo da carga' : validTarget ? 'Outro lote/pedido ou medidas da peça: 450x96x15x96' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
+            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : mode === 'piece' ? 'Medidas (450x96x15) ou descrição da peça' : mode === 'load' ? 'Digite o código completo da carga' : validTarget ? 'Outro lote/pedido ou medidas da peça: 450x96x15x96' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
 
       <div className="block1-search-links">
       {(validTarget || search) && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg">Ver lotes em andamento<ArrowRight aria-hidden="true" className="h-4 w-4" /></Button>}
-        <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Escolha um lote, pedido ou a carga consolidada nos resultados.'}</p></details>
+        <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : mode==='piece' ? 'Busca as peças de todos os lotes do setor, inclusive os encerrados, pelas medidas em mm (450x96x15) ou por parte da descrição.' : 'A busca respeita o setor selecionado e inclui lotes e pedidos encerrados. Escolha um lote, pedido ou a carga consolidada nos resultados.'}</p></details>
       </div>
       <label className="block1-quick-select">Acesso rápido<select aria-label="Acesso rápido ao lote" value={kind === 'general_lot' && validTarget ? id : ''} onChange={event => { const option = ongoingData?.options.find(lot => lot.id === event.target.value); if (option) choose(option); }}><option value="">Selecione um lote do setor</option>{kind === 'general_lot' && validTarget && !ongoingData?.options.some(lot => lot.id === id) && <option value={id}>{data?.target?.code || currentQuickLot?.code || 'Lote atual'} · {currentLotClient || 'em visualização'}</option>}{(ongoingData?.options || []).map(lot => <option key={lot.id} value={lot.id}>{lot.code} · {lot.id === id && currentLotClient || lot.context || 'Disponível no setor'}</option>)}</select></label>
 
@@ -637,15 +638,15 @@ export default function OrderConsultation() {
           {option.kind === 'piece' && <PieceSearchBarcode value={option.traceability_code} />}
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
         </button>{option.kind==='general_lot' && <div className="mt-3"><ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /></div>}</div>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
-      {['barcode', 'load'].includes(search.mode) && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
-        <span>Página {codeCursors.length+1} {search.mode === 'load' ? 'de pedidos desta carga' : 'de peças com este código exato'}</span>
+      {['barcode', 'load', 'piece'].includes(search.mode) && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
+        <span>Página {codeCursors.length+1} {search.mode === 'load' ? 'de pedidos desta carga' : search.mode === 'piece' ? 'de peças encontradas' : 'de peças com este código exato'}</span>
         <div className="flex gap-2"><Button variant="outline" disabled={!codeCursors.length || options.isFetching} onClick={()=>{const after=codeCursors.at(-1);setCodeCursors(codeCursors.slice(0,-1));setSearch({...search,after});}}>{search.mode === 'load' ? 'Pedidos anteriores' : 'Peças anteriores'}</Button>
           <Button variant="outline" disabled={!options.data.next_after || options.isFetching} onClick={()=>{setCodeCursors([...codeCursors,search.after||null]);setSearch({...search,after:options.data.next_after});}}>{search.mode === 'load' ? 'Próximos pedidos' : 'Próximas peças'}</Button></div>
       </div> : options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
     </section>}
     <section className="block1-ongoing-panel" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Produções encerradas ficam disponíveis pelo atalho Consultar lote no Histórico do PCP.</p></div>
+        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Produções encerradas aparecem na busca acima.</p></div>
         <Button type="button" variant="outline" size="sm" disabled={!sector?.id || ongoing.isFetching} onClick={refreshLots} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', ongoing.isFetching && 'animate-spin')} />Atualizar lotes</Button>
       </div>
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
@@ -657,15 +658,15 @@ export default function OrderConsultation() {
           status: data?.target?.production_closed ? 'Produção encerrada' : data?.target?.archived ? 'Detalhes arquivados' : data?.found ? 'Consulta atual' : 'Carregando consulta' } : null}
         onChoose={option => choose(option, true)}
         renderActions={option => ongoingData?.options.some(lot => lot.id === option.id) ? <ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /> : null} />
-      {ongoingData && !ongoingData.options.length && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, abra o Histórico do PCP e use Consultar lote.</p></div>}
+      {ongoingData && !ongoingData.options.length && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, busque pelo lote, pedido, código ou medidas acima.</p></div>}
       {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" disabled={!lotPage.previous.length || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: lotPage.previous.at(-1), previous: lotPage.previous.slice(0, -1) })}><ChevronLeft className="mr-1 h-4 w-4" />Lotes anteriores</Button>
         <Button type="button" variant="outline" size="sm" disabled={!ongoingData?.next_after || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: ongoingData.next_after, previous: [...lotPage.previous, lotPage.after] })}>Próximos lotes<ChevronRight className="ml-1 h-4 w-4" /></Button>
       </div></div>}
     </section>
     {validTarget && !data?.rows?.length && (detail.isPending || data?.page_pending && !paged.isRetainingView) && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
-    {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados pelo atalho no Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
-    {data?.found && data.target.production_closed && kind !== 'load' && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
+    {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados também pelo Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
+    {data?.found && data.target.production_closed && kind !== 'load' && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · somente consulta</p><p className="mt-1 text-muted-foreground">Peças, medidas, códigos, relatórios e etiquetas continuam disponíveis. Reposições e alterações de produção ficam bloqueadas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>{fromPcp ? 'Voltar ao Histórico do PCP' : 'Abrir no Histórico do PCP'}</Link></section>}
 
     {data?.found && summary && <>
       <section className="block1-target-panel">

@@ -736,13 +736,13 @@ export default function SystemSettings() {
     );
   }
   return (
-    <div className={`reference-page reference-settings lf4-settings ${tab === "session" ? "lf4-session-page" : "lf4-settings-child"}`}>
-      {tab === 'session' && <PageHeader
+    <div className="reference-page reference-settings lf4-settings" data-settings-tab={tab}>
+      <PageHeader
         eyebrow="Configurações do sistema"
         title="Configurações"
         description="Gerencie acessos, alertas, pessoas, backups e preferências do sistema."
         icon={Settings}
-      />}
+      />
       <Tabs
         value={tab}
         onValueChange={(value) =>
@@ -751,9 +751,11 @@ export default function SystemSettings() {
             if (value === 'session') next.delete('tab'); else next.set('tab', value);
             next.delete('backupTab');
             return next;
-          })
+          }, { replace: true })
         }
       >
+        {/* One fixed place for the areas: always on top and visible while scrolling. */}
+        <div className="lf4-settings-nav" data-testid="settings-navigation">
         <TabsList aria-label="Áreas de configuração" className="reference-settings-tabs h-auto w-full max-w-full flex-wrap justify-start gap-1">
           {isAdmin && <>
             <TabsTrigger value="session"><LockKeyhole className="mr-2 h-4 w-4" />Acessos e sessões</TabsTrigger>
@@ -762,6 +764,7 @@ export default function SystemSettings() {
           </>}
           {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.settingsTab === "backups" ? <Cloud className="mr-2 h-4 w-4" /> : page.icon && <page.icon className="mr-2 h-4 w-4" aria-hidden="true" />}{page.label}</TabsTrigger>)}
         </TabsList>
+        </div>
         {isAdmin && <><TabsContent
           value="session"
           forceMount

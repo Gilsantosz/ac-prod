@@ -182,7 +182,7 @@ class Query {
     return {data:this.head ? null : this.single ? rows[0]||null : rows,count,error:null};
   }
 }
-let pageAccess=true, accessError=null,bundleReply=null,bundleCalls=0;
+let pageAccess=true, accessError=null,bundleReply=null,bundleCalls=0,mobileSearch=async()=>({rows:[],has_more:false});
 const client={from:table=>new Query(table),rpc:name=>{if(name==='get_general_lot_consultation_v1')return {abortSignal:async()=>{bundleCalls++;return bundleReply?{data:bundleReply,error:null}:{data:null,error:{code:'PGRST202'}};}};assert.equal(name,'can_view_order_consultation');return {abortSignal:async()=>({data:pageAccess,error:accessError})};}};
 const context=vm.createContext({console,DOMException,AbortController,URL,Date,Map,Set,Number,String,Array,Promise,Error});
 const source=await readFile(new URL('../../src/lib/orderConsultationService.js',import.meta.url),'utf8');
@@ -198,6 +198,7 @@ await service.link(async spec=>{
   else if(spec==='./consultationIdentifierReadCache') exports=readCache;
   else if(spec==='./consultationReadApi.mjs') exports=readApi;
   else if(spec==='./orderConsultationViewRequest') exports=viewRequest;
+  else if(spec==='./mobilePieceSearchService') exports={MOBILE_PIECE_SEARCH_MAX_OFFSET:300,searchMobilePieces:async(...args)=>mobileSearch(...args)};
   else throw new Error(`Unexpected import ${spec}`);
   return new vm.SyntheticModule(Object.keys(exports),function(){for(const [key,value] of Object.entries(exports))this.setExport(key,value);},{context});
 });
@@ -278,7 +279,7 @@ await check('consolidated load rejects missing links and respects consultation a
   tables.production_lots=[];
   await assert.rejects(api.loadOrderConsultation({kind:'load',id:'0004'},id(900)),/vínculos dos pedidos da carga mudaram/);
 });
-await check('a finished load can still be consulted without opening an individual closed lot',async()=>{
+await check('a finished load and its closed lots remain consultable read-only',async()=>{
   setup(1);
   tables.pcp_order_load_assignments=[{batch_id:id(802),order_number:'143364',load_code:'0004'}];
   tables.production_lots[0].status='completed';
@@ -286,7 +287,8 @@ await check('a finished load can still be consulted without opening an individua
   assert.equal(result.found,true);
   assert.equal(result.target.production_closed,true);
   assert.equal(result.rows.length,1);
-  assert.equal((await api.loadOrderConsultation({kind:'lot',id:id(801)},id(900))).found,false);
+  const lot=await api.loadOrderConsultation({kind:'lot',id:id(801)},id(900));
+  assert.equal(lot.found,true);assert.equal(lot.target.production_closed,true);
 });
 await check('service reads every page beyond 500, without truncation',async()=>{
   setup(601);const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(s.rows.length,601);assert.equal(model.buildConsultationView(s).summary.quantity,601);
@@ -313,20 +315,35 @@ await check('machining code uses P/Q programs and never invents a program from t
   const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
   assert.equal(s.rows[0].machining_code,'000123.USI');assert.equal(s.rows[1].machining_code,null);
 });
-await check('closed retained PCP imports require the PCP shortcut and do not load pieces through normal lookup',async()=>{
+await check('closed retained PCP imports open read-only from the normal lookup and from the PCP shortcut',async()=>{
   setup();tables.promob_import_batches[0].production_archived=true;
   const normal=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));
-  assert.equal(normal.found,false);assert.equal(normal.production_closed,true);assert.equal(calls,1);
+  assert.equal(normal.found,true);assert.equal(normal.target.production_closed,true);assert.equal(normal.rows.length,2);
   const historical=await api.loadOrderConsultation({kind:'general_lot',id:id(802),source:'pcp'},id(900));
   assert.equal(historical.found,true);assert.equal(historical.target.production_closed,true);assert.equal(historical.rows.length,2);
   assert.equal(tables.promob_import_batches[0].production_archived,true);
 });
 await check('orders inherit PCP closure without mistaking an ordinary completed import for closed production',async()=>{
   setup();tables.promob_import_batches[0].production_closed_at='2026-10-21T10:00:00Z';
-  const normal=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(normal.production_closed,true);assert.equal(normal.found,false);
+  const normal=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(normal.found,true);assert.equal(normal.target.production_closed,true);assert.equal(normal.rows.length,2);
   const historical=await api.loadOrderConsultation({kind:'order',id:id(800),source:'pcp'},id(900));assert.equal(historical.rows.length,2);assert.equal(historical.target.production_closed,true);
   setup();tables.promob_import_batches[0].status='completed';
   const open=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));assert.equal(open.found,true);assert.equal(open.target.production_closed,false);
+});
+await check('piece search finds measures or descriptions in every lot, closed ones included, with bounded pages',async()=>{
+  setup();const calls=[];
+  mobileSearch=async(request)=>{calls.push(request);return {has_more:true,rows:[{id:id(950),traceability_code:'00012345',piece_name:'LATERAL',length:450,width:96,thickness:15,order_number:'15921',general_lot_code:'0015921',machining_side_a:'000123.USI',is_replacement:false}]};};
+  const byMeasure=await api.searchOrderConsultation({mode:'piece',text:'450x96x15',attempt:1},id(900));
+  assert.equal(JSON.stringify(calls[0]),JSON.stringify({query:'',filters:{measure_search:'450x96x15'},limit:20,offset:0,sectorId:id(900)}));
+  assert.equal(byMeasure.options[0].kind,'piece');assert.equal(byMeasure.options[0].code,'00012345');
+  assert.match(byMeasure.options[0].context,/450 x 96 x 15 mm/);assert.match(byMeasure.options[0].context,/Lote 0015921/);
+  assert.equal(byMeasure.next_after,20);
+  await api.searchOrderConsultation({mode:'piece',text:'lateral',after:20,attempt:2},id(900));
+  assert.equal(JSON.stringify(calls[1]),JSON.stringify({query:'lateral',filters:{},limit:20,offset:20,sectorId:id(900)}));
+  await assert.rejects(api.searchOrderConsultation({mode:'piece',text:'ab',attempt:3},id(900)),/3 caracteres/);
+  mobileSearch=async()=>{throw Object.assign(new Error('raw'),{code:'42501'});};
+  await assert.rejects(api.searchOrderConsultation({mode:'piece',text:'lateral',attempt:4},id(900)),/Acesso não autorizado/);
+  mobileSearch=async()=>({rows:[],has_more:false});
 });
 await check('service selects registered material and color without extra requests',async()=>{
   setup();Object.assign(tables.production_pieces[0],{material:'MDF GIANDUIA TRAMA',color:'COR CAVA TITANIO TRAMA'});
