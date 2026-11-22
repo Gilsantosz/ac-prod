@@ -189,7 +189,10 @@ try {
   const {testVacationScheduling}=await import('./vacation-scheduling.mjs');
   globalThis.__HR_AFTER_DATABASE_TESTS=async(db,args)=>{await previous(db,args);await testVacationScheduling(db,args);};
  }
- await import('./database.mjs');
+ if(process.env.HR_TEST_PEOPLE_BULK==='true') {
+  globalThis.__HR_FIXTURE_CLIENT=client;
+  await import('./bulk-create.mjs');
+ } else await import('./database.mjs');
  if(process.exitCode)throw new Error('PostgreSQL fixture failed');
 }catch(error){console.error(error.stack||error.message);process.exitCode=1;}
 finally{
@@ -197,4 +200,5 @@ finally{
  if(started)await execute(process.env.HR_TEST_PG_CTL||'pg_ctl',['-D',`${directory}/data`,'-m','fast','-w','stop']);
  if(directory)console.log(`HR_POSTGRES_FIXTURE ${directory}; private socket; stopped; synthetic data only`);
  delete globalThis.__HR_FIXTURE_DATABASE;delete globalThis.__HR_AFTER_DATABASE_TESTS;
+ delete globalThis.__HR_FIXTURE_CLIENT;
 }

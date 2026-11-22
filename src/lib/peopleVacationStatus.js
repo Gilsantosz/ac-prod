@@ -15,6 +15,16 @@ export function vacationTimingStatus(row, today) {
   return { 'Em andamento': 'in_progress', 'Concluída': 'completed', 'Cancelado': 'cancelled', 'Rejeitado': 'rejected', 'Agendado': 'scheduled' }[vacationTiming(row, today)] || 'draft';
 }
 
+export function vacationDisplayStatus(row, today) {
+  const timing = vacationTiming(row, today);
+  if (timing === 'Em andamento') return { key: 'in_progress', label: 'Em andamento' };
+  if (timing === 'Concluída') return { key: 'completed', label: 'Concluída' };
+  if (row.status === 'cancelled') return { key: 'cancelled', label: 'Cancelada' };
+  if (row.status === 'rejected') return { key: 'rejected', label: 'Rejeitada' };
+  if (isDefinitiveVacation(row)) return { key: 'approved', label: 'Aprovada' };
+  return { key: 'pending', label: 'A aprovar' };
+}
+
 export function vacationMatchesTab(row, tab, today) {
   if (tab === 'history') return true;
   if (tab === 'ongoing') return vacationTiming(row, today) === 'Em andamento';

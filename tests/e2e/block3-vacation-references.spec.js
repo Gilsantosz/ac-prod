@@ -32,7 +32,7 @@ for(const [width,height,theme] of [[1440,1000,'light'],[1440,1000,'dark'],[390,8
   }
   await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
   await page.goto('ausencias?from=2026-11-01&to=2026-12-31');await expect(page.getByRole('heading',{name:'Ausências',exact:true})).toBeVisible();
-  if(phase==='before')await page.getByRole('button',{name:'Calcular impacto em horas',exact:true}).click();else await page.getByRole('switch',{name:'Calcular impacto em horas',exact:true}).click();
+  if(phase==='before')await page.getByRole('button',{name:'Calcular impacto em horas',exact:true}).click();
   if(phase==='after')await expect(page.getByRole('switch',{name:'Calcular impacto em horas',exact:true})).toHaveAttribute('aria-checked','true');
   await expect(page.getByRole('link',{name:phase==='before'?'Abrir relatório de origem':'Relatório manual',exact:true}).first()).toHaveAttribute('href',/manual=1/);await capture('reference-7-absences');
   if(width===390){await page.getByRole('link',{name:phase==='before'?'Abrir relatório de origem':'Relatório manual',exact:true}).first().scrollIntoViewIfNeeded();await capture('reference-7-source-control');}

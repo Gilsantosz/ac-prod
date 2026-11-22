@@ -10,15 +10,39 @@ vi.mock('@/components/people/peopleLazy',()=>({LazyPeopleRecordEditor:({record,o
 const mount=path=>render(<MemoryRouter initialEntries={[path||'/ausencias?from=2026-11-01&to=2026-11-30']}><Absences /></MemoryRouter>);
 beforeEach(()=>{state.calls=[];state.data={sector_id:'LSM',from:'2026-11-01',to:'2026-11-30',config:{pilot_enabled:true},permissions:{manage_hr_records:true},employees:[{id:'ana',name:'Ana',active:true},{id:'bruno',name:'Bruno',active:true}],employments:[{id:'job',employee_id:'ana'}],allocations:[],schedules:[],capacity:{totals:{absence_hours:4,scheduled_hours:8}},absences:[{id:'hr-1',employee_id:'ana',employment_id:'job',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T13:00:00Z',type:'falta_parcial',status:'confirmed',revision:2},{id:'manual-1',sector_id:'LSM',employee_id:'bruno',reported_name:'Bruno',source:'manual_daily_report',source_report_date:'2026-11-02',source_edit_date:'2026-11-04',started_on:'2026-11-02',ended_on:'2026-11-03',starts_at:'2026-11-02T03:00:00Z',ends_at:'2026-11-03T03:00:00Z',shift:'1º Turno',cell_name:'Corte',type:'falta',status:'confirmed',revision:3}]};});
 describe('absence reference layout preserves authorized facts',()=>{
- it('keeps hour calculation explicit and opens the saved manual origin without a write',()=>{
-  mount();expect(state.calls.at(-1).capacity).toBe(false);
+ it('renders numeric hours and the computed percentage in the indicator cards',()=>{
+  state.data.schedules=['ana','bruno'].map(employee_id=>({id:employee_id,employee_id,cell_name:'Corte',shift:'1º Turno',work_date:'2026-11-03',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T17:00:00Z',break_minutes:0}));
+  mount();
+  expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi').querySelector('strong')).toHaveTextContent('25%');
+  expect(screen.getByText('Horas de faltas', { selector: '.people-kpi-label' }).closest('.people-kpi').querySelector('strong')).toHaveTextContent('4h');
+ });
+ it('loads indicators by default and can suspend hour calculation without a write',()=>{
+  mount();expect(state.calls.at(-1).capacity).toBe(true);
+  expect(screen.getByText('Indicadores de absenteísmo')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('switch',{name:'Calcular impacto em horas'}));
-  expect(state.calls.at(-1).capacity).toBe(true);
-  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','true');
+  expect(state.calls.at(-1).capacity).toBe(false);
+  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','false');
   for(const link of screen.getAllByRole('link',{name:'Relatório manual',exact:true})){
    expect(link).toHaveAttribute('href',expect.stringContaining('date=2026-11-04'));
    expect(link).toHaveAttribute('href',expect.stringContaining('sector=LSM'));
   }
+ });
+ it('keeps the table, hour summary and rate aligned when searching a registration',()=>{
+  state.data.employees[0].corporate_id='00123';
+  state.data.schedules=[{id:'shift',employee_id:'ana',employment_id:'job',cell_name:'Corte',shift:'1º Turno',work_date:'2026-11-03',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T17:00:00Z',break_minutes:0}];
+  mount('/ausencias?from=2026-11-03&to=2026-11-03&absence=hr-1');
+  fireEvent.change(screen.getByLabelText('Buscar colaborador'),{target:{value:'00123'}});
+  expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('Ana');
+  expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi')).toHaveTextContent('50%');
+  expect(screen.getByText('Horas indisponíveis').parentElement.querySelector('strong')).toHaveTextContent('4 h');
+ });
+ it('shows an after-midnight absence and its hours under the night shift work date',()=>{
+  state.data.absences=[{...state.data.absences[0],starts_at:'2026-11-03T04:00:00Z',ends_at:'2026-11-03T06:00:00Z'}];
+  state.data.schedules=[{id:'night',employee_id:'ana',employment_id:'job',cell_name:'Corte',shift:'3º Turno',work_date:'2026-11-02',starts_at:'2026-11-03T00:00:00Z',ends_at:'2026-11-03T08:00:00Z',break_minutes:0}];
+  mount('/ausencias?from=2026-11-02&to=2026-11-02&shift=3%C2%BA+Turno&absence=hr-1');
+  expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('Ana');
+  expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi')).toHaveTextContent('25%');
+  expect(screen.getByText('Horas de faltas',{selector:'.people-kpi-label'}).closest('.people-kpi')).toHaveTextContent('2h');
  });
  it('opens manual-origin metadata in a portal without changing the original origin link',async()=>{
   mount();

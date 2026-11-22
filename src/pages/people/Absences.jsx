@@ -1,6 +1,8 @@
 import "@/components/people/peopleVacationReferences.css";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
-import { useState } from "react";
+import PeopleAbsenteeism from '@/components/people/PeopleAbsenteeism';
+import { useMemo, useState } from "react";
+import { buildPeopleAbsenteeism, selectPeopleAbsenceRows } from '@/lib/peopleAbsenteeism';
 import { Clock3, Plus, Pencil, UserRound, BarChart3, Eye, FileText, MoreHorizontal } from "lucide-react";
 import { Link } from 'react-router-dom';
 import { absencePersonName, isManualReportAbsence, manualAbsenceReportLink } from '@/lib/manualReportAbsenceProjection';
@@ -22,11 +24,8 @@ import {
   instantLabel,
   personForEmployment,
   ABSENCE_LABELS,
-  employmentMatches,
-  localInstantInput,
   civilDate,
   fmtNumber,
-  rowMatches,
 } from "@/components/people/peoplePresentation";
 
 export default function Absences() {
@@ -34,7 +33,7 @@ export default function Absences() {
 }
 function AbsencePage() {
   const filters = usePeopleFilters();
-  const [showHours, setShowHours] = useState(false);
+  const [showHours, setShowHours] = useState(true);
   const [editor, setEditor] = useState(null);
   const workspace = usePeopleWorkspace({
     from: filters.from,
@@ -48,16 +47,9 @@ function AbsencePage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const manage = data.permissions?.manage_hr_records === true;
-  const rows = (data.absences || []).filter(
-    (row) =>
-      (isManualReportAbsence(row) ? absencePersonName(data, row) : personForEmployment(data, row.employment_id, row.employee_id).name).toLowerCase()
-        .includes(search.toLowerCase()) &&
-      (isManualReportAbsence(row) ? rowMatches(row, filters) && (!filters.employee || row.employee_id === filters.employee) && (!filters.operator || data.employees?.some(person => person.id === row.employee_id && person.operator_id === filters.operator)) : employmentMatches(data, row.employment_id, filters, { employee_id: row.employee_id })) &&
-      localInstantInput(row.starts_at).slice(0, 10) <= filters.to &&
-      (!row.ends_at ||
-        (isManualReportAbsence(row) ? row.ended_on > filters.from : localInstantInput(row.ends_at).slice(0, 10) >= filters.from)) &&
-      (!status || (status === 'open' ? !row.ends_at && row.status !== 'cancelled' : row.status === status)),
-  );
+  const rows = filters.invalid ? [] : selectPeopleAbsenceRows(data, filters, { search, status });
+  const metrics = useMemo(() => showHours && workspace.data && !filters.invalid ? buildPeopleAbsenteeism(workspace.data, filters, { search, status }) : null,
+    [workspace.data, filters.from, filters.to, filters.query, filters.invalid, search, status, showHours]);
   const selectedId=new URLSearchParams(filters.query).get('absence');
   const selectedAbsence=selectedId?rows.find(row=>row.id===selectedId):null;
   return (
@@ -106,8 +98,9 @@ function AbsencePage() {
           }
           hint="Sem alta presumida"
         />
-        <section className="people-hours-panel"><header><h2><BarChart3 aria-hidden="true" />Calcular impacto em horas</h2><button type="button" role="switch" aria-label="Calcular impacto em horas" aria-checked={showHours} onClick={()=>setShowHours(value=>!value)} className="people-hours-switch"><span /></button></header><div className="people-hours-values"><div><p>Horas indisponíveis</p><strong>{fmtNumber(data.capacity?.totals?.absence_hours)} <small>h</small></strong><p>Soma do período selecionado.</p></div><div><p>Horas previstas na escala</p><strong>{fmtNumber(data.capacity?.totals?.scheduled_hours)} <small>h</small></strong><p>No período selecionado.</p></div></div>{!showHours&&<p className="people-hours-pending">Ative o cálculo para consultar as horas deste recorte.</p>}</section>
+        <section className="people-hours-panel"><header><h2><BarChart3 aria-hidden="true" />Calcular impacto em horas</h2><button type="button" role="switch" aria-label="Calcular impacto em horas" aria-checked={showHours} onClick={()=>setShowHours(value=>!value)} className="people-hours-switch"><span /></button></header><div className="people-hours-values"><div><p>Horas indisponíveis</p><strong>{fmtNumber(metrics?.totals?.absence_hours)} <small>h</small></strong><p>Soma do período selecionado.</p></div><div><p>Horas previstas na escala</p><strong>{fmtNumber(metrics?.totals?.scheduled_hours)} <small>h</small></strong><p>No período selecionado.</p></div></div>{!showHours&&<p className="people-hours-pending">Ative o cálculo para consultar as horas deste recorte.</p>}</section>
       </div>
+      {metrics && <PeopleAbsenteeism metrics={metrics} />}
       {selectedId&&workspace.data&&<section className="people-absence-selected" aria-label="Ausência selecionada">{selectedAbsence?<><div><strong>{isManualReportAbsence(selectedAbsence)?absencePersonName(data,selectedAbsence):personForEmployment(data,selectedAbsence.employment_id,selectedAbsence.employee_id).name}</strong><p>{isManualReportAbsence(selectedAbsence)?'Relatório manual':'Registro de ausência'} · {isManualReportAbsence(selectedAbsence)?civilDate(selectedAbsence.started_on):instantLabel(selectedAbsence.starts_at)} · Revisão {selectedAbsence.revision}</p></div>{isManualReportAbsence(selectedAbsence)?<Link to={manualAbsenceReportLink(selectedAbsence)}>Abrir relatório de origem</Link>:manage&&<Button variant="outline" onClick={()=>setEditor({entity:'absence',record:selectedAbsence})}>Editar registro selecionado</Button>}</>:<p>O registro indicado não está disponível neste recorte autorizado. Confira o período e os filtros.</p>}</section>}
       <PeoplePanel
         title="Registros de ausência"

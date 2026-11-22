@@ -15,6 +15,8 @@ import {
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { simulatePeopleScenario } from "@/lib/peopleScenarios";
 import { Notice, PeopleStatus } from "./PeopleShared";
+import PeopleMultiSelect from './PeopleMultiSelect';
+import { buildPeopleBulkRecords, matchingScheduleAllocations } from '@/lib/peopleBulkRecords';
 import PeopleVacationPreview, {
   VacationPeriodProposal,
 } from "./PeopleVacationPreview";
@@ -216,6 +218,9 @@ export default function PeopleRecordEditor({
     return initial;
   });
   const [error, setError] = useState("");
+  const [bulk, setBulk] = useState(false);
+  const [employmentIds, setEmploymentIds] = useState([]);
+  const [allocationIds, setAllocationIds] = useState({});
   const [saving, setSaving] = useState(false);
   const busy = saving || workspace.isSaving;
   const field = (key, value) =>
@@ -298,10 +303,10 @@ export default function PeopleRecordEditor({
       <span>{label}</span>
     </label>
   );
-  const employmentOptions = (data.employments || []).map((item) => [
-    item.id,
-    `${personForEmployment(data, item.id).name} · ${item.admission_date ? civilDate(item.admission_date) : "Admissão pendente"}`,
-  ]);
+  const employmentOptions = (data.employments || []).map((item) => {
+    const person = personForEmployment(data, item.id);
+    return [item.id, `${person.name}${person.person?.corporate_id ? ` · ${person.person.corporate_id}` : ''} · ${item.admission_date ? civilDate(item.admission_date) : 'Admissão pendente'}`];
+  });
   const cells = data.cells || getWorkspaceContext()?.cells || [];
   const employment = () =>
     select("employment_id", "Colaborador e vínculo", employmentOptions, true);
@@ -436,8 +441,8 @@ export default function PeopleRecordEditor({
       }
       await workspace.command({
         entity,
-        operation: "save",
-        payload,
+        operation: bulk ? 'bulk_create' : 'save',
+        payload: bulk ? { records: buildPeopleBulkRecords({ entity, payload, employmentIds, allocationIds, data }) } : payload,
         expectedRevision: record?.revision,
       });
       onClose();
@@ -457,7 +462,7 @@ export default function PeopleRecordEditor({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="leoflow-design-dialog people-dialog">
+      <DialogContent className="leoflow-design-dialog people-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="people-dialog-title">
             <VisualIcon kind={entity} name={titles[entity]} className="size-10" />
@@ -469,7 +474,9 @@ export default function PeopleRecordEditor({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
+          {!record?.id && ['allocation', 'schedule'].includes(entity) && <label className="flex items-center gap-3 rounded-xl border p-3 font-medium"><input type="checkbox" className="size-4 accent-blue-600" checked={bulk} disabled={busy} onChange={event => { setBulk(event.target.checked); if (!employmentIds.length && form.employment_id) setEmploymentIds([form.employment_id]); setError(''); }} />Selecionar vários colaboradores</label>}
           <fieldset disabled={busy} className="people-form-grid">
+            {bulk && <PeopleMultiSelect options={employmentOptions.filter(([id]) => !['terminated', 'cancelled'].includes(data.employments.find(row => row.id === id)?.status)).map(([id, label]) => ({ id, label }))} value={employmentIds} onChange={setEmploymentIds} disabled={busy} label="Colaboradores e vínculos" />}
             {entity === "employee" && (
               <>
                 {input("name", "Nome completo", "text", true)}
@@ -545,7 +552,7 @@ export default function PeopleRecordEditor({
             )}
             {entity === "allocation" && (
               <>
-                {employment()}
+                {!bulk && employment()}
                 {cell()}
                 <Suspense fallback={<p role="status" className="text-xs">Carregando seleção de máquina…</p>}><PeopleResourceSelector workspace={workspace} cellId={form.cell_id} value={form.machine_id} onChange={value => field('machine_id', value)} /></Suspense>
                 {shift()}
@@ -555,8 +562,8 @@ export default function PeopleRecordEditor({
             )}
             {entity === "schedule" && (
               <>
-                {employment()}
-                {select(
+                {!bulk && employment()}
+                {!bulk && select(
                   "allocation_id",
                   "Alocação vigente",
                   (data.allocations || [])
@@ -579,6 +586,14 @@ export default function PeopleRecordEditor({
                 {input("ends_at", "Fim da jornada", "datetime-local", true)}
                 {input("break_start_at", "Início da pausa", "datetime-local")}
                 {input("break_end_at", "Fim da pausa", "datetime-local")}
+                {bulk && <section className="space-y-3 sm:col-span-2" aria-label="Alocações por colaborador">
+                  <p className="text-sm text-muted-foreground">A data, os horários e as pausas serão aplicados a todos. Confira a alocação de cada colaborador.</p>
+                  {employmentIds.map(id => {
+                    const options = matchingScheduleAllocations(data, id, form);
+                    const selected = options.some(row => row.id === allocationIds[id]) ? allocationIds[id] : options.length === 1 ? options[0].id : '';
+                    return <label key={id} className="block space-y-1 text-sm"><span>{personForEmployment(data, id).name} · Alocação vigente</span><select className="people-field" required value={selected} onChange={event => setAllocationIds(previous => ({ ...previous, [id]: event.target.value }))}><option value="">{options.length ? 'Selecione a alocação' : 'Sem alocação nesta data, célula e turno'}</option>{options.map(row => <option key={row.id} value={row.id}>{row.machine_name || (row.machine_id ? `Recurso ${row.machine_id}` : 'Capacidade compartilhada da célula')} · {civilDate(row.valid_from)}</option>)}</select></label>;
+                  })}
+                </section>}
               </>
             )}
             {entity === "vacation_period" && (
