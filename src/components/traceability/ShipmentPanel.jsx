@@ -85,7 +85,7 @@ export default function ShipmentPanel({ trace }) {
       const code = `EXP-${selectedLot.lot_code}-${Date.now()}`;
       
       const { data: shipment, error } = await supabase.from('shipments').insert({
-        order_id:      selectedLot.production_orders?.id || selectedLot.order_id || selectedLot.id,
+        order_id:      selectedLot.production_orders?.id || selectedLot.production_order_id || selectedLot.order_id || null,
         lot_id:        selectedLot.id,
         shipment_code: code,
         carrier:       form.carrier || null,

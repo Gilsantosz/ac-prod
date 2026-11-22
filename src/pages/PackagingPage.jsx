@@ -22,7 +22,8 @@ import {
   closeVolume,
   reopenVolumeWithPermission,
   getVolumeItems,
-  getPackingProgress
+  getPackingProgress,
+  releasePackagingToShipping
 } from '@/lib/packingService';
 import { createCoverVolume, getCustomerCoverDetails } from '@/lib/customerCoverService';
 import { printVolumeLabel } from '@/lib/volumeLabelPrinter';
@@ -200,22 +201,15 @@ export default function PackagingPage({ readOnly = true }) {
         .select('*', { count: 'exact', head: true })
         .eq('status', 'closed');
 
-      const { data: completedPieces } = await supabase
-        .from('production_pieces')
-        .select('id')
-        .eq('status', 'completed');
-
-      const pieceIds = completedPieces?.map(p => p.id) || [];
-      let packedCount = 0;
-      if (pieceIds.length > 0) {
-        const { count } = await supabase
-          .from('packing_volume_items')
-          .select('*', { count: 'exact', head: true })
-          .in('piece_id', pieceIds);
-        packedCount = count || 0;
-      }
-
-      const pendingCount = Math.max(0, pieceIds.length - packedCount);
+      // Contagens no servidor (head: sem trafegar linhas). Antes, todos os IDs
+      // de peças concluídas iam e voltavam pela rede e eram cortados em 1.000.
+      const [{ count: completedCount }, { count: packedCount }] = await Promise.all([
+        supabase.from('production_pieces').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
+        supabase.from('packing_volume_items')
+          .select('id, production_pieces!inner(status)', { count: 'exact', head: true })
+          .eq('production_pieces.status', 'completed'),
+      ]);
+      const pendingCount = Math.max(0, (completedCount || 0) - (packedCount || 0));
 
       return {
         closedVolumes: closedVolumesCount || 0,
@@ -324,33 +318,13 @@ export default function PackagingPage({ readOnly = true }) {
     try {
       if (activeTab === 'covers') {
         if (!selectedCoverId) return;
-        const { data: coverLots } = await supabase
-          .from('production_lots')
-          .select('id')
-          .eq('customer_cover_id', selectedCoverId);
-        const lotIds = coverLots?.map(l => l.id) || [];
-
-        await supabase
-          .from('customer_covers')
-          .update({ status: 'packed', closed_at: new Date().toISOString() })
-          .eq('id', selectedCoverId);
-
-        for (const lId of lotIds) {
-          await supabase.rpc('update_production_lot_status_safely', {
-            p_lot_id: lId,
-            p_new_status: 'packed'
-          });
-        }
+        await releasePackagingToShipping({ coverId: selectedCoverId });
         toast.success('🚀 Capa liberada para expedição com sucesso!');
         refetchCovers();
         refetchProgress();
       } else {
         if (!selectedOrderId) return;
-        const { error } = await supabase
-          .from('production_lots')
-          .update({ status: 'packed' })
-          .eq('id', selectedOrderId);
-        if (error) throw error;
+        await releasePackagingToShipping({ lotId: selectedOrderId });
         toast.success('🚀 Lote liberado para expedição com sucesso!');
         refetchLots();
         refetchProgress();

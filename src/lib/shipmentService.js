@@ -190,102 +190,16 @@ export async function validateShipmentCompleteness(shipmentId) {
  */
 export async function releaseShipment(shipmentId, notes = '') {
   if (!shipmentId) throw new Error('Remessa é obrigatória.');
-
-  // Validar se o checklist está 100%
-  const validation = await validateShipmentCompleteness(shipmentId);
-  if (!validation.isValid) {
-    throw new Error(`Expedição bloqueada! Existem ${validation.pending} itens pendentes de bipagem e sem exceção liberada.`);
+  // Validação do checklist e todas as gravações acontecem numa só transação,
+  // com a remessa travada: não há corrida entre validar e liberar.
+  const { data, error } = await supabase.rpc('release_shipment_v1', { p_shipment_id: shipmentId, p_notes: notes || null });
+  if (error) {
+    const pending = /SHIPMENT_PENDING_ITEMS:(\d+)/.exec(error.message || '');
+    if (pending) throw new Error(`Expedição bloqueada! Existem ${pending[1]} itens pendentes de bipagem e sem exceção liberada.`);
+    if (/SHIPMENT_CHECKLIST_EMPTY/.test(error.message || '')) throw new Error('Expedição bloqueada! Checklist vazio ou não iniciado.');
+    throw error;
   }
-
-  // Obter remessa
-  const { data: shipment, error: findErr } = await supabase
-    .from('shipments')
-    .select('id, lot_id, customer_cover_id, shipment_code')
-    .eq('id', shipmentId)
-    .single();
-  
-  if (findErr) throw findErr;
-
-  const shippedBy = (await supabase.auth.getUser()).data.user?.id || null;
-
-  // Atualizar a remessa
-  const { data: updatedShipment, error: shipErr } = await supabase
-    .from('shipments')
-    .update({
-      status: 'shipped',
-      shipped_at: new Date().toISOString(),
-      shipped_by: shippedBy,
-      notes: notes || null
-    })
-    .eq('id', shipmentId)
-    .select()
-    .single();
-
-  if (shipErr) throw shipErr;
-
-  if (shipment.customer_cover_id) {
-    const coverId = shipment.customer_cover_id;
-
-    // Atualizar a capa
-    await supabase
-      .from('customer_covers')
-      .update({
-        status: 'shipped',
-        shipped_at: new Date().toISOString(),
-        shipped_by: shippedBy
-      })
-      .eq('id', coverId);
-
-    // Obter lotes da capa
-    const { data: coverLots } = await supabase
-      .from('production_lots')
-      .select('id, lot_code')
-      .eq('customer_cover_id', coverId);
-    
-    if (coverLots) {
-      for (const lot of coverLots) {
-        await supabase.rpc('update_production_lot_status_safely', {
-          p_lot_id: lot.id,
-          p_new_status: 'shipped'
-        });
-
-        await supabase.from('lot_step_events').insert({
-          lot_id: lot.id,
-          step_code: 'shipping',
-          event_type: 'finish',
-          notes: `Expedição oficial da capa liberada 100% conferida: ${shipment.shipment_code}`,
-          quantity: 0
-        });
-      }
-    }
-
-    // Atualizar as peças correspondentes aos lotes da capa
-    const lotIds = coverLots?.map(l => l.id) || [];
-    if (lotIds.length > 0) {
-      await supabase
-        .from('production_pieces')
-        .update({ current_stage: 'Expedição', status: 'completed' })
-        .in('lot_id', lotIds);
-    }
-  } else if (shipment.lot_id) {
-    // Atualizar status do lote de forma segura
-    const { error: lotErr } = await supabase.rpc('update_production_lot_status_safely', {
-      p_lot_id: shipment.lot_id,
-      p_new_status: 'shipped'
-    });
-    if (lotErr) throw lotErr;
-
-    // Registrar logs produtivos legados para compatibilidade
-    await supabase.from('lot_step_events').insert({
-      lot_id: shipment.lot_id,
-      step_code: 'shipping',
-      event_type: 'finish',
-      notes: `Expedição oficial liberada 100% conferida: ${shipment.shipment_code}`,
-      quantity: 0
-    });
-  }
-
-  return updatedShipment;
+  return data?.shipment;
 }
 
 /**

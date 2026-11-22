@@ -128,170 +128,49 @@ export async function removePieceFromVolume(itemId) {
   return { success: true };
 }
 
+const VOLUME_ERRORS = {
+  VOLUME_EMPTY: 'Não é possível fechar um volume vazio. Bipe as peças primeiro.',
+  VOLUME_NOT_FOUND: 'Volume não encontrado.',
+  VOLUME_UPDATE_DENIED: 'Sem permissão para fechar este volume.',
+  VOLUME_REOPEN_PERMISSION_REQUIRED: 'Permissão insuficiente. Apenas administradores ou gerentes podem reabrir volumes fechados.',
+};
+
+function volumeError(error, fallback) {
+  const code = Object.keys(VOLUME_ERRORS).find((key) => String(error?.message || '').includes(key));
+  return new Error(code ? VOLUME_ERRORS[code] : `${fallback}: ${error?.message || 'erro desconhecido'}`);
+}
+
 /**
  * Fecha o volume (somente se tiver pelo menos uma peça).
- * 
+ * Volume, capa e lotes são atualizados numa única transação no banco.
+ *
  * @param {string} volumeId - UUID do volume
  */
 export async function closeVolume(volumeId) {
   if (!volumeId) throw new Error('Volume é obrigatório.');
-
-  // Validar se tem pelo menos uma peça no volume
-  const { data: items, error: itemsErr } = await supabase
-    .from('packing_volume_items')
-    .select('id')
-    .eq('volume_id', volumeId);
-
-  if (itemsErr) throw itemsErr;
-  if (!items || items.length === 0) {
-    throw new Error('Não é possível fechar um volume vazio. Bipe as peças primeiro.');
-  }
-
-  const { data, error } = await supabase
-    .from('packing_volumes')
-    .update({
-      status: 'closed',
-      closed_at: new Date().toISOString(),
-      closed_by: (await supabase.auth.getUser()).data.user?.id || null,
-    })
-    .eq('id', volumeId)
-    .select()
-    .single();
-
-  if (error) throw new Error(`Falha ao fechar volume: ${error.message}`);
-
-  const lotId = data.lot_id;
-  const coverId = data.customer_cover_id;
-
-  if (coverId) {
-    // ─── Fluxo por Capa de Cliente ───
-    const { data: coverLots } = await supabase
-      .from('production_lots')
-      .select('id')
-      .eq('customer_cover_id', coverId);
-    const lotIds = coverLots?.map(l => l.id) || [];
-
-    const { data: allCoverPieces } = await supabase
-      .from('production_pieces')
-      .select('id, requires_packaging')
-      .in('lot_id', lotIds);
-    const expectedToPack = allCoverPieces?.filter(p => p.requires_packaging !== false) || [];
-
-    const { data: allCoverVolumes } = await supabase
-      .from('packing_volumes')
-      .select('id, status')
-      .eq('customer_cover_id', coverId);
-    const allClosed = allCoverVolumes?.every(v => v.status === 'closed') || false;
-
-    const coverVolumeIds = allCoverVolumes?.map(v => v.id) || [];
-    const { data: packedItems } = await supabase
-      .from('packing_volume_items')
-      .select('piece_id')
-      .in('volume_id', coverVolumeIds);
-    const packedSet = new Set(packedItems?.map(item => item.piece_id) || []);
-
-    const allPiecesPacked = expectedToPack.every(p => packedSet.has(p.id));
-
-    if (allClosed && allPiecesPacked) {
-      await supabase
-        .from('customer_covers')
-        .update({ status: 'packed', closed_at: new Date().toISOString() })
-        .eq('id', coverId);
-
-      for (const lId of lotIds) {
-        await supabase.rpc('update_production_lot_status_safely', {
-          p_lot_id: lId,
-          p_new_status: 'packed'
-        });
-      }
-    }
-  } else if (lotId) {
-    // ─── Fluxo Legado por Lote Único ───
-    const { data: allPieces } = await supabase
-      .from('production_pieces')
-      .select('id, requires_packaging')
-      .eq('lot_id', lotId);
-
-    const expectedToPack = allPieces?.filter(p => p.requires_packaging !== false) || [];
-
-    const { data: allLotVolumes } = await supabase
-      .from('packing_volumes')
-      .select('id, status')
-      .eq('lot_id', lotId);
-
-    const allClosed = allLotVolumes?.every(v => v.status === 'closed') || false;
-
-    if (allClosed) {
-      await supabase.rpc('update_production_lot_status_safely', {
-        p_lot_id: lotId,
-        p_new_status: 'packed'
-      });
-    }
-  }
-
-  return data;
+  const { data, error } = await supabase.rpc('close_packing_volume_v1', { p_volume_id: volumeId });
+  if (error) throw volumeError(error, 'Falha ao fechar volume');
+  return data?.volume;
 }
 
 /**
- * Reabre um volume fechado. Exige permissão admin ou manager.
- * 
+ * Reabre um volume fechado. Exige permissão admin ou manager (validada no banco).
+ *
  * @param {string} volumeId - UUID do volume
  */
 export async function reopenVolumeWithPermission(volumeId) {
   if (!volumeId) throw new Error('Volume é obrigatório.');
+  const { data, error } = await supabase.rpc('reopen_packing_volume_v1', { p_volume_id: volumeId });
+  if (error) throw volumeError(error, 'Erro ao reabrir volume');
+  return data?.volume;
+}
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', (await supabase.auth.getUser()).data.user?.id)
-    .single();
-
-  if (!['admin', 'manager'].includes(profile?.role)) {
-    throw new Error('Permissão insuficiente. Apenas administradores ou gerentes podem reabrir volumes fechados.');
-  }
-
-  const { data, error } = await supabase
-    .from('packing_volumes')
-    .update({
-      status: 'open',
-      closed_at: null,
-      closed_by: null,
-    })
-    .eq('id', volumeId)
-    .select()
-    .single();
-
-  if (error) throw new Error(`Erro ao reabrir volume: ${error.message}`);
-
-  const lotId = data.lot_id;
-  const coverId = data.customer_cover_id;
-
-  if (coverId) {
-    await supabase
-      .from('customer_covers')
-      .update({ status: 'packing', closed_at: null, closed_by: null })
-      .eq('id', coverId);
-
-    const { data: coverLots } = await supabase
-      .from('production_lots')
-      .select('id')
-      .eq('customer_cover_id', coverId);
-    
-    if (coverLots) {
-      for (const lot of coverLots) {
-        await supabase.rpc('update_production_lot_status_safely', {
-          p_lot_id: lot.id,
-          p_new_status: 'waiting_packaging'
-        });
-      }
-    }
-  } else if (lotId) {
-    await supabase.rpc('update_production_lot_status_safely', {
-      p_lot_id: lotId,
-      p_new_status: 'waiting_packaging'
-    });
-  }
-
+/**
+ * Libera uma capa ou um lote da embalagem para a expedição, de forma atômica.
+ */
+export async function releasePackagingToShipping({ coverId = null, lotId = null } = {}) {
+  const { data, error } = await supabase.rpc('release_packaging_to_shipping_v1', { p_cover_id: coverId, p_lot_id: lotId });
+  if (error) throw new Error(`Erro ao liberar para expedição: ${error.message}`);
   return data;
 }
 
