@@ -1,3 +1,4 @@
+import ActivityTracker from '@/components/auth/ActivityTracker';
 import React from 'react'
 import { preflightReady } from '@/preflight'
 import { startPwaUpdates } from '@/lib/pwaUpdates'
@@ -131,7 +132,7 @@ function StatisticalControlRoute() {
 
 const AuthenticatedApp = () => {
   return (
-    <AuthRouteBoundary><Routes>
+    <AuthRouteBoundary><ActivityTracker /><Routes>
       <Route path="/ac-prod/*" element={<AcProdRedirect />} />
       <Route path="/guia-montagem" element={<PieceAssemblyGuide external />} />
       <Route path="/login" element={<Login />} />

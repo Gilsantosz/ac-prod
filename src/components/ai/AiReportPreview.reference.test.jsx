@@ -54,3 +54,9 @@ describe('Prévia operacional conectada',()=>{
     expect(screen.getByText('Planejado',{exact:true})).toBeInTheDocument();
   });
 });
+
+it('exibe carga do PCP, lote geral, pedido, cliente e situação encerrada sem trocar lote por pedido', () => {
+  render(<AiReportPreview report={{...report,context:{lots:[{id:'a',lot_code:'780022',general_lot_code:'14001',load_number:'CARGA-42',status:'closed',current_stage:'completed',production_orders:{order_code:'780022',customer_name:'Cliente real do cadastro'}}]}}} />);
+  expect(screen.getByRole('columnheader',{name:'Carga',exact:true})).toBeVisible();
+  for (const text of ['CARGA-42','14001','780022','Cliente real do cadastro','Concluído','Finalizado']) expect(screen.getByText(text,{exact:true})).toBeVisible();
+});

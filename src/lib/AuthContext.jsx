@@ -1,3 +1,4 @@
+import { setAuditIdentity, recordAuditLogout } from './auditDelivery';
 import React, { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
 import {
   clearPersistedAuthSession, persistAuthSession, restoreAuthSession, supabase,
@@ -125,6 +126,8 @@ export const AuthProvider = ({ children }) => {
 
   const endSession = useCallback((reason = 'logout', { redirect = true, error = null } = {}) => {
     const accessToken = getPersistedAuthAccessToken();
+    const auditLogout = recordAuditLogout(userRef.current, accessToken, reason);
+    setAuditIdentity(null);
     generationRef.current += 1;
     loginPendingRef.current = false;
     lockAuthSession(reason);
@@ -143,7 +146,7 @@ export const AuthProvider = ({ children }) => {
     setAuthError(error || (reason === 'inactivity' ? inactivityError(policyRef.current.timeoutMinutes) : null));
     // O operador desaparece imediatamente. Nenhuma fila IndexedDB é apagada.
     const operatorLogout = clearOperatorSession();
-    const authLogout = endBrowserAuthSession(accessToken);
+    const authLogout = auditLogout.finally(() => endBrowserAuthSession(accessToken));
     const task = Promise.allSettled([operatorLogout, authLogout]);
     logoutTaskRef.current = task;
     task.finally(() => { if (logoutTaskRef.current === task) logoutTaskRef.current = null; });
@@ -198,6 +201,7 @@ export const AuthProvider = ({ children }) => {
     if (freshLogin) clearSessionNavigation();
     persistAuthSession(session);
     userRef.current = profile;
+    setAuditIdentity(profile, freshLogin, session);
     setUser(profile);
     setIsAuthenticated(true);
     setAuthError(null);

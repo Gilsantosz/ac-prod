@@ -27,7 +27,7 @@ export async function readAuditQuery(query,signal) {
   return data;
 }
 export async function readSystemLogsPage({search='',action='',success='',dateFrom='',dateTo='',page=0,ascending=false,signal}={}) {
-  let query=supabase.from('system_audit_logs').select('id,created_at,user_name,user_email,action,entity,entity_label,success')
+  let query=supabase.from('system_audit_logs').select('id,created_at,user_id,user_name,user_email,action,entity,entity_label,success')
     .order('created_at',{ascending}).order('id',{ascending}).range(page*SYSTEM_LOG_PAGE_SIZE,(page+1)*SYSTEM_LOG_PAGE_SIZE);
   if(action)query=query.eq('action',action);
   if(success!=='')query=query.eq('success',success==='true');

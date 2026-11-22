@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { consultationDrawingKey } from '@/lib/consultationDrawingService';
-const mocks = vi.hoisted(() => ({ search: vi.fn(), load: vi.fn(), save: vi.fn(), recipients: vi.fn(), print: vi.fn(), captureDispose: vi.fn(), captureReference: null, sector: { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' } }));
+const mocks = vi.hoisted(() => ({ drawings: vi.fn(), search: vi.fn(), load: vi.fn(), save: vi.fn(), recipients: vi.fn(), print: vi.fn(), captureDispose: vi.fn(), captureReference: null, sector: { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' } }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.sector, switching: false }) }));
+vi.mock('@/lib/consultationDrawingService', async importOriginal => ({ ...await importOriginal(), loadConsultationResultDrawings: mocks.drawings }));
 vi.mock('@/lib/mobilePieceSearchService', () => ({ searchMobilePieces: mocks.search }));
 vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load }));
 vi.mock('@/lib/savedPieceLabelsService', () => ({ savePieceLabel: mocks.save, listSavedPieceLabelRecipients: mocks.recipients }));
@@ -31,6 +32,7 @@ const input = () => screen.getByRole('textbox', { name: 'Código, lote, pedido o
 const find = async (text = '0010012989') => { await userEvent.type(input(), text); await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true })); return screen.findByRole('button', { name: /Ver detalhes de/ }); };
 beforeEach(() => {
   mocks.sector = { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' };
+  mocks.drawings.mockReset().mockImplementation(async pieces => pieces.map(piece => ({ piece, label: null, warnings: [] })));
   mocks.search.mockReset().mockImplementation(async () => answer([row]));
   mocks.load.mockReset().mockImplementation(async target => ({ found: true, sector_id: mocks.sector.id, target: { kind: 'piece', id: target.id }, rows: [row] }));
   mocks.print.mockReset().mockResolvedValue({ warnings: [] }); mocks.captureDispose.mockReset(); mocks.captureReference = null;
@@ -57,6 +59,19 @@ describe('consulta móvel de peças', () => {
     expect(screen.queryByLabelText('Buscar por medidas', { exact: true })).not.toBeInTheDocument();
     expect(input()).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ler etiqueta', exact: true })).toBeVisible();
+  });
+  it('loads drawings for every search result before opening any detail', async () => {
+    const pieces = [row, {...row,id:'second',traceability_code:'00000002',piece_name:'BASE'}];
+    mocks.search.mockResolvedValue(answer(pieces));
+    mocks.drawings.mockImplementation(async pieces => pieces.map(piece => ({piece,warnings:[],label:{DESENHO_VETOR:{width:64,height:32,rects:[[1,2,25,13]]}}})));
+    mount(); await userEvent.type(input(), 'BASE'); await userEvent.click(screen.getByRole('button',{name:'Consultar',exact:true}));
+    await waitFor(() => expect(screen.getAllByRole('img',{name:'Desenho importado da peça'})).toHaveLength(2));
+    expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.drawings).toHaveBeenCalledOnce();
+  });
+  it('recovers drawing downloads explicitly after a failure', async () => {
+    mocks.drawings.mockRejectedValueOnce(new Error('offline')).mockImplementation(async pieces => pieces.map(piece => ({piece,warnings:[],label:{DESENHO_VETOR:{width:64,height:32,rects:[[1,2,25,13]]}}})));
+    mount(); await find(); await userEvent.click(await screen.findByRole('button',{name:'Tentar carregar desenhos novamente'}));
+    expect(await screen.findByRole('img',{name:'Desenho importado da peça'})).toBeVisible(); expect(mocks.drawings).toHaveBeenCalledTimes(2);
   });
   it('reuses an imported drawing that is already cached for the selected piece', async () => {
     mount({ label: { DESENHO_VETOR: { width: 64, height: 32, rects: [[1, 2, 25, 13]] } } });

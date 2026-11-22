@@ -102,6 +102,8 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Validar confirmação, identidade e isolamento dos logs
+        run: node --test tests/audit/client-activity.test.mjs
       - name: Validar sintaxe do worker Edge
         run: |
           node --check edge-worker/src/config.mjs

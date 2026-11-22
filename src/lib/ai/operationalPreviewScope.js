@@ -26,6 +26,8 @@ export function validatePreviewCriteria({ user, sector, sectorId, startDate, end
 export function restrictLotsToActivity(context) {
   const activity = [...(context.entries || []), ...(context.occurrences || []), ...(context.qualityNonconformities || [])];
   const ids = new Set(activity.map(row => row.lot_id).filter(Boolean));
-  const codes = new Set(activity.map(row => row.lot_code).filter(Boolean));
-  return { ...context, lots: (context.lots || []).filter(lot => ids.has(lot.id) || codes.has(lot.lot_code)) };
+  const codesWithoutIds = new Set(activity.filter(row => !row.lot_id).map(row => row.lot_code).filter(Boolean));
+  const counts = new Map();
+  for (const lot of context.lots || []) counts.set(lot.lot_code, (counts.get(lot.lot_code) || 0) + 1);
+  return { ...context, lots: (context.lots || []).filter(lot => ids.has(lot.id) || (counts.get(lot.lot_code) === 1 && codesWithoutIds.has(lot.lot_code))) };
 }

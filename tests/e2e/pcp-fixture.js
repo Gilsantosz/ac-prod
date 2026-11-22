@@ -22,7 +22,7 @@ export async function pcpFixture(page) {
     app_metadata: { provider: 'email' }, user_metadata: {}, created_at: new Date().toISOString() };
   const profile = { id: ADMIN, email: user.email, name: 'Administrador de teste', role: 'admin', active: true, permissions: {} };
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
-  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ iss:'https://uozuzdfvnufsjsonswag.supabase.co/auth/v1',aud:'authenticated',iat:Math.floor(Date.now()/1000),sub: ADMIN, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.c3ludGhldGljLXNpZ25hdHVyZQ`;
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ iss:'https://uozuzdfvnufsjsonswag.supabase.co/auth/v1',aud:'authenticated',iat:Math.floor(Date.now()/1000),sub: ADMIN, session_id: 'fixture-session', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.c3ludGhldGljLXNpZ25hdHVyZQ`;
   const state = {allowed:sectors,requests:[],delayLSM:null,legacyCells:false,plans:new Map(),failOrders:false,mutations:[],audits:[]};
   await page.route('**://*.supabase.co/**', async (route) => {
     const req = route.request();
@@ -38,6 +38,8 @@ export async function pcpFixture(page) {
       if (name === 'user') return respond(user);
       return respond({}, 204);
     }
+    if (name === 'record_client_activity_v1') return respond({ id: req.postDataJSON().p_event.id, confirmed: true });
+    if (name === 'list_recent_browser_activity_v1') return respond([]);
     if (name === 'list_sectors_v1') return respond(state.allowed);
     if (name === 'get_sector_access_status_v1') return respond({ enforced: true, can_manage: true });
     if (name === 'get_workspace_release_v1') return respond({ version: 1, scoped_relations: ['operators', 'cells', 'production_entries'] });

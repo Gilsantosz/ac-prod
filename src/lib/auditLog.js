@@ -4,69 +4,25 @@
  * Helper para registrar ações do usuário em system_audit_logs.
  * Chamado no frontend para eventos que NÃO são cobertos pelos triggers do banco.
  *
- * SEGURANÇA: Usa apenas a chave ANON. Toda inserção é validada via RLS.
+ * SEGURANÇA: A RPC confirma a gravação e resolve a identidade autenticada no servidor.
  * Nunca inclui senhas ou dados sensíveis no metadata.
  */
 
-import { supabase } from './supabaseClient';
+import { recordAuditEvent } from './auditDelivery';
 
-/**
- * Registra uma ação de auditoria no sistema.
- *
- * @param {string} action - Ação realizada (ex: 'login', 'export_report', 'import_xml')
- * @param {string} entity - Entidade afetada (ex: 'production_order', 'lot', 'user')
- * @param {string|null} entityId - ID da entidade, se disponível
- * @param {object} metadata - Dados adicionais contextuais (sem senhas!)
- * @param {object} options - Opções extras (success, errorMessage, oldValue, newValue)
- */
-export async function auditLog(
-  action,
-  entity = null,
-  entityId = null,
-  metadata = {},
-  options = {}
-) {
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return; // Não logado, silenciosamente ignora
-
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('name, email, role')
-      .eq('id', user.id)
-      .single();
-
-    // Remove dados sensíveis do metadata
-    const safeMeta = { ...metadata };
-    delete safeMeta.password;
-    delete safeMeta.token;
-    delete safeMeta.secret;
-    delete safeMeta.key;
-
-    await supabase.from('system_audit_logs').insert({
-      user_id:       user.id,
-      user_name:     profile?.name || user.email,
-      user_email:    profile?.email || user.email,
-      user_role:     profile?.role || 'operator',
-      action,
-      entity,
-      entity_id:     entityId ? String(entityId) : null,
-      entity_label:  options.entityLabel || null,
-      page:          options.page || (typeof window !== 'undefined' ? window.location.pathname : null),
-      route:         options.route || null,
-      method:        options.method || 'frontend',
-      old_value:     options.oldValue || null,
-      new_value:     options.newValue || null,
-      metadata:      safeMeta,
-      user_agent:    typeof navigator !== 'undefined' ? navigator.userAgent : null,
-      success:       options.success !== false,
-      error_message: options.errorMessage || null,
-      created_at:    new Date().toISOString(),
-    });
-  } catch (err) {
-    // Auditoria não pode quebrar o fluxo principal
-    console.warn('[auditLog] Falha silenciosa:', err?.message);
+export function auditLog(action, entity = null, entityId = null, metadata = {}, options = {}) {
+  // Older callers submit a single event object (for example label printing).
+  if (action && typeof action === 'object') {
+    const event = action;
+    return auditLog(event.action, event.entity, event.entityId ?? event.entity_id,
+      event.details ?? event.metadata ?? {}, event.options ?? event);
   }
+  return recordAuditEvent(action, {
+    entity, entity_id: entityId == null ? null : String(entityId), metadata,
+    entity_label: options.entityLabel || null, page: options.page, route: options.route,
+    old_value: options.oldValue || null, new_value: options.newValue || null,
+    success: options.success !== false, error_message: options.errorMessage || null,
+  });
 }
 
 // ─── Ações pré-definidas para consistência ──────────────────
