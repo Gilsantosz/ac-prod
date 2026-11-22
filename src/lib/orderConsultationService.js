@@ -380,7 +380,10 @@ async function performSearch({mode,text,after},sectorId,signal) {
       throw Object.assign(new Error(error.code === '42501' ? 'Acesso não autorizado. Valide o setor novamente.'
         : 'Não foi possível buscar as peças. Confira a conexão e tente novamente.'), { code: error.code });
     }
-    options = result.rows.map(row => {
+    // The shared search also returns inactive, cancelled and replaced revisions.
+    // Offer only pieces the consultation can open (same rule as its loader).
+    const openable = new Set(decorateConsultationPieces(result.rows).map(row => row.id));
+    options = result.rows.filter(row => openable.has(row.id)).map(row => {
       const machining = pieceMachiningText(row);
       const measures = [row.length, row.width, row.thickness].filter(value => Number(value) > 0).join(' x ');
       return { kind: 'piece', id: row.id, code: row.traceability_code || row.piece_uid || machining || row.piece_name || 'Peça',

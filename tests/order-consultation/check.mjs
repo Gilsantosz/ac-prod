@@ -332,9 +332,12 @@ await check('orders inherit PCP closure without mistaking an ordinary completed 
 });
 await check('piece search finds measures or descriptions in every lot, closed ones included, with bounded pages',async()=>{
   setup();const calls=[];
-  mobileSearch=async(request)=>{calls.push(request);return {has_more:true,rows:[{id:id(950),traceability_code:'00012345',piece_name:'LATERAL',length:450,width:96,thickness:15,order_number:'15921',general_lot_code:'0015921',machining_side_a:'000123.USI',is_replacement:false}]};};
+  const found=(n,extra={})=>({id:id(n),traceability_code:'000'+n,piece_name:'LATERAL',length:450,width:96,thickness:15,order_number:'15921',general_lot_code:'0015921',machining_side_a:'000123.USI',is_replacement:false,is_active:true,status:'completed',...extra});
+  mobileSearch=async(request)=>{calls.push(request);return {has_more:true,rows:[{...found(950),traceability_code:'00012345'},found(951,{is_active:false}),found(952,{status:'cancelled'}),found(953,{status:'replaced'})]};};
   const byMeasure=await api.searchOrderConsultation({mode:'piece',text:'450x96x15',attempt:1},id(900));
   assert.equal(JSON.stringify(calls[0]),JSON.stringify({query:'',filters:{measure_search:'450x96x15'},limit:20,offset:0,sectorId:id(900)}));
+  // Inactive, cancelled and replaced revisions cannot be opened: never offered.
+  assert.equal(byMeasure.options.length,1);
   assert.equal(byMeasure.options[0].kind,'piece');assert.equal(byMeasure.options[0].code,'00012345');
   assert.match(byMeasure.options[0].context,/450 x 96 x 15 mm/);assert.match(byMeasure.options[0].context,/Lote 0015921/);
   assert.equal(byMeasure.next_after,20);
