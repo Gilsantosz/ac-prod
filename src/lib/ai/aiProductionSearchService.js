@@ -1,6 +1,8 @@
 import { supabase } from '@/lib/supabaseClient';
 import { normalizeText } from '@/lib/assistant/assistantEngine';
 import { resolveProductionContext } from '@/lib/productionLookupService';
+import { effectiveLotStep } from '@/lib/lotStage';
+import { businessDate, businessMonthStart } from '@/lib/businessDate';
 
 const MONTHS = { jan: 0, fev: 1, mar: 2, abr: 3, mai: 4, jun: 5, jul: 6, ago: 7, set: 8, out: 9, nov: 10, dez: 11 };
 
@@ -43,10 +45,10 @@ export function buildProductionFilters(intent = {}) {
   let startDate = '';
   let endDate = '';
   if (intent.period === 'month') {
-    startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    endDate = now.toISOString().slice(0, 10);
+    startDate = businessMonthStart(now);
+    endDate = businessDate(now);
   } else if (intent.period === 'today') {
-    startDate = endDate = now.toISOString().slice(0, 10);
+    startDate = endDate = businessDate(now);
   }
   return {
     order: intent.order,
@@ -102,7 +104,7 @@ export async function searchProductionContext(filters = {}) {
     if (!itemResult.error) items = itemResult.data || [];
   }
   let filteredLots = lots;
-  if (filters.stage) filteredLots = filteredLots.filter((lot) => normalizeText(lot.current_step || lot.current_stage).includes(normalizeText(filters.stage)));
+  if (filters.stage) filteredLots = filteredLots.filter((lot) => normalizeText(effectiveLotStep(lot)).includes(normalizeText(filters.stage)));
   if (filters.status === 'pending') filteredLots = filteredLots.filter((lot) => Number(lot.pending_quantity || 0) > 0 || ['planned','released','in_progress','partial'].includes(lot.status));
   if (filters.status === 'late') filteredLots = filteredLots.filter((lot) => {
     const order = orders.find((item) => item.id === (lot.production_order_id || lot.order_id));

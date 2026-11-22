@@ -8,6 +8,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { attachPcpOrderLoadCodes } from './pcpOrderLoadService';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { effectiveLotStep } from '@/lib/lotStage';
 
 const SCHEMA_ERROR_RE = /PGRST202|PGRST204|schema cache|does not exist|could not find/i;
 const COMPLETED_STATUSES = new Set(['completed', 'shipped']);
@@ -157,7 +158,7 @@ function normalizeLot(lot = null) {
   if (!lot) return null;
   return {
     ...lot,
-    current_step: firstValue(lot.current_step, lot.current_stage),
+    current_step: firstValue(effectiveLotStep(lot)),
     current_status: firstValue(lot.current_status, lot.status),
     order_number: firstValue(lot.order_number),
   };

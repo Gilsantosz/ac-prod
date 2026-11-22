@@ -6,6 +6,7 @@ import { routeAction } from './aiActionRouter';
 import { listAiCapabilities } from './aiCapabilityService';
 import { answerConsultationQuestion } from './aiConsultationSearchService';
 import { insightCharts } from './chatCharts';
+import { businessDate } from '@/lib/businessDate';
 
 function filtersFromQuestion(question) {
   const normalized = normalizeText(question);
@@ -21,8 +22,8 @@ function filtersFromQuestion(question) {
   const cellMatch = question.match(/c[eé]lula\s+([\p{L}0-9._/-]+)/iu);
   const shiftMatch = normalized.match(/(?:turno|shift)\s+([123abc])/);
   return {
-    startDate: start.toISOString().slice(0, 10),
-    endDate: today.toISOString().slice(0, 10),
+    startDate: businessDate(start),
+    endDate: businessDate(today),
     cells: cellMatch ? [cellMatch[1]] : [],
     shifts: shiftMatch ? [shiftMatch[1]] : [],
   };

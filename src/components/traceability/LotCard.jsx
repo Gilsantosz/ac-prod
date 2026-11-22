@@ -7,6 +7,7 @@ import {
   Calendar, Wrench, Clock, Layers, CheckCircle2, MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { effectiveLotStep } from '@/lib/lotStage';
 
 export default function LotCard({ lot, _stage, onAdvance, onBlock, onUnblock, canReadOrderDetails = false }) {
   const [showBlockModal, setShowBlockModal] = useState(false);
@@ -106,7 +107,7 @@ export default function LotCard({ lot, _stage, onAdvance, onBlock, onUnblock, ca
 
       <div className="space-y-1">
         <div className="flex justify-between text-[11px] text-muted-foreground">
-          <span className="truncate">Etapa atual real: {translateStage(lot.current_step)}</span>
+          <span className="truncate">Etapa atual real: {translateStage(effectiveLotStep(lot))}</span>
           <strong className="text-foreground">{percent}% real</strong>
         </div>
         <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
