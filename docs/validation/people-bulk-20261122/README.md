@@ -26,10 +26,13 @@ O serviço do cliente confere setor, conta, geração do contexto, requisição 
 | Banco PGlite | 328 verificações aprovadas, incluindo 23 novas para grupos, rollback, repetição, autorização e escopo |
 | PostgreSQL 17 local | 333 verificações aprovadas, incluindo 28 do grupo e cinco verificações adicionais com duas sessões independentes |
 | Compilação e verificações estáticas | Build Vite/PWA, lint, tipos, orçamento de carregamento e auditoria de rollout aprovados |
+| Filtros de absenteísmo | 52 testes focais aprovados após a revisão: matrícula, nome sem acentos, situação e falta após a meia-noite de uma jornada noturna |
 
 Nos testes de concorrência, um grupo com colaboradores em ordem inversa espera a transação ativa e conclui; duas chamadas com a mesma requisição retornam os mesmos registros, sem duplicação. O PostgreSQL foi iniciado em diretório/socket temporários e encerrado ao final.
 
 O teste de carregamento preserva três páginas de controle leves; Ausências consulta jornadas para os indicadores e não consulta metas de produção; a página de capacidade consulta ambas. O teste numérico verifica 25%/4 h no componente e 3,13%/12 h no navegador, a partir de dados sintéticos.
+
+O cálculo usa todos os intervalos autorizados da pessoa, sem reduzir a origem aos IDs visíveis na tabela. A listagem usa nome e matrícula e inclui a jornada completa da data operacional selecionada. O resumo de horas e os indicadores compartilham a mesma projeção. O contrato de produção já inclui a madrugada seguinte na leitura de ausências; a conferência foi somente de leitura.
 
 ### Comandos reproduzíveis
 

@@ -27,6 +27,23 @@ describe('absence reference layout preserves authorized facts',()=>{
    expect(link).toHaveAttribute('href',expect.stringContaining('sector=LSM'));
   }
  });
+ it('keeps the table, hour summary and rate aligned when searching a registration',()=>{
+  state.data.employees[0].corporate_id='00123';
+  state.data.schedules=[{id:'shift',employee_id:'ana',employment_id:'job',cell_name:'Corte',shift:'1º Turno',work_date:'2026-11-03',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T17:00:00Z',break_minutes:0}];
+  mount('/ausencias?from=2026-11-03&to=2026-11-03&absence=hr-1');
+  fireEvent.change(screen.getByLabelText('Buscar colaborador'),{target:{value:'00123'}});
+  expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('Ana');
+  expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi')).toHaveTextContent('50%');
+  expect(screen.getByText('Horas indisponíveis').parentElement.querySelector('strong')).toHaveTextContent('4 h');
+ });
+ it('shows an after-midnight absence and its hours under the night shift work date',()=>{
+  state.data.absences=[{...state.data.absences[0],starts_at:'2026-11-03T04:00:00Z',ends_at:'2026-11-03T06:00:00Z'}];
+  state.data.schedules=[{id:'night',employee_id:'ana',employment_id:'job',cell_name:'Corte',shift:'3º Turno',work_date:'2026-11-02',starts_at:'2026-11-03T00:00:00Z',ends_at:'2026-11-03T08:00:00Z',break_minutes:0}];
+  mount('/ausencias?from=2026-11-02&to=2026-11-02&shift=3%C2%BA+Turno&absence=hr-1');
+  expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('Ana');
+  expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi')).toHaveTextContent('25%');
+  expect(screen.getByText('Horas de faltas',{selector:'.people-kpi-label'}).closest('.people-kpi')).toHaveTextContent('2h');
+ });
  it('opens manual-origin metadata in a portal without changing the original origin link',async()=>{
   mount();
   await userEvent.click(screen.getAllByRole('button',{name:'Mais informações de Bruno',exact:true})[0]);

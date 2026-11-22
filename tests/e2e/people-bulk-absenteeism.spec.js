@@ -81,10 +81,22 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.people-kpi').filter({ has: page.getByText('Horas de faltas', { exact: true }) }).locator('strong')).toHaveText('12h');
     await page.getByRole('heading', { name: 'Indicadores de absenteísmo', exact: true }).scrollIntoViewIfNeeded();
     await capture('absenteismo');
+    await page.getByText('Buscar colaborador e orientações', { exact: true }).click();
+    await page.getByLabel('Buscar colaborador', { exact: true }).fill('QA-0009');
+    await expect(page.locator('.people-kpi').filter({ has: page.getByText('Taxa de absenteísmo', { exact: true }) }).locator('strong')).toHaveText('25%');
+    await expect(page.locator('.people-kpi').filter({ has: page.getByText('Horas de faltas', { exact: true }) }).locator('strong')).toHaveText('4h');
+    await page.getByLabel('Buscar colaborador', { exact: true }).fill('');
     await page.getByLabel('Célula', { exact: true }).selectOption(cells[0].name);
     await page.getByLabel('Turno', { exact: true }).selectOption('1º Turno');
     await expect(page).toHaveURL(/cell=/);
     await expect(page.getByRole('region', { name: 'Absenteísmo por célula e turno' })).toContainText(`${cells[0].name} · 1º Turno`);
+    data.allocations = []; data.vacations = [];
+    data.schedules = [{ id: 'night-shift', employee_id: data.employees[0].id, employment_id: data.employments[0].id, cell_id: cells[0].id, cell_name: cells[0].name, shift: '3º Turno', work_date: '2026-11-06', starts_at: '2026-11-07T00:00:00Z', ends_at: '2026-11-07T08:00:00Z', break_minutes: 0 }];
+    data.absences = [{ id: 'night-absence', employee_id: data.employees[0].id, employment_id: data.employments[0].id, starts_at: '2026-11-07T04:00:00Z', ends_at: '2026-11-07T06:00:00Z', type: 'falta_parcial', status: 'confirmed' }];
+    await page.goto('ausencias?from=2026-11-06&to=2026-11-06&shift=3%C2%BA+Turno&absence=night-absence');
+    await expect(page.getByRole('region', { name: 'Ausência selecionada' })).toContainText(data.employees[0].name);
+    await expect(page.locator('.people-kpi').filter({ has: page.getByText('Taxa de absenteísmo', { exact: true }) }).locator('strong')).toHaveText('25%');
+    await expect(page.locator('.people-kpi').filter({ has: page.getByText('Horas de faltas', { exact: true }) }).locator('strong')).toHaveText('2h');
     expect(errors).toEqual([]);
   });
 }

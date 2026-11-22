@@ -1,12 +1,8 @@
-import { useMemo } from 'react';
 import { Percent, Clock3, Users, UserRound } from 'lucide-react';
-import { buildPeopleAbsenteeism } from '@/lib/peopleAbsenteeism';
 import { PeoplePanel, PeopleStatCard, PeopleTable } from './PeopleShared';
 import { civilDate, fmtNumber } from './peoplePresentation';
 
-export default function PeopleAbsenteeism({ data, filters, rows, search }) {
-  const selectedKey = JSON.stringify(rows.map(row => row.id));
-  const metrics = useMemo(() => buildPeopleAbsenteeism(data, filters, { search, absenceIds: new Set(JSON.parse(selectedKey)) }), [data, filters.from, filters.to, filters.query, search, selectedKey]);
+export default function PeopleAbsenteeism({ metrics }) {
   const rate = value => value == null ? '—' : `${fmtNumber(value)}%`;
   return <PeoplePanel title="Indicadores de absenteísmo" description="Acompanhe o período, a célula, o turno e os colaboradores selecionados nos filtros.">
     <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">

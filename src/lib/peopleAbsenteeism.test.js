@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-import { buildPeopleAbsenteeism } from './peopleAbsenteeism';
+import { buildPeopleAbsenteeism, selectPeopleAbsenceRows } from './peopleAbsenteeism';
 const day = '2026-11-02';
 const filters = { from: day, to: day, cells: [], shifts: [] };
 const schedule = (id, cell = 'c', shift = '1º Turno') => ({ id: `s-${id}`, employee_id: id, cell_id: cell, cell_name: cell === 'c' ? 'Corte' : 'Bordo', shift, work_date: day, starts_at: `${day}T09:00:00Z`, ends_at: `${day}T17:00:00Z`, break_minutes: 0, break_intervals: [] });
@@ -31,6 +31,26 @@ describe('absenteeism from registered facts', () => {
   it('does not turn missing schedules into zero', () => {
     const data = base(); data.schedules = [];
     expect(buildPeopleAbsenteeism(data, filters)).toMatchObject({ pending: true, totals: { absence_hours: null, absenteeism_pct: null } });
+  });
+  it('keeps the absence when searching a registration or an unaccented name', () => {
+    const data = base(); data.employees[0].name = 'Ána';
+    for (const search of ['001', 'ana']) {
+      expect(selectPeopleAbsenceRows(data, filters, { search }).map(row => row.id)).toEqual(['absence']);
+      expect(buildPeopleAbsenteeism(data, filters, { search })).toMatchObject({ affected: 1, occurrences: 1, totals: { absence_hours: 2, absenteeism_pct: 25 } });
+    }
+  });
+  it('includes after-midnight absence in the selected operational night shift', () => {
+    const data = base(); data.schedules = [{ ...schedule('a', 'c', '3º Turno'), starts_at: '2026-11-03T00:00:00Z', ends_at: '2026-11-03T08:00:00Z' }];
+    data.absences = [absence('a', { starts_at: '2026-11-03T04:00:00Z', ends_at: '2026-11-03T06:00:00Z' })];
+    const night = { ...filters, cells: ['Corte'], shifts: ['3º Turno'] };
+    expect(selectPeopleAbsenceRows(data, night)).toHaveLength(1);
+    expect(buildPeopleAbsenteeism(data, night)).toMatchObject({ affected: 1, occurrences: 1, totals: { absence_hours: 2, absenteeism_pct: 25 } });
+    expect(buildPeopleAbsenteeism(data, { ...night, shifts: ['1º Turno'] }).occurrences).toBe(0);
+  });
+  it('counts only occurrences in the selected period and situation', () => {
+    const data = base(); data.absences.push(absence('b', { id: 'future', starts_at: '2026-11-04T10:00:00Z', ends_at: '2026-11-04T12:00:00Z' }));
+    expect(buildPeopleAbsenteeism(data, filters).occurrences).toBe(1);
+    expect(buildPeopleAbsenteeism(data, filters, { status: 'closed' })).toMatchObject({ occurrences: 0, totals: { absence_hours: 0 } });
   });
   it('keeps incomplete allocation coverage unknown in the breakdown as well', () => {
     const data = base(); data.schedules.pop(); data.allocations = [{ employee_id: 'b', cell_id: 'c', cell_name: 'Corte', shift: '1º Turno', valid_from: day }];
