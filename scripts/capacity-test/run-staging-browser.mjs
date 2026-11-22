@@ -42,10 +42,6 @@ const env = { ...process.env, VITE_CONSULTATION_PAGING_V2: 'true', VITE_DURABLE_
   LEOFLOW_STAGE_CONSULTATION_API: consultationApi,
   LEOFLOW_STAGE_BROWSER_DIST: buildDir, LEOFLOW_STAGE_BROWSER_SOURCE_FINGERPRINT: sourceFingerprint,
   LEOFLOW_STAGE_BROWSER_LOAD_REPORT: args['load-report'] || '', LEOFLOW_STAGE_BROWSER_DURATION_MS: args['duration-ms'] || '60000',
-  LEOFLOW_STAGE_PROGRESS_ENABLED: String(args['with-progress'] === 'true'),
-  LEOFLOW_STAGE_PROGRESS_MANIFEST: args['progress-manifest'] ? resolve(args['progress-manifest']) : '',
-  LEOFLOW_STAGE_PROGRESS_DURATION_MS: args['progress-duration-ms'] || args['duration-ms'] || '60000',
-  LEOFLOW_STAGE_PROGRESS_WIDTH: args['progress-width'] || '1280',
   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: args.chrome || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' };
 // Keys/passwords are never command arguments, logs, traces or repository files.
 const run = arguments_ => new Promise((done, failed) => {
@@ -65,7 +61,6 @@ const info = JSON.parse(await readFile(resolve(buildDir, 'build-info.json'), 'ut
 if (info.commit_sha !== sourceSha) throw new Error('The built frontend has a different source commit.');
 if (args['build-only'] === 'true') console.log(JSON.stringify({ staging_browser_build: 'ready', ...buildContract, build_dir: buildDir }));
 else {
-  if (args['with-progress'] === 'true' && !args['progress-manifest']) throw new Error('--with-progress=true requires --progress-manifest.');
-  await run(['exec', 'playwright', 'test', '--', 'tests/e2e/consultation-staging-capacity.spec.js',
-    ...(args['with-progress'] === 'true' ? ['tests/e2e/pcp-progress-staging.spec.js', '--workers=2'] : [])]);
+  if (args['with-progress'] === 'true') throw new Error('--with-progress was retired: the PCP screen no longer lists server jobs.');
+  await run(['exec', 'playwright', 'test', '--', 'tests/e2e/consultation-staging-capacity.spec.js']);
 }

@@ -33,10 +33,6 @@ function lazyPage(load) {
   };
 }
 
-const SystemLogs = lazyPage(() => import('@/pages/SystemLogs'));
-const DownloadsBackups = lazyPage(() => import('@/pages/DownloadsBackups'));
-const IntegrityLogs = lazyPage(() => import('@/pages/IntegrityLogs'));
-const Automations = lazyPage(() => import('@/pages/Automations'));
 const OperationalReportPreviewPage = lazyPage(() => import('@/pages/OperationalReportPreviewPage'));
 const Login = lazyPage(() => import('@/pages/Login'));
 const ForgotPassword = lazyPage(() => import('@/pages/ForgotPassword'));
@@ -115,6 +111,19 @@ const MissingSupabaseConfiguration = () => (
 const alertsSections = [['/alertas-mes', 'Alertas MES'], ['/alertas-mes/dashboard', 'Dashboard MES']];
 const integritySections = [['/integridade-lote', 'Integridade do lote'], ['/acompanhamento-lotes', 'Acompanhamento']];
 
+// Settings areas always open inside the hub, so its tabs never disappear.
+// A standalone page's own `tab` becomes the embedded `backupTab`.
+function SettingsTabRedirect({ tab, nestedTabKey }) {
+  const location = useLocation();
+  const current = new URLSearchParams(location.search);
+  const next = new URLSearchParams({ tab });
+  for (const [key, value] of current) {
+    if (key !== 'tab') next.set(key, value);
+    else if (nestedTabKey && value) next.set(nestedTabKey, value);
+  }
+  return <Navigate to={{ pathname: '/configuracoes', search: `?${next}`, hash: location.hash }} replace />;
+}
+
 function StatisticalControlRoute() {
   const { user } = useAuth();
   return canUserViewRoute(user, '/qualidade') ? <QualityPage initialTab="spc" /> : <Navigate to="/qualidade/controle-estatistico/oee" replace />;
@@ -150,7 +159,7 @@ const AuthenticatedApp = () => {
           <Route path="/ocorrencias" element={<Occurrences />} />
           <Route path="/analise-paradas" element={<Navigate to="/ocorrencias" replace />} />
           <Route path="/analise-tendencia" element={<Navigate to="/relatorios?tab=trend" replace />} />
-          <Route path="/automacoes" element={<Automations standalone />} />
+          <Route path="/automacoes" element={<SettingsTabRedirect tab="alerts" />} />
           <Route path="/celulas-metas" element={<CellsAndGoals />} />
           <Route path="/setores" element={<Sectors />} />
           <Route path="/gamificacao" element={<Gamification />} />
@@ -210,13 +219,13 @@ const AuthenticatedApp = () => {
             <Route path="/integridade-lote" element={<LotIntegrity />} />
             <Route path="/acompanhamento-lotes" element={<LotTrackingDashboard />} />
           </Route>
-          <Route path="/logs-integridade" element={<IntegrityLogs />} />
+          <Route path="/logs-integridade" element={<SettingsTabRedirect tab="integrity-logs" />} />
 
           <Route path="/integracoes/promob" element={<Navigate to="/pcp" replace />} />
-          <Route path="/logs-sistema" element={<SystemLogs />} />
+          <Route path="/logs-sistema" element={<SettingsTabRedirect tab="system-logs" />} />
           <Route path="/configuracoes" element={<SystemSettings />} />
-          <Route path="/downloads-backups" element={<DownloadsBackups />} />
-          <Route path="/backups" element={<DownloadsBackups />} />
+          <Route path="/downloads-backups" element={<SettingsTabRedirect tab="backups" nestedTabKey="backupTab" />} />
+          <Route path="/backups" element={<SettingsTabRedirect tab="backups" nestedTabKey="backupTab" />} />
           <Route path="/ordens-producao" element={<Navigate to="/pcp?tab=orders" replace />} />
           <Route path="/coleta-codigo-rfid" element={<Navigate to="/coleta" replace />} />
           <Route path="/entrada-manual" element={<Navigate to="/" replace />} />

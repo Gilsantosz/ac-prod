@@ -31,7 +31,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote',
   ]),
   management: Object.freeze([
-    '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
+    '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
     '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
@@ -42,6 +42,12 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
 });
 
 // Rotas indisponíveis no produto. Inclui os endereços antigos por alias.
+// A page that takes the place of an unauthorized sidebar entry, keeping a
+// reachable route for users who can only open the replacement.
+export const SIDEBAR_ROUTE_FALLBACKS = Object.freeze({
+  '/qualidade': '/qualidade/controle-estatistico',
+});
+
 export const STANDBY_PAGE_PATHS = Object.freeze(['/baixa-manual', '/embalagem', '/expedicao']);
 
 const standbyPagePaths = new Set(STANDBY_PAGE_PATHS);
@@ -380,7 +386,10 @@ export const appRoutes = [
     path: '/qualidade/controle-estatistico', label: 'Controle Estatístico',
     description: 'Cartas de controle p e u, inspeções e rejeições por célula',
     icon: ChartNoAxesCombined, group: 'management', permission: 'view_quality',
-    showInSidebar: true, showInDashboardHub: true
+    // Aberto pelas áreas da Qualidade. No menu, ocupa o lugar de Qualidade
+    // somente para quem consulta o OEE sem acesso à Qualidade.
+    sidebarParent: '/qualidade',
+    showInAccessMatrix: true, showInSidebar: false, showInDashboardHub: false
   },
   {
     path: '/qualidade/nao-conformidades', label: 'Não Conformidades & 5W2H',

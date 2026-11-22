@@ -3,10 +3,11 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { KIND_LABELS, CONSULTATION_EXCLUDED_STATUSES, classifyConsultationPiece, consultationProgress, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
 import { parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 import { pieceMachining, pieceMachiningText } from './pieceMachining.mjs';
-import { isConsultationProductionClosed, isPcpProductionClosed } from './orderConsultationLifecycle.mjs';
+import { isConsultationProductionClosed } from './orderConsultationLifecycle.mjs';
 import { consultationIdentifierReads, invalidateConsultationIdentifierReads } from './consultationIdentifierReadCache';
 import { getConsultationReadApi } from './consultationReadApi.mjs';
 import { consultationViewRequestKey } from './orderConsultationViewRequest';
+import { MOBILE_PIECE_SEARCH_MAX_OFFSET, searchMobilePieces } from './mobilePieceSearchService';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
@@ -331,11 +332,14 @@ export async function searchOrderConsultation(request,sectorId,signal) {
   });
 }
 
+const PIECE_SEARCH_PAGE_SIZE = 20;
 async function performSearch({mode,text,after},sectorId,signal) {
   const term=String(text||'').trim();
-  if (!['lot','order','barcode','load'].includes(mode) || !term || term.length>80 || /[\u0000-\u001f\u007f]/.test(term)) throw new Error('Confira o número e o tipo da busca.');
+  if (!['lot','order','barcode','load','piece'].includes(mode) || !term || term.length>80 || /[\u0000-\u001f\u007f]/.test(term)) throw new Error('Confira o número e o tipo da busca.');
   if (mode === 'load' && !isConsultationTarget('load', term)) throw new Error('Confira o código completo da carga.');
-  if (after != null && (mode === 'load' ? !Number.isSafeInteger(after) || after < 1 : !isConsultationTarget('piece', after))) {
+  const measure = mode === 'piece' ? parsePieceMeasureSearch(term) : null;
+  if (mode === 'piece' && !measure?.values.length && term.length < 3) throw new Error('Digite ao menos 3 caracteres ou as medidas da peça, por exemplo 450x96x15.');
+  if (after != null && (['load', 'piece'].includes(mode) ? !Number.isSafeInteger(after) || after < 1 : !isConsultationTarget('piece', after))) {
     throw new Error('Página de busca inválida. Faça uma nova consulta.');
   }
   await authorize(sectorId,signal);
@@ -363,6 +367,33 @@ async function performSearch({mode,text,after},sectorId,signal) {
     });
     const has_more = assignments.length > pageSize;
     return { sector_id: sectorId, options, has_more, ...(has_more ? { next_after: offset + pageSize } : {}) };
+  } else if (mode === 'piece') {
+    // Same server search as the mobile consultation: measures, description,
+    // codes, lot and order, across every lot of the sector, closed ones included.
+    const offset = after ?? 0, pageSize = PIECE_SEARCH_PAGE_SIZE;
+    let result;
+    try {
+      result = await searchMobilePieces({ query: measure?.values.length ? '' : term,
+        filters: measure?.values.length ? { measure_search: term } : {}, limit: pageSize, offset, sectorId }, signal);
+    } catch (error) {
+      if (error?.name === 'AbortError' || !error?.code) throw error;
+      throw Object.assign(new Error(error.code === '42501' ? 'Acesso não autorizado. Valide o setor novamente.'
+        : 'Não foi possível buscar as peças. Confira a conexão e tente novamente.'), { code: error.code });
+    }
+    // The shared search also returns inactive, cancelled and replaced revisions.
+    // Offer only pieces the consultation can open (same rule as its loader).
+    const openable = new Set(decorateConsultationPieces(result.rows).map(row => row.id));
+    options = result.rows.filter(row => openable.has(row.id)).map(row => {
+      const machining = pieceMachiningText(row);
+      const measures = [row.length, row.width, row.thickness].filter(value => Number(value) > 0).join(' x ');
+      return { kind: 'piece', id: row.id, code: row.traceability_code || row.piece_uid || machining || row.piece_name || 'Peça',
+        traceability_code: row.traceability_code || null, label: 'Peça', is_replacement: row.is_replacement === true,
+        context: [row.piece_name || row.description, measures && `${measures} mm`, row.order_number && `Pedido ${row.order_number}`,
+          row.general_lot_code && `Lote ${row.general_lot_code}`, machining && `Usinagem ${machining}`, row.is_replacement && 'Reposição'].filter(Boolean).join(' · ') };
+    });
+    const next = offset + pageSize;
+    const has_more = result.has_more && next <= MOBILE_PIECE_SEARCH_MAX_OFFSET;
+    return { sector_id: sectorId, options, has_more, ...(has_more ? { next_after: next } : {}) };
   } else if (mode==='order') {
     const expression=['order_code','order_number','customer_order_number','system_order_number'].map(field=>`${field}.ilike.${filterLiteral(like)}`).join(',');
     // Keep older exact primary numbers visible even if many newer aliases
@@ -500,9 +531,6 @@ export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
   const columns=kind==='piece' ? PIECE : kind==='general_lot' ? BATCH : kind==='order' ? ORDER : LOT;
   const {data:record}=await read(supabase.from(table).select(columns).eq('id',id).maybeSingle(),sectorId,signal);
   if(!record || (kind==='piece' && !decorateConsultationPieces([record]).length)) return {found:false,sector_id:sectorId};
-  if (kind === 'general_lot' && isPcpProductionClosed(record) && source !== 'pcp') {
-    return { found: false, sector_id: sectorId, production_closed: true, history_search: record.general_lot_code };
-  }
   let lots=[];
   if(kind==='lot') lots=[record];
   else if(kind==='general_lot') lots=await readAll('production_lots',LOT,q=>q.eq('pcp_import_batch_id',id),sectorId,signal);
@@ -524,12 +552,10 @@ export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
   return consultationSnapshot({kind,id,source,record,lots,pieces,orders,batches},sectorId,signal);
 }
 
-function consultationSnapshot({kind,id,source,record,lots,pieces,orders,batches,asOf},sectorId,signal) {
+function consultationSnapshot({kind,id,record,lots,pieces,orders,batches,asOf},sectorId,signal) {
   const lotMap=new Map(lots.map(l=>[l.id,l]));
+  // Closed production stays fully consultable (read-only) from any entry point.
   const productionClosed = isConsultationProductionClosed({ kind, record, lots, batches });
-  if (productionClosed && source !== 'pcp' && kind !== 'load') {
-    return { found: false, sector_id: sectorId, production_closed: true, history_search: batches[0]?.general_lot_code || record.general_lot_code || record.order_number || record.lot_code };
-  }
   const decorated=contextualizeConsultationPieces(pieces,lots,orders,batches);
   guard(sectorId,signal);
   return {found:true,sector_id:sectorId,as_of:asOf || new Date().toISOString(),rows:decorated,
