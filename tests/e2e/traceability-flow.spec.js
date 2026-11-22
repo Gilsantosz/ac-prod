@@ -534,14 +534,17 @@ test('exibe lote antes dos lotes de clientes e abre o dashboard preditivo', asyn
 
   await page.goto('integridade-lote');
   await expect(page.getByRole('heading', { name: 'Painel de Integridade de Lote' })).toBeVisible();
-  await expect(page.getByText('Lote', { exact: true })).toBeVisible();
-  const generalLotCard = page.getByRole('button').filter({ has: page.getByText('Lote', { exact: true }) });
-  await expect(generalLotCard.getByText('15587', { exact: true })).toBeVisible();
-  await expect(page.getByText('143332', { exact: true })).toBeVisible();
-  await expect(page.getByText('143403', { exact: true })).toBeVisible();
-  await expect(page.getByText('2 pedidos na mesma capa')).toBeVisible();
+  await expect(page.getByText('15587', { exact: true })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Produção do lote', exact: true })).toBeVisible();
+  const customer = page.getByRole('region', { name: 'MARINA MARIA PASETTI DE SOUZA CATANZARO', exact: true });
+  for (const order of ['143332', '143403']) {
+    await expect(customer.getByRole('button', { name: `Ver detalhes do pedido ${order}`, exact: true })).toBeVisible();
+    await expect(customer.getByRole('progressbar', { name: `Produção do pedido ${order}`, exact: true })).toBeVisible();
+  }
+  await expect(customer.getByText('Lote 15587', { exact: true })).toHaveCount(2);
+  await expect(customer.getByText(/2 pedidos na mesma capa/)).toHaveCount(2);
 
-  await page.goto('acompanhamento-lotes');
+  await page.locator('.reference-lot-integrity').getByRole('link', { name: 'Acompanhamento', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Acompanhamento e Previsão de Lotes' })).toBeVisible();
   await expect(page.getByText('O prazo mostrado termina antes da embalagem')).toBeVisible();
   await expect(page.getByText('Tempo aprendido por etapa')).toBeVisible();
