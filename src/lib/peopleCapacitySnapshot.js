@@ -482,6 +482,7 @@ export function buildPeopleCapacitySnapshot(
       rowIssues.push(...rowSchedules.map((row) => row.problem).filter(Boolean));
       const hoursKnown =
         people.length > 0 &&
+        !missingAllocation &&
         !rowSchedules.some((row) => row.problem) &&
         metrics.every((row) => row.complete) &&
         people.every((person) => availability.get(person.id)?.complete);
@@ -506,6 +507,7 @@ export function buildPeopleCapacitySnapshot(
           ? metrics.filter((row) => row.availableHours > 0).length
           : null,
         scheduled_hours: hoursKnown ? sum("baseHours") : null,
+        expected_hours: hoursKnown ? sum('expectedHours') : null,
         available_hours: hoursKnown ? sum("availableHours") : null,
         vacation_hours: hoursKnown ? sum("vacationHours") : null,
         absence_hours:
@@ -592,6 +594,7 @@ export function buildPeopleCapacitySnapshot(
       ? selectedMetrics.filter((row) => row.availableHours > 0).length
       : null,
     scheduled_hours: sum("baseHours"),
+    expected_hours: expectedHours,
     available_hours: sum("availableHours"),
     vacation_hours: sum("vacationHours"),
     absence_hours: classificationKnown ? absenceHours : null,

@@ -1,5 +1,6 @@
 import "@/components/people/peopleVacationReferences.css";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
+import PeopleAbsenteeism from '@/components/people/PeopleAbsenteeism';
 import { useState } from "react";
 import { Clock3, Plus, Pencil, UserRound, BarChart3, Eye, FileText, MoreHorizontal } from "lucide-react";
 import { Link } from 'react-router-dom';
@@ -34,7 +35,7 @@ export default function Absences() {
 }
 function AbsencePage() {
   const filters = usePeopleFilters();
-  const [showHours, setShowHours] = useState(false);
+  const [showHours, setShowHours] = useState(true);
   const [editor, setEditor] = useState(null);
   const workspace = usePeopleWorkspace({
     from: filters.from,
@@ -108,6 +109,7 @@ function AbsencePage() {
         />
         <section className="people-hours-panel"><header><h2><BarChart3 aria-hidden="true" />Calcular impacto em horas</h2><button type="button" role="switch" aria-label="Calcular impacto em horas" aria-checked={showHours} onClick={()=>setShowHours(value=>!value)} className="people-hours-switch"><span /></button></header><div className="people-hours-values"><div><p>Horas indisponíveis</p><strong>{fmtNumber(data.capacity?.totals?.absence_hours)} <small>h</small></strong><p>Soma do período selecionado.</p></div><div><p>Horas previstas na escala</p><strong>{fmtNumber(data.capacity?.totals?.scheduled_hours)} <small>h</small></strong><p>No período selecionado.</p></div></div>{!showHours&&<p className="people-hours-pending">Ative o cálculo para consultar as horas deste recorte.</p>}</section>
       </div>
+      {showHours && workspace.data && !filters.invalid && <PeopleAbsenteeism data={data} filters={filters} rows={rows} search={search} />}
       {selectedId&&workspace.data&&<section className="people-absence-selected" aria-label="Ausência selecionada">{selectedAbsence?<><div><strong>{isManualReportAbsence(selectedAbsence)?absencePersonName(data,selectedAbsence):personForEmployment(data,selectedAbsence.employment_id,selectedAbsence.employee_id).name}</strong><p>{isManualReportAbsence(selectedAbsence)?'Relatório manual':'Registro de ausência'} · {isManualReportAbsence(selectedAbsence)?civilDate(selectedAbsence.started_on):instantLabel(selectedAbsence.starts_at)} · Revisão {selectedAbsence.revision}</p></div>{isManualReportAbsence(selectedAbsence)?<Link to={manualAbsenceReportLink(selectedAbsence)}>Abrir relatório de origem</Link>:manage&&<Button variant="outline" onClick={()=>setEditor({entity:'absence',record:selectedAbsence})}>Editar registro selecionado</Button>}</>:<p>O registro indicado não está disponível neste recorte autorizado. Confira o período e os filtros.</p>}</section>}
       <PeoplePanel
         title="Registros de ausência"

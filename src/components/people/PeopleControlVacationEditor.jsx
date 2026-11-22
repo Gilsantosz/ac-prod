@@ -11,6 +11,7 @@ import { vacationTeamPreview } from '@/lib/vacationTeamPreview';
 import PeopleVacationDates from './PeopleVacationDates';
 import PeopleVacationAbono from './PeopleVacationAbono';
 import PeopleVacationShare from './PeopleVacationShare';
+import PeopleBulkVacationEditor from './PeopleBulkVacationEditor';
 
 const LEVEL = {
   ok: { label: 'Equipe coberta', className: 'border-emerald-500/30 bg-emerald-500/5' },
@@ -38,6 +39,7 @@ export function VacationTeamPreview({ preview }) {
 
 export default function PeopleControlVacationEditor({ workspace, record, preset, canApprove = false, approve: approveMode = false, onClose, onSaved }) {
   const client = useQueryClient();
+  const [bulk, setBulk] = useState(false);
   const [employeeId, setEmployeeId] = useState(record?.employee_id || preset?.employee_id || '');
   const [search, setSearch] = useState('');
   const [start, setStart] = useState(record?.start_date || preset?.start_date || '');
@@ -85,9 +87,11 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
   const people = (workspace.data?.employees || []).filter(row => row.active !== false || row.id === employeeId);
   const person = people.find(row => row.id === employeeId);
   const title = approveMode ? 'Aprovar férias' : record ? 'Editar férias' : 'Planejar férias';
+  if (bulk && !record) return <PeopleBulkVacationEditor workspace={workspace} canApprove={canApprove} onClose={onClose} onSaved={onSaved} onSingle={() => setBulk(false)} />;
   return <><Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="leoflow-design-dialog people-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto"><DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>Escolha a data inicial e a quantidade de dias; o último dia é calculado. Confira a prévia na equipe e salve como planejamento ou aprove.</DialogDescription></DialogHeader>
     <form onSubmit={event => submit(event, canApprove && approveMode ? 'approve' : 'plan')} className="space-y-4">
       <fieldset disabled={saving} className="space-y-4">
+        {!record && <Button type="button" variant="outline" onClick={() => setBulk(true)}>Selecionar vários colaboradores</Button>}
         <div className="space-y-2">{!record && <><Label htmlFor="control-person-search">Buscar nome ou matrícula</Label><Input id="control-person-search" value={search} onChange={event => setSearch(event.target.value)} /></>}
         <Label htmlFor="control-person">Colaborador</Label><select id="control-person" value={employeeId} onChange={event => setEmployeeId(event.target.value)} className="people-field" required disabled={saving || !!record}><option value="">Selecione o colaborador</option>{people.filter(row => row.id === employeeId || `${row.name} ${row.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(row => <option key={row.id} value={row.id}>{row.name}{row.corporate_id ? ` · ${row.corporate_id}` : ''}</option>)}</select></div>
         <PeopleVacationDates start={start} days={days} onChange={(date, count) => { setStart(date); setDays(count); setError(''); }} disabled={saving} prefix="control" />

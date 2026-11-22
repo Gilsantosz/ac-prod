@@ -3,6 +3,7 @@ import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
+import PeopleVacationStatus from '@/components/people/PeopleVacationStatus';
 import { vacationCoverage } from "@/lib/peopleVacationReferenceData";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -75,6 +76,15 @@ function Planning() {
   const official = canApprove && (data.permissions?.manage_vacations || data.config?.official_approvals_enabled === true);
   const beginVacation = (value = {}) => { setSavedMessage(''); setVacationEditor(value); };
   const savedSchedule = row => {
+    if (Array.isArray(row)) {
+      const from = row.map(item => item.start_date).sort()[0];
+      const to = row.map(item => item.end_date).sort().at(-1);
+      const allApproved = row.every(isDefinitiveVacation);
+      const fitsRange = (Date.parse(to) - Date.parse(from)) / 86400000 < 366;
+      filters.setFilters(fitsRange ? { tab: allApproved ? 'approved' : 'planning', year: '', from, to } : { tab: 'history' });
+      setSavedMessage(`${row.length} ${allApproved ? 'férias aprovadas' : 'planejamentos salvos'}.`);
+      return;
+    }
     const history = row.end_date < civilToday() || ['completed', 'cancelled', 'rejected'].includes(row.status);
     filters.setFilters({ tab: history ? 'history' : isDefinitiveVacation(row) ? 'approved' : row.control_confirmed || isImportedVacationSchedule(row) ? 'reserved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) });
     setSavedMessage(isDefinitiveVacation(row) ? 'Férias aprovadas.' : 'Planejamento salvo. Aprove quando a prévia estiver adequada.');
@@ -317,7 +327,7 @@ function Planning() {
               {
                 key: "status",
                 label: "Situação",
-                render: row => <div><PeopleStatus status={!isDefinitiveVacation(row)&&coverageById.get(row.id)?.status==='conflict'?'blocked':row.status}>{!isDefinitiveVacation(row)&&coverageById.get(row.id)?.status==='conflict'?'Conflito':vacationStage(row)}</PeopleStatus>{(row.approval_kind || row.legal_validation?.approval_kind) === 'emergency' && <span className="mt-1 block text-xs font-medium text-orange-700 dark:text-orange-300">Aprovação emergencial</span>}</div>,
+                render: row => <div><PeopleVacationStatus row={row} />{!isDefinitiveVacation(row)&&coverageById.get(row.id)?.status==='conflict'&&<span className="mt-1 block text-xs text-amber-700 dark:text-amber-200">Conflito na equipe</span>}{isImportedVacationSchedule(row)&&<span className="mt-1 block text-xs text-muted-foreground">Importadas · conferir</span>}{(row.approval_kind || row.legal_validation?.approval_kind) === 'emergency' && <span className="mt-1 block text-xs font-medium text-orange-700 dark:text-orange-300">Aprovação emergencial</span>}</div>,
               },
               ...(controlManage
                 ? [

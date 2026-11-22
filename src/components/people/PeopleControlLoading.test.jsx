@@ -21,13 +21,18 @@ const open = Component => render(<QueryClientProvider client={new QueryClient()}
 beforeEach(() => { mocks.reads = []; mocks.sources.mockClear(); mocks.analysis.mockClear(); mocks.failure = null; });
 afterEach(cleanup);
 describe('five control pages use lightweight loading', () => {
-  it.each([Overview, Planning, Calendar, Absences])('does not calculate annual capacity or request goals on initial opening', Component => {
+  it.each([Overview, Planning, Calendar])('does not calculate annual capacity or request goals on initial opening', Component => {
     open(Component);
     const enabled = mocks.reads.filter(read => read.enabled);
     expect(enabled.length).toBeGreaterThan(0);
     expect(enabled.every(read => read.capacity === false && read.goals === false && read.detail === false)).toBe(true);
     expect(mocks.sources.mock.calls.every(([options]) => options.enabled === false)).toBe(true);
     expect(screen.getByRole('navigation', { name: 'Pessoas e capacidade' })).toBeInTheDocument();
+  });
+  it('loads the registered schedules for absence indicators without querying production goals', () => {
+    open(Absences);
+    expect(mocks.reads.at(-1)).toMatchObject({ capacity: true, detail: true, goals: false });
+    expect(screen.getByText('Indicadores de absenteísmo')).toBeInTheDocument();
   });
   it('blocks an unavailable or denied initial snapshot instead of presenting an empty confirmed team', () => {
     mocks.failure = Object.assign(new Error('HR_ACCESS_DENIED'), {code:'42501'});

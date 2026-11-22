@@ -261,6 +261,10 @@ export async function executePeopleCommand({
     captured.generation !== generation
   )
     throw workspaceError();
+  if (operation === 'bulk_create') {
+    const { savePeopleBulk } = await import('./peopleBulkService');
+    return savePeopleBulk({ entity, records: payload.records, requestId, client });
+  }
   const { data, error } = await client.rpc("hr_command_v1", {
     p_request_id: requestId,
     p_entity: entity,
@@ -280,6 +284,7 @@ export async function executePeopleCommand({
 
 export function peopleErrorMessage(error) {
   const messages = {
+    HR_INVALID_BULK: 'Confira a seleção: até 100 colaboradores distintos, com todos os campos necessários.',
     HR_SUPERVISOR_ADMIN_REQUIRED: 'Somente administradores podem alterar os vínculos de supervisão e as importações gerais.',
     HR_SUPERVISOR_OUTSIDE_SECTOR: 'Selecione um supervisor ativo vinculado ao setor atual.',
     HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE: 'Este colaborador não está vinculado à sua supervisão neste setor. Atualize a equipe.',

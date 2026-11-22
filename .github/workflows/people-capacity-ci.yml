@@ -16,6 +16,7 @@ on:
       - 'supabase/migrations/*people_capacity*'
       - 'supabase/migrations/*people_industrial_planning*'
       - 'supabase/migrations/*people_control*'
+      - 'supabase/migrations/*people_bulk*'
       - 'supabase/migrations/*people_supervisor*'
       - 'supabase/migrations/*people_vacation*'
       - 'supabase/migrations/*vacation_visual*'
@@ -40,6 +41,7 @@ on:
       - 'supabase/migrations/*people_capacity*'
       - 'supabase/migrations/*people_industrial_planning*'
       - 'supabase/migrations/*people_control*'
+      - 'supabase/migrations/*people_bulk*'
       - 'supabase/migrations/*people_supervisor*'
       - 'supabase/migrations/*people_vacation*'
       - 'supabase/migrations/*vacation_visual*'
@@ -78,6 +80,7 @@ jobs:
       - run: node tests/people-supervisors/database.mjs
       - run: node tests/people-supervisors/operational.mjs
       - run: node tests/hr/visual-vacation-approval.mjs
+      - run: node tests/hr/bulk-create.mjs
       - run: node tests/hr/postgres.mjs
         env:
           HR_TEST_EXTRA_SOURCE: 'true'
@@ -91,7 +94,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      VITE_SUPABASE_URL: https://people-fixture.supabase.co
+      # The application's CSP allows this origin; browser fixtures intercept every
+      # Supabase request and the key below is synthetic, never a live credential.
+      VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
       VITE_SUPABASE_ANON_KEY: sb_publishable_fixture
     steps:
       - uses: actions/checkout@v6
@@ -113,6 +118,7 @@ jobs:
       - run: npm run test:unit -- src/lib/peopleControlImpact.test.js src/components/operators/OperatorList.test.jsx src/pages/ReplacementPage.history.test.jsx src/lib/__tests__/replacementCanonicalService.test.js src/lib/reports/replacementReportData.test.js
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- tests/e2e/people-capacity.spec.js --workers=1
+      - run: npm run test:e2e -- tests/e2e/people-bulk-absenteeism.spec.js --workers=1
       - run: npm run build
 
 

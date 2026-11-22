@@ -91,5 +91,6 @@ globalThis.__PEOPLE_AFTER_OPERATIONAL_TESTS = async (db, { uid, lsm, cs, rh, a, 
   await db.exec(migration); await db.exec(migration);
   eq(await scalar("select md5(jsonb_agg(to_jsonb(v) order by id)::text) from public.hr_vacation_requests v"), retained, 'reapplication preserves records');
   console.log('VISUAL_VACATION_APPROVAL_OK', checks, 'checks; no production records used');
+  if (globalThis.__PEOPLE_AFTER_VISUAL_TESTS) await globalThis.__PEOPLE_AFTER_VISUAL_TESTS(db, { uid, lsm, cs, rh, a, b, pa, pb });
 };
 await import('../people-supervisors/operational.mjs');

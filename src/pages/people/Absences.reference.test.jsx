@@ -10,11 +10,18 @@ vi.mock('@/components/people/peopleLazy',()=>({LazyPeopleRecordEditor:({record,o
 const mount=path=>render(<MemoryRouter initialEntries={[path||'/ausencias?from=2026-11-01&to=2026-11-30']}><Absences /></MemoryRouter>);
 beforeEach(()=>{state.calls=[];state.data={sector_id:'LSM',from:'2026-11-01',to:'2026-11-30',config:{pilot_enabled:true},permissions:{manage_hr_records:true},employees:[{id:'ana',name:'Ana',active:true},{id:'bruno',name:'Bruno',active:true}],employments:[{id:'job',employee_id:'ana'}],allocations:[],schedules:[],capacity:{totals:{absence_hours:4,scheduled_hours:8}},absences:[{id:'hr-1',employee_id:'ana',employment_id:'job',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T13:00:00Z',type:'falta_parcial',status:'confirmed',revision:2},{id:'manual-1',sector_id:'LSM',employee_id:'bruno',reported_name:'Bruno',source:'manual_daily_report',source_report_date:'2026-11-02',source_edit_date:'2026-11-04',started_on:'2026-11-02',ended_on:'2026-11-03',starts_at:'2026-11-02T03:00:00Z',ends_at:'2026-11-03T03:00:00Z',shift:'1º Turno',cell_name:'Corte',type:'falta',status:'confirmed',revision:3}]};});
 describe('absence reference layout preserves authorized facts',()=>{
- it('keeps hour calculation explicit and opens the saved manual origin without a write',()=>{
-  mount();expect(state.calls.at(-1).capacity).toBe(false);
+ it('renders numeric hours and the computed percentage in the indicator cards',()=>{
+  state.data.schedules=['ana','bruno'].map(employee_id=>({id:employee_id,employee_id,cell_name:'Corte',shift:'1º Turno',work_date:'2026-11-03',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T17:00:00Z',break_minutes:0}));
+  mount();
+  expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi').querySelector('strong')).toHaveTextContent('25%');
+  expect(screen.getByText('Horas de faltas').closest('.people-kpi').querySelector('strong')).toHaveTextContent('4h');
+ });
+ it('loads indicators by default and can suspend hour calculation without a write',()=>{
+  mount();expect(state.calls.at(-1).capacity).toBe(true);
+  expect(screen.getByText('Indicadores de absenteísmo')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('switch',{name:'Calcular impacto em horas'}));
-  expect(state.calls.at(-1).capacity).toBe(true);
-  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','true');
+  expect(state.calls.at(-1).capacity).toBe(false);
+  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','false');
   for(const link of screen.getAllByRole('link',{name:'Relatório manual',exact:true})){
    expect(link).toHaveAttribute('href',expect.stringContaining('date=2026-11-04'));
    expect(link).toHaveAttribute('href',expect.stringContaining('sector=LSM'));
