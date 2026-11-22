@@ -2,7 +2,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+// Production counts only on production calendar days: use the latest weekday
+// inside the default 7-day window, so the test does not depend on today.
+const day = (() => {
+  const date = new Date(`${new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })}T12:00:00Z`);
+  while ([0, 6].includes(date.getUTCDay())) date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+})();
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: async () => [
   { id: 'e1', date: day, cell: 'Bordo', shift: '1º Turno', metric_unit: 'meters', produced: 600, edge_meters: 600, target: 0, scrap: 0, downtime: 0, machine_id: 'h1' }] }));
 vi.mock('@/lib/cellsGoalsService', () => ({ getWorkstations: async () => [{ id: 'h1', name: 'Homag 1', cell_name: 'Bordo' }, { id: 'n1', name: 'Nanxing', cell_name: 'Bordo' }] }));
