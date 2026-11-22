@@ -25,6 +25,7 @@ test('Dashboard MES abre na central de Alertas e destaca a central no menu', asy
   await expect(menu.getByRole('link', { name: 'Alertas MES', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('Nenhum alerta encontrado para os filtros selecionados.', { exact: true })).toBeVisible();
   expect(state.businessWrites).toEqual([]);
+  await expect.poll(() => state.activityEvents.some(({event}) => event.action === 'page_access' && event.page === '/alertas-mes/dashboard')).toBe(true);
   const output = process.env.LEOFLOW_BLOCK1_ACTIVATION_OUTPUT || '/tmp/leoflow-block1-dashboard-activation';
   await mkdir(output, { recursive: true });
   await page.screenshot({ path: `${output}/dashboard-visible-navigation.png`, fullPage: true });

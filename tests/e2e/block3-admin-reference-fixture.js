@@ -124,6 +124,7 @@ export async function block3AdminFixture(page, baseURL, theme) {
       url = new URL(request.url()),
       name = url.pathname.split('/').pop();
     const args = request.method() === 'POST' || request.method() === 'PATCH' ? request.postDataJSON() : null;
+    if (name === 'record_client_activity_v1') return route.fallback();
     if (name === 'save_sector_v1') {
       receipt(request, name, args);
       const row = sectors.find(item => item.id === args.p_payload.id);
