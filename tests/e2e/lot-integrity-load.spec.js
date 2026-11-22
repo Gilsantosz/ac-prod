@@ -62,6 +62,11 @@ test('catálogo e paginação aparecem sem calcular previsões coletivas', async
   await expect(page.getByText('SYNTH-10', { exact: true })).toBeVisible();
   release(); state.delay = null;
   await expect(page.getByText('Pedidos do lote SYNTH-1', { exact: true })).toBeVisible();
+  await expect(page.getByText('SYNTH-10', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Trocar lote' }).click();
+  await expect(page.getByText('SYNTH-10', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Fechar seleção' }).click();
+  await expect(page.getByText('SYNTH-10', { exact: true })).toHaveCount(0);
 });
 
 test('link abre lote fora da primeira página sem consultar outro lote', async ({ page }) => {

@@ -1,4 +1,7 @@
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Factory, Layers3, PackageCheck, UsersRound, Scale } from 'lucide-react';
+import {
+  AlertTriangle, Boxes, CalendarClock, ChevronRight, Disc, Drill,
+  Factory, Hammer, Layers3, Package, UsersRound, Wrench,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import {
@@ -10,57 +13,63 @@ import {
   calculateLotBalance,
 } from '@/lib/lotTrackingService';
 
-function ProgressBar({ value = 0, tone = 'bg-primary' }) {
-  const normalized = Math.min(100, Math.max(0, Number(value) || 0));
+const stageVisuals = {
+  cut: [Disc, 'bg-emerald-500', 'text-emerald-600 dark:text-emerald-400'],
+  edge: [Layers3, 'bg-sky-500', 'text-sky-600 dark:text-sky-400'],
+  drill: [Drill, 'bg-cyan-500', 'text-cyan-600 dark:text-cyan-400'],
+  cnc: [Factory, 'bg-violet-500', 'text-violet-600 dark:text-violet-400'],
+  joinery: [Hammer, 'bg-amber-500', 'text-amber-600 dark:text-amber-400'],
+  separation: [Boxes, 'bg-orange-500', 'text-orange-600 dark:text-orange-400'],
+  packaging: [Package, 'bg-fuchsia-500', 'text-fuchsia-600 dark:text-fuchsia-400'],
+};
+const fallbackVisual = [Wrench, 'bg-primary', 'text-primary'];
+const quantity = (n) => n == null ? '—' : Number(n).toLocaleString('pt-BR');
+const percent = (n) => n == null ? '—' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+
+function ProgressBar({ value, tone = 'bg-primary', label }) {
+  const progress = Math.min(100, Math.max(0, Number(value) || 0));
   return (
-    <div className="h-2 rounded-full bg-secondary/80 overflow-hidden">
-      <div className={`h-full rounded-full transition-all duration-500 ${tone}`} style={{ width: `${normalized}%` }} />
+    <div role="progressbar" aria-label={label || 'Andamento'} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={value == null ? undefined : progress}
+      className="h-2 w-full overflow-hidden rounded-full bg-muted dark:bg-slate-700">
+      <div className={`h-full rounded-full transition-[width] motion-reduce:transition-none ${tone}`} style={{ width: `${progress}%` }} />
     </div>
   );
 }
 
 export function StageProgressGrid({ stages = [], compact = false }) {
-  const toneByStage = {
-    cut: 'bg-emerald-500',
-    edge: 'bg-sky-500',
-    drill: 'bg-cyan-500',
-    cnc: 'bg-violet-500',
-    joinery: 'bg-amber-500',
-    separation: 'bg-orange-500',
-    packaging: 'bg-fuchsia-500',
-  };
-
   return (
-    <div className={`grid gap-3 ${compact ? 'grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7' : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7'}`}>
-      {stages.map((stage) => (
-        <div key={stage.stage_code} className="rounded-xl border border-border/60 bg-background/70 p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-foreground">{stage.stage_label}</span>
-            <span className="text-[11px] font-extrabold text-muted-foreground">
-              {stage.completed_pieces}/{stage.required_pieces}
-            </span>
+    <div className={`grid min-w-0 gap-2 ${compact ? 'grid-cols-2 md:grid-cols-4 xl:grid-cols-7' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7'}`}>
+      {stages.map((stage) => {
+        const [Icon, fill, ink] = stageVisuals[stage.stage_code] || fallbackVisual;
+        const required = stage.required_pieces;
+        const completed = stage.completed_pieces;
+        const noWork = required != null && Number(required) === 0;
+        const progress = stage.progress_percent ?? (required > 0 && completed != null ? 100 * completed / required : null);
+        return (
+          <div key={stage.stage_code} className="min-w-0 space-y-2 rounded-xl border border-border/70 bg-background/70 p-2.5 sm:p-3">
+            <div className="flex items-center gap-2">
+              <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${ink}`} />
+              <span className="min-w-0 break-words text-xs font-bold leading-tight">{stage.stage_label || stage.stage_code}</span>
+            </div>
+            <strong className="block text-sm tabular-nums">{quantity(completed)}/{quantity(required)}</strong>
+            {noWork ? <span className="block text-xs text-muted-foreground">Não se aplica</span>
+              : <ProgressBar label={stage.stage_label} value={progress} tone={fill} />}
+            {stage.traceable_collection_required === false && (
+              <div className="flex flex-wrap gap-1">
+                <Badge variant="outline" className="text-[10px] text-blue-700 dark:text-blue-300">Coleta opcional</Badge>
+                {Number(stage.manual_quantity || 0) > 0 && <Badge variant="outline" className="text-[10px]">{quantity(stage.manual_quantity)} manual</Badge>}
+              </div>
+            )}
+            {!compact && !noWork && (
+              <div className="flex flex-wrap justify-between gap-1 text-[10px] text-muted-foreground">
+                <span>{progress == null ? '—' : Number(progress).toFixed(1) + '%'}</span>
+                <span>{stage.remaining_pieces > 0 ? `${formatDuration(stage.estimated_remaining_minutes)} restantes` : stage.remaining_pieces === 0 ? 'Concluído' : 'A confirmar'}</span>
+              </div>
+            )}
           </div>
-          <ProgressBar value={stage.progress_percent} tone={toneByStage[stage.stage_code]} />
-          {stage.traceable_collection_required === false && (
-            <div className="flex flex-wrap gap-1">
-              <Badge variant="outline" className="text-[8px] border-blue-500/25 bg-blue-500/10 text-blue-700">
-                Coleta opcional
-              </Badge>
-              {Number(stage.manual_quantity || 0) > 0 && (
-                <Badge variant="outline" className="text-[8px] border-amber-500/25 bg-amber-500/10 text-amber-700">
-                  {Number(stage.manual_quantity).toLocaleString('pt-BR')} manual
-                </Badge>
-              )}
-            </div>
-          )}
-          {!compact && (
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-              <span>{Number(stage.progress_percent || 0).toFixed(1)}%</span>
-              <span>{stage.remaining_pieces > 0 ? `${formatDuration(stage.estimated_remaining_minutes)} restantes` : 'Concluído'}</span>
-            </div>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -127,9 +136,37 @@ export function ProductionRouteFlow({ stages = [] }) {
   );
 }
 
-export function GeneralLotSummaryCard({ lot, selected = false, onSelect }) {
+export function GeneralLotSummaryCard({ lot, selected = false, onSelect, summaryOnly = false }) {
   const confidence = getConfidenceMeta(lot.forecast_confidence);
   const status = getForecastStatusMeta(lot.forecast_status);
+
+  if (summaryOnly) return (
+    <Card className="min-w-0 space-y-3 p-4 sm:px-5">
+      <div className="grid grid-cols-2 items-center gap-3 sm:grid-cols-[auto_auto_auto_minmax(130px,1fr)] sm:gap-6">
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <span className="text-xs font-bold text-muted-foreground">Lote</span>
+          <p className="break-words text-2xl font-black">{lot.general_lot_code}</p>
+        </div>
+        <div><strong className="text-lg">{quantity(lot.client_lots_count ?? lot.client_lots?.length)}</strong> pedidos</div>
+        <div><strong className="text-lg">{quantity(lot.total_pieces)}</strong> peças previstas</div>
+        <div className="col-span-2 space-y-1.5 sm:col-span-1">
+          <div className="flex justify-between gap-2 text-sm font-bold"><span>Produção do lote</span><span>{percent(lot.progress_percent)}</span></div>
+          <ProgressBar label="Produção do lote" value={lot.progress_percent} />
+        </div>
+      </div>
+      <details className="border-t border-border/60 text-sm">
+        <summary className="w-fit cursor-pointer py-2 font-semibold text-primary">Roteiro e previsão do lote</summary>
+        <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+          <span>{status.label}</span><span>Prontas para separação: {quantity(lot.ready_for_separation_pieces)}</span>
+          <span>Gargalo previsto: {lot.bottleneck_stage || 'Sem dados'}</span>
+          <span>Previsão: {formatForecastDate(lot.predicted_ready_at)} · {confidence.label}</span>
+          <span>{formatDuration(lot.estimated_remaining_minutes)} até a separação</span>
+          <span>Células concluídas: {(lot.stages || []).filter(s => s.required_pieces > 0 && Number(s.completed_pieces) >= Number(s.required_pieces)).length}</span>
+        </div>
+        <ProductionRouteFlow stages={lot.stages || []} />
+      </details>
+    </Card>
+  );
 
   if (lot.catalogOnly) return (
     <button type="button" onClick={() => onSelect?.(lot)} className="w-full text-left">
@@ -188,6 +225,7 @@ export function GeneralLotSummaryCard({ lot, selected = false, onSelect }) {
 
 export function ClientLotHierarchy({
   clientLots = [],
+  generalLotCode,
   selectedLotId,
   selectedLotIds = [],
   onSelect,
@@ -214,95 +252,61 @@ export function ClientLotHierarchy({
   return (
     <div className="space-y-4">
       {Object.entries(grouped).map(([customerName, lots]) => (
-        <Card key={customerName} className="overflow-hidden border-border/60">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-violet-500/[0.06] border-b border-violet-500/10 px-4 py-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <UsersRound className="w-4 h-4 text-violet-600 shrink-0" />
-              <span className="text-xs font-extrabold text-violet-700 truncate" title={customerName}>{customerName}</span>
-            </div>
-            <Badge variant="outline" className="w-fit border-violet-500/20 text-violet-700 bg-background/60 text-[10px]">
-              {lots.length} {lots.length === 1 ? 'pedido na mesma capa' : 'pedidos na mesma capa'}
-            </Badge>
-          </div>
-
-          <div className="divide-y divide-border/50">
-            {lots.map((lot) => {
-              const selected = expandedIds.has(lot.lot_id);
-              const status = getForecastStatusMeta(lot.forecast_status);
-              const problems = Number(lot.blocked_pieces || 0) + Number(lot.rework_pieces || 0) + Number(lot.replacement_pieces || 0);
-              const balance = calculateLotBalance(lot);
-
-              return (
-                <div key={lot.lot_id} id={`client-lot-card-${lot.lot_id}`} className="transition-all">
-                  <button
-                    type="button"
-                    onClick={() => onSelect?.(lot)}
-                    className={`w-full text-left p-4 transition-colors ${selected ? 'bg-primary/[0.055]' : 'hover:bg-secondary/30'}`}
-                  >
-                    <div className="flex flex-col xl:flex-row xl:items-center gap-4">
-                      <div className="xl:w-40 shrink-0">
-                        <span className="text-[10px] font-bold uppercase text-muted-foreground">Pedido</span>
-                        <p className="text-xl font-black text-foreground">{lot.lot_code}</p>
-                        <Badge variant="outline" className={`mt-1 text-[9px] ${status.className}`}>{status.label}</Badge>
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <StageProgressGrid stages={lot.stages} compact />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3 xl:w-72 text-xs shrink-0">
-                        <div className="rounded-xl bg-secondary/35 p-3">
-                          <span className="flex items-center gap-1 text-muted-foreground"><Factory className="w-3.5 h-3.5" /> Andamento do Pedido</span>
-                          <strong className="block mt-1">{Number(lot.progress_percent || 0).toFixed(1)}%</strong>
-                        </div>
-                        <div className="rounded-xl bg-secondary/35 p-3">
-                          <span className="flex items-center gap-1 text-muted-foreground"><PackageCheck className="w-3.5 h-3.5" /> Peças</span>
-                          <strong className="block mt-1">{lot.ready_for_separation_pieces || 0}/{lot.total_pieces || 0}</strong>
-                        </div>
-                        {specialsByLot?.[lot.lot_id] && Number(specialsByLot[lot.lot_id].special_quantity) > 0 && (
-                          <div className="col-span-2 flex items-center justify-between rounded-xl bg-amber-500/10 px-3 py-2" title="Peças especiais do pedido (marcenaria, réguas, pivotantes, grandes…)">
-                            <span className="text-amber-700">🧩 Peças especiais</span>
-                            <strong className="text-amber-800">
-                              {Number(specialsByLot[lot.lot_id].special_quantity)}
-                              {Number(specialsByLot[lot.lot_id].special_pending_quantity) > 0
-                                ? ` · ${Number(specialsByLot[lot.lot_id].special_pending_quantity)} pendentes`
-                                : ' · prontas'}
-                            </strong>
-                          </div>
-                        )}
-                        <div className="col-span-2 flex flex-col gap-1.5 rounded-xl bg-secondary/35 p-3">
-                          <div className="flex items-center justify-between w-full">
-                            <span className="text-muted-foreground">Previsão: {formatForecastDate(lot.predicted_ready_at)}</span>
-                            {problems > 0 ? (
-                              <span className="flex items-center gap-1 font-bold text-rose-600"><AlertTriangle className="w-3.5 h-3.5" /> {problems}</span>
-                            ) : (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between w-full pt-1.5 border-t border-border/20">
-                            <span className="flex items-center gap-1 text-muted-foreground">
-                              <Scale className="w-3.5 h-3.5 text-primary" /> Equilíbrio
-                            </span>
-                            <span className={`font-bold ${balance >= 75 ? 'text-emerald-600' : balance >= 50 ? 'text-amber-600' : 'text-rose-600'}`}>
-                              {balance}%
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                      <ChevronRight className={`hidden xl:block w-5 h-5 transition-transform duration-200 ${selected ? 'rotate-90 text-primary' : 'text-muted-foreground'}`} />
+        <section key={customerName} aria-label={customerName} className="space-y-3">
+          {lots.map((lot) => {
+            const selected = expandedIds.has(lot.lot_id);
+            const specials = specialsByLot?.[lot.lot_id];
+            const lotCode = generalLotCode || lot.general_lot_code;
+            const problems = Number(lot.blocked_pieces || 0) + Number(lot.rework_pieces || 0) + Number(lot.replacement_pieces || 0);
+            return (
+              <Card key={lot.lot_id} id={`client-lot-card-${lot.lot_id}`} className="min-w-0 border-border/70">
+                <div className="relative space-y-3 p-3 sm:p-4">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
+                    <UsersRound aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 break-words">{customerName}</span>
+                    {lots.length > 1 && <span className="text-muted-foreground">· {lots.length} pedidos na mesma capa</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <button type="button" aria-expanded={selected}
+                      aria-controls={selected ? `client-lot-detail-${lot.lot_id}` : undefined}
+                      aria-label={`${selected ? 'Recolher' : 'Ver'} detalhes do pedido ${lot.lot_code}`}
+                      onClick={() => onSelect?.(lot)}
+                      className="min-w-0 break-words text-left text-lg font-black after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary">
+                      Pedido <span>{lot.lot_code}</span>
+                    </button>
+                    {lotCode && <Badge variant="secondary">Lote {lotCode}</Badge>}
+                    {specials?.special_quantity > 0 && (
+                      <span className="rounded-md bg-amber-500/15 px-2 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+                        {quantity(specials.special_quantity)} peças especiais · {specials.special_pending_quantity > 0 ? `${quantity(specials.special_pending_quantity)} pendentes` : 'prontas'}
+                      </span>
+                    )}
+                    <div className="w-full min-w-0 sm:ml-auto sm:w-1/3">
+                      <div className="mb-1 flex justify-between gap-2 text-xs font-bold"><span>Produção do pedido</span>{percent(lot.progress_percent)}</div>
+                      <ProgressBar label={`Produção do pedido ${lot.lot_code}`} value={lot.progress_percent} />
                     </div>
-                  </button>
-
-                  {selected && renderDetailPanel && (
-                    <div id={`client-lot-detail-${lot.lot_id}`} className="p-4 sm:p-6 bg-secondary/15 border-t border-primary/20 shadow-inner rounded-b-2xl space-y-6">
-                      {renderDetailPanel(lot)}
-                    </div>
-                  )}
+                    <span aria-hidden="true" className="hidden items-center gap-1 text-sm font-semibold text-primary sm:inline-flex">
+                      {selected ? 'Recolher' : 'Ver detalhes'} <ChevronRight className={`h-4 w-4 ${selected ? 'rotate-90' : ''}`} />
+                    </span>
+                  </div>
+                  <StageProgressGrid stages={lot.stages} compact />
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>{getForecastStatusMeta(lot.forecast_status).label}</span>
+                    <span>Prontas para separação: {quantity(lot.ready_for_separation_pieces)}/{quantity(lot.total_pieces)}</span>
+                    <span>Previsão: {formatForecastDate(lot.predicted_ready_at)}</span>
+                    <span>Equilíbrio: {calculateLotBalance(lot)}%</span>
+                    {problems > 0 && <span className="flex items-center gap-1 text-rose-700 dark:text-rose-300"><AlertTriangle className="h-3.5 w-3.5" />{quantity(problems)} ocorrências</span>}
+                    <span aria-hidden="true" className="ml-auto font-bold text-primary sm:hidden">{selected ? 'Recolher' : 'Ver detalhes'} ›</span>
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </Card>
+                {selected && renderDetailPanel && (
+                  <div id={`client-lot-detail-${lot.lot_id}`} className="min-w-0 space-y-6 rounded-b-xl border-t border-primary/20 bg-secondary/15 p-3 sm:p-6">
+                    {renderDetailPanel(lot)}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </section>
       ))}
     </div>
   );

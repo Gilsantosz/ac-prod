@@ -15,7 +15,7 @@ import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifie
 import SeparationForecastDialog from '@/components/lot-tracking/SeparationForecastDialog';
 import LotSpecialPiecesCard from '@/components/lot-tracking/LotSpecialPiecesCard';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
-import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import '@/styles/operations-admin.css';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -386,6 +386,8 @@ export default function LotIntegrity() {
   const appliedClientLotParamRef = useRef('');
   const [generalLotSearch, setGeneralLotSearch] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(0);
   const cacheScope = [user?.id, user?.permission_version, workspace?.context?.id];
   const requestedCode = searchParams.get('generalLot') || '';
@@ -435,7 +437,8 @@ export default function LotIntegrity() {
 
   const selectedBatchId = requestedCode || requestedBatchId
     ? (!linkError && linkedBatch) || ''
-    : generalLots.length === 1 ? generalLots[0].batch_id : '';
+    : !catalogSearch && !generalLotSearch && page === 0 && generalLots.length === 1
+      && (generalTracking?.totalBatches ?? 1) === 1 ? generalLots[0].batch_id : '';
 
   // Resetar filtros ao trocar o lote geral validado.
   useEffect(() => {
@@ -522,7 +525,7 @@ export default function LotIntegrity() {
     if (filterCell !== 'all') {
       lots = lots.filter(lot => {
         const stage = lot.stages?.find(s => s.stage_code === filterCell);
-        return stage && (stage.progress_percent || 0) === 100;
+        return stage && Number(stage.required_pieces ?? 1) > 0 && Number(stage.progress_percent) === 100;
       });
     }
 
@@ -626,9 +629,31 @@ export default function LotIntegrity() {
     }
   };
 
-  const filteredGeneralLots = generalLots.map(lot => (
-    selectedGeneralLot?.batch_id === lot.batch_id ? selectedGeneralLot : lot
-  ));
+  const selectBatch = (lot) => {
+    if (lot.batch_id !== selectedBatchId) {
+      appliedClientLotParamRef.current = '';
+      setExpandedLotIds([]);
+      setFocusedLotId('');
+    }
+    const next = new URLSearchParams(searchParams);
+    next.set('generalLot', lot.general_lot_code);
+    next.set('batchId', lot.batch_id);
+    if (lot.batch_id !== selectedBatchId) {
+      next.delete('clientLot');
+      next.delete('separacao');
+    }
+    setSearchParams(next, { replace: true });
+    setCatalogOpen(false);
+  };
+
+  const toggleCatalog = () => {
+    // Keep the automatically selected single batch when the picker is searched.
+    if (!catalogOpen && selectedGeneralLot && !requestedCode && !requestedBatchId) {
+      selectBatch(selectedGeneralLot);
+    }
+    setCatalogOpen(!catalogOpen);
+  };
+  const showCatalog = catalogOpen || !selectedGeneralLot;
 
   // Rolagem suave até o pedido clicado
   useEffect(() => {
@@ -795,21 +820,19 @@ export default function LotIntegrity() {
     <div className="reference-page reference-lot-integrity p-4 sm:p-6 max-w-[1700px] mx-auto space-y-4">
         <PageHeader
           title="Painel de Integridade de Lote"
-          description="Rastreabilidade hierárquica do lote, seus pedidos e o andamento por célula produtiva até a separação."
           icon={ShieldCheck}
           actions={<>
-        <Button asChild variant="outline" className="rounded-xl gap-2 border-border/60 shrink-0">
-          <Link to="/acompanhamento-lotes">
-            <ChartNoAxesCombined className="w-4 h-4" /> Abrir dashboard de acompanhamento
-          </Link>
-        </Button>
-        <Button variant="outline" onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="rounded-xl gap-2 shrink-0">
-          <RefreshCw className="h-4 w-4" /> Atualizar
-        </Button>
+            {selectedGeneralLot && <Button variant="outline" onClick={toggleCatalog} aria-expanded={showCatalog} aria-controls="integrity-batch-picker">
+              {catalogOpen ? 'Fechar seleção' : 'Trocar lote'}
+            </Button>}
+            <Button variant="outline" onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="gap-2">
+              <RefreshCw className="h-4 w-4" /> Atualizar
+            </Button>
+            <Button asChild variant="outline" className="gap-2"><Link to="/acompanhamento-lotes">
+              <ChartNoAxesCombined className="h-4 w-4" /> Acompanhamento
+            </Link></Button>
           </>}
         />
-
-      <div className="lf-reference-metrics"><ReferenceMetric label="Lotes no recorte" value={catalogError ? '—' : generalLots.length} caption={generalTracking?.totalBatches == null ? 'Catálogo autorizado' : `${generalTracking.totalBatches} lotes no catálogo`} icon={Factory} /><ReferenceMetric label="Pedidos do lote" value={selectedGeneralLot ? originalClientLots.length : '—'} caption={selectedGeneralLot?.general_lot_code || 'Selecione um lote'} icon={FileText} tone="cyan" /><ReferenceMetric label="Pedidos nos filtros" value={selectedGeneralLot ? filteredClientLots.length : '—'} caption="Pesquisa e andamento aplicados" icon={Search} tone="violet" /><ReferenceMetric label="Células concluídas" value={selectedGeneralLot ? (selectedGeneralLot.stages || []).filter(stage => Number(stage.required_pieces) > 0 && Number(stage.completed_pieces) >= Number(stage.required_pieces)).length : '—'} caption="Etapas do lote com todas as peças previstas concluídas" icon={CheckCircle2} tone="green" /></div>
 
       {(requestedCode || requestedBatchId) && !linking && (linkError || !linkedBatch) && (
         linkError?.code === 'BATCH_PRODUCTION_COMPLETED'
@@ -817,15 +840,9 @@ export default function LotIntegrity() {
           : <LotDetailLoadError title="Lote indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
       )}
 
-      <Card className="p-5 border-border/60 shadow-sm space-y-4 bg-card">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-xs font-black text-primary">1</span>
-              <h2 className="text-sm font-extrabold text-foreground">Escolha primeiro o lote carregado pelo PCP</h2>
-            </div>
-            <p className="mt-1 ml-9 text-xs text-muted-foreground">Exemplo: 15587. Os pedidos aparecerão somente dentro dele.</p>
-          </div>
+      {showCatalog && <Card id="integrity-batch-picker" className="space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold">Lotes do PCP</h2>
           <div className="relative w-full md:w-80">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
@@ -842,28 +859,16 @@ export default function LotIntegrity() {
           <div className="flex justify-center py-8"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>
         ) : catalogError ? (
           <LotDetailLoadError title="Falha ao carregar os lotes" error={catalogError} onRetry={handleRefreshAll} />
-        ) : filteredGeneralLots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border/80 p-8 text-center text-sm text-muted-foreground">
-            Nenhum lote ativo foi encontrado.
-          </div>
+        ) : generalLots.length === 0 ? (
+          <p className="py-4 text-center text-sm text-muted-foreground">Nenhum lote ativo foi encontrado.</p>
         ) : (
-          <div className="space-y-3">
-            {filteredGeneralLots.map((lot) => (
-              <GeneralLotSummaryCard
-                key={lot.batch_id}
-                lot={lot}
-                selected={lot.batch_id === selectedBatchId}
-                onSelect={(nextLot) => {
-                  appliedClientLotParamRef.current = '';
-                  setExpandedLotIds([]);
-                  setFocusedLotId('');
-                  const next = new URLSearchParams(searchParams);
-                  next.set('generalLot', nextLot.general_lot_code);
-                  next.set('batchId', nextLot.batch_id);
-                  next.delete('clientLot');
-                  setSearchParams(next, { replace: true });
-                }}
-              />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {generalLots.map(lot => (
+              <Button key={lot.batch_id} type="button" variant={lot.batch_id === selectedBatchId ? 'secondary' : 'outline'}
+                aria-pressed={lot.batch_id === selectedBatchId} onClick={() => selectBatch(lot)}
+                className="h-auto min-h-11 min-w-0 justify-start whitespace-normal break-all text-left">
+                <span>{lot.general_lot_code || 'Sem código'}</span>
+              </Button>
             ))}
           </div>
         )}
@@ -876,48 +881,56 @@ export default function LotIntegrity() {
             </div>
           </div>
         )}
-      </Card>
+      </Card>}
 
-      {selectedGeneralLot && !generalLots.some(lot => lot.batch_id === selectedBatchId) && (
-        <GeneralLotSummaryCard lot={selectedGeneralLot} selected />
-      )}
+      {selectedGeneralLot && <GeneralLotSummaryCard lot={selectedGeneralLot} summaryOnly />}
 
       {selectedError && <LotDetailLoadError title="Falha ao carregar os detalhes do lote" error={selectedError} onRetry={handleRefreshAll} />}
 
       {selectedBatchId && !selectedError && (
         <section className="space-y-4">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/10 text-xs font-black text-violet-700">2</span>
-                <h2 className="text-sm font-extrabold text-foreground">Pedidos do lote {selectedGeneralLot?.general_lot_code}</h2>
-              </div>
-              <p className="mt-1 ml-9 text-xs text-muted-foreground">Pedidos do mesmo cliente permanecem juntos e continuam rastreados separadamente por célula produtiva.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-full min-w-0 sm:mr-auto sm:w-auto">
+              <h2 className="text-xl font-bold">Pedidos por cliente</h2>
+              <p className="text-xs text-muted-foreground">Pedidos do lote {selectedGeneralLot?.general_lot_code}</p>
             </div>
-            <Button onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} variant="outline" size="sm" className="h-9 rounded-xl gap-2 font-medium shrink-0 border-border/60">
-              <RefreshCw className="w-4 h-4" /> Atualizar em tempo real
+            <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
+              <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input aria-label="Buscar cliente ou pedido na integridade" value={clientLotSearch}
+                onChange={event => setClientLotSearch(event.target.value)} placeholder="Buscar cliente ou pedido"
+                className="h-11 rounded-xl pl-9 text-sm" />
+            </div>
+            <Button variant="outline" className="h-11" aria-expanded={filtersOpen} aria-controls="integrity-order-filters"
+              onClick={() => setFiltersOpen(open => !open)}>
+              Filtros{[filterStatus, filterCell, filterBalance].some(value => value !== 'all') ? ' ativos' : ''}
+            </Button>
+            <SeparationForecastDialog
+              clientLots={originalClientLots}
+              specials={specialPieces}
+              specialsError={specialPiecesError}
+              generalLotCode={selectedGeneralLot?.general_lot_code || ''}
+              onOpenLot={handleOpenForecastLot}
+              disabled={loadingSelectedBatch || !selectedGeneralLot}
+              defaultOpen={searchParams.get('separacao') === '1'}
+              onClose={() => {
+                if (searchParams.get('separacao') !== '1') return;
+                const next = new URLSearchParams(searchParams); next.delete('separacao'); setSearchParams(next, { replace: true });
+              }}
+            />
+            <Button variant="outline" onClick={() => handleExportPdf(true)}
+              disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
+              className="rounded-xl gap-2 shrink-0">
+              {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+              Visualizar PDF
+            </Button>
+            <Button variant="outline" onClick={() => handleExportPdf(false)}
+              disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
+              aria-label={exportingPdf ? 'Gerando relatório...' : 'Baixar relatório PDF'} title="Baixar relatório PDF" className="rounded-xl gap-2 shrink-0">
+              {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+              <span className="sr-only 2xl:not-sr-only">{exportingPdf ? 'Gerando relatório...' : 'Baixar relatório PDF'}</span>
             </Button>
           </div>
-
-          <ProductionRouteFlow stages={selectedGeneralLot?.stages || []} />
-
-          {/* BARRA DE FILTROS DE PEDIDOS */}
-          <Card className="p-4 border-border/60 shadow-sm bg-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-            {/* Busca */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-muted-foreground">Buscar Cliente ou Pedido</Label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  aria-label="Buscar cliente ou pedido na integridade"
-                  value={clientLotSearch}
-                  onChange={(e) => setClientLotSearch(e.target.value)}
-                  placeholder="Ex: Alexandre, 143345..."
-                  className="pl-9 rounded-xl h-9 text-xs"
-                />
-              </div>
-            </div>
-
+          {filtersOpen && <Card id="integrity-order-filters" className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-3">
             {/* Status / Andamento */}
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-muted-foreground">Andamento / Status</Label>
@@ -968,39 +981,11 @@ export default function LotIntegrity() {
                 <option value="unbalanced">{"Menos Equilibrados (Var. >= 25%)"}</option>
               </select>
             </div>
-          </Card>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros. PDF com cores e quantidades por pedido e chapas equivalentes no resumo do lote.</p>
-            <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={!clientLotSearch && filterStatus === 'all' && filterCell === 'all' && filterBalance === 'all'} onClick={() => { setClientLotSearch(''); setFilterStatus('all'); setFilterCell('all'); setFilterBalance('all'); }}>Limpar filtros</Button>
-            <SeparationForecastDialog
-              clientLots={originalClientLots}
-              specials={specialPieces}
-              specialsError={specialPiecesError}
-              generalLotCode={selectedGeneralLot?.general_lot_code || ''}
-              onOpenLot={handleOpenForecastLot}
-              disabled={loadingSelectedBatch || !selectedGeneralLot}
-              defaultOpen={searchParams.get('separacao') === '1'}
-              onClose={() => {
-                if (searchParams.get('separacao') !== '1') return;
-                const next = new URLSearchParams(searchParams); next.delete('separacao'); setSearchParams(next, { replace: true });
-              }}
-            />
-            <Button variant="outline" onClick={() => handleExportPdf(true)}
-              disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
-              className="rounded-xl gap-2 shrink-0">
-              {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
-              Visualizar PDF
-            </Button>
-            <Button variant="outline" onClick={() => handleExportPdf(false)}
-              disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
-              className="rounded-xl gap-2 shrink-0">
-              {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-              {exportingPdf ? 'Gerando relatório...' : 'Baixar relatório PDF'}
-            </Button>
-            </div>
-          </div>
+          </Card>}
+          {(clientLotSearch || filterStatus !== 'all' || filterCell !== 'all' || filterBalance !== 'all') && (
+            <p role="status" className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros.</p>
+          )}
           {exportError && <p role="alert" className="text-sm text-rose-600">{exportError}</p>}
 
           {loadingSelectedBatch ? (
@@ -1012,6 +997,7 @@ export default function LotIntegrity() {
           ) : (
             <ClientLotHierarchy
               clientLots={filteredClientLots}
+              generalLotCode={selectedGeneralLot?.general_lot_code}
               specialsByLot={specialPieces?.lots || null}
               selectedLotIds={expandedLotIds}
               onSelect={(lot) => {
