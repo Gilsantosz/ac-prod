@@ -16,28 +16,27 @@ import {
 } from '@/lib/dashboardData';
 import { resolveDashboardPeriod } from '@/lib/dashboardPeriod';
 
+// Construtor encadeável e "thenable", como o do supabase-js: qualquer ponto da
+// cadeia pode ser aguardado. `result` decide o que a leitura devolve.
 function productionQuery(page) {
   const query = {
     select: vi.fn(),
     gte: vi.fn(),
     lt: vi.fn(),
+    gt: vi.fn(),
     order: vi.fn(),
     in: vi.fn(),
     or: vi.fn(),
     not: vi.fn(),
     abortSignal: vi.fn(),
-    limit: vi.fn().mockResolvedValue({ data: page, error: null }),
-    range: vi.fn().mockResolvedValue({ data: page, error: null }),
+    limit: vi.fn(),
+    range: vi.fn(),
+    result: vi.fn().mockResolvedValue({ data: page, error: null }),
+    // Como no supabase-js, a requisição parte quando a cadeia é aguardada.
+    then: (resolve, reject) => Promise.resolve(query.result()).then(resolve, reject),
   };
-
-  query.select.mockReturnValue(query);
-  query.gte.mockReturnValue(query);
-  query.lt.mockReturnValue(query);
-  query.order.mockReturnValue(query);
-  query.in.mockReturnValue(query);
-  query.or.mockReturnValue(query);
-  query.not.mockReturnValue(query);
-  query.abortSignal.mockReturnValue(query);
+  ['select', 'gte', 'lt', 'gt', 'order', 'in', 'or', 'not', 'abortSignal', 'limit', 'range']
+    .forEach((method) => query[method].mockReturnValue(query));
   return query;
 }
 
@@ -81,7 +80,8 @@ function productionQuery(page) {
     expect(DASHBOARD_PRODUCTION_SELECT).not.toContain('*');
     expect(query.gte).toHaveBeenCalledWith('date', '2026-07-25');
     expect(query.lt).toHaveBeenCalledWith('date', '2026-09-02');
-    expect(query.range).toHaveBeenCalledWith(0, 999);
+    expect(query.limit).toHaveBeenCalledWith(1000);
+    expect(query.gt).not.toHaveBeenCalled();
     expect(rows).toEqual([
       expect.objectContaining({
         id: 'entry-1',
@@ -102,7 +102,7 @@ function productionQuery(page) {
     ].forEach((field) => expect(fields.has(field)).toBe(true));
   });
 
-  it('pagina períodos com mais de mil registros sem truncar o dashboard', async () => {
+  it('pagina por keyset períodos com mais de mil registros sem truncar o dashboard', async () => {
     const firstPage = Array.from({ length: 1000 }, (_, index) => ({
       id: `entry-${index}`,
       created_at: '2026-08-31T12:00:00Z',
@@ -117,10 +117,11 @@ function productionQuery(page) {
 
     const rows = await fetchDashboardProductionEntries('2026-08-31', 'disabled');
 
-    expect(firstQuery.range).toHaveBeenCalledWith(0, 999);
-    expect(secondPage.range).toHaveBeenCalledWith(1000, 1999);
+    expect(firstQuery.gt).not.toHaveBeenCalled();
+    expect(secondPage.gt).toHaveBeenCalledWith('id', 'entry-999');
     expect(rows).toHaveLength(1001);
-    expect(rows.at(-1)).toEqual(expect.objectContaining({
+    // Mesma ordem que o banco aplicava: data, criação e id decrescentes.
+    expect(rows[0]).toEqual(expect.objectContaining({
       id: 'entry-1000',
       created_date: '2026-08-31T12:01:00Z',
     }));
@@ -128,7 +129,7 @@ function productionQuery(page) {
 
   it('propaga erros do Supabase sem entregar dados parciais', async () => {
     const query = productionQuery([]);
-    query.range.mockResolvedValue({ data: null, error: new Error('query failed') });
+    query.result.mockResolvedValue({ data: null, error: new Error('query failed') });
     fromMock.mockReturnValue(query);
 
     await expect(
@@ -142,7 +143,8 @@ function productionQuery(page) {
     expect(fromMock).toHaveBeenCalledWith('production_daily_goals');
     expect(query.gte).not.toHaveBeenCalled();
     expect(query.lt).toHaveBeenCalledWith('date', '2026-01-01');
-    expect(query.range).toHaveBeenCalledWith(0, 999);
+    expect(query.limit).toHaveBeenCalledWith(1000);
+    expect(query.gt).not.toHaveBeenCalled();
     expect(goals[0].target).toBe(80);
   });
 
@@ -153,19 +155,19 @@ function productionQuery(page) {
     const rows = await fetchDashboardDailyGoals('2026-09-21', 'disabled');
     expect(rows).toHaveLength(1001);
     expect(rows.at(-1)).toMatchObject({ cell: 'Corte', metric_unit: 'sheets', target: 150 });
-    expect(second.range).toHaveBeenCalledWith(1000, 1999);
+    expect(second.gt).toHaveBeenCalledWith('id', '999');
     expect(first.order).toHaveBeenCalledWith('id', { ascending: true });
   });
   it('erro de metas não retorna lista vazia como se não houvesse cadastro', async () => {
     const query = productionQuery([]);
-    query.range.mockResolvedValue({ data: null, error: new Error('goal read failed') });
+    query.result.mockResolvedValue({ data: null, error: new Error('goal read failed') });
     fromMock.mockReturnValue(query);
     await expect(fetchDashboardDailyGoals('2026-09-21', 'disabled')).rejects.toThrow('goal read failed');
   });
   it('consulta calendário e metas sem aceitar um contexto parcial', async () => {
     const goals = productionQuery([{ id: 'g', cell_name: 'Bordo', target: 3000 }]);
     const calendar = productionQuery([]);
-    calendar.range.mockResolvedValue({ data: null, error: new Error('calendar failed') });
+    calendar.result.mockResolvedValue({ data: null, error: new Error('calendar failed') });
     fromMock.mockImplementation((table) => table === 'production_daily_goals' ? goals : calendar);
     await expect(fetchDashboardGoalContext('2026-09-21', 'disabled')).rejects.toThrow('calendar failed');
   });
@@ -222,10 +224,10 @@ function productionQuery(page) {
   it('pagina NCs e não retorna total parcial quando a segunda página falha', async () => {
     const first = productionQuery(Array.from({ length: 1000 }, (_, id) => ({ id })));
     const second = productionQuery([]);
-    second.range.mockResolvedValue({ data: null, error: new Error('Sem acesso') });
+    second.result.mockResolvedValue({ data: null, error: new Error('Sem acesso') });
     fromMock.mockReturnValueOnce(first).mockReturnValueOnce(second);
     await expect(fetchDashboardQualityContext('2026-09-05', 'disabled')).rejects.toThrow('Sem acesso');
-    expect(second.range).toHaveBeenCalledWith(1000, 1999);
+    expect(second.gt).toHaveBeenCalledWith('id', 999);
   });
   it('rejeita datas inválidas antes de consultar NCs', async () => {
     await expect(fetchDashboardQualityContext('2026-02-31', 'disabled')).rejects.toThrow('Data inválida');
@@ -246,7 +248,7 @@ describe('barreira do escopo entre páginas do painel', () => {
     const signal = new AbortController().signal;
     let current = true;
     const query = productionQuery([]);
-    query.range.mockImplementation(async () => {
+    query.result.mockImplementation(async () => {
       current = false;
       return { data: Array.from({ length: 1000 }, (_, id) => ({ id })), error: null };
     });
@@ -255,24 +257,32 @@ describe('barreira do escopo entre páginas do painel', () => {
       signal, assertScope: () => { if (!current) throw new Error('scope changed'); },
     })).rejects.toThrow('scope changed');
     expect(query.abortSignal).toHaveBeenCalledWith(signal);
-    expect(query.range).toHaveBeenCalledTimes(1);
+    expect(query.result).toHaveBeenCalledTimes(1);
     expect(fromMock).toHaveBeenCalledTimes(1);
   });
 
-  it('não inicia calendário nem limites seguintes após mudar a identidade da leitura anterior', async () => {
-    for (const fetchRows of [
-      options => fetchDashboardGoalContext('2026-10-20', 'disabled', options),
-      options => fetchDashboardYearBounds(options),
-    ]) {
-      fromMock.mockClear();
-      let current = true;
-      const query = productionQuery([]);
-      const changed = async () => { current = false; return { data: [], error: null }; };
-      query.range.mockImplementation(changed); query.limit.mockImplementation(changed);
-      fromMock.mockReturnValue(query);
-      await expect(fetchRows({ assertScope: () => { if (!current) throw new Error('scope changed'); } })).rejects.toThrow('scope changed');
-      expect(fromMock).toHaveBeenCalledTimes(1);
-    }
+  it('não inicia o limite seguinte após mudar a identidade da leitura anterior', async () => {
+    let current = true;
+    const query = productionQuery([]);
+    query.result.mockImplementation(async () => { current = false; return { data: [], error: null }; });
+    fromMock.mockReturnValue(query);
+    await expect(fetchDashboardYearBounds({ assertScope: () => { if (!current) throw new Error('scope changed'); } })).rejects.toThrow('scope changed');
+    expect(fromMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('metas, calendário e metas por máquina partem juntos, mas nenhum pede outra página após mudar o escopo', async () => {
+    let current = true;
+    const query = productionQuery([]);
+    query.result.mockImplementation(async () => {
+      current = false;
+      return { data: Array.from({ length: 1000 }, (_, id) => ({ id })), error: null };
+    });
+    fromMock.mockReturnValue(query);
+    await expect(fetchDashboardGoalContext('2026-10-20', 'disabled', {
+      assertScope: () => { if (!current) throw new Error('scope changed'); },
+    })).rejects.toThrow('scope changed');
+    expect(fromMock.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(query.gt).not.toHaveBeenCalled();
   });
 
   it('rejeita sinal cancelado antes de enviar qualquer requisição', async () => {

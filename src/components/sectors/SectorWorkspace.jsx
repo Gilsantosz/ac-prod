@@ -2,6 +2,7 @@ import { usePeopleDataSync } from '@/hooks/usePeopleDataSync';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { QUERY_CLIENT_DEFAULT_OPTIONS } from '@/lib/queryDefaults';
 import { Building2, ChevronDown, RefreshCw, Star } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabaseClient';
@@ -40,7 +41,8 @@ export function SectorWorkspaceProvider({ children }) {
   const clientRef = useRef(null);
   const activeRef = useRef(null);
   const turnRef = useRef(0);
-  const client = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } }), [context?.generation]);
+  // Um cache por setor: trocar de setor descarta tudo; trocar de página reaproveita.
+  const client = useMemo(() => new QueryClient({ defaultOptions: QUERY_CLIENT_DEFAULT_OPTIONS }), [context?.generation]);
   clientRef.current = client;
   const changeSector = useCallback(async (id, { initial = false } = {}) => {
     if (busy.current || activeRef.current?.id === id) return;

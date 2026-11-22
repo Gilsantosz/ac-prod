@@ -54,32 +54,49 @@ const assertRead = options => {
 };
 const abortable = (query, options) => options.signal ? query.abortSignal(options.signal) : query;
 
+// Keyset: cada página continua do último id lido (id > último), lendo cada linha
+// uma única vez. Com OFFSET o banco relia e descartava todas as páginas
+// anteriores, e cada página ficava mais lenta que a outra. A ordem que as telas
+// usam é reaplicada no fim, igual à que o banco devolvia.
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const textOf = (value) => (value == null ? '' : String(value));
+async function readAllByIdKeyset(build, options, compare) {
+  const rows = [];
+  let after = null;
+  for (;;) {
+    assertRead(options);
+    let query = build().order('id', { ascending: true }).limit(PAGE_SIZE);
+    if (after !== null) query = query.gt('id', after);
+    const { data, error } = await abortable(query, options);
+    assertRead(options);
+    if (error) throw error;
+    const page = data || [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) break;
+    after = page[page.length - 1].id;
+  }
+  return compare ? rows.sort(compare) : rows;
+}
+const ascending = (...fields) => (a, b) => {
+  for (const field of fields) {
+    const order = byText(textOf(a[field]), textOf(b[field]));
+    if (order) return order;
+  }
+  return 0;
+};
+const descending = (...fields) => { const asc = ascending(...fields); return (a, b) => -asc(a, b); };
+
 
 export async function fetchDashboardProductionEntries(referenceDate, year, options = {}) {
   assertRead(options);
   const names = scopeNames(options);
   if (names?.length === 0) return [];
   const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
-  const rows = [];
-
-  for (let offset = 0; ; offset += PAGE_SIZE) {
-    assertRead(options);
-    const query = supabase
-      .from('production_entries')
-      .select(DASHBOARD_PRODUCTION_SELECT)
-      .gte('date', startDate)
-      .lt('date', endDate)
-      .order('date', { ascending: false })
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false });
-    const { data, error } = await abortable(scopeQuery(query, 'cell', names), options).range(offset, offset + PAGE_SIZE - 1);
-
-    assertRead(options);
-    if (error) throw error;
-    const page = data || [];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) break;
-  }
+  const rows = await readAllByIdKeyset(() => scopeQuery(supabase
+    .from('production_entries')
+    .select(DASHBOARD_PRODUCTION_SELECT)
+    .gte('date', startDate)
+    .lt('date', endDate), 'cell', names), options, descending('date', 'created_at', 'id'));
 
   return rows.map((row) => ({ ...row, created_date: row.created_at }));
 }
@@ -113,19 +130,10 @@ export async function fetchDashboardDailyGoals(referenceDate, year, options = {}
   const names = scopeNames(options);
   if (names?.length === 0) return [];
   const { endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
-  const rows = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
-    assertRead(options);
-    const query = supabase.from('production_daily_goals')
-      .select('id,date,shift,cell_name,metric_unit,target,capacity,updated_at')
-      .lt('date', endDate)
-      .order('date', { ascending: true }).order('id', { ascending: true });
-    const { data, error } = await abortable(scopeQuery(query, 'cell_name', names), options).range(offset, offset + PAGE_SIZE - 1);
-    assertRead(options);
-    if (error) throw error;
-    rows.push(...(data || []).map((goal) => ({ ...goal, cell: goal.cell_name })));
-    if ((data || []).length < PAGE_SIZE) return rows;
-  }
+  const rows = await readAllByIdKeyset(() => scopeQuery(supabase.from('production_daily_goals')
+    .select('id,date,shift,cell_name,metric_unit,target,capacity,updated_at')
+    .lt('date', endDate), 'cell_name', names), options, ascending('date', 'id'));
+  return rows.map((goal) => ({ ...goal, cell: goal.cell_name }));
 }
 
 export async function fetchDashboardGoalContext(referenceDate, year, options = {}) {
@@ -133,24 +141,16 @@ export async function fetchDashboardGoalContext(referenceDate, year, options = {
   const names = scopeNames(options);
   if (names?.length === 0) return { goals: [], calendar: [], machineGoals: [], range: null };
   const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
-  const loadCalendar = async () => {
-    const rows = [];
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      assertRead(options);
-      let query = supabase.from('workday_calendar')
-        .select('id,date,cell,shift,is_workday,updated_at')
-        .gte('date', startDate).lt('date', endDate)
-        .order('date', { ascending: true }).order('id', { ascending: true });
-      // Global calendar overrides also apply inside a sector. Quote raw cell
-      // names in the PostgREST expression so punctuation cannot alter filters.
-      if (names !== undefined) query = query.or(`cell.is.null,cell.eq."",cell.in.(${names.map((name) => JSON.stringify(name)).join(',')})`);
-      const { data, error } = await abortable(query, options).range(offset, offset + PAGE_SIZE - 1);
-      assertRead(options);
-      if (error) throw error;
-      rows.push(...(data || []));
-      if ((data || []).length < PAGE_SIZE) return rows;
-    }
-  };
+  const loadCalendar = () => readAllByIdKeyset(() => {
+    const query = supabase.from('workday_calendar')
+      .select('id,date,cell,shift,is_workday,updated_at')
+      .gte('date', startDate).lt('date', endDate);
+    // Global calendar overrides also apply inside a sector. Quote raw cell
+    // names in the PostgREST expression so punctuation cannot alter filters.
+    return names !== undefined
+      ? query.or(`cell.is.null,cell.eq."",cell.in.(${names.map((name) => JSON.stringify(name)).join(',')})`)
+      : query;
+  }, options, ascending('date', 'id'));
   // Metas, calendário e metas por máquina não dependem entre si: uma ida e volta
   // ao servidor em vez de três. Metas por máquina seguem a mesma vigência; a
   // célula sem meta própria usa a soma delas.
@@ -187,17 +187,7 @@ export async function fetchDashboardQualityContext(referenceDate, year, options 
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const toDate = options.period ? nextCalendarDate(options.period.to) : annual ? `${Number(year) + 1}-01-01` : nextDay.toISOString().slice(0, 10);
   const to = businessDayStart(toDate);
-  const rows = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
-    assertRead(options);
-    const query = supabase.from('quality_nonconformities')
-      .select('id,cell_name,quantity,status,created_at,detected_at')
-      .gte('created_at', from).lt('created_at', to)
-      .order('created_at', { ascending: true }).order('id', { ascending: true });
-    const { data, error } = await abortable(scopeQuery(query, 'cell_name', names), options).range(offset, offset + PAGE_SIZE - 1);
-    assertRead(options);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if ((data || []).length < PAGE_SIZE) return rows;
-  }
+  return readAllByIdKeyset(() => scopeQuery(supabase.from('quality_nonconformities')
+    .select('id,cell_name,quantity,status,created_at,detected_at')
+    .gte('created_at', from).lt('created_at', to), 'cell_name', names), options, ascending('created_at', 'id'));
 }

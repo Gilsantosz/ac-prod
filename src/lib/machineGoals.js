@@ -14,20 +14,28 @@ const key = (value) => text(value).normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 export async function fetchMachineGoals({ endDate, cellNames, signal, assertScope } = {}) {
   if (cellNames?.length === 0) return [];
   const rows = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
+  let after = null;
+  // Keyset por id (cada linha lida uma vez); a ordem de vigência é reaplicada no fim.
+  for (;;) {
     assertScope?.(); signal?.throwIfAborted();
-    let query = supabase.from('production_machine_goals').select(SELECT)
-      .order('date', { ascending: true }).order('id', { ascending: true });
+    let query = supabase.from('production_machine_goals').select(SELECT);
     if (endDate) query = query.lt('date', endDate);
     if (cellNames) query = query.in('cell_name', [...new Set(cellNames.map(text))]);
+    if (after !== null) query = query.gt('id', after);
+    query = query.order('id', { ascending: true }).limit(PAGE_SIZE);
     if (signal) query = query.abortSignal(signal);
-    const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1);
+    const { data, error } = await query;
     assertScope?.(); signal?.throwIfAborted();
     // Antes da migração a tabela não existe: o Painel segue só com as metas da célula.
     if (error) { if (error.code === '42P01' || /production_machine_goals/.test(error.message || '')) return []; throw error; }
-    rows.push(...(data || []));
-    if ((data || []).length < PAGE_SIZE) return rows;
+    const page = data || [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) break;
+    after = page[page.length - 1].id;
   }
+  const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  const byDate = (a, b) => cmp(String(a.date ?? ''), String(b.date ?? '')) || cmp(String(a.id ?? ''), String(b.id ?? ''));
+  return rows.sort(byDate);
 }
 
 const optionalPositive = (value) => value === '' || value == null ? null : Number(value);
