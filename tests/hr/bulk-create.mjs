@@ -62,6 +62,36 @@ globalThis.__PEOPLE_AFTER_VISUAL_TESTS = async (db, { uid, lsm, cs, rh, a }) => 
   await denied(() => bulk('vacation', []), /HR_INVALID_BULK/);
   await denied(() => bulk('vacation', Array.from({ length: 101 }, () => plans[0])), /HR_INVALID_BULK/);
   await denied(() => bulk('vacation', [{ ...plans[0], id: planned.records[0].id }]), /HR_INVALID_BULK/);
+  if (globalThis.__HR_FIXTURE_CLIENT) {
+    const left = globalThis.__HR_FIXTURE_CLIENT(), right = globalThis.__HR_FIXTURE_CLIENT();
+    for (const target of [left, right]) {
+      await target.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.headers',$2,false)", [rh, JSON.stringify({ 'x-client-info': `acprod-workspace/1/${lsm}` })]);
+      await target.exec("SET ROLE authenticated; SET statement_timeout='10s';");
+    }
+    const invoke = async (target, input, request) => (await target.query('select public.save_people_bulk_v1($1,$2,$3,false) result', [request, 'schedule', JSON.stringify(input)])).rows[0].result;
+    const rowsFor = date => schedules.map(row => ({ ...row, work_date: date, starts_at: `${date}T09:00:00Z`, ends_at: `${date}T17:00:00Z`, break_minutes: 0, break_intervals: [] }));
+    // Independent sessions: a reversed group must wait for the complete person
+    // lock set, then commit without acquiring locks in opposite order.
+    await left.exec('BEGIN');
+    const first = await invoke(left, rowsFor('2034-06-01'), uid(++serial));
+    let settled = false;
+    const waiting = invoke(right, rowsFor('2034-06-02').reverse(), uid(++serial)).then(result => { settled = true; return { result }; }, error => { settled = true; return { error }; });
+    await new Promise(resolve => setTimeout(resolve, 350));
+    eq(settled, false, 'overlapping group waits for the active transaction');
+    await left.exec('COMMIT');
+    const next = await waiting;
+    if (next.error) throw next.error;
+    eq(first.records.length, 2); eq(next.result.records.length, 2);
+    // Two callers retrying the same parent request receive the same records.
+    const retryId = uid(++serial), retryRows = rowsFor('2034-06-03');
+    await left.exec('BEGIN');
+    const original = await invoke(left, retryRows, retryId);
+    const replay = invoke(right, retryRows, retryId);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    await left.exec('COMMIT');
+    eq(await replay, original, 'concurrent replay returns the original group');
+    eq(await ownerScalar("select count(*)::int from public.hr_schedules where work_date='2034-06-03'"), 2, 'concurrent retry does not duplicate records');
+  }
   await scope(a);
   await denied(() => bulk('vacation', plans, true), /HR_|permiss|aprova/i);
   await scope(rh, cs);

@@ -14,7 +14,7 @@ describe('absence reference layout preserves authorized facts',()=>{
   state.data.schedules=['ana','bruno'].map(employee_id=>({id:employee_id,employee_id,cell_name:'Corte',shift:'1º Turno',work_date:'2026-11-03',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T17:00:00Z',break_minutes:0}));
   mount();
   expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi').querySelector('strong')).toHaveTextContent('25%');
-  expect(screen.getByText('Horas de faltas').closest('.people-kpi').querySelector('strong')).toHaveTextContent('4h');
+  expect(screen.getByText('Horas de faltas', { selector: '.people-kpi-label' }).closest('.people-kpi').querySelector('strong')).toHaveTextContent('4h');
  });
  it('loads indicators by default and can suspend hour calculation without a write',()=>{
   mount();expect(state.calls.at(-1).capacity).toBe(true);

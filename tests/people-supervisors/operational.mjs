@@ -28,9 +28,9 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   const historyMigration=await read('../../supabase/migrations/20261027170438_people_vacation_history_consistency.sql');
   await db.exec(historyMigration);
   const historyAfter=await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))");
-  await db.query("update public.hr_employees set corporate_id=case when id=$1 then '000123' else '000456' end,employer_id=$3 where id=any($2)",[pa.id,[pa.id,pb.id],legalEmployer.id]);
+  await db.query("update public.hr_employees set corporate_id=case when id=$1 then '000123' else '000456' end,employer_id=$3 where id=any($2::uuid[])",[pa.id,[pa.id,pb.id],legalEmployer.id]);
   const cell=await scalar("select id from public.cells where name='Corte' limit 1");
-  await db.query("update public.operators set shift=case when id=$1 then '1º Turno' else '2º Turno' end,primary_cell_id=$3 where id=any($2)",[opA,[opA,opB],cell]);
+  await db.query("update public.operators set shift=case when id=$1 then '1º Turno' else '2º Turno' end,primary_cell_id=$3 where id=any($2::uuid[])",[opA,[opA,opB],cell]);
   const setup=async(actor,team) => { await db.exec('RESET ROLE'); await db.query('update public.profiles set access_scope=$1 where id=$2',[JSON.stringify({people_teams:{[lsm]:team}}),actor]); };
   const employees=async()=> (await scalar("select public.get_hr_workspace_v1('2027-01-01','2027-01-31')")).employees.map(p=>p.id);
   await setup(a,{mode:'shifts',shifts:['1º Turno'],cell_ids:[cell],employee_ids:[]}); await scope(a);
@@ -108,7 +108,11 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   await scope();
   await denied(()=>report(day,{...removed.report,removed_absences:[{id:absenceId,revision:1}]},removed.revision),/MANUAL_REPORT_STALE/);
   await db.exec('RESET ROLE');
+  // A migration runner applies all statements in one transaction. Keep that
+  // boundary explicit for the psql fixture, including a rejected rollback.
+  await db.exec('BEGIN');
   await denied(() => read('../../supabase/rollbacks/20261027161016_people_operational_navigation.sql').then(sql => db.exec(sql)), /PEOPLE_ROLLBACK_REQUIRES_ABSENCE_RECONCILIATION/);
+  await db.exec('ROLLBACK');
   await db.exec(await read('../../supabase/rollbacks/20261027170438_people_vacation_history_consistency.sql'));
   eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),registrationAfter,'history rollback restores the exact prior function');
   await db.exec(await read('../../supabase/rollbacks/20261027170433_people_vacation_share_registration.sql'));

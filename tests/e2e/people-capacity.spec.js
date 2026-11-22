@@ -738,7 +738,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes[0].body.p_payload).not.toHaveProperty('status');
     expect(state.requests.filter(item=>item.name==='get_hr_workspace_v1')).toHaveLength(0);
   });
-  test('as quatro telas de controle usam leitura leve e a capacidade detalhada consulta base e metas autorizadas', async ({page}) => {
+  test('controle usa leitura leve, ausências carregam jornadas e capacidade consulta metas autorizadas', async ({page}) => {
     const state = await fixture(page);
     for (const [route] of routes) {
       const before=state.requests.length;
@@ -751,9 +751,13 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
         expect(full).toHaveLength(1);
         expect(full[0]).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
         expect(reads.filter(row=>row.name==='production_daily_goals').length).toBeGreaterThan(0);
+      }else if(route==='ausencias'){
+        expect(full).toHaveLength(1);
+        expect(full[0]).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
+        expect(reads.filter(row=>row.name==='production_daily_goals')).toHaveLength(0);
       }else expect(full).toHaveLength(0);
     }
-    expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1')).toHaveLength(1);
+    expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1')).toHaveLength(2);
     expect(state.requests.filter(row => row.name === 'production_daily_goals').length).toBeGreaterThan(0);
     expect(hrReads(state).every(row => ['get_people_control_workspace_v1','get_hr_workspace_v1'].includes(row.name) && row.sector === LSM)).toBe(true);
     expect(state.writes).toHaveLength(0);

@@ -30,7 +30,7 @@ globalThis.__PEOPLE_AFTER_OPERATIONAL_TESTS = async (db, { uid, lsm, cs, rh, a, 
   eq(await scalar('select jsonb_agg(proacl::text order by oid) from pg_proc where oid=any($1::regprocedure[])', [identities]), acl, 'existing ACLs preserved');
   const baselineLedger = await scalar('select count(*)::int from public.hr_vacation_ledger');
   await db.query("update public.hr_workspace_settings set official_approvals_enabled=false,rules_homologated=false,calendar_homologated=false,balances_homologated=false where sector_id=$1", [lsm]);
-  await db.query("update public.profiles set permissions=permissions||'{\"approve_vacations\":true,\"manage_hr_records\":false}'::jsonb where id=any($1)", [[a,b]]);
+  await db.query("update public.profiles set permissions=permissions||'{\"approve_vacations\":true,\"manage_hr_records\":false}'::jsonb where id=any($1::uuid[])", [[a,b]]);
   await scope();
   const draft = (await control({ employee_id: pa.id, start_date: '2026-11-10', end_date: '2026-11-14', control_confirmed: false })).record;
   const requestId = uid(++serial);
