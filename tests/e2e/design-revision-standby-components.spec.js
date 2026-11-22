@@ -42,6 +42,7 @@ for (const [width,theme] of [[1440,'light'],[390,'dark']]) test(`standby compone
   const writes=[],errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route('**://*.supabase.co/**',async route=>{
     const request=route.request(), url=new URL(request.url()), name=url.pathname.split('/').pop();
+    if (name==='record_client_activity_v1') return route.fallback();
     if (name==='v_customer_cover_summary') return json(route,request.headers().accept?.includes('object+json')?cover:[cover]);
     if (name==='production_lots') return json(route,[lot]);
     if (name==='production_pieces') return json(route,pieces);

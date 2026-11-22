@@ -85,6 +85,9 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
       return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
     }
     if (isRpc) {
+      // Page reads must record activity. The base fixture acknowledges that
+      // isolated audit write; operational writes remain forbidden below.
+      if (name === 'record_client_activity_v1') return route.fallback();
       // This dual-purpose RPC reads when p_body is null. Its write form stays
       // behind the mutation fence below, including on the newly visible page.
       if (name === 'manual_daily_report_v1' && args.p_body == null) return json(route, {
