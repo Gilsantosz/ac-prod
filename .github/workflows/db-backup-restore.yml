@@ -1,0 +1,110 @@
+name: Backup do banco com teste de restauração
+
+# Backup lógico diário fora do Supabase (artefato do GitHub, criptografado) e
+# prova de que ele restaura: o dump é carregado numa stack Supabase local e as
+# contagens das tabelas principais são comparadas com as da origem.
+#
+# Segredos necessários (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL       conexão do Postgres de produção (Session pooler, porta 5432)
+#   DB_BACKUP_PASSPHRASE  senha da criptografia simétrica do artefato
+# Sem eles o workflow termina avisando e sem falhar.
+
+on:
+  schedule:
+    - cron: '17 7 * * *' # 04:17 em São Paulo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup-restore
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      DB_BACKUP_PASSPHRASE: ${{ secrets.DB_BACKUP_PASSPHRASE }}
+    steps:
+      - name: Verificar segredos
+        id: guard
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$DB_BACKUP_PASSPHRASE" ]; then
+            echo "::warning::SUPABASE_DB_URL ou DB_BACKUP_PASSPHRASE não configurados: backup não executado."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v6
+        if: steps.guard.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v1
+        if: steps.guard.outputs.enabled == 'true'
+        with:
+          version: latest
+
+      - name: Dump (roles, schema, dados) e contagens da origem
+        if: steps.guard.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          # Contagem antes do dump: a produção continua gravando durante o dump,
+          # então o restaurado deve ter pelo menos estas linhas.
+          psql "$SUPABASE_DB_URL" -XAtq -f scripts/db/backup-row-counts.sql > backup/source-counts.txt
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/data.sql --use-copy --data-only
+          wc -c backup/*.sql backup/source-counts.txt
+
+      - name: Restaurar numa stack Supabase local
+        if: steps.guard.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p restore-target && cd restore-target
+          supabase init --force >/dev/null
+          supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
+          LOCAL_DB='postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+          psql "$LOCAL_DB" -X --single-transaction -v ON_ERROR_STOP=1 \
+            -f ../backup/roles.sql \
+            -f ../backup/schema.sql \
+            -c 'SET session_replication_role = replica' \
+            -f ../backup/data.sql
+          psql "$LOCAL_DB" -XAtq -f ../scripts/db/backup-row-counts.sql > ../backup/restored-counts.txt
+
+      - name: Comparar contagens origem x restaurado
+        if: steps.guard.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          python3 - backup/source-counts.txt backup/restored-counts.txt <<'PY'
+          import sys
+          read = lambda p: dict(line.strip().split('=') for line in open(p) if '=' in line)
+          source, restored = read(sys.argv[1]), read(sys.argv[2])
+          bad = [f'{k}: origem {v}, restaurado {restored.get(k)}' for k, v in source.items()
+                 if k not in restored or int(restored[k]) < int(v)]
+          if bad:
+              sys.exit('Restauração incompleta:\n' + '\n'.join(bad))
+          print('Restauração verificada:'); [print(f'  {k}={restored[k]} (origem antes do dump: {v})') for k, v in source.items()]
+          PY
+
+      - name: Criptografar
+        if: steps.guard.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          tar -C backup -czf backup.tgz roles.sql schema.sql data.sql source-counts.txt
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$DB_BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 -o "acprod-db-$(date -u +%Y%m%dT%H%MZ).tgz.gpg" backup.tgz
+          rm -rf backup backup.tgz
+
+      - uses: actions/upload-artifact@v4
+        if: steps.guard.outputs.enabled == 'true'
+        with:
+          name: acprod-db-backup-${{ github.run_id }}
+          path: acprod-db-*.tgz.gpg
+          retention-days: 14
+          if-no-files-found: error

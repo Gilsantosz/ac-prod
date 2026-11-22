@@ -1,0 +1,3004 @@
+{
+ "exported_at": "2026-11-22",
+ "project": "ac-prod",
+ "production_migrations": 472,
+ "same_version": 272,
+ "repo_file_has_other_version": 136,
+ "missing_from_repo": 64,
+ "repo_files_without_production_record": [
+  "000_base_app_schema.sql",
+  "001_traceability_tables.sql",
+  "002_add_traceability_fields.sql",
+  "003_audit_and_reports.sql",
+  "004_backup_tables.sql",
+  "005_rls_policies.sql",
+  "006_audit_triggers.sql",
+  "007_fix_workday_alertlog.sql",
+  "008_promob_vault_rpc.sql",
+  "009_promob_integration_manager_policy.sql",
+  "010_traceability_collection_rfid.sql",
+  "011_traceability_test_helper.sql",
+  "012_production_entries_evolution.sql",
+  "013_ai_operations.sql",
+  "014_production_context_master.sql",
+  "015_pcp_portal_evolution.sql",
+  "016_google_drive_archive.sql",
+  "017_allow_import_deletion.sql",
+  "018_operational_login_and_collection_reliability.sql",
+  "019_reset_production_data_function.sql",
+  "020_operational_login_cell_queue_kpi_addons.sql",
+  "021_delete_user_from_auth.sql",
+  "022_production_goals_units_daily_summary.sql",
+  "023_realtime_machine_fast_collection.sql",
+  "024_sync_managers_to_recipients.sql",
+  "025_unify_lot_fields.sql",
+  "026_production_pieces.sql",
+  "027_ai_email_recipient_unification.sql",
+  "028_mes_evolution_modules.sql",
+  "029_update_permissions_mes.sql",
+  "031_pcp_traceability_adjustments.sql",
+  "032_collection_realtime_multi_operator.sql",
+  "033_mes_alert_lifecycle.sql",
+  "034_fix_cells_rls_delete.sql",
+  "035_fix_pgcrypto_search_path.sql",
+  "036_customer_cover_multi_lot.sql",
+  "037_fix_packing_rls_write_policies.sql",
+  "038_operator_identity_access_and_traceability.sql",
+  "039_users_reports_email_rbac.sql",
+  "040_collection_kpi_history_general_lot_reconciliation.sql",
+  "040_restore_users_operators_collection_kpis.sql",
+  "041_fix_operator_session_pgcrypto_path.sql",
+  "041_harden_collection_stage_facts.sql",
+  "042_unify_collection_snapshot_rpc.sql",
+  "050_enforce_supervisor_manager_goals_rls.sql",
+  "051_manual_quantitative_production_entries.sql",
+  "052_manual_pcp_cascade_baixa.sql",
+  "053_delete_import_batch_rpc_and_kpi_cleanup.sql",
+  "20260725020000_fix_profile_deletion_cascade.sql",
+  "20260725030000_fix_reconcile_mes_alerts_permissions.sql",
+  "20260725040000_fix_alert_logs_before_trigger.sql",
+  "20260725120000_quality_replacement_downtime.sql",
+  "20260725130000_pcp_auto_piece_enrichment.sql",
+  "20260725140000_rejected_piece_replacement_flow.sql",
+  "20260726100000_fix_replacement_flow_schema.sql",
+  "20260726180000_update_reset_production_data_fast_truncate.sql",
+  "20260728100000_fix_replacement_uq_approved_item_step_constraint.sql",
+  "20260730025359_effective_replacement_accounting_and_printing.sql",
+  "20260801120000_replacement_workstation_collection.sql",
+  "20260831155000_pcp_import_timeout_resilience_v8_6.sql",
+  "20260906144111_repair_pcp_authenticated_grants.sql",
+  "20260906222855_collection_capacity_read_models.sql",
+  "20260906223156_collection_capacity_batch_read_model.sql",
+  "20260906223310_collection_capacity_backend.sql",
+  "20260906223719_collection_capacity_cache_revision.sql",
+  "20260906223903_collection_capacity_revision_clock.sql",
+  "20260906224341_collection_capacity_safeupdate.sql",
+  "20260906224745_collection_capacity_nonblocking_slots.sql",
+  "20260906225452_collection_capacity_route_precedence.sql",
+  "20261030024759_durable_file_jobs_v1.sql",
+  "20261030024837_leoflow_consultation_paging_v2.sql",
+  "20261030033016_consultation_zero_source_projection_v2.sql",
+  "20261030034415_durable_worker_principal_dependencies_v1.sql",
+  "20261030035611_durable_job_audit_history_v1.sql",
+  "20261030132926_consultation_parent_reads_v2.sql",
+  "20261030133315_consultation_workspace_predicate_v2.sql",
+  "20261030134335_consultation_parent_id_arrays_v2.sql",
+  "20261030134618_consultation_readable_lots_plan_v2.sql",
+  "20261030140009_consultation_initial_page_v2.sql",
+  "20261030140421_durable_job_monitor_priority_v1.sql",
+  "20261030141128_consultation_context_id_arrays_v2.sql",
+  "20261030141636_consultation_readable_orders_plan_v2.sql",
+  "20261030142355_durable_monitor_completion_window_v1.sql",
+  "20261030151120_promob_batch_read_initplans_v1.sql",
+  "20261030151930_durable_preview_wait_before_parent_lock_v1.sql",
+  "20261030151951_actor_early_if_capacity_v3.sql",
+  "20261101210000_durable_context_plan_reuse_v1.sql",
+  "20261101230000_consultation_cache_revision_read_plan_v2.sql",
+  "20261102001500_pcp_csv_admission_parent_locks_v1.sql",
+  "20261102014000_public_release_marker_anonymous_initplan_v1.sql",
+  "20261102221638_manual_report_registered_absences.sql",
+  "20261105120000_piece_assembly_guides.sql",
+  "20261105143000_assembly_guide_authorized_environment.sql",
+  "20261105155000_assembly_guide_source_axes.sql",
+  "20261105170721_piece_reference_fidelity_v2.sql",
+  "20261113140000_file_jobs_parallel_lots_v1.sql"
+ ],
+ "migrations": [
+  {
+   "version": "20260601004505",
+   "name": "initial_schema",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260601004505_initial_schema.sql"
+  },
+  {
+   "version": "20260601004528",
+   "name": "rls_and_triggers",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260601004528_rls_and_triggers.sql"
+  },
+  {
+   "version": "20260601004540",
+   "name": "seed_data",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260601004540_seed_data.sql"
+  },
+  {
+   "version": "20260601005430",
+   "name": "create_admin_user",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260601005430_create_admin_user.sql"
+  },
+  {
+   "version": "20260619235523",
+   "name": "014_production_context_master",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260619235523_014_production_context_master.sql"
+  },
+  {
+   "version": "20260621003714",
+   "name": "013_ai_operations",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260621003714_013_ai_operations.sql"
+  },
+  {
+   "version": "20260626151830",
+   "name": "016_google_drive_archive",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260626151830_016_google_drive_archive.sql"
+  },
+  {
+   "version": "20260707150644",
+   "name": "lot_integrity_flow_control",
+   "status": "repo_file_has_other_version",
+   "repo_file": "030_lot_integrity_flow_control.sql"
+  },
+  {
+   "version": "20260717040702",
+   "name": "032_collection_realtime_multi_operator",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260717040702_032_collection_realtime_multi_operator.sql"
+  },
+  {
+   "version": "20260718030158",
+   "name": "036_customer_cover_multi_lot",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718030158_036_customer_cover_multi_lot.sql"
+  },
+  {
+   "version": "20260718041107",
+   "name": "037_fix_packing_rls_write_policies",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718041107_037_fix_packing_rls_write_policies.sql"
+  },
+  {
+   "version": "20260718221543",
+   "name": "038_operator_identity_access_and_traceability",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718221543_038_operator_identity_access_and_traceability.sql"
+  },
+  {
+   "version": "20260718224246",
+   "name": "039_users_reports_email_rbac",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718224246_039_users_reports_email_rbac.sql"
+  },
+  {
+   "version": "20260718224454",
+   "name": "039_sync_trigger_report_schedules",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718224454_039_sync_trigger_report_schedules.sql"
+  },
+  {
+   "version": "20260718224509",
+   "name": "039_add_group_ids_to_schedules",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718224509_039_add_group_ids_to_schedules.sql"
+  },
+  {
+   "version": "20260718235324",
+   "name": "040_restore_users_operators_collection_kpis",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718235324_040_restore_users_operators_collection_kpis.sql"
+  },
+  {
+   "version": "20260718235720",
+   "name": "041_harden_collection_stage_facts",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260718235720_041_harden_collection_stage_facts.sql"
+  },
+  {
+   "version": "20260719001203",
+   "name": "042_unify_collection_snapshot_rpc",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260719001203_042_unify_collection_snapshot_rpc.sql"
+  },
+  {
+   "version": "20260719013510",
+   "name": "users_operators_email_auth_security",
+   "status": "repo_file_has_other_version",
+   "repo_file": "043_users_operators_email_auth_security.sql"
+  },
+  {
+   "version": "20260719014507",
+   "name": "email_delivery_and_edge_security",
+   "status": "repo_file_has_other_version",
+   "repo_file": "044_email_delivery_and_edge_security.sql"
+  },
+  {
+   "version": "20260719015526",
+   "name": "registered_report_recipients_only",
+   "status": "repo_file_has_other_version",
+   "repo_file": "045_registered_report_recipients_only.sql"
+  },
+  {
+   "version": "20260719015808",
+   "name": "security_invoker_operational_views",
+   "status": "repo_file_has_other_version",
+   "repo_file": "046_security_invoker_operational_views.sql"
+  },
+  {
+   "version": "20260719040059",
+   "name": "general_lot_integrity_forecast",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260719035709_general_lot_integrity_forecast.sql"
+  },
+  {
+   "version": "20260719041135",
+   "name": "allow_general_lot_tracking_read",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260719041050_allow_general_lot_tracking_read.sql"
+  },
+  {
+   "version": "20260723115722",
+   "name": "contain_realtime_alert_storm",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260723115722_contain_realtime_alert_storm.sql"
+  },
+  {
+   "version": "20260724152932",
+   "name": "ai_orchestrator_resilience_security",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260724170000_ai_orchestrator_resilience_security.sql"
+  },
+  {
+   "version": "20260724155206",
+   "name": "api_rls_crud_hardening",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260724180000_api_rls_crud_hardening.sql"
+  },
+  {
+   "version": "20260724155510",
+   "name": "api_rls_crud_hardening_v3",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260724155510_api_rls_crud_hardening_v3.sql"
+  },
+  {
+   "version": "20260724155846",
+   "name": "api_rls_crud_hardening_v4",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260724155846_api_rls_crud_hardening_v4.sql"
+  },
+  {
+   "version": "20260724170001",
+   "name": "report_delivery_acceptance_tracking",
+   "status": "repo_file_has_other_version",
+   "repo_file": "049_report_delivery_acceptance_tracking.sql"
+  },
+  {
+   "version": "20260724172222",
+   "name": "report_schedule_rich_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260724190000_report_schedule_rich_scope.sql"
+  },
+  {
+   "version": "20260724204301",
+   "name": "granular_page_and_cell_access",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260724235900_granular_page_and_cell_access.sql"
+  },
+  {
+   "version": "20260724204614",
+   "name": "harden_permission_helpers",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260725001500_harden_permission_helpers.sql"
+  },
+  {
+   "version": "20260724220454",
+   "name": "supervisor_user_password_access",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260724220454_supervisor_user_password_access.sql"
+  },
+  {
+   "version": "20260725235947",
+   "name": "fix_rejection_selection_and_replacement_snapshots",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726140000_fix_rejection_selection_and_replacement_snapshots.sql"
+  },
+  {
+   "version": "20260726000159",
+   "name": "backfill_rejected_reading_snapshots_and_stage",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726150000_backfill_rejected_reading_snapshots_and_stage.sql"
+  },
+  {
+   "version": "20260726025524",
+   "name": "replacement_piece_lot_hotfix",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260726025524_replacement_piece_lot_hotfix.sql"
+  },
+  {
+   "version": "20260726131050",
+   "name": "replacement_auto_cell_approval_context",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726180000_replacement_auto_cell_approval_context.sql"
+  },
+  {
+   "version": "20260726131115",
+   "name": "replacement_barcode_resolution",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726180100_replacement_barcode_resolution.sql"
+  },
+  {
+   "version": "20260726131237",
+   "name": "replacement_auto_cell_entries",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726180200_replacement_auto_cell_entries.sql"
+  },
+  {
+   "version": "20260726131535",
+   "name": "fix_replacement_lot_piece_context",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726180300_fix_replacement_lot_piece_context.sql"
+  },
+  {
+   "version": "20260726131553",
+   "name": "secure_replacement_approval_rpcs",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726180400_secure_replacement_approval_rpcs.sql"
+  },
+  {
+   "version": "20260726131612",
+   "name": "fix_replacement_stage_event_piece_resolution",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260726180500_fix_replacement_stage_event_piece_resolution.sql"
+  },
+  {
+   "version": "20260727152321",
+   "name": "preserve_collected_history_and_ignore_orphan_kpis",
+   "status": "repo_file_has_other_version",
+   "repo_file": "054_preserve_collected_history_and_ignore_orphan_kpis.sql"
+  },
+  {
+   "version": "20260727152550",
+   "name": "fix_snapshot_route_fallback",
+   "status": "repo_file_has_other_version",
+   "repo_file": "055_fix_snapshot_route_fallback.sql"
+  },
+  {
+   "version": "20260727153008",
+   "name": "purge_unstarted_orphan_imports",
+   "status": "repo_file_has_other_version",
+   "repo_file": "056_purge_unstarted_orphan_imports.sql"
+  },
+  {
+   "version": "20260727153444",
+   "name": "fix_piece_route_helper_search_path",
+   "status": "repo_file_has_other_version",
+   "repo_file": "057_fix_piece_route_helper_search_path.sql"
+  },
+  {
+   "version": "20260727153907",
+   "name": "allow_authenticated_collection_stage_facts_read",
+   "status": "repo_file_has_other_version",
+   "repo_file": "058_allow_authenticated_collection_stage_facts_read.sql"
+  },
+  {
+   "version": "20260728032154",
+   "name": "password_recovery_rate_limit",
+   "status": "same_version",
+   "repo_file": "20260728032154_password_recovery_rate_limit.sql"
+  },
+  {
+   "version": "20260728142540",
+   "name": "collection_concurrency_broadcast",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728142540_collection_concurrency_broadcast.sql"
+  },
+  {
+   "version": "20260728142622",
+   "name": "production_archive_retention_3_years",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728142622_production_archive_retention_3_years.sql"
+  },
+  {
+   "version": "20260728143030",
+   "name": "collection_hot_path_indexes",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728143030_collection_hot_path_indexes.sql"
+  },
+  {
+   "version": "20260728143604",
+   "name": "pcp_chunked_import_archives",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728143604_pcp_chunked_import_archives.sql"
+  },
+  {
+   "version": "20260728143829",
+   "name": "flexible_pcp_import_capacity",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728143829_flexible_pcp_import_capacity.sql"
+  },
+  {
+   "version": "20260728143955",
+   "name": "capacity_dashboard",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728143955_capacity_dashboard.sql"
+  },
+  {
+   "version": "20260728144407",
+   "name": "pcp_manifest_fk_indexes",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728144407_pcp_manifest_fk_indexes.sql"
+  },
+  {
+   "version": "20260728144728",
+   "name": "hot_retention_90_days",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260728144728_hot_retention_90_days.sql"
+  },
+  {
+   "version": "20260728153202",
+   "name": "flexible_routes_optional_finish_stages",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260728143000_flexible_routes_optional_finish_stages.sql"
+  },
+  {
+   "version": "20260728153342",
+   "name": "optimize_and_secure_flexible_routes",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260728144000_optimize_and_secure_flexible_routes.sql"
+  },
+  {
+   "version": "20260728153546",
+   "name": "optimize_route_stage_progress",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260728145000_optimize_route_stage_progress.sql"
+  },
+  {
+   "version": "20260728163601",
+   "name": "route_progress_complete_metrics",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260728173500_route_progress_complete_metrics.sql"
+  },
+  {
+   "version": "20260729011238",
+   "name": "manual_volume_daily_goals_and_report_recovery",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260729011000_manual_volume_daily_goals_and_report_recovery.sql"
+  },
+  {
+   "version": "20260729050637",
+   "name": "repair_quality_nonconformities_dashboard",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260729014500_repair_quality_nonconformities_dashboard.sql"
+  },
+  {
+   "version": "20260729051022",
+   "name": "restore_quality_relationships",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260729015500_restore_quality_relationships.sql"
+  },
+  {
+   "version": "20260729113201",
+   "name": "bridge_legacy_tracking_to_complete_route",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260729064000_bridge_legacy_tracking_to_complete_route.sql"
+  },
+  {
+   "version": "20260729124544",
+   "name": "manual_volume_collection_kpis_and_persistent_goals",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260729135000_manual_volume_collection_kpis_and_persistent_goals.sql"
+  },
+  {
+   "version": "20260730110353",
+   "name": "harden_downtime_reason_catalog_rls",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260730110252_harden_downtime_reason_catalog_rls.sql"
+  },
+  {
+   "version": "20260730120000",
+   "name": "replacement_printing_reports_history",
+   "status": "same_version",
+   "repo_file": "20260730120000_replacement_printing_reports_history.sql"
+  },
+  {
+   "version": "20260730130000",
+   "name": "unlock_replacement_label_print",
+   "status": "same_version",
+   "repo_file": "20260730130000_unlock_replacement_label_print.sql"
+  },
+  {
+   "version": "20260801000214",
+   "name": "fix_replacement_print_audit_rpc",
+   "status": "same_version",
+   "repo_file": "20260801000214_fix_replacement_print_audit_rpc.sql"
+  },
+  {
+   "version": "20260801000403",
+   "name": "optimize_replacement_print_policies",
+   "status": "same_version",
+   "repo_file": "20260801000403_optimize_replacement_print_policies.sql"
+  },
+  {
+   "version": "20260801060144",
+   "name": "repair_replacement_collection_trail",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260801060144_repair_replacement_collection_trail.sql"
+  },
+  {
+   "version": "20260801062512",
+   "name": "reconcile_replacement_trail_from_readings",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260801062512_reconcile_replacement_trail_from_readings.sql"
+  },
+  {
+   "version": "20260801133837",
+   "name": "stage_aware_replacement_flow",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260801133837_stage_aware_replacement_flow.sql"
+  },
+  {
+   "version": "20260803045237",
+   "name": "harden_security_and_same_lot_concurrency",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260803045237_harden_security_and_same_lot_concurrency.sql"
+  },
+  {
+   "version": "20260803045504",
+   "name": "finish_security_policy_hardening",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260803045504_finish_security_policy_hardening.sql"
+  },
+  {
+   "version": "20260810031012",
+   "name": "replacement_station_transactional_v2",
+   "status": "same_version",
+   "repo_file": "20260810031012_replacement_station_transactional_v2.sql"
+  },
+  {
+   "version": "20260811135542",
+   "name": "replacement_operator_access",
+   "status": "same_version",
+   "repo_file": "20260811135542_replacement_operator_access.sql"
+  },
+  {
+   "version": "20260811174806",
+   "name": "critical_security_hardening",
+   "status": "same_version",
+   "repo_file": "20260811174806_critical_security_hardening.sql"
+  },
+  {
+   "version": "20260811175726",
+   "name": "security_definer_surface_reduction",
+   "status": "same_version",
+   "repo_file": "20260811175726_security_definer_surface_reduction.sql"
+  },
+  {
+   "version": "20260811181135",
+   "name": "active_profile_authorization",
+   "status": "same_version",
+   "repo_file": "20260811181135_active_profile_authorization.sql"
+  },
+  {
+   "version": "20260812123004",
+   "name": "security_scan_remediation_11_findings",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260812123004_security_scan_remediation_11_findings.sql"
+  },
+  {
+   "version": "20260812123157",
+   "name": "fail_closed_missing_auth_role",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260812123157_fail_closed_missing_auth_role.sql"
+  },
+  {
+   "version": "20260812123502",
+   "name": "promob_trusted_origins_advisor_cleanup",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260812123502_promob_trusted_origins_advisor_cleanup.sql"
+  },
+  {
+   "version": "20260812123706",
+   "name": "fix_downtime_cell_resolution_records",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260812123706_fix_downtime_cell_resolution_records.sql"
+  },
+  {
+   "version": "20260812123934",
+   "name": "fix_quality_authoritative_cell_resolution",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260812123934_fix_quality_authoritative_cell_resolution.sql"
+  },
+  {
+   "version": "20260823142520",
+   "name": "persist_mes_alert_resolution_and_critical_audit",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260823142520_persist_mes_alert_resolution_and_critical_audit.sql"
+  },
+  {
+   "version": "20260823142700",
+   "name": "optimize_critical_audit_rls",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20260823142700_optimize_critical_audit_rls.sql"
+  },
+  {
+   "version": "20260830150210",
+   "name": "security_audit_remediation",
+   "status": "same_version",
+   "repo_file": "20260830150210_security_audit_remediation.sql"
+  },
+  {
+   "version": "20260831041525",
+   "name": "collection_shift_and_lifecycle_schema",
+   "status": "same_version",
+   "repo_file": "20260831041525_collection_shift_and_lifecycle_schema.sql"
+  },
+  {
+   "version": "20260831041630",
+   "name": "operator_shift_functions_and_admin_upsert",
+   "status": "same_version",
+   "repo_file": "20260831041630_operator_shift_functions_and_admin_upsert.sql"
+  },
+  {
+   "version": "20260831041816",
+   "name": "operator_login_shift_snapshot_and_heartbeat",
+   "status": "same_version",
+   "repo_file": "20260831041816_operator_login_shift_snapshot_and_heartbeat.sql"
+  },
+  {
+   "version": "20260831042218",
+   "name": "canonical_collection_context_and_kpis",
+   "status": "same_version",
+   "repo_file": "20260831042218_canonical_collection_context_and_kpis.sql"
+  },
+  {
+   "version": "20260831042800",
+   "name": "canonical_global_lot_lifecycle",
+   "status": "same_version",
+   "repo_file": "20260831042800_canonical_global_lot_lifecycle.sql"
+  },
+  {
+   "version": "20260831042844",
+   "name": "collection_shift_event_foundation_v3",
+   "status": "same_version",
+   "repo_file": "20260831042844_collection_shift_event_foundation_v3.sql"
+  },
+  {
+   "version": "20260831042917",
+   "name": "transactional_collection_hotpath_v2",
+   "status": "same_version",
+   "repo_file": "20260831042917_transactional_collection_hotpath_v2.sql"
+  },
+  {
+   "version": "20260831043042",
+   "name": "collection_piece_lifecycle_context_v3",
+   "status": "same_version",
+   "repo_file": "20260831043042_collection_piece_lifecycle_context_v3.sql"
+  },
+  {
+   "version": "20260831043203",
+   "name": "manual_aware_pcp_batch_progress",
+   "status": "same_version",
+   "repo_file": "20260831043203_manual_aware_pcp_batch_progress.sql"
+  },
+  {
+   "version": "20260831043317",
+   "name": "repair_premature_piece_completion",
+   "status": "same_version",
+   "repo_file": "20260831043317_repair_premature_piece_completion.sql"
+  },
+  {
+   "version": "20260831043350",
+   "name": "collection_lot_batch_recalculation_v3",
+   "status": "same_version",
+   "repo_file": "20260831043350_collection_lot_batch_recalculation_v3.sql"
+  },
+  {
+   "version": "20260831043450",
+   "name": "collection_transaction_realtime_v3",
+   "status": "same_version",
+   "repo_file": "20260831043450_collection_transaction_realtime_v3.sql"
+  },
+  {
+   "version": "20260831043640",
+   "name": "remove_legacy_cell_context_overloads",
+   "status": "same_version",
+   "repo_file": "20260831043640_remove_legacy_cell_context_overloads.sql"
+  },
+  {
+   "version": "20260831043708",
+   "name": "collection_snapshot_shift_kpis_v3",
+   "status": "same_version",
+   "repo_file": "20260831043708_collection_snapshot_shift_kpis_v3.sql"
+  },
+  {
+   "version": "20260831044147",
+   "name": "fix_operator_shift_kpi_session_lookup",
+   "status": "same_version",
+   "repo_file": "20260831044147_fix_operator_shift_kpi_session_lookup.sql"
+  },
+  {
+   "version": "20260831044348",
+   "name": "restore_canonical_lot_and_manual_batch_progress",
+   "status": "same_version",
+   "repo_file": "20260831044348_restore_canonical_lot_and_manual_batch_progress.sql"
+  },
+  {
+   "version": "20260831044443",
+   "name": "align_machine_snapshot_and_shift_token",
+   "status": "same_version",
+   "repo_file": "20260831044443_align_machine_snapshot_and_shift_token.sql"
+  },
+  {
+   "version": "20260831044738",
+   "name": "reconcile_collection_lots_and_active_machine_contexts",
+   "status": "same_version",
+   "repo_file": "20260831044738_reconcile_collection_lots_and_active_machine_contexts.sql"
+  },
+  {
+   "version": "20260831044828",
+   "name": "route_aligned_cell_kpis_v4",
+   "status": "same_version",
+   "repo_file": "20260831044828_route_aligned_cell_kpis_v4.sql"
+  },
+  {
+   "version": "20260831044939",
+   "name": "route_aligned_global_lot_metrics_v4",
+   "status": "same_version",
+   "repo_file": "20260831044939_route_aligned_global_lot_metrics_v4.sql"
+  },
+  {
+   "version": "20260831045000",
+   "name": "route_aligned_global_lot_refresh_v4",
+   "status": "same_version",
+   "repo_file": "20260831045000_route_aligned_global_lot_refresh_v4.sql"
+  },
+  {
+   "version": "20260831045123",
+   "name": "secure_operator_shift_kpi_compatibility",
+   "status": "same_version",
+   "repo_file": "20260831045123_secure_operator_shift_kpi_compatibility.sql"
+  },
+  {
+   "version": "20260831045242",
+   "name": "prefer_server_active_machine_context_over_client_cache",
+   "status": "same_version",
+   "repo_file": "20260831045242_prefer_server_active_machine_context_over_client_cache.sql"
+  },
+  {
+   "version": "20260831045514",
+   "name": "reconcile_route_aligned_lot_metrics_v4",
+   "status": "same_version",
+   "repo_file": "20260831045514_reconcile_route_aligned_lot_metrics_v4.sql"
+  },
+  {
+   "version": "20260831050652",
+   "name": "collection_lifecycle_final_cleanup_v4",
+   "status": "same_version",
+   "repo_file": "20260831050652_collection_lifecycle_final_cleanup_v4.sql"
+  },
+  {
+   "version": "20260831051513",
+   "name": "support_manual_lot_route_metrics_v5",
+   "status": "same_version",
+   "repo_file": "20260831051513_support_manual_lot_route_metrics_v5.sql"
+  },
+  {
+   "version": "20260831052152",
+   "name": "stage_reading_history_compatibility_v6",
+   "status": "same_version",
+   "repo_file": "20260831052152_stage_reading_history_compatibility_v6.sql"
+  },
+  {
+   "version": "20260831052721",
+   "name": "finalize_collection_rollout_v6",
+   "status": "same_version",
+   "repo_file": "20260831052721_finalize_collection_rollout_v6.sql"
+  },
+  {
+   "version": "20260831052809",
+   "name": "publish_collection_release_probe_v7",
+   "status": "same_version",
+   "repo_file": "20260831052809_publish_collection_release_probe_v7.sql"
+  },
+  {
+   "version": "20260831134504",
+   "name": "replacement_role_hierarchy_v8",
+   "status": "same_version",
+   "repo_file": "20260831134504_replacement_role_hierarchy_v8.sql"
+  },
+  {
+   "version": "20260831134819",
+   "name": "replacement_station_only_approval_v8",
+   "status": "same_version",
+   "repo_file": "20260831134819_replacement_station_only_approval_v8.sql"
+  },
+  {
+   "version": "20260831134912",
+   "name": "replacement_force_justification_v8",
+   "status": "same_version",
+   "repo_file": "20260831134912_replacement_force_justification_v8.sql"
+  },
+  {
+   "version": "20260831134944",
+   "name": "replacement_rbac_station_flow_v8",
+   "status": "same_version",
+   "repo_file": "20260831134944_replacement_rbac_station_flow_v8.sql"
+  },
+  {
+   "version": "20260831135344",
+   "name": "replacement_lot_close_status_v8_1",
+   "status": "same_version",
+   "repo_file": "20260831135344_replacement_lot_close_status_v8_1.sql"
+  },
+  {
+   "version": "20260831135630",
+   "name": "finalize_replacement_workflow_v8_2",
+   "status": "same_version",
+   "repo_file": "20260831135630_finalize_replacement_workflow_v8_2.sql"
+  },
+  {
+   "version": "20260831142929",
+   "name": "replacement_roles_flow_and_audit_v1",
+   "status": "same_version",
+   "repo_file": "20260831142929_replacement_roles_flow_and_audit_v1.sql"
+  },
+  {
+   "version": "20260831143323",
+   "name": "reconcile_replacement_workflow_v8_3",
+   "status": "same_version",
+   "repo_file": "20260831143323_reconcile_replacement_workflow_v8_3.sql"
+  },
+  {
+   "version": "20260831143850",
+   "name": "fix_force_completion_conflict_v8_4",
+   "status": "same_version",
+   "repo_file": "20260831143850_fix_force_completion_conflict_v8_4.sql"
+  },
+  {
+   "version": "20260831150725",
+   "name": "collection_exact_8_digit_fast_capture_v8_5",
+   "status": "same_version",
+   "repo_file": "20260831150725_collection_exact_8_digit_fast_capture_v8_5.sql"
+  },
+  {
+   "version": "20260831170836",
+   "name": "collection_micro_batch_ingress_v8_6",
+   "status": "same_version",
+   "repo_file": "20260831170836_collection_micro_batch_ingress_v8_6.sql"
+  },
+  {
+   "version": "20260831221753",
+   "name": "collection_async_inbox_worker_v8_7",
+   "status": "same_version",
+   "repo_file": "20260831221753_collection_async_inbox_worker_v8_7.sql"
+  },
+  {
+   "version": "20260831223614",
+   "name": "collection_async_release_probe_v8_7_1",
+   "status": "same_version",
+   "repo_file": "20260831223614_collection_async_release_probe_v8_7_1.sql"
+  },
+  {
+   "version": "20260831224529",
+   "name": "optimize_dashboard_production_reads_v1",
+   "status": "same_version",
+   "repo_file": "20260831224529_optimize_dashboard_production_reads_v1.sql"
+  },
+  {
+   "version": "20260831224808",
+   "name": "collection_async_payload_dashboard_v8_8",
+   "status": "same_version",
+   "repo_file": "20260831224808_collection_async_payload_dashboard_v8_8.sql"
+  },
+  {
+   "version": "20260831224837",
+   "name": "collection_async_kpis_worker_v8_8",
+   "status": "same_version",
+   "repo_file": "20260831224837_collection_async_kpis_worker_v8_8.sql"
+  },
+  {
+   "version": "20260831225000",
+   "name": "collection_async_sync_v8_8",
+   "status": "same_version",
+   "repo_file": "20260831225000_collection_async_sync_v8_8.sql"
+  },
+  {
+   "version": "20260831225902",
+   "name": "collection_sync_reconciliation_v8_9",
+   "status": "same_version",
+   "repo_file": "20260831225902_collection_sync_reconciliation_v8_9.sql"
+  },
+  {
+   "version": "20260831230439",
+   "name": "optimize_operator_shift_window_v8_9_1",
+   "status": "same_version",
+   "repo_file": "20260831230439_optimize_operator_shift_window_v8_9_1.sql"
+  },
+  {
+   "version": "20260831232032",
+   "name": "collection_worker_idle_guard_v9_2",
+   "status": "same_version",
+   "repo_file": "20260831232032_collection_worker_idle_guard_v9_2.sql"
+  },
+  {
+   "version": "20260831234332",
+   "name": "collection_sync_release_v9_2_1",
+   "status": "same_version",
+   "repo_file": "20260831234332_collection_sync_release_v9_2_1.sql"
+  },
+  {
+   "version": "20260901025000",
+   "name": "collection_runtime_health_v9_2_2",
+   "status": "same_version",
+   "repo_file": "20260901025000_collection_runtime_health_v9_2_2.sql"
+  },
+  {
+   "version": "20260901032000",
+   "name": "collection_runtime_health_security_v9_2_3",
+   "status": "same_version",
+   "repo_file": "20260901032000_collection_runtime_health_security_v9_2_3.sql"
+  },
+  {
+   "version": "20260901120000",
+   "name": "collection_fabric_v3_foundation",
+   "status": "same_version",
+   "repo_file": "20260901120000_collection_fabric_v3_foundation.sql"
+  },
+  {
+   "version": "20260901121000",
+   "name": "collection_fabric_v3_queues_ingress",
+   "status": "same_version",
+   "repo_file": "20260901121000_collection_fabric_v3_queues_ingress.sql"
+  },
+  {
+   "version": "20260901122000",
+   "name": "collection_fabric_v3_projection_trigger_guards",
+   "status": "same_version",
+   "repo_file": "20260901122000_collection_fabric_v3_projection_trigger_guards.sql"
+  },
+  {
+   "version": "20260901123000",
+   "name": "collection_fabric_v3_decision_processor",
+   "status": "same_version",
+   "repo_file": "20260901123000_collection_fabric_v3_decision_processor.sql"
+  },
+  {
+   "version": "20260901124000",
+   "name": "collection_fabric_v3_projector",
+   "status": "same_version",
+   "repo_file": "20260901124000_collection_fabric_v3_projector.sql"
+  },
+  {
+   "version": "20260901125000",
+   "name": "collection_fabric_v3_realtime_health_rollout",
+   "status": "same_version",
+   "repo_file": "20260901125000_collection_fabric_v3_realtime_health_rollout.sql"
+  },
+  {
+   "version": "20260901130000",
+   "name": "collection_fabric_v3_projector_runtime_compatibility",
+   "status": "same_version",
+   "repo_file": "20260901130000_collection_fabric_v3_projector_runtime_compatibility.sql"
+  },
+  {
+   "version": "20260902164000",
+   "name": "auth_realtime_projection_capacity_hardening",
+   "status": "same_version",
+   "repo_file": "20260902164000_auth_realtime_projection_capacity_hardening.sql"
+  },
+  {
+   "version": "20260902164500",
+   "name": "projection_42703_recovery",
+   "status": "same_version",
+   "repo_file": "20260902164500_projection_42703_recovery.sql"
+  },
+  {
+   "version": "20260902165000",
+   "name": "capacity_test_control_plane",
+   "status": "same_version",
+   "repo_file": "20260902165000_capacity_test_control_plane.sql"
+  },
+  {
+   "version": "20260902165500",
+   "name": "capacity_test_fixture",
+   "status": "same_version",
+   "repo_file": "20260902165500_capacity_test_fixture.sql"
+  },
+  {
+   "version": "20260902170500",
+   "name": "capacity_atomic_context_repair",
+   "status": "same_version",
+   "repo_file": "20260902170500_capacity_atomic_context_repair.sql"
+  },
+  {
+   "version": "20260903165317",
+   "name": "enable_manual_volume_and_policy_realtime",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260903164500_enable_manual_volume_and_policy_realtime.sql"
+  },
+  {
+   "version": "20260905025625",
+   "name": "admin_session_settings",
+   "status": "same_version",
+   "repo_file": "20260905025625_admin_session_settings.sql"
+  },
+  {
+   "version": "20260906002759",
+   "name": "fix_replacement_reading_piece_code",
+   "status": "same_version",
+   "repo_file": "20260906002759_fix_replacement_reading_piece_code.sql"
+  },
+  {
+   "version": "20260906122148",
+   "name": "collection_v3_low_latency_cycles",
+   "status": "same_version",
+   "repo_file": "20260906122148_collection_v3_low_latency_cycles.sql"
+  },
+  {
+   "version": "20260906123339",
+   "name": "collection_v3_structural_hardening",
+   "status": "same_version",
+   "repo_file": "20260906123339_collection_v3_structural_hardening.sql"
+  },
+  {
+   "version": "20260906125245",
+   "name": "collection_runtime_health_rls_initplan_compat",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260906125900_collection_runtime_health_rls_initplan_compat.sql"
+  },
+  {
+   "version": "20260906152715",
+   "name": "accept_any_eight_digit_collection_code",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260906150000_accept_any_eight_digit_collection_code.sql"
+  },
+  {
+   "version": "20260906152730",
+   "name": "relax_test_collection_projection_slo",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260906150100_relax_test_collection_projection_slo.sql"
+  },
+  {
+   "version": "20260906152910",
+   "name": "harden_collection_stage_facts_access",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260906150200_harden_collection_stage_facts_access.sql"
+  },
+  {
+   "version": "20260907011551",
+   "name": "mes_layer1",
+   "status": "same_version",
+   "repo_file": "20260907011551_mes_layer1.sql"
+  },
+  {
+   "version": "20260907011554",
+   "name": "mes_layer2_oee",
+   "status": "same_version",
+   "repo_file": "20260907011554_mes_layer2_oee.sql"
+  },
+  {
+   "version": "20260907011647",
+   "name": "mes_service_logins",
+   "status": "same_version",
+   "repo_file": "20260907011647_mes_service_logins.sql"
+  },
+  {
+   "version": "20260907015138",
+   "name": "mes_cycle_learning",
+   "status": "same_version",
+   "repo_file": "20260907015138_mes_cycle_learning.sql"
+  },
+  {
+   "version": "20260907015149",
+   "name": "mes_existing_piece_identities",
+   "status": "same_version",
+   "repo_file": "20260907015149_mes_existing_piece_identities.sql"
+  },
+  {
+   "version": "20260908150402",
+   "name": "collection_capacity_production_promotion",
+   "status": "same_version",
+   "repo_file": "20260908150402_collection_capacity_production_promotion.sql"
+  },
+  {
+   "version": "20260908154004",
+   "name": "collection_immediate_decision",
+   "status": "same_version",
+   "repo_file": "20260908154004_collection_immediate_decision.sql"
+  },
+  {
+   "version": "20260908154302",
+   "name": "collection_history_event_snapshots",
+   "status": "same_version",
+   "repo_file": "20260908154302_collection_history_event_snapshots.sql"
+  },
+  {
+   "version": "20260908154813",
+   "name": "collection_immediate_worker_reuse",
+   "status": "same_version",
+   "repo_file": "20260908154813_collection_immediate_worker_reuse.sql"
+  },
+  {
+   "version": "20260913041141",
+   "name": "collection_immediate_public_release_gate",
+   "status": "same_version",
+   "repo_file": "20260913041141_collection_immediate_public_release_gate.sql"
+  },
+  {
+   "version": "20260913041209",
+   "name": "fix_replacement_collection_local_time",
+   "status": "same_version",
+   "repo_file": "20260913041209_fix_replacement_collection_local_time.sql"
+  },
+  {
+   "version": "20260913043419",
+   "name": "harden_collection_immediate_release_owner",
+   "status": "same_version",
+   "repo_file": "20260913043419_harden_collection_immediate_release_owner.sql"
+  },
+  {
+   "version": "20260913043729",
+   "name": "normalize_collection_immediate_gate_ledger",
+   "status": "same_version",
+   "repo_file": "20260913043729_normalize_collection_immediate_gate_ledger.sql"
+  },
+  {
+   "version": "20260913060647",
+   "name": "collection_immediate_release_snapshot",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20260913054000_collection_immediate_release_snapshot.sql"
+  },
+  {
+   "version": "20260922000805",
+   "name": "fix_manual_volume_scoped_balance_and_retry",
+   "status": "same_version",
+   "repo_file": "20260922000805_fix_manual_volume_scoped_balance_and_retry.sql"
+  },
+  {
+   "version": "20260922005918",
+   "name": "fix_volume_entry_missing_goal_target",
+   "status": "same_version",
+   "repo_file": "20260922005918_fix_volume_entry_missing_goal_target.sql"
+  },
+  {
+   "version": "20260922152439",
+   "name": "fix_volume_confirmed_machine_cell_comparison",
+   "status": "same_version",
+   "repo_file": "20260922152439_fix_volume_confirmed_machine_cell_comparison.sql"
+  },
+  {
+   "version": "20260926143631",
+   "name": "collection_latency_optimization",
+   "status": "same_version",
+   "repo_file": "20260926143631_collection_latency_optimization.sql"
+  },
+  {
+   "version": "20260926152704",
+   "name": "collection_projection_read_latency",
+   "status": "same_version",
+   "repo_file": "20260926152704_collection_projection_read_latency.sql"
+  },
+  {
+   "version": "20260926174606",
+   "name": "complete_panel_reads",
+   "status": "same_version",
+   "repo_file": "20260926174606_complete_panel_reads.sql"
+  },
+  {
+   "version": "20260926182725",
+   "name": "stage_reading_piece_access",
+   "status": "same_version",
+   "repo_file": "20260926182725_stage_reading_piece_access.sql"
+  },
+  {
+   "version": "20260927130506",
+   "name": "pcp_import_storage_policies_v2",
+   "status": "same_version",
+   "repo_file": "20260927130506_pcp_import_storage_policies_v2.sql"
+  },
+  {
+   "version": "20260927231610",
+   "name": "sector_access_dashboard",
+   "status": "same_version",
+   "repo_file": "20260927231610_sector_access_dashboard.sql"
+  },
+  {
+   "version": "20260927231621",
+   "name": "sector_collection_scoped_reads",
+   "status": "same_version",
+   "repo_file": "20260927231621_sector_collection_scoped_reads.sql"
+  },
+  {
+   "version": "20260927235209",
+   "name": "fix_replacement_orders_route_steps",
+   "status": "same_version",
+   "repo_file": "20260927235209_fix_replacement_orders_route_steps.sql"
+  },
+  {
+   "version": "20260928035150",
+   "name": "collection_work_teams",
+   "status": "same_version",
+   "repo_file": "20260928035150_collection_work_teams.sql"
+  },
+  {
+   "version": "20260929004131",
+   "name": "ensure_productive_backups_bucket",
+   "status": "same_version",
+   "repo_file": "20260929004131_ensure_productive_backups_bucket.sql"
+  },
+  {
+   "version": "20260929010431",
+   "name": "collection_business_timezone",
+   "status": "same_version",
+   "repo_file": "20260929010431_collection_business_timezone.sql"
+  },
+  {
+   "version": "20260929010730",
+   "name": "repair_collection_business_time_buckets",
+   "status": "same_version",
+   "repo_file": "20260929010730_repair_collection_business_time_buckets.sql"
+  },
+  {
+   "version": "20261001135844",
+   "name": "sector_profile_grants_editor_v1",
+   "status": "same_version",
+   "repo_file": "20261001135844_sector_profile_grants_editor_v1.sql"
+  },
+  {
+   "version": "20261001150658",
+   "name": "mes_dashboard_server_summary",
+   "status": "same_version",
+   "repo_file": "20261001150658_mes_dashboard_server_summary.sql"
+  },
+  {
+   "version": "20261001150724",
+   "name": "quality_action_closure_guards",
+   "status": "same_version",
+   "repo_file": "20261001150724_quality_action_closure_guards.sql"
+  },
+  {
+   "version": "20261001162526",
+   "name": "replacement_quality_closure_compatibility",
+   "status": "same_version",
+   "repo_file": "20261001162526_replacement_quality_closure_compatibility.sql"
+  },
+  {
+   "version": "20261001171651",
+   "name": "sector_workspace_isolation_v1",
+   "status": "same_version",
+   "repo_file": "20261001171651_sector_workspace_isolation_v1.sql"
+  },
+  {
+   "version": "20261001173446",
+   "name": "sector_legacy_import_assignment_v1",
+   "status": "same_version",
+   "repo_file": "20261001173446_sector_legacy_import_assignment_v1.sql"
+  },
+  {
+   "version": "20261001175024",
+   "name": "sector_report_schedule_context_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261001175024_sector_report_schedule_context_v1.sql"
+  },
+  {
+   "version": "20261002133529",
+   "name": "sector_workspace_review_guards",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261002130410_sector_workspace_review_guards.sql"
+  },
+  {
+   "version": "20261004202620",
+   "name": "pcp_v3_persistent_revisions",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261004140637_pcp_v3_persistent_revisions.sql"
+  },
+  {
+   "version": "20261005033123",
+   "name": "tracking_read_scope_latency",
+   "status": "same_version",
+   "repo_file": "20261005033123_tracking_read_scope_latency.sql"
+  },
+  {
+   "version": "20261005041838",
+   "name": "alerts_visibility_scope",
+   "status": "same_version",
+   "repo_file": "20261005041838_alerts_visibility_scope.sql"
+  },
+  {
+   "version": "20261005042428",
+   "name": "alerts_existing_cell_labels",
+   "status": "same_version",
+   "repo_file": "20261005042428_alerts_existing_cell_labels.sql"
+  },
+  {
+   "version": "20261005043447",
+   "name": "alerts_special_joinery_labels",
+   "status": "same_version",
+   "repo_file": "20261005043447_alerts_special_joinery_labels.sql"
+  },
+  {
+   "version": "20261005044110",
+   "name": "alerts_reconcile_cell_compatibility",
+   "status": "same_version",
+   "repo_file": "20261005044110_alerts_reconcile_cell_compatibility.sql"
+  },
+  {
+   "version": "20261008161823",
+   "name": "telegram_production_reports",
+   "status": "same_version",
+   "repo_file": "20261008161823_telegram_production_reports.sql"
+  },
+  {
+   "version": "20261010155743",
+   "name": "report_delivery_contacts",
+   "status": "same_version",
+   "repo_file": "20261010155743_report_delivery_contacts.sql"
+  },
+  {
+   "version": "20261010164423",
+   "name": "telegram_bot_safeupdate",
+   "status": "same_version",
+   "repo_file": "20261010164423_telegram_bot_safeupdate.sql"
+  },
+  {
+   "version": "20261010165909",
+   "name": "telegram_last_productive_day",
+   "status": "same_version",
+   "repo_file": "20261010165909_telegram_last_productive_day.sql"
+  },
+  {
+   "version": "20261010174304",
+   "name": "telegram_scheduled_productive_date",
+   "status": "same_version",
+   "repo_file": "20261010174304_telegram_scheduled_productive_date.sql"
+  },
+  {
+   "version": "20261010175445",
+   "name": "report_scheduler_http_timeout",
+   "status": "same_version",
+   "repo_file": "20261010175445_report_scheduler_http_timeout.sql"
+  },
+  {
+   "version": "20261010195811",
+   "name": "mes_alert_diagnostic_readings",
+   "status": "same_version",
+   "repo_file": "20261010195811_mes_alert_diagnostic_readings.sql"
+  },
+  {
+   "version": "20261010200948",
+   "name": "mes_alert_diagnostic_complete_pieces",
+   "status": "same_version",
+   "repo_file": "20261010200948_mes_alert_diagnostic_complete_pieces.sql"
+  },
+  {
+   "version": "20261010201936",
+   "name": "legacy_productivity_alert_rule_scope",
+   "status": "same_version",
+   "repo_file": "20261010201936_legacy_productivity_alert_rule_scope.sql"
+  },
+  {
+   "version": "20261011185102",
+   "name": "report_external_contacts",
+   "status": "same_version",
+   "repo_file": "20261011185102_report_external_contacts.sql"
+  },
+  {
+   "version": "20261011185105",
+   "name": "report_email_scoped_create",
+   "status": "same_version",
+   "repo_file": "20261011185105_report_email_scoped_create.sql"
+  },
+  {
+   "version": "20261011185107",
+   "name": "mes_alert_reconcile_batches",
+   "status": "same_version",
+   "repo_file": "20261011185107_mes_alert_reconcile_batches.sql"
+  },
+  {
+   "version": "20261011185625",
+   "name": "report_external_group_guard",
+   "status": "same_version",
+   "repo_file": "20261011185625_report_external_group_guard.sql"
+  },
+  {
+   "version": "20261011191316",
+   "name": "report_contact_workspace_api_views",
+   "status": "same_version",
+   "repo_file": "20261011191316_report_contact_workspace_api_views.sql"
+  },
+  {
+   "version": "20261011194205",
+   "name": "profile_edit_contact_phone",
+   "status": "same_version",
+   "repo_file": "20261011194205_profile_edit_contact_phone.sql"
+  },
+  {
+   "version": "20261012001438",
+   "name": "gamification_workspace_row_compatibility",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261012001013_gamification_workspace_row_compatibility.sql"
+  },
+  {
+   "version": "20261012002833",
+   "name": "gamification_indexed_event_attribution",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261012002523_gamification_indexed_event_attribution.sql"
+  },
+  {
+   "version": "20261012013020",
+   "name": "workspace_read_scope_performance",
+   "status": "same_version",
+   "repo_file": "20261012013020_workspace_read_scope_performance.sql"
+  },
+  {
+   "version": "20261012025941",
+   "name": "configurable_mes_alert_rules",
+   "status": "same_version",
+   "repo_file": "20261012025941_configurable_mes_alert_rules.sql"
+  },
+  {
+   "version": "20261012043208",
+   "name": "people_capacity_pilot",
+   "status": "same_version",
+   "repo_file": "20261012043208_people_capacity_pilot.sql"
+  },
+  {
+   "version": "20261012133153",
+   "name": "people_capacity_lsm_source_operator_link",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261012125800_people_capacity_lsm_source_operator_link.sql"
+  },
+  {
+   "version": "20261012173615",
+   "name": "people_industrial_planning_controls",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261012170013_people_industrial_planning_controls.sql"
+  },
+  {
+   "version": "20261012181534",
+   "name": "operator_machine_primary_null_safe",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261012181231_operator_machine_primary_null_safe.sql"
+  },
+  {
+   "version": "20261013033823",
+   "name": "replacement_station_completion_idempotent_guard",
+   "status": "same_version",
+   "repo_file": "20261013033823_replacement_station_completion_idempotent_guard.sql"
+  },
+  {
+   "version": "20261013044550",
+   "name": "collection_processor_indexed_scope",
+   "status": "same_version",
+   "repo_file": "20261013044550_collection_processor_indexed_scope.sql"
+  },
+  {
+   "version": "20261013053824",
+   "name": "collection_immediate_bounded_response",
+   "status": "same_version",
+   "repo_file": "20261013053824_collection_immediate_bounded_response.sql"
+  },
+  {
+   "version": "20261013145537",
+   "name": "collection_point_context_resolution",
+   "status": "same_version",
+   "repo_file": "20261013145537_collection_point_context_resolution.sql"
+  },
+  {
+   "version": "20261015002736",
+   "name": "workspace_relational_read_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261013161500_workspace_relational_read_scope.sql"
+  },
+  {
+   "version": "20261015011541",
+   "name": "collection_receipts_point_resolution",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261013163500_collection_receipts_point_resolution.sql"
+  },
+  {
+   "version": "20261015012138",
+   "name": "production_refresh_broadcast",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261013165000_production_refresh_broadcast.sql"
+  },
+  {
+   "version": "20261015012216",
+   "name": "collection_legacy_wakeup_isolation",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261013180100_collection_legacy_wakeup_isolation.sql"
+  },
+  {
+   "version": "20261015012323",
+   "name": "collection_materialized_decision_input",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261013181500_collection_materialized_decision_input.sql"
+  },
+  {
+   "version": "20261015012403",
+   "name": "workspace_trusted_maintenance_reads",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261013182600_workspace_trusted_maintenance_reads.sql"
+  },
+  {
+   "version": "20261015012410",
+   "name": "collection_batch_indexed_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261013183400_collection_batch_indexed_scope.sql"
+  },
+  {
+   "version": "20261015012427",
+   "name": "workspace_projection_trusted_reads",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014145546_workspace_projection_trusted_reads.sql"
+  },
+  {
+   "version": "20261015012433",
+   "name": "workspace_write_lineage_reuse",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014163846_workspace_write_lineage_reuse.sql"
+  },
+  {
+   "version": "20261015012439",
+   "name": "collection_response_point_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014164140_collection_response_point_scope.sql"
+  },
+  {
+   "version": "20261015012454",
+   "name": "collection_history_point_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014165158_collection_history_point_scope.sql"
+  },
+  {
+   "version": "20261015012503",
+   "name": "collection_immediate_progress_isolation",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014171804_collection_immediate_progress_isolation.sql"
+  },
+  {
+   "version": "20261015012511",
+   "name": "collection_history_operator_cache",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014181107_collection_history_operator_cache.sql"
+  },
+  {
+   "version": "20261015012525",
+   "name": "kanban_authenticated_rls_read",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014184223_kanban_authenticated_rls_read.sql"
+  },
+  {
+   "version": "20261015012531",
+   "name": "telegram_distribution_period_v2",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014191056_telegram_distribution_period_v2.sql"
+  },
+  {
+   "version": "20261015012537",
+   "name": "workspace_sector_actor_point",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014192741_workspace_sector_actor_point.sql"
+  },
+  {
+   "version": "20261015013346",
+   "name": "collection_piece_status_point_read",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014202005_collection_piece_status_point_read.sql"
+  },
+  {
+   "version": "20261015013358",
+   "name": "workspace_requested_actor_point",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014205220_workspace_requested_actor_point.sql"
+  },
+  {
+   "version": "20261015013404",
+   "name": "collection_ingress_returning_cte",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014213147_collection_ingress_returning_cte.sql"
+  },
+  {
+   "version": "20261015013412",
+   "name": "collection_ingress_typed_state",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014224006_collection_ingress_typed_state.sql"
+  },
+  {
+   "version": "20261015013428",
+   "name": "collection_piece_details_point_read",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014224645_collection_piece_details_point_read.sql"
+  },
+  {
+   "version": "20261015013435",
+   "name": "collection_ingress_typed_receipt_point_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261014225724_collection_ingress_typed_receipt_point_scope.sql"
+  },
+  {
+   "version": "20261015155356",
+   "name": "order_consultation_page_access",
+   "status": "same_version",
+   "repo_file": "20261015155356_order_consultation_page_access.sql"
+  },
+  {
+   "version": "20261015165707",
+   "name": "gamification_explicit_page_access",
+   "status": "same_version",
+   "repo_file": "20261015165707_gamification_explicit_page_access.sql"
+  },
+  {
+   "version": "20261015170925",
+   "name": "explicit_page_action_denials",
+   "status": "same_version",
+   "repo_file": "20261015170925_explicit_page_action_denials.sql"
+  },
+  {
+   "version": "20261016022741",
+   "name": "readable_lot_scope_index_binding",
+   "status": "same_version",
+   "repo_file": "20261016022741_readable_lot_scope_index_binding.sql"
+  },
+  {
+   "version": "20261016042120",
+   "name": "pcp_unlabelled_file_routes",
+   "status": "same_version",
+   "repo_file": "20261016042120_pcp_unlabelled_file_routes.sql"
+  },
+  {
+   "version": "20261016043047",
+   "name": "pcp_unlabelled_route_file_order",
+   "status": "same_version",
+   "repo_file": "20261016043047_pcp_unlabelled_route_file_order.sql"
+  },
+  {
+   "version": "20261016184325",
+   "name": "consultation_planned_lot_visibility",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261016184325_consultation_planned_lot_visibility.sql"
+  },
+  {
+   "version": "20261016184859",
+   "name": "indexed_planned_lot_reads",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261016184859_indexed_planned_lot_reads.sql"
+  },
+  {
+   "version": "20261016212243",
+   "name": "consultation_item_source_read_performance",
+   "status": "same_version",
+   "repo_file": "20261016212243_consultation_item_source_read_performance.sql"
+  },
+  {
+   "version": "20261017005002",
+   "name": "pcp_piece_images",
+   "status": "same_version",
+   "repo_file": "20261017005002_pcp_piece_images.sql"
+  },
+  {
+   "version": "20261017013115",
+   "name": "pcp_manage_permission",
+   "status": "same_version",
+   "repo_file": "20261017013115_pcp_manage_permission.sql"
+  },
+  {
+   "version": "20261017013355",
+   "name": "pcp_batch_creation_and_b1_metrics",
+   "status": "same_version",
+   "repo_file": "20261017013355_pcp_batch_creation_and_b1_metrics.sql"
+  },
+  {
+   "version": "20261017014124",
+   "name": "pcp_b1_collection_meters",
+   "status": "same_version",
+   "repo_file": "20261017014124_pcp_b1_collection_meters.sql"
+  },
+  {
+   "version": "20261017014322",
+   "name": "pcp_b1_preserve_confirmed_zero",
+   "status": "same_version",
+   "repo_file": "20261017014322_pcp_b1_preserve_confirmed_zero.sql"
+  },
+  {
+   "version": "20261017025128",
+   "name": "workspace_write_lookup_collation",
+   "status": "same_version",
+   "repo_file": "20261017025128_workspace_write_lookup_collation.sql"
+  },
+  {
+   "version": "20261017025403",
+   "name": "pcp_import_parent_reuse",
+   "status": "same_version",
+   "repo_file": "20261017025403_pcp_import_parent_reuse.sql"
+  },
+  {
+   "version": "20261017025904",
+   "name": "pcp_image_metadata_preserve_state",
+   "status": "same_version",
+   "repo_file": "20261017025904_pcp_image_metadata_preserve_state.sql"
+  },
+  {
+   "version": "20261017033248",
+   "name": "pcp_history_image_status",
+   "status": "same_version",
+   "repo_file": "20261017033248_pcp_history_image_status.sql"
+  },
+  {
+   "version": "20261017033532",
+   "name": "pcp_history_image_status_indexed_scope",
+   "status": "same_version",
+   "repo_file": "20261017033532_pcp_history_image_status_indexed_scope.sql"
+  },
+  {
+   "version": "20261017165601",
+   "name": "order_consultation_ongoing_lots",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261017163500_order_consultation_ongoing_lots.sql"
+  },
+  {
+   "version": "20261017172743",
+   "name": "order_consultation_valid_pcp_lots",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261017172000_order_consultation_valid_pcp_lots.sql"
+  },
+  {
+   "version": "20261017202241",
+   "name": "external_packaging_missing_list",
+   "status": "same_version",
+   "repo_file": "20261017202241_external_packaging_missing_list.sql"
+  },
+  {
+   "version": "20261017202313",
+   "name": "external_packaging_operational_metrics",
+   "status": "same_version",
+   "repo_file": "20261017202313_external_packaging_operational_metrics.sql"
+  },
+  {
+   "version": "20261017202628",
+   "name": "external_packaging_draft_privacy",
+   "status": "same_version",
+   "repo_file": "20261017202628_external_packaging_draft_privacy.sql"
+  },
+  {
+   "version": "20261018044039",
+   "name": "external_packaging_optional_barcode",
+   "status": "same_version",
+   "repo_file": "20261018044039_external_packaging_optional_barcode.sql"
+  },
+  {
+   "version": "20261018044057",
+   "name": "external_packaging_group_history",
+   "status": "same_version",
+   "repo_file": "20261018044057_external_packaging_group_history.sql"
+  },
+  {
+   "version": "20261018050929",
+   "name": "external_packaging_missing_selection",
+   "status": "same_version",
+   "repo_file": "20261018050929_external_packaging_missing_selection.sql"
+  },
+  {
+   "version": "20261018053112",
+   "name": "official_missing_partial_progress",
+   "status": "same_version",
+   "repo_file": "20261018053112_official_missing_partial_progress.sql"
+  },
+  {
+   "version": "20261018054832",
+   "name": "official_completed_lot_read_scope",
+   "status": "same_version",
+   "repo_file": "20261018054832_official_completed_lot_read_scope.sql"
+  },
+  {
+   "version": "20261018062119",
+   "name": "pcp_import_deletion_indexed_atomic",
+   "status": "same_version",
+   "repo_file": "20261018062119_pcp_import_deletion_indexed_atomic.sql"
+  },
+  {
+   "version": "20261018062835",
+   "name": "dashboard_external_completion_metrics",
+   "status": "same_version",
+   "repo_file": "20261018062835_dashboard_external_completion_metrics.sql"
+  },
+  {
+   "version": "20261018234708",
+   "name": "external_packaging_self_service",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261018234500_external_packaging_self_service.sql"
+  },
+  {
+   "version": "20261018235031",
+   "name": "external_packaging_request_indexes",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261018235500_external_packaging_request_indexes.sql"
+  },
+  {
+   "version": "20261018235217",
+   "name": "external_packaging_bulk_resolution",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261018235900_external_packaging_bulk_resolution.sql"
+  },
+  {
+   "version": "20261018235627",
+   "name": "external_packaging_reuse_revalidation",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019000100_external_packaging_reuse_revalidation.sql"
+  },
+  {
+   "version": "20261019004355",
+   "name": "dashboard_external_completion_metrics_bounded",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019011500_dashboard_external_completion_metrics_bounded.sql"
+  },
+  {
+   "version": "20261019012219",
+   "name": "scoped_pcp_reset",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019021000_scoped_pcp_reset.sql"
+  },
+  {
+   "version": "20261019015238",
+   "name": "scoped_pcp_reset_aggregate_order",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019025000_scoped_pcp_reset_aggregate_order.sql"
+  },
+  {
+   "version": "20261019015638",
+   "name": "scoped_pcp_reset_search_lineage",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019030000_scoped_pcp_reset_search_lineage.sql"
+  },
+  {
+   "version": "20261019020017",
+   "name": "scoped_pcp_reset_reading_fk_indexes",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019031000_scoped_pcp_reset_reading_fk_indexes.sql"
+  },
+  {
+   "version": "20261019022226",
+   "name": "external_packaging_order_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019040000_external_packaging_order_scope.sql"
+  },
+  {
+   "version": "20261019022906",
+   "name": "external_packaging_operational_access",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019041000_external_packaging_operational_access.sql"
+  },
+  {
+   "version": "20261019023300",
+   "name": "external_packaging_operational_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019042000_external_packaging_operational_scope.sql"
+  },
+  {
+   "version": "20261019025229",
+   "name": "operational_replacement_visibility",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019025136_operational_replacement_visibility.sql"
+  },
+  {
+   "version": "20261019031446",
+   "name": "external_packaging_close_replacements",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019030639_external_packaging_close_replacements.sql"
+  },
+  {
+   "version": "20261019033012",
+   "name": "dashboard_csv_period_scope",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019032333_dashboard_csv_period_scope.sql"
+  },
+  {
+   "version": "20261019033049",
+   "name": "replacement_name_search",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019032725_replacement_name_search.sql"
+  },
+  {
+   "version": "20261019033438",
+   "name": "dashboard_csv_piece_ownership",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019033249_dashboard_csv_piece_ownership.sql"
+  },
+  {
+   "version": "20261019033836",
+   "name": "dashboard_csv_narrow_ranking",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261019033733_dashboard_csv_narrow_ranking.sql"
+  },
+  {
+   "version": "20261019223327",
+   "name": "dashboard_csv_priority_loading",
+   "status": "same_version",
+   "repo_file": "20261019223327_dashboard_csv_priority_loading.sql"
+  },
+  {
+   "version": "20261020001236",
+   "name": "pcp_machining_columns_pq",
+   "status": "same_version",
+   "repo_file": "20261020001236_pcp_machining_columns_pq.sql"
+  },
+  {
+   "version": "20261020010658",
+   "name": "consultation_replacements_new_missing_file",
+   "status": "same_version",
+   "repo_file": "20261020010658_consultation_replacements_new_missing_file.sql"
+  },
+  {
+   "version": "20261020011304",
+   "name": "consultation_replacement_leaf_selection",
+   "status": "same_version",
+   "repo_file": "20261020011304_consultation_replacement_leaf_selection.sql"
+  },
+  {
+   "version": "20261020153857",
+   "name": "replacement_complete_kpis",
+   "status": "same_version",
+   "repo_file": "20261020153857_replacement_complete_kpis.sql"
+  },
+  {
+   "version": "20261020154729",
+   "name": "mes_alert_read_scope_initplan",
+   "status": "same_version",
+   "repo_file": "20261020154729_mes_alert_read_scope_initplan.sql"
+  },
+  {
+   "version": "20261020155346",
+   "name": "mes_alert_client_lot_context",
+   "status": "same_version",
+   "repo_file": "20261020155346_mes_alert_client_lot_context.sql"
+  },
+  {
+   "version": "20261020162249",
+   "name": "dashboard_history_snapshot_decode",
+   "status": "same_version",
+   "repo_file": "20261020162249_dashboard_history_snapshot_decode.sql"
+  },
+  {
+   "version": "20261020164556",
+   "name": "dashboard_history_early_arrays",
+   "status": "same_version",
+   "repo_file": "20261020164556_dashboard_history_early_arrays.sql"
+  },
+  {
+   "version": "20261020165645",
+   "name": "dashboard_decision_projection_cache",
+   "status": "same_version",
+   "repo_file": "20261020165645_dashboard_decision_projection_cache.sql"
+  },
+  {
+   "version": "20261020172130",
+   "name": "dashboard_projection_metadata",
+   "status": "same_version",
+   "repo_file": "20261020172130_dashboard_projection_metadata.sql"
+  },
+  {
+   "version": "20261020172417",
+   "name": "dashboard_covering_decisions",
+   "status": "same_version",
+   "repo_file": "20261020172417_dashboard_covering_decisions.sql"
+  },
+  {
+   "version": "20261020173050",
+   "name": "dashboard_generic_plan_scope",
+   "status": "same_version",
+   "repo_file": "20261020173050_dashboard_generic_plan_scope.sql"
+  },
+  {
+   "version": "20261020184512",
+   "name": "dashboard_snapshot_audit_projection",
+   "status": "same_version",
+   "repo_file": "20261020184512_dashboard_snapshot_audit_projection.sql"
+  },
+  {
+   "version": "20261020184812",
+   "name": "dashboard_typed_snapshot_audit",
+   "status": "same_version",
+   "repo_file": "20261020184812_dashboard_typed_snapshot_audit.sql"
+  },
+  {
+   "version": "20261020223335",
+   "name": "pcp_accounting_point_replacement_scope",
+   "status": "same_version",
+   "repo_file": "20261020223335_pcp_accounting_point_replacement_scope.sql"
+  },
+  {
+   "version": "20261020225321",
+   "name": "pcp_progress_point_scope",
+   "status": "same_version",
+   "repo_file": "20261020225321_pcp_progress_point_scope.sql"
+  },
+  {
+   "version": "20261021031041",
+   "name": "admin_batch_production_completion",
+   "status": "same_version",
+   "repo_file": "20261021031041_admin_batch_production_completion.sql"
+  },
+  {
+   "version": "20261021031132",
+   "name": "admin_batch_completion_jobs",
+   "status": "same_version",
+   "repo_file": "20261021031132_admin_batch_completion_jobs.sql"
+  },
+  {
+   "version": "20261021032712",
+   "name": "admin_completion_dashboard_metrics",
+   "status": "same_version",
+   "repo_file": "20261021032712_admin_completion_dashboard_metrics.sql"
+  },
+  {
+   "version": "20261022001910",
+   "name": "consultation_retained_closed_pcp_lots",
+   "status": "same_version",
+   "repo_file": "20261022001910_consultation_retained_closed_pcp_lots.sql"
+  },
+  {
+   "version": "20261022151420",
+   "name": "manual_daily_production_report",
+   "status": "same_version",
+   "repo_file": "20261022151420_manual_daily_production_report.sql"
+  },
+  {
+   "version": "20261022151843",
+   "name": "manual_daily_report_variable_bindings",
+   "status": "same_version",
+   "repo_file": "20261022151843_manual_daily_report_variable_bindings.sql"
+  },
+  {
+   "version": "20261022152120",
+   "name": "manual_daily_report_registered_machines",
+   "status": "same_version",
+   "repo_file": "20261022152120_manual_daily_report_registered_machines.sql"
+  },
+  {
+   "version": "20261022152413",
+   "name": "manual_daily_report_historical_absences",
+   "status": "same_version",
+   "repo_file": "20261022152413_manual_daily_report_historical_absences.sql"
+  },
+  {
+   "version": "20261022152541",
+   "name": "manual_daily_report_leave_merge_consistency",
+   "status": "same_version",
+   "repo_file": "20261022152541_manual_daily_report_leave_merge_consistency.sql"
+  },
+  {
+   "version": "20261022152828",
+   "name": "manual_daily_report_aggregate_resources",
+   "status": "same_version",
+   "repo_file": "20261022152828_manual_daily_report_aggregate_resources.sql"
+  },
+  {
+   "version": "20261022155554",
+   "name": "people_operator_reporting_roster",
+   "status": "same_version",
+   "repo_file": "20261022155554_people_operator_reporting_roster.sql"
+  },
+  {
+   "version": "20261022160200",
+   "name": "register_existing_people_as_operators",
+   "status": "same_version",
+   "repo_file": "20261022160200_register_existing_people_as_operators.sql"
+  },
+  {
+   "version": "20261022165027",
+   "name": "operator_personnel_editing",
+   "status": "same_version",
+   "repo_file": "20261022165027_operator_personnel_editing.sql"
+  },
+  {
+   "version": "20261023140709",
+   "name": "manual_report_supervisor_defaults",
+   "status": "same_version",
+   "repo_file": "20261023140709_manual_report_supervisor_defaults.sql"
+  },
+  {
+   "version": "20261023140721",
+   "name": "mobile_piece_search",
+   "status": "same_version",
+   "repo_file": "20261023140721_mobile_piece_search.sql"
+  },
+  {
+   "version": "20261023145003",
+   "name": "manual_report_custom_messages",
+   "status": "same_version",
+   "repo_file": "20261023145003_manual_report_custom_messages.sql"
+  },
+  {
+   "version": "20261023150051",
+   "name": "saved_piece_labels",
+   "status": "same_version",
+   "repo_file": "20261023150051_saved_piece_labels.sql"
+  },
+  {
+   "version": "20261023155347",
+   "name": "mobile_piece_search_input_terms",
+   "status": "same_version",
+   "repo_file": "20261023155347_mobile_piece_search_input_terms.sql"
+  },
+  {
+   "version": "20261023162227",
+   "name": "external_packaging_source_population",
+   "status": "same_version",
+   "repo_file": "20261023162227_external_packaging_source_population.sql"
+  },
+  {
+   "version": "20261023162527",
+   "name": "people_control_workspace",
+   "status": "same_version",
+   "repo_file": "20261023162527_people_control_workspace.sql"
+  },
+  {
+   "version": "20261024003148",
+   "name": "retire_cancelled_unassigned_legacy_imports",
+   "status": "same_version",
+   "repo_file": "20261024003148_retire_cancelled_unassigned_legacy_imports.sql"
+  },
+  {
+   "version": "20261024024626",
+   "name": "people_vacation_edit_audit",
+   "status": "same_version",
+   "repo_file": "20261024024626_people_vacation_edit_audit.sql"
+  },
+  {
+   "version": "20261024032526",
+   "name": "people_imported_vacation_schedule",
+   "status": "same_version",
+   "repo_file": "20261024032526_people_imported_vacation_schedule.sql"
+  },
+  {
+   "version": "20261024032847",
+   "name": "people_vacation_schedule_kind",
+   "status": "same_version",
+   "repo_file": "20261024032847_people_vacation_schedule_kind.sql"
+  },
+  {
+   "version": "20261024035201",
+   "name": "people_imported_vacation_date_corrections",
+   "status": "same_version",
+   "repo_file": "20261024035201_people_imported_vacation_date_corrections.sql"
+  },
+  {
+   "version": "20261024220728",
+   "name": "annual_production_retention_one_year",
+   "status": "same_version",
+   "repo_file": "20261024220728_annual_production_retention_one_year.sql"
+  },
+  {
+   "version": "20261024221110",
+   "name": "annual_history_bulk_fingerprint",
+   "status": "same_version",
+   "repo_file": "20261024221110_annual_history_bulk_fingerprint.sql"
+  },
+  {
+   "version": "20261024221246",
+   "name": "annual_history_row_versions",
+   "status": "same_version",
+   "repo_file": "20261024221246_annual_history_row_versions.sql"
+  },
+  {
+   "version": "20261024224715",
+   "name": "production_refresh_revision_cursor",
+   "status": "same_version",
+   "repo_file": "20261024224715_production_refresh_revision_cursor.sql"
+  },
+  {
+   "version": "20261024225303",
+   "name": "production_revision_csv_sources",
+   "status": "same_version",
+   "repo_file": "20261024225303_production_revision_csv_sources.sql"
+  },
+  {
+   "version": "20261024230818",
+   "name": "drive_oauth_server_connection",
+   "status": "same_version",
+   "repo_file": "20261024230818_drive_oauth_server_connection.sql"
+  },
+  {
+   "version": "20261024233311",
+   "name": "calendar_drive_retention",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261024233311_calendar_drive_retention.sql"
+  },
+  {
+   "version": "20261024234826",
+   "name": "manual_report_people_absences",
+   "status": "same_version",
+   "repo_file": "20261024234826_manual_report_people_absences.sql"
+  },
+  {
+   "version": "20261025225912",
+   "name": "report_contacts_manual_messages_delivery_state",
+   "status": "same_version",
+   "repo_file": "20261025225912_report_contacts_manual_messages_delivery_state.sql"
+  },
+  {
+   "version": "20261025231241",
+   "name": "report_preview_actor_scope",
+   "status": "same_version",
+   "repo_file": "20261025231241_report_preview_actor_scope.sql"
+  },
+  {
+   "version": "20261026003334",
+   "name": "external_completion_admin_root_lookup",
+   "status": "same_version",
+   "repo_file": "20261026003334_external_completion_admin_root_lookup.sql"
+  },
+  {
+   "version": "20261026005745",
+   "name": "general_lot_consultation_bundle",
+   "status": "same_version",
+   "repo_file": "20261026005745_general_lot_consultation_bundle.sql"
+  },
+  {
+   "version": "20261026010631",
+   "name": "optimize_general_lot_consultation_bundle",
+   "status": "same_version",
+   "repo_file": "20261026010631_optimize_general_lot_consultation_bundle.sql"
+  },
+  {
+   "version": "20261026170136",
+   "name": "vacation_schedule_abono_choice",
+   "status": "same_version",
+   "repo_file": "20261026170136_vacation_schedule_abono_choice.sql"
+  },
+  {
+   "version": "20261027003421",
+   "name": "mobile_progressive_measure_search",
+   "status": "same_version",
+   "repo_file": "20261027003421_mobile_progressive_measure_search.sql"
+  },
+  {
+   "version": "20261027012706",
+   "name": "people_supervisor_visibility",
+   "status": "same_version",
+   "repo_file": "20261027012706_people_supervisor_visibility.sql"
+  },
+  {
+   "version": "20261027014400",
+   "name": "mobile_photo_environment_search",
+   "status": "same_version",
+   "repo_file": "20261027014400_mobile_photo_environment_search.sql"
+  },
+  {
+   "version": "20261027161016",
+   "name": "people_operational_navigation",
+   "status": "same_version",
+   "repo_file": "20261027161016_people_operational_navigation.sql"
+  },
+  {
+   "version": "20261027170433",
+   "name": "people_vacation_share_registration",
+   "status": "same_version",
+   "repo_file": "20261027170433_people_vacation_share_registration.sql"
+  },
+  {
+   "version": "20261027170438",
+   "name": "people_vacation_history_consistency",
+   "status": "same_version",
+   "repo_file": "20261027170438_people_vacation_history_consistency.sql"
+  },
+  {
+   "version": "20261027210228",
+   "name": "consultation_completion_performance",
+   "status": "same_version",
+   "repo_file": "20261027210228_consultation_completion_performance.sql"
+  },
+  {
+   "version": "20261027210503",
+   "name": "completion_replacement_lookup_index",
+   "status": "same_version",
+   "repo_file": "20261027210503_completion_replacement_lookup_index.sql"
+  },
+  {
+   "version": "20261027210701",
+   "name": "stream_admin_completion_plan",
+   "status": "same_version",
+   "repo_file": "20261027210701_stream_admin_completion_plan.sql"
+  },
+  {
+   "version": "20261027210854",
+   "name": "group_admin_completion_route_states",
+   "status": "same_version",
+   "repo_file": "20261027210854_group_admin_completion_route_states.sql"
+  },
+  {
+   "version": "20261028011249",
+   "name": "system_audit_actor_snapshots",
+   "status": "same_version",
+   "repo_file": "20261028011249_system_audit_actor_snapshots.sql"
+  },
+  {
+   "version": "20261028152214",
+   "name": "vacation_visual_approval",
+   "status": "same_version",
+   "repo_file": "20261028152214_vacation_visual_approval.sql"
+  },
+  {
+   "version": "20261028163531",
+   "name": "mes_alert_completion_sync",
+   "status": "same_version",
+   "repo_file": "20261028163531_mes_alert_completion_sync.sql"
+  },
+  {
+   "version": "20261029010126",
+   "name": "documented_missing_batch_closure",
+   "status": "same_version",
+   "repo_file": "20261029010126_documented_missing_batch_closure.sql"
+  },
+  {
+   "version": "20261029010344",
+   "name": "pcp_batch_deletion_concurrency",
+   "status": "same_version",
+   "repo_file": "20261029010344_pcp_batch_deletion_concurrency.sql"
+  },
+  {
+   "version": "20261029010744",
+   "name": "consultation_documented_missing_projection",
+   "status": "same_version",
+   "repo_file": "20261029010744_consultation_documented_missing_projection.sql"
+  },
+  {
+   "version": "20261029134900",
+   "name": "workspace_owned_read_indexed_branches",
+   "status": "same_version",
+   "repo_file": "20261029134900_workspace_owned_read_indexed_branches.sql"
+  },
+  {
+   "version": "20261029153711",
+   "name": "pcp_image_membership_stored_hash",
+   "status": "same_version",
+   "repo_file": "20261029153711_pcp_image_membership_stored_hash.sql"
+  },
+  {
+   "version": "20261030010949",
+   "name": "replacement_station_queue_paging_v4",
+   "status": "same_version",
+   "repo_file": "20261030010949_replacement_station_queue_paging_v4.sql"
+  },
+  {
+   "version": "20261030183708",
+   "name": "external_packaging_planner_memoization",
+   "status": "same_version",
+   "repo_file": "20261030183708_external_packaging_planner_memoization.sql"
+  },
+  {
+   "version": "20261030184716",
+   "name": "external_packaging_age_guard_set_lookup",
+   "status": "same_version",
+   "repo_file": "20261030184716_external_packaging_age_guard_set_lookup.sql"
+  },
+  {
+   "version": "20261030195103",
+   "name": "external_packaging_preview_safeupdate_scope",
+   "status": "same_version",
+   "repo_file": "20261030195103_external_packaging_preview_safeupdate_scope.sql"
+  },
+  {
+   "version": "20261101031838",
+   "name": "admin_completion_batch_reads_v2",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261101023749_admin_completion_batch_reads_v2.sql"
+  },
+  {
+   "version": "20261102004559",
+   "name": "leoflow_file_consultation_release_afc4065",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261102004559_leoflow_file_consultation_release_afc4065.sql"
+  },
+  {
+   "version": "20261102011318",
+   "name": "leoflow_file_consultation_activate_5b42092",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261102011318_leoflow_file_consultation_activate_5b42092.sql"
+  },
+  {
+   "version": "20261102015107",
+   "name": "leoflow_public_release_anonymous_initplan_994ed03",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261102015107_leoflow_public_release_anonymous_initplan_994ed03.sql"
+  },
+  {
+   "version": "20261103004834",
+   "name": "leoflow_manual_report_registered_absences_20261102221638",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261103004834_leoflow_manual_report_registered_absences_20261102221638.sql"
+  },
+  {
+   "version": "20261103150727",
+   "name": "concurrent_import_reads",
+   "status": "same_version",
+   "repo_file": "20261103150727_concurrent_import_reads.sql"
+  },
+  {
+   "version": "20261103161556",
+   "name": "seal_concurrent_import_reads",
+   "status": "same_version",
+   "repo_file": "20261103161556_seal_concurrent_import_reads.sql"
+  },
+  {
+   "version": "20261103184717",
+   "name": "consultation_missing_replacement_lookup",
+   "status": "same_version",
+   "repo_file": "20261103184717_consultation_missing_replacement_lookup.sql"
+  },
+  {
+   "version": "20261104034053",
+   "name": "pcp_stage_rows_batch",
+   "status": "same_version",
+   "repo_file": "20261104034053_pcp_stage_rows_batch.sql"
+  },
+  {
+   "version": "20261104044754",
+   "name": "consultation_revision_conflict_http_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261104044754_consultation_revision_conflict_http_v1.sql"
+  },
+  {
+   "version": "20261104143403",
+   "name": "pcp_order_load_assignments",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261104140043_pcp_order_load_assignments.sql"
+  },
+  {
+   "version": "20261104191919",
+   "name": "pcp_loads_in_operational_views",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261104184727_pcp_loads_in_operational_views.sql"
+  },
+  {
+   "version": "20261105134638",
+   "name": "leoflow_piece_assembly_3d_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261105134638_leoflow_piece_assembly_3d_v1.sql"
+  },
+  {
+   "version": "20261105151255",
+   "name": "assembly_guide_authorized_environment_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261105151255_assembly_guide_authorized_environment_v1.sql"
+  },
+  {
+   "version": "20261105154207",
+   "name": "assembly_guide_source_axes_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261105154207_assembly_guide_source_axes_v1.sql"
+  },
+  {
+   "version": "20261106104030",
+   "name": "piece_reference_fidelity_v2_probe",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261106104030_piece_reference_fidelity_v2_probe.sql"
+  },
+  {
+   "version": "20261106104049",
+   "name": "piece_reference_fidelity_v2_p1_tables",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261106104049_piece_reference_fidelity_v2_p1_tables.sql"
+  },
+  {
+   "version": "20261106104118",
+   "name": "piece_reference_fidelity_v2_p2_access",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261106104118_piece_reference_fidelity_v2_p2_access.sql"
+  },
+  {
+   "version": "20261106104138",
+   "name": "piece_reference_fidelity_v2_p3_geometry",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261106104138_piece_reference_fidelity_v2_p3_geometry.sql"
+  },
+  {
+   "version": "20261106104231",
+   "name": "piece_reference_fidelity_v2_p4_validate",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261106104231_piece_reference_fidelity_v2_p4_validate.sql"
+  },
+  {
+   "version": "20261106104326",
+   "name": "piece_reference_fidelity_v2_p5_workspace",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261106104326_piece_reference_fidelity_v2_p5_workspace.sql"
+  },
+  {
+   "version": "20261106104343",
+   "name": "piece_reference_fidelity_v2_p6_storage_guide",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261106104343_piece_reference_fidelity_v2_p6_storage_guide.sql"
+  },
+  {
+   "version": "20261106105921",
+   "name": "rls_initplan_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106110000_rls_initplan_v1.sql"
+  },
+  {
+   "version": "20261106140422",
+   "name": "rls_initplan_v2_duplicate_indexes",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106140000_rls_initplan_v2_duplicate_indexes.sql"
+  },
+  {
+   "version": "20261106141534",
+   "name": "merge_permissive_policies_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106150000_merge_permissive_policies_v1.sql"
+  },
+  {
+   "version": "20261106141623",
+   "name": "merge_permissive_policies_profiles",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106151000_merge_permissive_policies_profiles.sql"
+  },
+  {
+   "version": "20261106155304",
+   "name": "cron_history_retention_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106155000_cron_history_retention_v1.sql"
+  },
+  {
+   "version": "20261106155546",
+   "name": "collection_health_single_release_eval",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106160000_collection_health_single_release_eval.sql"
+  },
+  {
+   "version": "20261106162625",
+   "name": "lot_route_metrics_replacement_candidates",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106170000_lot_route_metrics_replacement_candidates.sql"
+  },
+  {
+   "version": "20261106163949",
+   "name": "mobile_piece_search_index_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106180000_mobile_piece_search_index_v1.sql"
+  },
+  {
+   "version": "20261106165517",
+   "name": "mobile_piece_search_use_index_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106181000_mobile_piece_search_use_index_v1.sql"
+  },
+  {
+   "version": "20261106172554",
+   "name": "public_release_marker_tag_candidates_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106190000_public_release_marker_tag_candidates_v1.sql"
+  },
+  {
+   "version": "20261106185033",
+   "name": "close_anonymous_production_reads_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106200000_close_anonymous_production_reads_v1.sql"
+  },
+  {
+   "version": "20261106221733",
+   "name": "pcp_import_chunk_fixed_costs_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106210000_pcp_import_chunk_fixed_costs_v1.sql"
+  },
+  {
+   "version": "20261106223232",
+   "name": "external_packaging_apply_chunk_v2",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106220000_external_packaging_apply_chunk_v2.sql"
+  },
+  {
+   "version": "20261106224735",
+   "name": "sector_can_read_plpgsql_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261106230000_sector_can_read_plpgsql_v1.sql"
+  },
+  {
+   "version": "20261106234751",
+   "name": "saved_piece_label_people_reseal_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261107000000_saved_piece_label_people_reseal_v1.sql"
+  },
+  {
+   "version": "20261107003134",
+   "name": "autovacuum_hot_tables_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261107010000_autovacuum_hot_tables_v1.sql"
+  },
+  {
+   "version": "20261107012400",
+   "name": "collection_pilot_report_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261107020000_collection_pilot_report_v1.sql"
+  },
+  {
+   "version": "20261107181427",
+   "name": "people_without_hr_dependency_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261107180000_people_without_hr_dependency_v1.sql"
+  },
+  {
+   "version": "20261107181458",
+   "name": "people_supervisor_default_sector_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261107181000_people_supervisor_default_sector_v1.sql"
+  },
+  {
+   "version": "20261107230126",
+   "name": "dashboard_completion_read_timeout",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261107230000_dashboard_completion_read_timeout.sql"
+  },
+  {
+   "version": "20261107231433",
+   "name": "dashboard_batch_hash_joins",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261107233000_dashboard_batch_hash_joins.sql"
+  },
+  {
+   "version": "20261108021117",
+   "name": "profile_default_sector_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261108020000_profile_default_sector_v1.sql"
+  },
+  {
+   "version": "20261108022212",
+   "name": "operator_delete_archive_v2",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261108030000_operator_delete_archive_v2.sql"
+  },
+  {
+   "version": "20261108122934",
+   "name": "consultation_filete_miranda_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261108130000_consultation_filete_miranda_v1.sql"
+  },
+  {
+   "version": "20261109004025",
+   "name": "lot_special_pieces_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261109010000_lot_special_pieces_v1.sql"
+  },
+  {
+   "version": "20261109011543",
+   "name": "collection_entry_metric_lookup_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261109020000_collection_entry_metric_lookup_v1.sql"
+  },
+  {
+   "version": "20261109024103",
+   "name": "shift_center_summary_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261109030000_shift_center_summary_v1.sql"
+  },
+  {
+   "version": "20261109161632",
+   "name": "collection_contention_free_counters_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261109040000_collection_contention_free_counters_v1.sql"
+  },
+  {
+   "version": "20261109224049",
+   "name": "consultation_route_views_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261109223504_consultation_route_views_v1.sql"
+  },
+  {
+   "version": "20261109224344",
+   "name": "consultation_route_views_bounded_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261109224253_consultation_route_views_bounded_v1.sql"
+  },
+  {
+   "version": "20261109224652",
+   "name": "consultation_route_page_totals_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261109224542_consultation_route_page_totals_v1.sql"
+  },
+  {
+   "version": "20261110143624",
+   "name": "operator_credential_scope",
+   "status": "same_version",
+   "repo_file": "20261110143624_operator_credential_scope.sql"
+  },
+  {
+   "version": "20261110143633",
+   "name": "order_consultation_atomic_view",
+   "status": "same_version",
+   "repo_file": "20261110143633_order_consultation_atomic_view.sql"
+  },
+  {
+   "version": "20261110222124",
+   "name": "consultation_completion_lookup_indexes_v1",
+   "status": "same_version",
+   "repo_file": "20261110222124_consultation_completion_lookup_indexes_v1.sql"
+  },
+  {
+   "version": "20261110222512",
+   "name": "consultation_shared_scope_read_v3",
+   "status": "same_version",
+   "repo_file": "20261110222512_consultation_shared_scope_read_v3.sql"
+  },
+  {
+   "version": "20261114131119",
+   "name": "dashboard_cache_collection_snapshot_indexes_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261114010000_dashboard_cache_collection_snapshot_indexes_v1.sql"
+  },
+  {
+   "version": "20261114131250",
+   "name": "dashboard_release_marker_cache_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261114020000_dashboard_release_marker_cache_v1.sql"
+  },
+  {
+   "version": "20261114140512",
+   "name": "dashboard_batch_first_compute_timeout_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261114030000_dashboard_batch_first_compute_timeout_v1.sql"
+  },
+  {
+   "version": "20261114152527",
+   "name": "admin_closure_worker_csv_reopen_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261114040000_admin_closure_worker_csv_reopen_v1.sql"
+  },
+  {
+   "version": "20261114152621",
+   "name": "pcp_module_rows_rpc_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261114050000_pcp_module_rows_rpc_v1.sql"
+  },
+  {
+   "version": "20261114211619",
+   "name": "workspace_indexed_read_lot_items_replacements_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261114211619_workspace_indexed_read_lot_items_replacements_v1.sql"
+  },
+  {
+   "version": "20261114212642",
+   "name": "consultation_view_canonical_totals_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261114212642_consultation_view_canonical_totals_v1.sql"
+  },
+  {
+   "version": "20261114221805",
+   "name": "consultation_painel_edi_paileo_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261114190000_consultation_painel_edi_paileo_v1.sql"
+  },
+  {
+   "version": "20261115023902",
+   "name": "dashboard_cache_revision_ttl_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261115020000_dashboard_cache_revision_ttl_v1.sql"
+  },
+  {
+   "version": "20261115023933",
+   "name": "production_machine_goals_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261115030000_production_machine_goals_v1.sql"
+  },
+  {
+   "version": "20261115023936",
+   "name": "manual_report_machine_cell_match_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261115040000_manual_report_machine_cell_match_v1.sql"
+  },
+  {
+   "version": "20261115142514",
+   "name": "piece_drawing_sources",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261115053000_piece_drawing_sources.sql"
+  },
+  {
+   "version": "20261116140854",
+   "name": "report_recipient_source_reader",
+   "status": "same_version",
+   "repo_file": "20261116140854_report_recipient_source_reader.sql"
+  },
+  {
+   "version": "20261116141249",
+   "name": "whatsapp_report_schedules",
+   "status": "same_version",
+   "repo_file": "20261116141249_whatsapp_report_schedules.sql"
+  },
+  {
+   "version": "20261116142720",
+   "name": "recipient_manual_absences",
+   "status": "same_version",
+   "repo_file": "20261116142720_recipient_manual_absences.sql"
+  },
+  {
+   "version": "20261116142723",
+   "name": "whatsapp_schedule_goals",
+   "status": "same_version",
+   "repo_file": "20261116142723_whatsapp_schedule_goals.sql"
+  },
+  {
+   "version": "20261116145856",
+   "name": "whatsapp_cometa_text_limit",
+   "status": "same_version",
+   "repo_file": "20261116145856_whatsapp_cometa_text_limit.sql"
+  },
+  {
+   "version": "20261116150157",
+   "name": "recipient_cometa_progress",
+   "status": "same_version",
+   "repo_file": "20261116150157_recipient_cometa_progress.sql"
+  },
+  {
+   "version": "20261116151735",
+   "name": "cometa_complete_order_guard",
+   "status": "same_version",
+   "repo_file": "20261116151735_cometa_complete_order_guard.sql"
+  },
+  {
+   "version": "20261117111545",
+   "name": "report_contact_phone_reuse",
+   "status": "same_version",
+   "repo_file": "20261117111545_report_contact_phone_reuse.sql"
+  },
+  {
+   "version": "20261117121523",
+   "name": "whatsapp_realtime_alerts_tracking",
+   "status": "same_version",
+   "repo_file": "20261117121523_whatsapp_realtime_alerts_tracking.sql"
+  },
+  {
+   "version": "20261117162352",
+   "name": "machine_goal_nominal_capacity",
+   "status": "same_version",
+   "repo_file": "20261117162352_machine_goal_nominal_capacity.sql"
+  },
+  {
+   "version": "20261117162355",
+   "name": "cell_goal_mode",
+   "status": "same_version",
+   "repo_file": "20261117162355_cell_goal_mode.sql"
+  },
+  {
+   "version": "20261118165331",
+   "name": "readable_lots_transaction_cache_v1",
+   "status": "same_version",
+   "repo_file": "20261118165331_readable_lots_transaction_cache_v1.sql"
+  },
+  {
+   "version": "20261118165333",
+   "name": "mes_active_alert_count_v1",
+   "status": "same_version",
+   "repo_file": "20261118165333_mes_active_alert_count_v1.sql"
+  },
+  {
+   "version": "20261119160000",
+   "name": "dashboard_batch_keyed_reads_v1",
+   "status": "same_version",
+   "repo_file": "20261119160000_dashboard_batch_keyed_reads_v1.sql"
+  },
+  {
+   "version": "20261120013410",
+   "name": "piece_construction_details_v1",
+   "status": "repo_file_has_other_version",
+   "repo_file": "20261120011907_piece_construction_details_v1.sql"
+  },
+  {
+   "version": "20261122210000",
+   "name": "client_activity_audit_v1",
+   "status": "same_version",
+   "repo_file": "20261122210000_client_activity_audit_v1.sql"
+  },
+  {
+   "version": "20261122224247",
+   "name": "atomic_packing_shipping_v1",
+   "status": "same_version",
+   "repo_file": "20261122224247_atomic_packing_shipping_v1.sql"
+  },
+  {
+   "version": "20261122225849",
+   "name": "cron_load_reduction_v1",
+   "status": "same_version",
+   "repo_file": "20261122225849_cron_load_reduction_v1.sql"
+  },
+  {
+   "version": "20261122230445",
+   "name": "lookup_indexes_v1",
+   "status": "same_version",
+   "repo_file": "20261122230445_lookup_indexes_v1.sql"
+  },
+  {
+   "version": "20261122231509",
+   "name": "security_anon_and_child_scope_v1",
+   "status": "same_version",
+   "repo_file": "20261122231509_security_anon_and_child_scope_v1.sql"
+  },
+  {
+   "version": "20261122232148",
+   "name": "business_timezone_defaults_v1",
+   "status": "same_version",
+   "repo_file": "20261122232148_business_timezone_defaults_v1.sql"
+  },
+  {
+   "version": "20261122232438",
+   "name": "people_bulk_create_v1",
+   "status": "missing_from_repo",
+   "repo_file": null,
+   "history_file": "supabase/production-history/20261122232438_people_bulk_create_v1.sql"
+  }
+ ]
+}
