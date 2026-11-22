@@ -2,10 +2,10 @@
 -- Existing audit history is left intact. Identity is resolved on the server.
 BEGIN;
 CREATE TABLE private.browser_activity_sessions_v1 (
-  user_id uuid NOT NULL REFERENCES public.profiles(id),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   session_id text NOT NULL,
   tab_id uuid NOT NULL,
-  sector_id uuid NOT NULL REFERENCES public.sectors(id),
+  sector_id uuid NOT NULL REFERENCES public.sectors(id) ON DELETE CASCADE,
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   last_activity_at timestamptz,
   page text,

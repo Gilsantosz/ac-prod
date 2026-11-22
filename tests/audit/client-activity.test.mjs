@@ -56,4 +56,12 @@ test('client audit migration executes locally with scoped identity, replay and s
     assert.equal((await db.query("SELECT has_function_privilege('anon','public.record_client_activity_v1(jsonb)','EXECUTE') allowed")).rows[0].allowed,false);
     assert.equal((await db.query("SELECT has_table_privilege('authenticated','private.browser_activity_sessions_v1','SELECT') allowed")).rows[0].allowed,false);
   });
+  await t.test('ephemeral presence does not prevent removing an account or alter audit history', async () => {
+    await context(bob); await record({ ...event, action: 'presence', session_id: 'session-a' });
+    const count = (await db.query('SELECT count(*) n FROM public.system_audit_logs')).rows[0].n;
+    await db.query('DELETE FROM public.profiles WHERE id=$1',[bob]);
+    assert.equal((await db.query('SELECT count(*) n FROM private.browser_activity_sessions_v1 WHERE user_id=$1',[bob])).rows[0].n,0);
+    assert.equal((await db.query('SELECT count(*) n FROM public.system_audit_logs')).rows[0].n,count);
+    await context();
+  });
 });

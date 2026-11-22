@@ -14,7 +14,7 @@ Validação local de 22/11/2026, sobre `366d1eb4eb5750cf3ec76196b30b4d1438062b23
 
 - Suíte completa: **575 arquivos / 5.067 testes aprovados** (`npx vitest run --maxWorkers=2`).
 - Após os ajustes finais da fila e dos desenhos: **34 testes aprovados** nos três arquivos afetados, incluindo cinco casos novos; autenticação e fila também passaram em uma execução de **39 testes**.
-- Migração em PostgreSQL local via PGlite: **6 testes aprovados** (`node --test tests/audit/client-activity.test.mjs`). Inclui a função real de seleção/validação de setor, identidade autenticada, idempotência, permissões, logout e reenvio de sessão antiga.
+- Migração em PostgreSQL local via PGlite: **7 testes aprovados** (`node --test tests/audit/client-activity.test.mjs`). Inclui a função real de seleção/validação de setor, identidade autenticada, idempotência, permissões, logout, reenvio de sessão antiga e exclusão de presença transitória sem bloquear a remoção de contas nem alterar o histórico.
 - Playwright: **11 testes aprovados**, com larguras de 390 e 1.280 px. Cenários de falha/recuperação/paginação dos logs, edição de regras, relatório com 1.201 apontamentos e dois desenhos a partir do BMP de referência real do repositório.
 - Conferência adicional da ampliação dos desenhos: **2 testes aprovados**, verificando os limites do diálogo em ambas as larguras.
 - Relatório sintético: 1.201 apontamentos × 2 peças = 2.402 peças; meta 4.804; eficiência 50%; três páginas da API (0, 500 e 1.000). Carga CARGA-42, lote geral 14001 e pedido 780022 conferidos separadamente.
