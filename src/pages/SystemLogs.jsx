@@ -1,3 +1,4 @@
+import RecentActivitySessions from '@/components/auth/RecentActivitySessions';
 import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
@@ -21,6 +22,8 @@ import { fetchSystemAuditReportRows } from '@/lib/reports/auditReportData';
 import { createSystemAuditReportDefinition } from '@/lib/reports/auditReportDefinitions';
 
 const ACTION_LABELS = {
+  page_access: { label: 'Visualização de página', color: 'text-blue-600', bg: 'bg-blue-100' },
+  session_resumed: { label: 'Sessão retomada', color: 'text-blue-600', bg: 'bg-blue-100' },
   login:              { label: 'Login',             color: 'text-blue-600',   bg: 'bg-blue-100 dark:bg-blue-900/30' },
   logout:             { label: 'Logout',            color: 'text-slate-600',  bg: 'bg-slate-100 dark:bg-slate-800' },
   login_failed:       { label: 'Falha de login',      color: 'text-red-600',    bg: 'bg-red-100 dark:bg-red-900/30' },
@@ -63,7 +66,7 @@ export default function SystemLogs({ embedded = false }) {
   const {data:result,isPending:isLoading,isFetching,error,refetch}=useQuery({
     queryKey:['system-audit-logs',scope,settledSearch,actionFilter,successFilter,dateFrom,dateTo,ascending,batch],
     queryFn:({signal})=>readSystemLogsPage({search:settledSearch,action:actionFilter,success:successFilter,dateFrom,dateTo,ascending,page:batch,signal}),
-    enabled:Boolean(sector?.id && user?.id && !invalidPeriod),retry:false,staleTime:15000,refetchOnWindowFocus:false,
+    enabled:Boolean(sector?.id && user?.id && !invalidPeriod),retry:false,staleTime:15000,refetchInterval:30000,refetchOnWindowFocus:true,
   });
   const {rows:logs,total,knownPages}=logPageSlice(result,page,SYSTEM_LOG_PAGE_SIZE);
   const details=useQuery({queryKey:['system-audit-log-detail',scope,expandedId],queryFn:({signal})=>readSystemLogDetails(expandedId,signal),enabled:Boolean(expandedId && logs.some(log=>log.id===expandedId)),retry:false,staleTime:60000});
@@ -87,6 +90,7 @@ export default function SystemLogs({ embedded = false }) {
         <Button variant="outline" disabled={isFetching || invalidPeriod} onClick={() => refetch()}><RefreshCw className={cn('size-4',isFetching && 'animate-spin')}/>Atualizar</Button>
         <ExportReportMenu disabled={isFetching || Boolean(error) || invalidPeriod} getReport={loadAuditReport} formats={['xlsx','csv']} className="records-export" />
       </>} />
+      <RecentActivitySessions scope={scope} enabled={Boolean(sector?.id && user?.id)} />
       <section className="records-filters records-system-filters" aria-label="Filtros dos logs do sistema">
         <label>Buscar por usuário ou ID<span className="records-search"><Search/><input aria-label="Buscar logs por usuário ou ID" value={search} placeholder="Nome do usuário ou ID do evento" onChange={e=>{setSearch(e.target.value);setPage(0);}} /></span></label>
         <label>Tipo de ação<select aria-label="Ação dos logs" value={actionFilter} onChange={e=>{setActionFilter(e.target.value);setPage(0);}}><option value="">Todas as ações</option>{Object.entries(ACTION_LABELS).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
@@ -137,7 +141,7 @@ export default function SystemLogs({ embedded = false }) {
                           <time dateTime={log.created_at}>{formatRecordDate(log.created_at)}</time>
                         </td>
                         <td className="px-4 py-3">
-                          <span title={log.user_email || undefined}>{log.user_name || log.user_email || '—'}</span>
+                          <span title={log.user_email || undefined}>{log.user_name || log.user_email || (log.entity === 'report_schedules' && !log.user_id ? 'Automação de relatórios' : 'Responsável não identificado')}</span>
                         </td>
                         <td className="px-4 py-3">
                           <span className={cn(

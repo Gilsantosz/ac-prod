@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { BookmarkPlus, Camera, ChevronDown, ChevronLeft, ChevronRight, Layers3, ListChecks, Loader2, Package, PackageSearch, Printer, Ruler, ScanBarcode, Search, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
 import { searchMobilePieces } from '@/lib/mobilePieceSearchService';
 import { loadOrderConsultation } from '@/lib/orderConsultationService';
 import { pieceDrawingVector } from '@/lib/consultationDrawingModel.mjs';
-import { consultationDrawingKey } from '@/lib/consultationDrawingService';
+import { consultationDrawingKey, loadConsultationResultDrawings, CONSULTATION_DRAWING_CACHE } from '@/lib/consultationDrawingService';
 import { buildMobilePieceFilters, isGeneratedPieceCode, mobilePieceMeasures } from '@/lib/mobilePieceRecognition.mjs';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
@@ -36,20 +36,22 @@ const subscribeToCompactLayout = listener => {
   return () => media?.removeEventListener?.('change', listener);
 };
 
-function ImportedPieceThumbnail({ piece, sector }) {
-  // PieceDrawingPreview owns the request. The result card only reads its cached drawing.
-  const { data } = useQuery({ queryKey: consultationDrawingKey(piece, sector), queryFn: skipToken });
-  const vector = useMemo(() => pieceDrawingVector(data?.label?.DESENHO_VETOR), [data]);
-  return vector ? <svg viewBox={`0 0 ${vector.width} ${vector.height}`} focusable="false">
-    <path d={vector.path} fill="currentColor" />
-  </svg> : <Package />;
+function ImportedPieceThumbnail({ drawing, piece, sector, loading, failed }) {
+  const { data: cached } = useQuery({ queryKey: consultationDrawingKey(piece, sector), queryFn: skipToken });
+  const source = drawing?.label?.DESENHO_VETOR ? drawing : cached || drawing;
+  const vector = useMemo(() => pieceDrawingVector(source?.label?.DESENHO_VETOR), [source]);
+  if (vector) return <svg role="img" aria-label="Desenho importado da peça" viewBox={`0 0 ${vector.width} ${vector.height}`} focusable="false"><path d={vector.path} fill="currentColor" /></svg>;
+  return <div className="flex flex-col items-center gap-2 text-center text-xs">
+    {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Package aria-hidden="true" />}
+    <span>{loading ? 'Carregando desenho…' : failed || drawing?.warnings?.length ? 'Não foi possível carregar o desenho' : 'Sem desenho vinculado'}</span>
+  </div>;
 }
 
-function PieceResultCard({ piece, selected, drawingPiece, sector, showContext, onSelect }) {
+function PieceResultCard({ piece, selected, sector, drawing, drawingsLoading, drawingsFailed, showContext, onSelect }) {
   const name = piece.piece_name || piece.description || 'Peça sem descrição';
   return <article className="lf-locate-result">
-    <div className="lf-locate-thumbnail" aria-hidden="true">
-      {drawingPiece ? <ImportedPieceThumbnail piece={drawingPiece} sector={sector} /> : <Package />}
+    <div className="lf-locate-thumbnail">
+      <ImportedPieceThumbnail piece={piece} sector={sector} drawing={drawing} loading={drawingsLoading} failed={drawingsFailed} />
     </div>
     <div className="lf-locate-result-info">
       <h3>{name}</h3>
@@ -82,6 +84,24 @@ function MobilePieceWorkspace({ sector }) {
   const [reference, setReference] = useState({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} });
   const [request, setRequest] = useState(null);
   const [result, setResult] = useState(null);
+  const queryClient = useQueryClient();
+  const resultDrawings = useQuery({
+    queryKey: ['mobile-result-drawings', sector.accountId, sector.id, sector.generation, result?.rows.map(row => [row.id, row.pcp_import_batch_id, row.traceability_code])],
+    queryFn: async ({ signal }) => {
+      const cached = result.rows.map(piece => ({ piece, data: queryClient.getQueryData(consultationDrawingKey(piece, sector)) }));
+      const missing = cached.filter(item => !item.data?.label?.DESENHO_VETOR).map(item => item.piece);
+      const drawings = [
+        ...cached.filter(item => item.data?.label?.DESENHO_VETOR).map(item => ({ ...item.data, piece: item.piece, warnings: item.data.warnings || [] })),
+        ...(missing.length ? await loadConsultationResultDrawings(missing, sector, signal) : []),
+      ];
+      for (const drawing of drawings) {
+        // Failed downloads remain retryable in the details view.
+        if (!drawing.warnings.length) queryClient.setQueryData(consultationDrawingKey(drawing.piece, sector), drawing);
+      }
+      return drawings;
+    },
+    enabled: Boolean(result?.rows.length), retry: false, ...CONSULTATION_DRAWING_CACHE,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
@@ -341,7 +361,8 @@ function MobilePieceWorkspace({ sector }) {
       {request.filters.measure_search && <p className="lf-locate-result-context">Medidas consultadas: {request.filters.measure_search}</p>}
       {request.filters.name && <p className="lf-locate-result-context">Descrição consultada: {request.filters.name}</p>}
       {measureFields.some(([field]) => request.filters[field] !== undefined) && <p className="lf-locate-result-context">Medidas consultadas: {measureFields.filter(([field]) => request.filters[field] !== undefined).map(([field, label]) => `${label.replace(' (mm)', '')}: ${Number(request.filters[field]).toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })} mm`).join(' · ')}</p>}
-      {result.rows.length ? result.rows.map(row => <PieceResultCard key={row.id} piece={row} selected={selected === row.id} drawingPiece={piece?.id === row.id ? piece : null} sector={sector} showContext={result.rows.length > 1 || extractedResult} onSelect={choose} />) : <p role="status" className="lf-locate-empty">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
+      {(resultDrawings.isError || resultDrawings.data?.some(item => item.warnings.length)) && <div role="status" className="mb-3 text-sm"><p>Alguns desenhos não puderam ser carregados.</p><Button variant="outline" disabled={resultDrawings.isFetching} onClick={() => resultDrawings.refetch()}>Tentar carregar desenhos novamente</Button></div>}
+      {result.rows.length ? result.rows.map(row => <PieceResultCard key={row.id} piece={row} selected={selected === row.id} sector={sector} drawing={resultDrawings.data?.find(item => item.piece.id === row.id)} drawingsLoading={resultDrawings.isFetching} drawingsFailed={resultDrawings.isError} showContext={result.rows.length > 1 || extractedResult} onSelect={choose} />) : <p role="status" className="lf-locate-empty">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
       {(request.offset > 0 || result.has_more) && <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>Página {Math.floor(request.offset / PAGE_SIZE) + 1}</span><div className="flex gap-2"><Button type="button" variant="outline" disabled={busy || request.offset === 0} onClick={() => search(request, Math.max(0, request.offset - PAGE_SIZE))}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button type="button" variant="outline" disabled={busy || !result.has_more || request.offset + PAGE_SIZE > MAX_OFFSET} onClick={() => search(request, request.offset + PAGE_SIZE)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
       {result.has_more && request.offset + PAGE_SIZE > MAX_OFFSET && <p className="text-sm text-muted-foreground">Refine lote, pedido ou descrição para continuar. A consulta limita páginas para manter o carregamento rápido.</p>}
     </section>}

@@ -164,6 +164,20 @@ describe('MES rule management', () => {
     expect(state.writes[0].revision).toBe(1);
     expect(state.rules[0]).toMatchObject({ revision: 2, threshold_minutes: 360 });
   });
+  it('offers Editar alongside Duplicar and edits the newly created copy in place', async () => {
+    const user = userEvent.setup(); renderWithProviders(<MesRuleSettings />);
+    await user.click(await screen.findByRole('button', { name: 'Opções de Peças paradas · Corte' }));
+    expect(screen.getByRole('menuitem', { name: 'Editar regra' })).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: 'Duplicar regra' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar regra', exact: true }));
+    await user.click(await screen.findByRole('button', { name: 'Opções de Peças paradas · Corte (cópia)' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Editar regra' }));
+    await user.clear(screen.getByLabelText('Nome da regra')); await user.type(screen.getByLabelText('Nome da regra'), 'Regra revisada');
+    await user.click(screen.getByRole('button', { name: 'Salvar regra', exact: true }));
+    await screen.findByRole('button', { name: 'Editar Regra revisada' });
+    expect(state.rules).toHaveLength(2);
+    expect(state.writes[1]).toMatchObject({ id: 'custom', isNew: false, revision: 1, payload: { name: 'Regra revisada' } });
+  });
   it('edits a native deadline, persists its revision and makes pause/reactivation explicit', async () => {
     const user = userEvent.setup();
     renderWithProviders(<MesRuleSettings />);

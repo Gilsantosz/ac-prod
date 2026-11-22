@@ -40,3 +40,31 @@ export const consultationDrawingKey = (piece, sector) => ['consultation-piece-dr
   sector?.generation, piece?.id, piece?.pcp_import_batch_id, piece?.traceability_code, null];
 // The stored images are immutable per path; a reopen within the session should not wait again.
 export const CONSULTATION_DRAWING_CACHE = { staleTime: 10 * 60_000, gcTime: 30 * 60_000 };
+
+/** Result pages read sources/assets in batches; the image reader uses two workers. */
+export async function loadConsultationResultDrawings(pieces, sector, signal) {
+  const assertWorkspace = beginWorkspaceExport();
+  const check = () => {
+    if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+    assertWorkspace();
+    if (getWorkspaceContext()?.id !== sector?.id) throw workspaceError();
+  };
+  check();
+  const sources = await loadPieceLabelSources(pieces, sector.id, signal);
+  check();
+  const results = pieces.map(piece => {
+    const matches = sources.filter(source => source.batch_id === piece.pcp_import_batch_id && source.barcode_normalized === piece.traceability_code);
+    if (matches.length > 1) return { piece, label: null, warnings: ['Origem PCP ambígua. Confira o cadastro do desenho.'] };
+    const source = matches[0];
+    const label = source && imageReference(source) ? { ORIGEM_DESENHO: {
+      batch_id: source.batch_id, file_key: imageReference(source), raw_cells: Array.isArray(source.raw_cells) ? source.raw_cells : [],
+    } } : null;
+    return { piece, source, label, warnings: [] };
+  });
+  const { warnings } = await loadPieceLabelDrawings(results.map(result => result.label).filter(Boolean), check, signal);
+  check();
+  return results.map(result => ({ ...result, warnings: result.warnings.length ? result.warnings
+    : result.label && !result.label.DESENHO_VETOR
+      ? warnings.length ? warnings : ['O arquivo de desenho indicado no PCP não está disponível.']
+      : [] }));
+}
