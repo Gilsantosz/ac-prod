@@ -60,7 +60,8 @@ export function usePeopleWorkspace({
     enabled: active,
     staleTime: 60000,
     gcTime: PEOPLE_QUERY_GC_TIME,
-    refetchInterval: query => active && !query.state.error ? 30000 : false,
+    // SectorWorkspace owns the timed recovery; a second timer duplicated reads.
+    refetchInterval: false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
     refetchOnReconnect: true,
@@ -167,7 +168,10 @@ export function usePeopleWorkspace({
       pending.current = null;
       return result;
     },
-    onSuccess: () => refreshPeopleAfterSave(client),
+    onSuccess: () => {
+      // The write is confirmed. Slow background reads must not keep the editor busy.
+      void refreshPeopleAfterSave(client).catch(() => {});
+    },
   });
   const refetch = async () => {
     if (!active) return;
@@ -190,4 +194,3 @@ export function usePeopleWorkspace({
     user,
   };
 }
-

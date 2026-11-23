@@ -748,8 +748,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       const reads=state.requests.slice(before);
       const full=reads.filter(row=>row.name==='get_hr_workspace_v1');
       if(route==='capacidade-pessoas'){
-        expect(full).toHaveLength(1);
-        expect(full[0]).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
+        expect(full).toHaveLength(0);
+        expect(reads.find(row=>row.name==='get_people_control_workspace_v1')).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
         expect(reads.filter(row=>row.name==='production_daily_goals').length).toBeGreaterThan(0);
       }else if(route==='ausencias'){
         expect(full).toHaveLength(1);
@@ -757,11 +757,14 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
         expect(reads.filter(row=>row.name==='production_daily_goals')).toHaveLength(0);
       }else expect(full).toHaveLength(0);
     }
-    expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1')).toHaveLength(2);
+    expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1')).toHaveLength(1);
     expect(state.requests.filter(row => row.name === 'production_daily_goals').length).toBeGreaterThan(0);
     expect(hrReads(state).every(row => ['get_people_control_workspace_v1','get_hr_workspace_v1'].includes(row.name) && row.sector === LSM)).toBe(true);
     expect(state.writes).toHaveLength(0);
     await captureDesign(page, 'control-capacity');
+    await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).click();
+    await expect.poll(() => state.requests.filter(row => row.name === 'get_hr_workspace_v1').length).toBe(2);
+    expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1').at(-1)).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
   });
   test('férias confirmadas no controle atualizam a cobertura e mantêm o calendário navegável', async ({page}) => {
     const state = await fixture(page);

@@ -189,7 +189,10 @@ try {
   const {testVacationScheduling}=await import('./vacation-scheduling.mjs');
   globalThis.__HR_AFTER_DATABASE_TESTS=async(db,args)=>{await previous(db,args);await testVacationScheduling(db,args);};
  }
- if(process.env.HR_TEST_PEOPLE_BULK==='true') {
+ if(process.env.HR_TEST_ALLOCATION_ADVISORY==='true') {
+  globalThis.__HR_FIXTURE_CLIENT=client;
+  await import('./allocation-advisory.mjs');
+ } else if(process.env.HR_TEST_PEOPLE_BULK==='true') {
   globalThis.__HR_FIXTURE_CLIENT=client;
   await import('./bulk-create.mjs');
  } else await import('./database.mjs');

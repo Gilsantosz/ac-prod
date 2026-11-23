@@ -77,3 +77,30 @@ describe('group personnel registration', () => {
     expect(screen.getByText(label)).toHaveClass(color);
   });
 });
+
+it('saves a group with planning overlaps and confirms success without resubmitting', async () => {
+  const command = vi.fn().mockResolvedValue({ records: [{ id: 'new', planning_warnings: [{ code: 'HR_ALLOCATION_OVERLAP' }] }] });
+  const close = vi.fn();
+  render(<PeopleRecordEditor entity="allocation" workspace={{ data, command }} onClose={close} />);
+  fireEvent.click(screen.getByLabelText('Selecionar vários colaboradores')); selectPeople();
+  fill('Célula *', 'c'); fill('Turno *', '1º Turno'); fill('Vigente desde *', '2026-12-01');
+  expect(screen.getByText('Sobreposição no planejamento · pode salvar')).toBeInTheDocument();
+  fireEvent.submit(screen.getByRole('button', { name: 'Salvar cadastro' }).closest('form'));
+  await screen.findByText('Cadastro salvo com aviso de planejamento');
+  expect(command).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Salvar cadastro' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Sobreposição no planejamento · pode salvar')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Concluir' }));
+  expect(close).toHaveBeenCalledOnce();
+});
+it('edits a legacy shift and preserves a partial allocation', async () => {
+  const command = vi.fn().mockResolvedValue({});
+  render(<PeopleRecordEditor entity="allocation" record={{ id: 'old', employment_id: 'ea', cell_id: 'c', shift: '1', valid_from: '2026-01-01', allocation_fraction: 0.5, revision: 1 }} workspace={{ data, command }} onClose={vi.fn()} />);
+  expect(screen.getByLabelText('Turno *')).toHaveValue('1º Turno');
+  expect(screen.getByLabelText('Participação no turno (%)')).toHaveValue(50);
+  fireEvent.submit(screen.getByRole('button', { name: 'Salvar cadastro' }).closest('form'));
+  await waitFor(() => expect(command).toHaveBeenCalledOnce());
+  expect(command.mock.calls[0][0].payload).toMatchObject({ allocation_fraction: 0.5, shift: '1º Turno' });
+  expect(command.mock.calls[0][0].payload).not.toHaveProperty('allocation_percent');
+});

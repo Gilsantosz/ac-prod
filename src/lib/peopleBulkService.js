@@ -1,3 +1,4 @@
+import { peopleCommandRequest } from "./peopleCommandTransport";
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { peopleErrorMessage } from './peopleWorkspaceService';
@@ -5,7 +6,7 @@ import { peopleErrorMessage } from './peopleWorkspaceService';
 export async function savePeopleBulk({ entity, records, approve = false, requestId, client = supabase }) {
   const scope = getWorkspaceContext();
   if (!scope?.id) throw workspaceError();
-  const { data, error } = await client.rpc('save_people_bulk_v1', { p_request_id: requestId, p_entity: entity, p_records: records, p_approve: approve });
+  const { data, error } = await peopleCommandRequest(client, 'save_people_bulk_v1', { p_request_id: requestId, p_entity: entity, p_records: records, p_approve: approve });
   const current = getWorkspaceContext();
   if (scope.id !== current?.id || scope.accountId !== current?.accountId || scope.generation !== current?.generation) throw workspaceError();
   if (error) throw Object.assign(new Error(peopleErrorMessage(error)), { code: error.code });

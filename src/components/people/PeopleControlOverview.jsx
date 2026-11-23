@@ -24,7 +24,7 @@ export default function PeopleControlOverview({ workspace, filters, mode, onMode
       workspace={workspace} actions={<><Button variant="outline" onClick={() => onMode('analysis')}><BarChart3 className="size-4" />Análise detalhada</Button>{onReferences && <Button variant="outline" onClick={onReferences}><Settings2 className="size-4" />Referências e configurações</Button>}</>}>
 
     <div role="tablist" aria-label="Visão de pessoas" className="people-tabs">{[['summary', 'Resumo da equipe'], ['team', 'Colaboradores']].map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={mode === id} onClick={() => onMode(id)}>{label}</button>)}</div>
-    <PeopleControlImpact data={data} filters={filters} compact />
+    <PeopleControlImpact data={data} filters={filters} compact result={impact} />
     {mode === 'team' ? <PeoplePanel title="Colaboradores" description="O cadastro de Operadores mantém os vínculos usados pelas páginas de controle." actions={<div className="flex gap-2"><Button asChild variant="outline"><Link to="/operadores">Abrir Operadores</Link></Button>{data.permissions?.manage_hr_records && data.permissions?.manage_supervisors !== false && <Button onClick={onNew}>Novo colaborador</Button>}</div>}>
       <div className="p-3"><label htmlFor="people-control-search" className="sr-only">Pesquisar cadastros</label><input id="people-control-search" className="people-field" placeholder="Nome ou matrícula" value={search} onChange={event => setSearch(event.target.value)} /></div>
       <PeopleTable rows={rows} columns={[
@@ -49,4 +49,3 @@ export default function PeopleControlOverview({ workspace, filters, mode, onMode
     {supervisorEditor && data.permissions?.manage_supervisors && <LazyPeopleSupervisorEditor key={supervisorEditor.id} record={supervisorEditor} workspace={workspace} onClose={() => setSupervisorEditor(null)} />}
   </PeoplePageShell>;
 }
-

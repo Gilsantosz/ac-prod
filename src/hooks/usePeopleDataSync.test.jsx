@@ -56,3 +56,11 @@ describe('automatic people directory synchronization',()=>{
   const anonymous=mount();expect(state.listeners).toEqual([]);anonymous.unmount();
  });
 });
+
+it('timed recovery does not invalidate production, users, profiles, goals or reporting', async () => {
+  const { invalidate, unmount } = mount();
+  await act(async () => vi.advanceTimersByTimeAsync(30000));
+  const families = invalidate.mock.calls.map(([query]) => query.queryKey[0]);
+  expect(families).toEqual(['people-workspace', 'people-resources', 'people-lsm-source']);
+  unmount();
+});
