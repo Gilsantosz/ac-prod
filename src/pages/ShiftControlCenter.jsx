@@ -12,6 +12,7 @@ import { MesKpi, MesRankedChart, MesStatusDonut, MesTrendChart } from '@/compone
 import { useAuth } from '@/lib/AuthContext';
 import { useSectors } from '@/hooks/useSectors';
 import { useCells } from '@/hooks/useCells';
+import { getCells } from '@/lib/cellsGoalsService';
 import { useShiftCenterRouteQueue } from '@/hooks/useShiftCenterRouteQueue';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { resolveDashboardSectorScope } from '@/lib/dashboardSectorScope';
@@ -305,8 +306,6 @@ function OrdersPanel({ lotCode, rows, stages, loading, error, selectedId, onSele
 function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const queryClient = useQueryClient();
   const layout = useDashboardLayout(SHIFT_PANEL_IDS, SHIFT_LAYOUT);
-  const cellConfiguration = useCells({ reuseFresh: true });
-  const configuredCells = authorizedCells.length ? authorizedCells : cellConfiguration.activeCells || EMPTY;
   const today = todayInSaoPaulo();
   const [shift, setShift] = useState('all');
   const [periodValue, setPeriodValue] = useState('today');
@@ -319,6 +318,12 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const period = useMemo(() => ({ mode: 'range', valid: true, from: range.from, to: range.to }), [range]);
   const readOptions = { cellNames: scope.cellNames, period };
   const key = ['shift-center', userId, scope.id, today];
+  // Reusa o cadastro bruto do setor já autorizado. useCells aplica atribuições
+  // operacionais individuais, que não delimitam a visão gerencial do setor.
+  const cellConfiguration = useQuery({ queryKey: ['cells', userId, user?.permission_version], queryFn: getCells,
+    staleTime: REFRESH_MS, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: false, meta: budget(REFRESH_MS) });
+  const configuredCells = useMemo(() => (cellConfiguration.data || EMPTY).filter(cell =>
+    cell.active !== false && cellNames.some(name => sameName(name, cell.name))), [cellConfiguration.data, cellNames]);
   const readRoute = useShiftCenterRouteQueue({ scopeKey: `${userId}:${scope.id}:${scope.generation || 'legacy'}`, selectedLot: filters.lot });
   const can = {
     lots: canShowOperationalLotProgress(user), replacements: canUserViewRoute(user, '/reposicao'),
@@ -355,7 +360,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
 
   const shifts = useMemo(() => [...new Set([...(goals.data?.goals || []), ...(goals.data?.machineGoals || [])].map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goals.data]);
   const analysisStatus = production.isError || goals.isError || external.isError || cellConfiguration.error ? 'error'
-    : production.data && goals.data && external.data && cellConfiguration.isFetched !== false ? 'ready' : 'loading';
+    : production.data && goals.data && external.data && cellConfiguration.data && cellConfiguration.isFetched ? 'ready' : 'loading';
   const analysis = useMemo(() => {
     const physical = (production.data || []).filter(entry => !isAuditedCompletionEntry(entry));
     return buildShiftCenterGoalAnalysis([...physical, ...(external.data?.entries || [])], goals.data || {}, {

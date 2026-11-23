@@ -10,9 +10,12 @@ import { fetchLotOrders, fetchLotRouteMetrics, fetchShiftCenterSummary } from '@
 import { fetchMesAlerts } from '@/lib/mesAlertsDashboard';
 import { useSectors } from '@/hooks/useSectors';
 import { useCells } from '@/hooks/useCells';
+import { getCells } from '@/lib/cellsGoalsService';
+import { useAuth } from '@/lib/AuthContext';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 
-vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'gestor', role: 'admin', active: true, permissions: {} } }) }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('@/lib/cellsGoalsService', () => ({ getCells: vi.fn() }));
 vi.mock('@/hooks/useSectors', () => ({ useSectors: vi.fn() }));
 vi.mock('@/hooks/useCells', () => ({ useCells: vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: vi.fn() }));
@@ -38,6 +41,8 @@ const pending = () => { let resolve; const promise = new Promise(done => { resol
 describe('Central do Turno', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAuth.mockReturnValue({ user: { id: 'gestor', role: 'admin', active: true, permissions: {} } });
+    getCells.mockResolvedValue(sector.cells);
     useSectors.mockReturnValue({ sectors: [sector], isLoading: false, accessEnforced: true, isAdmin: false });
     useCells.mockReturnValue({ activeCells: [] });
     useSectorWorkspace.mockReturnValue({ context: workspaceContext });
@@ -97,7 +102,26 @@ describe('Central do Turno', () => {
     expect(screen.getByRole('list', { name: 'Pendências de dados' })).toHaveTextContent('2 de 3 células sem bipagem hoje');
     expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'], period: expect.objectContaining({ from: today, to: today }) }));
     expect(useSectors).not.toHaveBeenCalled();
-    expect(useCells).toHaveBeenCalled(); // Consulta a configuração de meta por célula/máquina.
+    expect(useCells).not.toHaveBeenCalled();
+    expect(getCells).toHaveBeenCalled(); // Cadastro bruto, sem restringir ao vínculo operacional.
+  });
+
+  it('usa metas por máquina em todo o setor autorizado, mesmo com atribuição operacional menor', async () => {
+    useAuth.mockReturnValue({ user: { id: 'gestor', role: 'supervisor', active: true, managed_cells: ['Corte'], permissions: {} } });
+    useCells.mockReturnValue({ activeCells: [{ name: 'Corte' }] });
+    const configuration = pending();
+    getCells.mockReturnValue(configuration.promise);
+    fetchDashboardProductionEntries.mockResolvedValue([entry('Borda', 15, { metric_unit: 'meters', edge_meters: 15, machine_id: 'active-machine' })]);
+    fetchDashboardGoalContext.mockResolvedValue({ goals: [{ ...goal('Borda', 999), metric_unit: 'meters' }],
+      machineGoals: [{ ...goal('Borda', 30), metric_unit: 'meters', machine_id: 'active-machine' }],
+      calendar: [{ date: today, is_workday: true }] });
+    renderWithProviders(<ShiftControlCenter />);
+    const units = await screen.findByRole('table', { name: 'Meta e realizado por unidade' });
+    expect(units.querySelector('[data-unit="meters"]')).toHaveTextContent('Metros……');
+    await act(async () => configuration.resolve([{ name: 'Corte', goal_mode: 'cell' }, { name: 'Borda', goal_mode: 'machines' }]));
+    await waitFor(() => expect(units.querySelector('[data-unit="meters"]')).toHaveTextContent('Metros301550%'));
+    expect(useCells).not.toHaveBeenCalled();
+    expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'] }));
   });
 
   it('consolida o roteiro de todos os lotes e filtra por lote, pedido e célula na própria tela, sem novas leituras', async () => {
@@ -162,7 +186,8 @@ describe('Central do Turno', () => {
     expect(screen.getByText('Carregando produção e metas para hoje…')).toBeInTheDocument();
     expect(await screen.findByRole('list', { name: 'Lotes em produção' })).toBeInTheDocument();
     expect(useSectors).not.toHaveBeenCalled();
-    expect(useCells).toHaveBeenCalled(); // Consulta a configuração de meta por célula/máquina.
+    expect(useCells).not.toHaveBeenCalled();
+    expect(getCells).toHaveBeenCalled(); // Cadastro bruto, sem restringir ao vínculo operacional.
     unmount(); gate.resolve([]);
   });
 

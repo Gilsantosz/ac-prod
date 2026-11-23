@@ -13,7 +13,7 @@ const HOURS_KEY = {
 
 // Hook central de células cadastradas. Usado por formulários e painéis
 // para que todo o sistema reflita o cadastro de células e horas por turno.
-export function useCells({ reuseFresh = false } = {}) {
+export function useCells() {
   const { user } = useAuth();
   const context = getWorkspaceContext();
   const {
@@ -28,8 +28,7 @@ export function useCells({ reuseFresh = false } = {}) {
     initialData: [],
     initialDataUpdatedAt: 0,
     enabled: Boolean(user?.id),
-    refetchOnMount: reuseFresh ? true : 'always',
-    ...(reuseFresh && { staleTime: 60_000 }),
+    refetchOnMount: 'always',
     refetchOnReconnect: true,
   });
 
@@ -69,7 +68,6 @@ export function useCells({ reuseFresh = false } = {}) {
     isLoading,
     isFetched,
     error,
-    refetch,
   };
 }
 

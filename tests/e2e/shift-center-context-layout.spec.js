@@ -86,6 +86,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByText('Mais opções', { exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Mover Máquinas agora para cima', exact: true })).toBeVisible();
     const orderBefore = await dialog.locator('[data-panel-id]').evaluateAll(nodes => nodes.map(n => n.dataset.panelId));
     const machineIndex = orderBefore.indexOf('machines');
     await dialog.getByRole('button', { name: 'Mover Máquinas agora para cima', exact: true }).click();
