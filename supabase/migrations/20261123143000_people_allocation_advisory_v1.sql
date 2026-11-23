@@ -91,4 +91,13 @@ BEGIN
     RAISE EXCEPTION 'HR_ALLOCATION_ADVISORY_BULK_CHANGED';
   END IF;
   EXECUTE replace(definition,needle,replacement);
+  -- The existing public gate exposes metadata only. Publish the UI only after
+  -- this same transaction installed the advisory rule and its indexes.
+  SELECT pg_get_functiondef('public.get_people_capacity_release_state()'::regprocedure) INTO definition;
+  needle := $old$'migration_version','20261012043208','release_version','20261012_people_capacity_v1'$old$;
+  replacement := $new$'migration_version','20261123143000','release_version','20261123_people_allocation_advisory_v1'$new$;
+  IF (length(definition)-length(replace(definition,needle,'')))/length(needle)<>1 THEN
+    RAISE EXCEPTION 'HR_ALLOCATION_RELEASE_LINEAGE_CHANGED';
+  END IF;
+  EXECUTE replace(definition,needle,replacement);
 END $migration$;

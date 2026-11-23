@@ -54,6 +54,10 @@ BEGIN
  needle := 'results := results||jsonb_build_array((saved->''record'')||CASE WHEN saved ? ''warnings'' THEN jsonb_build_object(''planning_warnings'',saved->''warnings'') ELSE ''{}''::jsonb END);';
  IF strpos(definition,needle)=0 THEN RAISE EXCEPTION 'HR_ALLOCATION_ROLLBACK_BULK_CHANGED'; END IF;
  EXECUTE replace(definition,needle,'results := results||jsonb_build_array(saved->''record'');');
+ SELECT pg_get_functiondef('public.get_people_capacity_release_state()'::regprocedure) INTO definition;
+ needle := $new$'migration_version','20261123143000','release_version','20261123_people_allocation_advisory_v1'$new$;
+ IF (length(definition)-length(replace(definition,needle,'')))/length(needle)<>1 THEN RAISE EXCEPTION 'HR_ALLOCATION_RELEASE_ROLLBACK_CHANGED'; END IF;
+ EXECUTE replace(definition,needle,$old$'migration_version','20261012043208','release_version','20261012_people_capacity_v1'$old$);
 END $rollback$;
 DROP INDEX public.hr_allocations_person_shift_plan_v1;
 DROP INDEX public.hr_allocations_sector_plan_v1;

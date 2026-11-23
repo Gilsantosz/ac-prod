@@ -38,6 +38,7 @@ A tela também iniciava a análise detalhada por padrão. Havia dois temporizado
 - Capacidade abre primeiro o apoio operacional. Análise detalhada é solicitada pelo usuário ou por um link de aba e permanece em Worker.
 - Prévia de alocações usa apenas o snapshot autorizado já carregado; não gera chamadas por pessoa.
 - Migração com lock_timeout de 3s e statement_timeout de 30s. Os índices são exclusivos das tabelas de Pessoas; nenhuma tabela de apontamentos é alterada.
+- A publicação exige o marcador público desta migração. O pipeline não publica a interface enquanto o banco ainda aplicar a regra antiga de bloqueio; o marcador contém apenas metadados de versão/schema.
 - A leitura simples de alocações inspecionada em produção já era pequena (44 linhas; execução observada de aproximadamente 0,12 ms). Os índices dão suporte aos filtros e ao crescimento; esse número não representa o carregamento completo da página nem comprova ganho futuro.
 
 ## Pesquisa utilizada
@@ -49,6 +50,6 @@ A tela também iniciava a análise detalhada por padrão. Havia dois temporizado
 ## Validação e publicação
 A suíte adicionada cobre planejamento sem jornada, normalização de turnos, frações, intervalos adjacentes, avisos em grupos, repetição idempotente, recursos inválidos, escopo, revisões, horários reais conflitantes, ACL, índices e rollback exato. Testes de interface verificam aviso antes e depois do salvamento, preservação de participação parcial, prevenção de reenvio após confirmação e falhas de transporte.
 
-O workflow repete as verificações com dados sintéticos, incluindo PostgreSQL 17. A validação local passou em 483 testes de interface/domínio, 360 verificações no PostgreSQL 17.11 e 351 verificações no PGlite. Os 34 cenários distintos de navegador foram conferidos, incluindo computador/celular, confirmação com aviso, revisão de vínculos, calendário anual e troca de período. Lint, tipos e build passaram. A carga inicial ficou em 1.603.251 bytes, abaixo do limite do projeto de 1.700.000 bytes.
+O workflow repete as verificações com dados sintéticos, incluindo PostgreSQL 17. A validação local passou em 483 testes de interface/domínio, 363 verificações no PostgreSQL 17.11 e 354 verificações no PGlite. Os 34 cenários distintos de navegador foram conferidos, incluindo computador/celular, confirmação com aviso, revisão de vínculos, calendário anual e troca de período. Lint, tipos e build passaram. A carga inicial ficou em 1.603.251 bytes, abaixo do limite do projeto de 1.700.000 bytes.
 
 As verificações não gravaram dados de negócio nem aplicaram migração em produção. Não há ensaio de carga em produção nem garantia de tempo de resposta baseada nesses resultados. A migração e sua reversão preservam os registros existentes. Consulte a PR e os deployments para o estado de publicação.

@@ -20,9 +20,15 @@ globalThis.__PEOPLE_AFTER_BULK_TESTS = async (db, { uid, lsm, cs, rh, people, al
   await db.exec('RESET ROLE');
   const before = await scalar("select pg_get_functiondef('private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure)");
   const beforeBulk = await scalar("select pg_get_functiondef('private.people_bulk_create(uuid,text,jsonb,boolean)'::regprocedure)");
+  const beforeMarker = await scalar("select pg_get_functiondef('public.get_people_capacity_release_state()'::regprocedure)");
   const beforeRows = await scalar("select md5(coalesce(jsonb_agg(to_jsonb(a) order by id)::text,'')) from public.hr_allocations a");
   const beforeAcl = await scalar("select proacl::text from pg_proc where oid='private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure");
   await db.exec(migration);
+  const marker = await scalar('select public.get_people_capacity_release_state()');
+  eq(marker, { migration_version: '20261123143000', release_version: '20261123_people_allocation_advisory_v1', schema_ready: true }, 'publication requires the installed advisory rule');
+  await db.exec('SET ROLE anon');
+  eq(await scalar('select public.get_people_capacity_release_state()'), marker, 'anonymous release check reveals metadata only');
+  await db.exec('RESET ROLE');
   eq(await scalar("select md5(coalesce(jsonb_agg(to_jsonb(a) order by id)::text,'')) from public.hr_allocations a"), beforeRows, 'migration preserves all assignments');
   eq(await scalar("select proacl::text from pg_proc where oid='private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure"), beforeAcl, 'ACL unchanged');
   eq(await scalar("select count(*)::int from pg_indexes where indexname in ('hr_allocations_person_shift_plan_v1','hr_allocations_sector_plan_v1','hr_employee_sectors_sector_person_v1','hr_capacity_models_sector_plan_v1')"), 4, 'targeted indexes created');
@@ -102,6 +108,7 @@ globalThis.__PEOPLE_AFTER_BULK_TESTS = async (db, { uid, lsm, cs, rh, people, al
   await db.exec(rollback);
   eq(await scalar("select pg_get_functiondef('private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure)"), before, 'exact command rollback');
   eq(await scalar("select pg_get_functiondef('private.people_bulk_create(uuid,text,jsonb,boolean)'::regprocedure)"), beforeBulk, 'exact group rollback');
+  eq(await scalar("select pg_get_functiondef('public.get_people_capacity_release_state()'::regprocedure)"), beforeMarker, 'exact publication marker rollback');
   eq(await scalar("select md5(coalesce(jsonb_agg(to_jsonb(a) order by id)::text,'')) from public.hr_allocations a"), retained, 'rollback preserves records');
   await db.exec(migration);
   console.log('PEOPLE_ALLOCATION_ADVISORY_OK', checks, 'checks; no-schedule planning, legacy shifts, group retry, integrity, ACL, indexes and rollback; synthetic data only');
