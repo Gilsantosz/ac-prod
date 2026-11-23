@@ -5,7 +5,8 @@ on:
       - 'src/**/people/**'
       - 'src/lib/people*.js'
       - 'src/lib/vacationSchedule*'
-      - 'src/hooks/usePeopleWorkspace.js'
+      - 'src/hooks/usePeopleWorkspace*'
+      - 'src/hooks/usePeopleDataSync*'
       - 'src/hooks/usePeopleCapacityAnalysis*'
       - 'tests/people-capacity/**'
       - 'src/hooks/usePeopleDashboardSources*'
@@ -17,6 +18,7 @@ on:
       - 'supabase/migrations/*people_industrial_planning*'
       - 'supabase/migrations/*people_control*'
       - 'supabase/migrations/*people_bulk*'
+      - 'supabase/migrations/*people_allocation*'
       - 'supabase/migrations/*people_supervisor*'
       - 'supabase/migrations/*people_vacation*'
       - 'supabase/migrations/*vacation_visual*'
@@ -35,7 +37,8 @@ on:
       - 'src/**/people/**'
       - 'src/lib/people*.js'
       - 'src/lib/vacationSchedule*'
-      - 'src/hooks/usePeopleWorkspace.js'
+      - 'src/hooks/usePeopleWorkspace*'
+      - 'src/hooks/usePeopleDataSync*'
       - 'src/hooks/usePeopleCapacityAnalysis*'
       - 'tests/people-capacity/**'
       - 'src/hooks/usePeopleDashboardSources*'
@@ -43,6 +46,7 @@ on:
       - 'supabase/migrations/*people_industrial_planning*'
       - 'supabase/migrations/*people_control*'
       - 'supabase/migrations/*people_bulk*'
+      - 'supabase/migrations/*people_allocation*'
       - 'supabase/migrations/*people_supervisor*'
       - 'supabase/migrations/*people_vacation*'
       - 'supabase/migrations/*vacation_visual*'
@@ -81,9 +85,10 @@ jobs:
       - run: node tests/people-supervisors/database.mjs
       - run: node tests/people-supervisors/operational.mjs
       - run: node tests/hr/visual-vacation-approval.mjs
-      - run: node tests/hr/bulk-create.mjs
+      - run: node tests/hr/allocation-advisory.mjs
       - run: node tests/hr/postgres.mjs
         env:
+          HR_TEST_ALLOCATION_ADVISORY: 'true'
           HR_TEST_EXTRA_SOURCE: 'true'
           HR_TEST_EXTRA_PLANNING: 'true'
           HR_TEST_PGHOST: 127.0.0.1
@@ -111,6 +116,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit -- src/lib/vacationSchedule.test.js src/lib/peopleVacationStatus.test.js src/lib/peopleOperationalCapacity.test.js
+      - run: npm run test:unit -- src/lib/peopleAllocationPlanning.test.js src/lib/peopleCommandTransport.test.js src/lib/peopleRegisteredTeam.test.js src/pages/people/PeopleCapacity.responsiveness.test.jsx
       - run: npm run test:unit -- src/lib/peopleAbsenteeism.test.js src/lib/peopleBulkService.test.js
       - run: npm run test:unit -- src/lib/peopleVacationAutoPlanner.test.js src/lib/peopleVacationProductionImpact.test.js src/lib/peopleVacationReferenceData.test.js src/lib/peopleCapacityPageAnalysis.test.js src/hooks/usePeopleCapacityAnalysis.test.jsx
       - run: npm run test:unit -- src/lib/peopleOperatorLink.test.js src/lib/peopleLsmWorkbook.test.js src/lib/peopleVisualizations.test.js src/pages/Operators.employee.test.jsx
@@ -122,6 +128,3 @@ jobs:
       - run: npm run test:e2e -- tests/e2e/people-capacity.spec.js --workers=1
       - run: npm run test:e2e -- tests/e2e/people-bulk-absenteeism.spec.js --workers=1
       - run: npm run build
-
-
-

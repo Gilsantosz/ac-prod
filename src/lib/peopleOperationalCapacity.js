@@ -36,7 +36,8 @@ export function buildOperationalCapacity(data = {}, { from, to, cells = [], shif
         const goal = byKey.get(JSON.stringify([day, cell.name, shift, unit]));
         const impact = buildPeopleControlImpact(data, { from: day, to: day, cells: [cell.id], shifts: [shift] }, { teamReader });
         const people = impact.days[0];
-        const ambiguous = impact.team.some(p => p.cell_name.includes(',') || p.shift.includes(','));
+        const ambiguous = impact.team.some(p => p.allocation_conflict || p.cell_name.includes(',') || p.shift.includes(','));
+        const partialAllocation = impact.team.some(p => p.allocation_partial);
         const nominal = goal?.capacity == null ? null : Number(goal.capacity);
         const ids = new Set(impact.team.map(p => p.id));
         const partials = (data.absences || []).filter(a => ids.has(a.employee_id) && ['confirmed','closed','open'].includes(a.status)
@@ -47,18 +48,17 @@ export function buildOperationalCapacity(data = {}, { from, to, cells = [], shif
         // guessed from headcount. Keep the automatic estimate pending rather than
         // displaying full capacity for a person known to be absent part of the day.
         const partialPending = partials.length > 0;
-        const ratio = people?.registered_people > 0 && !ambiguous && !partialPending ? people.available_people / people.registered_people : null;
+        const ratio = people?.registered_people > 0 && !ambiguous && !partialPending && !partialAllocation ? people.available_people / people.registered_people : null;
         rows.push({ id: JSON.stringify([day, cell.id, shift, unit]), date: day, cell: cell.name, cell_id: cell.id, shift, unit,
           goal: goal?.target ?? null, goal_date: goal?.goal_date, nominal_capacity: nominal,
           registered_people: people?.registered_people || 0, available_people: people?.available_people ?? null,
           planned_people: people?.planned_people ?? null, projected_people: people?.projected_people ?? null,
           estimated_capacity: nominal != null && ratio != null ? nominal * ratio : null,
-          planned_capacity: nominal != null && people?.registered_people > 0 && !ambiguous && !partialPending ? nominal * people.projected_people / people.registered_people : null,
-          issue: data.goalError || (partialPending ? 'Falta parcial: confira a jornada na análise por horas.' : ambiguous ? 'Confira a lotação única de cada pessoa.' : !people?.registered_people ? 'Sem equipe cadastrada neste turno.' : nominal == null ? 'Capacidade nominal não cadastrada nas metas vigentes.' : null),
+          planned_capacity: nominal != null && people?.registered_people > 0 && !ambiguous && !partialPending && !partialAllocation ? nominal * people.projected_people / people.registered_people : null,
+          issue: data.goalError || (partialPending ? 'Falta parcial: confira a jornada na análise por horas.' : ambiguous ? 'Confira a lotação única de cada pessoa.' : partialAllocation ? 'Equipe com participação parcial: confira a capacidade na análise por horas.' : !people?.registered_people ? 'Sem equipe cadastrada neste turno.' : nominal == null ? 'Capacidade nominal não cadastrada nas metas vigentes.' : null),
         });
       }
     }
   }
   return rows;
 }
-

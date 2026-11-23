@@ -15,6 +15,7 @@ import { LazyPeopleLsmSourcePanel as PeopleLsmSourcePanel } from "@/components/p
 import { LazyPeopleIndustrialPlanningPanel as PeopleIndustrialPlanningPanel } from "@/components/people/peopleLazy";
 import PeopleTeamProductionGuide from "@/components/people/PeopleTeamProductionGuide";
 import PeopleControlImpact from '@/components/people/PeopleControlImpact';
+import PeopleAllocationList from '@/components/people/PeopleAllocationList';
 import MachineCapacityPanel from '@/components/people/MachineCapacityPanel';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
@@ -41,7 +42,7 @@ export default function PeopleCapacity() {
 }
 function CapacityPage() {
   const filters = usePeopleFilters();
-  const [showAnalysis, setShowAnalysis] = useState(true);
+  const [showAnalysis, setShowAnalysis] = useState(() => !!new URLSearchParams(filters.query).get('tab'));
   const [editor, setEditor] = useState(null);
   const sourceWorkspace = usePeopleWorkspace({
     from: filters.from,
@@ -102,6 +103,9 @@ function CapacityPage() {
 
     >
 
+      <Notice title="Planeje a equipe e confira a capacidade" text="Cadastre as alocações mesmo sem jornada ou modelo. Avisos de sobreposição orientam a revisão; horas e produção prevista só aparecem quando houver referências suficientes.">
+        {manageModels && <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => setEditor({ entity: 'allocation' })}>Alocar equipe</Button><Button variant="outline" onClick={() => setEditor({ entity: 'schedule' })}>Cadastrar jornada</Button></div>}
+      </Notice>
       {analysis.isLoading && <p role="status" className="rounded-xl border p-3 text-sm">Calculando capacidade em segundo plano… Você pode continuar usando os filtros.</p>}
       {analysis.error && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm"><p>{analysis.error}</p><Button type="button" variant="outline" onClick={analysis.retry}>Recalcular análise</Button></div>}
       {showAnalysis && data.capacity && Array.isArray(data.schedules) && Array.isArray(data.capacity_models)
@@ -137,6 +141,7 @@ function CapacityPage() {
         ]} empty="Nenhum colaborador nos filtros selecionados." />
       </details>
       </details>
+      <PeopleAllocationList data={data} filters={filters} cells={getWorkspaceContext()?.cells} resources={resources.rows} onEdit={manageModels ? record => setEditor({ entity: 'allocation', record }) : null} />
       {controlError&&<p role="alert" className="text-destructive">{controlError}</p>}
       {showAnalysis && data.capacity && <><div className="people-kpis">
         <PeopleStatCard
@@ -499,5 +504,3 @@ function CapacityPage() {
     </PeoplePageShell>
   );
 }
-
-

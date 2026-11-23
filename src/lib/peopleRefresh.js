@@ -11,9 +11,10 @@ const roots = new Set(PEOPLE_QUERY_ROOTS);
 
 // Inactive pages become stale too: returning to a cached page must re-read the
 // authorized roster. Existing form state and offline production queues are kept.
-export async function invalidatePeopleQueries(client, { cancel = false } = {}) {
+export async function invalidatePeopleQueries(client, { cancel = false, recoveryOnly = false } = {}) {
   if (cancel) await client.cancelQueries({ predicate: query => roots.has(query.queryKey[0]) });
-  await Promise.all(PEOPLE_QUERY_ROOTS.map(key => client.invalidateQueries(
+  const families = recoveryOnly ? ['people-workspace', 'people-resources', 'people-lsm-source'] : PEOPLE_QUERY_ROOTS;
+  await Promise.all(families.map(key => client.invalidateQueries(
     { queryKey: [key] }, { cancelRefetch: false },
   )));
 }

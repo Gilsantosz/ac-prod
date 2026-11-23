@@ -103,5 +103,6 @@ globalThis.__PEOPLE_AFTER_VISUAL_TESTS = async (db, { uid, lsm, cs, rh, a }) => 
   await denied(() => bulk('allocation', allocations, false, rid), /HR_COMMAND_DENIED/);
   await db.exec('RESET ROLE');
   console.log('PEOPLE_BULK_CREATE_OK', checks, 'checks; atomic save, rollback, retry, scopes and approval; isolated PostgreSQL');
+  if (globalThis.__PEOPLE_AFTER_BULK_TESTS) await globalThis.__PEOPLE_AFTER_BULK_TESTS(db, { uid, lsm, cs, rh, people, allocations });
 };
 await import('./visual-vacation-approval.mjs');

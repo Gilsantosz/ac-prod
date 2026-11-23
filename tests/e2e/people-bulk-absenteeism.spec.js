@@ -100,3 +100,59 @@ for (const width of [1440, 390]) {
     expect(errors).toEqual([]);
   });
 }
+
+for (const width of [1440, 390]) {
+  test(`advisory allocation supports a team without schedules ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    const { data, cells } = await vacationReferencesFixture(page, 'light');
+    data.schedules = []; data.capacity_models = [];
+    data.allocations[0].shift = '1';
+    data.allocations[0].allocation_fraction = 0.4;
+    const requests = [], errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/rest/v1/rpc/save_people_bulk_v1', async route => {
+      const body = route.request().postDataJSON(); requests.push(body);
+      const records = body.p_records.map((row, index) => ({ ...row,
+        id: `advisory-${index}`, revision: 1,
+        employee_id: data.employments.find(employment => employment.id === row.employment_id).employee_id,
+        planning_warnings: [{ code: 'HR_ALLOCATION_OVERLAP' }],
+      }));
+      data.allocations.push(...records);
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ request_id: body.p_request_id, sector_id: data.sector_id, entity: body.p_entity, records }) });
+    });
+    await page.goto('capacidade-pessoas?from=2026-11-23&to=2026-11-23');
+    await expect(page.getByRole('button', { name: 'Alocar equipe', exact: true })).toBeVisible();
+    await expect(page.getByText('Horas da equipe base', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Alocar equipe', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Selecionar vários colaboradores', { exact: true }).check();
+    for (const name of [/^Colaborador sintético 01/, /^Colaborador sintético 07/]) await dialog.getByRole('checkbox', { name }).check();
+    await dialog.getByLabel('Célula *', { exact: true }).selectOption(cells[0].id);
+    await dialog.getByLabel('Turno *', { exact: true }).selectOption('1º Turno');
+    await dialog.getByLabel('Vigente desde *', { exact: true }).fill('2026-11-23');
+    await dialog.getByLabel('Último dia de vigência', { exact: true }).fill('2026-11-23');
+    await expect(dialog.getByText('Sobreposição no planejamento · pode salvar')).toBeVisible();
+    await expect(dialog.getByText(/Colaborador sintético 01: 140%/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Salvar cadastro', exact: true }).click();
+    await expect(dialog.getByText('Cadastro salvo com aviso de planejamento')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Salvar cadastro', exact: true })).toHaveCount(0);
+    await expect(dialog.getByText('Sobreposição no planejamento · pode salvar')).toHaveCount(0);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].p_records.every(row => row.allocation_fraction === 1)).toBe(true);
+    await mkdir('docs/validation/people-support-20261123', { recursive: true });
+    await page.screenshot({ path: `docs/validation/people-support-20261123/alocacao-salva-${width}.png`, animations: 'disabled' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    await dialog.getByRole('button', { name: 'Concluir', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByText(/Conferir alocações no período/).click();
+    const allocations = page.getByRole('region', { name: 'Alocações no período' });
+    await allocations.getByRole('textbox', { name: 'Buscar nas alocações' }).fill('QA-0001');
+    await expect(allocations).toContainText('2 registros');
+    // The first visible row is the newly saved allocation; existing rows remain editable too.
+    await allocations.getByRole('button', { name: 'Editar alocação de Colaborador sintético 01' }).last().click();
+    await expect(dialog.getByLabel('Participação no turno (%)', { exact: true })).toHaveValue('40');
+    await expect(dialog.getByLabel('Turno *', { exact: true })).toHaveValue('1º Turno');
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    expect(errors).toEqual([]);
+  });
+}

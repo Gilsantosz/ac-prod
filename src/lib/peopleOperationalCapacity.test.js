@@ -59,3 +59,16 @@ describe('vacation stages and conflicts',()=>{
  });
 });
 
+
+it('does not promise full capacity in two cells for the same person after filtering', () => {
+  const d = data();
+  d.allocations = [{ employee_id: 'a', cell_id: 'c', shift: '1', valid_from: '2026-01-01' },
+    { employee_id: 'a', cell_id: 'b', shift: '1º Turno', valid_from: '2026-01-01' }];
+  expect(buildOperationalCapacity(d, { ...filters, cells: ['c'] })[0]).toMatchObject({ registered_people: 2, estimated_capacity: null, issue: 'Confira a lotação única de cada pessoa.' });
+});
+it('keeps headcount visible but does not treat a split shift as a full shift in each cell', () => {
+  const d = data();
+  d.allocations = [{ employee_id: 'a', cell_id: 'c', shift: '1', valid_from: '2026-01-01', allocation_fraction: 0.5 },
+    { employee_id: 'a', cell_id: 'b', shift: '1º Turno', valid_from: '2026-01-01', allocation_fraction: 0.5 }];
+  expect(buildOperationalCapacity(d, { ...filters, cells: ['c'] })[0]).toMatchObject({ registered_people: 2, available_people: 2, estimated_capacity: null, issue: 'Equipe com participação parcial: confira a capacidade na análise por horas.' });
+});

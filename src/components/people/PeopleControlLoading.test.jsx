@@ -43,20 +43,19 @@ describe('five control pages use lightweight loading', () => {
   });
   it('loads native goals immediately for operational capacity without requiring schedules or models', () => {
     open(Capacity);
-    expect(mocks.reads.at(-1)).toMatchObject({ capacity: false, goals: true, detail: true });
+    expect(mocks.reads.at(-1)).toMatchObject({ capacity: false, goals: true, detail: false });
     expect(screen.getByText('Capacidade automática por célula e turno')).toBeInTheDocument();
   });
   it('opens detailed analysis in the worker and can return to the lightweight automatic mode', () => {
     open(Capacity);
-    expect(mocks.analysis.mock.lastCall[0]).toMatchObject({ advanced: true });
-    fireEvent.click(screen.getByText('Atualização e exportação'));
-    fireEvent.click(screen.getByRole('button', { name: 'Voltar à capacidade automática' }));
-    expect(mocks.reads.at(-1)).toMatchObject({ capacity: false, goals: true, detail: false });
     expect(mocks.analysis.mock.lastCall[0]).toMatchObject({ advanced: false });
     fireEvent.click(screen.getByRole('button', { name: 'Analisar horas, metas e modelos' }));
     // Detailed DTO loading stays separate from the worker-only calculation.
     expect(mocks.reads.at(-1)).toMatchObject({ capacity: false, goals: true, detail: true });
     expect(mocks.analysis.mock.lastCall[0]).toMatchObject({ advanced: true });
     expect(screen.getByRole('button', { name: 'Voltar à capacidade automática' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar à capacidade automática' }));
+    expect(mocks.reads.at(-1)).toMatchObject({ capacity: false, goals: true, detail: false });
+    expect(mocks.analysis.mock.lastCall[0]).toMatchObject({ advanced: false });
   });
 });
