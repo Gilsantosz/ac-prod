@@ -6,6 +6,14 @@ import { inspectPcpDiagram } from './pcpDiagramClient';
 export const PCP_IMAGE_BUCKET = 'pcp-piece-images';
 const IMAGE_UPLOAD_CONCURRENCY = 4;
 const IMAGE_PIPELINE_CAPACITY = 8;
+// Each PostgREST request pays auth, sector policies and statement triggers.
+// Uploaded files are registered together; a short wait collects the rows that
+// the pipeline has in flight instead of sending one INSERT per image.
+export const IMAGE_INSERT_BATCH_SIZE = IMAGE_PIPELINE_CAPACITY;
+const IMAGE_INSERT_FLUSH_MS = 200;
+// B1 edge writes update production lot items (row triggers); keep them from
+// competing with the production collection for database CPU.
+const IMAGE_EDGE_RPC_CONCURRENCY = 2;
 const stopped = error => ['SECTOR_CONTEXT_CHANGED', 'PCP_IMPORT_PAUSED'].includes(error?.code);
 function permits(limit) {
   let available = limit;
@@ -19,6 +27,42 @@ function permits(limit) {
       released = true;
       if (waiting.length) waiting.shift()(); else available++;
     };
+  };
+}
+// Collects rows and inserts them with one request. If a multi-row INSERT fails,
+// the rows are retried one by one so each file keeps its own error message.
+export function createImageInsertBatcher(insertRows, { size = IMAGE_INSERT_BATCH_SIZE, delay = IMAGE_INSERT_FLUSH_MS } = {}) {
+  let queue = [];
+  let timer = null;
+  const settle = (entry, rows) => {
+    const row = rows?.find(item => item.file_key === entry.row.file_key);
+    if (row) entry.resolve(row);
+    else entry.reject(new Error('A imagem não foi registrada. Tente novamente.'));
+  };
+  const insertOne = entry => insertRows([entry.row]).then(rows => settle(entry, rows), entry.reject);
+  const flush = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    const batch = queue;
+    queue = [];
+    if (!batch.length) return;
+    if (batch.length === 1) { insertOne(batch[0]); return; }
+    insertRows(batch.map(entry => entry.row)).then(
+      rows => batch.forEach(entry => settle(entry, rows)),
+      error => {
+        if (['SECTOR_CONTEXT_CHANGED', 'PCP_IMPORT_PAUSED'].includes(error?.code)) batch.forEach(entry => entry.reject(error));
+        else batch.forEach(insertOne);
+      });
+  };
+  return {
+    add(row) {
+      return new Promise((resolve, reject) => {
+        if (queue.some(entry => entry.row.file_key === row.file_key)) flush();
+        queue.push({ row, resolve, reject });
+        if (queue.length >= size) flush();
+        else if (!timer) timer = setTimeout(flush, delay);
+      });
+    },
+    flush,
   };
 }
 export async function loadPcpImages(batchId) {
@@ -67,10 +111,16 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
     // credits include preparation, upload and finalization, so a slow B1/RPC
     // never builds a queue containing the whole selected directory.
     const takeCredit = permits(IMAGE_PIPELINE_CAPACITY), takeFinalizer = permits(IMAGE_UPLOAD_CONCURRENCY), takeNetwork = permits(IMAGE_UPLOAD_CONCURRENCY);
+    const takeEdgeWrite = permits(IMAGE_EDGE_RPC_CONCURRENCY);
     const network = async run => {
       const release = await takeNetwork();
       try { assertCurrent(); return await run(); } finally { release(); }
     };
+    const inserts = createImageInsertBatcher(async records => {
+      const { data, error } = await network(() => supabase.from('pcp_piece_images').insert(records).select());
+      if (error) throw error;
+      return data;
+    });
     let next = 0, completed = 0, uploaded = 0, analyzed = 0;
     const finalizations = new Set();
     const progress = phase => {
@@ -89,7 +139,10 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
           try {
             const analysis = await inspectPcpDiagram(item.file, item.rows);
             assertCurrent();
-            if (analysis.status === 'detected') await network(() => setPcpImageEdges(asset.id, analysis));
+            if (analysis.status === 'detected') {
+              const releaseEdge = await takeEdgeWrite();
+              try { await network(() => setPcpImageEdges(asset.id, analysis)); } finally { releaseEdge(); }
+            }
             assertCurrent();
           } catch (error) {
             if (stopped(error)) throw error;
@@ -129,8 +182,7 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
             if (uploadError) throw uploadError;
             uploadedPath = path;
             assertCurrent();
-            const { data: inserted, error } = await network(() => supabase.from('pcp_piece_images').insert({ batch_id: batchId, file_key: item.key, original_name: item.file.name, storage_path: path, content_type: contentType, byte_size: item.file.size, sha256, uploaded_by: auth.user.id }).select().single());
-            if (error) throw error;
+            const inserted = await inserts.add({ batch_id: batchId, file_key: item.key, original_name: item.file.name, storage_path: path, content_type: contentType, byte_size: item.file.size, sha256, uploaded_by: auth.user.id });
             uploadedPath = null; result.saved++; asset = inserted;
           }
           assertCurrent(); uploaded++; progress('upload');
