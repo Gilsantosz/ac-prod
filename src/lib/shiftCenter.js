@@ -34,7 +34,7 @@ export function buildCellBoard(analysisCells = [], collection = []) {
     const reading = collectionByCell.get(String(cell.cell || '').trim().toLowerCase()) || null;
     const state = confirmed ? 'confirmed' : !num(cell.count) ? 'no_production' : target > 0 ? 'partial' : 'no_target';
     return {
-      key: `${cell.cell}|${cell.metric_unit || cell.unitLabel}`, cell: cell.cell, unitLabel: cell.unitLabel || '', produced, target, state,
+      key: `${cell.cell}|${cell.metric_unit || cell.unitLabel}`, cell: cell.cell, metric_unit: cell.metric_unit, unitLabel: cell.unitLabel || '', produced, target, state,
       attainment: confirmed ? Math.round(Number(cell.attainment) * 10) / 10 : null,
       progress: target > 0 ? Math.min(100, (produced / target) * 100) : null,
       gap: confirmed && target > 0 ? Math.max(0, target - produced) : null,
@@ -50,7 +50,7 @@ export function buildCellBoard(analysisCells = [], collection = []) {
     rows: rows.sort((a, b) => order[a.state] - order[b.state] || (a.attainment ?? a.progress ?? 999) - (b.attainment ?? b.progress ?? 999) || a.cell.localeCompare(b.cell)),
     bottleneck, onTarget, comparable: comparable.length,
     // Média ponderada pela meta, com cada célula limitada a 100%: uma célula acima da meta não esconde outra abaixo.
-    attainment: totals.target > 0 ? Math.round((totals.produced / totals.target) * 1000) / 10 : null,
+    attainment: new Set(comparable.map(row => row.metric_unit || row.unitLabel)).size === 1 && totals.target > 0 ? Math.round((totals.produced / totals.target) * 1000) / 10 : null,
   };
 }
 

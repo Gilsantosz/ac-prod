@@ -109,6 +109,7 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         from:args.p_from,to:args.p_to,sectorId:request.headers()['x-client-info']?.replace('acprod-workspace/1/','')||LSM,batchIds:[],
       }));
       if (name === 'get_mes_dashboard_summary_v1') return json(route,{ complete:true,groups:[] });
+      if (name === 'get_shift_machine_status_v1') return json(route,{ version:1, date:args.p_date, machines:[], events:[], downtimes:[] });
       if (name === 'get_shift_center_summary_v1') return json(route,{ version:1, date:'2026-10-20', as_of:'2026-10-20T15:00:00Z', lots:[],
         replacements:{ open:0, delayed:0, oldest_at:null, by_lot:[], by_cell:[] }, quality:{ open:0, critical:0, overdue:0 }, collection:[],
         downtime:{ occurrences:0, occurrence_minutes:0, entries_with_downtime:0, entry_minutes:0 } });

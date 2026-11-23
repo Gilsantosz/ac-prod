@@ -9,6 +9,19 @@ beforeEach(() => { base44.auth.me.mockResolvedValue({}); });
 const ids=['insights','hourly','cellChart','shiftChart'];
 const threeColumns = { normalWidth: 4, defaultHeight: 8, defaultHalfPanels: ids, defaultHidden: ['insights'] };
 describe('organização persistida dos gráficos', () => {
+  it('salva a Central em um campo independente, sem substituir o layout do Painel', async () => {
+    const central = { profileField: 'shift_center_layout', initialGrid: { hourly: { x: 0, y: 0, w: 6, h: 8 } } };
+    base44.auth.me.mockResolvedValue({ dashboard_layout: { order: [...ids].reverse(), hidden: ['hourly'] }, shift_center_layout: null });
+    base44.auth.updateMe.mockResolvedValue({});
+    const { result } = renderHook(() => useDashboardLayout(ids, central));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.configuration.order).toEqual(ids);
+    expect(result.current.grid.hourly).toEqual({ x: 0, y: 0, w: 6, h: 8 });
+    act(() => result.current.toggleHidden('hourly'));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    expect(Object.keys(base44.auth.updateMe.mock.lastCall[0])).toEqual(['shift_center_layout']);
+    expect(base44.auth.updateMe.mock.lastCall[0].shift_center_layout.hidden).toEqual(['hourly']);
+  });
   it('adota o novo preset inteiro somente quando todas as preferências eram o padrão legado', () => {
     const legacyOrder = ['hourly', 'cellChart', 'shiftChart', 'insights'];
     const sizes = { insights: 'full', hourly: 'half', cellChart: 'half', shiftChart: 'half' };

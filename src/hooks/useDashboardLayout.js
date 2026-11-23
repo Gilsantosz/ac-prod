@@ -16,7 +16,7 @@ export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTION
     ['full', 'half'].includes(source.sizes?.[id]) ? source.sizes[id]
       : (OLD_CHARTS.includes(id) && ['full', 'half'].includes(source.sizes?.charts)) ? source.sizes.charts
       : (options.defaultHalfPanels || DEFAULT_HALF_PANELS).includes(id) ? 'half' : 'full']));
-  let grid = normalizePanelGrid(source.grid, defaultIds);
+  let grid = normalizePanelGrid(source.grid ?? (saved == null ? options.initialGrid : undefined), defaultIds);
   if (options.presetVersion >= 2 && saved != null && !(Number(source.gridPresetVersion) >= 2)) {
     const legacyOrder = !expand(source.order).filter(id => defaultIds.includes(id)).length && options.legacyOrder ? options.legacyOrder : order;
     const visible = legacyOrder.filter(id => !hidden.includes(id));
@@ -59,6 +59,7 @@ export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTION
 }
 
 export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
+  const profileField = options.profileField || 'dashboard_layout';
   const [layout, setLayout] = useState(() => mergeDashboardLayout(null, defaultIds, options));
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
@@ -73,12 +74,12 @@ export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
     setReady(false);
     base44.auth.me().then((user) => {
       if (!active) return;
-      current.current = saved.current = mergeDashboardLayout(user?.dashboard_layout, defaultIds, options);
+      current.current = saved.current = mergeDashboardLayout(user?.[profileField], defaultIds, options);
       setLayout(current.current);
       setReady(true);
     }).catch(() => { if (active) toast.error('Não foi possível carregar sua organização. Recarregue a página para editar o layout.'); });
     return () => { active = false; mounted.current = false; };
-  }, [defaultIds, options]);
+  }, [defaultIds, options, profileField]);
 
   // Serialize writes; rapid edits coalesce, preventing an older response overwriting the newest layout.
   const persist = useCallback(async () => {
@@ -90,7 +91,7 @@ export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
       const next = pending.current;
       pending.current = null;
       try {
-        await base44.auth.updateMe({ dashboard_layout: next });
+        await base44.auth.updateMe({ [profileField]: next });
         saved.current = next;
         succeeded = true;
       } catch {
@@ -102,7 +103,7 @@ export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
     running.current = false;
     if (mounted.current) setSaving(false);
     if (succeeded) toast.success('Organização salva no seu perfil.');
-  }, []);
+  }, [profileField]);
   const change = useCallback((update) => {
     if (!ready) return;
     const next = mergeDashboardLayout(update(current.current), defaultIds, options);

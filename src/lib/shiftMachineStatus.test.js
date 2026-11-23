@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-import { buildMachineStatus, formatMinutes } from './shiftMachineStatus';
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: vi.fn() } }));
+import { supabase } from '@/lib/supabaseClient';
+import { buildMachineStatus, fetchShiftMachineStatusSources, formatMinutes } from './shiftMachineStatus';
 
 const now = Date.parse('2026-11-17T15:00:00Z');
 const ago = (minutes) => new Date(now - minutes * 60_000).toISOString();
@@ -29,5 +30,29 @@ describe('situação das máquinas na Central do Turno', () => {
   });
   it('formata a duração', () => {
     expect(formatMinutes(5)).toBe('5 min'); expect(formatMinutes(60)).toBe('1 h'); expect(formatMinutes(135)).toBe('2 h 15 min'); expect(formatMinutes(null)).toBe('—');
+  });
+});
+
+
+describe('leitura completa da situação das máquinas', () => {
+  it('usa o contrato do servidor e encaminha o cancelamento', async () => {
+    const data = { version: 1, date: '2026-11-17', machines, events, downtimes };
+    const response = Promise.resolve({ data, error: null });
+    response.abortSignal = vi.fn(() => response);
+    supabase.rpc.mockReturnValueOnce(response);
+    const signal = new AbortController().signal;
+    expect(await fetchShiftMachineStatusSources({ date: data.date, signal })).toEqual(data);
+    expect(supabase.rpc).toHaveBeenLastCalledWith('get_shift_machine_status_v1', { p_date: data.date });
+    expect(response.abortSignal).toHaveBeenCalledWith(signal);
+  });
+  it.each([{}, { version: 1, date: '2026-11-16', machines: [], events: [], downtimes: [] },
+    { version: 1, date: '2026-11-17', machines: [], events: null, downtimes: [] }])('não apresenta retorno parcial como ausência de atividade: %j', async data => {
+    supabase.rpc.mockResolvedValueOnce({ data, error: null });
+    await expect(fetchShiftMachineStatusSources({ date: '2026-11-17' })).rejects.toThrow('Situação das máquinas incompleta');
+  });
+  it('propaga falha de leitura para permitir recuperação explícita', async () => {
+    const error = new Error('consulta indisponível');
+    supabase.rpc.mockResolvedValueOnce({ error });
+    await expect(fetchShiftMachineStatusSources({ date: '2026-11-17' })).rejects.toBe(error);
   });
 });

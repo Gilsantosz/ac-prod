@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, ArrowUpRight, BellRing, CalendarDays, CheckCircle2, Factory, FilterX, Gauge, Layers3, Package, RefreshCw, RotateCcw,
+  Activity, ArrowUpRight, BellRing, CalendarDays, CheckCircle2, Factory, FilterX, Layers3, Package, RefreshCw, RotateCcw,
   ScanLine, Search, ShieldCheck, Target, UsersRound, XCircle,
 } from 'lucide-react';
 import VisualIcon from '@/components/ui/VisualIcon';
@@ -20,7 +20,13 @@ import { supabase } from '@/lib/supabaseClient';
 import { ANNUAL_FILTER_DISABLED } from '@/lib/dashboardPeriod';
 import { fetchDashboardGoalContext, fetchDashboardProductionEntries } from '@/lib/dashboardData';
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
-import { buildDashboardGoalAnalysis } from '@/lib/dashboardGoalAnalysis';
+import { buildShiftCenterGoalAnalysis } from '@/lib/shiftCenterGoals';
+import ShiftGoalCard from '@/components/management/ShiftGoalCard';
+import SortablePanels from '@/components/dashboard/SortablePanels';
+import DashboardLayoutSettings from '@/components/dashboard/DashboardLayoutSettings';
+import { useDashboardLayout } from '@/hooks/useDashboardLayout';
+import '@/styles/dashboard-modern.css';
+import '@/styles/productivity-workspace.css';
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { buildDailyTrend, fetchMesAlerts } from '@/lib/mesAlertsDashboard';
 import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
@@ -262,6 +268,19 @@ const KPI_COLOR = { rose: '#ff4562', violet: '#9146f4', green: '#1dc89b', blue: 
 const stageColor = progress => progress >= 100 ? '#19bf99' : progress >= 60 ? '#289df2' : progress >= 30 ? '#ffd231' : '#ff963d';
 const ROUTE_STATUS_COLORS = { completed: '#1dc89b', pending: '#ffc52c', replacement: '#ff4562' };
 const EMPTY_FILTERS = { cell: '', lot: '', orderId: '', status: '', search: '' };
+const SHIFT_PANEL_IDS = ['goals', 'routeKpi', 'replacementsKpi', 'alertsKpi', 'routeStages', 'routeStatus', 'cellGoals', 'productionTrend', 'orders', 'machines', 'cellBoard', 'lots', 'replacements', 'alerts', 'health'];
+const SHIFT_GRID = {
+  ...Object.fromEntries(SHIFT_PANEL_IDS.slice(0, 4).map((id, index) => [id, { x: index * 3, y: 0, w: 3, h: 6 }])),
+  ...Object.fromEntries(SHIFT_PANEL_IDS.slice(4, 8).map((id, index) => [id, { x: index * 3, y: 6, w: 3, h: 8 }])),
+  orders: { x: 0, y: 14, w: 12, h: 10 }, machines: { x: 0, y: 24, w: 12, h: 16 },
+  cellBoard: { x: 0, y: 40, w: 6, h: 14 }, lots: { x: 6, y: 40, w: 6, h: 14 },
+  replacements: { x: 0, y: 54, w: 6, h: 12 }, alerts: { x: 6, y: 54, w: 6, h: 12 },
+  health: { x: 0, y: 66, w: 12, h: 8 },
+};
+const SHIFT_LAYOUT = { profileField: 'shift_center_layout', normalWidth: 3, defaultHeight: 8, rowHeight: 27, gap: 16,
+  defaultHalfPanels: SHIFT_PANEL_IDS.filter(id => !['orders', 'machines', 'health'].includes(id)),
+  initialGrid: SHIFT_GRID, defaultGrid: SHIFT_GRID };
+
 
 function ChartNote({ children }) { return <p className="lf-shift-chart-note">{children}</p>; }
 
@@ -285,6 +304,9 @@ function OrdersPanel({ lotCode, rows, stages, loading, error, selectedId, onSele
 
 function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const queryClient = useQueryClient();
+  const layout = useDashboardLayout(SHIFT_PANEL_IDS, SHIFT_LAYOUT);
+  const cellConfiguration = useCells({ reuseFresh: true });
+  const configuredCells = authorizedCells.length ? authorizedCells : cellConfiguration.activeCells || EMPTY;
   const today = todayInSaoPaulo();
   const [shift, setShift] = useState('all');
   const [periodValue, setPeriodValue] = useState('today');
@@ -331,16 +353,16 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const orders = useQuery({ queryKey: [...key, 'orders', filters.lot], enabled: Boolean(filters.lot) && can.lots, ...QUERY, refetchInterval: false,
     staleTime: 2 * SLOW_REFRESH_MS, meta: budget(2 * SLOW_REFRESH_MS), queryFn: ({ signal }) => fetchLotOrders(filters.lot, { signal }) });
 
-  const shifts = useMemo(() => [...new Set((goals.data?.goals || []).map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goals.data]);
-  const analysisStatus = production.isError || goals.isError || external.isError ? 'error'
-    : production.data && goals.data && external.data ? 'ready' : 'loading';
+  const shifts = useMemo(() => [...new Set([...(goals.data?.goals || []), ...(goals.data?.machineGoals || [])].map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goals.data]);
+  const analysisStatus = production.isError || goals.isError || external.isError || cellConfiguration.error ? 'error'
+    : production.data && goals.data && external.data && cellConfiguration.isFetched !== false ? 'ready' : 'loading';
   const analysis = useMemo(() => {
     const physical = (production.data || []).filter(entry => !isAuditedCompletionEntry(entry));
-    return buildDashboardGoalAnalysis([...physical, ...(external.data?.entries || [])], goals.data?.goals || [], {
+    return buildShiftCenterGoalAnalysis([...physical, ...(external.data?.entries || [])], goals.data || {}, {
       period: { from: range.from, to: range.to }, filters: { cell: 'all', shift }, validCells: cellNames,
-      calendar: goals.data?.calendar || [], status: analysisStatus, includeInsights: false,
+      cells: configuredCells, displayCell: filters.cell, status: analysisStatus,
     });
-  }, [production.data, external.data, goals.data, range, shift, cellNames, analysisStatus]);
+  }, [production.data, external.data, goals.data, range, shift, cellNames, analysisStatus, configuredCells, filters.cell]);
   const readyCells = analysisStatus === 'ready' ? analysis.cells : EMPTY;
   // Bipagens e última leitura são de hoje; em intervalos maiores ficam fora das linhas.
   const fullBoard = useMemo(() => buildCellBoard(readyCells, ranged ? [] : summary.data?.collection), [readyCells, ranged, summary.data]);
@@ -382,6 +404,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   // Atualizar renova as leituras do turno; o roteiro dos lotes segue o próprio orçamento de 5 min
   // (só o lote selecionado é relido), para não disparar uma consulta pesada por lote a cada clique.
   const refresh = () => {
+    void cellConfiguration.refetch?.();
     queryClient.invalidateQueries({ queryKey: key, predicate: query => query.queryKey[4] !== 'route' });
     if (filters.lot) queryClient.invalidateQueries({ queryKey: [...key, 'route', filters.lot] });
   };
@@ -405,8 +428,55 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const cellForStage = code => cellNames.find(name => stageCodeForCell(name) === code) || '';
   const toggleCell = name => { if (name) setFilter('cell', sameName(filters.cell, name) ? '' : name); };
   const activeFilters = Object.values(filters).filter(Boolean).length;
-  const trendSpark = trend.series.length ? trend.data.map(point => point[trend.series[0].key] || 0) : EMPTY;
-  const metaTone = toneFor(board.attainment);
+  const panels = [
+    { id: 'goals', title: 'Metas por unidade', node: <ShiftGoalCard units={analysis.displayUnits} loading={mainLoading} error={analysisStatus === 'error'} ranged={ranged} /> },
+    ...(can.lots ? [{ id: 'routeKpi', title: 'Roteiro concluído', node: <MesKpi as={Link} to={view.selectedLot ? `/acompanhamento-lotes?generalLot=${encodeURIComponent(view.lotCode)}` : '/acompanhamento-lotes'} label="Roteiro concluído" icon={Factory} tone="blue" color={KPI_COLOR.blue}
+        value={route.totals.progress == null ? (routeLoading ? '…' : '—') : `${fmt(route.totals.progress)}%`} sparkline={route.stages.map(stage => stage.progress ?? 0)} sparklineLabel="Andamento por etapa do roteiro (%)"
+        helper={`${fmt(route.totals.completed)} de ${fmt(route.totals.required)} peças-etapa concluídas`}
+        caption={route.heaviest ? `${routeScope} · maior pendência: ${route.heaviest.label}` : `${routeScope} · andamento por etapa`} /> }] : []),
+    ...(can.replacements ? [{ id: 'replacementsKpi', title: 'Reposições abertas', node: <MesKpi as={Link} to={replacements?.delayed && !replacements.filtered ? '/reposicao?prazo=atrasadas' : '/reposicao'} label="Reposições abertas" icon={RotateCcw}
+        tone={replacements?.unavailable ? 'blue' : replacements?.open ? 'rose' : 'green'} color={replacements?.unavailable ? KPI_COLOR.blue : replacements?.open ? KPI_COLOR.rose : KPI_COLOR.green}
+        value={summary.isLoading ? '…' : replacements?.unavailable ? '—' : fmt(replacements?.open)}
+        sparkline={(replacements?.by_cell || []).length > 1 ? replacements.by_cell.map(row => Number(row.open) || 0) : EMPTY} sparklineLabel="Reposições por célula de origem"
+        caption={replacements?.unavailable ? 'Célula com lote ou pedido: total não disponível' : !replacements?.open ? 'Nada aguardando reposição neste recorte' : replacements.partial ? 'Recorte entre os pedidos mais antigos' : replacements.filtered ? 'Abertas com origem nesta célula'
+          : `${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}`} /> }] : []),
+    ...(can.alerts ? [{ id: 'alertsKpi', title: 'Alertas ativos', node: <MesKpi as={Link} to="/alertas-mes/dashboard" label="Alertas ativos" icon={BellRing} tone="violet" color={KPI_COLOR.violet}
+        value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)} sparkline={alertTrend} sparklineLabel="Alertas ativos por dia"
+        caption={alertCauses ? `${fmt(alertCauses.critical)} altos/críticos · registros por dia` : 'Alertas indisponíveis'} /> }] : []),
+    { id: 'routeStages', title: 'Roteiro produtivo por etapa', node: <section className="mes-chart-card" aria-label="Roteiro produtivo por etapa"><h2>Roteiro produtivo por etapa</h2>
+        {!can.lots ? <p className="mes-chart-empty">Seu perfil não acompanha o roteiro dos lotes.</p> : route.cellOutsideRoute ? <p className="mes-chart-empty">{filters.cell} não é uma etapa do roteiro das peças.</p>
+          : <MesRankedChart rows={stageRows} unit="%" max={100} valueName="Concluído" label="Filtrar pela etapa do roteiro" colorFor={row => stageColor(row.count)}
+            onSelect={entry => toggleCell(cellForStage((entry?.payload || entry)?.key))}
+            emptyText={routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Nenhuma peça em roteiro neste recorte.'} />}
+        {can.lots && (route.missing > 0 || routeErrors > 0) && <ChartNote>{routeErrors ? `${routeErrors} lote(s) sem roteiro confirmado; ` : ''}{fmt(route.loaded)} de {fmt(visibleLots.length)} lote(s) somados{routeLoading ? '…' : '.'}</ChartNote>}
+      </section> },
+    { id: 'routeStatus', title: 'Situação do roteiro', node: <section className="mes-chart-card" aria-label="Situação do roteiro"><h2>Situação do roteiro</h2>
+        {route.totals.required > 0 ? <MesStatusDonut rows={statusRows} colorOf={row => ROUTE_STATUS_COLORS[row.key]} centerValue={`${fmt(route.totals.progress)}%`} centerLabel="do roteiro concluído" />
+          : <p className="mes-chart-empty">{routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Sem peças em roteiro neste recorte.'}</p>}
+        {route.totals.required > 0 && <ChartNote>{routeScope} · peças × etapas do percurso.</ChartNote>}
+      </section> },
+    { id: 'cellGoals', title: 'Meta x realizado por célula', node: <section className="mes-chart-card" aria-label="Meta x realizado por célula"><h2>Meta x realizado por célula</h2>
+        <MesRankedChart rows={cellRows} unit="%" max={Math.max(100, ...cellRows.map(row => row.count))} valueName="Atingimento" label="Filtrar pela célula"
+          colorFor={row => (filters.cell && !sameName(row.cell, filters.cell) ? '#aeb8c6' : row.count >= 100 ? '#19bf99' : row.count >= 80 ? '#ffd231' : '#ff4562')}
+          onSelect={entry => toggleCell((entry?.payload || entry)?.cell)}
+          emptyText={mainLoading ? 'Carregando produção e metas…' : analysisStatus === 'error' ? 'Produção e metas não confirmadas. Use Atualizar.' : 'Nenhuma célula com meta e produção no período.'} />
+        {cellRows.length > 0 && <ChartNote>{periodLabel} · cada célula na sua unidade (Bordo em metros).</ChartNote>}
+      </section> },
+    { id: 'productionTrend', title: 'Evolução do realizado', node: <section className="mes-chart-card mes-trend-card" aria-label="Evolução do realizado"><h2>Evolução do realizado {trend.hourly ? 'por hora' : 'por dia'}</h2>
+        {trend.series.length ? <MesTrendChart data={trend.data} series={trend.series} allowDecimals />
+          : <p className="mes-chart-empty">{mainLoading ? 'Carregando produção…' : trend.hourly && trend.withoutHour ? 'As baixas de hoje não informam a hora. Use um período maior para ver a evolução por dia.' : 'Nenhum apontamento no período.'}</p>}
+        {trend.series.length > 0 && trend.hourly && trend.withoutHour > 0 && <ChartNote>{fmt(trend.withoutHour)} baixa(s) sem hora ficam fora da curva.</ChartNote>}
+      </section> },
+    ...(can.lots && view.selectedLot ? [{ id: 'orders', title: 'Pedidos do lote', node: <OrdersPanel lotCode={view.lotCode} rows={orderRows} stages={ROUTE_STAGES.filter(stage => orderRows.some(row => row.stages[stage.code]))}
+      loading={orders.isLoading || (!routes[filters.lot] && !routeQueries[lotIds.indexOf(filters.lot)]?.isError)} error={orders.isError || routeQueries[lotIds.indexOf(filters.lot)]?.isError}
+      selectedId={filters.orderId} onSelect={id => setFilter('orderId', id)} /> }] : []),
+    { id: 'machines', title: 'Máquinas agora', node: <ShiftMachineStatusPanel date={today} cellNames={filters.cell ? [filters.cell] : cellNames} queryKey={key} /> },
+    { id: 'cellBoard', title: 'Detalhamento de metas por célula', node: <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} periodLabel={periodLabel} /> },
+    ...(can.lots ? [{ id: 'lots', title: 'Lotes em produção', node: <LotsPanel lots={lots} loading={summary.isLoading} error={summary.isError} selectedId={filters.lot} onSelect={id => setFilter('lot', filters.lot === id ? '' : id)} /> }] : []),
+    ...(can.replacements ? [{ id: 'replacements', title: 'Reposições por pedido', node: <ReplacementsPanel replacements={replacements} loading={summary.isLoading} error={summary.isError} /> }] : []),
+    ...(can.alerts ? [{ id: 'alerts', title: 'Causas dos alertas', node: <AlertsPanel alerts={alertCauses} loading={alerts.isLoading} error={alerts.isError} quality={can.quality ? quality : null} /> }] : []),
+    { id: 'health', title: 'Confiabilidade dos números', node: <DataHealthPanel items={health} loading={summary.isLoading} /> },
+  ];
 
   return <div className="mes-reference mes-dashboard lf-shift-center mx-auto max-w-[1700px]" data-reference-page="shift-center" onClickCapture={rememberTrail}>
     <header className="mes-dashboard-header">
@@ -420,6 +490,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
           <option value="">Todas as células</option>{cellNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
         <label><span className="sr-only">Lote</span><select aria-label="Lote" value={filters.lot} disabled={!can.lots} onChange={event => setFilter('lot', event.target.value)}>
           <option value="">Todos os lotes</option>{[...rankedLots.active, ...rankedLots.done].map(lot => <option key={lot.batch_id} value={lot.batch_id}>Lote {lot.code}</option>)}</select></label>
+        <DashboardLayoutSettings normalColumns={4} panels={panels} configuration={layout.configuration} onApply={layout.configure} disabled={!layout.ready} saving={layout.saving} />
         <Button variant="outline" onClick={refresh} disabled={refreshing} className="mes-refresh"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Atualizar</Button>
       </div>
     </header>
@@ -440,67 +511,11 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
 
     <ShiftCenterShortcuts user={user} pathname="/central-turno" />
 
-    <section className="mes-kpi-grid" aria-label="Indicadores do turno">
-      <MesKpi as={Link} to="/" label={ranged ? 'Meta do período' : 'Meta do dia'} icon={Gauge} tone={metaTone === 'slate' ? 'blue' : metaTone} color={KPI_COLOR[metaTone] || KPI_COLOR.blue}
-        value={mainLoading ? '…' : board.attainment == null ? '—' : `${fmt(board.attainment)}%`} sparkline={trendSpark} sparklineLabel={trend.hourly ? 'Realizado por hora' : 'Realizado por dia'}
-        helper={mainLoading ? 'Carregando produção e metas…' : board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem célula com meta e produção comparáveis'}
-        caption={mainLoading ? 'Aguardando os dados deste período' : board.bottleneck ? `Gargalo: ${board.bottleneck.cell} (${fmt(board.bottleneck.attainment)}%)` : board.comparable ? `${board.onTarget} de ${board.comparable} células na meta` : 'Sem meta e produção comparáveis'} />
-      {can.lots && <MesKpi as={Link} to={view.selectedLot ? `/acompanhamento-lotes?generalLot=${encodeURIComponent(view.lotCode)}` : '/acompanhamento-lotes'} label="Roteiro concluído" icon={Factory} tone="blue" color={KPI_COLOR.blue}
-        value={route.totals.progress == null ? (routeLoading ? '…' : '—') : `${fmt(route.totals.progress)}%`} sparkline={route.stages.map(stage => stage.progress ?? 0)} sparklineLabel="Andamento por etapa do roteiro (%)"
-        helper={`${fmt(route.totals.completed)} de ${fmt(route.totals.required)} peças-etapa concluídas`}
-        caption={route.heaviest ? `${routeScope} · maior pendência: ${route.heaviest.label}` : `${routeScope} · andamento por etapa`} />}
-      {can.replacements && <MesKpi as={Link} to={replacements?.delayed && !replacements.filtered ? '/reposicao?prazo=atrasadas' : '/reposicao'} label="Reposições abertas" icon={RotateCcw}
-        tone={replacements?.unavailable ? 'blue' : replacements?.open ? 'rose' : 'green'} color={replacements?.unavailable ? KPI_COLOR.blue : replacements?.open ? KPI_COLOR.rose : KPI_COLOR.green}
-        value={summary.isLoading ? '…' : replacements?.unavailable ? '—' : fmt(replacements?.open)}
-        sparkline={(replacements?.by_cell || []).length > 1 ? replacements.by_cell.map(row => Number(row.open) || 0) : EMPTY} sparklineLabel="Reposições por célula de origem"
-        caption={replacements?.unavailable ? 'Célula com lote ou pedido: total não disponível' : !replacements?.open ? 'Nada aguardando reposição neste recorte' : replacements.partial ? 'Recorte entre os pedidos mais antigos' : replacements.filtered ? 'Abertas com origem nesta célula'
-          : `${fmt(replacements.delayed)} há mais de 24 h · mais antiga há ${ageLabel(replacements.oldest_at)}`} />}
-      {can.alerts && <MesKpi as={Link} to="/alertas-mes/dashboard" label="Alertas ativos" icon={BellRing} tone="violet" color={KPI_COLOR.violet}
-        value={alerts.isLoading ? '…' : alerts.isError ? '—' : fmt(alertCauses?.total)} sparkline={alertTrend} sparklineLabel="Alertas ativos por dia"
-        caption={alertCauses ? `${fmt(alertCauses.critical)} altos/críticos · registros por dia` : 'Alertas indisponíveis'} />}
+    <section aria-label="Indicadores do turno">
+      <SortablePanels panels={panels} order={layout.order} sizes={layout.sizes} grid={layout.grid} layoutOptions={SHIFT_LAYOUT}
+        editable={layout.ready} onReorder={layout.reorder} onToggleHide={layout.toggleHidden} onToggleSize={layout.toggleSize}
+        onCommitGrid={layout.commitGrid} onResetSize={layout.resetSize} />
     </section>
-
-    <section className="mes-chart-grid" aria-label="Gráficos da Central do Turno">
-      <section className="mes-chart-card" aria-label="Roteiro produtivo por etapa"><h2>Roteiro produtivo por etapa</h2>
-        {!can.lots ? <p className="mes-chart-empty">Seu perfil não acompanha o roteiro dos lotes.</p> : route.cellOutsideRoute ? <p className="mes-chart-empty">{filters.cell} não é uma etapa do roteiro das peças.</p>
-          : <MesRankedChart rows={stageRows} unit="%" max={100} valueName="Concluído" label="Filtrar pela etapa do roteiro" colorFor={row => stageColor(row.count)}
-            onSelect={entry => toggleCell(cellForStage((entry?.payload || entry)?.key))}
-            emptyText={routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Nenhuma peça em roteiro neste recorte.'} />}
-        {can.lots && (route.missing > 0 || routeErrors > 0) && <ChartNote>{routeErrors ? `${routeErrors} lote(s) sem roteiro confirmado; ` : ''}{fmt(route.loaded)} de {fmt(visibleLots.length)} lote(s) somados{routeLoading ? '…' : '.'}</ChartNote>}
-      </section>
-      <section className="mes-chart-card" aria-label="Situação do roteiro"><h2>Situação do roteiro</h2>
-        {route.totals.required > 0 ? <MesStatusDonut rows={statusRows} colorOf={row => ROUTE_STATUS_COLORS[row.key]} centerValue={`${fmt(route.totals.progress)}%`} centerLabel="do roteiro concluído" />
-          : <p className="mes-chart-empty">{routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Sem peças em roteiro neste recorte.'}</p>}
-        {route.totals.required > 0 && <ChartNote>{routeScope} · peças × etapas do percurso.</ChartNote>}
-      </section>
-      <section className="mes-chart-card" aria-label="Meta x realizado por célula"><h2>Meta x realizado por célula</h2>
-        <MesRankedChart rows={cellRows} unit="%" max={Math.max(100, ...cellRows.map(row => row.count))} valueName="Atingimento" label="Filtrar pela célula"
-          colorFor={row => (filters.cell && !sameName(row.cell, filters.cell) ? '#aeb8c6' : row.count >= 100 ? '#19bf99' : row.count >= 80 ? '#ffd231' : '#ff4562')}
-          onSelect={entry => toggleCell((entry?.payload || entry)?.cell)}
-          emptyText={mainLoading ? 'Carregando produção e metas…' : analysisStatus === 'error' ? 'Produção e metas não confirmadas. Use Atualizar.' : 'Nenhuma célula com meta e produção no período.'} />
-        {cellRows.length > 0 && <ChartNote>{periodLabel} · cada célula na sua unidade (Bordo em metros).</ChartNote>}
-      </section>
-      <section className="mes-chart-card mes-trend-card" aria-label="Evolução do realizado"><h2>Evolução do realizado {trend.hourly ? 'por hora' : 'por dia'}</h2>
-        {trend.series.length ? <MesTrendChart data={trend.data} series={trend.series} allowDecimals />
-          : <p className="mes-chart-empty">{mainLoading ? 'Carregando produção…' : trend.hourly && trend.withoutHour ? 'As baixas de hoje não informam a hora. Use um período maior para ver a evolução por dia.' : 'Nenhum apontamento no período.'}</p>}
-        {trend.series.length > 0 && trend.hourly && trend.withoutHour > 0 && <ChartNote>{fmt(trend.withoutHour)} baixa(s) sem hora ficam fora da curva.</ChartNote>}
-      </section>
-    </section>
-
-    {can.lots && view.selectedLot && <OrdersPanel lotCode={view.lotCode} rows={orderRows} stages={ROUTE_STAGES.filter(stage => orderRows.some(row => row.stages[stage.code]))}
-      loading={orders.isLoading || (!routes[filters.lot] && !routeQueries[lotIds.indexOf(filters.lot)]?.isError)} error={orders.isError || routeQueries[lotIds.indexOf(filters.lot)]?.isError}
-      selectedId={filters.orderId} onSelect={id => setFilter('orderId', id)} />}
-
-    <ShiftMachineStatusPanel date={today} cellNames={cellNames} scopeKey={`${userId}:${scope.id}`} />
-
-    <div className="lf-reference-columns">
-      <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} periodLabel={periodLabel} />
-      {can.lots ? <LotsPanel lots={lots} loading={summary.isLoading} error={summary.isError} selectedId={filters.lot} onSelect={id => setFilter('lot', filters.lot === id ? '' : id)} /> : <span />}
-      {can.replacements && <ReplacementsPanel replacements={replacements} loading={summary.isLoading} error={summary.isError} />}
-      {can.alerts && <AlertsPanel alerts={alertCauses} loading={alerts.isLoading} error={alerts.isError} quality={can.quality ? quality : null} />}
-    </div>
-
-    <DataHealthPanel items={health} loading={summary.isLoading} />
   </div>;
 }
 

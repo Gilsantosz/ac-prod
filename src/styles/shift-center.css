@@ -44,3 +44,26 @@
 .lf-shift-center tr[aria-selected="true"] { background: var(--mes-hover); box-shadow: inset 0 0 0 1px var(--mes-accent); }
 .lf-shift-center .mes-table-heading { flex-wrap: wrap; }
 @media (max-width: 767px) { .lf-shift-orders table { min-width: 720px; } }
+
+.lf-shift-center .dashboard-panel-content > .mes-chart-card { height: 100%; min-height: 0; }
+.lf-shift-center .dashboard-panel-content > .mes-kpi { height: 100%; }
+.lf-shift-center .dashboard-panel-content > .lf-reference-panel { min-height: 100%; }
+.lf-shift-center .panel-move-handle:focus-visible, .lf-shift-center .panel-resize-handle:focus-visible { outline-color: var(--mes-accent); }
+.lf-shift-goals h2 { display: flex; align-items: center; gap: 6px; padding-right: 8px; }
+.lf-shift-goals h2 > svg { width: 17px; height: 17px; color: var(--mes-accent); }
+.lf-shift-goals h2 > a { margin-left: auto; color: var(--mes-accent); font-size: 10px; font-weight: 600; }
+.lf-shift-goals table { width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.lf-shift-goals th, .lf-shift-goals td { padding: 5px 2px; text-align: right; font-size: 12px; }
+.lf-shift-goals th:first-child { text-align: left; }
+.lf-shift-goals thead th { color: var(--mes-muted); font-size: 10px; font-weight: 600; }
+.lf-shift-goals tbody tr + tr { border-top: 1px solid var(--mes-border); }
+.lf-shift-goals tbody td { font-weight: 750; }
+.lf-shift-goals small { display: block; color: var(--mes-muted); font-size: 9px; font-weight: 500; }
+.lf-shift-center .dashboard-resizable-grid { padding-top: 8px; }
+/* A tabela compacta de metas não herda o espaçamento das tabelas operacionais. */
+.lf-shift-center .lf-shift-goals table :is(th, td) { padding: 4px 2px; line-height: 1.2; text-align: right; font-size: 12px; }
+.lf-shift-center .lf-shift-goals table th:first-child { text-align: left; }
+.lf-shift-center .lf-shift-goals table thead th { font-size: 10px; }
+.lf-shift-center .lf-shift-goals small { line-height: 1.2; }
+.lf-shift-center .mes-primary-filters { flex: 1 1 740px; width: auto; grid-template-columns: minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(130px, 1fr) auto auto; }
+@media (max-width: 767px) { .lf-shift-center .mes-primary-filters { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); } }

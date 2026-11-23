@@ -125,6 +125,7 @@ jobs:
           node tests/admin-completion-metrics/batch-keyed-reads.mjs
           node tests/database/dashboard-cache-ttl.test.mjs
           node tests/database/production-machine-goals.test.mjs
+          node tests/database/shift-center-context.test.mjs
           node tests/database/manual-report-machine-match.test.mjs
           node tests/durable-file-jobs/promob-policy-initplans.mjs
           node tests/durable-file-jobs/parallel-lots.mjs
