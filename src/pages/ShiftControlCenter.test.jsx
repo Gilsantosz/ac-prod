@@ -10,9 +10,12 @@ import { fetchLotOrders, fetchLotRouteMetrics, fetchShiftCenterSummary } from '@
 import { fetchMesAlerts } from '@/lib/mesAlertsDashboard';
 import { useSectors } from '@/hooks/useSectors';
 import { useCells } from '@/hooks/useCells';
+import { getCells } from '@/lib/cellsGoalsService';
+import { useAuth } from '@/lib/AuthContext';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 
-vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'gestor', role: 'admin', active: true, permissions: {} } }) }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('@/lib/cellsGoalsService', () => ({ getCells: vi.fn() }));
 vi.mock('@/hooks/useSectors', () => ({ useSectors: vi.fn() }));
 vi.mock('@/hooks/useCells', () => ({ useCells: vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: vi.fn() }));
@@ -32,11 +35,14 @@ const ROUTES = {
 const goal = (cell, target) => ({ id: `g-${cell}`, date: '2026-07-01', shift: '1º Turno', cell_name: cell, cell, metric_unit: 'pieces', target });
 const sector = { id: 's1', name: 'LSM', active: true, cells: [{ name: 'Corte' }, { name: 'Borda' }, { name: 'Usinagem' }] };
 const workspaceContext = { ...sector, accountId: 'gestor', generation: 1 };
+const panel = id => document.querySelector(`.dashboard-resizable-grid [data-panel-id="${id}"]`);
 const pending = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
 describe('Central do Turno', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useAuth.mockReturnValue({ user: { id: 'gestor', role: 'admin', active: true, permissions: {} } });
+    getCells.mockResolvedValue(sector.cells);
     useSectors.mockReturnValue({ sectors: [sector], isLoading: false, accessEnforced: true, isAdmin: false });
     useCells.mockReturnValue({ activeCells: [] });
     useSectorWorkspace.mockReturnValue({ context: workspaceContext });
@@ -67,13 +73,11 @@ describe('Central do Turno', () => {
   it('consolida meta, gargalo, lotes, reposições, alertas e confiabilidade em uma tela', async () => {
     renderWithProviders(<ShiftControlCenter />);
     expect(await screen.findByRole('heading', { name: 'Central do Turno' })).toBeInTheDocument();
-    const metrics = screen.getByLabelText('Indicadores do turno');
-    expect(await within(metrics).findByText('76,7%')).toBeInTheDocument();
-    expect(within(metrics).getByText('Gargalo: Borda (40%)')).toBeInTheDocument();
-    expect(within(metrics).getByText('1 de 3 células na meta')).toBeInTheDocument();
-    expect(within(metrics).getByText('465')).toBeInTheDocument();
+    expect(await within(screen.getByLabelText('Metas por unidade')).findByText('83,3%')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Meta e realizado por unidade' })).toHaveTextContent('Peças30025083,3%');
+    expect(within(panel('replacementsKpi')).getByText('465')).toBeInTheDocument();
     // Cada indicador abre a fonte da informação.
-    expect(within(metrics).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+    expect(['goals', 'routeKpi', 'replacementsKpi', 'alertsKpi'].map(id => within(panel(id)).getByRole('link').getAttribute('href'))).toEqual([
       '/', '/acompanhamento-lotes', '/reposicao?prazo=atrasadas', '/alertas-mes/dashboard']);
     expect(screen.getByRole('link', { name: /0 NC aberta/ })).toHaveAttribute('href', '/qualidade/nao-conformidades');
     // Atalhos no topo, e o clique guarda a trilha para manter os atalhos na página de destino.
@@ -99,13 +103,32 @@ describe('Central do Turno', () => {
     expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'], period: expect.objectContaining({ from: today, to: today }) }));
     expect(useSectors).not.toHaveBeenCalled();
     expect(useCells).not.toHaveBeenCalled();
+    expect(getCells).toHaveBeenCalled(); // Cadastro bruto, sem restringir ao vínculo operacional.
+  });
+
+  it('usa metas por máquina em todo o setor autorizado, mesmo com atribuição operacional menor', async () => {
+    useAuth.mockReturnValue({ user: { id: 'gestor', role: 'supervisor', active: true, managed_cells: ['Corte'], permissions: {} } });
+    useCells.mockReturnValue({ activeCells: [{ name: 'Corte' }] });
+    const configuration = pending();
+    getCells.mockReturnValue(configuration.promise);
+    fetchDashboardProductionEntries.mockResolvedValue([entry('Borda', 15, { metric_unit: 'meters', edge_meters: 15, machine_id: 'active-machine' })]);
+    fetchDashboardGoalContext.mockResolvedValue({ goals: [{ ...goal('Borda', 999), metric_unit: 'meters' }],
+      machineGoals: [{ ...goal('Borda', 30), metric_unit: 'meters', machine_id: 'active-machine' }],
+      calendar: [{ date: today, is_workday: true }] });
+    renderWithProviders(<ShiftControlCenter />);
+    const units = await screen.findByRole('table', { name: 'Meta e realizado por unidade' });
+    expect(units.querySelector('[data-unit="meters"]')).toHaveTextContent('Metros……');
+    await act(async () => configuration.resolve([{ name: 'Corte', goal_mode: 'cell' }, { name: 'Borda', goal_mode: 'machines' }]));
+    await waitFor(() => expect(units.querySelector('[data-unit="meters"]')).toHaveTextContent('Metros301550%'));
+    expect(useCells).not.toHaveBeenCalled();
+    expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'] }));
   });
 
   it('consolida o roteiro de todos os lotes e filtra por lote, pedido e célula na própria tela, sem novas leituras', async () => {
     renderWithProviders(<ShiftControlCenter />);
     const metrics = await screen.findByLabelText('Indicadores do turno');
     // Consolidação completa: (100 + 50 + 0 + 0) de 600 peças-etapa nos dois lotes abertos.
-    expect(await within(metrics).findByText('25%')).toBeInTheDocument();
+    expect(await within(panel('routeKpi')).findByText('25%')).toBeInTheDocument();
     const routeChart = screen.getByRole('region', { name: 'Roteiro produtivo por etapa' });
     expect(within(routeChart).getByRole('button', { name: /Corte: 25%.*100 de 400 peças · faltam 300/ })).toBeInTheDocument();
     expect(within(routeChart).getByRole('button', { name: /Bordo: 25%.*50 de 200 peças/ })).toBeInTheDocument();
@@ -118,9 +141,9 @@ describe('Central do Turno', () => {
 
     // Lote: roteiro, lista de lotes, reposições e alertas passam a ser só do lote; aparece a tabela de pedidos.
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'b1' } });
-    expect(await within(metrics).findByText('75%')).toBeInTheDocument();
+    expect(await within(panel('routeKpi')).findByText('75%')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Lotes em produção' })).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(metrics).getByText('27')).toBeInTheDocument();
+    expect(within(panel('alertsKpi')).getByText('27')).toBeInTheDocument();
     const orders = await screen.findByRole('table', { name: 'Pedidos do lote 16002' });
     expect(within(orders).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual(['147001CLIENTE A100%75%87,5%', '147002CLIENTE B100%12,5%56,3%']);
     expect(fetchLotOrders).toHaveBeenCalledWith('b1', expect.anything());
@@ -128,15 +151,15 @@ describe('Central do Turno', () => {
     // Pedido: escolhido no seletor ou na tabela.
     fireEvent.click(within(orders).getByRole('button', { name: '147002' }));
     expect(screen.getByLabelText('Pedido')).toHaveValue('p2');
-    expect(await within(metrics).findByText('56,3%')).toBeInTheDocument();
+    expect(await within(panel('routeKpi')).findByText('56,3%')).toBeInTheDocument();
     expect(within(routeChart).getByRole('button', { name: /Bordo: 12,5%.*5 de 40 peças/ })).toBeInTheDocument();
 
     // Célula: só a etapa correspondente (Borda = Bordo), as linhas de meta e os alertas dela.
     fireEvent.change(screen.getByLabelText('Célula'), { target: { value: 'Borda' } });
-    expect(await within(metrics).findByText('12,5%')).toBeInTheDocument();
+    expect(await within(panel('routeKpi')).findByText('12,5%')).toBeInTheDocument();
     expect(within(routeChart).queryByRole('button', { name: /Corte/ })).not.toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Células do turno' })).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(metrics).getByText('40%')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Metas por unidade')).getByText('40%')).toBeInTheDocument();
 
     // Lote e célula não releram nada; o pedido só refez o resumo de alertas, filtrado no servidor.
     expect(fetchMesAlerts).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), { resolved: false, search: '147002' });
@@ -144,7 +167,7 @@ describe('Central do Turno', () => {
     // Célula + pedido: o resumo não cruza origem e pedido, então o total de reposições fica indisponível.
     expect(within(metrics).getByText('Célula com lote ou pedido: total não disponível')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Limpar filtros/ }));
-    expect(await within(metrics).findByText('25%')).toBeInTheDocument();
+    expect(await within(panel('routeKpi')).findByText('25%')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: /Pedidos do lote/ })).not.toBeInTheDocument();
 
     // Período maior relê a produção do intervalo com a mesma base canônica.
@@ -164,6 +187,7 @@ describe('Central do Turno', () => {
     expect(await screen.findByRole('list', { name: 'Lotes em produção' })).toBeInTheDocument();
     expect(useSectors).not.toHaveBeenCalled();
     expect(useCells).not.toHaveBeenCalled();
+    expect(getCells).toHaveBeenCalled(); // Cadastro bruto, sem restringir ao vínculo operacional.
     unmount(); gate.resolve([]);
   });
 
@@ -190,14 +214,13 @@ describe('Central do Turno', () => {
 
   it('não apresenta o resultado de hoje como se já fosse do novo período', async () => {
     renderWithProviders(<ShiftControlCenter />);
-    const metrics = await screen.findByLabelText('Indicadores do turno');
-    expect(await within(metrics).findByText('76,7%')).toBeInTheDocument();
+    expect(await within(screen.getByLabelText('Metas por unidade')).findByText('83,3%')).toBeInTheDocument();
     const gate = pending();
     fetchDashboardProductionEntries.mockReturnValueOnce(gate.promise);
     fireEvent.change(screen.getByLabelText('Período'), { target: { value: '7d' } });
     expect(await screen.findByText('Carregando produção e metas para últimos 7 dias…')).toBeInTheDocument();
-    expect(within(metrics).queryByText('76,7%')).not.toBeInTheDocument();
-    expect(within(metrics).getByText('Aguardando os dados deste período')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Metas por unidade')).queryByText('83,3%')).not.toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Meta e realizado por unidade' })).toHaveTextContent('…');
     await act(async () => { gate.resolve([]); });
     await waitFor(() => expect(screen.queryByText('Carregando produção e metas para últimos 7 dias…')).not.toBeInTheDocument());
   });
@@ -257,8 +280,7 @@ describe('Central do Turno', () => {
     renderWithProviders(<StrictMode><ShiftControlCenter /></StrictMode>, { queryClient });
     await waitFor(() => expect(gates.filter(gate => !gate.signal.aborted)).toHaveLength(2));
     await act(async () => { gates.forEach(gate => gate.resolve(ROUTES[gate.id])); });
-    const metrics = screen.getByLabelText('Indicadores do turno');
-    expect(await within(metrics).findByText('25%')).toBeInTheDocument();
+    expect(await within(panel('routeKpi')).findByText('25%')).toBeInTheDocument();
     expect(queryClient.getQueriesData({ predicate: query => query.queryKey[4] === 'route' }).every(([, data]) => data)).toBe(true);
   });
 });

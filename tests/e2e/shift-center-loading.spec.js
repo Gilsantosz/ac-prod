@@ -50,6 +50,7 @@ async function fixture(page, baseURL) {
     const sector = request.headers()['x-client-info']?.replace('acprod-workspace/1/', '') || LSM;
     const args = request.method() === 'POST' ? request.postDataJSON() : {};
     const cells = sector === CS ? ['Corte CS'] : ['Corte', 'Borda'];
+    if (name === 'get_shift_machine_status_v1') return respond(route, { version: 1, date: DAY, machines: [], events: [], downtimes: [] });
     if (name === 'production_entries') return respond(route, cells.map((cell, index) => ({
       id: uuid(200 + index, sector), date: DAY, created_at: `${DAY}T11:00:00Z`, shift: '1º Turno', cell,
       hour: '08:00', produced: sector === CS ? 90 : index ? 40 : 60, metric_unit: 'pieces',
@@ -131,7 +132,7 @@ async function openCentral(page) {
 }
 
 const routeKpi = page => page.getByRole('region', { name: 'Indicadores do turno' }).getByRole('link', { name: /Roteiro concluído/ });
-const metaKpi = page => page.getByRole('region', { name: 'Indicadores do turno' }).getByRole('link', { name: /Meta do dia/ });
+const metaKpi = page => page.getByRole('region', { name: 'Metas por unidade' });
 
 test('Central usa o setor validado, mostra indicadores antes dos 9 roteiros e limita também a renovação a 2 HTTP', async ({ page, baseURL }, testInfo) => {
   test.setTimeout(90_000);

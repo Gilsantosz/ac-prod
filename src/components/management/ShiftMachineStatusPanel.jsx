@@ -7,11 +7,12 @@ import { MACHINE_IDLE_MINUTES, MACHINE_STATUS, buildMachineStatus, fetchShiftMac
 
 /** Situação atual das máquinas do setor: operando, pausa apontada, pausa sem
  * apontamento (mais de 15 min sem leitura) e sem atividade, com lote e pedido. */
-export default function ShiftMachineStatusPanel({ date, cellNames, scopeKey }) {
+export default function ShiftMachineStatusPanel({ date, cellNames, queryKey }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []);
-  const sources = useQuery({ queryKey: ['shift-center', 'machine-status', scopeKey, date], queryFn: ({ signal }) => fetchShiftMachineStatusSources({ date, signal }),
-    refetchInterval: 60_000, staleTime: 30_000, retry: false, refetchOnWindowFocus: true });
+  const sources = useQuery({ queryKey: [...queryKey, 'machine-status'], queryFn: ({ signal }) => fetchShiftMachineStatusSources({ date, signal }),
+    refetchInterval: 60_000, staleTime: 30_000, retry: false, refetchOnWindowFocus: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 60_000, recoveryStaleTimeMs: 60_000 } });
   const status = useMemo(() => buildMachineStatus({ ...(sources.data || {}), now, cellNames }), [sources.data, now, cellNames]);
   const donut = Object.entries(MACHINE_STATUS).map(([key, item]) => ({ key, name: item.label, count: status.counts[key] || 0 })).filter((row) => row.count > 0);
   const withActivity = status.rows.filter((row) => row.status !== 'idle').length;

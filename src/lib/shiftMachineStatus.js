@@ -14,16 +14,14 @@ const instant = (value) => { const time = Date.parse(value || ''); return Number
 
 /** Máquinas ativas, leituras do dia com máquina e paradas abertas apontadas por máquina. */
 export async function fetchShiftMachineStatusSources({ date, signal } = {}) {
-  const run = (query) => (signal ? query.abortSignal(signal) : query);
-  const [machines, events, downtimes] = await Promise.all([
-    run(supabase.from('production_machines').select('id,name,cell_name,station_name,active').eq('active', true)),
-    run(supabase.from('production_collection_events').select('machine_id,cell_name,created_at_client,occurred_at,lot_code,general_lot_code,order_number,piece_code')
-      .eq('date', date).not('machine_id', 'is', null).order('created_at_client', { ascending: false }).limit(3000)),
-    run(supabase.from('occurrences').select('id,machine_id,cell,reason,started_at,created_at,status,occurrence_type')
-      .eq('occurrence_type', 'downtime').eq('status', 'open').not('machine_id', 'is', null)),
-  ]);
-  for (const result of [machines, events, downtimes]) if (result.error) throw result.error;
-  return { machines: machines.data || [], events: events.data || [], downtimes: downtimes.data || [] };
+  let request = supabase.rpc('get_shift_machine_status_v1', { p_date: date });
+  if (signal) request = request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  if (data?.version !== 1 || data.date !== date || !['machines', 'events', 'downtimes'].every(field => Array.isArray(data[field]))) {
+    throw new Error('Situação das máquinas incompleta. Use Atualizar.');
+  }
+  return data;
 }
 
 /** Situação de cada máquina agora: pausa apontada (parada aberta), operando (leitura
