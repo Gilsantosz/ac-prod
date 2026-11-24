@@ -49,6 +49,7 @@ export function batchAbonoOffer(reference, days) {
 export function batchRowIssues(data, row, window) {
   if (row.days !== '' && Number(row.days) === 0) return [];
   const errors = [];
+  if (!data.employees?.some(person => person.id === row.employee_id && person.active !== false)) errors.push('Colaborador fora da equipe ativa autorizada.');
   if (!validBatchWindow(window.from, window.to)) errors.push('Confira o período permitido.');
   if (!Number.isInteger(Number(row.days)) || row.days === '' || Number(row.days) < 1 || Number(row.days) > 30)
     errors.push('Informe de 0 a 30 dias inteiros.');

@@ -65,3 +65,14 @@ describe('group vacation workflow',()=>{
   expect(command).not.toHaveBeenCalled();
  });
 });
+
+it('does not silently change the number of days the employee agreed to sell after a balance refresh',async()=>{
+ mount();await generate();
+ fireEvent.change(person('Ana').getByLabelText('Dias de descanso'),{target:{value:'20'}});
+ fireEvent.click(person('Ana').getByLabelText('Sim, quer vender'));
+ fireEvent.change(person('Bia').getByLabelText('Dias de descanso'),{target:{value:'0'}});
+ const changed=fixture();changed.vacation_periods[0].available_days=25;mocks.fetch.mockResolvedValue(changed);
+ fireEvent.click(screen.getByRole('button',{name:'Salvar planejamentos'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('O saldo ou o abono mudou');
+ expect(command).not.toHaveBeenCalled();
+});

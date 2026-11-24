@@ -113,6 +113,8 @@ export default function PeopleVacationBatchPlanner({ workspace, filters = {}, pr
         const controller = new AbortController(); request.current = controller;
         const fresh = await fetchBatchVacationWorkspace({ from, to, signal: controller.signal });
         const records = batchRowsToRecords(fresh, rows, window);
+        if (JSON.stringify(records) !== JSON.stringify(batchRowsToRecords(data, rows, window)))
+          throw new Error('O saldo ou o abono mudou desde a revisão. Atualize o impacto e confirme novamente a escolha do colaborador.');
         if (!records.length) throw new Error('Nenhum descanso para salvar.');
         pending.current = records;
         setStartedSave(true);
@@ -146,6 +148,7 @@ export default function PeopleVacationBatchPlanner({ workspace, filters = {}, pr
           <p className="text-sm text-muted-foreground">O primeiro e o último dia de descanso devem ficar dentro deste intervalo. As sugestões também respeitam a aquisição, o prazo concessivo e 30 dias para o aviso.</p>
           <PeopleMultiSelect options={team.map(person => ({ id: person.id, label: person.name + (person.corporate_id ? ' · ' + person.corporate_id : '') }))}
             value={selected} onChange={value => { setSelected(value); reset(); }} disabled={locked} />
+          {sources.production?.state === 'loading' && <p role="status" className="text-sm">Consultando a base produtiva para a análise…</p>}
           <Button type="button" disabled={locked || !allowed || !selected.length || !validBatchWindow(from, to) || sources.production?.state === 'loading'} onClick={() => analyze(true)}>Sugerir datas para os selecionados</Button>
           <p className="text-xs text-muted-foreground">As datas priorizam os períodos que vencem primeiro e reduzem saídas simultâneas na célula e no turno. Confira feriados, repousos e fracionamento com RH antes de aprovar.</p>
           {rows.length > 0 && <section aria-label="Propostas por colaborador" className="space-y-3">
