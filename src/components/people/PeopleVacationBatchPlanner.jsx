@@ -92,9 +92,17 @@ export default function PeopleVacationBatchPlanner({ workspace, filters = {}, pr
       const fresh = await fetchBatchVacationWorkspace({ from, to, signal: controller.signal,
         onProgress: (done, total) => { if (alive.current) setProgress('Consultando período ' + done + ' de ' + total + '…'); } });
       if (controller.signal.aborted || !alive.current) return;
-      if (!suggest) batchRowsToRecords(fresh, rows, window);
+      let reviewedRows = rows;
+      if (!suggest) {
+        batchRowsToRecords(fresh, rows, window);
+        reviewedRows = rows.map(row => {
+          const before = batchReferences(data, row.employee_id, window).find(period => periodKey(period) === row.period_key);
+          const after = batchReferences(fresh, row.employee_id, window).find(period => periodKey(period) === row.period_key);
+          return batchAbonoOffer(before, row.days) === batchAbonoOffer(after, row.days) ? row : { ...row, abono_choice: '' };
+        });
+      }
       setProgress('Calculando datas e impacto conjunto…');
-      const result = await compute({ data: fresh, rows, selected, from, to, cells: filters.cells || [], shifts: filters.shifts || [], today,
+      const result = await compute({ data: fresh, rows: reviewedRows, selected, from, to, cells: filters.cells || [], shifts: filters.shifts || [], today,
         suggest, production: { productionSource: sources.production, historicalFrom, historicalTo } });
       if (!alive.current || controller.signal.aborted) return;
       setSnapshot(fresh); setRows(result.rows);

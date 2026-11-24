@@ -75,4 +75,7 @@ it('does not silently change the number of days the employee agreed to sell afte
  fireEvent.click(screen.getByRole('button',{name:'Salvar planejamentos'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('O saldo ou o abono mudou');
  expect(command).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Atualizar impacto conjunto'}));
+ await waitFor(()=>expect(person('Ana').getByLabelText('Sim, quer vender')).not.toBeChecked());
+ expect(person('Ana').getByText('O colaborador quer vender os 5 dias restantes de férias?')).toBeVisible();
 });
