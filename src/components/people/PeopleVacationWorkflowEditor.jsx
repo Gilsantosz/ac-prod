@@ -1,5 +1,6 @@
 import "./peopleVacationReferences.css";
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+const BatchPlanner = lazy(() => import('./PeopleVacationBatchPlanner'));
 import { CalendarCheck, FlaskConical, Save, ClipboardList, Users, Info, ArrowRight, AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -23,9 +24,10 @@ const initialForm = (record = {}, preset = {}) => Object.fromEntries(Object.entr
   source: 'manual', ...preset, ...record, change_reason: '',
 }).filter(([key]) => ['employment_id', 'period_id', 'start_date', 'end_date', 'notice_date', 'payment_date', 'abono_days', 'abono_request_date', 'consent_split', 'source', 'change_reason'].includes(key)));
 
-export default function PeopleVacationWorkflowEditor({ workspace, record, preset, filters, prepare = false, onClose, onSaved }) {
+export default function PeopleVacationWorkflowEditor({ workspace, record, preset, filters, prepare = false, group = false, onClose, onSaved }) {
   const data = workspace.data || {};
   const [current, setCurrent] = useState(record);
+  const [batch, setBatch] = useState(group);
   const [form, setForm] = useState(() => initialForm(record, preset));
   const [selling, setSelling] = useState(() => Number(initialForm(record, preset).abono_days || 0) > 0);
   const [days, setDays] = useState(() => vacationDuration(record?.start_date || preset?.start_date, record?.end_date || preset?.end_date) || '');
@@ -84,6 +86,7 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
     } catch (failure) { setError(failure.message || 'O lançamento não foi confirmado. O planejamento continua salvo para revisão.'); }
     finally { setSaving(false); }
   };
+  if (batch && !current) return <Suspense fallback={<p role="status">Carregando planejamento em grupo…</p>}><BatchPlanner workspace={workspace} filters={filters} preset={form} onClose={onClose} onSaved={onSaved} onSingle={() => setBatch(false)} /></Suspense>;
   return <><Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="leoflow-design-dialog people-dialog people-vacation-workflow-reference sm:max-w-4xl"><DialogHeader>
     <DialogTitle>{decision ? 'Confirmar aprovação no controle' : official ? 'Editar férias lançadas' : review ? 'Aprovar e lançar férias' : current ? 'Simular e editar planejamento' : 'Simular e planejar férias'}</DialogTitle>
     <DialogDescription className="sr-only people-vacation-dialog-description">{decision ? 'O planejamento foi salvo. Confirme abaixo para aprovar as datas no controle visual da equipe.' : official ? 'As alterações ficam registradas no histórico.' : 'Planeje e aprove as datas para o controle visual. Pendências de referências e períodos aquisitivos são avisos.'}</DialogDescription>
@@ -100,6 +103,7 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
     <footer className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => { setDecision(false); setAccepted(false); }}>Voltar à revisão</Button><Button disabled={busy || !accepted || !legal.ready} onClick={approve}>{busy ? 'Salvando…' : legal.emergency ? 'Confirmar aprovação emergencial' : 'Confirmar aprovação'}</Button></footer>
   </div> : <form onSubmit={save} className="space-y-4">
     <fieldset disabled={busy} className="space-y-4">
+      {!current && <Button type="button" variant="outline" onClick={() => setBatch(true)}>Selecionar vários colaboradores e sugerir datas</Button>}
       {!current && <div><Label htmlFor="vacation-search">Buscar nome ou matrícula</Label><Input id="vacation-search" value={search} onChange={event => setSearch(event.target.value)} /></div>}
       <div hidden={!!current} className="space-y-1.5"><Label htmlFor="vacation-employment">Colaborador e vínculo</Label><select id="vacation-employment" className="people-field" required value={form.employment_id || ''} disabled={!!current} onChange={event => field('employment_id', event.target.value)}><option value="">Selecione o colaborador</option>{(data.employments || []).filter(item => item.id === form.employment_id || `${personForEmployment(data, item.id).name} ${data.employees?.find(e => e.id === item.employee_id)?.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(item => <option key={item.id} value={item.id}>{personForEmployment(data, item.id).name} · {item.admission_date ? `Admissão ${civilDate(item.admission_date)}` : 'Admissão pendente'}</option>)}</select></div>
       <div className="people-vacation-main-fields"><PeopleVacationDates compact start={form.start_date} days={days} disabled={busy} prefix="vacation" onChange={(date, count) => { setDays(count); setForm(previous => ({ ...previous, start_date: date, end_date: vacationEnd(date, count) })); setSimulation(false); setError(''); }} />

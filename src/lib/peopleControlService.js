@@ -20,7 +20,7 @@ export async function saveEmployeeSupervisor({ employeeId, supervisorId, expecte
   const current = getWorkspaceContext();
   if (scope.id !== current?.id || scope.accountId !== current?.accountId || scope.generation !== current?.generation) throw workspaceError();
   if (error) throw new Error(peopleErrorMessage(error));
-  if (data?.sector_id !== scope.id || data.record?.employee_id !== employeeId || data.record.supervisor_id !== supervisorId) throw new Error('O servidor não confirmou o vínculo do supervisor. Atualize a equipe.');
+  if (data?.sector_id !== scope.id || data.record?.employee_id !== employeeId || data.record.supervisor_id !== supervisorId) throw new Error('O servidor não confirmou o vínculo do gestor. Atualize a equipe.');
   return data;
 }
 

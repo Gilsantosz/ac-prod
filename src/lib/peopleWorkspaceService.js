@@ -287,7 +287,7 @@ export function peopleErrorMessage(error) {
   const messages = {
     HR_INVALID_BULK: 'Confira a seleção: até 100 colaboradores distintos, com todos os campos necessários.',
     HR_SUPERVISOR_ADMIN_REQUIRED: 'Somente administradores podem alterar os vínculos de supervisão e as importações gerais.',
-    HR_SUPERVISOR_OUTSIDE_SECTOR: 'Selecione um supervisor ativo vinculado ao setor atual.',
+    HR_SUPERVISOR_OUTSIDE_SECTOR: 'Selecione um gestor ativo com perfil ADM, gestor ou supervisor vinculado ao setor atual.',
     HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE: 'Este colaborador não está vinculado à sua supervisão neste setor. Atualize a equipe.',
     HR_PAYMENT_NOT_YET_CONFIRMED:
       "A data informada ainda é futura. Registre o pagamento somente depois de realizado.",

@@ -97,12 +97,12 @@ describe("native people screens", () => {
   it('exposes supervisor assignment only to administrators authorized by the server snapshot', async () => {
     state.data.permissions = { ...permissions, manage_supervisors: true };
     render(tree(<PeopleOverview />, '/pessoas-capacidade?view=team&from=2026-10-01&to=2026-10-31'));
-    expect(screen.getAllByRole('button', { name: 'Vincular supervisor de Ana Silva' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Vincular gestor de Ana Silva' })).toHaveLength(2);
   });
   it('keeps supervisor assignment unavailable to a supervisor even with HR editing permission', () => {
     state.data.permissions = { ...permissions, manage_supervisors: false };
     render(tree(<PeopleOverview />, '/pessoas-capacidade?view=team&from=2026-10-01&to=2026-10-31'));
-    expect(screen.queryByRole('button', { name: /Vincular supervisor/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Vincular gestor/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Novo colaborador' })).not.toBeInTheDocument();
   });
   it.each([VacationPlanning, PeopleOverview])('shows a future confirmed vacation when opening directly on either device', (Component) => {
