@@ -24,10 +24,10 @@ const initialForm = (record = {}, preset = {}) => Object.fromEntries(Object.entr
   source: 'manual', ...preset, ...record, change_reason: '',
 }).filter(([key]) => ['employment_id', 'period_id', 'start_date', 'end_date', 'notice_date', 'payment_date', 'abono_days', 'abono_request_date', 'consent_split', 'source', 'change_reason'].includes(key)));
 
-export default function PeopleVacationWorkflowEditor({ workspace, record, preset, filters, prepare = false, onClose, onSaved }) {
+export default function PeopleVacationWorkflowEditor({ workspace, record, preset, filters, prepare = false, group = false, onClose, onSaved }) {
   const data = workspace.data || {};
   const [current, setCurrent] = useState(record);
-  const [batch, setBatch] = useState(false);
+  const [batch, setBatch] = useState(group);
   const [form, setForm] = useState(() => initialForm(record, preset));
   const [selling, setSelling] = useState(() => Number(initialForm(record, preset).abono_days || 0) > 0);
   const [days, setDays] = useState(() => vacationDuration(record?.start_date || preset?.start_date, record?.end_date || preset?.end_date) || '');

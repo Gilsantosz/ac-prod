@@ -1,7 +1,7 @@
 import { fetchPeopleWorkspace } from './peopleWorkspaceService';
 import { batchWindows } from './peopleVacationBatchPlanning';
 
-const unique = rows => [...new Map(rows.map(row => [row.id || row.date || JSON.stringify(row), row])).values()];
+const unique = rows => [...new Map(rows.map(row => [row.id || JSON.stringify(row), row])).values()];
 export function mergeBatchWorkspaces(parts, from, to) {
   if (!parts.length) throw new Error('Base de planejamento indisponível.');
   const first = parts[0];

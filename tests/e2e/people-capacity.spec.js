@@ -1298,3 +1298,39 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     );
   });
 });
+
+for (const width of [1440,390]) test('planeja grupo com trava e escolha individual de abono · '+width, async ({page}) => {
+  await page.setViewportSize({width,height:1000});
+  await page.clock.setFixedTime(new Date('2026-11-24T12:00:00Z'));
+  const state=await fixture(page), data=state.sectors[LSM];
+  data.vacations=[];data.absences=[];data.schedules=[];data.capacity_models=[];
+  data.vacation_periods=data.employments.map((employment,index)=>({id:uuid(15000+index),employment_id:employment.id,
+    acquisition_start:'2025-01-01',acquisition_end:'2025-12-31',concession_end:'2027-12-31',
+    entitlement_days:30,available_days:30,validation_status:'validated'}));
+  await openControlPage(page,'ferias','?from=2027-01-01&to=2027-04-30&tab=planning');
+  await page.getByRole('button',{name:'Planejar férias em grupo',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Simular e planejar férias em grupo'});
+  await expect(dialog).toBeVisible();
+  const ana=data.employees[3],bia=data.employees[4];
+  for(const employee of [ana,bia]) await dialog.getByRole('checkbox',{name:employee.name+' · '+employee.corporate_id,exact:true}).check();
+  await dialog.getByRole('button',{name:'Sugerir datas para os selecionados'}).click();
+  const first=dialog.getByRole('group',{name:ana.name,exact:true}), second=dialog.getByRole('group',{name:bia.name,exact:true});
+  await expect(first.getByLabel('Dias de descanso')).toHaveValue('30',{timeout:30000});
+  expect(state.writes).toHaveLength(0);
+  await first.getByLabel('Dias de descanso').fill('20');
+  await expect(first.getByText('O colaborador quer vender os 10 dias restantes de férias?')).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Salvar planejamentos',exact:true})).toBeDisabled();
+  await first.getByLabel('Sim, quer vender').check();
+  await second.getByLabel('Dias de descanso').fill('0');
+  await first.getByLabel('Início sugerido').fill('2027-04-20');
+  await expect(first.getByText('Todo o descanso deve ficar dentro do período permitido.')).toBeVisible();
+  await first.getByLabel('Início sugerido').fill('2027-02-01');
+  await dialog.getByRole('button',{name:'Atualizar impacto conjunto'}).click();
+  await expect(dialog.getByRole('region',{name:'Impacto conjunto'})).toBeVisible({timeout:30000});
+  await expect(dialog.getByText('Estimativa produtiva pendente.',{exact:false})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  await dialog.getByRole('button',{name:'Salvar planejamentos',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+  expect(state.writes[0].body.p_payload).toMatchObject({employment_id:data.employments[3].id,period_id:uuid(15003),start_date:'2027-02-01',end_date:'2027-02-20',abono_days:10,status:'draft'});
+});

@@ -73,6 +73,6 @@ describe('group vacation planning', () => {
     const data=fixture();
     expect(()=>batchRowsToRecords(data,[row(),row()],window)).toThrow(/diferentes/);
     data.vacations=[{id:'existing',employee_id:'a',status:'draft',start_date:'2026-02-10',end_date:'2026-02-15'}];
-    expect(()=>batchRowsToRecords(data,[row()],window)).toThrow(/outras férias/);
+    expect(()=>batchRowsToRecords(data,[row({days:20,abono_choice:'no'})],window)).toThrow(/outras férias/);
   });
 });

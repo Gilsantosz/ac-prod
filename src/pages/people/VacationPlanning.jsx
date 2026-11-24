@@ -130,14 +130,15 @@ function Planning() {
       filters={<PeopleVacationReferenceFilters filters={filters} search={tab==='generator'?undefined:search} onSearch={tab==='generator'?undefined:setSearch} year={tab==='generator'} fixedRange={fixedRange} fixedRangeLabel={history?'Histórico completo':'Férias em andamento'} />}
       workspace={workspace}
       actions={
-        controlManage && (
+        controlManage && (<>
+          {manage && <Button className="people-button" variant="outline" onClick={() => beginVacation({ group: true })}><Users className="size-4" />Planejar férias em grupo</Button>}
           <Button
             className="people-button"
             onClick={() => { setSavedMessage(''); setControlEditor({ defaultConfirmed: false }); }}
           >
             <CalendarCheck className="size-4" />
             Planejar férias
-          </Button>
+          </Button></>
         )
       }
     >
