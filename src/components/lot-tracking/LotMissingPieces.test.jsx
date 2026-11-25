@@ -90,3 +90,20 @@ describe('peças faltantes do pedido', () => {
     expect(buildClosingBlockers({ integrity: { can_close: true }, items })).toEqual([]);
   });
 });
+
+describe('reposições indisponíveis', () => {
+  it('não afirma "sem reposição" quando as ordens não puderam ser lidas', () => {
+    const items = enrichMissingPieces({ pieces, readings, replacements: [], now: NOW });
+    expect(buildClosingBlockers({ integrity: { can_close: false, summary_confirmed: true }, items, replacementsKnown: false })
+      .find(blocker => blocker.id === 'rejected').text).toBe('1 peça reprovada');
+    expect(buildClosingBlockers({ integrity: { can_close: false, summary_confirmed: true }, items })
+      .find(blocker => blocker.id === 'rejected').text).toBe('1 peça reprovada (1 sem reposição aberta)');
+    renderPanel({ replacements: [], replacementsKnown: false, replacementsError: new Error('falha') });
+    expect(screen.queryByText('Sem ordem de reposição aberta')).not.toBeInTheDocument();
+    expect(screen.getByText(/Ordens de reposição indisponíveis/)).toBeInTheDocument();
+  });
+  it('avisa quando o histórico de leituras é parcial', () => {
+    renderPanel({ readingsTruncated: true });
+    expect(screen.getByRole('note')).toHaveTextContent('Histórico parcial');
+  });
+});

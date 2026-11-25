@@ -77,7 +77,28 @@ const LOT_LIVE_QUERY_OPTIONS = {
   ...LOT_QUERY_OPTIONS,
   meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 15_000, recoveryStaleTimeMs: 5 * 60_000 },
 };
-const LOT_READINGS_LIMIT = 5000;
+const LOT_READINGS_LIMIT = 20_000;
+const LOT_READINGS_PAGE = 1000;
+
+// Lê o histórico do pedido em páginas, do mais recente para o mais antigo.
+// Acima do limite, devolve as leituras mais recentes e avisa que o histórico é parcial.
+export async function fetchLotPieceReadings(lotId, signal) {
+  const rows = [];
+  for (let offset = 0; offset < LOT_READINGS_LIMIT; offset += LOT_READINGS_PAGE) {
+    if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+    const { data, error } = await runLotDetailQuery(supabase
+      .from('production_stage_readings')
+      .select('id, piece_id, step_name, cell_name, station_name, machine_name, operator, operator_name_snapshot, status, notes, created_at')
+      .eq('lot_id', lotId)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + LOT_READINGS_PAGE - 1), 'o histórico de leituras', signal);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < LOT_READINGS_PAGE) return { rows, truncated: false };
+  }
+  return { rows, truncated: true };
+}
 
 async function runLotDetailQuery(request, label, signal) {
   let timeoutId;
@@ -330,19 +351,7 @@ function LotIntegrityPanelData({ lot, cacheScope, children }) {
   // Histórico de leituras do pedido: quando, onde e quem registrou cada etapa de cada peça.
   const readingsQuery = useQuery({
     queryKey: ['lot-piece-readings', lotId, ...cacheScope],
-    queryFn: async ({ signal }) => {
-      const { data, error } = await runLotDetailQuery(
-        supabase
-          .from('production_stage_readings')
-          .select('id, piece_id, step_name, cell_name, station_name, machine_name, operator, operator_name_snapshot, status, notes, created_at')
-          .eq('lot_id', lotId)
-          .order('created_at', { ascending: false })
-          .range(0, LOT_READINGS_LIMIT - 1),
-        'o histórico de leituras', signal
-      );
-      if (error) throw error;
-      return data || [];
-    },
+    queryFn: ({ signal }) => fetchLotPieceReadings(lotId, signal),
     ...sharedQueryOptions,
     ...LOT_LIVE_QUERY_OPTIONS,
     enabled: Boolean(lotId) && activeTab === 'integrity',
@@ -454,10 +463,13 @@ function LotIntegrityPanelData({ lot, cacheScope, children }) {
     integrityError: integrityQuery.error || piecesQuery.error,
     retryIntegrity: () => Promise.all([integrityQuery.refetch(), piecesQuery.refetch()]),
     identifierPieces: piecesQuery.data || [],
-    pieceReadings: readingsQuery.data || [],
+    pieceReadings: readingsQuery.data?.rows || [],
+    readingsTruncated: readingsQuery.data?.truncated === true,
     loadingReadings: readingsQuery.isLoading,
     readingsError: readingsQuery.error,
     pieceReplacements: replacementsQuery.data || [],
+    loadingReplacements: replacementsQuery.isLoading,
+    replacementsError: replacementsQuery.error,
     piecesUpdatedAt: Math.max(piecesQuery.dataUpdatedAt || 0, readingsQuery.dataUpdatedAt || 0),
     missingFilterRequest,
     setMissingFilterRequest,
@@ -976,7 +988,7 @@ export default function LotIntegrity() {
         refetchCatalog({ throwOnError: true }),
         ...(requestedCode || requestedBatchId ? [refetchLink({ throwOnError: true })] : []),
         ...(selectedBatchId ? [refetchSelected({ throwOnError: true })] : []),
-        ...expandedLotIds.flatMap(lotId => ['lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'outOfFlowReadings', 'integrityAuditLogs']
+        ...expandedLotIds.flatMap(lotId => ['lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'outOfFlowReadings', 'integrityAuditLogs', 'lot-piece-readings', 'lot-piece-replacements']
           .map(key => qc.refetchQueries({ queryKey: [key, lotId], type: 'active' }, { throwOnError: true }))),
       ]);
       toast.success('Dados atualizados!');
@@ -1258,15 +1270,19 @@ export default function LotIntegrity() {
                     logsError,
                     refetchLogs,
                     pieceReadings,
+                    readingsTruncated,
                     loadingReadings,
                     readingsError,
                     pieceReplacements,
+                    loadingReplacements,
+                    replacementsError,
                     piecesUpdatedAt,
                     missingFilterRequest,
                     setMissingFilterRequest,
                   }) => {
                   const stageNames = Object.fromEntries((effectiveIntegrity?.stages || []).filter(stage => stage?.stage_code)
                     .map(stage => [canonicalStep(stage.stage_code), stage.stage_label]));
+                  const replacementsKnown = !loadingReplacements && !replacementsError;
                   const missingItems = loadingIdentifiers || identifiersError ? [] : enrichMissingPieces({
                     pieces: identifierPieces, readings: pieceReadings, replacements: pieceReplacements,
                   });
@@ -1335,7 +1351,7 @@ export default function LotIntegrity() {
                                   </div>
                                 )}
                                 <p className="text-[11px] text-muted-foreground">O fechamento exige 100% de peças aprovadas e nenhuma reposição/retrabalho aberto.</p>
-                                {!loadingIdentifiers && !identifiersError && <LotClosingBlockers integrity={effectiveIntegrity} items={missingItems} labels={stageNames}
+                                {!loadingIdentifiers && !identifiersError && <LotClosingBlockers integrity={effectiveIntegrity} items={missingItems} labels={stageNames} replacementsKnown={replacementsKnown}
                                   onFilter={setMissingFilterRequest} />}
                               </div>
 
@@ -1422,6 +1438,9 @@ export default function LotIntegrity() {
                               readingsLoading={loadingReadings}
                               readingsError={readingsError}
                               replacements={pieceReplacements}
+                              replacementsKnown={replacementsKnown}
+                              replacementsError={replacementsError}
+                              readingsTruncated={readingsTruncated}
                               onCopyLink={copyPieceLink ? pieceId => copyPieceLink(pieceId, lot.lot_id) : null}
                               consultationHref={canOpenPiece && isUuid(lot.lot_id) ? `/consulta-pedidos?kind=lot&id=${encodeURIComponent(lot.lot_id)}` : null}
                               exportTitle={`Peças faltantes · Lote ${selectedGeneralLot?.general_lot_code || ''} · Pedido ${lot.order_number || lot.lot_code || ''}`}

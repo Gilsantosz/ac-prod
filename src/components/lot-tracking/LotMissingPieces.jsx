@@ -186,6 +186,7 @@ function PieceHistory({ item, labels }) {
 export default function LotMissingPieces({
   pieces = [], loading = false, error = null, onRetry, onOpenPiece = null, stages = [],
   readings = [], readingsLoading = false, readingsError = null, replacements = [],
+  replacementsKnown = true, replacementsError = null, readingsTruncated = false,
   onCopyLink = null, consultationHref = null, exportTitle = 'Peças faltantes', filterRequest = null,
 }) {
   const [situation, setSituation] = useState('all');
@@ -320,6 +321,8 @@ export default function LotMissingPieces({
             </div>
           </div>
           {readingsError && <p className="lot-missing-muted">Histórico de leituras indisponível agora; a lista mostra a situação atual das peças.</p>}
+          {readingsTruncated && <p className="lot-missing-muted" role="note">Histórico parcial: este pedido tem mais leituras do que o limite exibido. São mostradas as mais recentes; o tempo parado de peças sem leitura nesse intervalo pode estar superestimado.</p>}
+          {replacementsError && <p className="lot-missing-muted">Ordens de reposição indisponíveis agora; a ligação entre peça reprovada e reposição não pôde ser conferida.</p>}
 
           {sorted.length === 0 ? <p className="py-4 text-center text-xs text-muted-foreground">Nenhuma peça faltante corresponde aos filtros.</p>
             : <ul className="lot-missing-list">
@@ -353,7 +356,7 @@ export default function LotMissingPieces({
                           ? <button type="button" className="lot-missing-inline-link" onClick={() => onOpenPiece(item.replacementPiece.id)}>peça {pieceCode(item.replacementPiece)}</button>
                           : `peça ${pieceCode(item.replacementPiece)}`} em {stageName(canonicalStep(item.replacementPiece.current_stage), labels)}</>}
                       </span>}
-                      {item.kind === 'rejected' && !item.replacementOrder && <span className="lot-missing-muted">Sem ordem de reposição aberta</span>}
+                      {item.kind === 'rejected' && !item.replacementOrder && replacementsKnown && <span className="lot-missing-muted">Sem ordem de reposição aberta</span>}
                     </span>
                     <span className="lot-missing-trace">
                       <RouteSteps item={item} labels={labels} />

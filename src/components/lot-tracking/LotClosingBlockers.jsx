@@ -5,7 +5,7 @@ const STAGE_ORDER = ['cut', 'edge', 'drill', 'cnc', 'maranello', 'joinery', 'sep
 const plural = (count, one, many) => `${count.toLocaleString('pt-BR')} ${count === 1 ? one : many}`;
 
 // Motivos objetivos que impedem o fechamento, a partir das peças do pedido e do resumo do servidor.
-export function buildClosingBlockers({ integrity, items = [], labels = {} }) {
+export function buildClosingBlockers({ integrity, items = [], labels = {}, replacementsKnown = true }) {
   if (!integrity || integrity.can_close) return [];
   const name = step => labels[step] || stageLabel(step);
   const blockers = [];
@@ -20,7 +20,8 @@ export function buildClosingBlockers({ integrity, items = [], labels = {} }) {
   });
   const count = kind => items.filter(item => item.kind === kind).length;
   const rejected = items.filter(item => item.kind === 'rejected');
-  const rejectedWithoutOrder = rejected.filter(item => !item.replacementOrder).length;
+  // Sem a leitura das reposições, não se afirma que a peça está sem reposição.
+  const rejectedWithoutOrder = replacementsKnown ? rejected.filter(item => !item.replacementOrder).length : 0;
   if (rejected.length) blockers.push({ id: 'rejected', tone: 'rose', icon: XCircle,
     text: `${plural(rejected.length, 'peça reprovada', 'peças reprovadas')}${rejectedWithoutOrder ? ` (${plural(rejectedWithoutOrder, 'sem', 'sem')} reposição aberta)` : ''}`,
     filter: { situation: 'rejected' } });
@@ -35,8 +36,8 @@ export function buildClosingBlockers({ integrity, items = [], labels = {} }) {
   return blockers;
 }
 
-export default function LotClosingBlockers({ integrity, items, labels, onFilter }) {
-  const blockers = buildClosingBlockers({ integrity, items, labels });
+export default function LotClosingBlockers({ integrity, items, labels, onFilter, replacementsKnown = true }) {
+  const blockers = buildClosingBlockers({ integrity, items, labels, replacementsKnown });
   if (!blockers.length) return null;
   return <section className="lot-closing-blockers" aria-labelledby="lot-closing-blockers-title">
     <h5 id="lot-closing-blockers-title">O que impede o fechamento</h5>
