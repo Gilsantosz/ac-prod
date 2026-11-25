@@ -8,7 +8,7 @@ import {
 import VisualIcon from '@/components/ui/VisualIcon';
 import { Button } from '@/components/ui/button';
 import { ReferencePanel } from '@/components/design/ReferencePage';
-import { MesKpi, MesRankedChart, MesStatusDonut, MesTrendChart } from '@/components/traceability/MesDashboardCharts';
+import { MesKpi, MesRankedChart, MesTrendChart } from '@/components/traceability/MesDashboardCharts';
 import { useAuth } from '@/lib/AuthContext';
 import { useSectors } from '@/hooks/useSectors';
 import { useCells } from '@/hooks/useCells';
@@ -33,8 +33,14 @@ import { buildDailyTrend, fetchMesAlerts } from '@/lib/mesAlertsDashboard';
 import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
 import {
   ageLabel, alertServerSearch, applyShiftFilters, buildCellBoard, buildDataHealth, buildProductionTrend, consolidateRoute, fetchLotOrders, fetchLotRouteMetrics,
-  fetchShiftCenterSummary, groupAlertsByCause, isOlderThan, orderRouteRows, rankLots, ROUTE_STAGES, sameName, shiftPeriod, stageCodeForCell,
+  fetchShiftCenterSummary, fetchStalledPieces, groupAlertsByCause, isOlderThan, orderRouteRows, rankLots, ROUTE_STAGES, sameName, shiftPeriod, stageCodeForCell,
+  summarizeStalledPieces,
 } from '@/lib/shiftCenter';
+import { currentShiftName, defaultShiftFor, shiftClock } from '@/lib/shiftClock';
+import { buildCellPace, PACE_STATUS, unitProjection } from '@/lib/shiftCenterPace';
+import { buildAttentionItems, buildHandoverText } from '@/lib/shiftCenterAttention';
+import { buildMachineStatus, fetchShiftMachineStatusSources } from '@/lib/shiftMachineStatus';
+import { AttentionPanel, HandoverPanel, PaceChart, ShiftClockStrip, StalledPanel } from '@/components/management/ShiftCenterLive';
 import ShiftCenterShortcuts from '@/components/management/ShiftCenterShortcuts';
 import ShiftMachineStatusPanel from '@/components/management/ShiftMachineStatusPanel';
 import { markShiftCenterTrail } from '@/lib/shiftCenterNavigation';
@@ -44,6 +50,8 @@ import '@/styles/shift-center.css';
 
 const REFRESH_MS = 60_000;
 const SLOW_REFRESH_MS = 5 * REFRESH_MS;
+// Hoje: a assinatura de produção renova as leituras a cada bipe, no máximo a cada 20 s.
+const LIVE_REFRESH_MS = 20_000;
 const SEARCH_DELAY_MS = 400;
 const EMPTY = Object.freeze([]);
 // Orçamento de atualização, como no painel: avisos remotos não relêem antes do intervalo e erro espera o Atualizar.
@@ -97,14 +105,18 @@ function PanelLink({ to, children }) {
 
 const cellHref = cell => `/?cell=${encodeURIComponent(cell)}`;
 
-function CellBoard({ board, loading, error, partialExternal, periodLabel = 'Hoje' }) {
-  return <ReferencePanel title="Meta x realizado por célula" icon={Target}
-    description={`${periodLabel}, na mesma base do painel de produtividade. Peças, metros e chapas não são somados. Toque na célula para abrir o painel dela.`}
+function CellBoard({ board, loading, error, partialExternal, periodLabel = 'Hoje', paceByKey = {} }) {
+  return <ReferencePanel title="Metas e ritmo por célula" icon={Target}
+    description={`${periodLabel}, na mesma base do painel de produtividade. Peças, metros e chapas não são somados. Ritmo e projeção consideram o turno escolhido. Toque na célula para abrir o painel dela.`}
     actions={<PanelLink to="/">Painéis</PanelLink>}>
     <PanelState loading={loading} error={error} empty={!board.rows.length && 'Nenhuma meta ou produção registrada neste recorte.'}>
       <ul className="space-y-2.5" aria-label="Células do turno">
         {board.rows.map(row => {
-          const tone = row.state === 'confirmed' ? toneFor(row.attainment) : 'slate';
+          const pace = paceByKey[row.key];
+          const paceInfo = pace && PACE_STATUS[pace.status];
+          // No meio do turno a cor segue a projeção: 50% às 09h pode estar no ritmo.
+          const projecting = pace && ['on_track', 'at_risk', 'off_track'].includes(pace.status);
+          const tone = projecting ? paceInfo.tone : row.state === 'confirmed' ? toneFor(row.attainment) : 'slate';
           const isBottleneck = board.bottleneck?.key === row.key;
           return <li key={row.key}>
             <Link to={cellHref(row.cell)} className={`lf-shift-row border px-3.5 py-3 ${isBottleneck ? 'border-rose-500/40 bg-rose-500/[0.05]' : 'border-border/50 bg-secondary/20'}`}>
@@ -125,6 +137,9 @@ function CellBoard({ board, loading, error, partialExternal, periodLabel = 'Hoje
                     : row.state === 'no_production' ? 'Meta prevista sem apontamento até agora.' : 'Produção sem meta cadastrada nesta unidade.'}
                 {row.readings > 0 && <> · <Inline icon={ScanLine} />{fmt(row.readings)} bipagens, última às {timeLabel(row.lastReadingAt)}</>}
               </p>
+              {pace && ['on_track', 'at_risk', 'off_track'].includes(pace.status) && <p className="lf-shift-pace-line" data-tone={paceInfo.tone}>
+                <strong>{paceInfo.label}</strong> · ritmo {fmt(pace.currentRate)} {row.unitLabel}/h · precisa de {fmt(pace.neededRate)} {row.unitLabel}/h · projeção {fmt(pace.projected)} ({fmt(pace.projectedAttainment)}%)
+              </p>}
             </Link>
           </li>;
         })}
@@ -267,16 +282,21 @@ function DataHealthPanel({ items, loading }) {
 
 const KPI_COLOR = { rose: '#ff4562', violet: '#9146f4', green: '#1dc89b', blue: '#289df2', amber: '#f5a524' };
 const stageColor = progress => progress >= 100 ? '#19bf99' : progress >= 60 ? '#289df2' : progress >= 30 ? '#ffd231' : '#ff963d';
-const ROUTE_STATUS_COLORS = { completed: '#1dc89b', pending: '#ffc52c', replacement: '#ff4562' };
 const EMPTY_FILTERS = { cell: '', lot: '', orderId: '', status: '', search: '' };
-const SHIFT_PANEL_IDS = ['goals', 'routeKpi', 'replacementsKpi', 'alertsKpi', 'routeStages', 'routeStatus', 'cellGoals', 'productionTrend', 'orders', 'machines', 'cellBoard', 'lots', 'replacements', 'alerts', 'health'];
+// "Situação do roteiro" (rosca) repetia o % do card Roteiro concluído e "Meta x
+// realizado por célula" repetia o detalhamento por célula: viraram o Ritmo das
+// células (realizado x projeção) e o painel único Metas e ritmo por célula.
+const SHIFT_PANEL_IDS = ['goals', 'routeKpi', 'replacementsKpi', 'alertsKpi', 'attention', 'pace', 'productionTrend', 'routeStages', 'stalled', 'handover',
+  'orders', 'machines', 'cellBoard', 'lots', 'replacements', 'alerts', 'health'];
 const SHIFT_GRID = {
   ...Object.fromEntries(SHIFT_PANEL_IDS.slice(0, 4).map((id, index) => [id, { x: index * 3, y: 0, w: 3, h: 6 }])),
-  ...Object.fromEntries(SHIFT_PANEL_IDS.slice(4, 8).map((id, index) => [id, { x: index * 3, y: 6, w: 3, h: 8 }])),
-  orders: { x: 0, y: 14, w: 12, h: 10 }, machines: { x: 0, y: 24, w: 12, h: 16 },
-  cellBoard: { x: 0, y: 40, w: 6, h: 14 }, lots: { x: 6, y: 40, w: 6, h: 14 },
-  replacements: { x: 0, y: 54, w: 6, h: 12 }, alerts: { x: 6, y: 54, w: 6, h: 12 },
-  health: { x: 0, y: 66, w: 12, h: 8 },
+  attention: { x: 0, y: 6, w: 6, h: 12 }, pace: { x: 6, y: 6, w: 6, h: 12 },
+  productionTrend: { x: 0, y: 18, w: 6, h: 9 }, routeStages: { x: 6, y: 18, w: 6, h: 9 },
+  stalled: { x: 0, y: 27, w: 6, h: 12 }, handover: { x: 6, y: 27, w: 6, h: 12 },
+  orders: { x: 0, y: 39, w: 12, h: 10 }, machines: { x: 0, y: 49, w: 12, h: 16 },
+  cellBoard: { x: 0, y: 65, w: 6, h: 14 }, lots: { x: 6, y: 65, w: 6, h: 14 },
+  replacements: { x: 0, y: 79, w: 6, h: 12 }, alerts: { x: 6, y: 79, w: 6, h: 12 },
+  health: { x: 0, y: 91, w: 12, h: 8 },
 };
 const SHIFT_LAYOUT = { profileField: 'shift_center_layout', normalWidth: 3, defaultHeight: 8, rowHeight: 27, gap: 16,
   defaultHalfPanels: SHIFT_PANEL_IDS.filter(id => !['orders', 'machines', 'health'].includes(id)),
@@ -307,8 +327,10 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const queryClient = useQueryClient();
   const layout = useDashboardLayout(SHIFT_PANEL_IDS, SHIFT_LAYOUT);
   const today = todayInSaoPaulo();
-  const [shift, setShift] = useState('all');
+  const [shiftChoice, setShift] = useState(null);
   const [periodValue, setPeriodValue] = useState('today');
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(timer); }, []);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const setFilter = (name, value) => setFilters(old => ({ ...old, [name]: value, ...(name === 'lot' && { orderId: '' }) }));
   const cellNames = useMemo(() => (scope.cellNames === undefined ? (authorizedCells || []).map(cell => cell.name) : scope.cellNames)
@@ -332,7 +354,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   // Cada período aguarda sua própria base completa. A atualização da mesma
   // consulta mantém o resultado anterior, sem atribuí-lo a um intervalo novo.
   const productionQuery = { ...QUERY, refetchInterval: ranged ? SLOW_REFRESH_MS : REFRESH_MS,
-    meta: budget(ranged ? SLOW_REFRESH_MS : REFRESH_MS) };
+    meta: budget(ranged ? SLOW_REFRESH_MS : LIVE_REFRESH_MS) };
   const slowQuery = { ...QUERY, refetchInterval: SLOW_REFRESH_MS, meta: budget(SLOW_REFRESH_MS) };
 
   const production = useQuery({ queryKey: [...key, 'production', scope.cellNames, range.from], ...productionQuery,
@@ -341,7 +363,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
     queryFn: ({ signal }) => fetchDashboardGoalContext(today, ANNUAL_FILTER_DISABLED, { ...readOptions, signal }) });
   const external = useQuery({ queryKey: [...key, 'external', scope.cellNames, range.from], ...slowQuery,
     queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(today, ANNUAL_FILTER_DISABLED, { ...readOptions, dateRange: { from: range.from, to: range.to }, partitioned: true, signal }) });
-  const summary = useQuery({ queryKey: [...key, 'summary'], ...QUERY, meta: budget(REFRESH_MS), queryFn: ({ signal }) => fetchShiftCenterSummary({ signal }) });
+  const summary = useQuery({ queryKey: [...key, 'summary'], ...QUERY, meta: budget(LIVE_REFRESH_MS), queryFn: ({ signal }) => fetchShiftCenterSummary({ signal }) });
 
   // A fila mantém no máximo duas leituras também nas renovações e invalidações.
   // O lote selecionado tem prioridade entre os pendentes, sem omitir os demais.
@@ -359,6 +381,9 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
     staleTime: 2 * SLOW_REFRESH_MS, meta: budget(2 * SLOW_REFRESH_MS), queryFn: ({ signal }) => fetchLotOrders(filters.lot, { signal }) });
 
   const shifts = useMemo(() => [...new Set([...(goals.data?.goals || []), ...(goals.data?.machineGoals || [])].map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goals.data]);
+  // Hoje a Central abre no turno do relógio (quando ele tem meta e já começou); o usuário pode trocar.
+  const shift = shiftChoice ?? (ranged || !goals.data ? 'all' : defaultShiftFor(shifts, now));
+  const clock = useMemo(() => (ranged ? null : shiftClock(shift, { now, availableShifts: shifts })), [ranged, shift, now, shifts]);
   const analysisStatus = production.isError || goals.isError || external.isError || cellConfiguration.error ? 'error'
     : production.data && goals.data && external.data && cellConfiguration.data && cellConfiguration.isFetched ? 'ready' : 'loading';
   const analysis = useMemo(() => {
@@ -427,14 +452,42 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
     { key: 'completed', name: 'Concluídas', count: route.totals.completed }, { key: 'pending', name: 'Pendentes', count: route.totals.pending },
     { key: 'replacement', name: 'Aguard. reposição', count: route.totals.replacement },
   ];
-  const cellRows = fullBoard.rows.filter(row => row.attainment != null || row.progress != null).map(row => ({ key: row.key, cell: row.cell, name: row.cell,
-    count: Math.round((row.attainment ?? row.progress) * 10) / 10,
-    detail: `${fmt(row.produced)}${row.target != null ? ` de ${fmt(row.target)}` : ''} ${row.unitLabel}${row.state === 'confirmed' ? '' : ' · parcial, atingimento não confirmado'}` }));
   const cellForStage = code => cellNames.find(name => stageCodeForCell(name) === code) || '';
   const toggleCell = name => { if (name) setFilter('cell', sameName(filters.cell, name) ? '' : name); };
   const activeFilters = Object.values(filters).filter(Boolean).length;
+
+  // Mesma leitura do painel Máquinas agora (mesma chave): a lista de atenção não abre consulta nova.
+  const machineSources = useQuery({ queryKey: [...key, 'machine-status'], queryFn: ({ signal }) => fetchShiftMachineStatusSources({ date: today, signal }),
+    refetchInterval: 60_000, staleTime: 30_000, retry: false, refetchOnWindowFocus: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 60_000, recoveryStaleTimeMs: 60_000 } });
+  const machineRows = useMemo(() => (machineSources.data ? buildMachineStatus({ ...machineSources.data, now: now.getTime(), cellNames: filters.cell ? [filters.cell] : cellNames }).rows : null),
+    [machineSources.data, now, filters.cell, cellNames]);
+  // Peças dos lotes abertos sem movimento há mais de 24 h (contagem + até 2.000 linhas mais antigas).
+  const openLots = rankedLots.active;
+  const stalledQuery = useQuery({ queryKey: [...key, 'stalled', openLots.map(lot => lot.batch_id).join(',')], enabled: can.lots && openLots.length > 0,
+    ...QUERY, refetchInterval: SLOW_REFRESH_MS, staleTime: SLOW_REFRESH_MS, meta: budget(SLOW_REFRESH_MS),
+    queryFn: ({ signal }) => fetchStalledPieces(openLots.map(lot => lot.batch_id), { signal }) });
+  const stalled = stalledQuery.data ? summarizeStalledPieces(stalledQuery.data, openLots)
+    : can.lots && !openLots.length && summary.data ? { total: 0, byStage: [], byLot: [] } : null;
+  // Ritmo e projeção por célula no turno escolhido.
+  const pace = analysisStatus === 'ready' ? buildCellPace(analysis.cells, clock) : EMPTY;
+  const paceByKey = Object.fromEntries(pace.map(row => [row.key, row]));
+  const visiblePace = filters.cell ? pace.filter(row => sameName(row.cell, filters.cell)) : pace;
+  const attention = buildAttentionItems({
+    pace: visiblePace, clock, stalled: can.lots ? stalled : null, replacements: can.replacements ? replacements : null,
+    alerts: can.alerts ? alertCauses : null, machines: machineRows, routeHeaviest: can.lots ? route.heaviest : null, cellHref,
+  });
+  const unitsWithProjection = (analysis.displayUnits || []).map(row => ({ ...row, projection: clock?.projectable && row.target != null ? unitProjection(row, clock) : null }));
+  const handoverReady = analysisStatus === 'ready' && !summary.isLoading;
+  const handoverText = handoverReady ? buildHandoverText({ sectorName: scope.name, date: today, clock, units: unitsWithProjection, pace: visiblePace, attention,
+    route: can.lots ? route : null, replacements: can.replacements ? replacements : null, alerts: can.alerts ? alertCauses : null, generatedAt: now }) : '';
+  // Cobertura de pessoas abre já no recorte da Central (dados de pessoas ficam na página deles).
+  const coverageParams = new URLSearchParams({ from: range.from, to: range.to, sector: scope.id });
+  for (const name of filters.cell ? [filters.cell] : cellNames) coverageParams.append('cell', name);
+  if (shift !== 'all') coverageParams.append('shift', shift);
+  const coverageSearch = coverageParams.toString();
   const panels = [
-    { id: 'goals', title: 'Metas por unidade', node: <ShiftGoalCard units={analysis.displayUnits} loading={mainLoading} error={analysisStatus === 'error'} ranged={ranged} /> },
+    { id: 'goals', title: 'Metas por unidade', node: <ShiftGoalCard units={analysis.displayUnits} loading={mainLoading} error={analysisStatus === 'error'} ranged={ranged} clock={clock} /> },
     ...(can.lots ? [{ id: 'routeKpi', title: 'Roteiro concluído', node: <MesKpi as={Link} to={view.selectedLot ? `/acompanhamento-lotes?generalLot=${encodeURIComponent(view.lotCode)}` : '/acompanhamento-lotes'} label="Roteiro concluído" icon={Factory} tone="blue" color={KPI_COLOR.blue}
         value={route.totals.progress == null ? (routeLoading ? '…' : '—') : `${fmt(route.totals.progress)}%`} sparkline={route.stages.map(stage => stage.progress ?? 0)} sparklineLabel="Andamento por etapa do roteiro (%)"
         helper={`${fmt(route.totals.completed)} de ${fmt(route.totals.required)} peças-etapa concluídas`}
@@ -453,20 +506,13 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
           : <MesRankedChart rows={stageRows} unit="%" max={100} valueName="Concluído" label="Filtrar pela etapa do roteiro" colorFor={row => stageColor(row.count)}
             onSelect={entry => toggleCell(cellForStage((entry?.payload || entry)?.key))}
             emptyText={routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Nenhuma peça em roteiro neste recorte.'} />}
+        {can.lots && route.totals.required > 0 && <ChartNote>{routeScope} · {statusRows.map(row => `${row.name}: ${fmt(row.count)}`).join(' · ')} (peças × etapas).</ChartNote>}
         {can.lots && (route.missing > 0 || routeErrors > 0) && <ChartNote>{routeErrors ? `${routeErrors} lote(s) sem roteiro confirmado; ` : ''}{fmt(route.loaded)} de {fmt(visibleLots.length)} lote(s) somados{routeLoading ? '…' : '.'}</ChartNote>}
       </section> },
-    { id: 'routeStatus', title: 'Situação do roteiro', node: <section className="mes-chart-card" aria-label="Situação do roteiro"><h2>Situação do roteiro</h2>
-        {route.totals.required > 0 ? <MesStatusDonut rows={statusRows} colorOf={row => ROUTE_STATUS_COLORS[row.key]} centerValue={`${fmt(route.totals.progress)}%`} centerLabel="do roteiro concluído" />
-          : <p className="mes-chart-empty">{routeLoading ? 'Consolidando o roteiro dos lotes…' : 'Sem peças em roteiro neste recorte.'}</p>}
-        {route.totals.required > 0 && <ChartNote>{routeScope} · peças × etapas do percurso.</ChartNote>}
-      </section> },
-    { id: 'cellGoals', title: 'Meta x realizado por célula', node: <section className="mes-chart-card" aria-label="Meta x realizado por célula"><h2>Meta x realizado por célula</h2>
-        <MesRankedChart rows={cellRows} unit="%" max={Math.max(100, ...cellRows.map(row => row.count))} valueName="Atingimento" label="Filtrar pela célula"
-          colorFor={row => (filters.cell && !sameName(row.cell, filters.cell) ? '#aeb8c6' : row.count >= 100 ? '#19bf99' : row.count >= 80 ? '#ffd231' : '#ff4562')}
-          onSelect={entry => toggleCell((entry?.payload || entry)?.cell)}
-          emptyText={mainLoading ? 'Carregando produção e metas…' : analysisStatus === 'error' ? 'Produção e metas não confirmadas. Use Atualizar.' : 'Nenhuma célula com meta e produção no período.'} />
-        {cellRows.length > 0 && <ChartNote>{periodLabel} · cada célula na sua unidade (Bordo em metros).</ChartNote>}
-      </section> },
+    { id: 'attention', title: 'Atenção agora', node: <AttentionPanel items={attention} loading={mainLoading || summary.isLoading} /> },
+    { id: 'pace', title: 'Ritmo das células', node: <PaceChart pace={pace} clock={clock} loading={mainLoading} ranged={ranged} onSelect={toggleCell} /> },
+    { id: 'stalled', title: 'Peças paradas', node: <StalledPanel stalled={stalled} loading={summary.isLoading || stalledQuery.isLoading} error={stalledQuery.isError} unavailable={!can.lots} /> },
+    { id: 'handover', title: 'Passagem de turno', node: <HandoverPanel text={handoverText} ready={handoverReady} /> },
     { id: 'productionTrend', title: 'Evolução do realizado', node: <section className="mes-chart-card mes-trend-card" aria-label="Evolução do realizado"><h2>Evolução do realizado {trend.hourly ? 'por hora' : 'por dia'}</h2>
         {trend.series.length ? <MesTrendChart data={trend.data} series={trend.series} allowDecimals />
           : <p className="mes-chart-empty">{mainLoading ? 'Carregando produção…' : trend.hourly && trend.withoutHour ? 'As baixas de hoje não informam a hora. Use um período maior para ver a evolução por dia.' : 'Nenhum apontamento no período.'}</p>}
@@ -476,7 +522,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
       loading={orders.isLoading || (!routes[filters.lot] && !routeQueries[lotIds.indexOf(filters.lot)]?.isError)} error={orders.isError || routeQueries[lotIds.indexOf(filters.lot)]?.isError}
       selectedId={filters.orderId} onSelect={id => setFilter('orderId', id)} /> }] : []),
     { id: 'machines', title: 'Máquinas agora', node: <ShiftMachineStatusPanel date={today} cellNames={filters.cell ? [filters.cell] : cellNames} queryKey={key} /> },
-    { id: 'cellBoard', title: 'Detalhamento de metas por célula', node: <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} periodLabel={periodLabel} /> },
+    { id: 'cellBoard', title: 'Detalhamento de metas por célula', node: <CellBoard board={board} loading={mainLoading} error={analysisStatus === 'error'} partialExternal={partialExternal} periodLabel={periodLabel} paceByKey={paceByKey} /> },
     ...(can.lots ? [{ id: 'lots', title: 'Lotes em produção', node: <LotsPanel lots={lots} loading={summary.isLoading} error={summary.isError} selectedId={filters.lot} onSelect={id => setFilter('lot', filters.lot === id ? '' : id)} /> }] : []),
     ...(can.replacements ? [{ id: 'replacements', title: 'Reposições por pedido', node: <ReplacementsPanel replacements={replacements} loading={summary.isLoading} error={summary.isError} /> }] : []),
     ...(can.alerts ? [{ id: 'alerts', title: 'Causas dos alertas', node: <AlertsPanel alerts={alertCauses} loading={alerts.isLoading} error={alerts.isError} quality={can.quality ? quality : null} /> }] : []),
@@ -486,7 +532,8 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   return <div className="mes-reference mes-dashboard lf-shift-center mx-auto max-w-[1700px]" data-reference-page="shift-center" onClickCapture={rememberTrail}>
     <header className="mes-dashboard-header">
       <div className="min-w-0"><h1>Central do Turno</h1>
-        <p className="lf-shift-subtitle">{scope.name || 'Setor'} · {today.split('-').reverse().join('/')}{updatedAt ? ` · Atualizado às ${timeLabel(new Date(updatedAt).toISOString())}` : ''}</p></div>
+        <p className="lf-shift-subtitle">{scope.name || 'Setor'} · {today.split('-').reverse().join('/')}{updatedAt ? ` · Atualizado às ${timeLabel(new Date(updatedAt).toISOString())}` : ''}</p>
+        <ShiftClockStrip clock={clock} live={!ranged} ranged={ranged} /></div>
       <div className="mes-primary-filters">
         <label className="mes-period-control"><span>Período</span><CalendarDays aria-hidden="true" />
           <select aria-label="Período" value={periodValue} onChange={event => setPeriodValue(event.target.value)}>
@@ -510,11 +557,11 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
       <label><span className="sr-only">Situação dos lotes</span><select aria-label="Situação dos lotes" value={filters.status} onChange={event => setFilter('status', event.target.value)}>
         <option value="">Todas as situações</option><option value="active">Em produção</option><option value="done">Produção concluída</option></select></label>
       <label><span className="sr-only">Turno</span><select aria-label="Turno da central" value={shift} onChange={event => setShift(event.target.value)}>
-        <option value="all">Dia inteiro</option>{shifts.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        <option value="all">Dia inteiro</option>{shifts.map(item => <option key={item} value={item}>{item}{!ranged && item === currentShiftName(now) ? ' (agora)' : ''}</option>)}</select></label>
       <button type="button" className="lf-shift-clear" disabled={!activeFilters} onClick={() => setFilters(EMPTY_FILTERS)}><FilterX aria-hidden="true" />Limpar filtros{activeFilters > 0 && <span aria-label={`${activeFilters} filtro(s) aplicado(s)`}>{activeFilters}</span>}</button>
     </div>
 
-    <ShiftCenterShortcuts user={user} pathname="/central-turno" />
+    <ShiftCenterShortcuts user={user} pathname="/central-turno" searchByPath={{ '/capacidade-pessoas': coverageSearch }} />
 
     <section aria-label="Indicadores do turno">
       <SortablePanels panels={panels} order={layout.order} sizes={layout.sizes} grid={layout.grid} layoutOptions={SHIFT_LAYOUT}

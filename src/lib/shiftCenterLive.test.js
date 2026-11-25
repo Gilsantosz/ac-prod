@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { currentShiftName, defaultShiftFor, formatHours, shiftClock } from './shiftClock';
+import { buildCellPace, paceFor, unitProjection } from './shiftCenterPace';
+import { buildAttentionItems, buildHandoverText } from './shiftCenterAttention';
+import { summarizeStalledPieces } from './shiftCenter';
+
+// 12:00 UTC = 09:00 em São Paulo: 3 h do 1º turno (06–14).
+const NINE = new Date('2026-11-17T12:00:00Z');
+
+describe('relógio do turno', () => {
+  it('identifica o turno pelo horário de Brasília, inclusive o 3º turno da madrugada', () => {
+    expect(currentShiftName(NINE)).toBe('1º Turno');
+    expect(currentShiftName(new Date('2026-11-17T18:30:00Z'))).toBe('2º Turno');
+    expect(currentShiftName(new Date('2026-11-17T05:00:00Z'))).toBe('3º Turno');
+  });
+  it('mede o tempo decorrido e restante do turno e do dia com meta', () => {
+    expect(shiftClock('1º Turno', { now: NINE })).toMatchObject({ elapsedHours: 3, totalHours: 8, remainingHours: 5, projectable: true, startLabel: '06:00', endLabel: '14:00' });
+    const day = shiftClock('all', { now: NINE, availableShifts: ['1º Turno', '2º Turno'] });
+    expect(day).toMatchObject({ totalHours: 16, elapsedHours: 3, label: '2 turnos com meta', endLabel: '22:00' });
+    expect(shiftClock('all', { now: NINE, availableShifts: [] })).toBeNull();
+  });
+  it('abre no turno atual só quando ele tem meta e já começou', () => {
+    expect(defaultShiftFor(['1º Turno', '2º Turno'], NINE)).toBe('1º Turno');
+    expect(defaultShiftFor(['2º Turno'], NINE)).toBe('all');
+    // 02:00: o 3º turno de hoje ainda não começou (o que está rodando começou ontem).
+    expect(defaultShiftFor(['3º Turno'], new Date('2026-11-17T05:00:00Z'))).toBe('all');
+    expect(formatHours(2.5)).toBe('2 h 30 min');
+  });
+});
+
+describe('ritmo e projeção', () => {
+  const clock = shiftClock('1º Turno', { now: NINE });
+  it('projeta o ritmo atual até o fim do turno e calcula o ritmo necessário', () => {
+    expect(paceFor({ produced: 50, target: 100 }, clock)).toMatchObject({ status: 'on_track', projected: 400 / 3, neededRate: 10 });
+    expect(paceFor({ produced: 30, target: 100 }, clock)).toMatchObject({ status: 'off_track', projected: 80 });
+    expect(paceFor({ produced: 34, target: 100 }, clock).status).toBe('at_risk');
+    expect(paceFor({ produced: 120, target: 100 }, clock).status).toBe('done');
+    expect(paceFor({ produced: 10, target: null }, clock).status).toBe('no_target');
+  });
+  it('não projeta antes de 30 min de turno nem depois do fim', () => {
+    const early = shiftClock('1º Turno', { now: new Date('2026-11-17T09:10:00Z') });
+    expect(paceFor({ produced: 5, target: 100 }, early)).toMatchObject({ status: 'early', projected: null });
+    const ended = shiftClock('1º Turno', { now: new Date('2026-11-17T18:00:00Z') });
+    expect(paceFor({ produced: 50, target: 100 }, ended).status).toBe('missed');
+    expect(unitProjection({ produced: 50, target: 100 }, clock).attainment).toBeCloseTo(133.33, 1);
+  });
+  it('ordena as células da pior para a melhor situação', () => {
+    const rows = buildCellPace([
+      { cell: 'Corte', unitLabel: 'chapas', produced: 9, target: 10 },
+      { cell: 'Furação', unitLabel: 'peças', produced: 20, target: 100 },
+      { cell: 'Bordo', unitLabel: 'metros', produced: 0, target: null },
+    ], clock);
+    expect(rows.map(row => [row.cell, row.status])).toEqual([['Furação', 'off_track'], ['Corte', 'on_track']]);
+  });
+});
+
+describe('atenção agora e passagem de turno', () => {
+  const clock = shiftClock('1º Turno', { now: NINE });
+  const pace = buildCellPace([{ cell: 'Furação', unitLabel: 'peças', produced: 20, target: 100 }], clock);
+  const stalled = summarizeStalledPieces({ rows: [
+    { id: 'a', pcp_import_batch_id: 'b1', current_stage: 'joinery', updated_at: '2026-11-15T10:00:00Z' },
+    { id: 'b', pcp_import_batch_id: 'b1', current_stage: 'Marcenaria', updated_at: '2026-11-14T10:00:00Z' },
+    { id: 'c', pcp_import_batch_id: 'b2', current_stage: 'cut', updated_at: '2026-11-16T10:00:00Z' },
+  ], total: 3 }, [{ batch_id: 'b1', code: '16037' }, { batch_id: 'b2', code: '16030' }]);
+
+  it('agrupa peças paradas por etapa e por lote', () => {
+    expect(stalled.byStage[0]).toMatchObject({ code: 'joinery', label: 'Marcenaria', count: 2 });
+    expect(stalled.byLot[0]).toMatchObject({ code: '16037', count: 2, oldestAt: '2026-11-14T10:00:00Z' });
+  });
+  it('lista as pendências da mais grave para a menos grave, com o destino de cada uma', () => {
+    const items = buildAttentionItems({ pace, clock, stalled, replacements: { open: 4, delayed: 2 },
+      alerts: { total: 5, critical: 1, causes: [{ label: 'Fora de fluxo', count: 3 }] },
+      machines: [{ name: 'Serra 1', status: 'unregistered_pause', minutes: 40 }, { name: 'Coladeira', status: 'operating' }],
+      cellHref: cell => `/?cell=${cell}` });
+    expect(items[0]).toMatchObject({ kind: 'alert', href: '/alertas-mes/dashboard' });
+    expect(items.map(item => item.kind)).toEqual(expect.arrayContaining(['pace', 'machine', 'stalled', 'replacement']));
+    expect(items.find(item => item.kind === 'pace').detail).toContain('precisa de 16 peças/h');
+    expect(items.find(item => item.kind === 'stalled').href).toBe('/integridade-lote?generalLot=16037&batchId=b1');
+    expect(buildAttentionItems({ pace: [], clock })).toEqual([]);
+  });
+  it('monta o texto da passagem de turno com metas, células críticas e pendências', () => {
+    const attention = buildAttentionItems({ pace, clock, stalled });
+    const text = buildHandoverText({ sectorName: 'LSM', date: '2026-11-17', clock, pace, attention,
+      units: [{ label: 'Peças', produced: 20, target: 100, attainment: 20, projection: { attainment: 53.3 } }], generatedAt: NINE });
+    expect(text).toContain('PASSAGEM DE TURNO · LSM · 17/11/2026 · 1º Turno (06:00–14:00)');
+    expect(text).toContain('- Peças: 20 de 100 (20%) · projeção 53,3%');
+    expect(text).toContain('- Furação: abaixo do ritmo · 20 de 100 peças · precisa de 16 peças/h');
+    expect(text).toContain('3 peça(s) sem movimento há mais de 24 h');
+  });
+});

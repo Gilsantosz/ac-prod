@@ -10,3 +10,11 @@ describe('integridade do lote acompanha os bipes', () => {
     expect(roots('replacement_orders')).toEqual(expect.arrayContaining(['lot-piece-replacements']));
   });
 });
+
+describe('Central do Turno acompanha os bipes', () => {
+  it('renova produção, roteiro, peças, reposições, alertas, metas e paradas', () => {
+    for (const table of ['production_entries', 'production_stage_readings', 'production_pieces', 'replacement_orders', 'alert_logs', 'production_daily_goals', 'occurrences']) {
+      expect(roots(table)).toContain('shift-center');
+    }
+  });
+});
