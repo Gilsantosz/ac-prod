@@ -1,5 +1,5 @@
 import { usePeopleDataSync } from '@/hooks/usePeopleDataSync';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Building2, ChevronDown, RefreshCw, Star } from 'lucide-react';
@@ -17,8 +17,8 @@ import { shouldEnableGlobalProductionRealtime } from '@/lib/realtimeRoutePolicy'
 import SectorSelectionScreen from './SectorSelectionScreen';
 import { settingsWorkspaceSearch } from '@/lib/settingsNavigation.mjs';
 
-const Context = createContext(null);
-export const useSectorWorkspace = () => useContext(Context);
+import { SectorWorkspaceContext as Context, useSectorWorkspace } from './sectorWorkspaceContext';
+export { useSectorWorkspace };
 // Falhas de rede ao acordar o aparelho não são revogação: tenta de novo antes
 // de ocultar os dados, e restaura sozinho o mesmo setor quando o servidor confirma.
 const TRANSIENT_FAILURES_BEFORE_LOCK = 3;

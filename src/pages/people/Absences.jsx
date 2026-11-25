@@ -1,7 +1,7 @@
 import "@/components/people/peopleVacationReferences.css";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
 import PeopleAbsenteeism from '@/components/people/PeopleAbsenteeism';
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { buildPeopleAbsenteeism, selectPeopleAbsenceRows } from '@/lib/peopleAbsenteeism';
 import { Clock3, Plus, Pencil, UserRound, BarChart3, Eye, FileText, MoreHorizontal } from "lucide-react";
 import { Link } from 'react-router-dom';
@@ -50,6 +50,17 @@ function AbsencePage() {
   const rows = filters.invalid ? [] : selectPeopleAbsenceRows(data, filters, { search, status });
   const metrics = useMemo(() => showHours && workspace.data && !filters.invalid ? buildPeopleAbsenteeism(workspace.data, filters, { search, status }) : null,
     [workspace.data, filters.from, filters.to, filters.query, filters.invalid, search, status, showHours]);
+  // Atalho "Registrar ausência" (?novo=ausencia): abre o cadastro já com o colaborador do filtro.
+  const requestedNew = new URLSearchParams(filters.query).get('novo') === 'ausencia';
+  const loaded = !!workspace.data;
+  useEffect(() => {
+    if (!requestedNew || !loaded) return;
+    if (manage) {
+      const employment = filters.employee ? (data.employments || []).find(row => row.employee_id === filters.employee && !['terminated', 'cancelled'].includes(row.status)) : null;
+      setEditor({ entity: 'absence', preset: employment ? { employment_id: employment.id } : {} });
+    }
+    filters.setFilters({ novo: '' });
+  }, [requestedNew, loaded, manage]);
   const selectedId=new URLSearchParams(filters.query).get('absence');
   const selectedAbsence=selectedId?rows.find(row=>row.id===selectedId):null;
   return (
@@ -182,11 +193,11 @@ function AbsencePage() {
       </PeoplePanel>
       <details className="people-absence-method"><summary>Buscar colaborador e orientações</summary><label>Buscar colaborador<input className="people-field" aria-label="Buscar colaborador" placeholder="Nome ou matrícula" value={search} onChange={event=>setSearch(event.target.value)} /></label>
       <Notice
-        title="Intervalos e retorno"
+        methodology title="Intervalos e retorno"
         text="Relatórios manuais salvos aparecem nesta lista e são corrigidos no relatório de origem. O retorno encerra o afastamento a partir do dia informado. Horas parciais sem horário e nomes sem vínculo confirmado exigem conferência antes do cálculo de disponibilidade."
       />
       <Notice
-        title="Metodologia preservada"
+        methodology title="Metodologia preservada"
         text="Férias não entram automaticamente no numerador de faltas. Sem jornada validada, as horas e a taxa de absenteísmo permanecem indisponíveis; não são convertidas em zero."
       />
       </details>

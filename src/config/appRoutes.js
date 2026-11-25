@@ -10,7 +10,7 @@ import {
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
   ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer,
-  Columns3, Factory, FileSearch, Smartphone, ClipboardPenLine, Radar
+  Columns3, Factory, FileSearch, Smartphone, ClipboardPenLine, Radar, BarChart3
 } from 'lucide-react';
 
 export const routeGroups = {
@@ -34,7 +34,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
-    '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
+    '/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
   ]),
   admin: Object.freeze([
     '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
@@ -438,6 +438,7 @@ export const appRoutes = [
 
   ...[
     ['/pessoas-capacidade', 'Visão geral de pessoas', 'Equipe, disponibilidade e riscos de capacidade', Users],
+    ['/pessoas-analise', 'Análise de pessoas', 'Riscos de cobertura, férias, ausências e capacidade com evidências', BarChart3],
     ['/ferias', 'Férias e planejamento', 'Planejamento, solicitações e períodos de férias', CalendarRange],
     ['/calendario-pessoas', 'Calendário de pessoas', 'Disponibilidade e cobertura nos doze meses', CalendarDays],
     ['/ausencias', 'Ausências', 'Faltas, ausências parciais e afastamentos', UserRoundCheck],
@@ -565,6 +566,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/qualidade/nao-conformidades': { viewPermission: 'view_quality', editPermission: 'manage_quality' },
   '/relatorio-operacional': { viewPermission: 'view_ai', legacyViewPermission: 'ai_operations', editPermission: 'ai_operations' },
   '/pessoas-capacidade': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
+  '/pessoas-analise': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
   '/ferias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules', alternateEditPermission: 'manage_hr_records' },
   '/calendario-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
   '/ausencias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
@@ -680,8 +682,11 @@ export const canUserViewRoute = (user, path) => {
 
 const sidebarLandingOrder = Object.values(SIDEBAR_ROUTE_ORDER).flat();
 
+// Subpáginas que não valem como página inicial (a Visão geral de Pessoas já leva a elas).
+const NON_LANDING_PATHS = new Set(['/pessoas-analise']);
+
 export const getAvailableLandingPages = (user) => pageAccessCatalog.filter(
-  (route) => (!route.adminOnly || user?.role === 'admin') && canUserViewRoute(user, route.path),
+  (route) => !NON_LANDING_PATHS.has(route.path) && (!route.adminOnly || user?.role === 'admin') && canUserViewRoute(user, route.path),
 );
 
 export const getDefaultLandingPage = (user) => {

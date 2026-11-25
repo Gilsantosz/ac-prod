@@ -166,6 +166,7 @@ const AuthenticatedApp = () => {
           <Route path="/gamificacao" element={<Gamification />} />
           <Route path="/operadores" element={<Operators />} />
           <Route path="/pessoas-capacidade" element={<PeopleOverview />} />
+          <Route path="/pessoas-analise" element={<PeopleOverview />} />
           <Route path="/ferias" element={<VacationPlanning />} />
           <Route path="/calendario-pessoas" element={<PeopleCalendar />} />
           <Route path="/ausencias" element={<Absences />} />

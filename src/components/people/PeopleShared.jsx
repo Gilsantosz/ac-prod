@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams, useLocation } from "react-router-dom";
 import { canUserViewRoute } from '@/config/appRoutes';
 import {
@@ -10,6 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  UserMinus,
+  CalendarPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +28,7 @@ import { peopleDashboardWindow, peoplePlanningWindow, validPeopleDateRange } fro
 import "./peopleDesign.css";
 import "./peopleAdminRevision.css";
 import { ReferencePageHeader } from "@/components/design/ReferencePage";
+import { useSectorWorkspace } from "@/components/sectors/sectorWorkspaceContext";
 
 export function PeopleScope({ component: Component }) {
   const scope = getWorkspaceContext();
@@ -83,6 +86,91 @@ export function usePeopleFilters({ annual = false, dashboard = false, planning =
   };
 }
 
+// Páginas do módulo, sempre visíveis no topo (antes ficavam num bloco recolhido).
+export const PEOPLE_MODULE_LINKS = Object.freeze([
+  ['/pessoas-capacidade', 'Visão geral'], ['/pessoas-analise', 'Análise'], ['/ferias', 'Férias'], ['/calendario-pessoas', 'Calendário'],
+  ['/ausencias', 'Ausências'], ['/capacidade-pessoas', 'Capacidade'], ['/operadores', 'Operadores'],
+]);
+const CARRIED_FILTERS = ['from', 'to', 'cell', 'shift', 'year'];
+
+/** Monta o link de uma página do módulo levando período, células, turnos e setor. */
+export function usePeopleModuleLink({ from, to } = {}) {
+  const [params] = useSearchParams();
+  const scope = getWorkspaceContext();
+  return (path, extra = {}) => {
+    const next = new URLSearchParams();
+    if (path !== '/operadores') {
+      for (const [key, value] of params) if (CARRIED_FILTERS.includes(key)) next.append(key, value);
+      if (from) next.set('from', from);
+      if (to) next.set('to', to);
+      if (!next.has('year') && next.get('from')) next.set('year', next.get('from').slice(0, 4));
+      if (scope?.id && next.size) next.set('sector', scope.id);
+    }
+    for (const [key, value] of Object.entries(extra)) if (value) next.set(key, value); else next.delete(key);
+    const search = next.toString();
+    return search ? `${path}?${search}` : path;
+  };
+}
+
+/** Barra de navegação do módulo: mantém período, células e turnos ao trocar de página. */
+export function PeopleModuleNav({ user, from, to }) {
+  const location = useLocation();
+  const linkTo = usePeopleModuleLink({ from, to });
+  const links = PEOPLE_MODULE_LINKS.filter(([path]) => !user || canUserViewRoute(user, path));
+  if (links.length < 2) return null;
+  return <nav className="people-module-nav" aria-label="Pessoas e capacidade">
+    {links.map(([path, label]) => <Link key={path} to={linkTo(path)} aria-current={location.pathname === path ? 'page' : undefined}>{label}</Link>)}
+  </nav>;
+}
+
+/** Atalhos que abrem o cadastro direto, a partir de qualquer página de Pessoas. */
+export function PeopleQuickActions({ workspace, employee = '' }) {
+  const linkTo = usePeopleModuleLink({ from: workspace.data?.from, to: workspace.data?.to });
+  const permissions = workspace.data?.permissions || {};
+  const user = workspace.user;
+  const absence = permissions.manage_hr_records === true && (!user || canUserViewRoute(user, '/ausencias'));
+  const vacation = (permissions.manage_hr_records || permissions.manage_vacations || permissions.manage_schedules) === true && (!user || canUserViewRoute(user, '/ferias'));
+  if (!absence && !vacation) return null;
+  return <div className="people-quick-actions" role="group" aria-label="Ações rápidas">
+    {absence && <Link to={linkTo('/ausencias', { novo: 'ausencia', employee })}><UserMinus className="size-3.5" aria-hidden="true" />Registrar ausência</Link>}
+    {vacation && <Link to={linkTo('/ferias', { novo: 'ferias', employee })}><CalendarPlus className="size-3.5" aria-hidden="true" />Planejar férias</Link>}
+  </div>;
+}
+
+/**
+ * Link aberto em outro setor: troca para o setor do link quando o usuário tem
+ * acesso a ele. Sem acesso, oferece abrir a página no setor atual.
+ */
+function PeopleSectorGate({ originSector, title, className }) {
+  const scope = getWorkspaceContext();
+  const sectorState = useSectorWorkspace();
+  const [, setParams] = useSearchParams();
+  const attempted = useRef('');
+  const target = sectorState?.sectors?.find(sector => sector.id === originSector) || null;
+  useEffect(() => {
+    if (!target || !sectorState?.changeSector || attempted.current === originSector) return;
+    attempted.current = originSector;
+    void sectorState.changeSector(originSector);
+  }, [originSector, target, sectorState]);
+  const openHere = () => setParams(current => {
+    const next = new URLSearchParams(current);
+    for (const key of ["sector", "detail", "source_revision", "employee", "operator", "row", "task", "tab"]) next.delete(key);
+    return next;
+  });
+  const failed = target && !sectorState?.switching && attempted.current === originSector && sectorState?.error;
+  return <main className={`people-page people-reference-page ${className}`}>
+    <header className="people-header"><h1>{title}</h1></header>
+    {target && !failed ? <div role="status" className="people-empty"><Loader2 className="size-7 animate-spin text-blue-600" />Abrindo o setor {target.name}…</div>
+      : <Notice warning title={failed ? `Não foi possível trocar para o setor ${target.name}` : "Este link é de um setor que você não acessa"}
+        text={failed ? String(sectorState.error) : `Você está no setor ${scope?.name || "atual"}. Os dados do setor do link não aparecem aqui.`}>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {failed && <Button variant="outline" onClick={() => { attempted.current = ''; void sectorState.changeSector(originSector); }}>Tentar de novo</Button>}
+          <Button variant="outline" onClick={openHere}>Abrir no setor {scope?.name || "atual"}</Button>
+        </div>
+      </Notice>}
+  </main>;
+}
+
 export function PeoplePageShell({
   title,
   description,
@@ -95,21 +183,9 @@ export function PeoplePageShell({
   children,
 }) {
   const scope = getWorkspaceContext();
-  const [params, setParams] = useSearchParams();
-  const location = useLocation();
+  const [params] = useSearchParams();
   const originSector = params.get("sector");
-  if (originSector && originSector !== scope?.id) return (
-    <main className={`people-page people-reference-page ${className}`}>
-      <header className="people-header"><h1>{title}</h1></header>
-      <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir estes registros. Os cadastros do setor atual permanecem ocultos neste link.">
-        <Button variant="outline" className="mt-2" onClick={() => setParams(current => {
-          const next = new URLSearchParams(current);
-          for (const key of ["sector", "detail", "source_revision", "employee", "operator", "row", "task", "tab"]) next.delete(key);
-          return next;
-        })}>Abrir o setor atual</Button>
-      </Notice>
-    </main>
-  );
+  if (originSector && originSector !== scope?.id) return <PeopleSectorGate originSector={originSector} title={title} className={className} />;
   return (
     <main className={`people-page people-reference-page ${className}`}>
       <ReferencePageHeader title={title} description={description} icon={Icon} filters={filters} actions={<>
@@ -117,35 +193,17 @@ export function PeoplePageShell({
             <RefreshCw className={`size-4 ${workspace.isLoading || workspace.isFetching ? "animate-spin motion-reduce:animate-none" : ""}`} />Atualizar
           </Button>{actions}
         </>} />
-      <details className="people-workspace-navigation"><summary>Pessoas · {scope?.name || "Setor atual"}<span>Navegação e atualização da base</span></summary>
-      <nav className="people-module-nav" aria-label="Pessoas e capacidade">
-        {[
-          ['/pessoas-capacidade', 'Pessoas'], ['/ferias', 'Férias'], ['/calendario-pessoas', 'Calendário'], ['/ausencias', 'Ausências'], ['/capacidade-pessoas', 'Capacidade'],
-        ].filter(([path]) => !workspace.user || canUserViewRoute(workspace.user, path)).map(([path, label]) => {
-          const next = new URLSearchParams();
-          for (const [key, value] of params) if (['from', 'to', 'cell', 'shift', 'year'].includes(key)) next.append(key, value);
-          if (workspace.data?.from) next.set('from', workspace.data.from);
-          if (workspace.data?.to) next.set('to', workspace.data.to);
-          if (!next.has('year') && next.get('from')) next.set('year', next.get('from').slice(0, 4));
-          if (scope?.id) next.set('sector', scope.id);
-          return <Link key={path} to={`${path}?${next}`} aria-current={location.pathname === path ? 'page' : undefined}>{label}</Link>;
-        })}
-      </nav>
-      <div className="people-page-meta flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <div className="inline-flex items-center gap-2">
-          <ShieldCheck className="size-4" />
-          Setor:{" "}
-          {sectorControl || <strong className="text-slate-700 dark:text-slate-200">
-            {scope?.name || "Selecione um setor"}
-          </strong>}
+      <div className="people-workspace-bar">
+        <PeopleModuleNav user={workspace.user} from={workspace.data?.from} to={workspace.data?.to} />
+        {workspace.data && <PeopleQuickActions workspace={workspace} />}
+        <div className="people-page-meta">
+          <ShieldCheck className="size-4" aria-hidden="true" />
+          <span>Setor:</span>
+          {sectorControl || <strong>{scope?.name || "Selecione um setor"}</strong>}
+          <span aria-hidden="true">·</span>
+          <span>{workspace.data?.updated_at ? `Atualizado em ${instantLabel(workspace.data.updated_at)}` : "Aguardando confirmação da base"}</span>
         </div>
-        <span>
-          {workspace.data?.updated_at
-            ? `Atualizado em ${instantLabel(workspace.data.updated_at)}`
-            : "Aguardando confirmação da base"}
-        </span>
       </div>
-      </details>
       {workspace.error && !workspace.data ? (
         <div role="alert" className="people-notice people-notice-warning">
           <AlertTriangle className="mt-0.5 size-5 shrink-0" />
@@ -185,14 +243,18 @@ export function PeoplePageShell({
   );
 }
 
-export function Notice({ title, text, warning = false, children }) {
+// Avisos de metodologia/origem dos dados (methodology) mostram só o título; a
+// explicação abre em "Saiba mais". Os demais ficam abertos.
+export function Notice({ title, text, warning = false, methodology = false, children }) {
+  const [open, setOpen] = useState(false);
   const Icon = warning ? AlertTriangle : Info;
+  const compact = methodology && !warning && !!text;
   return (
-    <div className={`people-notice ${warning ? "people-notice-warning" : ""}`}>
+    <div className={`people-notice ${warning ? "people-notice-warning" : ""} ${compact ? "people-notice-compact" : ""}`}>
       <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
       <div className="min-w-0">
-        <p className="font-semibold">{title}</p>
-        {text && <p>{text}</p>}
+        <p className="font-semibold">{title}{compact && <button type="button" className="people-notice-more" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "Ocultar" : "Saiba mais"}</button>}</p>
+        {text && (!compact || open) && <p>{text}</p>}
         {children}
       </div>
     </div>

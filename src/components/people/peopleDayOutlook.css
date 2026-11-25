@@ -1,0 +1,46 @@
+/* Hoje e amanhã, férias perto do limite e ficha do colaborador. */
+.people-day-outlook { display: grid; gap: 14px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.people-day-outlook > :only-child { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .people-day-outlook { grid-template-columns: minmax(0, 1fr); } }
+.people-day-panel h2, .people-deadline-panel h2 { display: flex; align-items: center; gap: 6px; }
+.people-day-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 16px 16px; }
+@media (max-width: 720px) { .people-day-columns { grid-template-columns: minmax(0, 1fr); } }
+.people-day-column { min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--muted) / .35); padding: 12px; }
+.people-day-column header h3 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 700; }
+.people-day-column header h3 small { color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 500; }
+.people-day-column header p { margin-top: 2px; color: hsl(var(--muted-foreground)); font-size: 12px; }
+.people-day-column header strong { color: hsl(var(--foreground)); }
+.people-day-column ul { display: grid; gap: 8px; margin-top: 10px; }
+.people-day-column li { border-radius: 10px; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); padding: 8px 10px; }
+.people-day-column li[data-tone="warning"] { border-color: hsl(38 92% 50% / .55); }
+.people-day-group { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
+.people-day-group span { color: hsl(var(--muted-foreground)); }
+.people-day-group .people-day-count { margin-left: auto; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; font-weight: 700; }
+.people-day-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.people-day-people button { display: inline-flex; flex-direction: column; align-items: flex-start; padding: 4px 9px; border-radius: 8px; background: hsl(var(--primary) / .08); color: hsl(var(--foreground)); font-size: 12px; font-weight: 600; text-align: left; }
+.people-day-people button small { color: hsl(var(--muted-foreground)); font-size: 10px; font-weight: 500; }
+.people-day-people button[data-kind="absence"] { background: hsl(0 84% 60% / .1); }
+.people-day-people button[data-kind="planned"] { background: hsl(var(--muted)); border: 1px dashed hsl(var(--border)); }
+.people-day-people button:hover { outline: 1px solid hsl(var(--primary) / .45); }
+.people-day-people button:focus-visible, .people-deadline-list button:focus-visible, .people-profile-link:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.people-day-more, .people-day-empty { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.people-day-panel > .people-day-empty, .people-deadline-panel > .people-day-empty { padding: 0 16px 16px; }
+.people-day-empty a, .people-deadline-list a { color: hsl(var(--primary)); font-weight: 600; }
+.people-deadline-list { display: grid; gap: 6px; padding: 0 16px 16px; }
+.people-deadline-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid hsl(var(--border)); border-left-width: 3px; }
+.people-deadline-list li[data-tone="warning"] { border-left-color: hsl(38 92% 50%); }
+.people-deadline-list li[data-tone="danger"] { border-left-color: hsl(0 84% 60%); }
+.people-deadline-list button { justify-self: start; font-size: 13px; font-weight: 700; text-align: left; }
+.people-deadline-list span { grid-column: 1; color: hsl(var(--muted-foreground)); font-size: 11px; }
+.people-deadline-list a { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.people-profile-link { font-weight: 600; text-align: left; color: hsl(var(--foreground)); text-decoration: underline; text-decoration-color: hsl(var(--primary) / .35); text-underline-offset: 3px; }
+.people-profile-link:hover { color: hsl(var(--primary)); }
+.people-profile-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.people-profile-facts div { border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 8px 10px; }
+.people-profile-facts dt { color: hsl(var(--muted-foreground)); font-size: 11px; }
+.people-profile-facts dd { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.people-profile-alert { border-radius: 10px; background: hsl(38 92% 50% / .12); padding: 8px 10px; font-size: 12px; font-weight: 600; }
+.people-profile-section h3 { margin-bottom: 6px; font-size: 13px; font-weight: 700; }
+.people-profile-section ul { display: grid; gap: 4px; }
+.people-profile-section li { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; border-bottom: 1px solid hsl(var(--border)); padding: 4px 0; }
+.people-profile-section p { color: hsl(var(--muted-foreground)); font-size: 12px; }

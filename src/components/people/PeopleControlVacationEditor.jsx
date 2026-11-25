@@ -37,6 +37,8 @@ export function VacationTeamPreview({ preview }) {
   </section>;
 }
 
+const QUICK_REASONS = ['Ajuste a pedido do colaborador', 'Ajuste de cobertura da equipe', 'Data importada com erro', 'Remarcação pela gestão'];
+
 export default function PeopleControlVacationEditor({ workspace, record, preset, canApprove = false, approve: approveMode = false, onClose, onSaved }) {
   const client = useQueryClient();
   const [bulk, setBulk] = useState(false);
@@ -47,7 +49,9 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
   const [selling, setSelling] = useState(Number(record?.abono_days || 0) > 0);
   const [abonoDays, setAbonoDays] = useState(record?.abono_days || '');
   const imported = isImportedVacationSchedule(record);
-  const [reason, setReason] = useState('');
+  const [reasonPick, setReasonPick] = useState('');
+  const [reasonNote, setReasonNote] = useState('');
+  const reason = [reasonPick, reasonNote.trim()].filter(Boolean).join(' — ');
   const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +70,8 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
     if (saving) return;
     if (!employeeId || !end) return setError('Selecione o colaborador, a data inicial e a quantidade de dias (1 a 61).');
     if (selling && (!Number.isInteger(Number(abonoDays)) || Number(abonoDays) < 1 || Number(abonoDays) > 10)) return setError('Informe a quantidade de dias para venda, de 1 a 10.');
-    if (imported && mode !== 'approve' && reason.trim().length < 10) return setError('Informe o motivo da correção com pelo menos 10 caracteres.');
+    const datesChanged = !record || record.start_date !== start || record.end_date !== end || Number(record.abono_days || 0) !== (selling ? Number(abonoDays) : 0);
+    if (imported && (mode !== 'approve' || datesChanged) && reason.trim().length < 10) return setError('Escolha um motivo da correção ou descreva com pelo menos 10 caracteres.');
     const base = { employee_id: employeeId, start_date: start, end_date: end, abono_days: selling ? Number(abonoDays) : 0,
       control_confirmed: mode === 'approve' || imported || decided || record?.control_confirmed === true, ...(record ? { id: record.id } : {}) };
     setSaving(true); setError('');
@@ -74,7 +79,8 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
       let saved;
       if (mode === 'cancel') saved = (await call('cancel', { ...base, cancel: true }, record.revision)).record;
       else {
-        const changed = mode === 'plan' || !record || record.start_date !== start || record.end_date !== end || Number(record.abono_days || 0) !== base.abono_days || imported;
+        // Aprovar uma escala importada sem mudar as datas não pede motivo: o servidor registra a aprovação.
+        const changed = mode === 'plan' || datesChanged || (imported && mode !== 'approve');
         saved = changed ? (await call('save', { ...base, ...(imported ? { change_reason: reason.trim() } : {}) }, record?.revision ?? null)).record : record;
         // Approval of the management schedule: one decision by whoever approves vacations.
         if (mode === 'approve' && !['approved', 'in_progress', 'completed'].includes(saved.status))
@@ -99,16 +105,22 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
         <details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-semibold">Venda de dias (opcional)</summary><div className="mt-3">
           <PeopleVacationAbono selling={selling} days={abonoDays} prefix="control" disabled={saving} onSellingChange={value => { setSelling(value); setAbonoDays(''); setError(''); }} onDaysChange={value => { setAbonoDays(value); setError(''); }} />
         </div></details>
-        {imported && <div className="space-y-1.5"><Label htmlFor="schedule-reason">Motivo da correção</Label><Input id="schedule-reason" value={reason} required minLength={10} maxLength={2000} onChange={event => setReason(event.target.value)} /><p className="text-xs text-muted-foreground">Registro importado: a correção das datas fica no histórico com o motivo.</p></div>}
+        {imported && <div className="space-y-1.5"><Label htmlFor="schedule-reason">Motivo da correção</Label>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Motivos rápidos">{QUICK_REASONS.map(text => <Button key={text} type="button" size="sm" variant={reasonPick === text ? 'default' : 'outline'} aria-pressed={reasonPick === text} onClick={() => { setReasonPick(current => current === text ? '' : text); setError(''); }}>{text}</Button>)}</div>
+          <Input id="schedule-reason" value={reasonNote} maxLength={1800} placeholder={reasonPick ? 'Detalhe (opcional)' : 'Ou descreva o motivo'} onChange={event => { setReasonNote(event.target.value); setError(''); }} />
+          <p className="text-xs text-muted-foreground">Registro importado: a correção das datas fica no histórico com o motivo.{canApprove ? ' Para só aprovar sem mudar as datas, o motivo não é necessário.' : ''}</p></div>}
       </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         {record && !imported && !decided && <Button type="button" variant="ghost" disabled={saving} onClick={event => submit(event, 'cancel')}>Cancelar férias</Button>}
         <Button type="button" variant="outline" disabled={saving || !person || !end} onClick={() => setSharing(true)}>Compartilhar</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Fechar</Button>
-        {imported ? <Button type="button" disabled={saving || !employeeId || !end || reason.trim().length < 10} onClick={event => submit(event, 'plan')}>{saving ? 'Salvando…' : 'Salvar correção'}</Button> : <>
+        {imported ? <>
+        <Button type="button" variant={canApprove ? 'outline' : 'default'} disabled={saving || !employeeId || !end || reason.trim().length < 10} onClick={event => submit(event, 'plan')}>{saving ? 'Salvando…' : 'Salvar correção'}</Button>
+        {canApprove && !decided && <Button type="button" disabled={saving || !employeeId || !end} onClick={event => submit(event, 'approve')}>{saving ? 'Salvando…' : 'Salvar e aprovar'}</Button>}
+        </> : <>
         {!decided && <Button type="button" variant={canApprove ? 'outline' : 'default'} disabled={saving || !employeeId || !end} onClick={event => submit(event, 'plan')}>{saving ? 'Salvando…' : 'Salvar planejamento'}</Button>}
-        {(canApprove || decided) && <Button type="button" disabled={saving || !employeeId || !end || !canApprove} onClick={event => submit(event, 'approve')}>{saving ? 'Salvando…' : decided ? 'Salvar férias aprovadas' : 'Aprovar férias'}</Button>}
+        {(canApprove || decided) && <Button type="button" disabled={saving || !employeeId || !end || !canApprove} onClick={event => submit(event, 'approve')}>{saving ? 'Salvando…' : decided ? 'Salvar férias aprovadas' : 'Salvar e aprovar'}</Button>}
         </>}
       </footer>
     </form>

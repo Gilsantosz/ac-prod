@@ -54,6 +54,7 @@ import { Badge } from '@/components/ui/badge';
 import { DismissibleModal, DismissibleModalTitle } from '@/components/ui/dismissible-modal';
 import { useCells } from '@/hooks/useCells';
 import { useAuth } from '@/lib/AuthContext';
+import { PeopleModuleNav } from '@/components/people/PeopleShared';
 import { usePageAccess } from '@/hooks/usePageAccess';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleOperator } from '@/lib/selectedSectorPresentation';
@@ -277,6 +278,7 @@ export default function Operators() {
 
   return (
     <div className="cells-goals-page operators-design people-admin-operators lf4-operators">
+      <div className="people-module-nav-host"><div className="people-workspace-bar"><PeopleModuleNav user={user} /></div></div>
       <header className="cells-page-header">
         <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">

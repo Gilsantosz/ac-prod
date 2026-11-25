@@ -1,6 +1,6 @@
 import PeopleProductionEvidence from '@/components/people/PeopleProductionEvidence';
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import {
   LayoutGrid,
   ArrowUpRight,
@@ -75,8 +75,12 @@ function Overview() {
   const params = new URLSearchParams(filters.query);
   const requestedSector = params.get("sector");
   const sectorMismatch = !!requestedSector && requestedSector !== scope?.id;
-  const references = params.get("tab") === "references";
-  const analysis = params.get('view') === 'analysis' || !!params.get('detail');
+  const location = useLocation();
+  const onAnalysisPage = location.pathname === '/pessoas-analise';
+  // Links antigos abriam a análise dentro da visão geral (?view=analysis ou ?detail=…).
+  const legacyAnalysisLink = !onAnalysisPage && (params.get('view') === 'analysis' || !!params.get('detail'));
+  const references = !onAnalysisPage && params.get("tab") === "references";
+  const analysis = onAnalysisPage;
   const requestedEditor = params.get('editor');
   const [editor, setEditor] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -167,22 +171,27 @@ function Overview() {
   const employmentRows = (data.employments || []).filter((item) =>
     employees.some((person) => person.id === item.employee_id),
   );
-  if (!references && !analysis) return <PeopleControlOverview workspace={pageWorkspace} filters={filters} mode={params.get('view') === 'team' ? 'team' : 'summary'} onMode={view => filters.setFilters({ view, detail: '', source_revision: '' })} onNew={() => setEditor({ entity: 'employee' })} onEdit={record => setEditor({ entity: 'employee', record })} onReferences={manage || scheduling ? () => filters.setFilter('tab', 'references') : null}>
-    {editor && canEditPeopleEntity(data.permissions, editor.entity) && <PeopleRecordEditor key={`${editor.entity}:${editor.record?.id || 'new'}`} {...editor} workspace={pageWorkspace} onClose={closeEditor} />}
-  </PeopleControlOverview>;
-  if (references && !sectorMismatch && !filters.invalid)
-    return (
-      <div className="lf-reference-page b3-people-reference-page">
-        <PeopleConfiguration workspace={workspace} />
-        <Button variant="outline" onClick={() => filters.setFilter('tab', '')}>Voltar à visão geral</Button>
-      </div>
-    );
+  if (legacyAnalysisLink) {
+    const next = new URLSearchParams(filters.query);
+    next.delete('view');
+    return <Navigate replace to={`/pessoas-analise?${next}`} />;
+  }
+  if (!analysis) {
+    const configurable = manage || scheduling;
+    const mode = references && configurable ? 'references' : params.get('view') === 'team' ? 'team' : 'summary';
+    return <PeopleControlOverview workspace={pageWorkspace} filters={filters} mode={mode}
+      onMode={view => filters.setFilters({ view: view === 'references' ? '' : view, tab: view === 'references' ? 'references' : '', detail: '', source_revision: '' })}
+      onNew={() => setEditor({ entity: 'employee' })} onEdit={record => setEditor({ entity: 'employee', record })} configurable={configurable}
+      references={mode === 'references' && !sectorMismatch && !filters.invalid ? <PeopleConfiguration workspace={workspace} /> : null}>
+      {editor && canEditPeopleEntity(data.permissions, editor.entity) && <PeopleRecordEditor key={`${editor.entity}:${editor.record?.id || 'new'}`} {...editor} workspace={pageWorkspace} onClose={closeEditor} />}
+    </PeopleControlOverview>;
+  }
   return (
     <PeoplePageShell
-      title="Pessoas e capacidade"
-      description="Análise detalhada da equipe, férias e capacidade por célula."
+      title="Análise de pessoas"
+      description="Riscos de cobertura, férias, ausências e capacidade por célula, com as evidências de cada número."
       icon={LayoutGrid}
-      filters={<div className="people-analysis-filter-layout"><Button variant="outline" onClick={() => filters.setFilters({ view: 'summary', detail: '', tab: '' })}>← Voltar ao controle da equipe</Button><PeopleCapacityFilters filters={filters} cells={getWorkspaceContext()?.cells || []} employees={data.employees || []} /></div>}
+      filters={<div className="people-analysis-filter-layout"><PeopleCapacityFilters filters={filters} cells={getWorkspaceContext()?.cells || []} employees={data.employees || []} /></div>}
       workspace={pageWorkspace}
       className="people-overview-design people-capacity-reference people-analysis-reference"
       sectorControl={<SectorSwitcher compact ariaLabel="Selecionar setor do painel" />}
@@ -194,7 +203,7 @@ function Overview() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="outline" className="people-button-outline"><MoreHorizontal className="size-4" />Mais ações<ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => filters.setFilter("tab", "references")}><Settings2 className="mr-2 size-4" />Referências e configurações</DropdownMenuItem>
+                <DropdownMenuItem asChild><Link to={link('/pessoas-capacidade', { tab: 'references', view: '', detail: '' })}><Settings2 className="mr-2 size-4" />Referências e configurações</Link></DropdownMenuItem>
                 {manage && <DropdownMenuItem onSelect={() => setEditor({ entity: 'employee', preset: (data.operators || []).some(item => item.id === operatorId) ? { operator_id: operatorId } : {} })}>Novo colaborador</DropdownMenuItem>}
                 {manage && <DropdownMenuItem onSelect={() => setImportOpen(true)}><Upload className="mr-2 size-4" />Migrar base</DropdownMenuItem>}
               </DropdownMenuContent>
@@ -211,9 +220,9 @@ function Overview() {
         <Notice warning title="Período inválido" text="Escolha datas válidas em um intervalo de até 366 dias para consultar o painel." />
       ) : (
         <>
-          {revisionChanged && <Notice title="A base foi atualizada após abrir o indicador" text="As evidências foram recalculadas no mesmo recorte. A revisão atual aparece nos dados da fonte." />}
+          {revisionChanged && <Notice methodology title="A base foi atualizada após abrir o indicador" text="As evidências foram recalculadas no mesmo recorte. A revisão atual aparece nos dados da fonte." />}
           {detailId ? <PeopleDecisionDetail insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} detailId={detailId} onBack={() => filters.setFilter("detail", "")} loading={workspace.isLoading} error={workspace.error} />
-            : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} compact reference referencesAction={(manage || scheduling) ? <Button variant="link" className="people-references-link" onClick={() => filters.setFilter("tab", "references")}>Referências e configurações <ArrowUpRight className="size-3.5" /></Button> : null} />}
+            : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} compact reference referencesAction={(manage || scheduling) ? <Button asChild variant="link" className="people-references-link"><Link to={link('/pessoas-capacidade', { tab: 'references', view: '', detail: '' })}>Referências e configurações <ArrowUpRight className="size-3.5" /></Link></Button> : null} />}
           {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} dashboard reference />}
           {!detailId && !workspace.error && <>
       <PeoplePanel
@@ -248,7 +257,7 @@ function Overview() {
       <CompletenessNotice capacity={data.capacity} />
       {(operatorId || filters.employee) && (
         <Notice
-          title="Colaborador vinculado ao operador"
+          methodology title="Colaborador vinculado ao operador"
           text="O filtro utiliza o vínculo explícito por UUID. Nome e matrícula de acesso não são usados para associar identidades."
         >
           <Button
@@ -285,37 +294,6 @@ function Overview() {
           to={link("/ferias")}
           hint="Interseção com a escala"
         />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          ["/ferias", "Férias e planejamento", "Saldos, solicitações e prazos"],
-          [
-            "/calendario-pessoas",
-            "Calendário de pessoas",
-            "Disponibilidade ao longo do ano",
-          ],
-          ["/ausencias", "Ausências", "Intervalos e retornos confirmados"],
-          [
-            "/capacidade-pessoas",
-            "Capacidade e cobertura",
-            "Previsão, metas e cenários",
-          ],
-        ].map(([path, title, description]) => (
-          <Link
-            key={path}
-            className="people-panel flex items-center justify-between gap-3 p-4 transition-colors hover:border-blue-400"
-            to={link(path)}
-          >
-            <VisualIcon kind={{'/ferias': 'vacation', '/calendario-pessoas': 'calendar', '/ausencias': 'absence', '/capacidade-pessoas': 'coverage'}[path]} name={title} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold">{title}</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {description}
-              </p>
-            </div>
-            <ArrowUpRight className="size-4 shrink-0 text-blue-600" />
-          </Link>
-        ))}
       </div>
       <PeoplePanel
         title="Colaboradores"
@@ -530,7 +508,7 @@ function Overview() {
         </PeoplePanel>
       )}
       <Notice
-        title="Integração com a produção"
+        methodology title="Integração com a produção"
         text="Férias e ausências contextualizam a cobertura. Elas não alteram automaticamente a meta, a revisão publicada do PCP, a produção atribuída ou o cálculo oficial do OEE."
       />
       </LazySection>}

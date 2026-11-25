@@ -103,7 +103,7 @@ function CapacityPage() {
 
     >
 
-      <Notice title="Planeje a equipe e confira a capacidade" text="Cadastre as alocações mesmo sem jornada ou modelo. Avisos de sobreposição orientam a revisão; horas e produção prevista só aparecem quando houver referências suficientes.">
+      <Notice methodology title="Planeje a equipe e confira a capacidade" text="Cadastre as alocações mesmo sem jornada ou modelo. Avisos de sobreposição orientam a revisão; horas e produção prevista só aparecem quando houver referências suficientes.">
         {manageModels && <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => setEditor({ entity: 'allocation' })}>Alocar equipe</Button><Button variant="outline" onClick={() => setEditor({ entity: 'schedule' })}>Cadastrar jornada</Button></div>}
       </Notice>
       {analysis.isLoading && <p role="status" className="rounded-xl border p-3 text-sm">Calculando capacidade em segundo plano… Você pode continuar usando os filtros.</p>}
@@ -324,7 +324,7 @@ function CapacityPage() {
             </PeoplePanel>
           </div>
           <Notice
-            title="Recomendações explicáveis"
+            methodology title="Recomendações explicáveis"
             text="Competência ausente, equipe mínima, recurso e material podem impedir a produção. Uma autorização de acesso não comprova habilitação, e a mesma pessoa não fornece horas simultâneas a várias células."
           />
         </>
