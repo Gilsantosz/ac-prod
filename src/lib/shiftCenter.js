@@ -354,3 +354,44 @@ export function orderRouteRows(route, orders = []) {
     return { ...order, stages, progress: required > 0 ? Math.round((completed / required) * 1000) / 10 : null };
   }).filter(row => row.progress != null).sort((a, b) => b.progress - a.progress || a.order.localeCompare(b.order, 'pt-BR', { numeric: true }));
 }
+
+// Peças dos lotes abertos sem nenhum movimento há mais de `hours` horas.
+// "Movimento" = última atualização da peça (bipe, baixa, bloqueio, reposição).
+export const STALLED_HOURS = 24;
+export const STALLED_LIMIT = 2000;
+// Mesmos status concluídos do banco (completed, packed, inspected, ready_for_shipping, shipped) + encerrados.
+export const DONE_PIECE_STATUSES = '(completed,packed,inspected,ready_for_shipping,shipped,finished,cancelled,canceled,replaced)';
+export async function fetchStalledPieces(batchIds = [], { hours = STALLED_HOURS, now = new Date(), signal } = {}) {
+  const ids = [...new Set((batchIds || []).filter(Boolean))];
+  if (!ids.length) return { rows: [], total: 0 };
+  const before = new Date(now.getTime() - hours * 3600000).toISOString();
+  let request = supabase.from('production_pieces')
+    .select('id, pcp_import_batch_id, current_stage, updated_at', { count: 'exact' })
+    .in('pcp_import_batch_id', ids).eq('is_active', true)
+    .not('status', 'in', DONE_PIECE_STATUSES).lt('updated_at', before)
+    .order('updated_at', { ascending: true }).range(0, STALLED_LIMIT - 1);
+  if (signal) request = request.abortSignal(signal);
+  const { data, error, count } = await request;
+  if (error) throw error;
+  return { rows: data || [], total: Number.isFinite(count) ? count : (data || []).length };
+}
+
+export function summarizeStalledPieces({ rows = [], total = 0 } = {}, lots = []) {
+  const codes = new Map((lots || []).map(lot => [lot.batch_id, lot.code]));
+  const byStage = new Map(), byLot = new Map();
+  for (const piece of rows) {
+    const code = STAGE_ALIASES[plain(piece.current_stage)] || 'other';
+    const stage = byStage.get(code) || { code, label: ROUTE_STAGES.find(item => item.code === code)?.label || 'Sem etapa definida', count: 0 };
+    stage.count += 1; byStage.set(code, stage);
+    const lot = byLot.get(piece.pcp_import_batch_id) || { batchId: piece.pcp_import_batch_id, code: codes.get(piece.pcp_import_batch_id) || 'Sem código', count: 0, oldestAt: piece.updated_at };
+    lot.count += 1;
+    if (Date.parse(piece.updated_at) < Date.parse(lot.oldestAt)) lot.oldestAt = piece.updated_at;
+    byLot.set(piece.pcp_import_batch_id, lot);
+  }
+  const order = code => { const index = ROUTE_STAGES.findIndex(item => item.code === code); return index < 0 ? 99 : index; };
+  return {
+    total: Math.max(total, rows.length), truncated: total > rows.length,
+    byStage: [...byStage.values()].sort((a, b) => b.count - a.count || order(a.code) - order(b.code)),
+    byLot: [...byLot.values()].sort((a, b) => b.count - a.count || Date.parse(a.oldestAt) - Date.parse(b.oldestAt)),
+  };
+}

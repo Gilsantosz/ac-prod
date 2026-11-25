@@ -132,8 +132,10 @@ describe('Central do Turno', () => {
     const routeChart = screen.getByRole('region', { name: 'Roteiro produtivo por etapa' });
     expect(within(routeChart).getByRole('button', { name: /Corte: 25%.*100 de 400 peças · faltam 300/ })).toBeInTheDocument();
     expect(within(routeChart).getByRole('button', { name: /Bordo: 25%.*50 de 200 peças/ })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Situação do roteiro' })).getByRole('button', { name: /Pendentes.*450.*75%/ })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Meta x realizado por célula' })).getByRole('button', { name: /Borda: 40%.*40 de 100 peças/ })).toBeInTheDocument();
+    // A situação do roteiro (antes uma rosca que repetia o % do card) fica na nota do próprio gráfico de etapas.
+    expect(within(routeChart).getByText(/Pendentes: 450/)).toBeInTheDocument();
+    // Meta x realizado por célula agora é o Ritmo das células (realizado x projeção do turno).
+    expect(within(screen.getByRole('region', { name: 'Ritmo das células' })).getByRole('button', { name: /Borda: 40% realizado/ })).toBeInTheDocument();
     expect(fetchLotRouteMetrics).toHaveBeenCalledTimes(2);
     const reads = () => [fetchDashboardProductionEntries, fetchDashboardGoalContext, fetchDashboardExternalCompletionMetrics, fetchShiftCenterSummary, fetchMesAlerts, fetchLotRouteMetrics]
       .map(read => read.mock.calls.length);
