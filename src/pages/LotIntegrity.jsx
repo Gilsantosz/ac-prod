@@ -14,6 +14,9 @@ import {
 import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifiers';
 import SeparationForecastDialog from '@/components/lot-tracking/SeparationForecastDialog';
 import LotSpecialPiecesCard from '@/components/lot-tracking/LotSpecialPiecesCard';
+import LotMissingPieces from '@/components/lot-tracking/LotMissingPieces';
+import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
+import { canUserViewRoute } from '@/config/appRoutes';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
 import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/styles/operations-admin.css';
@@ -29,7 +32,7 @@ import { toast } from 'sonner';
 import { 
   ShieldCheck, AlertTriangle, RefreshCw, CheckCircle2, ShieldAlert, FileText, UserCheck,
   XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown, Eye,
-  Check, Layers, Clock, Ban, RotateCcw, Repeat2
+  Check, ArrowRight, ChevronLeft, ChevronRight, ListChecks, X, Clock, Layers, Ban, RotateCcw, Repeat2
 } from 'lucide-react';
 
 const FALLBACK_STAGE_CATALOG = [
@@ -98,7 +101,7 @@ export async function fetchLotIntegrityPieces(lotId, signal) {
   for (let offset = 0; offset <= 20000; offset += pageSize) {
     if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
     const { data, error } = await runLotDetailQuery(supabase.from('production_pieces')
-      .select('id, piece_uid, piece_name, traceability_code, piece_code, machining_code, machining_side_a, machining_side_b, machining_source, status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id')
+      .select('id, piece_uid, piece_name, traceability_code, piece_code, machining_code, machining_side_a, machining_side_b, machining_source, status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id, route_steps, completed_steps, block_reason')
       .eq('lot_id', lotId).neq('status', 'cancelled').order('id').range(offset, offset + pageSize - 1), 'as peças', signal);
     if (error) throw error;
     if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
@@ -390,6 +393,9 @@ export default function LotIntegrity() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(0);
+  const [detailPieceId, setDetailPieceId] = useState(null);
+  const canOpenPiece = canUserViewRoute(user, '/consulta-pedidos');
+  const openPiece = canOpenPiece ? setDetailPieceId : null;
   const cacheScope = [user?.id, user?.permission_version, workspace?.context?.id];
   const requestedCode = searchParams.get('generalLot') || '';
   const requestedBatchId = searchParams.get('batchId') || '';
@@ -421,7 +427,7 @@ export default function LotIntegrity() {
 
   // O primeiro nível é sempre o lote geral importado pelo PCP.
   const { data: generalTracking, isLoading: loadingGeneralLots, isFetching: fetchingGeneralLots,
-    error: catalogError, refetch: refetchCatalog } = useQuery({
+    error: catalogError, refetch: refetchCatalog, dataUpdatedAt: catalogUpdatedAt } = useQuery({
     queryKey: ['general-lot-tracking', 'overview', ...cacheScope, page, catalogSearch],
     queryFn: ({ signal }) => fetchLotTrackingPage({ page, search: catalogSearch, signal }),
     ...LOT_QUERY_OPTIONS,
@@ -429,6 +435,10 @@ export default function LotIntegrity() {
   });
 
   const generalLots = generalTracking?.general_lots || [];
+  const catalogTotal = generalTracking?.totalBatches ?? generalLots.length;
+  const catalogUpdatedLabel = catalogUpdatedAt
+    ? `${new Date(catalogUpdatedAt).toLocaleDateString('pt-BR')} às ${new Date(catalogUpdatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+    : '';
   const { data: linkedBatch, error: linkError, isPending: linking, refetch: refetchLink } = useQuery({
     queryKey: ['general-lot-tracking', 'link', ...cacheScope, requestedCode, requestedBatchId],
     queryFn: ({ signal }) => findTrackingBatch(requestedCode, requestedBatchId, signal),
@@ -826,14 +836,16 @@ export default function LotIntegrity() {
             {selectedGeneralLot && <Button variant="outline" onClick={toggleCatalog} aria-expanded={showCatalog} aria-controls="integrity-batch-picker">
               {catalogOpen ? 'Fechar seleção' : 'Trocar lote'}
             </Button>}
+            <Button variant="outline" onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="gap-2">
+              <RefreshCw className="h-4 w-4" /> Atualizar
+            </Button>
             <Button asChild variant="outline" className="gap-2"><Link to="/acompanhamento-lotes">
               <ChartNoAxesCombined className="h-4 w-4" /> Acompanhamento
             </Link></Button>
-            <Button onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="gap-2">
-              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${fetchingGeneralLots || fetchingSelectedBatch ? 'animate-spin' : ''}`} /> Atualizar
-            </Button>
           </>}
         />
+
+      <PieceDetailDialog pieceId={detailPieceId} onClose={() => setDetailPieceId(null)} />
 
       {(requestedCode || requestedBatchId) && !linking && (linkError || !linkedBatch) && (
         linkError?.code === 'BATCH_PRODUCTION_COMPLETED'
@@ -841,55 +853,86 @@ export default function LotIntegrity() {
           : <LotDetailLoadError title="Lote indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
       )}
 
-      {showCatalog && <section id="integrity-batch-picker" className="lf-reference-panel lot-integrity-catalog" aria-labelledby="integrity-catalog-title">
-        <div className="lot-integrity-catalog-header">
-          <div className="min-w-0">
-            <h2 id="integrity-catalog-title">Lotes do PCP</h2>
-            <p>Selecione um lote para conferir pedidos, etapas e auditoria.</p>
+      {showCatalog && <section id="integrity-batch-picker" className="lf-reference-panel lot-picker" aria-labelledby="integrity-catalog-title">
+        <div className="lot-picker-header">
+          <div className="lot-picker-title">
+            <span className="lot-picker-title-icon" aria-hidden="true"><ListChecks /></span>
+            <div className="min-w-0">
+              <h2 id="integrity-catalog-title">Lotes do PCP</h2>
+              <p>Selecione um lote para consultar a integridade.</p>
+            </div>
           </div>
-          <div className="lot-integrity-catalog-search">
-            <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Buscar lote para integridade"
-              value={generalLotSearch}
-              onChange={(event) => setGeneralLotSearch(event.target.value)}
-              placeholder="Buscar lote..."
-              className="h-10 pl-9"
-            />
+          <div className="lot-picker-tools">
+            {!loadingGeneralLots && !catalogError && (
+              <span className="lot-picker-count" role="status">
+                {catalogTotal} {catalogTotal === 1 ? 'lote encontrado' : 'lotes encontrados'}
+              </span>
+            )}
+            <div className="lot-picker-search">
+              <Search aria-hidden="true" className="lot-picker-search-icon" />
+              <Input
+                aria-label="Buscar lote para integridade"
+                value={generalLotSearch}
+                onChange={(event) => setGeneralLotSearch(event.target.value)}
+                placeholder="Buscar lote..."
+              />
+              {generalLotSearch && (
+                <button type="button" className="lot-picker-search-clear" aria-label="Limpar busca de lote" onClick={() => setGeneralLotSearch('')}>
+                  <X aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="lot-integrity-catalog-body">
+        <div className="lot-picker-body">
           {loadingGeneralLots ? (
-            <div className="lot-integrity-lot-grid" aria-busy="true" aria-label="Carregando lotes">
-              {Array.from({ length: 10 }, (_, index) => <span key={index} className="lot-integrity-lot-skeleton animate-pulse" />)}
+            <div className="lot-picker-grid" aria-busy="true" aria-label="Carregando lotes">
+              {Array.from({ length: 10 }, (_, index) => <span key={index} className="lot-picker-skeleton animate-pulse" />)}
             </div>
           ) : catalogError ? (
             <LotDetailLoadError title="Falha ao carregar os lotes" error={catalogError} onRetry={handleRefreshAll} />
           ) : generalLots.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nenhum lote ativo foi encontrado.</p>
+            <p className="lot-picker-empty">
+              {catalogSearch ? 'Nenhum lote corresponde à busca.' : 'Nenhum lote ativo foi encontrado.'}
+            </p>
           ) : (
-            <div className="lot-integrity-lot-grid">
+            <div className="lot-picker-grid">
               {generalLots.map(lot => {
                 const selected = lot.batch_id === selectedBatchId;
+                const opening = selected && (loadingSelectedBatch || fetchingSelectedBatch && selectedGeneralLot?.batch_id !== lot.batch_id);
                 return (
-                  <button key={lot.batch_id} type="button" className="lot-integrity-lot-card"
-                    aria-pressed={selected} data-selected={selected ? 'true' : undefined} onClick={() => selectBatch(lot)}>
-                    <span className="lot-integrity-lot-code">{lot.general_lot_code || 'Sem código'}</span>
-                    <span className="lot-integrity-lot-indicator" aria-hidden="true">{selected && <Check />}</span>
+                  <button key={lot.batch_id} type="button" className="lot-picker-card"
+                    aria-pressed={selected} aria-busy={opening || undefined} data-selected={selected ? 'true' : undefined}
+                    data-opening={opening ? 'true' : undefined} onClick={() => selectBatch(lot)}>
+                    <span className="lot-picker-code">{lot.general_lot_code || 'Sem código'}</span>
+                    <span className="lot-picker-action">
+                      <span>{opening ? 'Abrindo lote…' : selected ? 'Em consulta' : 'Consultar integridade'}</span>
+                      <span className="lot-picker-action-icon" aria-hidden="true">{opening ? <Loader2 className="animate-spin" /> : selected ? <Check /> : <ArrowRight />}</span>
+                    </span>
                   </button>
                 );
               })}
             </div>
           )}
         </div>
-        {!catalogError && generalTracking?.totalBatches > 10 && (
-          <div className="lot-integrity-catalog-footer">
-            <span>Página {page + 1} de {Math.ceil(generalTracking.totalBatches / 10)} · {generalTracking.totalBatches} lotes</span>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={page === 0 || fetchingGeneralLots} onClick={() => setPage(value => value - 1)}>Anterior</Button>
-              <Button variant="outline" size="sm" disabled={(page + 1) * 10 >= generalTracking.totalBatches || fetchingGeneralLots} onClick={() => setPage(value => value + 1)}>Próxima</Button>
+
+        {!catalogError && !loadingGeneralLots && (
+          <div className="lot-picker-footer">
+            <div className="lot-picker-meta">
+              {catalogTotal > 10 && <span>Página {page + 1} de {Math.ceil(catalogTotal / 10)} · {catalogTotal} lotes</span>}
+              {catalogUpdatedLabel && <span className="lot-picker-updated"><Clock aria-hidden="true" />Atualizado em {catalogUpdatedLabel}</span>}
             </div>
+            {catalogTotal > 10 && (
+              <div className="lot-picker-pagination">
+                <Button variant="outline" size="sm" className="gap-1" disabled={page === 0 || fetchingGeneralLots} onClick={() => setPage(value => value - 1)}>
+                  <ChevronLeft aria-hidden="true" className="h-4 w-4" />Anterior
+                </Button>
+                <Button size="sm" className="gap-1" disabled={(page + 1) * 10 >= catalogTotal || fetchingGeneralLots} onClick={() => setPage(value => value + 1)}>
+                  Próxima<ChevronRight aria-hidden="true" className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </section>}
@@ -1176,6 +1219,19 @@ export default function LotIntegrity() {
                           </div>
                           </section>
 
+                          <section className="lot-integrity-section" aria-label="Peças faltantes do pedido">
+                            <p className="lot-integrity-section-label">Peças faltantes</p>
+                            <LotMissingPieces
+                              key={`missing-${lot.lot_id}`}
+                              pieces={identifierPieces}
+                              loading={loadingIdentifiers}
+                              error={identifiersError}
+                              onRetry={retryIdentifiers}
+                              onOpenPiece={openPiece}
+                              stages={effectiveIntegrity.stages}
+                            />
+                          </section>
+
                           {/* DETALHAMENTO DE CADA ESTAÇÃO E TOTAL GERAL PARA FECHAMENTO */}
                           <section className="lot-integrity-section" aria-label="Etapas da rota">
                             <p className="lot-integrity-section-label">Etapas</p>
@@ -1337,14 +1393,25 @@ export default function LotIntegrity() {
                                           </div>
                                         </TableCell>
                                         <TableCell className="text-right">
-                                          <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-7 text-[10px] gap-1"
-                                            onClick={() => handleOpenReleaseModal(p, p.current_stage, lot.lot_id)}
-                                          >
-                                            <UserCheck className="w-3.5 h-3.5" /> Liberação Especial
-                                          </Button>
+                                          <div className="flex justify-end gap-1.5">
+                                            {openPiece && <Button
+                                              size="sm"
+                                              variant="outline"
+                                              className="h-7 text-[10px] gap-1"
+                                              aria-label={`Ver detalhes da peça ${p.traceability_code || ''}`.trim()}
+                                              onClick={() => openPiece(p.id)}
+                                            >
+                                              <Eye className="w-3.5 h-3.5" /> Detalhes
+                                            </Button>}
+                                            <Button
+                                              size="sm"
+                                              variant="outline"
+                                              className="h-7 text-[10px] gap-1"
+                                              onClick={() => handleOpenReleaseModal(p, p.current_stage, lot.lot_id)}
+                                            >
+                                              <UserCheck className="w-3.5 h-3.5" /> Liberação Especial
+                                            </Button>
+                                          </div>
                                         </TableCell>
                                       </TableRow>
                                     ))}
@@ -1360,7 +1427,7 @@ export default function LotIntegrity() {
 
                     <section className="lot-integrity-section" aria-label="Peças do pedido">
                       <p className="lot-integrity-section-label">Peças</p>
-                      <OrderPieceIdentifiers key={lot.lot_id} pieces={identifierPieces} loading={loadingIdentifiers} error={identifiersError} onRetry={retryIdentifiers} />
+                      <OrderPieceIdentifiers key={lot.lot_id} pieces={identifierPieces} loading={loadingIdentifiers} error={identifiersError} onRetry={retryIdentifiers} onOpenPiece={openPiece} />
                       <LotSpecialPiecesCard
                         special={specialPieces ? specialPieces.lots?.[lot.lot_id] || { special_quantity: 0 } : null}
                         loading={loadingSpecialPieces}
@@ -1410,7 +1477,9 @@ export default function LotIntegrity() {
                             <TableBody>
                               {outOfFlowReadings.map((evt) => (
                                 <TableRow key={evt.id}>
-                                  <TableCell className="font-mono text-xs font-bold">{evt.traceability_code}</TableCell>
+                                  <TableCell className="font-mono text-xs font-bold">{openPiece && evt.piece_id
+                                    ? <button type="button" className="text-primary underline-offset-2 hover:underline" aria-label={`Ver detalhes da peça ${evt.traceability_code}`} onClick={() => openPiece(evt.piece_id)}>{evt.traceability_code}</button>
+                                    : evt.traceability_code}</TableCell>
                                   <TableCell className="text-xs font-semibold">{evt.cell_name}</TableCell>
                                   <TableCell className="text-xs capitalize">{evt.from_stage}</TableCell>
                                   <TableCell className="lot-integrity-tone-text text-xs capitalize font-bold" data-tone="rose">{evt.to_stage}</TableCell>

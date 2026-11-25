@@ -41,7 +41,7 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/integridade-lote?batchId=batch-a&generalLot=0015921&clientLot=' + clientLotParam]}><LotIntegrity /></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByRole('heading', { name: 'Peças do pedido' })).toBeInTheDocument();
-    expect(await screen.findByText('LATERAL UM')).toBeInTheDocument();
+    expect(await within(screen.getByLabelText('Identificação das peças do pedido')).findByText('LATERAL UM')).toBeInTheDocument();
   });
   it('loads traceability and explicit P/Q programs with one query for the opened lot only', async () => {
     const pieces = [{ id: 'piece-one', traceability_code: '000001', piece_code: 'ITEM.N.0001', machining_side_a: 'PROG0001A', machining_side_b: 'PROG0001B' }];
