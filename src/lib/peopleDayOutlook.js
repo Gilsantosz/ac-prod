@@ -32,7 +32,9 @@ export function buildPeopleDayOutlook(data = {}, filters = {}, day) {
     const last = row.ends_at ? dayOf(new Date(Date.parse(row.ends_at) - 1)) : day;
     if (first > day || last < day || away.has(row.employee_id)) continue;
     const full = FULL_DAY.has(row.type) || (row.source === 'manual_daily_report' && row.interval_basis === 'work_date');
-    away.set(row.employee_id, { reason: ABSENCE[row.type] || 'Ausência', until: row.ends_at ? last : null, record_id: row.id, kind: 'absence', partial: !full });
+    // Sem permissão de RH o servidor oculta o tipo ("ausencia"): não dá para saber se foi o dia todo.
+    const restricted = !full && !ABSENCE[row.type];
+    away.set(row.employee_id, { reason: ABSENCE[row.type] || 'Ausência', until: row.ends_at ? last : null, record_id: row.id, kind: 'absence', partial: !full && !restricted, restricted });
   }
   for (const id of away.keys()) planned.delete(id);
   const groups = new Map();
@@ -44,13 +46,16 @@ export function buildPeopleDayOutlook(data = {}, filters = {}, day) {
     if (away.has(person.id)) group.away.push({ id: person.id, name: person.name, ...away.get(person.id) });
     if (planned.has(person.id)) group.planned.push({ id: person.id, name: person.name, ...planned.get(person.id) });
   }
+  // Ausência com tipo restrito conta como fora; a faixa "disponíveis" mostra até onde ela pode voltar.
   const rows = [...groups.values()].map(group => {
     const unavailable = group.away.filter(item => !item.partial).length;
-    return { ...group, available: group.registered - unavailable, share: group.registered ? (group.registered - unavailable) / group.registered : null };
+    const uncertain = group.away.filter(item => item.restricted).length;
+    return { ...group, uncertain, available: group.registered - unavailable, share: group.registered ? (group.registered - unavailable) / group.registered : null };
   }).sort((a, b) => b.away.length - a.away.length || (a.share ?? 1) - (b.share ?? 1) || a.cell.localeCompare(b.cell, 'pt-BR') || a.shift.localeCompare(b.shift, 'pt-BR'));
   const awayCount = rows.reduce((sum, row) => sum + row.away.length, 0);
   const unavailable = rows.reduce((sum, row) => sum + row.registered - row.available, 0);
-  return { day, registered: impact.team.length, away: awayCount, available: impact.team.length - unavailable, planned: rows.reduce((sum, row) => sum + row.planned.length, 0), rows };
+  const uncertain = rows.reduce((sum, row) => sum + row.uncertain, 0);
+  return { day, registered: impact.team.length, away: awayCount, available: impact.team.length - unavailable, uncertain, planned: rows.reduce((sum, row) => sum + row.planned.length, 0), rows };
 }
 
 /**

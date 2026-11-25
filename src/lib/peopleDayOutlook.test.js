@@ -31,6 +31,15 @@ describe('hoje e amanhã', () => {
   });
 });
 
+it('ausência com tipo restrito não vira parcial: conta como fora com disponibilidade em faixa', () => {
+  const restricted = { ...data, vacations: [], absences: [{ id: 'r', employee_id: 'b', type: 'ausencia', status: 'confirmed', starts_at: '2026-11-25T00:00:00-03:00', ends_at: '2026-11-26T00:00:00-03:00' }] };
+  const today = buildPeopleDayOutlook(restricted, {}, '2026-11-25');
+  expect(today).toMatchObject({ away: 1, available: 3, uncertain: 1 });
+  const cut = today.rows.find(row => row.cell === 'Corte');
+  expect(cut).toMatchObject({ available: 1, uncertain: 1 });
+  expect(cut.away[0]).toMatchObject({ reason: 'Ausência', partial: false, restricted: true });
+});
+
 describe('férias perto do limite', () => {
   const periods = [
     { id: 'p1', employee_id: 'b', acquisition_end: '2025-12-31', concession_end: '2026-12-31', available_days: 30 },

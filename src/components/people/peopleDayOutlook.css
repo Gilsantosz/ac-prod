@@ -44,3 +44,5 @@
 .people-profile-section ul { display: grid; gap: 4px; }
 .people-profile-section li { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; border-bottom: 1px solid hsl(var(--border)); padding: 4px 0; }
 .people-profile-section p { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.people-deadline-check { display: grid; justify-items: start; gap: 8px; padding: 0 16px 16px; }
+.people-deadline-check button { display: inline-flex; align-items: center; gap: 6px; }

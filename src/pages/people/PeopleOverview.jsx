@@ -48,6 +48,7 @@ import {
 } from "@/components/people/PeopleShared";
 import {
   civilToday,
+  civilAdd,
   civilDate,
   fmtNumber,
   personForEmployment,
@@ -84,6 +85,15 @@ function Overview() {
   const requestedEditor = params.get('editor');
   const [editor, setEditor] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  // O resumo abre só com a leitura leve, que não traz períodos aquisitivos. O alerta de
+  // férias perto do limite lê a base completa sob demanda, só da janela do alerta (hoje + 60 dias).
+  const [checkDeadlines, setCheckDeadlines] = useState(false);
+  const summaryMode = !analysis && !references && !legacyAnalysisLink && params.get('view') !== 'team';
+  const deadlineFrom = civilToday();
+  const deadlineSource = usePeopleWorkspace({
+    from: deadlineFrom, to: civilAdd(deadlineFrom, 60), capacity: false, goals: false, detail: true,
+    enabled: checkDeadlines && summaryMode && !filters.invalid && !sectorMismatch,
+  });
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
@@ -180,6 +190,7 @@ function Overview() {
     const configurable = manage || scheduling;
     const mode = references && configurable ? 'references' : params.get('view') === 'team' ? 'team' : 'summary';
     return <PeopleControlOverview workspace={pageWorkspace} filters={filters} mode={mode}
+      deadlines={{ data: deadlineSource.data, requested: checkDeadlines, loading: checkDeadlines && !deadlineSource.data && !deadlineSource.error, error: checkDeadlines ? deadlineSource.error : null, onCheck: () => { setCheckDeadlines(true); if (checkDeadlines) deadlineSource.refetch(); } }}
       onMode={view => filters.setFilters({ view: view === 'references' ? '' : view, tab: view === 'references' ? 'references' : '', detail: '', source_revision: '' })}
       onNew={() => setEditor({ entity: 'employee' })} onEdit={record => setEditor({ entity: 'employee', record })} configurable={configurable}
       references={mode === 'references' && !sectorMismatch && !filters.invalid ? <PeopleConfiguration workspace={workspace} /> : null}>

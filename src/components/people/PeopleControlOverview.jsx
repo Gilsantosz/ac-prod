@@ -13,7 +13,7 @@ import { LazyPeopleCharts, LazyPeopleSupervisorEditor } from './peopleLazy';
 import { peopleOriginUrl } from '@/lib/peopleDashboardNavigation';
 import PeopleDayOutlook, { PeopleEmployeeProfile } from './PeopleDayOutlook';
 
-export default function PeopleControlOverview({ workspace, filters, mode, onMode, onEdit, onNew, configurable = false, references = null, children }) {
+export default function PeopleControlOverview({ workspace, filters, mode, onMode, onEdit, onNew, configurable = false, references = null, deadlines = null, children }) {
   const data = workspace.data || {};
   const [search, setSearch] = useState('');
   const [showCharts, setShowCharts] = useState(false);
@@ -29,7 +29,7 @@ export default function PeopleControlOverview({ workspace, filters, mode, onMode
 
     <div role="tablist" aria-label="Visão de pessoas" className="people-tabs">{[['summary', 'Resumo da equipe'], ['team', 'Colaboradores'], ...(configurable ? [['references', 'Configurações']] : [])].map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={mode === id} onClick={() => onMode(id)}>{id === 'references' && <Settings2 aria-hidden="true" className="mr-1 inline size-3.5" />}{label}</button>)}</div>
     {mode === 'references' ? references : <>
-    {mode === 'summary' && <PeopleDayOutlook data={data} filters={filters} teamIds={teamIds} onPerson={setProfile} />}
+    {mode === 'summary' && <PeopleDayOutlook data={data} deadlines={deadlines} filters={filters} teamIds={teamIds} onPerson={setProfile} />}
     <PeopleControlImpact data={data} filters={filters} compact result={impact} />
     {mode === 'team' ? <PeoplePanel title="Colaboradores" description="O cadastro de Operadores mantém os vínculos usados pelas páginas de controle." actions={<div className="flex gap-2"><Button asChild variant="outline"><Link to="/operadores">Abrir Operadores</Link></Button>{data.permissions?.manage_hr_records && data.permissions?.manage_supervisors !== false && <Button onClick={onNew}>Novo colaborador</Button>}</div>}>
       <div className="p-3"><label htmlFor="people-control-search" className="sr-only">Pesquisar cadastros</label><input id="people-control-search" className="people-field" placeholder="Nome ou matrícula" value={search} onChange={event => setSearch(event.target.value)} /></div>
@@ -53,7 +53,7 @@ export default function PeopleControlOverview({ workspace, filters, mode, onMode
     ]} /></details>}
     </>}
     {children}
-    {profile && <PeopleEmployeeProfile data={data} employeeId={profile} team={impact.team} onClose={() => setProfile(null)} onEdit={onEdit ? person => { setProfile(null); onEdit(person); } : null} />}
+    {profile && <PeopleEmployeeProfile data={data} deadlineData={deadlines?.data} employeeId={profile} team={impact.team} onClose={() => setProfile(null)} onEdit={onEdit ? person => { setProfile(null); onEdit(person); } : null} />}
     {supervisorEditor && data.permissions?.manage_supervisors && <LazyPeopleSupervisorEditor key={supervisorEditor.id} record={supervisorEditor} workspace={workspace} onClose={() => setSupervisorEditor(null)} />}
   </PeoplePageShell>;
 }

@@ -27,6 +27,17 @@ describe('Hoje e amanhã na Visão geral', () => {
     expect(within(deadlines).getByRole('link', { name: /Planejar/ })).toHaveAttribute('href', expect.stringContaining('novo=ferias'));
   });
 
+  it('na leitura leve, consulta os períodos só quando pedido', () => {
+    const onCheck = vi.fn();
+    const light = { ...data, control_mode: true, vacation_periods: [] };
+    const { rerender } = render(<MemoryRouter><PeopleDayOutlook data={light} deadlines={{ requested: false, onCheck }} filters={{ cells: [], shifts: [] }} /></MemoryRouter>);
+    const panel = screen.getByRole('region', { name: 'Férias perto do limite' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Verificar prazos de férias' }));
+    expect(onCheck).toHaveBeenCalled();
+    rerender(<MemoryRouter><PeopleDayOutlook data={light} deadlines={{ requested: true, data: { ...data, control_mode: false }, onCheck }} filters={{ cells: [], shifts: [] }} /></MemoryRouter>);
+    expect(screen.getByRole('region', { name: 'Férias perto do limite' })).toHaveTextContent('Bruno');
+  });
+
   it('abre a ficha do colaborador com atalhos de ausência e férias', () => {
     render(<MemoryRouter><PeopleEmployeeProfile data={data} employeeId="a" onClose={() => {}} onEdit={() => {}} /></MemoryRouter>);
     const dialog = screen.getByRole('dialog');
