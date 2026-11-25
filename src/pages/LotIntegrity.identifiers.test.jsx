@@ -128,7 +128,7 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     const anomalies = (await screen.findByRole('heading', { name: 'Peças Pendentes ou com Anomalias (2)' })).parentElement;
     expect(within(anomalies).getByText('10093633')).toBeInTheDocument();
     expect(within(anomalies).getByText('10093687')).toBeInTheDocument();
-    expect(within(anomalies).getAllByText('Reposição: requested')).toHaveLength(2);
+    expect(within(anomalies).getAllByText('Reposição: Solicitada')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Aguardando Resoluções' })).toBeDisabled();
     expect(screen.queryByText(/Nenhuma peça deste lote/)).not.toBeInTheDocument();
     const request = mocks.requests.find(request => request.or);

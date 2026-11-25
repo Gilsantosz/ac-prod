@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { canonicalStep } from '@/lib/orderConsultationModel.mjs';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
@@ -14,7 +15,11 @@ import {
 import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifiers';
 import SeparationForecastDialog from '@/components/lot-tracking/SeparationForecastDialog';
 import LotSpecialPiecesCard from '@/components/lot-tracking/LotSpecialPiecesCard';
-import LotMissingPieces from '@/components/lot-tracking/LotMissingPieces';
+import LotMissingPieces, { enrichMissingPieces } from '@/components/lot-tracking/LotMissingPieces';
+import LotClosingBlockers from '@/components/lot-tracking/LotClosingBlockers';
+import {
+  isUuid, pieceReplacementStatusLabel, pieceStatusLabel, readerTypeLabel, readingResultLabel, reworkStatusLabel, stageLabel,
+} from '@/lib/lotIntegrityLabels';
 import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
 import { canUserViewRoute } from '@/config/appRoutes';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
@@ -32,7 +37,7 @@ import { toast } from 'sonner';
 import { 
   ShieldCheck, AlertTriangle, RefreshCw, CheckCircle2, ShieldAlert, FileText, UserCheck,
   XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown, Eye,
-  Check, ArrowRight, ChevronLeft, ChevronRight, ListChecks, X, Clock, Layers, Ban, RotateCcw, Repeat2
+  Check, ArrowRight, ChevronLeft, ChevronRight, ListChecks, X, Clock, Layers, Ban, RotateCcw, Repeat2, ScanBarcode
 } from 'lucide-react';
 
 const FALLBACK_STAGE_CATALOG = [
@@ -66,6 +71,13 @@ const LOT_QUERY_OPTIONS = {
   refetchOnReconnect: false,
   meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 },
 };
+// Peças e leituras do pedido aberto: a assinatura global de produção renova
+// estas consultas quando há bipe; o orçamento evita releituras em rajada.
+const LOT_LIVE_QUERY_OPTIONS = {
+  ...LOT_QUERY_OPTIONS,
+  meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 15_000, recoveryStaleTimeMs: 5 * 60_000 },
+};
+const LOT_READINGS_LIMIT = 5000;
 
 async function runLotDetailQuery(request, label, signal) {
   let timeoutId;
@@ -95,13 +107,24 @@ export async function fetchLotSpecialPieces(batchId, signal) {
   return data;
 }
 
+// Leitor de código de barras no catálogo: encontra a peça e o lote/pedido dela.
+export async function findPieceByCode(code, signal) {
+  const value = String(code || '').trim();
+  if (!value) return [];
+  const { data, error } = await runLotDetailQuery(supabase.from('production_pieces')
+    .select('id, traceability_code, lot_id, pcp_import_batch_id, general_lot_code, status')
+    .eq('traceability_code', value).neq('status', 'cancelled').order('id').range(0, 4), 'a peça bipada', signal);
+  if (error) throw error;
+  return (data || []).filter(piece => piece.lot_id && piece.pcp_import_batch_id);
+}
+
 export async function fetchLotIntegrityPieces(lotId, signal) {
   const rows = [];
   const pageSize = 500;
   for (let offset = 0; offset <= 20000; offset += pageSize) {
     if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
     const { data, error } = await runLotDetailQuery(supabase.from('production_pieces')
-      .select('id, piece_uid, piece_name, traceability_code, piece_code, machining_code, machining_side_a, machining_side_b, machining_source, status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id, route_steps, completed_steps, block_reason')
+      .select('id, piece_uid, piece_name, traceability_code, piece_code, machining_code, machining_side_a, machining_side_b, machining_source, status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id, route_steps, completed_steps, block_reason, updated_at')
       .eq('lot_id', lotId).neq('status', 'cancelled').order('id').range(offset, offset + pageSize - 1), 'as peças', signal);
     if (error) throw error;
     if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
@@ -238,6 +261,8 @@ export function buildEffectiveLotIntegrity({ clientLot, lotPieces = [], integrit
       ? `${bottleneckStage.stage_label} (${bottleneckStage.remaining} peças pendentes)`
       : clientLot.stages?.length ? 'Nenhum' : 'A confirmar'),
     can_close: Boolean(canonical?.can_close && totalPieces > 0),
+    has_open_replacements: canonical?.has_open_replacements === true,
+    has_open_reworks: canonical?.has_open_reworks === true,
     stages,
   };
 }
@@ -249,9 +274,34 @@ export function toggleExpandedLotIds(currentIds = [], lotId) {
     : [...currentIds, lotId];
 }
 
+// Situação de produção registrada pelo servidor em cada importação do PCP.
+export function lotPickerProgress(lot) {
+  const total = Number(lot?.total_parts);
+  if (!Number.isFinite(total) || total <= 0) return null;
+  const completed = Math.min(total, Math.max(0, Number(lot.completed_parts) || 0));
+  const pending = Number.isFinite(Number(lot.pending_parts)) && lot.pending_parts !== null ? Math.max(0, Number(lot.pending_parts)) : total - completed;
+  const rawPercent = Number(lot.progress_percent);
+  const percent = Math.min(100, Math.max(0, Number.isFinite(rawPercent) && lot.progress_percent !== null ? rawPercent : completed * 100 / total));
+  return { total, completed, pending, percent, done: pending === 0 };
+}
+
+function LotPickerProgress({ lot }) {
+  const progress = lotPickerProgress(lot);
+  if (!progress) return null;
+  const percentText = `${progress.percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  return <span className="lot-picker-progress" data-done={progress.done ? 'true' : undefined}>
+    <span className="lot-picker-progress-bar" aria-hidden="true"><span style={{ width: `${progress.percent}%` }} /></span>
+    <span className="lot-picker-progress-text">
+      {progress.done ? <><Check aria-hidden="true" />Todas as peças concluídas</>
+        : <><strong>{percentText}</strong> · {progress.pending.toLocaleString('pt-BR')} {progress.pending === 1 ? 'peça faltante' : 'peças faltantes'}</>}
+    </span>
+  </span>;
+}
+
 function LotIntegrityPanelData({ lot, cacheScope, children }) {
   const lotId = lot.lot_id;
   const [activeTab, setActiveTab] = useState('integrity');
+  const [missingFilterRequest, setMissingFilterRequest] = useState(null);
   const sharedQueryOptions = {
     enabled: Boolean(lotId),
     ...LOT_QUERY_OPTIONS,
@@ -274,6 +324,49 @@ function LotIntegrityPanelData({ lot, cacheScope, children }) {
     queryKey: ['lotPiecesFull', lotId, ...cacheScope],
     queryFn: ({ signal }) => fetchLotIntegrityPieces(lotId, signal),
     ...sharedQueryOptions,
+    ...LOT_LIVE_QUERY_OPTIONS,
+  });
+
+  // Histórico de leituras do pedido: quando, onde e quem registrou cada etapa de cada peça.
+  const readingsQuery = useQuery({
+    queryKey: ['lot-piece-readings', lotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
+      const { data, error } = await runLotDetailQuery(
+        supabase
+          .from('production_stage_readings')
+          .select('id, piece_id, step_name, cell_name, station_name, machine_name, operator, operator_name_snapshot, status, notes, created_at')
+          .eq('lot_id', lotId)
+          .order('created_at', { ascending: false })
+          .range(0, LOT_READINGS_LIMIT - 1),
+        'o histórico de leituras', signal
+      );
+      if (error) throw error;
+      return data || [];
+    },
+    ...sharedQueryOptions,
+    ...LOT_LIVE_QUERY_OPTIONS,
+    enabled: Boolean(lotId) && activeTab === 'integrity',
+  });
+
+  // Ordens de reposição do pedido, para ligar a peça reprovada à peça que a substitui.
+  const replacementsQuery = useQuery({
+    queryKey: ['lot-piece-replacements', lotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
+      const { data, error } = await runLotDetailQuery(
+        supabase
+          .from('replacement_orders')
+          .select('id, replacement_code, original_piece_id, replacement_piece_id, status, reason, created_at')
+          .eq('lot_id', lotId)
+          .order('created_at', { ascending: false })
+          .range(0, 999),
+        'as reposições', signal
+      );
+      if (error) throw error;
+      return data || [];
+    },
+    ...sharedQueryOptions,
+    ...LOT_LIVE_QUERY_OPTIONS,
+    enabled: Boolean(lotId) && activeTab === 'integrity',
   });
 
   const problematicQuery = useQuery({
@@ -361,6 +454,13 @@ function LotIntegrityPanelData({ lot, cacheScope, children }) {
     integrityError: integrityQuery.error || piecesQuery.error,
     retryIntegrity: () => Promise.all([integrityQuery.refetch(), piecesQuery.refetch()]),
     identifierPieces: piecesQuery.data || [],
+    pieceReadings: readingsQuery.data || [],
+    loadingReadings: readingsQuery.isLoading,
+    readingsError: readingsQuery.error,
+    pieceReplacements: replacementsQuery.data || [],
+    piecesUpdatedAt: Math.max(piecesQuery.dataUpdatedAt || 0, readingsQuery.dataUpdatedAt || 0),
+    missingFilterRequest,
+    setMissingFilterRequest,
     loadingIdentifiers: piecesQuery.isLoading,
     identifiersError: piecesQuery.error,
     retryIdentifiers: piecesQuery.refetch,
@@ -389,13 +489,35 @@ export default function LotIntegrity() {
   const [focusedLotId, setFocusedLotId] = useState('');
   const appliedClientLotParamRef = useRef('');
   const [generalLotSearch, setGeneralLotSearch] = useState('');
+  const [pieceScan, setPieceScan] = useState('');
+  const [pieceScanState, setPieceScanState] = useState({ status: 'idle', message: '' });
+  const pieceScanAbort = useRef(null);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(0);
-  const [detailPieceId, setDetailPieceId] = useState(null);
   const canOpenPiece = canUserViewRoute(user, '/consulta-pedidos');
-  const openPiece = canOpenPiece ? setDetailPieceId : null;
+  // ?peca=<id> abre os detalhes da peça: o endereço pode ser compartilhado ou impresso.
+  const requestedPieceId = searchParams.get('peca') || '';
+  const detailPieceId = canOpenPiece && isUuid(requestedPieceId) ? requestedPieceId : null;
+  const setPieceParam = (pieceId) => {
+    const next = new URLSearchParams(searchParams);
+    if (pieceId) next.set('peca', pieceId); else next.delete('peca');
+    setSearchParams(next, { replace: true });
+  };
+  const openPiece = canOpenPiece ? (pieceId) => { if (isUuid(pieceId)) setPieceParam(pieceId); } : null;
+  const pieceLink = (pieceId, clientLotId) => {
+    const url = new URL(window.location.href);
+    if (clientLotId) url.searchParams.set('clientLot', clientLotId);
+    url.searchParams.set('peca', pieceId);
+    return url.toString();
+  };
+  const copyPieceLink = canOpenPiece ? async (pieceId, clientLotId) => {
+    const link = pieceLink(pieceId, clientLotId);
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(link);
+    else throw new Error('Área de transferência indisponível.');
+    toast.success('Link da peça copiado.');
+  } : null;
   const cacheScope = [user?.id, user?.permission_version, workspace?.context?.id];
   const requestedCode = searchParams.get('generalLot') || '';
   const requestedBatchId = searchParams.get('batchId') || '';
@@ -652,9 +774,45 @@ export default function LotIntegrity() {
     if (lot.batch_id !== selectedBatchId) {
       next.delete('clientLot');
       next.delete('separacao');
+      next.delete('peca');
     }
     setSearchParams(next, { replace: true });
     setCatalogOpen(false);
+  };
+
+  // Bipe de peça no catálogo: abre o lote, o pedido e os detalhes da peça.
+  const handlePieceScan = async (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const code = pieceScan.trim();
+    if (!code) return;
+    pieceScanAbort.current?.abort();
+    const controller = new AbortController();
+    pieceScanAbort.current = controller;
+    setPieceScanState({ status: 'searching', message: `Procurando a peça ${code}…` });
+    try {
+      const matches = await findPieceByCode(code, controller.signal);
+      if (controller.signal.aborted) return;
+      const lots = new Set(matches.map(piece => piece.lot_id));
+      if (!matches.length) { setPieceScanState({ status: 'error', message: `Nenhuma peça ativa com o código ${code} neste setor.` }); return; }
+      if (lots.size > 1) { setPieceScanState({ status: 'error', message: `O código ${code} aparece em mais de um pedido. Abra o lote pela lista.` }); return; }
+      const piece = matches[0];
+      const next = new URLSearchParams(searchParams);
+      if (piece.general_lot_code) next.set('generalLot', piece.general_lot_code); else next.delete('generalLot');
+      next.set('batchId', piece.pcp_import_batch_id);
+      next.set('clientLot', piece.lot_id);
+      next.delete('separacao');
+      if (canOpenPiece && isUuid(piece.id)) next.set('peca', piece.id); else next.delete('peca');
+      if (piece.pcp_import_batch_id !== selectedBatchId) { appliedClientLotParamRef.current = ''; setExpandedLotIds([]); setFocusedLotId(''); }
+      else appliedClientLotParamRef.current = '';
+      setSearchParams(next, { replace: true });
+      setCatalogOpen(false);
+      setPieceScan('');
+      setPieceScanState({ status: 'idle', message: '' });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setPieceScanState({ status: 'error', message: error?.message || 'Não foi possível localizar a peça agora.' });
+    }
   };
 
   const toggleCatalog = () => {
@@ -845,7 +1003,7 @@ export default function LotIntegrity() {
           </>}
         />
 
-      <PieceDetailDialog pieceId={detailPieceId} onClose={() => setDetailPieceId(null)} />
+      <PieceDetailDialog pieceId={detailPieceId} onClose={() => setPieceParam(null)} />
 
       {(requestedCode || requestedBatchId) && !linking && (linkError || !linkedBatch) && (
         linkError?.code === 'BATCH_PRODUCTION_COMPLETED'
@@ -868,6 +1026,18 @@ export default function LotIntegrity() {
                 {catalogTotal} {catalogTotal === 1 ? 'lote encontrado' : 'lotes encontrados'}
               </span>
             )}
+            <div className="lot-picker-search lot-picker-scan">
+              <ScanBarcode aria-hidden="true" className="lot-picker-search-icon" />
+              <Input
+                aria-label="Bipar código de rastreio da peça"
+                value={pieceScan}
+                onChange={(event) => { setPieceScan(event.target.value); if (pieceScanState.status === 'error') setPieceScanState({ status: 'idle', message: '' }); }}
+                onKeyDown={handlePieceScan}
+                placeholder="Bipar peça..."
+                aria-describedby={pieceScanState.message ? 'lot-picker-scan-status' : undefined}
+              />
+              {pieceScanState.status === 'searching' && <Loader2 aria-hidden="true" className="lot-picker-scan-spinner animate-spin" />}
+            </div>
             <div className="lot-picker-search">
               <Search aria-hidden="true" className="lot-picker-search-icon" />
               <Input
@@ -885,6 +1055,8 @@ export default function LotIntegrity() {
           </div>
         </div>
 
+        {pieceScanState.message && <p id="lot-picker-scan-status" role={pieceScanState.status === 'error' ? 'alert' : 'status'}
+          className="lot-picker-scan-status" data-state={pieceScanState.status}>{pieceScanState.message}</p>}
         <div className="lot-picker-body">
           {loadingGeneralLots ? (
             <div className="lot-picker-grid" aria-busy="true" aria-label="Carregando lotes">
@@ -903,13 +1075,15 @@ export default function LotIntegrity() {
                 const opening = selected && (loadingSelectedBatch || fetchingSelectedBatch && selectedGeneralLot?.batch_id !== lot.batch_id);
                 return (
                   <button key={lot.batch_id} type="button" className="lot-picker-card"
+                    aria-label={lot.general_lot_code || 'Sem código'} aria-describedby={`lot-picker-desc-${lot.batch_id}`}
                     aria-pressed={selected} aria-busy={opening || undefined} data-selected={selected ? 'true' : undefined}
                     data-opening={opening ? 'true' : undefined} onClick={() => selectBatch(lot)}>
                     <span className="lot-picker-code">{lot.general_lot_code || 'Sem código'}</span>
+                    <span id={`lot-picker-desc-${lot.batch_id}`} className="contents"><LotPickerProgress lot={lot} />
                     <span className="lot-picker-action">
                       <span>{opening ? 'Abrindo lote…' : selected ? 'Em consulta' : 'Consultar integridade'}</span>
                       <span className="lot-picker-action-icon" aria-hidden="true">{opening ? <Loader2 className="animate-spin" /> : selected ? <Check /> : <ArrowRight />}</span>
-                    </span>
+                    </span></span>
                   </button>
                 );
               })}
@@ -1083,7 +1257,20 @@ export default function LotIntegrity() {
                     loadingLogs,
                     logsError,
                     refetchLogs,
-                  }) => (
+                    pieceReadings,
+                    loadingReadings,
+                    readingsError,
+                    pieceReplacements,
+                    piecesUpdatedAt,
+                    missingFilterRequest,
+                    setMissingFilterRequest,
+                  }) => {
+                  const stageNames = Object.fromEntries((effectiveIntegrity?.stages || []).filter(stage => stage?.stage_code)
+                    .map(stage => [canonicalStep(stage.stage_code), stage.stage_label]));
+                  const missingItems = loadingIdentifiers || identifiersError ? [] : enrichMissingPieces({
+                    pieces: identifierPieces, readings: pieceReadings, replacements: pieceReplacements,
+                  });
+                  return (
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="lot-integrity-detail">
                   <TabsList className="lf-reference-tabs">
                     <TabsTrigger value="integrity" className="font-bold">Integridade do Lote</TabsTrigger>
@@ -1148,6 +1335,8 @@ export default function LotIntegrity() {
                                   </div>
                                 )}
                                 <p className="text-[11px] text-muted-foreground">O fechamento exige 100% de peças aprovadas e nenhuma reposição/retrabalho aberto.</p>
+                                {!loadingIdentifiers && !identifiersError && <LotClosingBlockers integrity={effectiveIntegrity} items={missingItems} labels={stageNames}
+                                  onFilter={setMissingFilterRequest} />}
                               </div>
 
                               {effectiveIntegrity.can_close ? (
@@ -1229,7 +1418,18 @@ export default function LotIntegrity() {
                               onRetry={retryIdentifiers}
                               onOpenPiece={openPiece}
                               stages={effectiveIntegrity.stages}
+                              readings={pieceReadings}
+                              readingsLoading={loadingReadings}
+                              readingsError={readingsError}
+                              replacements={pieceReplacements}
+                              onCopyLink={copyPieceLink ? pieceId => copyPieceLink(pieceId, lot.lot_id) : null}
+                              consultationHref={canOpenPiece && isUuid(lot.lot_id) ? `/consulta-pedidos?kind=lot&id=${encodeURIComponent(lot.lot_id)}` : null}
+                              exportTitle={`Peças faltantes · Lote ${selectedGeneralLot?.general_lot_code || ''} · Pedido ${lot.order_number || lot.lot_code || ''}`}
+                              filterRequest={missingFilterRequest}
                             />
+                            {piecesUpdatedAt > 0 && <p className="lot-live-note" role="status">
+                              <span className="lot-live-dot" aria-hidden="true" />Atualização automática a cada bipe · última leitura às {new Date(piecesUpdatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                            </p>}
                           </section>
 
                           {/* DETALHAMENTO DE CADA ESTAÇÃO E TOTAL GERAL PARA FECHAMENTO */}
@@ -1379,17 +1579,17 @@ export default function LotIntegrity() {
                                     {problematicPieces.map((p) => (
                                       <TableRow key={p.id}>
                                         <TableCell className="font-mono text-xs font-bold">{p.traceability_code}</TableCell>
-                                        <TableCell className="text-xs font-semibold capitalize">{p.current_stage}</TableCell>
+                                        <TableCell className="text-xs font-semibold">{stageLabel(p.current_stage)}</TableCell>
                                         <TableCell className="text-xs">
                                           <Badge variant={p.is_blocked ? "destructive" : "secondary"} className="text-[10px] py-0">
-                                            {p.status}
+                                            {pieceStatusLabel(p.status)}
                                           </Badge>
                                         </TableCell>
                                         <TableCell className="text-xs font-medium">
                                           <div className="flex flex-wrap gap-1">
-                                            {p.rework_status !== 'none' && <Badge variant="outline" data-tone="violet" className="lot-integrity-chip text-[10px]">Retrabalho: {p.rework_status}</Badge>}
-                                            {p.replacement_status !== 'none' && <Badge variant="outline" data-tone="amber" className="lot-integrity-chip text-[10px]">Reposição: {p.replacement_status}</Badge>}
-                                            {p.rework_status === 'none' && p.replacement_status === 'none' && <span className="text-muted-foreground">-</span>}
+                                            {p.rework_status && p.rework_status !== 'none' && <Badge variant="outline" data-tone="violet" className="lot-integrity-chip text-[10px]">Retrabalho: {reworkStatusLabel(p.rework_status)}</Badge>}
+                                            {p.replacement_status && p.replacement_status !== 'none' && <Badge variant="outline" data-tone="amber" className="lot-integrity-chip text-[10px]">Reposição: {pieceReplacementStatusLabel(p.replacement_status)}</Badge>}
+                                            {(!p.rework_status || p.rework_status === 'none') && (!p.replacement_status || p.replacement_status === 'none') && <span className="text-muted-foreground">-</span>}
                                           </div>
                                         </TableCell>
                                         <TableCell className="text-right">
@@ -1481,8 +1681,8 @@ export default function LotIntegrity() {
                                     ? <button type="button" className="text-primary underline-offset-2 hover:underline" aria-label={`Ver detalhes da peça ${evt.traceability_code}`} onClick={() => openPiece(evt.piece_id)}>{evt.traceability_code}</button>
                                     : evt.traceability_code}</TableCell>
                                   <TableCell className="text-xs font-semibold">{evt.cell_name}</TableCell>
-                                  <TableCell className="text-xs capitalize">{evt.from_stage}</TableCell>
-                                  <TableCell className="lot-integrity-tone-text text-xs capitalize font-bold" data-tone="rose">{evt.to_stage}</TableCell>
+                                  <TableCell className="text-xs">{stageLabel(evt.from_stage)}</TableCell>
+                                  <TableCell className="lot-integrity-tone-text text-xs font-bold" data-tone="rose">{stageLabel(evt.to_stage)}</TableCell>
                                   <TableCell className="text-xs">{evt.operators?.name || 'Operador'}</TableCell>
                                   <TableCell className="text-xs">{new Date(evt.created_at).toLocaleString('pt-BR')}</TableCell>
                                   <TableCell className="lot-integrity-tone-text text-xs font-medium max-w-xs truncate" data-tone="rose" title={evt.notes}>
@@ -1553,14 +1753,14 @@ export default function LotIntegrity() {
                                     <TableCell className="font-mono text-xs font-bold">{log.piece_code || log.raw_value}</TableCell>
                                     <TableCell className="text-xs font-semibold">{log.cell_name}</TableCell>
                                     <TableCell className="text-xs">{log.operator_name || 'Operador'}</TableCell>
-                                    <TableCell className="text-xs capitalize">{log.reader_type}</TableCell>
+                                    <TableCell className="text-xs">{readerTypeLabel(log.reader_type)}</TableCell>
                                     <TableCell className="text-xs">
                                       <Badge 
                                         variant={isError ? "destructive" : isWarning ? "outline" : "secondary"} 
                                         data-tone={isWarning ? 'amber' : undefined}
                                         className={`text-[10px] py-0 ${isWarning ? 'lot-integrity-chip' : ''}`}
                                       >
-                                        {log.result_status || log.status}
+                                        {readingResultLabel(log.result_status || log.status)}
                                       </Badge>
                                     </TableCell>
                                     <TableCell className="text-xs text-muted-foreground max-w-sm truncate" title={log.error_message || 'OK'}>
@@ -1576,7 +1776,8 @@ export default function LotIntegrity() {
                     </Card>
                   </TabsContent>
                 </Tabs>
-                  )}
+                  );
+                  }}
                   </LotIntegrityPanelData>
                 </LotDetailErrorBoundary>
               )}
