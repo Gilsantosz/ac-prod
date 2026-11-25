@@ -15,7 +15,7 @@ import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifie
 import SeparationForecastDialog from '@/components/lot-tracking/SeparationForecastDialog';
 import LotSpecialPiecesCard from '@/components/lot-tracking/LotSpecialPiecesCard';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
-import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
+import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/styles/operations-admin.css';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner';
 import { 
   ShieldCheck, AlertTriangle, RefreshCw, CheckCircle2, ShieldAlert, FileText, UserCheck,
-  XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown, Eye
+  XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown, Eye,
+  Check, Layers, Clock, Ban, RotateCcw, Repeat2
 } from 'lucide-react';
 
 const FALLBACK_STAGE_CATALOG = [
@@ -110,10 +111,10 @@ export async function fetchLotIntegrityPieces(lotId, signal) {
 
 function LotDetailLoadError({ title, error, onRetry }) {
   return (
-    <Card className="border-rose-500/30 bg-rose-500/[0.04] p-5">
+    <Card className="lot-integrity-error p-5" data-tone="rose">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+          <ShieldAlert className="lot-integrity-tone-icon mt-0.5 h-5 w-5 shrink-0" data-tone="rose" />
           <div>
             <p className="text-sm font-extrabold text-foreground">{title}</p>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -825,12 +826,12 @@ export default function LotIntegrity() {
             {selectedGeneralLot && <Button variant="outline" onClick={toggleCatalog} aria-expanded={showCatalog} aria-controls="integrity-batch-picker">
               {catalogOpen ? 'Fechar seleção' : 'Trocar lote'}
             </Button>}
-            <Button variant="outline" onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="gap-2">
-              <RefreshCw className="h-4 w-4" /> Atualizar
-            </Button>
             <Button asChild variant="outline" className="gap-2"><Link to="/acompanhamento-lotes">
               <ChartNoAxesCombined className="h-4 w-4" /> Acompanhamento
             </Link></Button>
+            <Button onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="gap-2">
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${fetchingGeneralLots || fetchingSelectedBatch ? 'animate-spin' : ''}`} /> Atualizar
+            </Button>
           </>}
         />
 
@@ -840,40 +841,50 @@ export default function LotIntegrity() {
           : <LotDetailLoadError title="Lote indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
       )}
 
-      {showCatalog && <Card id="integrity-batch-picker" className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold">Lotes do PCP</h2>
-          <div className="relative w-full md:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+      {showCatalog && <section id="integrity-batch-picker" className="lf-reference-panel lot-integrity-catalog" aria-labelledby="integrity-catalog-title">
+        <div className="lot-integrity-catalog-header">
+          <div className="min-w-0">
+            <h2 id="integrity-catalog-title">Lotes do PCP</h2>
+            <p>Selecione um lote para conferir pedidos, etapas e auditoria.</p>
+          </div>
+          <div className="lot-integrity-catalog-search">
+            <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label="Buscar lote para integridade"
               value={generalLotSearch}
               onChange={(event) => setGeneralLotSearch(event.target.value)}
               placeholder="Buscar lote..."
-              className="pl-9 rounded-xl"
+              className="h-10 pl-9"
             />
           </div>
         </div>
 
-        {loadingGeneralLots ? (
-          <div className="flex justify-center py-8"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>
-        ) : catalogError ? (
-          <LotDetailLoadError title="Falha ao carregar os lotes" error={catalogError} onRetry={handleRefreshAll} />
-        ) : generalLots.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">Nenhum lote ativo foi encontrado.</p>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {generalLots.map(lot => (
-              <Button key={lot.batch_id} type="button" variant={lot.batch_id === selectedBatchId ? 'secondary' : 'outline'}
-                aria-pressed={lot.batch_id === selectedBatchId} onClick={() => selectBatch(lot)}
-                className="h-auto min-h-11 min-w-0 justify-start whitespace-normal break-all text-left">
-                <span>{lot.general_lot_code || 'Sem código'}</span>
-              </Button>
-            ))}
-          </div>
-        )}
+        <div className="lot-integrity-catalog-body">
+          {loadingGeneralLots ? (
+            <div className="lot-integrity-lot-grid" aria-busy="true" aria-label="Carregando lotes">
+              {Array.from({ length: 10 }, (_, index) => <span key={index} className="lot-integrity-lot-skeleton animate-pulse" />)}
+            </div>
+          ) : catalogError ? (
+            <LotDetailLoadError title="Falha ao carregar os lotes" error={catalogError} onRetry={handleRefreshAll} />
+          ) : generalLots.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Nenhum lote ativo foi encontrado.</p>
+          ) : (
+            <div className="lot-integrity-lot-grid">
+              {generalLots.map(lot => {
+                const selected = lot.batch_id === selectedBatchId;
+                return (
+                  <button key={lot.batch_id} type="button" className="lot-integrity-lot-card"
+                    aria-pressed={selected} data-selected={selected ? 'true' : undefined} onClick={() => selectBatch(lot)}>
+                    <span className="lot-integrity-lot-code">{lot.general_lot_code || 'Sem código'}</span>
+                    <span className="lot-integrity-lot-indicator" aria-hidden="true">{selected && <Check />}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
         {!catalogError && generalTracking?.totalBatches > 10 && (
-          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+          <div className="lot-integrity-catalog-footer">
             <span>Página {page + 1} de {Math.ceil(generalTracking.totalBatches / 10)} · {generalTracking.totalBatches} lotes</span>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" disabled={page === 0 || fetchingGeneralLots} onClick={() => setPage(value => value - 1)}>Anterior</Button>
@@ -881,7 +892,7 @@ export default function LotIntegrity() {
             </div>
           </div>
         )}
-      </Card>}
+      </section>}
 
       {selectedGeneralLot && <GeneralLotSummaryCard lot={selectedGeneralLot} summaryOnly />}
 
@@ -986,7 +997,7 @@ export default function LotIntegrity() {
           {(clientLotSearch || filterStatus !== 'all' || filterCell !== 'all' || filterBalance !== 'all') && (
             <p role="status" className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros.</p>
           )}
-          {exportError && <p role="alert" className="text-sm text-rose-600">{exportError}</p>}
+          {exportError && <p role="alert" className="lot-integrity-tone-text text-sm" data-tone="rose">{exportError}</p>}
 
           {loadingSelectedBatch ? (
             <Card className="flex justify-center py-12 border-border/60"><Loader2 className="w-7 h-7 animate-spin text-primary" /></Card>
@@ -1030,21 +1041,15 @@ export default function LotIntegrity() {
                     logsError,
                     refetchLogs,
                   }) => (
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-                  <TabsList className="bg-secondary/40 p-1 rounded-xl h-11 border border-border/20">
-                    <TabsTrigger value="integrity" className="rounded-lg text-xs font-bold px-4 py-2">Integridade do Lote</TabsTrigger>
-                    <TabsTrigger value="out-of-flow" className="rounded-lg text-xs font-bold px-4 py-2">Peças Fora de Fluxo</TabsTrigger>
-                    <TabsTrigger value="logs" className="rounded-lg text-xs font-bold px-4 py-2">Auditoria de Logs</TabsTrigger>
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="lot-integrity-detail">
+                  <TabsList className="lf-reference-tabs">
+                    <TabsTrigger value="integrity" className="font-bold">Integridade do Lote</TabsTrigger>
+                    <TabsTrigger value="out-of-flow" className="font-bold">Peças Fora de Fluxo</TabsTrigger>
+                    <TabsTrigger value="logs" className="font-bold">Auditoria de Logs</TabsTrigger>
                   </TabsList>
 
                   {/* ABA 1: INTEGRIDADE DO LOTE */}
-                  <TabsContent value="integrity" className="space-y-6 focus-visible:outline-none">
-                    <OrderPieceIdentifiers key={lot.lot_id} pieces={identifierPieces} loading={loadingIdentifiers} error={identifiersError} onRetry={retryIdentifiers} />
-                    <LotSpecialPiecesCard
-                      special={specialPieces ? specialPieces.lots?.[lot.lot_id] || { special_quantity: 0 } : null}
-                      loading={loadingSpecialPieces}
-                      error={specialPiecesError}
-                    />
+                  <TabsContent value="integrity" className="lot-integrity-tab focus-visible:outline-none">
                     {integrityError ? (
                       <LotDetailLoadError
                         title="Falha ao carregar a integridade deste lote"
@@ -1055,105 +1060,91 @@ export default function LotIntegrity() {
                       <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
                     ) : (
                       effectiveIntegrity && (
-                        <div className="space-y-6">
-                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                            
+                        <>
+                          <section className="lot-integrity-section" aria-label="Resumo do pedido">
+                            <p className="lot-integrity-section-label">Resumo</p>
+                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
                             {/* Gauge de Integridade */}
-                            <Card className="lg:col-span-1 p-6 flex flex-col items-center justify-center text-center space-y-6 bg-card border-border/60">
-                              <h4 className="font-bold text-sm text-muted-foreground uppercase tracking-wider">Integridade do Lote</h4>
-                              
-                              <div className="relative w-40 h-40 flex items-center justify-center">
+                            <Card className="lot-integrity-gauge lg:col-span-1 p-5 flex flex-col items-center justify-center text-center gap-4">
+                              <h4 className="font-bold text-xs text-muted-foreground uppercase tracking-wider">Integridade do Lote</h4>
+
+                              <div className="relative w-36 h-36 flex items-center justify-center">
                                 {/* Círculo de fundo */}
-                                <svg className="w-full h-full transform -rotate-90">
-                                  <circle cx="80" cy="80" r="70" className="stroke-secondary" strokeWidth="8" fill="transparent" />
-                                  <circle 
-                                    cx="80" 
-                                    cy="80" 
-                                    r="70" 
-                                    className={effectiveIntegrity.integrity_percent === 100 ? "stroke-emerald-500" : "stroke-amber-500"} 
-                                    strokeWidth="8" 
-                                    fill="transparent" 
-                                    strokeDasharray={440} 
+                                <svg className="w-full h-full transform -rotate-90" viewBox="0 0 160 160" aria-hidden="true">
+                                  <circle cx="80" cy="80" r="70" className="lot-integrity-gauge-track" strokeWidth="10" fill="transparent" />
+                                  <circle
+                                    cx="80"
+                                    cy="80"
+                                    r="70"
+                                    className="lot-integrity-gauge-value"
+                                    data-tone={effectiveIntegrity.integrity_percent === 100 ? 'green' : 'amber'}
+                                    strokeWidth="10"
+                                    fill="transparent"
+                                    strokeDasharray={440}
                                     strokeDashoffset={440 - (440 * (effectiveIntegrity.integrity_percent || 0)) / 100}
                                     strokeLinecap="round"
                                   />
                                 </svg>
                                 <div className="absolute text-center">
-                                  <p className="text-3xl font-extrabold text-foreground">{effectiveIntegrity.integrity_percent == null ? '—' : `${effectiveIntegrity.integrity_percent}%`}</p>
+                                  <p className="text-3xl font-extrabold tabular-nums text-foreground">{effectiveIntegrity.integrity_percent == null ? '—' : `${effectiveIntegrity.integrity_percent}%`}</p>
                                   <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wide">De Integridade</p>
                                 </div>
                               </div>
 
                               <div className="w-full text-center space-y-2">
                                 {effectiveIntegrity.can_close ? (
-                                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-xl flex items-center justify-center gap-2">
-                                    <CheckCircle2 className="w-5 h-5 shrink-0" />
-                                    <span className="text-xs font-bold uppercase tracking-wider">Lote liberado para fechamento</span>
+                                  <div className="lot-integrity-status" data-tone="green">
+                                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                    <span>Lote liberado para fechamento</span>
                                   </div>
                                 ) : (
-                                  <div className="p-3 bg-amber-500/10 border border-amber-500/20 text-amber-600 rounded-xl flex items-center justify-center gap-2">
-                                    <AlertTriangle className="w-5 h-5 shrink-0" />
-                                    <span className="text-xs font-bold uppercase tracking-wider">{effectiveIntegrity.summary_confirmed ? 'Lote não pode ser fechado' : 'Aguardando confirmação para fechamento'}</span>
+                                  <div className="lot-integrity-status" data-tone="amber">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>{effectiveIntegrity.summary_confirmed ? 'Lote não pode ser fechado' : 'Aguardando confirmação para fechamento'}</span>
                                   </div>
                                 )}
                                 <p className="text-[11px] text-muted-foreground">O fechamento exige 100% de peças aprovadas e nenhuma reposição/retrabalho aberto.</p>
                               </div>
 
                               {effectiveIntegrity.can_close ? (
-                                <Button 
+                                <Button
                                   onClick={() => {
                                     if (confirm('Deseja realmente encerrar este lote de produção?')) {
                                       closeLotMutation.mutate(lot.lot_id);
                                     }
                                   }}
                                   disabled={closeLotMutation.isPending}
-                                  className="w-full bg-emerald-500 hover:bg-emerald-600 font-bold rounded-xl"
+                                  className="w-full font-bold"
                                 >
                                   {closeLotMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-1" />}
                                   Encerrar Lote Produtivo
                                 </Button>
                               ) : (
-                                <Button disabled variant="outline" className="w-full rounded-xl opacity-60">
+                                <Button disabled variant="outline" className="w-full">
                                   Aguardando Resoluções
                                 </Button>
                               )}
                             </Card>
 
                             {/* Estatísticas e Gargalo */}
-                            <div className="lg:col-span-2 space-y-6">
+                            <div className="lg:col-span-2 flex flex-col gap-4">
                               {/* Contadores */}
-                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                                <div className="bg-card border border-border/60 rounded-2xl p-4">
-                                  <span className="text-[10px] text-muted-foreground font-bold uppercase block">Peças Totais</span>
-                                  <p className="text-3xl font-extrabold text-foreground mt-1">{effectiveIntegrity.total_pieces}</p>
-                                </div>
-                                <div className="bg-card border border-border/60 rounded-2xl p-4">
-                                  <span className="text-[10px] text-emerald-600 font-bold uppercase block">Aprovadas</span>
-                                  <p className="text-3xl font-extrabold text-emerald-600 mt-1">{displayIntegrityCount(effectiveIntegrity.approved_pieces)}</p>
-                                </div>
-                                <div className="bg-card border border-border/60 rounded-2xl p-4">
-                                  <span className="text-[10px] text-amber-600 font-bold uppercase block">Pendentes de Etapa</span>
-                                  <p className="text-3xl font-extrabold text-amber-600 mt-1">{displayIntegrityCount(effectiveIntegrity.pending_pieces)}</p>
-                                </div>
-                                <div className="bg-card border border-border/60 rounded-2xl p-4">
-                                  <span className="text-[10px] text-rose-600 font-bold uppercase block">Bloqueadas</span>
-                                  <p className="text-3xl font-extrabold text-rose-600 mt-1">{displayIntegrityCount(effectiveIntegrity.blocked_pieces)}</p>
-                                </div>
-                                <div className="bg-card border border-border/60 rounded-2xl p-4">
-                                  <span className="text-[10px] text-purple-600 font-bold uppercase block">Em Retrabalho</span>
-                                  <p className="text-3xl font-extrabold text-purple-600 mt-1">{displayIntegrityCount(effectiveIntegrity.rework_pieces)}</p>
-                                </div>
-                                <div className="bg-card border border-border/60 rounded-2xl p-4">
-                                  <span className="text-[10px] text-sky-600 font-bold uppercase block">Em Reposição</span>
-                                  <p className="text-3xl font-extrabold text-sky-600 mt-1">{displayIntegrityCount(effectiveIntegrity.replacement_pieces)}</p>
-                                </div>
+                              <div className="lot-integrity-metrics">
+                                <ReferenceMetric tone="slate" icon={Layers} label="Peças Totais" value={effectiveIntegrity.total_pieces} />
+                                <ReferenceMetric tone="green" icon={CheckCircle2} label="Aprovadas" value={displayIntegrityCount(effectiveIntegrity.approved_pieces)} />
+                                <ReferenceMetric tone="amber" icon={Clock} label="Pendentes de Etapa" value={displayIntegrityCount(effectiveIntegrity.pending_pieces)} />
+                                <ReferenceMetric tone="rose" icon={Ban} label="Bloqueadas" value={displayIntegrityCount(effectiveIntegrity.blocked_pieces)} />
+                                <ReferenceMetric tone="violet" icon={RotateCcw} label="Em Retrabalho" value={displayIntegrityCount(effectiveIntegrity.rework_pieces)} />
+                                <ReferenceMetric tone="cyan" icon={Repeat2} label="Em Reposição" value={displayIntegrityCount(effectiveIntegrity.replacement_pieces)} />
                               </div>
 
                               {/* Gargalo */}
                               <Button
                                 type="button"
                                 variant="outline"
-                                className="w-full h-auto p-4 border-border/60 bg-secondary/15 flex items-center justify-between hover:border-amber-500/40 hover:bg-secondary/25 transition-all group text-left whitespace-normal"
+                                data-tone="amber"
+                                className="lot-integrity-bottleneck w-full h-auto p-4 flex items-center justify-between gap-3 transition-colors group text-left whitespace-normal"
                                 onClick={() => navigate(buildLotFlowAlertUrl({
                                   generalLot: selectedGeneralLot?.general_lot_code || '',
                                   batchId: selectedBatchId,
@@ -1162,29 +1153,33 @@ export default function LotIntegrity() {
                                 }))}
                                 title="Ver os alertas de fluxo deste pedido"
                               >
-                                <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 bg-amber-500/10 text-amber-600 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform">
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <div className="lot-integrity-bottleneck-icon">
                                     <AlertTriangle className="w-5 h-5" />
                                   </div>
-                                  <div>
+                                  <div className="min-w-0">
                                     <p className="text-xs text-muted-foreground font-semibold">Gargalo Crítico do Lote</p>
                                     <p className="font-extrabold text-foreground text-sm mt-0.5">{effectiveIntegrity.bottleneck || 'Nenhum'}</p>
                                   </div>
                                 </div>
-                                <Badge 
-                                  variant="outline" 
-                                  className="border-amber-500/30 text-amber-600 bg-amber-500/10 group-hover:bg-amber-500/20 transition-colors flex items-center gap-1 cursor-pointer"
+                                <Badge
+                                  variant="outline"
+                                  data-tone="amber"
+                                  className="lot-integrity-chip shrink-0 flex items-center gap-1 cursor-pointer"
                                 >
                                   <span>Alerta de Fluxo</span>
                                   <ExternalLink className="w-3 h-3 ml-0.5" />
                                 </Badge>
                               </Button>
                             </div>
-                            
+
                           </div>
+                          </section>
 
                           {/* DETALHAMENTO DE CADA ESTAÇÃO E TOTAL GERAL PARA FECHAMENTO */}
-                          <Card className="p-5 border-border/60 bg-card space-y-4">
+                          <section className="lot-integrity-section" aria-label="Etapas da rota">
+                            <p className="lot-integrity-section-label">Etapas</p>
+                          <Card className="p-5 space-y-4">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                               <div>
                                 <h5 className="font-extrabold text-sm text-foreground flex items-center gap-2">
@@ -1221,30 +1216,25 @@ export default function LotIntegrity() {
                                 const percent = hasOrder ? Math.min(100, Math.round((completed / required) * 100)) : 0;
 
                                 return (
-                                  <div 
-                                    key={stg.stage_code} 
-                                    className={`rounded-xl border p-3.5 space-y-2 transition-all ${
-                                      !hasOrder 
-                                        ? 'border-border/30 bg-secondary/10 opacity-70' 
-                                        : isComplete 
-                                        ? 'border-emerald-500/30 bg-emerald-500/[0.02]' 
-                                        : 'border-border/60 bg-background/80'
-                                    }`}
+                                  <div
+                                    key={stg.stage_code}
+                                    className="lot-integrity-stage"
+                                    data-state={!hasOrder ? 'empty' : isComplete ? 'complete' : 'open'}
                                   >
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex items-center justify-between gap-2">
                                       <span className="text-xs font-bold text-foreground">{stg.stage_label}</span>
-                                      <span className={`text-xs font-black ${!hasOrder ? 'text-muted-foreground' : isComplete ? 'text-emerald-600' : 'text-foreground'}`}>
+                                      <span className="lot-integrity-stage-count text-xs font-black tabular-nums">
                                         {hasOrder ? `${completed} / ${required}` : '0 / 0'}
                                       </span>
                                     </div>
 
                                     {stg.traceable_collection_required === false && (
                                       <div className="flex flex-wrap gap-1">
-                                        <Badge variant="outline" className="text-[8px] border-blue-500/25 bg-blue-500/10 text-blue-700">
+                                        <Badge variant="outline" data-tone="blue" className="lot-integrity-chip text-[8px]">
                                           Coleta opcional
                                         </Badge>
                                         {Number(stg.manual_quantity || 0) > 0 && (
-                                          <Badge variant="outline" className="text-[8px] border-amber-500/25 bg-amber-500/10 text-amber-700">
+                                          <Badge variant="outline" data-tone="amber" className="lot-integrity-chip text-[8px]">
                                             {Number(stg.manual_quantity).toLocaleString('pt-BR')} manual
                                           </Badge>
                                         )}
@@ -1253,9 +1243,9 @@ export default function LotIntegrity() {
 
                                     <div className="h-2 rounded-full bg-secondary overflow-hidden">
                                       {hasOrder ? (
-                                        <div 
+                                        <div
                                           className={`h-full rounded-full transition-all duration-500 ${toneByStage[stg.stage_code] || 'bg-primary'}`}
-                                          style={{ width: `${percent}%` }} 
+                                          style={{ width: `${percent}%` }}
                                         />
                                       ) : (
                                         <div className="h-full bg-muted-foreground/15 rounded-full w-full" />
@@ -1277,10 +1267,10 @@ export default function LotIntegrity() {
                               })}
                             </div>
 
-                            <div className="rounded-xl border border-border/60 bg-secondary/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                            <div className="rounded-xl border border-border/60 bg-secondary/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
                               <div className="space-y-1">
                                 <p className="font-bold text-foreground flex items-center gap-1.5">
-                                  <PackageCheck className="w-4 h-4 text-emerald-600" />
+                                  <PackageCheck className="lot-integrity-tone-icon w-4 h-4" data-tone="green" />
                                   Total Geral para Fechamento do Lote
                                 </p>
                                 <p className="text-muted-foreground">
@@ -1290,9 +1280,10 @@ export default function LotIntegrity() {
                                   </>}
                                 </p>
                               </div>
-                              <Badge 
-                                variant="outline" 
-                                className={`text-xs font-bold shrink-0 px-3 py-1 ${effectiveIntegrity.can_close ? 'border-emerald-500/30 text-emerald-600 bg-emerald-500/10' : 'border-amber-500/30 text-amber-600 bg-amber-500/10'}`}
+                              <Badge
+                                variant="outline"
+                                data-tone={effectiveIntegrity.can_close ? 'green' : 'amber'}
+                                className="lot-integrity-chip text-xs font-bold shrink-0 px-3 py-1"
                               >
                                 {effectiveIntegrity.can_close ? 'Lote Concluído ✓' : effectiveIntegrity.pending_pieces > 0 ? `Faltam ${effectiveIntegrity.pending_pieces} peças` : 'Fechamento a confirmar'}
                               </Badge>
@@ -1300,9 +1291,9 @@ export default function LotIntegrity() {
                           </Card>
 
                           {/* Tabela de Peças Problemáticas */}
-                          <Card className="p-5 border-border/60 space-y-4">
+                          <Card className="p-5 space-y-4">
                             <h5 className="font-bold text-sm text-foreground flex items-center gap-2">
-                              <ShieldAlert className="w-4 h-4 text-rose-500" />
+                              <ShieldAlert className="lot-integrity-tone-icon w-4 h-4" data-tone="rose" />
                               Peças Pendentes ou com Anomalias ({problematicPieces.length})
                             </h5>
 
@@ -1317,7 +1308,7 @@ export default function LotIntegrity() {
                             ) : problematicPieces.length === 0 ? (
                               <p className="text-xs text-muted-foreground italic py-4 text-center">Nenhuma peça deste lote está bloqueada, em retrabalho ou reposição.</p>
                             ) : (
-                              <div className="border border-border/40 rounded-xl overflow-hidden">
+                              <div className="lf-reference-table-wrap">
                                 <Table>
                                   <TableHeader>
                                     <TableRow>
@@ -1339,15 +1330,17 @@ export default function LotIntegrity() {
                                           </Badge>
                                         </TableCell>
                                         <TableCell className="text-xs font-medium">
-                                          {p.rework_status !== 'none' && <Badge variant="outline" className="text-[10px] text-purple-600 bg-purple-500/5 border-purple-500/20">Retrabalho: {p.rework_status}</Badge>}
-                                          {p.replacement_status !== 'none' && <Badge variant="outline" className="text-[10px] text-amber-600 bg-amber-500/5 border-amber-500/20">Reposição: {p.replacement_status}</Badge>}
-                                          {p.rework_status === 'none' && p.replacement_status === 'none' && <span className="text-muted-foreground">-</span>}
+                                          <div className="flex flex-wrap gap-1">
+                                            {p.rework_status !== 'none' && <Badge variant="outline" data-tone="violet" className="lot-integrity-chip text-[10px]">Retrabalho: {p.rework_status}</Badge>}
+                                            {p.replacement_status !== 'none' && <Badge variant="outline" data-tone="amber" className="lot-integrity-chip text-[10px]">Reposição: {p.replacement_status}</Badge>}
+                                            {p.rework_status === 'none' && p.replacement_status === 'none' && <span className="text-muted-foreground">-</span>}
+                                          </div>
                                         </TableCell>
                                         <TableCell className="text-right">
-                                          <Button 
-                                            size="sm" 
-                                            variant="outline" 
-                                            className="h-7 text-[10px] gap-1 border-border/60 hover:bg-secondary/40"
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 text-[10px] gap-1"
                                             onClick={() => handleOpenReleaseModal(p, p.current_stage, lot.lot_id)}
                                           >
                                             <UserCheck className="w-3.5 h-3.5" /> Liberação Especial
@@ -1360,20 +1353,31 @@ export default function LotIntegrity() {
                               </div>
                             )}
                           </Card>
-                        </div>
+                          </section>
+                        </>
                       )
                     )}
+
+                    <section className="lot-integrity-section" aria-label="Peças do pedido">
+                      <p className="lot-integrity-section-label">Peças</p>
+                      <OrderPieceIdentifiers key={lot.lot_id} pieces={identifierPieces} loading={loadingIdentifiers} error={identifiersError} onRetry={retryIdentifiers} />
+                      <LotSpecialPiecesCard
+                        special={specialPieces ? specialPieces.lots?.[lot.lot_id] || { special_quantity: 0 } : null}
+                        loading={loadingSpecialPieces}
+                        error={specialPiecesError}
+                      />
+                    </section>
                   </TabsContent>
 
                   {/* ABA 2: PEÇAS FORA DE FLUXO */}
-                  <TabsContent value="out-of-flow" className="space-y-6 focus-visible:outline-none">
-                    <Card className="p-6 border-border/60 space-y-4">
-                      <div className="flex justify-between items-center">
+                  <TabsContent value="out-of-flow" className="lot-integrity-tab focus-visible:outline-none">
+                    <Card className="p-5 space-y-4">
+                      <div className="flex justify-between items-center gap-2">
                         <h4 className="font-bold text-sm text-foreground flex items-center gap-2">
-                          <XOctagon className="w-5 h-5 text-rose-500" />
+                          <XOctagon className="lot-integrity-tone-icon w-5 h-5" data-tone="rose" />
                           Histórico de Tentativas Irregulares de Bipe
                         </h4>
-                        <Button onClick={() => refetchOutOfFlow()} variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground">
+                        <Button onClick={() => refetchOutOfFlow()} variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="Atualizar peças fora de fluxo" title="Atualizar peças fora de fluxo">
                           <RefreshCw className="w-4 h-4" />
                         </Button>
                       </div>
@@ -1389,7 +1393,7 @@ export default function LotIntegrity() {
                       ) : outOfFlowReadings.length === 0 ? (
                         <p className="text-xs text-muted-foreground italic py-8 text-center">Nenhum evento de quebra de fluxo registrado.</p>
                       ) : (
-                        <div className="border border-border/40 rounded-xl overflow-hidden">
+                        <div className="lf-reference-table-wrap">
                           <Table>
                             <TableHeader>
                               <TableRow>
@@ -1409,17 +1413,17 @@ export default function LotIntegrity() {
                                   <TableCell className="font-mono text-xs font-bold">{evt.traceability_code}</TableCell>
                                   <TableCell className="text-xs font-semibold">{evt.cell_name}</TableCell>
                                   <TableCell className="text-xs capitalize">{evt.from_stage}</TableCell>
-                                  <TableCell className="text-xs capitalize text-rose-500 font-bold">{evt.to_stage}</TableCell>
+                                  <TableCell className="lot-integrity-tone-text text-xs capitalize font-bold" data-tone="rose">{evt.to_stage}</TableCell>
                                   <TableCell className="text-xs">{evt.operators?.name || 'Operador'}</TableCell>
                                   <TableCell className="text-xs">{new Date(evt.created_at).toLocaleString('pt-BR')}</TableCell>
-                                  <TableCell className="text-xs text-rose-600 font-medium max-w-xs truncate" title={evt.notes}>
+                                  <TableCell className="lot-integrity-tone-text text-xs font-medium max-w-xs truncate" data-tone="rose" title={evt.notes}>
                                     {evt.notes}
                                   </TableCell>
                                   <TableCell className="text-right">
                                     <Button 
                                       size="sm" 
                                       variant="outline" 
-                                      className="h-7 text-[10px] gap-1 border-border/60 hover:bg-secondary/40"
+                                      className="h-7 text-[10px] gap-1"
                                       onClick={() => handleOpenReleaseModal(
                                         { id: evt.piece_id, traceability_code: evt.traceability_code },
                                         evt.to_stage,
@@ -1439,8 +1443,8 @@ export default function LotIntegrity() {
                   </TabsContent>
 
                   {/* ABA 3: LOGS DE AUDITORIA */}
-                  <TabsContent value="logs" className="space-y-6 focus-visible:outline-none">
-                    <Card className="p-6 border-border/60 space-y-4">
+                  <TabsContent value="logs" className="lot-integrity-tab focus-visible:outline-none">
+                    <Card className="p-5 space-y-4">
                       <h4 className="font-bold text-sm text-foreground flex items-center gap-2">
                         <FileText className="w-5 h-5 text-primary" />
                         Logs Completos do Motor de Rastreabilidade e Integridade
@@ -1457,7 +1461,7 @@ export default function LotIntegrity() {
                       ) : integrityLogs.length === 0 ? (
                         <p className="text-xs text-muted-foreground italic py-8 text-center">Nenhum evento de auditoria recente para este lote.</p>
                       ) : (
-                        <div className="border border-border/40 rounded-xl overflow-hidden">
+                        <div className="lf-reference-table-wrap">
                           <Table>
                             <TableHeader>
                               <TableRow>
@@ -1484,7 +1488,8 @@ export default function LotIntegrity() {
                                     <TableCell className="text-xs">
                                       <Badge 
                                         variant={isError ? "destructive" : isWarning ? "outline" : "secondary"} 
-                                        className={`text-[10px] py-0 ${isWarning ? 'border-amber-500/20 text-amber-600 bg-amber-500/5' : ''}`}
+                                        data-tone={isWarning ? 'amber' : undefined}
+                                        className={`text-[10px] py-0 ${isWarning ? 'lot-integrity-chip' : ''}`}
                                       >
                                         {log.result_status || log.status}
                                       </Badge>
