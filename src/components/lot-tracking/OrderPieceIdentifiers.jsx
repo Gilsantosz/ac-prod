@@ -7,7 +7,7 @@ const COMPACT_ROWS = 3;
 const PAGE_SIZE = 25;
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 
-export default function OrderPieceIdentifiers({ pieces = [], loading = false, error = null, onRetry }) {
+export default function OrderPieceIdentifiers({ pieces = [], loading = false, error = null, onRetry, onOpenPiece = null }) {
   const [expanded, setExpanded] = useState(false);
   const [page, setPage] = useState(1);
   const rowsId = useId();
@@ -30,7 +30,9 @@ export default function OrderPieceIdentifiers({ pieces = [], loading = false, er
             <div id={rowsId} className="overflow-x-auto rounded-xl border border-border/50"><table className="w-full text-left text-xs">
               <thead className="bg-secondary/30 text-muted-foreground"><tr><th className="p-3">Peça</th><th className="p-3">Código de usinagem</th><th className="p-3">Código de rastreio</th></tr></thead>
               <tbody>{visible.map(piece => <tr key={piece.id} className="border-t border-border/40 align-top">
-                <td className="p-3"><p className="break-words font-medium">{piece.piece_name || 'Peça sem descrição'}</p>{piece.is_replacement && <p className="mt-1 text-[10px] text-muted-foreground">Reposição</p>}</td>
+                <td className="p-3">{onOpenPiece
+                  ? <button type="button" className="break-words text-left font-medium text-primary underline-offset-2 hover:underline" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.piece_name || ''}`.trim()} onClick={() => onOpenPiece(piece.id)}>{piece.piece_name || 'Peça sem descrição'}</button>
+                  : <p className="break-words font-medium">{piece.piece_name || 'Peça sem descrição'}</p>}{piece.is_replacement && <p className="mt-1 text-[10px] text-muted-foreground">Reposição</p>}</td>
                 <td className="break-all p-3 font-mono font-semibold">{pieceMachiningText(piece) || 'Não informado'}</td>
                 <td className="break-all p-3 font-mono font-bold">{piece.traceability_code || 'Não informado'}</td>
               </tr>)}</tbody>

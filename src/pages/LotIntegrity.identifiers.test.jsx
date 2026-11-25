@@ -28,7 +28,7 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: table => {
   };
   return query;
 }, rpc: () => ({ abortSignal: () => Promise.resolve({ data: mocks.integrity || { total_pieces: 2, approved_pieces: 0, pending_pieces: 2 }, error: null }) }) } }));
-import LotIntegrity, { fetchLotIntegrityPieces } from './LotIntegrity';
+import LotIntegrity, { fetchLotIntegrityPieces, fetchLotPieceReadings } from './LotIntegrity';
 
 let queryClient;
 function LocationProbe() { const location = useLocation(); return <output aria-label="Endereço atual">{location.pathname}{location.search}</output>; }
@@ -41,7 +41,7 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/integridade-lote?batchId=batch-a&generalLot=0015921&clientLot=' + clientLotParam]}><LotIntegrity /></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByRole('heading', { name: 'Peças do pedido' })).toBeInTheDocument();
-    expect(await screen.findByText('LATERAL UM')).toBeInTheDocument();
+    expect(await within(screen.getByLabelText('Identificação das peças do pedido')).findByText('LATERAL UM')).toBeInTheDocument();
   });
   it('loads traceability and explicit P/Q programs with one query for the opened lot only', async () => {
     const pieces = [{ id: 'piece-one', traceability_code: '000001', piece_code: 'ITEM.N.0001', machining_side_a: 'PROG0001A', machining_side_b: 'PROG0001B' }];
@@ -128,7 +128,7 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     const anomalies = (await screen.findByRole('heading', { name: 'Peças Pendentes ou com Anomalias (2)' })).parentElement;
     expect(within(anomalies).getByText('10093633')).toBeInTheDocument();
     expect(within(anomalies).getByText('10093687')).toBeInTheDocument();
-    expect(within(anomalies).getAllByText('Reposição: requested')).toHaveLength(2);
+    expect(within(anomalies).getAllByText('Reposição: Solicitada')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Aguardando Resoluções' })).toBeDisabled();
     expect(screen.queryByText(/Nenhuma peça deste lote/)).not.toBeInTheDocument();
     const request = mocks.requests.find(request => request.or);
@@ -136,5 +136,23 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     expect(request.or).toContain('replacement_requested');
     expect(request.or).toContain('replacement_status.in.(requested,in_production)');
     expect(request.or).toContain('rework,rework_pending,rework_in_progress,rework_approved');
+  });
+});
+
+describe('histórico de leituras do pedido', () => {
+  const page = (start, size) => ({ data: Array.from({ length: size }, (_, i) => ({ id: `r${start + i}` })), error: null });
+  it('pagina todas as leituras e informa quando o histórico está completo', async () => {
+    mocks.pages.push(page(0, 1000), page(1000, 250));
+    const result = await fetchLotPieceReadings('authorized-child-lot', new AbortController().signal);
+    expect(result).toMatchObject({ truncated: false });
+    expect(result.rows).toHaveLength(1250);
+    expect(mocks.requests.map(request => request.range)).toEqual([[0, 999], [1000, 1999]]);
+    expect(mocks.requests[0]).toMatchObject({ table: 'production_stage_readings', filters: [['eq', 'lot_id', 'authorized-child-lot']] });
+  });
+  it('avisa que o histórico é parcial ao atingir o limite', async () => {
+    for (let i = 0; i < 20; i += 1) mocks.pages.push(page(i * 1000, 1000));
+    const result = await fetchLotPieceReadings('authorized-child-lot', new AbortController().signal);
+    expect(result).toMatchObject({ truncated: true });
+    expect(result.rows).toHaveLength(20000);
   });
 });

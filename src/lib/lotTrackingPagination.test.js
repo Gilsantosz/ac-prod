@@ -12,12 +12,13 @@ describe('catálogo de lotes autorizado',()=>{
   q.maybeSingle.mockResolvedValue({data:null});await expect(findTrackingBatch('ABC','absent')).rejects.toThrow('inexistente');
   q.maybeSingle.mockResolvedValue({error:new Error('sem acesso')});await expect(findTrackingBatch('ABC','denied')).rejects.toThrow('sem acesso');
  });
- it('página vazia mantém total exato sem fabricar volumes globais',async()=>{q.range.mockResolvedValue({data:[],count:127});const r=await fetchLotTrackingPage({page:6});expect(q.range).toHaveBeenCalledWith(60,69);expect(q.eq).toHaveBeenCalledWith('production_archived',false);expect(q.select).toHaveBeenCalledWith('id,general_lot_code,production_lots!inner(id)',{count:'exact'});expect(r).toMatchObject({totalBatches:127,totalsScope:'selected-batch',general_lots:[]});});
+ it('página vazia mantém total exato sem fabricar volumes globais',async()=>{q.range.mockResolvedValue({data:[],count:127});const r=await fetchLotTrackingPage({page:6});expect(q.range).toHaveBeenCalledWith(60,69);expect(q.eq).toHaveBeenCalledWith('production_archived',false);expect(q.select).toHaveBeenCalledWith('id,general_lot_code,total_parts,completed_parts,pending_parts,progress_percent,production_lots!inner(id)',{count:'exact'});expect(r).toMatchObject({totalBatches:127,totalsScope:'selected-batch',general_lots:[]});});
  it('mostra o catálogo sem bloquear na previsão de todos os lotes',async()=>{
-  q.range.mockResolvedValue({data:[{id:'a',general_lot_code:'A'},{id:'b',general_lot_code:'B'}],count:127});
+  q.range.mockResolvedValue({data:[{id:'a',general_lot_code:'A',total_parts:90,completed_parts:86,pending_parts:4,progress_percent:95.5},{id:'b',general_lot_code:'B'}],count:127});
   const r=await fetchLotTrackingPage();
   expect(m.rpc).not.toHaveBeenCalled();
-  expect(r.general_lots).toEqual([{batch_id:'a',general_lot_code:'A',catalogOnly:true},{batch_id:'b',general_lot_code:'B',catalogOnly:true}]);
+  const empty={total_parts:null,completed_parts:null,pending_parts:null,progress_percent:null};
+  expect(r.general_lots).toEqual([{batch_id:'a',general_lot_code:'A',catalogOnly:true,total_parts:90,completed_parts:86,pending_parts:4,progress_percent:95.5},{batch_id:'b',general_lot_code:'B',catalogOnly:true,...empty}]);
   expect(r.general_lots[0]).not.toHaveProperty('total_pieces');
  });
  it('busca no servidor sem ampliar curingas literais e mantém paginação exata',async()=>{
