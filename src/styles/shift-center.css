@@ -137,3 +137,6 @@
 /* Com o menu lateral aberto o cabeçalho quebra a linha em vez de empurrar a página para fora. */
 .lf-shift-center .mes-dashboard-header { flex-wrap: wrap; row-gap: 12px; }
 .lf-shift-center .mes-dashboard-header > div:first-child { flex: 1 1 340px; min-width: 0; }
+.lf-shift-unchecked { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 9px 12px; border-radius: 9px; background: #f5a52414; color: #b26b00; font-size: 12px; font-weight: 600; }
+.lf-shift-unchecked > svg { width: 15px; height: 15px; flex: none; }
+:root.dark .lf-shift-unchecked { color: #f7c25c; }

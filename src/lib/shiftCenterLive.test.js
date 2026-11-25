@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { currentShiftName, defaultShiftFor, formatHours, shiftClock } from './shiftClock';
 import { buildCellPace, paceFor, unitProjection } from './shiftCenterPace';
 import { buildAttentionItems, buildHandoverText } from './shiftCenterAttention';
-import { summarizeStalledPieces } from './shiftCenter';
+import { DONE_PIECE_STATUSES, summarizeStalledPieces } from './shiftCenter';
 
 // 12:00 UTC = 09:00 em São Paulo: 3 h do 1º turno (06–14).
 const NINE = new Date('2026-11-17T12:00:00Z');
@@ -86,5 +86,16 @@ describe('atenção agora e passagem de turno', () => {
     expect(text).toContain('- Peças: 20 de 100 (20%) · projeção 53,3%');
     expect(text).toContain('- Furação: abaixo do ritmo · 20 de 100 peças · precisa de 16 peças/h');
     expect(text).toContain('3 peça(s) sem movimento há mais de 24 h');
+  });
+});
+
+describe('fontes não conferidas', () => {
+  it('não declara "nenhuma pendência" quando uma fonte falhou', () => {
+    const text = buildHandoverText({ sectorName: 'LSM', date: '2026-11-17', unchecked: ['máquinas', 'alertas'], generatedAt: NINE });
+    expect(text).toContain('NÃO CONFERIDO AGORA: máquinas, alertas');
+    expect(text).not.toContain('Nenhuma pendência identificada');
+  });
+  it('peças paradas ignoram os mesmos status concluídos do banco', () => {
+    for (const status of ['completed', 'packed', 'inspected', 'ready_for_shipping', 'shipped']) expect(DONE_PIECE_STATUSES).toContain(status);
   });
 });

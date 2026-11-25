@@ -55,7 +55,7 @@ export function buildAttentionItems({ pace = [], stalled = null, replacements = 
 }
 
 /** Texto simples da passagem de turno, para copiar no WhatsApp ou imprimir. */
-export function buildHandoverText({ sectorName = 'Setor', date, clock, units = [], pace = [], attention = [], route = null, replacements = null, alerts = null, generatedAt = new Date() }) {
+export function buildHandoverText({ sectorName = 'Setor', date, clock, units = [], pace = [], attention = [], route = null, replacements = null, alerts = null, unchecked = [], generatedAt = new Date() }) {
   const lines = [];
   const day = date ? date.split('-').reverse().join('/') : '';
   lines.push(`PASSAGEM DE TURNO · ${sectorName} · ${day}${clock ? ` · ${clock.label} (${clock.startLabel}–${clock.endLabel})` : ''}`);
@@ -79,6 +79,7 @@ export function buildHandoverText({ sectorName = 'Setor', date, clock, units = [
   if (replacements && !replacements.unavailable) summary.push(`Reposições abertas: ${fmt(replacements.open)}`);
   if (alerts) summary.push(`Alertas ativos: ${fmt(alerts.total)}`);
   if (summary.length) lines.push('', 'SITUAÇÃO GERAL', ...summary.map(text => `- ${text}`));
-  if (!critical.length && !attention.length) lines.push('', 'Nenhuma pendência identificada pela Central.');
+  if (unchecked.length) lines.push('', `NÃO CONFERIDO AGORA: ${unchecked.join(', ')}. Confira antes de assumir.`);
+  else if (!critical.length && !attention.length) lines.push('', 'Nenhuma pendência identificada pela Central.');
   return lines.join('\n');
 }

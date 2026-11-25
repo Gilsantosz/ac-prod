@@ -33,11 +33,12 @@ export function ShiftClockStrip({ clock, live, ranged }) {
 }
 
 /** O que o líder precisa resolver agora, do mais grave ao menos grave. */
-export function AttentionPanel({ items, loading }) {
+export function AttentionPanel({ items, loading, unchecked = [] }) {
   return <ReferencePanel title="Atenção agora" icon={AlertTriangle} aria-label="Atenção agora"
     description="Pendências do turno em ordem de gravidade, a partir de metas, máquinas, peças, reposições e alertas. Toque para resolver.">
+    {!loading && unchecked.length > 0 && <p className="lf-shift-unchecked" role="alert"><AlertTriangle aria-hidden="true" />Não foi possível conferir agora: {unchecked.join(', ')}. Use Atualizar.</p>}
     {loading ? <p className="text-sm text-muted-foreground" role="status">Reunindo as pendências do turno…</p>
-      : !items.length ? <p className="lf-shift-allclear"><Check aria-hidden="true" />Tudo em ordem: nenhuma célula abaixo do ritmo, máquina parada sem apontamento, peça parada, reposição atrasada ou alerta crítico.</p>
+      : !items.length ? unchecked.length ? null : <p className="lf-shift-allclear"><Check aria-hidden="true" />Tudo em ordem: nenhuma célula abaixo do ritmo, máquina parada sem apontamento, peça parada, reposição atrasada ou alerta crítico.</p>
         : <ul className="lf-shift-attention">
           {items.map(item => {
             const Icon = KIND_ICON[item.kind] || AlertTriangle;

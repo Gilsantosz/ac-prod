@@ -478,9 +478,14 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
     alerts: can.alerts ? alertCauses : null, machines: machineRows, routeHeaviest: can.lots ? route.heaviest : null, cellHref,
   });
   const unitsWithProjection = (analysis.displayUnits || []).map(row => ({ ...row, projection: clock?.projectable && row.target != null ? unitProjection(row, clock) : null }));
-  const handoverReady = analysisStatus === 'ready' && !summary.isLoading;
+  // "Tudo em ordem" só depois de conferir todas as fontes; fonte com falha nunca vira ausência de problema.
+  const attentionLoading = mainLoading || summary.isLoading || machineSources.isLoading
+    || (can.alerts && alerts.isLoading) || (can.lots && openLots.length > 0 && stalledQuery.isLoading);
+  const unchecked = [analysisStatus === 'error' && 'metas', summary.isError && 'lotes e reposições', machineSources.isError && 'máquinas',
+    can.alerts && alerts.isError && 'alertas', can.lots && stalledQuery.isError && 'peças paradas'].filter(Boolean);
+  const handoverReady = !attentionLoading;
   const handoverText = handoverReady ? buildHandoverText({ sectorName: scope.name, date: today, clock, units: unitsWithProjection, pace: visiblePace, attention,
-    route: can.lots ? route : null, replacements: can.replacements ? replacements : null, alerts: can.alerts ? alertCauses : null, generatedAt: now }) : '';
+    route: can.lots ? route : null, replacements: can.replacements ? replacements : null, alerts: can.alerts ? alertCauses : null, unchecked, generatedAt: now }) : '';
   // Cobertura de pessoas abre já no recorte da Central (dados de pessoas ficam na página deles).
   const coverageParams = new URLSearchParams({ from: range.from, to: range.to, sector: scope.id });
   for (const name of filters.cell ? [filters.cell] : cellNames) coverageParams.append('cell', name);
@@ -509,7 +514,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
         {can.lots && route.totals.required > 0 && <ChartNote>{routeScope} · {statusRows.map(row => `${row.name}: ${fmt(row.count)}`).join(' · ')} (peças × etapas).</ChartNote>}
         {can.lots && (route.missing > 0 || routeErrors > 0) && <ChartNote>{routeErrors ? `${routeErrors} lote(s) sem roteiro confirmado; ` : ''}{fmt(route.loaded)} de {fmt(visibleLots.length)} lote(s) somados{routeLoading ? '…' : '.'}</ChartNote>}
       </section> },
-    { id: 'attention', title: 'Atenção agora', node: <AttentionPanel items={attention} loading={mainLoading || summary.isLoading} /> },
+    { id: 'attention', title: 'Atenção agora', node: <AttentionPanel items={attention} loading={attentionLoading} unchecked={unchecked} /> },
     { id: 'pace', title: 'Ritmo das células', node: <PaceChart pace={pace} clock={clock} loading={mainLoading} ranged={ranged} onSelect={toggleCell} /> },
     { id: 'stalled', title: 'Peças paradas', node: <StalledPanel stalled={stalled} loading={summary.isLoading || stalledQuery.isLoading} error={stalledQuery.isError} unavailable={!can.lots} /> },
     { id: 'handover', title: 'Passagem de turno', node: <HandoverPanel text={handoverText} ready={handoverReady} /> },

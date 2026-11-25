@@ -359,7 +359,8 @@ export function orderRouteRows(route, orders = []) {
 // "Movimento" = última atualização da peça (bipe, baixa, bloqueio, reposição).
 export const STALLED_HOURS = 24;
 export const STALLED_LIMIT = 2000;
-const DONE_PIECE_STATUSES = '(completed,packed,shipped,finished,cancelled,canceled,replaced)';
+// Mesmos status concluídos do banco (completed, packed, inspected, ready_for_shipping, shipped) + encerrados.
+export const DONE_PIECE_STATUSES = '(completed,packed,inspected,ready_for_shipping,shipped,finished,cancelled,canceled,replaced)';
 export async function fetchStalledPieces(batchIds = [], { hours = STALLED_HOURS, now = new Date(), signal } = {}) {
   const ids = [...new Set((batchIds || []).filter(Boolean))];
   if (!ids.length) return { rows: [], total: 0 };
