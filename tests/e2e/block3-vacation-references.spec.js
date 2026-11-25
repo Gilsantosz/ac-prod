@@ -22,7 +22,7 @@ for(const [width,height,theme] of [[1440,1000,'light'],[1440,1000,'dark'],[390,8
   const dialog=page.getByRole('dialog',{name:'Aprovar férias',exact:true});await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('Primeiro dia de férias',{exact:true})).toHaveValue(data.vacations[0].start_date);
   await expect(dialog.getByRole('region',{name:'Prévia das férias na equipe',exact:true})).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Aprovar férias',exact:true})).toBeEnabled();
+  await expect(dialog.getByRole('button',{name:'Salvar e aprovar',exact:true})).toBeEnabled();
   expect(writes).toEqual([]);await capture('reference-8-vacation-review');
   if(approvalOnly){
    await dialog.getByRole('button',{name:'Fechar',exact:true}).click();

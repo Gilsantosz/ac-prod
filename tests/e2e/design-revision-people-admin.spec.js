@@ -7,7 +7,7 @@ const usersHeading = process.env.DESIGN_REVIEW_PHASE === 'before' ? 'Controle Op
 const pages = [
   ['people-summary', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}`, 'Pessoas e capacidade'],
   ['people-team', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=team`, 'Pessoas e capacidade'],
-  ['people-analysis', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=analysis`, 'Pessoas e capacidade'],
+  ['people-analysis', `pessoas-analise?${PEOPLE_DESIGN_RANGE}`, 'Análise de pessoas'],
   ['people-references', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&tab=references`, 'Referências de pessoas'],
   ['capacity-coverage', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=coverage`, 'Capacidade — horas, metas e modelos'],
   ['vacation-planning', `ferias?${PEOPLE_DESIGN_RANGE}&tab=planning`, 'Férias e planejamento'],
@@ -63,10 +63,9 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     const left = await page.getByRole('heading', { name: 'Impacto das férias na equipe por dia', exact: true }).boundingBox();
     const right = await page.getByRole('heading', { name: 'Férias no período', exact: true }).boundingBox();
     if (config.width > 1000) expect(Math.abs(left.y - right.y)).toBeLessThan(3);
-    await page.locator('.people-workspace-navigation > summary').click();
     await expect(page.getByRole('navigation', { name: 'Pessoas e capacidade', exact: true }).getByRole('link', { name: 'Férias', exact: true })).toBeVisible();
 
-    await page.goto(`pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=analysis`);
+    await page.goto(`pessoas-analise?${PEOPLE_DESIGN_RANGE}`);
     await expect(page.getByRole('img', { name: 'Gráfico de rosca das situações de férias' })).toBeVisible();
     await expect(page.locator('.people-charts-grid > section')).toHaveCount(3);
 

@@ -18,6 +18,7 @@ const routes = [
   ["ausencias", "Ausências"],
   ["capacidade-pessoas", "Capacidade — horas, metas e modelos"],
 ];
+const analysisRoute = ["pessoas-analise", "Análise de pessoas"];
 const params = `?from=${DAY}&to=${DAY}`;
 
 function seedSector(sectorId, name, count) {
@@ -382,7 +383,7 @@ async function openControlPage(page, route, query = params) {
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: routes.find(([path]) => path === route)[1],
+      name: [...routes, analysisRoute].find(([path]) => path === route)[1],
       exact: true,
     }),
   ).toBeVisible();
@@ -427,9 +428,9 @@ async function vacationAction(scope, name) {
 }
 async function peopleNavigation(page, destination) {
   const navigation = page.getByRole('navigation', { name: 'Pessoas e capacidade' });
-  const content = destination ? navigation.getByRole('link', { name: destination, exact: true }) : navigation;
-  await openPeopleSection(page, /^Pessoas ·/, content);
+  // A navegação do módulo fica sempre visível (não há mais seção recolhida).
   await expect(navigation).toBeVisible();
+  if (destination) await expect(navigation.getByRole('link', { name: destination, exact: true })).toBeVisible();
   return navigation;
 }
 async function navigatePeoplePage(page, name) {
@@ -440,12 +441,13 @@ async function navigatePeoplePage(page, name) {
 // operational tests below use openControlPage and exercise the default UI.
 async function openAnalysisPage(page, route, query = params) {
   const selected = new URLSearchParams(query);
-  if (route === 'pessoas-capacidade') selected.set('view', 'analysis');
+  // A análise tem página própria; a Visão geral continua em /pessoas-capacidade.
+  if (route === 'pessoas-capacidade') route = 'pessoas-analise';
   const main = await openControlPage(page, route, '?' + selected);
   if (route === 'capacidade-pessoas' && await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).isVisible())
     await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).click();
   if (route === 'calendario-pessoas') await page.getByRole('tab', { name: 'Ano completo', exact: true }).click();
-  if (route === 'pessoas-capacidade' && await page.locator('summary').filter({ hasText: 'Cadastro, jornadas, vínculos e indicadores complementares' }).count()) {
+  if (route === 'pessoas-analise' && await page.locator('summary').filter({ hasText: 'Cadastro, jornadas, vínculos e indicadores complementares' }).count()) {
     await openPeopleSection(page, 'Cadastro, jornadas, vínculos e indicadores complementares');
     await openPeopleSection(page, 'Indicadores, confiança e origem das decisões');
     if (selected.get('tab') === 'industrial') {
@@ -513,7 +515,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
         await editor.getByLabel('Primeiro dia de férias').fill(start);
         await editor.getByLabel('Quantidade de dias corridos').fill(days);
         await expect(editor.getByRole('region',{name:'Prévia das férias na equipe'})).toBeVisible();
-        await editor.getByRole('button',{name:'Aprovar férias',exact:true}).click();
+        await editor.getByRole('button',{name:'Salvar e aprovar',exact:true}).click();
         await expect(editor).toHaveCount(0);
       }
       // Each approval saves the dates and then records the approval.
@@ -775,7 +777,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await dialog.getByLabel('Colaborador', {exact:true}).selectOption(state.sectors[LSM].employees[3].id);
     await dialog.getByLabel('Primeiro dia de férias').fill(DAY);
     await dialog.getByLabel('Quantidade de dias corridos').fill('1');
-    await dialog.getByRole('button', {name:'Aprovar férias',exact:true}).click();
+    await dialog.getByRole('button', {name:'Salvar e aprovar',exact:true}).click();
     await expect(dialog).toHaveCount(0);
     expect(state.writes.at(-2).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,control_confirmed:true});
     expect(state.writes.at(-1).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,approve:true});
