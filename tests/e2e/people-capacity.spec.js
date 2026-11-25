@@ -552,7 +552,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await navigatePeoplePage(page, 'Calendário');
     await openPeopleSection(page, /^Conflitos de férias ·/);
     await expect(page.getByRole('heading',{name:'Conflitos de férias · 0',exact:true})).toBeVisible();
-    await navigatePeoplePage(page, 'Pessoas');
+    await navigatePeoplePage(page, 'Visão geral');
     await page.getByRole('tab',{name:'Colaboradores',exact:true}).click();
     await expect(panel(page,'Colaboradores')).not.toContainText(second.name);
     data.employees.push(second);
@@ -967,10 +967,12 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
 
   test("link de outro setor não consulta sua base e cartões se adaptam ao celular", async ({ page }) => {
     const state = await fixture(page);
+    // Quem tem acesso ao setor do link entra nele sozinho, sem confirmação.
     await openAnalysisPage(page, "pessoas-capacidade", `${params}&sector=${CS}`);
-    await expect(page.getByText("O link pertence a outro setor", { exact: true })).toBeVisible();
-    expect(hrReads(state)).toHaveLength(0);
-    await page.getByRole("button", { name: "Abrir o setor atual", exact: true }).click();
+    await expect(page.getByLabel("Trocar setor")).toHaveValue(CS);
+    await expect(page.getByText("O link pertence a outro setor", { exact: true })).toHaveCount(0);
+    await page.getByLabel("Selecionar setor do painel").selectOption(LSM);
+    await expect(page.getByLabel("Trocar setor")).toHaveValue(LSM, { timeout: 15000 });
     await openPeopleSection(page,'Indicadores, confiança e origem das decisões');
     await expect(page.getByRole("link", { name: "Pessoas cadastradas: ver registros" })).toContainText("10");
     await captureDesign(page, "dashboard");
@@ -989,12 +991,16 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(page.getByRole('menuitem', { name: 'Migrar base' })).toBeVisible();
     await page.getByRole('menuitem', { name: 'Referências e configurações' }).click();
     await expect(page.getByRole('heading', { name: 'Referências de pessoas', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Voltar à visão geral' }).click();
-    await peopleNavigation(page);
-    await page.getByLabel('Selecionar setor do painel').selectOption(CS);
-    await expect(page.getByLabel('Trocar setor')).toHaveValue(CS);
-    // A sector change intentionally restores the lightweight team summary.
-    // Open its registry explicitly before asserting the new sector's people.
+    await (await peopleNavigation(page, 'Análise')).getByRole('link', { name: 'Análise', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Análise de pessoas', exact: true })).toBeVisible();
+    // The switch is refused while a save is still running; retry until it is accepted.
+    await expect(async () => {
+      await page.getByLabel('Selecionar setor do painel').selectOption(CS);
+      await expect(page.getByLabel('Trocar setor')).toHaveValue(CS, { timeout: 3000 });
+    }).toPass({ timeout: 30000 });
+    await expect(page.getByLabel('Trocar setor')).toBeEnabled();
+    // Open the team registry of the new sector before asserting its people.
+    await navigatePeoplePage(page, 'Visão geral');
     await page.getByRole('tab', { name: 'Colaboradores', exact: true }).click();
     await expect(panel(page, 'Colaboradores')).toContainText('Pessoa sintética CS 01');
     await expect(panel(page, 'Colaboradores')).not.toContainText('Pessoa sintética LSM 01');

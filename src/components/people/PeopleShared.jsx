@@ -96,7 +96,8 @@ const CARRIED_FILTERS = ['from', 'to', 'cell', 'shift', 'year'];
 /** Monta o link de uma página do módulo levando período, células, turnos e setor. */
 export function usePeopleModuleLink({ from, to } = {}) {
   const [params] = useSearchParams();
-  const scope = getWorkspaceContext();
+  // Assina o contexto do setor: depois de uma troca, os links levam o setor novo.
+  const scope = useSectorWorkspace()?.context || getWorkspaceContext();
   return (path, extra = {}) => {
     const next = new URLSearchParams();
     if (path !== '/operadores') {
@@ -141,22 +142,27 @@ export function PeopleQuickActions({ workspace, employee = '' }) {
  * Link aberto em outro setor: troca para o setor do link quando o usuário tem
  * acesso a ele. Sem acesso, oferece abrir a página no setor atual.
  */
+// Último setor em que uma página de Pessoas foi exibida (para distinguir link novo de troca manual).
+const LAST_RENDERED_SECTOR = { id: null };
 function PeopleSectorGate({ originSector, title, className }) {
   const scope = getWorkspaceContext();
   const sectorState = useSectorWorkspace();
   const [, setParams] = useSearchParams();
   const attempted = useRef('');
   const target = sectorState?.sectors?.find(sector => sector.id === originSector) || null;
-  useEffect(() => {
-    if (!target || !sectorState?.changeSector || attempted.current === originSector) return;
-    attempted.current = originSector;
-    void sectorState.changeSector(originSector);
-  }, [originSector, target, sectorState]);
-  const openHere = () => setParams(current => {
+  const openHere = (options) => setParams(current => {
     const next = new URLSearchParams(current);
     for (const key of ["sector", "detail", "source_revision", "employee", "operator", "row", "task", "tab"]) next.delete(key);
     return next;
-  });
+  }, options);
+  useEffect(() => {
+    if (!target || !sectorState?.changeSector || attempted.current === originSector) return;
+    // A página estava aberta no setor do link e a pessoa trocou de setor:
+    // vale a escolha dela. Como na troca de setor, os filtros do setor antigo saem do endereço.
+    if (LAST_RENDERED_SECTOR.id === originSector) { setParams(new URLSearchParams(), { replace: true }); return; }
+    attempted.current = originSector;
+    void sectorState.changeSector(originSector);
+  }, [originSector, target, sectorState]);
   const failed = target && !sectorState?.switching && attempted.current === originSector && sectorState?.error;
   return <main className={`people-page people-reference-page ${className}`}>
     <header className="people-header"><h1>{title}</h1></header>
@@ -182,10 +188,11 @@ export function PeoplePageShell({
   filters,
   children,
 }) {
-  const scope = getWorkspaceContext();
+  const scope = useSectorWorkspace()?.context || getWorkspaceContext();
   const [params] = useSearchParams();
   const originSector = params.get("sector");
   if (originSector && originSector !== scope?.id) return <PeopleSectorGate originSector={originSector} title={title} className={className} />;
+  LAST_RENDERED_SECTOR.id = scope?.id || null;
   return (
     <main className={`people-page people-reference-page ${className}`}>
       <ReferencePageHeader title={title} description={description} icon={Icon} filters={filters} actions={<>
