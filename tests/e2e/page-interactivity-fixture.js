@@ -11,7 +11,7 @@ export const PAGE_ROUTES = [
   ['/central-turno', 'Central do Turno'], ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/qualidade/controle-estatistico/oee', /OEE/], ['/entrada', 'Apontamento MES'],
   ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
-  ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
+  ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/pessoas-analise', 'Análise de pessoas'], ['/ferias', 'Férias e planejamento'],
   ['/calendario-pessoas', 'Calendário de pessoas'], ['/ausencias', 'Ausências'],
   ['/capacidade-pessoas', 'Capacidade — horas, metas e modelos'], ['/usuarios', 'Usuários'],
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
