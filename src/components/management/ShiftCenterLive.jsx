@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ReferencePanel } from '@/components/design/ReferencePage';
 import { MesStatusDonut } from '@/components/traceability/MesDashboardCharts';
+import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import { formatHours } from '@/lib/shiftClock';
 
 const fmt = value => Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -64,6 +65,7 @@ function PaceTooltip({ active, payload }) {
 
 /** Colunas por célula: realizado x projeção do turno, com a linha da meta (100%). */
 export function PaceChart({ pace, clock, loading, ranged, onSelect }) {
+  const id = `lf-pace-${useId().replace(/:/g, '')}`;
   const rows = pace.filter(row => row.target > 0).map(row => ({
     key: row.key, name: row.cell, unitLabel: row.unitLabel, produced: row.produced, target: row.target, neededRate: row.neededRate,
     done: Math.round(Math.min(150, row.produced / row.target * 100) * 10) / 10,
@@ -78,15 +80,20 @@ export function PaceChart({ pace, clock, loading, ranged, onSelect }) {
       : !rows.length ? <p className="mes-chart-empty">Nenhuma célula com meta neste recorte.</p>
         : <>
           <div className="lf-shift-pace-chart"><ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} margin={{ top: 12, right: 6, bottom: 0, left: -22 }} barGap={2} onClick={state => onSelect?.(state?.activeLabel)}>
+            <BarChart data={rows} margin={{ top: 12, right: 6, bottom: 0, left: -22 }} barGap={6} barCategoryGap="30%" onClick={state => onSelect?.(state?.activeLabel)}>
+              <defs>
+                <ChartGradientStops id={`${id}-done`} color="#289df2" direction="vertical" />
+                <ChartGradientStops id={`${id}-projection`} color="#a66af3" direction="vertical" />
+              </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--mes-border)" vertical={false} />
               <XAxis dataKey="name" axisLine={false} tickLine={false} interval={0} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
               <YAxis axisLine={false} tickLine={false} unit="%" domain={[0, axisMax]} ticks={axisTicks} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
               <Tooltip cursor={{ fill: 'var(--mes-hover)' }} content={<PaceTooltip />} />
               <ReferenceLine y={100} stroke="#19bf99" strokeDasharray="4 3" label={{ value: 'Meta 100%', position: 'insideBottomLeft', fontSize: 9, fill: '#12a37f' }} />
-              <Bar dataKey="done" name="Realizado" fill="#289df2" radius={[3, 3, 0, 0]} cursor={onSelect ? 'pointer' : undefined} />
-              {projecting && <Bar dataKey="projection" name="Projeção do turno" fill="#a66af3" radius={[3, 3, 0, 0]} cursor={onSelect ? 'pointer' : undefined} />}
-              <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 10 }} />
+              <Bar dataKey="done" name="Realizado" fill={`url(#${id}-done)`} radius={[6, 6, 0, 0]} maxBarSize={22} cursor={onSelect ? 'pointer' : undefined} />
+              {projecting && <Bar dataKey="projection" name="Projeção do turno" fill={`url(#${id}-projection)`} radius={[6, 6, 0, 0]} maxBarSize={22} cursor={onSelect ? 'pointer' : undefined} />}
+              <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 10 }}
+                payload={[{ id: 'done', value: 'Realizado', type: 'circle', color: '#289df2' }, ...(projecting ? [{ id: 'projection', value: 'Projeção do turno', type: 'circle', color: '#a66af3' }] : [])]} />
             </BarChart>
           </ResponsiveContainer></div>
           <div className="mes-chart-keyboard-links" aria-label="Filtrar pela célula">{rows.map(row => <button type="button" key={row.key} onClick={() => onSelect?.(row.name)}>
