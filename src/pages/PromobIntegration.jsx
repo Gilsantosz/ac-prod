@@ -43,6 +43,7 @@ import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { pcpConsultationHref } from '@/lib/orderConsultationLifecycle.mjs';
 
 const PcpHistoryLoadUploadDialog = lazy(() => import('@/components/promob/PcpHistoryLoadUploadDialog'));
+import { getPcpLoadSummary, pcpLotProductionState } from '@/lib/pcpOrderLoadService';
 const PcpHistoryImageUploadDialog = lazy(() => import('@/components/promob/PcpHistoryImageUploadDialog'));
 const PCP_IMAGE_IMPORT_STATUSES = new Set(['processed', 'completed', 'imported']);
 const needsHistoryImages = (batch, summary, unavailable) => PCP_IMAGE_IMPORT_STATUSES.has(batch.status)
@@ -104,6 +105,14 @@ export default function PromobIntegration({ historyOnly = false }) {
     active: activeTab === 'history', user, context: workspace?.context, batches: visibleBatches,
   }));
   const imagesByBatch = new Map((imageHistory.data || []).map(item => [item.batch_id, item]));
+  // Quantos pedidos de cada lote visível já têm carga vinculada: o botão mostra que a carga foi carregada.
+  const loadBatchIds = visibleBatches.filter(batch => batch.general_lot_code && PCP_IMAGE_IMPORT_STATUSES.has(batch.status)).map(batch => batch.id);
+  const loadSummary = useQuery({
+    queryKey: ['pcp-load-summary', imageUploadIdentity, workspace?.context?.id, loadBatchIds],
+    queryFn: ({ signal }) => getPcpLoadSummary(loadBatchIds, signal),
+    enabled: activeTab === 'history' && canUploadHistoryImages && loadBatchIds.length > 0,
+    staleTime: 30000, retry: false,
+  });
 
   // Estados para Exclusão de Lotes de Importação
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -711,11 +720,13 @@ export default function PromobIntegration({ historyOnly = false }) {
                           {Number.isFinite(Number(batch.file_size)) && <span className="sr-only">{(batch.file_size / 1024).toFixed(1)} KB</span>}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-xs font-mono font-bold">
-                          {batch.general_lot_code ? (
-                            <span className="bg-[#2d9c4a]/10 text-[#2d9c4a] border border-[#2d9c4a]/30 px-2 py-0.5 rounded-md">
-                              {batch.general_lot_code}
-                            </span>
-                          ) : (
+                          {batch.general_lot_code ? (() => {
+                            const state = pcpLotProductionState(batch);
+                            return <span className="lf-pcp-lot" data-lot-state={state?.key || 'none'}>
+                              <strong>{batch.general_lot_code}</strong>
+                              {state && <small><i aria-hidden="true" />{state.label}{state.key === 'running' && state.progress != null ? ` · ${state.progress}%` : ''}</small>}
+                            </span>;
+                          })() : (
                             <span className="text-muted-foreground">—</span>
                           )}
                         </td>
@@ -740,11 +751,15 @@ export default function PromobIntegration({ historyOnly = false }) {
                           <DismissibleDetails className="lf-pcp-history-image-details"><summary aria-label={`Situação das imagens do lote ${batch.general_lot_code || batch.file_name}`}><OriginalPcpDrawingThumbnail batchId={batch.id} savedImages={imagesByBatch.get(batch.id)?.saved_images} lastUploadedAt={imagesByBatch.get(batch.id)?.last_uploaded_at} /></summary><div><PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} /></div></DismissibleDetails>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
                             {canUploadHistoryImages && batch.general_lot_code && PCP_IMAGE_IMPORT_STATUSES.has(batch.status) && (
-                              <Button size="sm" variant="outline" className="h-7"
-                                aria-label={`Vincular cargas do lote ${batch.general_lot_code}`}
-                                onClick={() => setLoadUploadTarget({ id: batch.id, identity: imageUploadIdentity })}>
-                                Vincular cargas
-                              </Button>
+                              (() => {
+                                const linked = loadSummary.data?.get(batch.id) || 0;
+                                return <Button size="sm" variant="outline" className={cn('h-7 lf-pcp-load-button', linked > 0 && 'lf-pcp-load-linked')} data-load-state={linked > 0 ? 'linked' : 'empty'}
+                                  aria-label={linked > 0 ? `Cargas vinculadas ao lote ${batch.general_lot_code}: ${linked} pedido(s). Atualizar cargas` : `Vincular cargas do lote ${batch.general_lot_code}`}
+                                  title={linked > 0 ? `${linked.toLocaleString('pt-BR')} pedido(s) com carga vinculada. Clique para atualizar com outra planilha.` : 'Nenhuma carga vinculada a este lote ainda'}
+                                  onClick={() => setLoadUploadTarget({ id: batch.id, identity: imageUploadIdentity })}>
+                                  {linked > 0 ? <><CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />Cargas vinculadas<span className="lf-pcp-load-count">{linked.toLocaleString('pt-BR')}</span></> : 'Vincular cargas'}
+                                </Button>;
+                              })()
                             )}
                             {canUploadHistoryImages && batchesIdentity === imageUploadIdentity && needsHistoryImages(batch, imagesByBatch.get(batch.id), Boolean(imageHistory.error)) && (
                               <Button size="icon" variant="outline" className="size-7 shrink-0" aria-label={`Carregar imagens do lote ${batch.general_lot_code || batch.file_name}`}
@@ -1294,7 +1309,7 @@ export default function PromobIntegration({ historyOnly = false }) {
       {activeTab === 'history' && canUploadHistoryImages && loadTargetBatch && (
         <Suspense fallback={<p role="status">Preparando a planilha de carga…</p>}>
           <PcpHistoryLoadUploadDialog key={`${imageUploadIdentity}:${loadTargetBatch.id}`}
-            batch={loadTargetBatch} scopeKey={imageUploadIdentity} onClose={() => setLoadUploadTarget(null)} />
+            batch={loadTargetBatch} scopeKey={imageUploadIdentity} onClose={() => { setLoadUploadTarget(null); queryClient.invalidateQueries({ queryKey: ['pcp-load-summary'] }); }} />
         </Suspense>
       )}
       {activeTab === 'history' && canUploadHistoryImages && imageTargetBatch && (

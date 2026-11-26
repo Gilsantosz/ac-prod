@@ -122,7 +122,8 @@ it('abre as imagens do lote selecionado dentro do Histórico sem baixar ou reimp
   expect(mocks.dialog.mock.lastCall[0].batch).toMatchObject(batch);
   expect(mocks.download).not.toHaveBeenCalled();
   expect(mocks.resume).not.toHaveBeenCalled();
-  expect(mocks.from.mock.calls.every(([table]) => table === 'promob_import_batches')).toBe(true);
+  // Além das importações, o Histórico só lê quantos pedidos já têm carga vinculada.
+  expect(mocks.from.mock.calls.every(([table]) => ['promob_import_batches', 'pcp_order_load_assignments'].includes(table))).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Fechar imagens' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   unmount(); client.clear();
