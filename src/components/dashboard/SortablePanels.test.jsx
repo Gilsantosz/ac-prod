@@ -20,8 +20,10 @@ describe('reposicionamento discreto dos painéis', () => {
     expect(resizeHandles).toHaveLength(8);
     // Bordas redimensionáveis sem setas desenhadas ao redor do card.
     expect(resizeHandles.every(handle => handle.textContent === '' && !handle.querySelector('.panel-resize-arrow'))).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mover para baixo: Produção' }));
-    expect(onReorder).toHaveBeenCalledWith(['quality', 'production']);
+    // Sem barra de botões sobre o painel: mover, ocultar e redimensionar não têm botões flutuantes.
+    expect(screen.queryByRole('group', { name: /Controles de layout/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mover para (cima|baixo)|Ocultar painel|Restaurar tamanho|largura/ })).not.toBeInTheDocument();
+    expect(onReorder).not.toHaveBeenCalled();
   });
 
   it('mantém botões do conteúdo fora da área que inicia o arraste', () => {

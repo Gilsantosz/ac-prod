@@ -93,7 +93,6 @@
 
 .productivity-lot-table { display: flex; flex-direction: column; gap: 0; height: 100%; background: var(--production-card); border: 1px solid var(--production-border); border-radius: 11px; overflow: hidden; }
 .productivity-lot-table > header { padding: 8px 40px 8px 14px; min-height: 47px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.productivity-workspace [data-panel-id="generalLotProgress"] > .panel-keyboard-controls { top: 48px; right: 11px; }
 .productivity-lot-table > header h3 { font-size: 17px; font-weight: 740; }
 .productivity-lot-table > header h3 span { margin-left: 7px; font-size: 12px; font-weight: 500; color: var(--production-muted); }
 .productivity-lot-table nav { display: flex; gap: 4px; align-items: center; font-size: 11px; }

@@ -100,12 +100,24 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await edge.focus(); await edge.press('ArrowDown');
     await expect.poll(() => state.profile.shift_center_layout.grid.goals.h).toBe(7);
     if (viewport.width > 1000) {
+      // Sem alça nem barra de botões visíveis: o painel é arrastado pelo título.
+      await panel(page, 'routeKpi').hover();
+      await expect(panel(page, 'routeKpi').getByRole('button', { name: /^Reposicionar/ })).toHaveCSS('opacity', '0');
+      await expect(panel(page, 'routeKpi').getByRole('group', { name: /Controles de layout/ })).toHaveCount(0);
+      // Cartão de indicador (link inteiro): arrasta pela zona invisível da borda superior.
       const handle = panel(page, 'routeKpi').getByRole('button', { name: /^Reposicionar/ });
       await handle.scrollIntoViewIfNeeded();
       const box = await handle.boundingBox(), old = state.writes.length;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down(); await page.mouse.move(box.x - 180, box.y + 240, { steps: 16 }); await page.mouse.up();
       await expect.poll(() => state.writes.length).toBeGreaterThan(old);
+      // Painel com título: arrasta pelo próprio título.
+      const title = panel(page, 'routeStages').getByRole('heading', { name: 'Roteiro produtivo por etapa' });
+      await title.scrollIntoViewIfNeeded();
+      const titleBox = await title.boundingBox(), beforeTitle = state.writes.length;
+      await page.mouse.move(titleBox.x + 20, titleBox.y + titleBox.height / 2);
+      await page.mouse.down(); await page.mouse.move(titleBox.x + 20, titleBox.y - 260, { steps: 16 }); await page.mouse.up();
+      await expect.poll(() => state.writes.length).toBeGreaterThan(beforeTitle);
     }
     const saved = structuredClone(state.profile.shift_center_layout);
     await page.reload();
