@@ -336,7 +336,7 @@ export function calculateLotBalance(lot) {
  * loading every batch here repeated the 90-day model scan and route accounting. */
 export async function fetchLotTrackingPage({ page = 0, pageSize = 10, search = '', signal } = {}) {
   const request = supabase.from('promob_import_batches')
-    .select('id,general_lot_code,total_parts,completed_parts,pending_parts,progress_percent,production_lots!inner(id)', { count: 'exact' })
+    .select('id,general_lot_code,total_parts,completed_parts,pending_parts,progress_percent,documented_missing_parts,production_lots!inner(id)', { count: 'exact' })
     .eq('production_archived', false)
     .not('status', 'in', '(cancelled,canceled,error,failed)')
     .order('created_at', { ascending: false }).order('id');
@@ -350,6 +350,7 @@ export async function fetchLotTrackingPage({ page = 0, pageSize = 10, search = '
     batch_id: batch.id, general_lot_code: batch.general_lot_code, catalogOnly: true,
     total_parts: batch.total_parts ?? null, completed_parts: batch.completed_parts ?? null,
     pending_parts: batch.pending_parts ?? null, progress_percent: batch.progress_percent ?? null,
+    documented_missing_parts: batch.documented_missing_parts ?? 0,
   })), totalBatches: count, page, pageSize, totalsScope: 'selected-batch' };
 }
 

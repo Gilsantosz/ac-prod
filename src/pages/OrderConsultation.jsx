@@ -19,7 +19,7 @@ import {
   isConsultationTarget,
   buildConsultationView, consultationProgress, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
-import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots } from '@/lib/orderConsultationService';
+import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots, loadConsultationLotProgress } from '@/lib/orderConsultationService';
 import { usePagedConsultation } from '@/hooks/usePagedConsultation';
 import { loadConsultationRevisionDocument } from '@/lib/consultationRevisionDocument';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
@@ -190,6 +190,13 @@ export default function OrderConsultation() {
   });
   const ongoingData = !ongoing.isError && ongoing.data?.sector_id === sector?.id
     && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
+  // Barra de progresso dos cartões, no mesmo padrão da Integridade do lote.
+  const ongoingIds = (ongoingData?.options || []).map(lot => lot.id);
+  const ongoingProgress = useQuery({
+    queryKey: ['order-consultation-ongoing-progress', sector?.id, sector?.generation, ongoingIds],
+    queryFn: ({ signal }) => loadConsultationLotProgress(ongoingIds, sector.id, signal),
+    enabled: Boolean(sector?.id) && ongoingIds.length > 0, retry: false, staleTime: 30000, gcTime: 120000, refetchOnWindowFocus: false,
+  });
   const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
   const reconciliationData = reconciliation.scope === reconciliationScope ? reconciliation.data : null;
   const reconciliationReadable = reconciliation.scope === reconciliationScope && reconciliation.readable;
@@ -651,7 +658,7 @@ export default function OrderConsultation() {
       </div>
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
       {ongoing.isPending && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
-      <QuickLotAccess options={ongoingData?.options || []}
+      <QuickLotAccess options={ongoingData?.options || []} progressById={ongoingProgress.isError ? null : ongoingProgress.data}
         current={kind === 'general_lot' && validTarget && (data?.found || detail.isPending && (currentQuickLot || ongoingData?.options.some(lot => lot.id === id))) ? { kind, id, code: data?.target?.code || currentQuickLot?.code || ongoingData?.options.find(lot => lot.id === id)?.code,
           context: data?.target?.description || currentQuickLot?.context || ongoingData?.options.find(lot => lot.id === id)?.context,
           client: currentLotClient,

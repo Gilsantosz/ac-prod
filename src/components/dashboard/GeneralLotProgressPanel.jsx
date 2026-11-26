@@ -23,7 +23,10 @@ export async function fetchPcpBatchProgress(lotIds = [], { operational = false, 
     // entries in the dashboard's time period. Workspace/RLS still scopes rows.
     if (!operational) query = query.in('production_lots.id', lotIds.slice(offset, offset + 100));
     if (signal) query = query.abortSignal(signal);
+    // Lote concluído (arquivado pelo próprio banco ao terminar ou ao ser encerrado)
+    // sai do painel e fica só no Histórico do PCP para consultas futuras.
     const { data, error } = await query
+      .eq('production_archived', false)
       .in('status', ['parsed', 'processed'])
       .order('created_at', { ascending: false }).order('id').limit(20);
     assertScope?.();
