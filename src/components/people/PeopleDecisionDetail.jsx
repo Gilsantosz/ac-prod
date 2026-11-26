@@ -106,7 +106,7 @@ function Detail({
     </Button>
   ) : (
     <Button asChild variant="outline" size="sm">
-      <Link to={href("/pessoas-capacidade")}>
+      <Link to={href("/pessoas-analise")}>
         <ArrowLeft className="size-4" />
         Voltar ao painel
       </Link>

@@ -3,6 +3,7 @@ import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SectorWorkspaceContext } from "@/components/sectors/sectorWorkspaceContext";
 import PeopleOverview from "@/pages/people/PeopleOverview";
 import VacationPlanning from "@/pages/people/VacationPlanning";
 import PeopleCalendar from "@/pages/people/PeopleCalendar";
@@ -170,10 +171,21 @@ describe("native people screens", () => {
   });
   it.each([PeopleOverview, VacationPlanning, Absences, PeopleCalendar])("hides cached current-sector data and disables reads for a foreign-sector origin", (Component) => {
     render(tree(<Component />, "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&sector=cs&tab=references"));
-    expect(screen.getByText("O link pertence a outro setor")).toBeInTheDocument();
+    // Sem acesso ao setor do link: nada do setor atual aparece e as leituras ficam desligadas.
+    expect(screen.getByText("Este link é de um setor que você não acessa")).toBeInTheDocument();
     expect(screen.queryByText("Ana Silva")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Novo colaborador" })).not.toBeInTheDocument();
     expect(state.queries.at(-1).enabled).toBe(false);
+  });
+  it("troca sozinho para o setor do link quando o usuário tem acesso a ele", async () => {
+    const changeSector = vi.fn(async () => {});
+    render(<SectorWorkspaceContext.Provider value={{ sectors: [{ id: "lsm", name: "LSM" }, { id: "cs", name: "Corte e Serra" }], changeSector, switching: false, error: "" }}>
+      {tree(<VacationPlanning />, "/ferias?from=2026-10-05&to=2026-10-21&sector=cs")}
+    </SectorWorkspaceContext.Provider>);
+    expect(await screen.findByText(/Abrindo o setor Corte e Serra/)).toBeInTheDocument();
+    expect(changeSector).toHaveBeenCalledWith("cs");
+    expect(changeSector).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Ana Silva")).not.toBeInTheDocument();
   });
   it("opens references within the people flow and preserves the date and cell filters", async () => {
     const user = userEvent.setup();
@@ -183,16 +195,13 @@ describe("native people screens", () => {
         "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&cell=cut",
       ),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Referências e configurações" }),
-    );
+    // Configurações é uma aba visível da visão geral.
+    await user.click(screen.getByRole("tab", { name: "Configurações" }));
     expect(
       await screen.findByRole("heading", { name: "Referências de pessoas" }),
     ).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Empregadores e estabelecimentos', exact: true })).toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", { name: "Voltar à visão geral" }),
-    );
+    await user.click(screen.getByRole("tab", { name: "Resumo da equipe" }));
     expect(
       screen.getByRole("heading", { name: "Pessoas e capacidade" }),
     ).toBeInTheDocument();

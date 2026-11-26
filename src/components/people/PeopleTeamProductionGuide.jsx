@@ -1,6 +1,6 @@
 import { PeoplePanel, Notice } from './PeopleShared';
 export default function PeopleTeamProductionGuide(){return <PeoplePanel title="Metas por célula e trabalho em equipe" visualKind="team" description="Embalagem: produção conjunta, com referência inicial de nove pessoas.">
-  <div className="p-4 space-y-3"><Notice title="Uma produção por célula e turno" text="Compare o produzido coletivo com a meta da célula, no mesmo turno e unidade. Os participantes fornecem cobertura e horas; as peças não são divididas automaticamente entre as pessoas."/>
+  <div className="p-4 space-y-3"><Notice methodology title="Uma produção por célula e turno" text="Compare o produzido coletivo com a meta da célula, no mesmo turno e unidade. Os participantes fornecem cobertura e horas; as peças não são divididas automaticamente entre as pessoas."/>
     <div className="grid gap-3 md:grid-cols-3">{[
       ['Atingimento da célula','Produzido ÷ meta × 100. Use a meta vigente e o apontamento coletivo, sem repetir a produção para cada integrante.'],
       ['Produção por hora da equipe','Produzido ÷ horas efetivas da equipe. Para prever capacidade, cadastre taxas para as composições de equipe e confirme as jornadas simultâneas.'],

@@ -1,6 +1,6 @@
 import { isDefinitiveVacation, vacationStage, vacationTiming, vacationMatchesTab } from '@/lib/peopleVacationStatus';
 import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
 import PeopleVacationStatus from '@/components/people/PeopleVacationStatus';
@@ -74,6 +74,14 @@ function Planning() {
   const undated = (lsm.data?.data?.plans || []).filter(p => !p.start_date && !lsm.data?.excluded_intentions?.includes(p.key) && !data.vacations?.some(v => v.source === `LSM intention/${p.key}`));
   const canApprove = manage && data.permissions?.approve_vacations === true;
   const official = canApprove && (data.permissions?.manage_vacations || data.config?.official_approvals_enabled === true);
+  // Atalho "Planejar férias" (?novo=ferias): abre o planejamento direto, com o colaborador do filtro.
+  const requestedNew = new URLSearchParams(filters.query).get('novo') === 'ferias';
+  const loaded = !!workspace.data;
+  useEffect(() => {
+    if (!requestedNew || !loaded) return;
+    if (controlManage) { setSavedMessage(''); setControlEditor(filters.employee ? { preset: { employee_id: filters.employee } } : {}); }
+    filters.setFilters({ novo: '' });
+  }, [requestedNew, loaded, controlManage]);
   const beginVacation = (value = {}) => { setSavedMessage(''); setVacationEditor(value); };
   const savedSchedule = row => {
     if (Array.isArray(row)) {

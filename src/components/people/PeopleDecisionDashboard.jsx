@@ -67,7 +67,7 @@ export default function PeopleDecisionDashboard({
   const registry = decisionCards(insights, true);
   const cards = decisionCards(insights);
   const href = (id) =>
-    decisionUrl(buildOriginUrl, "/pessoas-capacidade", filters, {
+    decisionUrl(buildOriginUrl, "/pessoas-analise", filters, {
       detail: id,
       tab: "",
     });

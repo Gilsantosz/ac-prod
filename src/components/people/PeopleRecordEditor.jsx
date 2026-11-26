@@ -855,7 +855,7 @@ export default function PeopleRecordEditor({
               <>
                 {data.config?.planning_controls_enabled===true&&checkbox('planning_active','Participar do planejamento')}
                 {input("name", "Nome do cenário", "text", true)}
-                {input("justification", "Justificativa", "text", true)}
+                {input("justification", "Justificativa (opcional)", "text", false)}
                 {select(
                   "vacation_id",
                   "Férias ainda planejadas",

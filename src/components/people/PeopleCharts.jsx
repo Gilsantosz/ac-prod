@@ -45,9 +45,9 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
   const donutStatus = reference ? charts.referenceStatus : charts.status;
   const donutComplete = donutStatus.every(row => typeof row.value === 'number');
   const donutTotal = donutComplete ? donutStatus.reduce((sum, row) => sum + row.value, 0) : null;
-  const donutLink = row => reference ? buildOriginUrl('/pessoas-capacidade', { detail: 'outside', tab: '', view: 'analysis' }) : statusLink(row);
-  const cellLink = row => row.cellId ? buildOriginUrl('/pessoas-capacidade', { cell: row.cellId, detail: 'registered_people' }) : null;
-  const monthLink = row => buildOriginUrl('/pessoas-capacidade', { detail: 'outside', window: '', from: row.from, to: row.to });
+  const donutLink = row => reference ? buildOriginUrl('/pessoas-analise', { detail: 'outside', tab: '', view: '' }) : statusLink(row);
+  const cellLink = row => row.cellId ? buildOriginUrl('/pessoas-analise', { cell: row.cellId, detail: 'registered_people' }) : null;
+  const monthLink = row => buildOriginUrl('/pessoas-analise', { detail: 'outside', window: '', from: row.from, to: row.to });
   const heading = (text, kind) => dashboard ? <><VisualIcon kind={kind} className="people-chart-title-icon" iconClassName="size-4" /><span>{text}</span></> : text;
   const MonthlyChart = monthMode === 'line' ? LineChart : BarChart;
   const monthlyRows = reference ? charts.referenceMonths : charts.months;

@@ -64,11 +64,14 @@
 .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { left: -4px; }
 .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-ne, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { cursor: nesw-resize; }
 .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-se { cursor: nwse-resize; }
-.panel-keyboard-controls { position: absolute; top: 8px; right: 28px; z-index: 30; display: flex; gap: 4px; padding: 4px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); box-shadow: 0 6px 18px #0002; opacity: 0; pointer-events: none; }
-.dashboard-sortable-panel:hover > .panel-keyboard-controls, .dashboard-sortable-panel:focus-within > .panel-keyboard-controls { opacity: 1; pointer-events: auto; }
-.panel-keyboard-controls button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: hsl(var(--foreground)); }
-.panel-keyboard-controls button:focus-visible { outline: 2px solid hsl(var(--dashboard-accent, 192 86% 42%)); outline-offset: 0; }
-.panel-keyboard-controls button:disabled { opacity: .3; }
+/* Sem botões sobre os painéis: arrasta-se pelo título ou pela borda superior e
+   redimensiona-se pelas bordas. */
+/* A alça vira uma zona invisível na borda superior (metade no espaço entre painéis),
+   para não cobrir o conteúdo; ao navegar pelo teclado ela aparece. */
+.dashboard-resizable-grid .dashboard-sortable-panel > .panel-move-handle { top: -10px !important; right: auto !important; left: 50% !important; transform: translateX(-50%) !important; width: 72px !important; height: 20px !important; cursor: grab; }
+.dashboard-resizable-grid .dashboard-sortable-panel > .panel-move-handle:not(:focus-visible) { opacity: 0 !important; border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
+.dashboard-resizable-grid .react-grid-item .dashboard-panel-content :is(h2, h3) { cursor: grab; }
+.dashboard-resizable-grid .react-draggable-dragging .dashboard-panel-content :is(h2, h3) { cursor: grabbing; }
 
 .production-mix-layout { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .production-mix-visual { position: relative; flex: 1 1 220px; min-width: 0; }

@@ -141,10 +141,8 @@ export default function PeopleReferences({
     {!hr && <p className="b3-source-note">A gestão de cadastros laborais e a homologação exigem autorização específica de RH.</p>}
     {panel(tab)}<div className="b3-reference-secondary-grid">{sections.filter(([id]) => id !== tab).map(([id]) => panel(id, true))}</div><details className="b3-more-people-tools"><summary>Mais configurações de pessoas</summary><p>Os vínculos de trabalho, as jornadas e a capacidade usam os mesmos registros autorizados do setor.</p><div>
       {hr && <><Link to={destination('/pessoas-capacidade', {
-            view: 'analysis',
             editor: 'employee'
           })}>Novo colaborador</Link><Link to={destination('/pessoas-capacidade', {
-            view: 'analysis',
             editor: 'employment'
           })}>Novo vínculo laboral</Link></>}
       {scheduling && <><Link to={destination('/capacidade-pessoas', {
@@ -162,8 +160,7 @@ export default function PeopleReferences({
           })}>Novo cenário</Link></>}
       <Link to={destination('/pessoas-capacidade', {
           view: 'team'
-        })}>Equipe e supervisores</Link>{hr && <Link to={`${destination('/pessoas-capacidade', {
-          view: 'analysis',
+        })}>Equipe e supervisores</Link>{hr && <Link to={`${destination('/pessoas-analise', {
           section: 'lsm'
         })}#people-lsm-source`}>Fonte LSM e referências industriais</Link>}
     </div></details>{children}

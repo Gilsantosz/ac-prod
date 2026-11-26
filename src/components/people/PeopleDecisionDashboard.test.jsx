@@ -93,7 +93,8 @@ describe("Pessoas dashboard decisions and registry", () => {
         name: new RegExp(`^${title.replace(/[?]/g, "\\?")}:`),
       });
       const url = new URL(link.getAttribute("href"), "https://example.test");
-      expect(url.pathname).toBe("/pessoas-capacidade");
+      // A análise é uma página própria do menu: cada resultado abre nela.
+      expect(url.pathname).toBe("/pessoas-analise");
       expect(url.searchParams.get("detail")).toBe(id);
       expect(url.searchParams.getAll("cell")).toEqual(["Corte", "Bordo"]);
       expect(url.searchParams.getAll("shift")).toEqual([

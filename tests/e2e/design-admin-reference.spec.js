@@ -80,7 +80,7 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     await page.getByRole('button', { name: /^(Aprovar|Revisar e aprovar)$/ }).click();
     const vacation = page.getByRole('dialog', { name: 'Aprovar férias', exact: true });
     await expect(vacation.getByRole('region', { name: 'Prévia das férias na equipe' })).toBeVisible();
-    await expect(vacation.getByRole('button', { name: 'Aprovar férias', exact: true })).toBeEnabled();
+    await expect(vacation.getByRole('button', { name: 'Salvar e aprovar', exact: true })).toBeEnabled();
     await page.screenshot({ path: `${evidenceDirectory}/vacation-approval-${config.theme}-${config.width}.png`, fullPage: true });
     await vacation.getByRole('button', { name: 'Fechar', exact: true }).click();
 

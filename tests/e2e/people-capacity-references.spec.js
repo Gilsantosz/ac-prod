@@ -13,7 +13,7 @@ for(const config of [{width:1440,height:1000,theme:'light'},{width:1440,height:1
     const phase=process.env.DESIGN_BLOCK3_PHASE||'after';
     const path=`docs/design-block3/capacity/${phase}`;await mkdir(path,{recursive:true});
     const referenceOnly=process.env.DESIGN_BLOCK3_REFERENCE;
-    const routes=[['reference-3',`pessoas-capacidade?${CAPACITY_REFERENCE_QUERY}`],['reference-1',`pessoas-capacidade?${CAPACITY_REFERENCE_QUERY}&view=analysis`],['reference-11',`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=coverage`]].filter(([id])=>!referenceOnly || id===`reference-${referenceOnly}`);
+    const routes=[['reference-3',`pessoas-capacidade?${CAPACITY_REFERENCE_QUERY}`],['reference-1',`pessoas-analise?${CAPACITY_REFERENCE_QUERY}`],['reference-11',`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=coverage`]].filter(([id])=>!referenceOnly || id===`reference-${referenceOnly}`);
     const receipt=[];
     for(const[id,route]of routes){
       if(config.width===1288)await page.setViewportSize({width:1288,height:id==='reference-11'?750:744});
