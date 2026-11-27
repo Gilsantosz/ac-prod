@@ -1,3 +1,4 @@
+import { isRecentlyCompleted, recentCompletionSince } from '@/lib/lotProgress';
 import { literalLotCodePattern } from './literalLotCodePattern.mjs';
 import { supabase } from '@/lib/supabaseClient';
 
@@ -336,8 +337,9 @@ export function calculateLotBalance(lot) {
  * loading every batch here repeated the 90-day model scan and route accounting. */
 export async function fetchLotTrackingPage({ page = 0, pageSize = 10, search = '', signal } = {}) {
   const request = supabase.from('promob_import_batches')
-    .select('id,general_lot_code,total_parts,completed_parts,pending_parts,progress_percent,documented_missing_parts,production_lots!inner(id)', { count: 'exact' })
-    .eq('production_archived', false)
+    .select('id,general_lot_code,total_parts,completed_parts,pending_parts,progress_percent,documented_missing_parts,production_archived,production_completed_at,production_lots!inner(id)', { count: 'exact' })
+    // Lotes abertos e, por 1 dia, os concluídos; depois ficam só no Histórico do PCP.
+    .or(`production_archived.eq.false,production_completed_at.gt."${recentCompletionSince()}"`)
     .not('status', 'in', '(cancelled,canceled,error,failed)')
     .order('created_at', { ascending: false }).order('id');
   if (String(search).trim()) {
@@ -351,12 +353,13 @@ export async function fetchLotTrackingPage({ page = 0, pageSize = 10, search = '
     total_parts: batch.total_parts ?? null, completed_parts: batch.completed_parts ?? null,
     pending_parts: batch.pending_parts ?? null, progress_percent: batch.progress_percent ?? null,
     documented_missing_parts: batch.documented_missing_parts ?? 0,
+    production_archived: batch.production_archived === true, production_completed_at: batch.production_completed_at ?? null,
   })), totalBatches: count, page, pageSize, totalsScope: 'selected-batch' };
 }
 
 export async function findTrackingBatch(generalLotCode, batchId = null, signal) {
   const assertActive = batch => {
-    if (batch?.production_archived === true) {
+    if (batch?.production_archived === true && !isRecentlyCompleted(batch)) {
       throw Object.assign(new Error('A produção deste lote foi concluída. Consulte o registro no histórico do PCP.'), {
         code: 'BATCH_PRODUCTION_COMPLETED', generalLotCode: batch.general_lot_code, batchId: batch.id,
       });
@@ -365,7 +368,7 @@ export async function findTrackingBatch(generalLotCode, batchId = null, signal) 
   };
   if (batchId) {
     const { data, error } = await withSignal(supabase.from('promob_import_batches')
-      .select('id,general_lot_code,production_archived').eq('id',batchId).maybeSingle(), signal);
+      .select('id,general_lot_code,production_archived,production_completed_at').eq('id',batchId).maybeSingle(), signal);
     if (error) throw error;
     if (!data) throw new Error('Importação inexistente ou sem acesso ao lote.');
     if (generalLotCode && String(data.general_lot_code).trim().toLowerCase() !== String(generalLotCode).trim().toLowerCase()) {
@@ -374,11 +377,11 @@ export async function findTrackingBatch(generalLotCode, batchId = null, signal) 
     return assertActive(data).id;
   }
   const { data, error } = await withSignal(supabase.from('promob_import_batches')
-    .select('id,general_lot_code,production_archived').filter('general_lot_code', 'imatch',
+    .select('id,general_lot_code,production_archived,production_completed_at').filter('general_lot_code', 'imatch',
       literalLotCodePattern(generalLotCode)).order('production_archived', { ascending: true }).limit(2), signal);
   if (error) throw error;
   if (!data?.length) return null;
-  const active = data.filter(batch => batch.production_archived !== true);
+  const active = data.filter(batch => batch.production_archived !== true || isRecentlyCompleted(batch));
   if (active.length > 1) throw new Error('Código de lote ambíguo. Selecione o lote na lista.');
   return assertActive(active[0] || data[0]).id;
 }

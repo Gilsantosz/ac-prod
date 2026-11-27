@@ -5,17 +5,21 @@ import { lotPickerProgress } from '@/lib/lotProgress';
 import QuickLotAccess from '@/components/consultation/QuickLotAccess';
 
 describe('progresso do lote', () => {
-  it('só conclui o lote sem peças pendentes e sem faltantes documentados no relatório', () => {
-    expect(lotPickerProgress({ total_parts: 10, completed_parts: 10, pending_parts: 0 })).toMatchObject({ done: true, piecesDone: true });
-    expect(lotPickerProgress({ total_parts: 10, completed_parts: 10, pending_parts: 0, documented_missing_parts: 6 })).toMatchObject({ done: false, piecesDone: true, documented: 6 });
+  it('itens fora da rastreabilidade não seguram a conclusão do lote', () => {
+    expect(lotPickerProgress({ total_parts: 10, completed_parts: 10, pending_parts: 0 })).toMatchObject({ done: true, untracked: 0 });
+    expect(lotPickerProgress({ total_parts: 10, completed_parts: 10, pending_parts: 0, documented_missing_parts: 6 })).toMatchObject({ done: true, untracked: 6 });
+    expect(lotPickerProgress({ total_parts: 10, completed_parts: 9, pending_parts: 1, documented_missing_parts: 3 })).toMatchObject({ done: false, pending: 1, untracked: 3 });
     expect(lotPickerProgress({ total_parts: 0 })).toBeNull();
   });
   it('mostra percentual e faltantes, conclusão e faltantes do relatório', () => {
     const { rerender } = render(<LotProgress lot={{ total_parts: 3067, completed_parts: 3019, pending_parts: 48, progress_percent: 98.49 }} />);
     expect(screen.getByText(/48 peças faltantes/)).toBeInTheDocument();
     expect(screen.getByText('98,5%')).toBeInTheDocument();
-    rerender(<LotProgress lot={{ total_parts: 1783, completed_parts: 1783, pending_parts: 0, documented_missing_parts: 6 }} />);
-    expect(screen.getByText(/Peças concluídas · 6 faltantes no relatório/)).toBeInTheDocument();
+    rerender(<LotProgress lot={{ total_parts: 1999, completed_parts: 1998, pending_parts: 1, progress_percent: 99.95 }} />);
+    expect(screen.getByText('99,9%')).toBeInTheDocument();
+    rerender(<LotProgress lot={{ total_parts: 1783, completed_parts: 1783, pending_parts: 0, documented_missing_parts: 6, production_archived: true }} />);
+    expect(screen.getByText('Lote concluído')).toBeInTheDocument();
+    expect(screen.getByText('6 itens fora da rastreabilidade no relatório')).toBeInTheDocument();
     rerender(<LotProgress lot={{ total_parts: 10, completed_parts: 10, pending_parts: 0 }} />);
     expect(screen.getByText('Todas as peças concluídas')).toBeInTheDocument();
   });

@@ -12,7 +12,7 @@ describe('lotes do recorte selecionado', () => {
     const inFilter = vi.fn();
     from.mockImplementation(() => {
       let ids = [];
-      const query = { select: () => query, order: () => query, eq: () => query, in: (column, values) => {
+      const query = { select: () => query, order: () => query, or: () => query, in: (column, values) => {
         inFilter(column, values);
         if (column === 'production_lots.id') ids = values;
         return query;
@@ -42,7 +42,7 @@ describe('andamento operacional com baixas externas', () => {
       const query = {
         select: (...args) => { calls.push(['select', ...args]); return query; },
         in: (...args) => { calls.push(['in', ...args]); return query; },
-        eq: (...args) => { calls.push(['eq', ...args]); return query; },
+        or: (...args) => { calls.push(['or', ...args]); return query; },
         order: (...args) => { calls.push(['order', ...args]); return query; },
         limit: async count => { calls.push(['limit', count]); return { data: [{
           id: 'batch-15921', general_lot_code: '15921', status: 'processed', total_parts: 2103,
@@ -63,8 +63,8 @@ describe('andamento operacional com baixas externas', () => {
     expect(screen.getByText(/2096\/2103 peças finalizadas · 7 faltantes/)).toBeInTheDocument();
     expect(calls.filter(call => call[0] === 'from')).toEqual([['from', 'promob_import_batches']]);
     expect(calls).toContainEqual(['in', 'status', ['parsed', 'processed']]);
-    // Lotes concluídos (arquivados) saem do painel e ficam no Histórico do PCP.
-    expect(calls).toContainEqual(['eq', 'production_archived', false]);
+    // Lotes concluídos ficam 1 dia no painel e depois só no Histórico do PCP.
+    expect(calls.find(call => call[0] === 'or')?.[1]).toMatch(/^production_archived\.eq\.false,production_completed_at\.gt\./);
     expect(calls).toContainEqual(['limit', 20]);
     expect(calls.some(call => call[0] === 'in' && call[1] === 'production_lots.id')).toBe(false);
     expect(client.getQueryCache().getAll()[0].queryKey).toEqual(['pcp-batches', 'dashboard', 'current', 'user-one:LSM', []]);
@@ -73,7 +73,7 @@ describe('andamento operacional com baixas externas', () => {
   it('isola o resultado ao mudar de usuário ou setor e consulta novamente o estado autorizado', async () => {
     let code = 'LSM-15921';
     from.mockImplementation(() => {
-      const query = { select: () => query, in: () => query, eq: () => query, order: () => query,
+      const query = { select: () => query, in: () => query, or: () => query, order: () => query,
         limit: async () => ({ data: [{ id: code, general_lot_code: code }], error: null }) };
       return query;
     });
@@ -91,7 +91,7 @@ describe('andamento operacional com baixas externas', () => {
   it('propaga a negativa do servidor sem tentar consultar produção como alternativa', async () => {
     const denied = { code: '42501', message: 'Sem acesso ao setor.' };
     from.mockImplementation(() => {
-      const query = { select: () => query, in: () => query, eq: () => query, order: () => query,
+      const query = { select: () => query, in: () => query, or: () => query, order: () => query,
         limit: async () => ({ data: null, error: denied }) };
       return query;
     });

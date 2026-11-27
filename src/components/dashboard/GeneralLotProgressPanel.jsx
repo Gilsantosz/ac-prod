@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { canUserViewRoute } from '@/config/appRoutes';
+import { recentCompletionSince } from '@/lib/lotProgress';
 
 export const canShowOperationalLotProgress = user =>
   canUserViewRoute(user, '/consulta-pedidos') || canUserViewRoute(user, '/acompanhamento-lotes');
@@ -23,10 +24,10 @@ export async function fetchPcpBatchProgress(lotIds = [], { operational = false, 
     // entries in the dashboard's time period. Workspace/RLS still scopes rows.
     if (!operational) query = query.in('production_lots.id', lotIds.slice(offset, offset + 100));
     if (signal) query = query.abortSignal(signal);
-    // Lote concluído (arquivado pelo próprio banco ao terminar ou ao ser encerrado)
-    // sai do painel e fica só no Histórico do PCP para consultas futuras.
+    // Lote concluído (arquivado pelo banco ao terminar ou ao ser encerrado) fica
+    // 1 dia no painel e depois só no Histórico do PCP.
     const { data, error } = await query
-      .eq('production_archived', false)
+      .or(`production_archived.eq.false,production_completed_at.gt."${recentCompletionSince()}"`)
       .in('status', ['parsed', 'processed'])
       .order('created_at', { ascending: false }).order('id').limit(20);
     assertScope?.();

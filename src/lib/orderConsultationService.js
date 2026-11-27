@@ -294,7 +294,7 @@ export async function listOngoingConsultationLots({ after = null } = {}, sectorI
 /** Progresso dos lotes da página de "Lotes em andamento" (mesmos totais da Integridade do lote). */
 export async function loadConsultationLotProgress(ids,sectorId,signal) {
   guard(sectorId,signal);
-  const rows=await readIds('promob_import_batches','id,total_parts,completed_parts,pending_parts,progress_percent,documented_missing_parts',ids,sectorId,signal);
+  const rows=await readIds('promob_import_batches','id,total_parts,completed_parts,pending_parts,progress_percent,documented_missing_parts,production_archived,production_completed_at',ids,sectorId,signal);
   return Object.fromEntries(rows.map(row=>[row.id,row]));
 }
 
