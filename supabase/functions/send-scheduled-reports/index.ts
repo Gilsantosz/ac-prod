@@ -1,7 +1,7 @@
 import { personalReportSchedule } from '../_shared/recipientReportScope.mjs';
 import { emailReportGenerationFailure } from '../_shared/emailReportErrors.mjs';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../_shared/reportDistribution.ts';
-import { prepareTelegramReport, deliverTelegramRun, finishTelegramSchedule, blockTelegramRun } from '../_shared/telegramReportsCore.ts';
+import { prepareTelegramReport, deliverTelegramRun, finishTelegramSchedule, blockTelegramRun, safeReportError } from '../_shared/telegramReportsCore.ts';
 import { Buffer } from "node:buffer";
 import { createWorkspaceClient, createScheduleWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { fetchReportDataForType } from "./reportFetcher.ts";
@@ -192,7 +192,13 @@ Deno.serve(async (req) => {
               const prepared = await prepareTelegramReport(supabase, schedule, scoped.context, {runId});
               result = await deliverTelegramRun(supabase, prepared.run.id);
             }
-          } catch (error) { result = await blockTelegramRun(supabase, runId, error); }
+          } catch (error) {
+            // The cron claim leased this occurrence with lockToken. Passing it lets
+            // the failure be recorded as blocked with its code instead of staying
+            // "processing" indefinitely as if another worker still owned it.
+            console.error(JSON.stringify({ event: 'telegram_schedule_failed', scheduleId: schedule.id, runId, error: safeReportError(error) }));
+            result = await blockTelegramRun(supabase, runId, error, { lock: schedule.test_mode ? null : lockToken });
+          }
           await finishTelegramSchedule(supabase, schedule, result);
           results.push({scheduleId:schedule.id,...result});
           continue;
