@@ -48,6 +48,18 @@ O snapshot guarda os totais e a cobertura, sem copiar os apontamentos brutos par
 
 Snapshots e metadados ficam preservados, sem exclusão automática nesta versão. Uma política de retenção deve considerar auditoria e uso de disco antes de qualquer limpeza. Não há consulta automática à margem restante do ciclo de cobrança; a ativação depende da conferência do administrador.
 
+## Diagnóstico: envios automáticos parados
+
+Entre 02/11 e 27/11/2026 nenhum relatório agendado foi enviado. As views de setor chamavam `private.file_job_actor_v1()` sem permissão para `service_role`, e o executor parava ao resolver o último dia produtivo. A migração `20261127163750_report_delivery_service_role_recovery.sql` restaura a permissão e grava o canal correto na ocorrência. Também encerra as ocorrências presas como `REPORT_SERVICE_PERMISSION_DENIED`, sem reenviá-las.
+
+Para conferir rapidamente:
+
+- `net._http_response` deve mostrar `processed` com resultados e não apenas `[]` no horário do agendamento.
+- Nenhuma linha de `report_schedule_runs` deve continuar em `processing` por mais de dez minutos.
+- Como `service_role`, com o cabeçalho `x-client-info: acprod-workspace/1/<setor>`, `select 1 from sector_workspace.production_entries limit 1` precisa funcionar.
+
+Uma nova função `private.*` usada nas views de setor também precisa de `GRANT EXECUTE ... TO service_role`. Sem ela, os envios param novamente.
+
 ## Pausar ou reverter
 
 Primeiro pause os agendamentos Telegram e os destinos na própria tela; isso impede novas partes no banco e no executor. Preserve runs/deliveries/snapshots para auditoria e confira qualquer envio a confirmar no grupo. Mantenha os destinos pausados se o consumo exigir suspensão. A integração reutiliza o cron de e-mail; não o exclua.
