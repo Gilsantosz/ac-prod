@@ -385,3 +385,9 @@
 .consultation-block1 .block1-table-tags [data-category=review] { --category-ink: #965300; }
 .consultation-block1 .block1-piece-status:is([data-state=pending],[data-state=unknown],[data-state=documented]) { color: #965300; }
 .dark .consultation-block1 .block1-piece-status:is([data-state=pending],[data-state=unknown],[data-state=documented]) { color: #ffd080; }
+/* Cartões de "Lotes em andamento" com o progresso do lote (mesmo padrão da Integridade). */
+.consultation-block1 .block1-lot-progress { display: block; margin-top: 6px; padding-right: 4px; }
+.consultation-block1 .block1-lot-card > button > span:first-child { font-size: 15px; }
+/* Com progresso, reserva a faixa de baixo para "Selecionar para baixa" sem cobrir o texto. */
+.consultation-block1 .block1-lot-card:has(.block1-lot-progress) > button { padding-bottom: 34px; }
+.consultation-block1 .block1-lot-card:has(.block1-lot-progress) .block1-lot-actions:not(:empty) { left: 10px; right: auto; }

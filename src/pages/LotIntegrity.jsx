@@ -25,6 +25,8 @@ import { canUserViewRoute } from '@/config/appRoutes';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
 import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/styles/operations-admin.css';
+import { lotPickerProgress } from '@/lib/lotProgress';
+import LotProgress from '@/components/lots/LotProgress';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -296,28 +298,7 @@ export function toggleExpandedLotIds(currentIds = [], lotId) {
 }
 
 // Situação de produção registrada pelo servidor em cada importação do PCP.
-export function lotPickerProgress(lot) {
-  const total = Number(lot?.total_parts);
-  if (!Number.isFinite(total) || total <= 0) return null;
-  const completed = Math.min(total, Math.max(0, Number(lot.completed_parts) || 0));
-  const pending = Number.isFinite(Number(lot.pending_parts)) && lot.pending_parts !== null ? Math.max(0, Number(lot.pending_parts)) : total - completed;
-  const rawPercent = Number(lot.progress_percent);
-  const percent = Math.min(100, Math.max(0, Number.isFinite(rawPercent) && lot.progress_percent !== null ? rawPercent : completed * 100 / total));
-  return { total, completed, pending, percent, done: pending === 0 };
-}
-
-function LotPickerProgress({ lot }) {
-  const progress = lotPickerProgress(lot);
-  if (!progress) return null;
-  const percentText = `${progress.percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
-  return <span className="lot-picker-progress" data-done={progress.done ? 'true' : undefined}>
-    <span className="lot-picker-progress-bar" aria-hidden="true"><span style={{ width: `${progress.percent}%` }} /></span>
-    <span className="lot-picker-progress-text">
-      {progress.done ? <><Check aria-hidden="true" />Todas as peças concluídas</>
-        : <><strong>{percentText}</strong> · {progress.pending.toLocaleString('pt-BR')} {progress.pending === 1 ? 'peça faltante' : 'peças faltantes'}</>}
-    </span>
-  </span>;
-}
+export { lotPickerProgress };
 
 function LotIntegrityPanelData({ lot, cacheScope, children }) {
   const lotId = lot.lot_id;
@@ -1091,7 +1072,7 @@ export default function LotIntegrity() {
                     aria-pressed={selected} aria-busy={opening || undefined} data-selected={selected ? 'true' : undefined}
                     data-opening={opening ? 'true' : undefined} onClick={() => selectBatch(lot)}>
                     <span className="lot-picker-code">{lot.general_lot_code || 'Sem código'}</span>
-                    <span id={`lot-picker-desc-${lot.batch_id}`} className="contents"><LotPickerProgress lot={lot} />
+                    <span id={`lot-picker-desc-${lot.batch_id}`} className="contents"><LotProgress lot={lot} />
                     <span className="lot-picker-action">
                       <span>{opening ? 'Abrindo lote…' : selected ? 'Em consulta' : 'Consultar integridade'}</span>
                       <span className="lot-picker-action-icon" aria-hidden="true">{opening ? <Loader2 className="animate-spin" /> : selected ? <Check /> : <ArrowRight />}</span>

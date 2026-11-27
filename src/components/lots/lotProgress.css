@@ -1,0 +1,11 @@
+.lot-picker-progress { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lot-picker-progress-bar { display: block; height: 5px; overflow: hidden; border-radius: 999px; background: hsl(var(--secondary)); }
+.lot-picker-progress-bar > span { display: block; height: 100%; border-radius: inherit; background: hsl(var(--primary)); }
+.lot-picker-progress[data-done] .lot-picker-progress-bar > span { background: hsl(142 64% 38%); }
+.lot-picker-progress-text { display: inline-flex; align-items: center; gap: 4px; color: hsl(var(--muted-foreground)); font-size: 11.5px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.lot-picker-progress-text strong { color: hsl(var(--foreground)); font-weight: 700; }
+.lot-picker-progress[data-done] .lot-picker-progress-text { color: hsl(142 64% 32%); font-weight: 650; }
+:root.dark .lot-picker-progress[data-done] .lot-picker-progress-text { color: hsl(142 60% 62%); }
+.lot-picker-progress-text > svg { width: 13px; height: 13px; flex: none; }
+
+.lot-picker-progress-note { color: hsl(var(--muted-foreground)); font-size: 10.5px; line-height: 1.3; }
