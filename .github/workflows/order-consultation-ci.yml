@@ -17,6 +17,7 @@ on:
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
       - 'supabase/migrations/*order_consultation*'
+      - 'supabase/migrations/*consultation_view*'
       - '.github/workflows/order-consultation-ci.yml'
   push:
     branches: [main]
@@ -35,6 +36,7 @@ on:
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
       - 'supabase/migrations/*order_consultation*'
+      - 'supabase/migrations/*consultation_view*'
       - '.github/workflows/order-consultation-ci.yml'
 permissions:
   contents: read
@@ -64,6 +66,7 @@ jobs:
         run: |
           node --experimental-vm-modules tests/order-consultation/check.mjs
           node tests/order-consultation/bundle-database.mjs
+          node tests/order-consultation/view-canonical-totals.test.mjs
       - name: Logs paginados, erros de leitura e isolamento do setor
         run: npx vitest run src/pages/AuditLogs.loading.test.jsx src/lib/auditLogPageService.test.js
       - name: Medidas do CSV, busca no lote e relatório PDF
