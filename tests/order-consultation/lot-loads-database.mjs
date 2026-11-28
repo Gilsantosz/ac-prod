@@ -99,6 +99,8 @@ try {
   await addOrder(100, 'P4', '4247800', 4, [{ route: ['cut'], done: ['cut'], status: 'replacement_requested' }]);
   await addOrder(100, 'P5', '4247800', 5, [{ route: ['cut'], done: ['cut'], blocked: true }]);
   await addOrder(100, 'P6', '4247800', 6, [{ route: ['cut'], done: ['cut'], replacement: 'in_production' }]);
+  // Roteiro concluído, peça rejeitada com reposição só solicitada.
+  await addOrder(100, 'P10', 'REPOSICAO', 12, [{ route: ['cut', 'edge'], done: ['cut', 'edge'], status: 'rejected', replacement: 'requested' }]);
   // Sem etapa produtiva no roteiro: não fecha sozinha.
   await addOrder(100, 'P7', 'SEM-ROTEIRO', 7, [{ route: ['separation', 'packaging'], done: ['separation', 'packaging'] }]);
   // Pedido sem peças: nunca fecha a carga.
@@ -122,7 +124,7 @@ try {
   await check('carga fecha pelo roteiro de produção do CSV, sem Separação e Embalagem', async () => {
     await as(1, 900);
     const result = Object.fromEntries((await loads([100, 102])).map(row => [row.load_code, row]));
-    assert.deepEqual(Object.keys(result).sort(), ['4247800', '424799', 'A-1', 'MISTA', 'SEM-ROTEIRO']);
+    assert.deepEqual(Object.keys(result).sort(), ['4247800', '424799', 'A-1', 'MISTA', 'REPOSICAO', 'SEM-ROTEIRO']);
     assert.deepEqual(result['A-1'], { batch_id: id(100), load_code: 'A-1', order_count: 2, completed_orders: 2, piece_count: 2, pending_pieces: 0, closed: true });
     assert.deepEqual(result['424799'], { batch_id: id(100), load_code: '424799', order_count: 1, completed_orders: 0, piece_count: 2, pending_pieces: 1, closed: false });
   });
@@ -132,6 +134,19 @@ try {
     assert.deepEqual([result['4247800'].completed_orders, result['4247800'].pending_pieces, result['4247800'].closed], [0, 3, false]);
     assert.deepEqual([result['SEM-ROTEIRO'].pending_pieces, result['SEM-ROTEIRO'].closed], [1, false]);
     assert.deepEqual([result.MISTA.order_count, result.MISTA.completed_orders, result.MISTA.pending_pieces, result.MISTA.closed], [2, 1, 0, false]);
+  });
+
+  await check('reposição só solicitada (requested) também segura a carga após a migração complementar', async () => {
+    const reposicao = async () => (await loads([100])).find(row => row.load_code === 'REPOSICAO');
+    // Na v1 a peça rejeitada com roteiro concluído deixava a carga fechar.
+    assert.equal((await reposicao()).closed, true);
+    await db.exec('RESET ROLE');
+    await db.exec(await migration('20261128170000_consultation_lot_loads_requested_replacement_v1.sql'));
+    const [fn] = (await db.query(`SELECT prosecdef, proconfig, has_function_privilege('anon', oid, 'EXECUTE') AS anon,
+      has_function_privilege('authenticated', oid, 'EXECUTE') AS auth FROM pg_proc WHERE oid = 'public.get_consultation_lot_loads_v1(uuid[])'::regprocedure`)).rows;
+    assert.deepEqual(fn, { prosecdef: false, proconfig: ['search_path=pg_catalog'], anon: false, auth: true });
+    await as(1, 900);
+    assert.deepEqual(await reposicao(), { batch_id: id(100), load_code: 'REPOSICAO', order_count: 1, completed_orders: 0, piece_count: 1, pending_pieces: 1, closed: false });
   });
 
   await check('o setor selecionado limita os lotes visíveis', async () => {
@@ -155,13 +170,21 @@ try {
     await rejects(() => loads(Array.from({ length: 32 }, (_, i) => 100 + i)), '22023');
   });
 
-  await check('rollback remove a função e a migração pode ser reaplicada', async () => {
+  await check('rollbacks voltam à v1 e removem a função; as migrações podem ser reaplicadas', async () => {
+    const rollback = name => readFile(new URL(`../../supabase/rollbacks/${name}`, import.meta.url), 'utf8');
     await db.exec('RESET ROLE');
-    await db.exec(await readFile(new URL('../../supabase/rollbacks/20261128150000_consultation_lot_loads_v1.sql', import.meta.url), 'utf8'));
+    await db.exec(await rollback('20261128170000_consultation_lot_loads_requested_replacement_v1.sql'));
+    await as(1, 900);
+    assert.equal((await loads([100])).find(row => row.load_code === 'REPOSICAO').closed, true);
+    await db.exec('RESET ROLE');
+    await db.exec(await rollback('20261128150000_consultation_lot_loads_v1.sql'));
     assert.equal((await db.query("SELECT to_regprocedure('public.get_consultation_lot_loads_v1(uuid[])') AS fn")).rows[0].fn, null);
     await db.exec(await migration('20261128150000_consultation_lot_loads_v1.sql'));
+    await db.exec(await migration('20261128170000_consultation_lot_loads_requested_replacement_v1.sql'));
     await as(1, 900);
-    assert.equal((await loads([100])).length, 5);
+    const result = await loads([100]);
+    assert.equal(result.length, 6);
+    assert.equal(result.find(row => row.load_code === 'REPOSICAO').closed, false);
   });
 
   console.log(`${checks} lot load database checks passed. No external database was used.`);
