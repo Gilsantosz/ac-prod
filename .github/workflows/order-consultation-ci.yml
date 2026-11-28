@@ -17,6 +17,9 @@ on:
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
       - 'supabase/migrations/*order_consultation*'
+      - 'src/lib/consultationLotLoads*'
+      - 'supabase/migrations/*consultation_lot_loads*'
+      - 'supabase/rollbacks/*consultation_lot_loads*'
       - '.github/workflows/order-consultation-ci.yml'
   push:
     branches: [main]
@@ -35,6 +38,9 @@ on:
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
       - 'supabase/migrations/*order_consultation*'
+      - 'src/lib/consultationLotLoads*'
+      - 'supabase/migrations/*consultation_lot_loads*'
+      - 'supabase/rollbacks/*consultation_lot_loads*'
       - '.github/workflows/order-consultation-ci.yml'
 permissions:
   contents: read
@@ -56,6 +62,10 @@ jobs:
       - run: npm ci
       - name: Interface, escolha por UUID e descarte de respostas de outro setor
         run: npx vitest run src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx src/lib/orderConsultationOngoingLots.test.js
+      - name: Cargas fechadas por lote nos cards
+        run: |
+          npx vitest run src/lib/consultationLotLoads.test.js src/components/consultation/LotLoadsSummary.test.jsx src/pages/OrderConsultation.lot-loads.test.jsx
+          node tests/order-consultation/lot-loads-database.mjs
       - name: Atualização durante coleta e fotografia atômica filtrada
         run: |
           npx vitest run src/hooks/usePagedConsultation.test.jsx src/lib/orderConsultationPaging.test.js src/pages/OrderConsultation.paging.test.jsx
@@ -77,6 +87,6 @@ jobs:
           npx vitest run src/lib/pieceConstructionModel.test.js src/lib/pieceConstructionService.test.js src/components/consultation/PieceConstructionDetails.test.jsx
           node tests/order-consultation/construction-database.mjs
       - name: Lint da interface
-        run: npx eslint src/pages/OrderConsultation.jsx src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx --quiet
+        run: npx eslint src/pages/OrderConsultation.jsx src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx src/pages/OrderConsultation.lot-loads.test.jsx src/components/consultation/LotLoadsSummary.jsx src/lib/consultationLotLoads.mjs --quiet
 
 

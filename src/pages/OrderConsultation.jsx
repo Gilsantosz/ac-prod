@@ -19,7 +19,7 @@ import {
   isConsultationTarget,
   buildConsultationView, consultationProgress, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
-import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots, loadConsultationLotProgress } from '@/lib/orderConsultationService';
+import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots, loadConsultationLotProgress, loadConsultationLotLoads } from '@/lib/orderConsultationService';
 import { usePagedConsultation } from '@/hooks/usePagedConsultation';
 import { loadConsultationRevisionDocument } from '@/lib/consultationRevisionDocument';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
@@ -196,6 +196,13 @@ export default function OrderConsultation() {
     queryKey: ['order-consultation-ongoing-progress', sector?.id, sector?.generation, ongoingIds],
     queryFn: ({ signal }) => loadConsultationLotProgress(ongoingIds, sector.id, signal),
     enabled: Boolean(sector?.id) && ongoingIds.length > 0, retry: false, staleTime: 30000, gcTime: 120000, refetchOnWindowFocus: false,
+  });
+  // Cargas fechadas por lote (planilha de cargas do PCP). Leitura em segundo
+  // plano: os cards aparecem antes; sem resposta, a linha de cargas não aparece.
+  const ongoingLoads = useQuery({
+    queryKey: ['order-consultation-ongoing-loads', sector?.id, sector?.generation, ongoingIds],
+    queryFn: ({ signal }) => loadConsultationLotLoads(ongoingIds, sector.id, signal),
+    enabled: Boolean(sector?.id) && ongoingIds.length > 0, retry: false, staleTime: 60000, gcTime: 300000, refetchOnWindowFocus: false,
   });
   const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
   const reconciliationData = reconciliation.scope === reconciliationScope ? reconciliation.data : null;
@@ -448,6 +455,8 @@ export default function OrderConsultation() {
   };
   const showLotCards = () => { resetFilters(); setCodeCursors([]); setText(''); setSearch(null); setParams({}); };
   const refreshLots = () => {
+    void queryClient.invalidateQueries({ queryKey: ['order-consultation-ongoing-progress', sector?.id, sector?.generation] });
+    void queryClient.invalidateQueries({ queryKey: ['order-consultation-ongoing-loads', sector?.id, sector?.generation] });
     if (lotPage.after) void queryClient.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, null], exact: true, refetchType: 'all' });
     setLotNavigation({ scope: lotScope, after: null, previous: [] });
     if (!lotPage.after) ongoing.refetch();
@@ -664,6 +673,8 @@ export default function OrderConsultation() {
           client: currentLotClient,
           status: data?.target?.production_closed ? 'Produção encerrada' : data?.target?.archived ? 'Detalhes arquivados' : data?.found ? 'Consulta atual' : 'Carregando consulta' } : null}
         onChoose={option => choose(option, true)}
+        loadsById={ongoingLoads.isError ? null : ongoingLoads.data}
+        onOpenLoad={code => choose({ kind: 'load', id: code })}
         renderActions={option => ongoingData?.options.some(lot => lot.id === option.id) ? <ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /> : null} />
       {ongoingData && !ongoingData.options.length && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, busque pelo lote, pedido, código ou medidas acima.</p></div>}
       {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">

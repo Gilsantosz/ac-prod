@@ -7,6 +7,7 @@ import * as lifecycle from '../../src/lib/orderConsultationLifecycle.mjs';
 import * as measures from '../../src/lib/pieceMeasureSearch.mjs';
 import * as readCache from '../../src/lib/consultationIdentifierReadCache.js';
 import * as readApi from '../../src/lib/consultationReadApi.mjs';
+import * as lotLoads from '../../src/lib/consultationLotLoads.mjs';
 import * as viewRequest from '../../src/lib/orderConsultationViewRequest.js';
 
 let passed=0;
@@ -198,6 +199,7 @@ await service.link(async spec=>{
   else if(spec==='./consultationIdentifierReadCache') exports=readCache;
   else if(spec==='./consultationReadApi.mjs') exports=readApi;
   else if(spec==='./orderConsultationViewRequest') exports=viewRequest;
+  else if(spec==='./consultationLotLoads.mjs') exports=lotLoads;
   else if(spec==='./mobilePieceSearchService') exports={MOBILE_PIECE_SEARCH_MAX_OFFSET:300,searchMobilePieces:async(...args)=>mobileSearch(...args)};
   else throw new Error(`Unexpected import ${spec}`);
   return new vm.SyntheticModule(Object.keys(exports),function(){for(const [key,value] of Object.entries(exports))this.setExport(key,value);},{context});
