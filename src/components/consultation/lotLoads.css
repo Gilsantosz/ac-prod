@@ -1,0 +1,71 @@
+/* Cargas fechadas por lote: linha no card de "Lotes em andamento" e painel de detalhe. */
+/* Cards da mesma fileira têm a mesma altura: o botão do card preenche o espaço
+   (com ou sem linha de cargas), então o fundo do card é contínuo. */
+.consultation-block1 .block1-lot-cards .block1-lot-card { display: flex; flex-direction: column; }
+.consultation-block1 .block1-lot-cards .block1-lot-card > button { flex: 1; align-content: start; }
+.consultation-block1 .block1-lot-cards .block1-lot-card:not(.block1-lot-card-current):has(.block1-lot-loads-slot) { background: hsl(var(--background)); }
+.consultation-block1 .block1-lot-cards .block1-lot-card:has(.block1-lot-loads-slot) > button { padding-bottom: 9px; }
+.consultation-block1 .block1-lot-cards .block1-lot-card:has(.block1-lot-loads-slot) .block1-lot-actions:not(:empty) { position: static; padding: 0 8px 7px; }
+
+.consultation-block1 .block1-lot-loads-slot { border-top: 1px dashed hsl(var(--border)); }
+.consultation-block1 .block1-lot-loads {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 5px 10px;
+  border: 0; border-radius: 0; background: transparent; color: hsl(var(--muted-foreground));
+  font-size: 11px; line-height: 1.2; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.consultation-block1 .block1-lot-loads:hover { background: hsl(var(--secondary)); }
+.consultation-block1 .block1-lot-loads:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.consultation-block1 .block1-lot-loads > svg { width: 14px; height: 14px; flex: none; }
+.consultation-block1 .block1-lot-loads-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.consultation-block1 .block1-lot-loads strong { color: hsl(var(--foreground)); font-weight: 700; }
+.consultation-block1 .block1-lot-loads[data-state='some'] strong { color: hsl(142 64% 32%); }
+.consultation-block1 .block1-lot-loads[data-state='all'] { background: hsl(142 60% 95%); color: hsl(142 64% 30%); font-weight: 600; }
+.consultation-block1 .block1-lot-loads[data-state='all'] strong { color: inherit; }
+.consultation-block1 .block1-lot-loads[aria-expanded='true'] { background: hsl(var(--secondary)); color: hsl(var(--foreground)); box-shadow: inset 0 -2px 0 hsl(var(--primary)); }
+:root.dark .consultation-block1 .block1-lot-loads[data-state='some'] strong { color: hsl(142 60% 62%); }
+:root.dark .consultation-block1 .block1-lot-loads[data-state='all'] { background: hsl(142 40% 14%); color: hsl(142 60% 66%); }
+
+/* Painel: no computador (popover) e no celular (folha de baixo). Fica fora do
+   escopo da página porque o Radix renderiza em portal. */
+.lot-loads-popover { width: min(380px, calc(100vw - 32px)); padding: 0; overflow: hidden; border-radius: 12px; }
+.lot-loads-sheet { display: flex; flex-direction: column; max-height: 85vh; padding: 0; border-radius: 18px 18px 0 0; background: hsl(var(--card)); }
+.lot-loads-panel { display: flex; min-height: 0; flex-direction: column; font-size: 12px; color: hsl(var(--foreground)); }
+.lot-loads-sheet .lot-loads-panel { overflow: hidden; }
+.lot-loads-head { padding: 14px 16px 10px; }
+.lot-loads-sheet .lot-loads-head { padding: 18px 18px 12px; }
+.lot-loads-title-row { display: flex; align-items: center; gap: 8px; }
+.lot-loads-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.25; }
+.lot-loads-title > svg { width: 16px; height: 16px; flex: none; }
+.lot-loads-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.lot-loads-close { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; border-radius: 7px; color: hsl(var(--muted-foreground)); }
+.lot-loads-close:hover { background: hsl(var(--secondary)); }
+.lot-loads-close svg { width: 15px; height: 15px; }
+.lot-loads-sub { margin: 4px 0 10px; color: hsl(var(--muted-foreground)); font-size: 11.5px; line-height: 1.4; }
+.lot-loads-sub strong[data-state='some'] { color: hsl(142 64% 30%); }
+.lot-loads-pips { display: flex; gap: 2px; margin-bottom: 12px; }
+.lot-loads-pips i { flex: 1; height: 6px; border-radius: 2px; background: hsl(var(--muted-foreground) / .28); }
+.lot-loads-pips i[data-closed] { background: hsl(142 64% 38%); }
+.lot-loads-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 9px; background: hsl(var(--secondary)); }
+.lot-loads-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border-radius: 7px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 600; }
+.lot-loads-tabs button[aria-selected='true'] { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 1px 2px hsl(220 30% 15% / .12); }
+.lot-loads-tabs button:focus-visible, .lot-loads-item:focus-visible, .lot-loads-close:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.lot-loads-tabs em { padding: 0 6px; border-radius: 999px; background: hsl(var(--muted)); color: hsl(var(--foreground)); font-size: 10.5px; font-style: normal; }
+.lot-loads-tabs button[data-kind='closed'][aria-selected='true'] em { background: hsl(142 60% 92%); color: hsl(142 64% 28%); }
+.lot-loads-list { max-height: 280px; margin: 0; padding: 0; overflow-y: auto; border-top: 1px solid hsl(var(--border)); list-style: none; }
+.lot-loads-sheet .lot-loads-list { max-height: none; flex: 1; min-height: 0; }
+.lot-loads-list li + li { border-top: 1px solid hsl(var(--border)); }
+.lot-loads-item { display: grid; grid-template-columns: 18px minmax(64px, auto) minmax(0, 1fr) 14px; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 16px; text-align: left; }
+.lot-loads-sheet .lot-loads-item { min-height: 48px; padding: 10px 18px; }
+.lot-loads-item:hover { background: hsl(var(--secondary) / .7); }
+.lot-loads-status { display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid hsl(var(--muted-foreground) / .35); border-radius: 999px; }
+.lot-loads-status[data-closed] { border: 0; background: hsl(142 60% 92%); color: hsl(142 64% 30%); }
+.lot-loads-status svg { width: 11px; height: 11px; stroke-width: 3; }
+.lot-loads-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 700; }
+.lot-loads-detail { overflow: hidden; color: hsl(var(--muted-foreground)); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lot-loads-go { width: 13px; height: 13px; color: hsl(var(--muted-foreground)); }
+.lot-loads-empty { padding: 18px 16px; color: hsl(var(--muted-foreground)); text-align: center; }
+.lot-loads-foot { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 9px 16px 11px; border-top: 1px solid hsl(var(--border)); background: hsl(var(--secondary) / .5); color: hsl(var(--muted-foreground)); font-size: 10.5px; line-height: 1.4; }
+.lot-loads-foot svg { width: 12px; height: 12px; flex: none; margin-top: 1px; }
+:root.dark .lot-loads-sub strong[data-state='some'], :root.dark .lot-loads-status[data-closed], :root.dark .lot-loads-tabs button[data-kind='closed'][aria-selected='true'] em { color: hsl(142 60% 66%); }
+:root.dark .lot-loads-status[data-closed], :root.dark .lot-loads-tabs button[data-kind='closed'][aria-selected='true'] em { background: hsl(142 40% 16%); }
+@media (prefers-reduced-motion: reduce) { .lot-loads-popover, .lot-loads-sheet { animation: none !important; transition: none !important; } }

@@ -8,6 +8,7 @@ import { consultationIdentifierReads, invalidateConsultationIdentifierReads } fr
 import { getConsultationReadApi } from './consultationReadApi.mjs';
 import { consultationViewRequestKey } from './orderConsultationViewRequest';
 import { MOBILE_PIECE_SEARCH_MAX_OFFSET, searchMobilePieces } from './mobilePieceSearchService';
+import { summarizeLotLoads } from './consultationLotLoads.mjs';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
@@ -296,6 +297,19 @@ export async function loadConsultationLotProgress(ids,sectorId,signal) {
   guard(sectorId,signal);
   const rows=await readIds('promob_import_batches','id,total_parts,completed_parts,pending_parts,progress_percent,documented_missing_parts,production_archived,production_completed_at',ids,sectorId,signal);
   return Object.fromEntries(rows.map(row=>[row.id,row]));
+}
+
+/** Cargas fechadas por lote (planilha de cargas do PCP) para os cards de "Lotes em andamento". */
+export async function loadConsultationLotLoads(ids, sectorId, signal) {
+  guard(sectorId, signal);
+  const generation = getWorkspaceContext()?.generation;
+  const keys = [...new Set(ids || [])];
+  if (!keys.length || keys.length > 31 || keys.some(key => !isConsultationTarget('general_lot', key))) {
+    throw new Error('Lotes inválidos para consultar as cargas. Atualize os lotes.');
+  }
+  const { data } = await read(supabase.rpc('get_consultation_lot_loads_v1', { p_batch_ids: keys }), sectorId, signal);
+  if (getWorkspaceContext()?.generation !== generation) throw new Error('O setor mudou. Faça uma nova consulta.');
+  return summarizeLotLoads(data, keys);
 }
 
 export async function searchOrderConsultation(request,sectorId,signal) {

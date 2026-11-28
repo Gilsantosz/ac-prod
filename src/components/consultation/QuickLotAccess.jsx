@@ -1,8 +1,9 @@
 import { ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import LotProgress from '@/components/lots/LotProgress';
+import LotLoadsSummary from '@/components/consultation/LotLoadsSummary';
 
-export default function QuickLotAccess({ options = [], current, expanded = true, onToggle, loading, error, onChoose, onRetry, renderActions, progressById = null }) {
+export default function QuickLotAccess({ options = [], current, expanded = true, onToggle, loading, error, onChoose, onRetry, renderActions, progressById = null, loadsById = null, onOpenLoad }) {
   const lots = current && !options.some(lot => lot.id === current.id)
     ? [current, ...options] : options.map(lot => lot.id === current?.id ? { ...lot, ...current } : lot);
   return <section aria-label="Acesso rápido aos lotes" className="mt-4 space-y-2 border-t border-border/60 pt-3">
@@ -27,7 +28,8 @@ export default function QuickLotAccess({ options = [], current, expanded = true,
         <span className="block1-lot-client">{lot.client || lot.context || lot.description || 'Informações disponíveis ao consultar'}</span>
         <span className="block1-lot-state">{selected ? lot.status || 'Em visualização' : 'Disponível para consulta'}</span></>}
         <span className={cn('mt-0.5 block text-[10px]',selected ? 'font-semibold' : 'text-muted-foreground')}>{selected ? 'Em visualização' : 'Abrir lote'}</span>
-      </button>{renderActions && <div className="block1-lot-actions">{renderActions(lot)}</div>}</article>;
+      </button>{loadsById?.[lot.id] && <LotLoadsSummary lotCode={lot.code || 'atual'} summary={loadsById[lot.id]} onOpenLoad={onOpenLoad} />}
+      {renderActions && <div className="block1-lot-actions">{renderActions(lot)}</div>}</article>;
     })}</div>
     {loading && !options.length && <p role="status" className="text-xs text-muted-foreground">Carregando atalhos de lotes…</p>}
     {error && <p className="text-xs text-muted-foreground">Não foi possível carregar os atalhos. <button type="button" className="font-semibold underline" onClick={onRetry}>Tentar carregar atalhos</button></p>}
