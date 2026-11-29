@@ -23,7 +23,7 @@ export default function ReplacementOrderCard({ order, onApprove, onRelease, onCo
   const canCancel = !CLOSED.has(order.status) && (userPermissions.manage_replacements || userPermissions.admin);
   return <article className={`space-y-4 rounded-3xl border bg-card p-4 shadow-sm md:p-5 ${isSelected ? 'border-amber-500 ring-2 ring-amber-500/15' : 'border-border/70'}`}>
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-3"><Checkbox aria-label={`Selecionar ${order.replacement_code}`} checked={isSelected} onCheckedChange={onToggleSelect} className="mt-1" />
+      <div className="flex min-w-0 items-start gap-3"><Checkbox aria-label={`Selecionar ${order.replacement_code}`} checked={isSelected} onCheckedChange={onToggleSelect} className="relative mt-1 after:absolute after:-inset-2.5 after:content-['']" />
         <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="font-mono">{order.replacement_code}</strong><Badge variant="outline" className={status.color}>{status.label}</Badge><Badge variant="outline">{priority.label}</Badge></div>
           <p className="mt-2 break-words text-sm font-semibold">{piece.piece_name || 'Peça não informada'}</p>
         </div>
