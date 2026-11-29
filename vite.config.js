@@ -136,7 +136,9 @@ export default defineConfig(({ mode }) => {
         maxParallelFileOps: 64,
         output: {
           manualChunks: {
-            vendor: ['react', 'react-dom'],
+            // clsx fica aqui (e não junto do recharts, que também o usa): o cn() de
+            // todas as telas depende dele, e senão o gráfico inteiro baixava na abertura.
+            vendor: ['react', 'react-dom', 'clsx'],
             router: ['react-router-dom'],
             charts: ['recharts'],
             supabase: ['@supabase/supabase-js'],

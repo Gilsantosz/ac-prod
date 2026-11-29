@@ -19,6 +19,10 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{js,jsx}'],
     css: true,
     restoreMocks: true,
+    // Telas inteiras (Consulta, Pessoas) montadas em jsdom levam 3–4 s sozinhas;
+    // na bateria completa local, com todos os núcleos ocupados, passavam dos 5 s
+    // padrão e falhavam por tempo, não por comportamento.
+    testTimeout: 15_000,
     clearMocks: true,
     coverage: {
       provider: 'v8',
