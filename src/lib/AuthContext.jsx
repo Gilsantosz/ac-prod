@@ -237,6 +237,9 @@ export const AuthProvider = ({ children }) => {
           if (getPersistedAuthAccessToken()) throw { code: 'AUTH_UNAVAILABLE' };
           return;
         }
+        // As configurações não dependem do perfil: começam a carregar junto com a
+        // validação da sessão, e o commitSession reaproveita a mesma requisição.
+        void loadSystemSettings().catch(() => {});
         const resolved = await resolveSessionUser(session, pendingUserChecksRef.current, generation);
         if (!isCurrent()) return;
         if (resolved.shouldSignOut) { await endSession('invalid_session', { redirect: false }); return; }

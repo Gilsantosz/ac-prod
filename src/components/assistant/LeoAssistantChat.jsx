@@ -4,13 +4,17 @@ import { useAiConversationScope } from '@/hooks/useAiConversationScope';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bot, Eraser, MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import LeoLogo from '@/components/ui/LeoLogo';
-import { askLeoAssistant } from '@/lib/assistant/leoAssistant';
-import { executeAiAction } from '@/lib/ai/aiActionExecutor';
 import { cn } from '@/lib/utils';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import ChatCharts from './ChatCharts';
 import ChatRichText from './ChatRichText';
 import { sanitizeChatCharts } from '@/lib/ai/chatCharts';
+
+// O motor do Copilot (intenções, consultas, ações) só é baixado quando o chat
+// é aberto ou usado, para não pesar na abertura de todas as telas.
+const loadAssistantEngine = () => import('@/lib/assistant/leoAssistant');
+const loadActionExecutor = () => import('@/lib/ai/aiActionExecutor');
+const preloadAssistant = () => { loadAssistantEngine().catch(() => {}); loadActionExecutor().catch(() => {}); };
 
 // Desenho e 3D da peça abertos sobre a tela atual, sem navegar.
 const PieceDetailDialog = lazy(() => import('@/components/consultation/PieceDetailDialog'));
@@ -147,6 +151,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
     const history = messages.filter((message) => message.id !== 'welcome' && !message.error).map(({ role, content }) => ({ role, content }));
 
     try {
+      const { askLeoAssistant } = await loadAssistantEngine();
       const answer = await askLeoAssistant(question, {
         user,
         lastLotCode,
@@ -222,6 +227,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
 
     const request = beginRequest();
     try {
+      const { executeAiAction } = await loadActionExecutor();
       const answer = await executeAiAction(payload, { user, conversationContext });
       if (!isCurrent(request)) return;
       setConversationContext((current) => ({ ...current, pendingAction: null }));
@@ -390,6 +396,8 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
+        onPointerEnter={preloadAssistant}
+        onFocus={preloadAssistant}
         className="pointer-events-auto ml-auto w-14 h-14 rounded-full bg-[#00522d] text-[#fff200] border-2 border-white shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform relative"
         aria-label={open ? 'Fechar Copilot Industrial' : 'Abrir Copilot Industrial'}
         title={open ? 'Fechar Copilot Industrial' : 'Abrir Copilot Industrial'}
