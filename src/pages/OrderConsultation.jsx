@@ -1,6 +1,6 @@
 import '@/styles/operations-reference.css';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONSULTATION_DRAWING_CACHE, consultationDrawingKey, loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
@@ -397,6 +397,18 @@ export default function OrderConsultation() {
   const changeSelection = (ids, checked) => setSelection(previous => previous.scope === selectionScope && previous.all
     ? { ...previous, excluded: toggleConsultationSelection(previous.excluded, ids, !checked) }
     : { scope: selectionScope, ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked) });
+  // Handlers das linhas com identidade estável: o ref guarda a versão atual
+  // (escopo da seleção, revisão, setor) e o ConsultationRow memorizado só
+  // redesenha a linha cuja marcação ou dados mudaram.
+  const rowHandlersRef = useRef(null);
+  rowHandlersRef.current = {
+    toggle: (pieceRowId, checked) => changeSelection([pieceRowId], checked),
+    prefetch: prefetchDrawing,
+    open: piece => { setOpenedPiece({ row: piece, revision: data?.revision, scope: reconciliationScope }); setPieceId(piece.id); setExportFeedback(null); },
+  };
+  const toggleRow = useCallback((pieceRowId, checked) => rowHandlersRef.current.toggle(pieceRowId, checked), []);
+  const prefetchRow = useCallback(piece => rowHandlersRef.current.prefetch(piece), []);
+  const openRow = useCallback(piece => rowHandlersRef.current.open(piece), []);
   useEffect(() => {
     setSelection({ scope: selectionScope, ids: [] });
   }, [selectionScope]);
@@ -856,15 +868,7 @@ export default function OrderConsultation() {
 
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
           <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação','Ações'].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
-          <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
-            <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canSelect} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
-            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
-            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
-            <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
-            <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
-            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onPointerEnter={() => prefetchDrawing(piece)} onPointerDown={() => prefetchDrawing(piece)} onFocus={() => prefetchDrawing(piece)} onClick={() => { setOpenedPiece({ row: piece, revision: data.revision, scope: reconciliationScope }); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
-          </tr>)}</tbody>
+          <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <ConsultationRow key={piece.id} piece={piece} checked={selectedSet.has(piece.id)} canSelect={canSelect} onToggle={toggleRow} onPrefetch={prefetchRow} onOpen={openRow} />)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : data.page_error ? 'A relação de peças aguarda uma nova leitura. Use Tentar novamente para atualizar.' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">O percurso obrigatório considera as etapas produtivas do CSV. O ampliado acompanha também Separação e Embalagem como etapas complementares. A consulta usa baixas confirmadas e sincroniza em segundo plano.</p></details>
@@ -920,6 +924,22 @@ export default function OrderConsultation() {
     }} />}
   </div>;
 }
+// Linha da tabela de peças. Memorizada: marcar uma peça redesenha só ela, não
+// as outras dezenas de linhas da página (selos, etiquetas e botões).
+const ConsultationRow = memo(function ConsultationRow({ piece, checked, canSelect, onToggle, onPrefetch, onOpen }) {
+  const pieceLabel = piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id;
+  const prefetch = () => onPrefetch(piece);
+  return <tr className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
+    <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${pieceLabel}`} checked={checked} disabled={!canSelect} onChange={e => onToggle(piece.id, e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
+    <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
+    <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
+    <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
+    <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
+    <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
+    <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${pieceLabel}`} onPointerEnter={prefetch} onPointerDown={prefetch} onFocus={prefetch} onClick={() => onOpen(piece)}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
+  </tr>;
+});
+
 function LabelFeedChoice({ value, onChange, disabled }) {
   return <label className="block space-y-1 text-xs font-medium">Sentido do rolo na Zebra
     <select aria-label="Sentido do rolo na Zebra" value={value} disabled={disabled} onChange={event => onChange(event.target.value)} className={`${selectClass} block w-full sm:w-auto`}>
