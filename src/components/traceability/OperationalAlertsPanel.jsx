@@ -887,7 +887,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
             disabled={Boolean(contextScope?.clientLot)}
             value={filterGeneralLot}
             onChange={(e) => { setPage(0); setFilterGeneralLot(e.target.value); }}
-            className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none font-mono"
+            className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
           >
             <option value="all">Todos os lotes</option>
             {generalLots.filter(l => l !== 'all').map(l => (

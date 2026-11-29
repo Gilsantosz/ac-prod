@@ -35,6 +35,12 @@ export default function OperationalLoginGate({
   const [name, setName] = useState('');
   const [teammates, setTeammates] = useState([]);
   const [registration, setRegistration] = useState('');
+  // Diz ao operador o que falta em vez de deixar o botão desabilitado sem motivo.
+  const missingHint = !name.trim() && !registration.trim() ? 'Informe nome e matrícula, ou passe o crachá no leitor.'
+    : !name.trim() ? 'Falta informar o nome ou login.'
+      : !registration.trim() ? 'Falta informar a matrícula.'
+        : teammates.some(member => !member.login_name.trim() || !member.registration.trim()) ? 'Complete nome e matrícula de cada colaborador ou remova os vazios.'
+          : '';
   const [badgeMode, setBadgeMode] = useState('barcode');
 
   // Nome do usuário logado no sistema (Supabase Profile/Auth)
@@ -79,15 +85,16 @@ export default function OperationalLoginGate({
       <form onSubmit={handleSubmit} className="lf-identification-form">
         <ReferencePanel title="Identificação do operador" description="Preencha os dados abaixo ou utilize seu crachá para identificação." icon={BadgeCheck}>
           <div className="lf-identification-fields">
-            <div><Label htmlFor="op-name">Nome/Login do operador</Label><div className="relative"><User className="lf-identification-input-icon" /><Input id="op-name" value={name} onChange={event => setName(event.target.value)} placeholder="Digite o nome ou login" required autoComplete="off" autoFocus className="pl-9" /></div></div>
+            <div><Label htmlFor="op-name">Nome/Login do operador</Label><div className="relative"><User className="lf-identification-input-icon" /><Input id="op-name" value={name} onChange={event => setName(event.target.value)} placeholder="Digite o nome ou login" required autoComplete="off" spellCheck={false} autoCapitalize="none" autoFocus className="pl-9" /></div></div>
             <div><Label htmlFor="op-reg">Matrícula</Label><div className="relative"><BadgeCheck className="lf-identification-input-icon" /><Input id="op-reg" type="password" value={registration} onChange={event => setRegistration(event.target.value)} placeholder={badgeMode === 'barcode' ? 'Digite ou leia a matrícula' : badgeMode === 'qr' ? 'Leia o QR Code no leitor' : 'Aproxime o crachá do leitor'} required autoComplete="one-time-code" className="pl-9" /></div></div>
           </div>
         </ReferencePanel>
         {allowTeam && sessionPurpose === 'production' && <ReferencePanel title="Equipe (opcional)" description="Adicione os colaboradores que participarão da coleta." icon={Users}><CollectionTeamFields members={teammates} onChange={setTeammates} disabled={loading} /></ReferencePanel>}
         {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive"><ShieldAlert className="h-4 w-4 shrink-0" />{error}</div>}
-        <Button type="submit" disabled={loading || !name.trim() || !registration.trim() || teammates.some(member => !member.login_name.trim() || !member.registration.trim())} className="lf-identification-submit">
+        <Button type="submit" disabled={loading || Boolean(missingHint)} aria-describedby={missingHint ? 'operational-login-missing' : undefined} className="lf-identification-submit">
           {loading ? <span className="flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />Autenticando...</span> : <><LogIn className="h-4 w-4" /><span>{sessionPurpose === 'production' ? teammates.length ? `Iniciar com ${teammates.length + 1} colaboradores` : submitLabel : submitLabel}</span></>}
         </Button>
+        {missingHint && !loading && <p id="operational-login-missing" className="-mt-1 text-center text-xs text-muted-foreground">{missingHint}</p>}
       </form>
       <ReferencePanel title="Identificação via crachá" description="Utilize um dos meios de identificação para preencher os dados automaticamente pelo leitor." icon={ScanLine} className="lf-identification-badges">
         <fieldset className="space-y-3"><legend className="sr-only">Meio de identificação</legend>{[

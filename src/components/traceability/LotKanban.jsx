@@ -229,7 +229,9 @@ export default function LotKanban({ trace }) {
   }
 
   return (
-    <div className="lot-kanban space-y-3 relative">
+    // kanban-page escopa o kanban-design.css (navegação por etapas, colunas,
+    // botões). A página redesenhada não usa mais essa classe no contêiner.
+    <div className="lot-kanban kanban-page space-y-3 relative">
       <PeopleCoverageSummary compact />
       {/* Controles de agrupamento */}
       <div className="kanban-grouping flex items-center justify-between bg-card border border-border/60 rounded-xl p-3 shadow-sm flex-wrap gap-3">

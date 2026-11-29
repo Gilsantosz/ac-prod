@@ -391,3 +391,11 @@
 /* Com progresso, reserva a faixa de baixo para "Selecionar para baixa" sem cobrir o texto. */
 .consultation-block1 .block1-lot-card:has(.block1-lot-progress) > button { padding-bottom: 34px; }
 .consultation-block1 .block1-lot-card:has(.block1-lot-progress) .block1-lot-actions:not(:empty) { left: 10px; right: auto; }
+
+/* Tablet (768–1100px): a faixa tem só 2 colunas e o formulário de 3 colunas
+   (tipo 190px + número 180px + botão) transbordava sobre o Acesso rápido.
+   Tipo e número lado a lado; Consultar ocupa a linha de baixo. */
+@media (min-width: 768px) and (max-width: 1100px) {
+  .consultation-block1 .block1-search-band form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .consultation-block1 .block1-search-band form > button { grid-column: 1 / -1; }
+}
