@@ -15,6 +15,13 @@ description: Como o Copilot Industrial do Leo Flow funciona como agente (gpt-oss
    - Reserva: Gemini (`GEMINI_MODEL`, padrão `gemini-3.5-flash-lite`) quando o Workers AI devolve o erro **3036** (cota grátis diária de 10 mil neurons esgotada) e como segunda opinião (ver abaixo).
    - Sem a chave do Gemini, o usuário recebe a mensagem de cota (`QUOTA_MESSAGE`), que diz que a IA volta às 21h (00:00 UTC).
 
+## Tela e roteamento (decisões do dono do sistema, 30/11/2026)
+
+- **Nunca pesquisar na internet** (evitar ataques): a tela não oferece a opção, o app envia `webSearch: false` e o Worker recusa o contrário. Não reintroduza.
+- A IA Operacional consulta sempre os dados do sistema no setor aberto.
+- Pergunta em linguagem natural vai ao agente (`routeToAgent` em `shared/consultationSearchIntent.mjs`); o atalho sem IA fica para comandos de busca, medidas de uma peça por código, cumprimentos e navegação.
+- Toda resposta tem Copiar e Compartilhar (`AnswerActions`). IA flutuante: "..." enquanto pensa; bolinha verde só com resposta ainda não vista.
+
 ## Camadas de confiança (`answerWithAgent`)
 
 1. **Conferência de números, sem IA:** `unsupportedFigures` exige que códigos com 5 dígitos ou mais (lote, pedido, peça) e percentuais citados na resposta existam nos dados das ferramentas, na pergunta ou no histórico. Somas e diferenças calculadas a partir dos dados são permitidas. Se a conferência falhar, o mesmo modelo refaz uma vez, sem ferramentas.

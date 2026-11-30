@@ -226,6 +226,7 @@ async function callFunction(args, { headers, fetcher }) {
 /** Executa uma ferramenta e devolve o texto entregue ao modelo. `ctx.onSnapshot` recebe o resumo de produção. */
 export async function runTool(name, args, ctx) {
   const { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot } = ctx;
+  if (name !== 'montar_grafico' && TOOLS.some((tool) => tool.function.name === name)) ctx.onStep?.(name);
   try {
     if (name === 'consultar_producao') {
       const days = Math.min(31, Math.max(1, Math.round(Number(args.dias) || body.days || 7)));

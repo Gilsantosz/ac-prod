@@ -26,12 +26,11 @@ describe('Conexão do Copilot', () => {
     });
     await expect(getConversationStatus()).rejects.toThrow('não desative a segurança');
   });
-  it('pesquisa não envia histórico nem identificação de setor/célula', async () => {
-    await askConversation('Pareto', { user: { id: 'user-a' }, webSearch: true, history: [{ role: 'user', content: 'PRIVATE_HISTORY' }], sectorId: 'PRIVATE_SECTOR', cell: 'PRIVATE_CELL' });
+  it('nunca pede pesquisa externa, mesmo que alguém passe a opção', async () => {
+    await askConversation('Pareto', { user: { id: 'user-a' }, webSearch: true });
     const payload = JSON.parse(fetch.mock.calls[0][1].body);
-    expect(payload.history).toEqual([]); expect(payload.sectorId).toBe(''); expect(payload.cell).toBe('');
+    expect(payload.webSearch).toBe(false);
     expect(fetch.mock.calls[0][0]).toBe('https://ac-prod2.gilsantos-pereira.workers.dev/api/copilot/chat');
-    expect(mocks.consultation).not.toHaveBeenCalled();
   });
   it('uma auditoria lenta não esconde a resposta recebida', async () => {
     vi.useFakeTimers(); mocks.audit.mockImplementation(() => new Promise(() => {}));

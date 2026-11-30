@@ -156,10 +156,11 @@ export async function handleRequest(request, env, fetcher = fetch) {
     const messages = [{ role: 'system', content: systemPrompt(now.toISOString(), promptSnapshot) + (withTools ? agentToolsPrompt() : '') },
       ...body.history, { role: 'user', content: body.question }];
     const charts = [];
-    const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot: (value) => { snapshot = value; }, onChart: (chart) => { if (charts.length < 3) charts.push(chart); } };
+    const steps = new Set(); // pesquisas feitas, mostradas na tela junto da resposta
+    const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onStep: (name) => steps.add(name), onSnapshot: (value) => { snapshot = value; }, onChart: (chart) => { if (charts.length < 3) charts.push(chart); } };
     const { content, provider, model, review = '', reviewReason = '' } = await answerWithAgent({ env, messages, withTools, ctx, fetcher, now });
     if (!content) throw new HttpError(503, 'O modelo não retornou uma resposta. Tente novamente.');
-    return json(request, { content, mode: 'conversation', model, provider, review, reviewReason, ...(charts.length ? { charts } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
+    return json(request, { content, mode: 'conversation', model, provider, review, reviewReason, ...(charts.length ? { charts } : {}), ...(steps.size ? { steps: [...steps] } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
       sources: [], snapshot: snapshot ? { generatedAt: snapshot.generatedAt, sector: snapshot.sector, cells: snapshot.cells, range: snapshot.range,
         coverage: snapshot.coverage, warnings: snapshot.warnings || [], warning: snapshot.warning || '', status: snapshot.status || 'available', scopeNotice: snapshot.scopeNotice } : null });
   } catch (error) {
