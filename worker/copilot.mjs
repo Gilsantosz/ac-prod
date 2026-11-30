@@ -1,7 +1,9 @@
-import { COPILOT_VERSION, MODEL, HttpError, validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt } from './copilot-core.mjs';
+import { COPILOT_VERSION, HttpError, validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt, agentToolsPrompt } from './copilot-core.mjs';
+import { answerWithAgent } from './copilot-agent.mjs';
+import { PRIMARY_MODEL } from './copilot-models.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
 import { consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
-import { lookupPiece, pieceAnswer, pieceSearchText, searchPiecesForQuestion, pieceContextPrompt } from './copilot-pieces.mjs';
+import { lookupPiece, pieceAnswer, pieceSearchText } from './copilot-pieces.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const TRUSTED_ORIGINS = new Set(['https://leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
@@ -114,8 +116,8 @@ export async function handleRequest(request, env, fetcher = fetch) {
     const ipLimit = await env.COPILOT_IP_LIMITER.limit({ key: `ip:${request.headers.get('CF-Connecting-IP') || 'unknown'}` });
     if (!ipLimit.success) throw new HttpError(429, 'Muitas consultas. Tente novamente em um minuto.');
     const { profile, headers } = await authenticated(request, fetcher);
-    if (path.endsWith('/status')) return json(request, { version: COPILOT_VERSION, conversational: !!env.AI,
-      ...webSearchCapabilities({ ...env, COPILOT_WEB_PROVIDER: 'off' }), model: env.COPILOT_MODEL || MODEL });
+    if (path.endsWith('/status')) return json(request, { version: COPILOT_VERSION, conversational: Boolean(env.AI || env.GEMINI_API_KEY), fallback: env.GEMINI_API_KEY ? 'gemini' : 'none',
+      ...webSearchCapabilities({ ...env, COPILOT_WEB_PROVIDER: 'off' }), model: env.COPILOT_MODEL || PRIMARY_MODEL });
     const userLimit = await env.COPILOT_LIMITER.limit({ key: `user:${profile.id}` });
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
     const body = validateBody(await bodyJson(request));
@@ -142,19 +144,20 @@ export async function handleRequest(request, env, fetcher = fetch) {
         actions: navigation.actions.map(action => ({ ...action, label: 'Abrir na consulta' })) } : navigation;
       return json(request, { ...answer, version:COPILOT_VERSION,generatedAt:new Date().toISOString(),webUsed:false,sources:[],snapshot:null });
     }
-    if (!env.AI) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
+    if (!env.AI && !env.GEMINI_API_KEY) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
     const now = new Date(); let snapshot = null;
-    if (body.includeData) {
-      try { snapshot = await loadSnapshot(body, profile, headers, fetcher, now); }
-      catch (error) { snapshot = { generatedAt: now.toISOString(), status: 'unavailable', warning: error instanceof HttpError ? error.message : 'Consulta operacional indisponível; não representa zero.' }; }
-    }
-    // Perguntas sobre peças sem código: busca as peças autorizadas e entrega ao modelo como contexto.
-    const pieces = body.includeData ? await searchPiecesForQuestion({ question: body.question, sectorId: body.sectorId, headers, fetcher }) : null;
-    const model = env.COPILOT_MODEL || MODEL;
-    const result = await env.AI.run(model, { messages: [{ role: 'system', content: systemPrompt(now.toISOString(), snapshot) + pieceContextPrompt(pieces) }, ...body.history, { role: 'user', content: body.question }], max_tokens: 1600, temperature: 0.35 });
-    const content = typeof result?.response === 'string' ? result.response.trim() : result?.choices?.[0]?.message?.content?.trim();
+    // Com "Consultar dados da operação" e setor válido, o modelo recebe as pesquisas do
+    // sistema como ferramentas e decide quais chamar (produção, peças, lotes).
+    const withTools = body.includeData && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId);
+    // Dados pedidos sem setor válido: nada é lido e a tela recebe o aviso de indisponível.
+    if (body.includeData && !withTools) snapshot = { generatedAt: now.toISOString(), status: 'unavailable', warning: 'Selecione o setor para consultar produção sem misturar LSM e CS.' };
+    const promptSnapshot = withTools ? { status: 'tools', warning: 'Dados internos somente pelas ferramentas desta conversa.' } : snapshot;
+    const messages = [{ role: 'system', content: systemPrompt(now.toISOString(), promptSnapshot) + (withTools ? agentToolsPrompt() : '') },
+      ...body.history, { role: 'user', content: body.question }];
+    const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot: (value) => { snapshot = value; } };
+    const { content, provider, model, review = '', reviewReason = '' } = await answerWithAgent({ env, messages, withTools, ctx, fetcher, now });
     if (!content) throw new HttpError(503, 'O modelo não retornou uma resposta. Tente novamente.');
-    return json(request, { content, mode: 'conversation', model, version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
+    return json(request, { content, mode: 'conversation', model, provider, review, reviewReason, version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
       sources: [], snapshot: snapshot ? { generatedAt: snapshot.generatedAt, sector: snapshot.sector, cells: snapshot.cells, range: snapshot.range,
         coverage: snapshot.coverage, warnings: snapshot.warnings || [], warning: snapshot.warning || '', status: snapshot.status || 'available', scopeNotice: snapshot.scopeNotice } : null });
   } catch (error) {
