@@ -27,7 +27,7 @@ export const TOOLS = [
       tabela: { type: 'string', description: 'Nome da tabela do catálogo ou devolvido por descobrir_sistema.' },
       colunas: { type: 'array', items: { type: 'string' }, description: 'Colunas a ler (opcional; padrão: todas do catálogo).' },
       filtros: { type: 'array', description: 'Até 8 filtros combinados com E.', items: { type: 'object', properties: {
-        coluna: { type: 'string' }, operador: { type: 'string', enum: OPERATORS }, valor: { description: 'Valor; para "in" use lista; para "is" use null/true/false; datas em AAAA-MM-DD.' } }, required: ['coluna', 'operador', 'valor'] } },
+        coluna: { type: 'string' }, operador: { type: 'string', enum: OPERATORS }, valor: { type: 'string', description: 'Valor; para "in" separe por vírgula; para "is" use null/true/false; datas em AAAA-MM-DD.' } }, required: ['coluna', 'operador', 'valor'] } },
       ordenar: { type: 'string', description: 'coluna.asc ou coluna.desc' },
       limite: { type: 'integer', description: 'Máximo de linhas (1 a 200, padrão 50).' },
     }, required: ['tabela'] } } },
@@ -98,7 +98,7 @@ export const TOOLS = [
     description: 'Executa, só para leitura, uma função achada com descobrir_sistema, passando os parâmetros com os nomes exatos. Devolve o mesmo resultado que a tela do sistema usa.',
     parameters: { type: 'object', properties: {
       funcao: { type: 'string' },
-      parametros: { type: 'object', description: 'Objeto {nome_do_parametro: valor}; datas em AAAA-MM-DD; listas como array.' },
+      parametros: { type: 'string', description: 'JSON com os parâmetros, ex.: {"p_from":"2026-11-01","p_to":"2026-11-30"}; datas em AAAA-MM-DD; listas como array.' },
     }, required: ['funcao'] } } },
   { type: 'function', function: {
     name: 'agrupar_dados',
@@ -108,7 +108,7 @@ export const TOOLS = [
       agrupar_por: { type: 'array', items: { type: 'string' } },
       somar: { type: 'string', description: 'Coluna numérica a somar (opcional; sem ela, apenas conta).' },
       filtros: { type: 'array', items: { type: 'object', properties: {
-        coluna: { type: 'string' }, operador: { type: 'string', enum: OPERATORS }, valor: {} }, required: ['coluna', 'operador', 'valor'] } },
+        coluna: { type: 'string' }, operador: { type: 'string', enum: OPERATORS }, valor: { type: 'string', description: 'Valor; para "in" separe por vírgula.' } }, required: ['coluna', 'operador', 'valor'] } },
     }, required: ['tabela', 'agrupar_por'] } } },
 ];
 
@@ -234,9 +234,13 @@ async function callFunction(args, { headers, fetcher }) {
   if (!found) return { erro: UNAVAILABLE };
   const candidates = found.functions.filter((item) => item.name === name);
   if (!candidates.length) return { erro: `Função não liberada: ${name || '(vazia)'}. Use descobrir_sistema.` };
+  let parameters = args.parametros ?? {};
+  if (typeof parameters === 'string') {
+    try { parameters = parameters.trim() ? JSON.parse(parameters) : {}; } catch { return { erro: 'Parâmetros inválidos: envie um JSON, ex.: {"p_from":"2026-11-01"}.' }; }
+  }
   let query = null; let problem = '';
   for (const entry of candidates) { // funções com mesmo nome e parâmetros diferentes
-    try { query = buildFunctionQuery(entry, args.parametros); break; } catch (error) { problem = error.message; }
+    try { query = buildFunctionQuery(entry, parameters); break; } catch (error) { problem = error.message; }
   }
   if (!query) return { erro: problem };
   // GET: o PostgREST executa em transação somente leitura.
@@ -343,7 +347,8 @@ export async function runAgent({ env, messages, withTools, ctx, fetcher, now, pr
     }
     const calls = reply.toolCalls.slice(0, MAX_TOOL_CALLS_PER_STEP);
     conversation.push({ role: 'assistant', content: reply.content || '', tool_calls: calls.map((call) => ({
-      id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) } })) });
+      id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+      ...(call.extra ? { extra_content: call.extra } : {}) })) });
     for (const call of calls) {
       const content = await runTool(call.name, call.arguments, ctx);
       evidence.push(content);
