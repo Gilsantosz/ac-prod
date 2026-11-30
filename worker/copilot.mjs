@@ -170,7 +170,9 @@ export async function handleRequest(request, env, fetcher = fetch) {
         coverage: snapshot.coverage, warnings: snapshot.warnings || [], warning: snapshot.warning || '', status: snapshot.status || 'available', scopeNotice: snapshot.scopeNotice } : null });
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 503;
-    // Do not log tokens, conversation, names or provider error bodies.
+    // Do not log tokens, conversation, names or provider error bodies. Only the
+    // error code/first line (ex.: "5006: Error: oneOf...") so failures are diagnosable.
+    if (!(error instanceof HttpError)) console.error('copilot_error', String(error?.message || error).split('\n')[0].replace(/Bearer\s+\S+/g, 'Bearer ***').slice(0, 160));
     return json(request, { error: error instanceof HttpError ? error.message : 'A IA está temporariamente indisponível ou atingiu a cota do provedor. Use Comandos e relatórios ou tente novamente.', version: COPILOT_VERSION }, status);
   }
 }

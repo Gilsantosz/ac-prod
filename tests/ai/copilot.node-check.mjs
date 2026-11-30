@@ -192,7 +192,9 @@ test('agent: the model chooses the piece search tool and answers from its result
  assert.equal(calls[0].model, '@cf/openai/gpt-oss-120b'); assert.equal(calls[0].input.reasoning_effort, 'low');
  assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento']);
  const toolMessage = calls[1].input.messages.find((message) => message.role === 'tool');
- assert.equal(toolMessage.tool_call_id, 'c1'); assert.match(toolMessage.content, /2\.720 × 30 × 7 mm/);
+ assert.equal(toolMessage.tool_call_id, 'c1');
+ const assistantTurn = calls[1].input.messages.find((message) => message.role === 'assistant' && message.tool_calls);
+ assert.equal(assistantTurn.content, '', 'Workers AI rejects content:null on tool-call turns (erro 5006)'); assert.match(toolMessage.content, /2\.720 × 30 × 7 mm/);
  assert.match(calls[0].input.messages[0].content, /FERRAMENTAS DO SISTEMA/);
 });
 test('agent: general conversation (no operation data) gets no tools', async () => {

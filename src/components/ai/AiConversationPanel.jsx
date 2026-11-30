@@ -15,7 +15,7 @@ import { askConversation, getConversationStatus } from '@/lib/ai/aiConversationS
 import AiAssistantPanel from './AiAssistantPanel';
 import ChatCharts from '@/components/assistant/ChatCharts';
 
-const welcome = { role: 'assistant', content: 'Vamos conversar! Posso ajudar a melhorar a produção, investigar gargalos, discutir qualidade e liderança, explicar cálculos e debater outros assuntos. Para analisar a fábrica, ative os dados da operação e selecione o setor. Esta conversa sugere ações; a aba Comandos e relatórios mantém as funções operacionais.' };
+const welcome = { role: 'assistant', content: 'Pergunte qualquer coisa sobre a fábrica: lotes, pedidos, clientes, peças (medidas, cor e material), coletas, metas, paradas, qualidade, reposições e expedição. Eu consulto e cruzo os dados do setor aberto e posso montar tabelas e gráficos. Também posso debater melhorias e explicar indicadores.' };
 const prompts = [
   ['Produção', 'Que melhorias práticas você sugere para aumentar a produtividade sem comprometer a qualidade?'],
   ['Gargalos', 'Como identificar o verdadeiro gargalo e testar se ele está limitando o fluxo?'],
@@ -135,7 +135,7 @@ function ScopedAiConversationPanel({ user }) {
           <input aria-label="Célula da análise" value={cell} disabled={loading} onChange={(event) => changeScope(() => setCell(event.target.value))} className={selectClass} placeholder="Célula exata (opcional)" />
           <select aria-label="Período da análise" value={days} disabled={loading} onChange={(event) => changeScope(() => setDays(Number(event.target.value)))} className={selectClass}><option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option></select>
         </div>}
-        <p className="text-xs text-muted-foreground">{webSearch ? 'Somente o texto da pergunta será enviado ao provedor de pesquisa externa. Não inclua informações privadas. Ativar a pesquisa desmarca os dados internos e inicia nova conversa; o histórico e os registros da fábrica não são enviados.' : includeData ? 'Os dados são consultados no setor selecionado, reaproveitando buscas recentes equivalentes. O período do seletor será usado, salvo quando a pergunta informar hoje, ontem ou últimos N dias. Trocar o escopo inicia nova conversa.' : 'Conversa geral: sem consultar registros internos. Pesquisa externa desativada para preservar o sigilo. Conhecimento do modelo não equivale a pesquisa na internet.'}</p>
+        <p className="text-xs text-muted-foreground">{webSearch ? 'Somente o texto da pergunta será enviado ao provedor de pesquisa externa. Não inclua informações privadas. Ativar a pesquisa desmarca os dados internos e inicia nova conversa; o histórico e os registros da fábrica não são enviados.' : includeData ? 'Os dados são consultados no setor selecionado, reaproveitando buscas recentes equivalentes. O período do seletor será usado, salvo quando a pergunta informar hoje, ontem ou últimos N dias. Trocar o escopo inicia nova conversa.' : 'A IA consulta os dados do setor selecionado quando a pergunta precisar (só leitura, com suas permissões). Marque a opção acima para usar também o período e a célula escolhidos. Pesquisa externa desativada para preservar o sigilo.'}</p>
         {webSearch && status?.webSearchNotice && <p className="text-xs text-muted-foreground">{status.webSearchNotice}</p>}
       </div>
       {statusError && <p role="alert" className="text-sm p-3 mb-3 rounded-md border border-amber-400/40 bg-amber-500/10 text-foreground">{statusError}</p>}
