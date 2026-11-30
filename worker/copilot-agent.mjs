@@ -88,20 +88,31 @@ async function listOngoingLots({ sectorId, headers, fetcher }) {
   }), aviso: progress.ok ? '' : 'Progresso indisponível; percentuais ausentes não significam zero.' };
 }
 
-async function latestMovements({ sectorId, headers, fetcher, cell, limit }) {
-  const read = async (table, select, order) => {
-    const query = new URLSearchParams({ select, order, limit: String(limit) });
+// As bipagens têm uma política RLS cara por linha (~1 ms): ler "as mais recentes"
+// sem janela varre a tabela inteira (7–9 s). A janela cresce só se não achar nada.
+const SCAN_WINDOWS_DAYS = [2, 10, 45];
+
+async function latestMovements({ sectorId, headers, fetcher, cell, limit, now = new Date() }) {
+  const read = async (table, select, extra = {}) => {
+    const query = new URLSearchParams({ select, order: 'created_at.desc', limit: String(limit), ...extra });
     if (cell) query.set(table === 'production_collection_events' ? 'cell_name' : 'cell', `eq.${cell}`);
     const response = await fetcher(`${DATABASE}/rest/v1/${table}?${query}`, {
-      headers: scoped(headers, sectorId), signal: AbortSignal.timeout(8000) }); // RLS + setor pedido
+      headers: scoped(headers, sectorId), signal: AbortSignal.timeout(15000) }); // RLS + setor pedido
     if (!response.ok) return { erro: `${table}: leitura indisponível ou sem permissão; não representa ausência de registros.` };
     const rows = await response.json();
     return Array.isArray(rows) ? rows : { erro: `${table}: resposta inválida.` };
   };
-  const [scans, entries] = await Promise.all([
-    read('production_collection_events', 'created_at,occurred_at,cell_name,operator_name_snapshot,station_name,piece_code,lot_code,general_lot_code,order_number,customer_name,status,result_status,final_reason_code', 'created_at.desc'),
-    read('production_entries', 'created_at,date,hour,shift,cell,realized_quantity,produced,metric_unit,source,entry_mode,is_manual,operator_name_snapshot,lot_code,order_number,approval_status', 'created_at.desc'),
-  ]);
+  const scanColumns = 'created_at,occurred_at,cell_name,operator_name_snapshot,station_name,piece_code,lot_code,general_lot_code,order_number,customer_name,status,result_status,final_reason_code';
+  const scansPromise = (async () => {
+    for (const days of SCAN_WINDOWS_DAYS) {
+      const since = new Date(now.getTime() - days * 86400000).toISOString();
+      const rows = await read('production_collection_events', scanColumns, { created_at: `gte.${since}` });
+      if (!Array.isArray(rows) || rows.length) return { janela_dias: days, linhas: rows };
+    }
+    return { janela_dias: SCAN_WINDOWS_DAYS.at(-1), linhas: [], aviso: `Nenhuma bipagem nos últimos ${SCAN_WINDOWS_DAYS.at(-1)} dias neste setor.` };
+  })();
+  const [scans, entries] = await Promise.all([scansPromise,
+    read('production_entries', 'created_at,date,hour,shift,cell,realized_quantity,produced,metric_unit,source,entry_mode,is_manual,operator_name_snapshot,lot_code,order_number,approval_status')]);
   return { fuso: 'datas em UTC; converta para America/Sao_Paulo (UTC-3)', ultimas_bipagens: scans, ultimos_apontamentos: entries };
 }
 
@@ -147,7 +158,7 @@ export async function runTool(name, args, ctx) {
     if (name === 'listar_lotes_em_andamento') return truncate(await listOngoingLots({ sectorId: body.sectorId, headers, fetcher }));
     if (name === 'ultimas_movimentacoes') {
       const limit = Math.min(20, Math.max(1, Math.round(Number(args.quantidade) || 10)));
-      return truncate(await latestMovements({ sectorId: body.sectorId, headers, fetcher, limit,
+      return truncate(await latestMovements({ sectorId: body.sectorId, headers, fetcher, limit, now,
         cell: typeof args.celula === 'string' ? args.celula.trim().slice(0, 100) : '' }));
     }
     return truncate({ erro: `Ferramenta desconhecida: ${name}.` });

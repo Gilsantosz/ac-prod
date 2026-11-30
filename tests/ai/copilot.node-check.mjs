@@ -374,3 +374,22 @@ test('agent: montar_grafico attaches a sanitized chart to the answer', async () 
  const body = await (await handleRequest(req({ question: 'Qual lote termina antes?', sectorId: SECTOR }), envFor({ AI: { run } }), mockFetch({ tables: scopeTables() }))).json();
  assert.deepEqual(body.charts, [{ type: 'progress', title: '📈 Progresso', items: [{ label: 'Lote 16033', value: 99.9, tone: 'green' }] }]);
 });
+
+test('agent: latest scans widen the date window only when the recent window is empty', async () => {
+ resetQuotaMemory(); const windows = []; let step = 0; let toolResult = '';
+ const base = mockFetch({ tables: { ...scopeTables(), production_entries: [] } });
+ const fetcher = (url, options) => {
+  if (String(url).includes('/production_collection_events?')) {
+   const since = new URL(url).searchParams.get('created_at'); windows.push(since);
+   const rows = windows.length < 2 ? [] : [{ created_at: '2026-11-23T02:07:48Z', cell_name: 'Corte', piece_code: '00995001' }];
+   return Promise.resolve(Response.json(rows, { headers: { 'Content-Range': `*/${rows.length}` } }));
+  }
+  return base(url, options);
+ };
+ const run = async (_m, input) => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'w1', type: 'function', function: { name: 'ultimas_movimentacoes', arguments: '{}' } }] } }] };
+  toolResult = input.messages.find((m) => m.role === 'tool').content; return { choices: [{ message: { content: 'Última bipagem em 22/11.' } }] }; };
+ await handleRequest(req({ question: 'Qual a última coleta?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
+ assert.equal(windows.length, 2); assert.ok(windows.every((w) => /^gte\./.test(w)));
+ assert.match(toolResult, /"janela_dias":10/); assert.match(toolResult, /00995001/);
+});

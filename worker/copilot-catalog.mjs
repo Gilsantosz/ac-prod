@@ -8,7 +8,7 @@ export const CATALOG = {
     columns: ['id', 'date', 'hour', 'shift', 'cell', 'realized_quantity', 'produced', 'target', 'scrap', 'downtime', 'metric_unit', 'source', 'entry_mode', 'is_manual', 'is_rework', 'approval_status', 'operator_name_snapshot', 'machine_name', 'lot_code', 'order_number', 'customer_name', 'product_name', 'pcp_import_batch_id', 'created_at'],
   },
   production_collection_events: {
-    about: 'Bipagens da coleta (leitura de peça na estação): célula, operador, peça, lote, pedido, resultado e horários.',
+    about: 'Bipagens da coleta (leitura de peça na estação): célula, operador, peça, lote, pedido, resultado e horários. Tabela pesada: SEMPRE filtre created_at (gte, janela de poucos dias) ou lote/pedido; para "última coleta" prefira ultimas_movimentacoes.',
     columns: ['id', 'created_at', 'occurred_at', 'processed_at', 'date', 'hour', 'shift', 'cell_name', 'station_name', 'machine_name', 'operator_name_snapshot', 'piece_code', 'lot_code', 'general_lot_code', 'order_number', 'customer_name', 'status', 'result_status', 'final_reason_code', 'reader_type', 'is_manual'],
   },
   production_daily_goals: {
