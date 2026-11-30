@@ -134,9 +134,13 @@ export default function PeopleVacationAutoPlanner({ filters, onUse, standalone =
   </section>;
   // Aberto pelo Copilot com ?gerar=1: gera a proposta sozinho quando a base termina de carregar (nada é salvo).
   const autoRun = useRef(standalone && new URLSearchParams(filters.query || '').get('gerar') === '1');
+  // Espera também o histórico de produção: se ele chegar no meio, a geração em
+  // andamento é cancelada (muda o fingerprint) e precisa recomeçar.
   useEffect(() => {
-    if (!autoRun.current || !data || workspace.isFetching || workspace.error || workspace.goalsLoading || running || result) return;
-    autoRun.current = false; generate();
+    if (!autoRun.current) return;
+    if (result || error) { autoRun.current = false; return; }
+    if (!data || workspace.isFetching || workspace.error || workspace.goalsLoading || running || production?.state === 'loading') return;
+    generate();
   });
   if(standalone)return <div className="people-auto-planner is-standalone">{content}</div>;
   return <details className="people-auto-planner" onToggle={event=>setOpen(event.currentTarget.open)}><summary className="people-vacation-disclosure-title"><Settings aria-hidden="true" /><span><strong>Gerador automático de férias</strong><small>Sugere períodos com base no saldo, histórico e cobertura da equipe.</small></span></summary>{open&&content}</details>;
