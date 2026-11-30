@@ -3,14 +3,26 @@
 // Toda ferramenta usa o JWT do usuário (RLS) e o setor selecionado; nenhuma grava dados.
 import { callModel } from './copilot-models.mjs';
 import { lookupPiece, describePiece } from './copilot-pieces.mjs';
+import { CATALOG, OPERATORS, buildCatalogQuery } from './copilot-catalog.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const MAX_STEPS = 4;
+export const MAX_STEPS = 6;
 const MAX_TOOL_CALLS_PER_STEP = 3;
 const MAX_TOOL_RESULT = 6000;
 
 export const TOOLS = [
+  { type: 'function', function: {
+    name: 'consultar_dados',
+    description: 'Consulta genérica e só de leitura a qualquer tabela do catálogo do sistema (ver CATÁLOGO DE DADOS nas instruções), com filtros, ordenação e limite. Devolve as linhas e o total que atende aos filtros. Use para cruzar dados: alertas, reposições, ocorrências e paradas, qualidade, metas, pedidos, capas, expedição, volumes, operadores, lotes, peças, apontamentos e bipagens.',
+    parameters: { type: 'object', properties: {
+      tabela: { type: 'string', enum: Object.keys(CATALOG) },
+      colunas: { type: 'array', items: { type: 'string' }, description: 'Colunas a ler (opcional; padrão: todas do catálogo).' },
+      filtros: { type: 'array', description: 'Até 8 filtros combinados com E.', items: { type: 'object', properties: {
+        coluna: { type: 'string' }, operador: { type: 'string', enum: OPERATORS }, valor: { description: 'Valor; para "in" use lista; para "is" use null/true/false; datas em AAAA-MM-DD.' } }, required: ['coluna', 'operador', 'valor'] } },
+      ordenar: { type: 'string', description: 'coluna.asc ou coluna.desc' },
+      limite: { type: 'integer', description: 'Máximo de linhas (1 a 200, padrão 50).' },
+    }, required: ['tabela'] } } },
   { type: 'function', function: {
     name: 'consultar_producao',
     description: 'Resumo verificado de produção, metas, atingimento, paradas e não conformidades do setor selecionado, por célula e unidade (peças, metros, chapas). Use para perguntas sobre desempenho, metas, gargalos, paradas, refugo ou qualidade.',
@@ -25,6 +37,24 @@ export const TOOLS = [
     parameters: { type: 'object', properties: {
       texto: { type: 'string', description: 'Texto de busca: código, pedido, lote, descrição e/ou medidas.' },
     }, required: ['texto'] } } },
+  { type: 'function', function: {
+    name: 'ultimas_movimentacoes',
+    description: 'Últimas bipagens da coleta (data/hora, célula, operador, peça, lote, pedido, resultado) e últimos apontamentos de produção (data, célula, quantidade, origem). Use para "última coleta", "o que foi produzido agora", "quem bipou por último", "a coleta está parada?".',
+    parameters: { type: 'object', properties: {
+      celula: { type: 'string', description: 'Nome exato da célula para filtrar (opcional).' },
+      quantidade: { type: 'integer', description: 'Quantos registros de cada tipo (1 a 20, padrão 10).' },
+    } } } },
+  { type: 'function', function: {
+    name: 'montar_grafico',
+    description: 'Desenha um gráfico abaixo da resposta (até 3 por resposta) com dados já consultados nesta conversa. Use "bars" para comparar quantidades (células, defeitos, motivos de parada, clientes) e "progress" para percentuais de 0 a 100 (progresso de lotes, atingimento de meta).',
+    parameters: { type: 'object', properties: {
+      tipo: { type: 'string', enum: ['bars', 'progress'] },
+      titulo: { type: 'string', description: 'Título curto, pode começar com um emoji.' },
+      unidade: { type: 'string', description: 'Unidade dos valores (peças, min, m, %).' },
+      itens: { type: 'array', description: 'Até 12 itens.', items: { type: 'object', properties: {
+        rotulo: { type: 'string' }, valor: { type: 'number' }, detalhe: { type: 'string' },
+        cor: { type: 'string', enum: ['green', 'amber', 'red', 'blue', 'slate'] } }, required: ['rotulo', 'valor'] } },
+    }, required: ['tipo', 'titulo', 'itens'] } } },
   { type: 'function', function: {
     name: 'listar_lotes_em_andamento',
     description: 'Lista os lotes gerais em andamento do setor com o progresso de cada um (peças concluídas, pendentes, faltantes documentadas e percentual). Use para perguntas sobre lotes atrasados, quase prontos ou situação geral da produção.',
@@ -58,6 +88,23 @@ async function listOngoingLots({ sectorId, headers, fetcher }) {
   }), aviso: progress.ok ? '' : 'Progresso indisponível; percentuais ausentes não significam zero.' };
 }
 
+async function latestMovements({ sectorId, headers, fetcher, cell, limit }) {
+  const read = async (table, select, order) => {
+    const query = new URLSearchParams({ select, order, limit: String(limit) });
+    if (cell) query.set(table === 'production_collection_events' ? 'cell_name' : 'cell', `eq.${cell}`);
+    const response = await fetcher(`${DATABASE}/rest/v1/${table}?${query}`, {
+      headers: scoped(headers, sectorId), signal: AbortSignal.timeout(8000) }); // RLS + setor pedido
+    if (!response.ok) return { erro: `${table}: leitura indisponível ou sem permissão; não representa ausência de registros.` };
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows : { erro: `${table}: resposta inválida.` };
+  };
+  const [scans, entries] = await Promise.all([
+    read('production_collection_events', 'created_at,occurred_at,cell_name,operator_name_snapshot,station_name,piece_code,lot_code,general_lot_code,order_number,customer_name,status,result_status,final_reason_code', 'created_at.desc'),
+    read('production_entries', 'created_at,date,hour,shift,cell,realized_quantity,produced,metric_unit,source,entry_mode,is_manual,operator_name_snapshot,lot_code,order_number,approval_status', 'created_at.desc'),
+  ]);
+  return { fuso: 'datas em UTC; converta para America/Sao_Paulo (UTC-3)', ultimas_bipagens: scans, ultimos_apontamentos: entries };
+}
+
 /** Executa uma ferramenta e devolve o texto entregue ao modelo. `ctx.onSnapshot` recebe o resumo de produção. */
 export async function runTool(name, args, ctx) {
   const { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot } = ctx;
@@ -77,7 +124,32 @@ export async function runTool(name, args, ctx) {
       if (!found) return truncate({ erro: 'Busca de peças indisponível; não significa que a peça não exista.' });
       return truncate({ busca: text, encontradas: found.rows.length, ha_mais: found.hasMore, pecas: found.rows.map(describePiece) });
     }
+    if (name === 'montar_grafico') {
+      const items = (Array.isArray(args.itens) ? args.itens : []).slice(0, 12)
+        .map((item) => ({ label: String(item?.rotulo ?? '').slice(0, 60), value: Number(item?.valor),
+          ...(item?.detalhe ? { hint: String(item.detalhe).slice(0, 40) } : {}), ...(item?.cor ? { tone: item.cor } : {}) }))
+        .filter((item) => item.label && Number.isFinite(item.value) && item.value >= 0);
+      if (!['bars', 'progress'].includes(args.tipo) || !items.length) return truncate({ erro: 'Gráfico sem itens válidos.' });
+      ctx.onChart?.({ type: args.tipo, title: String(args.titulo || '').slice(0, 80), ...(args.unidade ? { unit: String(args.unidade).slice(0, 12) } : {}), items });
+      return truncate({ ok: true, aviso: 'Gráfico anexado à resposta; não repita todos os números no texto.' });
+    }
+    if (name === 'consultar_dados') {
+      let built;
+      try { built = buildCatalogQuery(args); } catch (error) { return truncate({ erro: error.message }); }
+      const response = await fetcher(`${DATABASE}/rest/v1/${built.table}?${built.query}`, {
+        headers: { ...scoped(headers, body.sectorId), Prefer: 'count=exact' }, signal: AbortSignal.timeout(10000) });
+      if (!response.ok) return truncate({ erro: `${built.table}: consulta indisponível ou sem permissão; não representa ausência de registros.` });
+      const rows = await response.json();
+      const total = Number(response.headers.get('Content-Range')?.split('/')[1]);
+      return truncate({ tabela: built.table, total_que_atende_aos_filtros: Number.isFinite(total) ? total : null,
+        linhas_devolvidas: Array.isArray(rows) ? rows.length : 0, limite: built.limit, linhas: rows });
+    }
     if (name === 'listar_lotes_em_andamento') return truncate(await listOngoingLots({ sectorId: body.sectorId, headers, fetcher }));
+    if (name === 'ultimas_movimentacoes') {
+      const limit = Math.min(20, Math.max(1, Math.round(Number(args.quantidade) || 10)));
+      return truncate(await latestMovements({ sectorId: body.sectorId, headers, fetcher, limit,
+        cell: typeof args.celula === 'string' ? args.celula.trim().slice(0, 100) : '' }));
+    }
     return truncate({ erro: `Ferramenta desconhecida: ${name}.` });
   } catch (error) {
     // Mensagens de HttpError são próprias do sistema (escopo, setor); outras ficam genéricas.

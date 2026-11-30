@@ -2,7 +2,7 @@ import { COPILOT_VERSION, HttpError, validateBody, dateRange, canUseCopilot, sco
 import { answerWithAgent } from './copilot-agent.mjs';
 import { PRIMARY_MODEL } from './copilot-models.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
-import { consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
+import { asksForAnalysis, consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
 import { lookupPiece, pieceAnswer, pieceSearchText } from './copilot-pieces.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
@@ -122,12 +122,17 @@ export async function handleRequest(request, env, fetcher = fetch) {
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
     const body = validateBody(await bodyJson(request));
     if (body.webSearch) throw new HttpError(403, 'Pesquisa externa desativada para preservar o sigilo dos dados. Use os comandos e relatórios locais.');
-    const parsedConsultation = consultationIntentFromHistory(body.question, body.history);
+    // Pergunta de análise com dados ligados segue para o agente (ferramentas), não para o atalho.
+    const parsedConsultation = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId) && asksForAnalysis(body.question) ? null : consultationIntentFromHistory(body.question, body.history);
     // "Espessura do filete miranda" cita uma categoria, mas não um lote/pedido: em vez de pedir
     // o alvo, responde pela busca de peças (abaixo), como as demais perguntas sobre peças.
     const asksPieceDetail = /\b(medidas?|espessura|comprimento|largura|dimens\w*|tamanho|material|cor)\b/i.test(body.question);
-    const consultation = parsedConsultation?.requiresTarget && parsedConsultation.request?.category && !parsedConsultation.request?.pieceSearch
-      && asksPieceDetail && pieceSearchText(body.question) ? null : parsedConsultation;
+    const sectorReady = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId);
+    // Com setor e agente disponíveis, o atalho só responde pedidos com alvo concreto
+    // (ex.: código de peça); perguntas gerais vão ao agente, que consulta e cruza os dados.
+    const vague = parsedConsultation && !parsedConsultation.clarification && (parsedConsultation.requiresTarget || parsedConsultation.help);
+    const consultation = (sectorReady && (env.AI || env.GEMINI_API_KEY) && vague) || (parsedConsultation?.requiresTarget && parsedConsultation.request?.category && !parsedConsultation.request?.pieceSearch
+      && asksPieceDetail && pieceSearchText(body.question)) ? null : parsedConsultation;
     if (consultation) {
       // Reuse the page's canonical authorization; this narrow command needs no
       // production snapshot or inference. Codes remain text until the page's
@@ -148,16 +153,19 @@ export async function handleRequest(request, env, fetcher = fetch) {
     const now = new Date(); let snapshot = null;
     // Com "Consultar dados da operação" e setor válido, o modelo recebe as pesquisas do
     // sistema como ferramentas e decide quais chamar (produção, peças, lotes).
-    const withTools = body.includeData && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId);
+    // Com um setor válido, o agente sempre tem as pesquisas do sistema (só leitura,
+    // RLS do usuário) e decide quando usá-las; a caixa "Consultar dados" não é exigida.
+    const withTools = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId);
     // Dados pedidos sem setor válido: nada é lido e a tela recebe o aviso de indisponível.
     if (body.includeData && !withTools) snapshot = { generatedAt: now.toISOString(), status: 'unavailable', warning: 'Selecione o setor para consultar produção sem misturar LSM e CS.' };
     const promptSnapshot = withTools ? { status: 'tools', warning: 'Dados internos somente pelas ferramentas desta conversa.' } : snapshot;
     const messages = [{ role: 'system', content: systemPrompt(now.toISOString(), promptSnapshot) + (withTools ? agentToolsPrompt() : '') },
       ...body.history, { role: 'user', content: body.question }];
-    const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot: (value) => { snapshot = value; } };
+    const charts = [];
+    const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot: (value) => { snapshot = value; }, onChart: (chart) => { if (charts.length < 3) charts.push(chart); } };
     const { content, provider, model, review = '', reviewReason = '' } = await answerWithAgent({ env, messages, withTools, ctx, fetcher, now });
     if (!content) throw new HttpError(503, 'O modelo não retornou uma resposta. Tente novamente.');
-    return json(request, { content, mode: 'conversation', model, provider, review, reviewReason, version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
+    return json(request, { content, mode: 'conversation', model, provider, review, reviewReason, ...(charts.length ? { charts } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
       sources: [], snapshot: snapshot ? { generatedAt: snapshot.generatedAt, sector: snapshot.sector, cells: snapshot.cells, range: snapshot.range,
         coverage: snapshot.coverage, warnings: snapshot.warnings || [], warning: snapshot.warning || '', status: snapshot.status || 'available', scopeNotice: snapshot.scopeNotice } : null });
   } catch (error) {

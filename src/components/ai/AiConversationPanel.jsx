@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAiConversationScope } from '@/hooks/useAiConversationScope';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import ReactMarkdown from 'react-markdown';
+import ChatTable, { splitTables } from '@/components/assistant/ChatTable';
 import { Link } from 'react-router-dom';
 import { isConsultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
 import { Bot, Loader2, Send, Square, RefreshCw, Globe, Database, MessageSquare, Wrench } from 'lucide-react';
@@ -74,7 +75,10 @@ function ScopedAiConversationPanel({ user }) {
       supabase.from('sectors').select('id,name').eq('active', true).order('name').then(({ data, error }) => {
         if (controller.signal.aborted) return;
         setSectors(error ? [] : data || []);
-        if (!error && data?.length === 1) setSectorId(data[0].id);
+        // Começa no setor já escolhido no topo da tela (ou no único disponível).
+        const current = getWorkspaceContext()?.id;
+        if (!error && current && data?.some((sector) => sector.id === current)) setSectorId(current);
+        else if (!error && data?.length === 1) setSectorId(data[0].id);
       });
     }
     return () => { controller.abort(); active.current?.abort(); connection.current?.abort(); revision.current += 1; };
@@ -139,7 +143,9 @@ function ScopedAiConversationPanel({ user }) {
         {messages.map((message, index) => <article key={index} className={`rounded-xl border p-4 text-sm max-w-[96%] ${message.role === 'user' ? 'ml-auto bg-primary/10 border-primary/20' : 'mr-auto bg-card border-border'}`}>
           <div className="font-semibold text-xs mb-2 text-muted-foreground">{message.role === 'user' ? 'Você' : 'Copilot'}</div>
           <div className="space-y-2 break-words [&_p]:my-2 [&_p]:whitespace-pre-line [&_li]:whitespace-pre-line [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:font-bold [&_h3]:font-semibold [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3">
-            <ReactMarkdown skipHtml components={{ a: SafeLink, img: () => null }}>{message.content}</ReactMarkdown>
+            {splitTables(message.content).map((segment, segmentIndex) => segment.type === 'table'
+              ? <ChatTable key={segmentIndex} header={segment.header} rows={segment.rows} />
+              : <ReactMarkdown key={segmentIndex} skipHtml components={{ a: SafeLink, img: () => null }}>{segment.text}</ReactMarkdown>)}
           </div>
           {message.role === 'assistant' && message.charts && <div className="mt-3"><ChatCharts charts={message.charts} /></div>}
           {message.actions?.filter(action => isConsultationSearchHref(action.path)).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{message.actions.filter(action => isConsultationSearchHref(action.path)).map(action => <Button key={action.path} asChild size="sm" variant="outline"><Link to={action.path}>{action.label}</Link></Button>)}</div>}

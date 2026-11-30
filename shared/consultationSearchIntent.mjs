@@ -2,6 +2,22 @@
 // Worker. It never resolves display codes into UUIDs or performs a mutation.
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Pergunta que pede análise (ordenar, comparar, explicar, priorizar) e não só
+ * localizar um registro. Com os dados da operação ligados, ela vai para o agente,
+ * que cruza as pesquisas do sistema; a busca fixa só listaria os registros.
+ */
+export function asksForAnalysis(question) {
+  const text = normalize(question);
+  return /\bmais (atrasad|lent|critic|urgent|antig|parad|demorad|problemat|atras)/.test(text)
+    || /\bmenos (avancad|adiantad|progress|conclu|produt)/.test(text)
+    || /\b(por que|porque|por qual motivo|qual (o )?motivo|qual (a )?causa|explique|explica)\b/.test(text)
+    || /\b(compar\w*|ranking|prioriz\w*|priorid\w*|pior(es)?|tendencia|risco|gargal\w*|recomend\w*|sugest\w*|plano de acao|analis\w*|diagnost\w*)\b/.test(text)
+    || /\b(o que|quanto|quantas? pecas?) (ainda )?falta/.test(text)
+    || /\b(acab|termin|conclu|fic|sai|entreg)\w*( \w+)? (primeiro|antes|logo|mais rapido|mais cedo)\b/.test(text)
+    || /\b(qual|quais) (deles|delas|desses|dessas|destes|destas)\b/.test(text);
+}
 export const isConsultationLoadCode = value => typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(value) && value === value.trim();
 const categories = [
   ['tamburato', /\btamburatos?\b/], ['sorrento', /\bsorrentos?\b/], ['pivotante', /\bpivotantes?\b/],
@@ -197,4 +213,26 @@ export function consultationNavigationAnswer(intent) {
       : `Preparei a consulta de ${intent.label}. Abra para conferir os registros autorizados e os filtros solicitados. Se houver códigos semelhantes, escolha o registro correto na lista; nenhum vínculo foi presumido.`;
   const path = consultationSearchHref(intent.request);
   return {content,actions:[{label:'Abrir consulta filtrada',path}],mode:'consultation_navigation',consultationRequest:intent.request};
+}
+
+/**
+ * Com um setor aberto, decide quem responde: o agente (IA com as pesquisas do
+ * sistema) ou os atalhos locais (grátis, instantâneos e exatos). Atalho quando a
+ * consulta tem alvo concreto (pedido, lote, peça — com ou sem filtros de medida,
+ * cor ou material), pede esclarecimento de um filtro inválido, ou é cumprimento ou
+ * navegação. Agente para análise, perguntas sem alvo e tudo que os atalhos não entendem.
+ */
+export function routeToAgent(question, history = []) {
+  if (asksForAnalysis(question)) return true;
+  const text = normalize(question);
+  if (/^(oi|ola|bom dia|boa tarde|boa noite|obrigad\w*|valeu)\b/.test(text)
+    || /^(abrir|abra|abre|ir para|va para|me leve|onde fica|como (registr|lanc|fac|uso|abr))/.test(text)) return false;
+  const intent = history.length ? consultationIntentFromHistory(question, history) : parseConsultationQuestion(question);
+  if (intent) {
+    if (intent.clarification || !(intent.requiresTarget || intent.help)) return false;
+    // Filtro de peça (medida, descrição) sem lote/pedido: o atalho pede o alvo, sem
+    // reaproveitar contexto antigo. Perguntas sem alvo e sem esse filtro vão ao agente.
+    return !(intent.request?.pieceSearch || intent.request?.measure);
+  }
+  return true;
 }
