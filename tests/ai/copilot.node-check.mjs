@@ -393,3 +393,9 @@ test('agent: latest scans widen the date window only when the recent window is e
  assert.equal(windows.length, 2); assert.ok(windows.every((w) => /^gte\./.test(w)));
  assert.match(toolResult, /"janela_dias":10/); assert.match(toolResult, /00995001/);
 });
+test('times: tool rows carry Brasília times computed on the server (the model must not convert)', async () => {
+ const { withBrasiliaTimes } = await import('../../worker/copilot-agent.mjs');
+ const [row] = withBrasiliaTimes([{ created_at: '2026-11-23T02:07:48.843519+00:00', occurred_at: '2026-11-23 02:07:49+00', date: '2026-11-22', cell_name: 'Bordo' }]);
+ assert.equal(row.created_at_brasilia, '22/11/2026 23:07'); assert.equal(row.occurred_at_brasilia, '22/11/2026 23:07');
+ assert.equal(row.date_brasilia, undefined); assert.equal(row.cell_name, 'Bordo');
+});

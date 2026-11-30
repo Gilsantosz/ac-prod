@@ -67,6 +67,25 @@ const truncate = (value) => {
 };
 const scoped = (headers, sectorId) => ({ ...headers, 'x-client-info': `acprod-workspace/1/${sectorId}` });
 
+// Horários convertidos no servidor: o modelo erra conta de fuso (testado: 02:07 UTC
+// virou "20:07"). Cada timestamp ganha um campo *_brasilia pronto para exibir.
+const BRT = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+export function withBrasiliaTimes(rows) {
+  if (!Array.isArray(rows)) return rows;
+  return rows.map((row) => {
+    if (!row || typeof row !== 'object') return row;
+    const out = { ...row };
+    for (const [key, value] of Object.entries(row)) {
+      if (typeof value === 'string' && TIMESTAMP.test(value) && /(_at|_em)$/.test(key)) {
+        const date = new Date(value);
+        if (!Number.isNaN(date.getTime())) out[`${key}_brasilia`] = BRT.format(date).replace(',', '');
+      }
+    }
+    return out;
+  });
+}
+
 async function listOngoingLots({ sectorId, headers, fetcher }) {
   // Função STABLE: GET mantém a garantia de que as ferramentas só leem.
   const response = await fetcher(`${DATABASE}/rest/v1/rpc/list_order_consultation_lots_v1?p_limit=30`, {
@@ -82,7 +101,7 @@ async function listOngoingLots({ sectorId, headers, fetcher }) {
   const byId = new Map((Array.isArray(rows) ? rows : []).map((row) => [row.id, row]));
   return { lotes: lots.map((lot) => {
     const row = byId.get(lot.id) || {};
-    return { lote: lot.code, contexto: lot.context || '', criado_em: lot.created_at,
+    return { lote: lot.code, contexto: lot.context || '', criado_em: lot.created_at, criado_em_brasilia: withBrasiliaTimes([{ created_at: lot.created_at }])[0].created_at_brasilia,
       pecas_total: row.total_parts ?? null, concluidas: row.completed_parts ?? null, pendentes: row.pending_parts ?? null,
       percentual: row.progress_percent ?? null, faltantes_documentadas: row.documented_missing_parts ?? null };
   }), aviso: progress.ok ? '' : 'Progresso indisponível; percentuais ausentes não significam zero.' };
@@ -100,7 +119,7 @@ async function latestMovements({ sectorId, headers, fetcher, cell, limit, now = 
       headers: scoped(headers, sectorId), signal: AbortSignal.timeout(15000) }); // RLS + setor pedido
     if (!response.ok) return { erro: `${table}: leitura indisponível ou sem permissão; não representa ausência de registros.` };
     const rows = await response.json();
-    return Array.isArray(rows) ? rows : { erro: `${table}: resposta inválida.` };
+    return Array.isArray(rows) ? withBrasiliaTimes(rows) : { erro: `${table}: resposta inválida.` };
   };
   const scanColumns = 'created_at,occurred_at,cell_name,operator_name_snapshot,station_name,piece_code,lot_code,general_lot_code,order_number,customer_name,status,result_status,final_reason_code';
   const scansPromise = (async () => {
@@ -113,7 +132,7 @@ async function latestMovements({ sectorId, headers, fetcher, cell, limit, now = 
   })();
   const [scans, entries] = await Promise.all([scansPromise,
     read('production_entries', 'created_at,date,hour,shift,cell,realized_quantity,produced,metric_unit,source,entry_mode,is_manual,operator_name_snapshot,lot_code,order_number,approval_status')]);
-  return { fuso: 'datas em UTC; converta para America/Sao_Paulo (UTC-3)', ultimas_bipagens: scans, ultimos_apontamentos: entries };
+  return { fuso: 'use os campos *_brasilia (já no horário de Brasília); não converta datas', ultimas_bipagens: scans, ultimos_apontamentos: entries };
 }
 
 /** Executa uma ferramenta e devolve o texto entregue ao modelo. `ctx.onSnapshot` recebe o resumo de produção. */
@@ -153,7 +172,7 @@ export async function runTool(name, args, ctx) {
       const rows = await response.json();
       const total = Number(response.headers.get('Content-Range')?.split('/')[1]);
       return truncate({ tabela: built.table, total_que_atende_aos_filtros: Number.isFinite(total) ? total : null,
-        linhas_devolvidas: Array.isArray(rows) ? rows.length : 0, limite: built.limit, linhas: rows });
+        linhas_devolvidas: Array.isArray(rows) ? rows.length : 0, limite: built.limit, linhas: withBrasiliaTimes(rows) });
     }
     if (name === 'listar_lotes_em_andamento') return truncate(await listOngoingLots({ sectorId: body.sectorId, headers, fetcher }));
     if (name === 'ultimas_movimentacoes') {
