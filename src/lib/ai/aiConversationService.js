@@ -3,7 +3,8 @@ import { supabase } from '@/lib/supabaseClient';
 import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { recordAiRequest } from './aiAuditService';
 import { answerConsultationQuestion } from './aiConsultationSearchService';
-import { asksForAnalysis } from '../../../shared/consultationSearchIntent.mjs';
+import { routeToAgent } from '../../../shared/consultationSearchIntent.mjs';
+import { sanitizeChatCharts } from './chatCharts';
 
 export const COPILOT_ORIGIN = 'https://ac-prod2.gilsantos-pereira.workers.dev';
 function endpoint(path) {
@@ -64,9 +65,9 @@ export const getConversationStatus = (signal) => request('status', { signal });
 export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, webSearch = false, signal, queryClient } = {}) {
   const workspace = getWorkspaceContext();
   if (workspace) sectorId = workspace.id;
-  // Pergunta de análise com dados ligados vai para o agente do Worker, que cruza as
-  // pesquisas do sistema; a busca fixa só listaria os registros.
-  if (!webSearch && !(includeData && asksForAnalysis(question))) {
+  // Com setor aberto, só códigos, cumprimentos e navegação ficam no atalho local;
+  // o resto vai ao agente do Worker, que consulta e cruza os dados do sistema.
+  if (!webSearch && (!sectorId || !routeToAgent(question, history))) {
     const consultation = await answerConsultationQuestion(question, { user, history, includeData, signal, queryClient });
     if (consultation) {
       if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
@@ -80,6 +81,8 @@ export async function askConversation(question, { user, history = [], includeDat
     includeData, sectorId: webSearch ? '' : sectorId, cell: webSearch ? '' : cell, days, webSearch }, signal });
   if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+  // Gráficos do agente: só dados agregados válidos chegam à tela.
+  answer.charts = sanitizeChatCharts(answer.charts);
   const auditController = new AbortController();
   const stopAudit = () => auditController.abort();
   signal?.addEventListener('abort', stopAudit, { once: true });

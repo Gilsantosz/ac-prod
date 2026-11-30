@@ -190,7 +190,7 @@ test('agent: the model chooses the piece search tool and answers from its result
  assert.equal(body.content, 'A espessura é 7 mm.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.model, '@cf/openai/gpt-oss-120b');
  assert.deepEqual(queries, ['filete miranda']);
  assert.equal(calls[0].model, '@cf/openai/gpt-oss-120b'); assert.equal(calls[0].input.reasoning_effort, 'low');
- assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_producao', 'buscar_pecas', 'listar_lotes_em_andamento']);
+ assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento']);
  const toolMessage = calls[1].input.messages.find((message) => message.role === 'tool');
  assert.equal(toolMessage.tool_call_id, 'c1'); assert.match(toolMessage.content, /2\.720 × 30 × 7 mm/);
  assert.match(calls[0].input.messages[0].content, /FERRAMENTAS DO SISTEMA/);
@@ -220,7 +220,7 @@ test('agent: stops calling tools after the step limit and forces a final answer'
   return input.tool_choice === 'none' ? { choices: [{ message: { content: 'Não encontrei a peça.' } }] }
    : { choices: [{ message: { content: '', tool_calls: [{ id: `x${choices.length}`, type: 'function', function: { name: 'buscar_pecas', arguments: '{"texto":"abc"}' } }] } }] }; };
  const body = await (await handleRequest(req({ question: 'ache abc', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
- assert.deepEqual(choices, ['auto', 'auto', 'auto', 'none']); assert.equal(body.content, 'Não encontrei a peça.');
+ assert.deepEqual(choices, ['auto', 'auto', 'auto', 'auto', 'auto', 'none']); assert.equal(body.content, 'Não encontrei a peça.');
 });
 test('quota: when the free Cloudflare quota is exhausted, Gemini answers', async () => {
  resetQuotaMemory(); let geminiBody; let cfCalls = 0;
@@ -317,4 +317,58 @@ test('analysis classifier keeps direct lookups on the free shortcut', async () =
  const { asksForAnalysis } = await import('../../shared/consultationSearchIntent.mjs');
  for (const q of ['Quais lotes estão mais atrasados?', 'Por que o lote 16081 atrasou?', 'Compare corte e bordo', 'O que falta no lote 16065?']) assert.equal(asksForAnalysis(q), true, q);
  for (const q of ['Lote 16081', 'Abrir pedido 147691', 'quais lotes estão em andamento', 'peça 00012345', 'medidas do filete miranda']) assert.equal(asksForAnalysis(q), false, q);
+});
+
+test('agent: "última coleta" uses the latest movements tool with the sector header, even without the data checkbox', async () => {
+ resetQuotaMemory(); const reads = []; let toolResult = ''; let step = 0;
+ const base = mockFetch({ tables: { ...scopeTables(),
+  production_collection_events: [{ created_at: '2026-11-23T02:07:48Z', cell_name: 'Corte', piece_code: '00995001', lot_code: '16081', status: 'processed' }],
+  production_entries: [{ created_at: '2026-11-28T19:48:35Z', cell: 'Embalagem', realized_quantity: 40, source: 'csv' }] } });
+ const fetcher = (url, options) => { if (/\/(production_collection_events|production_entries)\?/.test(url)) reads.push([new URL(url).pathname.split('/').pop(), options.method || 'GET', options.headers['x-client-info']]); return base(url, options); };
+ const run = async (_m, input) => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'm1', type: 'function', function: { name: 'ultimas_movimentacoes', arguments: '{"quantidade":5}' } }] } }] };
+  toolResult = input.messages.find((message) => message.role === 'tool').content; return { choices: [{ message: { content: 'A última bipagem foi em 22/11 às 23h07.' } }] }; };
+ const body = await (await handleRequest(req({ question: 'Qual a última coleta no sistema?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ assert.equal(body.content, 'A última bipagem foi em 22/11 às 23h07.');
+ assert.deepEqual(reads.map((r) => r[0]).sort(), ['production_collection_events', 'production_entries']);
+ assert.ok(reads.every((r) => r[1] === 'GET' && r[2] === `acprod-workspace/1/${SECTOR}`));
+ assert.match(toolResult, /00995001/); assert.match(toolResult, /Embalagem/);
+});
+
+test('catalog: builds read-only PostgREST queries and refuses columns outside the catalog', async () => {
+ const { buildCatalogQuery } = await import('../../worker/copilot-catalog.mjs');
+ const built = buildCatalogQuery({ tabela: 'replacement_orders', colunas: ['replacement_code', 'status'], filtros: [{ coluna: 'status', operador: 'in', valor: ['pending', 'approved'] }, { coluna: 'lot_code', operador: 'ilike', valor: '160%81' }], ordenar: 'created_at.desc', limite: 999 });
+ assert.equal(built.table, 'replacement_orders'); assert.equal(built.limit, 200);
+ assert.equal(built.query.get('select'), 'replacement_code,status');
+ assert.equal(built.query.getAll('status')[0], 'in.("pending","approved")'); assert.equal(built.query.get('lot_code'), 'ilike.*16081*');
+ assert.equal(built.query.get('order'), 'created_at.desc.nullslast');
+ assert.throws(() => buildCatalogQuery({ tabela: 'operators', colunas: ['credential_hash'] }), /não liberada/);
+ assert.throws(() => buildCatalogQuery({ tabela: 'profiles' }), /Tabela não liberada/);
+ assert.throws(() => buildCatalogQuery({ tabela: 'occurrences', filtros: [{ coluna: 'reason', operador: 'like', valor: 'x' }] }), /Operador/);
+ assert.throws(() => buildCatalogQuery({ tabela: 'occurrences', ordenar: 'reason;drop' }), /Ordenação/);
+});
+test('agent: generic consultar_dados reads with GET, sector header and returns the filtered total', async () => {
+ resetQuotaMemory(); let seen; let toolResult = ''; let step = 0;
+ const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => {
+  if (String(url).includes('/rest/v1/replacement_orders?')) { seen = { url: new URL(url), options };
+   return Promise.resolve(Response.json([{ replacement_code: 'REP-1', status: 'pending' }], { headers: { 'Content-Range': '0-0/1473' } })); }
+  return base(url, options);
+ };
+ const run = async (_m, input) => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'q1', type: 'function', function: { name: 'consultar_dados', arguments: JSON.stringify({ tabela: 'replacement_orders', colunas: ['replacement_code', 'status'], filtros: [{ coluna: 'status', operador: 'eq', valor: 'pending' }], limite: 1 }) } }] } }] };
+  toolResult = input.messages.find((m) => m.role === 'tool').content; return { choices: [{ message: { content: 'Há 1473 reposições pendentes.' } }] }; };
+ const body = await (await handleRequest(req({ question: 'Quantas reposições estão pendentes?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ assert.equal(body.content, 'Há 1473 reposições pendentes.');
+ assert.equal(seen.options.method || 'GET', 'GET'); assert.equal(seen.options.headers['x-client-info'], `acprod-workspace/1/${SECTOR}`);
+ assert.equal(seen.url.searchParams.get('status'), 'eq.pending');
+ assert.match(toolResult, /"total_que_atende_aos_filtros":1473/);
+});
+test('agent: montar_grafico attaches a sanitized chart to the answer', async () => {
+ resetQuotaMemory(); let step = 0;
+ const run = async () => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'g1', type: 'function', function: { name: 'montar_grafico', arguments: JSON.stringify({ tipo: 'progress', titulo: '📈 Progresso', itens: [{ rotulo: 'Lote 16033', valor: 99.9, cor: 'green' }, { rotulo: 'x', valor: -1 }] }) } }] } }] };
+  return { choices: [{ message: { content: 'O 16033 está quase pronto.' } }] }; };
+ const body = await (await handleRequest(req({ question: 'Qual lote termina antes?', sectorId: SECTOR }), envFor({ AI: { run } }), mockFetch({ tables: scopeTables() }))).json();
+ assert.deepEqual(body.charts, [{ type: 'progress', title: '📈 Progresso', items: [{ label: 'Lote 16033', value: 99.9, tone: 'green' }] }]);
 });

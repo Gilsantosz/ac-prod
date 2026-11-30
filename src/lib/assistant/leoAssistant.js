@@ -14,7 +14,7 @@ import { answerProductionQuestion, isProductionSearchQuestion } from '@/lib/ai/a
 import { answerConsultationQuestion } from '@/lib/ai/aiConsultationSearchService';
 import { answerPieceQuestion, isPieceDetailQuestion } from '@/lib/ai/aiPieceSearchService';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { asksForAnalysis } from '../../../shared/consultationSearchIntent.mjs';
+import { routeToAgent } from '../../../shared/consultationSearchIntent.mjs';
 
 // Carregado só quando a pergunta vai para o agente (mantém o chat leve e isolado).
 async function askAgent(question, options) {
@@ -34,9 +34,14 @@ export async function askLeoAssistant(question, context = {}) {
   // Perguntas de análise (mais atrasados, por quê, comparar, o que falta) vão para o
   // agente com os dados do setor aberto; os atalhos abaixo só localizam registros.
   const workspace = getWorkspaceContext();
-  if (workspace?.id && asksForAnalysis(question)) {
-    const answer = await askAgent(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
-    return { content: answer.content, actions: answer.actions || [], mode: 'conversation' };
+  if (workspace?.id && routeToAgent(question, history || [])) {
+    try {
+      const answer = await askAgent(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
+      return { content: answer.content, actions: answer.actions || [], charts: answer.charts, mode: 'conversation' };
+    } catch (error) {
+      // Sem o agente (rede, cota, indisponível), segue para as respostas locais.
+      if (error?.name === 'AbortError' || signal?.aborted) throw error;
+    }
   }
   const consultation = await answerConsultationQuestion(question, { user, conversationContext, history, queryClient, signal });
   if (consultation) return consultation;
@@ -146,10 +151,15 @@ export async function askLeoAssistant(question, context = {}) {
   // Nenhum atalho entendeu a pergunta (ex.: continuação como "qual deles acaba
   // primeiro?"): o agente responde com o histórico e as pesquisas do setor aberto,
   // em vez do texto fixo de ajuda.
-  if (workspace?.id) {
-    const answer = await askAgent(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
-    return { content: answer.content, actions: topic ? navigationResponse(topic).actions : answer.actions || [], mode: 'conversation' };
+  if (workspace?.id && !routeToAgent(question, history || [])) {
+    try {
+      const answer = await askAgent(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
+      return { content: answer.content, actions: topic ? navigationResponse(topic).actions : answer.actions || [], charts: answer.charts, mode: 'conversation' };
+    } catch (error) {
+      if (error?.name === 'AbortError' || signal?.aborted) throw error;
+    }
   }
+  if (topic) return navigationResponse(topic);
 
   if (/o que (voce|vc) (faz|pode fazer)|como (voce|vc) ajuda|suas funcoes/.test(normalized)) {
     return {

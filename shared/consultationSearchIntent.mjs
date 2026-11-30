@@ -214,3 +214,25 @@ export function consultationNavigationAnswer(intent) {
   const path = consultationSearchHref(intent.request);
   return {content,actions:[{label:'Abrir consulta filtrada',path}],mode:'consultation_navigation',consultationRequest:intent.request};
 }
+
+/**
+ * Com um setor aberto, decide quem responde: o agente (IA com as pesquisas do
+ * sistema) ou os atalhos locais (grátis, instantâneos e exatos). Atalho quando a
+ * consulta tem alvo concreto (pedido, lote, peça — com ou sem filtros de medida,
+ * cor ou material), pede esclarecimento de um filtro inválido, ou é cumprimento ou
+ * navegação. Agente para análise, perguntas sem alvo e tudo que os atalhos não entendem.
+ */
+export function routeToAgent(question, history = []) {
+  if (asksForAnalysis(question)) return true;
+  const text = normalize(question);
+  if (/^(oi|ola|bom dia|boa tarde|boa noite|obrigad\w*|valeu)\b/.test(text)
+    || /^(abrir|abra|abre|ir para|va para|me leve|onde fica|como (registr|lanc|fac|uso|abr))/.test(text)) return false;
+  const intent = history.length ? consultationIntentFromHistory(question, history) : parseConsultationQuestion(question);
+  if (intent) {
+    if (intent.clarification || !(intent.requiresTarget || intent.help)) return false;
+    // Filtro de peça (medida, descrição) sem lote/pedido: o atalho pede o alvo, sem
+    // reaproveitar contexto antigo. Perguntas sem alvo e sem esse filtro vão ao agente.
+    return !(intent.request?.pieceSearch || intent.request?.measure);
+  }
+  return true;
+}
