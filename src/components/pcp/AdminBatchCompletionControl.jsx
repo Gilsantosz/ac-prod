@@ -123,6 +123,7 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
         {loading && <p role="status" className="text-sm">Consultando o estado confirmado do lote…</p>}
         {(error || state.error) && <p role="alert" className="text-sm text-destructive">{error || state.error}</p>}
         {state.offline && <p role="status" className="text-sm text-muted-foreground">Sem resposta do servidor agora. O encerramento continua lá; esta tela volta a mostrar o progresso assim que a conexão responder.</p>}
+        {job?.state === 'applying' && job.summary.verify_pending === true && <p role="status" className="text-sm text-muted-foreground">Conferindo no servidor se o lote continua igual à prévia. Nenhuma peça é alterada antes dessa conferência; em lotes grandes ela leva cerca de 1 minuto.</p>}
         {job?.state === 'applying' && typeof job.summary.worker_error === 'string' && <p role="status" className="text-sm text-amber-700">O servidor encontrou um problema neste trecho e tenta de novo sozinho em instantes: {job.summary.worker_error}</p>}
         {state.retrying && <p role="status" className="text-sm text-muted-foreground">O servidor está ocupado. Conferindo o progresso salvo antes de continuar…</p>}
         {job && <>

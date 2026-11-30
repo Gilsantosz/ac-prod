@@ -137,3 +137,12 @@ it('acompanhando o servidor, mostra interromper e não oferece pausa de bloco', 
   await act(async () => gate.resolve(job('completed', 50)));
   await screen.findByText(/Produção encerrada\. O lote/); expect(mock.apply).not.toHaveBeenCalled();
 });
+it('mostra que o servidor está conferindo a prévia antes de gravar', async () => {
+  const gate = pending(), checking = job('applying', 0); checking.summary.verify_pending = true;
+  mock.get.mockReset().mockResolvedValueOnce(checking).mockReturnValueOnce(gate.promise);
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Encerrar produção do lote 15944' }));
+  expect(await screen.findByText(/Conferindo no servidor se o lote continua igual à prévia/)).toBeVisible();
+  expect(mock.apply).not.toHaveBeenCalled();
+  await act(async () => gate.resolve(job('completed', 50)));
+});

@@ -48,6 +48,7 @@ jobs:
       - run: node tests/admin-batch-completion/database.mjs
       - run: LEOFLOW_PERFORMANCE=1 node tests/admin-batch-completion/database.mjs
       - run: node tests/admin-batch-completion/performance-database.mjs
+      - run: node tests/admin-batch-completion/confirm-async-database.mjs
       - run: node tests/admin-completion-metrics/database.mjs
       - run: node scripts/capacity-test/generate-dashboard-batch-release.mjs --check
       - run: LEOFLOW_DASHBOARD_BATCH_COMPARISON=1 node tests/admin-completion-metrics/database.mjs
