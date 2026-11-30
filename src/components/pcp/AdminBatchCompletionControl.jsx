@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { adminBatchCompletionScope, assertAdminBatchCompletionScope, confirmAdminBatchCompletion, previewAdminBatchCompletion } from '@/lib/adminBatchCompletionService';
+import { adminBatchCompletionScope, assertAdminBatchCompletionScope, confirmAdminBatchCompletion, getAdminBatchCompletion, previewAdminBatchCompletion } from '@/lib/adminBatchCompletionService';
 import { getAdminBatchCompletionSession } from '@/lib/adminBatchCompletionSession';
 
 const counts = [
@@ -45,9 +45,29 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
     } catch (failure) { if (live() && request === previewRequest.current) setError(failure.message); }
     finally { if (mounted.current && current.current === identity && request === previewRequest.current) { inFlight.current = false; setLoading(false); } }
   }
+  // The saved state is read without waiting for the batch lock the server
+  // worker holds; a closure in progress is followed (read-only) at once.
+  async function openSaved() {
+    if (inFlight.current) return;
+    const request = ++previewRequest.current;
+    inFlight.current = true; setLoading(true); setError('');
+    let saved = null;
+    try { saved = await getAdminBatchCompletion(batch.id, scope); } catch { saved = null; }
+    if (!live() || request !== previewRequest.current) return;
+    inFlight.current = false; setLoading(false);
+    if (saved?.state === 'applying' && saved.summary.can_resume === true) {
+      setPreview(saved);
+      try { void session.watch(saved, scope, queryClient, completed); } catch (failure) { setError(failure.message); }
+      return;
+    }
+    void loadPreview();
+  }
   function openDetails() {
     setOpen(true);
-    if (!state.job) void loadPreview();
+    if (!state.job) void openSaved();
+    else if (state.job.state === 'applying' && ['error', 'paused'].includes(state.status) && !inFlight.current) {
+      try { void session.watch(state.job, scope, queryClient, completed); } catch { /* the saved state stays visible */ }
+    }
   }
   async function confirm(event) {
     event.preventDefault();
@@ -81,8 +101,10 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
   const confirmedBatch = job?.batch || batch;
   const administrativeClosed = Boolean(confirmedBatch.production_closed_at || job?.state === 'completed');
   const closed = administrativeClosed || confirmedBatch.production_archived === true;
-  const running = state.status === 'running';
+  const watching = state.status === 'watching';
+  const running = state.status === 'running' || watching;
   const resumable = job?.state === 'applying' && job.summary.can_resume === true && !running;
+  const stoppable = job?.state === 'applying' && job.summary.can_resume === true && (watching || !running);
   const canConfirm = !closed && preview?.state === 'preview' && preview.summary.can_apply === true
     && reason.trim().length >= 10 && reason.trim().length <= 2000 && confirmation === preview.confirmation_text;
   return <>
@@ -100,6 +122,8 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
         {closed && <p role="status" className="rounded-xl border border-green-500/30 p-4 text-sm">{administrativeClosed ? 'Produção encerrada. O lote e o registro da confirmação permanecem disponíveis no Histórico PCP.' : 'A produção deste lote já está concluída. Não é necessário um encerramento administrativo.'}{(job?.batch.production_closed_reason || batch.production_closed_reason) && <span className="mt-2 block">Motivo registrado: {job?.batch.production_closed_reason || batch.production_closed_reason}</span>}</p>}
         {loading && <p role="status" className="text-sm">Consultando o estado confirmado do lote…</p>}
         {(error || state.error) && <p role="alert" className="text-sm text-destructive">{error || state.error}</p>}
+        {state.offline && <p role="status" className="text-sm text-muted-foreground">Sem resposta do servidor agora. O encerramento continua lá; esta tela volta a mostrar o progresso assim que a conexão responder.</p>}
+        {job?.state === 'applying' && typeof job.summary.worker_error === 'string' && <p role="status" className="text-sm text-amber-700">O servidor encontrou um problema neste trecho e tenta de novo sozinho em instantes: {job.summary.worker_error}</p>}
         {state.retrying && <p role="status" className="text-sm text-muted-foreground">O servidor está ocupado. Conferindo o progresso salvo antes de continuar…</p>}
         {job && <>
           <dl className="grid grid-cols-2 gap-3 rounded-xl border p-4 text-sm">
@@ -121,8 +145,9 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
         </>}
         <DialogFooter className="flex-wrap gap-2">
           <Button variant="outline" onClick={() => setOpen(false)}>{running ? 'Fechar e continuar em segundo plano' : 'Fechar'}</Button>
-          {running && <Button variant="outline" onClick={() => session.pause()}>Pausar após o bloco atual</Button>}
-          {resumable && <><Button variant="outline" onClick={() => stop(job)} disabled={loading}>Interromper encerramento</Button><Button onClick={() => resume(job)} disabled={loading}>Consultar e retomar encerramento</Button></>}
+          {running && !watching && <Button variant="outline" onClick={() => session.pause()}>Pausar após o bloco atual</Button>}
+          {stoppable && <Button variant="outline" onClick={() => stop(job)} disabled={loading}>Interromper encerramento</Button>}
+          {resumable && <Button onClick={() => resume(job)} disabled={loading}>Consultar e retomar encerramento</Button>}
           {!running && !resumable && !closed && job && <Button onClick={() => { session.reset(); setPreview(null); void loadPreview(); }} disabled={loading}>{job.state === 'stopped' ? 'Gerar nova prévia' : 'Atualizar prévia'}</Button>}
           {!job && !loading && <Button onClick={loadPreview}>Consultar prévia</Button>}
         </DialogFooter>

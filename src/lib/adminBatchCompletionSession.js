@@ -2,12 +2,27 @@ import { applyAdminBatchCompletionChunk, assertAdminBatchCompletionScope, getAdm
 
 const sessions = new Map();
 export const BACKGROUND_POLL_MS = 2000;
+export const WATCH_MAX_WAIT_MS = 10000;
+// Without a server answer (offline, suspended tab, network dropped) the request
+// outcome is unknown. The server worker owns the job, so the screen only reads.
+export const isConnectionFailure = error => !error?.code && (error?.name === 'TypeError' || error?.name === 'AbortError'
+  || /failed to fetch|load failed|networkerror|network request failed|fetch failed/i.test(error?.message || ''));
+// Waits, but wakes early when the tab is visible again or the connection returns.
+export function waitOrWake(milliseconds) {
+  return new Promise(resolve => {
+    const done = () => { clearTimeout(timer); globalThis.removeEventListener?.('online', done); globalThis.document?.removeEventListener?.('visibilitychange', visible); resolve(); };
+    const visible = () => { if (globalThis.document?.visibilityState !== 'hidden') done(); };
+    const timer = setTimeout(done, milliseconds);
+    globalThis.addEventListener?.('online', done);
+    globalThis.document?.addEventListener?.('visibilitychange', visible);
+  });
+}
 /** The database owns the job. This in-memory runner survives route changes;
  * reloading a document never starts or resumes a mutation automatically. */
 export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompletionChunk, get = getAdminBatchCompletion, stop = stopAdminBatchCompletion,
   assertScope = assertAdminBatchCompletionScope, refresh = refreshAfterAdminBatchCompletion,
   yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)),
-  waitRetry = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) } = {}) {
+  waitRetry = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)), waitWatch = waitOrWake } = {}) {
   let state = { status: 'idle', job: null, error: '', refreshFailed: false }, running, paused = false;
   const listeners = new Set();
   const update = patch => { state = { ...state, ...patch }; listeners.forEach(listener => listener()); };
@@ -20,6 +35,47 @@ export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompl
     assertScope(scope);
     update({ refreshFailed: !fresh, refreshing: false });
     try { await onCompleted?.(job); } catch { update({ refreshFailed: true }); }
+  };
+  // Read-only follow-up of the job the server worker is completing. It never
+  // sends a mutation, so connection drops are retried until the server answers.
+  const watchLoop = async (job, scope, client, onCompleted) => {
+    update({ status: 'watching', job, error: '', offline: false });
+    let failures = 0;
+    while (true) {
+      assertScope(scope);
+      if (paused) { update({ status: 'paused', offline: false }); return; }
+      let saved;
+      try { saved = await get(job.batch.id, scope); }
+      catch (error) {
+        if (error.code === 'ADMIN_BATCH_SCOPE_CHANGED') throw error;
+        failures += 1;
+        update({ offline: true });
+        await waitWatch(Math.min(BACKGROUND_POLL_MS * 2 ** Math.min(failures, 3), WATCH_MAX_WAIT_MS));
+        continue;
+      }
+      assertScope(scope);
+      failures = 0;
+      if (!saved || saved.job_id !== job.job_id || saved.total !== job.total || saved.processed < state.job.processed) {
+        throw new Error('O encerramento salvo mudou. Consulte o estado antes de continuar.');
+      }
+      update({ job: saved, offline: false });
+      if (saved.state === 'completed') { await finish(saved, scope, client, onCompleted); return; }
+      if (saved.state === 'stopped') { update({ status: 'stopped', error: '' }); return; }
+      if (saved.state !== 'applying') throw new Error('O servidor devolveu um estado divergente. Consulte o encerramento salvo.');
+      await waitWatch(BACKGROUND_POLL_MS);
+    }
+  };
+  const watch = (job, scope, client, onCompleted) => {
+    if (running) return running;
+    assertScope(scope);
+    if (job.state !== 'applying') throw new Error('Consulte e confirme um encerramento antes de acompanhar.');
+    paused = false;
+    running = (async () => {
+      try { await watchLoop(job, scope, client, onCompleted); }
+      catch (error) { update({ status: error.code === 'ADMIN_BATCH_SCOPE_CHANGED' ? 'paused' : 'error', error: error.message }); }
+      finally { update({ retrying: false, offline: false }); running = null; }
+    })();
+    return running;
   };
   const execute = (job, scope, client, onCompleted) => {
     if (running) return running;
@@ -39,6 +95,9 @@ export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompl
           try {
             confirmed = await apply(previous, scope);
           } catch (error) {
+            // No answer at all: the block may or may not have been saved. The
+            // server worker continues the job, so only follow its progress.
+            if (isConnectionFailure(error)) { await watchLoop(previous, scope, client, onCompleted); return; }
             // These server codes confirm cancellation/rollback or that no pool
             // connection was acquired. An uncertain network response still
             // requires explicit resume; never retry it as a new mutation.
@@ -78,7 +137,7 @@ export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompl
         }
       } catch (error) {
         update({ status: error.code === 'ADMIN_BATCH_SCOPE_CHANGED' ? 'paused' : 'error', error: error.message });
-      } finally { update({ retrying: false }); running = null; }
+      } finally { update({ retrying: false, offline: false }); running = null; }
     })();
     return running;
   };
@@ -86,6 +145,7 @@ export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompl
     getSnapshot: () => state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     start: execute,
+    watch,
     pause() { paused = true; },
     reset() { if (running) return false; update({ status: 'idle', job: null, error: '', refreshFailed: false }); return true; },
     async stop(job, scope) {

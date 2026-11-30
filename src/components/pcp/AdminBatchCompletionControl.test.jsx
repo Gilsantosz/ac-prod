@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.clearAllMocks(); mock.generation++;
   mock.preview.mockResolvedValue(job()); mock.confirm.mockResolvedValue(job('applying'));
   mock.apply.mockImplementation(async current => job(current.processed === 25 ? 'completed' : 'applying', current.processed + 25));
-  mock.get.mockResolvedValue(job('applying', 25)); mock.stop.mockResolvedValue(job('stopped', 25)); mock.refresh.mockResolvedValue(true);
+  mock.get.mockResolvedValueOnce(null).mockResolvedValue(job('applying', 25)); mock.stop.mockResolvedValue(job('stopped', 25)); mock.refresh.mockResolvedValue(true);
 });
 it.each(['manager', 'operator'])('não mostra ação nem consulta prévia para %s', role => {
   mount({ user: { ...user, role } }); expect(screen.queryByRole('button')).not.toBeInTheDocument(); expect(mock.preview).not.toHaveBeenCalled();
@@ -64,9 +64,9 @@ it('um job salvo applying só é retomado por clique e consulta o progresso dur�
   mock.preview.mockResolvedValue(job('applying', 25)); mount();
   fireEvent.click(screen.getByRole('button', { name: 'Encerrar produção do lote 15944' }));
   const resume = await screen.findByRole('button', { name: 'Consultar e retomar encerramento' });
-  expect(mock.apply).not.toHaveBeenCalled(); expect(mock.get).not.toHaveBeenCalled();
+  expect(mock.apply).not.toHaveBeenCalled(); expect(mock.get).toHaveBeenCalledOnce();
   fireEvent.click(resume); await screen.findByText(/Produção encerrada\. O lote/);
-  expect(mock.get).toHaveBeenCalledOnce(); expect(mock.apply).toHaveBeenCalledTimes(1);
+  expect(mock.get).toHaveBeenCalledTimes(2); expect(mock.apply).toHaveBeenCalledTimes(1);
   expect(mock.confirm).not.toHaveBeenCalled();
 });
 it('role alterado durante um bloco oculta ação e impede o próximo bloco', async () => {
@@ -115,4 +115,25 @@ it('prévia atual prevalece sobre flag archived antiga da linha do Histórico', 
   expect(await screen.findByRole('button', { name: 'Consultar e retomar encerramento' })).toBeVisible();
   expect(screen.queryByText(/Não é necessário um encerramento administrativo/)).not.toBeInTheDocument();
   expect(mock.apply).not.toHaveBeenCalled();
+});
+
+it('ao reabrir com encerramento em andamento no servidor, acompanha sozinho sem gravar nem pedir prévia', async () => {
+  mock.get.mockReset().mockResolvedValueOnce(job('applying', 25)).mockResolvedValueOnce(job('completed', 50));
+  const onCompleted = vi.fn(); mount({ onCompleted });
+  fireEvent.click(screen.getByRole('button', { name: 'Encerrar produção do lote 15944' }));
+  await screen.findByText(/Produção encerrada\. O lote/);
+  expect(mock.preview).not.toHaveBeenCalled(); expect(mock.apply).not.toHaveBeenCalled(); expect(mock.confirm).not.toHaveBeenCalled();
+  expect(mock.get).toHaveBeenCalledTimes(2); await waitFor(() => expect(onCompleted).toHaveBeenCalledOnce());
+});
+it('acompanhando o servidor, mostra interromper e não oferece pausa de bloco', async () => {
+  const gate = pending();
+  mock.get.mockReset().mockResolvedValueOnce(job('applying', 25)).mockReturnValueOnce(gate.promise);
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Encerrar produção do lote 15944' }));
+  expect(await screen.findByRole('button', { name: 'Interromper encerramento' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Fechar e continuar em segundo plano' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Pausar após o bloco atual' })).not.toBeInTheDocument();
+  expect(screen.getByText(/25 de 50 peças confirmadas/)).toBeVisible();
+  await act(async () => gate.resolve(job('completed', 50)));
+  await screen.findByText(/Produção encerrada\. O lote/); expect(mock.apply).not.toHaveBeenCalled();
 });
