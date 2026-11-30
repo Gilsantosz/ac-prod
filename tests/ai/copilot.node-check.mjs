@@ -469,3 +469,9 @@ test('discovery search speaks Portuguese and drops write functions', async () =>
  try { assert.doesNotMatch(await runTool('descobrir_sistema', { termos: 'reposição' }, toolCtx(discoveryFetch(calls))), /admin_delete/); } finally { FOUND.functions.pop(); }
  assert.equal(calls[0].url.searchParams.get('p_terms'), 'replacement');
 });
+const { routeToAgent } = await import('../../shared/consultationSearchIntent.mjs');
+test('routing: natural questions go to the agent, search commands stay on the free shortcut', () => {
+ for (const question of ['A peça 00012345 já passou no bordo?', 'bom dia, quantas peças faltam no pedido 55', 'o lote 16081 já foi embalado', 'me fala a situação do pedido 123',
+  'onde fica a peça 00012345', 'tem alguma reposição parada', 'situação do lote 16081', 'cor do mdf do lote 16081', 'Qual a última coleta no sistema?']) assert.equal(routeToAgent(question), true, question);
+ for (const question of ['Quais as medidas da peça 00012345?', 'lote 16081', 'pedido 123', 'buscar peça 00012345', '00012345', 'pendentes no lote 16081', 'abrir consulta', 'bom dia', 'oi, tudo bem?']) assert.equal(routeToAgent(question), false, question);
+});

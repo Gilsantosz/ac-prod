@@ -2,8 +2,8 @@ import { COPILOT_VERSION, HttpError, validateBody, dateRange, canUseCopilot, sco
 import { answerWithAgent } from './copilot-agent.mjs';
 import { PRIMARY_MODEL } from './copilot-models.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
-import { asksForAnalysis, consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
-import { lookupPiece, pieceAnswer, pieceSearchText } from './copilot-pieces.mjs';
+import { routeToAgent, consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
+import { lookupPiece, pieceAnswer } from './copilot-pieces.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const TRUSTED_ORIGINS = new Set(['https://leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
@@ -122,17 +122,11 @@ export async function handleRequest(request, env, fetcher = fetch) {
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
     const body = validateBody(await bodyJson(request));
     if (body.webSearch) throw new HttpError(403, 'Pesquisa externa desativada para preservar o sigilo dos dados. Use os comandos e relatórios locais.');
-    // Pergunta de análise com dados ligados segue para o agente (ferramentas), não para o atalho.
-    const parsedConsultation = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId) && asksForAnalysis(body.question) ? null : consultationIntentFromHistory(body.question, body.history);
-    // "Espessura do filete miranda" cita uma categoria, mas não um lote/pedido: em vez de pedir
-    // o alvo, responde pela busca de peças (abaixo), como as demais perguntas sobre peças.
-    const asksPieceDetail = /\b(medidas?|espessura|comprimento|largura|dimens\w*|tamanho|material|cor)\b/i.test(body.question);
+    // Com setor e agente disponíveis, toda pergunta em linguagem natural vai ao agente
+    // (que consulta e cruza os dados); o atalho fica para comandos de busca.
     const sectorReady = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId);
-    // Com setor e agente disponíveis, o atalho só responde pedidos com alvo concreto
-    // (ex.: código de peça); perguntas gerais vão ao agente, que consulta e cruza os dados.
-    const vague = parsedConsultation && !parsedConsultation.clarification && (parsedConsultation.requiresTarget || parsedConsultation.help);
-    const consultation = (sectorReady && (env.AI || env.GEMINI_API_KEY) && vague) || (parsedConsultation?.requiresTarget && parsedConsultation.request?.category && !parsedConsultation.request?.pieceSearch
-      && asksPieceDetail && pieceSearchText(body.question)) ? null : parsedConsultation;
+    const agentFirst = sectorReady && Boolean(env.AI || env.GEMINI_API_KEY) && routeToAgent(body.question, body.history);
+    const consultation = agentFirst ? null : consultationIntentFromHistory(body.question, body.history);
     if (consultation) {
       // Reuse the page's canonical authorization; this narrow command needs no
       // production snapshot or inference. Codes remain text until the page's
