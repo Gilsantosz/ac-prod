@@ -2,7 +2,7 @@ import { COPILOT_VERSION, HttpError, validateBody, dateRange, canUseCopilot, sco
 import { answerWithAgent } from './copilot-agent.mjs';
 import { PRIMARY_MODEL } from './copilot-models.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
-import { consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
+import { asksForAnalysis, consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
 import { lookupPiece, pieceAnswer, pieceSearchText } from './copilot-pieces.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
@@ -122,7 +122,8 @@ export async function handleRequest(request, env, fetcher = fetch) {
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
     const body = validateBody(await bodyJson(request));
     if (body.webSearch) throw new HttpError(403, 'Pesquisa externa desativada para preservar o sigilo dos dados. Use os comandos e relatórios locais.');
-    const parsedConsultation = consultationIntentFromHistory(body.question, body.history);
+    // Pergunta de análise com dados ligados segue para o agente (ferramentas), não para o atalho.
+    const parsedConsultation = body.includeData && asksForAnalysis(body.question) ? null : consultationIntentFromHistory(body.question, body.history);
     // "Espessura do filete miranda" cita uma categoria, mas não um lote/pedido: em vez de pedir
     // o alvo, responde pela busca de peças (abaixo), como as demais perguntas sobre peças.
     const asksPieceDetail = /\b(medidas?|espessura|comprimento|largura|dimens\w*|tamanho|material|cor)\b/i.test(body.question);

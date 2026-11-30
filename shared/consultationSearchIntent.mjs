@@ -2,6 +2,20 @@
 // Worker. It never resolves display codes into UUIDs or performs a mutation.
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Pergunta que pede análise (ordenar, comparar, explicar, priorizar) e não só
+ * localizar um registro. Com os dados da operação ligados, ela vai para o agente,
+ * que cruza as pesquisas do sistema; a busca fixa só listaria os registros.
+ */
+export function asksForAnalysis(question) {
+  const text = normalize(question);
+  return /\bmais (atrasad|lent|critic|urgent|antig|parad|demorad|problemat|atras)/.test(text)
+    || /\bmenos (avancad|adiantad|progress|conclu|produt)/.test(text)
+    || /\b(por que|porque|por qual motivo|qual (o )?motivo|qual (a )?causa|explique|explica)\b/.test(text)
+    || /\b(compar\w*|ranking|prioriz\w*|priorid\w*|pior(es)?|tendencia|risco|gargal\w*|recomend\w*|sugest\w*|plano de acao|analis\w*|diagnost\w*)\b/.test(text)
+    || /\b(o que|quanto|quantas? pecas?) (ainda )?falta/.test(text);
+}
 export const isConsultationLoadCode = value => typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(value) && value === value.trim();
 const categories = [
   ['tamburato', /\btamburatos?\b/], ['sorrento', /\bsorrentos?\b/], ['pivotante', /\bpivotantes?\b/],

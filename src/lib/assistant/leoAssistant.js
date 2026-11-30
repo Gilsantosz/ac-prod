@@ -13,6 +13,9 @@ import { askOperationalCopilot, isOperationalAiQuestion } from '@/lib/ai/aiPromp
 import { answerProductionQuestion, isProductionSearchQuestion } from '@/lib/ai/aiProductionSearchService';
 import { answerConsultationQuestion } from '@/lib/ai/aiConsultationSearchService';
 import { answerPieceQuestion, isPieceDetailQuestion } from '@/lib/ai/aiPieceSearchService';
+import { askConversation } from '@/lib/ai/aiConversationService';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { asksForAnalysis } from '../../../shared/consultationSearchIntent.mjs';
 
 function navigationResponse(topic) {
   return {
@@ -23,6 +26,13 @@ function navigationResponse(topic) {
 
 export async function askLeoAssistant(question, context = {}) {
   const { user, lastLotCode, currentPath, conversationContext, history, queryClient, signal } = context;
+  // Perguntas de análise (mais atrasados, por quê, comparar, o que falta) vão para o
+  // agente com os dados do setor aberto; os atalhos abaixo só localizam registros.
+  const workspace = getWorkspaceContext();
+  if (workspace?.id && asksForAnalysis(question)) {
+    const answer = await askConversation(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
+    return { content: answer.content, actions: answer.actions || [], mode: 'conversation' };
+  }
   const consultation = await answerConsultationQuestion(question, { user, conversationContext, history, queryClient, signal });
   if (consultation) return consultation;
   // Medidas, material ou desenho de peças sem código: busca as peças do setor.

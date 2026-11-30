@@ -305,3 +305,16 @@ test('general conversation does not search pieces', async () => {
  await handleRequest(req({ question: 'Como melhorar a liderança da equipe?', includeData: true, sectorId: SECTOR }), envFor(), fetcher);
  assert.equal(searched, 0);
 });
+test('analysis questions with operation data go to the agent instead of the fixed lot shortcut', async () => {
+ resetQuotaMemory(); let inferred = 0; let tools;
+ const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => String(url).endsWith('/rpc/can_view_order_consultation') ? Promise.resolve(Response.json(true)) : base(url, options);
+ const body = await (await handleRequest(req({ question: 'Quais lotes em andamento estão mais atrasados?', includeData: true, sectorId: SECTOR }),
+  envFor({ AI: { run: async (_m, input) => { inferred++; tools = input.tools; return { choices: [{ message: { content: 'Análise.' } }] }; } } }), fetcher)).json();
+ assert.equal(inferred, 1); assert.equal(body.mode, 'conversation'); assert.ok(tools.some((tool) => tool.function.name === 'listar_lotes_em_andamento'));
+});
+test('analysis classifier keeps direct lookups on the free shortcut', async () => {
+ const { asksForAnalysis } = await import('../../shared/consultationSearchIntent.mjs');
+ for (const q of ['Quais lotes estão mais atrasados?', 'Por que o lote 16081 atrasou?', 'Compare corte e bordo', 'O que falta no lote 16065?']) assert.equal(asksForAnalysis(q), true, q);
+ for (const q of ['Lote 16081', 'Abrir pedido 147691', 'quais lotes estão em andamento', 'peça 00012345', 'medidas do filete miranda']) assert.equal(asksForAnalysis(q), false, q);
+});

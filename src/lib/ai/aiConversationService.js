@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { recordAiRequest } from './aiAuditService';
 import { answerConsultationQuestion } from './aiConsultationSearchService';
+import { asksForAnalysis } from '../../../shared/consultationSearchIntent.mjs';
 
 export const COPILOT_ORIGIN = 'https://ac-prod2.gilsantos-pereira.workers.dev';
 function endpoint(path) {
@@ -63,7 +64,9 @@ export const getConversationStatus = (signal) => request('status', { signal });
 export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, webSearch = false, signal, queryClient } = {}) {
   const workspace = getWorkspaceContext();
   if (workspace) sectorId = workspace.id;
-  if (!webSearch) {
+  // Pergunta de análise com dados ligados vai para o agente do Worker, que cruza as
+  // pesquisas do sistema; a busca fixa só listaria os registros.
+  if (!webSearch && !(includeData && asksForAnalysis(question))) {
     const consultation = await answerConsultationQuestion(question, { user, history, includeData, signal, queryClient });
     if (consultation) {
       if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();

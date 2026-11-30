@@ -74,7 +74,10 @@ function ScopedAiConversationPanel({ user }) {
       supabase.from('sectors').select('id,name').eq('active', true).order('name').then(({ data, error }) => {
         if (controller.signal.aborted) return;
         setSectors(error ? [] : data || []);
-        if (!error && data?.length === 1) setSectorId(data[0].id);
+        // Começa no setor já escolhido no topo da tela (ou no único disponível).
+        const current = getWorkspaceContext()?.id;
+        if (!error && current && data?.some((sector) => sector.id === current)) setSectorId(current);
+        else if (!error && data?.length === 1) setSectorId(data[0].id);
       });
     }
     return () => { controller.abort(); active.current?.abort(); connection.current?.abort(); revision.current += 1; };
