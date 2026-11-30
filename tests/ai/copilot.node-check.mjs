@@ -190,7 +190,7 @@ test('agent: the model chooses the piece search tool and answers from its result
  assert.equal(body.content, 'A espessura é 7 mm.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.model, '@cf/openai/gpt-oss-120b');
  assert.deepEqual(queries, ['filete miranda']);
  assert.equal(calls[0].model, '@cf/openai/gpt-oss-120b'); assert.equal(calls[0].input.reasoning_effort, 'low');
- assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'cruzar_lote_pedido_carga', 'abrir_peca', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
+ assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'cruzar_lote_pedido_carga', 'abrir_peca', 'preparar_etiquetas', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
  const toolMessage = calls[1].input.messages.find((message) => message.role === 'tool');
  assert.equal(toolMessage.tool_call_id, 'c1');
  const assistantTurn = calls[1].input.messages.find((message) => message.role === 'assistant' && message.tool_calls);
@@ -504,4 +504,16 @@ test('piece: abrir_peca attaches the drawing and 3D button', async () => {
  const fetcher = async () => Response.json({ rows: [{ id: PIECE, traceability_code: '00012345', piece_name: 'Lateral' }], exact_piece_id: PIECE, sector_id: SECTOR });
  await runTool('abrir_peca', { codigo: '00012345' }, { ...toolCtx(fetcher), onAction: (a) => actions.push(a) });
  assert.deepEqual(actions, [{ label: 'Ver desenho e 3D · 00012345', action: 'open_piece_detail', pieceId: PIECE }]);
+});
+test('labels: prepares buttons without writing anything', async () => {
+ const actions = []; const methods = [];
+ const fetcher = async (url, options = {}) => { methods.push(options.method || 'GET'); const u = new URL(url);
+  return Response.json(u.pathname.endsWith('/promob_import_batches') ? [{ id: BATCH }] : []); };
+ const ctx = { ...toolCtx(fetcher), onAction: (a) => actions.push(a) };
+ const out = await runTool('preparar_etiquetas', { lote: '16081', somente_faltantes: true }, ctx);
+ await runTool('preparar_etiquetas', { carga: 'C10', pedido: '500' }, ctx);
+ assert.match(out, /Nada foi gravado/);
+ assert.deepEqual(actions.map((a) => [a.action, a.kind, a.id, a.missingOnly, a.order]), [['open_labels', 'general_lot', BATCH, true, undefined], ['open_labels', 'load', 'C10', false, '500']]);
+ assert.ok(methods.every((method) => method === 'GET'));
+ assert.match(await runTool('preparar_etiquetas', {}, ctx), /Informe o lote/);
 });

@@ -9,6 +9,7 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import ChatCharts from './ChatCharts';
 import ChatRichText from './ChatRichText';
 import AnswerActions from './AnswerActions';
+import { isLabelsAction } from './chatActions';
 import JumpToLatest from './JumpToLatest';
 import TypedAnswer from './TypedAnswer';
 import WorkingStatus from './WorkingStatus';
@@ -23,6 +24,7 @@ const preloadAssistant = () => { loadAssistantEngine().catch(() => {}); loadActi
 
 // Desenho e 3D da peça abertos sobre a tela atual, sem navegar.
 const PieceDetailDialog = lazy(() => import('@/components/consultation/PieceDetailDialog'));
+const ChatLabelsDialog = lazy(() => import('./ChatLabelsDialog'));
 
 const WELCOME = {
   id: 'welcome',
@@ -74,6 +76,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [pieceDetail, setPieceDetail] = useState(null);
+  const [labels, setLabels] = useState(null);
   const pieceDetailRef = useRef(null);
   pieceDetailRef.current = pieceDetail;
   const [input, setInput] = useState('');
@@ -121,7 +124,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   useEffect(() => {
     const closeOnEscape = (event) => {
       // Com o desenho aberto, o Esc fecha só o modal e a conversa continua.
-      if (event.key === 'Escape' && !pieceDetailRef.current) setOpen(false);
+      if (event.key === 'Escape' && !pieceDetailRef.current && !document.querySelector('[role="dialog"]')) setOpen(false);
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
@@ -199,6 +202,10 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
     if (busy.current) return;
     if (!action?.action) {
       goTo(action?.path);
+      return;
+    }
+    if (action.action === 'open_labels') {
+      if (isLabelsAction(action)) setLabels(action);
       return;
     }
     if (action.action === 'open_piece_detail') {
@@ -430,6 +437,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
         </button>
         <span role="status" className="sr-only">{!open && !loading && unread ? 'O Copilot respondeu.' : ''}</span>
       </div>
+      {labels && <Suspense fallback={null}><ChatLabelsDialog request={labels} onClose={() => setLabels(null)} /></Suspense>}
       {pieceDetail && <Suspense fallback={null}><PieceDetailDialog pieceId={pieceDetail} onClose={() => setPieceDetail(null)} /></Suspense>}
     </div>
   );

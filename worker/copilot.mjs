@@ -159,7 +159,7 @@ export async function handleRequest(request, env, fetcher = fetch) {
     const steps = new Set(); // pesquisas feitas, mostradas na tela junto da resposta
     const actions = new Map(); // botões que o app executa com as permissões do usuário
     const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onStep: (name) => steps.add(name),
-      onAction: (action) => { if (actions.size < 8) actions.set(action.path || action.pieceId, action); }, onSnapshot: (value) => { snapshot = value; }, onChart: (chart) => { if (charts.length < 3) charts.push(chart); } };
+      onAction: (action) => { if (actions.size < 8) actions.set(action.path || `${action.action}:${action.kind || ''}:${action.pieceId || action.id}`, action); }, onSnapshot: (value) => { snapshot = value; }, onChart: (chart) => { if (charts.length < 3) charts.push(chart); } };
     const { content, provider, model, review = '', reviewReason = '' } = await answerWithAgent({ env, messages, withTools, ctx, fetcher, now });
     if (!content) throw new HttpError(503, 'O modelo não retornou uma resposta. Tente novamente.');
     return json(request, { content, mode: 'conversation', model, provider, review, reviewReason, ...(charts.length ? { charts } : {}), ...(steps.size ? { steps: [...steps] } : {}), ...(actions.size ? { actions: [...actions.values()] } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,

@@ -10,6 +10,7 @@ import { Send, Square, RefreshCw, Lock, MessageSquare, Wrench, Sparkles, Layers,
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import AnswerActions from '@/components/assistant/AnswerActions';
+import { isLabelsAction, isPieceAction } from '@/components/assistant/chatActions';
 import JumpToLatest from '@/components/assistant/JumpToLatest';
 import TypedAnswer from '@/components/assistant/TypedAnswer';
 import WorkingStatus from '@/components/assistant/WorkingStatus';
@@ -31,8 +32,8 @@ const prompts = [
 ];
 const capabilities = [[Layers, 'Lotes e pedidos'], [Package, 'Peças e materiais'], [ScanLine, 'Coletas'], [Gauge, 'Metas e desempenho'], [ShieldCheck, 'Qualidade e paradas'], [Repeat, 'Reposições'], [Truck, 'Expedição']];
 const PieceDetailDialog = lazy(() => import('@/components/consultation/PieceDetailDialog'));
-const isPieceAction = (action) => action?.action === 'open_piece_detail' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(action.pieceId || '');
-const STEP_LABELS = { cruzar_lote_pedido_carga: 'lote, pedido e carga', abrir_peca: 'desenho da peça', consultar_dados: 'registros do sistema', consultar_producao: 'produção e metas', buscar_pecas: 'peças', ultimas_movimentacoes: 'últimas coletas', listar_lotes_em_andamento: 'lotes em andamento', descobrir_sistema: 'busca no sistema', consultar_funcao: 'cálculos das telas', agrupar_dados: 'totais e rankings' };
+const ChatLabelsDialog = lazy(() => import('@/components/assistant/ChatLabelsDialog'));
+const STEP_LABELS = { preparar_etiquetas: 'etiquetas e reposição', cruzar_lote_pedido_carga: 'lote, pedido e carga', abrir_peca: 'desenho da peça', consultar_dados: 'registros do sistema', consultar_producao: 'produção e metas', buscar_pecas: 'peças', ultimas_movimentacoes: 'últimas coletas', listar_lotes_em_andamento: 'lotes em andamento', descobrir_sistema: 'busca no sistema', consultar_funcao: 'cálculos das telas', agrupar_dados: 'totais e rankings' };
 function Orb({ busy = false, size = 'h-9 w-9' }) {
   return <span aria-hidden="true" className={`relative flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#00522d] to-emerald-500 text-[#fff200] shadow-md ${size}`}>
     {busy && <span className="absolute inset-0 rounded-2xl bg-emerald-400/40 motion-safe:animate-ping" />}
@@ -54,6 +55,7 @@ function ScopedAiConversationPanel({ user }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState('chat');
   const [pieceId, setPieceId] = useState(null);
+  const [labels, setLabels] = useState(null);
   const [messages, setMessages] = useState([welcome]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -178,6 +180,7 @@ function ScopedAiConversationPanel({ user }) {
               {!message.typing && message.role === 'assistant' && message.charts && <div className="mt-3"><ChatCharts charts={message.charts} /></div>}
               {message.actions?.filter(action => isConsultationSearchHref(action.path)).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{message.actions.filter(action => isConsultationSearchHref(action.path)).map(action => <Button key={action.path} asChild size="sm" variant="outline"><Link to={action.path}>{action.label}</Link></Button>)}</div>}
               {message.actions?.some(isPieceAction) && <div className="mt-2 flex flex-wrap gap-2">{message.actions.filter(isPieceAction).map((action) => <Button key={action.pieceId} type="button" size="sm" onClick={() => setPieceId(action.pieceId)}>{action.label}</Button>)}</div>}
+              {message.actions?.some(isLabelsAction) && <div className="mt-2 flex flex-wrap gap-2">{message.actions.filter(isLabelsAction).map((action) => <Button key={`${action.kind}:${action.id}`} type="button" size="sm" onClick={() => setLabels(action)}>{action.label}</Button>)}</div>}
               {message.generatedAt && <p className="text-[11px] text-muted-foreground mt-3">Dados do sistema · {new Date(message.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</p>}
               {message.warning && <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{message.warning}</p>}
               {message.snapshot && <details className="mt-3 rounded-md border border-border p-2 text-xs"><summary className="cursor-pointer font-medium">Fontes, período e cobertura {message.snapshot.status === 'unavailable' ? '— consulta indisponível' : `— ${message.snapshot.sector}`}</summary>
@@ -216,6 +219,7 @@ function ScopedAiConversationPanel({ user }) {
         </div>
       </aside>
     </div>}
+    {labels && <Suspense fallback={null}><ChatLabelsDialog request={labels} onClose={() => setLabels(null)} /></Suspense>}
     {pieceId && <Suspense fallback={null}><PieceDetailDialog pieceId={pieceId} onClose={() => setPieceId(null)} /></Suspense>}
   </div>;
 }
