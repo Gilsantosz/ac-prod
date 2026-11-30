@@ -174,7 +174,7 @@ export async function runAgent({ env, messages, withTools, ctx, fetcher, now, pr
       return { content: reply.content, ...used, evidence, conversation, stepLimitHit: last && withTools && evidence.length > 0 && !reply.content };
     }
     const calls = reply.toolCalls.slice(0, MAX_TOOL_CALLS_PER_STEP);
-    conversation.push({ role: 'assistant', content: reply.content || null, tool_calls: calls.map((call) => ({
+    conversation.push({ role: 'assistant', content: reply.content || '', tool_calls: calls.map((call) => ({
       id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) } })) });
     for (const call of calls) {
       const content = await runTool(call.name, call.arguments, ctx);

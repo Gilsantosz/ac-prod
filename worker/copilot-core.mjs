@@ -163,7 +163,7 @@ export function agentToolsPrompt() {
   return `\nFERRAMENTAS DO SISTEMA (setor selecionado; só leitura): consultar_dados (consulta genérica ao catálogo abaixo), consultar_producao, buscar_pecas, listar_lotes_em_andamento, ultimas_movimentacoes.
 CATÁLOGO DE DADOS (consultar_dados):
 ${catalogPrompt()}
-Planeje: identifique quais tabelas respondem a pergunta, consulte-as (pode fazer várias chamadas e cruzar por lote, pedido, célula, data) e só então responda. Para contagens use total_que_atende_aos_filtros. Datas gravadas em UTC; mostre no horário de Brasília.
+Planeje: identifique quais tabelas respondem a pergunta, consulte-as (pode fazer várias chamadas e cruzar por lote, pedido, célula, data) e só então responda. Para contagens use total_que_atende_aos_filtros. Nunca cite nomes de ferramentas, tabelas ou colunas técnicas na resposta; fale como a fábrica fala (lote, pedido, peça, célula, reposição). Datas gravadas em UTC; mostre no horário de Brasília.
 Antes de afirmar qualquer número, situação de lote, medida ou etapa da fábrica, chame a ferramenta adequada; pode chamar mais de uma e cruzar os resultados (ex.: lotes em andamento + produção do período para explicar um atraso). Não chame ferramentas para conversa geral, saudações ou conceitos.
 Use somente o que as ferramentas retornarem nesta resposta. Resultado com "erro" ou cobertura parcial não significa zero: diga o que faltou. Se a busca não encontrar o item, diga isso e peça o código de rastreabilidade, o pedido ou o lote. Nunca invente códigos, medidas ou contagens.`;
 }
