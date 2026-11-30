@@ -4,6 +4,7 @@
 import { callModel } from './copilot-models.mjs';
 import { lookupPiece, describePiece } from './copilot-pieces.mjs';
 import { CATALOG, OPERATORS, buildCatalogQuery } from './copilot-catalog.mjs';
+import { crossComposition, openPiece } from './copilot-composition.mjs';
 import { UNAVAILABLE, buildFunctionQuery, describeFound, discover, redact } from './copilot-discovery.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
@@ -64,6 +65,14 @@ export const TOOLS = [
     name: 'listar_lotes_em_andamento',
     description: 'Lista os lotes gerais em andamento do setor com o progresso de cada um (peças concluídas, pendentes, faltantes documentadas e percentual). Use para perguntas sobre lotes atrasados, quase prontos ou situação geral da produção.',
     parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: {
+    name: 'cruzar_lote_pedido_carga',
+    description: 'Cruza lote, pedido e carga: informe um, dois ou os três e receba os pedidos que atendem à combinação, com lote geral, cliente, cargas, peças, concluídas, faltantes por etapa, bloqueadas e reposições. Use para "o que falta na carga X", "o pedido Y está em qual carga", "situação do lote Z na carga X". Anexa botões para abrir o lote e a carga.',
+    parameters: { type: 'object', properties: { lote: { type: 'string' }, pedido: { type: 'string' }, carga: { type: 'string' } } } } },
+  { type: 'function', function: {
+    name: 'abrir_peca',
+    description: 'Localiza uma peça pelo código e anexa no chat o botão que abre o desenho, a visão 3D, o roteiro e a posição no processo. Use sempre que o usuário pedir para ver, desenhar, mostrar ou detalhar uma peça.',
+    parameters: { type: 'object', properties: { codigo: { type: 'string', description: 'Código de rastreabilidade, usinagem ou etiqueta.' } }, required: ['codigo'] } } },
   { type: 'function', function: {
     name: 'descobrir_sistema',
     description: 'Procura no banco, ao vivo, as funções (as mesmas das telas: dashboard, desempenho, PCP, consulta, conciliação, reposição, relatórios) e as tabelas disponíveis para este usuário, inclusive as criadas recentemente. Use sempre que o catálogo principal não responder, ou quando a pergunta for sobre um indicador que uma tela calcula. Os nomes no banco são em inglês: busque com termos em inglês e português.',
@@ -268,6 +277,14 @@ export async function runTool(name, args, ctx) {
     if (name === 'descobrir_sistema') {
       const found = await discover({ database: DATABASE, headers: scoped(headers, body.sectorId), fetcher, terms: String(args.termos || ''), limit: 10 });
       return truncate(found ? describeFound(found) : { erro: UNAVAILABLE });
+    }
+    if (name === 'cruzar_lote_pedido_carga') {
+      try { return truncate(await crossComposition(args, { database: DATABASE, headers: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
+      catch (error) { return truncate({ erro: error.message }); }
+    }
+    if (name === 'abrir_peca') {
+      try { return truncate(await openPiece(args, { sectorId: body.sectorId, headers, fetcher }, ctx.onAction)); }
+      catch (error) { return truncate({ erro: error.message }); }
     }
     if (name === 'consultar_funcao') return truncate(await callFunction(args, { headers: scoped(headers, body.sectorId), fetcher }));
     if (name === 'agrupar_dados') {

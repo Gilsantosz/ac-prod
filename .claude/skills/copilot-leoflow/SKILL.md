@@ -52,6 +52,8 @@ Ficam de fora, no banco e no Worker, nomes e colunas de senha, token, credencial
 | Ferramenta | Fonte (sempre com JWT do usuário e `x-client-info` do setor) |
 |---|---|
 | `consultar_dados` / `agrupar_dados` | Catálogo principal (`worker/copilot-catalog.mjs`) ou qualquer tabela achada pela descoberta. `agrupar_dados` lê até 5.000 linhas e avisa se for parcial |
+| `cruzar_lote_pedido_carga` | `worker/copilot-composition.mjs`. **A peça se liga ao pedido por `lot_id` → `production_lots`** (`order_number` na peça costuma ser nulo); carga em `pcp_order_load_assignments` (lote importado + pedido) |
+| `abrir_peca` | Busca a peça e devolve a ação `open_piece_detail` (desenho, 3D, roteiro), aberta pelo app com as permissões do usuário |
 | `descobrir_sistema` / `consultar_funcao` | `copilot_discover_v1` + a RPC achada (GET) |
 | `consultar_producao` | `loadSnapshot` (`production_entries`, metas, paradas, não conformidades) |
 | `buscar_pecas` | RPC `search_mobile_pieces_v1` (GET) |

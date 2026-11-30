@@ -160,7 +160,7 @@ export function safeSources(annotations = []) {
 
 /** Instruções do agente quando as pesquisas do sistema estão disponíveis como ferramentas. */
 export function agentToolsPrompt() {
-  return `\nFERRAMENTAS DO SISTEMA (setor selecionado; só leitura): consultar_dados (consulta genérica ao catálogo abaixo), consultar_producao, buscar_pecas, listar_lotes_em_andamento, ultimas_movimentacoes, agrupar_dados (totais, ranking e distribuição), descobrir_sistema e consultar_funcao (todo o restante do sistema).
+  return `\nFERRAMENTAS DO SISTEMA (setor selecionado; só leitura): consultar_dados (consulta genérica ao catálogo abaixo), consultar_producao, buscar_pecas, listar_lotes_em_andamento, ultimas_movimentacoes, agrupar_dados (totais, ranking e distribuição), cruzar_lote_pedido_carga (sempre que a pergunta ligar lote, pedido ou carga), abrir_peca (desenho, 3D, roteiro e localização da peça), descobrir_sistema e consultar_funcao (todo o restante do sistema).
 CATÁLOGO PRINCIPAL (consultar_dados e agrupar_dados):
 ${catalogPrompt()}
 O catálogo principal é só uma parte do sistema. Se ele não responder, ou se a pergunta for sobre algo que uma tela calcula (dashboard, desempenho, ranking, PCP, conciliação, reposição, relatórios, equipes), chame descobrir_sistema PRIMEIRO e depois consultar_funcao ou consultar_dados, para usar o mesmo cálculo da tela. Se uma consulta voltar vazia ou insuficiente, chame descobrir_sistema antes de dizer que não há dados.
