@@ -265,7 +265,7 @@ export async function runTool(name, args, ctx) {
         ...(Array.isArray(rows) && !rows.length ? { proximo_passo: EMPTY_HINT } : {}), linhas: withBrasiliaTimes(rows) });
     }
     if (name === 'descobrir_sistema') {
-      const found = await discover({ database: DATABASE, headers: scoped(headers, body.sectorId), fetcher, terms: String(args.termos || ''), limit: 8 });
+      const found = await discover({ database: DATABASE, headers: scoped(headers, body.sectorId), fetcher, terms: String(args.termos || ''), limit: 10 });
       return truncate(found ? describeFound(found) : { erro: UNAVAILABLE });
     }
     if (name === 'consultar_funcao') return truncate(await callFunction(args, { headers: scoped(headers, body.sectorId), fetcher }));

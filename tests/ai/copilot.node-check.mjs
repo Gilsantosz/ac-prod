@@ -461,3 +461,11 @@ test('discovery helpers: redact is deep and arrays are PostgREST literals', () =
  assert.deepEqual(redact({ a: [{ password: 1, b: 2 }], phone: 3 }), { a: [{ b: 2 }] });
  assert.equal(buildFunctionQuery({ args: [{ name: 'p', type: 'text[]' }] }, { p: ['a"b'] }).get('p'), '{"a\\"b"}');
 });
+const { searchTerms } = await import('../../worker/copilot-discovery.mjs');
+test('discovery search speaks Portuguese and drops write functions', async () => {
+ assert.equal(searchTerms('Desempenho dos operadores'), 'gamification performance ranking kpis operator');
+ const calls = []; const write = { name: 'admin_delete_operator', args: [], returns: 'jsonb' };
+ FOUND.functions.push(write);
+ try { assert.doesNotMatch(await runTool('descobrir_sistema', { termos: 'reposição' }, toolCtx(discoveryFetch(calls))), /admin_delete/); } finally { FOUND.functions.pop(); }
+ assert.equal(calls[0].url.searchParams.get('p_terms'), 'replacement');
+});
