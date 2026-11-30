@@ -30,6 +30,8 @@ export function normalizeReply(result) {
       content: typeof message.content === 'string' ? message.content.trim() : '',
       toolCalls: (message.tool_calls || []).filter((call) => call?.function?.name).map((call, index) => ({
         id: String(call.id || `call_${index}`), name: call.function.name, arguments: parseArguments(call.function.arguments),
+        // Gemini 3 exige que a assinatura do raciocínio volte com a chamada (sem ela: erro 400).
+        ...(call.extra_content ? { extra: call.extra_content } : {}),
       })),
     };
   }
@@ -45,12 +47,22 @@ function parseArguments(value) {
   try { const parsed = JSON.parse(value || '{}'); return parsed && typeof parsed === 'object' ? parsed : {}; } catch { return {}; }
 }
 
+// O Gemini (compatível com OpenAI) recusa com 400 função com objeto de parâmetros vazio.
+export function geminiTools(tools = []) {
+  return tools.map((tool) => {
+    const parameters = tool.function?.parameters;
+    if (!parameters || Object.keys(parameters.properties || {}).length) return tool;
+    const { parameters: _unused, ...rest } = tool.function;
+    return { ...tool, function: rest };
+  });
+}
+
 async function callGemini(env, request, fetcher) {
   const response = await fetcher(GEMINI_ENDPOINT, {
     method: 'POST', signal: AbortSignal.timeout(45000),
     headers: { Authorization: `Bearer ${env.GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: env.GEMINI_MODEL || GEMINI_MODEL, messages: request.messages,
-      ...(request.tools?.length ? { tools: request.tools, tool_choice: request.toolChoice || 'auto' } : {}),
+      ...(request.tools?.length ? { tools: geminiTools(request.tools), tool_choice: request.toolChoice || 'auto' } : {}),
       max_tokens: request.maxTokens, temperature: 0.3 }),
   });
   if (!response.ok) throw new Error(`gemini_${response.status}`);

@@ -524,3 +524,37 @@ test('vacations: opens the system generator filtered by cells, shifts and window
  assert.equal(actions[0].path, '/ferias?tab=generator&from=2027-01-01&to=2027-07-31&gerar=1&cell=Embalagem&cell=Marcenaria&shift=2');
  assert.match(await runTool('planejar_ferias', { de: '2027-01-01', ate: '2028-07-31' }, toolCtx(async () => Response.json([]))), /12 meses/);
 });
+
+test('tool schemas are accepted by Gemini: every property typed, no empty objects after adaptation', async () => {
+ const { TOOLS } = await import('../../worker/copilot-agent.mjs');
+ const { geminiTools } = await import('../../worker/copilot-models.mjs');
+ const check = (schema, path) => {
+  assert.ok(schema && typeof schema.type === 'string', `${path} sem type`);
+  if (schema.type === 'object') { assert.ok(Object.keys(schema.properties || {}).length, `${path} objeto vazio`); for (const [key, value] of Object.entries(schema.properties)) check(value, `${path}.${key}`); }
+  if (schema.type === 'array') check(schema.items, `${path}[]`);
+ };
+ for (const tool of geminiTools(TOOLS)) if (tool.function.parameters) check(tool.function.parameters, tool.function.name);
+});
+test('consultar_funcao accepts parameters as JSON text', async () => {
+ const calls = [];
+ const out = await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: '{"p_days":7}' }, toolCtx(discoveryFetch(calls, () => Response.json([{ total: 1 }]))));
+ assert.match(out, /"total":1/); assert.equal(calls.at(-1).url.searchParams.get('p_days'), '7');
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: '{x' }, toolCtx(discoveryFetch([]))), /JSON/);
+});
+test('gemini: thought signature returns with the tool call on the next step', async () => {
+ resetQuotaMemory(); const bodies = [];
+ const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => {
+  if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
+   const body = JSON.parse(options.body); bodies.push(body);
+   if (bodies.length === 1) return Promise.resolve(Response.json({ choices: [{ message: { content: '', tool_calls: [{ id: 'g1', type: 'function', extra_content: { google: { thought_signature: 'SIG' } }, function: { name: 'ultimas_movimentacoes', arguments: '{}' } }] } }] }));
+   return Promise.resolve(Response.json({ choices: [{ message: { content: 'Pronto.' } }] }));
+  }
+  return base(url, options);
+ };
+ const env = envFor({ GEMINI_API_KEY: 'k', AI: { run: async () => { throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); } } });
+ const body = await (await handleRequest(req({ question: 'qual a última coleta?', sectorId: SECTOR }), env, fetcher)).json();
+ assert.equal(body.content, 'Pronto.');
+ const assistant = bodies[1].messages.find((m) => m.role === 'assistant' && m.tool_calls);
+ assert.deepEqual(assistant.tool_calls[0].extra_content, { google: { thought_signature: 'SIG' } });
+});
