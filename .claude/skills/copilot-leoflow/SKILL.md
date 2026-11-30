@@ -1,0 +1,61 @@
+---
+name: copilot-leoflow
+description: Como o Copilot Industrial do Leo Flow funciona como agente (gpt-oss-120b no Workers AI, Gemini como reserva paga) e como incluir ou alterar uma pesquisa do sistema como ferramenta. Use ao mexer em worker/copilot*.mjs, nas respostas do Copilot ou quando uma pergunta do Copilot vier errada.
+---
+
+# Copilot Leo Flow como agente
+
+## Arquitetura
+
+1. **Atalhos sem IA, no app** (`src/lib/assistant/leoAssistant.js`, `src/lib/ai/*Service.js`): perguntas diretas (lote, pedido, peça por código) são respondidas pelas buscas do sistema, sem gastar cota. Mantenha-os: são grátis e instantâneos.
+2. **Worker `ac-prod2`** (`worker/copilot.mjs`): autentica o usuário (JWT do Supabase) e trata comandos de consulta. O restante vai para o agente.
+3. **Agente** (`worker/copilot-agent.mjs`): o modelo recebe as ferramentas e decide quais chamar, com até 4 passos e até 3 ferramentas por passo. No último passo, `tool_choice: 'none'` força a resposta final.
+4. **Modelos** (`worker/copilot-models.mjs`):
+   - Principal: `@cf/openai/gpt-oss-120b` com `reasoning_effort: 'low'`.
+   - Reserva: Gemini (`GEMINI_MODEL`, padrão `gemini-3.5-flash-lite`) quando o Workers AI devolve o erro **3036** (cota grátis diária de 10 mil neurons esgotada) e como segunda opinião (ver abaixo).
+   - Sem a chave do Gemini, o usuário recebe a mensagem de cota (`QUOTA_MESSAGE`), que diz que a IA volta às 21h (00:00 UTC).
+
+## Camadas de confiança (`answerWithAgent`)
+
+1. **Conferência de números, sem IA:** `unsupportedFigures` exige que códigos com 5 dígitos ou mais (lote, pedido, peça) e percentuais citados na resposta existam nos dados das ferramentas, na pergunta ou no histórico. Somas e diferenças calculadas a partir dos dados são permitidas. Se a conferência falhar, o mesmo modelo refaz uma vez, sem ferramentas.
+2. **Segunda opinião do Gemini (só com `GEMINI_API_KEY`):** o Gemini refaz a pergunta inteira, com as ferramentas, quando o gpt-oss tropeça: erro passageiro do Workers AI (capacidade, timeout), resposta vazia, limite de passos ou números ainda sem respaldo depois de refazer. A resposta sai com `review: 'segunda_opiniao'` e `reviewReason`.
+3. **Sem Gemini:** a resposta sai com o aviso "⚠️ Confira: … não foi encontrado nos dados consultados" (`review: 'divergente'`).
+4. Erros de acesso, escopo ou setor (HttpError) **nunca** vão para o Gemini.
+
+## Regra de custo (decisão do dono do sistema)
+
+- A conta do Cloudflare é **Workers Free**: o Workers AI nunca cobra; ao passar da cota, só devolve o erro 3036.
+- O Gemini usa conta paga, **sem teto diário** (decisão do usuário em 29/11/2026). O único freio é o limitador já existente: 6 perguntas por minuto por usuário e 120 por minuto por IP.
+- Nunca mude para um modelo da lista "requires Workers Paid" nem ative o Workers Paid sem pedido explícito.
+- Erros passageiros do Workers AI (capacidade 3040, timeout) acionam a segunda opinião do Gemini, se houver chave; a cota esgotada (3036) também. Erros de acesso nunca.
+
+## Ferramentas atuais
+
+| Ferramenta | Fonte (sempre com JWT do usuário e `x-client-info` do setor) |
+|---|---|
+| `consultar_producao` | `loadSnapshot` (`production_entries`, metas, paradas, não conformidades) |
+| `buscar_pecas` | RPC `search_mobile_pieces_v1` (GET) |
+| `listar_lotes_em_andamento` | RPC `list_order_consultation_lots_v1` (GET, STABLE) + `promob_import_batches` |
+
+As ferramentas só são oferecidas com "Consultar dados da operação" marcado e um setor válido.
+
+## Como incluir uma pesquisa nova como ferramenta
+
+1. A fonte precisa ser **só leitura**: tabela via GET ou RPC `STABLE`/`IMMUTABLE` chamada por GET. O teste `mockFetch` reprova qualquer método diferente de GET no banco.
+2. Adicione a definição em `TOOLS` (`worker/copilot-agent.mjs`), com nome em português, `description` dizendo **quando** usar e parâmetros com `description`.
+3. Implemente o ramo em `runTool`. Devolva um JSON compacto em português e um campo `erro` quando a leitura falhar ("não representa zero").
+4. Cite a ferramenta em `agentToolsPrompt()` (`worker/copilot-core.mjs`).
+5. Teste em `tests/ai/copilot.node-check.mjs`, simulando `AI.run` para pedir a ferramenta e depois responder. Rode:
+   `node --test tests/ai/copilot.node-check.mjs tests/ai/copilot-web.node-check.mjs`
+
+## Quando uma resposta do Copilot vier errada
+
+- Veja se a pergunta caiu num atalho sem IA (leoAssistant/aiConsultationSearchService) antes de culpar o modelo.
+- Veja se a ferramenta certa existe e se a `description` dela deixa claro quando usá-la. A maioria dos erros de escolha se resolve na descrição.
+- Resultados maiores que 6000 caracteres são truncados (`MAX_TOOL_RESULT`). Resuma no servidor, não no prompt.
+
+## Configuração no Cloudflare
+
+- Binding `AI` (já existe em `wrangler.jsonc`).
+- Segredo `GEMINI_API_KEY`: o dono do sistema configura com `npx wrangler secret put GEMINI_API_KEY`. Nunca grave a chave em arquivo nem em variável comum.
+- Opcional: a variável `GEMINI_MODEL` troca o modelo de reserva.

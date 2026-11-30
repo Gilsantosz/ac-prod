@@ -1,6 +1,6 @@
 // Pure, dependency-free logic shared by the Worker and regression tests.
-export const COPILOT_VERSION = '2026-10-29.1';
-export const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+export const COPILOT_VERSION = '2026-11-29.1';
+export const MODEL = '@cf/openai/gpt-oss-120b';
 export const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -156,3 +156,10 @@ export function safeSources(annotations = []) {
   return [...unique.values()].slice(0, 12);
 }
 
+
+/** Instruções do agente quando as pesquisas do sistema estão disponíveis como ferramentas. */
+export function agentToolsPrompt() {
+  return `\nFERRAMENTAS DO SISTEMA (setor selecionado; só leitura): consultar_producao, buscar_pecas, listar_lotes_em_andamento.
+Antes de afirmar qualquer número, situação de lote, medida ou etapa da fábrica, chame a ferramenta adequada; pode chamar mais de uma e cruzar os resultados (ex.: lotes em andamento + produção do período para explicar um atraso). Não chame ferramentas para conversa geral, saudações ou conceitos.
+Use somente o que as ferramentas retornarem nesta resposta. Resultado com "erro" ou cobertura parcial não significa zero: diga o que faltou. Se a busca não encontrar o item, diga isso e peça o código de rastreabilidade, o pedido ou o lote. Nunca invente códigos, medidas ou contagens.`;
+}
