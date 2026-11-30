@@ -379,3 +379,21 @@ it('closes the reserved tab when the authoritative snapshot read fails', async (
     expect(viewer.close).toHaveBeenCalledOnce(); expect(mocks.pdf).not.toHaveBeenCalled();
   } finally { open.mockRestore(); }
 });
+
+it('returns to the top of the list on the next page and shows every filtered row on request', async () => {
+  const user = userEvent.setup();
+  start(); await screen.findByLabelText('Selecionar peça 00000001');
+  const results = document.querySelector('[aria-labelledby="consultation-results-heading"]');
+  results.blur?.(); document.body.focus();
+  await user.click(screen.getByRole('button', { name: 'Próxima', exact: true }));
+  await screen.findByLabelText('Selecionar peça 00000051');
+  await waitFor(() => expect(document.activeElement).toBe(results));
+  await user.click(screen.getByRole('button', { name: 'Ver todas (123)' }));
+  await screen.findByText('Mostrando todas as 123 peças deste filtro');
+  expect(screen.getByLabelText('Selecionar peça 00000001')).toBeInTheDocument();
+  expect(screen.getByLabelText('Selecionar peça 00000123')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Próxima', exact: true })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Voltar às páginas' }));
+  await screen.findByLabelText('Selecionar peça 00000001');
+  expect(screen.queryByLabelText('Selecionar peça 00000123')).toBeNull();
+});

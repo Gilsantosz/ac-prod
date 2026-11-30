@@ -321,6 +321,8 @@ export default function OrderConsultation() {
     [snapshotMatchesTarget,pagedReads,paged.view,displaySnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
   const remainingCompletionBatches = data?.target?.completion_batches?.filter(batch => kind !== 'general_lot' || !ongoingData?.options.some(lot => lot.id === batch.id)) || [];
+  // "Ver todas": a mesma leitura completa usada no PDF e nas etiquetas, nos filtros atuais.
+  const [allRows, setAllRows] = useState(null);
   const rows = data?.rows || [];
   const fullPiece = useQuery({
     queryKey: ['order-consultation-document-detail', sector?.accountId, sector?.id, sector?.generation, kind, id, openedPiece?.revision, missingOnly, pieceId],
@@ -346,6 +348,11 @@ export default function OrderConsultation() {
   // Checkboxes belong to the view. Documents and writes still belong to one
   // exact revision and are cancelled if it changes while an action is running.
   const documentScope = `${selectionScope}:${pagedReads ? data?.revision : ''}`;
+  const showingAll = allRows?.scope === documentScope;
+  const listRows = showingAll && allRows.rows ? allRows.rows : rows;
+  // Ao trocar de página, volta ao topo da lista para o operador ver a primeira linha.
+  const showResultTop = () => requestAnimationFrame(() => focusConsultationSection(resultRef.current));
+  const goToPage = value => { setPage(value); setPieceId(null); showResultTop(); };
   const currentDocumentScope = useRef(documentScope);
   currentDocumentScope.current = documentScope;
   const previousSelectionPage = useRef(null);
@@ -393,7 +400,7 @@ export default function OrderConsultation() {
     if (!sector?.id || !piece?.id || piece.is_documented_missing || !piece.pcp_import_batch_id || !piece.traceability_code) return;
     queryClient.prefetchQuery({ queryKey: consultationDrawingKey(piece, sector), queryFn: ({ signal }) => loadConsultationPieceDrawing(piece, sector, signal), retry: false, ...CONSULTATION_DRAWING_CACHE });
   };
-  const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
+  const pageSelected = listRows.length > 0 && listRows.every(row => selectedSet.has(row.id));
   const changeSelection = (ids, checked) => setSelection(previous => previous.scope === selectionScope && previous.all
     ? { ...previous, excluded: toggleConsultationSelection(previous.excluded, ids, !checked) }
     : { scope: selectionScope, ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked) });
@@ -497,6 +504,18 @@ export default function OrderConsultation() {
     return loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
       sectorId: sector.id, revision: data.revision, missingOnly, importId: missingSelection?.import_id,
       filters: { category, status: effectiveStatus, population, measureSearch, descriptionSearch, ...routeFilters }, selection: ids });
+  };
+  const showAllRows = async () => {
+    if (!canSelect || allRows?.loading) return;
+    const scope = documentScope;
+    setAllRows({ scope, loading: true });
+    try {
+      const complete = await resolveDocument(null);
+      setAllRows(current => current?.scope === scope ? { scope, rows: complete.availableRows } : current);
+      showResultTop();
+    } catch (error) {
+      setAllRows(current => current?.scope === scope ? { scope, error: error?.message || 'Não foi possível carregar todas as peças. Tente novamente.' } : current);
+    }
   };
   const openReplacement = async ids => {
     if (!canRequestReplacement || !(ids?.all || ids?.length)) return;
@@ -846,7 +865,7 @@ export default function OrderConsultation() {
             <Button aria-label="Relatório PDF da seleção" variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedCount} onClick={() => exportPdf(false, selectedRequest)}><FileDown className="h-4 w-4" />PDF da seleção</Button>
             <ConsultationActionMenu>
               <p className="block1-menu-title">Seleção de peças</p>
-            <Button variant="outline" size="sm" disabled={!canSelect || !rows.length} onClick={() => changeSelection(rows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
+            <Button variant="outline" size="sm" disabled={!canSelect || !listRows.length} onClick={() => changeSelection(listRows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
             <Button variant="outline" size="sm" disabled={!canSelect || !data.filtered_records} onClick={() => pagedReads ? setSelection({ scope: selectionScope, ids: [], all: true, excluded: [] }) : changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
             <Button variant="ghost" size="sm" disabled={!canSelect || !selectedCount} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !(pagedReads ? selectedCount : selectedLabelRows.length) || (pagedReads ? selectedCount : selectedLabelRows.length) > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedRequest)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
@@ -867,13 +886,17 @@ export default function OrderConsultation() {
 
 
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
-          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação','Ações'].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
-          <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <ConsultationRow key={piece.id} piece={piece} checked={selectedSet.has(piece.id)} canSelect={canSelect} onToggle={toggleRow} onPrefetch={prefetchRow} onOpen={openRow} />)}</tbody>
+          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !listRows.length} onChange={e => changeSelection(listRows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação','Ações'].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <tbody className="block divide-y divide-border/50 md:table-row-group">{listRows.map(piece => <ConsultationRow key={piece.id} piece={piece} checked={selectedSet.has(piece.id)} canSelect={canSelect} onToggle={toggleRow} onPrefetch={prefetchRow} onOpen={openRow} />)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : data.page_error ? 'A relação de peças aguarda uma nova leitura. Use Tentar novamente para atualizar.' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">O percurso obrigatório considera as etapas produtivas do CSV. O ampliado acompanha também Separação e Embalagem como etapas complementares. A consulta usa baixas confirmadas e sincroniza em segundo plano.</p></details>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{showingAll && allRows.rows ? `Mostrando todas as ${number(listRows.length)} peças deste filtro` : missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">O percurso obrigatório considera as etapas produtivas do CSV. O ampliado acompanha também Separação e Embalagem como etapas complementares. A consulta usa baixas confirmadas e sincroniza em segundo plano.</p></details>
           {missingOnly && data.filtered_records > 3 && <Button variant="outline" size="sm" aria-expanded={missingExpanded} onClick={() => { setMissingExpanded(value => !value); setPage(1); setPieceId(null); }}>{missingExpanded ? 'Recolher produtos' : 'Ver mais produtos'}</Button>}
-          {(!missingOnly || missingExpanded) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={(pagedReads ? !data.has_more : data.page>=pageCount) || !canSelect} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
+          {showingAll && allRows.error && <p role="alert" className="text-xs text-destructive">{allRows.error}</p>}
+          {(!missingOnly || missingExpanded) && pageCount > 1 && (showingAll && allRows.rows
+            ? <Button variant="outline" size="sm" onClick={() => { setAllRows(null); goToPage(1); }}>Voltar às páginas</Button>
+            : <Button variant="outline" size="sm" disabled={!canSelect || Boolean(showingAll && allRows.loading)} onClick={showAllRows}>{showingAll && allRows.loading ? 'Carregando todas…' : `Ver todas (${number(data.filtered_records)})`}</Button>)}
+          {(!missingOnly || missingExpanded) && !(showingAll && allRows.rows) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => goToPage(data.page-1)}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={(pagedReads ? !data.has_more : data.page>=pageCount) || !canSelect} onClick={() => goToPage(data.page+1)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
         </div>
       </section>
 
