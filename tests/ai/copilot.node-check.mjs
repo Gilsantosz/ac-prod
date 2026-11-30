@@ -190,7 +190,7 @@ test('agent: the model chooses the piece search tool and answers from its result
  assert.equal(body.content, 'A espessura é 7 mm.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.model, '@cf/openai/gpt-oss-120b');
  assert.deepEqual(queries, ['filete miranda']);
  assert.equal(calls[0].model, '@cf/openai/gpt-oss-120b'); assert.equal(calls[0].input.reasoning_effort, 'low');
- assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
+ assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'cruzar_lote_pedido_carga', 'abrir_peca', 'preparar_etiquetas', 'planejar_ferias', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
  const toolMessage = calls[1].input.messages.find((message) => message.role === 'tool');
  assert.equal(toolMessage.tool_call_id, 'c1');
  const assistantTurn = calls[1].input.messages.find((message) => message.role === 'assistant' && message.tool_calls);
@@ -468,4 +468,59 @@ test('discovery search speaks Portuguese and drops write functions', async () =>
  FOUND.functions.push(write);
  try { assert.doesNotMatch(await runTool('descobrir_sistema', { termos: 'reposição' }, toolCtx(discoveryFetch(calls))), /admin_delete/); } finally { FOUND.functions.pop(); }
  assert.equal(calls[0].url.searchParams.get('p_terms'), 'replacement');
+});
+const { routeToAgent } = await import('../../shared/consultationSearchIntent.mjs');
+test('routing: natural questions go to the agent, search commands stay on the free shortcut', () => {
+ for (const question of ['A peça 00012345 já passou no bordo?', 'bom dia, quantas peças faltam no pedido 55', 'o lote 16081 já foi embalado', 'me fala a situação do pedido 123',
+  'onde fica a peça 00012345', 'tem alguma reposição parada', 'situação do lote 16081', 'cor do mdf do lote 16081', 'Qual a última coleta no sistema?']) assert.equal(routeToAgent(question), true, question);
+ for (const question of ['Quais as medidas da peça 00012345?', 'lote 16081', 'pedido 123', 'buscar peça 00012345', '00012345', 'pendentes no lote 16081', 'abrir consulta', 'bom dia', 'oi, tudo bem?']) assert.equal(routeToAgent(question), false, question);
+});
+
+const BATCH = '44444444-4444-4444-8444-444444444444'; const PIECE = '55555555-5555-4555-8555-555555555555';
+test('composition: crosses load, order and lot, counting only linked pieces', async () => {
+ const calls = []; const actions = [];
+ const lot = (id, order) => ({ id, pcp_import_batch_id: BATCH, order_number: order, lot_code: 'L1', customer_name: 'Cliente' });
+ const piece = (lotId, status) => ({ lot_id: lotId, status, current_stage: 'edge' });
+ const fetcher = async (url, options = {}) => { const u = new URL(url); calls.push({ u, method: options.method || 'GET' });
+  if (u.pathname.endsWith('/pcp_order_load_assignments')) return Response.json([{ batch_id: BATCH, order_number: '500', load_code: 'C10' }]);
+  if (u.pathname.endsWith('/promob_import_batches')) return Response.json([{ id: BATCH, general_lot_code: '16081' }]);
+  if (u.pathname.endsWith('/production_lots')) return Response.json([lot('l500', '500'), lot('l999', '999')]);
+  assert.equal(u.searchParams.get('lot_id'), 'in.("l500")');
+  return Response.json([piece('l500', 'completed'), piece('l500', 'planned')]); };
+ const out = JSON.parse(await runTool('cruzar_lote_pedido_carga', { lote: '16081', carga: 'C10' }, { ...toolCtx(fetcher), onAction: (a) => actions.push(a) }));
+ assert.deepEqual(out.totais, { pedidos: 1, pecas: 2, concluidas: 1, faltando: 1, bloqueadas: 0, reposicoes: 0 });
+ assert.deepEqual(out.pedidos[0].cargas, ['C10']); assert.deepEqual(out.pedidos[0].faltando_por_etapa, { edge: 1 });
+ assert.ok(calls.every((call) => call.method === 'GET'));
+ assert.deepEqual(actions.map((a) => a.path), [`/consulta-pedidos?kind=general_lot&id=${BATCH}`, '/consulta-pedidos?kind=load&id=C10']);
+ assert.match(await runTool('cruzar_lote_pedido_carga', {}, toolCtx(fetcher)), /Informe ao menos um/);
+});
+test('composition: unknown load is reported without reading pieces', async () => {
+ const calls = [];
+ const out = await runTool('cruzar_lote_pedido_carga', { carga: 'X1' }, toolCtx(async (url) => { calls.push(url); return Response.json([]); }));
+ assert.match(out, /sem pedidos atribuídos/); assert.equal(calls.length, 1);
+});
+test('piece: abrir_peca attaches the drawing and 3D button', async () => {
+ const actions = [];
+ const fetcher = async () => Response.json({ rows: [{ id: PIECE, traceability_code: '00012345', piece_name: 'Lateral' }], exact_piece_id: PIECE, sector_id: SECTOR });
+ await runTool('abrir_peca', { codigo: '00012345' }, { ...toolCtx(fetcher), onAction: (a) => actions.push(a) });
+ assert.deepEqual(actions, [{ label: 'Ver desenho e 3D · 00012345', action: 'open_piece_detail', pieceId: PIECE }]);
+});
+test('labels: prepares buttons without writing anything', async () => {
+ const actions = []; const methods = [];
+ const fetcher = async (url, options = {}) => { methods.push(options.method || 'GET'); const u = new URL(url);
+  return Response.json(u.pathname.endsWith('/promob_import_batches') ? [{ id: BATCH }] : []); };
+ const ctx = { ...toolCtx(fetcher), onAction: (a) => actions.push(a) };
+ const out = await runTool('preparar_etiquetas', { lote: '16081', somente_faltantes: true }, ctx);
+ await runTool('preparar_etiquetas', { carga: 'C10', pedido: '500' }, ctx);
+ assert.match(out, /Nada foi gravado/);
+ assert.deepEqual(actions.map((a) => [a.action, a.kind, a.id, a.missingOnly, a.order]), [['open_labels', 'general_lot', BATCH, true, undefined], ['open_labels', 'load', 'C10', false, '500']]);
+ assert.ok(methods.every((method) => method === 'GET'));
+ assert.match(await runTool('preparar_etiquetas', {}, ctx), /Informe o lote/);
+});
+test('vacations: opens the system generator filtered by cells, shifts and window', async () => {
+ const actions = []; const calls = [];
+ const out = await runTool('planejar_ferias', { de: '2027-01-01', ate: '2027-07-31', celulas: ['Embalagem', 'Marcenaria'], turnos: ['2º Turno'] }, { ...toolCtx(async (url) => { calls.push(url); return Response.json([]); }), onAction: (a) => actions.push(a) });
+ assert.match(out, /Nada é salvo/); assert.equal(calls.length, 0);
+ assert.equal(actions[0].path, '/ferias?tab=generator&from=2027-01-01&to=2027-07-31&gerar=1&cell=Embalagem&cell=Marcenaria&shift=2');
+ assert.match(await runTool('planejar_ferias', { de: '2027-01-01', ate: '2028-07-31' }, toolCtx(async () => Response.json([]))), /12 meses/);
 });

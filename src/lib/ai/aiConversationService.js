@@ -62,12 +62,12 @@ async function request(path, { payload, signal } = {}) {
   }
 }
 export const getConversationStatus = (signal) => request('status', { signal });
-export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, webSearch = false, signal, queryClient } = {}) {
+export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, signal, queryClient } = {}) {
   const workspace = getWorkspaceContext();
   if (workspace) sectorId = workspace.id;
   // Com setor aberto, só códigos, cumprimentos e navegação ficam no atalho local;
   // o resto vai ao agente do Worker, que consulta e cruza os dados do sistema.
-  if (!webSearch && (!sectorId || !routeToAgent(question, history))) {
+  if (!sectorId || !routeToAgent(question, history)) {
     const consultation = await answerConsultationQuestion(question, { user, history, includeData, signal, queryClient });
     if (consultation) {
       if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
@@ -77,8 +77,9 @@ export async function askConversation(question, { user, history = [], includeDat
   }
   const started = performance.now();
   const answer = await request('chat', { payload: { question,
-    history: webSearch ? [] : history.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
-    includeData, sectorId: webSearch ? '' : sectorId, cell: webSearch ? '' : cell, days, webSearch }, signal });
+    history: history.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
+    // Pesquisa externa nunca é pedida: o agente responde só com os dados do sistema.
+    includeData, sectorId, cell, days, webSearch: false }, signal });
   if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
   // Gráficos do agente: só dados agregados válidos chegam à tela.
@@ -88,8 +89,8 @@ export async function askConversation(question, { user, history = [], includeDat
   signal?.addEventListener('abort', stopAudit, { once: true });
   const auditTimer = setTimeout(stopAudit, 3000);
   try {
-    const audit = await abortable(recordAiRequest({ user, requestType: 'question', prompt: question, intent: webSearch ? 'conversation_web' : 'conversation_advisory',
-      filters: { sectorId: webSearch ? '' : sectorId, cell: webSearch ? '' : cell, days, includeData }, responseSummary: answer.content.slice(0, 1600),
+    const audit = await abortable(recordAiRequest({ user, requestType: 'question', prompt: question, intent: 'conversation_advisory',
+      filters: { sectorId, cell, days, includeData }, responseSummary: answer.content.slice(0, 1600),
       sourceTables: Object.keys(answer.snapshot?.coverage || {}), durationMs: Math.round(performance.now() - started) }), auditController.signal);
     if (!audit?.persisted) answer.auditWarning = 'A resposta foi gerada, mas a auditoria não confirmou o salvamento.';
   } catch { answer.auditWarning = 'A resposta foi gerada, mas o registro de auditoria não foi confirmado.'; }

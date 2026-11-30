@@ -4,6 +4,9 @@
 import { callModel } from './copilot-models.mjs';
 import { lookupPiece, describePiece } from './copilot-pieces.mjs';
 import { CATALOG, OPERATORS, buildCatalogQuery } from './copilot-catalog.mjs';
+import { crossComposition, openPiece } from './copilot-composition.mjs';
+import { prepareLabels } from './copilot-labels.mjs';
+import { planVacations } from './copilot-vacations.mjs';
 import { UNAVAILABLE, buildFunctionQuery, describeFound, discover, redact } from './copilot-discovery.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
@@ -64,6 +67,26 @@ export const TOOLS = [
     name: 'listar_lotes_em_andamento',
     description: 'Lista os lotes gerais em andamento do setor com o progresso de cada um (peças concluídas, pendentes, faltantes documentadas e percentual). Use para perguntas sobre lotes atrasados, quase prontos ou situação geral da produção.',
     parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: {
+    name: 'cruzar_lote_pedido_carga',
+    description: 'Cruza lote, pedido e carga: informe um, dois ou os três e receba os pedidos que atendem à combinação, com lote geral, cliente, cargas, peças, concluídas, faltantes por etapa, bloqueadas e reposições. Use para "o que falta na carga X", "o pedido Y está em qual carga", "situação do lote Z na carga X". Anexa botões para abrir o lote e a carga.',
+    parameters: { type: 'object', properties: { lote: { type: 'string' }, pedido: { type: 'string' }, carga: { type: 'string' } } } } },
+  { type: 'function', function: {
+    name: 'abrir_peca',
+    description: 'Localiza uma peça pelo código e anexa no chat o botão que abre o desenho, a visão 3D, o roteiro e a posição no processo. Use sempre que o usuário pedir para ver, desenhar, mostrar ou detalhar uma peça.',
+    parameters: { type: 'object', properties: { codigo: { type: 'string', description: 'Código de rastreabilidade, usinagem ou etiqueta.' } }, required: ['codigo'] } } },
+  { type: 'function', function: {
+    name: 'preparar_etiquetas',
+    description: 'Anexa no chat o botão que abre a lista de peças para imprimir ou baixar etiquetas (todas, só as faltantes ou peças escolhidas) e para pedir reposição (refazer peça) com confirmação do usuário. Use sempre que pedirem etiqueta, reimpressão, refazer ou repor peça. Você não grava nada: o usuário confirma no botão.',
+    parameters: { type: 'object', properties: { lote: { type: 'string' }, pedido: { type: 'string' }, carga: { type: 'string' },
+      pecas: { type: 'array', items: { type: 'string' }, description: 'Códigos das peças escolhidas.' }, somente_faltantes: { type: 'boolean' } } } } },
+  { type: 'function', function: {
+    name: 'planejar_ferias',
+    description: 'Monta o planejamento de férias de um grupo (células e turnos) numa janela de datas usando o gerador automático do sistema, que só inclui quem tem período aquisitivo com saldo permitido na janela e respeita prazo de concessão e cobertura da equipe. Anexa o botão que abre a proposta pronta para revisão. Use para planejar, distribuir ou agendar férias.',
+    parameters: { type: 'object', properties: {
+      de: { type: 'string', description: 'Início da janela, AAAA-MM-DD.' }, ate: { type: 'string', description: 'Fim da janela, AAAA-MM-DD (até 12 meses).' },
+      celulas: { type: 'array', items: { type: 'string' }, description: 'Nomes exatos das células (ex.: Embalagem, Marcenaria).' },
+      turnos: { type: 'array', items: { type: 'string' }, description: 'Turnos: 1, 2 ou 3.' } }, required: ['de', 'ate'] } } },
   { type: 'function', function: {
     name: 'descobrir_sistema',
     description: 'Procura no banco, ao vivo, as funções (as mesmas das telas: dashboard, desempenho, PCP, consulta, conciliação, reposição, relatórios) e as tabelas disponíveis para este usuário, inclusive as criadas recentemente. Use sempre que o catálogo principal não responder, ou quando a pergunta for sobre um indicador que uma tela calcula. Os nomes no banco são em inglês: busque com termos em inglês e português.',
@@ -226,6 +249,7 @@ async function callFunction(args, { headers, fetcher }) {
 /** Executa uma ferramenta e devolve o texto entregue ao modelo. `ctx.onSnapshot` recebe o resumo de produção. */
 export async function runTool(name, args, ctx) {
   const { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot } = ctx;
+  if (name !== 'montar_grafico' && TOOLS.some((tool) => tool.function.name === name)) ctx.onStep?.(name);
   try {
     if (name === 'consultar_producao') {
       const days = Math.min(31, Math.max(1, Math.round(Number(args.dias) || body.days || 7)));
@@ -267,6 +291,21 @@ export async function runTool(name, args, ctx) {
     if (name === 'descobrir_sistema') {
       const found = await discover({ database: DATABASE, headers: scoped(headers, body.sectorId), fetcher, terms: String(args.termos || ''), limit: 10 });
       return truncate(found ? describeFound(found) : { erro: UNAVAILABLE });
+    }
+    if (name === 'cruzar_lote_pedido_carga') {
+      try { return truncate(await crossComposition(args, { database: DATABASE, headers: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
+      catch (error) { return truncate({ erro: error.message }); }
+    }
+    if (name === 'abrir_peca') {
+      try { return truncate(await openPiece(args, { sectorId: body.sectorId, headers, fetcher }, ctx.onAction)); }
+      catch (error) { return truncate({ erro: error.message }); }
+    }
+    if (name === 'preparar_etiquetas') {
+      try { return truncate(await prepareLabels(args, { database: DATABASE, sectorId: body.sectorId, headers, scopedHeaders: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
+      catch (error) { return truncate({ erro: error.message }); }
+    }
+    if (name === 'planejar_ferias') {
+      try { return truncate(planVacations(args, ctx.onAction)); } catch (error) { return truncate({ erro: error.message }); }
     }
     if (name === 'consultar_funcao') return truncate(await callFunction(args, { headers: scoped(headers, body.sectorId), fetcher }));
     if (name === 'agrupar_dados') {

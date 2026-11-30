@@ -8,6 +8,12 @@ import { cn } from '@/lib/utils';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import ChatCharts from './ChatCharts';
 import ChatRichText from './ChatRichText';
+import AnswerActions from './AnswerActions';
+import { isLabelsAction } from './chatActions';
+import JumpToLatest from './JumpToLatest';
+import TypedAnswer from './TypedAnswer';
+import WorkingStatus from './WorkingStatus';
+import { useChatFollow } from './useChatFollow';
 import { sanitizeChatCharts } from '@/lib/ai/chatCharts';
 
 // O motor do Copilot (intenções, consultas, ações) só é baixado quando o chat
@@ -18,6 +24,7 @@ const preloadAssistant = () => { loadAssistantEngine().catch(() => {}); loadActi
 
 // Desenho e 3D da peça abertos sobre a tela atual, sem navegar.
 const PieceDetailDialog = lazy(() => import('@/components/consultation/PieceDetailDialog'));
+const ChatLabelsDialog = lazy(() => import('./ChatLabelsDialog'));
 
 const WELCOME = {
   id: 'welcome',
@@ -69,6 +76,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [pieceDetail, setPieceDetail] = useState(null);
+  const [labels, setLabels] = useState(null);
   const pieceDetailRef = useRef(null);
   pieceDetailRef.current = pieceDetail;
   const [input, setInput] = useState('');
@@ -76,12 +84,18 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   const [messages, setMessages] = useState(() => loadMessages(scopeKey));
   const [lastLotCode, setLastLotCode] = useState('');
   const [conversationContext, setConversationContext] = useState(emptyContext);
-  const endRef = useRef(null);
+  const follow = useChatFollow({ messages, loading, enabled: open });
+  const typed = (id) => setMessages((current) => current.map((message) => (message.id === id ? { ...message, typing: false } : message)));
   const active = useRef(null);
   const revision = useRef(0);
   const busy = useRef(false);
+  const [unread, setUnread] = useState(false);
+  const openRef = useRef(open);
+  openRef.current = open;
 
   useEffect(() => () => { revision.current += 1; active.current?.abort(); }, []);
+  // A bolinha verde indica só resposta nova ainda não vista.
+  useEffect(() => { if (open) setUnread(false); }, [open]);
 
   const isCurrent = (request) => revision.current === request.revision && !request.controller.signal.aborted && getWorkspaceContext() === request.workspace;
   const beginRequest = () => {
@@ -103,14 +117,14 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
     }
   }, [persistedMessages, scopeKey]);
 
-  useEffect(() => {
-    if (open) endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
-  }, [messages, loading, open]);
+  // Ao abrir, mostra a última mensagem.
+  const { jump } = follow;
+  useEffect(() => { if (open) jump(); }, [open, jump]);
 
   useEffect(() => {
     const closeOnEscape = (event) => {
       // Com o desenho aberto, o Esc fecha só o modal e a conversa continua.
-      if (event.key === 'Escape' && !pieceDetailRef.current) setOpen(false);
+      if (event.key === 'Escape' && !pieceDetailRef.current && !document.querySelector('[role="dialog"]')) setOpen(false);
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
@@ -119,6 +133,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   const clearConversation = () => {
     revision.current += 1; active.current?.abort(); active.current = null; busy.current = false; setLoading(false); setInput('');
     setMessages([WELCOME]);
+    setUnread(false);
     setLastLotCode('');
     setConversationContext(emptyContext());
   };
@@ -133,9 +148,10 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
       setConversationContext((current) => ({ ...current, pendingAction: answer.pendingAction }));
     }
     const { openPieceId, ...message } = answer;
+    if (!openRef.current) setUnread(true);
     setMessages((current) => [
       ...current,
-      { id: `assistant-${Date.now()}`, role: 'assistant', ...message },
+      { id: `assistant-${Date.now()}`, role: 'assistant', ...message, typing: true },
     ]);
     if (openPieceId) setPieceDetail(openPieceId);
   };
@@ -178,6 +194,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
 
   const goTo = (path) => {
     if (!path) return;
+    if (!/^\/(?!\/)/.test(path)) return; // só páginas do próprio sistema
     navigate(path);
     setOpen(false);
   };
@@ -186,6 +203,10 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
     if (busy.current) return;
     if (!action?.action) {
       goTo(action?.path);
+      return;
+    }
+    if (action.action === 'open_labels') {
+      if (isLabelsAction(action)) setLabels(action);
       return;
     }
     if (action.action === 'open_piece_detail') {
@@ -283,7 +304,8 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
             </button>
           </header>
 
-          <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-4 bg-background/45">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={follow.logRef} onScroll={follow.onScroll} className="flex-1 overflow-y-auto px-3.5 py-4 space-y-4 bg-background/45">
             {messages.map((message) => (
               <div key={message.id} className={cn('flex gap-2.5', message.role === 'user' && 'justify-end')}>
                 {message.role === 'assistant' && (
@@ -298,9 +320,10 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
                       ? 'bg-foreground text-background border-foreground'
                       : 'bg-card text-foreground border-border/80',
                   )}>
-                    {message.role === 'assistant' ? <ChatRichText text={message.content} /> : message.content}
+                    {message.role === 'assistant' ? <TypedAnswer text={message.content} active={Boolean(message.typing)} onGrow={follow.grow} onDone={() => typed(message.id)}>{(shown) => <ChatRichText text={shown} />}</TypedAnswer> : message.content}
                   </div>
-                  {message.role === 'assistant' && <ChatCharts charts={message.charts} />}
+                  {!message.typing && message.role === 'assistant' && <ChatCharts charts={message.charts} />}
+                  {!message.typing && message.role === 'assistant' && !message.error && message.id !== 'welcome' && <AnswerActions message={message} />}
                   {!!message.actions?.length && (
                     <div className="flex flex-wrap gap-1.5">
                       {message.actions.map((action) => (
@@ -339,14 +362,16 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
                 <div className="w-7 h-7 rounded-md bg-[#76FB91] text-black flex items-center justify-center shrink-0">
                   <Bot className="w-4 h-4" />
                 </div>
-                <div className="h-9 px-3 rounded-lg border border-border bg-card flex items-center gap-1" aria-label="Consultando dados">
-                  <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-pulse" />
-                  <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-pulse [animation-delay:120ms]" />
-                  <span className="w-1.5 h-1.5 bg-muted-foreground rounded-full animate-pulse [animation-delay:240ms]" />
+                <div className="h-9 px-3 rounded-lg border border-border bg-card flex items-center text-xs text-muted-foreground" aria-label="Consultando dados">
+                  <WorkingStatus text="Consultando…" />
                 </div>
               </div>
             )}
-            <div ref={endRef} />
+            <div ref={follow.endRef} className="h-px" />
+          </div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
+            <JumpToLatest away={follow.away} unseen={follow.unseen} loading={loading} onClick={follow.jump} />
+          </div>
           </div>
 
           <footer className="border-t border-border bg-card p-3 shrink-0">
@@ -393,18 +418,27 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
         </section>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        onPointerEnter={preloadAssistant}
-        onFocus={preloadAssistant}
-        className="pointer-events-auto ml-auto w-14 h-14 rounded-full bg-[#00522d] text-[#fff200] border-2 border-white shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform relative"
-        aria-label={open ? 'Fechar Copilot Industrial' : 'Abrir Copilot Industrial'}
-        title={open ? 'Fechar Copilot Industrial' : 'Abrir Copilot Industrial'}
-      >
-        {open ? <MessageCircle className="w-6 h-6" /> : <Sparkles className="w-6 h-6" />}
-        {!open && <span className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-[#76FB91] border-2 border-[#00522d]" />}
-      </button>
+      <div className="relative ml-auto w-14">
+        {!open && loading && (
+          <div role="status" aria-label="Copilot pensando" className="absolute -top-9 right-0 flex h-7 items-center gap-1 rounded-full rounded-br-sm border border-border bg-card px-3 shadow-lg">
+            {[0, 150, 300].map((delay) => <span key={delay} className="h-1.5 w-1.5 rounded-full bg-emerald-600 motion-safe:animate-bounce" style={{ animationDelay: `${delay}ms` }} />)}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          onPointerEnter={preloadAssistant}
+          onFocus={preloadAssistant}
+          className="pointer-events-auto w-14 h-14 rounded-full bg-[#00522d] text-[#fff200] border-2 border-white shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform relative"
+          aria-label={open ? 'Fechar Copilot Industrial' : 'Abrir Copilot Industrial'}
+          title={open ? 'Fechar Copilot Industrial' : unread ? 'Copilot respondeu' : 'Abrir Copilot Industrial'}
+        >
+          {open ? <MessageCircle className="w-6 h-6" /> : <Sparkles className="w-6 h-6" />}
+          {!open && !loading && unread && <span data-testid="copilot-unread" className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#76FB91] border-2 border-[#00522d]" />}
+        </button>
+        <span role="status" className="sr-only">{!open && !loading && unread ? 'O Copilot respondeu.' : ''}</span>
+      </div>
+      {labels && <Suspense fallback={null}><ChatLabelsDialog request={labels} onClose={() => setLabels(null)} /></Suspense>}
       {pieceDetail && <Suspense fallback={null}><PieceDetailDialog pieceId={pieceDetail} onClose={() => setPieceDetail(null)} /></Suspense>}
     </div>
   );

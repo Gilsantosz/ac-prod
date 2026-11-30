@@ -28,8 +28,8 @@ export const CATALOG = {
     columns: ['id', 'order_number', 'order_code', 'system_order_number', 'customer_order_number', 'load_number', 'customer_name', 'customer_trade_name', 'city', 'state', 'delivery_region', 'delivery_date', 'finalization_date', 'priority', 'status', 'created_at'],
   },
   production_pieces: {
-    about: 'Peças físicas (código de rastreabilidade de 8 dígitos, medidas em mm, material, etapa atual, status, rota, reposição, bloqueio).',
-    columns: ['id', 'traceability_code', 'piece_code', 'piece_name', 'description', 'material', 'color', 'length', 'width', 'thickness', 'quantity', 'environment_name', 'module_name', 'current_stage', 'status', 'production_status', 'route_steps', 'completed_steps', 'is_replacement', 'replacement_status', 'is_blocked', 'block_reason', 'is_rework', 'packaging_status', 'lot_code', 'general_lot_code', 'order_number', 'customer_name', 'pcp_import_batch_id', 'is_active', 'updated_at'],
+    about: 'Peças físicas (código de rastreabilidade de 8 dígitos, medidas em mm, material, etapa atual, status, rota, reposição, bloqueio). order_number, general_lot_code e pcp_import_batch_id costumam estar vazios: o vínculo com pedido é lot_id → production_lots.id.',
+    columns: ['id', 'lot_id', 'traceability_code', 'piece_code', 'piece_name', 'description', 'material', 'color', 'length', 'width', 'thickness', 'quantity', 'environment_name', 'module_name', 'current_stage', 'status', 'production_status', 'route_steps', 'completed_steps', 'is_replacement', 'replacement_status', 'is_blocked', 'block_reason', 'is_rework', 'packaging_status', 'lot_code', 'general_lot_code', 'order_number', 'customer_name', 'pcp_import_batch_id', 'is_active', 'updated_at'],
   },
   replacement_orders: {
     about: 'Reposições de peças (código, motivo, status, célula de origem, defeito, datas de aprovação/liberação/conclusão).',
@@ -47,6 +47,7 @@ export const CATALOG = {
     about: 'Não conformidades de qualidade (defeito, quantidade, severidade, disposição, status, célula, 6M, prazos).',
     columns: ['id', 'nc_code', 'defect_code', 'defect_name', 'quantity', 'severity', 'disposition', 'status', 'six_m_category', 'cell_name', 'stage_name', 'operator_name', 'lot_code', 'order_number', 'customer_name', 'detected_at', 'opened_at', 'deadline', 'closed_at', 'created_at'],
   },
+  pcp_order_load_assignments: { about: 'Vínculo entre carga e pedido de cada lote importado (para cruzar lote, pedido e carga use cruzar_lote_pedido_carga).', columns: ['batch_id', 'order_number', 'load_code', 'updated_at'] },
   customer_covers: {
     about: 'Capas de cliente do lote geral (código da capa, status, fechamento e expedição).',
     columns: ['id', 'general_lot_code', 'customer_name_exact', 'cover_code', 'status', 'closed_at', 'shipped_at', 'created_at'],

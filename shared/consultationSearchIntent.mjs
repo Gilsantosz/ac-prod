@@ -216,20 +216,45 @@ export function consultationNavigationAnswer(intent) {
 }
 
 /**
+ * Pergunta ou pedido em linguagem natural (interrogação, "quantas…", "me diga…",
+ * "a peça já passou…"), em oposição a um comando de busca ("lote 16081",
+ * "buscar peça 00012345", "pendentes no pedido 55").
+ */
+export function isNaturalQuestion(question) {
+  const text = normalize(question);
+  return text.includes('?')
+    || /\b(qual|quais|quanto|quanta|quantos|quantas|quem|quando|onde|aonde|como|cade|porque|por que|o que|que dia|que horas)\b/.test(text)
+    || /\b(me (diga|diz|fala|fale|informe|informa|explica|explique|conta|ajude|ajuda|passa|passe|de)|preciso|quero|queria|gostaria|pode|poderia|consegue|voce|vc|sera|tem como|saber)\b/.test(text)
+    || /^(e )?(tem|ha|existe\w*|ja|esta|estao|foi|foram|falta|faltam)\b/.test(text)
+    || /\b(situacao|status|andamento|resumo|detalhes?|informac\w*|historico|medidas? d[aeo]s?)\b/.test(text)
+    || /\b(ja (foi|foram|passou|passaram|saiu|ficou|esta)|foi (produzid|embalad|expedid|cortad|bipad|coletad)\w*|passou por|ainda (falta|nao))\b/.test(text);
+}
+
+const GREETING = /^(oi|ola|bom dia|boa tarde|boa noite|obrigad\w*|valeu)\b[\s,.!:;-]*/;
+const NAVIGATION = /^(abrir|abra|abre|ir para|va para|me leve)\b|^onde fica (a |o )?(tela|pagina|aba|menu|opcao|botao)\b|^como (eu )?(registr|lanc|fac|faz|uso|usar|abr)/;
+
+/**
  * Com um setor aberto, decide quem responde: o agente (IA com as pesquisas do
- * sistema) ou os atalhos locais (grátis, instantâneos e exatos). Atalho quando a
- * consulta tem alvo concreto (pedido, lote, peça — com ou sem filtros de medida,
- * cor ou material), pede esclarecimento de um filtro inválido, ou é cumprimento ou
- * navegação. Agente para análise, perguntas sem alvo e tudo que os atalhos não entendem.
+ * sistema) ou os atalhos locais (grátis, instantâneos e exatos). Toda pergunta em
+ * linguagem natural vai ao agente; o atalho fica para comando de busca com alvo
+ * concreto, medidas de uma peça por código, esclarecimento de filtro, cumprimento
+ * e navegação.
  */
 export function routeToAgent(question, history = []) {
   if (asksForAnalysis(question)) return true;
-  const text = normalize(question);
-  if (/^(oi|ola|bom dia|boa tarde|boa noite|obrigad\w*|valeu)\b/.test(text)
-    || /^(abrir|abra|abre|ir para|va para|me leve|onde fica|como (registr|lanc|fac|uso|abr))/.test(text)) return false;
+  const greeted = normalize(question);
+  const text = greeted.replace(GREETING, '');
+  if (!text || (text !== greeted && /^(tudo bem|tudo bom|copilot\w*|pessoal)?[\s?!.]*$/.test(text))) return false;
+  if (NAVIGATION.test(text)) return false;
   const intent = history.length ? consultationIntentFromHistory(question, history) : parseConsultationQuestion(question);
+  // Filtro inválido pede esclarecimento; medidas/material de uma peça por código têm
+  // resposta exata e grátis na própria consulta.
+  if (intent?.clarification) return false;
+  if (intent && !intent.requiresTarget && intent.request?.searchMode === 'barcode' && !intent.request.kind
+    && /\b(medidas?|espessura|comprimento|largura|dimens\w*|tamanho|material)\b/.test(text)) return false;
+  if (isNaturalQuestion(text)) return true;
   if (intent) {
-    if (intent.clarification || !(intent.requiresTarget || intent.help)) return false;
+    if (!(intent.requiresTarget || intent.help)) return false;
     // Filtro de peça (medida, descrição) sem lote/pedido: o atalho pede o alvo, sem
     // reaproveitar contexto antigo. Perguntas sem alvo e sem esse filtro vão ao agente.
     return !(intent.request?.pieceSearch || intent.request?.measure);
