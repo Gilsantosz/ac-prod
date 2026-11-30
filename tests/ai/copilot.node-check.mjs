@@ -489,7 +489,7 @@ test('composition: crosses load, order and lot, counting only linked pieces', as
   return Response.json([piece('l500', 'completed'), piece('l500', 'planned')]); };
  const out = JSON.parse(await runTool('cruzar_lote_pedido_carga', { lote: '16081', carga: 'C10' }, { ...toolCtx(fetcher), onAction: (a) => actions.push(a) }));
  assert.deepEqual(out.totais, { pedidos: 1, pecas: 2, concluidas: 1, faltando: 1, bloqueadas: 0, reposicoes: 0 });
- assert.deepEqual(out.pedidos[0].cargas, ['C10']); assert.deepEqual(out.pedidos[0].faltando_por_etapa, { edge: 1 });
+ assert.deepEqual(out.pedidos[0].cargas, ['C10']); assert.deepEqual(out.pedidos[0].faltando_por_etapa, { Bordo: 1 });
  assert.ok(calls.every((call) => call.method === 'GET'));
  assert.deepEqual(actions.map((a) => a.path), [`/consulta-pedidos?kind=general_lot&id=${BATCH}`, '/consulta-pedidos?kind=load&id=C10']);
  assert.match(await runTool('cruzar_lote_pedido_carga', {}, toolCtx(fetcher)), /Informe ao menos um/);

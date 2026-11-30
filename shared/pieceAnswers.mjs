@@ -1,6 +1,6 @@
 // Texto das respostas sobre peças (Copilot do chat e Worker). Funções puras:
 // recebem as linhas já autorizadas de search_mobile_pieces_v1.
-const STAGES = { cut: 'Corte', edge: 'Bordo', cnc: 'Usinagem CNC', drill: 'Furação', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem', shipping: 'Expedição' };
+export const STAGES = { cut: 'Corte', edge: 'Bordo', cnc: 'Usinagem CNC', drill: 'Furação', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem', shipping: 'Expedição' };
 const STATUS = { planned: 'Planejada', in_progress: 'Em produção', completed: 'Concluída', blocked: 'Bloqueada', cancelled: 'Cancelada' };
 const number = value => {
   const parsed = Number(value);

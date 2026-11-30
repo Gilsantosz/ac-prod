@@ -2,6 +2,7 @@
 // Só leitura por GET, com o JWT e o setor do usuário: valem as mesmas permissões das telas.
 import { consultationSearchHref, isConsultationLoadCode } from '../shared/consultationSearchIntent.mjs';
 import { lookupPiece, describePiece } from './copilot-pieces.mjs';
+import { STAGES } from '../shared/pieceAnswers.mjs';
 
 const PAGE = 1000;
 const MAX_PIECES = 5000;
@@ -80,7 +81,7 @@ export async function crossComposition(args, scope, onAction) {
       cargas: loadsOf(lot.pcp_import_batch_id, lot.order_number), pecas: 0, concluidas: 0, faltando: 0, faltando_por_etapa: {}, bloqueadas: 0, reposicoes: 0 };
     item.pecas += 1;
     if (piece.status === 'completed') item.concluidas += 1;
-    else if (piece.status !== 'cancelled') { item.faltando += 1; const stage = piece.current_stage || 'sem etapa'; item.faltando_por_etapa[stage] = (item.faltando_por_etapa[stage] || 0) + 1; }
+    else if (piece.status !== 'cancelled') { item.faltando += 1; const stage = STAGES[piece.current_stage] || piece.current_stage || 'sem etapa'; item.faltando_por_etapa[stage] = (item.faltando_por_etapa[stage] || 0) + 1; }
     if (piece.is_blocked) item.bloqueadas += 1;
     if (piece.is_replacement) item.reposicoes += 1;
     orders.set(key, item);
