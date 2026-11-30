@@ -9,7 +9,7 @@ description: Como o Copilot Industrial do Leo Flow funciona como agente (gpt-oss
 
 1. **Atalhos sem IA, no app** (`src/lib/assistant/leoAssistant.js`, `src/lib/ai/*Service.js`): perguntas diretas (lote, pedido, peça por código) são respondidas pelas buscas do sistema, sem gastar cota. Mantenha-os: são grátis e instantâneos.
 2. **Worker `ac-prod2`** (`worker/copilot.mjs`): autentica o usuário (JWT do Supabase) e trata comandos de consulta. O restante vai para o agente.
-3. **Agente** (`worker/copilot-agent.mjs`): o modelo recebe as ferramentas e decide quais chamar, com até 4 passos e até 3 ferramentas por passo. No último passo, `tool_choice: 'none'` força a resposta final.
+3. **Agente** (`worker/copilot-agent.mjs`): o modelo recebe as ferramentas e decide quais chamar, com até 8 passos (`MAX_STEPS`) e até 3 ferramentas por passo. No último passo, `tool_choice: 'none'` força a resposta final.
 4. **Modelos** (`worker/copilot-models.mjs`):
    - Principal: `@cf/openai/gpt-oss-120b` com `reasoning_effort: 'low'`.
    - Reserva: Gemini (`GEMINI_MODEL`, padrão `gemini-3.5-flash-lite`) quando o Workers AI devolve o erro **3036** (cota grátis diária de 10 mil neurons esgotada) e como segunda opinião (ver abaixo).
@@ -29,19 +29,36 @@ description: Como o Copilot Industrial do Leo Flow funciona como agente (gpt-oss
 - Nunca mude para um modelo da lista "requires Workers Paid" nem ative o Workers Paid sem pedido explícito.
 - Erros passageiros do Workers AI (capacidade 3040, timeout) acionam a segunda opinião do Gemini, se houver chave; a cota esgotada (3036) também. Erros de acesso nunca.
 
+## Descoberta automática (todo o sistema)
+
+A função `copilot_discover_v1` lê o catálogo do Postgres na hora da pergunta. **Tabela, visão ou função nova aparece para o Copilot assim que a migração é aplicada, sem editar o Worker.**
+
+Para aparecer:
+- Tabela com RLS ligado (ou visão `security_invoker`) e `select` para `authenticated`.
+- Função em `public`, com `execute` para `authenticated`, parâmetros nomeados e nome que não comece com verbo de escrita (`create_`, `update_`, `set_`, `process_`…). Prefira nomes de leitura (`get_`, `list_`, `search_`).
+- Para o modelo entender melhor, descreva na própria migração: `comment on function public.get_x_v1(...) is 'O que responde, em português';`.
+
+Ficam de fora, no banco e no Worker, nomes e colunas de senha, token, credencial, sessão, e-mail, telefone e integrações (`worker/copilot-discovery.mjs` repete o filtro). A segurança de escrita não depende de nomes: tudo é chamado por **GET**, que o PostgREST executa em transação somente leitura.
+
 ## Ferramentas atuais
 
 | Ferramenta | Fonte (sempre com JWT do usuário e `x-client-info` do setor) |
 |---|---|
+| `consultar_dados` / `agrupar_dados` | Catálogo principal (`worker/copilot-catalog.mjs`) ou qualquer tabela achada pela descoberta. `agrupar_dados` lê até 5.000 linhas e avisa se for parcial |
+| `descobrir_sistema` / `consultar_funcao` | `copilot_discover_v1` + a RPC achada (GET) |
 | `consultar_producao` | `loadSnapshot` (`production_entries`, metas, paradas, não conformidades) |
 | `buscar_pecas` | RPC `search_mobile_pieces_v1` (GET) |
 | `listar_lotes_em_andamento` | RPC `list_order_consultation_lots_v1` (GET, STABLE) + `promob_import_batches` |
+| `ultimas_movimentacoes` | Bipagens (janelas de tempo) e apontamentos recentes |
+| `montar_grafico` | Gráfico a partir dos dados já consultados |
 
-As ferramentas só são oferecidas com "Consultar dados da operação" marcado e um setor válido.
+As ferramentas são oferecidas quando há um setor válido.
 
-## Como incluir uma pesquisa nova como ferramenta
+## Como incluir uma pesquisa
 
-1. A fonte precisa ser **só leitura**: tabela via GET ou RPC `STABLE`/`IMMUTABLE` chamada por GET. O teste `mockFetch` reprova qualquer método diferente de GET no banco.
+Normalmente **não precisa**: a descoberta automática já cobre. Crie uma ferramenta própria só quando a consulta precisar de tratamento no servidor (janelas de tempo, junção, resumo):
+
+1. A fonte precisa ser **só leitura**: tabela ou RPC chamada por GET. O teste `mockFetch` reprova qualquer método diferente de GET no banco.
 2. Adicione a definição em `TOOLS` (`worker/copilot-agent.mjs`), com nome em português, `description` dizendo **quando** usar e parâmetros com `description`.
 3. Implemente o ramo em `runTool`. Devolva um JSON compacto em português e um campo `erro` quando a leitura falhar ("não representa zero").
 4. Cite a ferramenta em `agentToolsPrompt()` (`worker/copilot-core.mjs`).

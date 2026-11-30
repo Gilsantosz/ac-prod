@@ -1,5 +1,5 @@
-// Catálogo de dados que o agente do Copilot pode consultar com a ferramenta
-// genérica consultar_dados. Só leitura (GET), com o JWT do usuário e o setor pedido:
+// Catálogo principal (tabelas mais usadas, descritas no prompt). As demais são
+// achadas pela descoberta automática (copilot-discovery.mjs). Só leitura (GET), com o JWT do usuário e o setor pedido:
 // valem as mesmas políticas RLS das telas. Só as colunas listadas aqui podem ser
 // lidas ou filtradas — campos sensíveis (credenciais, bloqueios de login) ficam fora.
 export const CATALOG = {
@@ -76,9 +76,10 @@ export function catalogPrompt() {
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
 /** Monta a consulta PostgREST validando tabela, colunas, operadores e limites. Lança Error em pedido inválido. */
-export function buildCatalogQuery(args) {
+export function buildCatalogQuery(args, discovered) {
   const table = String(args?.tabela || '');
-  const entry = CATALOG[table];
+  // Fora do catálogo principal, vale a entrada vinda da descoberta automática.
+  const entry = Object.hasOwn(CATALOG, table) ? CATALOG[table] : discovered;
   if (!entry) throw new Error(`Tabela não liberada: ${table || '(vazia)'}.`);
   const allowed = new Set(entry.columns);
   const requested = (Array.isArray(args.colunas) ? args.colunas : String(args.colunas || '').split(','))

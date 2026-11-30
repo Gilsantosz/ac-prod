@@ -190,7 +190,7 @@ test('agent: the model chooses the piece search tool and answers from its result
  assert.equal(body.content, 'A espessura é 7 mm.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.model, '@cf/openai/gpt-oss-120b');
  assert.deepEqual(queries, ['filete miranda']);
  assert.equal(calls[0].model, '@cf/openai/gpt-oss-120b'); assert.equal(calls[0].input.reasoning_effort, 'low');
- assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento']);
+ assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
  const toolMessage = calls[1].input.messages.find((message) => message.role === 'tool');
  assert.equal(toolMessage.tool_call_id, 'c1');
  const assistantTurn = calls[1].input.messages.find((message) => message.role === 'assistant' && message.tool_calls);
@@ -222,7 +222,7 @@ test('agent: stops calling tools after the step limit and forces a final answer'
   return input.tool_choice === 'none' ? { choices: [{ message: { content: 'Não encontrei a peça.' } }] }
    : { choices: [{ message: { content: '', tool_calls: [{ id: `x${choices.length}`, type: 'function', function: { name: 'buscar_pecas', arguments: '{"texto":"abc"}' } }] } }] }; };
  const body = await (await handleRequest(req({ question: 'ache abc', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
- assert.deepEqual(choices, ['auto', 'auto', 'auto', 'auto', 'auto', 'none']); assert.equal(body.content, 'Não encontrei a peça.');
+ assert.deepEqual(choices, [...Array(7).fill('auto'), 'none']); assert.equal(body.content, 'Não encontrei a peça.');
 });
 test('quota: when the free Cloudflare quota is exhausted, Gemini answers', async () => {
  resetQuotaMemory(); let geminiBody; let cfCalls = 0;
@@ -398,4 +398,74 @@ test('times: tool rows carry Brasília times computed on the server (the model m
  const [row] = withBrasiliaTimes([{ created_at: '2026-11-23T02:07:48.843519+00:00', occurred_at: '2026-11-23 02:07:49+00', date: '2026-11-22', cell_name: 'Bordo' }]);
  assert.equal(row.created_at_brasilia, '22/11/2026 23:07'); assert.equal(row.occurred_at_brasilia, '22/11/2026 23:07');
  assert.equal(row.date_brasilia, undefined); assert.equal(row.cell_name, 'Bordo');
+});
+
+const { runTool } = await import('../../worker/copilot-agent.mjs');
+const { redact, buildFunctionQuery } = await import('../../worker/copilot-discovery.mjs');
+const toolCtx = (fetcher) => ({ body: { sectorId: SECTOR, days: 7 }, profile: {}, headers: {}, fetcher, now: new Date() });
+const FOUND = { functions: [{ name: 'get_new_screen_v1', description: 'Indicador novo', args: [{ name: 'p_days', type: 'integer', required: true }, { name: 'p_cells', type: 'text[]', required: false }], returns: 'jsonb' },
+ { name: 'operator_login_v3', args: [], returns: 'jsonb' }], relations: [{ name: 'brand_new_table', kind: 'tabela', columns: [{ name: 'color', type: 'text' }, { name: 'quantity', type: 'numeric' }, { name: 'operator_email', type: 'text' }] },
+ { name: 'telegram_destinations', columns: [{ name: 'id', type: 'uuid' }] }] };
+const discoveryFetch = (calls, extra = () => null) => async (url, options = {}) => {
+ const target = new URL(url); calls.push({ url: target, method: options.method || 'GET', headers: options.headers });
+ if (target.pathname.endsWith('/rpc/copilot_discover_v1')) {
+  const name = target.searchParams.get('p_name');
+  return Response.json({ functions: FOUND.functions.filter((f) => !name || f.name === name), relations: FOUND.relations.filter((r) => !name || r.name === name) });
+ }
+ return extra(target) || Response.json([]);
+};
+test('discovery: new tables and functions appear without code changes, sensitive ones stay hidden', async () => {
+ const out = await runTool('descobrir_sistema', { termos: 'new screen' }, toolCtx(discoveryFetch([])));
+ assert.match(out, /get_new_screen_v1/); assert.match(out, /brand_new_table/); assert.match(out, /p_days: integer \(obrigatório\)/);
+ assert.doesNotMatch(out, /operator_login|telegram_destinations|operator_email/);
+});
+test('discovery: consultar_funcao calls the function with GET and sector header, redacting access data', async () => {
+ const calls = [];
+ const fetcher = discoveryFetch(calls, () => Response.json([{ total: 3, token_hash: 'x', nested: { report_email: 'a@b', ok: 1 }, updated_at: '2026-11-23T02:07:00Z' }]));
+ const out = await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: { p_days: 7, p_cells: ['Bordo', 'Corte'] } }, toolCtx(fetcher));
+ const rpc = calls.at(-1);
+ assert.equal(rpc.method, 'GET'); assert.equal(rpc.url.pathname, '/rest/v1/rpc/get_new_screen_v1');
+ assert.equal(rpc.url.searchParams.get('p_days'), '7'); assert.equal(rpc.url.searchParams.get('p_cells'), '{"Bordo","Corte"}');
+ assert.match(rpc.headers['x-client-info'], new RegExp(SECTOR));
+ assert.match(out, /"total":3/); assert.match(out, /22\/11\/2026 23:07/); assert.doesNotMatch(out, /token_hash|report_email/);
+});
+test('discovery: hidden or undeclared functions and parameters are refused before any call', async () => {
+ const calls = []; const ctx = toolCtx(discoveryFetch(calls));
+ assert.match(await runTool('consultar_funcao', { funcao: 'operator_login_v3' }, ctx), /não liberada/);
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: { select: '*' } }, ctx), /desconhecido/);
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1' }, ctx), /obrigatórios/);
+ assert.ok(calls.every((call) => call.url.pathname.endsWith('/rpc/copilot_discover_v1')));
+});
+test('discovery: consultar_dados reads a discovered table and keeps hidden columns out', async () => {
+ const calls = []; const ctx = toolCtx(discoveryFetch(calls));
+ await runTool('consultar_dados', { tabela: 'brand_new_table' }, ctx);
+ assert.equal(calls.at(-1).url.searchParams.get('select'), 'color,quantity');
+ assert.match(await runTool('consultar_dados', { tabela: 'brand_new_table', colunas: ['operator_email'] }, ctx), /não liberada/);
+ assert.match(await runTool('consultar_dados', { tabela: 'telegram_destinations' }, ctx), /Tabela não liberada/);
+});
+test('discovery: unavailable discovery is reported, never as empty data', async () => {
+ const ctx = toolCtx(async () => new Response('{}', { status: 404 }));
+ assert.match(await runTool('descobrir_sistema', { termos: 'x' }, ctx), /indisponível/);
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1' }, ctx), /indisponível/);
+});
+test('grouping: counts and sums across pages and flags completeness', async () => {
+ const calls = [];
+ const page = (target) => { const offset = Number(target.searchParams.get('offset'));
+  const rows = offset === 0 ? Array.from({ length: 1000 }, () => ({ color: 'Branco', quantity: 1 })) : [{ color: 'Preto', quantity: 5 }];
+  return Response.json(rows, { headers: { 'Content-Range': `${offset}-${offset + rows.length - 1}/1001` } }); };
+ const out = JSON.parse(await runTool('agrupar_dados', { tabela: 'brand_new_table', agrupar_por: ['color'], somar: 'quantity' }, toolCtx(discoveryFetch(calls, page))));
+ assert.equal(out.completo, true); assert.equal(out.registros_lidos, 1001);
+ assert.deepEqual(out.grupos, [{ color: 'Branco', registros: 1000, soma: 1000 }, { color: 'Preto', registros: 1, soma: 5 }]);
+});
+test('discovery helpers: redact is deep and arrays are PostgREST literals', () => {
+ assert.deepEqual(redact({ a: [{ password: 1, b: 2 }], phone: 3 }), { a: [{ b: 2 }] });
+ assert.equal(buildFunctionQuery({ args: [{ name: 'p', type: 'text[]' }] }, { p: ['a"b'] }).get('p'), '{"a\\"b"}');
+});
+const { searchTerms } = await import('../../worker/copilot-discovery.mjs');
+test('discovery search speaks Portuguese and drops write functions', async () => {
+ assert.equal(searchTerms('Desempenho dos operadores'), 'gamification performance ranking kpis operator');
+ const calls = []; const write = { name: 'admin_delete_operator', args: [], returns: 'jsonb' };
+ FOUND.functions.push(write);
+ try { assert.doesNotMatch(await runTool('descobrir_sistema', { termos: 'reposição' }, toolCtx(discoveryFetch(calls))), /admin_delete/); } finally { FOUND.functions.pop(); }
+ assert.equal(calls[0].url.searchParams.get('p_terms'), 'replacement');
 });
