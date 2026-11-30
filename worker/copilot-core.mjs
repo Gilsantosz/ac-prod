@@ -1,6 +1,6 @@
 import { catalogPrompt } from './copilot-catalog.mjs';
 // Pure, dependency-free logic shared by the Worker and regression tests.
-export const COPILOT_VERSION = '2026-11-29.1';
+export const COPILOT_VERSION = '2026-11-30.1';
 export const MODEL = '@cf/openai/gpt-oss-120b';
 export const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 export class HttpError extends Error {
@@ -160,9 +160,10 @@ export function safeSources(annotations = []) {
 
 /** Instruções do agente quando as pesquisas do sistema estão disponíveis como ferramentas. */
 export function agentToolsPrompt() {
-  return `\nFERRAMENTAS DO SISTEMA (setor selecionado; só leitura): consultar_dados (consulta genérica ao catálogo abaixo), consultar_producao, buscar_pecas, listar_lotes_em_andamento, ultimas_movimentacoes.
-CATÁLOGO DE DADOS (consultar_dados):
+  return `\nFERRAMENTAS DO SISTEMA (setor selecionado; só leitura): consultar_dados (consulta genérica ao catálogo abaixo), consultar_producao, buscar_pecas, listar_lotes_em_andamento, ultimas_movimentacoes, agrupar_dados (totais, ranking e distribuição), descobrir_sistema e consultar_funcao (todo o restante do sistema).
+CATÁLOGO PRINCIPAL (consultar_dados e agrupar_dados):
 ${catalogPrompt()}
+O catálogo principal é só uma parte do sistema. Se ele não responder, ou se a pergunta for sobre algo que uma tela calcula (dashboard, desempenho, ranking, PCP, conciliação, reposição, relatórios, equipes), chame descobrir_sistema PRIMEIRO e depois consultar_funcao ou consultar_dados, para usar o mesmo cálculo da tela. Se uma consulta voltar vazia ou insuficiente, chame descobrir_sistema antes de dizer que não há dados.
 Planeje: identifique quais tabelas respondem a pergunta, consulte-as (pode fazer várias chamadas e cruzar por lote, pedido, célula, data) e só então responda. Para contagens use total_que_atende_aos_filtros. Nunca cite nomes de ferramentas, tabelas ou colunas técnicas na resposta; fale como a fábrica fala (lote, pedido, peça, célula, reposição). Para datas e horas use SEMPRE os campos terminados em _brasilia, exatamente como vêm (já estão no horário de Brasília); nunca converta fuso nem calcule horário a partir dos campos UTC.
 Antes de afirmar qualquer número, situação de lote, medida ou etapa da fábrica, chame a ferramenta adequada; pode chamar mais de uma e cruzar os resultados (ex.: lotes em andamento + produção do período para explicar um atraso). Não chame ferramentas para conversa geral, saudações ou conceitos.
 Use somente o que as ferramentas retornarem nesta resposta. Resultado com "erro" ou cobertura parcial não significa zero: diga o que faltou. Se a busca não encontrar o item, diga isso e peça o código de rastreabilidade, o pedido ou o lote. Nunca invente códigos, medidas ou contagens.`;

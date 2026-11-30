@@ -4,19 +4,24 @@
 import { callModel } from './copilot-models.mjs';
 import { lookupPiece, describePiece } from './copilot-pieces.mjs';
 import { CATALOG, OPERATORS, buildCatalogQuery } from './copilot-catalog.mjs';
+import { UNAVAILABLE, buildFunctionQuery, describeFound, discover, redact } from './copilot-discovery.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const MAX_STEPS = 6;
+export const MAX_STEPS = 8;
+const GROUP_PAGE = 1000; // limite de linhas por pedido no PostgREST
+const GROUP_MAX_ROWS = 5000;
+// Vai junto de um resultado vazio: sem isto o modelo desiste antes de procurar a função da tela.
+const EMPTY_HINT = 'Nada nesta consulta. Antes de responder, chame descobrir_sistema com termos do assunto e use a função que a tela do sistema usa. Não cite nomes técnicos na resposta.';
 const MAX_TOOL_CALLS_PER_STEP = 3;
 const MAX_TOOL_RESULT = 6000;
 
 export const TOOLS = [
   { type: 'function', function: {
     name: 'consultar_dados',
-    description: 'Consulta genérica e só de leitura a qualquer tabela do catálogo do sistema (ver CATÁLOGO DE DADOS nas instruções), com filtros, ordenação e limite. Devolve as linhas e o total que atende aos filtros. Use para cruzar dados: alertas, reposições, ocorrências e paradas, qualidade, metas, pedidos, capas, expedição, volumes, operadores, lotes, peças, apontamentos e bipagens.',
+    description: 'Consulta genérica e só de leitura a qualquer tabela do sistema (as do CATÁLOGO DE DADOS ou as achadas com descobrir_sistema), com filtros, ordenação e limite. Devolve as linhas e o total que atende aos filtros. Use para cruzar dados: alertas, reposições, ocorrências e paradas, qualidade, metas, pedidos, capas, expedição, volumes, operadores, lotes, peças, apontamentos e bipagens.',
     parameters: { type: 'object', properties: {
-      tabela: { type: 'string', enum: Object.keys(CATALOG) },
+      tabela: { type: 'string', description: 'Nome da tabela do catálogo ou devolvido por descobrir_sistema.' },
       colunas: { type: 'array', items: { type: 'string' }, description: 'Colunas a ler (opcional; padrão: todas do catálogo).' },
       filtros: { type: 'array', description: 'Até 8 filtros combinados com E.', items: { type: 'object', properties: {
         coluna: { type: 'string' }, operador: { type: 'string', enum: OPERATORS }, valor: { description: 'Valor; para "in" use lista; para "is" use null/true/false; datas em AAAA-MM-DD.' } }, required: ['coluna', 'operador', 'valor'] } },
@@ -59,6 +64,29 @@ export const TOOLS = [
     name: 'listar_lotes_em_andamento',
     description: 'Lista os lotes gerais em andamento do setor com o progresso de cada um (peças concluídas, pendentes, faltantes documentadas e percentual). Use para perguntas sobre lotes atrasados, quase prontos ou situação geral da produção.',
     parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: {
+    name: 'descobrir_sistema',
+    description: 'Procura no banco, ao vivo, as funções (as mesmas das telas: dashboard, desempenho, PCP, consulta, conciliação, reposição, relatórios) e as tabelas disponíveis para este usuário, inclusive as criadas recentemente. Use sempre que o catálogo principal não responder, ou quando a pergunta for sobre um indicador que uma tela calcula. Os nomes no banco são em inglês: busque com termos em inglês e português.',
+    parameters: { type: 'object', properties: {
+      termos: { type: 'string', description: 'Palavras separadas por espaço, ex.: "ranking performance operator desempenho" ou "import conciliation pcp csv".' },
+    }, required: ['termos'] } } },
+  { type: 'function', function: {
+    name: 'consultar_funcao',
+    description: 'Executa, só para leitura, uma função achada com descobrir_sistema, passando os parâmetros com os nomes exatos. Devolve o mesmo resultado que a tela do sistema usa.',
+    parameters: { type: 'object', properties: {
+      funcao: { type: 'string' },
+      parametros: { type: 'object', description: 'Objeto {nome_do_parametro: valor}; datas em AAAA-MM-DD; listas como array.' },
+    }, required: ['funcao'] } } },
+  { type: 'function', function: {
+    name: 'agrupar_dados',
+    description: 'Conta ou soma registros de uma tabela agrupando por até 3 colunas (ex.: peças por cor de MDF, reposições por motivo, apontamentos somados por célula). Use no lugar de consultar_dados quando a pergunta pedir totais, ranking ou distribuição.',
+    parameters: { type: 'object', properties: {
+      tabela: { type: 'string' },
+      agrupar_por: { type: 'array', items: { type: 'string' } },
+      somar: { type: 'string', description: 'Coluna numérica a somar (opcional; sem ela, apenas conta).' },
+      filtros: { type: 'array', items: { type: 'object', properties: {
+        coluna: { type: 'string' }, operador: { type: 'string', enum: OPERATORS }, valor: {} }, required: ['coluna', 'operador', 'valor'] } },
+    }, required: ['tabela', 'agrupar_por'] } } },
 ];
 
 const truncate = (value) => {
@@ -135,6 +163,66 @@ async function latestMovements({ sectorId, headers, fetcher, cell, limit, now = 
   return { fuso: 'use os campos *_brasilia (já no horário de Brasília); não converta datas', ultimas_bipagens: scans, ultimos_apontamentos: entries };
 }
 
+/** Monta a consulta validando a tabela no catálogo principal ou, fora dele, na descoberta. */
+async function tableQuery(args, { headers, fetcher }) {
+  const table = String(args.tabela || '');
+  if (Object.hasOwn(CATALOG, table)) return buildCatalogQuery(args);
+  const found = await discover({ database: DATABASE, headers, fetcher, name: table.slice(0, 63), limit: 1 });
+  if (!found) throw new Error(UNAVAILABLE);
+  const relation = found.relations.find((item) => item.name === table);
+  return buildCatalogQuery(args, relation && { columns: relation.columns.map((column) => column.name) });
+}
+
+async function groupRows(args, { headers, fetcher }) {
+  const groups = (Array.isArray(args.agrupar_por) ? args.agrupar_por : []).map(String).slice(0, 3);
+  if (!groups.length) return { erro: 'Informe ao menos uma coluna em agrupar_por.' };
+  const sum = String(args.somar || '').trim();
+  const built = await tableQuery({ tabela: args.tabela, filtros: args.filtros, colunas: [...new Set([...groups, ...(sum ? [sum] : [])])] }, { headers, fetcher });
+  const totals = new Map(); let read = 0; let total = null;
+  for (let offset = 0; offset < GROUP_MAX_ROWS; offset += GROUP_PAGE) {
+    built.query.set('limit', String(GROUP_PAGE)); built.query.set('offset', String(offset));
+    const response = await fetcher(`${DATABASE}/rest/v1/${built.table}?${built.query}`, {
+      headers: { ...headers, ...(offset ? {} : { Prefer: 'count=exact' }) }, signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return { erro: `${built.table}: consulta indisponível ou sem permissão; não representa zero.` };
+    if (!offset) { const count = Number(response.headers.get('Content-Range')?.split('/')[1]); total = Number.isFinite(count) ? count : null; }
+    const rows = await response.json();
+    if (!Array.isArray(rows) || !rows.length) break;
+    for (const row of rows) {
+      const key = JSON.stringify(groups.map((column) => row[column] ?? null));
+      const group = totals.get(key) || { ...Object.fromEntries(groups.map((column) => [column, row[column] ?? null])), registros: 0, ...(sum ? { soma: 0 } : {}) };
+      group.registros += 1;
+      if (sum) group.soma = Math.round((group.soma + (Number(row[sum]) || 0)) * 1000) / 1000;
+      totals.set(key, group);
+    }
+    read += rows.length;
+    if (rows.length < GROUP_PAGE || (total !== null && read >= total)) break;
+  }
+  const list = [...totals.values()].sort((a, b) => (sum ? b.soma - a.soma : b.registros - a.registros));
+  const complete = total === null ? read < GROUP_MAX_ROWS : read >= total;
+  return { tabela: built.table, registros_lidos: read, total_que_atende_aos_filtros: total, completo: complete,
+    ...(complete ? {} : { aviso: 'Leitura parcial: os totais não representam tudo. Restrinja os filtros.' }),
+    ...(read ? {} : { proximo_passo: EMPTY_HINT }),
+    grupos_encontrados: list.length, grupos: list.slice(0, 40) };
+}
+
+async function callFunction(args, { headers, fetcher }) {
+  const name = String(args.funcao || '').slice(0, 63);
+  const found = await discover({ database: DATABASE, headers, fetcher, name, limit: 5 });
+  if (!found) return { erro: UNAVAILABLE };
+  const candidates = found.functions.filter((item) => item.name === name);
+  if (!candidates.length) return { erro: `Função não liberada: ${name || '(vazia)'}. Use descobrir_sistema.` };
+  let query = null; let problem = '';
+  for (const entry of candidates) { // funções com mesmo nome e parâmetros diferentes
+    try { query = buildFunctionQuery(entry, args.parametros); break; } catch (error) { problem = error.message; }
+  }
+  if (!query) return { erro: problem };
+  // GET: o PostgREST executa em transação somente leitura.
+  const response = await fetcher(`${DATABASE}/rest/v1/rpc/${name}?${query}`, { method: 'GET', headers, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) return { erro: `${name}: consulta indisponível, sem permissão ou parâmetros inválidos; não representa zero.` };
+  const data = redact(await response.json());
+  return { funcao: name, resultado: Array.isArray(data) ? withBrasiliaTimes(data) : data };
+}
+
 /** Executa uma ferramenta e devolve o texto entregue ao modelo. `ctx.onSnapshot` recebe o resumo de produção. */
 export async function runTool(name, args, ctx) {
   const { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot } = ctx;
@@ -164,15 +252,26 @@ export async function runTool(name, args, ctx) {
       return truncate({ ok: true, aviso: 'Gráfico anexado à resposta; não repita todos os números no texto.' });
     }
     if (name === 'consultar_dados') {
+      const scope = { headers: scoped(headers, body.sectorId), fetcher };
       let built;
-      try { built = buildCatalogQuery(args); } catch (error) { return truncate({ erro: error.message }); }
+      try { built = await tableQuery(args, scope); } catch (error) { return truncate({ erro: error.message }); }
       const response = await fetcher(`${DATABASE}/rest/v1/${built.table}?${built.query}`, {
-        headers: { ...scoped(headers, body.sectorId), Prefer: 'count=exact' }, signal: AbortSignal.timeout(10000) });
+        headers: { ...scope.headers, Prefer: 'count=exact' }, signal: AbortSignal.timeout(10000) });
       if (!response.ok) return truncate({ erro: `${built.table}: consulta indisponível ou sem permissão; não representa ausência de registros.` });
-      const rows = await response.json();
+      const rows = redact(await response.json());
       const total = Number(response.headers.get('Content-Range')?.split('/')[1]);
       return truncate({ tabela: built.table, total_que_atende_aos_filtros: Number.isFinite(total) ? total : null,
-        linhas_devolvidas: Array.isArray(rows) ? rows.length : 0, limite: built.limit, linhas: withBrasiliaTimes(rows) });
+        linhas_devolvidas: Array.isArray(rows) ? rows.length : 0, limite: built.limit,
+        ...(Array.isArray(rows) && !rows.length ? { proximo_passo: EMPTY_HINT } : {}), linhas: withBrasiliaTimes(rows) });
+    }
+    if (name === 'descobrir_sistema') {
+      const found = await discover({ database: DATABASE, headers: scoped(headers, body.sectorId), fetcher, terms: String(args.termos || ''), limit: 8 });
+      return truncate(found ? describeFound(found) : { erro: UNAVAILABLE });
+    }
+    if (name === 'consultar_funcao') return truncate(await callFunction(args, { headers: scoped(headers, body.sectorId), fetcher }));
+    if (name === 'agrupar_dados') {
+      try { return truncate(await groupRows(args, { headers: scoped(headers, body.sectorId), fetcher })); }
+      catch (error) { return truncate({ erro: error.message }); }
     }
     if (name === 'listar_lotes_em_andamento') return truncate(await listOngoingLots({ sectorId: body.sectorId, headers, fetcher }));
     if (name === 'ultimas_movimentacoes') {
