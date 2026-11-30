@@ -194,6 +194,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
 
   const goTo = (path) => {
     if (!path) return;
+    if (!/^\/(?!\/)/.test(path)) return; // só páginas do próprio sistema
     navigate(path);
     setOpen(false);
   };

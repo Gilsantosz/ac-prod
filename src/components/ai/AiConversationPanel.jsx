@@ -10,7 +10,7 @@ import { Send, Square, RefreshCw, Lock, MessageSquare, Wrench, Sparkles, Layers,
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import AnswerActions from '@/components/assistant/AnswerActions';
-import { isLabelsAction, isPieceAction } from '@/components/assistant/chatActions';
+import { isLabelsAction, isPieceAction, isVacationPlanHref } from '@/components/assistant/chatActions';
 import JumpToLatest from '@/components/assistant/JumpToLatest';
 import TypedAnswer from '@/components/assistant/TypedAnswer';
 import WorkingStatus from '@/components/assistant/WorkingStatus';
@@ -33,7 +33,7 @@ const prompts = [
 const capabilities = [[Layers, 'Lotes e pedidos'], [Package, 'Peças e materiais'], [ScanLine, 'Coletas'], [Gauge, 'Metas e desempenho'], [ShieldCheck, 'Qualidade e paradas'], [Repeat, 'Reposições'], [Truck, 'Expedição']];
 const PieceDetailDialog = lazy(() => import('@/components/consultation/PieceDetailDialog'));
 const ChatLabelsDialog = lazy(() => import('@/components/assistant/ChatLabelsDialog'));
-const STEP_LABELS = { preparar_etiquetas: 'etiquetas e reposição', cruzar_lote_pedido_carga: 'lote, pedido e carga', abrir_peca: 'desenho da peça', consultar_dados: 'registros do sistema', consultar_producao: 'produção e metas', buscar_pecas: 'peças', ultimas_movimentacoes: 'últimas coletas', listar_lotes_em_andamento: 'lotes em andamento', descobrir_sistema: 'busca no sistema', consultar_funcao: 'cálculos das telas', agrupar_dados: 'totais e rankings' };
+const STEP_LABELS = { planejar_ferias: 'férias e períodos aquisitivos', preparar_etiquetas: 'etiquetas e reposição', cruzar_lote_pedido_carga: 'lote, pedido e carga', abrir_peca: 'desenho da peça', consultar_dados: 'registros do sistema', consultar_producao: 'produção e metas', buscar_pecas: 'peças', ultimas_movimentacoes: 'últimas coletas', listar_lotes_em_andamento: 'lotes em andamento', descobrir_sistema: 'busca no sistema', consultar_funcao: 'cálculos das telas', agrupar_dados: 'totais e rankings' };
 function Orb({ busy = false, size = 'h-9 w-9' }) {
   return <span aria-hidden="true" className={`relative flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#00522d] to-emerald-500 text-[#fff200] shadow-md ${size}`}>
     {busy && <span className="absolute inset-0 rounded-2xl bg-emerald-400/40 motion-safe:animate-ping" />}
@@ -178,7 +178,7 @@ function ScopedAiConversationPanel({ user }) {
                   : <ReactMarkdown key={segmentIndex} skipHtml components={{ a: SafeLink, img: () => null }}>{segment.text}</ReactMarkdown>)}
               </div>}</TypedAnswer>
               {!message.typing && message.role === 'assistant' && message.charts && <div className="mt-3"><ChatCharts charts={message.charts} /></div>}
-              {message.actions?.filter(action => isConsultationSearchHref(action.path)).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{message.actions.filter(action => isConsultationSearchHref(action.path)).map(action => <Button key={action.path} asChild size="sm" variant="outline"><Link to={action.path}>{action.label}</Link></Button>)}</div>}
+              {message.actions?.some(action => isConsultationSearchHref(action.path) || isVacationPlanHref(action.path)) && <div className="mt-3 flex flex-wrap gap-2">{message.actions.filter(action => isConsultationSearchHref(action.path) || isVacationPlanHref(action.path)).map(action => <Button key={action.path} asChild size="sm" variant="outline"><Link to={action.path}>{action.label}</Link></Button>)}</div>}
               {message.actions?.some(isPieceAction) && <div className="mt-2 flex flex-wrap gap-2">{message.actions.filter(isPieceAction).map((action) => <Button key={action.pieceId} type="button" size="sm" onClick={() => setPieceId(action.pieceId)}>{action.label}</Button>)}</div>}
               {message.actions?.some(isLabelsAction) && <div className="mt-2 flex flex-wrap gap-2">{message.actions.filter(isLabelsAction).map((action) => <Button key={`${action.kind}:${action.id}`} type="button" size="sm" onClick={() => setLabels(action)}>{action.label}</Button>)}</div>}
               {message.generatedAt && <p className="text-[11px] text-muted-foreground mt-3">Dados do sistema · {new Date(message.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</p>}

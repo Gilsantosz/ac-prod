@@ -190,7 +190,7 @@ test('agent: the model chooses the piece search tool and answers from its result
  assert.equal(body.content, 'A espessura é 7 mm.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.model, '@cf/openai/gpt-oss-120b');
  assert.deepEqual(queries, ['filete miranda']);
  assert.equal(calls[0].model, '@cf/openai/gpt-oss-120b'); assert.equal(calls[0].input.reasoning_effort, 'low');
- assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'cruzar_lote_pedido_carga', 'abrir_peca', 'preparar_etiquetas', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
+ assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'cruzar_lote_pedido_carga', 'abrir_peca', 'preparar_etiquetas', 'planejar_ferias', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
  const toolMessage = calls[1].input.messages.find((message) => message.role === 'tool');
  assert.equal(toolMessage.tool_call_id, 'c1');
  const assistantTurn = calls[1].input.messages.find((message) => message.role === 'assistant' && message.tool_calls);
@@ -516,4 +516,11 @@ test('labels: prepares buttons without writing anything', async () => {
  assert.deepEqual(actions.map((a) => [a.action, a.kind, a.id, a.missingOnly, a.order]), [['open_labels', 'general_lot', BATCH, true, undefined], ['open_labels', 'load', 'C10', false, '500']]);
  assert.ok(methods.every((method) => method === 'GET'));
  assert.match(await runTool('preparar_etiquetas', {}, ctx), /Informe o lote/);
+});
+test('vacations: opens the system generator filtered by cells, shifts and window', async () => {
+ const actions = []; const calls = [];
+ const out = await runTool('planejar_ferias', { de: '2027-01-01', ate: '2027-07-31', celulas: ['Embalagem', 'Marcenaria'], turnos: ['2º Turno'] }, { ...toolCtx(async (url) => { calls.push(url); return Response.json([]); }), onAction: (a) => actions.push(a) });
+ assert.match(out, /Nada é salvo/); assert.equal(calls.length, 0);
+ assert.equal(actions[0].path, '/ferias?tab=generator&from=2027-01-01&to=2027-07-31&gerar=1&cell=Embalagem&cell=Marcenaria&shift=2');
+ assert.match(await runTool('planejar_ferias', { de: '2027-01-01', ate: '2028-07-31' }, toolCtx(async () => Response.json([]))), /12 meses/);
 });

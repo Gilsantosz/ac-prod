@@ -6,6 +6,7 @@ import { lookupPiece, describePiece } from './copilot-pieces.mjs';
 import { CATALOG, OPERATORS, buildCatalogQuery } from './copilot-catalog.mjs';
 import { crossComposition, openPiece } from './copilot-composition.mjs';
 import { prepareLabels } from './copilot-labels.mjs';
+import { planVacations } from './copilot-vacations.mjs';
 import { UNAVAILABLE, buildFunctionQuery, describeFound, discover, redact } from './copilot-discovery.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
@@ -79,6 +80,13 @@ export const TOOLS = [
     description: 'Anexa no chat o botão que abre a lista de peças para imprimir ou baixar etiquetas (todas, só as faltantes ou peças escolhidas) e para pedir reposição (refazer peça) com confirmação do usuário. Use sempre que pedirem etiqueta, reimpressão, refazer ou repor peça. Você não grava nada: o usuário confirma no botão.',
     parameters: { type: 'object', properties: { lote: { type: 'string' }, pedido: { type: 'string' }, carga: { type: 'string' },
       pecas: { type: 'array', items: { type: 'string' }, description: 'Códigos das peças escolhidas.' }, somente_faltantes: { type: 'boolean' } } } } },
+  { type: 'function', function: {
+    name: 'planejar_ferias',
+    description: 'Monta o planejamento de férias de um grupo (células e turnos) numa janela de datas usando o gerador automático do sistema, que só inclui quem tem período aquisitivo com saldo permitido na janela e respeita prazo de concessão e cobertura da equipe. Anexa o botão que abre a proposta pronta para revisão. Use para planejar, distribuir ou agendar férias.',
+    parameters: { type: 'object', properties: {
+      de: { type: 'string', description: 'Início da janela, AAAA-MM-DD.' }, ate: { type: 'string', description: 'Fim da janela, AAAA-MM-DD (até 12 meses).' },
+      celulas: { type: 'array', items: { type: 'string' }, description: 'Nomes exatos das células (ex.: Embalagem, Marcenaria).' },
+      turnos: { type: 'array', items: { type: 'string' }, description: 'Turnos: 1, 2 ou 3.' } }, required: ['de', 'ate'] } } },
   { type: 'function', function: {
     name: 'descobrir_sistema',
     description: 'Procura no banco, ao vivo, as funções (as mesmas das telas: dashboard, desempenho, PCP, consulta, conciliação, reposição, relatórios) e as tabelas disponíveis para este usuário, inclusive as criadas recentemente. Use sempre que o catálogo principal não responder, ou quando a pergunta for sobre um indicador que uma tela calcula. Os nomes no banco são em inglês: busque com termos em inglês e português.',
@@ -295,6 +303,9 @@ export async function runTool(name, args, ctx) {
     if (name === 'preparar_etiquetas') {
       try { return truncate(await prepareLabels(args, { database: DATABASE, sectorId: body.sectorId, headers, scopedHeaders: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
       catch (error) { return truncate({ erro: error.message }); }
+    }
+    if (name === 'planejar_ferias') {
+      try { return truncate(planVacations(args, ctx.onAction)); } catch (error) { return truncate({ erro: error.message }); }
     }
     if (name === 'consultar_funcao') return truncate(await callFunction(args, { headers: scoped(headers, body.sectorId), fetcher }));
     if (name === 'agrupar_dados') {

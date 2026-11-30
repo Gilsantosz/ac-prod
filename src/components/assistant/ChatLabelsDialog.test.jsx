@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ChatLabelsDialog from './ChatLabelsDialog';
-import { isLabelsAction, isPieceAction } from './chatActions';
+import { isLabelsAction, isPieceAction, isVacationPlanHref } from './chatActions';
 
 const mocks = vi.hoisted(() => ({ load: vi.fn(), labels: vi.fn(), can: vi.fn(), replace: vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'sector-a', generation: 1 } }) }));
@@ -43,4 +43,9 @@ it('sem permissão não oferece reposição', async () => {
 it('botões do agente com formato desconhecido são ignorados', () => {
   expect(isPieceAction({ action: 'open_piece_detail', pieceId: 'x' })).toBe(false);
   expect(isLabelsAction({ action: 'delete_all', kind: 'lot' })).toBe(false);
+});
+it('link de férias do agente só abre o gerador com filtros conhecidos', () => {
+  expect(isVacationPlanHref('/ferias?tab=generator&from=2027-01-01&to=2027-07-31&gerar=1&cell=Embalagem&shift=2')).toBe(true);
+  expect(isVacationPlanHref('/ferias?tab=generator&from=2027-01-01&to=2027-07-31&novo=ferias')).toBe(false);
+  expect(isVacationPlanHref('//evil.example/ferias?tab=generator')).toBe(false);
 });
