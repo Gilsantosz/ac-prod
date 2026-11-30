@@ -116,6 +116,39 @@ describe('executor administrativo em blocos', () => {
     expect(get).toHaveBeenCalledOnce(); expect(stop).toHaveBeenCalledOnce(); expect(apply).not.toHaveBeenCalled();
     expect(session.getSnapshot()).toMatchObject({ status: 'stopped', job: { processed: 25 } });
   });
+  it('sem resposta do servidor (sair da página, tela bloqueada) passa a só acompanhar o progresso salvo', async () => {
+    const waitWatch = vi.fn().mockResolvedValue(), { session, apply, get } = setup({ waitWatch });
+    apply.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    get.mockRejectedValueOnce(new TypeError('Load failed'))
+      .mockResolvedValueOnce(job(40)).mockResolvedValueOnce(job(75, 'completed'));
+    const seen = []; session.subscribe(() => seen.push(session.getSnapshot().offline));
+    await session.start(job(), {}, {});
+    expect(apply).toHaveBeenCalledOnce(); expect(get).toHaveBeenCalledTimes(3);
+    expect(seen).toContain(true);
+    expect(session.getSnapshot()).toMatchObject({ status: 'completed', offline: false, error: '', job: { processed: 75 } });
+  });
+  it('acompanhar nunca grava: segue até o servidor concluir, respeita interrupção e job substituído', async () => {
+    const waitWatch = vi.fn().mockResolvedValue(), { session, apply, get } = setup({ waitWatch });
+    get.mockResolvedValueOnce(job(10)).mockResolvedValueOnce(job(30)).mockResolvedValueOnce(job(75, 'completed'));
+    await session.watch(job(), {}, {});
+    expect(apply).not.toHaveBeenCalled(); expect(waitWatch).toHaveBeenCalledWith(2000);
+    expect(session.getSnapshot()).toMatchObject({ status: 'completed', job: { processed: 75 } });
+    const stopped = setup({ waitWatch }); stopped.get.mockResolvedValue(job(30, 'stopped'));
+    await stopped.session.watch(job(), {}, {});
+    expect(stopped.session.getSnapshot()).toMatchObject({ status: 'stopped', job: { state: 'stopped' } });
+    const other = setup({ waitWatch }); other.get.mockResolvedValue({ ...job(30), job_id: 'another' });
+    await other.session.watch(job(), {}, {});
+    expect(other.session.getSnapshot()).toMatchObject({ status: 'error', error: expect.stringContaining('mudou') });
+    expect(other.apply).not.toHaveBeenCalled();
+  });
+  it('acompanhar para quando o usuário pausa ou interrompe', async () => {
+    const gate = deferred(), { session, get } = setup({ waitWatch: () => gate.promise });
+    get.mockResolvedValue(job(10));
+    const running = session.watch(job(), {}, {});
+    await vi.waitFor(() => expect(get).toHaveBeenCalledOnce());
+    session.pause(); gate.resolve(); await running;
+    expect(session.getSnapshot().status).toBe('paused'); expect(get).toHaveBeenCalledOnce();
+  });
   it('não mantém a produção como ativa enquanto a atualização analítica confirmada está pendente', async () => {
     const gate = deferred(), { session } = setup({ refresh: () => gate.promise });
     const running = session.start(job(), {}, {});
