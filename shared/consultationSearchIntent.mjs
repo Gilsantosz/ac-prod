@@ -14,7 +14,9 @@ export function asksForAnalysis(question) {
     || /\bmenos (avancad|adiantad|progress|conclu|produt)/.test(text)
     || /\b(por que|porque|por qual motivo|qual (o )?motivo|qual (a )?causa|explique|explica)\b/.test(text)
     || /\b(compar\w*|ranking|prioriz\w*|priorid\w*|pior(es)?|tendencia|risco|gargal\w*|recomend\w*|sugest\w*|plano de acao|analis\w*|diagnost\w*)\b/.test(text)
-    || /\b(o que|quanto|quantas? pecas?) (ainda )?falta/.test(text);
+    || /\b(o que|quanto|quantas? pecas?) (ainda )?falta/.test(text)
+    || /\b(acab|termin|conclu|fic|sai|entreg)\w*( \w+)? (primeiro|antes|logo|mais rapido|mais cedo)\b/.test(text)
+    || /\b(qual|quais) (deles|delas|desses|dessas|destes|destas)\b/.test(text);
 }
 export const isConsultationLoadCode = value => typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(value) && value === value.trim();
 const categories = [

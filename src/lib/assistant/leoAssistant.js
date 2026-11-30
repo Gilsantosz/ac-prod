@@ -13,9 +13,14 @@ import { askOperationalCopilot, isOperationalAiQuestion } from '@/lib/ai/aiPromp
 import { answerProductionQuestion, isProductionSearchQuestion } from '@/lib/ai/aiProductionSearchService';
 import { answerConsultationQuestion } from '@/lib/ai/aiConsultationSearchService';
 import { answerPieceQuestion, isPieceDetailQuestion } from '@/lib/ai/aiPieceSearchService';
-import { askConversation } from '@/lib/ai/aiConversationService';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { asksForAnalysis } from '../../../shared/consultationSearchIntent.mjs';
+
+// Carregado só quando a pergunta vai para o agente (mantém o chat leve e isolado).
+async function askAgent(question, options) {
+  const { askConversation } = await import('@/lib/ai/aiConversationService');
+  return askConversation(question, options);
+}
 
 function navigationResponse(topic) {
   return {
@@ -30,7 +35,7 @@ export async function askLeoAssistant(question, context = {}) {
   // agente com os dados do setor aberto; os atalhos abaixo só localizam registros.
   const workspace = getWorkspaceContext();
   if (workspace?.id && asksForAnalysis(question)) {
-    const answer = await askConversation(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
+    const answer = await askAgent(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
     return { content: answer.content, actions: answer.actions || [], mode: 'conversation' };
   }
   const consultation = await answerConsultationQuestion(question, { user, conversationContext, history, queryClient, signal });
@@ -136,7 +141,15 @@ export async function askLeoAssistant(question, context = {}) {
   }
 
   const topic = findNavigationTopic(question, user);
-  if (topic) return navigationResponse(topic);
+  if (topic && !workspace?.id) return navigationResponse(topic);
+
+  // Nenhum atalho entendeu a pergunta (ex.: continuação como "qual deles acaba
+  // primeiro?"): o agente responde com o histórico e as pesquisas do setor aberto,
+  // em vez do texto fixo de ajuda.
+  if (workspace?.id) {
+    const answer = await askAgent(question, { user, history: history || [], includeData: true, sectorId: workspace.id, signal, queryClient });
+    return { content: answer.content, actions: topic ? navigationResponse(topic).actions : answer.actions || [], mode: 'conversation' };
+  }
 
   if (/o que (voce|vc) (faz|pode fazer)|como (voce|vc) ajuda|suas funcoes/.test(normalized)) {
     return {
