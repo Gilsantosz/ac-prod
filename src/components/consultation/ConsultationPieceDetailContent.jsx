@@ -80,6 +80,8 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
               ['Ambiente', piece.environment || 'Não informado'],
               ['Material', piece.material || 'Não informado'],
               ['Cor / padrão', appearance?.color || 'Não informada'],
+              // Mesma regra da etiqueta: "COR CAVA X" no cadastro da peça é a cor da cava.
+              ['Cor da cava', appearance?.cavaColor || 'Não informada'],
               ['Embalagem', classification.packaging?.detail || 'Sem orientação especial cadastrada'],
             ].map(([label, value]) => <div key={label}><dt>{label === 'Material' ? <h5>Material informado</h5> : label}</dt><dd>{value}</dd></div>)}</dl>
           </div>
