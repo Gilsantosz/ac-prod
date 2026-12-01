@@ -579,6 +579,10 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     shiftProduced: shiftKpisUpdatedAt
       ? (Number(shiftKpis.approved) || 0) + (Number(shiftKpis.rejected) || 0)
       : '—',
+    shiftUnitLabel: shiftKpis.metric_unit_label || kpis.metric_unit_label || null,
+    shiftQuantity: shiftKpisUpdatedAt ? shiftKpis.approved_quantity ?? null : null,
+    shiftGoal: shiftKpisUpdatedAt ? shiftKpis.shift_goal ?? null : null,
+    shiftOffShift: shiftKpis.off_shift === true,
   };
   const activeGeneralLots = Array.isArray(kpis.active_general_lots) ? kpis.active_general_lots : [];
   // O snapshot e a projeção do ACK mantêm este contexto alinhado. Preferi-lo
@@ -1465,6 +1469,10 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           {shiftKpisUpdatedAt ? <TraceabilityKpiCards compact={embedded} kpis={{
             ...kpis,
             ...shiftKpis,
+            // The shift reports the unit of the cell it collected; before the
+            // first read of the shift, the station's own unit is used.
+            metric_unit: shiftKpis.metric_unit || kpis.metric_unit,
+            metric_unit_label: shiftKpis.metric_unit_label || kpis.metric_unit_label,
             total: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
             produced_this_shift: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
           }} /> : <p className="text-sm text-muted-foreground">Indicadores do turno aguardando confirmação do servidor.</p>}

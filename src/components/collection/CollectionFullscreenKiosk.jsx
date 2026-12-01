@@ -22,6 +22,7 @@ import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
 import '@/styles/collection-focus.css';
 import '@/styles/operations-workspace.css';
 import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
+import { stationShiftProduction } from '@/components/traceability/TraceabilityKpiCards';
 
 const METRIC_TONES = {
   slate: 'text-primary', emerald: 'text-emerald-600 dark:text-emerald-400',
@@ -138,6 +139,21 @@ export default function CollectionFullscreenKiosk({
   const shiftApproved = cellStats?.shiftApproved ?? '—';
   const shiftRejected = cellStats?.shiftRejected ?? '—';
   const shiftBlocked = cellStats?.shiftBlocked ?? '—';
+  const shiftProduction = stationShiftProduction({
+    metric_unit_label: cellStats?.shiftUnitLabel,
+    approved_quantity: cellStats?.shiftQuantity,
+    produced_this_shift: Number.isFinite(Number(producedInShift)) ? Number(producedInShift) : 0,
+    shift_goal: cellStats?.shiftGoal,
+  });
+  const shiftInUnit = shiftProduction.inUnit || shiftProduction.goal != null;
+  const shiftProductionLabel = shiftProduction.inUnit ? `Produzido no turno (${shiftProduction.unit})` : 'Produção no turno';
+  const shiftProductionValue = shiftInUnit
+    ? shiftProduction.value.toLocaleString('pt-BR', { maximumFractionDigits: shiftProduction.inUnit ? 1 : 0 })
+    : producedInShift;
+  const shiftProductionHint = shiftProduction.goal != null
+    ? `Meta ${shiftProduction.goal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${shiftProduction.unit} · ${shiftProduction.percent}%`
+    : cellStats?.shiftOffShift ? 'Fora do turno cadastrado'
+      : shiftProduction.inUnit ? 'Aprovado na unidade da célula' : 'Aprov. + reprov.';
 
   const returnToScanner = (event) => {
     if (mode !== 'scanner' || modalOpen || activeDowntime) return;
@@ -257,7 +273,7 @@ export default function CollectionFullscreenKiosk({
             Turno da estação
           </h3>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KioskMetricCard label="Produção no turno" value={producedInShift} hint="Aprov. + reprov." icon={Activity} tone="sky" />
+            <KioskMetricCard label={shiftProductionLabel} value={shiftProductionValue} hint={shiftProductionHint} icon={Activity} tone="sky" />
             <KioskMetricCard label="Aprovadas no turno" value={shiftApproved} hint="Nesta estação" icon={CheckCircle2} tone="lime" />
             <KioskMetricCard label="Reprovadas no turno" value={shiftRejected} hint="NC no turno" icon={XCircle} tone="red" />
             <KioskMetricCard label="Bloqueadas no turno" value={shiftBlocked} hint="Bloqueios do turno" icon={Clock} tone="violet" />
