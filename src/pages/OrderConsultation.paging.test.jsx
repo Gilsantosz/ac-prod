@@ -397,3 +397,17 @@ it('returns to the top of the list on the next page and shows every filtered row
   await screen.findByLabelText('Selecionar peça 00000001');
   expect(screen.queryByLabelText('Selecionar peça 00000123')).toBeNull();
 });
+
+it('voltar ao mesmo lote reaproveita o resumo guardado e só confere a revisão leve', async () => {
+  start();
+  await screen.findByLabelText('Selecionar peça 00000001');
+  expect(mocks.summary).toHaveBeenCalledTimes(1);
+  // Sai da Consulta e volta ao mesmo lote minutos depois, no mesmo cliente.
+  cleanup();
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + 120_000);
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=general_lot&id=${id(800)}&view=all`]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
+  await screen.findByLabelText('Selecionar peça 00000001');
+  await waitFor(() => expect(mocks.revision).toHaveBeenCalled());
+  expect(mocks.summary).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});
