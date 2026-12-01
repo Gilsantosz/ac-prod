@@ -66,6 +66,9 @@ function focusConsultationSection(section) {
   section.focus({ preventScroll: true });
 }
 
+const CONSULTATION_REVISED_STALE_MS = 300_000;
+const CONSULTATION_REVISED_GC_MS = 600_000;
+
 export default function OrderConsultation() {
   const queryClient = useQueryClient();
   const workspace = useSectorWorkspace();
@@ -176,7 +179,11 @@ export default function OrderConsultation() {
     queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : kind === 'load' ? [sector?.accountId] : [])],
     queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationInitial : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {}),
       ...(pagedReads && initialViewRequest.current?.scope === reconciliationScope ? { view: initialViewRequest.current.view } : {})}, sector.id, signal),
-    enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
+    // Na leitura paginada, a revisão (consulta leve) avisa quando o lote mudou e
+    // dispara a releitura. Voltar ao mesmo lote reaproveita o resumo guardado em
+    // vez de recalcular milhares de peças no banco (plano Micro, cache pequeno).
+    enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay,
+    staleTime: pagedReads ? CONSULTATION_REVISED_STALE_MS : 15000, gcTime: pagedReads ? CONSULTATION_REVISED_GC_MS : 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000,
       ...(pagedReads ? { consultationRevisionManaged: true } : {}) },
@@ -184,7 +191,9 @@ export default function OrderConsultation() {
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
-    enabled: Boolean(sector?.id), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
+    // A lista muda quando um lote é importado, encerrado ou arquivado; o aviso em
+    // tempo real de promob_import_batches já invalida esta chave na hora.
+    enabled: Boolean(sector?.id), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: CONSULTATION_REVISED_STALE_MS, gcTime: CONSULTATION_REVISED_GC_MS,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
