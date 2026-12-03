@@ -1,19 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { BookmarkPlus, Camera, ChevronDown, ChevronLeft, ChevronRight, Layers3, ListChecks, Loader2, Package, PackageSearch, Printer, Ruler, ScanBarcode, Search, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
+import { BookmarkPlus, Camera, ChevronDown, ChevronLeft, ChevronRight, Layers3, ListChecks, Loader2, Package, PackageSearch, Ruler, ScanBarcode, Search, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
-import { searchMobilePieces } from '@/lib/mobilePieceSearchService';
-import { loadOrderConsultation } from '@/lib/orderConsultationService';
+import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
+import { listMobilePieceFilterOptions, searchMobilePieces } from '@/lib/mobilePieceSearchService';
 import { pieceDrawingVector } from '@/lib/consultationDrawingModel.mjs';
 import { consultationDrawingKey, loadConsultationResultDrawings, CONSULTATION_DRAWING_CACHE } from '@/lib/consultationDrawingService';
-import { buildMobilePieceFilters, isGeneratedPieceCode, mobilePieceMeasures } from '@/lib/mobilePieceRecognition.mjs';
+import { buildMobilePieceFilters, mobilePieceMeasures } from '@/lib/mobilePieceRecognition.mjs';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
-import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import { savePieceLabel } from '@/lib/savedPieceLabelsService';
 import { withLabelDeadline } from '@/lib/savedPieceLabelSelection';
 import { ReferencePageHeader } from '@/components/design/ReferencePage';
@@ -21,10 +19,10 @@ import SavedLabelSharing from '@/components/consultation/SavedLabelSharing';
 import '@/styles/locate-piece.css';
 
 const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePieceCapture'));
-const PieceDrawingPreview = lazy(() => import('@/components/consultation/PieceDrawingPreview'));
 const fields = [['lot', 'Lote'], ['order', 'Pedido'], ['traceability', 'Rastreabilidade'], ['machining', 'Usinagem / Item'], ['name', 'Nome da peça'], ['customer', 'Cliente'], ['environment', 'Ambiente'], ['color', 'Cor'], ['material', 'Material'], ['length', 'Comprimento (mm)'], ['width', 'Largura (mm)'], ['thickness', 'Espessura (mm)']];
 const measureFields = fields.filter(([field]) => ['length', 'width', 'thickness'].includes(field));
-const additionalFields = fields.filter(([field]) => !['length', 'width', 'thickness', 'name'].includes(field));
+const scopeFields = [['lot', 'Lote'], ['order', 'Pedido'], ['color', 'Cor']];
+const additionalFields = fields.filter(([field]) => !['length', 'width', 'thickness', 'name', 'lot', 'order', 'color'].includes(field));
 const PAGE_SIZE = 20;
 const MAX_OFFSET = 300;
 const loadingNote = <p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</p>;
@@ -47,7 +45,7 @@ function ImportedPieceThumbnail({ drawing, piece, sector, loading, failed }) {
   </div>;
 }
 
-function PieceResultCard({ piece, selected, sector, drawing, drawingsLoading, drawingsFailed, showContext, onSelect }) {
+function PieceResultCard({ piece, sector, drawing, drawingsLoading, drawingsFailed, showContext, onSelect }) {
   const name = piece.piece_name || piece.description || 'Peça sem descrição';
   return <article className="lf-locate-result">
     <div className="lf-locate-thumbnail">
@@ -66,7 +64,7 @@ function PieceResultCard({ piece, selected, sector, drawing, drawingsLoading, dr
         {[piece.customer_name, piece.environment, pieceMachiningText(piece), piece.piece_code && `Item ${piece.piece_code}`].filter(Boolean).join(' · ')}
       </p>}
     </div>
-    <Button type="button" variant="outline" className="lf-locate-result-action" aria-controls={selected ? 'lf-locate-selected-piece' : undefined} aria-label={`Ver detalhes de ${name}`} onClick={() => onSelect(piece)}>
+    <Button type="button" variant="outline" className="lf-locate-result-action" aria-haspopup="dialog" aria-label={`Ver detalhes de ${name}`} onClick={event => onSelect(piece, event.currentTarget)}>
       Ver detalhes
     </Button>
     {piece.matched_measure_orientation === 'swapped_face' && <p className="lf-locate-orientation rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs">Medidas encontradas com os eixos da face invertidos. Confira a etiqueta.</p>}
@@ -105,31 +103,26 @@ function MobilePieceWorkspace({ sector }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
-  const [snapshot, setSnapshot] = useState(null);
-  const [detailsBusy, setDetailsBusy] = useState(false);
-  const [detailError, setDetailError] = useState('');
   const [confirmed, setConfirmed] = useState(false);
-  const [printing, setPrinting] = useState(false);
-  const [printFeedback, setPrintFeedback] = useState('');
   const [saveState, setSaveState] = useState('idle');
   const [saveFeedback, setSaveFeedback] = useState('');
   const [recipientIds, setRecipientIds] = useState([]);
-  const searchController = useRef(null), detailController = useRef(null);
+  const searchController = useRef(null), returnFocus = useRef(null);
   const automaticKey = useRef(null), hadAutomatic = useRef(false), preserveInputFocus = useRef(false);
-  const searchAction = useRef(null), resultAnchor = useRef(null), detailAnchor = useRef(null), revealDetails = useRef(false);
+  const searchAction = useRef(null), resultAnchor = useRef(null);
   const saveController = useRef(null), saveLock = useRef(false);
-  const searchTurn = useRef(0), detailTurn = useRef(0), alive = useRef(true), printer = useRef(null), printLock = useRef(false);
+  const searchTurn = useRef(0), alive = useRef(true);
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; searchTurn.current += 1; detailTurn.current += 1; searchController.current?.abort(); detailController.current?.abort(); saveController.current?.abort(); };
+    return () => { alive.current = false; searchTurn.current += 1; searchController.current?.abort(); saveController.current?.abort(); };
   }, []);
   useEffect(() => {
     if (preserveInputFocus.current) return;
-    const anchor = selected && revealDetails.current ? detailAnchor.current : result ? resultAnchor.current : null;
+    const anchor = result ? resultAnchor.current : null;
     anchor?.focus({ preventScroll: true });
     anchor?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
-  }, [selected, result]);
-  const resetSelection = () => { if (saveLock.current) return; detailController.current?.abort(); detailTurn.current += 1; setSelected(null); setSnapshot(null); setConfirmed(false); setDetailError(''); setPrintFeedback(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); printer.current = null; };
+  }, [result]);
+  const resetSelection = () => { if (saveLock.current) return; setSelected(null); setConfirmed(false); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); };
   const search = async (next, offset = 0, { automatic = false } = {}) => {
     preserveInputFocus.current = automatic;
     if (saveLock.current) return;
@@ -158,8 +151,9 @@ function MobilePieceWorkspace({ sector }) {
       setRequest({ ...used, offset, partialPhoto: attempt > 0 || next.partialPhoto });
       if (attempt > 0) { setQuery(used.query); setFilters(used.filters); }
       setResult(data);
-      // A single search candidate may be inspected immediately; saving/printing still needs explicit confirmation.
-      if (data.rows.length === 1 && !data.has_more) void choose(data.rows[0], { automatic, reveal: false });
+      // A single candidate from an explicit search or label reading opens the standard detail modal.
+      // Searches refreshed while typing never open it; saving or printing still needs an explicit action.
+      if (!automatic && data.rows.length === 1 && !data.has_more) choose(data.rows[0]);
     } catch (cause) { if (alive.current && turn === searchTurn.current && !controller.signal.aborted) setError(cause.message || 'Não foi possível consultar as peças.'); }
     finally { if (alive.current && turn === searchTurn.current) setBusy(false); }
   };
@@ -197,9 +191,9 @@ function MobilePieceWorkspace({ sector }) {
   };
   const onReference = useCallback(value => {
     if (saveLock.current) return;
-    searchController.current?.abort(); detailController.current?.abort();
-    searchTurn.current += 1; detailTurn.current += 1;
-    setBusy(false); setDetailsBusy(false); setResult(null); setRequest(null); setSelected(null); setSnapshot(null); printer.current = null;
+    searchController.current?.abort();
+    searchTurn.current += 1;
+    setBusy(false); setResult(null); setRequest(null); setSelected(null);
     hadAutomatic.current = false;
     setCaptureOpen(false); setQuery(value.query || ''); setFilters({ ...(value.filters || {}), ...(value.measureSearch ? { measure_search: value.measureSearch } : {}) }); setFiltersOpen(false);
     if (value.measureSearch || measureFields.some(([field]) => value.filters?.[field])) setMeasuresOpen(true);
@@ -211,65 +205,55 @@ function MobilePieceWorkspace({ sector }) {
       else setFiltersOpen(true);
     } catch (cause) { setError(cause.message); setFiltersOpen(true); }
   }, []);
-  const choose = async (piece, { automatic = false, reveal = true } = {}) => {
-    preserveInputFocus.current = automatic;
-    if (printLock.current || saveLock.current) return;
-    revealDetails.current = reveal;
-    if (reveal && selected === piece.id) {
-      detailAnchor.current?.focus({ preventScroll: true });
-      detailAnchor.current?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
-      if (snapshot || detailsBusy) return;
-    }
-    detailController.current?.abort(); const controller = new AbortController(), turn = ++detailTurn.current;
-    detailController.current = controller;
-    setSelected(piece.id); setSnapshot(null); setConfirmed(false); setDetailsBusy(true); setDetailError(''); setPrintFeedback(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); printer.current = null;
-    try {
-      const data = await withLabelDeadline(signal => loadOrderConsultation({ kind: 'piece', id: piece.id, source: 'pcp' }, sector.id, signal),
-        { signal: controller.signal, timeoutMs: 12000, timeoutMessage: 'Os detalhes demoraram mais de 12 segundos. Toque em Ver detalhes para tentar novamente.' });
-      if (!alive.current || turn !== detailTurn.current || controller.signal.aborted) return;
-      if (data.sector_id !== sector.id || !data.found || data.rows?.length !== 1 || data.rows[0].id !== piece.id) throw new Error('A peça não está mais disponível nesta consulta. Atualize a busca.');
-      // Details and saving a reference do not wait for the PDF engine download on a phone.
-      printer.current = async (...args) => {
-        const module = await import('@/lib/exportPieceLabels');
-        if (!alive.current || turn !== detailTurn.current || controller.signal.aborted) throw new DOMException('Impressão cancelada.', 'AbortError');
-        return module.exportPieceLabels(...args);
-      };
-      setSnapshot(data);
-    } catch (cause) { if (alive.current && turn === detailTurn.current && !controller.signal.aborted) setDetailError(cause.message || 'Não foi possível conferir esta peça.'); }
-    finally { if (alive.current && turn === detailTurn.current) setDetailsBusy(false); }
+  const choose = (piece, trigger = null) => {
+    if (saveLock.current) return;
+    returnFocus.current = trigger;
+    setSelected(piece.id); setConfirmed(false); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]);
   };
-  const print = async () => {
-    if (!confirmed || !snapshot || !printer.current || printLock.current || saveLock.current) return;
-    const turn = detailTurn.current;
-    printLock.current = true; setPrinting(true); setPrintFeedback('');
-    try {
-      const answer = await printer.current({ snapshot, sector, includePcpOrderLoads: true, filters: { population: 'original', category: 'all', status: 'all' } }, { start: 1, end: 1, print: true });
-      if (alive.current && turn === detailTurn.current) setPrintFeedback(answer.warnings?.length ? answer.warnings.join(' ') : 'PDF da etiqueta aberto. Use a opção de impressão do visualizador para escolher a impressora.');
-    } catch (cause) { if (alive.current && turn === detailTurn.current) setPrintFeedback(cause.message || 'Não foi possível preparar a impressão.'); }
-    finally { printLock.current = false; if (alive.current) setPrinting(false); }
-  };
-  const save = async () => {
-    const currentPiece = snapshot?.rows?.[0];
-    if (!confirmed || !currentPiece || currentPiece.is_replacement || saveLock.current || printLock.current || saveState !== 'idle') return;
-    const turn = detailTurn.current, controller = new AbortController(); saveController.current = controller;
+  // `currentPiece` is the authoritative piece loaded by the shared detail modal for the selected id.
+  const save = async currentPiece => {
+    if (!confirmed || !currentPiece || currentPiece.id !== selected || currentPiece.is_replacement || saveLock.current || saveState !== 'idle') return;
+    const controller = new AbortController(); saveController.current = controller;
     saveLock.current = true; setSaveState('saving'); setSaveFeedback('');
     try {
       const data = await withLabelDeadline(signal => savePieceLabel({ pieceId: currentPiece.id, sectorId: sector.id, recipientIds }, signal),
         { signal: controller.signal, timeoutMs: 10000, timeoutMessage: 'Não foi possível confirmar o salvamento em 10 segundos. Abra Etiquetas salvas para conferir antes de tentar novamente.' });
-      if (!alive.current || turn !== detailTurn.current || controller.signal.aborted) return;
+      if (!alive.current || controller.signal.aborted) return;
       if (data.sector_id !== sector.id || data.sector_generation !== sector.generation || data.row?.piece_id !== currentPiece.id) throw new Error('Não foi possível confirmar a etiqueta no setor atual. Confira sua lista de etiquetas salvas.');
       setSaveState('saved'); setSaveFeedback(`Etiqueta salva na sua conta e neste setor.${recipientIds.length ? ` Compartilhada também com ${recipientIds.length} usuário(s) escolhido(s).` : ''} No computador, entre na mesma conta e abra Etiquetas salvas para selecionar e imprimir.`);
     } catch (cause) {
-      if (alive.current && turn === detailTurn.current) { setSaveState('uncertain'); setSaveFeedback(controller.signal.aborted ? 'Salvamento interrompido. Confira Etiquetas salvas para saber se a referência já foi guardada.' : `${cause.message || 'Não foi possível confirmar o salvamento.'} O envio não será repetido automaticamente.`); }
+      if (alive.current) { setSaveState('uncertain'); setSaveFeedback(controller.signal.aborted ? 'Salvamento interrompido. Confira Etiquetas salvas para saber se a referência já foi guardada.' : `${cause.message || 'Não foi possível confirmar o salvamento.'} O envio não será repetido automaticamente.`); }
     } finally { saveLock.current = false; }
   };
-  const piece = snapshot?.rows?.[0];
+  const saving = saveState === 'saving';
+  // Rendered inside the standard piece modal of Lotes e Pedidos, below the piece details.
+  const renderLabelActions = currentPiece => currentPiece.is_replacement
+    ? <p className="piece-reference-source rounded-xl border border-border p-3 text-sm">Esta peça é uma reposição. Imprima pelo fluxo de Reposição, que registra a via e o motivo da reimpressão.</p>
+    : <section aria-label="Salvar etiqueta para imprimir no computador" className="space-y-3 rounded-xl border border-border p-3">
+      <SavedLabelSharing key={currentPiece.id} sector={sector} selectedIds={recipientIds} disabled={saving || saveState === 'uncertain'} onChange={ids => { setRecipientIds(ids); setSaveState('idle'); setSaveFeedback(''); }} />
+      <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={confirmed} disabled={saving} onChange={event => setConfirmed(event.target.checked)} /><span>Conferi pedido, cliente, peça, códigos e medidas. Esta é a peça que quero etiquetar.</span></label>
+      <Button type="button" className="h-auto min-h-12 w-full gap-2 whitespace-normal py-3" disabled={!confirmed || saveState !== 'idle'} onClick={() => save(currentPiece)}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookmarkPlus className="h-4 w-4" />}{saveState === 'saved' ? 'Etiqueta salva para imprimir no computador' : 'Salvar para imprimir no computador'}</Button>
+      {saving && <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => saveController.current?.abort()}>Cancelar salvamento</Button>}
+      {saveFeedback && <div role="status" className="space-y-2 rounded-xl border border-border p-3 text-sm"><p>{saveFeedback}</p><Link to="/etiquetas-salvas" className="inline-flex min-h-11 items-center font-semibold text-primary underline">Abrir etiquetas salvas</Link></div>}
+    </section>;
   const extracted = reference.origin !== 'manual';
   const extractedResult = request?.origin !== 'manual';
   const updateFilter = (field, value) => {
     setFilters(previous => ({ ...previous, [field]: value }));
     setConfirmed(false);
   };
+  const optionsReady = Boolean(sector?.id);
+  const optionQuery = (kind, lot, order) => ({
+    queryKey: ['mobile-piece-filter-options', sector?.id, sector?.generation, kind, lot, order],
+    queryFn: optionsReady ? ({ signal }) => listMobilePieceFilterOptions({ kind, lot, order, sectorId: sector.id }, signal) : skipToken,
+    staleTime: 60_000, retry: false, refetchOnWindowFocus: false,
+  });
+  const lotOptions = useQuery(optionQuery('lot', '', '')).data?.options || [];
+  const chosenLot = lotOptions.find(option => option.value.toLowerCase() === (filters.lot || '').trim().toLowerCase())?.value || '';
+  const orderOptions = useQuery({ ...optionQuery('order', chosenLot, ''), enabled: Boolean(chosenLot) }).data?.options || [];
+  const chosenOrder = orderOptions.find(option => option.value.toLowerCase() === (filters.order || '').trim().toLowerCase())?.value || '';
+  const colorOptions = useQuery({ ...optionQuery('color', chosenLot, chosenOrder), enabled: Boolean(chosenLot) }).data?.options || [];
+  const optionsFor = { lot: lotOptions, order: chosenLot ? orderOptions : [], color: chosenLot ? colorOptions : [] };
   const clearFields = () => {
     if (saveLock.current) return;
     searchController.current?.abort();
@@ -312,6 +296,19 @@ function MobilePieceWorkspace({ sector }) {
             Descrição da peça
             <Input placeholder="Ex.: painel ou lateral" autoComplete="off" maxLength={80} value={filters.name || ''} onChange={event => updateFilter('name', event.target.value)} />
           </label>
+          <fieldset className="lf-locate-measures lf-locate-scope">
+            <legend>Restringir a busca (opcional)</legend>
+            <div className="lf-locate-measure-inputs">
+              {scopeFields.map(([field, label]) => <label key={field} className="lf-locate-field">
+                {label}
+                <Input aria-label={label} aria-describedby="lf-locate-scope-hint" list={`lf-locate-options-${field}`} inputMode="text" autoComplete="off" maxLength={80} value={filters[field] || ''} onChange={event => updateFilter(field, event.target.value)} />
+                <datalist id={`lf-locate-options-${field}`}>
+                  {optionsFor[field].map(option => <option key={option.value} value={option.value}>{option.context}</option>)}
+                </datalist>
+              </label>)}
+            </div>
+            <p id="lf-locate-scope-hint">Escolha um lote existente para listar os pedidos e as cores dele. Se preferir, digite livremente.</p>
+          </fieldset>
           <fieldset className="lf-locate-measures">
             <legend>Medidas da peça (mm)</legend>
             <Button type="button" variant="outline" className="lf-locate-photo" onClick={() => openCapture('measures')}>
@@ -362,7 +359,7 @@ function MobilePieceWorkspace({ sector }) {
       {request.filters.name && <p className="lf-locate-result-context">Descrição consultada: {request.filters.name}</p>}
       {measureFields.some(([field]) => request.filters[field] !== undefined) && <p className="lf-locate-result-context">Medidas consultadas: {measureFields.filter(([field]) => request.filters[field] !== undefined).map(([field, label]) => `${label.replace(' (mm)', '')}: ${Number(request.filters[field]).toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })} mm`).join(' · ')}</p>}
       {(resultDrawings.isError || resultDrawings.data?.some(item => item.warnings.length)) && <div role="status" className="mb-3 text-sm"><p>Alguns desenhos não puderam ser carregados.</p><Button variant="outline" disabled={resultDrawings.isFetching} onClick={() => resultDrawings.refetch()}>Tentar carregar desenhos novamente</Button></div>}
-      {result.rows.length ? result.rows.map(row => <PieceResultCard key={row.id} piece={row} selected={selected === row.id} sector={sector} drawing={resultDrawings.data?.find(item => item.piece.id === row.id)} drawingsLoading={resultDrawings.isFetching} drawingsFailed={resultDrawings.isError} showContext={result.rows.length > 1 || extractedResult} onSelect={choose} />) : <p role="status" className="lf-locate-empty">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
+      {result.rows.length ? result.rows.map(row => <PieceResultCard key={row.id} piece={row} sector={sector} drawing={resultDrawings.data?.find(item => item.piece.id === row.id)} drawingsLoading={resultDrawings.isFetching} drawingsFailed={resultDrawings.isError} showContext={result.rows.length > 1 || extractedResult} onSelect={choose} />) : <p role="status" className="lf-locate-empty">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
       {(request.offset > 0 || result.has_more) && <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>Página {Math.floor(request.offset / PAGE_SIZE) + 1}</span><div className="flex gap-2"><Button type="button" variant="outline" disabled={busy || request.offset === 0} onClick={() => search(request, Math.max(0, request.offset - PAGE_SIZE))}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button type="button" variant="outline" disabled={busy || !result.has_more || request.offset + PAGE_SIZE > MAX_OFFSET} onClick={() => search(request, request.offset + PAGE_SIZE)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
       {result.has_more && request.offset + PAGE_SIZE > MAX_OFFSET && <p className="text-sm text-muted-foreground">Refine lote, pedido ou descrição para continuar. A consulta limita páginas para manter o carregamento rápido.</p>}
     </section>}
@@ -371,17 +368,7 @@ function MobilePieceWorkspace({ sector }) {
       <span><strong>Guia de montagem</strong><span>Ler etiqueta e ver em 3D</span></span>
       <ChevronRight aria-hidden="true" />
     </Link>
-    {selected && <section id="lf-locate-selected-piece" ref={detailAnchor} tabIndex={-1} aria-label="Conferência da peça selecionada" className="scroll-mt-4 focus:outline-none space-y-4 rounded-2xl border border-primary/30 bg-card p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">Detalhes da peça · confira antes de etiquetar</h2><Button type="button" variant="ghost" size="icon" disabled={printing || saveState === 'saving'} aria-label="Fechar detalhes da peça" onClick={resetSelection}><X /></Button></div>
-      {detailsBusy && loadingNote}{detailError && <p role="alert" className="text-sm text-destructive">{detailError}</p>}
-      {piece && <><div><p className="text-xl font-bold text-primary">Pedido {piece.order_number || 'Não informado'} · Lote {piece.general_lot_code || 'Não informado'}</p><p className="mt-2 font-bold">{piece.piece_name}</p><p className="mt-1 text-sm">Cliente: <strong>{piece.customer_name || 'Não informado'}</strong></p><p className="text-sm">Ambiente: <strong>{piece.environment || piece.environment_name || 'Não informado'}</strong></p><p className="mt-2 break-all font-mono text-sm">Rastreabilidade: {piece.traceability_code || 'Sem código físico'}</p>{!isGeneratedPieceCode(piece.traceability_code) && <PieceSearchBarcode value={piece.traceability_code} />}<p className="mt-2 break-all text-sm">Usinagem: <strong>{pieceMachiningText(piece) || 'Não informada'}</strong></p>{piece.piece_code && <p className="mt-1 break-all text-sm">Item: <strong>{piece.piece_code}</strong></p>}<p className="mt-1 text-sm">Material: <strong>{piece.material || 'Não informado'}</strong> · Cor: <strong>{piece.color || 'Não informada'}</strong></p></div>
-        <Suspense fallback={loadingNote}><PieceDrawingPreview piece={piece} sector={sector} /></Suspense>
-        <p className="text-xs text-muted-foreground">A etiqueta usa os dados atuais do sistema, data e hora de emissão e o formato validado {PIECE_LABEL_FORMAT.label}. Um esquema dimensional gerado não é desenho oficial de fabricação.</p>
-        {piece.is_replacement ? <p className="rounded-xl border border-border p-3 text-sm">Esta peça é uma reposição. Imprima pelo fluxo de Reposição, que registra a via e o motivo da reimpressão.</p> : <><SavedLabelSharing key={piece.id} sector={sector} selectedIds={recipientIds} disabled={printing || saveState === 'saving' || saveState === 'uncertain'} onChange={ids => { setRecipientIds(ids); setSaveState('idle'); setSaveFeedback(''); }} /><label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm"><input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={confirmed} disabled={printing || saveState === 'saving'} onChange={event => setConfirmed(event.target.checked)} /><span>Conferi pedido, cliente, peça, códigos e medidas. Esta é a peça que quero etiquetar.</span></label><Button type="button" className="h-auto min-h-12 w-full gap-2 whitespace-normal py-3" disabled={!confirmed || printing || saveState !== 'idle'} onClick={save}>{saveState === 'saving' ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookmarkPlus className="h-4 w-4" />}{saveState === 'saved' ? 'Etiqueta salva para imprimir no computador' : 'Salvar para imprimir no computador'}</Button>{saveState === 'saving' && <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => saveController.current?.abort()}>Cancelar salvamento</Button>}<Button type="button" variant="outline" className="min-h-12 w-full gap-2" disabled={!confirmed || printing || saveState === 'saving' || !printer.current} onClick={print}>{printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}Imprimir etiqueta {PIECE_LABEL_FORMAT.label}</Button></>}
-        {saveFeedback && <div role="status" className="space-y-2 rounded-xl border border-border p-3 text-sm"><p>{saveFeedback}</p><Link to="/etiquetas-salvas" className="inline-flex min-h-11 items-center font-semibold text-primary underline">Abrir etiquetas salvas</Link></div>}
-        <Link className="inline-block min-h-11 py-3 text-sm font-semibold text-primary underline" to={`/consulta-pedidos?kind=piece&id=${encodeURIComponent(piece.id)}&source=pcp`}>Abrir consulta completa da peça</Link>
-        {printFeedback && <p role="status" className="text-sm text-muted-foreground">{printFeedback}</p>}
-      </>}
-    </section>}
+    {selected && <PieceDetailDialog key={selected} pieceId={selected} returnFocus={returnFocus.current} onClose={resetSelection} pieceExtra={renderLabelActions} />}
     </div></div>
     <Dialog open={captureOpen} onOpenChange={setCaptureOpen}><DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto p-4 [&>button:last-child]:hidden"><DialogHeader className="sr-only"><DialogTitle>Leitura da etiqueta</DialogTitle><DialogDescription>Leitura local por câmera ou foto para preparar uma busca revisável.</DialogDescription></DialogHeader>{captureOpen && <Suspense fallback={loadingNote}><MobilePieceCapture mode={captureMode} onReference={onReference} onClose={() => setCaptureOpen(false)} /></Suspense>}</DialogContent></Dialog>
   </div>;

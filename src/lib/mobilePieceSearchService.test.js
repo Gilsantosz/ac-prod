@@ -5,7 +5,7 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: (name, args) => {
   mocks.calls.push({ name, args });
   return { abortSignal: async signal => { mocks.signal = signal; if (mocks.pending) await mocks.pending; return { data: mocks.data, error: mocks.error }; } };
 } } }));
-import { searchMobilePieces } from './mobilePieceSearchService';
+import { listMobilePieceFilterOptions, searchMobilePieces } from './mobilePieceSearchService';
 const sector = '00000000-0000-4000-8000-000000000900';
 const pieceId = '00000000-0000-4000-8000-000000001000';
 const row = patch => ({ id: pieceId, piece_uid: 'UID-001000', traceability_code: '00001000', piece_name: 'Porta',
@@ -101,3 +101,33 @@ describe('mobile piece search service', () => {
   });
 });
 
+
+describe('mobile piece optional filter options', () => {
+  const options = patch => ({ sector_id: sector, kind: 'lot', requires_lot: false, has_more: false, options: [{ value: '16097', context: 'lote.csv' }], ...patch });
+  it('lists existing lots with one bounded read', async () => {
+    mocks.data = options();
+    const result = await listMobilePieceFilterOptions({ kind: 'lot', sectorId: sector });
+    expect(mocks.calls).toEqual([{ name: 'list_mobile_piece_filter_options_v1', args: { p_kind: 'lot', p_lot: null, p_order: null, p_limit: 60 } }]);
+    expect(result.options).toEqual([{ value: '16097', context: 'lote.csv' }]);
+  });
+  it('does not call the server for orders or colors before a lot is chosen', async () => {
+    const result = await listMobilePieceFilterOptions({ kind: 'order', sectorId: sector });
+    expect(result).toMatchObject({ requires_lot: true, options: [] });
+    expect(mocks.calls).toHaveLength(0);
+  });
+  it('sends the order only when listing colors', async () => {
+    mocks.data = options({ kind: 'color', options: [{ value: 'BRANCO', context: null }] });
+    await listMobilePieceFilterOptions({ kind: 'color', lot: ' 16097 ', order: '123', sectorId: sector });
+    expect(mocks.calls[0].args).toMatchObject({ p_kind: 'color', p_lot: '16097', p_order: '123' });
+    mocks.data = options({ kind: 'order' });
+    await listMobilePieceFilterOptions({ kind: 'order', lot: '16097', order: '123', sectorId: sector });
+    expect(mocks.calls[1].args.p_order).toBeNull();
+  });
+  it('rejects answers from another sector or kind and invalid input', async () => {
+    mocks.data = options({ sector_id: '00000000-0000-4000-8000-000000000999' });
+    await expect(listMobilePieceFilterOptions({ kind: 'lot', sectorId: sector })).rejects.toThrow();
+    mocks.data = options({ kind: 'order' });
+    await expect(listMobilePieceFilterOptions({ kind: 'lot', sectorId: sector })).rejects.toThrow();
+    await expect(listMobilePieceFilterOptions({ kind: 'name', sectorId: sector })).rejects.toThrow();
+  });
+});
