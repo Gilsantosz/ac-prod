@@ -40,7 +40,9 @@
 --   provas), cada exclusão de importação (100 mil+ linhas) ganharia uma
 --   exclusão a mais na mesma transação, e uma falha ali bloquearia a exclusão
 --   do negócio. A varredura não acrescenta nada ao caminho de escrita e deixa
---   no máximo um dia de órfãs (hoje 3 a 6 mil por dia, picos de 60 mil).
+--   só as órfãs mais novas que min_age (3 dias): hoje 3 a 6 mil por dia, picos
+--   de 60 mil, ou seja ~10 a 25 mil linhas (1% da tabela) em vez de 858 mil.
+--   Para segurar menos, reduzir min_age (mínimo de 1 hora) em ..._state_v1.
 --
 -- Como funciona:
 -- * Tarefa pg_cron leoflow-ws-ownership-orphans-v1, fora do turno: das 22:00 às
