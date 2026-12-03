@@ -34,3 +34,8 @@ ROLL="$ROOT/supabase/rollbacks/20261203160000_ws_ownership_orphans_v1.sql"
 "${P[@]}" -1 -f "$MIG" >/dev/null
 if [ "${SKIP_TESTS:-0}" = 1 ]; then echo "carga pronta em $DIR (SKIP_TESTS=1)"; exit 0; fi
 "${P[@]}" -v "migration=$MIG" -v "rollback=$ROLL" -f "$HERE/test.sql" 2>&1 | grep -v '^$'
+# Script de manutenção (REINDEX CONCURRENTLY, fora de transação): precisa rodar sem erro e sem deixar índice inválido.
+"${P[@]}" -f "$ROOT/supabase/maintenance/ws_ownership_reindex_v1.sql" >/dev/null
+INVALID=$("${P[@]}" -At -c "select count(*) from pg_index where indrelid = 'private.ws_ownership'::regclass and not indisvalid")
+echo "reindex: índices inválidos depois = $INVALID"
+[ "$INVALID" = 0 ]
