@@ -22,7 +22,7 @@ const dialogClass = 'flex max-h-[calc(100dvh-2rem)] max-w-[1120px] flex-col gap-
 
 // Mounted only after an explicit alert click. The canonical read and view are
 // shared with consultation, while navigation and the underlying alert stay put.
-export default function MesAlertFullDetailDialog({ target, onClose, clientLotId = null, returnFocus = null, pieceDialogClassName = null, pieceActions = Boolean(pieceDialogClassName) }) {
+export default function MesAlertFullDetailDialog({ target, onClose, clientLotId = null, returnFocus = null, pieceDialogClassName = null, pieceActions = Boolean(pieceDialogClassName), pieceExtra = null }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { context: sector } = useSectorWorkspace() || {};
@@ -139,7 +139,7 @@ export default function MesAlertFullDetailDialog({ target, onClose, clientLotId 
   };
   return <Dialog open onOpenChange={open => { if (!open && !replacementBusy) onClose(); }}>
     <DialogContent onEscapeKeyDown={event => { if (replacementBusy) event.preventDefault(); }} onPointerDownOutside={event => { if (replacementBusy) event.preventDefault(); }} className={selectedPiece && pieceDialogClassName ? pieceDialogClassName : dialogClass} onCloseAutoFocus={event => { if (returnFocus?.isConnected) { event.preventDefault(); returnFocus.focus(); } }}>
-      {selectedPiece ? <ConsultationPieceDetailContent piece={selectedPiece} sector={sector}
+      {selectedPiece ? <ConsultationPieceDetailContent piece={selectedPiece} sector={sector} extraPanels={pieceExtra ? pieceExtra(selectedPiece) : null}
         feedback={feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{feedback.message}</p>}>
         {pieceActions && draftIsCurrent && <form className="piece-reference-replacement-confirmation" onSubmit={sendReplacement} aria-label="Confirmar reposição desta peça">
           <p>Enviar a peça {selectedPiece.traceability_code || selectedPiece.id} para o fluxo de Reposição. Solicitações abertas serão mantidas.</p>

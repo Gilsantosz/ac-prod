@@ -21,6 +21,7 @@ import {
   isUuid, pieceReplacementStatusLabel, pieceStatusLabel, readerTypeLabel, readingResultLabel, reworkStatusLabel, stageLabel,
 } from '@/lib/lotIntegrityLabels';
 import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
+import PieceCodeCameraDialog from '@/components/consultation/PieceCodeCameraDialog';
 import { canUserViewRoute } from '@/config/appRoutes';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
 import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
@@ -39,7 +40,7 @@ import { toast } from 'sonner';
 import { 
   ShieldCheck, AlertTriangle, RefreshCw, CheckCircle2, ShieldAlert, FileText, UserCheck,
   XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown, Eye,
-  Check, ArrowRight, ChevronLeft, ChevronRight, ListChecks, X, Clock, Layers, Ban, RotateCcw, Repeat2, ScanBarcode
+  Check, ArrowRight, ChevronLeft, ChevronRight, ListChecks, X, Clock, Layers, Ban, RotateCcw, Repeat2, ScanBarcode, Camera
 } from 'lucide-react';
 
 const FALLBACK_STAGE_CATALOG = [
@@ -485,6 +486,7 @@ export default function LotIntegrity() {
   const [pieceScan, setPieceScan] = useState('');
   const [pieceScanState, setPieceScanState] = useState({ status: 'idle', message: '' });
   const pieceScanAbort = useRef(null);
+  const [pieceCameraOpen, setPieceCameraOpen] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -774,10 +776,8 @@ export default function LotIntegrity() {
   };
 
   // Bipe de peça no catálogo: abre o lote, o pedido e os detalhes da peça.
-  const handlePieceScan = async (event) => {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    const code = pieceScan.trim();
+  const locatePieceByScan = async (rawCode) => {
+    const code = String(rawCode ?? '').trim();
     if (!code) return;
     pieceScanAbort.current?.abort();
     const controller = new AbortController();
@@ -806,6 +806,19 @@ export default function LotIntegrity() {
       if (controller.signal.aborted) return;
       setPieceScanState({ status: 'error', message: error?.message || 'Não foi possível localizar a peça agora.' });
     }
+  };
+
+  // Leitor/teclado: Enter envia o código digitado ou bipado.
+  const handlePieceScan = (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void locatePieceByScan(pieceScan);
+  };
+
+  // Câmera do celular: o código lido segue exatamente o mesmo caminho do bipe.
+  const handlePieceCameraRead = (code) => {
+    setPieceScan(code);
+    void locatePieceByScan(code);
   };
 
   const toggleCatalog = () => {
@@ -1030,6 +1043,10 @@ export default function LotIntegrity() {
                 aria-describedby={pieceScanState.message ? 'lot-picker-scan-status' : undefined}
               />
               {pieceScanState.status === 'searching' && <Loader2 aria-hidden="true" className="lot-picker-scan-spinner animate-spin" />}
+              <button type="button" className="lot-picker-search-clear" aria-label="Ler peça pela câmera" title="Ler peça pela câmera"
+                disabled={pieceScanState.status === 'searching'} onClick={() => setPieceCameraOpen(true)}>
+                <Camera aria-hidden="true" />
+              </button>
             </div>
             <div className="lot-picker-search">
               <Search aria-hidden="true" className="lot-picker-search-icon" />
@@ -1048,6 +1065,7 @@ export default function LotIntegrity() {
           </div>
         </div>
 
+        <PieceCodeCameraDialog open={pieceCameraOpen} onOpenChange={setPieceCameraOpen} onDetected={handlePieceCameraRead} />
         {pieceScanState.message && <p id="lot-picker-scan-status" role={pieceScanState.status === 'error' ? 'alert' : 'status'}
           className="lot-picker-scan-status" data-state={pieceScanState.status}>{pieceScanState.message}</p>}
         <div className="lot-picker-body">

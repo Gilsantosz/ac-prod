@@ -36,6 +36,9 @@
 .lot-picker-body { padding: 14px 16px; }
 .lot-picker-scan { flex-basis: 220px; }
 .lot-picker-scan-spinner { position: absolute; top: 50%; right: 11px; width: 15px; height: 15px; margin-top: -7.5px; color: hsl(var(--primary)); }
+.lot-picker-scan input { padding-right: 68px; }
+.lot-picker-scan .lot-picker-scan-spinner { right: 40px; }
+.lot-picker-scan .lot-picker-search-clear:disabled { opacity: .5; }
 .lot-picker-scan-status { margin: 10px 16px 0; padding: 8px 12px; border-radius: 8px; background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); font-size: 12px; }
 .lot-picker-scan-status[data-state="error"] { background: hsl(var(--li-rose) / .1); color: hsl(var(--li-rose)); }
 .lot-picker-progress { display: flex; flex-direction: column; gap: 5px; }
