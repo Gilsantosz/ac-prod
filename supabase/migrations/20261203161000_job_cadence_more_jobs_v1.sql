@@ -44,8 +44,9 @@
 --   promob_import_batches regrava collection_snapshot_updated_at (gatilho
 --   trg_collection_batch_revision), por isso o gatilho de acordar fica nessa tabela.
 --   Não há gatilho em production_cell_active_contexts: ele roda no caminho da
---   coleta (decisão) e só encurtaria de 60 s para ~1 s o caso raro de um lote
---   concluído voltar a ter contexto ativo; esse caso fica com o verificador.
+--   coleta (decisão) e só encurtaria de até 30 s para ~1 s o caso raro de um lote
+--   concluído voltar a ter contexto ativo; esse caso fica com a cadência ociosa
+--   (30 s) ou o verificador (até 1 min).
 -- * compact_...: é só limpeza. private.consultation_revision_value_v2 soma
 --   revisão gravada + contagem das pendências (consultation_revision_deltas_v2),
 --   então atrasar a compactação não muda nenhum resultado. A fila recebe linhas
@@ -84,6 +85,11 @@ begin
   if to_regclass('private.job_cadence_v1') is null
      or to_regprocedure('private.job_cadence_wake_trigger_v1()') is null then
     raise exception 'Aplique antes 20261202150000_job_cadence_idle_wake_v1.sql (despertador do pg_cron).';
+  end if;
+  if to_regclass('private.collection_batch_refresh_pending_v1') is null
+     or to_regclass('public.promob_import_batches') is null
+     or to_regclass('private.piece_reference_files_v2') is null then
+    raise exception 'Faltam as filas (collection_batch_refresh_pending_v1, promob_import_batches ou piece_reference_files_v2). A fila de atualização de lotes existe em produção, mas nenhuma migração do repositório a cria.';
   end if;
 end
 $guard$;
@@ -175,6 +181,10 @@ create or replace trigger job_cadence_wake_v1
   execute function private.job_cadence_wake_trigger_v1('refresh-stale-collection-snapshots-v1');
 
 -- Por linha (e não por comando): UPDATE que não altera nenhuma linha não acorda a tarefa.
+-- Custo ~0,02 ms por linha. Se outra sessão segurar a linha da tarefa em cron.job
+-- (alter_job manual ou migração), CADA linha espera até 500 ms e vira WARNING:
+-- um UPDATE de N linhas espera até N x 500 ms. Hoje todos os UPDATEs desta tabela
+-- em produção filtram por id (um lote por comando).
 create or replace trigger job_cadence_wake_v1
   after insert or update on public.promob_import_batches
   for each row

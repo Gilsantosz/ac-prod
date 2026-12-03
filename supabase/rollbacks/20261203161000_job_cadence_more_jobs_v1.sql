@@ -31,7 +31,10 @@ begin
 end
 $rollback$;
 
--- 2. Gatilhos (DROP TRIGGER pede trava exclusiva: rode fora de rajadas de coleta).
+-- 2. Gatilhos. DROP TRIGGER pega ACCESS EXCLUSIVE: enquanto espera, até as
+-- leituras de promob_import_batches ficam na fila. Espera máxima de 1 s; se
+-- estourar, nada é desfeito: rode de novo (fora de rajadas de coleta).
+set local lock_timeout = '1s';
 drop trigger if exists job_cadence_wake_v1 on private.collection_batch_refresh_pending_v1;
 drop trigger if exists job_cadence_wake_v1 on public.promob_import_batches;
 drop trigger if exists job_cadence_wake_v1 on private.piece_reference_files_v2;

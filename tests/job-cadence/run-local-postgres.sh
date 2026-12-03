@@ -19,7 +19,7 @@ MIG="$ROOT/supabase/migrations/20261203161000_job_cadence_more_jobs_v1.sql"
 EN="$ROOT/supabase/migrations/20261203161100_job_cadence_more_jobs_enable_v1.sql"
 RB="$ROOT/supabase/rollbacks/20261203161000_job_cadence_more_jobs_v1.sql"
 BIN=${PG_BIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}
-BASE=${CADENCE_TEST_BASE:-/var/lib/postgresql}
+BASE=${CADENCE_TEST_BASE:-/tmp}
 PORT=${CADENCE_TEST_PORT:-55481}
 AS=(); [ "$(id -u)" = 0 ] && AS=(runuser -u postgres --)
 DIR=$(mktemp -d "$BASE/leoflow-cadence-XXXXXX")
@@ -472,5 +472,15 @@ newdb ociosa
 DBP ociosa -A -t -c "select cron.schedule('$J_STALE','30 seconds','x'), cron.schedule('$J_PIECE','10 seconds','x'), cron.schedule('$J_COMPACT','30 seconds','x')" >/dev/null
 DBP ociosa -f "$MIG0" >/dev/null 2>&1; DBP ociosa -1 -f "$MIG" >/dev/null
 eq "tarefa já em '30 seconds' (= ociosa) não é cadastrada; as outras duas sim" "$(DBP ociosa -A -t -c "select string_agg(jobname, ',' order by jobname) from private.job_cadence_v1")" "compact_consultation_revisions_v2,leoflow-piece-reference-index-v2"
+# 16e. despertador original instalado, mas falta uma das filas (a de atualização de lotes existe em produção, mas nenhuma migração do repositório a cria)
+for fila in "private.collection_batch_refresh_pending_v1" "private.piece_reference_files_v2"; do
+  nome=${fila#private.}
+  newdb "semfila_$nome"
+  DBP "semfila_$nome" -f "$MIG0" >/dev/null 2>&1; DBP "semfila_$nome" -f "$EN0" >/dev/null
+  DBP "semfila_$nome" -c "drop table $fila cascade" >/dev/null
+  OUT=$(DBP "semfila_$nome" -1 -f "$MIG" 2>&1 || true)
+  case "$OUT" in *"Faltam as filas"*) ok "sem $nome: a migração para com a mensagem 'Faltam as filas ...'";; *) fail "esperava a mensagem de fila ausente ($nome): $OUT";; esac
+  eq "sem $nome: nada pela metade (função e cadastro intactos, nenhum gatilho novo)" "$(DBP "semfila_$nome" -A -t -c "select (select count(*) from private.job_cadence_v1 where jobname in ('$J_STALE','$J_PIECE','$J_COMPACT')) || '/' || (select count(*) from pg_trigger where tgname='job_cadence_wake_v1' and tgrelid='public.promob_import_batches'::regclass) || '/' || (position('$J_COMPACT' in pg_get_functiondef('private.job_cadence_has_work_v1(text)'::regprocedure)))")" "0/0/0"
+done
 
 echo "RESULTADO: todos os cenários passaram."

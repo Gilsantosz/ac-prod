@@ -8,6 +8,8 @@
 -- Só liga o que nunca foi desligado de propósito (uma tarefa com evento
 -- 'desligado' continua desligada se esta migração for aplicada de novo) e só as
 -- três tarefas desta mudança, sem mexer nas do despertador original.
+set local lock_timeout = '3s';
+
 update private.job_cadence_v1 c
    set enabled = true,
        last_activity_at = clock_timestamp()
