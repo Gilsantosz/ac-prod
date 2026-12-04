@@ -126,15 +126,19 @@ reset statement_timeout;
 -- SET ...; senão o pg_cron o roda num bloco de transação e o REINDEX CONCURRENTLY
 -- falha com "cannot run inside a transaction block"). Um índice por vez, do menor para
 -- o maior, na ordem do bloco 2. Valem os limites do papel (statement_timeout de 120 s,
--- sem lock_timeout): se um índice não terminar nesse prazo, use psql. SEMPRE
--- desagendar a tarefa depois da primeira execução: o pg_cron repete a cada minuto
--- (uma segunda execução seria só trabalho a mais, mas deixar agendada, não).
+-- sem lock_timeout): se um índice não terminar nesse prazo, use psql. Agendar para um
+-- minuto fixo ('MM HH DD MM *', em UTC), nunca '* * * * *': um REINDEX que estoure os
+-- 120 s deixa um _ccnew inválido e, repetindo a cada minuto, criaria _ccnew1, _ccnew2...;
+-- e uma execução que passe de 1 min enfileiraria uma segunda reconstrução. Se falhar por
+-- tempo, NÃO reagendar: remover o _ccnew (item e) e usar psql. SEMPRE desagendar depois
+-- (um agendamento com dia e mês fixos se repete no ano seguinte).
 -- Estes comandos ficam comentados de propósito; copie um por vez para o editor SQL.
 --
---   a) Agendar (exemplo com o menor índice; trocar o nome para cada índice seguinte):
---        select cron.schedule('leoflow-ws-ownership-reindex-tmp', '* * * * *',
+--   a) Agendar para um minuto fixo uns minutos à frente (exemplo: 11/12 às 02:30 UTC =
+--      23:30 BRT de 10/12, com o menor índice; trocar nome e horário a cada índice):
+--        select cron.schedule('leoflow-ws-ownership-reindex-tmp', '30 2 11 12 *',
 --          'REINDEX INDEX CONCURRENTLY private.ws_ownership_lots_ios_idx');
---   b) Esperar o minuto seguinte e conferir o resultado:
+--   b) Passado o minuto agendado, conferir o resultado:
 --        select status, return_message, start_time, end_time from cron.job_run_details
 --         where jobid = (select jobid from cron.job where jobname = 'leoflow-ws-ownership-reindex-tmp')
 --         order by runid desc limit 3;
@@ -144,7 +148,7 @@ reset statement_timeout;
 --      partir de (a) com o próximo índice.
 --   e) Se a conferência do bloco 3 listou um índice inválido (_ccnew/_ccold), removê-lo
 --      também por tarefa avulsa (um índice por vez, nunca o original sem sufixo) e desagendar:
---        select cron.schedule('leoflow-ws-ownership-reindex-tmp', '* * * * *',
+--        select cron.schedule('leoflow-ws-ownership-reindex-tmp', '40 2 11 12 *',
 --          'DROP INDEX CONCURRENTLY IF EXISTS private.ws_ownership_pkey_ccnew');
 --        ... esperar, conferir como em (b) ...
 --        select cron.unschedule('leoflow-ws-ownership-reindex-tmp');

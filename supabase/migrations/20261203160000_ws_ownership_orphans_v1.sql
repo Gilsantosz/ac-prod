@@ -126,6 +126,11 @@
 --      set ignore_window = false, fast_schedule = '* 2-3 * * *'; e cron.alter_job com
 --      schedule := '10 2 * * *' (fast_schedule tem de voltar junto: é para ele que a
 --      cadência troca ao fim de cada execução incompleta).
+--      NUNCA no turno (06:00–22:00 BRT). Desfazer ignore_window e fast_schedule é
+--      OBRIGATÓRIO no mesmo dia: esquecido, a execução ociosa seguinte volta a rodar a
+--      cada minuto ignorando a janela, inclusive durante o turno.
+--   O CALL dentro de um DO confirma o que o DO fez antes dele (o procedimento começa
+--   com COMMIT): use-o sempre sozinho.
 -- Reversão completa: supabase/rollbacks/20261203160000_ws_ownership_orphans_v1.sql
 -- Reconstrução dos índices (depois da limpeza): supabase/maintenance/ws_ownership_reindex_v1.sql
 --
@@ -450,8 +455,12 @@ begin
     begin
       perform cron.alter_job(job_id := v_jobid, schedule := v_target);
     exception when others then
-      -- travamento em cron.job etc.: segue sem trocar; a próxima chamada tenta de novo
+      -- travamento em cron.job etc.: segue sem trocar; a próxima chamada tenta de novo.
+      -- Fica visível no estado, sem contar como erro consecutivo.
       raise warning 'ws_ownership_orphans_cadence_v1: %', sqlerrm;
+      update private.ws_ownership_orphans_state_v1
+         set last_error = left('cadência: ' || sqlerrm, 500), last_error_at = clock_timestamp()
+       where id;
     end;
   end if;
 end
