@@ -14,19 +14,20 @@
 --   customer_covers 107, production_cell_lot_states 66, promob_import_batches 15
 --   e 30 linhas em 10 relações pequenas. Nenhum resource_id fora do formato uuid.
 -- * Origem: (1) INSERT ... ON CONFLICT (signature) DO UPDATE do conciliador de
---   alertas (reconcile_mes_alerts): o gatilho BEFORE INSERT (private.ws_guard_write)
---   grava a posse do id sorteado antes de o conflito aparecer e a linha nunca
---   é gravada (alert_logs: 2.573 das 3.214 posses criadas hoje; n_tup_del = 0
---   desde 29/11; production_realtime_counters é o mesmo padrão). (2) Tabelas
---   regeneradas com ids novos (production_search_index). (3) Exclusão de
---   importações, pedidos e lotes (peças, tags, itens, linhas de importação,
---   eventos). Nenhuma rotina apaga posse: o gatilho de exclusão a retém de
+--   alertas (a gravação de alertas fica em private.reconcile_mes_alerts_config_core_v1):
+--   o gatilho BEFORE INSERT (private.ws_guard_write) grava a posse do id sorteado
+--   antes de o conflito aparecer e a linha nunca é gravada (alert_logs: 2.573 das
+--   3.214 posses criadas hoje; n_tup_del = 0 desde 29/11; production_realtime_counters
+--   é o mesmo padrão). (2) Tabelas regeneradas com ids novos (production_search_index).
+--   (3) Exclusão de importações, pedidos e lotes (peças, tags, itens, linhas de
+--   importação, eventos). Nenhuma rotina apaga posse: o gatilho de exclusão a retém de
 --   propósito ("root metadata retained for audit/history"), mas nada lê a posse
 --   de recurso que não existe.
--- * Quem lê private.ws_ownership: as políticas workspace_selected_read e as
---   views sector_workspace.* (posse JUNTO com a linha viva), o gatilho de escrita
+-- * Quem lê private.ws_ownership: as políticas workspace_selected_read e as views
+--   sector_workspace.* (posse JUNTO com a linha viva), o gatilho de escrita
 --   (posse do id gravado e das relações-pai de uma linha que está sendo gravada)
---   e a conciliação de alertas. Recurso inexistente só importa se alguém recriar
+--   e a conciliação de alertas. A lista completa do catálogo (44 funções e 2 visões)
+--   está no fim deste cabeçalho. Recurso inexistente só importa se alguém recriar
 --   o mesmo id ou se uma linha viva ainda apontar para ele (relação-pai em
 --   private.ws_edges); a limpeza nunca remove posse nesses dois casos (abaixo).
 --   Em produção, hoje, nenhuma linha viva aponta para recurso órfão.
@@ -45,36 +46,115 @@
 --   Para segurar menos, reduzir min_age (mínimo de 1 hora) em ..._state_v1.
 --
 -- Como funciona:
--- * Tarefa pg_cron leoflow-ws-ownership-orphans-v1, fora do turno: das 22:00 às
---   05:59 (Brasília) a cada minuto, enquanto houver o que limpar. Cada execução
---   trabalha até 45 s, em lotes de 10 mil linhas, com pausa de 1 s entre lotes,
---   e termina sozinha (cabe no statement_timeout de 120 s). O progresso do ciclo
---   fica em private.ws_ownership_orphans_state_v1; o ciclo termina quando todas
---   as relações foram varridas até um lote incompleto. Então a tarefa passa à
---   cadência ociosa (uma conferência por dia, 22:10) e só volta à rápida se
+-- * Tarefa pg_cron leoflow-ws-ownership-orphans-v1, só de madrugada: das 23:00 às
+--   00:59 (Brasília; no cron, em UTC: '* 2-3 * * *') a cada minuto, enquanto houver
+--   o que limpar. Cada execução trabalha até 45 s, em lotes de 10 mil linhas, com
+--   pausa de 1 s entre lotes, e termina sozinha (cabe no statement_timeout de 120 s;
+--   no pior caso passa um lote do orçamento). O progresso do ciclo fica em
+--   private.ws_ownership_orphans_state_v1; o ciclo termina quando todas as relações
+--   foram varridas até um lote incompleto. Então a tarefa passa à cadência ociosa
+--   (uma conferência por dia, 23:10 Brasília = '10 2 * * *') e só volta à rápida se
 --   a conferência diária não couber em 45 s.
+-- * Cota por noite: no máximo max_rows_per_night (250 mil) posses apagadas por
+--   noite (a noite vai do meio-dia ao meio-dia seguinte, hora de Brasília). Ao
+--   atingir a cota a execução para e a tarefa passa à cadência ociosa; se ainda
+--   assim for chamada, devolve 'cota_da_noite' sem fazer nada. A limpeza dos 858 mil
+--   atuais leva então ~4 noites; na seguinte, a conferência das 23:10 reabre a
+--   cadência rápida até a cota ou o fim do ciclo. Para limpar mais numa noite,
+--   aumentar max_rows_per_night (até 2 milhões).
 -- * Só apaga a posse que cumpre TODAS as condições: relação com tabela base em
 --   public e coluna id uuid; resource_id no formato canônico de uuid; nenhuma
---   linha com esse id na tabela de origem; criada há mais de 3 dias; nenhuma
---   linha viva de outra tabela aponta para esse id (private.ws_edges).
+--   linha com esse id na tabela de origem; posse criada há mais de 3 dias; nenhuma
+--   linha viva de outra tabela aponta para esse id (private.ws_edges, filhos em
+--   public e em private; ver "Cobertura das arestas" abaixo).
 --   profiles, cells e operators nunca entram (a exclusão de posse deles
 --   invalida o cache de autoridade de todos).
+-- * min_age conta a idade da POSSE, não o tempo desde que o recurso sumiu: sozinha
+--   não protege contra a recriação de um id apagado há pouco. A rede real é a
+--   quarentena de 30 dias (alert_logs fica fora dela: ids sorteados, nunca
+--   reaproveitados). Em produção, em 04/12/2026, 0 posses eram mais antigas que a
+--   própria linha em production_lots, production_orders, promob_import_batches e
+--   production_pieces: a posse nunca nasce antes do recurso.
 -- * Quarentena: a posse removida é copiada para
---   private.ws_ownership_orphans_removed_v1 por 30 dias (exceto alert_logs,
---   cujos ids são sorteados e nunca reaproveitados) e pode ser devolvida com
---   private.ws_ownership_orphans_restore_v1().
+--   private.ws_ownership_orphans_removed_v1 por 30 dias (exceto alert_logs) e
+--   pode ser devolvida com private.ws_ownership_orphans_restore_v1(). Se a posse
+--   já foi recriada, a devolução não a sobrescreve.
 -- * Disjuntor: 3 erros seguidos (ou uma execução interrompida no meio de um
---   lote) pausam a tarefa por 6 horas; o erro fica em last_error.
+--   lote) pausam a tarefa por 6 horas; o erro fica em last_error. Com a limpeza
+--   desligada (enabled = false) ou com o disjuntor aberto a tarefa passa à
+--   cadência ociosa (uma conferência por dia).
 -- * Os 3 gatilhos de private.ws_ownership (consultation_revision_*) rodam na
 --   exclusão, mas posse de recurso inexistente não gera nenhuma revisão.
+-- * Cobertura das arestas: as relações-filhas de private.ws_edges são procuradas em
+--   public (155 arestas) e em private (3 arestas: collection_dashboard_batch_snapshots,
+--   collection_shared_batch_stage_snapshots e collection_tracking_group_snapshots,
+--   que apontam para promob_import_batches). As 8 arestas cujo filho é VISÃO
+--   (collection_stage_facts, production_cell_progress, v_customer_cover_summary,
+--   report_delivery_history) ficam fora: visões não guardam linhas próprias, e as
+--   tabelas de que derivam já são conferidas.
+-- * Limitações conhecidas:
+--   - Cada lote recomeça a leitura do índice da relação pelo início (order by
+--     resource_id limit N); as posses vivas do começo são relidas a cada lote. Na
+--     escala de hoje (maior relação ~125 mil posses) o ciclo completo levou
+--     ~104 s de trabalho no ensaio local. Se alguma relação passar de ~1 milhão de
+--     linhas vivas com poucas órfãs, trocar por paginação por chave (resource_id >
+--     último apagado, cursor por relação em ..._state_v1).
+--   - report_v1() sem relação percorre todas as relações (~50 s em produção, só
+--     leitura): nunca no turno nem em horário de pico; use report_v1('<relação>').
 --
--- Esta migração instala e LIGA a limpeza. Nada roda antes das 22:00 de Brasília.
+-- Esta migração instala e LIGA a limpeza. Nada roda antes das 23:00 de Brasília.
 -- Desligar sem reverter: update private.ws_ownership_orphans_state_v1 set enabled = false;
---   (vale na execução seguinte; para parar a agenda: select cron.unschedule('leoflow-ws-ownership-orphans-v1');)
--- Executar agora (fora da janela): update private.ws_ownership_orphans_state_v1 set ignore_window = true;
---   e call private.ws_ownership_orphans_run_v1(); (voltar ignore_window para false depois).
+--   (vale na execução seguinte, que também passa a tarefa à cadência ociosa; para parar
+--   a agenda: select cron.unschedule('leoflow-ws-ownership-orphans-v1');)
+-- Executar agora (fora da janela). A cota da noite continua valendo: para passar dela,
+--   aumentar max_rows_per_night (até 2.000.000) e voltar a 250000 depois.
+--   a) Com psql em autocommit: update private.ws_ownership_orphans_state_v1
+--      set ignore_window = true; e depois o CALL SOZINHO:
+--        call private.ws_ownership_orphans_run_v1();
+--      Tem de ser a única instrução da execução: sem BEGIN, sem outro comando na mesma
+--      linha ou envio. Pela ferramenta execute_sql do MCP e pelo editor SQL do painel NÃO
+--      funciona: eles rodam numa transação e o COMMIT do procedimento falha com
+--      "invalid transaction termination" (a falha vem antes de qualquer travamento; nada
+--      fica preso). Repetir o CALL até o ciclo concluir
+--      (cycle_started_at nulo no estado); voltar ignore_window para false.
+--   b) Sem psql: update private.ws_ownership_orphans_state_v1
+--      set ignore_window = true, fast_schedule = '* * * * *'; e
+--      select cron.alter_job(job_id := (select jobid from cron.job
+--        where jobname = 'leoflow-ws-ownership-orphans-v1'), schedule := '* * * * *');
+--      A tarefa roda a cada minuto até concluir o ciclo e então passa sozinha à cadência
+--      ociosa. Desfazer os dois depois: update private.ws_ownership_orphans_state_v1
+--      set ignore_window = false, fast_schedule = '* 2-3 * * *'; e cron.alter_job com
+--      schedule := '10 2 * * *' (fast_schedule tem de voltar junto: é para ele que a
+--      cadência troca ao fim de cada execução incompleta).
 -- Reversão completa: supabase/rollbacks/20261203160000_ws_ownership_orphans_v1.sql
 -- Reconstrução dos índices (depois da limpeza): supabase/maintenance/ws_ownership_reindex_v1.sql
+--
+-- Leitores de private.ws_ownership no catálogo de produção (04/12/2026, pg_proc.prosrc
+-- ilike '%ws_ownership%': 44 funções; pg_views.definition: 2 visões):
+--   private: active_documented_missing_parts_v1, annual_lot_fingerprints_v1,
+--   assembly_document, assembly_workspace_v1, bump_production_revision_low_rate_v1,
+--   calendar_external_metrics_v1, consultation_piece_workspace_proven_v2,
+--   consultation_scope_keys_v2, consultation_source_rows_unchecked_v2,
+--   current_profile_readable_lot_ids_uncached_v1,
+--   dashboard_external_completion_batch_v2, dashboard_external_completion_manifest_v2,
+--   dashboard_external_completion_metrics_v1, emit_production_refresh_v1,
+--   enqueue_production_refresh_v1, file_job_append_event_v1,
+--   flush_production_realtime_counter_deltas_v1, pending_pcp_file_metadata_allowed_v1,
+--   piece_reference_batch_access_v2, piece_technical_access_v2,
+--   process_piece_references_v2, reconcile_mes_completion_alerts_if_changed_v1,
+--   reconcile_mes_completion_alerts_v1, report_contact_ids,
+--   report_contact_schedule_guard, report_recipient_ids,
+--   require_annual_summary_before_purge_v1, telegram_row_access,
+--   telegram_schedule_guard, whatsapp_report_targets, ws_assign_legacy_import,
+--   ws_candidate_sectors, ws_guard_write, ws_matches_in_sector,
+--   ws_orders_in_requested_sector_v1, ws_readable_owned_ids_v1,
+--   ws_report_schedule_context, ws_unassigned_imports,
+--   ws_unowned_matches_in_sector_v1.
+--   public: delete_promob_import_batch, record_client_activity_v1,
+--   report_distribution_targets_v1, report_recipient_remove_v1, telegram_link_receive_v1.
+--   visões: private.ws_authorized_ownership_v2, private.ws_authorized_unowned_v2.
+-- (ws_assign_legacy_import pega LOCK TABLE private.ws_ownership IN SHARE ROW EXCLUSIVE:
+-- por isso as funções que gravam estado da limpeza têm lock_timeout de 3 s.)
 
 set local lock_timeout = '3s';
 
@@ -85,15 +165,18 @@ create table if not exists private.ws_ownership_orphans_state_v1 (
   min_age interval not null default interval '3 days' check (min_age >= interval '1 hour'),
   pause_ms integer not null default 1000 check (pause_ms between 0 and 60000),
   budget_seconds integer not null default 45 check (budget_seconds between 5 and 80),
-  window_start_hour integer not null default 22 check (window_start_hour between 0 and 23),
-  window_end_hour integer not null default 6 check (window_end_hour between 0 and 23),
+  window_start_hour integer not null default 23 check (window_start_hour between 0 and 23),
+  window_end_hour integer not null default 1 check (window_end_hour between 0 and 23),
   ignore_window boolean not null default false,
+  max_rows_per_night integer not null default 250000 check (max_rows_per_night between 10000 and 2000000),
+  night_date date,
+  night_removed bigint not null default 0,
   quarantine_days integer not null default 30 check (quarantine_days between 1 and 365),
   max_errors integer not null default 3 check (max_errors between 1 and 20),
   exclude_relations text[] not null default array['profiles', 'cells', 'operators'],
   no_quarantine text[] not null default array['alert_logs'],
-  fast_schedule text not null default '* 1-8 * * *',
-  idle_schedule text not null default '10 1 * * *',
+  fast_schedule text not null default '* 2-3 * * *',
+  idle_schedule text not null default '10 2 * * *',
   mode text not null default 'fast' check (mode in ('fast', 'idle')),
   cycle_started_at timestamptz,
   done_relations text[] not null default '{}',
@@ -169,7 +252,8 @@ as $fn$
 $fn$;
 
 -- Condições "nenhuma linha viva aponta para este id", uma por relação-filha de
--- private.ws_edges cuja tabela existe em public. p_rid é a expressão uuid do id.
+-- private.ws_edges cuja tabela existe em public ou em private (visões ficam fora:
+-- não guardam linhas próprias). p_rid é a expressão uuid do id.
 create or replace function private.ws_ownership_orphans_refs_sql_v1(p_relation text, p_rid text)
 returns text
 language plpgsql
@@ -182,20 +266,21 @@ declare
   v_sql text := '';
 begin
   for e in
-    select ed.relation_name as child, ed.column_name as col, a.atttypid as typ
+    select format('%I.%I', n.nspname, c.relname) as child, ed.column_name as col, a.atttypid as typ
       from private.ws_edges ed
       join pg_class c on c.relname = ed.relation_name
-       and c.relnamespace = 'public'::regnamespace
+       and c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
        and c.relkind in ('r', 'p')
+      join pg_namespace n on n.oid = c.relnamespace
       join pg_attribute a on a.attrelid = c.oid
        and a.attname = ed.column_name and a.attnum > 0 and not a.attisdropped
      where ed.parent_relation = p_relation
      order by 1, 2
   loop
     if e.typ = 'uuid'::regtype then
-      v_sql := v_sql || format(' and not exists (select 1 from public.%I x where x.%I = %s)', e.child, e.col, p_rid);
+      v_sql := v_sql || format(' and not exists (select 1 from %s x where x.%I = %s)', e.child, e.col, p_rid);
     else
-      v_sql := v_sql || format(' and not exists (select 1 from public.%I x where x.%I::text = w.resource_id)', e.child, e.col);
+      v_sql := v_sql || format(' and not exists (select 1 from %s x where x.%I::text = w.resource_id)', e.child, e.col);
     end if;
   end loop;
   return v_sql;
@@ -362,7 +447,12 @@ begin
    order by j.jobid
    limit 1;
   if v_jobid is not null and v_current is distinct from v_target then
-    perform cron.alter_job(job_id := v_jobid, schedule := v_target);
+    begin
+      perform cron.alter_job(job_id := v_jobid, schedule := v_target);
+    exception when others then
+      -- travamento em cron.job etc.: segue sem trocar; a próxima chamada tenta de novo
+      raise warning 'ws_ownership_orphans_cadence_v1: %', sqlerrm;
+    end;
   end if;
 end
 $fn$;
@@ -382,6 +472,7 @@ declare
   v_lock constant bigint := hashtextextended('leoflow-ws-ownership-orphans-v1', 0);
   v_hour integer;
   v_inside boolean;
+  v_night date;
   v_run bigint;
   v_reason text;
   v_rels text[];
@@ -391,6 +482,7 @@ begin
     return jsonb_build_object('run', false, 'reason', 'estado_ocupado');
   end if;
   if not s.enabled then
+    perform private.ws_ownership_orphans_cadence_v1('idle');
     return jsonb_build_object('run', false, 'reason', 'desligado');
   end if;
   if not pg_try_advisory_lock(v_lock) then
@@ -429,7 +521,25 @@ begin
   end;
   if v_reason is not null then
     perform pg_advisory_unlock(v_lock);
+    if v_reason = 'disjuntor_aberto' then
+      perform private.ws_ownership_orphans_cadence_v1('idle');
+    end if;
     return jsonb_build_object('run', false, 'reason', v_reason);
+  end if;
+
+  -- Cota por noite. A "noite" vai do meio-dia ao meio-dia seguinte (Brasília), então a
+  -- janela que atravessa a meia-noite conta como uma noite só.
+  v_night := ((clock_timestamp() at time zone 'America/Sao_Paulo') - interval '12 hours')::date;
+  if s.night_date is distinct from v_night then
+    update private.ws_ownership_orphans_state_v1
+       set night_date = v_night, night_removed = 0, updated_at = clock_timestamp()
+     where id
+    returning * into s;
+  end if;
+  if s.night_removed >= s.max_rows_per_night then
+    perform pg_advisory_unlock(v_lock);
+    perform private.ws_ownership_orphans_cadence_v1('idle');
+    return jsonb_build_object('run', false, 'reason', 'cota_da_noite');
   end if;
 
   if s.cycle_started_at is null then
@@ -444,16 +554,20 @@ begin
   return jsonb_build_object(
     'run', true, 'run_id', v_run, 'batch_size', s.batch_size,
     'budget_ms', s.budget_seconds * 1000, 'pause_ms', s.pause_ms,
+    'quota_left', s.max_rows_per_night - s.night_removed,
     'relations', to_jsonb(v_rels), 'done', to_jsonb(s.done_relations));
 end
 $fn$;
 
 -- Marca o lote em andamento (confirmado antes do lote: se a sessão morrer, a próxima execução sabe).
+-- mark, progress e end têm lock_timeout de 3 s (ws_assign_legacy_import faz LOCK TABLE
+-- private.ws_ownership IN SHARE ROW EXCLUSIVE); falhar aqui é melhor que esperar.
 create or replace function private.ws_ownership_orphans_mark_v1(p_relation text)
 returns void
 language sql
 security definer
 set search_path to 'pg_catalog'
+set lock_timeout to '3s'
 as $fn$
   update private.ws_ownership_orphans_state_v1
      set inflight_relation = p_relation, inflight_since = clock_timestamp()
@@ -494,6 +608,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path to 'pg_catalog'
+set lock_timeout to '3s'
 as $fn$
 declare
   s private.ws_ownership_orphans_state_v1;
@@ -503,6 +618,7 @@ begin
          done_relations = case when (p_done or p_failed) and not (p_relation = any (done_relations))
                                then array_append(done_relations, p_relation) else done_relations end,
          cycle_removed = cycle_removed + greatest(p_removed, 0),
+         night_removed = night_removed + greatest(p_removed, 0),
          removed_total = removed_total + greatest(p_removed, 0),
          consecutive_errors = case when p_failed then consecutive_errors + 1 else 0 end,
          breaker_until = case when p_failed and consecutive_errors + 1 >= max_errors
@@ -521,13 +637,15 @@ end
 $fn$;
 
 -- Fim de uma execução: fecha o registro, encerra o ciclo se todas as relações
--- foram varridas, escolhe a cadência, apaga registros e quarentena vencidos e
--- libera o travamento.
+-- foram varridas, escolhe a cadência (ociosa se o ciclo acabou, o disjuntor abriu ou
+-- a cota da noite foi atingida), apaga registros e quarentena vencidos e libera o
+-- travamento.
 create or replace function private.ws_ownership_orphans_end_v1(p_run bigint, p_complete boolean)
 returns void
 language plpgsql
 security definer
 set search_path to 'pg_catalog'
+set lock_timeout to '3s'
 as $fn$
 declare
   s private.ws_ownership_orphans_state_v1;
@@ -545,7 +663,8 @@ begin
   end if;
   select * into s from private.ws_ownership_orphans_state_v1 where id;
   perform private.ws_ownership_orphans_cadence_v1(
-    case when p_complete or s.breaker_until is not null then 'idle' else 'fast' end);
+    case when p_complete or s.breaker_until is not null or s.night_removed >= s.max_rows_per_night
+         then 'idle' else 'fast' end);
   delete from private.ws_ownership_orphans_runs_v1
    where id in (select r.id from private.ws_ownership_orphans_runs_v1 r
                  where r.started_at < clock_timestamp() - interval '30 days' limit 1000);
@@ -560,7 +679,10 @@ $fn$;
 
 -- Execução da tarefa. Procedimento sem SECURITY DEFINER e sem SET para poder
 -- confirmar (COMMIT) a cada lote; o pg_cron o executa como postgres, como
--- comando único. Termina sozinho: no máximo budget_seconds (45 s) de lotes.
+-- comando único. Termina sozinho: no máximo budget_seconds (45 s) de lotes e no
+-- máximo a cota que sobra da noite (max_rows_per_night).
+-- O primeiro COMMIT é uma sonda: se o CALL estiver dentro de uma transação (BEGIN,
+-- execute_sql do MCP, editor SQL), falha aqui, antes de pegar qualquer travamento.
 create or replace procedure private.ws_ownership_orphans_run_v1()
 language plpgsql
 as $fn$
@@ -575,9 +697,13 @@ declare
   v_done text[];
   v_rel text;
   v_n integer;
+  v_quota bigint;
+  v_taken bigint := 0;
+  v_lim integer;
   v_complete boolean := false;
   v_open boolean;
 begin
+  commit;
   v_plan := private.ws_ownership_orphans_begin_v1();
   commit;
   if not coalesce((v_plan ->> 'run')::boolean, false) then
@@ -587,6 +713,7 @@ begin
   v_size := (v_plan ->> 'batch_size')::integer;
   v_budget_ms := (v_plan ->> 'budget_ms')::integer;
   v_pause_ms := (v_plan ->> 'pause_ms')::integer;
+  v_quota := (v_plan ->> 'quota_left')::bigint;
   v_rels := array(select jsonb_array_elements_text(v_plan -> 'relations'));
   v_done := array(select jsonb_array_elements_text(v_plan -> 'done'));
 
@@ -602,12 +729,14 @@ begin
       exit relations;
     end if;
     loop
-      if (extract(epoch from pg_catalog.clock_timestamp() - v_started) * 1000) > v_budget_ms then
+      if (extract(epoch from pg_catalog.clock_timestamp() - v_started) * 1000) > v_budget_ms
+         or v_taken >= v_quota then
         exit relations;
       end if;
+      v_lim := least(v_size, v_quota - v_taken)::integer;
       perform private.ws_ownership_orphans_mark_v1(v_rel);
       commit;
-      v_n := private.ws_ownership_orphans_step_v1(v_rel, v_size);
+      v_n := private.ws_ownership_orphans_step_v1(v_rel, v_lim);
       commit;
       if v_n < 0 then
         v_open := private.ws_ownership_orphans_progress_v1(v_run, v_rel, 0, false, true);
@@ -618,9 +747,10 @@ begin
         end if;
         exit;
       end if;
-      v_open := private.ws_ownership_orphans_progress_v1(v_run, v_rel, v_n, v_n < v_size, false);
+      v_taken := v_taken + v_n;
+      v_open := private.ws_ownership_orphans_progress_v1(v_run, v_rel, v_n, v_n < v_lim, false);
       commit;
-      if v_n < v_size then
+      if v_n < v_lim then
         v_done := v_done || v_rel;
         exit;
       end if;
@@ -646,11 +776,15 @@ revoke all on function private.ws_ownership_orphans_progress_v1(bigint, text, in
 revoke all on function private.ws_ownership_orphans_end_v1(bigint, boolean) from public, anon, authenticated;
 revoke all on procedure private.ws_ownership_orphans_run_v1() from public, anon, authenticated;
 
--- Agenda: cadência rápida no turno da noite (UTC 01:00-08:59 = 22:00-05:59 em
+-- Agenda: cadência rápida (fast_schedule do estado: UTC 02:00-03:59 = 23:00-00:59 em
 -- Brasília). Se a tarefa já existe, só confirma o comando e preserva a cadência vigente.
+-- O comando tem de ser SÓ o CALL: não prefixar SET ...; (como leoflow-job-cadence-v1,
+-- que também chama um procedimento sozinho). Com mais de uma instrução o pg_cron roda
+-- tudo num bloco de transação e o COMMIT do procedimento falha.
 do $cron$
 declare
   v_jobid bigint;
+  v_sched text;
 begin
   if not exists (select 1 from pg_extension where extname = 'pg_cron') then
     raise notice 'pg_cron ausente: tarefa leoflow-ws-ownership-orphans-v1 não cadastrada';
@@ -662,7 +796,8 @@ begin
      order by j.jobid limit 1
   $q$ into v_jobid;
   if v_jobid is null then
-    execute $q$select cron.schedule('leoflow-ws-ownership-orphans-v1', '* 1-8 * * *', 'CALL private.ws_ownership_orphans_run_v1()')$q$;
+    select s.fast_schedule into v_sched from private.ws_ownership_orphans_state_v1 s where s.id;
+    execute $q$select cron.schedule('leoflow-ws-ownership-orphans-v1', $1, 'CALL private.ws_ownership_orphans_run_v1()')$q$ using v_sched;
   else
     execute $q$select cron.alter_job(job_id := $1, command := 'CALL private.ws_ownership_orphans_run_v1()')$q$ using v_jobid;
   end if;

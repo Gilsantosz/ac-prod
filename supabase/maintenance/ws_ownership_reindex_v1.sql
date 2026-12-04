@@ -46,6 +46,7 @@
 --   CONCURRENTLY falha ("cannot run inside a transaction block"): não usar.
 --   Um índice por vez; o REINDEX CONCURRENTLY não bloqueia leitura nem escrita (pega
 --   só um travamento que conflita com outro REINDEX/VACUUM da mesma tabela).
+--   Sem psql: veja a alternativa pelo pg_cron no bloco 5 (tarefa avulsa por índice).
 --   Espaço temporário: cada índice é reconstruído ao lado do antigo (no máximo ~182 MB
 --   extras para o maior, sector_idx), e o WAL das reconstruções (~190 MB junto com o
 --   VACUUM no ensaio local) precisa ser absorvido pela réplica/arquivamento.
@@ -84,16 +85,16 @@ select pid, usename, state, now() - xact_start as aberta_ha, left(query, 80) as 
  order by xact_start;
 
 -- 2. Reconstrução, um índice por vez (pare entre um e outro se o painel de
--- desempenho mostrar pressão). Ordem: os pequenos (o que mais encolhe é o
--- alert_logs_ios_idx) primeiro; depois os dois grandes. O statement_timeout padrão
--- de 120 s é desligado só nesta sessão, porque a reconstrução do maior pode passar disso.
+-- desempenho mostrar pressão), do menor para o maior (o que mais encolhe é o
+-- alert_logs_ios_idx). O statement_timeout padrão de 120 s é desligado só nesta
+-- sessão, porque a reconstrução do maior pode passar disso.
 set lock_timeout = '3s';
 set statement_timeout = 0;
 
-reindex index concurrently private.ws_ownership_alert_logs_ios_idx;
-reindex index concurrently private.ws_ownership_pieces_ios_idx;
-reindex index concurrently private.ws_ownership_pieces_cover_idx;
 reindex index concurrently private.ws_ownership_lots_ios_idx;
+reindex index concurrently private.ws_ownership_pieces_cover_idx;
+reindex index concurrently private.ws_ownership_pieces_ios_idx;
+reindex index concurrently private.ws_ownership_alert_logs_ios_idx;
 reindex index concurrently private.ws_ownership_pkey;
 reindex index concurrently private.ws_ownership_sector_idx;
 
@@ -119,3 +120,33 @@ select c.oid::regclass as indice_invalido
 
 reset lock_timeout;
 reset statement_timeout;
+
+-- 5. Alternativa sem psql: pg_cron. Só se não houver como abrir uma sessão psql.
+-- Cada tarefa avulsa tem como comando APENAS o REINDEX (uma instrução; não prefixar
+-- SET ...; senão o pg_cron o roda num bloco de transação e o REINDEX CONCURRENTLY
+-- falha com "cannot run inside a transaction block"). Um índice por vez, do menor para
+-- o maior, na ordem do bloco 2. Valem os limites do papel (statement_timeout de 120 s,
+-- sem lock_timeout): se um índice não terminar nesse prazo, use psql. SEMPRE
+-- desagendar a tarefa depois da primeira execução: o pg_cron repete a cada minuto
+-- (uma segunda execução seria só trabalho a mais, mas deixar agendada, não).
+-- Estes comandos ficam comentados de propósito; copie um por vez para o editor SQL.
+--
+--   a) Agendar (exemplo com o menor índice; trocar o nome para cada índice seguinte):
+--        select cron.schedule('leoflow-ws-ownership-reindex-tmp', '* * * * *',
+--          'REINDEX INDEX CONCURRENTLY private.ws_ownership_lots_ios_idx');
+--   b) Esperar o minuto seguinte e conferir o resultado:
+--        select status, return_message, start_time, end_time from cron.job_run_details
+--         where jobid = (select jobid from cron.job where jobname = 'leoflow-ws-ownership-reindex-tmp')
+--         order by runid desc limit 3;
+--   c) Desagendar SEMPRE, assim que aparecer "succeeded" (ou "failed"):
+--        select cron.unschedule('leoflow-ws-ownership-reindex-tmp');
+--   d) Conferir o índice (indisvalid) com a primeira consulta do bloco 3 e repetir a
+--      partir de (a) com o próximo índice.
+--   e) Se a conferência do bloco 3 listou um índice inválido (_ccnew/_ccold), removê-lo
+--      também por tarefa avulsa (um índice por vez, nunca o original sem sufixo) e desagendar:
+--        select cron.schedule('leoflow-ws-ownership-reindex-tmp', '* * * * *',
+--          'DROP INDEX CONCURRENTLY IF EXISTS private.ws_ownership_pkey_ccnew');
+--        ... esperar, conferir como em (b) ...
+--        select cron.unschedule('leoflow-ws-ownership-reindex-tmp');
+--   f) No fim, nada deve sobrar agendado:
+--        select jobname from cron.job where jobname like 'leoflow-ws-ownership-reindex%';

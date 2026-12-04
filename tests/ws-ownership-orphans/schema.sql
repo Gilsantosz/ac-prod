@@ -51,6 +51,8 @@ create table public.production_realtime_counters (id uuid primary key default ge
 create table public.replacement_orders (id uuid primary key default gen_random_uuid());
 create table public.production_stage_readings (id uuid primary key default gen_random_uuid(), lot_id uuid, piece_id uuid);
 create table public.profiles (id uuid primary key default gen_random_uuid());
+-- Filho em private (como collection_dashboard_batch_snapshots em produção): protege a posse do pai.
+create table private.collection_dashboard_batch_snapshots (id uuid primary key default gen_random_uuid(), pcp_import_batch_id uuid);
 -- Relação cuja tabela de origem não tem id uuid (nunca varrida) e uma visão.
 create table public.legacy_counters (id bigint primary key);
 create view public.v_customer_cover_summary as select id as pcp_import_batch_id from public.promob_import_batches;

@@ -32,9 +32,13 @@ select pg_temp.ok((select count(*) from private.ws_ownership where relation_name
 -- 2. Estado inicial instalado, ligado, com tarefa agendada.
 select pg_temp.ok((select count(*) from private.ws_ownership_orphans_state_v1) = 1
                   and (select enabled and mode = 'fast' and batch_size = 10000 from private.ws_ownership_orphans_state_v1), 'estado inicial ligado, cadência rápida');
+select pg_temp.ok((select window_start_hour = 23 and window_end_hour = 1 and fast_schedule = '* 2-3 * * *' and idle_schedule = '10 2 * * *'
+                          and max_rows_per_night = 250000 and night_removed = 0 and night_date is null
+                     from private.ws_ownership_orphans_state_v1), 'padrões: janela 23:00-00:59, cron 02-03 UTC, ociosa 23:10, cota de 250 mil por noite');
 select pg_temp.ok((select count(*) from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = 1
-                  and (select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '* 1-8 * * *'
-                  and (select command from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = 'CALL private.ws_ownership_orphans_run_v1()', 'tarefa agendada fora do turno');
+                  and (select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '* 2-3 * * *'
+                  and (select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = (select fast_schedule from private.ws_ownership_orphans_state_v1)
+                  and (select command from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = 'CALL private.ws_ownership_orphans_run_v1()', 'tarefa agendada de madrugada (fast_schedule do estado), comando só o CALL');
 
 -- 3. Privilégios e definição das funções.
 select pg_temp.ok(not exists (
@@ -51,6 +55,9 @@ select pg_temp.ok(not exists (
   select 1 from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname like 'ws_ownership_orphans_%'
      and p.prokind = 'f' and not (p.prosecdef and exists (select 1 from unnest(p.proconfig) c where c = 'search_path=pg_catalog'))), 'funções são security definer com search_path = pg_catalog');
 select pg_temp.ok((select not prosecdef and proconfig is null from pg_proc where proname = 'ws_ownership_orphans_run_v1' and pronamespace = 'private'::regnamespace), 'procedimento sem security definer e sem SET (permite COMMIT)');
+select pg_temp.ok((select count(*) = 5 and bool_and('lock_timeout=3s' = any (p.proconfig)) from pg_proc p where p.pronamespace = 'private'::regnamespace
+                    and p.proname in ('ws_ownership_orphans_mark_v1', 'ws_ownership_orphans_progress_v1', 'ws_ownership_orphans_end_v1', 'ws_ownership_orphans_step_v1', 'ws_ownership_orphans_restore_v1')),
+                  'mark, progress, end, step e restore têm lock_timeout de 3 s');
 
 -- 4. Janela: fora do turno nada roda (e nenhum travamento fica preso); dentro, roda.
 select extract(hour from now() at time zone 'America/Sao_Paulo')::int as h \gset
@@ -61,9 +68,15 @@ select pg_advisory_unlock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0)
 call private.ws_ownership_orphans_run_v1();
 select pg_temp.ok((select count(*) from private.ws_ownership_orphans_runs_v1) = 0, 'fora da janela: nenhuma execução registrada');
 update private.ws_ownership_orphans_state_v1 set window_start_hour = :h, window_end_hour = (:h + 1) % 24;
-select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'run')::boolean, 'dentro da janela: roda (incluindo virada da meia-noite)');
+select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'run')::boolean, 'dentro da janela: roda');
 select private.ws_ownership_orphans_end_v1((select max(id) from private.ws_ownership_orphans_runs_v1), false);
-update private.ws_ownership_orphans_state_v1 set window_start_hour = 22, window_end_hour = 6, ignore_window = false;
+-- janela que atravessa a meia-noite (início maior que o fim): com e sem a hora atual
+update private.ws_ownership_orphans_state_v1 set window_start_hour = :h, window_end_hour = (:h + 23) % 24;
+select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'run')::boolean, 'janela que atravessa a meia-noite e contém a hora atual: roda');
+select private.ws_ownership_orphans_end_v1((select max(id) from private.ws_ownership_orphans_runs_v1), false);
+update private.ws_ownership_orphans_state_v1 set window_start_hour = (:h + 1) % 24, window_end_hour = :h;
+select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'reason') = 'fora_da_janela', 'janela que atravessa a meia-noite sem a hora atual: não roda');
+update private.ws_ownership_orphans_state_v1 set window_start_hour = 23, window_end_hour = 1, ignore_window = false;
 delete from private.ws_ownership_orphans_runs_v1;
 update private.ws_ownership_orphans_state_v1 set cycle_started_at = null, done_relations = '{}', mode = 'fast';
 
@@ -119,6 +132,25 @@ begin
                      'posse removida foi para a quarentena com os mesmos dados');
 end $t$;
 
+-- 5b. Filho em private (private.ws_edges aponta para tabela em private) protege a posse do pai; visões ficam fora.
+insert into private.ws_ownership (relation_name, resource_id, sector_id, source, created_at) values
+  ('promob_import_batches', '00000000-0000-4000-8000-0000000000e5', 'e36fd6d0-6024-448c-97d3-cdf21d98bf0d', 'request', now() - interval '30 days');
+insert into private.collection_dashboard_batch_snapshots (pcp_import_batch_id) values ('00000000-0000-4000-8000-0000000000e5');
+do $t$
+begin
+  perform pg_temp.ok(private.ws_ownership_orphans_refs_sql_v1('promob_import_batches', 'x') like '%private.collection_dashboard_batch_snapshots%'
+                     and private.ws_ownership_orphans_refs_sql_v1('promob_import_batches', 'x') like '%public.production_lots%'
+                     and private.ws_ownership_orphans_refs_sql_v1('promob_import_batches', 'x') not like '%v_customer_cover_summary%',
+                     'refs: filhos em public e em private entram; visão fica fora');
+  perform private.ws_ownership_orphans_sweep_v1('promob_import_batches', 10000, interval '3 days', true);
+  perform pg_temp.ok(exists (select 1 from private.ws_ownership where resource_id = '00000000-0000-4000-8000-0000000000e5'),
+                     'posse de importação referenciada por tabela em private fica');
+  delete from private.collection_dashboard_batch_snapshots;
+  perform private.ws_ownership_orphans_sweep_v1('promob_import_batches', 10000, interval '3 days', true);
+  perform pg_temp.ok(not exists (select 1 from private.ws_ownership where resource_id = '00000000-0000-4000-8000-0000000000e5'),
+                     'sem a referência em private, a posse sai');
+end $t$;
+
 -- alert_logs (no_quarantine) apaga e não guarda; limite do lote; argumentos inválidos.
 do $t$
 declare n integer; q integer; c integer;
@@ -155,6 +187,20 @@ begin
   perform private.ws_ownership_orphans_sweep_v1('production_lots', 10000, interval '3 days', true);
 end $t$;
 
+-- Devolução quando a posse já foi recriada (id reaproveitado em outro setor): não sobrescreve a atual.
+insert into private.ws_ownership_orphans_removed_v1 (relation_name, resource_id, sector_id, source, created_at)
+  values ('production_lots', '00000000-0000-4000-8000-0000000000f1', 'e36fd6d0-6024-448c-97d3-cdf21d98bf0d', 'request', now() - interval '5 days');
+insert into private.ws_ownership (relation_name, resource_id, sector_id, source, created_at)
+  values ('production_lots', '00000000-0000-4000-8000-0000000000f1', '7d2ed5aa-5d21-4c7c-9f50-0e1b8f1a0001', 'request', now());
+do $t$
+begin
+  perform private.ws_ownership_orphans_restore_v1('production_lots', 100);
+  perform pg_temp.ok((select sector_id from private.ws_ownership where resource_id = '00000000-0000-4000-8000-0000000000f1') = '7d2ed5aa-5d21-4c7c-9f50-0e1b8f1a0001'
+                     and not exists (select 1 from private.ws_ownership_orphans_removed_v1 where resource_id = '00000000-0000-4000-8000-0000000000f1'),
+                     'devolução com a posse já recriada: mantém a atual (outro setor) e limpa a quarentena');
+  delete from private.ws_ownership where resource_id = '00000000-0000-4000-8000-0000000000f1';
+end $t$;
+
 -- 7. Execução completa em várias chamadas (orçamento curto), sem mudar nada visível.
 create function pg_temp.visible(p_sector uuid) returns table (rel text, n bigint) language sql as $$
   select 'alert_logs', count(*) from public.alert_logs a
@@ -174,7 +220,7 @@ select count(*) as deltas_before from private.consultation_revision_deltas_v2 \g
 update private.ws_ownership_orphans_state_v1 set batch_size = 1000, budget_seconds = 5, pause_ms = 2000, ignore_window = true;
 call private.ws_ownership_orphans_run_v1();
 select pg_temp.ok((select cycle_started_at is not null and mode = 'fast' and cardinality(done_relations) > 0 from private.ws_ownership_orphans_state_v1)
-                  and (select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '* 1-8 * * *',
+                  and (select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '* 2-3 * * *',
                   'orçamento curto: a execução para no meio do ciclo, guarda o progresso e mantém a cadência rápida');
 do $$
 declare i int := 0;
@@ -188,7 +234,7 @@ begin
 end $$;
 select pg_temp.ok((select cycle_started_at is null and mode = 'idle' and last_cycle_at is not null and inflight_relation is null and consecutive_errors = 0 and breaker_until is null from private.ws_ownership_orphans_state_v1),
                   'ciclo concluído, cadência ociosa, nada em andamento, sem erros');
-select pg_temp.ok((select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '10 1 * * *', 'cron.job na cadência ociosa (uma conferência por dia)');
+select pg_temp.ok((select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '10 2 * * *', 'cron.job na cadência ociosa (uma conferência por dia)');
 select pg_temp.ok((select count(*) from private.ws_ownership_orphans_runs_v1 where cycle_complete) >= 1 and (select count(*) from private.ws_ownership_orphans_runs_v1 where finished_at is null) = 0, 'execuções registradas e fechadas');
 select pg_temp.ok((select sum(eligible) from private.ws_ownership_orphans_report_v1()) = 0, 'nada elegível sobrou');
 select pg_temp.ok((select count(*) from public.alert_logs a where not exists (select 1 from private.ws_ownership w where w.relation_name = 'alert_logs' and w.resource_id = a.id::text)) = :live_without_owner_before
@@ -203,10 +249,89 @@ select pg_temp.ok((select removed_total from private.ws_ownership_orphans_state_
 select pg_temp.ok((select count(*) from private.ws_ownership w where w.relation_name = 'alert_logs' and w.created_at >= now() - interval '3 days'
                      and not exists (select 1 from public.alert_logs a where a.id::text = w.resource_id)) > 0, 'órfãs recentes (menos de 3 dias) continuam, como previsto');
 
--- 8. Desligado.
+-- 8. Desligado: não roda e deixa a tarefa na cadência ociosa.
+select private.ws_ownership_orphans_cadence_v1('fast');
+select pg_temp.ok((select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = (select fast_schedule from private.ws_ownership_orphans_state_v1), 'preparo: tarefa na cadência rápida');
 update private.ws_ownership_orphans_state_v1 set enabled = false;
 select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'reason') = 'desligado', 'desligado: não roda');
+select pg_temp.ok((select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = (select idle_schedule from private.ws_ownership_orphans_state_v1)
+                  and (select mode = 'idle' from private.ws_ownership_orphans_state_v1), 'desligado: a tarefa fica na cadência ociosa (cron.job.schedule = idle_schedule)');
+select pg_temp.ok(pg_try_advisory_lock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0)), 'desligado: nenhum travamento preso');
+select pg_advisory_unlock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0));
 update private.ws_ownership_orphans_state_v1 set enabled = true;
+
+-- 8b. Cota por noite: para ao atingi-la, deixa a tarefa ociosa e devolve cota_da_noite; noite nova zera o contador.
+select to_char(((now() at time zone 'America/Sao_Paulo') - interval '12 hours')::date, 'YYYY-MM-DD') as night \gset
+create temp table qghosts as
+  with i as (
+    insert into private.ws_ownership (relation_name, resource_id, sector_id, source, created_at)
+    select 'alert_logs', gen_random_uuid()::text, 'e36fd6d0-6024-448c-97d3-cdf21d98bf0d', 'request', now() - interval '10 days' from generate_series(1, 50)
+    returning resource_id)
+  select * from i;
+update private.ws_ownership_orphans_state_v1
+   set max_rows_per_night = 10000, night_date = :'night', night_removed = 9990, cycle_started_at = null, done_relations = '{}',
+       batch_size = 1000, pause_ms = 0, budget_seconds = 40, ignore_window = true;
+select private.ws_ownership_orphans_cadence_v1('fast');
+call private.ws_ownership_orphans_run_v1();
+select pg_temp.ok((select count(*) from private.ws_ownership w join qghosts g using (resource_id)) = 40
+                  and (select night_removed = 10000 and mode = 'idle' and cycle_started_at is not null from private.ws_ownership_orphans_state_v1)
+                  and (select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = (select idle_schedule from private.ws_ownership_orphans_state_v1)
+                  and (select r.removed = 10 and not r.cycle_complete from (select * from private.ws_ownership_orphans_runs_v1 order by id desc limit 1) r),
+                  'cota: apagou só os 10 que faltavam, parou no meio do ciclo e deixou a tarefa na cadência ociosa');
+select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'reason') = 'cota_da_noite', 'cota atingida: devolve cota_da_noite');
+select pg_temp.ok(pg_try_advisory_lock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0)), 'cota atingida: travamento liberado');
+select pg_advisory_unlock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0));
+select count(*) as runs_q from private.ws_ownership_orphans_runs_v1 \gset
+call private.ws_ownership_orphans_run_v1();
+select pg_temp.ok((select count(*) from private.ws_ownership w join qghosts g using (resource_id)) = 40 and (select count(*) from private.ws_ownership_orphans_runs_v1) = :runs_q,
+                  'cota atingida: nova chamada não apaga nem registra execução');
+update private.ws_ownership_orphans_state_v1 set night_date = night_date - 1;   -- "ontem": noite nova
+select (private.ws_ownership_orphans_begin_v1() -> 'quota_left')::bigint as quota_left \gset
+select pg_temp.ok(:quota_left = 10000 and (select night_removed = 0 and night_date = :'night' from private.ws_ownership_orphans_state_v1),
+                  'noite nova: contador zerado e cota inteira disponível');
+select private.ws_ownership_orphans_end_v1((select max(id) from private.ws_ownership_orphans_runs_v1), false);
+call private.ws_ownership_orphans_run_v1();
+select pg_temp.ok((select count(*) from private.ws_ownership w join qghosts g using (resource_id)) = 0
+                  and (select night_removed = 40 and night_date = :'night' and cycle_started_at is null and mode = 'idle' from private.ws_ownership_orphans_state_v1),
+                  'noite nova: continua o ciclo, apaga o resto (40) e conclui');
+update private.ws_ownership_orphans_state_v1 set max_rows_per_night = 250000, night_removed = 0;
+
+-- 8c. Fim da execução: quarentena vencida (30 dias) e registros de execução antigos saem; os recentes ficam.
+insert into private.ws_ownership_orphans_removed_v1 (relation_name, resource_id, sector_id, source, created_at, removed_at) values
+  ('production_lots', '00000000-0000-4000-8000-0000000000e1', 'e36fd6d0-6024-448c-97d3-cdf21d98bf0d', 'request', now() - interval '60 days', now() - interval '40 days'),
+  ('production_lots', '00000000-0000-4000-8000-0000000000e2', 'e36fd6d0-6024-448c-97d3-cdf21d98bf0d', 'request', now() - interval '60 days', now() - interval '29 days');
+insert into private.ws_ownership_orphans_runs_v1 (started_at, finished_at) values (now() - interval '40 days', now() - interval '40 days'), (now() - interval '2 days', now() - interval '2 days');
+update private.ws_ownership_orphans_state_v1 set cycle_started_at = null, done_relations = '{}';
+select (private.ws_ownership_orphans_begin_v1() ->> 'run_id')::bigint as rid \gset
+select private.ws_ownership_orphans_end_v1(:rid, false);
+select pg_temp.ok(not exists (select 1 from private.ws_ownership_orphans_removed_v1 where resource_id = '00000000-0000-4000-8000-0000000000e1')
+                  and exists (select 1 from private.ws_ownership_orphans_removed_v1 where resource_id = '00000000-0000-4000-8000-0000000000e2')
+                  and not exists (select 1 from private.ws_ownership_orphans_runs_v1 where started_at < now() - interval '30 days')
+                  and exists (select 1 from private.ws_ownership_orphans_runs_v1 where started_at between now() - interval '3 days' and now() - interval '1 day'),
+                  'fim da execução: quarentena de 40 dias e execução de 40 dias saem; as de 29 e 2 dias ficam');
+delete from private.ws_ownership_orphans_removed_v1 where resource_id = '00000000-0000-4000-8000-0000000000e2';
+delete from private.ws_ownership_orphans_runs_v1 where started_at between now() - interval '3 days' and now() - interval '1 day';
+
+-- 8d. Duas sessões: enquanto a outra segura o travamento, esta não roda (outra_execucao) e não registra nada.
+create extension if not exists dblink;
+select format('host=%s port=%s dbname=%s user=postgres', split_part(current_setting('unix_socket_directories'), ',', 1), current_setting('port'), current_database()) as cs \gset
+select dblink_connect('c2', :'cs') as conectou;
+select * from dblink('c2', $q$select 1 from (select pg_advisory_lock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0))) x$q$) as t(a int);
+select count(*) as runs_c from private.ws_ownership_orphans_runs_v1 \gset
+select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'reason') = 'outra_execucao', 'duas sessões: a segunda não roda (outra_execucao)');
+call private.ws_ownership_orphans_run_v1();
+select pg_temp.ok((select count(*) from private.ws_ownership_orphans_runs_v1) = :runs_c, 'duas sessões: a segunda não registra execução');
+select * from dblink('c2', $q$select 1 from (select pg_advisory_unlock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0))) x$q$) as t(a int);
+select dblink_disconnect('c2');
+select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'run')::boolean, 'travamento liberado pela outra sessão: a execução seguinte roda');
+select private.ws_ownership_orphans_end_v1((select max(id) from private.ws_ownership_orphans_runs_v1), false);
+
+-- 8e. CALL dentro de transação: falha já no primeiro COMMIT, antes de pegar o travamento, sem deixar rastro.
+select count(*) as runs_t from private.ws_ownership_orphans_runs_v1 \gset
+select pg_temp.raises($$call private.ws_ownership_orphans_run_v1()$$, 'invalid transaction termination', 'CALL dentro de transação falha com "invalid transaction termination"');
+select pg_temp.ok(pg_try_advisory_lock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0)) and (select count(*) from private.ws_ownership_orphans_runs_v1) = :runs_t, 'CALL dentro de transação: nenhum travamento preso e nenhuma execução registrada');
+select pg_advisory_unlock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0));
+update private.ws_ownership_orphans_state_v1 set cycle_started_at = null, done_relations = '{}', mode = 'fast';
 
 -- 9. Disjuntor: 3 falhas seguidas abrem o disjuntor (6 h). Uma posse órfã antiga em CADA relação varrida.
 create temp table ghosts as
@@ -223,10 +348,13 @@ update private.ws_ownership_orphans_state_v1 set cycle_started_at = null, done_r
 call private.ws_ownership_orphans_run_v1();
 select pg_temp.ok((select consecutive_errors = 3 and breaker_until > now() and last_error like '%falha simulada%' from private.ws_ownership_orphans_state_v1),
                   'três falhas seguidas abrem o disjuntor e registram o erro');
-select pg_temp.ok((select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '10 1 * * *', 'disjuntor aberto: cadência ociosa');
+select pg_temp.ok((select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = '10 2 * * *', 'disjuntor aberto: cadência ociosa');
 select pg_temp.ok((select error is not null from private.ws_ownership_orphans_runs_v1 order by id desc limit 1), 'erro fica no registro da execução');
 select pg_temp.ok((select count(*) from private.ws_ownership w join ghosts g using (relation_name, resource_id)) = (select count(*) from ghosts), 'falha na exclusão não apagou nada (transação do lote desfeita)');
+select private.ws_ownership_orphans_cadence_v1('fast');
 select pg_temp.ok((private.ws_ownership_orphans_begin_v1() ->> 'reason') = 'disjuntor_aberto', 'disjuntor aberto: não roda');
+select pg_temp.ok((select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = (select idle_schedule from private.ws_ownership_orphans_state_v1)
+                  and (select mode = 'idle' from private.ws_ownership_orphans_state_v1), 'disjuntor aberto: ao ser consultada, a tarefa volta à cadência ociosa');
 select pg_temp.ok(pg_try_advisory_lock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0)), 'disjuntor aberto: travamento liberado');
 select pg_advisory_unlock(hashtextextended('leoflow-ws-ownership-orphans-v1', 0));
 drop trigger t_explode on private.ws_ownership;
@@ -264,5 +392,6 @@ select pg_temp.ok((select count(*) from private.ws_ownership) = :own_total + :q_
 \i :rollback
 select pg_temp.ok(true, 'reversão repetida é inofensiva');
 \i :migration
-select pg_temp.ok((select count(*) from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = 1 and (select enabled from private.ws_ownership_orphans_state_v1), 'reinstalação depois da reversão funciona');
+select pg_temp.ok((select count(*) from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = 1 and (select enabled from private.ws_ownership_orphans_state_v1)
+                  and (select schedule from cron.job where jobname = 'leoflow-ws-ownership-orphans-v1') = (select fast_schedule from private.ws_ownership_orphans_state_v1), 'reinstalação depois da reversão funciona, agendada com o fast_schedule do estado');
 select 'TODOS OS TESTES PASSARAM' as resultado;

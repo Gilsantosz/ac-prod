@@ -8,10 +8,20 @@
 -- * A devolução (bloco 2) reinsere até ~180 mil linhas numa transação. Se só se
 --   quer parar a limpeza, não é preciso reverter: use o "Desligar" do cabeçalho
 --   da migração. Para reverter sem devolver a posse, apague o bloco 2.
--- * Rodar fora do turno (22:00-06:00 de Brasília) e com a tarefa desligada
+-- * Rodar fora do turno (22:00-06:00 de Brasília), de preferência depois da janela da
+--   limpeza (23:00-00:59), e com a tarefa desligada
 --   (update private.ws_ownership_orphans_state_v1 set enabled = false;), para
 --   não competir com um lote em andamento (o lock_timeout de 3 s aborta se competir).
+-- * O bloco 2 é UMA instrução: o statement_timeout padrão (120 s) a interromperia com
+--   centenas de milhares de linhas em quarentena. Por isso o limite de 15 minutos abaixo.
+--   Se mesmo assim for demais, devolver por relação em chamadas separadas (cada uma
+--   até devolver 0) e depois rodar o script inteiro (o bloco 2 não terá mais o que
+--   devolver), por exemplo:
+--     select private.ws_ownership_orphans_restore_v1('production_pieces', 20000);
+--   (a lista de relações com quarentena: select relation_name, count(*)
+--    from private.ws_ownership_orphans_removed_v1 group by 1;)
 set local lock_timeout = '3s';
+set local statement_timeout = '15min';
 
 -- 1. Tira a tarefa da agenda.
 do $rollback$
