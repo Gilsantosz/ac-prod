@@ -59,8 +59,12 @@
 -- e o realtime de alert_logs invalida telas a cada UPDATE; pular a gravação
 -- congelaria a "última detecção". Fica para uma decisão de produto.
 --
--- Esta migração só impede novas órfãs; as ~858 mil existentes são do varredor de
--- órfãs (private.ws_ownership_orphans_*), fora deste escopo.
+-- Esta migração só impede novas órfãs; as ~858 mil existentes serão removidas pela
+-- limpeza 20261203160000_ws_ownership_orphans_v1 (PR #458), instalada em 04/12.
+--
+-- Aplicar em transação única (apply_migration, editor SQL inteiro ou
+-- psql --single-transaction): fora dela o set local não vale e uma falha na
+-- verificação final deixaria a primeira função já trocada.
 --
 -- Efeito esperado (local, mesmo roteiro antes/depois; tests/alerts-update-first):
 -- * alerta já existente: 2 execuções de ws_guard_write -> 1; posses 1 por
