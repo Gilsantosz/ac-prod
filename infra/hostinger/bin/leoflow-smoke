@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# leoflow-smoke - testes de fumaça do servidor novo (GO/NO-GO do ensaio e da virada). Não imprime segredos.
+# Uso: leoflow smoke [local|public]   (padrão: os dois)   Opcional: SMOKE_EMAIL/SMOKE_PASSWORD (login real de um usuário migrado)
+# Sai com código != 0 se algum item FALHAR.
+set -uo pipefail
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=smoke
+load_leoflow_env
+E=$LF_STACK/.env
+host=$(env_get "$E" PROXY_DOMAIN | cut -d, -f1 | tr -d ' "')
+pk=$(env_get "$E" SUPABASE_PUBLISHABLE_KEY); anon=$(env_get "$E" ANON_KEY)
+fails=0
+pass() { printf 'PASS  %s\n' "$*"; }
+fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails+1)); }
+code() { # code <métodos...> -> imprime só o status HTTP; cabeçalhos secretos entram por stdin (-K -)
+  local cfg=$1; shift
+  printf '%s\n' "$cfg" | curl -sS -m 20 -o /dev/null -w '%{http_code}' -K - "$@" 2>/dev/null || true
+}
+chk() { # chk "descrição" esperado status
+  case " $2 " in *" $3 "*) pass "$1 ($3)";; *) fail "$1: esperado $2, veio ${3:-sem resposta}";; esac
+}
+run_http() { # run_http <base-url> <rótulo>
+  local base=$1 tag=$2 s
+  s=$(code "header = \"apikey: $pk\"" "$base/auth/v1/health");                 chk "[$tag] auth /health com chave publishable" "200" "$s"
+  s=$(code "header = \"apikey: $anon\"" "$base/auth/v1/health");               chk "[$tag] auth /health com anon legada" "200" "$s"
+  s=$(code "header = \"apikey: $pk\"" "$base/rest/v1/");                       chk "[$tag] rest / (PostgREST)" "200" "$s"
+  s=$(code "" "$base/rest/v1/");                                               chk "[$tag] rest sem chave é recusado" "401 403" "$s"
+  s=$(code "header = \"apikey: $pk\"
+header = \"Connection: Upgrade\"
+header = \"Upgrade: websocket\"
+header = \"Sec-WebSocket-Version: 13\"
+header = \"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\"" --http1.1 -m 5 "$base/realtime/v1/websocket?apikey=$pk&vsn=1.0.0"); chk "[$tag] realtime (WebSocket)" "101" "$s"
+  s=$(code "header = \"Authorization: Bearer $(env_get "$E" SERVICE_ROLE_KEY)\"
+header = \"apikey: $pk\"" "$base/storage/v1/bucket");                         chk "[$tag] storage lista buckets (service_role)" "200" "$s"
+  s=$(code "" -X OPTIONS "$base/functions/v1/recover-password");                chk "[$tag] função pública (recover-password) responde" "200 204 400 405" "$s"
+  s=$(code "" -X POST "$base/functions/v1/admin-users");                         chk "[$tag] função com verify_jwt exige JWT" "401" "$s"
+  s=$(code "" "$base/mcp");                                                      chk "[$tag] /mcp NÃO exposto" "404" "$s"
+}
+login() {
+  [ -n "${SMOKE_EMAIL:-}" ] && [ -n "${SMOKE_PASSWORD:-}" ] || { echo "SKIP  login real (defina SMOKE_EMAIL e SMOKE_PASSWORD no job)"; return; }
+  local base=$1 tok bf; bf=$(mktemp); chmod 600 "$bf"
+  jq -n --arg e "$SMOKE_EMAIL" --arg p "$SMOKE_PASSWORD" '{email:$e,password:$p}' >"$bf"
+  tok=$(printf 'header = "apikey: %s"\nheader = "Content-Type: application/json"\n' "$pk" |
+        curl -sS -m 20 -K - -d "@$bf" "$base/auth/v1/token?grant_type=password" | jq -r '.access_token // empty')
+  rm -f "$bf"
+  [ -n "$tok" ] && pass "login com senha migrada (hash copiado do projeto antigo)" || { fail "login falhou"; return; }
+  local s; s=$(code "header = \"apikey: $pk\"
+header = \"Authorization: Bearer $tok\"" "$base/auth/v1/user"); chk "token ES256/HS256 aceito pelo Auth" 200 "$s"
+  s=$(code "header = \"apikey: $pk\"
+header = \"Authorization: Bearer $tok\"" "$base/rest/v1/${SMOKE_TABLE:-production_pieces}?select=id&limit=1"); chk "PostgREST aceita o token (RLS do usuário)" "200" "$s"
+}
+db() {
+  psql_new -Atc "select 'versao='||current_setting('server_version')" >/dev/null 2>&1 && pass "postgres responde" || fail "postgres não responde"
+  local f; f=$(psql_new -Atc "select failed_count from pg_stat_archiver" 2>/dev/null || echo ?)
+  [ "$f" = 0 ] && pass "archive de WAL sem falhas" || fail "archive de WAL: failed_count=$f"
+  echo "INFO  cron: $(psql_new -Atc "select count(*) filter (where active)||' ativos de '||count(*) from cron.job" 2>/dev/null)"
+  echo "INFO  vault: $(psql_new -Atc "select count(*) from vault.decrypted_secrets" 2>/dev/null) segredos"
+  "$LF_BIN/leoflow" ports >/dev/null 2>&1 && pass "só 22/80/443 expostos" || fail "porta exposta além de 22/80/443"
+}
+case ${1:-all} in
+  local)  run_http "http://127.0.0.1:8000" local; db ;;
+  public) run_http "https://$host" public; login "https://$host" ;;
+  all)    run_http "http://127.0.0.1:8000" local; run_http "https://$host" public; login "https://$host"; db ;;
+esac
+[ $fails -eq 0 ] && echo "SMOKE: TUDO OK" || echo "SMOKE: $fails FALHA(S)"
+exit $((fails > 0))

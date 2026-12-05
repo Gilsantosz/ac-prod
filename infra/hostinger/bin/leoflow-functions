@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+#: leoflow-functions - código e segredos das Edge Functions no servidor novo (edge-runtime, pasta volumes/functions/).
+#:   keygen                 gera a chave de deploy (somente leitura) e imprime a parte PÚBLICA para cadastrar no GitHub do repositório
+#:   sync repo [ref]        git (SSH com a chave de deploy) -> copia supabase/functions/* para volumes/functions/ e reinicia
+#:   sync url <url> <sha256>   alternativa: pacote tar.gz (base64 opcional) baixado de uma URL, com sha256 conferido
+#:   status                 lista as funções instaladas e quais são públicas (verify_jwt=false)
+#:   restart                reinicia o edge-runtime (necessário depois de mudar functions.env)
+#: O roteador oficial (volumes/functions/main/index.ts) NUNCA é sobrescrito: o instalador aplica o patch de PUBLIC_FUNCTIONS.
+set -euo pipefail
+usage_text() { grep '^#:' "$0" | sed 's/^#: \{0,1\}//'; }
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=functions
+load_leoflow_env
+FN=$LF_STACK/volumes/functions
+KEY=$LF_ETC/deploy_key
+KH=$LF_ETC/known_hosts
+REPO=${FN_REPO:-Gilsantosz/ac-prod}
+GH_FP=${GITHUB_SSH_FP:-SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU}   # fingerprint ed25519 do github.com (docs.github.com; A CONFIRMAR)
+
+install_tree() { # install_tree <pasta com as funções>  (preserva main/)
+  local src=$1 n=0 d
+  [ -d "$src" ] || die "pasta de funções inexistente: $src"
+  for d in "$src"/*/; do
+    d=${d%/}; [ "$(basename "$d")" = main ] && continue
+    rsync -a --delete "$d/" "$FN/$(basename "$d")/"; n=$((n+1))
+  done
+  [ -f "$src/deno.json" ] && cp -f "$src/deno.json" "$FN/deno.json" || true
+  log "$n diretórios copiados para $FN"
+  compose restart functions >/dev/null
+  log "edge-runtime reiniciado"
+}
+
+keygen() {
+  [ -f "$KEY" ] || { ssh-keygen -q -t ed25519 -N '' -C "leoflow-deploy-$(hostname -s)" -f "$KEY"; chmod 600 "$KEY"; }
+  log "cadastre como DEPLOY KEY SOMENTE LEITURA em github.com/$REPO (Settings > Deploy keys), ou: gh api -X POST repos/$REPO/keys -f title=leoflow-vps -F read_only=true -f key=\"<linha abaixo>\""
+  cat "$KEY.pub"
+}
+
+sync_repo() {
+  local ref=${1:-main} tmp
+  [ -f "$KEY" ] || die "sem chave de deploy (rode: leoflow functions keygen e cadastre no GitHub)"
+  ssh-keyscan -t ed25519 github.com 2>/dev/null >"$KH.new"
+  [ "$(ssh-keygen -lf "$KH.new" | awk '{print $2}')" = "$GH_FP" ] || { rm -f "$KH.new"; die "fingerprint do github.com não confere com o esperado"; }
+  mv "$KH.new" "$KH"
+  tmp=$(mktemp -d)
+  export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=yes"
+  git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$ref" "git@github.com:$REPO.git" "$tmp/r"
+  git -C "$tmp/r" sparse-checkout set supabase/functions
+  log "commit das funções: $(git -C "$tmp/r" rev-parse --short HEAD)"
+  install_tree "$tmp/r/supabase/functions"
+  rm -rf "$tmp"
+}
+
+sync_url() {
+  local url=${1:?url} sha=${2:?sha256} tmp; tmp=$(mktemp -d)
+  curl -fsSL --max-time 300 "$url" -o "$tmp/pkg"
+  echo "$sha  $tmp/pkg" | sha256sum -c - >/dev/null || die "sha256 do pacote não confere"
+  if tar -tzf "$tmp/pkg" >/dev/null 2>&1; then :; else base64 -d <"$tmp/pkg" >"$tmp/pkg.tgz" && mv "$tmp/pkg.tgz" "$tmp/pkg"; fi
+  mkdir "$tmp/x"; tar -xzf "$tmp/pkg" -C "$tmp/x" --no-same-owner
+  install_tree "$(find "$tmp/x" -maxdepth 3 -type d -name functions | head -1 || echo "$tmp/x")"
+  rm -rf "$tmp"
+}
+
+status() {
+  local pub; pub=$(env_get "$LF_STACK/.env" PUBLIC_FUNCTIONS)
+  for d in "$FN"/*/; do d=$(basename "$d"); [ "$d" = main ] || [ "$d" = _shared ] && continue
+    case ",$pub," in *",$d,"*) echo "$d  (publica: verify_jwt=false)";; *) echo "$d";; esac
+  done
+  log "segredos das funções (nomes): $(cut -d= -f1 "$LF_STACK/functions.env" 2>/dev/null | paste -sd, -)"
+}
+
+case ${1:-} in
+  keygen) keygen ;;
+  sync) shift; case ${1:-} in repo) shift; sync_repo "$@" ;; url) shift; sync_url "$@" ;; *) usage_text; exit 2 ;; esac ;;
+  status) status ;;
+  restart) compose restart functions ;;
+  *) usage_text; exit 2 ;;
+esac
