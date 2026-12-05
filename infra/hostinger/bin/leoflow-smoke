@@ -76,8 +76,9 @@ header = \"Authorization: Bearer $sk\"" -X DELETE "$base/auth/v1/admin/users/$tm
 }
 db() {
   psql_new -Atc "select 'versao='||current_setting('server_version')" >/dev/null 2>&1 && pass "postgres responde" || fail "postgres não responde"
-  local f; f=$(psql_new -Atc "select failed_count from pg_stat_archiver" 2>/dev/null || echo ?)
-  [ "$f" = 0 ] && pass "archive de WAL sem falhas" || fail "archive de WAL: failed_count=$f"
+  # failed_count é acumulado (só zera no reinício ou pg_stat_reset_shared): falha = a última tentativa foi falha
+  local f; f=$(psql_new -Atc "select case when last_failed_time is null or last_failed_time < coalesce(last_archived_time, '-infinity') then 'ok' else 'falhando (failed_count='||failed_count||', última falha '||last_failed_time||')' end from pg_stat_archiver" 2>/dev/null || echo ?)
+  [ "$f" = ok ] && pass "archive de WAL (última tentativa arquivou)" || fail "archive de WAL: $f"
   echo "INFO  cron: $(psql_new -Atc "select count(*) filter (where active)||' ativos de '||count(*) from cron.job" 2>/dev/null)"
   echo "INFO  vault: $(psql_new -Atc "select count(*) from vault.decrypted_secrets" 2>/dev/null) segredos"
   "$LF_BIN/leoflow" ports >/dev/null 2>&1 && pass "só 22/80/443 expostos" || fail "porta exposta além de 22/80/443"
