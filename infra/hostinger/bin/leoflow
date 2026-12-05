@@ -16,6 +16,7 @@ leoflow kit    apply | update <url> <sha256>       aplica os modelos do kit na p
 leoflow psql   [args do psql]                       psql como supabase_admin no Postgres NOVO (socket local)
 leoflow sql                                         executa o SQL de $LF_SQL (ou do stdin) no Postgres NOVO
 leoflow ports | doctor | status                     auditoria de portas / saúde da pilha
+leoflow hosts-fix                                   domínio público -> IP público em /etc/hosts (contêineres chamam a própria URL)
 leoflow secrets set                                 grava LF_SET_* do ambiente (nomes FN_* -> functions.env, STK_* -> .env da pilha)
 leoflow sqlgate on [horas] | off | status           canal SQL por HTTPS (desligado por padrão; 4 h padrão, máx. 12; expira sozinho)
 leoflow unban                                       desbane todos os IPs do fail2ban (ex.: a sessão errou o token do sqlgate 5 vezes)
@@ -64,6 +65,31 @@ stack() {
   esac
 }
 
+# ---------------------------------------------------------------- /etc/hosts
+# Os contêineres resolvem nomes externos pelo resolvedor do HOST (systemd-resolved), que lê /etc/hosts. A imagem da
+# Hostinger mapeia o nome do servidor para 127.0.1.1: dentro do contêiner do banco isso é o loopback DELE, e toda chamada
+# pg_net para https://<domínio>/functions/v1/... dava "Couldn't connect to server" (virada de 05/12). Aqui os domínios
+# públicos saem das linhas 127.* e apontam para o IP público (o nome curto do servidor continua em 127.0.1.1).
+# Idempotente; roda no kit apply, no domain set, no boot e a cada 15 min (cloud-init pode regravar o arquivo).
+hosts_fix() {
+  local ip doms tmp
+  ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')
+  doms=$(env_get "$LF_STACK/.env" PROXY_DOMAIN | tr -d ' "')
+  [ -n "$ip" ] && [ -n "$doms" ] || { warn "hosts-fix: sem IP público ou sem PROXY_DOMAIN"; return 0; }
+  tmp=$(mktemp)
+  awk -v doms="$doms" -v ip="$ip" '
+    BEGIN { n = split(doms, d, ","); for (i = 1; i <= n; i++) if (d[i] != "") want[d[i]] = 1 }
+    /# leoflow-hosts$/ { next }
+    $1 ~ /^127\./ { out = $1; for (i = 2; i <= NF; i++) { if ($i ~ /^#/) { for (; i <= NF; i++) out = out " " $i; break }; if (!($i in want)) out = out " " $i }
+                    if (out != $1) print out; next }
+    { print }
+    END { line = ip; for (i = 1; i <= n; i++) if (d[i] != "") line = line " " d[i]; print line " # leoflow-hosts" }' /etc/hosts >"$tmp"
+  if cmp -s "$tmp" /etc/hosts; then rm -f "$tmp"; return 0; fi
+  [ -f /etc/hosts.leoflow.orig ] || cp -p /etc/hosts /etc/hosts.leoflow.orig
+  cat "$tmp" >/etc/hosts; rm -f "$tmp"
+  log "/etc/hosts: $doms -> $ip (antes: 127.0.1.1 dentro dos contêineres; original em /etc/hosts.leoflow.orig)"
+}
+
 # ---------------------------------------------------------------- kit
 kit_apply() {
   local d=$LF_STACK/leoflow
@@ -77,6 +103,11 @@ kit_apply() {
     install -m 0644 "$LF_HOME/compose/Caddyfile" "$d/caddy/Caddyfile"
   fi
   [ -f "$d/caddy/sqlgate.caddy" ] || install -m 0600 "$LF_HOME/compose/sqlgate.off.caddy" "$d/caddy/sqlgate.caddy"
+  printf '%s\n' '# Leo Flow: domínio público -> IP público em /etc/hosts (veja hosts_fix em bin/leoflow)' 'SHELL=/bin/bash' \
+    '@reboot      root sleep 30; /opt/leoflow/bin/leoflow hosts-fix >>/opt/leoflow/logs/hosts-fix.log 2>&1' \
+    '*/15 * * * * root /opt/leoflow/bin/leoflow hosts-fix >>/opt/leoflow/logs/hosts-fix.log 2>&1' >/etc/cron.d/leoflow-hosts
+  chmod 644 /etc/cron.d/leoflow-hosts
+  hosts_fix
   log "modelos do kit aplicados em $d"
 }
 kit_update() {
@@ -233,6 +264,7 @@ domain_set() {
   env_set "$LF_STACK/.env" SUPABASE_PUBLIC_URL "https://$first"
   env_set "$LF_STACK/.env" API_EXTERNAL_URL "https://$first/auth/v1"
   env_set "$LF_ETC/install.env" LF_API_DOMAIN "$list"
+  hosts_fix
   log "domínio(s): $list (URL pública https://$first). Reaplique: leoflow stack up"
 }
 
@@ -248,7 +280,7 @@ job() {
   [ -n "$cmd" ] || { echo "LF_JOB_DONE rc=0 (sem LF_CMD)"; return 0; }
   read -r -a args <<<"$cmd"
   case ${args[0]} in
-    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|log|backup|wal-ship|monitor|restore-test|migrate|functions|smoke|unban) ;;
+    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|log|backup|wal-ship|monitor|restore-test|migrate|functions|smoke|unban|hosts-fix) ;;
     *) die "comando não permitido em job: ${args[0]}" ;;
   esac
   log "job: leoflow $cmd (log completo: $logf)"
@@ -289,6 +321,7 @@ main() {
     sql)       if [ -n "${LF_SQL:-}" ]; then printf '%s\n' "$LF_SQL" | psql_new; else psql_new; fi ;;
     ports)     ports ;;
     doctor)    doctor ;;
+    hosts-fix) hosts_fix ;;
     status)    status ;;
     secrets)   [ "${1:-}" = set ] && secrets_set || { usage; exit 2; } ;;
     sqlgate)   sqlgate "$@" ;;

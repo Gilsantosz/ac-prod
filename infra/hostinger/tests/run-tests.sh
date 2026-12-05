@@ -112,4 +112,14 @@ if ! grep -qE 'select name from pgmq\.meta' bin/leoflow-migrate && grep -q 'sele
   && grep -q 'pgmq_check || ndiff' bin/leoflow-migrate
 then ok "filas pgmq: queue_name, sequência acima do arquivo, conferidas no verify"; else bad "cópia das filas pgmq quebrada (coluna, sequência, fd ou verify)"; fi
 
+# /etc/hosts da Hostinger põe o domínio do servidor em 127.0.1.1: dentro do contêiner do banco isso é o loopback dele e o
+# pg_net dava "Couldn't connect to server" na própria URL (virada de 05/12). hosts_fix tira o domínio das linhas 127.*.
+hprog=$(sed -n '/^hosts_fix() {/,/^}/p' bin/leoflow | sed -n '/awk -v doms/,/\/etc\/hosts >"$tmp"/p' | sed "1s/.*awk -v doms=\"\$doms\" -v ip=\"\$ip\" '//; \$s/' \/etc\/hosts >\"\$tmp\"//")
+hin=$'127.0.0.1 localhost\n127.0.1.1 srv1.hstgr.cloud srv1\n::1 localhost ip6-localhost'
+hout=$(printf '%s\n' "$hin" | awk -v doms="srv1.hstgr.cloud,1-2-3-4.sslip.io" -v ip=1.2.3.4 "$hprog")
+hout2=$(printf '%s\n' "$hout" | awk -v doms="srv1.hstgr.cloud,1-2-3-4.sslip.io" -v ip=1.2.3.4 "$hprog")
+if printf '%s\n' "$hout" | grep -qx '127.0.1.1 srv1' && printf '%s\n' "$hout" | grep -qx '1.2.3.4 srv1.hstgr.cloud 1-2-3-4.sslip.io # leoflow-hosts' \
+  && ! printf '%s\n' "$hout" | grep -q '^127.*hstgr' && [ "$hout" = "$hout2" ] && grep -q '^  hosts_fix$' bin/leoflow && grep -q 'unban|hosts-fix) ;;' bin/leoflow
+then ok "domínio público fora de 127.0.1.1 no /etc/hosts (idempotente, no kit apply e em job)"; else bad "hosts_fix não tira o domínio de 127.0.1.1 (pg_net chama o próprio loopback)"; fi
+
 exit $fail
