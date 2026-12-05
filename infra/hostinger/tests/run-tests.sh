@@ -105,4 +105,11 @@ grep -q "policyname <> 'lf_migracao_leitura_tmp'" sql/managed-objs.sql && grep -
 if grep -qE 'for select to anon' sql/source-storage-read-open.sql && ! grep -qiE 'for (all|insert|update|delete)|to (public|authenticated)' sql/source-storage-read-open.sql
 then ok "política temporária do Storage: só SELECT, só anon"; else bad "política temporária do Storage larga demais"; fi
 
+# pgmq.meta não tem coluna "name" (é queue_name): o laço antigo falhava calado e a virada de 05/12 abriu sem filas.
+# A sequência do msg_id tem de passar do maior id do ARQUIVO (PK em msg_id) e o laço que chama psql via docker -i lê do fd 3.
+if ! grep -qE 'select name from pgmq\.meta' bin/leoflow-migrate && grep -q 'select queue_name, is_partitioned, is_unlogged from pgmq.meta' bin/leoflow-migrate \
+  && grep -q "coalesce(max(msg_id),0) from pgmq.a_" bin/leoflow-migrate && grep -q 'read -r q part unl <&3' bin/leoflow-migrate \
+  && grep -q 'pgmq_check || ndiff' bin/leoflow-migrate
+then ok "filas pgmq: queue_name, sequência acima do arquivo, conferidas no verify"; else bad "cópia das filas pgmq quebrada (coluna, sequência, fd ou verify)"; fi
+
 exit $fail
