@@ -200,7 +200,8 @@ docker_tools() {
     tar -xzf "$tmp/a.tgz" -C "$tmp" && install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" /usr/local/bin/; rm -rf "$tmp"
   fi
   log "docker $(docker --version | cut -d' ' -f3 | tr -d ,), rclone $(rclone version | head -1), age $(age --version)"
-  [ -f "$LF_ETC/age.key" ] || { umask 077; age-keygen -o "$LF_ETC/age.key" 2>/dev/null; log "chave age dos backups gerada (privada em $LF_ETC/age.key; exporte com: leoflow age-key export)"; }
+  # subshell: o umask 077 NÃO pode vazar (em 05/12 vazou e o clone do Supabase saiu 0600; o Postgres não leu roles.sql)
+  [ -f "$LF_ETC/age.key" ] || { (umask 077; age-keygen -o "$LF_ETC/age.key" 2>/dev/null); log "chave age dos backups gerada (privada em $LF_ETC/age.key; exporte com: leoflow age-key export)"; }
 }
 
 supabase_src() {
@@ -218,6 +219,8 @@ supabase_src() {
         --exclude '/volumes/db/data/' --exclude '/volumes/storage/' --exclude '/volumes/functions/' "$src/docker/" "$LF_STACK/"
   [ -d "$LF_STACK/volumes/functions" ] || cp -a "$src/docker/volumes/functions" "$LF_STACK/volumes/functions"
   mkdir -p "$LF_STACK/volumes/db/data" "$LF_STACK/volumes/storage"
+  # defesa: scripts de init (roles.sql...) e configs montados precisam de leitura para o usuário do contêiner
+  find "$LF_STACK/volumes" \( -path "$LF_STACK/volumes/db/data" -o -path "$LF_STACK/volumes/storage" \) -prune -o -exec chmod go+rX {} +
   log "commit $head conferido"
 }
 
@@ -300,7 +303,7 @@ summary() {
   step "resumo (somente valores PÚBLICOS)"
   local f=$LF_STACK/.env first=${LF_API_DOMAIN%%,*} ip dns
   ip=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')
-  dns=$(getent ahostsv4 "$first" | awk 'NR==1{print $1}' || true)
+  dns=$(public_a "$first")
   [ "$dns" = "$ip" ] || log "AVISO DNS: $first resolve para '${dns:-nada}' e este servidor é $ip. Sem isso o Let's Encrypt falha. Alternativa imediata: leoflow domain set ${ip//./-}.sslip.io"
   "$LF_HOME/bin/leoflow" ports || log "AVISO: há porta exposta além de 22/80/443 (veja acima)"
   {
@@ -314,6 +317,7 @@ summary() {
 }
 
 main() {
+  umask 022   # arquivos montados nos contêineres precisam ser legíveis por usuários não-root (postgres, supavisor)
   mkdir -p "$(dirname "$LF_LOG")"
   exec > >(tee -a "$LF_LOG") 2>&1
   preflight; base_os; hardening; docker_tools; supabase_src; stack_env; bring_up; schedule; summary

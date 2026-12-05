@@ -99,7 +99,7 @@ dns_check() {
   local host ip dns
   host=$(new_url); host=${host#https://}
   ip=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')
-  dns=$(getent ahostsv4 "$host" | awk 'NR==1{print $1}' || true)
+  dns=$(public_a "$host")
   [ "$dns" = "$ip" ] || die "o endereço oficial $host resolve para '${dns:-nada}', não para este servidor ($ip). Use: leoflow domain set ${ip//./-}.sslip.io,$host (e stack up) ANTES de migrar"
   curl -fsS -m 15 "https://$host/healthz" >/dev/null || die "https://$host/healthz não responde (certificado ainda não emitido?). Veja: leoflow stack logs caddy 80"
   log "endereço oficial OK: https://$host -> $ip com certificado válido"

@@ -16,6 +16,14 @@ die()  { log "ERRO: $*"; exit 1; }
 need_root() { [ "$(id -u)" -eq 0 ] || die "rode como root"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# public_a HOST -> 1º IPv4 no DNS PÚBLICO (o /etc/hosts do Ubuntu mapeia o próprio hostname para 127.0.1.1 e engana o getent)
+public_a() {
+  local a=""
+  if have dig; then a=$(dig +short +time=3 +tries=2 A "$1" @1.1.1.1 2>/dev/null | grep -E '^[0-9]+(\.[0-9]+){3}$' | tail -1 || true); fi
+  [ -n "$a" ] || a=$(getent ahostsv4 "$1" | awk '$1 !~ /^127\./ {print $1; exit}' || true)
+  printf '%s' "$a"
+}
+
 # env_get ARQUIVO CHAVE -> imprime o valor (sem aspas externas) ou nada
 env_get() {
   local f=$1 k=$2 v
