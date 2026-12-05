@@ -1,6 +1,6 @@
 import { expect, test } from 'playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { choosePcpSector, LSM, pcpFixture } from './pcp-fixture';
+import { choosePcpSector, LSM, pcpFixture, BACKEND_HOSTS, BACKEND_WEBSOCKET } from './pcp-fixture';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -58,10 +58,10 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.route('**/*', route => {
     const host = new URL(route.request().url()).hostname;
-    return ['127.0.0.1', 'localhost', 'leoflow.net', 'uozuzdfvnufsjsonswag.supabase.co'].includes(host)
+    return ['127.0.0.1', 'localhost', 'leoflow.net', ...BACKEND_HOSTS].includes(host)
       ? route.continue() : route.abort();
   });
-  await page.routeWebSocket('**supabase.co**', socket => socket.close());
+  await page.routeWebSocket(BACKEND_WEBSOCKET, socket => socket.close());
   await pcpFixture(page);
   await choosePcpSector(page, LSM);
   await page.goto('operadores');

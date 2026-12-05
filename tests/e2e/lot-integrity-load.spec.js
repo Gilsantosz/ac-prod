@@ -1,5 +1,5 @@
 import { expect, test } from 'playwright/test';
-import { choosePcpSector, LSM, pcpFixture, PCP_BATCH } from './pcp-fixture';
+import { choosePcpSector, LSM, pcpFixture, PCP_BATCH, BACKEND_HOSTS, BACKEND_WEBSOCKET } from './pcp-fixture';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(60_000);
@@ -12,10 +12,10 @@ const catalog = Array.from({ length: 10 }, (_, i) => ({
 async function setup(page) {
   await page.route('**/*', route => {
     const host = new URL(route.request().url()).hostname;
-    return ['127.0.0.1', 'localhost', 'leoflow.net', 'uozuzdfvnufsjsonswag.supabase.co'].includes(host)
+    return ['127.0.0.1', 'localhost', 'leoflow.net', ...BACKEND_HOSTS].includes(host)
       ? route.continue() : route.abort();
   });
-  await page.routeWebSocket('**supabase.co**', socket => socket.close());
+  await page.routeWebSocket(BACKEND_WEBSOCKET, socket => socket.close());
   await pcpFixture(page);
   await choosePcpSector(page, LSM);
   const state = { calls: [], failCatalog: false, failDetail: false, delay: null };
