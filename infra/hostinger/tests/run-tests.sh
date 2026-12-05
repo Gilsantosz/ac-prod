@@ -122,4 +122,14 @@ if printf '%s\n' "$hout" | grep -qx '127.0.1.1 srv1' && printf '%s\n' "$hout" | 
   && ! printf '%s\n' "$hout" | grep -q '^127.*hstgr' && [ "$hout" = "$hout2" ] && grep -q '^  hosts_fix$' bin/leoflow && grep -q 'unban|hosts-fix) ;;' bin/leoflow
 then ok "domínio público fora de 127.0.1.1 no /etc/hosts (idempotente, no kit apply e em job)"; else bad "hosts_fix não tira o domínio de 127.0.1.1 (pg_net chama o próprio loopback)"; fi
 
+# Segredos pelo formulário do Docker Manager: um campo LF_SET_* deixado vazio não pode apagar o segredo que já existe.
+st=$(mktemp -d); mkdir -p "$st/etc" "$st/stack"
+sfn=$(sed -n '/^secrets_set() {/,/^}/p' bin/leoflow)
+sres=$( (env_set() { grep -v "^$2=" "$1" 2>/dev/null >"$1.t"; printf '%s=%s\n' "$2" "$3" >>"$1.t"; mv "$1.t" "$1"; }; log() { :; }; warn() { :; }; die() { exit 1; }
+  LF_ETC=$st/etc LF_STACK=$st/stack; printf 'RESEND_API_KEY=antigo\nTELEGRAM_BOT_TOKEN=antigo\n' >"$LF_STACK/functions.env"
+  eval "$sfn"; export LF_SET_FN_RESEND_API_KEY=novo LF_SET_FN_TELEGRAM_BOT_TOKEN=; secrets_set >/dev/null 2>&1; sort "$LF_STACK/functions.env") )
+rm -rf "$st"
+if [ "$sres" = $'RESEND_API_KEY=novo\nTELEGRAM_BOT_TOKEN=antigo' ]
+then ok "LF_SET_* vazio é ignorado (não apaga segredo existente); preenchido é gravado"; else bad "secrets_set gravou valor vazio por cima de segredo: $sres"; fi
+
 exit $fail

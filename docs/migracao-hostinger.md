@@ -314,6 +314,7 @@ O servidor novo não é apagado no rollback. Depois do `cron-enable` o `reset` �
 | `ALLOWED_ORIGINS` | _shared (CORS) | já gravado pelo instalador (`LF_ALLOWED_ORIGINS`) | já definido |
 
 Entrega: `LF_SET_FN_<NOME>=valor` num job e `LF_CMD=functions restart`. Apague o projeto Docker logo após o uso.
+Um `LF_SET_*` com valor vazio é ignorado (não apaga o segredo que já existe): dá para deixar no formulário só os campos já preenchidos.
 
 ## 13. O que muda de endereço (PR do coordenador; NÃO aplicado neste branch)
 

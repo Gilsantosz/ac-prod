@@ -181,6 +181,8 @@ secrets_set() {
   for var in $(compgen -e | grep '^LF_SET_' || true); do
     name=${var#LF_SET_}; val=${!var}
     [[ $name =~ ^[A-Z][A-Z0-9_]{1,63}$ ]] || { warn "nome inválido ignorado: $name"; continue; }
+    # vazio = campo do formulário ainda não preenchido: ignora (gravar apagaria um segredo que já existe)
+    [ -n "$val" ] || { log "segredo vazio ignorado: $name"; continue; }
     case $val in *$'\n'*) die "valor de $name tem quebra de linha";; esac
     case $name in
       FN_*)  file=$LF_STACK/functions.env; key=${name#FN_}; touched_fn=1 ;;
