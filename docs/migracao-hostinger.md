@@ -160,6 +160,10 @@ Tudo daqui é **[SESSÃO]** e não toca na produção.
    Feito assim em 05/12 (id 8600): o repositório é público, então o `bootstrap-post-install.sh` (1,2 KB, texto puro) baixa o
    `post-install.sh` do commit fixado em `REV`, confere o `SUM` (sha256) e só então o executa como `/post_install`. Evita colar 48 KB de
    base64 numa chamada de API (um caractere errado quebraria a carga). Ao mudar o kit: novo commit enviado, novo `REV` e `SUM`, novo script.
+   **Cuidado (05/12):** a Hostinger roda o post-install como filho do `qemu-guest-agent`; o `apt upgrade` do instalador atualiza esse
+   pacote e o reinício do serviço mata o instalador (o log para em "Setting up qemu-guest-agent"). O bootstrap agora roda o kit com
+   `systemd-run --unit=leoflow-install`; para reexecutar num servidor já recriado, job com `chroot /host systemd-run ... /bin/bash -c
+   'dpkg --configure -a; exec /bin/bash /post_install'` (projeto `lf-rerun-1` de 05/12). A alternativa sem GitHub tem o mesmo problema.
    Alternativa sem GitHub: o `post-install.sh` inteiro como `content` (o arquivo tem ~48,0 KB de 48 KB; se a API recusar, encurtar
    comentários do cabeçalho, nunca a carga).
 3. `POST /api/vps/v1/virtual-machines/2241651/recreate` `{"template_id":1121,"post_install_script_id":<id>,"password":"<senha do passo 0.3>"}`.

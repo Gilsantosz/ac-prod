@@ -15,5 +15,8 @@ for i in $(seq 1 40); do
 done
 [ "$ok" = 1 ] || { echo "BOOTSTRAP_FAIL: o kit não veio com o sha256 esperado"; exit 1; }
 chmod 700 "$TMP"; mv -f "$TMP" /post_install.new; mv -f /post_install.new /post_install
-echo "bootstrap: kit conferido (sha256 $SUM); executando /post_install"
-exec bash /post_install
+echo "bootstrap: kit conferido (sha256 $SUM); executando /post_install numa unidade própria do systemd"
+# A Hostinger roda o post-install como filho do qemu-guest-agent. O apt upgrade do instalador atualiza esse pacote, o serviço
+# reinicia e mata o processo junto (aconteceu em 05/12, 20 s depois do início). Numa unidade própria, o instalador sobrevive.
+exec systemd-run --unit=leoflow-install --collect --setenv=DEBIAN_FRONTEND=noninteractive --setenv=NEEDRESTART_MODE=l \
+  -p StandardOutput=append:/post_install.log -p StandardError=append:/post_install.log /bin/bash /post_install
