@@ -3,7 +3,8 @@
 # Sobe com Docker um Postgres do Supabase e DOIS storage-api (origem com os arquivos, destino vazio) no MESMO banco, com um
 # Caddy que imita o gateway (/storage/v1 -> storage-api): origem em 127.0.0.1:8001, destino em 127.0.0.1:8000.
 # Confere: sem token = 400, token errado = 400, token certo = 200 só para LEITURA (escrita continua negada), cópia de todos os
-# objetos com bytes idênticos (inclusive vazio e nomes com espaço/parênteses/&/+/=), retomada e fechamento da política.
+# objetos com bytes idênticos (inclusive vazio e nomes com espaço/parênteses/&/+/=), mesmo com o bucket restrito depois do
+# upload (tipo/tamanho), retomada e fechamento da política. Origem e destino dividem o banco: a volta dos limites não é conferida.
 # Uso: SB_DOCKER_DIR=<supabase/docker do self-hosted/v0.8.6> bash tests/storage-rest-test.sh   (usa as portas 8000/8001 locais)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -46,6 +47,8 @@ const h=(k,x={})=>({apikey:k, Authorization:'Bearer '+k, ...x}); const enc=n=>n.
 })();
 JS
 docker cp "$T/seed.js" supabase-storage:/tmp/lf-seed.js; docker exec supabase-storage node /tmp/lf-seed.js x seed || fail "seed"
+# restrição posterior aos objetos (só PNG, até 100 KB): sem tirar os limites durante a cópia, 3 dos 4 uploads seriam recusados
+docker exec supabase-db psql -U supabase_admin -d postgres -X -q -c "update storage.buckets set allowed_mime_types = '{image/png}', file_size_limit = 100000 where id = 'b1'"
 TOK=$(openssl rand -hex 32)
 sed "s/__TOKEN__/$TOK/g" "$W/sql/source-storage-read-open.sql" | docker exec -i supabase-db psql -U postgres -X -q -At -v ON_ERROR_STOP=1 >/dev/null || fail "abrir política"
 r=$(docker exec supabase-storage node /tmp/lf-seed.js "$TOK" check)

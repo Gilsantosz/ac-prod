@@ -290,14 +290,26 @@ src_rclone() { # remote SRC por variáveis de ambiente; remote DST = Storage S3 
   export RCLONE_CONFIG_DST_TYPE=s3 RCLONE_CONFIG_DST_PROVIDER=Other RCLONE_CONFIG_DST_ACCESS_KEY_ID=$k RCLONE_CONFIG_DST_SECRET_ACCESS_KEY=$sk \
          RCLONE_CONFIG_DST_ENDPOINT=http://127.0.0.1:8000/storage/v1/s3 RCLONE_CONFIG_DST_REGION=$reg RCLONE_CONFIG_DST_NO_CHECK_BUCKET=true
 }
+# Limites por bucket (tipos permitidos, tamanho) valem também para a service_role: um objeto antigo, anterior a uma restrição,
+# seria recusado no upload. Durante a cópia o DESTINO fica sem limites; no fim eles são recopiados da ORIGEM.
+bucket_limits() {
+  if [ "$1" = off ]; then dx -c "update storage.buckets set allowed_mime_types = null, file_size_limit = null where allowed_mime_types is not null or file_size_limit is not null" >/dev/null; return; fi
+  {
+    printf '%s\n' "create temp table lf_bl (id text primary key, m text[], l bigint);" '\copy lf_bl from stdin'
+    src psql -X -q -At -v ON_ERROR_STOP=1 -c "\\copy (select id, allowed_mime_types, file_size_limit from storage.buckets) to stdout"
+    printf '%s\n' '\.' "update storage.buckets b set allowed_mime_types = t.m, file_size_limit = t.l from lf_bl t where b.id = t.id;"
+  } | dx -f - >/dev/null
+  log "limites dos buckets recopiados da origem"
+}
 storage() { # opção S3: chave S3 da origem (painel Storage > S3) -> S3 local do destino
   t_start; src_rclone; local b
   # -I: os metadados já existem no destino (copy-managed), então sem isso o rclone PULARIA todos os arquivos
+  bucket_limits off
   for b in $(dq -c "select id from storage.buckets order by 1"); do
     log "bucket $b: $(rclone size "SRC:$b" 2>/dev/null | tr '\n' ' ')"
     rclone copy "SRC:$b" "DST:$b" -I --transfers "${MIG_TRANSFERS:-16}" --checkers 16 --s3-upload-concurrency 4 --retries 5 --stats 60s --stats-one-line --log-level NOTICE
   done
-  storage_meta
+  bucket_limits on; storage_meta
   t_end storage
 }
 
@@ -351,13 +363,13 @@ storage_rest() { # API REST da origem -> API REST local do destino (x-upsert), m
   awk -F'\t' -v done="$done" 'BEGIN { while ((getline l < done) > 0) ok[l] = 1 } $1 != "" && !($1 in ok)' "$d/all.tsv" >"$d/todo.tsv"
   log "Storage: $total objetos; já copiados $(wc -l <"$done"); a copiar $(wc -l <"$d/todo.tsv") (paralelo ${MIG_TRANSFERS:-12})"
   export SRC_SUPABASE_URL; export -f lf_obj_copy
-  : >"$d/fail.txt"
+  : >"$d/fail.txt"; bucket_limits off
   xargs -r -a "$d/todo.tsv" -d '\n' -P "${MIG_TRANSFERS:-12}" -n 1 bash -c 'lf_obj_copy "$@"' _ "$d" >>"$done" 2>>"$d/fail.txt" || true
   n_ok=$(wc -l <"$done"); n_fail=$(grep -c . "$d/fail.txt" || true)
   rm -rf "$d/stage" "$d/src.cfg" "$d/dst.cfg"
   log "Storage: $n_ok de $total copiados; falhas nesta rodada: $n_fail (lista: $d/fail.txt; rode de novo para tentar só o que falta)"
   head -20 "$d/fail.txt" >&2 || true
-  storage_meta
+  bucket_limits on; storage_meta
   t_end storage-rest
   [ "$n_fail" -eq 0 ] || die "há objetos que falharam (rode 'migrate storage-rest' de novo; ele só tenta o que falta)"
 }
