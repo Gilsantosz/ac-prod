@@ -480,6 +480,8 @@ reset() {
   compose down
   rm -rf "${LF_STACK:?}/volumes/db/data" "${LF_STACK:?}/volumes/storage"; mkdir -p "$LF_STACK/volumes/db/data" "$LF_STACK/volumes/storage"
   rm -rf "$DUMP" "$LF_WORK/storage-done.txt" "$LF_WORK/storage-rest"
+  # WAL do cluster apagado: o novo recomeça em 000000010000000000000001 e o archive_command (que não sobrescreve) falharia
+  find /opt/leoflow/wal-spool -maxdepth 1 -type f \( -name '*.gz' -o -name '*.tmp' -o -name PAUSED \) -delete
   compose up -d --remove-orphans
   "$LF_BIN/leoflow" stack wait || true
   log "destino zerado (segredos e Vault root key preservados)"

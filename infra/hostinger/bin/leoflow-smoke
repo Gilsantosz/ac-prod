@@ -26,7 +26,10 @@ run_http() { # run_http <base-url> <rótulo>
   local base=$1 tag=$2 s
   s=$(code "header = \"apikey: $pk\"" "$base/auth/v1/health");                 chk "[$tag] auth /health com chave publishable" "200" "$s"
   s=$(code "header = \"apikey: $anon\"" "$base/auth/v1/health");               chk "[$tag] auth /health com anon legada" "200" "$s"
-  s=$(code "header = \"apikey: $pk\"" "$base/rest/v1/");                       chk "[$tag] rest / (PostgREST)" "200" "$s"
+  # a raiz /rest/v1/ (OpenAPI) é negada pelo RBAC do gateway para chaves não secretas (v0.8.6, como na plataforma): 403 é o
+  # esperado; o PostgREST em si é provado por uma RPC inexistente (PGRST202 = 404 vindo do PostgREST, não do gateway)
+  s=$(code "header = \"apikey: $pk\"" -X POST -H 'Content-Type: application/json' -d '{}' "$base/rest/v1/rpc/lf_smoke_inexistente")
+  chk "[$tag] rest (PostgREST responde com a publishable)" "404" "$s"
   s=$(code "" "$base/rest/v1/");                                               chk "[$tag] rest sem chave é recusado" "401 403" "$s"
   s=$(code "header = \"apikey: $pk\"
 header = \"Connection: Upgrade\"
@@ -40,7 +43,7 @@ header = \"apikey: $pk\"" "$base/storage/v1/bucket");                         ch
   if curl -sS -m 20 -X POST "$base/functions/v1/whatsapp-report-schedules" 2>/dev/null | grep -q 'Missing authorization header'; then
     fail "[$tag] whatsapp-report-schedules exige JWT no roteador (falta em PUBLIC_FUNCTIONS)"; else pass "[$tag] whatsapp-report-schedules é pública (verify_jwt=false)"; fi
   s=$(code "" -X POST "$base/functions/v1/admin-users");                         chk "[$tag] função com verify_jwt exige JWT" "401" "$s"
-  s=$(code "" "$base/mcp");                                                      chk "[$tag] /mcp NÃO exposto" "404" "$s"
+  s=$(code "" "$base/mcp");                                                      chk "[$tag] /mcp NÃO exposto" "403 404" "$s"
   # CORS do navegador (o frontend em leoflow.net chama a API em outro domínio)
   s=$(code "header = \"Origin: ${SMOKE_ORIGIN:-https://leoflow.net}\"
 header = \"Access-Control-Request-Method: GET\"
