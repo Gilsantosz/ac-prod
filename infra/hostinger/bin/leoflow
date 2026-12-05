@@ -119,7 +119,26 @@ doctor() {
   psql_new -Atc "select 'OK: postgres '||current_setting('server_version')||' pg_cron='||(select count(*) from cron.job)||' jobs'" || rc=1
   psql_new -Atc "select 'archiver: ok='||archived_count||' falhas='||failed_count||' ultima_falha='||coalesce(last_failed_time::text,'-') from pg_stat_archiver" || true
   echo "domínio: $(env_get "$LF_STACK/.env" PROXY_DOMAIN)  IP local: $(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')"
+  cron_net_report
   return $rc
+}
+
+# Saúde do cron e das chamadas HTTP feitas pelo próprio banco (pg_net). Na virada de 05/12 os jobs 11/12 caíram por
+# falta das filas pgmq e chamadas pg_net deram "Couldn't connect to server": o doctor passa a mostrar os dois.
+# Só imprime host das URLs (nunca caminho, cabeçalho ou valor de segredo).
+cron_net_report() {
+  local dom a b
+  psql_new -Atc "select 'cron falhas 15 min: job '||jobid||' x'||count(*)||' | '||left(max(return_message),100) from cron.job_run_details where status='failed' and start_time > now() - interval '15 minutes' group by jobid order by jobid" 2>&1 || true
+  psql_new -Atc "select 'cron execuções 15 min: '||count(*)||' ok='||count(*) filter (where status='succeeded') from cron.job_run_details where start_time > now() - interval '15 minutes'" 2>&1 || true
+  psql_new -Atc "select 'pg_net erros 15 min: '||count(*)||coalesce(' | '||left(max(error_msg),80),'') from net._http_response where error_msg is not null and created > now() - interval '15 minutes'" 2>&1 || true
+  psql_new -Atc "select 'cron '||j.jobid||' chama '||m[1] from cron.job j, regexp_matches(j.command, 'https?://[^/'' ]+', 'g') m where j.active order by 1" 2>&1 || true
+  psql_new -Atc "select 'vault '||name||' -> '||coalesce(substring(decrypted_secret from '^https?://[^/]+'),'(sem URL)') from vault.decrypted_secrets where name ilike '%url%' order by 1" 2>&1 || true
+  dom=$(env_get "$LF_STACK/.env" PROXY_DOMAIN | cut -d, -f1 | tr -d ' "')
+  echo "DNS de $dom dentro do banco: $(docker exec supabase-db getent ahosts "$dom" 2>/dev/null | awk '{print $1}' | sort -u | paste -sd' ' -)"
+  a=$(psql_new -Atc "select net.http_get('https://$dom/healthz', timeout_milliseconds := 8000)" 2>/dev/null) || a=0
+  b=$(psql_new -Atc "select net.http_get('http://api-gw:8000/rest/v1/', timeout_milliseconds := 8000)" 2>/dev/null) || b=0
+  sleep 10
+  psql_new -Atc "select 'pg_net -> '||case id when ${a:-0} then 'https://$dom' else 'http://api-gw:8000 (interno)' end||': status='||coalesce(status_code::text,'-')||' '||coalesce(left(error_msg,80),'') from net._http_response where id in (${a:-0},${b:-0}) order by id" 2>&1 || true
 }
 
 # ---------------------------------------------------------------- segredos
