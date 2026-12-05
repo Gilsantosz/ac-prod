@@ -12,7 +12,19 @@
 			roll_size 50MiB
 			roll_keep 5
 		}
-		format json
+		# O Caddy grava os cabeçalhos da requisição no log JSON e só mascara Authorization/Cookie por padrão:
+		# sem este filtro o token do sqlgate (X-Lf-Admin-Token) e a chave em "apikey" (inclusive service_role/sb_secret
+		# de quem chama pela URL pública) iriam EM CLARO para /var/log/caddy/access.log. Testado no caddy:2.11.9.
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-Lf-Admin-Token delete
+				request>headers>Apikey delete
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				resp_headers>Set-Cookie delete
+			}
+		}
 	}
 	header -Server
 
