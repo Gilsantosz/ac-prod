@@ -16,7 +16,8 @@ begin
     raise notice 'freeze: nivel BANCO aplicado';
   exception when insufficient_privilege then
     raise notice 'freeze: sem permissao no banco; aplicando por role';
-    for r in select n from unnest(array['authenticator','authenticated','anon','service_role','supabase_auth_admin','supabase_storage_admin','postgres','mes_api','mes_leitura']) as n loop
+    -- mes_leitura não entra: já é somente-leitura por desenho (o unfreeze não pode tirar isso dela)
+    for r in select n from unnest(array['authenticator','authenticated','anon','service_role','supabase_auth_admin','supabase_storage_admin','postgres','mes_api']) as n loop
       begin execute format('alter role %I set default_transaction_read_only = on', r.n);
       exception when others then raise notice 'freeze: role % nao pode (%).', r.n, sqlerrm; end;
     end loop;

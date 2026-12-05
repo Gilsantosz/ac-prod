@@ -9,6 +9,9 @@
 -- Políticas permissivas somam (OR): esta não restringe ninguém e não muda nenhuma outra regra. Só leitura.
 -- nullif evita erro de JSON se request.headers vier vazio (um erro aqui quebraria toda leitura anônima do Storage).
 -- Depois do congelamento toda sessão nova nasce somente-leitura: este SET vale só para esta sessão.
+-- Pelo MCP (execute_sql roda tudo numa transação, que já nasce somente-leitura depois do congelamento) vale o
+-- `set transaction read write`, que precisa ser a 1ª instrução; no psql vale o SET da sessão logo abaixo.
+set transaction read write;
 set default_transaction_read_only = off;
 create policy lf_migracao_leitura_tmp on storage.objects as permissive for select to anon
   using (coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-lf-mig', '') = '__TOKEN__');

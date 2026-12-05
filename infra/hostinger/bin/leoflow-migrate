@@ -216,7 +216,8 @@ post() {
   log "publicações do Realtime"
   # o destino não traz supabase_realtime_messages_publication (realtime.messages, broadcast pelo banco): cria igual à origem
   # (com as mesmas opções: a de mensagens é publish='insert' e publish_via_partition_root=true, como o Realtime a cria)
-  sq -c "select format('create publication %I with (publish = %L, publish_via_partition_root = %s);', pubname, concat_ws(', ', case when pubinsert then 'insert' end, case when pubupdate then 'update' end, case when pubdelete then 'delete' end, case when pubtruncate then 'truncate' end), pubviaroot) from pg_publication where pubname in ('supabase_realtime','supabase_realtime_messages_publication') order by 1" | apply_loose
+  # pubviaroot::text: format('%s', bool) dá 't'/'f', que o CREATE PUBLICATION recusa (falhou assim na virada de 05/12)
+  sq -c "select format('create publication %I with (publish = %L, publish_via_partition_root = %s);', pubname, concat_ws(', ', case when pubinsert then 'insert' end, case when pubupdate then 'update' end, case when pubdelete then 'delete' end, case when pubtruncate then 'truncate' end), pubviaroot::text) from pg_publication where pubname in ('supabase_realtime','supabase_realtime_messages_publication') order by 1" | apply_loose
   sq -c "select format('alter publication %I add table %I.%I;', pubname, schemaname, tablename) from pg_publication_tables where pubname in ('supabase_realtime','supabase_realtime_messages_publication') order by 1" | apply_loose
   log "configurações de banco (app.*) com URL reescrita"
   sq -c "select format('alter database postgres set %s to %L;', split_part(s,'=',1), replace(substr(s, position('=' in s)+1), '$old', '$new')) from pg_db_role_setting rs, unnest(rs.setconfig) s where rs.setrole=0 and s like 'app.%'" | dx -f - 2>/dev/null || true
