@@ -1,7 +1,9 @@
 -- ACLs dos objetos e privilégios padrão do papel postgres nos schemas do app: deixa o DESTINO igual à ORIGEM.
 -- Rodado por `leoflow migrate acl-sync [check]` DEPOIS do restore, na mesma sessão que carregou lf_acl com a lista da origem:
---   k='r' relação (tabela, view, matview, sequência, tabela externa), k='f' função/procedimento, k='d' privilégio padrão
---   o = identidade (schema.nome; função com os tipos dos argumentos; para k='d' o schema), ow = dono (k='d': tipo r/S/f/T),
+--   k='r' relação (tabela, view, matview, sequência, tabela externa), k='f' função/procedimento, k='d' privilégio padrão,
+--   k='c' coluna com grant próprio (grant select (a, b) on t ...)
+--   o = identidade (schema.nome; função com os tipos dos argumentos; para k='d' o schema), ow = dono (k='d': tipo r/S/f/T;
+--   k='c': nome da coluna),
 --   acl = ACL da origem em texto (NULL = padrão do Postgres).
 -- Por quê: o pg_restore só SOMA grants por cima dos privilégios padrão do destino, e o init do Supabase dá anon/authenticated/
 -- service_role em tudo que o postgres cria no public. No ensaio de 05/12 as 447 funções e as 155 tabelas do public saíram
@@ -18,6 +20,7 @@ $$;
 do $$
 declare
   r record; e record; own oid; sown oid; kw text; ch "char"; d aclitem[]; s aclitem[]; fix int := 0; dfix int := 0; miss int := 0;
+  cfix int := 0;
   pg oid := 'postgres'::regrole;
   ap boolean := current_setting('lf.apply') = 'apply';
   sch text[] := string_to_array(current_setting('lf.sch'), ',');
@@ -67,8 +70,37 @@ begin
       execute format('grant %s on %s %s to %s%s', e.p, kw, r.o, pg_temp.lf_who(e.grantee), case when e.g then ' with grant option' else '' end);
     end loop;
   end loop;
-  if not ap and fix + dfix + miss > 0 then
-    raise exception 'acl: % objeto(s) e % privilégio(s) padrão DIFERENTES da origem; % não encontrado(s) (rode: leoflow migrate acl-sync)', fix, dfix, miss;
+  -- 3) ACL das COLUNAS. Tem de vir DEPOIS do passo 2: "revoke all on table" também apaga os grants de coluna daquele papel.
+  --    Sem este passo, quem só tinha grant por coluna ficava sem acesso nenhum (virada de 05/12: authenticated perdeu a
+  --    leitura de pcp_order_load_assignments e a escrita por coluna de operators e production_stage_policies; a tela de
+  --    lotes passou a mostrar todos os lotes sem carga vinculada). A consulta do laço roda agora, já vendo o passo 2.
+  for r in select coalesce(l.o, x.o) o, coalesce(l.ow, x.col) col, l.acl sa, x.acl da
+             from (select * from lf_acl where k = 'c') l
+             full join (select format('%I.%I', n.nspname, c.relname) o, a.attname::text col, a.attacl acl
+                          from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+                         where n.nspname = any(sch) and c.relkind in ('r','p','v','m','f') and a.attnum > 0 and not a.attisdropped
+                           and a.attacl is not null) x on x.o = l.o and x.col = l.ow loop
+    if not exists (select 1 from pg_attribute a where a.attrelid = to_regclass(r.o) and a.attname = r.col and a.attnum > 0 and not a.attisdropped) then
+      miss := miss + 1; raise notice 'acl: coluna %.% não encontrada no destino', r.o, r.col; continue;
+    end if;
+    begin
+      s := r.sa::aclitem[];   -- NULL = sem grant (aclexplode recusa '{}': "ACL arrays must be one-dimensional")
+    exception when others then
+      raise notice 'acl: coluna %.% ignorada (%)', r.o, r.col, sqlerrm; continue;
+    end;
+    d := r.da;
+    continue when pg_temp.lf_set(s, '{}') = pg_temp.lf_set(d, '{}');
+    cfix := cfix + 1;
+    continue when not ap;
+    for e in select distinct x.grantee from aclexplode(d) x loop
+      execute format('revoke all (%I) on table %s from %s', r.col, r.o, pg_temp.lf_who(e.grantee));
+    end loop;
+    for e in select x.grantee, x.privilege_type p, x.is_grantable g from aclexplode(s) x loop
+      execute format('grant %s (%I) on table %s to %s%s', e.p, r.col, r.o, pg_temp.lf_who(e.grantee), case when e.g then ' with grant option' else '' end);
+    end loop;
+  end loop;
+  if not ap and fix + dfix + cfix + miss > 0 then
+    raise exception 'acl: % objeto(s), % coluna(s) e % privilégio(s) padrão DIFERENTES da origem; % não encontrado(s) (rode: leoflow migrate acl-sync)', fix, cfix, dfix, miss;
   end if;
-  raise notice 'acl: % objeto(s) e % privilégio(s) padrão %; % não encontrado(s)', fix, dfix, case when ap then 'corrigidos para ficar iguais à origem' else 'diferentes (0 = igual)' end, miss;
+  raise notice 'acl: % objeto(s), % coluna(s) e % privilégio(s) padrão %; % não encontrado(s)', fix, cfix, dfix, case when ap then 'corrigidos para ficar iguais à origem' else 'diferentes (0 = igual)' end, miss;
 end $$;

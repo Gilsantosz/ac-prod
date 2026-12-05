@@ -46,7 +46,7 @@ end $$;
 alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated, service_role;
 alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated, service_role;
 alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
-drop table if exists public.acl_aberta, public.acl_padrao, public.acl_restrita cascade;
+drop table if exists public.acl_aberta, public.acl_padrao, public.acl_restrita, public.acl_coluna cascade;
 drop function if exists public.acl_fn_publica(), public.acl_fn_fechada(), public.acl_fn_padrao();
 drop type if exists public.acl_tipo cascade;
 SQL
@@ -63,6 +63,9 @@ alter default privileges for role postgres in schema public grant execute on fun
 create table public.acl_padrao(id bigserial primary key);
 create table public.acl_aberta(id int); grant select on public.acl_aberta to anon;
 create table public.acl_restrita(id int); revoke all on public.acl_restrita from authenticated; grant select on public.acl_restrita to authenticated with grant option;
+-- caso da virada de 05/12 (pcp_order_load_assignments): tabela fechada, authenticated só lê/escreve colunas com grant próprio
+create table public.acl_coluna(id int, lote text, carga text, segredo text); revoke all on public.acl_coluna from authenticated;
+grant select (id, lote, carga) on public.acl_coluna to authenticated; grant update (carga) on public.acl_coluna to authenticated;
 create function public.acl_fn_padrao() returns int language sql as $f$ select 1 $f$;
 create function public.acl_fn_fechada() returns int language sql as $f$ select 2 $f$; revoke execute on function public.acl_fn_fechada() from public;
 create type public.acl_tipo as enum ('a', 'b');
@@ -86,6 +89,12 @@ acl_sync check 2>/dev/null && { echo "FALHA: acl-sync check não acusou diferen�
 acl_sync 2>&1 | grep -q 'corrigidos' && ok "acl-sync aplicado" || { echo "FALHA acl-sync"; acl_sync; exit 1; }
 acl_sync check 2>/dev/null && ok "acl-sync check: destino igual à origem" || { echo "FALHA: acl-sync check depois de corrigir"; acl_sync check; exit 1; }
 if [ "$(acl_n 5441)" = "$(acl_n 5442)" ]; then ok "ACL normalizada de tabelas, funções e padrão do public idêntica nos dois lados"; else echo "FALHA ACL:"; diff <(acl_n 5441) <(acl_n 5442); exit 1; fi
+acl_c() { $P -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$1" -U postgres -qAt -c "select c.relname || '.' || a.attname || ':' || (select string_agg(regexp_replace(x::text, '/.*$', ''), ',' order by x::text) from unnest(a.attacl) x) from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = 'public'::regnamespace and c.relname like 'acl_%' and a.attnum > 0 and a.attacl is not null order by 1"; }
+if [ -n "$(acl_c 5441)" ] && [ "$(acl_c 5441)" = "$(acl_c 5442)" ]; then ok "grants por COLUNA idênticos nos dois lados ($(acl_c 5442 | wc -l) colunas)"; else echo "FALHA ACL de coluna:"; diff <(acl_c 5441) <(acl_c 5442); exit 1; fi
+dx -c "begin" -c "set local role authenticated" -c "select id, lote, carga from public.acl_coluna" -c "rollback" >/dev/null 2>&1 \
+  && ok "authenticated lê as colunas liberadas (tabela fechada, grant por coluna)" || { echo "FALHA: authenticated sem leitura das colunas liberadas"; exit 1; }
+dx -c "begin" -c "set local role authenticated" -c "select segredo from public.acl_coluna" -c "rollback" >/dev/null 2>&1 \
+  && { echo "FALHA: authenticated lê coluna sem grant"; exit 1; } || ok "coluna sem grant continua fechada para authenticated"
 INV=$T/inv; mkdir -p "$INV"
 # fp_run usa as tabelas do app + auth/storage; cron/vault não existem no fixture, então só comparamos as tabelas
 fp_run src >"$INV/s.txt" 2>/dev/null; fp_run dst >"$INV/d.txt" 2>/dev/null

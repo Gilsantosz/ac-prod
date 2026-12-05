@@ -243,7 +243,9 @@ o servidor lê o par pela `lf_migrator` e copia com `rclone` (S3 -> S3 local, `-
 
 1. `preflight` sem erro; `restore` só com erros de objetos já existentes (schema `public`, extensões); `post` sem "AINDA aponta para supabase.co".
 2. `verify`: tabelas iguais (ou diferença explicada por escrita ao vivo), estrutura igual, arquivos do Storage = objetos, `cron.job` igual,
-   "permissões (ACL) iguais" (o `acl-sync` roda no `all`; sem ele o restore deixa anon com acesso a tudo no `public`).
+   "permissões (ACL) iguais" (o `acl-sync` roda no `all`; sem ele o restore deixa anon com acesso a tudo no `public`). Desde 05/12
+   o `acl-sync` também iguala os grants por COLUNA (`grant select (a, b) on t`): o `revoke all on table` do passo de tabelas apaga
+   esses grants, e na virada `authenticated` perdeu a leitura de `pcp_order_load_assignments` (lotes apareceram sem carga vinculada).
 3. `storage-rest`: "53472 de 53472 copiados; falhas: 0" (ou a contagem real do `inventory`).
 4. `smoke local` e `smoke public` sem FALHA, incluindo login do usuário descartável e `ports` ok.
 5. `migrate vault`: 13 segredos no destino e nenhum `*_url` com `supabase.co`.
