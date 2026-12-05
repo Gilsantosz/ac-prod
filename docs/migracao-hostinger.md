@@ -247,7 +247,7 @@ Pré-condições: G2 verde; **[USUÁRIO]** confirma por escrito o início; polí
 | 1 | Aviso de manutenção no frontend (opcional) | | sim |
 | 2 | MCP na origem: `sql/source-freeze.sql`. **Anote `jobs_ativos`** (entrada do cron-enable e do unfreeze) | a lista não veio ou o `do` falhou | nível 1 |
 | 3 | Job `LF_CMD=migrate freeze-check` | "AINDA recebe escrita" (descobrir quem e derrubar) | n/a |
-| 4 | MCP na origem: `sql/source-storage-read-open.sql` com um token **novo**; job `LF_SET_SRC_STORAGE_TOKEN=<novo>` + `LF_CMD=secrets set` | conferência ≠ 2 linhas | sim (close) |
+| 4 | MCP na origem: `sql/source-storage-read-open.sql` com um token **novo**; job `LF_SET_SRC_STORAGE_TOKEN=<novo>` + `LF_CMD=migrate storage-probe` (usa as linhas do ensaio ainda no destino: prova, ANTES do reset, que a origem congelada serve a leitura) | conferência ≠ 2 linhas; probe sem `200` com credencial | sim (close) |
 | 5 | Job `migrate reset` (`CONFIRM_RESET=YES_ERASE_NEW_SERVER`), depois `LF_CMD=migrate all` com `MIG_JOBS=3` | qualquer ERRO; `storage-rest` com falhas após 2 rodadas | sim (servidor novo é descartável até a abertura) |
 | 6 | `LF_CMD=migrate verify --strict` | qualquer diferença: NO-GO e rollback nível 1 | n/a |
 | 7 | MCP na origem: `sql/source-storage-read-close.sql` | conferência ≠ 0 linhas | n/a |
