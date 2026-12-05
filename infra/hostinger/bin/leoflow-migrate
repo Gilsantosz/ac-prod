@@ -212,6 +212,8 @@ post() {
   log "gatilhos, políticas e funções do app em auth/storage/realtime"
   src psql -X -q -At -f - <"$SQLD/managed-objs.sql" | apply_loose
   log "publicações do Realtime"
+  # o destino não traz supabase_realtime_messages_publication (realtime.messages, broadcast pelo banco): cria igual à origem
+  sq -c "select format('create publication %I;', pubname) from pg_publication where pubname in ('supabase_realtime','supabase_realtime_messages_publication') order by 1" | apply_loose
   sq -c "select format('alter publication %I add table %I.%I;', pubname, schemaname, tablename) from pg_publication_tables where pubname in ('supabase_realtime','supabase_realtime_messages_publication') order by 1" | apply_loose
   log "configurações de banco (app.*) com URL reescrita"
   sq -c "select format('alter database postgres set %s to %L;', split_part(s,'=',1), replace(substr(s, position('=' in s)+1), '$old', '$new')) from pg_db_role_setting rs, unnest(rs.setconfig) s where rs.setrole=0 and s like 'app.%'" | dx -f - 2>/dev/null || true
@@ -272,10 +274,39 @@ vault() { # servidor -> servidor; nenhum valor é impresso. Nomes *_url trocam a
     src psql -X -q -At -v ON_ERROR_STOP=1 -c "\\copy (select name, coalesce(description,''), decrypted_secret from vault.decrypted_secrets where coalesce(name,'') not like 'lf\\_mig\\_%') to stdout"
     printf '%s\n' '\.'
     printf '%s\n' "\\set svc '$(env_get "$LF_STACK/.env" SERVICE_ROLE_KEY)'" "\\set anon '$(env_get "$LF_STACK/.env" ANON_KEY)'" "\\set ref '$SRC_PROJECT_REF'"
-    printf '%s\n' "\\set old '$old'" "\\set new '$new'" \
-      "select case when exists (select 1 from vault.secrets s where s.name = v.name) then (select vault.update_secret(s.id, x.sec, v.name, v.description) from vault.secrets s where s.name = v.name) else vault.create_secret(x.sec, v.name, v.description) end is not null as ok from lf_v v cross join lateral (select case when v.name like '%\\_url' then replace(v.secret, :'old', :'new') else v.secret end as sec) x;" \
-      "with k as (select v.name, (convert_from(decode(rpad(translate(split_part(v.secret,'.',2),'-_','+/'), ((length(split_part(v.secret,'.',2))+3)/4)*4, '='), 'base64'), 'utf8'))::jsonb as p from lf_v v where v.secret ~ '^eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*\$') select 'vault: ' || k.name || ' era chave ' || (k.p->>'role') || ' do projeto antigo -> trocada pela NOVA' as aviso, vault.update_secret((select id from vault.secrets where name = k.name), case k.p->>'role' when 'service_role' then :'svc' else :'anon' end) is not null as ok from k where k.p->>'role' in ('service_role','anon') and coalesce(k.p->>'ref','') = :'ref';" \
-      "select 'vault: ' || count(*) || ' segredos no destino' from vault.secrets;"
+    printf '%s\n' "\\set old '$old'" "\\set new '$new'"
+    # Bloco DO: create_secret devolve uuid e update_secret devolve void (um CASE com os dois falhou no ensaio de 05/12).
+    # Variáveis do psql não entram em $$...$$: passam por set_config, com o retorno reduzido a booleano (nada de chave no log).
+    cat <<'SQL'
+select set_config('lf.svc', :'svc', false) is not null and set_config('lf.anon', :'anon', false) is not null
+   and set_config('lf.ref', :'ref', false) is not null and set_config('lf.old', :'old', false) is not null
+   and set_config('lf.new', :'new', false) is not null as vars_ok;
+do $$
+declare v record; sec text; sid uuid; p jsonb; nc int := 0; nu int := 0; nk int := 0;
+begin
+  for v in select * from lf_v order by name loop
+    sec := v.secret;
+    if v.name like '%\_url' then sec := replace(sec, current_setting('lf.old'), current_setting('lf.new')); end if;
+    -- chave JWT legada (anon/service_role) DO PROJETO ANTIGO -> a chave equivalente do servidor novo
+    if sec ~ '^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$' then
+      begin
+        p := convert_from(decode(rpad(translate(split_part(sec,'.',2),'-_','+/'), ((length(split_part(sec,'.',2))+3)/4)*4, '='), 'base64'), 'utf8')::jsonb;
+      exception when others then p := null;
+      end;
+      if p->>'role' in ('service_role','anon') and coalesce(p->>'ref','') = current_setting('lf.ref') then
+        sec := case p->>'role' when 'service_role' then current_setting('lf.svc') else current_setting('lf.anon') end;
+        nk := nk + 1; raise notice 'vault: % era chave % do projeto antigo -> trocada pela NOVA', v.name, p->>'role';
+      end if;
+    end if;
+    select s.id into sid from vault.secrets s where s.name = v.name;
+    if found then perform vault.update_secret(sid, sec, v.name, v.description); nu := nu + 1;
+    else perform vault.create_secret(sec, v.name, v.description); nc := nc + 1; end if;
+  end loop;
+  raise notice 'vault: % criados, % atualizados, % chaves do projeto antigo trocadas', nc, nu, nk;
+end $$;
+select set_config('lf.svc', '', false) = '' and set_config('lf.anon', '', false) = '' as limpo;
+select 'vault: ' || count(*) || ' segredos no destino' from vault.secrets;
+SQL
   } | dx -f - | grep -v '^$' | sed 's/^/  /' >&2
   dq -c "select name || ' (' || length(decrypted_secret) || ' chars)' from vault.decrypted_secrets order by 1" | sed 's/^/  vault> /' >&2
   [ "$(dq -c "select count(*) from vault.decrypted_secrets where name like '%\_url' and decrypted_secret ~* 'supabase\.co'")" = 0 ] || warn "algum *_url do Vault ainda aponta para supabase.co"
