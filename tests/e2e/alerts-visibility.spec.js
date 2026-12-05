@@ -1,11 +1,11 @@
 import { test, expect } from 'playwright/test';
-import { pcpFixture, choosePcpSector, LSM, CS } from './pcp-fixture';
+import { pcpFixture, choosePcpSector, LSM, CS, BACKEND_HOSTS, BACKEND_WEBSOCKET } from './pcp-fixture';
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(60_000);
 const alertRows=(sector,count)=>Array.from({length:count},(_,i)=>({id:`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,signature:`${i===count-1?'late_lot':'stuck_pieces_group'}:synthetic-${sector}-${i}`,message:`Ocorrência sintética ${sector===LSM?'LSM':'CS'} ${i}`,cell:sector===LSM?'Corte LSM':'Corte CS',severity:'warning',resolved:false,triggered_at:new Date().toISOString(),metadata:{type:i===count-1?'late_lot':'stuck_pieces_group',piece_count:1,general_lot_code:'SYNTHETIC'}}));
 async function setup(page){
- await page.route('**/*',route=>['127.0.0.1','localhost','leoflow.net','uozuzdfvnufsjsonswag.supabase.co'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
- await page.routeWebSocket('**supabase.co**',socket=>socket.close());
+ await page.route('**/*',route=>['127.0.0.1','localhost','leoflow.net',...BACKEND_HOSTS].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
+ await page.routeWebSocket(BACKEND_WEBSOCKET,socket=>socket.close());
  await pcpFixture(page);
  const state={fail:false,failDiag:false,requests:[],diagnostics:0,pieceSnapshots:0};
  await page.route('**/rest/v1/**',async route=>{
