@@ -75,4 +75,17 @@ if sed '$d' post-install.sh >"$px/boot.sh" && bash -c "source '$px/boot.sh' && p
 else bad "não consegui extrair a carga embutida do post-install.sh"; fi
 rm -rf "$px"
 
+# invariantes das decisões da revisão (baratos; quebram se alguém desfizer sem querer)
+grep -q 'request>headers>X-Lf-Admin-Token delete' compose/Caddyfile && grep -q 'request>headers>Apikey delete' compose/Caddyfile \
+  && ok "log do Caddy sem token do sqlgate e sem apikey" || bad "filtro de cabeçalhos secretos do log do Caddy ausente"
+grep -q '^LF_DISABLE_SIGNUP=${LF_DISABLE_SIGNUP:-true}' installer.sh && ok "DISABLE_SIGNUP=true por padrão" || bad "DISABLE_SIGNUP padrão não é true"
+pub=$(sed -n 's/^LF_PUBLIC_FUNCTIONS=${LF_PUBLIC_FUNCTIONS:-\([^}]*\)}.*/\1/p' installer.sh)
+want=archive-production-history,drive-oauth-callback,drive-production-retention,process-collection-inbox,process-collection-v3,project-collection-v3,recover-password,send-scheduled-reports,telegram-report-webhook,whatsapp-report-schedules
+[ "$pub" = "$want" ] && ok "funções públicas = as 10 com verify_jwt=false em produção" || bad "lista de funções públicas difere da produção: $pub"
+grep -q 'test -f /wal-spool/PAUSED' compose/docker-compose.leoflow.yml && ok "archive_command pausável (restore sem encher o spool)" || bad "archive_command sem pausa"
+grep -q "policyname <> 'lf_migracao_leitura_tmp'" sql/managed-objs.sql && grep -qF 'lf\\_mig\\_%' bin/leoflow-migrate \
+  && ok "política temporária e segredos lf_mig_* não vão para o destino" || bad "exclusão de lf_migracao_leitura_tmp/lf_mig_* ausente"
+if grep -qE 'for select to anon' sql/source-storage-read-open.sql && ! grep -qiE 'for (all|insert|update|delete)|to (public|authenticated)' sql/source-storage-read-open.sql
+then ok "política temporária do Storage: só SELECT, só anon"; else bad "política temporária do Storage larga demais"; fi
+
 exit $fail
