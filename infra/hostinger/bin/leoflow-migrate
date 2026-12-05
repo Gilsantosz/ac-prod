@@ -395,7 +395,8 @@ storage_list() {
 storage_probe() { # 1 objeto: sem token (esperado 400/404) e com token (esperado 200)
   t_start; local d one id path code0 code1; d=$(mktemp -d); chmod 700 "$d"
   src_storage_cfg "$d/src.cfg"
-  one=$(storage_list | head -1); [ -n "$one" ] || die "destino sem linhas em storage.objects (rode copy-managed)"
+  # sed -n 1p lê a lista inteira: head -1 fecharia o pipe e, com pipefail, o job morreria por SIGPIPE (rc 141, virada 05/12)
+  one=$(storage_list | sed -n 1p); [ -n "$one" ] || die "destino sem linhas em storage.objects (rode copy-managed)"
   IFS=$'\t' read -r id path _ _ _ <<<"$one"
   curl_cfg "$d/anon.cfg" "${SRC_ANON_KEY:-x}"
   code0=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -K "$d/anon.cfg" "$SRC_SUPABASE_URL/storage/v1/object/authenticated/$path" || true)

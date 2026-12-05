@@ -92,6 +92,10 @@ stdin_loops=$(awk '
   inl { body=body $0 "\n"; if ($0 ~ /^[[:space:]]*done/) { if (hit(body)) print FILENAME ":" start; inl=0 } }
 ' bin/leoflow bin/leoflow-* bin/lib.sh installer.sh | paste -sd' ' -)
 [ -z "$stdin_loops" ] && ok "laços while-read não deixam o docker comer a lista" || bad "laço while-read com docker no corpo lendo do stdin: $stdin_loops"
+# `$(consulta | head -N)`: o head fecha o pipe antes do fim, a consulta (psql via docker) morre por SIGPIPE e, com pipefail,
+# o job inteiro cai com rc 141 (aconteceu na virada de 05/12 no storage-probe). Use `sed -n 1p`, que lê tudo.
+head_pipes=$(grep -nE '(storage_list|(^|[^a-z_])(sq|dq|dx|psql_new|psql_src)[[:space:]][^|]*)[[:space:]]*\|[[:space:]]*head' bin/leoflow bin/leoflow-* bin/lib.sh installer.sh | grep -v '|| true' | cut -d: -f1,2 | paste -sd' ' -)
+[ -z "$head_pipes" ] && ok "consulta | head não derruba job com SIGPIPE" || bad "consulta com saída grande cortada por head (rc 141 com pipefail): $head_pipes"
 grep -q "policyname <> 'lf_migracao_leitura_tmp'" sql/managed-objs.sql && grep -qF 'lf\\_mig\\_%' bin/leoflow-migrate \
   && ok "política temporária e segredos lf_mig_* não vão para o destino" || bad "exclusão de lf_migracao_leitura_tmp/lf_mig_* ausente"
 if grep -qE 'for select to anon' sql/source-storage-read-open.sql && ! grep -qiE 'for (all|insert|update|delete)|to (public|authenticated)' sql/source-storage-read-open.sql
