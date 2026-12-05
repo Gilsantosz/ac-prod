@@ -217,6 +217,12 @@ A origem fica **viva** (só leitura pela `lf_migrator` e pela política temporá
 
 Depois do ensaio: MCP na origem `sql/source-storage-read-close.sql` (conferência = 0 linhas). Na virada a política é aberta de novo com **outro** token.
 
+**Plano B do Storage** (só se o `storage-probe` falhar com a política aberta, ex.: a versão gerenciada do storage-api não expõe o cabeçalho ao RLS):
+**[USUÁRIO]** gera a chave em Storage > S3 Connection no painel da origem e grava o par no Vault da origem (painel, Vault) com os nomes
+`lf_mig_s3_access_key_id` e `lf_mig_s3_secret_access_key` (~2 min; a sessão nunca vê a chave). Job `MIG_STORAGE=s3` + `LF_CMD=migrate storage`:
+o servidor lê o par pela `lf_migrator` e copia com `rclone` (S3 -> S3 local, `-I`, limites de bucket suspensos, `storage-meta` no fim). Depois: MCP
+`delete from vault.secrets where name like 'lf\_mig\_%'` e revogar a chave no painel.
+
 ### 8.3 Verificações extras
 
 - `migrate scan-urls`: URL antiga **dentro dos dados**. Colunas com URL (imagens, desenhos) não são reescritas sozinhas; decidir tabela a tabela

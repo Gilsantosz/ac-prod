@@ -281,7 +281,15 @@ vault() { # servidor -> servidor; nenhum valor é impresso. Nomes *_url trocam a
 }
 
 src_rclone() { # remote SRC por variáveis de ambiente; remote DST = Storage S3 do destino em loopback
-  : "${SRC_S3_ENDPOINT:?}" "${SRC_S3_ACCESS_KEY_ID:?}" "${SRC_S3_SECRET_ACCESS_KEY:?}"
+  # Plano B sem a sessão ver a chave S3: o usuário grava o par no Vault da ORIGEM (painel) como lf_mig_s3_access_key_id e
+  # lf_mig_s3_secret_access_key; o servidor lê pela lf_migrator. O 'migrate vault' nunca copia lf_mig_*.
+  if [ -z "${SRC_S3_ACCESS_KEY_ID:-}" ]; then
+    need_src
+    SRC_S3_ACCESS_KEY_ID=$(sq -c "select decrypted_secret from vault.decrypted_secrets where name = 'lf_mig_s3_access_key_id'")
+    SRC_S3_SECRET_ACCESS_KEY=$(sq -c "select decrypted_secret from vault.decrypted_secrets where name = 'lf_mig_s3_secret_access_key'")
+  fi
+  SRC_S3_ENDPOINT=${SRC_S3_ENDPOINT:-https://$SRC_PROJECT_REF.storage.supabase.co/storage/v1/s3}
+  : "${SRC_S3_ACCESS_KEY_ID:?sem chave S3 (variável ou Vault lf_mig_s3_*)}" "${SRC_S3_SECRET_ACCESS_KEY:?}"
   export RCLONE_CONFIG_SRC_TYPE=s3 RCLONE_CONFIG_SRC_PROVIDER=Other RCLONE_CONFIG_SRC_ACCESS_KEY_ID=$SRC_S3_ACCESS_KEY_ID \
          RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY=$SRC_S3_SECRET_ACCESS_KEY RCLONE_CONFIG_SRC_ENDPOINT=$SRC_S3_ENDPOINT \
          RCLONE_CONFIG_SRC_REGION=${SRC_S3_REGION:-sa-east-1} RCLONE_CONFIG_SRC_NO_CHECK_BUCKET=true
