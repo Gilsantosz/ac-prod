@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Leo Flow - bootstrap do post-install da Hostinger: baixa infra/hostinger/post-install.sh fixado no commit,
+# confere o sha256 e só então o executa no lugar de /post_install (saída continua em /post_install.log).
+set -Eeuo pipefail
+REV=b060547d262e21824291b5cf5ab5536a9a9d8c08
+SUM=7f4c6d65e2863d7f2be99d92078d5bf854e095946b66c376a3b660cd992f3b21
+URL="https://raw.githubusercontent.com/Gilsantosz/ac-prod/$REV/infra/hostinger/post-install.sh"
+TMP=/root/leoflow-post-install.sh.part
+echo "bootstrap $(date -Is): baixando $URL"
+command -v curl >/dev/null || { apt-get update -y && apt-get install -y --no-install-recommends curl ca-certificates; }
+ok=0
+for i in $(seq 1 40); do
+  if curl -fsSL --connect-timeout 10 --max-time 120 -o "$TMP" "$URL" && echo "$SUM  $TMP" | sha256sum -c --status -; then ok=1; break; fi
+  echo "bootstrap: tentativa $i falhou; nova em 15 s"; sleep 15
+done
+[ "$ok" = 1 ] || { echo "BOOTSTRAP_FAIL: o kit não veio com o sha256 esperado"; exit 1; }
+chmod 700 "$TMP"; mv -f "$TMP" /post_install.new; mv -f /post_install.new /post_install
+echo "bootstrap: kit conferido (sha256 $SUM); executando /post_install"
+exec bash /post_install

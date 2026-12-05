@@ -156,8 +156,12 @@ Tudo daqui é **[SESSÃO]** e não toca na produção.
 
 1. Configuração não secreta no topo do `post-install.sh`, em texto puro: `LF_API_DOMAIN=srv2241651.hstgr.cloud`, `LF_DISABLE_SIGNUP=true`,
    `LF_SSLIP_FALLBACK=1`, `LF_PUBLIC_FUNCTIONS` (as 10 de produção), `LF_SITE_URL`, `LF_ALLOWED_ORIGINS`... Não mexa na carga.
-2. `POST /api/vps/v1/post-install-scripts` `{"name":"leoflow-2026-12-05","content":"<post-install.sh inteiro>"}` -> anote o `id`.
-   Parar se: a API recusar o tamanho (o arquivo tem ~48,0 KB de 48 KB; se for o caso, encurtar comentários do cabeçalho, nunca a carga).
+2. `POST /api/vps/v1/post-install-scripts` `{"name":"leoflow-2026-12-05-bootstrap","content":"<bootstrap-post-install.sh>"}` -> anote o `id`.
+   Feito assim em 05/12 (id 8600): o repositório é público, então o `bootstrap-post-install.sh` (1,2 KB, texto puro) baixa o
+   `post-install.sh` do commit fixado em `REV`, confere o `SUM` (sha256) e só então o executa como `/post_install`. Evita colar 48 KB de
+   base64 numa chamada de API (um caractere errado quebraria a carga). Ao mudar o kit: novo commit enviado, novo `REV` e `SUM`, novo script.
+   Alternativa sem GitHub: o `post-install.sh` inteiro como `content` (o arquivo tem ~48,0 KB de 48 KB; se a API recusar, encurtar
+   comentários do cabeçalho, nunca a carga).
 3. `POST /api/vps/v1/virtual-machines/2241651/recreate` `{"template_id":1121,"post_install_script_id":<id>,"password":"<senha do passo 0.3>"}`.
    Apaga o disco (não há nada de valor); o firewall continua associado. Opcional `ssh_keys` para acesso humano: com chave autorizada o instalador
    passa a `PermitRootLogin prohibit-password` e desliga senha; **sem chave**, mantém o padrão da imagem (senha forte + fail2ban), para não trancar
