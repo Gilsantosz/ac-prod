@@ -9,7 +9,7 @@ import { prepareLabels } from './copilot-labels.mjs';
 import { planVacations } from './copilot-vacations.mjs';
 import { UNAVAILABLE, buildFunctionQuery, describeFound, discover, redact } from './copilot-discovery.mjs';
 
-const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
+const DATABASE = 'https://srv2241651.hstgr.cloud';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_STEPS = 8;
 const GROUP_PAGE = 1000; // limite de linhas por pedido no PostgREST

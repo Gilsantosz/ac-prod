@@ -1,4 +1,13 @@
-export const PRODUCTION_PROJECT_REF = 'uozuzdfvnufsjsonswag';
+// Produção: Supabase self-hosted na Hostinger desde a virada de 05/12/2026 (docs/migracao-hostinger.md).
+// O ref é o primeiro rótulo do host (https://srv2241651.hstgr.cloud).
+export const PRODUCTION_PROJECT_REF = 'srv2241651';
+// Projeto gerenciado anterior (mantido intacto durante o prazo de rollback). Os testes de navegador ainda
+// simulam a API nesse host; ele continua tratado como produção nas chaves locais e nas telas só de produção.
+export const LEGACY_PRODUCTION_PROJECT_REF = 'uozuzdfvnufsjsonswag';
+
+export function isProductionProjectRef(projectRef) {
+  return projectRef === PRODUCTION_PROJECT_REF || projectRef === LEGACY_PRODUCTION_PROJECT_REF;
+}
 export const TEST_PROJECT_REF = 'smnsihksrhzbkhcbdjfu';
 export const TEST_ENVIRONMENT_STORAGE_KEY = 'ac-prod-runtime-environment';
 
@@ -97,7 +106,7 @@ export const runtimeEnvironment = resolveRuntimeEnvironment({
 });
 
 export function storageKeyForProject(baseKey, projectRef) {
-  if ([PRODUCTION_PROJECT_REF, 'unconfigured'].includes(projectRef)) return baseKey;
+  if (isProductionProjectRef(projectRef) || projectRef === 'unconfigured') return baseKey;
   return `${baseKey}:${projectRef}`;
 }
 

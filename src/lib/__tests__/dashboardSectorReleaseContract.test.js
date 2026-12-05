@@ -45,8 +45,8 @@ describe('publicação exige o release de setores no banco', () => {
     expect(workflow).toContain(`REQUIRED_SECTOR_RELEASE_VERSION: "${release}"`);
     expect(databaseJob).toContain('needs: [quality]');
     expect(databaseJob.indexOf(gateName)).toBeGreaterThan(databaseJob.indexOf('Validar configuração pública obrigatória'));
-    expect(gate).toContain('SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}');
-    expect(gate).toContain('SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}');
+    expect(gate).toContain('SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}');
+    expect(gate).toContain('SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}');
     expect(gate).not.toMatch(/continue-on-error|\n\s*if:/);
     expect(job('build')).toContain('needs: [database-release]');
     expect(job('deploy')).toContain('needs: [build]');

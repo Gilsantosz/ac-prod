@@ -1,5 +1,5 @@
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-export const DRIVE_CALLBACK = 'https://uozuzdfvnufsjsonswag.supabase.co/functions/v1/drive-oauth-callback';
+export const DRIVE_CALLBACK = 'https://srv2241651.hstgr.cloud/functions/v1/drive-oauth-callback';
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 
 export async function beginDriveOAuth(admin: any) {

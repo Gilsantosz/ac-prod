@@ -2,7 +2,7 @@ import type { ReportDraft, ReportPreviewSummary } from './report-outbox';
 import { reportTextLimit } from './report-outbox';
 import { validRequestId } from './policy';
 
-const CALLBACK = 'https://uozuzdfvnufsjsonswag.supabase.co/functions/v1/whatsapp-report-schedules';
+const CALLBACK = 'https://srv2241651.hstgr.cloud/functions/v1/whatsapp-report-schedules';
 const MAX_BYTES = 131_072;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const safeCode = (value: unknown, fallback: string) => typeof value === 'string' && /^REPORT_[A-Z_]{1,70}$/.test(value) ? value : fallback;

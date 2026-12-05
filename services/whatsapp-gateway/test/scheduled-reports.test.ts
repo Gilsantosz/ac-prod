@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     // Construct in workerd so unsupported Request options cannot hide in mocks.
     new Request(input, init);
-    expect(String(input)).toBe('https://uozuzdfvnufsjsonswag.supabase.co/functions/v1/whatsapp-report-schedules');
+    expect(String(input)).toBe('https://srv2241651.hstgr.cloud/functions/v1/whatsapp-report-schedules');
     const headers = new Headers(init?.headers);
     expect(headers.get('x-whatsapp-secret')).toBe(secret);
     expect(headers.has('authorization')).toBe(false);

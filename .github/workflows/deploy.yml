@@ -14,7 +14,12 @@ permissions:
   id-token: write
 
 env:
-  EXPECTED_PROJECT_ID: uozuzdfvnufsjsonswag
+  # Produção: Supabase self-hosted na Hostinger desde a virada de 05/12/2026 (docs/migracao-hostinger.md). URL e chave
+  # publishable são públicas (vão no JavaScript do navegador) e ficam aqui; os segredos VITE_SUPABASE_* seguem com o
+  # projeto antigo, usado só pelo build de validação dos PRs e pelo rollback (reverter este bloco).
+  EXPECTED_API_HOST: srv2241651.hstgr.cloud
+  PROD_SUPABASE_URL: https://srv2241651.hstgr.cloud
+  PROD_SUPABASE_ANON_KEY: sb_publishable_rWKgK1rgvr_960rO6aiyxU_uHXwucLp
   REQUIRED_MIGRATION_VERSION: "20260831150725"
   REQUIRED_RELEASE_VERSION: "20260831_acprod_collection_fast8_v8_5"
   REQUIRED_ASYNC_COLLECTION_MIGRATION_VERSION: "v8.8"
@@ -199,8 +204,8 @@ jobs:
           node-version: 22
       - name: Validar configuração pública obrigatória
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           missing=()
@@ -216,15 +221,15 @@ jobs:
           import os
           from urllib.parse import urlparse
           host = (urlparse(os.environ['SUPABASE_URL']).hostname or '').lower()
-          expected = os.environ['EXPECTED_PROJECT_ID'].lower()
-          if host != f'{expected}.supabase.co':
-              raise SystemExit('ERRO: VITE_SUPABASE_URL não pertence ao projeto AC.Prod2 de produção.')
+          expected = os.environ['EXPECTED_API_HOST'].lower()
+          if host != expected:
+              raise SystemExit('ERRO: a URL do Supabase não é o host de produção (EXPECTED_API_HOST).')
           PY
 
       - name: Confirmar release de setores do painel
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
@@ -254,8 +259,8 @@ jobs:
 
       - name: Confirmar release de equipes da coleta
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
@@ -285,8 +290,8 @@ jobs:
 
       - name: Consultar marcador fail-closed do banco
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
@@ -349,8 +354,8 @@ jobs:
 
       - name: Consultar marcador da coleta assíncrona v8.8
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
@@ -408,8 +413,8 @@ jobs:
 
       - name: Validar snapshot recente da saúde real da coleta v9.2.3
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
@@ -490,8 +495,8 @@ jobs:
 
       - name: Comprovar decisão imediata V3 e projeção assíncrona
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
@@ -563,14 +568,14 @@ jobs:
 
       - name: Confirmar schema protegido de pessoas e capacidade
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: node scripts/assertPeopleRelease.mjs
 
       - name: Validar contrato das leituras do histórico por lote
         env:
-          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
         run: node scripts/assertDashboardAuditBatchRelease.mjs
 
   build:
@@ -598,8 +603,8 @@ jobs:
         run: npm ci
       - name: Build de produção
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ env.PROD_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ env.PROD_SUPABASE_ANON_KEY }}
           VITE_APP_BASE: /ac-prod/
           VITE_APP_COMMIT_SHA: ${{ github.sha }}
           VITE_APP_BUILD_TIME: ${{ github.run_started_at }}

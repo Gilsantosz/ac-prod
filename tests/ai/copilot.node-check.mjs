@@ -16,7 +16,7 @@ function mockFetch({ profile = PROFILE, tables = {}, authStatus = 200, missingCo
   return async (url, options = {}) => {
     inspect(String(url), options);
     if (String(url).startsWith('https://api.openai.com/')) return Response.json(web || {}, { status: 200 });
-    assert.ok(String(url).startsWith('https://uozuzdfvnufsjsonswag.supabase.co/'));
+    assert.ok(String(url).startsWith('https://srv2241651.hstgr.cloud/'));
     assert.equal(options.headers.authorization, 'Bearer test-session');
     assert.equal(options.method || 'GET', 'GET', 'database reads must never mutate');
     const parsed = new URL(url);
@@ -126,7 +126,7 @@ test('web search is disabled for confidentiality', async () => { assert.equal((a
 test('web search rejects internal snapshot mode', async () => { assert.equal((await handleRequest(req({ question: 'Notícias', webSearch: true, includeData: true }), envFor({ OPENAI_API_KEY: 'test-placeholder' }), mockFetch())).status, 403); });
 test('configured external keys cannot override confidentiality or receive questions', async () => {
  let externalCalls = 0;
- const response = await handleRequest(req({ question: 'DADO INTERNO', webSearch: true }), envFor({ OPENAI_API_KEY: 'test-placeholder', COPILOT_WEB_PROVIDER: 'parallel-free' }), mockFetch({ inspect: url => { if (!url.startsWith('https://uozuzdfvnufsjsonswag.supabase.co/')) externalCalls++; } }));
+ const response = await handleRequest(req({ question: 'DADO INTERNO', webSearch: true }), envFor({ OPENAI_API_KEY: 'test-placeholder', COPILOT_WEB_PROVIDER: 'parallel-free' }), mockFetch({ inspect: url => { if (!url.startsWith('https://srv2241651.hstgr.cloud/')) externalCalls++; } }));
  assert.equal(response.status, 403); assert.equal(externalCalls, 0);
  const status = await handleRequest(req(undefined, { status: true }), envFor({ OPENAI_API_KEY: 'test-placeholder' }), mockFetch());
  assert.equal((await status.json()).webSearch, false);

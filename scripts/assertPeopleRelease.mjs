@@ -2,7 +2,7 @@
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_ANON_KEY;
 if (!url || !key) throw new Error('PEOPLE_RELEASE: missing public database configuration');
-if (new URL(url).hostname !== `${process.env.EXPECTED_PROJECT_ID}.supabase.co`) {
+if (!process.env.EXPECTED_API_HOST || new URL(url).hostname !== process.env.EXPECTED_API_HOST) {
   throw new Error('PEOPLE_RELEASE: database project does not match deployment');
 }
 const response = await fetch(`${url}/rest/v1/rpc/get_people_capacity_release_state`, {

@@ -40,8 +40,10 @@ jobs:
         run: npm ci
       - name: Build de produção
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Produção: Supabase self-hosted na Hostinger desde 05/12/2026. Valores públicos (vão no JavaScript do navegador);
+          # os segredos VITE_SUPABASE_* ainda apontam para o projeto antigo (rollback = reverter estas duas linhas).
+          VITE_SUPABASE_URL: https://srv2241651.hstgr.cloud
+          VITE_SUPABASE_ANON_KEY: sb_publishable_rWKgK1rgvr_960rO6aiyxU_uHXwucLp
           VITE_APP_COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
           # Flags da produção registradas em docs/performance/leoflow-resumption-checkpoint.md.
           # Podem ser trocadas por variáveis do repositório sem editar este arquivo.
