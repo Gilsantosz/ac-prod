@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# leoflow-wal-ship - envia ao R2 os segmentos de WAL arquivados pelo Postgres (archive_command grava *.gz no spool).
+# Roda a cada minuto (cron). Segmentos só saem do spool depois de enviados com sucesso (rclone move).
+# Restaurar (PITR): restore_command = 'gunzip -c /caminho/wal/%f.gz > %p' com os arquivos baixados de <prefixo>/wal/.
+set -euo pipefail
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=wal-ship
+load_leoflow_env
+SPOOL=$LF_HOME/wal-spool; STATE=$LF_HOME/state; mkdir -p "$STATE"
+lf_lock wal-ship
+[ -n "$(ls -A "$SPOOL" 2>/dev/null)" ] || { date +%s >"$STATE/last-wal-ship"; exit 0; }  # nada a enviar = sucesso
+r2_env
+if rclone move "$SPOOL" "$(r2_path wal)" --include '*.gz' --min-age 5s --transfers 4 --log-level ERROR; then
+  date +%s >"$STATE/last-wal-ship"
+else
+  die "falha ao enviar WAL ao R2 (o monitor alerta se o spool envelhecer)"
+fi

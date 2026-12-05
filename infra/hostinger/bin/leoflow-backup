@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# leoflow-backup - backups do Postgres/Storage do servidor novo, enviados ao Cloudflare R2.
+#   daily         pg_dump lógico (-Fc) + pacote de segredos criptografado (age) + envio  [cron 03:10]
+#   base          pg_basebackup (base física para PITR junto com o WAL contínuo)         [cron dom 04:30]
+#   storage       espelho do Storage (arquivos) -> R2 (rclone sync)                       [cron 02:30]
+#   prune         aplica a retenção no R2 (14 diários, 4 bases semanais, 6 mensais, WAL 35 dias)
+#   restore-test  restaura o último dump num banco descartável e confere contagens        [cron dia 2, 05:00]
+#   list          lista o que existe no R2
+# Recuperação de desastre: veja a seção "Backups e restauração" de docs/migracao-hostinger.md.
+set -euo pipefail
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=backup
+load_leoflow_env
+STATE=$LF_HOME/state; mkdir -p "$STATE" "$LF_HOME/backups"
+mark() { date +%s >"$STATE/$1"; }
+fail() { lf_notify "BACKUP FALHOU ($1): $2"; die "$1: $2"; }
+rc() { r2_env; rclone "$@"; }
+
+secrets_bundle() { # .env da pilha + functions.env + chave raiz do Vault (pgsodium) + globals (hashes de senha) -> age
+  local dir=$1 tmp rcp
+  rcp=${BACKUP_AGE_RECIPIENT:-}
+  [ -z "$rcp" ] && [ -r "$LF_ETC/age.key" ] && rcp=$(age-keygen -y "$LF_ETC/age.key")
+  [ -n "$rcp" ] || { warn "sem destinatário age: pacote de segredos NÃO gerado"; return 1; }
+  tmp=$(mktemp -d); chmod 700 "$tmp"
+  cp "$LF_STACK/.env" "$tmp/stack.env"
+  [ -f "$LF_STACK/functions.env" ] && cp "$LF_STACK/functions.env" "$tmp/functions.env"
+  docker exec supabase-db sh -c 'cat /etc/postgresql-custom/pgsodium_root.key' >"$tmp/pgsodium_root.key" 2>/dev/null || warn "pgsodium_root.key não encontrado"
+  docker exec supabase-db pg_dumpall -U supabase_admin --globals-only >"$tmp/globals.sql"
+  tar -C "$tmp" -cf - . | age -r "$rcp" -o "$dir/secrets.tar.age"
+  rm -rf "$tmp"
+}
+
+daily() {
+  lf_lock backup
+  local ts dir; ts=$(date -u +%Y%m%dT%H%M%SZ); dir=$LF_HOME/backups/daily-$ts; mkdir -p "$dir"
+  log "dump lógico -> $dir/db.dump"
+  docker exec supabase-db pg_dump -U supabase_admin -d postgres -Fc -Z gzip:6 \
+    --exclude-table-data='cron.job_run_details' --exclude-table-data='net._http_response' \
+    --exclude-table-data='realtime.messages*' >"$dir/db.dump" || fail daily "pg_dump"
+  [ -s "$dir/db.dump" ] || fail daily "dump vazio"
+  docker exec -i supabase-db pg_restore -l <"$dir/db.dump" >/dev/null || fail daily "pg_restore -l não leu o dump"
+  secrets_bundle "$dir" || true
+  (cd "$dir" && sha256sum ./* >SHA256SUMS)
+  rc copy "$dir" "$(r2_path "daily/$ts")" --transfers 4 || fail daily "envio ao R2"
+  [ "$(date -u +%d)" = 01 ] && rc copy "$dir" "$(r2_path "monthly/$ts")" --transfers 4 || true
+  mark last-backup-daily
+  ls -1dt "$LF_HOME"/backups/daily-* | tail -n +3 | xargs -r rm -rf
+  log "backup diário OK ($(du -sh "$dir" | cut -f1))"
+  prune
+}
+
+base() {
+  lf_lock backup-base
+  local ts dir; ts=$(date -u +%Y%m%dT%H%M%SZ); dir=$LF_HOME/backups/base-$ts; mkdir -p "$dir"
+  log "pg_basebackup -> $dir"
+  docker exec supabase-db pg_basebackup -U supabase_admin -D - -Ft -X fetch -z -c fast >"$dir/base.tar.gz" || fail base "pg_basebackup"
+  [ -s "$dir/base.tar.gz" ] || fail base "base vazia"
+  (cd "$dir" && sha256sum base.tar.gz >SHA256SUMS)
+  rc copy "$dir" "$(r2_path "base/$ts")" --transfers 4 || fail base "envio ao R2"
+  mark last-backup-base
+  ls -1dt "$LF_HOME"/backups/base-* | tail -n +2 | xargs -r rm -rf
+  log "base física OK"
+}
+
+storage() {
+  lf_lock backup-storage
+  rc sync "$LF_STACK/volumes/storage" "$(r2_path storage)" --transfers 8 --checkers 16 --fast-list --size-only || fail storage "rclone sync"
+  mark last-backup-storage
+  log "espelho do Storage OK"
+}
+
+prune() { # retenção no R2: diário 14 d, base 28 d (4 semanais), mensal 190 d (~6), WAL 35 d
+  local kind days d ts age
+  while read -r kind days; do
+    while read -r d; do
+      ts=${d%/}; ts=${ts#*-}
+      age=$(( ( $(date +%s) - $(date -u -d "${ts:0:4}-${ts:4:2}-${ts:6:2}T${ts:9:2}:${ts:11:2}:${ts:13:2}Z" +%s 2>/dev/null || date +%s) ) / 86400 ))
+      if [ "$age" -gt "$days" ]; then log "removendo $kind/$d (${age} dias)"; rc purge "$(r2_path "$kind/${d%/}")" || true; fi
+    done < <(rc lsf --dirs-only "$(r2_path "$kind/")" 2>/dev/null)
+  done <<'LIST'
+daily 14
+base 28
+monthly 190
+LIST
+  rc delete "$(r2_path wal)" --min-age 35d --rmdirs >/dev/null 2>&1 || true
+}
+
+restore_test() { # restaura o dump diário mais recente num banco descartável e confere as maiores tabelas
+  lf_lock restore-test
+  local dump bad=0 t n m
+  dump=$(ls -1dt "$LF_HOME"/backups/daily-*/db.dump 2>/dev/null | head -1 || true)
+  if [ -z "$dump" ]; then
+    local last; last=$(rc lsf --dirs-only "$(r2_path daily/)" | sort | tail -1)
+    [ -n "$last" ] || fail restore-test "sem backup diário"
+    mkdir -p "$LF_WORK/rt"; rc copyto "$(r2_path "daily/${last%/}/db.dump")" "$LF_WORK/rt/db.dump"; dump=$LF_WORK/rt/db.dump
+  fi
+  log "restore-test com $dump"
+  docker exec supabase-db psql -U supabase_admin -d postgres -qc "drop database if exists lf_restore_test" -c "create database lf_restore_test"
+  docker exec -i supabase-db pg_restore -U supabase_admin -d lf_restore_test --no-owner --no-acl -j 2 <"$dump" >/dev/null 2>"$LF_WORK/restore-test.err" || true
+  for t in $(docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select format('%I.%I',schemaname,relname) from pg_stat_user_tables where schemaname in ('public','private') order by n_live_tup desc limit 8"); do
+    n=$(docker exec supabase-db psql -U supabase_admin -d lf_restore_test -Atc "select count(*) from $t" 2>/dev/null || echo -1)
+    m=$(docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select count(*) from $t")
+    log "  $t restaurado=$n atual=$m"
+    [ "$n" -gt 0 ] && [ $((n * 100)) -ge $((m * 90)) ] || bad=1
+  done
+  docker exec supabase-db psql -U supabase_admin -d postgres -qc "drop database if exists lf_restore_test"
+  rm -rf "$LF_WORK/rt"
+  [ $bad -eq 0 ] || fail restore-test "contagens fora do esperado (veja $LF_WORK/restore-test.err)"
+  mark last-restore-test; lf_notify "restore-test mensal OK"
+}
+
+case ${1:-} in
+  daily) daily ;; base) base ;; storage) storage ;; prune) r2_env; prune ;; restore-test) restore_test ;;
+  list) rc lsf --dirs-only "$(r2_path "${2:-daily/}")" ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
+esac

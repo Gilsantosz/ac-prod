@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# lib.sh - funções comuns dos scripts do kit Leo Flow (carregado com `source`, nunca executado).
+# Regras: nada aqui imprime segredo; valores sensíveis só trafegam por variável de ambiente, arquivo 0600 ou stdin.
+# shellcheck shell=bash
+
+LF_HOME=${LF_HOME:-/opt/leoflow}
+LF_STACK=${LF_STACK:-/docker/supabase}
+LF_ETC=${LF_ETC:-/etc/leoflow}
+LF_LOGS=${LF_LOGS:-$LF_HOME/logs}
+LF_WORK=${LF_WORK:-$LF_HOME/work}
+export LF_HOME LF_STACK LF_ETC LF_LOGS LF_WORK
+
+log()  { printf '%s [%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${LF_TAG:-leoflow}" "$*" >&2; }
+warn() { log "AVISO: $*"; }
+die()  { log "ERRO: $*"; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "rode como root"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# env_get ARQUIVO CHAVE -> imprime o valor (sem aspas externas) ou nada
+env_get() {
+  local f=$1 k=$2 v
+  [ -r "$f" ] || return 0
+  v=$(awk -v k="$k" 'index($0,k"=")==1 {sub(/^[^=]*=/,""); print; exit}' "$f")
+  case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac
+  printf '%s' "$v"
+}
+
+# env_set ARQUIVO CHAVE VALOR -> troca ou acrescenta (o valor viaja por variável de ambiente, não por argv do awk)
+env_set() {
+  local f=$1 tmp
+  [ -e "$f" ] || { : >"$f"; chmod 600 "$f"; }
+  tmp=$(mktemp "$f.XXXXXX")
+  K=$2 V=$3 awk 'BEGIN{k=ENVIRON["K"]; v=ENVIRON["V"]; d=0}
+    index($0,k"=")==1 {print k"="v; d=1; next} {print}
+    END{if(!d) print k"="v}' "$f" >"$tmp"
+  chmod --reference="$f" "$tmp"
+  mv "$tmp" "$f"
+}
+
+# load_env ARQUIVO -> exporta KEY=VAL (sem eval; aceita valores com $, aspas e espaços)
+load_env() {
+  local f=$1 line k v
+  [ -r "$f" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in ''|'#'*) continue;; esac
+    k=${line%%=*}; v=${line#*=}
+    [[ $k =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac
+    export "$k=$v"
+  done <"$f"
+}
+
+load_leoflow_env() {
+  load_env "$LF_HOME/VERSIONS"
+  load_env "$LF_ETC/install.env"
+  load_env "$LF_ETC/secrets.env"
+}
+
+# Compose do projeto (arquivo único renderizado por `leoflow stack render`)
+compose() { (cd "$LF_STACK" && docker compose --project-directory "$LF_STACK" -f "$LF_STACK/docker-compose.yaml" "$@"); }
+
+# Cliente PG17 da própria imagem do servidor (host não tem psql). Variáveis PG* passam do ambiente.
+# Uso: PGHOST=... PGUSER=... PGPASSWORD=... pg17 pg_dump -Fd -f /work/dump ...
+pg17() {
+  local tool=$1; shift
+  load_env "$LF_HOME/VERSIONS"
+  mkdir -p "$LF_WORK"
+  docker run --rm -i --user 0:0 --network "${LF_NET:-supabase_default}" \
+    -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE -e PGAPPNAME -e PGOPTIONS -e PGCONNECT_TIMEOUT \
+    -v "$LF_WORK:/work" --entrypoint "/usr/lib/postgresql/bin/$tool" "$PG_IMAGE" "$@"
+}
+
+# psql no Postgres NOVO como superusuário local (socket do contêiner, sem senha); aceita SQL no stdin
+psql_new() { docker exec -i supabase-db psql -U supabase_admin -d "${LF_DB:-postgres}" -X -v ON_ERROR_STOP=1 "$@"; }
+
+# psql na ORIGEM (projeto gerenciado) com a role temporária de leitura. Credenciais vêm de secrets.env.
+psql_src() {
+  PGHOST=$SRC_DB_HOST PGPORT=${SRC_DB_PORT:-5432} PGUSER=$SRC_DB_USER PGPASSWORD=$SRC_DB_PASSWORD \
+  PGDATABASE=${SRC_DB_NAME:-postgres} PGSSLMODE=require PGAPPNAME=leoflow-migrate \
+    pg17 psql -X -v ON_ERROR_STOP=1 "$@"
+}
+
+# Alerta no Telegram (token por stdin via curl -K, nunca em argv). Sem token configurado: só registra.
+lf_notify() {
+  local msg=$1
+  log "ALERTA: $msg"
+  [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] || return 0
+  printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" |
+    curl -sS -m 20 -K - --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+      --data-urlencode "text=[leoflow $(hostname -s)] $msg" -o /dev/null || true
+}
+
+# rclone com o remote R2 configurado só por variáveis de ambiente (nada em arquivo de configuração)
+r2_env() {
+  : "${R2_ACCOUNT_ID:?R2_ACCOUNT_ID ausente}" "${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID ausente}" \
+    "${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY ausente}" "${R2_BUCKET:?R2_BUCKET ausente}"
+  export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare RCLONE_CONFIG_R2_ENV_AUTH=false
+  export RCLONE_CONFIG_R2_ACCESS_KEY_ID=$R2_ACCESS_KEY_ID RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=$R2_SECRET_ACCESS_KEY
+  export RCLONE_CONFIG_R2_ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+}
+r2_path() { printf 'R2:%s/%s/%s' "$R2_BUCKET" "${R2_PREFIX:-prod}" "$1"; }
+
+# Trava de execução única (uma por nome)
+lf_lock() { exec {LF_LOCKFD}>"/run/lock/leoflow-$1.lock" && flock -n "$LF_LOCKFD" || die "já há outra execução de '$1'"; }

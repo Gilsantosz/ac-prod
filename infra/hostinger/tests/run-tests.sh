@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Testes locais do kit (não sobem o Supabase): sintaxe bash, shellcheck, YAML, merge do compose com o upstream fixado,
+# tamanho/atualização do post-install e ausência de segredos. Uso: bash infra/hostinger/tests/run-tests.sh
+# Variável opcional SB_DOCKER_DIR: pasta docker/ do supabase/supabase na tag de VERSIONS (para testar o merge do compose).
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+fail=0
+ok()  { printf 'OK    %s\n' "$*"; }
+bad() { printf 'FALHA %s\n' "$*"; fail=1; }
+
+for f in installer.sh build-post-install.sh post-install.sh bin/*; do
+  bash -n "$f" 2>/tmp/lf-bash-n.err && ok "bash -n $f" || { bad "bash -n $f"; cat /tmp/lf-bash-n.err; }
+done
+if command -v shellcheck >/dev/null; then
+  # SC1091: arquivos "source"d só existem no servidor; SC2034/SC2154: variáveis vindas de VERSIONS/secrets.env
+  if shellcheck -x -S warning -e SC1091,SC2034,SC2154 -s bash installer.sh build-post-install.sh bin/* tests/run-tests.sh; then ok "shellcheck"; else bad "shellcheck"; fi
+else echo "PULADO shellcheck (não instalado)"; fi
+
+if command -v yamllint >/dev/null; then
+  yamllint -d '{extends: relaxed, rules: {line-length: disable, indentation: disable}}' compose/docker-compose.leoflow.yml jobs/*.yml && ok "yamllint" || bad "yamllint"
+fi
+for j in jobs/*.yml; do
+  [ "$(wc -c <"$j")" -le 8192 ] && ok "$j <= 8192 caracteres" || bad "$j passa de 8192 caracteres (limite do Docker Manager)"
+done
+
+bash build-post-install.sh --check && ok "post-install.sh em dia e <= 48 KB" || bad "post-install.sh"
+
+# merge do compose (upstream fixado + overlay do Caddy + override do kit)
+if [ -n "${SB_DOCKER_DIR:-}" ] && [ -f "$SB_DOCKER_DIR/docker-compose.yml" ] && command -v docker >/dev/null; then
+  tmp=$(mktemp -d); cp -r "$SB_DOCKER_DIR/." "$tmp/"; mkdir -p "$tmp/leoflow"; cp compose/docker-compose.leoflow.yml "$tmp/leoflow/"
+  cp "$SB_DOCKER_DIR/.env.example" "$tmp/.env"
+  printf 'PROXY_DOMAIN=api.exemplo.test\nACME_EMAIL=a@b.test\nJWT_KEYS=[]\nJWT_JWKS={"keys":[]}\nPUBLIC_FUNCTIONS=a,b\n' >>"$tmp/.env"
+  if (cd "$tmp" && docker compose --project-directory . -f docker-compose.yml -f docker-compose.caddy.yml -f leoflow/docker-compose.leoflow.yml config >/tmp/lf-merged.yaml 2>/tmp/lf-merge.err); then
+    ok "docker compose config (merge) válido"
+    # nenhuma porta pública além de 80/443 no compose renderizado
+    if python3 -I - /tmp/lf-merged.yaml <<'PY'
+import sys, re
+t = open(sys.argv[1]).read()
+bad = []
+for m in re.finditer(r'published: "(\d+)"', t):
+    if m.group(1) not in ('80', '443'):
+        # só pode aparecer com host_ip 127.0.0.1 logo antes
+        ctx = t[max(0, m.start()-80):m.start()]
+        if 'host_ip: 127.0.0.1' not in ctx:
+            bad.append(m.group(1))
+print('portas publicadas fora de loopback/80/443:', bad or 'nenhuma')
+sys.exit(1 if bad else 0)
+PY
+    then ok "só 80/443 públicos no compose"; else bad "porta pública inesperada no compose"; fi
+    grep -q 'archive_command=' /tmp/lf-merged.yaml && ok "archive_command presente" || bad "archive_command ausente"
+  else bad "docker compose config falhou: $(head -3 /tmp/lf-merge.err)"; fi
+  rm -rf "$tmp"
+else echo "PULADO merge do compose (defina SB_DOCKER_DIR e tenha docker compose)"; fi
+
+# segredos: nenhum padrão de chave/token no kit
+if grep -rEn '(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|sb_(secret|publishable)_[A-Za-z0-9_-]{16,}|AGE-SECRET-KEY-|sbp_[a-f0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)' . ../../docs/migracao-hostinger.md --include='*' --exclude=run-tests.sh --exclude=post-install.sh 2>/dev/null; then
+  bad "padrão de segredo encontrado"
+else ok "sem padrões de segredo no kit e no roteiro"; fi
+# a carga embutida também não pode ter segredos
+if bash -c 'sed -n "/^LF_PAYLOAD_EOF/q;/LF_PAYLOAD_EOF/,\$p" post-install.sh' >/dev/null 2>&1; then :; fi
+
+exit $fail

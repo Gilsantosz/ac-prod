@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+# leoflow - despachante do kit Leo Flow no servidor (Supabase self-hosted na Hostinger).
+# Uso: leoflow <comando> [args]   |   leoflow help
+# Roda como root no HOST (os jobs lf-* entram aqui por chroot; veja jobs/lf-exec.yml).
+set -euo pipefail
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=leoflow
+load_leoflow_env
+
+usage() {
+  cat <<'EOF'
+leoflow stack  render|up|down|restart [serviço]|ps|logs <serviço> [linhas]|pull|wait
+leoflow kit    apply | update <url> <sha256>       aplica os modelos do kit na pilha / atualiza o kit por um pacote
+leoflow psql   [args do psql]                       psql como supabase_admin no Postgres NOVO (socket local)
+leoflow sql                                         executa o SQL de $LF_SQL (ou do stdin) no Postgres NOVO
+leoflow ports | doctor | status                     auditoria de portas / saúde da pilha
+leoflow secrets set                                 grava LF_SET_* do ambiente (nomes FN_* -> functions.env, STK_* -> .env da pilha)
+leoflow sqlgate on [horas] | off | status           canal SQL por HTTPS (desligado por padrão; expira sozinho)
+leoflow domain set <host>[,<host2>]                 troca o(s) endereço(s) público(s) da API
+leoflow keys public                                 URL e chaves PÚBLICAS (publishable/anon) para o frontend; nunca imprime service_role/secret
+leoflow age-key export                              imprime a chave PRIVADA age dos backups (guardar fora do servidor)
+leoflow job                                         entrada dos jobs lf-* (apaga .env do job, grava segredos, roda $LF_CMD)
+leoflow backup|wal-ship|monitor|restore-test|migrate|functions|smoke ...   scripts especializados (leoflow-<nome>)
+EOF
+}
+
+# ---------------------------------------------------------------- stack
+stack_render() {
+  cd "$LF_STACK"
+  [ -f docker-compose.yml ] && [ -f docker-compose.caddy.yml ] && [ -f leoflow/docker-compose.leoflow.yml ] || die "arquivos-base ausentes em $LF_STACK (rode: leoflow kit apply)"
+  docker compose --project-directory . -f docker-compose.yml -f docker-compose.caddy.yml -f leoflow/docker-compose.leoflow.yml \
+    config --no-interpolate --no-path-resolution >docker-compose.yaml.new
+  mv docker-compose.yaml.new docker-compose.yaml
+  env_set .env COMPOSE_FILE docker-compose.yaml
+  compose config -q || die "compose renderizado é inválido"
+  log "docker-compose.yaml renderizado ($(grep -c '^  [a-z-]*:$' docker-compose.yaml) entradas de 2º nível)"
+}
+stack_wait() { # espera todos os serviços ficarem healthy (até 10 min)
+  local i bad
+  for i in $(seq 1 60); do
+    bad=$(compose ps --format '{{.Name}} {{.Health}} {{.State}}' | awk '$3!="running" || ($2!="healthy" && $2!="")' | tr '\n' ';')
+    [ -z "$bad" ] && { log "pilha saudável"; return 0; }
+    sleep 10
+  done
+  warn "ainda não saudáveis: $bad"; return 1
+}
+stack() {
+  local sub=${1:-ps}; shift || true
+  case $sub in
+    render)  stack_render ;;
+    up)      stack_render; compose up -d --remove-orphans ;;
+    down)    compose down ;;
+    restart) compose restart "$@" ;;
+    ps)      compose ps ;;
+    logs)    compose logs --no-color --tail "${2:-100}" "${1:?serviço}" ;;
+    pull)    compose pull ;;
+    wait)    stack_wait ;;
+    *) usage; exit 2 ;;
+  esac
+}
+
+# ---------------------------------------------------------------- kit
+kit_apply() {
+  local d=$LF_STACK/leoflow
+  mkdir -p "$d/caddy" /var/log/caddy "$LF_WORK" "$LF_LOGS" /opt/leoflow/wal-spool
+  chown 100:101 /opt/leoflow/wal-spool
+  install -m 0644 "$LF_HOME/compose/docker-compose.leoflow.yml" "$d/docker-compose.leoflow.yml"
+  install -m 0644 "$LF_HOME/compose/pg_hba.conf" "$d/pg_hba.conf"
+  if [ -z "$(env_get "$LF_STACK/.env" ACME_EMAIL)" ]; then
+    sed '/email {\$ACME_EMAIL}/d' "$LF_HOME/compose/Caddyfile" >"$d/caddy/Caddyfile"
+  else
+    install -m 0644 "$LF_HOME/compose/Caddyfile" "$d/caddy/Caddyfile"
+  fi
+  [ -f "$d/caddy/sqlgate.caddy" ] || install -m 0600 "$LF_HOME/compose/sqlgate.off.caddy" "$d/caddy/sqlgate.caddy"
+  log "modelos do kit aplicados em $d"
+}
+kit_update() {
+  local url=${1:?url} sha=${2:?sha256} tmp
+  tmp=$(mktemp)
+  curl -fsSL --max-time 180 "$url" -o "$tmp"
+  echo "$sha  $tmp" | sha256sum -c - >/dev/null || { rm -f "$tmp"; die "sha256 do pacote não confere"; }
+  base64 -d <"$tmp" | tar -xJ -C "$LF_HOME" --no-same-owner
+  rm -f "$tmp"
+  kit_apply
+  log "kit atualizado; rode 'leoflow stack up' se o compose mudou"
+}
+
+# ---------------------------------------------------------------- auditoria
+ports() { # nada pode escutar fora de loopback além de 22/80/443 (Docker publica por cima do ufw!)
+  local bad=0 line
+  while read -r line; do
+    case $line in
+      127.0.0.1:*|\[::1\]:*|127.0.0.53*|*%lo:*) ;;
+      *:22|*:80|*:443) ;;
+      *) echo "EXPOSTA: $line"; bad=1 ;;
+    esac
+  done < <(ss -H -ltnu | awk '{print $5}' | sort -u)
+  docker ps --format '{{.Names}} {{.Ports}}' | grep -E '(0\.0\.0\.0|\[::\]):[0-9]+->' | grep -vE ':(80|443)->' | sed 's/^/DOCKER EXPOSTO: /' && bad=1 || true
+  [ "$bad" -eq 0 ] && echo "OK: só 22/80/443 expostos" || return 1
+}
+status() {
+  echo "== uptime/carga"; uptime
+  echo "== disco"; df -h / | tail -1
+  echo "== memória"; free -m | sed -n 1,2p
+  echo "== contêineres"; docker ps --format '{{.Names}}\t{{.Status}}' | sort
+  echo "== backup/WAL"; ls -1t "$LF_HOME"/backups 2>/dev/null | head -3; ls "$LF_HOME/wal-spool" 2>/dev/null | wc -l | sed 's/^/arquivos no spool de WAL: /'
+}
+doctor() {
+  local rc=0
+  ports || rc=1
+  curl -fsS -m 10 "http://127.0.0.1:8000/auth/v1/health" -H "apikey: $(env_get "$LF_STACK/.env" ANON_KEY)" >/dev/null && echo "OK: gateway/auth" || { echo "FALHA: gateway/auth"; rc=1; }
+  psql_new -Atc "select 'OK: postgres '||current_setting('server_version')||' pg_cron='||(select count(*) from cron.job)||' jobs'" || rc=1
+  psql_new -Atc "select 'archiver: ok='||archived_count||' falhas='||failed_count||' ultima_falha='||coalesce(last_failed_time::text,'-') from pg_stat_archiver" || true
+  echo "domínio: $(env_get "$LF_STACK/.env" PROXY_DOMAIN)  IP local: $(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')"
+  return $rc
+}
+
+# ---------------------------------------------------------------- segredos
+secrets_set() {
+  local var name val file key n=0 touched_fn=0 touched_stk=0
+  for var in $(compgen -e | grep '^LF_SET_' || true); do
+    name=${var#LF_SET_}; val=${!var}
+    [[ $name =~ ^[A-Z][A-Z0-9_]{1,63}$ ]] || { warn "nome inválido ignorado: $name"; continue; }
+    case $val in *$'\n'*) die "valor de $name tem quebra de linha";; esac
+    case $name in
+      FN_*)  file=$LF_STACK/functions.env; key=${name#FN_}; touched_fn=1 ;;
+      STK_*) file=$LF_STACK/.env;          key=${name#STK_}; touched_stk=1 ;;
+      *)     file=$LF_ETC/secrets.env;     key=$name ;;
+    esac
+    env_set "$file" "$key" "$val"; n=$((n+1)); log "segredo gravado: $key -> $(basename "$file")"
+  done
+  chmod 600 "$LF_ETC/secrets.env" 2>/dev/null || true; chmod 600 "$LF_STACK/functions.env" 2>/dev/null || true
+  log "$n segredo(s) gravado(s)"
+  [ $touched_fn -eq 1 ] && log "reinicie as funções: leoflow stack restart functions"
+  [ $touched_stk -eq 1 ] && log "reaplique: leoflow stack up"
+  return 0
+}
+
+# ---------------------------------------------------------------- sqlgate
+sqlgate_file=$LF_STACK/leoflow/caddy/sqlgate.caddy
+caddy_reload() { docker exec supabase-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; }
+sqlgate_off() {
+  install -m 0600 "$LF_HOME/compose/sqlgate.off.caddy" "$sqlgate_file"
+  rm -f "$LF_ETC/sqlgate.token" "$LF_ETC/sqlgate.expiry"
+  caddy_reload || warn "caddy não recarregou (está de pé?)"
+  log "sqlgate DESLIGADO e token apagado"
+}
+sqlgate_on() {
+  local hours=${1:-12} token=${SQLGATE_PASSWORD:-} ips=${SQLGATE_ALLOW_IPS:-} exp
+  [ -n "$token" ] || token=$(openssl rand -hex 32)
+  [ "${#token}" -ge 32 ] || die "token do sqlgate precisa de 32+ caracteres"
+  [[ $token =~ ^[A-Za-z0-9._~-]+$ ]] || die "token do sqlgate: use só letras, números, . _ ~ -"
+  cat >"$sqlgate_file" <<EOF
+	# sqlgate LIGADO (gerado por leoflow sqlgate on). POST /_lf/sql  {"query":"..."}  + cabeçalho X-LF-Admin-Token
+	@lfsql path /_lf/sql
+	handle @lfsql {
+		@lf_ok {
+			method POST
+			header X-LF-Admin-Token $token
+${ips:+			remote_ip ${ips//,/ }
+}		}
+		handle @lf_ok {
+			request_body {
+				max_size 2MB
+			}
+			rewrite * /query
+			reverse_proxy meta:8080 {
+				header_up x-pg-application-name lf-sqlgate
+				header_up -X-LF-Admin-Token
+			}
+		}
+		handle {
+			respond "Not Found" 404
+		}
+	}
+EOF
+  chmod 600 "$sqlgate_file"
+  if ! docker exec supabase-caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    sqlgate_off; die "Caddyfile inválido com o sqlgate; desligado"
+  fi
+  (umask 077; printf '%s' "$token" >"$LF_ETC/sqlgate.token")
+  exp=$(( $(date +%s) + hours * 3600 )); printf '%s' "$exp" >"$LF_ETC/sqlgate.expiry"
+  caddy_reload || die "caddy não recarregou"
+  log "sqlgate LIGADO por ${hours}h (até $(date -d "@$exp" '+%F %T %Z')): POST https://$(env_get "$LF_STACK/.env" PROXY_DOMAIN | cut -d, -f1)/_lf/sql"
+  if [ "${LF_SQLGATE_PRINT:-0}" = 1 ]; then echo "SQLGATE_TOKEN=$token"; fi
+  if [ "${LF_SQLGATE_NOTIFY:-0}" = 1 ]; then lf_notify "sqlgate ligado ate $(date -d "@$exp" '+%F %T'). Token: $token"; fi
+}
+sqlgate() {
+  case ${1:-status} in
+    on)     shift; sqlgate_on "$@" ;;
+    off)    sqlgate_off ;;
+    status) if [ -f "$LF_ETC/sqlgate.expiry" ]; then echo "ligado até $(date -d "@$(cat "$LF_ETC/sqlgate.expiry")" '+%F %T %Z')"; else echo "desligado"; fi ;;
+    *) usage; exit 2 ;;
+  esac
+}
+
+# ---------------------------------------------------------------- domínio
+domain_set() {
+  local list=${1:?host[,host2]} first ip dns
+  first=${list%%,*}
+  ip=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')
+  dns=$(getent ahostsv4 "$first" | awk 'NR==1{print $1}' || true)
+  [ "$dns" = "$ip" ] || warn "DNS de $first aponta para '${dns:-nada}', este servidor é $ip: o Let's Encrypt vai falhar até o DNS apontar (ou use ${ip//./-}.sslip.io)"
+  env_set "$LF_STACK/.env" PROXY_DOMAIN "\"${list//,/, }\""
+  env_set "$LF_STACK/.env" SUPABASE_PUBLIC_URL "https://$first"
+  env_set "$LF_STACK/.env" API_EXTERNAL_URL "https://$first/auth/v1"
+  env_set "$LF_ETC/install.env" LF_API_DOMAIN "$list"
+  log "domínio(s): $list (URL pública https://$first). Reaplique: leoflow stack up"
+}
+
+# ---------------------------------------------------------------- job lf-*
+job() {
+  need_root
+  local f logf cmd rc args
+  for f in /docker/lf-*/.env; do [ -e "$f" ] && shred -u "$f" 2>/dev/null || true; done
+  mkdir -p "$LF_LOGS"; logf="$LF_LOGS/job-$(date -u +%Y%m%d-%H%M%S).log"
+  cmd=${LF_CMD:-}
+  if [ -n "$(compgen -e | grep '^LF_SET_' || true)" ]; then secrets_set 2>&1 | tee -a "$logf" >&2; fi
+  for f in $(compgen -e | grep '^LF_SET_' || true); do unset "$f"; done
+  [ -n "$cmd" ] || { echo "LF_JOB_DONE rc=0 (sem LF_CMD)"; return 0; }
+  read -r -a args <<<"$cmd"
+  case ${args[0]} in
+    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|backup|wal-ship|monitor|restore-test|migrate|functions|smoke) ;;
+    *) die "comando não permitido em job: ${args[0]}" ;;
+  esac
+  log "job: leoflow $cmd (log completo: $logf)"
+  set +e
+  "$LF_BIN/leoflow" "${args[@]}" 2>&1 | tee -a "$logf"
+  rc=${PIPESTATUS[0]}
+  set -e
+  echo "LF_JOB_DONE rc=$rc log=$logf"
+  return "$rc"
+}
+
+# ---------------------------------------------------------------- chaves
+keys_public() { # só valores públicos por desenho (vão no bundle do frontend)
+  local f=$LF_STACK/.env
+  echo "API_URL=https://$(env_get "$f" PROXY_DOMAIN | cut -d, -f1 | tr -d ' ')"
+  echo "SUPABASE_PUBLISHABLE_KEY=$(env_get "$f" SUPABASE_PUBLISHABLE_KEY)"
+  echo "ANON_KEY_LEGACY=$(env_get "$f" ANON_KEY)"
+}
+age_key_export() { cat "$LF_ETC/age.key" 2>/dev/null || die "sem chave age em $LF_ETC/age.key"; }
+
+main() {
+  local cmd=${1:-help}; shift || true
+  case $cmd in
+    stack)     stack "$@" ;;
+    kit)       case ${1:-} in apply) kit_apply ;; update) shift; kit_update "$@" ;; *) usage; exit 2 ;; esac ;;
+    psql)      psql_new "$@" ;;
+    sql)       if [ -n "${LF_SQL:-}" ]; then printf '%s\n' "$LF_SQL" | psql_new; else psql_new; fi ;;
+    ports)     ports ;;
+    doctor)    doctor ;;
+    status)    status ;;
+    secrets)   [ "${1:-}" = set ] && secrets_set || { usage; exit 2; } ;;
+    sqlgate)   sqlgate "$@" ;;
+    domain)    [ "${1:-}" = set ] && { shift; domain_set "$@"; } || { usage; exit 2; } ;;
+    keys)      [ "${1:-}" = public ] && keys_public || { usage; exit 2; } ;;
+    age-key)   [ "${1:-}" = export ] && age_key_export || { usage; exit 2; } ;;
+    job)       job ;;
+    restore-test) exec "$LF_BIN/leoflow-backup" restore-test ;;
+    backup|wal-ship|monitor|migrate|functions|smoke)
+               [ -x "$LF_BIN/leoflow-$cmd" ] || die "leoflow-$cmd ainda não existe neste kit"
+               exec "$LF_BIN/leoflow-$cmd" "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage; exit 2 ;;
+  esac
+}
+main "$@"
