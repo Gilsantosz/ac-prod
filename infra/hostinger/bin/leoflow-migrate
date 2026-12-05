@@ -470,7 +470,8 @@ verify() {
   fp_run dst >"$INV/fp-dst.txt" & local p2=$!
   wait "$p1" "$p2"
   while IFS= read -r line; do
-    t=${line%%|*}; a=${line#*|}; b=$(awk -F'|' -v t="$t" '$1==t {print $2; exit}' "$INV/fp-dst.txt")
+    # tudo depois de "tabela|" (contagem|hash); awk -F'|' $2 pegava só a contagem e tudo saía DIFERE (ensaio de 05/12)
+    t=${line%%|*}; a=${line#*|}; b=$(awk -v t="$t|" 'index($0, t) == 1 {print substr($0, length(t) + 1); exit}' "$INV/fp-dst.txt")
     if [ "$a" = "$b" ]; then echo "  igual    $t  [${a% *}]"; else echo "  DIFERE   $t  origem[$a] destino[$b]"; ndiff=$((ndiff+1)); fi
   done <"$INV/fp-src.txt"
   log "estrutura (por schema do app): tabelas/funções/gatilhos/índices/políticas"
