@@ -9,6 +9,7 @@ select cron.alter_job(jobid, active := false) from cron.job where active;
 
 -- (2) somente-leitura por padrão. Tenta no banco; se o postgres não for dono do banco, cai para o nível de role.
 do $$
+declare r record;
 begin
   begin
     execute format('alter database %I set default_transaction_read_only = on', current_database());

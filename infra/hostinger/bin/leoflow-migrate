@@ -16,7 +16,7 @@
 #:   verify [--strict]  contagem + impressão digital por tabela, estrutura e arquivos (--strict = virada: tudo exato)
 #:   all              prepare dump copy-managed restore post vault storage analyze verify  (ensaio completo)
 #:   freeze-check     confirma que a origem parou de receber escrita
-#:   cron-enable      liga no destino os jobs que estavam ativos na origem (VIRADA)
+#:   cron-enable      liga no destino os jobs que estavam ativos na origem (VIRADA) e grava o marcador CUTOVER_DONE (depois disso `reset` é recusado)
 #:   reset            APAGA os dados do destino para refazer o ensaio (CONFIRM_RESET=YES_ERASE_NEW_SERVER)
 #:   scan-urls        procura a URL antiga dentro dos dados do dump
 set -euo pipefail
@@ -253,7 +253,9 @@ fp_run() { # fp_run src|dst > arquivo
   local side=$1 t cols cmd
   for t in $(fp_sql) auth.users auth.identities storage.buckets storage.objects; do
     cols=""
-    case $t in auth.*|storage.*) cols=$(comm -12 \
+    case $t in
+      storage.objects) cols="id,bucket_id,name,coalesce(metadata->>'size','')" ;;
+      auth.*|storage.*) cols=$(comm -12 \
         <(sq -c "select column_name from information_schema.columns where table_schema='${t%%.*}' and table_name='${t#*.}' and is_generated='NEVER' order by 1") \
         <(dq -c "select column_name from information_schema.columns where table_schema='${t%%.*}' and table_name='${t#*.}' and is_generated='NEVER' order by 1") | paste -sd, -) ;; esac
     if [ -n "$cols" ]; then cmd="select count(*), coalesce(sum(hashtextextended(row($cols)::text,0)::numeric),0) from $t"
@@ -298,7 +300,8 @@ cron_enable() {
   local ids; ids=$(cat "$LF_WORK/cron-active.txt" 2>/dev/null || true)
   [ -n "$ids" ] || die "sem $LF_WORK/cron-active.txt (rode post)"
   dx -c "select cron.alter_job(jobid, active := true) from cron.job where jobid = any(string_to_array('$ids', ',')::bigint[])" >/dev/null
-  log "cron ligado no destino: $(dq -c "select count(*) from cron.job where active") jobs ativos"
+  date -u +%FT%TZ >/var/lib/leoflow/CUTOVER_DONE
+  log "cron ligado no destino: $(dq -c "select count(*) from cron.job where active") jobs ativos; marcador CUTOVER_DONE gravado"
 }
 
 reset() {

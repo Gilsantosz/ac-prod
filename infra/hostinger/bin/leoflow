@@ -21,6 +21,7 @@ leoflow sqlgate on [horas] | off | status           canal SQL por HTTPS (desliga
 leoflow domain set <host>[,<host2>]                 troca o(s) endereço(s) público(s) da API
 leoflow keys public                                 URL e chaves PÚBLICAS (publishable/anon) para o frontend; nunca imprime service_role/secret
 leoflow age-key export                              imprime a chave PRIVADA age dos backups (guardar fora do servidor)
+leoflow log [linhas] [prefixo] | log list            últimas linhas do log mais novo em /opt/leoflow/logs (prefixo: job, restore, backup...)
 leoflow job                                         entrada dos jobs lf-* (apaga .env do job, grava segredos, roda $LF_CMD)
 leoflow backup|wal-ship|monitor|restore-test|migrate|functions|smoke ...   scripts especializados (leoflow-<nome>)
 EOF
@@ -144,6 +145,7 @@ caddy_reload() { docker exec supabase-caddy caddy reload --config /etc/caddy/Cad
 sqlgate_off() {
   install -m 0600 "$LF_HOME/compose/sqlgate.off.caddy" "$sqlgate_file"
   rm -f "$LF_ETC/sqlgate.token" "$LF_ETC/sqlgate.expiry"
+  env_del "$LF_ETC/secrets.env" SQLGATE_PASSWORD
   caddy_reload || warn "caddy não recarregou (está de pé?)"
   log "sqlgate DESLIGADO e token apagado"
 }
@@ -222,7 +224,7 @@ job() {
   [ -n "$cmd" ] || { echo "LF_JOB_DONE rc=0 (sem LF_CMD)"; return 0; }
   read -r -a args <<<"$cmd"
   case ${args[0]} in
-    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|backup|wal-ship|monitor|restore-test|migrate|functions|smoke) ;;
+    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|log|backup|wal-ship|monitor|restore-test|migrate|functions|smoke) ;;
     *) die "comando não permitido em job: ${args[0]}" ;;
   esac
   log "job: leoflow $cmd (log completo: $logf)"
@@ -232,6 +234,17 @@ job() {
   set -e
   echo "LF_JOB_DONE rc=$rc log=$logf"
   return "$rc"
+}
+
+# ---------------------------------------------------------------- logs (a API da Hostinger só devolve 300 linhas por vez)
+logs_show() {
+  local n=${1:-200} pre=${2:-} f
+  [ "$n" = list ] && { ls -lt "$LF_LOGS" | head -30; return; }
+  [[ $n =~ ^[0-9]{1,5}$ ]] || die "linhas inválidas: $n"
+  [[ $pre =~ ^[A-Za-z0-9._-]*$ ]] || die "prefixo inválido: $pre"
+  f=$(find "$LF_LOGS" -maxdepth 1 -type f -name "${pre}*.log" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+  [ -n "$f" ] || die "nenhum log com prefixo '$pre' em $LF_LOGS"
+  echo "== $f"; tail -n "$n" "$f" | cut -c1-400
 }
 
 # ---------------------------------------------------------------- chaves
@@ -258,6 +271,7 @@ main() {
     domain)    [ "${1:-}" = set ] && { shift; domain_set "$@"; } || { usage; exit 2; } ;;
     keys)      [ "${1:-}" = public ] && keys_public || { usage; exit 2; } ;;
     age-key)   [ "${1:-}" = export ] && age_key_export || { usage; exit 2; } ;;
+    log)       logs_show "$@" ;;
     job)       job ;;
     restore-test) exec "$LF_BIN/leoflow-backup" restore-test ;;
     backup|wal-ship|monitor|migrate|functions|smoke)

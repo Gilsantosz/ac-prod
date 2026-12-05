@@ -37,6 +37,16 @@ env_set() {
   mv "$tmp" "$f"
 }
 
+# env_del ARQUIVO CHAVE -> remove a linha CHAVE=... (se existir)
+env_del() {
+  local f=$1 tmp
+  [ -e "$f" ] || return 0
+  tmp=$(mktemp "$f.XXXXXX")
+  K=$2 awk 'BEGIN{k=ENVIRON["K"]} index($0,k"=")!=1 {print}' "$f" >"$tmp"
+  chmod --reference="$f" "$tmp"
+  mv "$tmp" "$f"
+}
+
 # load_env ARQUIVO -> exporta KEY=VAL (sem eval; aceita valores com $, aspas e espaços)
 load_env() {
   local f=$1 line k v

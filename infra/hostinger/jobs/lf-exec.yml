@@ -6,7 +6,7 @@
 #   environment  : texto "CHAVE=valor" por linha (<= 8192 caracteres):
 #                    LF_CMD=migrate preflight                comando do `leoflow` (obrigatório)
 #                    LF_SET_SRC_DB_PASSWORD=...              segredos a gravar antes (veja .env.example [C]/[D])
-#                    CONFIRM_FREEZE=YES_FREEZE_PRODUCTION    só para `migrate freeze`
+#                    CONFIRM_RESET=YES_ERASE_NEW_SERVER      só para `migrate reset` (apaga os dados do servidor NOVO)
 # Saída: logs do projeto (últimas 300 linhas) e /opt/leoflow/logs/job-*.log no servidor.
 # Ao terminar a execução imprime `LF_JOB_DONE rc=N`. DEPOIS DE LER O RESULTADO, APAGUE O PROJETO (DELETE .../docker/<nome>/down):
 # o `environment` fica salvo em /docker/<nome>/.env até o job começar (ele apaga com shred ao iniciar).
