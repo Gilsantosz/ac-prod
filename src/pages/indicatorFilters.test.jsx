@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -52,6 +52,17 @@ import OEE from './OEE';
 const row = (date, cell, produced, shift = '1º Turno', extra = {}) => ({ date, cell, produced, target: produced * 2, shift, hour: '08:00', scrap: 0, downtime: 0, lot_id: `${cell}-${date}-${shift}`, ...extra });
 const entries = [row('2026-08-01', 'Corte', 10), row('2026-08-01', 'Corte', 30, '2º Turno'), row('2026-08-01', 'Bordo', 200), row('2026-08-01', 'Embalagem', 50), row('2026-08-02', 'Corte', 90), row('2025-08-01', 'Corte', 7), row('2026-08-01', 'Corte', 999, '1º Turno', { approval_status: 'reversed' })];
 const data = (testId) => JSON.parse(screen.getByTestId(testId).textContent);
+// 23h30 de 10/11/2026 em São Paulo, quando a data em UTC já é 11/11. O modo TV
+// abre no dia de produção de São Paulo; fixar o relógio nessa janela mantém o
+// teste igual em qualquer horário e fuso do runner e acusa se o app voltar a
+// usar a data UTC.
+const SAO_PAULO_NIGHT = new Date('2026-11-11T02:30:00Z');
+const SAO_PAULO_NIGHT_DAY = '2026-11-10';
+function freezeClockAtSaoPauloNight() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(SAO_PAULO_NIGHT);
+  expect(new Date().toLocaleDateString('sv-SE', { timeZone: REPORT_TIME_ZONE })).toBe(SAO_PAULO_NIGHT_DAY);
+}
 function mount(Page, initialEntries = ['/'], client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={initialEntries}><Page /></MemoryRouter></QueryClientProvider>);
   return userEvent.setup();
@@ -60,6 +71,7 @@ async function selectRadix(label, text) {
   fireEvent.keyDown(screen.getByRole('combobox', { name: label }), { key: 'Enter', code: 'Enter' });
   fireEvent.click(await screen.findByRole('option', { name: text, exact: true }));
 }
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
   layout.hidden = [];
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
@@ -227,10 +239,12 @@ describe('filtros conectados aos indicadores e gráficos', () => {
   });
 
   it('Quiosque aplica a célula escolhida e permite voltar a todas', async () => {
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: REPORT_TIME_ZONE });
+    freezeClockAtSaoPauloNight();
+    const today = SAO_PAULO_NIGHT_DAY;
     mocks.production.mockResolvedValue(entries.filter(e => e.date === '2026-08-01').map(e => ({ ...e, date: today })));
     const user = mount(() => <Dashboard kioskModeOverride />);
     await screen.findByTestId('executive-kpis');
+    expect(screen.getByTestId('tv-page-indicator')).toHaveTextContent('10/11/2026');
     // Production follows the chosen cell. The current operational lot panel
     // keeps its authorized sector scope independently of these time/unit filters.
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^40$/);
@@ -248,11 +262,13 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
   });
   it('modo TV mantém as baixas nos cards e gráficos sem mostrar o aviso de CSV', async () => {
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: REPORT_TIME_ZONE });
+    freezeClockAtSaoPauloNight();
+    const today = SAO_PAULO_NIGHT_DAY;
     mocks.production.mockResolvedValue([row(today, 'Corte', 40, '1º Turno', { metric_unit: 'pieces', pieces_quantity: 40, source: 'collection_fabric_v3' })]);
     mocks.external.mockResolvedValue({ version: 1, entries: [{ id: 'csv-tv', date: today, hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv', entry_mode: 'external_completion', produced: 100, pieces_quantity: 100, metric_unit: 'pieces', is_additive: true, _externalCompletion: true }], cutting: [], coverage: {}, warnings: ['Data da conciliação'] });
     const user = mount(() => <Dashboard kioskModeOverride />);
     await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^140$/));
+    expect(screen.getByTestId('tv-page-indicator')).toHaveTextContent('10/11/2026');
     expect(screen.queryByLabelText('Origem das baixas confirmadas')).not.toBeInTheDocument();
     expect(screen.queryByText('Informações das baixas por CSV')).not.toBeInTheDocument();
     expect(screen.queryByText(/Os cards e gráficos somam/)).not.toBeInTheDocument();
