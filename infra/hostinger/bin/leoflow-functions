@@ -4,7 +4,7 @@
 #:   sync repo [ref]        git (SSH com a chave de deploy) -> copia supabase/functions/* para volumes/functions/ e reinicia
 #:   sync url <url> <sha256>   alternativa: pacote tar.gz (base64 opcional) baixado de uma URL, com sha256 conferido
 #:   sync db <sha256>       SEM chave nem host novo: a sessão grava o tar.gz em base64 em lf_admin.blob (pelo sqlgate) e
-#:                          o servidor monta, confere o sha256, instala e apaga o blob (receita no roteiro, Fase 1)
+#:                          o servidor monta, confere o sha256, instala e apaga o schema lf_admin (receita no roteiro, Fase 1)
 #: Funções fora da produção (LF_FUNCTIONS_SKIP) não são instaladas: hoje as 4 pastas que não estão publicadas.
 #:   status                 lista as funções instaladas e quais são públicas (verify_jwt=false)
 #:   restart                reinicia o edge-runtime (necessário depois de mudar functions.env)
@@ -76,7 +76,7 @@ sync_db() { # pacote vindo da sessão pelo sqlgate: lf_admin.blob(name='function
   echo "$sha  $tmp/pkg" | sha256sum -c - >/dev/null || { rm -rf "$tmp"; die "sha256 do pacote não confere"; }
   mkdir "$tmp/x"; tar -xzf "$tmp/pkg" -C "$tmp/x" --no-same-owner
   install_tree "$(find "$tmp/x" -maxdepth 3 -type d -name functions | head -1)"
-  psql_new -qc "delete from lf_admin.blob where name = 'functions'"
+  psql_new -qc "drop schema lf_admin cascade"   # nada de schema extra no destino (o verify compara a estrutura)
   rm -rf "$tmp"
 }
 
