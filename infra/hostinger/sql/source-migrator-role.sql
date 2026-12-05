@@ -20,9 +20,12 @@ grant pg_read_all_data to lf_migrator;                              -- SELECT em
 -- (pg_read_all_settings: o postgres do gerenciado NÃO pode conceder, "Only roles with the ADMIN option"; não faz falta ao dump)
 alter role lf_migrator bypassrls;                                   -- ver "Por que BYPASSRLS" acima
 
--- ---------- Vault: leitura dos segredos descriptografados (A CONFIRMAR se o postgres pode conceder) ----------
+-- ---------- Vault: leitura dos segredos descriptografados (confirmado no gerenciado em 05/12: 13 segredos legíveis) ----------
 grant usage on schema vault to lf_migrator;
 grant select on vault.decrypted_secrets to lf_migrator;
+-- a view descriptografa chamando esta função (dono supabase_admin); sem o EXECUTE o SELECT falha com
+-- "permission denied for function _crypto_aead_det_decrypt". O postgres do gerenciado tem grant option nela.
+grant execute on function vault._crypto_aead_det_decrypt(bytea,bytea,bigint,bytea,bytea) to lf_migrator;
 
 -- ---------- alternativa B (só se `alter role ... bypassrls` falhar) ----------
 -- grant postgres to lf_migrator;                                   -- herda o papel dono das tabelas do app
