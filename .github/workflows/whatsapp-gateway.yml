@@ -1,4 +1,4 @@
-name: WhatsApp Cloudflare — validação
+name: WhatsApp Cloudflare — validação e publicação
 
 on:
   pull_request:
@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
     paths: ['services/whatsapp-gateway/**', '.github/workflows/whatsapp-gateway.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,3 +31,44 @@ jobs:
       - run: npm test
       - run: npm run test:runtime
       - run: npm run build
+
+  # Publica o Worker (leoflow-whatsapp-pilot) só a partir do main, depois da validação. Antes disto o deploy era manual
+  # (npm run deploy) e o código publicado ficou apontando para o Supabase antigo após a virada de 05/12.
+  # Os segredos do Worker (ADMIN_TOKEN, PILOT_PHONE, WHATSAPP_SCHEDULE_SECRET) ficam na Cloudflare e o deploy os preserva;
+  # a sessão do WhatsApp fica no Durable Object (SQLite) e reconecta sozinha.
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: whatsapp-gateway-deploy
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: services/whatsapp-gateway
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ba7c0b12a6721edd8f4395e4b49da264
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/whatsapp-gateway/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Publicar na Cloudflare
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo 'Segredo CLOUDFLARE_API_TOKEN ausente.'; exit 1; }
+          npm run deploy 2>&1 | tee deploy.log
+          grep -oE 'https://leoflow-whatsapp-pilot\.[a-z0-9-]+\.workers\.dev' deploy.log | head -1 > worker-url.txt
+      - name: Conferir o Worker publicado
+        run: |
+          url=$(cat worker-url.txt)
+          [ -n "$url" ] || { echo 'URL do Worker não apareceu na saída do deploy.'; exit 1; }
+          # 401 = Worker no ar com ADMIN_TOKEN configurado (503 seria segredo perdido); 404 numa rota inexistente
+          for i in 1 2 3 4 5 6; do s=$(curl -s -o /dev/null -w '%{http_code}' "$url/status"); [ "$s" = 401 ] && break; sleep 5; done
+          [ "$s" = 401 ] || { echo "/status sem token deveria dar 401, veio $s"; exit 1; }
+          s=$(curl -s -o /dev/null -w '%{http_code}' "$url/nao-existe"); [ "$s" = 404 ] || { echo "rota inexistente deveria dar 404, veio $s"; exit 1; }
+          echo "Worker publicado e respondendo: /status 401 sem token, rota inexistente 404."
