@@ -59,16 +59,19 @@ load_leoflow_env() {
 # Compose do projeto (arquivo único renderizado por `leoflow stack render`)
 compose() { (cd "$LF_STACK" && docker compose --project-directory "$LF_STACK" -f "$LF_STACK/docker-compose.yaml" "$@"); }
 
-# Cliente PG17 da própria imagem do servidor (host não tem psql). Variáveis PG* passam do ambiente.
-# Uso: PGHOST=... PGUSER=... PGPASSWORD=... pg17 pg_dump -Fd -f /work/dump ...
+# Cliente PG17 da própria imagem do servidor (o host não tem psql). Variáveis PG* passam do ambiente.
+# Uso: PGHOST=... PGUSER=... PGPASSWORD=... pg17 pg_dump -Fd -f "$LF_WORKC/dump" ...   ($LF_WORKC = $LF_WORK dentro do contêiner)
+# LF_NATIVE=1 (somente testes locais) usa os binários do próprio host em $LF_PGBIN.
 pg17() {
   local tool=$1; shift
-  load_env "$LF_HOME/VERSIONS"
   mkdir -p "$LF_WORK"
+  if [ "${LF_NATIVE:-0}" = 1 ]; then "${LF_PGBIN:-/usr/lib/postgresql/16/bin}/$tool" "$@"; return; fi
+  load_env "$LF_HOME/VERSIONS"
   docker run --rm -i --user 0:0 --network "${LF_NET:-supabase_default}" \
     -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE -e PGAPPNAME -e PGOPTIONS -e PGCONNECT_TIMEOUT \
-    -v "$LF_WORK:/work" --entrypoint "/usr/lib/postgresql/bin/$tool" "$PG_IMAGE" "$@"
+    -v "$LF_WORK:/work" --entrypoint "$tool" "$PG_IMAGE" "$@"
 }
+if [ "${LF_NATIVE:-0}" = 1 ]; then LF_WORKC=$LF_WORK; else LF_WORKC=/work; fi
 
 # psql no Postgres NOVO como superusuário local (socket do contêiner, sem senha); aceita SQL no stdin
 psql_new() { docker exec -i supabase-db psql -U supabase_admin -d "${LF_DB:-postgres}" -X -v ON_ERROR_STOP=1 "$@"; }

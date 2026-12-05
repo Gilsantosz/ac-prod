@@ -8,12 +8,12 @@ fail=0
 ok()  { printf 'OK    %s\n' "$*"; }
 bad() { printf 'FALHA %s\n' "$*"; fail=1; }
 
-for f in installer.sh build-post-install.sh post-install.sh bin/*; do
+for f in installer.sh build-post-install.sh post-install.sh bin/* tests/*.sh; do
   bash -n "$f" 2>/tmp/lf-bash-n.err && ok "bash -n $f" || { bad "bash -n $f"; cat /tmp/lf-bash-n.err; }
 done
 if command -v shellcheck >/dev/null; then
   # SC1091: arquivos "source"d só existem no servidor; SC2034/SC2154: variáveis vindas de VERSIONS/secrets.env
-  if shellcheck -x -S warning -e SC1091,SC2034,SC2154 -s bash installer.sh build-post-install.sh bin/* tests/run-tests.sh; then ok "shellcheck"; else bad "shellcheck"; fi
+  if shellcheck -x -S warning -e SC1091,SC2034,SC2154 -s bash installer.sh build-post-install.sh bin/* tests/*.sh; then ok "shellcheck"; else bad "shellcheck"; fi
 else echo "PULADO shellcheck (não instalado)"; fi
 
 if command -v yamllint >/dev/null; then
@@ -56,7 +56,23 @@ else echo "PULADO merge do compose (defina SB_DOCKER_DIR e tenha docker compose)
 if grep -rEn '(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|sb_(secret|publishable)_[A-Za-z0-9_-]{16,}|AGE-SECRET-KEY-|sbp_[a-f0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)' . ../../docs/migracao-hostinger.md --include='*' --exclude=run-tests.sh --exclude=post-install.sh 2>/dev/null; then
   bad "padrão de segredo encontrado"
 else ok "sem padrões de segredo no kit e no roteiro"; fi
-# a carga embutida também não pode ter segredos
-if bash -c 'sed -n "/^LF_PAYLOAD_EOF/q;/LF_PAYLOAD_EOF/,\$p" post-install.sh' >/dev/null 2>&1; then :; fi
+# a carga embutida: extrai do post-install.sh (sem rodar o instalador), confere sintaxe e procura segredos nos arquivos de dentro
+px=$(mktemp -d)
+if sed '$d' post-install.sh >"$px/boot.sh" && bash -c "source '$px/boot.sh' && payload | base64 -d | tar -xJ -C '$px' --no-same-owner" 2>/dev/null; then
+  ok "carga embutida extrai (tar.xz em base64)"
+  bad_n=0; for f in "$px"/installer.sh "$px"/bin/*; do bash -n "$f" 2>/dev/null || { bad "bash -n na carga: $f"; bad_n=1; }; done
+  [ $bad_n -eq 0 ] && ok "scripts da carga com sintaxe válida"
+  for f in installer.sh bin/leoflow bin/leoflow-migrate bin/leoflow-backup compose/docker-compose.leoflow.yml compose/Caddyfile sql/inventory.sql VERSIONS; do
+    [ -s "$px/$f" ] || bad "carga sem $f"
+  done
+  [ -e "$px/jobs" ] || [ -e "$px/sql/source-migrator-role.sql" ] && bad "carga contém arquivos que deviam ficar de fora"
+  if grep -rEn '(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|sb_(secret|publishable)_[A-Za-z0-9_-]{16,}|AGE-SECRET-KEY-|sbp_[a-f0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)' "$px" --exclude=boot.sh; then
+    bad "padrão de segredo na carga embutida"; else ok "sem padrões de segredo na carga embutida"; fi
+  # o texto de ajuda (#:) sobrevive à remoção de comentários
+  for c in leoflow-migrate leoflow-backup leoflow-functions; do
+    grep -q '^#:' "$px/bin/$c" && ok "ajuda (#:) preservada em $c" || bad "ajuda (#:) perdida em $c"
+  done
+else bad "não consegui extrair a carga embutida do post-install.sh"; fi
+rm -rf "$px"
 
 exit $fail

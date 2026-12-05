@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # =====================================================================================================
-# Leo Flow - post-install da Hostinger (KVM 4, Ubuntu 24.04): constrói o Supabase self-hosted do zero.
-#
-# ARQUIVO GERADO por infra/hostinger/build-post-install.sh a partir de installer.sh + bin/ + compose/ + sql/.
-# NÃO edite o post-install.sh à mão: edite os fontes e rode o gerador (o teste `run-tests.sh` acusa divergência).
+# Leo Flow - instalador do servidor (Hostinger KVM 4, Ubuntu 24.04): constrói o Supabase self-hosted do zero.
+# FONTE do que roda dentro de post-install.sh: o gerador (build-post-install.sh) tira os comentários, junta com bin/,
+# compose/, sql/ e VERSIONS num tar.xz em base64 e o põe no fim de um "bootstrap" pequeno e legível. O bootstrap extrai tudo
+# em /opt/leoflow e executa este arquivo. Edite SEMPRE os fontes e rode o gerador (o teste run-tests.sh acusa divergência).
 #
 # O que faz (idempotente: pode rodar de novo; nunca recria segredos nem apaga dados):
 #   1 base do SO (apt, fuso, swap, sysctl, atualizações automáticas)   2 usuário admin + SSH + ufw + fail2ban
 #   3 Docker + rclone + age (versões e sha256 fixos)                    4 Supabase self-hosted (tag/commit fixos)
-#   5 segredos GERADOS AQUI (nenhum segredo vem deste script)           6 pilha + Caddy/TLS + extensões
+#   5 segredos GERADOS AQUI (nenhum segredo vem do repositório)         6 pilha + Caddy/TLS + extensões
 #   7 cron de backup/WAL/monitor                                        8 resumo (só valores públicos)
 # Saída: /post_install.log (pela Hostinger) e /var/log/leoflow-install.log.
 #
 # Por que PG 17: a origem gerenciada é PostgreSQL 17.6; o compose da tag fixada já usa supabase/postgres:17.6.1.136.
-# Sem segredos neste arquivo: ele fica salvo na conta da Hostinger e é legível pela API.
+# Sem segredos neste arquivo nem no post-install: ele fica salvo na conta da Hostinger e é legível pela API.
 # =====================================================================================================
 set -Eeuo pipefail
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 
-# ---- configuração NÃO secreta (pode ser editada antes de gerar; o resto vem de VERSIONS) ------------
+# @cfg-begin  configuração NÃO secreta (o gerador copia este bloco, em texto puro, para o topo do post-install.sh)
 LF_API_DOMAIN=${LF_API_DOMAIN:-srv2241651.hstgr.cloud}   # CSV de hosts; o 1º é o endereço "oficial" da API
 LF_ACME_EMAIL=${LF_ACME_EMAIL:-}
 LF_SITE_URL=${LF_SITE_URL:-https://leoflow.net}
@@ -30,6 +30,7 @@ LF_SSH_PASSWORD_AUTH=${LF_SSH_PASSWORD_AUTH:-auto}      # auto|keep|no  (veja .e
 LF_DISABLE_SIGNUP=${LF_DISABLE_SIGNUP:-false}            # paridade com o projeto gerenciado (A CONFIRMAR)
 LF_ALLOWED_ORIGINS=${LF_ALLOWED_ORIGINS:-https://leoflow.net,https://www.leoflow.net}
 LF_PUBLIC_FUNCTIONS=${LF_PUBLIC_FUNCTIONS:-send-scheduled-reports,recover-password,archive-production-history,process-collection-inbox,process-collection-v3,project-collection-v3,telegram-report-webhook,drive-production-retention,drive-oauth-callback}
+# @cfg-end
 
 LF_HOME=/opt/leoflow; LF_STACK=/docker/supabase; LF_ETC=/etc/leoflow; LF_LOG=/var/log/leoflow-install.log
 STEP=0
@@ -38,8 +39,6 @@ step() { STEP=$((STEP+1)); log "=== PASSO $STEP: $* ==="; }
 die()  { log "ERRO: $*"; exit 1; }
 trap 'log "FALHOU na linha $LINENO (passo $STEP). Rode de novo: /opt/leoflow/post-install.sh (idempotente)."' ERR
 
-extract_payload() { :; }   # redefinida no fim do arquivo (carga embutida: bin/, compose/, sql/, jobs/, VERSIONS)
-
 preflight() {
   step "pré-requisitos"
   [ "$(id -u)" -eq 0 ] || die "precisa ser root"
@@ -47,9 +46,6 @@ preflight() {
   case $(uname -m) in x86_64) ARCH=amd64;; aarch64) ARCH=arm64;; *) die "arquitetura $(uname -m) não suportada";; esac
   mkdir -p "$LF_HOME" "$LF_ETC" /var/lib/leoflow /opt/leoflow/logs
   log "Ubuntu ${VERSION_ID:-?} $ARCH, $(nproc) vCPU, $(awk '/MemTotal/{printf "%d MB", $2/1024}' /proc/meminfo)"
-  local self=/post_install; [ -f "$self" ] || self=$0
-  if [ -f "$self" ] && [ "$self" != "$LF_HOME/post-install.sh" ]; then cp -f "$self" "$LF_HOME/post-install.sh"; chmod 700 "$LF_HOME/post-install.sh"; fi
-  extract_payload
   install -m 0644 /dev/null "$LF_ETC/install.env"
   for v in LF_API_DOMAIN LF_ACME_EMAIL LF_SITE_URL LF_ADDITIONAL_REDIRECT_URLS LF_TIMEZONE LF_ADMIN_USER LF_SWAP_GB \
            LF_SSH_PASSWORD_AUTH LF_DISABLE_SIGNUP LF_ALLOWED_ORIGINS LF_PUBLIC_FUNCTIONS; do printf '%s=%s\n' "$v" "${!v}" >>"$LF_ETC/install.env"; done
@@ -307,5 +303,4 @@ main() {
   preflight; base_os; hardening; docker_tools; supabase_src; stack_env; bring_up; schedule; summary
 }
 
-# ---- o gerador acrescenta aqui: extract_payload() com a carga embutida e a chamada final `main "$@"`.
-#      (Se o arquivo vier truncado, `main` não roda: nada é instalado pela metade.)
+main "$@"

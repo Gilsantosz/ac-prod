@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# leoflow-backup - backups do Postgres/Storage do servidor novo, enviados ao Cloudflare R2.
-#   daily         pg_dump lógico (-Fc) + pacote de segredos criptografado (age) + envio  [cron 03:10]
-#   base          pg_basebackup (base física para PITR junto com o WAL contínuo)         [cron dom 04:30]
-#   storage       espelho do Storage (arquivos) -> R2 (rclone sync)                       [cron 02:30]
-#   prune         aplica a retenção no R2 (14 diários, 4 bases semanais, 6 mensais, WAL 35 dias)
-#   restore-test  restaura o último dump num banco descartável e confere contagens        [cron dia 2, 05:00]
-#   list          lista o que existe no R2
-# Recuperação de desastre: veja a seção "Backups e restauração" de docs/migracao-hostinger.md.
+#: leoflow-backup - backups do Postgres/Storage do servidor novo, enviados ao Cloudflare R2.
+#:   daily         pg_dump lógico (-Fc) + pacote de segredos criptografado (age) + envio  [cron 03:10]
+#:   base          pg_basebackup (base física para PITR junto com o WAL contínuo)         [cron dom 04:30]
+#:   storage       espelho do Storage (arquivos) -> R2 (rclone sync)                       [cron 02:30]
+#:   prune         aplica a retenção no R2 (14 diários, 4 bases semanais, 6 mensais, WAL 35 dias)
+#:   restore-test  restaura o último dump num banco descartável e confere contagens        [cron dia 2, 05:00]
+#:   list          lista o que existe no R2
+#: Recuperação de desastre: veja a seção "Backups e restauração" de docs/migracao-hostinger.md.
 set -euo pipefail
+usage_text() { grep '^#:' "$0" | sed 's/^#: \{0,1\}//'; }
 LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 source "$LF_BIN/lib.sh"
@@ -114,5 +115,5 @@ restore_test() { # restaura o dump diário mais recente num banco descartável e
 case ${1:-} in
   daily) daily ;; base) base ;; storage) storage ;; prune) r2_env; prune ;; restore-test) restore_test ;;
   list) rc lsf --dirs-only "$(r2_path "${2:-daily/}")" ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  *) usage_text; exit 2 ;;
 esac
