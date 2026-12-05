@@ -56,4 +56,9 @@ diff -q "$INV/s2.txt" "$INV/d.txt" >/dev/null && { echo "FALHA: fingerprint não
 dx -c "create schema if not exists cron" -c "create table if not exists cron.job(jobid int, jobname text, command text)" >/dev/null
 rewrite_urls "$(old_url)" "$(new_url)" 2>&1 | grep -E 'reescrit|AINDA' || true
 [ "$(dq -c "select public.url_x()")" = 'https://api.exemplo.test/functions/v1/x' ] && ok "URL da função reescrita para $(new_url)" || { echo "FALHA rewrite"; exit 1; }
+# delta: linha de base e contagem de escritas feitas depois (insumo do rollback nível 2)
+delta baseline >/dev/null 2>&1
+dx -c "insert into private.ws(lote,dado) select 1, 'novo' from generate_series(1,25)" >/dev/null
+sleep 2
+[ "$(delta 2>/dev/null | awk '$2=="private.ws"{print $1}')" = 25 ] && ok "delta enxerga as 25 escritas feitas depois da linha de base" || { echo "FALHA delta"; delta; exit 1; }
 echo "TESTE FUNCIONAL NATIVO: OK"

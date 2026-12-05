@@ -1,6 +1,6 @@
 -- Role TEMPORÁRIA de leitura na ORIGEM (projeto gerenciado) para a migração. Executar pela conexão autorizada
 -- (papel postgres do projeto), UMA vez, ANTES do ensaio. A senha é gerada na hora pela sessão e passada como
--- variável psql (-v pw=...), nunca escrita em arquivo. Remover ao final: sql/source-migrator-drop.sql.
+-- variável psql (-v pw=...) ou, pelo `execute_sql` do MCP (sem variáveis do psql), trocando :'pw' pelo literal; nunca escrita em arquivo. Remover ao final: sql/source-migrator-drop.sql.
 --
 -- Por que BYPASSRLS: o pg_dump liga row_security=off; numa tabela com RLS a role sem BYPASSRLS recebe erro (pg_dump) ou,
 -- pior, LINHAS A MENOS em COPY/SELECT comuns (cópia silenciosamente incompleta). `migrate preflight` falha se sobrar

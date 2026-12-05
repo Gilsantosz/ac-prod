@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # leoflow-smoke - testes de fumaça do servidor novo (GO/NO-GO do ensaio e da virada). Não imprime segredos.
 # Uso: leoflow smoke [local|public]   (padrão: os dois)   Opcional: SMOKE_EMAIL/SMOKE_PASSWORD (login real de um usuário migrado)
+# ou SMOKE_TEMP_USER=1 (SÓ NO ENSAIO: cria um usuário descartável pela API admin, entra com ele e o apaga; gatilhos do app podem rodar)
 # Sai com código != 0 se algum item FALHAR.
 set -uo pipefail
 LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -39,17 +40,29 @@ header = \"apikey: $pk\"" "$base/storage/v1/bucket");                         ch
   s=$(code "" "$base/mcp");                                                      chk "[$tag] /mcp NÃO exposto" "404" "$s"
 }
 login() {
-  [ -n "${SMOKE_EMAIL:-}" ] && [ -n "${SMOKE_PASSWORD:-}" ] || { echo "SKIP  login real (defina SMOKE_EMAIL e SMOKE_PASSWORD no job)"; return; }
-  local base=$1 tok bf; bf=$(mktemp); chmod 600 "$bf"
+  local base=$1 tok bf tmpid="" sk; sk=$(env_get "$E" SERVICE_ROLE_KEY)
+  if [ "${SMOKE_TEMP_USER:-0}" = 1 ] && [ -z "${SMOKE_EMAIL:-}" ]; then
+    SMOKE_EMAIL="lf-smoke-$(date +%s)@example.invalid"; SMOKE_PASSWORD=$(openssl rand -hex 16)
+    bf=$(mktemp); chmod 600 "$bf"; jq -n --arg e "$SMOKE_EMAIL" --arg p "$SMOKE_PASSWORD" '{email:$e,password:$p,email_confirm:true}' >"$bf"
+    tmpid=$(printf 'header = "apikey: %s"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\n' "$pk" "$sk" |
+            curl -sS -m 20 -K - -d "@$bf" "$base/auth/v1/admin/users" | jq -r '.id // empty'); rm -f "$bf"
+    [ -n "$tmpid" ] && pass "usuário descartável criado pela API admin" || { fail "não criou usuário descartável"; return; }
+  fi
+  [ -n "${SMOKE_EMAIL:-}" ] && [ -n "${SMOKE_PASSWORD:-}" ] || { echo "SKIP  login real (defina SMOKE_EMAIL e SMOKE_PASSWORD, ou SMOKE_TEMP_USER=1 no ensaio)"; return; }
+  bf=$(mktemp); chmod 600 "$bf"
   jq -n --arg e "$SMOKE_EMAIL" --arg p "$SMOKE_PASSWORD" '{email:$e,password:$p}' >"$bf"
   tok=$(printf 'header = "apikey: %s"\nheader = "Content-Type: application/json"\n' "$pk" |
         curl -sS -m 20 -K - -d "@$bf" "$base/auth/v1/token?grant_type=password" | jq -r '.access_token // empty')
   rm -f "$bf"
-  [ -n "$tok" ] && pass "login com senha migrada (hash copiado do projeto antigo)" || { fail "login falhou"; return; }
+  [ -n "$tok" ] && pass "login com senha (GoTrue lê o hash em auth.users)" || { fail "login falhou"; return; }
   local s; s=$(code "header = \"apikey: $pk\"
 header = \"Authorization: Bearer $tok\"" "$base/auth/v1/user"); chk "token ES256/HS256 aceito pelo Auth" 200 "$s"
   s=$(code "header = \"apikey: $pk\"
 header = \"Authorization: Bearer $tok\"" "$base/rest/v1/${SMOKE_TABLE:-production_pieces}?select=id&limit=1"); chk "PostgREST aceita o token (RLS do usuário)" "200" "$s"
+  if [ -n "$tmpid" ]; then
+    s=$(code "header = \"apikey: $pk\"
+header = \"Authorization: Bearer $sk\"" -X DELETE "$base/auth/v1/admin/users/$tmpid"); chk "usuário descartável removido" "200 204" "$s"
+  fi
 }
 db() {
   psql_new -Atc "select 'versao='||current_setting('server_version')" >/dev/null 2>&1 && pass "postgres responde" || fail "postgres não responde"

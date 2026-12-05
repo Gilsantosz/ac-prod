@@ -102,6 +102,8 @@ ports() { # nada pode escutar fora de loopback além de 22/80/443 (Docker public
   [ "$bad" -eq 0 ] && echo "OK: só 22/80/443 expostos" || return 1
 }
 status() {
+  echo "== instalação"; cat /var/lib/leoflow/INSTALL_OK 2>/dev/null || { echo "NÃO CONCLUÍDA (últimas linhas de /var/log/leoflow-install.log):"; tail -n 12 /var/log/leoflow-install.log 2>/dev/null | cut -c1-300; }
+  [ -f /var/lib/leoflow/CUTOVER_DONE ] && echo "virada concluída em $(cat /var/lib/leoflow/CUTOVER_DONE)"
   echo "== uptime/carga"; uptime
   echo "== disco"; df -h / | tail -1
   echo "== memória"; free -m | sed -n 1,2p

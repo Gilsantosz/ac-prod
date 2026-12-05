@@ -19,6 +19,8 @@
 #:   cron-enable      liga no destino os jobs que estavam ativos na origem (VIRADA) e grava o marcador CUTOVER_DONE (depois disso `reset` é recusado)
 #:   reset            APAGA os dados do destino para refazer o ensaio (CONFIRM_RESET=YES_ERASE_NEW_SERVER)
 #:   scan-urls        procura a URL antiga dentro dos dados do dump
+#:   delta baseline   grava os contadores de escrita do DESTINO (rodar na ABERTURA para os usuários)
+#:   delta            tabelas do destino escritas desde a linha de base (insumo da decisão de rollback nível 2)
 set -euo pipefail
 usage_text() { grep '^#:' "$0" | sed 's/^#: \{0,1\}//'; }
 LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -208,8 +210,10 @@ vault() { # servidor -> servidor; nenhum valor é impresso. Nomes *_url trocam a
     printf '%s\n' "create temp table lf_v(name text, description text, secret text);" '\copy lf_v from stdin'
     src psql -X -q -At -v ON_ERROR_STOP=1 -c "\\copy (select name, coalesce(description,''), decrypted_secret from vault.decrypted_secrets) to stdout"
     printf '%s\n' '\.'
+    printf '%s\n' "\\set svc '$(env_get "$LF_STACK/.env" SERVICE_ROLE_KEY)'" "\\set anon '$(env_get "$LF_STACK/.env" ANON_KEY)'" "\\set ref '$SRC_PROJECT_REF'"
     printf '%s\n' "\\set old '$old'" "\\set new '$new'" \
       "select case when exists (select 1 from vault.secrets s where s.name = v.name) then (select vault.update_secret(s.id, x.sec, v.name, v.description) from vault.secrets s where s.name = v.name) else vault.create_secret(x.sec, v.name, v.description) end is not null as ok from lf_v v cross join lateral (select case when v.name like '%\\_url' then replace(v.secret, :'old', :'new') else v.secret end as sec) x;" \
+      "with k as (select v.name, (convert_from(decode(rpad(translate(split_part(v.secret,'.',2),'-_','+/'), ((length(split_part(v.secret,'.',2))+3)/4)*4, '='), 'base64'), 'utf8'))::jsonb as p from lf_v v where v.secret ~ '^eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*\$') select 'vault: ' || k.name || ' era chave ' || (k.p->>'role') || ' do projeto antigo -> trocada pela NOVA' as aviso, vault.update_secret((select id from vault.secrets where name = k.name), case k.p->>'role' when 'service_role' then :'svc' else :'anon' end) is not null as ok from k where k.p->>'role' in ('service_role','anon') and coalesce(k.p->>'ref','') = :'ref';" \
       "select 'vault: ' || count(*) || ' segredos no destino' from vault.secrets;"
   } | dx -f - | grep -v '^$' | sed 's/^/  /' >&2
   dq -c "select name || ' (' || length(decrypted_secret) || ' chars)' from vault.decrypted_secrets order by 1" | sed 's/^/  vault> /' >&2
@@ -316,6 +320,15 @@ reset() {
   log "destino zerado (segredos e Vault root key preservados)"
 }
 
+delta() {
+  local f=$LF_WORK/delta-baseline.tsv
+  local q="select format('%I.%I', schemaname, relname) || '|' || (n_tup_ins + n_tup_upd + n_tup_del) from pg_stat_user_tables where schemaname in ('public','private','auth','storage','pgmq') order by 1"
+  if [ "${1:-}" = baseline ]; then dq -c "$q" >"$f"; log "linha de base gravada ($(wc -l <"$f") tabelas)"; return 0; fi
+  [ -f "$f" ] || die "sem linha de base (rode 'leoflow migrate delta baseline' na abertura)"
+  join -t'|' -a2 -e0 -o 2.1,1.2,2.2 <(sort -t'|' -k1,1 "$f") <(dq -c "$q" | sort -t'|' -k1,1) |
+    awk -F'|' '$3 - $2 > 0 {printf "%8d  %s\n", $3 - $2, $1}' | sort -rn | head -40
+}
+
 scan_urls() {
   [ -d "$DUMP" ] || die "sem dump"; local o; o=$(old_url | sed 's#https://##')
   log "ocorrências de $o dentro dos dados do dump (por arquivo):"
@@ -333,6 +346,6 @@ case ${1:-} in
   preflight) preflight ;; inventory) inventory ;; prepare) prepare ;; dump) dump ;; copy-managed) copy_managed ;;
   restore) restore ;; post) post ;; vault) vault ;; storage) storage ;; storage-rest) storage_rest ;; analyze) analyze ;;
   verify) shift; verify "$@" ;; all) all ;; freeze-check) freeze_check ;; cron-enable) cron_enable ;; reset) reset ;;
-  scan-urls) scan_urls ;; rewrite-urls) need_src; rewrite_urls "$(old_url)" "$(new_url)" ;;
+  delta) shift; delta "$@" ;; scan-urls) scan_urls ;; rewrite-urls) need_src; rewrite_urls "$(old_url)" "$(new_url)" ;;
   *) usage_text; exit 2 ;;
 esac

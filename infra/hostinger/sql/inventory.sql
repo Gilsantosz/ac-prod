@@ -29,6 +29,13 @@ select jobid, jobname, schedule, active,
   from cron.job order by jobid;
 \echo '== Vault (apenas nomes; valores NUNCA são impressos)'
 select name, length(decrypted_secret) as tamanho, (decrypted_secret ~* 'supabase\.co') as aponta_supabase_co from vault.decrypted_secrets order by 1;
+\echo '== Vault: valores que são JWT (role/ref decodificados; o valor NÃO é impresso) -> trocados pelas chaves NOVAS na cópia'
+select d.name, j.p->>'role' as role, j.p->>'ref' as ref
+  from vault.decrypted_secrets d
+  cross join lateral (select (convert_from(decode(rpad(translate(split_part(d.decrypted_secret,'.',2),'-_','+/'), ((length(split_part(d.decrypted_secret,'.',2))+3)/4)*4, '='), 'base64'), 'utf8'))::jsonb as p) j
+ where d.decrypted_secret ~ '^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$' order by 1;
+\echo '== cron.job com JWT embutido no comando (precisa de troca manual)'
+select jobid, jobname from cron.job where command ~ 'eyJ[A-Za-z0-9_-]{10,}\.eyJ' order by 1;
 \echo '== funções/trechos com supabase.co (precisam de reescrita)'
 select p.oid::regprocedure::text as funcao from pg_proc p join pg_namespace n on n.oid = p.pronamespace
  where n.nspname !~ '^(pg_|information_schema)' and p.prosrc ~* 'supabase\.co' order by 1;
