@@ -36,8 +36,15 @@ header = \"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\"" --http1.1 -m 5 "$base/
   s=$(code "header = \"Authorization: Bearer $(env_get "$E" SERVICE_ROLE_KEY)\"
 header = \"apikey: $pk\"" "$base/storage/v1/bucket");                         chk "[$tag] storage lista buckets (service_role)" "200" "$s"
   s=$(code "" -X OPTIONS "$base/functions/v1/recover-password");                chk "[$tag] função pública (recover-password) responde" "200 204 400 405" "$s"
+  # pública = quem responde é a FUNÇÃO (AUTH_REQUIRED dela), não o roteador ("Missing authorization header")
+  if curl -sS -m 20 -X POST "$base/functions/v1/whatsapp-report-schedules" 2>/dev/null | grep -q 'Missing authorization header'; then
+    fail "[$tag] whatsapp-report-schedules exige JWT no roteador (falta em PUBLIC_FUNCTIONS)"; else pass "[$tag] whatsapp-report-schedules é pública (verify_jwt=false)"; fi
   s=$(code "" -X POST "$base/functions/v1/admin-users");                         chk "[$tag] função com verify_jwt exige JWT" "401" "$s"
   s=$(code "" "$base/mcp");                                                      chk "[$tag] /mcp NÃO exposto" "404" "$s"
+  # CORS do navegador (o frontend em leoflow.net chama a API em outro domínio)
+  s=$(code "header = \"Origin: ${SMOKE_ORIGIN:-https://leoflow.net}\"
+header = \"Access-Control-Request-Method: GET\"
+header = \"Access-Control-Request-Headers: apikey,authorization\"" -X OPTIONS "$base/rest/v1/");      chk "[$tag] CORS preflight do PostgREST" "200 204" "$s"
 }
 login() {
   local base=$1 tok bf tmpid="" sk; sk=$(env_get "$E" SERVICE_ROLE_KEY)

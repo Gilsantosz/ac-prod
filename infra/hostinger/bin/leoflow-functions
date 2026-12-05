@@ -3,6 +3,9 @@
 #:   keygen                 gera a chave de deploy (somente leitura) e imprime a parte PÚBLICA para cadastrar no GitHub do repositório
 #:   sync repo [ref]        git (SSH com a chave de deploy) -> copia supabase/functions/* para volumes/functions/ e reinicia
 #:   sync url <url> <sha256>   alternativa: pacote tar.gz (base64 opcional) baixado de uma URL, com sha256 conferido
+#:   sync db <sha256>       SEM chave nem host novo: a sessão grava o tar.gz em base64 em lf_admin.blob (pelo sqlgate) e
+#:                          o servidor monta, confere o sha256, instala e apaga o blob (receita no roteiro, Fase 1)
+#: Funções fora da produção (LF_FUNCTIONS_SKIP) não são instaladas: hoje as 4 pastas que não estão publicadas.
 #:   status                 lista as funções instaladas e quais são públicas (verify_jwt=false)
 #:   restart                reinicia o edge-runtime (necessário depois de mudar functions.env)
 #: O roteador oficial (volumes/functions/main/index.ts) NUNCA é sobrescrito: o instalador aplica o patch de PUBLIC_FUNCTIONS.
@@ -19,12 +22,14 @@ KH=$LF_ETC/known_hosts
 REPO=${FN_REPO:-Gilsantosz/ac-prod}
 GH_FP=${GITHUB_SSH_FP:-SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU}   # fingerprint ed25519 do github.com (docs.github.com; A CONFIRMAR)
 
+SKIP=${LF_FUNCTIONS_SKIP-ai-analyze-production,export-report-file,generate-report,pcp-import-engine}
 install_tree() { # install_tree <pasta com as funções>  (preserva main/)
-  local src=$1 n=0 d
+  local src=$1 n=0 d b
   [ -d "$src" ] || die "pasta de funções inexistente: $src"
   for d in "$src"/*/; do
-    d=${d%/}; [ "$(basename "$d")" = main ] && continue
-    rsync -a --delete "$d/" "$FN/$(basename "$d")/"; n=$((n+1))
+    d=${d%/}; b=$(basename "$d"); [ "$b" = main ] && continue
+    case ",$SKIP," in *",$b,"*) rm -rf "${FN:?}/$b"; log "  pulada (não publicada na produção): $b"; continue ;; esac
+    rsync -a --delete "$d/" "$FN/$b/"; n=$((n+1))
   done
   [ -f "$src/deno.json" ] && cp -f "$src/deno.json" "$FN/deno.json" || true
   log "$n diretórios copiados para $FN"
@@ -63,6 +68,18 @@ sync_url() {
   rm -rf "$tmp"
 }
 
+sync_db() { # pacote vindo da sessão pelo sqlgate: lf_admin.blob(name='functions', seq, b64)
+  local sha=${1:?sha256} tmp; tmp=$(mktemp -d)
+  [[ $sha =~ ^[0-9a-f]{64}$ ]] || die "sha256 inválido"
+  psql_new -Atc "select string_agg(b64, '' order by seq) from lf_admin.blob where name = 'functions'" | tr -d '\n' | base64 -d >"$tmp/pkg" ||
+    die "não li lf_admin.blob (a sessão gravou o pacote? veja o roteiro)"
+  echo "$sha  $tmp/pkg" | sha256sum -c - >/dev/null || { rm -rf "$tmp"; die "sha256 do pacote não confere"; }
+  mkdir "$tmp/x"; tar -xzf "$tmp/pkg" -C "$tmp/x" --no-same-owner
+  install_tree "$(find "$tmp/x" -maxdepth 3 -type d -name functions | head -1)"
+  psql_new -qc "delete from lf_admin.blob where name = 'functions'"
+  rm -rf "$tmp"
+}
+
 status() {
   local pub; pub=$(env_get "$LF_STACK/.env" PUBLIC_FUNCTIONS)
   for d in "$FN"/*/; do d=$(basename "$d"); [ "$d" = main ] || [ "$d" = _shared ] && continue
@@ -73,7 +90,7 @@ status() {
 
 case ${1:-} in
   keygen) keygen ;;
-  sync) shift; case ${1:-} in repo) shift; sync_repo "$@" ;; url) shift; sync_url "$@" ;; *) usage_text; exit 2 ;; esac ;;
+  sync) shift; case ${1:-} in repo) shift; sync_repo "$@" ;; url) shift; sync_url "$@" ;; db) shift; sync_db "$@" ;; *) usage_text; exit 2 ;; esac ;;
   status) status ;;
   restart) compose restart functions ;;
   *) usage_text; exit 2 ;;

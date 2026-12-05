@@ -27,9 +27,10 @@ LF_TIMEZONE=${LF_TIMEZONE:-America/Sao_Paulo}
 LF_ADMIN_USER=${LF_ADMIN_USER:-leoflow}
 LF_SWAP_GB=${LF_SWAP_GB:-4}
 LF_SSH_PASSWORD_AUTH=${LF_SSH_PASSWORD_AUTH:-auto}      # auto|keep|no  (veja .env.example)
-LF_DISABLE_SIGNUP=${LF_DISABLE_SIGNUP:-false}            # paridade com o projeto gerenciado (A CONFIRMAR)
+LF_DISABLE_SIGNUP=${LF_DISABLE_SIGNUP:-true}             # sem autocadastro: usuários só pela função admin-users (o app não chama signUp)
+LF_SSLIP_FALLBACK=${LF_SSLIP_FALLBACK:-1}                # 1 = também atende <ip-com-hifens>.sslip.io (plano B se o DNS do nome oficial falhar)
 LF_ALLOWED_ORIGINS=${LF_ALLOWED_ORIGINS:-https://leoflow.net,https://www.leoflow.net}
-LF_PUBLIC_FUNCTIONS=${LF_PUBLIC_FUNCTIONS:-send-scheduled-reports,recover-password,archive-production-history,process-collection-inbox,process-collection-v3,project-collection-v3,telegram-report-webhook,drive-production-retention,drive-oauth-callback}
+LF_PUBLIC_FUNCTIONS=${LF_PUBLIC_FUNCTIONS:-archive-production-history,drive-oauth-callback,drive-production-retention,process-collection-inbox,process-collection-v3,project-collection-v3,recover-password,send-scheduled-reports,telegram-report-webhook,whatsapp-report-schedules}
 # @cfg-end
 
 LF_HOME=/opt/leoflow; LF_STACK=/docker/supabase; LF_ETC=/etc/leoflow; LF_LOG=/var/log/leoflow-install.log
@@ -48,7 +49,7 @@ preflight() {
   log "Ubuntu ${VERSION_ID:-?} $ARCH, $(nproc) vCPU, $(awk '/MemTotal/{printf "%d MB", $2/1024}' /proc/meminfo)"
   install -m 0644 /dev/null "$LF_ETC/install.env"
   for v in LF_API_DOMAIN LF_ACME_EMAIL LF_SITE_URL LF_ADDITIONAL_REDIRECT_URLS LF_TIMEZONE LF_ADMIN_USER LF_SWAP_GB \
-           LF_SSH_PASSWORD_AUTH LF_DISABLE_SIGNUP LF_ALLOWED_ORIGINS LF_PUBLIC_FUNCTIONS; do printf '%s=%s\n' "$v" "${!v}" >>"$LF_ETC/install.env"; done
+           LF_SSH_PASSWORD_AUTH LF_DISABLE_SIGNUP LF_SSLIP_FALLBACK LF_ALLOWED_ORIGINS LF_PUBLIC_FUNCTIONS; do printf '%s=%s\n' "$v" "${!v}" >>"$LF_ETC/install.env"; done
   [ -f "$LF_ETC/secrets.env" ] || install -m 0600 /dev/null "$LF_ETC/secrets.env"
   chmod +x "$LF_HOME"/bin/*
   ln -sf "$LF_HOME/bin/leoflow" /usr/local/bin/leoflow
@@ -106,19 +107,22 @@ hardening() {
     install -m 600 -o "$LF_ADMIN_USER" -g "$LF_ADMIN_USER" /root/.ssh/authorized_keys "/home/$LF_ADMIN_USER/.ssh/authorized_keys"
     echo "$LF_ADMIN_USER ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/90-leoflow && chmod 440 /etc/sudoers.d/90-leoflow
   fi
-  local pw=yes
+  local pw=yes root="# PermitRootLogin: padrão da imagem (sem chave autorizada não trancamos o acesso de emergência)"
   case $LF_SSH_PASSWORD_AUTH in no) pw=no;; auto) [ $keys -eq 1 ] && pw=no;; esac
+  # Só vira "somente chave" quando EXISTE chave autorizada; sem chave, trancar a senha do root deixaria o servidor sem
+  # acesso humano. O acesso de último recurso continua sendo o modo de recuperação/console da Hostinger (independe do sshd).
+  [ "$pw" = no ] && root="PermitRootLogin prohibit-password"
   mkdir -p /etc/ssh/sshd_config.d
   cat >/etc/ssh/sshd_config.d/00-leoflow.conf <<EOF
 # Leo Flow: endurecimento do SSH. PasswordAuthentication=$pw (modo $LF_SSH_PASSWORD_AUTH; chaves em root: $keys).
-PermitRootLogin prohibit-password
+$root
 PasswordAuthentication $pw
 KbdInteractiveAuthentication no
 X11Forwarding no
 MaxAuthTries 3
 LoginGraceTime 30
 EOF
-  if [ "$pw" = yes ]; then log "AVISO: login por senha SSH continua LIGADO (sem chave autorizada ou LF_SSH_PASSWORD_AUTH=keep)"; fi
+  if [ "$pw" = yes ]; then log "AVISO: login por senha SSH continua LIGADO (sem chave autorizada): use senha forte (a do recreate) e o fail2ban protege"; fi
   if sshd -t; then systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true; else rm -f /etc/ssh/sshd_config.d/00-leoflow.conf; log "AVISO: sshd -t falhou; endurecimento revertido"; fi
   # ufw: o Docker publica portas POR CIMA do ufw; por isso a pilha só publica 80/443 (veja `leoflow ports`)
   ufw --force reset >/dev/null
@@ -155,20 +159,31 @@ EOF
 
 docker_tools() {
   step "Docker, rclone e age (versões fixas)"
-  if ! command -v docker >/dev/null 2>&1; then
+  if command -v docker >/dev/null 2>&1; then
+    log "Docker já instalado pelo template ($(docker --version)): mantido, sem reinstalar"
+  else
     install -m 0755 -d /etc/apt/keyrings
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && chmod a+r /etc/apt/keyrings/docker.asc
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" >/etc/apt/sources.list.d/docker.list
     apt-get update -y
     apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   fi
+  # daemon.json: MESCLA (o template pode trazer configuração própria); só reinicia o Docker se algo mudou
   mkdir -p /etc/docker
-  cat >/etc/docker/daemon.json <<'EOF'
-{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "5" }, "live-restore": true }
-EOF
-  systemctl enable docker >/dev/null 2>&1; systemctl restart docker
+  local dj=/etc/docker/daemon.json want='{"log-driver":"json-file","log-opts":{"max-size":"20m","max-file":"5"},"live-restore":true}' new
+  if [ -s "$dj" ]; then new=$(jq -S --argjson w "$want" '. * $w' "$dj") || die "daemon.json inválido"; else new=$(jq -S -n --argjson w "$want" '$w'); fi
+  if [ "$new" != "$(jq -S . "$dj" 2>/dev/null)" ]; then printf '%s\n' "$new" >"$dj"; systemctl restart docker; log "daemon.json atualizado (logs com rotação, live-restore)"; fi
+  systemctl enable --now docker >/dev/null 2>&1 || true
   [ -n "$(id -u "$LF_ADMIN_USER" 2>/dev/null)" ] && usermod -aG docker "$LF_ADMIN_USER" || true
-  docker compose version >/dev/null || die "docker compose ausente"
+  # o override usa !reset/!override: Compose >= 2.24
+  local cv; cv=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+  if [ -z "$cv" ] || ! printf '%s\n%s\n' 2.24.0 "$cv" | sort -V -C; then
+    log "docker compose ${cv:-ausente} < 2.24: instalando docker-compose-plugin do repositório oficial"
+    apt-get install -y docker-compose-plugin || true
+    cv=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+    [ -n "$cv" ] && printf '%s\n%s\n' 2.24.0 "$cv" | sort -V -C || die "docker compose ${cv:-ausente}: preciso de >= 2.24"
+  fi
+  log "docker compose $cv"
   local sha url tmp
   if ! command -v rclone >/dev/null 2>&1 || ! rclone version | head -1 | grep -q "${RCLONE_VERSION#v}"; then
     [ "$ARCH" = amd64 ] && sha=$RCLONE_SHA256_AMD64 || sha=$RCLONE_SHA256_ARM64
@@ -208,7 +223,8 @@ supabase_src() {
 
 stack_env() {
   step "segredos e variáveis da pilha (gerados AQUI; nada vem do repositório)"
-  local f=$LF_STACK/.env first=${LF_API_DOMAIN%%,*} doms=${LF_API_DOMAIN//,/, }
+  local f=$LF_STACK/.env first=${LF_API_DOMAIN%%,*} doms
+  doms=$(proxy_domains "$LF_API_DOMAIN")
   if [ ! -f "$f" ]; then
     [ -z "$(ls -A "$LF_STACK/volumes/db/data" 2>/dev/null)" ] || die "há dados do Postgres mas não há .env: NÃO regenero segredos (senha do banco não bateria). Restaure o .env do backup."
     (umask 077; cp "$LF_STACK/.env.example" "$f")

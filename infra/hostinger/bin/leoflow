@@ -17,7 +17,8 @@ leoflow psql   [args do psql]                       psql como supabase_admin no 
 leoflow sql                                         executa o SQL de $LF_SQL (ou do stdin) no Postgres NOVO
 leoflow ports | doctor | status                     auditoria de portas / saúde da pilha
 leoflow secrets set                                 grava LF_SET_* do ambiente (nomes FN_* -> functions.env, STK_* -> .env da pilha)
-leoflow sqlgate on [horas] | off | status           canal SQL por HTTPS (desligado por padrão; expira sozinho)
+leoflow sqlgate on [horas] | off | status           canal SQL por HTTPS (desligado por padrão; 4 h padrão, máx. 12; expira sozinho)
+leoflow unban                                       desbane todos os IPs do fail2ban (ex.: a sessão errou o token do sqlgate 5 vezes)
 leoflow domain set <host>[,<host2>]                 troca o(s) endereço(s) público(s) da API
 leoflow keys public                                 URL e chaves PÚBLICAS (publishable/anon) para o frontend; nunca imprime service_role/secret
 leoflow age-key export                              imprime a chave PRIVADA age dos backups (guardar fora do servidor)
@@ -152,7 +153,8 @@ sqlgate_off() {
   log "sqlgate DESLIGADO e token apagado"
 }
 sqlgate_on() {
-  local hours=${1:-12} token=${SQLGATE_PASSWORD:-} ips=${SQLGATE_ALLOW_IPS:-} exp
+  local hours=${1:-4} token=${SQLGATE_PASSWORD:-} ips=${SQLGATE_ALLOW_IPS:-} exp
+  [[ $hours =~ ^[0-9]+$ ]] && [ "$hours" -ge 1 ] && [ "$hours" -le 12 ] || die "horas do sqlgate: 1 a 12"
   [ -n "$token" ] || token=$(openssl rand -hex 32)
   [ "${#token}" -ge 32 ] || die "token do sqlgate precisa de 32+ caracteres"
   [[ $token =~ ^[A-Za-z0-9._~-]+$ ]] || die "token do sqlgate: use só letras, números, . _ ~ -"
@@ -207,7 +209,7 @@ domain_set() {
   ip=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')
   dns=$(getent ahostsv4 "$first" | awk 'NR==1{print $1}' || true)
   [ "$dns" = "$ip" ] || warn "DNS de $first aponta para '${dns:-nada}', este servidor é $ip: o Let's Encrypt vai falhar até o DNS apontar (ou use ${ip//./-}.sslip.io)"
-  env_set "$LF_STACK/.env" PROXY_DOMAIN "\"${list//,/, }\""
+  env_set "$LF_STACK/.env" PROXY_DOMAIN "\"$(proxy_domains "$list")\""
   env_set "$LF_STACK/.env" SUPABASE_PUBLIC_URL "https://$first"
   env_set "$LF_STACK/.env" API_EXTERNAL_URL "https://$first/auth/v1"
   env_set "$LF_ETC/install.env" LF_API_DOMAIN "$list"
@@ -226,7 +228,7 @@ job() {
   [ -n "$cmd" ] || { echo "LF_JOB_DONE rc=0 (sem LF_CMD)"; return 0; }
   read -r -a args <<<"$cmd"
   case ${args[0]} in
-    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|log|backup|wal-ship|monitor|restore-test|migrate|functions|smoke) ;;
+    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|log|backup|wal-ship|monitor|restore-test|migrate|functions|smoke|unban) ;;
     *) die "comando não permitido em job: ${args[0]}" ;;
   esac
   log "job: leoflow $cmd (log completo: $logf)"
@@ -273,6 +275,7 @@ main() {
     domain)    [ "${1:-}" = set ] && { shift; domain_set "$@"; } || { usage; exit 2; } ;;
     keys)      [ "${1:-}" = public ] && keys_public || { usage; exit 2; } ;;
     age-key)   [ "${1:-}" = export ] && age_key_export || { usage; exit 2; } ;;
+    unban)     fail2ban-client unban --all && log "fail2ban: todos os IPs desbanidos" ;;
     log)       logs_show "$@" ;;
     job)       job ;;
     restore-test) exec "$LF_BIN/leoflow-backup" restore-test ;;
