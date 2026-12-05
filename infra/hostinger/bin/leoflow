@@ -162,6 +162,9 @@ cron_net_report() {
   psql_new -Atc "select 'cron falhas 15 min: job '||jobid||' x'||count(*)||' | '||left(max(return_message),100) from cron.job_run_details where status='failed' and start_time > now() - interval '15 minutes' group by jobid order by jobid" 2>&1 || true
   psql_new -Atc "select 'cron execuções 15 min: '||count(*)||' ok='||count(*) filter (where status='succeeded') from cron.job_run_details where start_time > now() - interval '15 minutes'" 2>&1 || true
   psql_new -Atc "select 'pg_net erros 15 min: '||count(*)||coalesce(' | '||left(max(error_msg),80),'') from net._http_response where error_msg is not null and created > now() - interval '15 minutes'" 2>&1 || true
+  # conectar não basta: chave do Vault inválida no servidor novo volta 401/403 sem erro de conexão
+  psql_new -Atc "select 'pg_net respostas 5 min: '||coalesce(string_agg(s||' x'||n, ', ' order by s),'nenhuma') from (select coalesce(status_code::text,'erro') s, count(*) n from net._http_response where created > now() - interval '5 minutes' group by 1) x" 2>&1 || true
+  psql_new -Atc "select distinct 'pg_net '||status_code||': '||left(regexp_replace(coalesce(content,''),'\s+',' ','g'),90) from net._http_response where created > now() - interval '5 minutes' and status_code >= 400 limit 6" 2>&1 || true
   psql_new -Atc "select 'cron '||j.jobid||' chama '||m[1] from cron.job j, regexp_matches(j.command, 'https?://[^/'' ]+', 'g') m where j.active order by 1" 2>&1 || true
   psql_new -Atc "select 'vault '||name||' -> '||coalesce(substring(decrypted_secret from '^https?://[^/]+'),'(sem URL)') from vault.decrypted_secrets where name ilike '%url%' order by 1" 2>&1 || true
   dom=$(env_get "$LF_STACK/.env" PROXY_DOMAIN | cut -d, -f1 | tr -d ' "')
