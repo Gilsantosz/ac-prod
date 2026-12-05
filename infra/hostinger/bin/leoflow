@@ -42,7 +42,8 @@ stack_render() {
 stack_wait() { # espera todos os serviços ficarem healthy (até 10 min)
   local i bad
   for i in $(seq 1 60); do
-    bad=$(compose ps --format '{{.Name}} {{.Health}} {{.State}}' | awk '$3!="running" || ($2!="healthy" && $2!="")' | tr '\n' ';')
+    # separador "|": sem healthcheck (caddy) o campo Health vem vazio e, com espaço, as colunas deslocavam (falso "não saudável")
+    bad=$(compose ps --format '{{.Name}}|{{.Health}}|{{.State}}' | awk -F'|' '$3!="running" || ($2!="healthy" && $2!="")' | tr '\n' ';')
     [ -z "$bad" ] && { log "pilha saudável"; return 0; }
     sleep 10
   done
