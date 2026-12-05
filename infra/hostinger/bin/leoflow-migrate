@@ -1,0 +1,335 @@
+#!/usr/bin/env bash
+#: leoflow-migrate - migração do Postgres/Auth/Storage/Vault do projeto gerenciado (ORIGEM) para este servidor (DESTINO).
+#: A origem só é LIDA (role temporária lf_migrator, sql/source-migrator-role.sql). Congelar/descongelar a origem é feito
+#: pela conexão autorizada da sessão (sql/source-freeze.sql), não daqui.
+#:
+#:   preflight        confere origem/destino, versões, RLS (cópia incompleta), extensões, disco
+#:   inventory        relatório da origem (schemas, roles, cron, vault: só nomes, URLs a reescrever)
+#:   prepare          cria roles próprios, espelha extensões (com schema) e publicações
+#:   dump             pg_dump -Fd paralelo dos schemas do app (public, private, supabase_migrations + extras)
+#:   copy-managed     auth.users/identities, storage.buckets/objects (ids preservados) por COPY
+#:   restore          pg_restore (WAL arquivado desligado durante a carga)
+#:   post             gatilhos/políticas em auth/storage/realtime, publicações, settings, pgmq, cron (INATIVO), reescrita de URLs
+#:   vault            copia os segredos servidor-a-servidor (valores nunca impressos), trocando URLs da origem
+#:   storage          copia os ARQUIVOS (rclone S3->S3, -I) ; storage-rest = alternativa pela API REST
+#:   analyze          ANALYZE no destino
+#:   verify [--strict]  contagem + impressão digital por tabela, estrutura e arquivos (--strict = virada: tudo exato)
+#:   all              prepare dump copy-managed restore post vault storage analyze verify  (ensaio completo)
+#:   freeze-check     confirma que a origem parou de receber escrita
+#:   cron-enable      liga no destino os jobs que estavam ativos na origem (VIRADA)
+#:   reset            APAGA os dados do destino para refazer o ensaio (CONFIRM_RESET=YES_ERASE_NEW_SERVER)
+#:   scan-urls        procura a URL antiga dentro dos dados do dump
+set -euo pipefail
+usage_text() { grep '^#:' "$0" | sed 's/^#: \{0,1\}//'; }
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+#: shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=migrate
+load_leoflow_env
+SQLD=$LF_HOME/sql; DUMP=$LF_WORK/dump; INV=$LF_WORK/inventory; mkdir -p "$LF_WORK" "$LF_LOGS" "$INV"
+JOBS=${MIG_JOBS:-4}
+SYS_SCHEMAS="'auth','storage','realtime','vault','cron','pgmq','net','extensions','graphql','graphql_public','pgsodium','pgsodium_masks','supabase_functions','_realtime','_analytics','supavisor','pgbouncer','public','private','supabase_migrations','topology','tiger','tiger_data'"
+
+need_src() { : "${SRC_DB_HOST:?SRC_DB_HOST ausente}" "${SRC_DB_USER:?}" "${SRC_DB_PASSWORD:?}" "${SRC_PROJECT_REF:?}"; }
+src() { local t=$1; shift; PGHOST=$SRC_DB_HOST PGPORT=${SRC_DB_PORT:-5432} PGUSER=$SRC_DB_USER PGPASSWORD=$SRC_DB_PASSWORD \
+        PGDATABASE=${SRC_DB_NAME:-postgres} PGSSLMODE=${SRC_SSLMODE:-require} PGAPPNAME=leoflow-migrate PGCONNECT_TIMEOUT=20 \
+        PGOPTIONS="-c timezone=UTC -c datestyle=ISO,MDY -c intervalstyle=postgres -c extra_float_digits=1 -c bytea_output=hex" pg17 "$t" "$@"; }
+dst() { local t=$1; shift; PGHOST=${DST_HOST:-db} PGPORT=${DST_PORT:-5432} PGUSER=${DST_USER:-supabase_admin} \
+        PGPASSWORD=${DST_PASSWORD:-$(env_get "$LF_STACK/.env" POSTGRES_PASSWORD)} PGDATABASE=postgres PGSSLMODE=disable PGAPPNAME=leoflow-migrate \
+        PGOPTIONS="${DST_PGOPTIONS:--c timezone=UTC -c datestyle=ISO,MDY -c intervalstyle=postgres -c extra_float_digits=1 -c bytea_output=hex}" pg17 "$t" "$@"; }
+sq() { src psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }      # consulta na origem (saída crua)
+dq() { dst psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }      # consulta no destino
+dx() { dst psql -X -q -v ON_ERROR_STOP=1 "$@"; }          # execução no destino
+new_url() { printf 'https://%s' "$(printf '%s' "${LF_API_DOMAIN:-$(env_get "$LF_STACK/.env" PROXY_DOMAIN)}" | cut -d, -f1 | tr -d ' "')"; }
+old_url() { printf 'https://%s.supabase.co' "$SRC_PROJECT_REF"; }
+app_schemas() { printf '%s\n' public private supabase_migrations; sq -c "select nspname from pg_namespace where nspname !~ '^(pg_|information_schema)' and nspname not in ($SYS_SCHEMAS) order by 1"; }
+t_start() { T0=$(date +%s); }
+t_end() { log "$1 concluído em $(( $(date +%s) - T0 )) s"; }
+
+# copy_table ORIGEM DESTINO [pré-SQL no destino]: COPY por interseção de colunas (ignora colunas geradas), preserva valores
+copy_table() {
+  local s=$1 d=$2 cols n
+  local q="select string_agg(quote_ident(column_name), ',' order by ordinal_position) from information_schema.columns where table_schema='%s' and table_name='%s' and is_generated='NEVER'"
+  local sc dc
+  sc=$(sq -c "$(printf "$q" "${s%%.*}" "${s#*.}")" | tr ',' '\n' | sort)
+  dc=$(dq -c "$(printf "$q" "${d%%.*}" "${d#*.}")" | tr ',' '\n' | sort)
+  cols=$(comm -12 <(printf '%s\n' "$sc") <(printf '%s\n' "$dc") | paste -sd, -)
+  [ -n "$cols" ] || { warn "sem colunas em comum: $s -> $d"; return 0; }
+  log "  copiando $s -> $d ($(printf '%s' "$cols" | tr ',' '\n' | wc -l) colunas)"
+  src psql -X -q -v ON_ERROR_STOP=1 -c "\\copy (select $cols from $s) to stdout with (format csv)" |
+    dst psql -X -q -v ON_ERROR_STOP=1 -c "\\copy $d($cols) from stdin with (format csv)"
+  n=$(dq -c "select count(*) from $d"); log "  $d: $n linhas"
+}
+
+preflight() {
+  need_src; local sv dv bad
+  sv=$(sq -c "show server_version_num"); dv=$(dq -c "show server_version_num")
+  log "origem PG $sv -> destino PG $dv; origem: $(sq -c "select current_user||' bypassrls='||(select rolbypassrls from pg_roles where rolname=current_user)||' tamanho='||pg_size_pretty(pg_database_size(current_database()))")"
+  [ "${sv:0:2}" = "${dv:0:2}" ] || die "versão major diferente (origem ${sv:0:2}, destino ${dv:0:2})"
+  bad=$(sq -f - <"$SQLD/rls-guard.sql")
+  [ -z "$bad" ] || { printf '%s\n' "$bad" >&2; die "tabelas com RLS que a role de migração não enxerga por inteiro: cópia sairia INCOMPLETA (veja sql/source-migrator-role.sql)"; }
+  log "RLS: a role enxerga todas as tabelas"
+  local e miss=""
+  for e in $(sq -c "select extname from pg_extension"); do
+    [ "$(dq -c "select count(*) from pg_available_extensions where name='$e'")" = 1 ] || miss="$miss $e"
+  done
+  [ -z "$miss" ] || warn "extensões da origem indisponíveis no destino:$miss"
+  [ "$(sq -c "select count(*) from vault.decrypted_secrets where decrypted_secret is null")" = 0 ] || warn "há segredos do Vault que a role não consegue descriptografar"
+  local avail; avail=$(df -BG --output=avail "$LF_STACK/volumes" | tail -1 | tr -dc 0-9)
+  [ "$avail" -ge 60 ] || die "pouco disco livre ($avail GB; mínimo 60)"
+  log "schemas extras de app: $(app_schemas | tail -n +4 | paste -sd' ' -)"
+  log "PREFLIGHT OK"
+}
+
+inventory() { need_src; local sq_out; sq_out=$INV/inventory-$(date +%Y%m%d-%H%M%S).txt; src psql -X -q -v ON_ERROR_STOP=1 -f - <"$SQLD/inventory.sql" | tee "$sq_out"; log "salvo em $sq_out"; }
+
+apply_loose() { dst psql -X -q -v ON_ERROR_STOP=0 2>&1 | grep -viE 'already exists|^$' || true; }
+CUSTOM_ROLE_SQL="rolname !~ '^(pg_|supabase_|cli_login)' and rolname not in ('postgres','anon','authenticated','service_role','authenticator','dashboard_user','pgbouncer','lf_migrator','supabase_admin')"
+prepare() { # roles próprios, extensões (com schema) e publicações
+  need_src; local r login inherit lim pw e
+  [ -f "$LF_ETC/role-passwords.env" ] || install -m 0600 /dev/null "$LF_ETC/role-passwords.env"
+  while IFS='|' read -r r login inherit lim; do
+    [ -n "$r" ] || continue
+    if [ "$(dq -c "select count(*) from pg_roles where rolname='$r'")" = 0 ]; then
+      pw=$(openssl rand -hex 24)
+      printf 'create role "%s" %s %s connection limit %s password '"'%s'"';\n' "$r" "$([ "$login" = t ] && echo login || echo nologin)" \
+        "$([ "$inherit" = t ] && echo inherit || echo noinherit)" "$lim" "$pw" | dx -f - >/dev/null
+      printf 'DBPASS_%s=%s\n' "$(printf '%s' "$r" | tr 'a-z' 'A-Z')" "$pw" >>"$LF_ETC/role-passwords.env"
+      log "role criado: $r (senha nova em $LF_ETC/role-passwords.env; entregar ao serviço que a usa)"
+    fi
+  done < <(sq -c "select rolname,rolcanlogin,rolinherit,rolconnlimit from pg_roles where $CUSTOM_ROLE_SQL order by 1")
+  # associações (grants) e ajustes por role (ex.: statement_timeout do mes_api)
+  sq -c "with c as (select oid from pg_roles where $CUSTOM_ROLE_SQL) select format('grant %I to %I;', r.rolname, m.rolname) from pg_auth_members am join pg_roles r on r.oid=am.roleid join pg_roles m on m.oid=am.member where am.roleid in (select oid from c) or am.member in (select oid from c)" | apply_loose
+  sq -c "select format('alter role %I set %s to %L;', r.rolname, split_part(s,'=',1), substr(s, position('=' in s)+1)) from pg_db_role_setting rs join pg_roles r on r.oid=rs.setrole, unnest(rs.setconfig) s where r.rolname in (select rolname from pg_roles where $CUSTOM_ROLE_SQL)" | apply_loose
+  # extensões espelhadas com o mesmo schema
+  while IFS='|' read -r e ns; do
+    dx -c "create schema if not exists \"$ns\"" -c "create extension if not exists \"$e\" with schema \"$ns\"" 2>&1 | grep -vi 'already\|notice' || true
+  done < <(sq -c "select e.extname, n.nspname from pg_extension e join pg_namespace n on n.oid=e.extnamespace where e.extname not in ('plpgsql','pg_cron','pg_net','supabase_vault','pgmq') order by 1")
+  for e in pg_cron pg_net supabase_vault pgmq; do dx -c "create extension if not exists $e" 2>&1 | grep -vi 'already\|notice' || true; done
+  log "prepare OK: $(dq -c "select string_agg(extname, ',' order by extname) from pg_extension")"
+}
+
+dump() {
+  need_src; t_start
+  local args=() s p; rm -rf "$DUMP"
+  while read -r s; do args+=(-n "$s"); done < <(app_schemas)
+  local ex=${MIG_EXCLUDE_DATA:-}
+  for p in ${ex//,/ }; do args+=("--exclude-table-data=$p"); done
+  log "pg_dump -Fd -j$JOBS dos schemas: $(app_schemas | paste -sd' ' -)"
+  src pg_dump -Fd -j "$JOBS" -Z 3 --no-owner --no-publications --no-subscriptions "${args[@]}" -f "$LF_WORKC/dump"
+  log "dump: $(du -sh "$DUMP" | cut -f1)"; t_end dump
+}
+
+copy_managed() {
+  need_src; t_start
+  local t
+  for t in ${MIG_AUTH_TABLES:-users identities}; do copy_table "auth.$t" "auth.$t"; done
+  copy_table storage.buckets storage.buckets
+  copy_table storage.objects storage.objects
+  dq -c "select 'auth.users='||(select count(*) from auth.users)||' storage.objects='||(select count(*) from storage.objects)"
+  t_end copy-managed
+}
+
+restore() {
+  MIG_RESTORE_ROLE=${MIG_RESTORE_ROLE-postgres}   # objetos ficam do papel postgres (como na origem), não do superusuário
+  [ -d "$DUMP" ] || die "sem dump em $DUMP (rode: leoflow migrate dump)"
+  t_start; local lf errs; lf=$LF_LOGS/restore-$(date +%Y%m%d-%H%M%S).log
+  dx -c "alter system set archive_command='/bin/true'" -c "select pg_reload_conf()" >/dev/null
+  log "pg_restore -j$JOBS (log: $lf)"
+  set +e
+  DST_PGOPTIONS="-c maintenance_work_mem=1GB -c synchronous_commit=off -c session_replication_role=replica -c timezone=UTC" \
+    dst pg_restore -d postgres -j "$JOBS" --no-owner ${MIG_RESTORE_ROLE:+--role="$MIG_RESTORE_ROLE"} "$LF_WORKC/dump" >"$lf" 2>&1
+  set -e
+  dx -c "alter system reset archive_command" -c "select pg_reload_conf()" >/dev/null
+  errs=$(grep -c '^pg_restore: error' "$lf" || true)
+  log "pg_restore terminou com $errs erro(s) registrados; distintos:"
+  grep '^pg_restore: error' "$lf" | sed 's/^pg_restore: error: //' | cut -c1-200 | sort | uniq -c | sort -rn | head -25 >&2 || true
+  t_end restore
+  log "REVISE os erros acima: aceitáveis só os de objetos que já existem (schema public, extensões). Depois: leoflow migrate post"
+}
+
+post() {
+  need_src; t_start; local old new
+  old=$(old_url); new=$(new_url)
+  log "gatilhos, políticas e funções do app em auth/storage/realtime"
+  src psql -X -q -At -f - <"$SQLD/managed-objs.sql" | apply_loose
+  log "publicações do Realtime"
+  sq -c "select format('alter publication %I add table %I.%I;', pubname, schemaname, tablename) from pg_publication_tables where pubname in ('supabase_realtime','supabase_realtime_messages_publication') order by 1" | apply_loose
+  log "configurações de banco (app.*) com URL reescrita"
+  sq -c "select format('alter database postgres set %s to %L;', split_part(s,'=',1), replace(substr(s, position('=' in s)+1), '$old', '$new')) from pg_db_role_setting rs, unnest(rs.setconfig) s where rs.setrole=0 and s like 'app.%'" | dx -f - 2>/dev/null || true
+  log "filas pgmq"
+  local q
+  for q in $(sq -c "select name from pgmq.meta order by 1" 2>/dev/null); do
+    dx -c "select pgmq.create('$q')" >/dev/null 2>&1 || true
+    dx -c "alter table pgmq.q_$q alter column msg_id set generated by default" >/dev/null 2>&1 || true
+    copy_table "pgmq.q_$q" "pgmq.q_$q"; copy_table "pgmq.a_$q" "pgmq.a_$q"
+    dx -c "alter table pgmq.q_$q alter column msg_id set generated always" -c "select setval(pg_get_serial_sequence('pgmq.q_$q','msg_id'), greatest((select coalesce(max(msg_id),1) from pgmq.q_$q),1))" >/dev/null 2>&1 || true
+  done
+  log "pg_cron: jobs copiados INATIVOS (os ativos na origem ficam em $LF_WORK/cron-active.txt)"
+  sq -c "select string_agg(jobid::text, ',' order by jobid) from cron.job where active" >"$LF_WORK/cron-active.txt"
+  dx -c "delete from cron.job" >/dev/null
+  src psql -X -q -v ON_ERROR_STOP=1 -c "\\copy (select jobid,schedule,command,nodename,nodeport,database,username,false,jobname from cron.job) to stdout csv" |
+    dst psql -X -q -v ON_ERROR_STOP=1 -c "\\copy cron.job(jobid,schedule,command,nodename,nodeport,database,username,active,jobname) from stdin csv"
+  dx -c "select setval('cron.jobid_seq', greatest((select coalesce(max(jobid),1) from cron.job),1))" >/dev/null
+  rewrite_urls "$old" "$new"
+  t_end post
+}
+
+rewrite_urls() {
+  local old=$1 new=$2
+  log "reescrevendo URLs: $old -> $new (cron.job e funções)"
+  dx -v "old=$old" -v "new=$new" -v "sys=$SYS_SCHEMAS" <<'SQL'
+select set_config('lf.old', :'old', false), set_config('lf.new', :'new', false);
+update cron.job set command = replace(command, current_setting('lf.old'), current_setting('lf.new')) where command like '%' || current_setting('lf.old') || '%';
+do $$
+declare r record; d text; nd text; n int := 0;
+begin
+  for r in select p.oid from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+            where s.nspname !~ '^(pg_|information_schema)' and p.prokind in ('f','p')
+              and s.nspname in ('public','private') and (p.prosrc like '%' || current_setting('lf.old') || '%' or p.prosrc like '%.supabase.co%' or p.prosrc like '%.supabase\.co%')
+  loop
+    d := pg_get_functiondef(r.oid);
+    nd := replace(d, current_setting('lf.old'), current_setting('lf.new'));
+    nd := replace(nd, '[a-z0-9]+\.supabase\.co', '[a-z0-9.-]+');      -- validações por regex que exigiam *.supabase.co
+    if nd <> d then execute nd; n := n + 1; raise notice 'função reescrita: %', r.oid::regprocedure; end if;
+  end loop;
+  raise notice 'funções reescritas: %', n;
+end $$;
+select 'AINDA aponta para supabase.co: ' || p.oid::regprocedure::text from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+ where s.nspname in ('public','private') and p.prosrc ~* 'supabase\.co';
+select 'AINDA aponta para supabase.co (cron): ' || jobid || ' ' || coalesce(jobname,'') from cron.job where command ~* 'supabase\.co';
+SQL
+}
+
+vault() { # servidor -> servidor; nenhum valor é impresso. Nomes *_url trocam a URL antiga pela nova.
+  need_src; local old new
+  old=$(old_url); new=$(new_url)
+  {
+    printf '%s\n' "create temp table lf_v(name text, description text, secret text);" '\copy lf_v from stdin'
+    src psql -X -q -At -v ON_ERROR_STOP=1 -c "\\copy (select name, coalesce(description,''), decrypted_secret from vault.decrypted_secrets) to stdout"
+    printf '%s\n' '\.'
+    printf '%s\n' "\\set old '$old'" "\\set new '$new'" \
+      "select case when exists (select 1 from vault.secrets s where s.name = v.name) then (select vault.update_secret(s.id, x.sec, v.name, v.description) from vault.secrets s where s.name = v.name) else vault.create_secret(x.sec, v.name, v.description) end is not null as ok from lf_v v cross join lateral (select case when v.name like '%\\_url' then replace(v.secret, :'old', :'new') else v.secret end as sec) x;" \
+      "select 'vault: ' || count(*) || ' segredos no destino' from vault.secrets;"
+  } | dx -f - | grep -v '^$' | sed 's/^/  /' >&2
+  dq -c "select name || ' (' || length(decrypted_secret) || ' chars)' from vault.decrypted_secrets order by 1" | sed 's/^/  vault> /' >&2
+  [ "$(dq -c "select count(*) from vault.decrypted_secrets where name like '%\_url' and decrypted_secret ~* 'supabase\.co'")" = 0 ] || warn "algum *_url do Vault ainda aponta para supabase.co"
+}
+
+src_rclone() { # remote SRC por variáveis de ambiente; remote DST = Storage S3 do destino em loopback
+  : "${SRC_S3_ENDPOINT:?}" "${SRC_S3_ACCESS_KEY_ID:?}" "${SRC_S3_SECRET_ACCESS_KEY:?}"
+  export RCLONE_CONFIG_SRC_TYPE=s3 RCLONE_CONFIG_SRC_PROVIDER=Other RCLONE_CONFIG_SRC_ACCESS_KEY_ID=$SRC_S3_ACCESS_KEY_ID \
+         RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY=$SRC_S3_SECRET_ACCESS_KEY RCLONE_CONFIG_SRC_ENDPOINT=$SRC_S3_ENDPOINT \
+         RCLONE_CONFIG_SRC_REGION=${SRC_S3_REGION:-sa-east-1} RCLONE_CONFIG_SRC_NO_CHECK_BUCKET=true
+  [ -z "${SRC_S3_SESSION_TOKEN:-}" ] || export RCLONE_CONFIG_SRC_SESSION_TOKEN=$SRC_S3_SESSION_TOKEN
+  local k sk reg; k=$(env_get "$LF_STACK/.env" S3_PROTOCOL_ACCESS_KEY_ID); sk=$(env_get "$LF_STACK/.env" S3_PROTOCOL_ACCESS_KEY_SECRET); reg=$(env_get "$LF_STACK/.env" REGION)
+  export RCLONE_CONFIG_DST_TYPE=s3 RCLONE_CONFIG_DST_PROVIDER=Other RCLONE_CONFIG_DST_ACCESS_KEY_ID=$k RCLONE_CONFIG_DST_SECRET_ACCESS_KEY=$sk \
+         RCLONE_CONFIG_DST_ENDPOINT=http://127.0.0.1:8000/storage/v1/s3 RCLONE_CONFIG_DST_REGION=$reg RCLONE_CONFIG_DST_NO_CHECK_BUCKET=true
+}
+storage() {
+  t_start; src_rclone; local b
+  # -I: os metadados já existem no destino (copy-managed), então sem isso o rclone PULARIA todos os arquivos
+  for b in $(dq -c "select id from storage.buckets order by 1"); do
+    log "bucket $b: $(rclone size "SRC:$b" 2>/dev/null | tr '\n' ' ')"
+    rclone copy "SRC:$b" "DST:$b" -I --transfers "${MIG_TRANSFERS:-16}" --checkers 16 --s3-upload-concurrency 4 --retries 5 --stats 60s --stats-one-line --log-level NOTICE
+  done
+  t_end storage
+}
+storage_rest() { # alternativa: baixa pela API REST da origem com a service_role e grava pelo S3 do destino
+  t_start; : "${SRC_SERVICE_KEY:?SRC_SERVICE_KEY ausente}" "${SRC_SUPABASE_URL:?}"; src_rclone
+  export SRC_SERVICE_KEY SRC_SUPABASE_URL
+  sq -c "select bucket_id||'/'||name from storage.objects order by 1" |
+    xargs -P "${MIG_TRANSFERS:-8}" -d '\n' -I{} bash -c 'o="$1"; u=$(jq -rn --arg p "$o" "\$p|@uri" | sed "s/%2F/\//g"); curl -fsS --retry 3 -H "Authorization: Bearer $SRC_SERVICE_KEY" "$SRC_SUPABASE_URL/storage/v1/object/authenticated/$u" | rclone rcat "DST:$o" || echo "FALHOU: $o" >&2' _ {}
+  t_end storage-rest
+}
+
+analyze() { t_start; dst vacuumdb -a --analyze-only -j "$JOBS" >/dev/null 2>&1 || dx -c "analyze"; t_end analyze; }
+
+# impressão digital por tabela: contagem + soma de hash do texto da linha (mesmos SETs de sessão nos dois lados)
+fp_sql() { # imprime "tabela|cols" para schemas do app
+  sq -c "select format('%I.%I', schemaname, tablename) from pg_tables where schemaname in ($(app_schemas | sed "s/.*/'&'/" | paste -sd, -)) order by 1"
+}
+fp_run() { # fp_run src|dst > arquivo
+  local side=$1 t cols cmd
+  for t in $(fp_sql) auth.users auth.identities storage.buckets storage.objects; do
+    cols=""
+    case $t in auth.*|storage.*) cols=$(comm -12 \
+        <(sq -c "select column_name from information_schema.columns where table_schema='${t%%.*}' and table_name='${t#*.}' and is_generated='NEVER' order by 1") \
+        <(dq -c "select column_name from information_schema.columns where table_schema='${t%%.*}' and table_name='${t#*.}' and is_generated='NEVER' order by 1") | paste -sd, -) ;; esac
+    if [ -n "$cols" ]; then cmd="select count(*), coalesce(sum(hashtextextended(row($cols)::text,0)::numeric),0) from $t"
+    else cmd="select count(*), coalesce(sum(hashtextextended(x::text,0)::numeric),0) from $t x"; fi
+    if [ "$side" = src ]; then printf '%s|%s\n' "$t" "$(sq -c "$cmd" 2>&1 | tr '\n' ' ')"; else printf '%s|%s\n' "$t" "$(dq -c "$cmd" 2>&1 | tr '\n' ' ')"; fi
+  done
+}
+verify() {
+  local strict=0 ndiff=0 line t a b
+  [ "${1:-}" = --strict ] && strict=1
+  t_start; need_src
+  log "impressão digital (contagem + hash por tabela) na origem e no destino em paralelo..."
+  fp_run src >"$INV/fp-src.txt" & local p1=$!
+  fp_run dst >"$INV/fp-dst.txt" & local p2=$!
+  wait "$p1" "$p2"
+  while IFS= read -r line; do
+    t=${line%%|*}; a=${line#*|}; b=$(awk -F'|' -v t="$t" '$1==t {print $2; exit}' "$INV/fp-dst.txt")
+    if [ "$a" = "$b" ]; then echo "  igual    $t  [${a% *}]"; else echo "  DIFERE   $t  origem[$a] destino[$b]"; ndiff=$((ndiff+1)); fi
+  done <"$INV/fp-src.txt"
+  log "estrutura (por schema do app): tabelas/funções/gatilhos/índices/políticas"
+  local struct
+  struct="select n.nspname, (select count(*) from pg_class c where c.relnamespace=n.oid and c.relkind in ('r','p')) t, (select count(*) from pg_proc p where p.pronamespace=n.oid) f, (select count(*) from pg_trigger g join pg_class c on c.oid=g.tgrelid where c.relnamespace=n.oid and not g.tgisinternal) g, (select count(*) from pg_indexes i where i.schemaname=n.nspname) i, (select count(*) from pg_policies o where o.schemaname=n.nspname) p from pg_namespace n where n.nspname in ($(app_schemas | sed "s/.*/'&'/" | paste -sd, -)) order by 1"
+  diff <(sq -c "$struct") <(dq -c "$struct") >/dev/null && echo "  estrutura igual" || { echo "  ESTRUTURA DIFERE (origem < > destino):"; diff <(sq -c "$struct") <(dq -c "$struct") | sed 's/^/    /'; ndiff=$((ndiff+1)); }
+  local so do_; so=$(sq -c "select count(*) from storage.objects"); do_=$(find "$LF_STACK/volumes/storage" -type f 2>/dev/null | wc -l)
+  [ "$so" = "$do_" ] && echo "  arquivos do Storage: $do_ = $so objetos" || { echo "  ARQUIVOS DO STORAGE: $do_ no disco x $so objetos na origem"; ndiff=$((ndiff+1)); }
+  local ia ib; ia=$(sq -c "select count(*) from cron.job"); ib=$(dq -c "select count(*) from cron.job"); [ "$ia" = "$ib" ] && echo "  cron.job: $ib" || { echo "  CRON: origem $ia x destino $ib"; ndiff=$((ndiff+1)); }
+  t_end verify
+  if [ "$ndiff" -eq 0 ]; then log "VERIFICAÇÃO: TUDO IGUAL"; return 0; fi
+  if [ $strict -eq 1 ]; then die "VERIFICAÇÃO --strict: $ndiff diferença(s). NO-GO."; fi
+  warn "$ndiff diferença(s). No ensaio com a origem VIVA, tabelas tocadas por cron podem diferir; na virada (origem congelada) use --strict."
+}
+
+freeze_check() { # compara contadores de escrita em 2 amostras com 30 s de intervalo
+  need_src
+  local q="select coalesce(sum(n_tup_ins+n_tup_upd+n_tup_del),0) from pg_stat_user_tables where schemaname in ('public','private')" a b
+  a=$(sq -c "$q"); log "amostra 1: $a; aguardando 30 s..."; sleep 30; b=$(sq -c "$q")
+  [ "$a" = "$b" ] && log "ORIGEM CONGELADA (sem escrita em 30 s; jobs ativos: $(sq -c "select count(*) from cron.job where active"))" || die "origem AINDA recebe escrita ($a -> $b)"
+  [ "$(sq -c "select count(*) from cron.job where active")" = 0 ] || warn "ainda há jobs do pg_cron ativos na origem (duplicidade de envios após a virada!)"
+}
+
+cron_enable() {
+  local ids; ids=$(cat "$LF_WORK/cron-active.txt" 2>/dev/null || true)
+  [ -n "$ids" ] || die "sem $LF_WORK/cron-active.txt (rode post)"
+  dx -c "select cron.alter_job(jobid, active := true) from cron.job where jobid = any(string_to_array('$ids', ',')::bigint[])" >/dev/null
+  log "cron ligado no destino: $(dq -c "select count(*) from cron.job where active") jobs ativos"
+}
+
+reset() {
+  [ "${CONFIRM_RESET:-}" = YES_ERASE_NEW_SERVER ] || die "defina CONFIRM_RESET=YES_ERASE_NEW_SERVER (apaga TODOS os dados do servidor novo)"
+  [ ! -f /var/lib/leoflow/CUTOVER_DONE ] || die "virada já concluída (marcador CUTOVER_DONE): reset recusado"
+  log "parando a pilha e apagando dados do Postgres e do Storage do DESTINO"
+  compose down
+  rm -rf "${LF_STACK:?}/volumes/db/data" "${LF_STACK:?}/volumes/storage"; mkdir -p "$LF_STACK/volumes/db/data" "$LF_STACK/volumes/storage"
+  rm -rf "$DUMP"
+  compose up -d --remove-orphans
+  "$LF_BIN/leoflow" stack wait || true
+  log "destino zerado (segredos e Vault root key preservados)"
+}
+
+scan_urls() {
+  [ -d "$DUMP" ] || die "sem dump"; local o; o=$(old_url | sed 's#https://##')
+  log "ocorrências de $o dentro dos dados do dump (por arquivo):"
+  for f in "$DUMP"/*.dat.gz; do n=$(zcat "$f" | grep -c "$o" || true); [ "${n:-0}" -gt 0 ] && echo "  $n $(basename "$f")"; done
+  echo "  (mapa arquivo -> tabela: pg_restore -l $DUMP)"
+}
+
+all() {
+  preflight; inventory >/dev/null; prepare; dump; copy_managed; restore; post; vault; storage; analyze; verify || true
+  log "ENSAIO COMPLETO. Próximo: smoke test (leoflow smoke) e decisão GO/NO-GO."
+}
+
+[ "${LF_MIGRATE_SOURCE_ONLY:-0}" = 1 ] && return 0 2>/dev/null
+case ${1:-} in
+  preflight) preflight ;; inventory) inventory ;; prepare) prepare ;; dump) dump ;; copy-managed) copy_managed ;;
+  restore) restore ;; post) post ;; vault) vault ;; storage) storage ;; storage-rest) storage_rest ;; analyze) analyze ;;
+  verify) shift; verify "$@" ;; all) all ;; freeze-check) freeze_check ;; cron-enable) cron_enable ;; reset) reset ;;
+  scan-urls) scan_urls ;; rewrite-urls) need_src; rewrite_urls "$(old_url)" "$(new_url)" ;;
+  *) usage_text; exit 2 ;;
+esac
