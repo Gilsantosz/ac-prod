@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
-import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
+import { runtimeEnvironment, isProductionProjectRef } from '@/lib/runtimeEnvironment';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { telegramErrorLabels } from '@/lib/telegramReports';
 
@@ -47,7 +47,7 @@ const errors = {
 
 export async function whatsappReportAction(action, body = {}) {
   const captured = getWorkspaceContext();
-  if (!captured || runtimeEnvironment.projectRef !== 'uozuzdfvnufsjsonswag') throw workspaceError();
+  if (!captured || !isProductionProjectRef(runtimeEnvironment.projectRef)) throw workspaceError();
   const { data: { session } } = await supabase.auth.getSession();
   if (captured.generation !== getWorkspaceContext()?.generation) throw workspaceError();
   if (!session?.access_token) throw new Error(errors.AUTH_REQUIRED);

@@ -43,7 +43,7 @@ Use um arquivo temporário privado com `wrangler secret bulk CAMINHO_DO_ARQUIVO`
 npm run deploy
 ```
 
-O frontend usa o JWT da sessão ativa, a chave pública do Supabase e o cabeçalho `acprod-workspace/1/UUID`. O gateway está vinculado ao projeto de produção `uozuzdfvnufsjsonswag`; o cliente recusa chamadas a partir do projeto de teste. A CSP permite a origem concreta do gateway. O frontend segue os gates de release existentes no repositório.
+O frontend usa o JWT da sessão ativa, a chave pública do Supabase e o cabeçalho `acprod-workspace/1/UUID`. O gateway está vinculado à produção `https://srv2241651.hstgr.cloud` (Supabase self-hosted desde 05/12/2026; antes, projeto `uozuzdfvnufsjsonswag`); o cliente recusa chamadas a partir do projeto de teste. A CSP permite a origem concreta do gateway. O frontend segue os gates de release existentes no repositório.
 
 ## API de relatórios
 

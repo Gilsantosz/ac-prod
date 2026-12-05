@@ -5,7 +5,7 @@ import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
 import { routeToAgent, consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
 import { lookupPiece, pieceAnswer } from './copilot-pieces.mjs';
 
-const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
+const DATABASE = 'https://srv2241651.hstgr.cloud';
 const TRUSTED_ORIGINS = new Set(['https://leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
 const LIMIT_BYTES = 24000;
 function headersFor(request) {
