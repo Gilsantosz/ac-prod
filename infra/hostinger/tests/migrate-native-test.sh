@@ -23,6 +23,7 @@ create table storage.objects(id uuid primary key, bucket_id text references stor
 create table public.lotes(id bigserial primary key, dono uuid references auth.users(id), nome text, extra text);
 create table private.ws(id bigserial primary key, lote bigint references public.lotes(id), dado text);
 create or replace function public.url_x() returns text language sql as $f$ select 'https://abcdefgh.supabase.co/functions/v1/x'::text $f$;
+create or replace function public.url_ok(u text) returns boolean language sql as $f$ select u ~ '^https://[a-z0-9]+\.supabase\.co/' $f$;
 SQL
 done
 # dados só na ORIGEM (colunas extras no destino de auth.users para testar a interseção)
@@ -56,6 +57,9 @@ diff -q "$INV/s2.txt" "$INV/d.txt" >/dev/null && { echo "FALHA: fingerprint não
 dx -c "create schema if not exists cron" -c "create table if not exists cron.job(jobid int, jobname text, command text)" >/dev/null
 rewrite_urls "$(old_url)" "$(new_url)" 2>&1 | grep -E 'reescrit|AINDA' || true
 [ "$(dq -c "select public.url_x()")" = 'https://api.exemplo.test/functions/v1/x' ] && ok "URL da função reescrita para $(new_url)" || { echo "FALHA rewrite"; exit 1; }
+# a validação por regex (*.supabase.co) passa a aceitar SÓ o host novo exato, não qualquer domínio
+[ "$(dq -c "select public.url_ok('https://api.exemplo.test/x')::text || public.url_ok('https://apiXexemplo.test/x')::text || public.url_ok('https://evil.test/x')::text")" = truefalsefalse ] \
+  && ok "regex de URL reescrita para o host novo exato (outro domínio continua recusado)" || { echo "FALHA regex"; dq -c "select pg_get_functiondef('public.url_ok(text)'::regprocedure)"; exit 1; }
 # delta: linha de base e contagem de escritas feitas depois (insumo do rollback nível 2)
 delta baseline >/dev/null 2>&1
 dx -c "insert into private.ws(lote,dado) select 1, 'novo' from generate_series(1,25)" >/dev/null
