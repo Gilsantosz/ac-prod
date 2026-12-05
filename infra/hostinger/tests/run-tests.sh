@@ -83,6 +83,14 @@ pub=$(sed -n 's/^LF_PUBLIC_FUNCTIONS=${LF_PUBLIC_FUNCTIONS:-\([^}]*\)}.*/\1/p' i
 want=archive-production-history,drive-oauth-callback,drive-production-retention,process-collection-inbox,process-collection-v3,project-collection-v3,recover-password,send-scheduled-reports,telegram-report-webhook,whatsapp-report-schedules
 [ "$pub" = "$want" ] && ok "funções públicas = as 10 com verify_jwt=false em produção" || bad "lista de funções públicas difere da produção: $pub"
 grep -q 'test -f /wal-spool/PAUSED' compose/docker-compose.leoflow.yml && ok "archive_command pausável (restore sem encher o spool)" || bad "archive_command sem pausa"
+# Laço "while read" cuja lista vem pelo stdin e cujo corpo chama o pg17/docker (`docker run -i`): o contêiner come o resto da
+# lista (aconteceu em 05/12: só o 1º role foi criado). Esses laços precisam ler do fd 3 (`read ... <&3` + `done 3< <(...)`).
+stdin_loops=$(awk '
+  function hit(b) { return b ~ /(^|[^a-z_])(sq|dq|dx|src|dst|pg17|psql_new|psql_src|docker)[[:space:]]/ }
+  /while[^#]*read/ && !/<&3/ { if (/; *done/) { if (hit($0)) print FILENAME ":" FNR; next } inl=1; start=FNR; body=""; next }
+  inl { body=body $0 "\n"; if ($0 ~ /^[[:space:]]*done/) { if (hit(body)) print FILENAME ":" start; inl=0 } }
+' bin/leoflow bin/leoflow-* bin/lib.sh installer.sh | paste -sd' ' -)
+[ -z "$stdin_loops" ] && ok "laços while-read não deixam o docker comer a lista" || bad "laço while-read com docker no corpo lendo do stdin: $stdin_loops"
 grep -q "policyname <> 'lf_migracao_leitura_tmp'" sql/managed-objs.sql && grep -qF 'lf\\_mig\\_%' bin/leoflow-migrate \
   && ok "política temporária e segredos lf_mig_* não vão para o destino" || bad "exclusão de lf_migracao_leitura_tmp/lf_mig_* ausente"
 if grep -qE 'for select to anon' sql/source-storage-read-open.sql && ! grep -qiE 'for (all|insert|update|delete)|to (public|authenticated)' sql/source-storage-read-open.sql

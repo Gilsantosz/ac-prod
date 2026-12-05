@@ -115,14 +115,15 @@ preflight() {
   [ -z "$bad" ] || { printf '%s\n' "$bad" >&2; die "tabelas com RLS que a role de migração não enxerga por inteiro: cópia sairia INCOMPLETA (veja sql/source-migrator-role.sql)"; }
   log "RLS: a role enxerga todas as tabelas"
   local e v miss="" crit=""
-  while IFS='|' read -r e v; do
+  # fd 3: o pg17 usa `docker run -i`, que consumiria o resto da lista se ela viesse pelo stdin do laço
+  while IFS='|' read -r e v <&3; do
     [ -n "$e" ] || continue
     if [ "$(dq -c "select count(*) from pg_available_extension_versions where name='$e' and version='$v'")" = 1 ]; then continue; fi
     if [ "$(dq -c "select count(*) from pg_available_extensions where name='$e'")" = 1 ]; then
       case $e in pgmq|supabase_vault|pg_cron) crit="$crit $e($v; destino $(dq -c "select default_version from pg_available_extensions where name='$e'"))" ;;
                  *) warn "extensão $e: versão $v da origem não existe no destino (será criada a $(dq -c "select default_version from pg_available_extensions where name='$e'"))" ;; esac
     else miss="$miss $e"; fi
-  done < <(sq -c "select extname, extversion from pg_extension order by 1")
+  done 3< <(sq -c "select extname, extversion from pg_extension order by 1")
   [ -z "$crit" ] || die "versão divergente em extensão que guarda dados (as tabelas dela são copiadas por coluna):$crit. Ajuste a imagem do Postgres em VERSIONS"
   [ -z "$miss" ] || warn "extensões da origem indisponíveis no destino:$miss"
   local big lim; lim=$(env_get "$LF_STACK/.env" STORAGE_FILE_SIZE_LIMIT); lim=${lim:-52428800}
@@ -143,7 +144,7 @@ CUSTOM_ROLE_SQL="rolname !~ '^(pg_|supabase_|cli_login)' and rolname not in ('po
 prepare() { # roles próprios, extensões (com schema) e publicações
   need_src; local r login inherit lim pw e
   [ -f "$LF_ETC/role-passwords.env" ] || install -m 0600 /dev/null "$LF_ETC/role-passwords.env"
-  while IFS='|' read -r r login inherit lim; do
+  while IFS='|' read -r r login inherit lim <&3; do   # fd 3: veja preflight (docker run -i come o stdin)
     [ -n "$r" ] || continue
     if [ "$(dq -c "select count(*) from pg_roles where rolname='$r'")" = 0 ]; then
       pw=$(openssl rand -hex 24)
@@ -152,14 +153,14 @@ prepare() { # roles próprios, extensões (com schema) e publicações
       env_set "$LF_ETC/role-passwords.env" "DBPASS_$(printf '%s' "$r" | tr 'a-z-' 'A-Z_')" "$pw"   # troca (não duplica) depois de um reset
       log "role criado: $r (senha nova em $LF_ETC/role-passwords.env; entregar ao serviço que a usa)"
     fi
-  done < <(sq -c "select rolname,rolcanlogin,rolinherit,rolconnlimit from pg_roles where $CUSTOM_ROLE_SQL order by 1")
+  done 3< <(sq -c "select rolname,rolcanlogin,rolinherit,rolconnlimit from pg_roles where $CUSTOM_ROLE_SQL order by 1")
   # associações (grants) e ajustes por role (ex.: statement_timeout do mes_api)
   sq -c "with c as (select oid from pg_roles where $CUSTOM_ROLE_SQL) select format('grant %I to %I;', r.rolname, m.rolname) from pg_auth_members am join pg_roles r on r.oid=am.roleid join pg_roles m on m.oid=am.member where am.roleid in (select oid from c) or am.member in (select oid from c)" | apply_loose
   sq -c "select format('alter role %I set %s to %L;', r.rolname, split_part(s,'=',1), substr(s, position('=' in s)+1)) from pg_db_role_setting rs join pg_roles r on r.oid=rs.setrole, unnest(rs.setconfig) s where r.rolname in (select rolname from pg_roles where $CUSTOM_ROLE_SQL)" | apply_loose
   # extensões espelhadas com o mesmo schema
-  while IFS='|' read -r e ns; do
+  while IFS='|' read -r e ns <&3; do
     dx -c "create schema if not exists \"$ns\"" -c "create extension if not exists \"$e\" with schema \"$ns\"" 2>&1 | grep -vi 'already\|notice' || true
-  done < <(sq -c "select e.extname, n.nspname from pg_extension e join pg_namespace n on n.oid=e.extnamespace where e.extname not in ('plpgsql','pg_cron','pg_net','supabase_vault','pgmq') order by 1")
+  done 3< <(sq -c "select e.extname, n.nspname from pg_extension e join pg_namespace n on n.oid=e.extnamespace where e.extname not in ('plpgsql','pg_cron','pg_net','supabase_vault','pgmq') order by 1")
   for e in pg_cron pg_net supabase_vault pgmq; do dx -c "create extension if not exists $e" 2>&1 | grep -vi 'already\|notice' || true; done
   log "prepare OK: $(dq -c "select string_agg(extname, ',' order by extname) from pg_extension")"
 }
