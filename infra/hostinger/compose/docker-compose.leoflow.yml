@@ -74,12 +74,14 @@ services:
       - -c
       - track_io_timing=on
       # --- arquivamento de WAL (backup contínuo): gzip no spool; o host envia ao R2 a cada minuto ---
+      # Parâmetro de linha de comando VENCE o ALTER SYSTEM (testado): por isso a pausa durante a carga da migração é
+      # o arquivo /wal-spool/PAUSED (leoflow migrate restore cria e apaga), e não "alter system set archive_command".
       - -c
       - archive_mode=on
       - -c
       - archive_timeout=300
       - -c
-      - archive_command=test ! -f /wal-spool/%f.gz && gzip -c %p > /wal-spool/%f.gz.tmp && mv /wal-spool/%f.gz.tmp /wal-spool/%f.gz
+      - "archive_command=test -f /wal-spool/PAUSED || { test ! -f /wal-spool/%f.gz && gzip -c %p > /wal-spool/%f.gz.tmp && mv /wal-spool/%f.gz.tmp /wal-spool/%f.gz; }"
 
   supavisor:
     # Pooler só em loopback: 5432 (session) e 6543 (transaction). Nunca públicos (o ufw não protege portas do Docker).
@@ -118,6 +120,8 @@ services:
   storage:
     environment:
       JWT_JWKS: ${JWT_JWKS:-{"keys":[]}}
+      # limite por arquivo (padrão do upstream: 50 MB); o preflight da migração avisa se a origem tem objeto maior
+      FILE_SIZE_LIMIT: ${STORAGE_FILE_SIZE_LIMIT:-52428800}
     mem_limit: 1g
 
   imgproxy:

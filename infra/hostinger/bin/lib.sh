@@ -112,6 +112,21 @@ r2_env() {
   export RCLONE_CONFIG_R2_ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
 }
 r2_path() { printf 'R2:%s/%s/%s' "$R2_BUCKET" "${R2_PREFIX:-prod}" "$1"; }
+# proxy_domains CSV -> "host1, host2[, <ip>.sslip.io]" (Caddy). O 1º continua o oficial; o sslip.io é só o plano B de DNS.
+proxy_domains() {
+  local list=$1 ip sl
+  if [ "${LF_SSLIP_FALLBACK:-1}" = 1 ]; then
+    ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}')
+    sl=${ip//./-}.sslip.io
+    case ",$list," in *",$sl,"*|",,") ;; *) [ -z "$ip" ] || list="$list,$sl" ;; esac
+  fi
+  printf '%s' "${list//,/, }"
+}
+# R2 é opcional no fim de semana da virada (a origem gerenciada intacta é o plano B): sem ele, backup e WAL ficam só locais.
+r2_ready() { [ -n "${R2_ACCOUNT_ID:-}" ] && [ -n "${R2_ACCESS_KEY_ID:-}" ] && [ -n "${R2_SECRET_ACCESS_KEY:-}" ] && [ -n "${R2_BUCKET:-}" ]; }
+# identificador do cluster: cada `migrate reset` cria um cluster novo e os nomes de WAL recomeçam do 1; separar por cluster
+# evita misturar o WAL do ensaio com o da produção no R2
+pg_sysid() { docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select system_identifier from pg_control_system()" 2>/dev/null; }
 
 # Trava de execução única (uma por nome)
 lf_lock() { exec {LF_LOCKFD}>"/run/lock/leoflow-$1.lock" && flock -n "$LF_LOCKFD" || die "já há outra execução de '$1'"; }

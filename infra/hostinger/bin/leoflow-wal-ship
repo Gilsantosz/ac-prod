@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # leoflow-wal-ship - envia ao R2 os segmentos de WAL arquivados pelo Postgres (archive_command grava *.gz no spool).
 # Roda a cada minuto (cron). Segmentos só saem do spool depois de enviados com sucesso (rclone move).
-# Restaurar (PITR): restore_command = 'gunzip -c /caminho/wal/%f.gz > %p' com os arquivos baixados de <prefixo>/wal/.
+# Restaurar (PITR): restore_command = 'gunzip -c /caminho/wal/%f.gz > %p' com os arquivos baixados de <prefixo>/wal/<system_identifier>/.
+# Sem R2 configurado: modo local (o spool guarda 8 dias).
 set -euo pipefail
 LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
@@ -10,9 +11,16 @@ LF_TAG=wal-ship
 load_leoflow_env
 SPOOL=$LF_HOME/wal-spool; STATE=$LF_HOME/state; mkdir -p "$STATE"
 lf_lock wal-ship
-[ -n "$(ls -A "$SPOOL" 2>/dev/null)" ] || { date +%s >"$STATE/last-wal-ship"; exit 0; }  # nada a enviar = sucesso
+# só os .gz contam (o arquivo PAUSED do `migrate restore` não é WAL)
+[ -n "$(find "$SPOOL" -maxdepth 1 -name '*.gz' -print -quit 2>/dev/null)" ] || { date +%s >"$STATE/last-wal-ship"; exit 0; }  # nada a enviar = sucesso
+if ! r2_ready; then
+  # modo local (sem R2): mantém 8 dias de WAL no spool (cobre a base física semanal) e não deixa o disco encher
+  find "$SPOOL" -maxdepth 1 -name '*.gz' -mtime +8 -delete
+  date +%s >"$STATE/last-wal-ship"; exit 0
+fi
 r2_env
-if rclone move "$SPOOL" "$(r2_path wal)" --include '*.gz' --min-age 5s --transfers 4 --log-level ERROR; then
+sysid=$(pg_sysid); [ -n "$sysid" ] || die "não li o system_identifier do Postgres"
+if rclone move "$SPOOL" "$(r2_path "wal/$sysid")" --include '*.gz' --min-age 5s --transfers 4 --log-level ERROR; then
   date +%s >"$STATE/last-wal-ship"
 else
   die "falha ao enviar WAL ao R2 (o monitor alerta se o spool envelhecer)"

@@ -43,6 +43,7 @@ else
 fi
 # spool de WAL envelhecendo (envio ao R2 parado)
 old=$(find "$LF_HOME/wal-spool" -name '*.gz' -mmin +15 2>/dev/null | wc -l)
+r2_ready || old=0   # modo local (sem R2): o spool guarda 8 dias de propósito
 if [ "$old" -gt 0 ]; then raise walspool "WAL parado no spool: $old arquivo(s) com mais de 15 min (envio ao R2 falhando)."; else clear_ walspool; fi
 spool_mb=$(du -sm "$LF_HOME/wal-spool" 2>/dev/null | cut -f1)
 if [ "${spool_mb:-0}" -gt 20000 ]; then raise walspool_tam "Spool de WAL com ${spool_mb} MB (>20 GB): envio ao R2 parado ou R2 não configurado."; else clear_ walspool_tam; fi
@@ -54,6 +55,9 @@ host=$(env_get "$LF_STACK/.env" PROXY_DOMAIN | cut -d, -f1 | tr -d ' ')
 if [ -n "$host" ] && ! curl -fsS -m 15 "https://$host/healthz" >/dev/null 2>&1; then raise https "HTTPS de https://$host/healthz FALHOU (DNS/certificado/Caddy)."; else clear_ https; fi
 # sqlgate expirado -> fecha
 if [ -f "$LF_ETC/sqlgate.expiry" ] && [ "$now" -gt "$(cat "$LF_ETC/sqlgate.expiry")" ]; then "$LF_BIN/leoflow" sqlgate off || true; fi
+# arquivamento pausado esquecido (migrate restore interrompido) = sem PITR
+if [ -n "$(find "$LF_HOME/wal-spool/PAUSED" -mmin +240 2>/dev/null)" ]; then raise walpausado "Arquivamento de WAL PAUSADO há mais de 4 h (arquivo wal-spool/PAUSED): sem PITR."; else clear_ walpausado; fi
+if r2_ready; then clear_ semr2; else raise semr2 "R2 não configurado: backups e WAL só no disco do servidor (configure R2_* em até 1 semana)."; fi
 # heartbeat
 [ -n "${HEARTBEAT_URL:-}" ] && curl -fsS -m 10 -o /dev/null "$HEARTBEAT_URL" || true
 exit 0
