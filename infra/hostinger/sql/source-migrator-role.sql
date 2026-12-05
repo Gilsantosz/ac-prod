@@ -17,7 +17,7 @@ alter role lf_migrator set statement_timeout = '0';
 alter role lf_migrator set idle_in_transaction_session_timeout = '0';
 alter role lf_migrator set default_transaction_read_only = on;     -- trava de segurança: sem escrita por engano
 grant pg_read_all_data to lf_migrator;                              -- SELECT em tudo (inclui schemas auth/storage/private)
-grant pg_read_all_settings to lf_migrator;
+-- (pg_read_all_settings: o postgres do gerenciado NÃO pode conceder, "Only roles with the ADMIN option"; não faz falta ao dump)
 alter role lf_migrator bypassrls;                                   -- ver "Por que BYPASSRLS" acima
 
 -- ---------- Vault: leitura dos segredos descriptografados (A CONFIRMAR se o postgres pode conceder) ----------
