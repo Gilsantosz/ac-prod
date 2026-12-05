@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Gera infra/hostinger/post-install.sh = "bootstrap" legível (configuração NÃO secreta + extração) + carga embutida.
 # A carga é um tar.xz em base64, determinístico, com cópias SEM COMENTÁRIOS de installer.sh, bin/, compose/, sql/
-# (menos source-*.sql) e VERSIONS; os comentários ficam nos fontes do repositório. O limite da Hostinger é 48 KB = 49152 bytes.
+# (menos source-*.sql) e VERSIONS; os comentários ficam nos fontes do repositório. O caminho oficial é o bootstrap
+# (bootstrap-post-install.sh, 2 KB) que baixa este arquivo do GitHub: o limite de 48 KB da Hostinger vale só para o bootstrap.
+# Acima de 48 KB este arquivo deixa de caber como post-install direto (alternativa sem GitHub): o build avisa.
 # Linhas "#:" dos scripts são mantidas: são o texto de ajuda (--help) de cada comando.
 #   bash build-post-install.sh           gera/atualiza post-install.sh
 #   bash build-post-install.sh --check   falha se o post-install.sh versionado não for igual ao gerado dos fontes
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-LIMIT=49152
+LIMIT=98304; HOSTINGER=49152
 
 stage=$(mktemp -d); tmp=$(mktemp); trap 'rm -rf "$stage" "$tmp"' EXIT
 mkdir -p "$stage/bin" "$stage/compose" "$stage/sql"
@@ -68,7 +70,8 @@ size=$(stat -c %s "$tmp")
 case ${1:-} in
   --check)
     cmp -s "$tmp" post-install.sh || { echo "ERRO: post-install.sh está desatualizado em relação aos fontes (rode build-post-install.sh)" >&2; exit 1; }
-    echo "OK: post-install.sh em dia ($size bytes, limite $LIMIT)" ;;
+    echo "OK: post-install.sh em dia ($size bytes, limite $LIMIT)"
+    [ "$size" -le "$HOSTINGER" ] || echo "AVISO: $size bytes > 48 KB: só pelo bootstrap (não cabe como post-install direto)" ;;
   *)
     cp "$tmp" post-install.sh; chmod 755 post-install.sh
     echo "post-install.sh gerado: $size bytes (limite $LIMIT; folga $((LIMIT - size)))" ;;

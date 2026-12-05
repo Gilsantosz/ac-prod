@@ -31,7 +31,7 @@ Estimativas de duração são palpites até o ensaio medir de verdade.
 | Self-hosted | pasta `docker/` do `supabase/supabase` na tag `self-hosted/v0.8.6` (commit fixado em `VERSIONS`); Postgres `supabase/postgres:17.6.1.136` (mesma major da origem, exigência do `pg_restore`) | `infra/hostinger/VERSIONS` |
 | Operação | sem SSH para a sessão: API da Hostinger (post-install, recreate, Docker Manager com `content` e `environment` de até 8192 caracteres e 300 linhas de log) | coordenador |
 | Rede da sessão | o proxy da sessão **libera** `srv2241651.hstgr.cloud` (sqlgate modo A e `smoke public` funcionam). Nenhum outro host é necessário no plano principal; `189-12-103-2.sslip.io` só se o DNS do nome oficial falhar (seção 7, passo 7) | coordenador (05/12) |
-| Repositório | privado: o servidor não baixa nada dele; o kit viaja dentro do `post-install.sh` (tar.xz em base64, ~48,0 KB de 48 KB; o teste falha se passar) | `build-post-install.sh` |
+| Repositório | público: o bootstrap (id 8600, ~2 KB) baixa o `post-install.sh` do commit fixado e confere o sha256; o kit viaja dentro dele (tar.xz em base64, ~50 KB desde 05/12, acima dos 48 KB da Hostinger: só pelo bootstrap) | `build-post-install.sh` |
 | Quem mais escreve no banco | ninguém conectado como `mes_api`/`mes_leitura` hoje; `whatsapp-gateway` é um Worker da Cloudflare; `mes-api`/`mes-dashboard`: hospedagem desconhecida (render.com?) | coordenador |
 | Config do Auth da origem | não legível daqui: o kit assume `DISABLE_SIGNUP=true` (o app não chama `signUp`; usuários pela função `admin-users`) | revisão |
 
@@ -164,8 +164,7 @@ Tudo daqui é **[SESSÃO]** e não toca na produção.
    pacote e o reinício do serviço mata o instalador (o log para em "Setting up qemu-guest-agent"). O bootstrap agora roda o kit com
    `systemd-run --unit=leoflow-install`; para reexecutar num servidor já recriado, job com `chroot /host systemd-run ... /bin/bash -c
    'dpkg --configure -a; exec /bin/bash /post_install'` (projeto `lf-rerun-1` de 05/12). A alternativa sem GitHub tem o mesmo problema.
-   Alternativa sem GitHub: o `post-install.sh` inteiro como `content` (o arquivo tem ~48,0 KB de 48 KB; se a API recusar, encurtar
-   comentários do cabeçalho, nunca a carga).
+   Alternativa sem GitHub: deixou de existir em 05/12 (com o `acl-sync` o `post-install.sh` passou de 48 KB; o build avisa).
 3. `POST /api/vps/v1/virtual-machines/2241651/recreate` `{"template_id":1121,"post_install_script_id":<id>,"password":"<senha do passo 0.3>"}`.
    Apaga o disco (não há nada de valor); o firewall continua associado. Opcional `ssh_keys` para acesso humano: com chave autorizada o instalador
    passa a `PermitRootLogin prohibit-password` e desliga senha; **sem chave**, mantém o padrão da imagem (senha forte + fail2ban), para não trancar
@@ -243,7 +242,8 @@ o servidor lê o par pela `lf_migrator` e copia com `rclone` (S3 -> S3 local, `-
 ### 8.4 G2 (critérios de GO do ensaio)
 
 1. `preflight` sem erro; `restore` só com erros de objetos já existentes (schema `public`, extensões); `post` sem "AINDA aponta para supabase.co".
-2. `verify`: tabelas iguais (ou diferença explicada por escrita ao vivo), estrutura igual, arquivos do Storage = objetos, `cron.job` igual.
+2. `verify`: tabelas iguais (ou diferença explicada por escrita ao vivo), estrutura igual, arquivos do Storage = objetos, `cron.job` igual,
+   "permissões (ACL) iguais" (o `acl-sync` roda no `all`; sem ele o restore deixa anon com acesso a tudo no `public`).
 3. `storage-rest`: "53472 de 53472 copiados; falhas: 0" (ou a contagem real do `inventory`).
 4. `smoke local` e `smoke public` sem FALHA, incluindo login do usuário descartável e `ports` ok.
 5. `migrate vault`: 13 segredos no destino e nenhum `*_url` com `supabase.co`.

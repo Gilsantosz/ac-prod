@@ -10,6 +10,8 @@
 #:   copy-managed     auth.users/identities, storage.buckets/objects (ids preservados) por COPY
 #:   restore          pg_restore (WAL arquivado desligado durante a carga)
 #:   post             gatilhos/políticas em auth/storage/realtime, publicações, settings, pgmq, cron (INATIVO), reescrita de URLs
+#:   acl-sync [check] ACLs dos objetos e privilégios padrão do postgres nos schemas do app iguais aos da origem
+#:                    (o pg_restore só soma grants sobre o padrão do destino, que dá anon em tudo no public)
 #:   vault            copia os segredos servidor-a-servidor (valores nunca impressos), trocando URLs da origem
 #:   storage-probe    testa 1 objeto da origem SEM e COM o token da política temporária (sql/source-storage-read-open.sql)
 #:   storage-rest     copia os ARQUIVOS pela API REST (origem: anon + token da política temporária, ou SRC_SERVICE_KEY;
@@ -18,7 +20,7 @@
 #:   storage-meta     recopia da origem dono/owner_id/user_metadata/datas de storage.objects (rodado no fim de storage*)
 #:   analyze          ANALYZE no destino
 #:   verify [--strict]  contagem + impressão digital por tabela, estrutura e arquivos (--strict = virada: tudo exato)
-#:   all              prepare dump copy-managed restore post vault storage-rest analyze verify  (ensaio completo;
+#:   all              prepare dump copy-managed restore post acl-sync vault storage-rest analyze verify  (ensaio completo;
 #:                    MIG_STORAGE=s3 usa rclone S3; MIG_STORAGE=skip pula os arquivos)
 #:   freeze-check     confirma que a origem parou de receber escrita
 #:   cron-enable [ids] liga no destino os jobs que estavam ativos na origem ANTES do congelamento (lista salva pelo
@@ -313,6 +315,16 @@ SQL
   [ "$(dq -c "select count(*) from vault.decrypted_secrets where name like '%\_url' and decrypted_secret ~* 'supabase\.co'")" = 0 ] || warn "algum *_url do Vault ainda aponta para supabase.co"
 }
 
+acl_sync() { # acl_sync [check]: ACLs dos objetos e privilégios padrão do postgres nos schemas do app IGUAIS aos da origem
+  need_src; local q l; l=$(app_schemas | paste -sd, -); q=$(app_schemas | sed "s/.*/'&'/" | paste -sd, -)
+  {
+    printf '%s\n' "create temp table lf_acl(k text, o text, ow text, acl text);" '\copy lf_acl from stdin'
+    src psql -X -q -At -v ON_ERROR_STOP=1 -c "set search_path to ''" -c "\\copy (select 'r', format('%I.%I', n.nspname, c.relname), pg_get_userbyid(c.relowner), c.relacl::text from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ($q) and c.relkind in ('r','p','v','m','S','f') union all select 'f', format('%I.%I(%s)', n.nspname, p.proname, oidvectortypes(p.proargtypes)), pg_get_userbyid(p.proowner), p.proacl::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ($q) union all select 'd', n.nspname, d.defaclobjtype::text, d.defaclacl::text from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace where d.defaclrole = 'postgres'::regrole and n.nspname in ($q)) to stdout"
+    printf '%s\n' '\.' "select set_config('lf.apply', '${1:-apply}', false) is not null and set_config('lf.sch', '$l', false) is not null as ok;"
+    cat "$SQLD/acl-sync.sql"
+  } | dx -f - 2>&1 | { grep -E 'NOTICE|ERROR' || true; } | sed 's/^.*\(NOTICE\|ERROR\): *//' >&2
+}
+
 src_rclone() { # remote SRC por variáveis de ambiente; remote DST = Storage S3 do destino em loopback
   # Plano B sem a sessão ver a chave S3: o usuário grava o par no Vault da ORIGEM (painel) como lf_mig_s3_access_key_id e
   # lf_mig_s3_secret_access_key; o servidor lê pela lf_migrator. O 'migrate vault' nunca copia lf_mig_*.
@@ -481,6 +493,7 @@ verify() {
   local so do_; so=$(sq -c "select count(*) from storage.objects"); do_=$(find "$LF_STACK/volumes/storage" -type f 2>/dev/null | wc -l)
   [ "$so" = "$do_" ] && echo "  arquivos do Storage: $do_ = $so objetos" || { echo "  ARQUIVOS DO STORAGE: $do_ no disco x $so objetos na origem"; ndiff=$((ndiff+1)); }
   local ia ib; ia=$(sq -c "select count(*) from cron.job"); ib=$(dq -c "select count(*) from cron.job"); [ "$ia" = "$ib" ] && echo "  cron.job: $ib" || { echo "  CRON: origem $ia x destino $ib"; ndiff=$((ndiff+1)); }
+  acl_sync check && echo "  permissões (ACL) iguais" || { echo "  PERMISSÕES (ACL) DIFEREM: leoflow migrate acl-sync"; ndiff=$((ndiff+1)); }
   t_end verify
   if [ "$ndiff" -eq 0 ]; then log "VERIFICAÇÃO: TUDO IGUAL"; return 0; fi
   if [ $strict -eq 1 ]; then die "VERIFICAÇÃO --strict: $ndiff diferença(s). NO-GO."; fi
@@ -538,7 +551,7 @@ scan_urls() {
 }
 
 all() {
-  preflight; inventory >/dev/null; prepare; dump; copy_managed; restore; post; vault
+  preflight; inventory >/dev/null; prepare; dump; copy_managed; restore; post; acl_sync; vault
   case ${MIG_STORAGE:-auto} in
     rest) storage_rest ;; s3) storage ;; skip) warn "arquivos do Storage PULADOS (MIG_STORAGE=skip)" ;;
     auto) if [ -n "${SRC_STORAGE_TOKEN:-}${SRC_SERVICE_KEY:-}" ]; then storage_rest
@@ -552,7 +565,7 @@ all() {
 [ "${LF_MIGRATE_SOURCE_ONLY:-0}" = 1 ] && return 0 2>/dev/null
 case ${1:-} in
   preflight) preflight ;; inventory) inventory ;; prepare) prepare ;; dump) dump ;; copy-managed) copy_managed ;;
-  restore) restore ;; post) post ;; vault) vault ;; storage) storage ;; storage-rest) storage_rest ;; storage-probe) storage_probe ;;
+  restore) restore ;; post) post ;; acl-sync) shift; acl_sync "$@" ;; vault) vault ;; storage) storage ;; storage-rest) storage_rest ;; storage-probe) storage_probe ;;
   storage-meta) storage_meta ;; analyze) analyze ;;
   verify) shift; verify "$@" ;; all) all ;; freeze-check) freeze_check ;; cron-enable) shift; cron_enable "$@" ;; reset) reset ;;
   delta) shift; delta "$@" ;; scan-urls) scan_urls ;; rewrite-urls) need_src; rewrite_urls "$(old_url)" "$(new_url)" ;;

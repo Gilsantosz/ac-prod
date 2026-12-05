@@ -35,6 +35,40 @@ insert into storage.objects select gen_random_uuid(), 'b1', 'f'||g||'.jpg', json
 insert into public.lotes(dono,nome,extra) select id, 'lote '||email, 'çã "aspas", vírgula' from auth.users;
 insert into private.ws(lote,dado) select (g % 50)+1, repeat('x', 100) || g from generate_series(1,5000) g;
 SQL
+# ACL: papéis do Supabase; origem com padrão TRANCADO (sem anon) e destino com o padrão do init do Supabase (anon em tudo)
+for port in 5441 5442; do
+  $P -h 127.0.0.1 -p $port -U postgres -qAt -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin; end if;
+end $$;
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
+drop table if exists public.acl_aberta, public.acl_padrao, public.acl_restrita cascade;
+drop function if exists public.acl_fn_publica(), public.acl_fn_fechada(), public.acl_fn_padrao();
+drop type if exists public.acl_tipo cascade;
+SQL
+done
+$P -h 127.0.0.1 -p 5442 -U postgres -qAt -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on functions to anon, authenticated, service_role;
+SQL
+$P -h 127.0.0.1 -p 5441 -U postgres -qAt -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+alter default privileges for role postgres in schema public grant all on tables to authenticated, service_role;
+alter default privileges for role postgres in schema public grant all on sequences to authenticated, service_role;
+alter default privileges for role postgres in schema public grant execute on functions to service_role;
+create table public.acl_padrao(id bigserial primary key);
+create table public.acl_aberta(id int); grant select on public.acl_aberta to anon;
+create table public.acl_restrita(id int); revoke all on public.acl_restrita from authenticated; grant select on public.acl_restrita to authenticated with grant option;
+create function public.acl_fn_padrao() returns int language sql as $f$ select 1 $f$;
+create function public.acl_fn_fechada() returns int language sql as $f$ select 2 $f$; revoke execute on function public.acl_fn_fechada() from public;
+create type public.acl_tipo as enum ('a', 'b');
+create function public.acl_fn_tipo(x public.acl_tipo, y character varying) returns int language sql as $f$ select 4 $f$; revoke execute on function public.acl_fn_tipo(public.acl_tipo, varchar) from public; grant execute on function public.acl_fn_tipo(public.acl_tipo, varchar) to authenticated;
+create function public.acl_fn_publica() returns int language sql as $f$ select 3 $f$; revoke execute on function public.acl_fn_fechada() from public; grant execute on function public.acl_fn_publica() to anon;
+SQL
 export LF_MIGRATE_SOURCE_ONLY=1
 # shellcheck disable=SC1091
 source bin/leoflow-migrate
@@ -46,6 +80,12 @@ dump >/dev/null 2>&1 && ok "dump -Fd -j (schemas do app: $(app_schemas | paste -
 restore >/dev/null 2>"$T/restore.err" || true
 [ "$(dq -c "select count(*) from private.ws")" = 5000 ] && ok "restore: private.ws 5000 linhas" || { echo "FALHA restore"; cat "$T/restore.err"; exit 1; }
 [ "$(dq -c "select extra from public.lotes limit 1")" = 'çã "aspas", vírgula' ] && ok "texto com aspas/vírgula/acentos preservado" || echo "FALHA texto"
+acl_n() { $P -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$1" -U postgres -qAt -c "select c.relname || ':' || coalesce((select string_agg(regexp_replace(a::text, '/.*$', ''), ',' order by a::text) from unnest(c.relacl) a), '-') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname like 'acl_%' union all select p.proname || ':' || coalesce((select string_agg(regexp_replace(a::text, '/.*$', ''), ',' order by a::text) from unnest(p.proacl) a), '-') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'acl_%' union all select 'padrao:' || d.defaclobjtype::text || ':' || (select string_agg(regexp_replace(a::text, '/.*$', ''), ',' order by a::text) from unnest(d.defaclacl) a) from pg_default_acl d where d.defaclnamespace = 'public'::regnamespace order by 1"; }
+[ "$(dq -c "select count(*) from pg_class where relname = 'acl_padrao' and relacl::text like '%anon=%'")" = 1 ] && ok "cenário reproduzido: restore deixou anon na tabela que a origem não abre" || echo "AVISO: cenário de ACL não reproduziu"
+acl_sync check 2>/dev/null && { echo "FALHA: acl-sync check não acusou diferença"; exit 1; } || ok "acl-sync check acusa ACL diferente da origem"
+acl_sync 2>&1 | grep -q 'corrigidos' && ok "acl-sync aplicado" || { echo "FALHA acl-sync"; acl_sync; exit 1; }
+acl_sync check 2>/dev/null && ok "acl-sync check: destino igual à origem" || { echo "FALHA: acl-sync check depois de corrigir"; acl_sync check; exit 1; }
+if [ "$(acl_n 5441)" = "$(acl_n 5442)" ]; then ok "ACL normalizada de tabelas, funções e padrão do public idêntica nos dois lados"; else echo "FALHA ACL:"; diff <(acl_n 5441) <(acl_n 5442); exit 1; fi
 INV=$T/inv; mkdir -p "$INV"
 # fp_run usa as tabelas do app + auth/storage; cron/vault não existem no fixture, então só comparamos as tabelas
 fp_run src >"$INV/s.txt" 2>/dev/null; fp_run dst >"$INV/d.txt" 2>/dev/null

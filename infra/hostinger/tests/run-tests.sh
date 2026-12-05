@@ -23,7 +23,8 @@ for j in jobs/*.yml; do
   [ "$(wc -c <"$j")" -le 8192 ] && ok "$j <= 8192 caracteres" || bad "$j passa de 8192 caracteres (limite do Docker Manager)"
 done
 
-bash build-post-install.sh --check && ok "post-install.sh em dia e <= 48 KB" || bad "post-install.sh"
+bash build-post-install.sh --check && ok "post-install.sh em dia (instalação pelo bootstrap)" || bad "post-install.sh"
+[ "$(wc -c <bootstrap-post-install.sh)" -le 49152 ] && ok "bootstrap <= 48 KB (limite da Hostinger)" || bad "bootstrap passa de 48 KB"
 
 # merge do compose (upstream fixado + overlay do Caddy + override do kit)
 if [ -n "${SB_DOCKER_DIR:-}" ] && [ -f "$SB_DOCKER_DIR/docker-compose.yml" ] && command -v docker >/dev/null; then
