@@ -270,7 +270,7 @@ Pré-condições: G2 verde; **[USUÁRIO]** confirma por escrito o início; polí
 | 10 | `LF_CMD=smoke public`; **[USUÁRIO]** entra com a própria conta num preview do frontend apontado ao servidor novo (URL do preview em `LF_ADDITIONAL_REDIRECT_URLS`) | login ou leitura falhou | n/a |
 | 11 | `LF_CMD=migrate delta baseline` e **abertura**: merge do PR do coordenador (seção 13) e deploy | CI vermelho | nível 2 |
 | 12 | `LF_CMD=migrate cron-enable <jobs_ativos do passo 2>`: liga no destino só esses jobs e grava `CUTOVER_DONE` (`reset` passa a ser recusado) | "jobs inexistentes no destino" | desligando de novo |
-| 13 | `smoke public`, `doctor`, observar `monitor` por 30 min; `sqlgate off` | | n/a |
+| 13 | `smoke public`, `doctor`, observar `monitor` por 30 min; `sqlgate off` | `doctor` mostra falhas do cron e erros do pg_net dos últimos 15 min e testa o pg_net na URL pública e no gateway interno: os dois têm de responder (virada de 05/12: filas pgmq ausentes e `/etc/hosts` com o domínio em 127.0.1.1; corrigidos por `migrate pgmq` e `hosts-fix`) | n/a |
 
 Ordem de segurança: cron só depois da abertura e do smoke (nada de e-mail/Telegram/WhatsApp duplicado). Os jobs da origem **ficam desligados**
 até um rollback.
@@ -382,7 +382,7 @@ completa (servidor perdido -> novo com os dados) **não** foi ensaiada: `recreat
 
 ## Apêndice A. Comandos `leoflow` (uso em jobs: `LF_CMD=<comando>`)
 
-`stack render|up|down|restart|ps|logs|pull|wait` | `kit apply|update` | `psql` `sql` | `ports` `doctor` `status` | `log [linhas] [prefixo]` | `secrets set` |
+`stack render|up|down|restart|ps|logs|pull|wait` | `kit apply|update` | `psql` `sql` | `ports` `doctor` `status` `hosts-fix` | `log [linhas] [prefixo]` | `secrets set` |
 `sqlgate on [h]|off|status` | `unban` | `domain set <host>[,<host2>]` | `keys public` | `age-key export` | `backup daily|base|storage|prune|restore-test|list` |
 `migrate preflight|inventory|prepare|dump|copy-managed|restore|post|vault|storage-probe|storage-rest|storage-meta|storage|analyze|verify [--strict]|all|freeze-check|cron-enable [ids]|delta [baseline]|reset|scan-urls|rewrite-urls` |
 `functions sync db <sha256>|sync repo|sync url|status|restart|keygen` | `smoke [local|public]`.
