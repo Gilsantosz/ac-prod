@@ -50,7 +50,7 @@ export const BATTERY = [
   { id: 'ultima-bipagem', categoria: 'coleta', pergunta: 'Qual foi a última bipagem?', rota: 'receita:movimentacoes', espera: ['Embalagem', 'Operador Teste A'] },
   { id: 'coleta-parada', categoria: 'coleta', pergunta: 'A coleta do Corte está parada?', rota: 'receita:movimentacoes', espera: ['Corte', 'parada'] },
   { id: 'quem-bipou', categoria: 'coleta', pergunta: 'Quem bipou por último na Usinagem CNC?', rota: 'receita:movimentacoes', espera: ['Operador Teste B'] },
-  { id: 'bipagens-hoje', categoria: 'coleta', pergunta: 'Quantas bipagens teve hoje na Embalagem?', rota: 'agente', ferramentas: ['consultar_dados', 'agrupar_dados', 'ultimas_movimentacoes'], espera: ['1'], reserva: null },
+  { id: 'bipagens-hoje', categoria: 'coleta', pergunta: 'Quantas bipagens teve hoje na Embalagem?', rota: 'agente', ferramentas: ['consultar_dados', 'agrupar_dados', 'ultimas_movimentacoes'], espera: ['\\b(1|uma)\\b'], reserva: null },
   // ---------------------------------------------------------------- reposições
   { id: 'reposicoes-abertas', categoria: 'reposicoes', pergunta: 'Quantas reposições estão abertas?', rota: 'receita:reposicoes', espera: ['7', 'manuseio'] },
   { id: 'reposicoes-lote', categoria: 'reposicoes', pergunta: 'Quantas reposições estão abertas no lote 90010?', rota: 'receita:reposicoes', espera: ['\\*\\*5 reposições'] },

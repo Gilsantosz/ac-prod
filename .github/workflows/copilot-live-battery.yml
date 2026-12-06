@@ -57,6 +57,8 @@ jobs:
           LIVE_WORKER_URL: http://127.0.0.1:8787/
           LIVE_LIMIT: ${{ inputs.limite || '12' }}
           LIVE_IDS: ${{ inputs.perguntas || '' }}
+          # Num push, "[live: id1 id2]" na mensagem do commit escolhe as perguntas.
+          LIVE_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
         run: node tests/ai/copilot-live-battery.mjs $LIVE_IDS
       - name: Registro do wrangler dev (só em falha)
         if: failure()

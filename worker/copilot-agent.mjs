@@ -372,6 +372,22 @@ const digitsIn = (text) => new Set(String(text).match(/\d{5,}/g) || []);
 const numbersIn = (text) => (String(text).replace(/(\d)\.(?=\d{3}\b)/g, '$1').replace(/(\d),(\d)/g, '$1.$2')
   .match(/\d+(?:\.\d+)?/g) || []).map(Number);
 
+/**
+ * Percentuais calculados a partir dos números que a própria resposta cita e que existem
+ * nos dados (ex.: 640 contra 700 = -8,6%; 4 de 7 = 57%; 4 e 3 = 57% e 43% do total).
+ * Só números citados entram, para a conta não "achar" qualquer percentual por acaso.
+ */
+function derivedPercents(answer, values) {
+  const known = new Set(values);
+  const cited = [...new Set(numbersIn(String(answer).replace(/\d+(?:[.,]\d+)?\s?%/g, '')))].filter((value) => value > 0 && known.has(value)).slice(0, 30);
+  const out = [];
+  const add = (part, whole) => { if (whole > 0) { const ratio = (part / whole) * 100; out.push(ratio, Math.abs(ratio - 100)); } };
+  for (const a of cited) for (const b of cited) {
+    add(a, b);
+    for (const c of cited) if (c !== b) add(a, b + c);
+  }
+  return out;
+}
 export function unsupportedFigures(answer, sources) {
   const source = sources.join('\n');
   const codes = digitsIn(source); const values = numbersIn(source);
@@ -380,9 +396,10 @@ export function unsupportedFigures(answer, sources) {
     if (!codes.has(code) && ![...codes].some((known) => known.endsWith(code) || code.endsWith(known))) missing.push(code);
   }
   const percents = String(answer).replace(/(\d),(\d)/g, '$1.$2').match(/\d+(?:\.\d+)?(?=\s?%)/g) || [];
+  const derived = derivedPercents(answer, values);
   for (const percent of percents) {
     const value = Number(percent);
-    if (!values.some((known) => Math.abs(known - value) <= 1)) missing.push(`${percent}%`);
+    if (!values.some((known) => Math.abs(known - value) <= 1) && !derived.some((known) => Math.abs(known - value) <= 1)) missing.push(`${percent}%`);
   }
   return [...new Set(missing)];
 }

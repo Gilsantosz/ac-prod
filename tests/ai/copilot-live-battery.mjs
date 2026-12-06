@@ -18,7 +18,9 @@ const token = process.env.CLOUDFLARE_API_TOKEN; const account = process.env.CLOU
 const workerUrl = process.env.LIVE_WORKER_URL;
 if (!workerUrl && (!token || !account)) { console.error('Defina LIVE_WORKER_URL, ou CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID.'); process.exit(2); }
 const limit = Math.max(1, Math.min(40, Number(process.env.LIVE_LIMIT) || 12));
-const only = process.argv.slice(2);
+// Ids pela linha de comando ou, num push, pela mensagem do commit: "[live: id1 id2]".
+const fromCommit = (process.env.LIVE_COMMIT_MESSAGE || '').match(/\[live:\s*([^\]]+)\]/)?.[1].split(/\s+/).filter(Boolean) || [];
+const only = process.argv.length > 2 ? process.argv.slice(2) : fromCommit;
 
 const usage = { prompt: 0, completion: 0, calls: 0, lastError: '' };
 // O mesmo contrato do binding AI do Worker, pela API REST da conta.
@@ -81,6 +83,7 @@ for (const item of items) {
 const neurons = Math.round(usage.prompt * 0.35 / 0.011 / 1000 + usage.completion * 0.75 / 0.011 / 1000);
 report.splice(3, 0, `Resultado: ${passed}/${items.length} · ${usage.prompt} tokens de entrada, ${usage.completion} de saída · ~${neurons} neurons da cota grátis de 10.000.`, '');
 console.log(`\n${passed}/${items.length} ok · ~${neurons} neurons`);
+// As respostas vão também para o log (dados fictícios), para ler o resultado pela API.
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report.join('\n')}\n`);
-else console.log(report.join('\n'));
+console.log(`::group::Respostas completas\n${report.join('\n')}\n::endgroup::`);
 process.exitCode = passed === items.length ? 0 : 1;

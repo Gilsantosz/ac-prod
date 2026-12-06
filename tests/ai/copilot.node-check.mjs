@@ -261,6 +261,12 @@ test('figures: codes and percentages must come from the consulted data', () => {
  assert.deepEqual(unsupportedFigures('O lote 16081 está em 80,4% (faltam 20 peças).', data), []);
  assert.deepEqual(unsupportedFigures('O lote 16099 está em 95%.', data), ['16099', '95%']);
  assert.deepEqual(unsupportedFigures('Atualizado em 2026-11-29.', data), []);
+ // Percentuais calculados com números citados e existentes nos dados são aceitos.
+ const production = ['{"hoje":{"cnc":640},"ontem":{"cnc":700},"reposicoes":[{"motivo":"manuseio","registros":4},{"motivo":"alerta","registros":3}]}'];
+ assert.deepEqual(unsupportedFigures('A CNC fez 640 hoje contra 700 ontem: queda de 8,6%.', production), []);
+ assert.deepEqual(unsupportedFigures('Manuseio: 4 reposições (57%); alerta: 3 (43%).', production), []);
+ assert.deepEqual(unsupportedFigures('A CNC fez 640 hoje: queda de 23%.', production), ['23%']);
+ assert.deepEqual(unsupportedFigures('A CNC fez 650 contra 700 ontem: queda de 7%.', production), ['7%']);
 });
 function lotsFetcher() {
  const LOT = '33333333-3333-4333-8333-333333333333';
