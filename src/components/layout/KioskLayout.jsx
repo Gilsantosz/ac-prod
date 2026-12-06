@@ -14,7 +14,7 @@ export default function KioskLayout({ children }) {
   }, []);
 
   return (
-    <div className="min-h-screen w-full overflow-hidden bg-background text-foreground transition-colors duration-200">
+    <div className="min-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full overflow-hidden bg-background text-foreground transition-colors duration-200">
       {children}
     </div>
   );
