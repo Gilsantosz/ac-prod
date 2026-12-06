@@ -12,7 +12,7 @@ load_leoflow_env
 usage() {
   cat <<'EOF'
 leoflow stack  render|up|down|restart [serviço]|ps|logs <serviço> [linhas]|pull|wait
-leoflow kit    apply | update <url> <sha256>       aplica os modelos do kit na pilha / atualiza o kit por um pacote
+leoflow kit    apply | update <url> <sha256>       aplica os modelos do kit na pilha / atualiza o kit (post-install.sh do GitHub num commit)
 leoflow psql   [args do psql]                       psql como supabase_admin no Postgres NOVO (socket local)
 leoflow sql                                         executa o SQL de $LF_SQL (ou do stdin) no Postgres NOVO
 leoflow ports | doctor | status                     auditoria de portas / saúde da pilha
@@ -107,6 +107,7 @@ kit_apply() {
     '@reboot      root sleep 30; /opt/leoflow/bin/leoflow hosts-fix >>/opt/leoflow/logs/hosts-fix.log 2>&1' \
     '*/15 * * * * root /opt/leoflow/bin/leoflow hosts-fix >>/opt/leoflow/logs/hosts-fix.log 2>&1' >/etc/cron.d/leoflow-hosts
   chmod 644 /etc/cron.d/leoflow-hosts
+  "$LF_BIN/leoflow-functions" schedule on   # Edge Functions: publica sozinho quando o main do GitHub muda (fora do turno)
   hosts_fix
   log "modelos do kit aplicados em $d"
 }
@@ -115,6 +116,11 @@ kit_update() {
   tmp=$(mktemp)
   curl -fsSL --max-time 180 "$url" -o "$tmp"
   echo "$sha  $tmp" | sha256sum -c - >/dev/null || { rm -f "$tmp"; die "sha256 do pacote não confere"; }
+  # aceita o próprio post-install.sh do repositório (raw do GitHub num commit fixo) ou só a carga em base64
+  if [ "$(head -c2 "$tmp")" = '#!' ]; then
+    sed -n '/^cat <<.LF_PAYLOAD_EOF.$/,/^LF_PAYLOAD_EOF$/p' "$tmp" | sed '1d;$d' >"$tmp.b64" && mv "$tmp.b64" "$tmp"
+    [ -s "$tmp" ] || { rm -f "$tmp"; die "carga do kit não encontrada no post-install.sh"; }
+  fi
   base64 -d <"$tmp" | tar -xJ -C "$LF_HOME" --no-same-owner
   rm -f "$tmp"
   kit_apply

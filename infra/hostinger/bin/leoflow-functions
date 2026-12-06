@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 #: leoflow-functions - código e segredos das Edge Functions no servidor novo (edge-runtime, pasta volumes/functions/).
-#:   keygen                 gera a chave de deploy (somente leitura) e imprime a parte PÚBLICA para cadastrar no GitHub do repositório
-#:   sync repo [ref]        git (SSH com a chave de deploy) -> copia supabase/functions/* para volumes/functions/ e reinicia
+#:   sync repo [ramo|tag]   busca supabase/functions do GitHub (padrão: main), instala em volumes/functions/ e recria o edge-runtime.
+#:                          Repositório público: HTTPS sem chave nem segredo. Com a chave de deploy (repositório privado): SSH.
+#:   auto                   (cron a cada 10 min, /etc/cron.d/leoflow-functions) confere o main do GitHub e, se supabase/functions
+#:                          mudou, publica sozinho, mas só nas horas de LF_FUNCTIONS_AUTO_HOURS (Brasília; padrão 22h às 5h, fora
+#:                          do turno). Fora delas registra "aguardando" uma vez e espera. Também avisa de migrações ainda não aplicadas.
+#:   schedule on|off        liga/desliga o cron do `auto` (o `kit apply` liga)
+#:   keygen                 só para repositório PRIVADO: gera a chave de deploy (somente leitura) e imprime a parte PÚBLICA
 #:   sync url <url> <sha256>   alternativa: pacote tar.gz (base64 opcional) baixado de uma URL, com sha256 conferido
 #:   sync db <sha256>       SEM chave nem host novo: a sessão grava o tar.gz em base64 em lf_admin.blob (pelo sqlgate) e
 #:                          o servidor monta, confere o sha256, instala e apaga o schema lf_admin (receita no roteiro, Fase 1)
 #: Funções fora da produção (LF_FUNCTIONS_SKIP) não são instaladas: hoje as 4 pastas que não estão publicadas.
-#:   status                 lista as funções instaladas e quais são públicas (verify_jwt=false)
+#:   status                 lista as funções instaladas, quais são públicas (verify_jwt=false) e o commit publicado pelo GitHub
 #:   restart                recria o contêiner do edge-runtime (necessário depois de mudar functions.env)
 #: O roteador oficial (volumes/functions/main/index.ts) NUNCA é sobrescrito: o instalador aplica o patch de PUBLIC_FUNCTIONS.
 set -euo pipefail
@@ -21,6 +26,11 @@ KEY=$LF_ETC/deploy_key
 KH=$LF_ETC/known_hosts
 REPO=${FN_REPO:-Gilsantosz/ac-prod}
 GH_FP=${GITHUB_SSH_FP:-SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU}   # fingerprint ed25519 do github.com (docs.github.com; A CONFIRMAR)
+STATE=$LF_ETC/functions.deployed   # "<commit> <tree de supabase/functions>" do último código publicado pelo GitHub
+PENDING=$LF_ETC/functions.pending  # main com funções novas esperando a janela (para registrar uma vez só)
+MIGBASE=$LF_ETC/migrations.baseline # migrações antigas fora do registro do banco na 1ª conferência (não viram aviso)
+HOURS=${LF_FUNCTIONS_AUTO_HOURS:-22,23,0,1,2,3,4,5}
+CRON=/etc/cron.d/leoflow-functions
 
 SKIP=${LF_FUNCTIONS_SKIP-ai-analyze-production,export-report-file,generate-report,pcp-import-engine}
 # `docker compose restart` reaproveita o contêiner com o ambiente da criação e NÃO relê functions.env (env_file):
@@ -32,12 +42,18 @@ install_tree() { # install_tree <pasta com as funções>  (preserva main/)
   for d in "$src"/*/; do
     d=${d%/}; b=$(basename "$d"); [ "$b" = main ] && continue
     case ",$SKIP," in *",$b,"*) rm -rf "${FN:?}/$b"; log "  pulada (não publicada na produção): $b"; continue ;; esac
-    rsync -a --delete "$d/" "$FN/$b/"; n=$((n+1))
+    # checagens explícitas: chamada dentro de `x || y` a função roda sem set -e e um erro passaria calado
+    rsync -a --delete "$d/" "$FN/$b/" || die "cópia de $b falhou"; n=$((n+1))
   done
-  [ -f "$src/deno.json" ] && cp -f "$src/deno.json" "$FN/deno.json" || true
+  if [ -f "$src/deno.json" ]; then cp -f "$src/deno.json" "$FN/deno.json" || die "cópia do deno.json falhou"; fi
   log "$n diretórios copiados para $FN"
-  reload_functions >/dev/null 2>&1
+  reload_functions >/dev/null 2>&1 || die "o edge-runtime não foi recriado (veja: leoflow stack logs functions)"
   log "edge-runtime recriado"
+}
+# O contêiner recriado precisa ficar de pé, sem reinícios (o roteador main/ que não sobe derruba o edge-runtime).
+functions_up() {
+  sleep 20
+  [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' supabase-edge-functions 2>/dev/null)" = "true 0" ]
 }
 
 keygen() {
@@ -46,19 +62,106 @@ keygen() {
   cat "$KEY.pub"
 }
 
+# Repositório público: HTTPS anônimo (nada de chave nem segredo no servidor). Com a chave de deploy: SSH com o
+# fingerprint do github.com fixado. GIT_URL fica definido para os comandos seguintes.
+git_source() {
+  export GIT_TERMINAL_PROMPT=0
+  if [ -f "$KEY" ]; then
+    ssh-keyscan -t ed25519 github.com 2>/dev/null >"$KH.new"
+    [ "$(ssh-keygen -lf "$KH.new" | awk '{print $2}')" = "$GH_FP" ] || { rm -f "$KH.new"; die "fingerprint do github.com não confere com o esperado"; }
+    mv "$KH.new" "$KH"
+    export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=yes"
+    GIT_URL="git@github.com:$REPO.git"
+  else
+    GIT_URL="https://github.com/$REPO.git"
+  fi
+}
+
+# fetch_functions <ramo|tag> <pasta>: clone raso e esparso (só supabase/functions); imprime "<commit> <tree das funções>"
+fetch_functions() {
+  local ref=$1 dst=$2 c t
+  git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$ref" "$GIT_URL" "$dst" || die "não consegui baixar $REPO ($ref) do GitHub"
+  git -C "$dst" sparse-checkout set supabase/functions || die "sparse-checkout de supabase/functions falhou"
+  c=$(git -C "$dst" rev-parse HEAD); t=$(git -C "$dst" rev-parse HEAD:supabase/functions)
+  [[ $c =~ ^[0-9a-f]{40}$ && $t =~ ^[0-9a-f]{40}$ ]] || die "commit/tree inválidos ao baixar $ref"
+  printf '%s %s\n' "$c" "$t"
+}
+
+# Migrações do commit que ainda não estão em supabase_migrations.schema_migrations (só avisa; aplicar continua manual).
+# As que já faltavam no registro na 1ª conferência (aplicadas por fora antes da virada) ficam na base e não viram aviso.
+pending_migrations() {
+  local dir=$1 applied list
+  applied=$(psql_new -Atc "select version from supabase_migrations.schema_migrations" 2>/dev/null) || return 0
+  list=$(git -C "$dir" ls-tree --name-only HEAD supabase/migrations/ | sed -n 's#^supabase/migrations/\([0-9]\{14\}\)_.*\.sql$#\1 &#p' |
+    while read -r v f; do grep -qx "$v" <<<"$applied" || basename "$f"; done)
+  if [ ! -f "$MIGBASE" ]; then
+    printf '%s\n' "$list" >"$MIGBASE"
+    [ -z "$list" ] || log "base: $(grep -c . <<<"$list") migrações do repositório já estavam fora do registro do banco (sem aviso; lista em $MIGBASE)"
+    return 0
+  fi
+  grep -vxF -f "$MIGBASE" <<<"$list" | grep . || true
+}
+
+publish() { # publish <pasta do clone> "<commit> <tree>"
+  local dir=$1 ids=$2
+  log "publicando as funções do commit ${ids:0:12}"
+  install_tree "$dir/supabase/functions"
+  printf '%s\n' "$ids" >"$STATE" || die "não gravei $STATE"; rm -f "$PENDING"
+  if functions_up; then log "edge-runtime de pé com o commit ${ids:0:12}"
+  else lf_notify "funções do commit ${ids:0:12} publicadas, mas o edge-runtime não ficou de pé (leoflow stack logs functions)"; return 1; fi
+}
+
 sync_repo() {
-  local ref=${1:-main} tmp
-  [ -f "$KEY" ] || die "sem chave de deploy (rode: leoflow functions keygen e cadastre no GitHub)"
-  ssh-keyscan -t ed25519 github.com 2>/dev/null >"$KH.new"
-  [ "$(ssh-keygen -lf "$KH.new" | awk '{print $2}')" = "$GH_FP" ] || { rm -f "$KH.new"; die "fingerprint do github.com não confere com o esperado"; }
-  mv "$KH.new" "$KH"
+  local ref=${1:-main} tmp ids mig rc=0
+  lf_lock functions
+  git_source
   tmp=$(mktemp -d)
-  export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$KH -o StrictHostKeyChecking=yes"
-  git clone --quiet --depth 1 --filter=blob:none --sparse --branch "$ref" "git@github.com:$REPO.git" "$tmp/r"
-  git -C "$tmp/r" sparse-checkout set supabase/functions
-  log "commit das funções: $(git -C "$tmp/r" rev-parse --short HEAD)"
-  install_tree "$tmp/r/supabase/functions"
+  ids=$(fetch_functions "$ref" "$tmp/r") || { rm -rf "$tmp"; exit 1; }
+  publish "$tmp/r" "$ids" || rc=$?
+  mig=$(pending_migrations "$tmp/r" | paste -sd, -)
+  [ -z "$mig" ] || warn "migrações do $ref ainda não aplicadas no servidor: $mig"
   rm -rf "$tmp"
+  return "$rc"
+}
+
+in_window() { local h; h=$(TZ=America/Sao_Paulo date +%H); case ",$HOURS," in *",$((10#$h)),"*) return 0 ;; esac; return 1; }
+
+auto() {
+  local head cur pend tmp ids mig rc=0
+  lf_lock functions
+  git_source
+  head=$(git ls-remote "$GIT_URL" refs/heads/main 2>/dev/null | awk '{print $1}')
+  [[ $head =~ ^[0-9a-f]{40}$ ]] || die "não li o main de $REPO no GitHub"
+  cur=$(cat "$STATE" 2>/dev/null || true); pend=$(cat "$PENDING" 2>/dev/null || true)
+  [ "${cur%% *}" = "$head" ] && return 0                           # nada novo (silencioso: roda a cada 10 min)
+  [ "${pend%% *}" = "$head" ] && ! in_window && return 0            # já registrado; esperando a janela
+  tmp=$(mktemp -d)
+  ids=$(fetch_functions main "$tmp/r") || { rm -rf "$tmp"; exit 1; }
+  if [ "${pend%% *}" != "$head" ]; then
+    mig=$(pending_migrations "$tmp/r" | paste -sd, -)
+    [ -z "$mig" ] || lf_notify "main ${head:0:12}: migrações ainda não aplicadas no servidor: $mig"
+  fi
+  if [ -n "$cur" ] && [ "${ids#* }" = "${cur#* }" ]; then
+    printf '%s\n' "$ids" >"$STATE"; rm -f "$PENDING"                   # o main mudou, as funções não
+  elif in_window; then
+    publish "$tmp/r" "$ids" || rc=$?
+  else
+    printf '%s\n' "$ids" >"$PENDING"
+    log "main ${head:0:12}: funções novas; publicação automática na janela (horas $HOURS, Brasília) ou já: LF_CMD=functions sync repo main"
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+schedule() {
+  case ${1:-} in
+    on)  printf '%s\n' '# Leo Flow: publica as Edge Functions quando o main do GitHub muda (leoflow functions auto; janela em LF_FUNCTIONS_AUTO_HOURS)' \
+           'SHELL=/bin/bash' 'PATH=/usr/local/bin:/usr/bin:/bin' \
+           '*/10 * * * * root /opt/leoflow/bin/leoflow functions auto >>/opt/leoflow/logs/functions-auto.log 2>&1' >"$CRON"
+         chmod 644 "$CRON"; log "publicação automática ligada ($CRON)" ;;
+    off) rm -f "$CRON"; log "publicação automática desligada" ;;
+    *)   usage_text; exit 2 ;;
+  esac
 }
 
 sync_url() {
@@ -67,7 +170,8 @@ sync_url() {
   echo "$sha  $tmp/pkg" | sha256sum -c - >/dev/null || die "sha256 do pacote não confere"
   if tar -tzf "$tmp/pkg" >/dev/null 2>&1; then :; else base64 -d <"$tmp/pkg" >"$tmp/pkg.tgz" && mv "$tmp/pkg.tgz" "$tmp/pkg"; fi
   mkdir "$tmp/x"; tar -xzf "$tmp/pkg" -C "$tmp/x" --no-same-owner
-  install_tree "$(find "$tmp/x" -maxdepth 3 -type d -name functions | head -1 || echo "$tmp/x")"
+  # o repositório inteiro também tem base44/functions: supabase/functions vem primeiro
+  install_tree "$( { find "$tmp/x" -maxdepth 3 -type d -path '*/supabase/functions'; find "$tmp/x" -maxdepth 3 -type d -name functions; } | head -1)"
   rm -rf "$tmp"
 }
 
@@ -89,11 +193,14 @@ status() {
     case ",$pub," in *",$d,"*) echo "$d  (publica: verify_jwt=false)";; *) echo "$d";; esac
   done
   log "segredos das funções (nomes): $(cut -d= -f1 "$LF_STACK/functions.env" 2>/dev/null | paste -sd, -)"
+  log "publicado pelo GitHub: $(cut -c1-12 "$STATE" 2>/dev/null || echo 'ainda não') | aguardando janela: $(cut -c1-12 "$PENDING" 2>/dev/null || echo 'nada') | automático: $([ -f "$CRON" ] && echo ligado || echo desligado)"
 }
 
 case ${1:-} in
   keygen) keygen ;;
   sync) shift; case ${1:-} in repo) shift; sync_repo "$@" ;; url) shift; sync_url "$@" ;; db) shift; sync_db "$@" ;; *) usage_text; exit 2 ;; esac ;;
+  auto) auto ;;
+  schedule) shift; schedule "$@" ;;
   status) status ;;
   restart) reload_functions ;;
   *) usage_text; exit 2 ;;

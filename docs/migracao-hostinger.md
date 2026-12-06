@@ -80,6 +80,13 @@ DELETE /api/vps/v1/virtual-machines/2241651/docker/lf-doctor-1/down     (sempre,
   Faça poll do log a cada 1 a 2 minutos. Um por vez (`migrate` e `backup` usam trava). Nome de projeto novo a cada job (`lf-<cmd>-<n>`).
 - Risco aceito: o contêiner do job é privilegiado e vale o mesmo que a chave da API da Hostinger (que já pode recriar o VPS). A lista branca
   existe para evitar erro, não para conter um atacante que já tenha essa chave.
+- **Firewall da API (WAF).** A API da Hostinger passa o corpo de cada pedido por um firewall de assinaturas de ataque com pontuação:
+  vários trechos "suspeitos" no mesmo pedido somam pontos e ele volta `403 Forbidden` sem chegar à Hostinger. Levantamento de 06/12
+  (95 pedidos de job): os 7 bloqueados eram scripts colados no `content` que juntavam `file://`, `curl` para o **próprio servidor**
+  (`https://srv2241651...`) com `Origin`/`Authorization`/`-w '%{http_code}'`, host interno com porta (`api-gw:8000`), `vault.` e
+  modelos `{{ }}`; dos 88 que passaram, 18 baixavam do GitHub (`raw.githubusercontent.com`). O GitHub nunca foi a causa.
+  Regra: **nada de script no `content`**. Use sempre o `lf-exec.yml` fixo e só o `LF_CMD` no `environment`; conferências pela
+  internet (HTTP do próprio servidor) são feitas a partir da sessão, não de dentro do job.
 
 ### 4.2 Canal SQL por HTTPS (`sqlgate`)
 
@@ -122,6 +129,22 @@ Substitui o `execute_sql` do MCP do Supabase, que não funciona contra o servido
 | Segredos de terceiros (SMTP, Resend, Google, Telegram) | só você os tem: seção 12 separa o essencial do adiável | Fase 3 e depois |
 | Vault (13 segredos) | copiado **servidor a servidor** (`migrate vault`), valores nunca impressos; `*_url` reescritos, JWTs do projeto antigo trocados pelos novos | Fases 2 e 3 |
 | Chave privada `age` dos backups | gerada no servidor; **[USUÁRIO]** guarda uma cópia no gerenciador de senhas (job `LF_CMD=age-key export`, uma linha) | Fase 3 |
+
+### 4.5 Edge Functions: o servidor busca no GitHub
+
+O repositório é público: o servidor lê o GitHub por HTTPS, sem chave nem segredo (`leoflow functions`; a chave de deploy SSH só
+seria necessária se o repositório ficasse privado: `functions keygen` e cadastro em Settings > Deploy keys).
+
+- **Automático:** `/etc/cron.d/leoflow-functions` roda `leoflow functions auto` a cada 10 min. Se o `main` mudou e a pasta
+  `supabase/functions` mudou junto, publica (clone raso só dessa pasta, pula as 4 não publicadas, preserva `main/`, recria o
+  edge-runtime e confere que ele ficou de pé), mas **só fora do turno**: horas de `LF_FUNCTIONS_AUTO_HOURS` (Brasília; padrão
+  22 h às 5 h). Fora delas registra "aguardando" uma vez em `/opt/leoflow/logs/functions-auto.log` e espera. Commit sem mudança
+  nas funções não reinicia nada.
+- **Na hora (fim de semana parado, almoço):** job com `LF_CMD=functions sync repo main`.
+- **Migrações continuam manuais**, mas o `auto` avisa (log e Telegram, quando houver token) das migrações do `main` que ainda não
+  estão em `supabase_migrations.schema_migrations`. As que já faltavam no registro na 1ª conferência ficam em
+  `/etc/leoflow/migrations.baseline` e não viram aviso.
+- `LF_CMD=functions status`: commit publicado, o que espera a janela e se o automático está ligado. `functions schedule off` desliga.
 
 ## 5. Linha do tempo e GO/NO-GO
 
@@ -391,7 +414,7 @@ completa (servidor perdido -> novo com os dados) **não** foi ensaiada: `recreat
 `stack render|up|down|restart|ps|logs|pull|wait` | `kit apply|update` | `psql` `sql` | `ports` `doctor` `status` `hosts-fix` | `log [linhas] [prefixo]` | `secrets set` |
 `sqlgate on [h]|off|status` | `unban` | `domain set <host>[,<host2>]` | `keys public` | `age-key export` | `backup daily|base|storage|prune|restore-test|list` |
 `migrate preflight|inventory|prepare|dump|copy-managed|restore|post|vault|storage-probe|storage-rest|storage-meta|storage|analyze|verify [--strict]|all|freeze-check|cron-enable [ids]|delta [baseline]|reset|scan-urls|rewrite-urls` |
-`functions sync db <sha256>|sync repo|sync url|status|restart|keygen` | `smoke [local|public]`.
+`functions sync repo [ramo]|auto|schedule on|off|sync db <sha256>|sync url|status|restart|keygen` | `smoke [local|public]`.
 
 ## Apêndice B. Arquivos do kit (`infra/hostinger/`)
 
