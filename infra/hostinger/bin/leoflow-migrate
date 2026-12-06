@@ -527,9 +527,9 @@ verify() {
     t=${line%%|*}; a=${line#*|}; b=$(awk -v t="$t|" 'index($0, t) == 1 {print substr($0, length(t) + 1); exit}' "$INV/fp-dst.txt")
     if [ "$a" = "$b" ]; then echo "  igual    $t  [${a% *}]"; else echo "  DIFERE   $t  origem[$a] destino[$b]"; ndiff=$((ndiff+1)); fi
   done <"$INV/fp-src.txt"
-  log "estrutura (por schema do app): tabelas/funções/gatilhos/índices/políticas"
+  log "estrutura (por schema do app): tabelas/views/funções/gatilhos/índices/políticas"
   local struct
-  struct="select n.nspname, (select count(*) from pg_class c where c.relnamespace=n.oid and c.relkind in ('r','p')) t, (select count(*) from pg_proc p where p.pronamespace=n.oid) f, (select count(*) from pg_trigger g join pg_class c on c.oid=g.tgrelid where c.relnamespace=n.oid and not g.tgisinternal) g, (select count(*) from pg_indexes i where i.schemaname=n.nspname) i, (select count(*) from pg_policies o where o.schemaname=n.nspname) p from pg_namespace n where n.nspname in ($(app_schemas | sed "s/.*/'&'/" | paste -sd, -)) order by 1"
+  struct="select n.nspname, (select count(*) from pg_class c where c.relnamespace=n.oid and c.relkind in ('r','p')) t, (select count(*) from pg_class c where c.relnamespace=n.oid and c.relkind in ('v','m')) v, (select count(*) from pg_proc p where p.pronamespace=n.oid) f, (select count(*) from pg_trigger g join pg_class c on c.oid=g.tgrelid where c.relnamespace=n.oid and not g.tgisinternal) g, (select count(*) from pg_indexes i where i.schemaname=n.nspname) i, (select count(*) from pg_policies o where o.schemaname=n.nspname) p from pg_namespace n where n.nspname in ($(app_schemas | sed "s/.*/'&'/" | paste -sd, -)) order by 1"
   diff <(sq -c "$struct") <(dq -c "$struct") >/dev/null && echo "  estrutura igual" || { echo "  ESTRUTURA DIFERE (origem < > destino):"; diff <(sq -c "$struct") <(dq -c "$struct") | sed 's/^/    /'; ndiff=$((ndiff+1)); }
   local so do_; so=$(sq -c "select count(*) from storage.objects"); do_=$(find "$LF_STACK/volumes/storage" -type f 2>/dev/null | wc -l)
   [ "$so" = "$do_" ] && echo "  arquivos do Storage: $do_ = $so objetos" || { echo "  ARQUIVOS DO STORAGE: $do_ no disco x $so objetos na origem"; ndiff=$((ndiff+1)); }

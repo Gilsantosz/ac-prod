@@ -132,4 +132,17 @@ rm -rf "$st"
 if [ "$sres" = $'RESEND_API_KEY=novo\nTELEGRAM_BOT_TOKEN=antigo' ]
 then ok "LF_SET_* vazio é ignorado (não apaga segredo existente); preenchido é gravado"; else bad "secrets_set gravou valor vazio por cima de segredo: $sres"; fi
 
+# verify --strict: uma view que o pg_restore não criou (ws_data_*, sector_workspace.*) tem de aparecer como diferença de estrutura.
+grep -q "c.relkind in ('v','m')) v" bin/leoflow-migrate && ok "verify conta views e matviews na estrutura" || bad "verify não compara views (view faltando passaria no --strict)"
+
+# O bootstrap da Hostinger baixa o post-install.sh FIXADO num commit: se o kit mudou e o pino não, uma reinstalação do zero
+# pega o kit velho (ex.: sem o acl-sync de colunas). O sha256 fixado tem de ser o do post-install.sh atual.
+bsum=$(sed -n 's/^SUM=//p' bootstrap-post-install.sh); brev=$(sed -n 's/^REV=//p' bootstrap-post-install.sh)
+if [ "$bsum" = "$(sha256sum post-install.sh | cut -d' ' -f1)" ]; then
+  if git cat-file -e "$brev:infra/hostinger/post-install.sh" 2>/dev/null; then
+    [ "$(git show "$brev:infra/hostinger/post-install.sh" | sha256sum | cut -d' ' -f1)" = "$bsum" ] \
+      && ok "bootstrap fixado no kit atual ($brev, sha256 confere)" || bad "bootstrap: o commit $brev não tem o post-install.sh com o sha256 fixado"
+  else ok "bootstrap fixado no sha256 do kit atual (commit $brev não está neste clone para conferir)"; fi
+else bad "bootstrap fixado em kit VELHO ($brev): rode build, commite e aponte REV/SUM para o commit novo"; fi
+
 exit $fail
