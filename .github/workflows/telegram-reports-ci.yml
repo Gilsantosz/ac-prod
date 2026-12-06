@@ -40,7 +40,7 @@ jobs:
           node tests/telegram/database.test.mjs
           node --test tests/report-channels/message.test.mjs tests/report-channels/schedule.test.mjs tests/report-channels/email-diagnostics.test.mjs
           node tests/report-channels/database.mjs
-          npm run test:unit -- src/lib/manualReportPositiveMessage.test.js src/components/users/ReportRecipientRemoval.test.jsx src/components/users/WhatsAppReportControls.test.jsx src/components/users/TelegramReportControls.test.jsx
+          npm run test:unit -- src/lib/manualReportPositiveMessage.test.js src/components/users/ReportRecipientRemoval.test.jsx src/components/users/ReportNumberDelete.test.jsx src/components/users/ReportRecipients.test.jsx src/components/users/WhatsAppReportControls.test.jsx src/components/users/TelegramReportControls.test.jsx
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

@@ -112,6 +112,13 @@ Deno.serve(async request => {
       const result=await checked(client.rpc('report_recipient_remove_v1',{p_actor:actor,p_sector:sector,p_profile:body.profileId || null,p_contact:body.contactId || null,p_restore:body.action==='restore_contact'}));
       return response(result,200,cors);
     }
+    if (body.action === 'purge_contact') {
+      // Apaga de vez um contato externo (número e e-mail); contas do LeoFlow não passam por aqui.
+      if (body.confirmed !== true) throw new Error('REPORT_CONTACT_CONFIRMATION_REQUIRED');
+      if (!body.contactId) throw new Error('REPORT_RECIPIENT_DENIED');
+      const result=await checked(client.rpc('report_contact_purge_v1',{p_actor:actor,p_sector:sector,p_contact:body.contactId}));
+      return response(result,200,cors);
+    }
     if (body.action === 'save_contact') {
       const phone=normalizeReportPhone(body.phone);
       await checked(client.rpc('report_contact_v1',{p_actor:actor,p_profile:body.profileId,p_sector:sector,p_phone:phone || null,p_email:String(body.email || '').trim() || null,p_enabled:body.enabled===true}));
