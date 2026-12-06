@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { normalizeTechnicalDocument, technicalFaceFrame, technicalFacePoint, technicalPolygonIssues } from './pieceTechnicalModel.mjs';
 
 import { sampleProfileSegments } from './pieceProfilePath.mjs';
+import { planLayeredCarve } from './pieceLayeredCarve';
 
 // A bounded, local BSP boolean. It subtracts confirmed final solids; it does not
 // execute a CNC program, interpret tool compensation, or infer a tool diameter.
@@ -96,6 +97,15 @@ function subtract(board, cutter) {
   const result = a.all();
   if (result.length > MAX_POLYGONS) throw new Error('Malha excede o limite de visualização interativa.');
   return result;
+}
+// Volume (mm³) do sólido descrito pelos polígonos, pela soma dos tetraedros com a origem.
+function solidVolume(polygons) {
+  let sum = 0;
+  for (const polygon of polygons) {
+    const [a, ...rest] = polygon.vertices;
+    for (let i = 1; i < rest.length; i++) sum += a.position.dot(new THREE.Vector3().crossVectors(rest[i - 1].position, rest[i].position)) / 6;
+  }
+  return sum;
 }
 function geometryFromPolygons(polygons, dimensions) {
   const positions = [], normals = [], uv = [], groups = [];
@@ -196,30 +206,55 @@ export function buildPieceTechnicalGeometry(piece, input) {
   const recovered = reconstruction?.calibration?.status === 'candidate' && reconstruction.dimensions_mm?.every((n, i) => n === dimensions[i]) ? reconstruction.profile : null;
   const profile = confirmedProfile || (recovered && !technicalPolygonIssues(recovered.path).length ? recovered : null);
   const profileSource = confirmedProfile ? 'validated' : profile ? 'drawing' : 'dimensions';
-  let base;
+  const radius = confirmedProfile?.roundover?.radius || 0;
+  let outline = [[0, 0], [dimensions[0], 0], [dimensions[0], dimensions[1]], [0, dimensions[1]]];
   if (profile) {
     const curvePoints = profile.segments ? sampleProfileSegments(profile.segments, profileSource === 'drawing' ? Math.min(.5, reconstruction.uncertainty_mm / 3) : .05) : null;
-    const path = curvePoints && !technicalPolygonIssues(curvePoints, 2048).length ? curvePoints : profile.path;
-    const radius = confirmedProfile?.roundover?.radius || 0;
-    base = new THREE.ExtrudeGeometry(closedShape(path), { depth: dimensions[2] - 2 * radius, bevelEnabled: radius > 0,
-      bevelSize: radius, bevelThickness: radius, bevelOffset: -radius, bevelSegments: 12, steps: 1 });
-    base.translate(-dimensions[0] / 2, -dimensions[1] / 2, -dimensions[2] / 2 + radius);
-    base.userData.finalProfile=true;
-  } else base = new THREE.BoxGeometry(...dimensions);
-  const basePolygons = polygonsFromGeometry(base); base.dispose();
-  let polygons = basePolygons, appliedOperationIds = profile ? [profile.id] : [];
-  try {
-    for (const op of document.operations.filter(op => op.type !== 'profile')) {
-      const cutter = cutterGeometry(op, dimensions);
-      try { polygons = subtract(polygons, polygonsFromGeometry(cutter, true)); appliedOperationIds.push(op.id); }
-      finally { cutter.dispose(); }
-    }
-  } catch (error) {
-    // Preserve a useful unmachined model; never present partially failed cuts as
-    // the complete confirmed result. UI retains all operation references.
-    issues.push(`${error.message} Contorno preservado; usinagens exibidas como pendentes.`);
-    polygons = basePolygons; appliedOperationIds = profile ? [profile.id] : [];
+    outline = curvePoints && !technicalPolygonIssues(curvePoints, 2048).length ? curvePoints : profile.path;
   }
+  const cavityOps = document.operations.filter(op => op.type !== 'profile'), applied = new Set();
+  let polygons = null, volume = 0, pending = cavityOps;
+  // 1) Furos, rasgos e rebaixos de A/B que não tocam o contorno nem se sobrepõem: sólido montado
+  //    por camadas, sem boolean. Cantos arredondados (bevel) seguem pelo caminho do boolean.
+  if (!radius) {
+    const plan = planLayeredCarve({ outline, dimensions, operations: cavityOps,
+      profilePoints: op => { try { return cavityProfile(op).getPoints(24).map(p => [p.x, p.y]); } catch { return null; } } });
+    if (plan) {
+      const candidate = plan.triangles.map(({ points, normal, material }) => new Polygon(points.map(point => new Vertex(new THREE.Vector3(...point), new THREE.Vector3(...normal))), material));
+      const candidateVolume = solidVolume(candidate);
+      // Confere o sólido montado contra o volume esperado; se divergir, volta ao caminho do boolean.
+      if (candidate.length && Math.abs(candidateVolume - plan.expectedVolume) <= plan.expectedVolume * .002 + 1) {
+        polygons = candidate; volume = candidateVolume; pending = plan.rest; plan.applied.forEach(id => applied.add(id));
+      }
+    }
+  }
+  if (!polygons) {
+    let base;
+    if (profile) {
+      base = new THREE.ExtrudeGeometry(closedShape(outline), { depth: dimensions[2] - 2 * radius, bevelEnabled: radius > 0,
+        bevelSize: radius, bevelThickness: radius, bevelOffset: -radius, bevelSegments: 12, steps: 1 });
+      base.translate(-dimensions[0] / 2, -dimensions[1] / 2, -dimensions[2] / 2 + radius);
+      base.userData.finalProfile = true;
+    } else base = new THREE.BoxGeometry(...dimensions);
+    polygons = polygonsFromGeometry(base); base.dispose(); volume = solidVolume(polygons);
+  }
+  // 2) O que sobrou (bordas, cortes em V, sobreposições) passa pelo boolean, uma usinagem por vez.
+  //    Se uma falha (limite da malha, falha numérica ou volume removido que não bate com o sólido
+  //    cortado), só ela volta a aparecer como marcação: as demais continuam escavadas.
+  for (const op of pending) {
+    let cutter = null;
+    try {
+      cutter = cutterGeometry(op, dimensions);
+      // O boolean inverte os polígonos do cortador no lugar: medir o volume dele antes.
+      const cutterPolygons = polygonsFromGeometry(cutter, true), ceiling = solidVolume(cutterPolygons) * 1.03 + 1;
+      const next = subtract(polygons, cutterPolygons), after = solidVolume(next), removed = volume - after;
+      if (!next.length || removed < -(volume * .002 + 1) || removed > ceiling) throw new Error('A escavação não fechou o sólido.');
+      polygons = next; volume = after; applied.add(op.id);
+    } catch (error) {
+      issues.push(`Usinagem ${op.id} não pôde ser escavada (${error.message}); exibida como marcação.`);
+    } finally { cutter?.dispose(); }
+  }
+  const appliedOperationIds = [...(profile ? [profile.id] : []), ...cavityOps.filter(op => applied.has(op.id)).map(op => op.id)];
   const geometry = geometryFromPolygons(polygons, dimensions);
   geometry.userData = { appliedOperationIds, profileSource, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
   return { geometry, document, issues, appliedOperationIds, profileSource };

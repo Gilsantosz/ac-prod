@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 import { decodeMonoBmp } from './pcpDiagram.mjs';
 import { reconstructDrawing } from './pieceDrawingHoles.mjs';
-import { pieceToPixel, pixelToPiece } from './pieceDrawingContour.mjs';
+import { pieceToPixel, pixelToPiece, detectFrameEdgeMarks, rectangularDrawingFrame, separateEdgeMarks } from './pieceDrawingContour.mjs';
 import { buildPieceTechnicalGeometry } from './pieceTechnicalGeometry';
 import { cases, rasterCase, reference } from '../../tests/fixtures/piece-reconstruction/cases.mjs';
 const ray = (geometry, dimensions, x,y) => {
@@ -72,4 +72,70 @@ describe('drawing reconstruction against measured sources',()=>{
   expect(r.profile.path).toHaveLength(4);expect(r.annotations).toEqual([]);expect(r.calibration.clipped_stroke).toBe(true);
   const built=buildPieceTechnicalGeometry(pieceFor([2180,620,6],r));expect(built.appliedOperationIds).toEqual(['drawing-outline']);built.geometry.dispose();
  });
+});
+
+// Furos de topo: meias-luas desenhadas coladas na fita (peça 10223109, lateral 400x420x15).
+// Antes, entravam no contorno como entalhes e o 3D escavava a borda em pontos errados.
+const ringFrame = ({ width = 420, height = 300, band = 7, marks = [], tips = [], bars = [] }) => {
+  const pad = 20, w = width + 2 * pad, h = height + 2 * pad, mask = new Uint8Array(w * h);
+  const paint = (x, y) => { if (x >= 0 && y >= 0 && x < w && y < h) mask[y * w + x] = 1; };
+  for (let y = pad; y < pad + height; y++) for (let x = pad; x < pad + width; x++) if (x < pad + band || x >= pad + width - band || y < pad + band || y >= pad + height - band) paint(x, y);
+  const innerTop = pad + band, innerBottom = pad + height - band - 1;
+  for (const { cx, r, hollow, edge } of marks) for (let y = -r - 2; y <= r + 2; y++) for (let x = -r - 2; x <= r + 2; x++) {
+    const d = Math.hypot(x, y), py = edge === 'top' ? innerTop + y : innerBottom - y;
+    if ((edge === 'top' ? y >= 0 : y >= 0) && (hollow ? d <= r && d >= r - 3 : d <= r)) paint(pad + cx + x, py);
+  }
+  for (const { cx, size } of tips) for (let y = 0; y < size; y++) for (let x = -(size - y); x <= size - y; x++) paint(pad + cx + x, innerTop + y);
+  for (const { cx, bw, depth } of bars) for (let y = 0; y < depth; y++) for (let x = 0; x < bw; x++) paint(pad + cx + x, innerTop + y);
+  return { width: w, height: h, mask };
+};
+describe('furos de topo na moldura', () => {
+  it('reads the real-resolution lateral: six pending edge holes, rectangular outline', () => {
+    const bytes = readFileSync('tests/fixtures/piece-reconstruction/10223109.bmp');
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe('bf523065896bb657285b48070132aad16ad3fbf15e891386328a9a483c55ac63');
+    const r = reconstructDrawing(decodeMonoBmp(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)), null, [400, 420, 15]);
+    expect(r.profile.path).toHaveLength(4);
+    const edge = r.annotations.filter(a => a.source.kind === 'raster_edge_mark');
+    expect(edge).toHaveLength(6);
+    expect(r.holes).toHaveLength(0);
+    for (const side of ['X-', 'X+']) {
+      const marks = edge.filter(a => a.face === side).sort((a, b) => a.x - b.x);
+      expect(marks.map(a => a.x)).toEqual([expect.closeTo(37, -1), expect.closeTo(210, -1), expect.closeTo(383, -1)]);
+    }
+    expect(edge.every(a => a.type === 'hole' && a.state === 'pending' && a.diameter === null && a.depth === null && a.through === null)).toBe(true);
+    expect(edge.every(a => a.y === 7.5)).toBe(true);
+    // Marca pendente nunca é escavada: o modelo continua uma chapa retangular inteira.
+    const built = buildPieceTechnicalGeometry(pieceFor([400, 420, 15], r));
+    expect(built.appliedOperationIds).toEqual(['drawing-outline']);
+    built.geometry.dispose();
+  });
+  it('detects solid and hollow half-round marks on the inner line at every size', () => {
+    for (const hollow of [false, true]) {
+      const image = ringFrame({ marks: [{ cx: 60, r: 14, hollow, edge: 'top' }, { cx: 210, r: 14, hollow, edge: 'top' }, { cx: 360, r: 14, hollow, edge: 'bottom' }] });
+      const frame = rectangularDrawingFrame(image), found = detectFrameEdgeMarks(image, frame, 7);
+      expect(found.map(m => m.side).sort()).toEqual(['bottom', 'top', 'top']);
+    }
+  });
+  it('ignores arrow tips, straight bars and frames without marks', () => {
+    expect(detectFrameEdgeMarks(ringFrame({}), rectangularDrawingFrame(ringFrame({})), 7)).toEqual([]);
+    const tips = ringFrame({ tips: [{ cx: 210, size: 12 }] }), bars = ringFrame({ bars: [{ cx: 100, bw: 14, depth: 12 }] });
+    expect(detectFrameEdgeMarks(tips, rectangularDrawingFrame(tips), 7)).toEqual([]);
+    expect(detectFrameEdgeMarks(bars, rectangularDrawingFrame(bars), 7)).toEqual([]);
+  });
+  it('separates half-round excursions from a traced outline but keeps square and deep notches', () => {
+    const dome = (cx, r) => Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8); return [cx + r * Math.cos(a), r * Math.sin(a)]; });
+    const rect = [[0, 0], [0, 300], [200, 300], [200, 0]];
+    // semicírculo de 20 mm de diâmetro no lado Y- (y = 0), entre dois pontos da borda
+    const withDome = [[0, 0], [0, 300], [200, 300], [200, 0], [110, 0], ...dome(100, 10).reverse(), [90, 0]].filter((p, i, all) => i === 0 || p.join() !== all[i - 1].join());
+    const { path, marks } = separateEdgeMarks(withDome, [200, 300, 15], .6);
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toMatchObject({ side: 'Y-' });
+    expect(marks[0].along).toBeCloseTo(100, 0);
+    expect(path).toHaveLength(4);
+    const square = [[0, 0], [0, 300], [200, 300], [200, 0], [120, 0], [120, 18], [80, 18], [80, 0]];
+    expect(separateEdgeMarks(square, [200, 300, 15], .6).marks).toEqual([]);
+    const deep = [[0, 0], [0, 300], [200, 300], [200, 0], [110, 0], [110, 120], [90, 120], [90, 0]];
+    expect(separateEdgeMarks(deep, [200, 300, 15], .6).marks).toEqual([]);
+    expect(separateEdgeMarks(rect, [200, 300, 15], .6).marks).toEqual([]);
+  });
 });

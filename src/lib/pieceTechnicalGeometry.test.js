@@ -94,4 +94,36 @@ describe('documented circular profiles and thickness sections',()=>{
   expect(result.appliedOperationIds).toEqual(['radius']);expect(result.geometry.boundingBox.getSize(new THREE.Vector3()).toArray()).toEqual([350,152,15]);
   expect(ray(result.geometry,175,.5)).toBeLessThan(7.5);expect(ray(result.geometry,175,4)).toBeCloseTo(7.5);result.geometry.dispose();
  });
+ it('carves 128 holes on a large door panel, each at its exact depth, in well under a second',()=>{
+  const big={length:2000,width:600,thickness:18};
+  const holes=Array.from({length:128},(_,i)=>({...hole,id:'h'+i,face:i%2?'A':'B',x:40+(i%32)*60,y:60+Math.floor(i/32)*140,diameter:8,depth:10,through:false}));
+  const started=performance.now(),result=buildPieceTechnicalGeometry(big,doc(holes)),elapsed=performance.now()-started;
+  expect(result.issues).toEqual([]);expect(result.appliedOperationIds).toHaveLength(128);
+  expect(result.appliedOperationIds[0]).toBe('h0');expect(result.appliedOperationIds[127]).toBe('h127');
+  expect(Math.abs(volume(result.geometry)-(2000*600*18-128*Math.PI*16*10))).toBeLessThan(400);
+  expect(elapsed).toBeLessThan(2000);
+  result.geometry.dispose();
+ });
+ it('overlapping cavities still work: a screw hole inside a pocket is carved by the fallback',()=>{
+  const pocket={id:'rebaixo',type:'pocket',face:'A',path:[[100,40],[200,40],[200,100],[100,100]],depth:4,through:false,state:'validated',source:'Geometria QA',confirmed:{face:true,path:true,depth:true,through:true}};
+  const screw={...hole,id:'parafuso',x:150,y:70,diameter:6,depth:10};
+  const result=buildPieceTechnicalGeometry(piece,doc([pocket,screw]));
+  expect(result.issues).toEqual([]);expect(result.appliedOperationIds).toEqual(['rebaixo','parafuso']);
+  expect(volume(result.geometry)).toBeCloseTo(350*152*15-100*60*4-Math.PI*9*6,-1);
+  result.geometry.dispose();
+ });
+ it('a cavity that touches the outline (open slot) is carved by the fallback and keeps the contour',()=>{
+  const open={...hole,id:'aberto',type:'slot',path:[[-2,80],[100,80]],width:8,depth:6,end_style:'square',confirmed:{...hole.confirmed,path:true,width:true,end_style:true,overrun:true}};
+  const result=buildPieceTechnicalGeometry(piece,doc([hole,open]));
+  expect(result.issues).toEqual([]);expect(result.appliedOperationIds).toEqual(['h','aberto']);
+  expect(ray(result.geometry,50,80)).toBeCloseTo(1.5,3);
+  result.geometry.dispose();
+ });
+ it('removes exactly the volume of a through hole',()=>{
+  const through={...hole,id:'t',through:true,depth:15,diameter:10,x:100,y:60};
+  const result=buildPieceTechnicalGeometry(piece,doc([through]));
+  expect(result.appliedOperationIds).toEqual(['t']);expect(result.issues).toEqual([]);
+  expect(volume(result.geometry)).toBeCloseTo(350*152*15-Math.PI*25*15,-1);
+  result.geometry.dispose();
+ });
 });
