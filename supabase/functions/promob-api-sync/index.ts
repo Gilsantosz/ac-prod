@@ -4,6 +4,20 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
+import { isPrivateAddress, validatePromobApiUrl } from '../_shared/promobApiUrl.mjs';
+
+// O token do Vault só sai para um host HTTPS público: o endereço gravado na
+// integração é dado editável e nunca é confiado sem validação no servidor.
+async function resolvePublicPromobUrl(raw: string): Promise<URL> {
+  const url = validatePromobApiUrl(raw, Deno.env.get('PROMOB_API_ALLOWED_HOSTS') || '');
+  const addresses: string[] = [];
+  for (const type of ['A', 'AAAA'] as const) {
+    try { addresses.push(...await Deno.resolveDns(url.hostname, type)); } catch { /* tipo sem registro */ }
+  }
+  if (addresses.length === 0) throw new Error('PROMOB_URL_UNRESOLVED');
+  if (addresses.some(isPrivateAddress)) throw new Error('PROMOB_URL_HOST_NOT_ALLOWED');
+  return url;
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -91,11 +105,16 @@ serve(async (req) => {
       if (getTokenError) throw new Error("Falha ao recuperar token do Vault");
       if (!decryptedToken) throw new Error("Nenhum token configurado no Vault");
 
-      console.log(`Conectando à API: ${integration.api_url}`);
+      let promobUrl: URL;
+      try { promobUrl = await resolvePublicPromobUrl(integration.api_url); }
+      catch { throw new Error("URL da API Promob não permitida: use um endereço HTTPS público."); }
 
-      // Executa chamada HTTP para a API Promob
-      const apiResp = await fetch(integration.api_url, {
+      console.log(`Conectando à API: ${promobUrl.origin}`);
+
+      // Executa chamada HTTP para a API Promob (sem seguir redirecionamentos)
+      const apiResp = await fetch(promobUrl.toString(), {
         method: "GET",
+        redirect: "error",
         headers: {
           "Authorization": `Bearer ${decryptedToken}`,
           "Accept": "application/xml, application/json",
@@ -114,7 +133,7 @@ serve(async (req) => {
       // ─── 3. Sincronizar (Apenas para action === "sync") ───────
       const responseText = await apiResp.text();
       if (!apiResp.ok) {
-        throw new Error(`Erro ao buscar dados da API: Status ${apiResp.status} - ${responseText.substring(0, 100)}`);
+        throw new Error(`Erro ao buscar dados da API: Status ${apiResp.status}`);
       }
 
       let xmlContent = "";

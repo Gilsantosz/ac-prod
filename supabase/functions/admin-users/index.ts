@@ -5,6 +5,7 @@ import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { classifyAdminAuthError, findAuthUserByEmail } from '../_shared/adminAuthErrors.mjs';
 import { normalizeDefaultLandingPage } from '../_shared/defaultLandingPage.mjs';
+import { canResetPassword } from '../_shared/passwordResetScope.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -163,18 +164,43 @@ Deno.serve(async (request) => {
       if (!userId) return json({ success: false, error: 'ID do usuário não fornecido.' }, 422);
       if (newPassword.length < 8) return json({ success: false, error: 'A senha deve ter pelo menos 8 caracteres.' }, 422);
 
-      const { data: targetProfile } = await admin
+      if (!/^[0-9a-f-]{36}$/i.test(userId)) return json({ success: false, error: 'ID do usuário inválido.' }, 422);
+
+      const { data: targetProfile, error: targetError } = await admin
         .from('profiles')
-        .select('id, email, name, role')
+        .select('id, email, name, role, permissions, managed_cells, cell, active')
         .eq('id', userId)
         .maybeSingle();
+      if (targetError) throw targetError;
 
-      if (!targetProfile) {
-        if (callerRole !== 'admin') {
-          return json({ success: false, error: 'Somente administradores podem alterar contas sem perfil válido.' }, 403);
+      if (callerRole !== 'admin') {
+        // Escopo decidido só no servidor: setor (sector_profiles), células e
+        // autoridade efetiva do alvo (papel + permissões delegadas).
+        let requestedSector: string | null = null;
+        try { requestedSector = requestSectorId(request); }
+        catch { return json({ success: false, error: 'Setor inválido.' }, 422); }
+        const { data: memberships, error: membershipError } = targetProfile
+          ? await admin.from('sector_profiles').select('sector_id, profile_id').in('profile_id', [caller.id, userId])
+          : { data: [], error: null };
+        if (membershipError) throw membershipError;
+        const sectorsOf = (profileId: string) => (memberships || [])
+          .filter((row) => row.profile_id === profileId)
+          .map((row) => String(row.sector_id).toLowerCase());
+        const decision = canResetPassword({
+          caller,
+          target: targetProfile,
+          callerSectors: sectorsOf(caller.id),
+          targetSectors: sectorsOf(userId),
+          requestedSector,
+        });
+        if (!decision.allowed) {
+          const message = decision.reason === 'TARGET_WITHOUT_PROFILE'
+            ? 'Somente administradores podem alterar contas sem perfil válido.'
+            : decision.reason === 'OUTSIDE_SECTOR' || decision.reason === 'OUTSIDE_CELL_SCOPE'
+              ? 'Esta conta está fora do seu setor ou das suas células.'
+              : 'Você não pode redefinir a senha de uma conta com nível igual ou superior ao seu.';
+          return json({ success: false, error: message, code: decision.reason }, 403);
         }
-      } else if (!canManageTarget(caller, String(targetProfile.role || 'operator'))) {
-        return json({ success: false, error: 'Você não pode redefinir a senha de uma conta com nível igual ou superior ao seu.' }, 403);
       }
 
       const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(userId, {
