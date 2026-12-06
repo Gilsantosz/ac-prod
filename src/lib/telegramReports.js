@@ -7,6 +7,7 @@ export const telegramErrorLabels = {
  REPORT_PREVIEW_FILTER_INVALID:'Confira os turnos e as células selecionados no Resumo Diário.',
  REPORT_PERIOD_SCOPE_INVALID:'O período da prévia não corresponde ao agendamento atual. Atualize os envios e confira os filtros.',
  REPORT_CONTACT_CONFIRMATION_REQUIRED:'Confirme a exclusão ou restauração do contato.',
+ REPORT_CONTACT_DELIVERY_PENDING:'Há uma mensagem a caminho deste contato. Aguarde alguns minutos e tente excluir de novo.',
  REPORT_MANUAL_SOURCE_CHANGED:'O relatório manual mudou durante a consulta. Gere a prévia novamente para conferir os valores.',
  REPORT_MANUAL_SOURCE_UNAVAILABLE:'Não foi possível consultar o relatório manual salvo. Atualize para tentar novamente.',
  REPORT_CHART_TOO_LARGE:'O gráfico comporta até 32 linhas de células e unidades. Divida as células em agendamentos menores.', REPORT_CHART_INVALID:'Não foi possível validar a imagem congelada. Gere uma nova prévia ou revisão.',

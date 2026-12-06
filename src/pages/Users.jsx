@@ -1,4 +1,5 @@
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
+import { visibleAccounts, ACCOUNT_DELETE_CONFIRMATION } from '@/lib/accounts';
 import { ReportRecipientsPanel } from '@/components/users/ReportRecipients';
 import { telegramStatusLabels } from '@/lib/telegramReports';
 import TelegramReportControls from '@/components/users/TelegramReportControls';
@@ -86,7 +87,7 @@ export default function Users({ reportsOnly = false }) {
   // Queries
   const { data: users = [], isLoading: isLoadingUsers } = useQuery({
     queryKey: ['users', context?.id],
-    queryFn: () => base44.entities.User.list('-created_date', 500),
+    queryFn: async () => visibleAccounts(await base44.entities.User.list('-created_date', 500)),
     initialData: [],
     enabled: canViewUsers || canManageOperators,
   });
@@ -140,7 +141,7 @@ export default function Users({ reportsOnly = false }) {
     mutationFn: async (id) => base44.users.deleteUser(id),
     onSuccess: async (_result, id) => {
       await refreshPeopleAfterSave(queryClient, { profileId: id });
-      toast.success('Colaborador excluído.');
+      toast.success('Conta excluída. O histórico continua no sistema.');
     },
     onError: (error) => toast.error(error?.message || 'Falha ao excluir colaborador'),
   });
@@ -395,7 +396,7 @@ export default function Users({ reportsOnly = false }) {
             onOpenCreateModal={() => setIsCreateModalOpen(true)}
             onUpdate={(id, payload) => updateUser.mutateAsync({ id, payload })}
             onDelete={(id) => {
-              if (confirm('Tem certeza que deseja remover este colaborador?')) {
+              if (confirm(ACCOUNT_DELETE_CONFIRMATION)) {
                 deleteUser.mutate(id);
               }
             }}

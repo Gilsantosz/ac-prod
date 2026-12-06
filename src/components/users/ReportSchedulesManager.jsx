@@ -1,4 +1,5 @@
 import '@/styles/settings-quality.css';
+import { visibleAccounts } from '@/lib/accounts';
 import '@/styles/report-delivery-v3.css';
 import WhatsAppReportControls from './WhatsAppReportControls';
 import ReportChannelIcon from './ReportChannelIcon';
@@ -77,7 +78,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
 
   const { data: users = [] } = useQuery({
     queryKey: ['users', getWorkspaceContext()?.id],
-    queryFn: () => base44.entities.User.list('-created_date', 500),
+    queryFn: async () => visibleAccounts(await base44.entities.User.list('-created_date', 500)),
     initialData: [],
   });
 
