@@ -146,3 +146,6 @@
 .b3-cells-native-date>span{position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:hsl(var(--foreground));font-size:11px;font-weight:600;}
 .b3-cell-goal-pending{display:flex;align-items:center;gap:12px;color:hsl(var(--muted-foreground));}
 .b3-cell-goal-pending>i{display:block;width:90px;height:8px;border-radius:8px;background:hsl(var(--muted));}
+.b3-user-detail-heading{flex-wrap:wrap;}
+.b3-user-delete-button{gap:6px;color:hsl(var(--destructive));border-color:hsl(var(--destructive) / .35);}
+.b3-user-delete-button:hover{background:hsl(var(--destructive) / .08);color:hsl(var(--destructive));}
