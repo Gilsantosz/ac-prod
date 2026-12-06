@@ -28,3 +28,6 @@ jobs:
 
       - name: Dependency and secret checks
         run: npm run security:check
+
+      - name: Frontend decision guards (database)
+        run: node tests/security/frontend-decision-guards.mjs
