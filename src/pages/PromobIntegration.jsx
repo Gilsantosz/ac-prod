@@ -369,12 +369,14 @@ export default function PromobIntegration({ historyOnly = false }) {
       if (result.verified) {
         toast.success(result.mode === 'cancelled_preserving_history'
           ? 'Importação cancelada. As coletas, o histórico produtivo e os arquivos originais foram preservados.'
-          : 'Importação e dados vinculados sem produção foram excluídos.');
+          : result.had_production
+            ? 'Importação excluída do banco, com lotes, peças, bipagens, apontamentos e demais dados vinculados.'
+            : 'Importação e dados vinculados foram excluídos.');
       }
       if (result.warnings.length) toast.warning(result.warnings.join(' '));
       if (!historyRefreshed) toast.warning('A operação foi respondida pelo servidor, mas o histórico não foi atualizado por completo. Use Atualizar histórico para conferir o estado salvo.');
     } catch (err) {
-      if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Falha ao excluir/cancelar importação: ${err.message}`);
+      if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Falha ao excluir importação: ${err.message}`);
     } finally {
       deleteLock.current = false;
       if (deleteMounted.current) { setIsDeletingBatch(false); setDeletePassword(''); }
@@ -802,8 +804,8 @@ export default function PromobIntegration({ historyOnly = false }) {
                               id={`btn-delete-${batch.id}`}
                               className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50/50 inline-flex items-center justify-center"
                               onClick={() => requestBatchDelete(batch)}
-                              title="Excluir ou cancelar importação"
-                              aria-label={`Excluir ou cancelar importação ${batch.file_name || batch.general_lot_code || batch.id}`}
+                              title="Excluir importação"
+                              aria-label={`Excluir importação ${batch.file_name || batch.general_lot_code || batch.id}`}
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
@@ -1327,7 +1329,7 @@ export default function PromobIntegration({ historyOnly = false }) {
               <Trash2 className="w-5 h-5" /> Excluir Importação PCP
             </DialogTitle>
             <DialogDescription>
-              Sem produção registrada, o sistema exclui esta importação e seus dados vinculados. Se já houver produção ou histórico que precise ser preservado, a importação será cancelada e os registros e arquivos originais serão mantidos.
+              A importação será excluída do banco de dados junto com tudo o que está ligado a ela: lotes, peças, etiquetas, bipagens, apontamentos, embalagem, expedição, reposições e arquivos originais. Os números dela saem dos indicadores. Esta ação não pode ser desfeita.
             </DialogDescription>
           </DialogHeader>
 

@@ -162,6 +162,7 @@ jobs:
       - name: Verificar exclusão, faltantes e isolamento de leitura em Postgres isolado
         run: |
           node tests/import-deletion/database.mjs
+          node tests/import-deletion/full-purge.mjs
           node supabase/tests/documented_missing_batch_closure.test.mjs
           node supabase/tests/consultation_documented_missing_projection.test.mjs
           node supabase/tests/workspace_owned_read_indexed_branches.test.mjs

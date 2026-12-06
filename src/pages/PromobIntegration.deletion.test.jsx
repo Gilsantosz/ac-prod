@@ -29,7 +29,7 @@ const batch = index => ({ id: id(index), file_name: `LOTE-${index}.csv`, general
 const deleted = { success: true, mode: 'hard_deleted', had_production: false, verified: true, warnings: [], storage: { requested: 0, removed: 0, pending: 0 } };
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}><MemoryRouter initialEntries={['/pcp?tab=history']}><PromobIntegration /></MemoryRouter></QueryClientProvider>);
 async function openDelete(index = 1) {
-  await userEvent.click(await screen.findByRole('button', { name: `Excluir ou cancelar importação LOTE-${index}.csv` }));
+  await userEvent.click(await screen.findByRole('button', { name: `Excluir importação LOTE-${index}.csv` }));
   const dialog = screen.getByRole('dialog');
   await userEvent.type(within(dialog).getByLabelText('Sua Senha de Confirmação'), 'synthetic-password');
   return dialog;
@@ -93,11 +93,11 @@ it('does not claim deletion or refresh success after a database error', async ()
 it('reports verified hard deletion and refreshes the actual history after the RPC response', async () => {
   mount(); const dialog = await openDelete();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar Exclusão' }));
-  await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Importação e dados vinculados sem produção foram excluídos.'));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Importação e dados vinculados foram excluídos.'));
   expect(mocks.deleteBatch).toHaveBeenCalledExactlyOnceWith(id(1), { userId: user.id, sectorId: 'sector-lsm', sectorGeneration: 4 });
   expect(mocks.refresh).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Excluir ou cancelar importação LOTE-1.csv' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Excluir importação LOTE-1.csv' })).not.toBeInTheDocument();
   expect(screen.getByText('Nenhum registro encontrado')).toBeInTheDocument();
 });
 
@@ -108,7 +108,7 @@ it('libera a exclusão confirmada sem aguardar indicadores lentos e permite abri
   mount();
   const dialog = await openDelete();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar Exclusão' }));
-  await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Importação e dados vinculados sem produção foram excluídos.'));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Importação e dados vinculados foram excluídos.'));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   const nextDialog = await openDelete(2);
   expect(within(nextDialog).getByRole('button', { name: 'Confirmar Exclusão' })).toBeEnabled();
@@ -121,6 +121,15 @@ it('reports cancellation and preservation instead of falsely claiming all record
   await waitFor(() => expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining('Importação cancelada. As coletas')));
   expect(screen.getByText('Cancelado', {selector:'[data-import-status]'})).toBeInTheDocument();
   expect(mocks.success).not.toHaveBeenCalledWith(expect.stringContaining('excluídos'));
+});
+
+it('announces full database deletion when the batch already had production', async () => {
+  mocks.deleteBatch.mockImplementation(async () => { mocks.batches = []; return { ...deleted, had_production: true }; });
+  mount(); const dialog = await openDelete();
+  expect(within(dialog).getByText(/não pode ser desfeita/)).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar Exclusão' }));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining('excluída do banco')));
+  expect(mocks.success).not.toHaveBeenCalledWith(expect.stringContaining('cancelada'));
 });
 
 it('shows pending cleanup as a warning while retaining a verified successful database result', async () => {
@@ -142,14 +151,14 @@ it('never announces success when verification could not confirm the result', asy
 it('moves back to the existing page after deleting the last item of a later history page', async () => {
   mocks.batches = Array.from({ length: 11 }, (_, index) => batch(index + 1));
   mocks.deleteBatch.mockImplementation(async () => { mocks.batches = mocks.batches.filter(item => item.id !== id(11)); return deleted; });
-  mount(); await screen.findByRole('button', { name: 'Excluir ou cancelar importação LOTE-1.csv' });
+  mount(); await screen.findByRole('button', { name: 'Excluir importação LOTE-1.csv' });
   fireEvent.change(screen.getByLabelText('Registros por página'), {target:{value:'10'}});
   await waitFor(() => expect(mocks.ranges.at(-1)).toEqual([0,9]));
   fireEvent.click(document.getElementById('btn-batch-next'));
   const dialog = await openDelete(11);
   await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar Exclusão' }));
-  expect(await screen.findByRole('button', { name: 'Excluir ou cancelar importação LOTE-1.csv' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Excluir ou cancelar importação LOTE-11.csv' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Excluir importação LOTE-1.csv' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Excluir importação LOTE-11.csv' })).not.toBeInTheDocument();
   expect(mocks.ranges).toContainEqual([10, 19]); expect(mocks.ranges.at(-1)).toEqual([0, 9]);
 });
 
