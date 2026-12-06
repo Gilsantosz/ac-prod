@@ -107,7 +107,7 @@ serve(async (req) => {
 
       let promobUrl: URL;
       try { promobUrl = await resolvePublicPromobUrl(integration.api_url); }
-      catch { throw new Error("URL da API Promob não permitida: use um endereço HTTPS público."); }
+      catch { throw new Error("URL da API Promob não permitida: o host precisa estar em PROMOB_API_ALLOWED_HOSTS (HTTPS público)."); }
 
       console.log(`Conectando à API: ${promobUrl.origin}`);
 

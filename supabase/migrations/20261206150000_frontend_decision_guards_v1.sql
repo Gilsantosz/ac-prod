@@ -42,6 +42,24 @@ BEGIN
 END $do$;
 
 -- 2) Lotes: escrita direta do cliente ------------------------------------------
+-- Mesma checagem de célula de update_production_lot_status_safely: expedido
+-- exige acesso à célula de expedição; status de embalagem, à de embalagem.
+CREATE OR REPLACE FUNCTION private.lot_status_cell_allowed_v1(p_status text) RETURNS boolean
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE v_cell text;
+BEGIN
+  IF p_status = 'shipped' THEN
+    SELECT name INTO v_cell FROM sector_workspace.cells
+     WHERE active IS TRUE AND lower(btrim(name)) LIKE 'expedi%' ORDER BY name LIMIT 1;
+  ELSIF p_status IN ('packed', 'waiting_shipping', 'waiting_packaging', 'ready_to_pack') THEN
+    SELECT name INTO v_cell FROM sector_workspace.cells
+     WHERE active IS TRUE AND lower(btrim(name)) LIKE 'embalag%' ORDER BY name LIMIT 1;
+  END IF;
+  RETURN v_cell IS NULL OR public.profile_can_access_cell(v_cell);
+END $$;
+REVOKE ALL ON FUNCTION private.lot_status_cell_allowed_v1(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.lot_status_cell_allowed_v1(text) TO authenticated;
+
 -- SECURITY INVOKER de propósito: current_user mostra quem executa a escrita
 -- (authenticated na API; o dono quando vem de função SECURITY DEFINER).
 CREATE OR REPLACE FUNCTION private.production_lot_client_write_guard_v1() RETURNS trigger
@@ -77,6 +95,9 @@ BEGIN
     END;
     IF NOT public.has_permission(v_required) THEN
       RAISE EXCEPTION 'LOT_STATUS_PERMISSION_REQUIRED:%', v_required USING ERRCODE = '42501';
+    END IF;
+    IF NOT private.lot_status_cell_allowed_v1(NEW.status) THEN
+      RAISE EXCEPTION 'LOT_OUTSIDE_CELL_SCOPE' USING ERRCODE = '42501';
     END IF;
   END IF;
   RETURN NEW;

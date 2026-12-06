@@ -54,6 +54,11 @@ END;
 $fn$;
   GRANT EXECUTE ON FUNCTION public.create_rework_order(jsonb) TO authenticated;
 
+  CREATE TABLE public.cells(name text, active boolean);
+  CREATE VIEW sector_workspace.cells AS SELECT * FROM public.cells;
+  CREATE TABLE public.cell_access(profile_id uuid, cell text);
+  CREATE FUNCTION public.profile_can_access_cell(p text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS
+    $$SELECT public.get_my_role() = 'admin' OR EXISTS (SELECT 1 FROM public.cell_access WHERE profile_id = auth.uid() AND cell = p)$$;
   CREATE TABLE public.production_lots(id uuid PRIMARY KEY, lot_code text, status text, current_status text,
     current_stage text, blocked_reason text, priority int DEFAULT 0, customer_name text, updated_at timestamptz);
   ALTER TABLE public.production_lots ENABLE ROW LEVEL SECURITY;
@@ -71,6 +76,9 @@ await db.query(`INSERT INTO public.profiles VALUES
   ($3,'viewer',true,'{}'), ($4,'quality_manager',true,'{}'), ($5,'manager',true,'{}')`, [admin, operator, viewer, quality, manager]);
 await db.query('INSERT INTO public.production_pieces VALUES ($1,$2,false,true), ($3,$2,false,false)', [piece, 'planned', foreignPiece]);
 await db.query("INSERT INTO public.production_lots(id, lot_code, status, current_stage) VALUES ($1,'L1','in_progress','Corte')", [lot]);
+const packer = uid(6);
+await db.query(`INSERT INTO public.profiles VALUES ($1,'operator',true,'{"manage_packaging":true,"register_production":true}')`, [packer]);
+await db.query("INSERT INTO public.cells VALUES ('Embalagem', true), ('Expedição', true)");
 
 // Antes da migração, um viewer bloqueia a peça (falha comprovada).
 await as(viewer);
@@ -103,6 +111,15 @@ await denied('UPDATE public.production_lots SET priority = 9 WHERE id = $1', [lo
 await denied("UPDATE public.production_lots SET customer_name = 'X' WHERE id = $1", [lot], 'LOT_FIELDS_SERVER_ONLY');
 await ok("UPDATE public.production_lots SET current_stage = 'Borda', updated_at = now() WHERE id = $1", [lot]);
 await ok("UPDATE public.production_lots SET status = 'blocked', blocked_reason = 'falta' WHERE id = $1", [lot]);
+// Permissão de embalagem sem acesso à célula de embalagem não basta.
+await as(packer);
+await denied("UPDATE public.production_lots SET status = 'packed' WHERE id = $1", [lot], 'LOT_OUTSIDE_CELL_SCOPE');
+await db.exec('RESET ROLE');
+await db.query("INSERT INTO public.cell_access VALUES ($1, 'Embalagem')", [packer]);
+await as(packer);
+await ok("UPDATE public.production_lots SET status = 'packed' WHERE id = $1", [lot]);
+await ok("UPDATE public.production_lots SET status = 'blocked' WHERE id = $1", [lot]);
+await as(operator);
 // A função do servidor (SECURITY DEFINER) não passa pela trava do cliente.
 await ok("SELECT public.server_mark_lot($1, 'packed')", [lot]);
 await as(manager);

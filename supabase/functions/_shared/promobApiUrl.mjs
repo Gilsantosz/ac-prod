@@ -8,7 +8,7 @@ const isIpLiteral = (host) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.inclu
 
 /**
  * @param {string} raw stored api_url
- * @param {string} [allowedHostsEnv] optional comma-separated allow-list (PROMOB_API_ALLOWED_HOSTS)
+ * @param {string} allowedHostsEnv required comma-separated allow-list (PROMOB_API_ALLOWED_HOSTS)
  * @returns {URL}
  */
 export function validatePromobApiUrl(raw, allowedHostsEnv = '') {
@@ -23,8 +23,10 @@ export function validatePromobApiUrl(raw, allowedHostsEnv = '') {
   if (host === 'localhost' || BLOCKED_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
     throw new Error('PROMOB_URL_HOST_NOT_ALLOWED');
   }
+  // Sem lista configurada no servidor, nenhum host recebe o token (fecha por padrão).
   const allowed = String(allowedHostsEnv || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean);
-  if (allowed.length > 0 && !allowed.some((entry) => host === entry || host.endsWith(`.${entry}`))) {
+  if (allowed.length === 0) throw new Error('PROMOB_ALLOWED_HOSTS_NOT_CONFIGURED');
+  if (!allowed.some((entry) => host === entry || host.endsWith(`.${entry}`))) {
     throw new Error('PROMOB_URL_HOST_NOT_ALLOWED');
   }
   return url;

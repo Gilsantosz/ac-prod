@@ -39,8 +39,11 @@ describe('redefinição de senha decidida no servidor', () => {
 });
 
 describe('endereço da API Promob', () => {
-  it('aceita HTTPS público', () => {
-    expect(validatePromobApiUrl('https://api.promob.com/v1/orders').hostname).toBe('api.promob.com');
+  it('aceita HTTPS público da lista', () => {
+    expect(validatePromobApiUrl('https://api.promob.com/v1/orders', 'promob.com').hostname).toBe('api.promob.com');
+  });
+  it('fecha quando a lista de hosts não está configurada', () => {
+    expect(() => validatePromobApiUrl('https://api.promob.com/v1/orders')).toThrow('PROMOB_ALLOWED_HOSTS_NOT_CONFIGURED');
   });
   it.each([
     'http://api.promob.com/x',
@@ -53,7 +56,7 @@ describe('endereço da API Promob', () => {
     'https://2130706433/x',
     'nada',
   ])('recusa %s', (raw) => {
-    expect(() => validatePromobApiUrl(raw)).toThrow();
+    expect(() => validatePromobApiUrl(raw, 'promob.com,localhost,kong.internal,127.0.0.1')).toThrow();
   });
   it('respeita a lista de hosts permitidos', () => {
     expect(() => validatePromobApiUrl('https://evil.example.com/x', 'promob.com')).toThrow();
