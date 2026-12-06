@@ -270,10 +270,10 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   };
 
   return (
-    <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-3 sm:bottom-4 sm:right-5 z-40 pointer-events-none">
+    <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] sm:right-[calc(1.25rem+env(safe-area-inset-right,0px))] z-40 pointer-events-none">
       {open && (
         <section
-          className="pointer-events-auto mb-3 w-[calc(100vw-24px)] sm:w-[400px] h-[min(620px,calc(100dvh-164px-env(safe-area-inset-bottom,0px)))] sm:h-[min(620px,calc(100dvh-92px))] bg-card border border-border shadow-2xl rounded-lg overflow-hidden flex flex-col"
+          className="pointer-events-auto mb-3 w-[calc(100vw-24px)] sm:w-[400px] h-[min(620px,calc(100dvh-100px-env(safe-area-inset-bottom,0px)-env(safe-area-inset-top,0px)))] sm:h-[min(620px,calc(100dvh-92px-env(safe-area-inset-bottom,0px)-env(safe-area-inset-top,0px)))] bg-card border border-border shadow-2xl rounded-lg overflow-hidden flex flex-col"
           aria-label="Assistente Leo"
         >
           <header className="h-16 px-3.5 flex items-center gap-3 border-b border-border bg-card shrink-0">

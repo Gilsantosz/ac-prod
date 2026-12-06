@@ -135,7 +135,7 @@
 }
 .productivity-tv-cycle { margin-left: auto; font-variant-numeric: tabular-nums; }
 
-.productivity-tv-shell { height: 100dvh; overflow: auto; }
+.productivity-tv-shell { height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow: auto; }
 .leoflow-workspace .productivity-tv.lf-reference-page { min-height: 100dvh; }
 .productivity-tv-header {
   display: grid;

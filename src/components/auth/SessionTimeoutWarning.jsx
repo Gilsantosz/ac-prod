@@ -6,7 +6,7 @@ export default function SessionTimeoutWarning({ seconds, timeoutMinutes, onConti
     <section
       role="status"
       aria-label="Aviso de encerramento da sessão"
-      className="fixed bottom-5 left-4 right-4 z-[100] mx-auto max-w-lg rounded-2xl border border-amber-400/50 bg-slate-950 p-4 text-white shadow-2xl"
+      className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-[100] mx-auto max-w-lg rounded-2xl border border-amber-400/50 bg-slate-950 p-4 text-white shadow-2xl"
     >
       <div className="flex items-start gap-3">
         <Timer className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />

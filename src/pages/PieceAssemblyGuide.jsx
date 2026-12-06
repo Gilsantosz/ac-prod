@@ -58,7 +58,7 @@ export default function PieceAssemblyGuide({ external = false }) {
     return () => clearInterval(timer);
   }, [external, result, lookup, code]);
   const onReference = useCallback(value => { setCode(value.query); void lookup(value.query); }, [lookup]);
-  return <main className="mx-auto min-h-dvh w-full max-w-6xl space-y-4 bg-background p-4 text-foreground sm:p-6">
+  return <main className="mx-auto min-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full max-w-6xl space-y-4 bg-background p-4 text-foreground sm:p-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-muted-foreground">LeoFlow · Montagem</p><h1 className="text-2xl font-bold">Guia da peça</h1></div>{!external && <Button variant="outline" asChild><Link to="/consulta-mobile">Voltar à consulta</Link></Button>}</header>
     <form className="flex flex-wrap items-end gap-2 rounded-xl border border-border p-3" onSubmit={e => { e.preventDefault(); void lookup(code); }}>
       <label className="min-w-0 grow text-sm">Etiqueta de rastreabilidade<Input value={code} inputMode="numeric" maxLength={8} autoComplete="off" onChange={e => setCode(e.target.value.replace(/\D/g, ''))} placeholder="Oito dígitos da etiqueta" /></label>

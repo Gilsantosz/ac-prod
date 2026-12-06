@@ -146,6 +146,21 @@ body {
       padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 72px) !important;
     }
   }
+
+  /* Faixa livre no fim de cada página para o botão flutuante do Copilot (56 px, a 16 px da borda):
+     o último botão da página nunca fica embaixo dele. No celular a regra acima já reserva a faixa. */
+  @media (min-width: 768px) {
+    main[data-app-scroll] {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+    }
+  }
+
+  /* Foco por Tab (WCAG 2.4.11): o navegador rola o campo focado para fora da faixa do botão do Copilot
+     e de uma barra presa no topo da página (--lf-sticky-top, medida por quem tem a barra). */
+  main[data-app-scroll] {
+    scroll-padding-top: var(--lf-sticky-top, 0px);
+    scroll-padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+  }
 }
 
 /* ─── Premium Card Styles ───────────────────────────────────────────────── */
@@ -386,9 +401,11 @@ body {
 }
 
 /* Modo Quiosque Global */
+/* 100% e não 100vw: no app instalado no iPhone o html já recua do entalhe e da barra de gestos. */
 .kiosk-mode {
-  width: 100vw;
+  width: 100%;
   height: 100vh;
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: hidden;
 }
 
