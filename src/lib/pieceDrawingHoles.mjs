@@ -1,5 +1,5 @@
 import { analyzeDiagram } from './pcpDiagram.mjs';
-import { reconstructContour, rectangularDrawingFrame, internalDrawingProfiles, pixelToPiece, DRAWING_RECONSTRUCTION_VERSION } from './pieceDrawingContour.mjs';
+import { reconstructContour, rectangularDrawingFrame, internalDrawingProfiles, pixelToPiece, pieceToPixel, DRAWING_RECONSTRUCTION_VERSION } from './pieceDrawingContour.mjs';
 
 // Holes drawn on the Promob drawing (filled dots inside the piece outline), placed on face A
 // in millimetres. The drawing is a raster: positions carry about one pixel of uncertainty and
@@ -257,13 +257,24 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
       path: blob.path.map(p => pixelToPiece(p, calibration)), width: null, depth: null, through: null, state: 'pending', estimated: true,
       pending_parameters: ['face','path','depth','through'], source: source(blob, 'raster_internal_profile'), confirmed: {} };
   });
+  // Furos de topo: meias-luas coladas na fita. A face é a borda onde a marca está; diâmetro,
+  // profundidade e passante/cego continuam pendentes. drawing_xy guarda o ponto na vista A/B
+  // do desenho, usado só para sobrepor a marca ao original.
+  const edgeHoles = (result.edge_marks || []).map((mark, index) => {
+    const along = mark.along, drawingXY = mark.side === 'X-' ? [0, along] : mark.side === 'X+' ? [dims[0], along] : mark.side === 'Y-' ? [along, 0] : [along, dims[1]];
+    const [px, py] = pieceToPixel(drawingXY, calibration), half = Math.max(6, Math.ceil(mark.width_mm / Math.max(...calibration.mm_per_pixel) / 2));
+    return { id: `desenho-topo-${index + 1}`, type: 'hole', face: mark.side, display_face: mark.side, x: along, y: dims[2] / 2, drawing_xy: drawingXY,
+      diameter: null, depth: null, through: null, estimated: true, state: 'pending', edge_mark: { side: mark.side, extent_mm: mark.width_mm, reach_mm: mark.depth_mm },
+      source: source({ x: Math.round(px - half), y: Math.round(py - half), w: half * 2, h: half * 2 }, 'raster_edge_mark'),
+      pending_parameters: ['diameter', 'depth', 'through'], confirmed: {} };
+  });
   const edge = analyzeDiagram(image, Array.isArray(rawCells) ? [{ raw_cells: rawCells }] : []);
   const rawDims = [5, 6, 7].map(i => Number(String(rawCells?.[i] || '').replace(',', '.')));
   const conflicts = rawDims.flatMap((n, i) => n > 0 && Math.abs(n - dims[i]) > .001 ? [{ axis: ['F / X', 'G / Y', 'H / espessura'][i], pcp_mm: n, registered_mm: dims[i] }] : []);
   calibration.dimension_conflicts = conflicts;
   // A conflicting occurrence cannot borrow another set of scales silently.
   if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
-  return { ...base, holes, annotations: [...holes, ...marks, ...profiles], axis: calibration.horizontal_axis,
+  return { ...base, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis,
     edge_sides: edge.sides || [], uncertainty_mm: calibration.uncertainty.localization_mm,
-    reason: holes.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.' };
+    reason: holes.length || edgeHoles.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.' };
 }

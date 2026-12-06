@@ -1,6 +1,6 @@
 // Raster coordinates refer to pixel centres; canonical XY is mm, origin lower-left of A.
 // Geometry is a visual reconstruction. Stroke width bounds localization, not shop tolerance.
-export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-1';
+export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-2';
 const positive = n => Number.isFinite(n) && n > 0;
 const area = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2;
 
@@ -152,6 +152,140 @@ export function fitContourSegments(points, tolerance) {
   return segments;
 }
 
+
+// Meias-luas coladas na linha de fita (furos de topo desenhados no Promob) não são parte do
+// perímetro físico: ao entrar no contorno viravam entalhes de cerca de 20 mm na lateral e a
+// peça aparecia cortada onde não é. Uma saliência pequena, arredondada e simétrica que sai de
+// um lado reto e volta ao mesmo lado vira marca de topo pendente; entalhes retos, fundos ou
+// largos continuam no contorno.
+const EDGE_SIDES = [
+  { name: 'X-', on: (p, d, t) => Math.abs(p[0]) <= t, depth: p => p[0], along: p => p[1], length: d => d[1] },
+  { name: 'X+', on: (p, d, t) => Math.abs(p[0] - d[0]) <= t, depth: (p, d) => d[0] - p[0], along: p => p[1], length: d => d[1] },
+  { name: 'Y-', on: (p, d, t) => Math.abs(p[1]) <= t, depth: p => p[1], along: p => p[0], length: d => d[0] },
+  { name: 'Y+', on: (p, d, t) => Math.abs(p[1] - d[1]) <= t, depth: (p, d) => d[1] - p[1], along: p => p[0], length: d => d[0] },
+];
+export const EDGE_MARK_LIMITS = { maxDepthMm: 30, maxWidthMm: 40, maxSideShare: .4, minFill: .55, maxFill: .93 };
+
+export function separateEdgeMarks(path, dimensions, toleranceMm = .6) {
+  const none = { path, marks: [] };
+  if (!Array.isArray(path) || path.length < 8 || !Array.isArray(dimensions) || dimensions.length < 2) return none;
+  const n = path.length, tol = Math.max(.5, toleranceMm), onAny = p => EDGE_SIDES.some(side => side.on(p, dimensions, tol));
+  const remove = new Set(), marks = [];
+  for (let i = 0; i < n; i++) {
+    for (const side of EDGE_SIDES) {
+      const start = path[i], next = path[(i + 1) % n];
+      if (!side.on(start, dimensions, tol) || side.on(next, dimensions, tol) || remove.has((i + 1) % n)) continue;
+      const inner = []; let k = (i + 1) % n, guard = 0;
+      while (!onAny(path[k]) && guard++ < n) { inner.push(k); k = (k + 1) % n; }
+      const end = path[k];
+      if (guard >= n || !side.on(end, dimensions, tol) || inner.length < 3) continue;
+      const points = inner.map(index => path[index]), alongs = [start, end, ...points].map(side.along);
+      const depth = Math.max(...points.map(p => side.depth(p, dimensions))), min = Math.min(...alongs), max = Math.max(...alongs), width = max - min;
+      const polygon = [start, ...points, end], area = Math.abs(polygon.reduce((sum, p, j) => { const q = polygon[(j + 1) % polygon.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2);
+      const deepest = points.reduce((best, p) => side.depth(p, dimensions) > side.depth(best, dimensions) ? p : best, points[0]);
+      const limits = EDGE_MARK_LIMITS, fill = area / Math.max(width * depth, 1e-9);
+      if (depth < Math.max(2, tol * 2) || depth > limits.maxDepthMm || width > limits.maxWidthMm || width > side.length(dimensions) * limits.maxSideShare
+        || depth > width * 1.3 || depth < width * .35 || fill < limits.minFill || fill > limits.maxFill
+        || Math.abs(side.along(deepest) - (min + max) / 2) > width * .25) continue;
+      inner.forEach(index => remove.add(index));
+      marks.push({ side: side.name, along: (min + max) / 2, depth_mm: depth, width_mm: width });
+    }
+  }
+  if (!marks.length) return none;
+  let cleaned = path.filter((_, index) => !remove.has(index)), changed = true;
+  while (changed && cleaned.length > 3) {
+    changed = false;
+    cleaned = cleaned.filter((b, i) => {
+      const a = cleaned[(i + cleaned.length - 1) % cleaned.length], c = cleaned[(i + 1) % cleaned.length];
+      if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) < 1e-6) { changed = true; return false; }
+      return true;
+    });
+  }
+  return cleaned.length >= 3 ? { path: cleaned, marks: marks.sort((a, b) => a.side.localeCompare(b.side) || a.along - b.along) } : none;
+}
+
+/**
+ * Meias-luas coladas na fita (furos de topo desenhados sobre a linha interna da moldura).
+ * Lê a máscara direto na moldura retangular, sem depender do contorno traçado: cada lado
+ * mede quanto tinta continua para dentro a partir da borda interna da faixa e cada trecho
+ * em cúpula vira uma marca. Funciona do desenho miúdo (traço grosso, cúpula cheia) ao grande.
+ * Devolve pixels: { side: 'left'|'right'|'top'|'bottom', center, width, depth }.
+ */
+// Cúpula ocupa ~78% do retângulo que a envolve; triângulo (ponta de seta) ~50%, barra 100%.
+const fillOf = (run, width, peak) => run.reduce((sum, v) => sum + v, 0) / Math.max(1, width * peak);
+
+export function detectFrameEdgeMarks(image, frame, stroke = 3) {
+  if (!frame || !image?.mask) return [];
+  const x0 = frame.left[0], y0 = frame.top[0], w = frame.right[1] - x0 + 1, h = frame.bottom[1] - y0 + 1;
+  if (w < 40 || h < 40) return [];
+  // Janela da moldura. Anéis vazados (furo desenhado como círculo) têm o miolo fechado pela
+  // própria faixa: preenche esses vãos pequenos para a cúpula contar como um bloco só.
+  const solid = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = image.mask[(y0 + y) * image.width + x0 + x] ? 1 : 0;
+  const limit = Math.max(16, Math.round(Math.min(w, h) * .12) ** 2);
+  const seen = new Uint8Array(solid.length), queue = new Int32Array(solid.length);
+  for (let i = 0; i < solid.length; i++) {
+    if (solid[i] || seen[i]) continue;
+    let start = 0, end = 1, open = false; queue[0] = i; seen[i] = 1;
+    while (start < end) {
+      const p = queue[start++], x = p % w, y = (p - x) / w;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) open = true;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1]) if (q >= 0 && !solid[q] && !seen[q]) { seen[q] = 1; queue[end++] = q; }
+    }
+    if (!open && end <= limit) for (let k = 0; k < end; k++) solid[queue[k]] = 1;
+  }
+  const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h && solid[y * w + x] === 1;
+  const inner = { left: frame.left[1] + 1 - x0, right: frame.right[0] - 1 - x0, top: frame.top[1] + 1 - y0, bottom: frame.bottom[0] - 1 - y0 };
+  const spanX = inner.right - inner.left, spanY = inner.bottom - inner.top;
+  if (spanX < 20 || spanY < 20) return [];
+  const margin = 2;
+  const sides = [
+    { side: 'top', from: inner.left + margin, to: inner.right - margin, length: spanX, reach: spanY, at: (t, d) => ink(t, inner.top + d), point: t => [x0 + t, y0 + inner.top] },
+    { side: 'bottom', from: inner.left + margin, to: inner.right - margin, length: spanX, reach: spanY, at: (t, d) => ink(t, inner.bottom - d), point: t => [x0 + t, y0 + inner.bottom] },
+    { side: 'left', from: inner.top + margin, to: inner.bottom - margin, length: spanY, reach: spanX, at: (t, d) => ink(inner.left + d, t), point: t => [x0 + inner.left, y0 + t] },
+    { side: 'right', from: inner.top + margin, to: inner.bottom - margin, length: spanY, reach: spanX, at: (t, d) => ink(inner.right - d, t), point: t => [x0 + inner.right, y0 + t] },
+  ];
+  const result = [];
+  for (const { side, from, to, length, reach, at, point } of sides) {
+    const maxDepth = Math.max(4, Math.min(length, reach) * .12), maxWidth = Math.max(8, length * .12), minDepth = Math.max(2, Math.round(stroke * .35));
+    const depth = new Int32Array(Math.max(0, to - from + 1));
+    for (let t = from; t <= to; t++) { let d = 0; while (d <= maxDepth + 1 && at(t, d)) d++; depth[t - from] = d; }
+    for (let i = 0; i < depth.length; i++) {
+      if (depth[i] < minDepth) continue;
+      let j = i; while (j + 1 < depth.length && depth[j + 1] >= minDepth) j++;
+      const run = Array.from(depth.subarray(i, j + 1)), width = run.length, peak = Math.max(...run);
+      const crown = run.filter(v => v >= peak * .8), center = (i + j) / 2, top = i + run.indexOf(peak);
+      // Cúpula: base larga, topo que afina (um traço reto tem a mesma largura até o fim) e pico perto do meio.
+      if (width >= 4 && width <= maxWidth && peak <= maxDepth && peak >= width * .3 && peak <= width * .85
+        && crown.length <= width * .8 && Math.abs(top - center) <= width * .3 && fillOf(run, width, peak) >= .62) {
+        result.push({ side, center: point(from + center), width, depth: peak });
+      }
+      i = j;
+    }
+  }
+  return result;
+}
+
+/** Marcas de topo da moldura convertidas para a peça: borda, posição ao longo dela e tamanho em mm. */
+function frameEdgeMarks(image, frame, calibration, stroke) {
+  const [mmX, mmY] = calibration.mm_per_pixel, dims = calibration.dimensions_mm;
+  return detectFrameEdgeMarks(image, frame, stroke).map(mark => {
+    const [x, y] = pixelToPiece(mark.center, calibration), horizontal = mark.side === 'top' || mark.side === 'bottom';
+    const gaps = [['X-', Math.abs(x)], ['X+', Math.abs(x - dims[0])], ['Y-', Math.abs(y)], ['Y+', Math.abs(y - dims[1])]].sort((a, b) => a[1] - b[1]);
+    const side = gaps[0][0], alongEdge = side.startsWith('X') ? y : x;
+    // largura medida ao longo da borda da peça, profundidade para dentro dela
+    const alongPerPixel = (side.startsWith('X') ? (horizontal ? mmY : mmX) : (horizontal ? mmX : mmY));
+    const reachPerPixel = side.startsWith('X') ? (horizontal ? mmX : mmY) : (horizontal ? mmY : mmX);
+    return { side, along: alongEdge, depth_mm: mark.depth * reachPerPixel, width_mm: mark.width * alongPerPixel, detected: 'mask' };
+  });
+}
+
+function mergeEdgeMarks(primary, extra) {
+  const marks = [...primary];
+  for (const mark of extra) if (!marks.some(other => other.side === mark.side && Math.abs(other.along - mark.along) < Math.max(other.width_mm, mark.width_mm))) marks.push(mark);
+  return marks.sort((a, b) => a.side.localeCompare(b.side) || a.along - b.along);
+}
+
 export function reconstructContour(image, dimensions, options = {}) {
   const { width, height, mask } = image;
   const unavailable = (reason, extra = {}) => ({ status: 'unavailable', reason, ...extra });
@@ -208,8 +342,10 @@ export function reconstructContour(image, dimensions, options = {}) {
   // already included in the localization budget; never discard it by truncation.
   if (simple.length > 128) simple = simplifyClosedContour(outline, 1.2);
   if (simple.length > 128) return { calibration: unavailable('Contorno excede 128 segmentos; precisa de referência vetorial.', { source_region: region }) };
-  const path = simple.map(p => pixelToPiece(p, calibration));
-  return { calibration, profile: { id: 'drawing-outline', type: 'profile', purpose: 'final_outline', face: 'A', path,
+  const traced = simple.map(p => pixelToPiece(p, calibration));
+  const { path, marks: tracedMarks } = separateEdgeMarks(traced, dimensions, Math.max(...mmPerPixel) * 1.5);
+  const edgeMarks = mergeEdgeMarks(frameEdgeMarks(image, options.rectangularFrame, calibration, stroke), tracedMarks);
+  return { calibration, edge_marks: edgeMarks, profile: { id: 'drawing-outline', type: 'profile', purpose: 'final_outline', face: 'A', path,
     segments: fitContourSegments(path, Math.max(...mmPerPixel) * .8), estimated: true, source: { ...options.source, kind: 'raster_outline', pixel_region: region,
       original_pixel_region: { ...region, x: region.x + (options.source?.vector_origin?.[0] || 0), y: region.y + (options.source?.vector_origin?.[1] || 0) },
       parser_version: DRAWING_RECONSTRUCTION_VERSION, uncertainty: calibration.uncertainty } }, stroke_pixels: stroke };

@@ -1,0 +1,101 @@
+/* Visualizador 3D da peça (aba 3D do modal de detalhes).
+   Visual do protótipo aprovado: vista grande com barras sobre a imagem e painel técnico ao lado
+   (abaixo da vista em telas estreitas). O tema segue a classe "dark" do aplicativo. */
+.pv{--pv-panel:#ffffff;--pv-bg:#eef1f4;--pv-ink:#18222e;--pv-muted:#5a6676;--pv-line:#d7dde5;--pv-accent:#0f766e;--pv-accent-ink:#ffffff;--pv-through:#dc2626;--pv-blind:#2563eb;--pv-pending:#d97706;--pv-v1:#e8edf2;--pv-v2:#d9e0e8;--pv-chip:#eef2f6;
+  --pv-mono:ui-monospace,'IBM Plex Mono',Menlo,Consolas,monospace;
+  container:pv/inline-size;min-width:0;color:var(--pv-ink);font-size:14px;line-height:1.45}
+.dark .pv{--pv-panel:#161d26;--pv-bg:#0e1319;--pv-ink:#e5eaf0;--pv-muted:#98a5b5;--pv-line:#283240;--pv-accent:#2dd4bf;--pv-accent-ink:#04201c;--pv-through:#f87171;--pv-blind:#60a5fa;--pv-pending:#fbbf24;--pv-v1:#1b242f;--pv-v2:#111820;--pv-chip:#202a36}
+.pv *,.pv *::before,.pv *::after{box-sizing:border-box}
+.pv button,.pv input,.pv select,.pv textarea{font:inherit;color:inherit}
+.pv button{cursor:pointer}
+.pv :focus-visible{outline:2px solid var(--pv-accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.pv *,.pv *::before,.pv *::after{animation:none!important;transition:none!important}}
+
+.pv-main{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--pv-line);border-radius:12px;overflow:hidden;background:var(--pv-panel)}
+.pv-view{container:pvview/inline-size;position:relative;min-height:340px;height:min(62dvh,600px);background:radial-gradient(ellipse at 50% 35%,var(--pv-v1),var(--pv-v2));overflow:hidden;touch-action:none}
+.pv-canvas{position:absolute;inset:0;min-width:0}
+.pv-canvas canvas{display:block;width:100%;height:100%;max-width:100%}
+
+.pv-vbar,.pv-tools{position:absolute;display:flex;gap:2px;padding:3px;background:var(--pv-panel);border:1px solid var(--pv-line);border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);max-width:calc(100% - 24px);overflow-x:auto;z-index:2}
+.pv-vbar{top:12px;left:12px}
+.pv-tools{top:12px;right:12px}
+.pv-vbar button,.pv-tools button{border:0;background:transparent;border-radius:7px;padding:6px 10px;min-height:34px;font-weight:500;white-space:nowrap}
+.pv-vbar button:hover,.pv-tools button:hover{background:var(--pv-chip)}
+.pv-vbar button[aria-pressed="true"]{background:var(--pv-chip);box-shadow:inset 0 0 0 1px var(--pv-accent)}
+.pv-tools button[aria-pressed="true"]{background:var(--pv-accent);color:var(--pv-accent-ink)}
+@container pvview (max-width:779px){.pv-tools{top:58px;left:12px;right:auto}}
+
+.pv-legend{position:absolute;left:12px;bottom:12px;display:flex;gap:6px 14px;flex-wrap:wrap;padding:6px 10px;background:var(--pv-panel);border:1px solid var(--pv-line);border-radius:10px;font-size:12px;max-width:calc(100% - 24px);z-index:2}
+.pv-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.pv-hint{position:absolute;right:12px;bottom:12px;font-size:12px;color:var(--pv-muted);background:var(--pv-panel);border:1px solid var(--pv-line);padding:6px 10px;border-radius:10px;z-index:2}
+@container pvview (max-width:779px){.pv-hint{display:none}}
+.pv-dims{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pv-dim{position:absolute;left:0;top:0;font:500 11px var(--pv-mono);background:var(--pv-panel);border:1px solid var(--pv-line);padding:1px 6px;border-radius:5px;white-space:nowrap;display:none}
+.pv-msg{position:absolute;inset:auto 12px 56px 12px;margin:0;padding:10px 12px;border-radius:8px;background:var(--pv-panel);border:1px solid var(--pv-pending);font-size:13px;z-index:3}
+
+.pv-side{background:var(--pv-panel);border-top:1px solid var(--pv-line);min-width:0;padding:14px 14px 24px;display:flex;flex-direction:column;gap:18px}
+.pv-side>section{display:flex;flex-direction:column;gap:8px;min-width:0}
+.pv-side h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pv-muted);margin:0;font-weight:600}
+.pv-name{font-weight:600;font-size:15px;margin:0;text-wrap:balance;overflow-wrap:anywhere}
+.pv-code{font:500 12.5px var(--pv-mono);margin:0;overflow-wrap:anywhere}
+.pv-facts{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:13px}
+.pv-facts dt{color:var(--pv-muted)}
+.pv-facts dd{margin:0;font-family:var(--pv-mono);font-size:12.5px;overflow-wrap:anywhere}
+.pv-chips{display:flex;gap:6px;flex-wrap:wrap}
+.pv-chip{background:var(--pv-chip);border-radius:999px;padding:2px 10px;font-size:12px}
+.pv-layers{display:grid;gap:4px}
+.pv-layer{display:flex;align-items:center;gap:8px;min-height:30px}
+.pv-layer label{flex:1;display:flex;align-items:center;gap:8px;min-width:0}
+.pv-layer button{border:1px solid var(--pv-line);background:transparent;border-radius:6px;font-size:12px;padding:2px 8px}
+.pv-layer button[aria-pressed="true"]{background:var(--pv-accent);border-color:var(--pv-accent);color:var(--pv-accent-ink)}
+.pv-range{display:grid;grid-template-columns:90px 1fr 40px;align-items:center;gap:8px;font-size:13px}
+.pv-range output{font-family:var(--pv-mono);font-size:12px;text-align:right}
+.pv input[type=range]{width:100%;accent-color:var(--pv-accent)}
+.pv textarea{width:100%;min-height:62px;resize:vertical;border:1px solid var(--pv-line);background:var(--pv-bg);border-radius:8px;padding:8px}
+.pv-btn{border:1px solid var(--pv-accent);background:var(--pv-accent);color:var(--pv-accent-ink);border-radius:8px;padding:7px 12px;font-weight:600;min-height:36px}
+.pv-btn.alt{background:transparent;color:var(--pv-ink);border-color:var(--pv-line)}
+.pv-row{display:flex;gap:8px;flex-wrap:wrap}
+.pv-say{font-size:12.5px;color:var(--pv-muted);margin:0}
+.pv-say b{color:var(--pv-ink)}
+.pv table{width:100%;border-collapse:collapse;font-size:12px}
+.pv th{text-align:left;color:var(--pv-muted);font-weight:500;padding:4px 4px;white-space:nowrap}
+.pv td{padding:6px 4px;border-top:1px solid var(--pv-line);font-variant-numeric:tabular-nums}
+.pv td:nth-child(2){white-space:nowrap}
+.pv td:nth-child(4){white-space:nowrap}
+.pv tr.pv-op{cursor:pointer}
+.pv tr.pv-op:hover td{background:var(--pv-chip)}
+.pv tr.pv-op[aria-selected="true"] td{background:color-mix(in srgb,var(--pv-accent) 16%,transparent)}
+.pv-tab{overflow-x:auto;border:1px solid var(--pv-line);border-radius:8px}
+.pv-tab td:first-child,.pv-tab th:first-child{padding-left:8px}
+.pv-badge{display:inline-block;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:600;color:#fff;white-space:nowrap}
+.pv-badge.through{background:var(--pv-through)}.pv-badge.blind{background:var(--pv-blind)}.pv-badge.pending{background:var(--pv-pending)}
+.dark .pv-badge{color:#04101c}
+.pv-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;border:1px solid var(--pv-line);border-radius:8px;background:var(--pv-bg)}
+.pv-edit>div{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--pv-muted);min-width:0}
+.pv-edit output{border:1px solid var(--pv-line);background:var(--pv-panel);border-radius:6px;padding:5px 8px;min-height:32px;color:var(--pv-ink);font-size:14px;display:flex;align-items:center}
+.pv-edit .wide{grid-column:1/-1}
+.pv-notes{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:13px}
+.pv-notes li.todo::marker{color:var(--pv-pending)}
+.pv-details{border:1px solid var(--pv-line);border-radius:8px;padding:8px 10px}
+.pv-details summary{cursor:pointer;font-weight:600}
+.pv-extra{margin-top:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+
+/* Vista larga (modal comum): a imagem ocupa a largura toda, como no protótipo aprovado, e o painel vem abaixo em duas colunas. */
+@container pv (min-width:700px){
+  .pv-view{height:clamp(420px,calc(100dvh - 29rem),760px)}
+}
+@container pv (min-width:700px) and (max-width:1179px){
+  .pv-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 32px;align-items:start}
+  .pv-side>.pv-wide{grid-column:1/-1}
+}
+/* Tela larga ou tela cheia: vista grande à esquerda e painel de 372 px à direita, igual ao protótipo. */
+@container pv (min-width:1180px){
+  .pv-main{grid-template-columns:minmax(0,1fr) 372px;height:clamp(520px,calc(100dvh - 22rem),820px)}
+  .pv-view{height:auto;min-height:0}
+  .pv-side{border-top:0;border-left:1px solid var(--pv-line);overflow:auto;min-height:0}
+}
+.pv:fullscreen{background:var(--pv-bg);display:flex;flex-direction:column;overflow:auto}
+.pv:fullscreen .pv-main{height:100dvh;border:0;border-radius:0;flex:none}
+.pv:fullscreen .pv-view{height:auto;min-height:0}
+.pv:fullscreen .pv-extra{padding:0 16px 16px}
+@container pv (min-width:1180px){.pv:fullscreen .pv-main{height:100dvh}}

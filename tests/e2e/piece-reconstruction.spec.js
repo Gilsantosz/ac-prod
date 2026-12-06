@@ -8,6 +8,8 @@ test.use({ serviceWorkers: 'block' });
 const samples = [
   { id: '00000000-0000-4000-8000-000000000901', code: '10139376', name: 'Lateral', dimensions: [350,152,15], file: 'GAV00329397A', material: 'MDF OFF WHITE SUAVE 2F', programs: ['GAV00329397A','GAV00329397B'] },
   { id: '00000000-0000-4000-8000-000000000902', code: '10138495', name: 'Fundo', dimensions: [2180,620,6], file: 'FUN00096107A', material: 'MDF ITAPUA EW ULTRA 2F', programs: ['', ''] },
+  // Lateral com seis meias-luas coladas na fita: furos de topo pendentes, contorno retangular.
+  { id: '00000000-0000-4000-8000-000000000903', code: '10223109', name: 'Lateral esquerda', dimensions: [400,420,15], file: 'LAT00223109A', material: 'MDF CINZA FOSSIL', programs: ['', ''] },
 ];
 const pieces = samples.map(s => ({ id:s.id, traceability_code:s.code, piece_name:s.name, quantity:1,
   length:s.dimensions[1], width:s.dimensions[0], height:s.dimensions[1], thickness:s.dimensions[2], material:s.material,
@@ -47,7 +49,7 @@ async function install(page) {
         context:{kind:'general_lot',id:PCP_BATCH,record,lots:[],orders:[],batches:[record]},
         summary_by_population:Object.fromEntries(['original','replacement'].map(p=>[p,buildConsultationView(snapshot,{population:p}).summary])),
         missing_summary_by_population:null,official_import:null,initial_missing:false,
-        initial_page:{version:2,found:true,sector_id:LSM,revision:'drawing-fixture-1',rows:pieces,filtered_records:2,filtered_quantity:2,has_more:false,next_after:null}});
+        initial_page:{version:2,found:true,sector_id:LSM,revision:'drawing-fixture-1',rows:pieces,filtered_records:pieces.length,filtered_quantity:pieces.length,has_more:false,next_after:null}});
     }
     if (['get_external_packaging_v1','get_external_packaging_status_v2'].includes(name)) return json({sector_id:LSM,batch_id:PCP_BATCH,active:null,latest:null,history:[],rows:[],can_mutate:false});
     if (name === 'pcp_import_rows') {
@@ -88,8 +90,9 @@ for (const width of [1440,390]) test(`reconstrução dos originais PCP ${width}`
     await expect(comparison).toContainText('contorno do desenho',{timeout:30000});
     await expect(modal.locator('canvas')).toHaveCount(1);
     await page.evaluate(()=>{window.__pieceCanvas=document.querySelector('[role="dialog"] canvas');});
-    await expect(comparison).toContainText(sample.code==='10139376'?'±3,728':'±19,67');
+    await expect(comparison).toContainText(sample.code==='10139376'?'±3,728':sample.code==='10138495'?'±19,67':'±9,38');
     await expect(comparison.getByRole('button',{name:/Conferir desenho-furo-/})).toHaveCount(sample.code==='10139376'?6:0);
+    await expect(comparison.getByRole('button',{name:/Conferir desenho-topo-/})).toHaveCount(sample.code==='10223109'?6:0);
     await expect(comparison.getByText('Conferindo cotas do desenho neste aparelho…')).toHaveCount(0,{timeout:45000});
     expect(await page.evaluate(()=>window.__pieceCanvas===document.querySelector('[role="dialog"] canvas'))).toBe(true);
     const projection=await comparison.locator('svg > path[fill="#0284c7"]').getAttribute('d');

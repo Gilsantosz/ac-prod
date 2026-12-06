@@ -28,7 +28,7 @@ export default function PieceDrawingComparison({ piece, document, mesh, onOperat
       {overlay && projection && <path d={projection} fill="#0284c7" opacity={opacity} fillRule="nonzero" />}
       {overlay && calibrated && drawing.profile && <polygon points={drawing.profile.path.map(p => pieceToPixel(p, calibration).join(',')).join(' ')} fill="none" stroke="#0284c7" strokeWidth="1.3" vectorEffect="non-scaling-stroke" />}
       {overlay && calibrated && annotations.map(mark => {
-        const [x, y] = pieceToPixel([mark.x, mark.y], calibration), region = mark.source?.pixel_region;
+        const [x, y] = pieceToPixel(mark.drawing_xy || [mark.x, mark.y], calibration), region = mark.source?.pixel_region;
         return <g key={mark.id} role="button" tabIndex={0} aria-label={`Conferir ${mark.id}`} onClick={() => onOperationSelect?.(mark)} onKeyDown={event => onKey(event, mark)} fill="none" stroke="#d97706" strokeWidth="1.5">
           {region && <rect x={region.x} y={region.y} width={region.width} height={region.height} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
           {mark.path ? <polyline points={mark.path.map(p => pieceToPixel(p, calibration).join(',')).join(' ')} vectorEffect="non-scaling-stroke" /> : <path d={`M${x-4} ${y}h8M${x} ${y-4}v8`} vectorEffect="non-scaling-stroke" />}
