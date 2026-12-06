@@ -24,22 +24,43 @@ export function resetQuotaMemory() { exhaustedDay = ''; }
 export const quotaKnownExhausted = (now = new Date()) => exhaustedDay === utcDay(now);
 
 /** Converte as duas formas de resposta do Workers AI em { content, toolCalls }. */
-export function normalizeReply(result) {
+export function normalizeReply(result, toolNames = []) {
   const message = result?.choices?.[0]?.message;
-  if (message) {
-    return {
-      content: typeof message.content === 'string' ? message.content.trim() : '',
-      toolCalls: (message.tool_calls || []).filter((call) => call?.function?.name).map((call, index) => ({
-        id: String(call.id || `call_${index}`), name: call.function.name, arguments: parseArguments(call.function.arguments),
-      })),
-    };
-  }
-  return {
+  const reply = message ? {
+    content: typeof message.content === 'string' ? message.content.trim() : '',
+    toolCalls: (message.tool_calls || []).filter((call) => call?.function?.name).map((call, index) => ({
+      id: String(call.id || `call_${index}`), name: call.function.name, arguments: parseArguments(call.function.arguments),
+    })),
+  } : {
     content: typeof result?.response === 'string' ? result.response.trim() : '',
     toolCalls: (result?.tool_calls || []).filter((call) => call?.name).map((call, index) => ({
       id: String(call.id || `call_${index}`), name: call.name, arguments: parseArguments(call.arguments),
     })),
   };
+  return reply.toolCalls.length ? reply : recoverHarmony(reply, toolNames);
+}
+
+// O gpt-oss às vezes devolve o pedido de ferramenta como texto no formato interno
+// dele ("<|channel|>commentary to=functions.agrupar_dados ... {json}<|call|>"). Esse
+// texto nunca vai para a tela: vira a chamada de ferramenta (nome conferido na lista,
+// aceito pelo prefixo) ou, sem chamada válida, só a mensagem final, sem as marcas.
+const HARMONY_MARK = /<\|(?:start|end|channel|message|call|return|constrain)\|>/;
+function recoverHarmony(reply, toolNames) {
+  const { content } = reply;
+  if (!HARMONY_MARK.test(content) && !/\bto=functions\./.test(content)) return reply;
+  const target = content.match(/\bto=functions\.([A-Za-z_]+)/);
+  if (target && toolNames.length) {
+    const prefix = target[1].toLowerCase();
+    const names = toolNames.filter((name) => name.startsWith(prefix) || prefix.startsWith(name));
+    const start = content.indexOf('{', target.index); const end = content.lastIndexOf('}');
+    let args = start < 0 ? {} : null;
+    if (start >= 0 && end > start) { try { const parsed = JSON.parse(content.slice(start, end + 1)); if (parsed && typeof parsed === 'object') args = parsed; } catch { /* JSON incompleto */ } }
+    if (names.length === 1 && args) return { content: '', toolCalls: [{ id: 'call_texto_0', name: names[0], arguments: args }] };
+  }
+  // Pedido de ferramenta que não dá para executar: sem texto (o agente pede a resposta de novo).
+  if (target) return { content: '', toolCalls: [] };
+  const finalText = content.includes('<|message|>') ? content.slice(content.lastIndexOf('<|message|>') + '<|message|>'.length) : content;
+  return { content: finalText.replace(/<\|[a-z_]+\|>/g, '').trim(), toolCalls: [] };
 }
 function parseArguments(value) {
   if (value && typeof value === 'object') return value;
@@ -66,7 +87,7 @@ export async function callModel(env, request, { now = new Date(), retryDelayMs =
   for (let attempt = 0; ; attempt++) {
     try {
       const result = await env.AI.run(model, input);
-      return { reply: normalizeReply(result), provider: 'cloudflare', model };
+      return { reply: normalizeReply(result, request.toolChoice === 'none' ? [] : (request.tools || []).map((tool) => tool?.function?.name).filter(Boolean)), provider: 'cloudflare', model };
     } catch (error) {
       if (isFreeQuotaExhausted(error)) { exhaustedDay = utcDay(now); throw new HttpError(429, QUOTA_MESSAGE); }
       if (attempt || !transient(error)) throw error;

@@ -81,3 +81,20 @@ test('consultar_producao: período fechado (de/ate) para comparar dias, sem data
   assert.match((await toolData('consultar_producao', { de: day(40), ate: day(0) }, ctx)).erro, /1 a 31 dias/);
   assert.match((await toolData('consultar_producao', { de: '2026-02-30', ate: day(0) }, ctx)).erro, /AAAA-MM-DD/);
 });
+
+test('agente: pedido de ferramenta escrito como texto é executado e não aparece na tela; botões prometidos sem botão somem', async () => {
+  resetQuotaMemory();
+  let step = 0; const seen = [];
+  const run = async (model, input) => {
+    seen.push(input); step++;
+    if (step === 1) return { choices: [{ message: { content: '<|start|>assistant<|channel|>commentary to=functions.listar_lotes\n\n{}<|call|>' } }] };
+    return { choices: [{ message: { content: 'O lote 90012 é o mais atrasado (5%).\n\n⚙️ **Botões disponíveis abaixo**:\n- **Lote**\n- **Carga**' } }] };
+  };
+  const response = await handleRequest(ask('Qual lote está mais atrasado?'), envWith(run), fixtureFetch());
+  const body = await response.json();
+  assert.equal(response.status, 200, body.error);
+  assert.deepEqual(body.steps, ['listar_lotes_em_andamento']);
+  assert.ok(seen[1].messages.some((message) => message.role === 'tool' && /90012/.test(message.content)), 'o resultado da ferramenta voltou ao modelo');
+  assert.equal(body.content, 'O lote 90012 é o mais atrasado (5%).');
+  assert.doesNotMatch(body.content, /<\||to=functions|Botões/);
+});

@@ -405,6 +405,28 @@ export function unsupportedFigures(answer, sources) {
 }
 
 /**
+ * Sem botão anexado nesta resposta, tira as frases que prometem botões "abaixo"
+ * (o modelo às vezes repete o hábito) e a lista de botões que vem logo depois.
+ */
+export function dropPhantomButtons(content) {
+  const lines = String(content || '').split('\n');
+  const out = []; let skippingList = false;
+  for (const line of lines) {
+    const mentions = /bot(?:ão|ões|oes|ao)\b/i.test(line) && /\b(abaixo|dispon[ií]ve(?:l|is)|anexad)/i.test(line);
+    if (mentions) {
+      const kept = line.split(/(?<=[.!?])\s+/).filter((sentence) => !(/bot(?:ão|ões|oes|ao)\b/i.test(sentence))).join(' ').trim();
+      skippingList = !kept && /:\s*\**\s*$/.test(line.trim());
+      if (kept && !/^[\s>*_⚙️🔘-]*$/u.test(kept)) out.push(kept);
+      continue;
+    }
+    if (skippingList && /^\s*[-*•]\s+\S.{0,40}$/.test(line)) continue;
+    skippingList = false;
+    out.push(line);
+  }
+  return out.join('\n').replace(/(?:\n\s*-{3,}\s*)+\s*$/, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
  * Resposta final do agente, só com o modelo grátis (sem provedor pago de reserva):
  * 1. Sem resposta depois das pesquisas (limite de passos ou texto vazio): uma
  *    chamada extra, sem ferramentas, pede a resposta com o que já foi consultado.

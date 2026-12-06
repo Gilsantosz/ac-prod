@@ -1,5 +1,5 @@
 import { COPILOT_VERSION, HttpError, validateBody, dateRange, explicitRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt, agentToolsPrompt } from './copilot-core.mjs';
-import { answerWithAgent } from './copilot-agent.mjs';
+import { answerWithAgent, dropPhantomButtons } from './copilot-agent.mjs';
 import { PRIMARY_MODEL, QUOTA_MESSAGE } from './copilot-models.mjs';
 import { matchRecipe, answerWithRecipe, planRoute, RECIPE_HINTS } from './copilot-recipes.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
@@ -162,7 +162,7 @@ export async function handleRequest(request, env, fetcher = fetch) {
     const actions = new Map(); // botões que o app executa com as permissões do usuário
     const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onStep: (name) => steps.add(name),
       onAction: (action) => { if (actions.size < 8) actions.set(action.path || `${action.action}:${action.kind || ''}:${action.pieceId || action.id}`, action); }, onSnapshot: (value) => { snapshot = value; }, onChart: (chart) => { if (charts.length < 3) charts.push(chart); } };
-    const reply = ({ content, provider, model, review = '', reviewReason = '', mode = 'conversation' }) => json(request, { content, mode, model, provider, review, reviewReason, ...(charts.length ? { charts: charts.slice(0, 3) } : {}), ...(steps.size ? { steps: [...steps] } : {}), ...(actions.size ? { actions: [...actions.values()] } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
+    const reply = ({ content, provider, model, review = '', reviewReason = '', mode = 'conversation' }) => json(request, { content: actions.size ? content : dropPhantomButtons(content), mode, model, provider, review, reviewReason, ...(charts.length ? { charts: charts.slice(0, 3) } : {}), ...(steps.size ? { steps: [...steps] } : {}), ...(actions.size ? { actions: [...actions.values()] } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
       sources: [], snapshot: snapshot ? { generatedAt: snapshot.generatedAt, sector: snapshot.sector, cells: snapshot.cells, range: snapshot.range,
         coverage: snapshot.coverage, warnings: snapshot.warnings || [], warning: snapshot.warning || '', status: snapshot.status || 'available', scopeNotice: snapshot.scopeNotice } : null });
     // Resposta direta das buscas, sem IA: exata, instantânea e sem gastar a cota grátis.
