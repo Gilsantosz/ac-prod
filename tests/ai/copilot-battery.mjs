@@ -17,9 +17,9 @@ export const BATTERY = [
   { id: 'lotes-situacao', categoria: 'lotes', pergunta: 'Me mostra a situação dos lotes', rota: 'receita:lotes', espera: ['90012'] },
   { id: 'lote-atrasado', categoria: 'lotes', pergunta: 'Qual lote está mais atrasado?', rota: 'agente', ferramentas: ['listar_lotes_em_andamento'], espera: ['90012'], reserva: 'lotes' },
   { id: 'lote-termina', categoria: 'lotes', pergunta: 'Qual lote termina primeiro?', rota: 'agente', ferramentas: ['listar_lotes_em_andamento'], espera: ['90010'], reserva: 'lotes' },
-  { id: 'lote-falta', categoria: 'lotes', pergunta: 'O que falta no lote 90010?', rota: 'receita:composicao', espera: ['900102', '900103', '21'] },
+  { id: 'lote-falta', categoria: 'lotes', pergunta: 'O que falta no lote 90010?', rota: 'receita:composicao', espera: ['900102', '900103', '21', '90% concluído'] },
   { id: 'lote-quanto-falta', categoria: 'lotes', pergunta: 'Quantas peças faltam para fechar o lote 90011?', rota: 'receita:composicao', espera: ['25'] },
-  { id: 'lote-concluido', categoria: 'lotes', pergunta: 'O lote 90012 já foi concluído?', rota: 'receita:composicao', espera: ['90012'] },
+  { id: 'lote-concluido', categoria: 'lotes', pergunta: 'O lote 90012 já foi concluído?', rota: 'receita:composicao', espera: ['90012', '5% concluído', '608 pendentes'] },
   // ---------------------------------------------------------------- pedidos e cargas
   { id: 'carga-falta', categoria: 'cargas', pergunta: 'O que falta na carga 880001?', rota: 'receita:composicao', espera: ['900102', '900103', '21', 'bloquead'] },
   { id: 'carga-pronta', categoria: 'cargas', pergunta: 'A carga 880002 está pronta para sair?', rota: 'receita:composicao', espera: ['900104', '25'] },

@@ -194,10 +194,21 @@ async function production(recipe, run) {
 
 async function composition(recipe, run) {
   const { lote, pedido, carga } = recipe.codes;
-  const data = await run('cruzar_lote_pedido_carga', { ...(lote ? { lote } : {}), ...(pedido ? { pedido } : {}), ...(carga ? { carga } : {}) });
-  if (data?.erro) return { content: unavailable(data) };
+  // O andamento oficial do lote geral (mesmo número da Consulta) completa a resposta
+  // e responde sozinho quando os pedidos do lote ainda não estão cruzados.
+  const [data, ongoing] = await Promise.all([run('cruzar_lote_pedido_carga', { ...(lote ? { lote } : {}), ...(pedido ? { pedido } : {}), ...(carga ? { carga } : {}) }),
+    lote && !pedido && !carga ? run('listar_lotes_em_andamento', {}) : null]);
+  const lotRow = (Array.isArray(ongoing?.lotes) ? ongoing.lotes : []).find((row) => String(row.lote) === lote);
+  const lotLine = lotRow ? `🏭 Andamento do lote ${lote}: **${Number.isFinite(Number(lotRow.percentual)) ? `${fmt(lotRow.percentual)}% concluído` : 'sem percentual'}** — ${fmt(lotRow.pecas_total, 0)} peças, ${fmt(lotRow.concluidas, 0)} concluídas, ${fmt(lotRow.pendentes, 0)} pendentes${lotRow.faltantes_documentadas ? `, ${fmt(lotRow.faltantes_documentadas, 0)} faltantes no CSV` : ''}.` : '';
+  if (data?.erro && !lotLine) return { content: unavailable(data) };
   const label = [carga && `carga ${carga}`, pedido && `pedido ${pedido}`, lote && `lote ${lote}`].filter(Boolean).join(' · ');
-  if (!data?.encontrado) return { content: `Não encontrei ${label} neste setor. ${data?.motivo || ''} Confira o número ou abra a Consulta de Lotes e Pedidos.`.trim() };
+  if (data?.erro || !data?.encontrado) {
+    if (lotLine) return { content: `${lotLine}
+
+Os pedidos deste lote ainda não aparecem cruzados com as peças e cargas; abra o lote na Consulta de Lotes e Pedidos para o detalhe.`,
+      charts: Number.isFinite(Number(lotRow.percentual)) ? [{ type: 'progress', title: `🏭 Lote ${lote}`, unit: '%', items: [{ label: `Lote ${lote}`, value: Number(lotRow.percentual), tone: progressTone(Number(lotRow.percentual)) }] }] : [] };
+    return { content: `Não encontrei ${label} neste setor. ${data?.motivo || ''} Confira o número ou abra a Consulta de Lotes e Pedidos.`.trim() };
+  }
   const total = data.totais || {};
   const done = total.pecas && total.faltando === 0;
   const stages = {};
@@ -205,6 +216,7 @@ async function composition(recipe, run) {
   const parts = [`🧾 **${label.charAt(0).toUpperCase()}${label.slice(1)}**: ${fmt(total.pedidos, 0)} ${total.pedidos === 1 ? 'pedido' : 'pedidos'}, ${fmt(total.pecas, 0)} peças — `
     + (done ? '✅ **todas concluídas**.' : `**${fmt(total.faltando, 0)} faltando**, ${fmt(total.concluidas, 0)} concluídas`
       + `${total.bloqueadas ? `, ⚠️ ${plural(total.bloqueadas, 'bloqueada', 'bloqueadas')}` : ''}${total.reposicoes ? `, ${plural(total.reposicoes, 'peça de reposição', 'peças de reposição')}` : ''}.`)];
+  if (lotLine) parts.push(lotLine);
   if (Object.keys(stages).length) parts.push(`**Faltando por etapa:** ${Object.entries(stages).sort((a, b) => b[1] - a[1]).map(([stage, count]) => `${stage} ${fmt(count, 0)}`).join(' · ')}`);
   parts.push(table(['Pedido', 'Lote geral', 'Cliente', 'Cargas', 'Peças', 'Concluídas', 'Faltando', 'Etapas pendentes', 'Bloqueadas'],
     (data.pedidos || []).map((row) => [row.pedido, row.lote_geral, row.cliente, (row.cargas || []).join(', '), fmt(row.pecas, 0), fmt(row.concluidas, 0), fmt(row.faltando, 0),

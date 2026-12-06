@@ -2,7 +2,8 @@
 // Copilot (Workers AI, conta Workers Free: nunca cobra; ao passar da cota diária só
 // devolve o erro 3036), com o banco FICTÍCIO de copilot-fixtures.mjs. Gasta a cota
 // grátis do dia (a mesma das pessoas): rode fora do turno e com limite (LIVE_LIMIT).
-// Uso (no CI): CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente.
+// Uso (no CI): LIVE_WORKER_URL (Worker de teste em `wrangler dev`, ver
+// copilot-live-battery.yml) ou CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
 //   node tests/ai/copilot-live-battery.mjs [id ...]
 import { appendFileSync } from 'node:fs';
 import { BATTERY } from './copilot-battery.mjs';
@@ -12,11 +13,14 @@ import { resetQuotaMemory } from '../../worker/copilot-models.mjs';
 import { planRoute } from '../../worker/copilot-recipes.mjs';
 
 const token = process.env.CLOUDFLARE_API_TOKEN; const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-if (!token || !account) { console.error('Defina CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID.'); process.exit(2); }
+// Dois caminhos: LIVE_WORKER_URL (o Worker de teste em `wrangler dev`, com a ligação AI
+// da conta) ou a API REST do Workers AI (o token precisa de "Workers AI: Read").
+const workerUrl = process.env.LIVE_WORKER_URL;
+if (!workerUrl && (!token || !account)) { console.error('Defina LIVE_WORKER_URL, ou CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID.'); process.exit(2); }
 const limit = Math.max(1, Math.min(40, Number(process.env.LIVE_LIMIT) || 12));
 const only = process.argv.slice(2);
 
-const usage = { prompt: 0, completion: 0, calls: 0 };
+const usage = { prompt: 0, completion: 0, calls: 0, lastError: '' };
 // O mesmo contrato do binding AI do Worker, pela API REST da conta.
 const AI = { run: async (model, input) => {
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, {
@@ -34,21 +38,30 @@ const limiter = { limit: async () => ({ success: true }) };
 const env = { AI, COPILOT_LIMITER: limiter, COPILOT_IP_LIMITER: limiter, ASSETS: { fetch: async () => new Response('') } };
 const ask = (question) => new Request('https://leoflow.net/api/copilot/chat', { method: 'POST',
   headers: { authorization: 'Bearer eval', apikey: 'sb_publishable_eval', 'content-type': 'application/json' }, body: JSON.stringify({ question, sectorId: SECTOR }) });
+/** Faz a pergunta e devolve { status, body }, somando os tokens em `usage`. */
+async function run(question) {
+  usage.lastError = '';
+  if (!workerUrl) { resetQuotaMemory(); const response = await handleRequest(ask(question), env, fixtureFetch()); return { status: response.status, body: await response.json() }; }
+  const response = await fetch(workerUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }), signal: AbortSignal.timeout(240000) });
+  const out = await response.json();
+  usage.calls += out.usage.calls; usage.prompt += out.usage.prompt; usage.completion += out.usage.completion; usage.lastError = out.usage.lastError;
+  return { status: out.status, body: out.body };
+}
 
 const items = BATTERY.filter((item) => (only.length ? only.includes(item.id) : planRoute(item.pergunta, [], { sectorReady: true, ai: true }).kind === 'agent')).slice(0, limit);
 const report = ['# Bateria ao vivo do Copilot', '', `Modelo: Workers AI (grátis). Perguntas: ${items.length}.`, ''];
 let passed = 0; let quotaHit = false;
 for (const item of items) {
   if (quotaHit) { report.push(`- ⏸️ **${item.id}** não rodou: cota grátis do dia acabou.`); continue; }
-  resetQuotaMemory(); usage.lastError = '';
   const before = { ...usage }; const started = Date.now();
-  const response = await handleRequest(ask(item.pergunta), env, fixtureFetch());
-  const body = await response.json();
+  let status = 0; let body;
+  try { ({ status, body } = await run(item.pergunta)); }
+  catch (error) { body = { error: `sem resposta: ${String(error?.message || error).slice(0, 200)}` }; }
   const content = body.content || body.error || '';
-  if (/cota gratuita de IA de hoje acabou/.test(content) || response.status === 429) quotaHit = true;
+  if (/cota gratuita de IA de hoje acabou/.test(content) || status === 429) quotaHit = true;
   const steps = body.steps || [];
   const problems = [];
-  if (response.status !== 200) problems.push(`status ${response.status}`);
+  if (status !== 200) problems.push(`status ${status}`);
   if (item.ferramentas?.length && !item.ferramentas.some((name) => steps.includes(name))) problems.push(`não usou ${item.ferramentas.join(' / ')}`);
   for (const fact of item.espera || []) if (!new RegExp(fact, 'i').test(content)) problems.push(`faltou "${fact}"`);
   if (/⚠️ Confira/.test(content)) problems.push('números sem respaldo');
