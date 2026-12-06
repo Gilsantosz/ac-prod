@@ -135,6 +135,12 @@ then ok "LF_SET_* vazio é ignorado (não apaga segredo existente); preenchido �
 # verify --strict: uma view que o pg_restore não criou (ws_data_*, sector_workspace.*) tem de aparecer como diferença de estrutura.
 grep -q "c.relkind in ('v','m')) v" bin/leoflow-migrate && ok "verify conta views e matviews na estrutura" || bad "verify não compara views (view faltando passaria no --strict)"
 
+# Segredo novo de LF_SET_FN_* só chega às funções com o contêiner RECRIADO: `docker compose restart` reaproveita o
+# ambiente da criação e não relê functions.env (em 06/12 a senha do Gmail ficou gravada e invisível para a função).
+if grep -q 'reload_functions() { compose up -d --no-deps --force-recreate functions; }' bin/leoflow-functions \
+  && grep -q '  restart) reload_functions ;;' bin/leoflow-functions && ! grep -q 'compose restart functions' bin/leoflow-functions
+then ok "functions restart recria o contêiner (as funções leem os segredos novos)"; else bad "functions restart não recria o contêiner: segredo novo não chega às funções"; fi
+
 # O bootstrap da Hostinger baixa o post-install.sh FIXADO num commit: se o kit mudou e o pino não, uma reinstalação do zero
 # pega o kit velho (ex.: sem o acl-sync de colunas). O sha256 fixado tem de ser o do post-install.sh atual.
 bsum=$(sed -n 's/^SUM=//p' bootstrap-post-install.sh); brev=$(sed -n 's/^REV=//p' bootstrap-post-install.sh)
