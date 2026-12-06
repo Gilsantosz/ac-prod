@@ -184,7 +184,7 @@ test('agent: the model chooses the piece search tool and answers from its result
   return calls.length === 1
    ? { choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'buscar_pecas', arguments: '{"texto":"filete miranda"}' } }] } }] }
    : { choices: [{ message: { content: 'A espessura é 7 mm.' } }] }; };
- const response = await handleRequest(req({ question: 'Qual a espessura do filete miranda?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
+ const response = await handleRequest(req({ question: 'Explique a espessura do filete miranda', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
  assert.equal(response.status, 200);
  const body = await response.json();
  assert.equal(body.content, 'A espessura é 7 mm.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.model, '@cf/openai/gpt-oss-120b');
@@ -224,37 +224,36 @@ test('agent: stops calling tools after the step limit and forces a final answer'
  const body = await (await handleRequest(req({ question: 'ache abc', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
  assert.deepEqual(choices, [...Array(7).fill('auto'), 'none']); assert.equal(body.content, 'Não encontrei a peça.');
 });
-test('quota: when the free Cloudflare quota is exhausted, Gemini answers', async () => {
- resetQuotaMemory(); let geminiBody; let cfCalls = 0;
- const base = mockFetch();
- const fetcher = (url, options) => {
-  if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
-   assert.equal(options.headers.Authorization, 'Bearer gemini-key'); geminiBody = JSON.parse(options.body);
-   return Promise.resolve(Response.json({ choices: [{ message: { content: 'Resposta do Gemini.' } }] }));
-  }
-  return base(url, options);
- };
- const env = envFor({ GEMINI_API_KEY: 'gemini-key', AI: { run: async () => { cfCalls++; throw new Error('3036: You have used up your daily free allocation of 10,000 neurons.'); } } });
- const first = await (await handleRequest(req(), env, fetcher)).json();
- assert.equal(first.content, 'Resposta do Gemini.'); assert.equal(first.provider, 'gemini'); assert.equal(geminiBody.model, 'gemini-3.5-flash-lite');
- await handleRequest(req(), env, fetcher);
- assert.equal(cfCalls, 1, 'after the quota error the same day goes straight to Gemini');
+const paidProviderGuard = (base, hits) => (url, options) => {
+ if (/generativelanguage|googleapis|openai\.com|anthropic\.com/.test(String(url))) { hits.push(String(url)); throw new Error('paid provider must never be called'); }
+ return base(url, options);
+};
+test('quota: exhausted free quota answers with the quota message and never calls a paid provider, even with a leftover key', async () => {
+ resetQuotaMemory(); let cfCalls = 0; const hits = [];
+ const env = envFor({ GEMINI_API_KEY: 'leftover', AI: { run: async () => { cfCalls++; throw new Error('3036: You have used up your daily free allocation of 10,000 neurons.'); } } });
+ const first = await handleRequest(req(), env, paidProviderGuard(mockFetch(), hits));
+ assert.equal(first.status, 429); assert.match((await first.json()).error, /cota gratuita de IA de hoje acabou/);
+ await handleRequest(req(), env, paidProviderGuard(mockFetch(), hits));
+ assert.equal(cfCalls, 1, 'after the quota error the same day skips the model call'); assert.deepEqual(hits, []);
  resetQuotaMemory();
 });
-test('quota: without a Gemini key the user gets the free-quota message, not a provider error', async () => {
+test('quota: the user gets the free-quota message, not a provider error', async () => {
  resetQuotaMemory();
  const response = await handleRequest(req(), envFor({ AI: { run: async () => { throw new Error('3036: daily free allocation exceeded'); } } }), mockFetch());
  assert.equal(response.status, 429); assert.match((await response.json()).error, /cota gratuita de IA de hoje acabou/);
  resetQuotaMemory();
 });
-test('second opinion: a transient Workers AI error goes to Gemini only when the key exists', async () => {
- resetQuotaMemory(); let gemini = 0; const base = mockFetch();
- const fetcher = (url, options) => { if (String(url).includes('generativelanguage')) { gemini++; return Promise.resolve(Response.json({ choices: [{ message: { content: 'Resposta do Gemini.' } }] })); } return base(url, options); };
- const failing = { run: async () => { throw new Error('3040: Capacity temporarily exceeded'); } };
- const withKey = await handleRequest(req(), envFor({ GEMINI_API_KEY: 'k', AI: failing }), fetcher);
- const body = await withKey.json(); assert.equal(withKey.status, 200); assert.equal(body.provider, 'gemini'); assert.equal(body.review, 'segunda_opiniao'); assert.equal(gemini, 1);
- const withoutKey = await handleRequest(req(), envFor({ AI: failing }), fetcher);
- assert.equal(withoutKey.status, 503); assert.equal(gemini, 1);
+test('transient Workers AI error: one retry on the same free model, never a paid provider', async () => {
+ resetQuotaMemory(); const hits = []; let calls = 0;
+ const flaky = { run: async () => { calls++; if (calls === 1) throw new Error('3040: Capacity temporarily exceeded'); return { response: 'Resposta após nova tentativa.' }; } };
+ const ok = await handleRequest(req(), envFor({ GEMINI_API_KEY: 'leftover', AI: flaky }), paidProviderGuard(mockFetch(), hits));
+ const body = await ok.json(); assert.equal(ok.status, 200); assert.equal(body.content, 'Resposta após nova tentativa.'); assert.equal(body.provider, 'cloudflare'); assert.equal(calls, 2);
+ let failures = 0;
+ const failing = await handleRequest(req(), envFor({ GEMINI_API_KEY: 'leftover', AI: { run: async () => { failures++; throw new Error('3040: Capacity temporarily exceeded'); } } }), paidProviderGuard(mockFetch(), hits));
+ assert.equal(failing.status, 503); assert.equal(failures, 2); assert.deepEqual(hits, []);
+ let invalid = 0;
+ await handleRequest(req(), envFor({ AI: { run: async () => { invalid++; throw new Error('5006: Error: oneOf at /messages'); } } }), mockFetch());
+ assert.equal(invalid, 1, 'input errors are not retried');
 });
 test('figures: codes and percentages must come from the consulted data', () => {
  const data = ['{"lote":"16081","percentual":80,"pecas":[{"codigo":"00995001"}]}'];
@@ -268,7 +267,7 @@ function lotsFetcher() {
  const base = mockFetch({ tables: { ...scopeTables(), promob_import_batches: [{ id: LOT, total_parts: 100, completed_parts: 80, pending_parts: 20, progress_percent: 80 }] } });
  return (url, options) => String(url).includes('/rpc/list_order_consultation_lots_v1?')
   ? Promise.resolve(Response.json([{ kind: 'general_lot', id: LOT, code: '16081', context: '', created_at: '2026-11-20T10:00:00Z' }]))
-  : String(url).includes('generativelanguage') ? options.gemini(url, options) : base(url, options);
+  : base(url, options);
 }
 const lotToolCall = { choices: [{ message: { content: '', tool_calls: [{ id: 'l1', type: 'function', function: { name: 'listar_lotes_em_andamento', arguments: '{}' } }] } }] };
 test('figures: an invented number makes the same model redo the answer, at no extra provider', async () => {
@@ -276,29 +275,15 @@ test('figures: an invented number makes the same model redo the answer, at no ex
  const run = async (_m, input) => { if (input.tools?.length && !input.messages.some((m) => m.role === 'tool')) return lotToolCall;
   const last = input.messages.at(-1); if (last.role === 'user' && /Conferência automática/.test(last.content)) corrections = last.content;
   return { choices: [{ message: { content: answers.shift() } }] }; };
- const fetcher = lotsFetcher(); const body = await (await handleRequest(req({ question: 'Como está o lote 16081?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), (u, o) => fetcher(u, { ...o, gemini: () => { throw new Error('gemini must not be called'); } }))).json();
+ const fetcher = lotsFetcher(); const body = await (await handleRequest(req({ question: 'Por que o lote 16081 está demorando?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
  assert.equal(body.content, 'O lote 16081 está em 80%.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.review, 'conferido'); assert.match(corrections, /97%/);
 });
-test('figures: still unsupported after redoing goes to Gemini as a second opinion', async () => {
- resetQuotaMemory(); let geminiCalls = 0;
- const run = async (_m, input) => (input.tools?.length && !input.messages.some((m) => m.role === 'tool')) ? lotToolCall : { choices: [{ message: { content: 'O lote 16081 está em 97%.' } }] };
- const gemini = (_u, options) => { geminiCalls++; const sent = JSON.parse(options.body);
-  return Promise.resolve(Response.json(sent.messages.some((m) => m.role === 'tool') ? { choices: [{ message: { content: 'O lote 16081 está em 80%.' } }] } : lotToolCall)); };
- const fetcher = lotsFetcher();
- const body = await (await handleRequest(req({ question: 'Como está o lote 16081?', includeData: true, sectorId: SECTOR }), envFor({ GEMINI_API_KEY: 'k', AI: { run } }), (u, o) => fetcher(u, { ...o, gemini }))).json();
- assert.equal(body.content, 'O lote 16081 está em 80%.'); assert.equal(body.provider, 'gemini'); assert.equal(body.review, 'segunda_opiniao'); assert.match(body.reviewReason, /97%/); assert.equal(geminiCalls, 2);
-});
-test('figures: without Gemini the answer is delivered with a visible warning', async () => {
+test('figures: still unsupported after redoing, the answer is delivered with a visible warning', async () => {
  resetQuotaMemory();
  const run = async (_m, input) => (input.tools?.length && !input.messages.some((m) => m.role === 'tool')) ? lotToolCall : { choices: [{ message: { content: 'O lote 16081 está em 97%.' } }] };
  const fetcher = lotsFetcher();
- const body = await (await handleRequest(req({ question: 'Como está o lote 16081?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), (u, o) => fetcher(u, { ...o, gemini: () => { throw new Error('no key'); } }))).json();
+ const body = await (await handleRequest(req({ question: 'Por que o lote 16081 está demorando?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
  assert.match(body.content, /⚠️ Confira: 97% não foi encontrado/); assert.equal(body.review, 'divergente');
-});
-test('second opinion: access and scope errors are never sent to Gemini', async () => {
- resetQuotaMemory(); let gemini = 0; const base = mockFetch({ profile: { ...PROFILE, active: false } });
- const response = await handleRequest(req(), envFor({ GEMINI_API_KEY: 'k' }), (url, options) => { if (String(url).includes('generativelanguage')) gemini++; return base(url, options); });
- assert.equal(response.status, 403); assert.equal(gemini, 0);
 });
 ;
 test('general conversation does not search pieces', async () => {
@@ -330,7 +315,7 @@ test('agent: "última coleta" uses the latest movements tool with the sector hea
  const run = async (_m, input) => { step++;
   if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'm1', type: 'function', function: { name: 'ultimas_movimentacoes', arguments: '{"quantidade":5}' } }] } }] };
   toolResult = input.messages.find((message) => message.role === 'tool').content; return { choices: [{ message: { content: 'A última bipagem foi em 22/11 às 23h07.' } }] }; };
- const body = await (await handleRequest(req({ question: 'Qual a última coleta no sistema?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ const body = await (await handleRequest(req({ question: 'Explique a última coleta no sistema.', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
  assert.equal(body.content, 'A última bipagem foi em 22/11 às 23h07.');
  assert.deepEqual(reads.map((r) => r[0]).sort(), ['production_collection_events', 'production_entries']);
  assert.ok(reads.every((r) => r[1] === 'GET' && r[2] === `acprod-workspace/1/${SECTOR}`));
@@ -360,7 +345,7 @@ test('agent: generic consultar_dados reads with GET, sector header and returns t
  const run = async (_m, input) => { step++;
   if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'q1', type: 'function', function: { name: 'consultar_dados', arguments: JSON.stringify({ tabela: 'replacement_orders', colunas: ['replacement_code', 'status'], filtros: [{ coluna: 'status', operador: 'eq', valor: 'pending' }], limite: 1 }) } }] } }] };
   toolResult = input.messages.find((m) => m.role === 'tool').content; return { choices: [{ message: { content: 'Há 1473 reposições pendentes.' } }] }; };
- const body = await (await handleRequest(req({ question: 'Quantas reposições estão pendentes?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ const body = await (await handleRequest(req({ question: 'Por que há reposições pendentes?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
  assert.equal(body.content, 'Há 1473 reposições pendentes.');
  assert.equal(seen.options.method || 'GET', 'GET'); assert.equal(seen.options.headers['x-client-info'], `acprod-workspace/1/${SECTOR}`);
  assert.equal(seen.url.searchParams.get('status'), 'eq.pending');
@@ -389,7 +374,7 @@ test('agent: latest scans widen the date window only when the recent window is e
  const run = async (_m, input) => { step++;
   if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'w1', type: 'function', function: { name: 'ultimas_movimentacoes', arguments: '{}' } }] } }] };
   toolResult = input.messages.find((m) => m.role === 'tool').content; return { choices: [{ message: { content: 'Última bipagem em 22/11.' } }] }; };
- await handleRequest(req({ question: 'Qual a última coleta?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
+ await handleRequest(req({ question: 'Explique a última coleta.', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
  assert.equal(windows.length, 2); assert.ok(windows.every((w) => /^gte\./.test(w)));
  assert.match(toolResult, /"janela_dias":10/); assert.match(toolResult, /00995001/);
 });
@@ -525,36 +510,18 @@ test('vacations: opens the system generator filtered by cells, shifts and window
  assert.match(await runTool('planejar_ferias', { de: '2027-01-01', ate: '2028-07-31' }, toolCtx(async () => Response.json([]))), /12 meses/);
 });
 
-test('tool schemas are accepted by Gemini: every property typed, no empty objects after adaptation', async () => {
+test('tool schemas: every property typed, no empty nested objects', async () => {
  const { TOOLS } = await import('../../worker/copilot-agent.mjs');
- const { geminiTools } = await import('../../worker/copilot-models.mjs');
  const check = (schema, path) => {
   assert.ok(schema && typeof schema.type === 'string', `${path} sem type`);
   if (schema.type === 'object') { assert.ok(Object.keys(schema.properties || {}).length, `${path} objeto vazio`); for (const [key, value] of Object.entries(schema.properties)) check(value, `${path}.${key}`); }
   if (schema.type === 'array') check(schema.items, `${path}[]`);
  };
- for (const tool of geminiTools(TOOLS)) if (tool.function.parameters) check(tool.function.parameters, tool.function.name);
+ for (const tool of TOOLS) { const params = tool.function.parameters; assert.equal(params?.type, 'object', tool.function.name); for (const [key, value] of Object.entries(params.properties || {})) check(value, `${tool.function.name}.${key}`); }
 });
 test('consultar_funcao accepts parameters as JSON text', async () => {
  const calls = [];
  const out = await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: '{"p_days":7}' }, toolCtx(discoveryFetch(calls, () => Response.json([{ total: 1 }]))));
  assert.match(out, /"total":1/); assert.equal(calls.at(-1).url.searchParams.get('p_days'), '7');
  assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: '{x' }, toolCtx(discoveryFetch([]))), /JSON/);
-});
-test('gemini: thought signature returns with the tool call on the next step', async () => {
- resetQuotaMemory(); const bodies = [];
- const base = mockFetch({ tables: scopeTables() });
- const fetcher = (url, options) => {
-  if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
-   const body = JSON.parse(options.body); bodies.push(body);
-   if (bodies.length === 1) return Promise.resolve(Response.json({ choices: [{ message: { content: '', tool_calls: [{ id: 'g1', type: 'function', extra_content: { google: { thought_signature: 'SIG' } }, function: { name: 'ultimas_movimentacoes', arguments: '{}' } }] } }] }));
-   return Promise.resolve(Response.json({ choices: [{ message: { content: 'Pronto.' } }] }));
-  }
-  return base(url, options);
- };
- const env = envFor({ GEMINI_API_KEY: 'k', AI: { run: async () => { throw new Error('4006: you have used up your daily free allocation of 10,000 neurons'); } } });
- const body = await (await handleRequest(req({ question: 'qual a última coleta?', sectorId: SECTOR }), env, fetcher)).json();
- assert.equal(body.content, 'Pronto.');
- const assistant = bodies[1].messages.find((m) => m.role === 'assistant' && m.tool_calls);
- assert.deepEqual(assistant.tool_calls[0].extra_content, { google: { thought_signature: 'SIG' } });
 });

@@ -22,7 +22,7 @@ const MAX_TOOL_RESULT = 6000;
 export const TOOLS = [
   { type: 'function', function: {
     name: 'consultar_dados',
-    description: 'Consulta genérica e só de leitura a qualquer tabela do sistema (as do CATÁLOGO DE DADOS ou as achadas com descobrir_sistema), com filtros, ordenação e limite. Devolve as linhas e o total que atende aos filtros. Use para cruzar dados: alertas, reposições, ocorrências e paradas, qualidade, metas, pedidos, capas, expedição, volumes, operadores, lotes, peças, apontamentos e bipagens.',
+    description: 'Lê linhas de uma tabela do catálogo (ou achada com descobrir_sistema) com filtros, ordem e limite; devolve as linhas e o total que atende aos filtros.',
     parameters: { type: 'object', properties: {
       tabela: { type: 'string', description: 'Nome da tabela do catálogo ou devolvido por descobrir_sistema.' },
       colunas: { type: 'array', items: { type: 'string' }, description: 'Colunas a ler (opcional; padrão: todas do catálogo).' },
@@ -33,31 +33,32 @@ export const TOOLS = [
     }, required: ['tabela'] } } },
   { type: 'function', function: {
     name: 'consultar_producao',
-    description: 'Resumo verificado de produção, metas, atingimento, paradas e não conformidades do setor selecionado, por célula e unidade (peças, metros, chapas). Use para perguntas sobre desempenho, metas, gargalos, paradas, refugo ou qualidade.',
+    description: 'Resumo verificado de produção, metas, atingimento, paradas e não conformidades por célula e unidade. Período: dias até hoje, ontem, ou de/ate (até 31 dias; para comparar, chame uma vez por período).',
     parameters: { type: 'object', properties: {
-      dias: { type: 'integer', description: 'Período em dias até hoje (1 a 31). Use 1 para hoje.' },
-      ontem: { type: 'boolean', description: 'true para consultar somente o dia de ontem.' },
-      celula: { type: 'string', description: 'Nome exato de uma célula para filtrar (opcional).' },
+      dias: { type: 'integer', description: 'Dias até hoje (1 a 31; 1 = hoje).' },
+      ontem: { type: 'boolean', description: 'Só o dia de ontem.' },
+      celula: { type: 'string', description: 'Célula (nome exato, opcional).' },
+      de: { type: 'string', description: 'Início AAAA-MM-DD (com ate).' }, ate: { type: 'string', description: 'Fim AAAA-MM-DD.' },
     } } } },
   { type: 'function', function: {
     name: 'buscar_pecas',
-    description: 'Busca peças do setor por código de rastreabilidade (8 dígitos com zeros à esquerda), pedido, lote, descrição abreviada ou medidas (ex.: "lateral 500x150"). Retorna medidas, material, pedido, lote e etapa atual.',
+    description: 'Busca peças por código (8 dígitos), pedido, lote, descrição ou medidas (ex.: "lateral 500x150 16081"); devolve medidas, material, pedido, lote e etapa atual.',
     parameters: { type: 'object', properties: {
-      texto: { type: 'string', description: 'Texto de busca: código, pedido, lote, descrição e/ou medidas.' },
+      texto: { type: 'string', description: 'Código, pedido, lote, descrição e/ou medidas.' },
     }, required: ['texto'] } } },
   { type: 'function', function: {
     name: 'ultimas_movimentacoes',
-    description: 'Últimas bipagens da coleta (data/hora, célula, operador, peça, lote, pedido, resultado) e últimos apontamentos de produção (data, célula, quantidade, origem). Use para "última coleta", "o que foi produzido agora", "quem bipou por último", "a coleta está parada?".',
+    description: 'Últimas bipagens (hora, célula, operador, peça, lote, pedido, resultado) e últimos apontamentos de produção. Para "última coleta", "quem bipou por último", "a coleta está parada?".',
     parameters: { type: 'object', properties: {
       celula: { type: 'string', description: 'Nome exato da célula para filtrar (opcional).' },
-      quantidade: { type: 'integer', description: 'Quantos registros de cada tipo (1 a 20, padrão 10).' },
+      quantidade: { type: 'integer', description: 'Registros de cada tipo (1 a 20, padrão 10).' },
     } } } },
   { type: 'function', function: {
     name: 'montar_grafico',
-    description: 'Desenha um gráfico abaixo da resposta (até 3 por resposta) com dados já consultados nesta conversa. Use "bars" para comparar quantidades (células, defeitos, motivos de parada, clientes) e "progress" para percentuais de 0 a 100 (progresso de lotes, atingimento de meta).',
+    description: 'Gráfico abaixo da resposta (até 3) com dados já consultados: "bars" compara quantidades; "progress" mostra percentuais 0–100.',
     parameters: { type: 'object', properties: {
       tipo: { type: 'string', enum: ['bars', 'progress'] },
-      titulo: { type: 'string', description: 'Título curto, pode começar com um emoji.' },
+      titulo: { type: 'string', description: 'Título curto.' },
       unidade: { type: 'string', description: 'Unidade dos valores (peças, min, m, %).' },
       itens: { type: 'array', description: 'Até 12 itens.', items: { type: 'object', properties: {
         rotulo: { type: 'string' }, valor: { type: 'number' }, detalhe: { type: 'string' },
@@ -65,44 +66,44 @@ export const TOOLS = [
     }, required: ['tipo', 'titulo', 'itens'] } } },
   { type: 'function', function: {
     name: 'listar_lotes_em_andamento',
-    description: 'Lista os lotes gerais em andamento do setor com o progresso de cada um (peças concluídas, pendentes, faltantes documentadas e percentual). Use para perguntas sobre lotes atrasados, quase prontos ou situação geral da produção.',
+    description: 'Lotes gerais em andamento com progresso (peças, concluídas, pendentes, faltantes documentadas, %, data de criação). Para lotes atrasados, quase prontos ou situação geral.',
     parameters: { type: 'object', properties: {} } } },
   { type: 'function', function: {
     name: 'cruzar_lote_pedido_carga',
-    description: 'Cruza lote, pedido e carga: informe um, dois ou os três e receba os pedidos que atendem à combinação, com lote geral, cliente, cargas, peças, concluídas, faltantes por etapa, bloqueadas e reposições. Use para "o que falta na carga X", "o pedido Y está em qual carga", "situação do lote Z na carga X". Anexa botões para abrir o lote e a carga.',
+    description: 'Lote, pedido e/ou carga → pedidos com lote geral, cliente, cargas, peças, concluídas, faltando por etapa, bloqueadas e reposições. Para "o que falta na carga X", "em qual carga está o pedido Y". Anexa botões do lote e da carga.',
     parameters: { type: 'object', properties: { lote: { type: 'string' }, pedido: { type: 'string' }, carga: { type: 'string' } } } } },
   { type: 'function', function: {
     name: 'abrir_peca',
-    description: 'Localiza uma peça pelo código e anexa no chat o botão que abre o desenho, a visão 3D, o roteiro e a posição no processo. Use sempre que o usuário pedir para ver, desenhar, mostrar ou detalhar uma peça.',
+    description: 'Localiza a peça pelo código e anexa o botão do desenho, 3D, roteiro e posição no processo. Para ver, mostrar ou detalhar uma peça.',
     parameters: { type: 'object', properties: { codigo: { type: 'string', description: 'Código de rastreabilidade, usinagem ou etiqueta.' } }, required: ['codigo'] } } },
   { type: 'function', function: {
     name: 'preparar_etiquetas',
-    description: 'Anexa no chat o botão que abre a lista de peças para imprimir ou baixar etiquetas (todas, só as faltantes ou peças escolhidas) e para pedir reposição (refazer peça) com confirmação do usuário. Use sempre que pedirem etiqueta, reimpressão, refazer ou repor peça. Você não grava nada: o usuário confirma no botão.',
+    description: 'Anexa o botão de etiquetas (todas, faltantes ou peças escolhidas) e de reposição (refazer peça); o usuário confirma no botão, nada é gravado aqui.',
     parameters: { type: 'object', properties: { lote: { type: 'string' }, pedido: { type: 'string' }, carga: { type: 'string' },
       pecas: { type: 'array', items: { type: 'string' }, description: 'Códigos das peças escolhidas.' }, somente_faltantes: { type: 'boolean' } } } } },
   { type: 'function', function: {
     name: 'planejar_ferias',
-    description: 'Monta o planejamento de férias de um grupo (células e turnos) numa janela de datas usando o gerador automático do sistema, que só inclui quem tem período aquisitivo com saldo permitido na janela e respeita prazo de concessão e cobertura da equipe. Anexa o botão que abre a proposta pronta para revisão. Use para planejar, distribuir ou agendar férias.',
+    description: 'Abre o gerador de férias do sistema para células e turnos numa janela de datas (só quem tem período aquisitivo elegível; respeita concessão e cobertura). Anexa o botão da proposta para revisão.',
     parameters: { type: 'object', properties: {
       de: { type: 'string', description: 'Início da janela, AAAA-MM-DD.' }, ate: { type: 'string', description: 'Fim da janela, AAAA-MM-DD (até 12 meses).' },
       celulas: { type: 'array', items: { type: 'string' }, description: 'Nomes exatos das células (ex.: Embalagem, Marcenaria).' },
       turnos: { type: 'array', items: { type: 'string' }, description: 'Turnos: 1, 2 ou 3.' } }, required: ['de', 'ate'] } } },
   { type: 'function', function: {
     name: 'descobrir_sistema',
-    description: 'Procura no banco, ao vivo, as funções (as mesmas das telas: dashboard, desempenho, PCP, consulta, conciliação, reposição, relatórios) e as tabelas disponíveis para este usuário, inclusive as criadas recentemente. Use sempre que o catálogo principal não responder, ou quando a pergunta for sobre um indicador que uma tela calcula. Os nomes no banco são em inglês: busque com termos em inglês e português.',
+    description: 'Procura, ao vivo, funções das telas (dashboard, desempenho, PCP, conciliação, reposição, relatórios) e tabelas liberadas para o usuário. Use quando o catálogo não responder. Nomes do banco em inglês: busque em inglês e português.',
     parameters: { type: 'object', properties: {
       termos: { type: 'string', description: 'Palavras separadas por espaço, ex.: "ranking performance operator desempenho" ou "import conciliation pcp csv".' },
     }, required: ['termos'] } } },
   { type: 'function', function: {
     name: 'consultar_funcao',
-    description: 'Executa, só para leitura, uma função achada com descobrir_sistema, passando os parâmetros com os nomes exatos. Devolve o mesmo resultado que a tela do sistema usa.',
+    description: 'Executa (só leitura) uma função achada com descobrir_sistema, com os parâmetros de nomes exatos.',
     parameters: { type: 'object', properties: {
       funcao: { type: 'string' },
       parametros: { type: 'string', description: 'JSON com os parâmetros, ex.: {"p_from":"2026-11-01","p_to":"2026-11-30"}; datas em AAAA-MM-DD; listas como array.' },
     }, required: ['funcao'] } } },
   { type: 'function', function: {
     name: 'agrupar_dados',
-    description: 'Conta ou soma registros de uma tabela agrupando por até 3 colunas (ex.: peças por cor de MDF, reposições por motivo, apontamentos somados por célula). Use no lugar de consultar_dados quando a pergunta pedir totais, ranking ou distribuição.',
+    description: 'Conta ou soma registros agrupando por até 3 colunas (ex.: reposições por motivo, produção somada por célula). Para totais, rankings e distribuições.',
     parameters: { type: 'object', properties: {
       tabela: { type: 'string' },
       agrupar_por: { type: 'array', items: { type: 'string' } },
@@ -250,105 +251,108 @@ async function callFunction(args, { headers, fetcher }) {
   return { funcao: name, resultado: Array.isArray(data) ? withBrasiliaTimes(data) : data };
 }
 
-/** Executa uma ferramenta e devolve o texto entregue ao modelo. `ctx.onSnapshot` recebe o resumo de produção. */
-export async function runTool(name, args, ctx) {
+/** Executa uma ferramenta e devolve o resultado (objeto). `ctx.onSnapshot` recebe o resumo de produção. */
+export async function toolData(name, args, ctx) {
   const { body, profile, headers, fetcher, now, loadSnapshot, onSnapshot } = ctx;
   if (name !== 'montar_grafico' && TOOLS.some((tool) => tool.function.name === name)) ctx.onStep?.(name);
   try {
     if (name === 'consultar_producao') {
       const days = Math.min(31, Math.max(1, Math.round(Number(args.dias) || body.days || 7)));
       const question = args.ontem ? 'ontem' : `ultimos ${days} dias`;
-      const snapshot = await loadSnapshot({ ...body, question, days, cell: typeof args.celula === 'string' ? args.celula.slice(0, 100) : body.cell },
+      const range = !args.ontem && (args.de || args.ate) ? { de: String(args.de || args.ate).slice(0, 10), ate: String(args.ate || args.de).slice(0, 10) } : null;
+      const snapshot = await loadSnapshot({ ...body, question, days, range, cell: typeof args.celula === 'string' ? args.celula.slice(0, 100) : body.cell },
         profile, headers, fetcher, now);
       onSnapshot?.(snapshot);
-      return truncate(snapshot);
+      return (snapshot);
     }
     if (name === 'buscar_pecas') {
       const text = String(args.texto || '').trim().slice(0, 120);
-      if (!text) return truncate({ erro: 'Informe o texto de busca.' });
+      if (!text) return ({ erro: 'Informe o texto de busca.' });
       const found = await lookupPiece({ code: text, sectorId: body.sectorId, headers, fetcher });
-      if (!found) return truncate({ erro: 'Busca de peças indisponível; não significa que a peça não exista.' });
-      return truncate({ busca: text, encontradas: found.rows.length, ha_mais: found.hasMore, pecas: found.rows.map(describePiece) });
+      if (!found) return ({ erro: 'Busca de peças indisponível; não significa que a peça não exista.' });
+      return ({ busca: text, encontradas: found.rows.length, ha_mais: found.hasMore, pecas: found.rows.map(describePiece) });
     }
     if (name === 'montar_grafico') {
       const items = (Array.isArray(args.itens) ? args.itens : []).slice(0, 12)
         .map((item) => ({ label: String(item?.rotulo ?? '').slice(0, 60), value: Number(item?.valor),
           ...(item?.detalhe ? { hint: String(item.detalhe).slice(0, 40) } : {}), ...(item?.cor ? { tone: item.cor } : {}) }))
         .filter((item) => item.label && Number.isFinite(item.value) && item.value >= 0);
-      if (!['bars', 'progress'].includes(args.tipo) || !items.length) return truncate({ erro: 'Gráfico sem itens válidos.' });
+      if (!['bars', 'progress'].includes(args.tipo) || !items.length) return ({ erro: 'Gráfico sem itens válidos.' });
       ctx.onChart?.({ type: args.tipo, title: String(args.titulo || '').slice(0, 80), ...(args.unidade ? { unit: String(args.unidade).slice(0, 12) } : {}), items });
-      return truncate({ ok: true, aviso: 'Gráfico anexado à resposta; não repita todos os números no texto.' });
+      return ({ ok: true, aviso: 'Gráfico anexado à resposta; não repita todos os números no texto.' });
     }
     if (name === 'consultar_dados') {
       const scope = { headers: scoped(headers, body.sectorId), fetcher };
       let built;
-      try { built = await tableQuery(args, scope); } catch (error) { return truncate({ erro: error.message }); }
+      try { built = await tableQuery(args, scope); } catch (error) { return ({ erro: error.message }); }
       const response = await fetcher(`${DATABASE}/rest/v1/${built.table}?${built.query}`, {
         headers: { ...scope.headers, Prefer: 'count=exact' }, signal: AbortSignal.timeout(10000) });
-      if (!response.ok) return truncate({ erro: `${built.table}: consulta indisponível ou sem permissão; não representa ausência de registros.` });
+      if (!response.ok) return ({ erro: `${built.table}: consulta indisponível ou sem permissão; não representa ausência de registros.` });
       const rows = redact(await response.json());
       const total = Number(response.headers.get('Content-Range')?.split('/')[1]);
-      return truncate({ tabela: built.table, total_que_atende_aos_filtros: Number.isFinite(total) ? total : null,
+      return ({ tabela: built.table, total_que_atende_aos_filtros: Number.isFinite(total) ? total : null,
         linhas_devolvidas: Array.isArray(rows) ? rows.length : 0, limite: built.limit,
         ...(Array.isArray(rows) && !rows.length ? { proximo_passo: EMPTY_HINT } : {}), linhas: withBrasiliaTimes(rows) });
     }
     if (name === 'descobrir_sistema') {
       const found = await discover({ database: DATABASE, headers: scoped(headers, body.sectorId), fetcher, terms: String(args.termos || ''), limit: 10 });
-      return truncate(found ? describeFound(found) : { erro: UNAVAILABLE });
+      return (found ? describeFound(found) : { erro: UNAVAILABLE });
     }
     if (name === 'cruzar_lote_pedido_carga') {
-      try { return truncate(await crossComposition(args, { database: DATABASE, headers: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
-      catch (error) { return truncate({ erro: error.message }); }
+      try { return (await crossComposition(args, { database: DATABASE, headers: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
+      catch (error) { return ({ erro: error.message }); }
     }
     if (name === 'abrir_peca') {
-      try { return truncate(await openPiece(args, { sectorId: body.sectorId, headers, fetcher }, ctx.onAction)); }
-      catch (error) { return truncate({ erro: error.message }); }
+      try { return (await openPiece(args, { sectorId: body.sectorId, headers, fetcher }, ctx.onAction)); }
+      catch (error) { return ({ erro: error.message }); }
     }
     if (name === 'preparar_etiquetas') {
-      try { return truncate(await prepareLabels(args, { database: DATABASE, sectorId: body.sectorId, headers, scopedHeaders: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
-      catch (error) { return truncate({ erro: error.message }); }
+      try { return (await prepareLabels(args, { database: DATABASE, sectorId: body.sectorId, headers, scopedHeaders: scoped(headers, body.sectorId), fetcher }, ctx.onAction)); }
+      catch (error) { return ({ erro: error.message }); }
     }
     if (name === 'planejar_ferias') {
-      try { return truncate(planVacations(args, ctx.onAction)); } catch (error) { return truncate({ erro: error.message }); }
+      try { return (planVacations(args, ctx.onAction)); } catch (error) { return ({ erro: error.message }); }
     }
-    if (name === 'consultar_funcao') return truncate(await callFunction(args, { headers: scoped(headers, body.sectorId), fetcher }));
+    if (name === 'consultar_funcao') return (await callFunction(args, { headers: scoped(headers, body.sectorId), fetcher }));
     if (name === 'agrupar_dados') {
-      try { return truncate(await groupRows(args, { headers: scoped(headers, body.sectorId), fetcher })); }
-      catch (error) { return truncate({ erro: error.message }); }
+      try { return (await groupRows(args, { headers: scoped(headers, body.sectorId), fetcher })); }
+      catch (error) { return ({ erro: error.message }); }
     }
-    if (name === 'listar_lotes_em_andamento') return truncate(await listOngoingLots({ sectorId: body.sectorId, headers, fetcher }));
+    if (name === 'listar_lotes_em_andamento') return (await listOngoingLots({ sectorId: body.sectorId, headers, fetcher }));
     if (name === 'ultimas_movimentacoes') {
       const limit = Math.min(20, Math.max(1, Math.round(Number(args.quantidade) || 10)));
-      return truncate(await latestMovements({ sectorId: body.sectorId, headers, fetcher, limit, now,
+      return (await latestMovements({ sectorId: body.sectorId, headers, fetcher, limit, now,
         cell: typeof args.celula === 'string' ? args.celula.trim().slice(0, 100) : '' }));
     }
-    return truncate({ erro: `Ferramenta desconhecida: ${name}.` });
+    return ({ erro: `Ferramenta desconhecida: ${name}.` });
   } catch (error) {
     // Mensagens de HttpError são próprias do sistema (escopo, setor); outras ficam genéricas.
-    return truncate({ erro: error?.status ? error.message : 'Consulta indisponível no momento; não representa zero.' });
+    return ({ erro: error?.status ? error.message : 'Consulta indisponível no momento; não representa zero.' });
   }
 }
+
+/** O mesmo resultado, em texto compacto para o modelo (limitado a MAX_TOOL_RESULT). */
+export async function runTool(name, args, ctx) { return truncate(await toolData(name, args, ctx)); }
 
 /**
  * Laço do agente: até MAX_STEPS chamadas de modelo, executando as ferramentas
  * pedidas. Sem ferramentas (conversa geral), é uma única chamada.
  */
-export async function runAgent({ env, messages, withTools, ctx, fetcher, now, provider: forced = 'auto' }) {
+export async function runAgent({ env, messages, withTools, ctx, now }) {
   const conversation = [...messages];
-  let used = { provider: forced === 'gemini' ? 'gemini' : 'cloudflare', model: '' };
+  let used = { provider: 'cloudflare', model: '' };
   const tools = withTools ? TOOLS : [];
   const evidence = [];
   for (let step = 0; step < MAX_STEPS; step++) {
     const last = step === MAX_STEPS - 1;
-    const { reply, provider, model } = await callModel(env, { messages: conversation, tools, toolChoice: last ? 'none' : 'auto', maxTokens: 1600 }, { fetcher, now, provider: forced });
+    const { reply, provider, model } = await callModel(env, { messages: conversation, tools, toolChoice: last ? 'none' : 'auto', maxTokens: 1600 }, { now });
     used = { provider, model };
     if (!reply.toolCalls.length || !withTools || last) {
       return { content: reply.content, ...used, evidence, conversation, stepLimitHit: last && withTools && evidence.length > 0 && !reply.content };
     }
     const calls = reply.toolCalls.slice(0, MAX_TOOL_CALLS_PER_STEP);
     conversation.push({ role: 'assistant', content: reply.content || '', tool_calls: calls.map((call) => ({
-      id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-      ...(call.extra ? { extra_content: call.extra } : {}) })) });
+      id: call.id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) } })) });
     for (const call of calls) {
       const content = await runTool(call.name, call.arguments, ctx);
       evidence.push(content);
@@ -383,43 +387,37 @@ export function unsupportedFigures(answer, sources) {
   return [...new Set(missing)];
 }
 
-const transientProviderError = (error) => !error?.status; // HttpError (cota, escopo, setor) tem status próprio.
-
 /**
- * Resposta final do agente com as duas camadas de confiança:
- * 1. Conferência dos números contra os dados; se falhar, o mesmo modelo refaz uma vez.
- * 2. Segunda opinião do Gemini (só com chave configurada) quando o gpt-oss tropeça:
- *    erro passageiro do Workers AI, resposta vazia, limite de passos ou números
- *    que continuam sem respaldo depois de refazer.
+ * Resposta final do agente, só com o modelo grátis (sem provedor pago de reserva):
+ * 1. Sem resposta depois das pesquisas (limite de passos ou texto vazio): uma
+ *    chamada extra, sem ferramentas, pede a resposta com o que já foi consultado.
+ * 2. Conferência dos números contra os dados; se falhar, o mesmo modelo refaz uma
+ *    vez; se continuar sem respaldo, a resposta sai com o aviso "⚠️ Confira".
+ * Cota esgotada e erros de acesso sobem como HttpError (o Worker decide o que fazer).
  */
-export async function answerWithAgent({ env, messages, withTools, ctx, fetcher, now }) {
+export async function answerWithAgent({ env, messages, withTools, ctx, now }) {
   const context = messages.slice(1).map((message) => message.content || '');
   const check = (result) => (result.evidence.length ? unsupportedFigures(result.content, [...result.evidence, ...context]) : []);
-  let first = null; let reason = '';
-  try { first = await runAgent({ env, messages, withTools, ctx, fetcher, now }); }
-  catch (error) { if (!env.GEMINI_API_KEY || !transientProviderError(error)) throw error; reason = 'falha do modelo principal'; }
-
-  if (first) {
-    let missing = first.content ? check(first) : [];
-    if (missing.length) {
-      const retry = await callModel(env, { maxTokens: 1600, toolChoice: 'none', tools: [], messages: [...first.conversation,
-        { role: 'assistant', content: first.content },
-        { role: 'user', content: `Conferência automática: ${missing.join(', ')} não aparece(m) nos dados consultados. Refaça a resposta usando somente os valores retornados pelas ferramentas; se o dado não existir, diga que não foi encontrado.` }] },
-      { fetcher, now, provider: first.provider === 'gemini' ? 'gemini' : 'auto' });
-      first = { ...first, content: retry.reply.content || first.content, provider: retry.provider, model: retry.model };
-      missing = check(first);
-    }
-    const stumbled = !first.content || first.stepLimitHit || missing.length;
-    if (!stumbled) return { content: first.content, provider: first.provider, model: first.model, review: first.evidence.length ? 'conferido' : '' };
-    reason = !first.content ? 'resposta vazia' : first.stepLimitHit ? 'limite de passos' : `números sem respaldo (${missing.join(', ')})`;
-    if (!env.GEMINI_API_KEY || first.provider === 'gemini') {
-      if (!first.content) return { content: '', provider: first.provider, model: first.model };
-      return { content: `${first.content}\n\n⚠️ Confira: ${missing.join(', ')} não foi encontrado nos dados consultados.`, provider: first.provider, model: first.model, review: 'divergente' };
-    }
+  const followUp = async (result, instruction) => {
+    const { reply, provider, model } = await callModel(env, { maxTokens: 1600, toolChoice: 'none', tools: [], messages: [...result.conversation,
+      ...(result.content ? [{ role: 'assistant', content: result.content }] : []), { role: 'user', content: instruction }] }, { now });
+    return { ...result, content: reply.content || result.content, provider, model };
+  };
+  let first = await runAgent({ env, messages, withTools, ctx, now });
+  let reviewReason = '';
+  if (!first.content && first.evidence.length) {
+    reviewReason = first.stepLimitHit ? 'limite de passos' : 'resposta vazia';
+    first = await followUp(first, 'Responda agora à pergunta original usando somente os dados já consultados acima. Se algo não foi encontrado, diga o que faltou.');
   }
-
-  const second = await runAgent({ env, messages, withTools, ctx, fetcher, now, provider: 'gemini' });
-  const missing = second.content ? check(second) : [];
-  return { content: missing.length ? `${second.content}\n\n⚠️ Confira: ${missing.join(', ')} não foi encontrado nos dados consultados.` : second.content,
-    provider: 'gemini', model: second.model, review: 'segunda_opiniao', reviewReason: reason };
+  if (!first.content) return { content: '', provider: first.provider, model: first.model };
+  let missing = check(first);
+  if (missing.length) {
+    first = await followUp(first, `Conferência automática: ${missing.join(', ')} não aparece(m) nos dados consultados. Refaça a resposta usando somente os valores retornados pelas ferramentas; se o dado não existir, diga que não foi encontrado.`);
+    missing = check(first);
+  }
+  if (missing.length) {
+    return { content: `${first.content}\n\n⚠️ Confira: ${missing.join(', ')} não foi encontrado nos dados consultados.`, provider: first.provider, model: first.model,
+      review: 'divergente', reviewReason: `números sem respaldo (${missing.join(', ')})` };
+  }
+  return { content: first.content, provider: first.provider, model: first.model, review: first.evidence.length ? 'conferido' : '', ...(reviewReason ? { reviewReason } : {}) };
 }

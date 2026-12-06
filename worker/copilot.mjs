@@ -1,8 +1,9 @@
-import { COPILOT_VERSION, HttpError, validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt, agentToolsPrompt } from './copilot-core.mjs';
+import { COPILOT_VERSION, HttpError, validateBody, dateRange, explicitRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt, agentToolsPrompt } from './copilot-core.mjs';
 import { answerWithAgent } from './copilot-agent.mjs';
-import { PRIMARY_MODEL } from './copilot-models.mjs';
+import { PRIMARY_MODEL, QUOTA_MESSAGE } from './copilot-models.mjs';
+import { matchRecipe, answerWithRecipe, planRoute, RECIPE_HINTS } from './copilot-recipes.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
-import { routeToAgent, consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
+import { consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
 import { lookupPiece, pieceAnswer } from './copilot-pieces.mjs';
 
 const DATABASE = 'https://srv2241651.hstgr.cloud';
@@ -67,7 +68,7 @@ async function readRows(table, params, headers, fetcher, cap = 4000) {
 }
 const inFilter = (values) => `in.(${values.map((value) => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')})`;
 export async function loadSnapshot(body, profile, headers, fetcher, now = new Date()) {
-  const range = dateRange(body.question, body.days, now);
+  const range = body.range ? explicitRange(body.range.de, body.range.ate, now) : dateRange(body.question, body.days, now);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId)) throw new HttpError(400, 'Selecione o setor para consultar produção sem misturar LSM e CS.');
   const [sectors, memberships, mappings, cells] = await Promise.all([
     readRows('sectors', { select: 'id,name', active: 'eq.true', id: `eq.${body.sectorId}` }, headers, fetcher),
@@ -116,7 +117,7 @@ export async function handleRequest(request, env, fetcher = fetch) {
     const ipLimit = await env.COPILOT_IP_LIMITER.limit({ key: `ip:${request.headers.get('CF-Connecting-IP') || 'unknown'}` });
     if (!ipLimit.success) throw new HttpError(429, 'Muitas consultas. Tente novamente em um minuto.');
     const { profile, headers } = await authenticated(request, fetcher);
-    if (path.endsWith('/status')) return json(request, { version: COPILOT_VERSION, conversational: Boolean(env.AI || env.GEMINI_API_KEY), fallback: env.GEMINI_API_KEY ? 'gemini' : 'none',
+    if (path.endsWith('/status')) return json(request, { version: COPILOT_VERSION, conversational: Boolean(env.AI), fallback: 'recipes',
       ...webSearchCapabilities({ ...env, COPILOT_WEB_PROVIDER: 'off' }), model: env.COPILOT_MODEL || PRIMARY_MODEL });
     const userLimit = await env.COPILOT_LIMITER.limit({ key: `user:${profile.id}` });
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
@@ -125,8 +126,9 @@ export async function handleRequest(request, env, fetcher = fetch) {
     // Com setor e agente disponíveis, toda pergunta em linguagem natural vai ao agente
     // (que consulta e cruza os dados); o atalho fica para comandos de busca.
     const sectorReady = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId);
-    const agentFirst = sectorReady && Boolean(env.AI || env.GEMINI_API_KEY) && routeToAgent(body.question, body.history);
-    const consultation = agentFirst ? null : consultationIntentFromHistory(body.question, body.history);
+    // Receita sem IA (buscas claras), atalho da Consulta (comandos de busca) ou agente.
+    const route = planRoute(body.question, body.history, { sectorReady, ai: Boolean(env.AI) });
+    const consultation = route.kind === 'consultation' ? route.consultation : null;
     if (consultation) {
       // Reuse the page's canonical authorization; this narrow command needs no
       // production snapshot or inference. Codes remain text until the page's
@@ -143,7 +145,7 @@ export async function handleRequest(request, env, fetcher = fetch) {
         actions: navigation.actions.map(action => ({ ...action, label: 'Abrir na consulta' })) } : navigation;
       return json(request, { ...answer, version:COPILOT_VERSION,generatedAt:new Date().toISOString(),webUsed:false,sources:[],snapshot:null });
     }
-    if (!env.AI && !env.GEMINI_API_KEY) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
+    if (!env.AI && route.kind !== 'recipe') throw new HttpError(503, `Motor conversacional não configurado. ${RECIPE_HINTS}`);
     const now = new Date(); let snapshot = null;
     // Com "Consultar dados da operação" e setor válido, o modelo recebe as pesquisas do
     // sistema como ferramentas e decide quais chamar (produção, peças, lotes).
@@ -160,11 +162,32 @@ export async function handleRequest(request, env, fetcher = fetch) {
     const actions = new Map(); // botões que o app executa com as permissões do usuário
     const ctx = { body, profile, headers, fetcher, now, loadSnapshot, onStep: (name) => steps.add(name),
       onAction: (action) => { if (actions.size < 8) actions.set(action.path || `${action.action}:${action.kind || ''}:${action.pieceId || action.id}`, action); }, onSnapshot: (value) => { snapshot = value; }, onChart: (chart) => { if (charts.length < 3) charts.push(chart); } };
-    const { content, provider, model, review = '', reviewReason = '' } = await answerWithAgent({ env, messages, withTools, ctx, fetcher, now });
-    if (!content) throw new HttpError(503, 'O modelo não retornou uma resposta. Tente novamente.');
-    return json(request, { content, mode: 'conversation', model, provider, review, reviewReason, ...(charts.length ? { charts } : {}), ...(steps.size ? { steps: [...steps] } : {}), ...(actions.size ? { actions: [...actions.values()] } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
+    const reply = ({ content, provider, model, review = '', reviewReason = '', mode = 'conversation' }) => json(request, { content, mode, model, provider, review, reviewReason, ...(charts.length ? { charts: charts.slice(0, 3) } : {}), ...(steps.size ? { steps: [...steps] } : {}), ...(actions.size ? { actions: [...actions.values()] } : {}), version: COPILOT_VERSION, generatedAt: now.toISOString(), webUsed: false,
       sources: [], snapshot: snapshot ? { generatedAt: snapshot.generatedAt, sector: snapshot.sector, cells: snapshot.cells, range: snapshot.range,
         coverage: snapshot.coverage, warnings: snapshot.warnings || [], warning: snapshot.warning || '', status: snapshot.status || 'available', scopeNotice: snapshot.scopeNotice } : null });
+    // Resposta direta das buscas, sem IA: exata, instantânea e sem gastar a cota grátis.
+    const byRecipe = async (recipe, notice = '') => {
+      const out = await answerWithRecipe(recipe, ctx);
+      charts.push(...out.charts);
+      return reply({ content: notice ? `${notice}\n\n${out.content}` : out.content, provider: 'sistema', model: '', review: 'exato', mode: 'recipe' });
+    };
+    if (route.kind === 'recipe') return await byRecipe(route.recipe);
+    let answer;
+    try { answer = await answerWithAgent({ env, messages, withTools, ctx, now }); }
+    catch (error) {
+      // Sem IA no momento (cota do dia esgotada ou falha passageira): responde pelas buscas quando dá.
+      const offline = (error instanceof HttpError && error.status === 429 && error.message === QUOTA_MESSAGE) || !(error instanceof HttpError);
+      const recipe = offline && withTools ? matchRecipe(body.question, { mode: 'fallback' }) : null;
+      if (!(error instanceof HttpError)) console.error('copilot_ai_offline', String(error?.message || error).split('\n')[0].replace(/Bearer\s+\S+/g, 'Bearer ***').slice(0, 160));
+      if (recipe) {
+        steps.clear(); actions.clear(); charts.length = 0; snapshot = null;
+        return await byRecipe(recipe, error instanceof HttpError ? '⚡ A cota gratuita de IA de hoje acabou (volta às 21h); respondi direto pelas buscas do sistema.' : '⚡ A IA não respondeu agora; respondi direto pelas buscas do sistema.');
+      }
+      if (offline && error instanceof HttpError) throw new HttpError(429, `${QUOTA_MESSAGE.replace(' As buscas de lote, pedido e peça continuam funcionando.', '')} ${RECIPE_HINTS}`);
+      throw error;
+    }
+    if (!answer.content) throw new HttpError(503, 'O modelo não retornou uma resposta. Tente novamente.');
+    return reply(answer);
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 503;
     // Do not log tokens, conversation, names or provider error bodies. Only the

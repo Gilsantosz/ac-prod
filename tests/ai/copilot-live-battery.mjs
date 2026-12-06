@@ -1,0 +1,73 @@
+// Bateria AO VIVO: as perguntas que vão ao agente rodam no mesmo modelo grátis do
+// Copilot (Workers AI, conta Workers Free: nunca cobra; ao passar da cota diária só
+// devolve o erro 3036), com o banco FICTÍCIO de copilot-fixtures.mjs. Gasta a cota
+// grátis do dia (a mesma das pessoas): rode fora do turno e com limite (LIVE_LIMIT).
+// Uso (no CI): CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente.
+//   node tests/ai/copilot-live-battery.mjs [id ...]
+import { appendFileSync } from 'node:fs';
+import { BATTERY } from './copilot-battery.mjs';
+import { SECTOR, fixtureFetch } from './copilot-fixtures.mjs';
+import { handleRequest } from '../../worker/copilot.mjs';
+import { resetQuotaMemory } from '../../worker/copilot-models.mjs';
+import { planRoute } from '../../worker/copilot-recipes.mjs';
+
+const token = process.env.CLOUDFLARE_API_TOKEN; const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+if (!token || !account) { console.error('Defina CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID.'); process.exit(2); }
+const limit = Math.max(1, Math.min(40, Number(process.env.LIVE_LIMIT) || 12));
+const only = process.argv.slice(2);
+
+const usage = { prompt: 0, completion: 0, calls: 0 };
+// O mesmo contrato do binding AI do Worker, pela API REST da conta.
+const AI = { run: async (model, input) => {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(90000) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.success === false) {
+    const error = body.errors?.[0] || {};
+    usage.lastError = `${error.code || response.status}: ${String(error.message || 'erro do Workers AI').slice(0, 200)}`;
+    throw new Error(usage.lastError);
+  }
+  usage.calls++; usage.prompt += body.result?.usage?.prompt_tokens || 0; usage.completion += body.result?.usage?.completion_tokens || 0;
+  return body.result;
+} };
+const limiter = { limit: async () => ({ success: true }) };
+const env = { AI, COPILOT_LIMITER: limiter, COPILOT_IP_LIMITER: limiter, ASSETS: { fetch: async () => new Response('') } };
+const ask = (question) => new Request('https://leoflow.net/api/copilot/chat', { method: 'POST',
+  headers: { authorization: 'Bearer eval', apikey: 'sb_publishable_eval', 'content-type': 'application/json' }, body: JSON.stringify({ question, sectorId: SECTOR }) });
+
+const items = BATTERY.filter((item) => (only.length ? only.includes(item.id) : planRoute(item.pergunta, [], { sectorReady: true, ai: true }).kind === 'agent')).slice(0, limit);
+const report = ['# Bateria ao vivo do Copilot', '', `Modelo: Workers AI (grátis). Perguntas: ${items.length}.`, ''];
+let passed = 0; let quotaHit = false;
+for (const item of items) {
+  if (quotaHit) { report.push(`- ⏸️ **${item.id}** não rodou: cota grátis do dia acabou.`); continue; }
+  resetQuotaMemory(); usage.lastError = '';
+  const before = { ...usage }; const started = Date.now();
+  const response = await handleRequest(ask(item.pergunta), env, fixtureFetch());
+  const body = await response.json();
+  const content = body.content || body.error || '';
+  if (/cota gratuita de IA de hoje acabou/.test(content) || response.status === 429) quotaHit = true;
+  const steps = body.steps || [];
+  const problems = [];
+  if (response.status !== 200) problems.push(`status ${response.status}`);
+  if (item.ferramentas?.length && !item.ferramentas.some((name) => steps.includes(name))) problems.push(`não usou ${item.ferramentas.join(' / ')}`);
+  for (const fact of item.espera || []) if (!new RegExp(fact, 'i').test(content)) problems.push(`faltou "${fact}"`);
+  if (/⚠️ Confira/.test(content)) problems.push('números sem respaldo');
+  if (body.mode === 'recipe' && !quotaHit) problems.push(`caiu na receita (IA falhou${usage.lastError ? `: ${usage.lastError}` : ''})`);
+  // Token sem permissão de Workers AI: nenhuma pergunta vai passar; para já, com o motivo.
+  if (/^(401|403|10000|10001|9106|9109)\b/.test(usage.lastError)) {
+    report.push(`**O token CLOUDFLARE_API_TOKEN do GitHub não tem acesso ao Workers AI (${usage.lastError}).** Inclua a permissão "Workers AI: Read" no token para rodar esta bateria.`);
+    console.error(`Token sem acesso ao Workers AI: ${usage.lastError}`); quotaHit = true;
+  }
+  const ok = !problems.length; if (ok) passed++;
+  const tokens = `${usage.prompt - before.prompt}+${usage.completion - before.completion} tokens em ${usage.calls - before.calls} chamadas, ${Math.round((Date.now() - started) / 1000)} s`;
+  report.push(`## ${ok ? '✅' : '❌'} ${item.id} — ${item.pergunta}`, '', `Ferramentas: ${steps.join(', ') || '(nenhuma)'} · ${tokens}${problems.length ? ` · **${problems.join('; ')}**` : ''}`, '',
+    ...content.slice(0, 1800).split('\n').map((line) => `> ${line}`), '');
+  console.log(`${ok ? 'OK ' : 'FALHA'} ${item.id} | ${steps.join(',')} | ${tokens}${problems.length ? ` | ${problems.join('; ')}` : ''}`);
+}
+// Estimativa de neurons do gpt-oss-120b (US$ 0,35/M entrada e 0,75/M saída; 1.000 neurons = US$ 0,011).
+const neurons = Math.round(usage.prompt * 0.35 / 0.011 / 1000 + usage.completion * 0.75 / 0.011 / 1000);
+report.splice(3, 0, `Resultado: ${passed}/${items.length} · ${usage.prompt} tokens de entrada, ${usage.completion} de saída · ~${neurons} neurons da cota grátis de 10.000.`, '');
+console.log(`\n${passed}/${items.length} ok · ~${neurons} neurons`);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report.join('\n')}\n`);
+else console.log(report.join('\n'));
+process.exitCode = passed === items.length ? 0 : 1;
