@@ -94,7 +94,8 @@ describe('atomic PCP batch deletion', () => {
   });
 
   it.each([null, true, [], {}, { ...deleted, success: false }, { ...deleted, mode: 'deleted' },
-    { ...deleted, batch_id: 'different-batch' }, { ...deleted, had_production: true }])('rejects an unconfirmed response %j', async result => {
+    { ...deleted, batch_id: 'different-batch' }, { ...deleted, had_production: undefined },
+    { ...deleted, mode: 'cancelled_preserving_history', had_production: false }])('rejects an unconfirmed response %j', async result => {
     mocks.rpc.mockResolvedValue({ data: result, error: null });
     await expect(deletePcpImportBatch(batchId, scope)).rejects.toThrow('O servidor não confirmou');
     expect(mocks.from).not.toHaveBeenCalled(); expect(mocks.remove).not.toHaveBeenCalled();
