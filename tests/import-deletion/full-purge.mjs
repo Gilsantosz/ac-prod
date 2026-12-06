@@ -149,8 +149,6 @@ try{
   INSERT INTO public.occurrences(id,stage_reading_id)VALUES('${id(807)}','${id(805)}');
   INSERT INTO public.production_events(id,legacy_stage_reading_id,event_type)VALUES('${id(808)}','${id(805)}','collected');
   INSERT INTO public.collection_projection_outbox(id,reading_id,created_at,projected_at)VALUES('${id(809)}','${id(805)}',now()-interval '1 day',NULL);
-  INSERT INTO public.production_archive_jobs(id,lot_id,status)VALUES('${id(810)}','${lot}','done');
-  INSERT INTO public.production_archive_manifests(id,job_id,lot_id)VALUES('${id(811)}','${id(810)}','${lot}');
   INSERT INTO public.packing_volumes(id,lot_id)VALUES('${id(812)}','${lot}');
   INSERT INTO public.packing_volume_items(id,volume_id,piece_id)VALUES('${id(813)}','${id(812)}','${piece}');
   INSERT INTO public.packing_scans(id,piece_id,volume_id)VALUES('${id(814)}','${piece}','${id(812)}');
@@ -165,7 +163,7 @@ try{
   INSERT INTO public.quality_nonconformities(id,piece_id)VALUES('${id(823)}','${piece}');
   INSERT INTO public.production_lot_stage_counter_shards(lot_id,step_code,shard_number)VALUES('${lot}','cut',0);`);
  await scope();
- await check('full productive history (readings via item/tag, archive, packing, shipping, quality) is deleted atomically',async()=>{
+ await check('full productive history (readings via item/tag, packing, shipping, quality) is deleted atomically',async()=>{
   const deleted=await call();assert.equal(deleted.mode,'hard_deleted');assert.equal(deleted.had_production,true);
   assert.equal(deleted.deleted_readings,2);assert.equal(deleted.deleted_collection_events,1);assert.equal(deleted.deleted_entries,1);
   assert.equal(deleted.deleted_volumes,1);assert.equal(deleted.deleted_shipments,1);
@@ -180,6 +178,22 @@ try{
   assert.equal(await count('public.production_pieces'),2);assert.equal(await count('private.pcp_import_deletion_receipts'),0);assert.equal(await count('public.collection_projection_outbox'),1);
  });
 
+ await reset();await db.exec('RESET ROLE');
+ await db.exec(`INSERT INTO public.production_archive_jobs(id,lot_id,status)VALUES('${id(810)}','${lot}','done');
+  INSERT INTO public.production_archive_manifests(id,job_id,lot_id)VALUES('${id(811)}','${id(810)}','${lot}');`);await scope();
+ await check('a production archive blocks deletion so its stored object is never orphaned',async()=>{
+  await assert.rejects(call(),/arquivamento de produção/);await db.exec('RESET ROLE');
+  assert.equal(await count('public.production_archive_manifests'),1);assert.equal(await count('public.production_pieces'),2);assert.equal(await count('private.pcp_import_deletion_receipts'),0);
+ });
+ await reset();await db.exec('RESET ROLE');
+ await db.exec(`INSERT INTO public.production_lots(id,status)VALUES('${id(22)}','planned');
+  INSERT INTO public.production_pieces(id,piece_uid,traceability_code,lot_id,status,is_active)VALUES('${id(9100)}','SHARED','SHARED','${id(22)}','planned',true);
+  INSERT INTO public.packing_volumes(id,lot_id)VALUES('${id(812)}','${lot}');
+  INSERT INTO public.packing_volume_items(id,volume_id,piece_id)VALUES('${id(813)}','${id(812)}','${piece}'),('${id(814)}','${id(812)}','${id(9100)}');`);await scope();
+ await check('a packing volume shared with another lot blocks deletion and keeps its items',async()=>{
+  await assert.rejects(call(),/volume de embalagem compartilhado/);await db.exec('RESET ROLE');
+  assert.equal(await count('public.packing_volume_items'),2);assert.equal(await count('public.packing_volumes'),1);assert.equal(await count('public.production_pieces'),3);
+ });
  await reset();await db.exec('RESET ROLE');await db.exec("UPDATE private.external_packaging_imports SET state='applying'");await scope();
  await check('a CSV reconciliation in progress blocks deletion',async()=>{await assert.rejects(call(),/conciliação por CSV/);await db.exec('RESET ROLE');assert.equal(await count('public.production_pieces'),2);});
 

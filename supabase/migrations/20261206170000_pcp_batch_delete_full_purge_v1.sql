@@ -8,7 +8,7 @@
 -- Agora (decisão do administrador, 06/12/2026): excluir é excluir. Importação,
 -- lotes, peças, ordens exclusivas, etiquetas, leituras, eventos de coleta,
 -- apontamentos, outbox de projeção, embalagem, expedição, reposições,
--- retrabalhos, ocorrências, não conformidades e arquivamentos ligados ao lote
+-- retrabalhos, ocorrências e não conformidades ligados ao lote
 -- são apagados na mesma transação. Ficam somente:
 --   * o recibo privado (private.pcp_import_deletion_receipts) e o
 --     system_audit_logs, com quem excluiu, quando e os totais apagados;
@@ -27,8 +27,8 @@ DO $guard$
 DECLARE h text:=md5(pg_get_functiondef('public.delete_promob_import_batch(uuid)'::regprocedure));
 BEGIN
  -- b4bd...: versão de 20261029010344 (cancelamento preservando histórico).
- -- ae28...: esta versão (reaplicação idempotente).
- IF h NOT IN('b4bd6cdc86adee5b8f769e440909a5dc','ae282211c1ec0b28d2ea80baffccf3bd') THEN
+ -- 507b...: esta versão (reaplicação idempotente).
+ IF h NOT IN('b4bd6cdc86adee5b8f769e440909a5dc','507b0a06514db50cf25fbbd354554921') THEN
   RAISE EXCEPTION 'PCP_DELETE_FULL_PURGE_BASELINE_CHANGED: %',h;
  END IF;
 END $guard$;
@@ -141,6 +141,16 @@ BEGIN
   RAISE EXCEPTION 'Há bipagens deste lote ainda sendo processadas. Aguarde alguns segundos e tente excluir de novo.';END IF;
  SELECT coalesce(array_agg(v.id ORDER BY v.id),'{}')INTO v_volume_ids FROM public.packing_volumes v
  WHERE v.lot_id=ANY(v_lot_ids)OR v.production_order_id=ANY(v_exclusive_orders);
+ -- Volume com peça de outro lote (capa de cliente compartilhada): apagar o
+ -- volume levaria embora a embalagem do outro lote.
+ IF EXISTS(SELECT 1 FROM public.packing_volume_items WHERE volume_id=ANY(v_volume_ids)AND piece_id IS NOT NULL AND NOT(piece_id=ANY(v_piece_ids)))
+ OR EXISTS(SELECT 1 FROM public.production_pieces WHERE volume_id=ANY(v_volume_ids)AND NOT(id=ANY(v_piece_ids)))THEN
+  RAISE EXCEPTION 'Há volume de embalagem compartilhado com peças de outro lote. Retire essas peças do volume antes de excluir.';END IF;
+ -- O arquivo do arquivamento fica no Storage e só é achado (retenção, bloqueio
+ -- legal) pelo manifesto: não apagar o manifesto deixando o arquivo órfão.
+ IF EXISTS(SELECT 1 FROM public.production_archive_manifests WHERE lot_id=ANY(v_lot_ids))
+ OR EXISTS(SELECT 1 FROM public.production_archive_jobs WHERE lot_id=ANY(v_lot_ids))THEN
+  RAISE EXCEPTION 'Este lote tem arquivamento de produção. Remova o arquivamento antes de excluir a importação.';END IF;
  SELECT coalesce(array_agg(s.id ORDER BY s.id),'{}')INTO v_shipment_ids FROM public.shipments s
  WHERE(s.lot_id=ANY(v_lot_ids)OR s.order_id=ANY(v_exclusive_orders))
   AND NOT EXISTS(SELECT 1 FROM public.shipment_items i WHERE i.shipment_id=s.id
@@ -164,12 +174,9 @@ BEGIN
  OR(stored.bucket_id='productive-backups'AND stored.owner_id IN(v_actor::text,v_batch.imported_by::text)
   AND stored.name IN(v_batch.raw_xml_storage_path,v_batch.original_storage_path,v_batch.raw_json_storage_path,v_batch.manifest_storage_path));
 
- -- Projeções e arquivamentos (FKs RESTRICT) primeiro.
+ -- Projeções (FKs RESTRICT) primeiro.
  DELETE FROM public.collection_projection_applied WHERE outbox_id=ANY(v_outbox_ids);
  DELETE FROM public.collection_projection_outbox WHERE id=ANY(v_outbox_ids);
- DELETE FROM public.production_archive_manifests WHERE lot_id=ANY(v_lot_ids)
-  OR job_id IN(SELECT id FROM public.production_archive_jobs WHERE lot_id=ANY(v_lot_ids));
- DELETE FROM public.production_archive_jobs WHERE lot_id=ANY(v_lot_ids);
  -- Qualidade, reposição e retrabalho.
  DELETE FROM public.quality_nonconformities WHERE piece_id=ANY(v_piece_ids)OR lot_id=ANY(v_lot_ids)OR production_order_id=ANY(v_exclusive_orders);
  DELETE FROM public.occurrences WHERE piece_id=ANY(v_piece_ids)OR lot_id=ANY(v_lot_ids)OR production_order_id=ANY(v_exclusive_orders)OR order_id=ANY(v_exclusive_orders)

@@ -6,7 +6,7 @@ SET LOCAL lock_timeout='3s';
 DO $guard$
 DECLARE h text:=md5(pg_get_functiondef('public.delete_promob_import_batch(uuid)'::regprocedure));
 BEGIN
- IF h NOT IN('b4bd6cdc86adee5b8f769e440909a5dc','ae282211c1ec0b28d2ea80baffccf3bd') THEN
+ IF h NOT IN('b4bd6cdc86adee5b8f769e440909a5dc','507b0a06514db50cf25fbbd354554921') THEN
   RAISE EXCEPTION 'PCP_DELETE_FULL_PURGE_ROLLBACK_DRIFT: %',h;
  END IF;
 END $guard$;
