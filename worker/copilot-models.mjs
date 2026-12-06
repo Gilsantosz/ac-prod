@@ -1,12 +1,11 @@
-// Camada de modelos do Copilot: gpt-oss-120b no Workers AI (cota grátis diária)
-// como principal e Gemini (conta paga) só quando a cota grátis do Cloudflare
-// acaba. Na conta Workers Free, estourar a cota do Cloudflare só devolve o
-// erro 3036, nunca cobrança; o Gemini é o único caminho cobrado.
+// Camada de modelo do Copilot: só o gpt-oss-120b no Workers AI, dentro da cota
+// grátis diária. A conta é Workers Free: passar da cota só devolve o erro 3036,
+// nunca cobrança. Não há provedor pago de reserva (o Gemini foi desligado em
+// 06/12/2026 a pedido do dono do sistema): sem cota, o Worker responde pelas
+// buscas do sistema, sem IA (copilot-recipes.mjs).
 import { HttpError } from './copilot-core.mjs';
 
 export const PRIMARY_MODEL = '@cf/openai/gpt-oss-120b';
-export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
-const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 
 export const QUOTA_MESSAGE = 'A cota gratuita de IA de hoje acabou. A IA conversacional volta às 21h (horário de Brasília). As buscas de lote, pedido e peça continuam funcionando.';
 
@@ -21,81 +20,78 @@ const utcDay = (now = new Date()) => now.toISOString().slice(0, 10);
 // gastar uma chamada que já sabemos que vai falhar. Zera junto com a cota.
 let exhaustedDay = '';
 export function resetQuotaMemory() { exhaustedDay = ''; }
+/** A cota de hoje já acabou nesta instância? (o Worker responde sem IA direto) */
+export const quotaKnownExhausted = (now = new Date()) => exhaustedDay === utcDay(now);
 
-/** Converte as duas formas de resposta do Workers AI e a do Gemini em { content, toolCalls }. */
-export function normalizeReply(result) {
+/** Converte as duas formas de resposta do Workers AI em { content, toolCalls }. */
+export function normalizeReply(result, toolNames = []) {
   const message = result?.choices?.[0]?.message;
-  if (message) {
-    return {
-      content: typeof message.content === 'string' ? message.content.trim() : '',
-      toolCalls: (message.tool_calls || []).filter((call) => call?.function?.name).map((call, index) => ({
-        id: String(call.id || `call_${index}`), name: call.function.name, arguments: parseArguments(call.function.arguments),
-        // Gemini 3 exige que a assinatura do raciocínio volte com a chamada (sem ela: erro 400).
-        ...(call.extra_content ? { extra: call.extra_content } : {}),
-      })),
-    };
-  }
-  return {
+  const reply = message ? {
+    content: typeof message.content === 'string' ? message.content.trim() : '',
+    toolCalls: (message.tool_calls || []).filter((call) => call?.function?.name).map((call, index) => ({
+      id: String(call.id || `call_${index}`), name: call.function.name, arguments: parseArguments(call.function.arguments),
+    })),
+  } : {
     content: typeof result?.response === 'string' ? result.response.trim() : '',
     toolCalls: (result?.tool_calls || []).filter((call) => call?.name).map((call, index) => ({
       id: String(call.id || `call_${index}`), name: call.name, arguments: parseArguments(call.arguments),
     })),
   };
+  return reply.toolCalls.length ? reply : recoverHarmony(reply, toolNames);
+}
+
+// O gpt-oss às vezes devolve o pedido de ferramenta como texto no formato interno
+// dele ("<|channel|>commentary to=functions.agrupar_dados ... {json}<|call|>"). Esse
+// texto nunca vai para a tela: vira a chamada de ferramenta (nome conferido na lista,
+// aceito pelo prefixo) ou, sem chamada válida, só a mensagem final, sem as marcas.
+const HARMONY_MARK = /<\|(?:start|end|channel|message|call|return|constrain)\|>/;
+function recoverHarmony(reply, toolNames) {
+  const { content } = reply;
+  if (!HARMONY_MARK.test(content) && !/\bto=functions\./.test(content)) return reply;
+  const target = content.match(/\bto=functions\.([A-Za-z_]+)/);
+  if (target && toolNames.length) {
+    const prefix = target[1].toLowerCase();
+    const names = toolNames.filter((name) => name.startsWith(prefix) || prefix.startsWith(name));
+    const start = content.indexOf('{', target.index); const end = content.lastIndexOf('}');
+    let args = start < 0 ? {} : null;
+    if (start >= 0 && end > start) { try { const parsed = JSON.parse(content.slice(start, end + 1)); if (parsed && typeof parsed === 'object') args = parsed; } catch { /* JSON incompleto */ } }
+    if (names.length === 1 && args) return { content: '', toolCalls: [{ id: 'call_texto_0', name: names[0], arguments: args }] };
+  }
+  // Pedido de ferramenta que não dá para executar: sem texto (o agente pede a resposta de novo).
+  if (target) return { content: '', toolCalls: [] };
+  const finalText = content.includes('<|message|>') ? content.slice(content.lastIndexOf('<|message|>') + '<|message|>'.length) : content;
+  return { content: finalText.replace(/<\|[a-z_]+\|>/g, '').trim(), toolCalls: [] };
 }
 function parseArguments(value) {
   if (value && typeof value === 'object') return value;
   try { const parsed = JSON.parse(value || '{}'); return parsed && typeof parsed === 'object' ? parsed : {}; } catch { return {}; }
 }
 
-// O Gemini (compatível com OpenAI) recusa com 400 função com objeto de parâmetros vazio.
-export function geminiTools(tools = []) {
-  return tools.map((tool) => {
-    const parameters = tool.function?.parameters;
-    if (!parameters || Object.keys(parameters.properties || {}).length) return tool;
-    const { parameters: _unused, ...rest } = tool.function;
-    return { ...tool, function: rest };
-  });
-}
-
-async function callGemini(env, request, fetcher) {
-  const response = await fetcher(GEMINI_ENDPOINT, {
-    method: 'POST', signal: AbortSignal.timeout(45000),
-    headers: { Authorization: `Bearer ${env.GEMINI_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: env.GEMINI_MODEL || GEMINI_MODEL, messages: request.messages,
-      ...(request.tools?.length ? { tools: geminiTools(request.tools), tool_choice: request.toolChoice || 'auto' } : {}),
-      max_tokens: request.maxTokens, temperature: 0.3 }),
-  });
-  if (!response.ok) throw new Error(`gemini_${response.status}`);
-  return response.json();
-}
+// Erro passageiro do Workers AI (capacidade 3040, tempo esgotado, 5xx): vale uma
+// nova tentativa no mesmo modelo. Cota (3036) e erros de entrada não.
+const transient = (error) => !isFreeQuotaExhausted(error)
+  && /\b(3040|3043|3007|5\d\d)\b|capacity|timeout|timed out|overloaded|temporar/i.test(`${error?.message || ''} ${error?.code || ''}`);
 
 /**
- * Uma chamada de modelo. Tenta o Workers AI; se a cota grátis do dia acabou,
- * passa para o Gemini quando há chave configurada. Retorna { reply, provider, model }.
+ * Uma chamada de modelo no Workers AI. Erro passageiro: tenta mais uma vez.
+ * Cota grátis do dia esgotada: HttpError 429 com QUOTA_MESSAGE (nunca cobra).
+ * Retorna { reply, provider, model }.
  */
-export async function callModel(env, request, { fetcher = fetch, now = new Date(), provider = 'auto' } = {}) {
+export async function callModel(env, request, { now = new Date(), retryDelayMs = 800 } = {}) {
   const model = env.COPILOT_MODEL || PRIMARY_MODEL;
-  // Segunda opinião: o agente pede o Gemini direto quando o modelo principal tropeça.
-  if (provider === 'gemini') {
-    if (!env.GEMINI_API_KEY) throw new HttpError(503, 'Segunda opinião indisponível: Gemini não configurado.');
-    const result = await callGemini(env, request, fetcher);
-    return { reply: normalizeReply(result), provider: 'gemini', model: env.GEMINI_MODEL || GEMINI_MODEL };
-  }
-  if (env.AI && exhaustedDay !== utcDay(now)) {
+  if (!env.AI) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
+  if (quotaKnownExhausted(now)) throw new HttpError(429, QUOTA_MESSAGE);
+  const input = { messages: request.messages,
+    ...(request.tools?.length ? { tools: request.tools, tool_choice: request.toolChoice || 'auto' } : {}),
+    reasoning_effort: 'low', max_completion_tokens: request.maxTokens };
+  for (let attempt = 0; ; attempt++) {
     try {
-      const result = await env.AI.run(model, { messages: request.messages,
-        ...(request.tools?.length ? { tools: request.tools, tool_choice: request.toolChoice || 'auto' } : {}),
-        reasoning_effort: 'low', max_completion_tokens: request.maxTokens });
-      return { reply: normalizeReply(result), provider: 'cloudflare', model };
+      const result = await env.AI.run(model, input);
+      return { reply: normalizeReply(result, request.toolChoice === 'none' ? [] : (request.tools || []).map((tool) => tool?.function?.name).filter(Boolean)), provider: 'cloudflare', model };
     } catch (error) {
-      if (!isFreeQuotaExhausted(error)) throw error;
-      exhaustedDay = utcDay(now);
+      if (isFreeQuotaExhausted(error)) { exhaustedDay = utcDay(now); throw new HttpError(429, QUOTA_MESSAGE); }
+      if (attempt || !transient(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     }
   }
-  if (env.GEMINI_API_KEY) {
-    const result = await callGemini(env, request, fetcher);
-    return { reply: normalizeReply(result), provider: 'gemini', model: env.GEMINI_MODEL || GEMINI_MODEL };
-  }
-  if (!env.AI) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
-  throw new HttpError(429, QUOTA_MESSAGE);
 }

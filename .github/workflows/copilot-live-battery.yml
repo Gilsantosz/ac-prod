@@ -1,0 +1,65 @@
+name: Copilot — bateria ao vivo (IA grátis)
+
+# Faz as perguntas da bateria que vão ao agente no mesmo modelo grátis do Copilot
+# (Workers AI na conta Workers Free: nunca cobra; ao passar da cota diária só devolve
+# o erro 3036), sobre o banco FICTÍCIO de tests/ai/copilot-fixtures.mjs. Gasta a cota
+# grátis do dia, a mesma das pessoas: só roda sob pedido (workflow_dispatch) ou num
+# push para um ramo claude/copilot-live-*, nunca em pull request nem na main.
+#
+# O Copilot roda num Worker de teste em `wrangler dev` (tests/ai/wrangler.live.jsonc),
+# no próprio runner: nada é publicado; só a ligação AI usa a conta. O token
+# CLOUDFLARE_API_TOKEN é o mesmo da publicação (não precisa de "Workers AI: Read").
+on:
+  push:
+    branches: ['claude/copilot-live-**']
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: 'Quantas perguntas (1 a 40). Cada uma gasta ~900 neurons dos 10.000 grátis do dia.'
+        default: '12'
+      perguntas:
+        description: 'Ids da bateria separados por espaço (vazio = as que vão ao agente).'
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copilot-live-battery
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ba7c0b12a6721edd8f4395e4b49da264
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Subir o Worker de teste (wrangler dev, nada é publicado)
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo 'Segredo CLOUDFLARE_API_TOKEN ausente.'; exit 1; }
+          npx --yes wrangler@4 dev --config tests/ai/wrangler.live.jsonc --ip 127.0.0.1 --port 8787 > "$RUNNER_TEMP/wrangler-dev.log" 2>&1 &
+          for i in $(seq 1 90); do
+            if grep -q 'Ready on' "$RUNNER_TEMP/wrangler-dev.log"; then echo 'Worker de teste pronto.'; exit 0; fi
+            sleep 2
+          done
+          echo 'O Worker de teste não subiu em 3 minutos:'; tail -40 "$RUNNER_TEMP/wrangler-dev.log"; exit 1
+      - name: Perguntas ao modelo grátis com dados fictícios
+        env:
+          LIVE_WORKER_URL: http://127.0.0.1:8787/
+          LIVE_LIMIT: ${{ inputs.limite || '12' }}
+          LIVE_IDS: ${{ inputs.perguntas || '' }}
+          # Num push, "[live: id1 id2]" na mensagem do commit escolhe as perguntas.
+          LIVE_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+        run: node tests/ai/copilot-live-battery.mjs $LIVE_IDS
+      - name: Registro do wrangler dev (só em falha)
+        if: failure()
+        run: tail -60 "$RUNNER_TEMP/wrangler-dev.log" || true
