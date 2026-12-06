@@ -718,6 +718,18 @@ export default function SystemSettings() {
   const tab = availableTabs.includes(params.get('tab')) ? params.get('tab') : availableTabs[0];
   const [visitedSession, setVisitedSession] = useState(false);
   useEffect(() => { if (isAdmin && tab === 'session') setVisitedSession(true); }, [isAdmin, tab]);
+  // A barra de áreas fica presa no topo: o campo focado por Tab para logo abaixo dela (WCAG 2.4.11).
+  // A altura muda com a largura da tela (uma ou duas linhas de abas), por isso é medida.
+  const stopNavMeasure = useRef(null);
+  const measureStickyNav = useCallback(nav => {
+    stopNavMeasure.current?.();
+    stopNavMeasure.current = null;
+    const main = nav?.closest('main[data-app-scroll]');
+    if (!main || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => main.style.setProperty('--lf-sticky-top', `${nav.offsetHeight}px`));
+    observer.observe(nav);
+    stopNavMeasure.current = () => { observer.disconnect(); main.style.removeProperty('--lf-sticky-top'); };
+  }, []);
   if (isLoadingAuth)
     return (
       <p role="status" className="p-8 text-muted-foreground">
@@ -755,7 +767,7 @@ export default function SystemSettings() {
         }
       >
         {/* One fixed place for the areas: always on top and visible while scrolling. */}
-        <div className="lf4-settings-nav" data-testid="settings-navigation">
+        <div ref={measureStickyNav} className="lf4-settings-nav" data-testid="settings-navigation">
         <TabsList aria-label="Áreas de configuração" className="reference-settings-tabs h-auto w-full max-w-full flex-wrap justify-start gap-1">
           {isAdmin && <>
             <TabsTrigger value="session"><LockKeyhole className="mr-2 h-4 w-4" />Acessos e sessões</TabsTrigger>

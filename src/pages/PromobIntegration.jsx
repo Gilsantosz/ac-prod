@@ -694,7 +694,8 @@ export default function PromobIntegration({ historyOnly = false }) {
           </div>
 
           <Card className="border border-border/60 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
+            {/* relative: os textos só para leitor de tela (sr-only) ficam presos à rolagem da tabela e não empurram a página para o lado no celular. */}
+            <div className="relative overflow-x-auto">
               {loadingBatches ? (
                 <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
                   <RefreshCw className="w-5 h-5 animate-spin" /> Carregando histórico...

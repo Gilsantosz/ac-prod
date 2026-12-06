@@ -77,6 +77,13 @@ const PieceAssemblyGuide = lazyPage(() => import('@/pages/PieceAssemblyGuide'));
 const MobilePieceConsultation = lazyPage(() => import('@/pages/MobilePieceConsultation'));
 const OrderConsultation = lazyPage(() => import('@/pages/OrderConsultation'));
 
+// No app instalado no iPhone a barra de status é translúcida: os avisos descem abaixo do entalhe
+// e sobem acima da barra de gestos, sem cobrir o "fechar" de cada aviso.
+const toastOffset = base => Object.fromEntries(['top', 'right', 'bottom', 'left']
+  .map(side => [side, `calc(${base}px + env(safe-area-inset-${side}, 0px))`]));
+const TOAST_OFFSET = toastOffset(24);
+const TOAST_MOBILE_OFFSET = toastOffset(16);
+
 const AcProdRedirect = () => {
   const location = useLocation();
   const cleanPath = location.pathname.replace(/^\/ac-prod/, '');
@@ -273,7 +280,7 @@ function App() {
           </AppRouter>
 
           <Toaster />
-          <SonnerToaster position="top-right" richColors />
+          <SonnerToaster position="top-right" richColors offset={TOAST_OFFSET} mobileOffset={TOAST_MOBILE_OFFSET} />
         </QueryClientProvider>
       </AuthProvider>
     </>

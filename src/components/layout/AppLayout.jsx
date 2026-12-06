@@ -190,7 +190,7 @@ function AppShell() {
 
   return (
     <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-      <div ref={workspaceRef} className="leoflow-workspace relative flex h-[100dvh] w-full overflow-clip bg-background" data-theme={theme}>
+      <div ref={workspaceRef} className="leoflow-workspace relative flex h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full overflow-clip bg-background" data-theme={theme}>
         <div ref={swipeIndicatorRef} aria-hidden="true" data-testid="swipe-back-indicator" data-ready="false" style={{ opacity: 0, transform: 'translate(-56px, -50%)' }} className="pointer-events-none fixed left-0 top-1/2 z-[70] flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-lg transition-colors data-[ready=true]:border-primary data-[ready=true]:bg-primary data-[ready=true]:text-primary-foreground"><ArrowLeft className="h-5 w-5" /></div>
         {!kiosk && desktopNavigation && (
           <div className={cn('relative z-30 hidden h-full shrink-0 md:block', expanded ? 'w-[296px]' : 'w-[64px]')} data-testid="desktop-sidebar-slot">
@@ -258,7 +258,7 @@ function AppShell() {
           {!kiosk && !desktopNavigation && (
             <SheetContent side="left" aria-label="Menu móvel" overlayClassName="z-[80]" onEscapeKeyDown={event => {
               if (search) { event.preventDefault(); setSearch(''); }
-            }} className="leoflow-navigation z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 sm:max-w-[320px] [&>button]:hidden">
+            }} className="leoflow-navigation z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pt-[env(safe-area-inset-top,0px)] sm:max-w-[320px] [&>button]:hidden">
               <SheetTitle className="sr-only">Menu móvel</SheetTitle>
               <SheetDescription className="sr-only">Escolha uma página, busque no menu ou ajuste suas preferências.</SheetDescription>
               <aside aria-label="Menu móvel" className="flex h-full min-h-0 flex-col">

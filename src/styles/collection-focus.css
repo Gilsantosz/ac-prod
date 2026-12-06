@@ -186,3 +186,10 @@
   .lf-focus-workspace .lf-tag-field > svg { left: 12px; width: 20px; height: 20px; }
   .lf-focus-workspace .lf-tag-count { right: 10px; }
 }
+
+/* App instalado no iPhone: o Modo Foco cobre a tela inteira. Cabeçalho, rodapé e laterais recuam do
+   entalhe e da barra de gestos; fora do iPhone env() vale 0 e nada muda. */
+.lf-focus-workspace { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+.lf-focus-workspace .lf-focus-header { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+.lf-focus-workspace .lf-focus-footer { padding-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-width: 639px) { .lf-focus-workspace .lf-focus-header { padding-top: calc(10px + env(safe-area-inset-top, 0px)); } }
