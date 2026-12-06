@@ -193,7 +193,7 @@ secrets_set() {
   done
   chmod 600 "$LF_ETC/secrets.env" 2>/dev/null || true; chmod 600 "$LF_STACK/functions.env" 2>/dev/null || true
   log "$n segredo(s) gravado(s)"
-  [ $touched_fn -eq 1 ] && log "reinicie as funções: leoflow stack restart functions"
+  [ $touched_fn -eq 1 ] && log "recrie as funções para lerem o segredo: leoflow functions restart (stack restart NÃO relê functions.env)"
   [ $touched_stk -eq 1 ] && log "reaplique: leoflow stack up"
   return 0
 }

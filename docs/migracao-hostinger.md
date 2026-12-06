@@ -315,6 +315,9 @@ O servidor novo não é apagado no rollback. Depois do `cron-enable` o `reset` �
 
 Entrega: `LF_SET_FN_<NOME>=valor` num job e `LF_CMD=functions restart`. Apague o projeto Docker logo após o uso.
 Um `LF_SET_*` com valor vazio é ignorado (não apaga o segredo que já existe): dá para deixar no formulário só os campos já preenchidos.
+`functions restart` **recria** o contêiner do edge-runtime: `docker compose restart` (e `leoflow stack restart functions`) reaproveita
+o ambiente da criação e não relê `functions.env`. Em 06/12 a senha do Gmail ficou gravada e a função seguiu sem ela até a recriação.
+O SMTP do Gmail (`SMTP_USER`/`SMTP_PASS`) foi entregue em 06/12; a recuperação de senha usa esse caminho primeiro.
 
 ## 13. O que muda de endereço (PR do coordenador; NÃO aplicado neste branch)
 

@@ -7,7 +7,7 @@
 #:                          o servidor monta, confere o sha256, instala e apaga o schema lf_admin (receita no roteiro, Fase 1)
 #: Funções fora da produção (LF_FUNCTIONS_SKIP) não são instaladas: hoje as 4 pastas que não estão publicadas.
 #:   status                 lista as funções instaladas e quais são públicas (verify_jwt=false)
-#:   restart                reinicia o edge-runtime (necessário depois de mudar functions.env)
+#:   restart                recria o contêiner do edge-runtime (necessário depois de mudar functions.env)
 #: O roteador oficial (volumes/functions/main/index.ts) NUNCA é sobrescrito: o instalador aplica o patch de PUBLIC_FUNCTIONS.
 set -euo pipefail
 usage_text() { grep '^#:' "$0" | sed 's/^#: \{0,1\}//'; }
@@ -23,6 +23,9 @@ REPO=${FN_REPO:-Gilsantosz/ac-prod}
 GH_FP=${GITHUB_SSH_FP:-SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU}   # fingerprint ed25519 do github.com (docs.github.com; A CONFIRMAR)
 
 SKIP=${LF_FUNCTIONS_SKIP-ai-analyze-production,export-report-file,generate-report,pcp-import-engine}
+# `docker compose restart` reaproveita o contêiner com o ambiente da criação e NÃO relê functions.env (env_file):
+# um segredo gravado por LF_SET_FN_* só chega às funções quando o contêiner é recriado.
+reload_functions() { compose up -d --no-deps --force-recreate functions; }
 install_tree() { # install_tree <pasta com as funções>  (preserva main/)
   local src=$1 n=0 d b
   [ -d "$src" ] || die "pasta de funções inexistente: $src"
@@ -33,8 +36,8 @@ install_tree() { # install_tree <pasta com as funções>  (preserva main/)
   done
   [ -f "$src/deno.json" ] && cp -f "$src/deno.json" "$FN/deno.json" || true
   log "$n diretórios copiados para $FN"
-  compose restart functions >/dev/null
-  log "edge-runtime reiniciado"
+  reload_functions >/dev/null 2>&1
+  log "edge-runtime recriado"
 }
 
 keygen() {
@@ -92,6 +95,6 @@ case ${1:-} in
   keygen) keygen ;;
   sync) shift; case ${1:-} in repo) shift; sync_repo "$@" ;; url) shift; sync_url "$@" ;; db) shift; sync_db "$@" ;; *) usage_text; exit 2 ;; esac ;;
   status) status ;;
-  restart) compose restart functions ;;
+  restart) reload_functions ;;
   *) usage_text; exit 2 ;;
 esac
