@@ -20,7 +20,7 @@ async function fixture(page) {
   const profile = { id: ADMIN, email: user.email, name: 'Administrador de teste', role: 'admin', active: true, permissions: {} };
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ADMIN, session_id: 'fixture-sector-session', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture-not-a-real-signature`;
-  const state = { allowed: sectors, requests: [], delayLSM: null, legacyCells: false };
+  const state = { allowed: sectors, requests: [], delayLSM: null, holdActivity: null, legacyCells: false };
   await page.routeWebSocket('**://*.supabase.co/**', (socket) => {
     socket.onMessage((message) => {
       const frame = JSON.parse(String(message));
@@ -45,7 +45,8 @@ async function fixture(page) {
       return respond({}, 204);
     }
     if (name === 'record_client_activity_v1') {
-      return respond({ id: req.postDataJSON().p_event.id, confirmed: true });
+      if (state.holdActivity) await state.holdActivity;
+      return respond({ id: req.postDataJSON().p_event.id, confirmed: true }).catch(() => {});
     }
     if (name === 'list_sectors_v1') return respond(state.allowed);
     if (name === 'get_sector_access_status_v1') return respond({ enforced: true, can_manage: true });
@@ -135,6 +136,34 @@ test('resposta atrasada e revogação não reapresentam dados do setor anterior'
   await page.evaluate(() => window.dispatchEvent(new Event('sector-grants-changed')));
   await expect(page.getByText('Escolha o setor de trabalho')).toBeVisible();
   await expect(page.getByText('Operador exclusivo CS', { exact: true })).toHaveCount(0);
+});
+
+test('registro de atividade a caminho não recusa a troca de setor; envio preso continua bloqueando', async ({ page }) => {
+  const state = await fixture(page);
+  await choose(page, LSM);
+  const activity = () => state.requests.filter((r) => r.path.endsWith('/record_client_activity_v1')).length;
+  const holdNextActivity = async () => {
+    let release;
+    state.holdActivity = new Promise((resolve) => { release = resolve; });
+    const before = activity();
+    await page.evaluate(() => window.dispatchEvent(new Event('online'))); // envia a presença da sessão
+    await expect.poll(activity).toBeGreaterThan(before);
+    return () => { state.holdActivity = null; release(); };
+  };
+  // Registro de presença ainda sem resposta: a troca espera e conclui sozinha.
+  let release = await holdNextActivity();
+  await page.getByLabel('Trocar setor').selectOption(CS);
+  await page.waitForTimeout(400);
+  release();
+  await expect(page.getByLabel('Trocar setor')).toHaveValue(CS);
+  await expect(page.getByText('Conclua o salvamento em andamento antes de trocar de setor.')).toHaveCount(0);
+  // Envio que não termina: a barreira do setor continua recusando a troca.
+  release = await holdNextActivity();
+  await page.getByLabel('Trocar setor').selectOption(LSM);
+  await expect(page.getByText('Conclua o salvamento em andamento antes de trocar de setor.')).toBeVisible();
+  await expect(page.getByLabel('Trocar setor')).toHaveValue(CS);
+  release();
+  await choose(page, LSM);
 });
 
 test('seletor permanece disponível na navegação, no quiosque e no celular', async ({ page }) => {

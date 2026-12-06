@@ -23,6 +23,8 @@ export { useSectorWorkspace };
 // de ocultar os dados, e restaura sozinho o mesmo setor quando o servidor confirma.
 const TRANSIENT_FAILURES_BEFORE_LOCK = 3;
 const TRANSIENT_RETRY_MS = 5000;
+// Tempo máximo que a troca de setor espera um registro já enviado terminar.
+const SWITCH_WRITE_WAIT_MS = 3000;
 export function SectorWorkspaceProvider({ children }) {
   const { user } = useAuth();
   const location = useLocation();
@@ -48,6 +50,10 @@ export function SectorWorkspaceProvider({ children }) {
     const identityAtStart = identity.current;
     const turn = ++turnRef.current;
     try {
+      if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
+      // Background records (activity log, presence) finish on their own: wait briefly instead of refusing the switch.
+      for (const until = Date.now() + SWITCH_WRITE_WAIT_MS; sectorRuntime.snapshot().writes && Date.now() < until;) await new Promise(done => setTimeout(done, 50));
+      if (identity.current !== identityAtStart || turn !== turnRef.current) return;
       if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
       sectorRuntime.freeze(); // synchronous barrier, before IndexedDB or any network await
       const { data: release, error: releaseError } = await supabase.rpc('get_workspace_release_v1');
