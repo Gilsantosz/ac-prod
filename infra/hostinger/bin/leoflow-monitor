@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# leoflow-monitor - verificação a cada 5 min (cron): disco, memória, contêineres, Postgres, backup/WAL, HTTPS e sqlgate.
+# Alerta no Telegram (se configurado) só quando o estado de um item muda ou a cada 6 h enquanto persistir.
+# Também chama HEARTBEAT_URL ao final: se o servidor/cron morrer, o serviço externo avisa pela AUSÊNCIA do ping.
+set -uo pipefail
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=monitor
+load_leoflow_env
+STATE=$LF_HOME/state/monitor; mkdir -p "$STATE"
+now=$(date +%s)
+
+# check CHAVE "mensagem de problema" -> chame com a condição de problema já avaliada (rc 0 = problema)
+raise() { # raise chave mensagem
+  local f=$STATE/$1 last=0
+  [ -f "$f" ] && last=$(cat "$f")
+  if [ $((now - last)) -ge 21600 ]; then lf_notify "$2"; echo "$now" >"$f"; fi
+}
+clear_() { local f=$STATE/$1; [ -f "$f" ] && { rm -f "$f"; lf_notify "RESOLVIDO: $1"; }; return 0; }
+age_of() { [ -f "$LF_HOME/state/$1" ] && echo $((now - $(cat "$LF_HOME/state/$1"))) || echo 999999999; }
+
+# disco
+pct=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+if [ "$pct" -ge 85 ]; then raise disco "DISCO em ${pct}% (limite 85%). Veja backups locais, spool de WAL e logs do Docker."; else clear_ disco; fi
+# memória disponível
+avail=$(awk '/MemAvailable/{a=$2} /MemTotal/{t=$2} END{printf "%d", a*100/t}' /proc/meminfo)
+if [ "$avail" -lt 8 ]; then raise memoria "MEMÓRIA disponível ${avail}% (<8%)."; else clear_ memoria; fi
+# contêineres
+bad=$(docker ps -a --filter 'name=supabase-' --filter 'name=realtime-dev' --format '{{.Names}}|{{.State}}|{{.Status}}' | awk -F'|' '$2!="running" || $3 ~ /unhealthy/ {print $1}' | tr '\n' ' ')
+if [ -n "$bad" ]; then raise containers "CONTÊINERES com problema: $bad"; else clear_ containers; fi
+# Postgres
+if ! docker exec supabase-db pg_isready -U postgres -h localhost >/dev/null 2>&1; then
+  raise postgres "POSTGRES não responde"
+else
+  clear_ postgres
+  conn=$(docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select round(100.0*count(*)/current_setting('max_connections')::int) from pg_stat_activity" 2>/dev/null || echo 0)
+  if [ "${conn:-0}" -ge 80 ]; then raise conexoes "CONEXÕES do Postgres em ${conn}% de max_connections."; else clear_ conexoes; fi
+  fails=$(docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select failed_count from pg_stat_archiver" 2>/dev/null || echo 0)
+  prev=$(cat "$STATE/archiver.count" 2>/dev/null || echo "$fails")
+  echo "$fails" >"$STATE/archiver.count"
+  if [ "${fails:-0}" -gt "${prev:-0}" ]; then raise archiver "archive de WAL FALHANDO (failed_count $prev -> $fails). Disco do spool cheio?"; else clear_ archiver; fi
+fi
+# spool de WAL envelhecendo (envio ao R2 parado)
+old=$(find "$LF_HOME/wal-spool" -name '*.gz' -mmin +15 2>/dev/null | wc -l)
+r2_ready || old=0   # modo local (sem R2): o spool guarda 8 dias de propósito
+if [ "$old" -gt 0 ]; then raise walspool "WAL parado no spool: $old arquivo(s) com mais de 15 min (envio ao R2 falhando)."; else clear_ walspool; fi
+spool_mb=$(du -sm "$LF_HOME/wal-spool" 2>/dev/null | cut -f1)
+if [ "${spool_mb:-0}" -gt 20000 ]; then raise walspool_tam "Spool de WAL com ${spool_mb} MB (>20 GB): envio ao R2 parado ou R2 não configurado."; else clear_ walspool_tam; fi
+# idade dos backups
+if [ "$(age_of last-backup-daily)" -gt 108000 ]; then raise backup "BACKUP DIÁRIO sem sucesso há mais de 30 h."; else clear_ backup; fi
+if [ "$(age_of last-restore-test)" -gt 3456000 ] && [ -f "$LF_HOME/state/last-backup-daily" ]; then raise restoretest "restore-test mensal atrasado (>40 dias)."; else clear_ restoretest; fi
+# HTTPS de ponta a ponta (certificado + gateway)
+host=$(env_get "$LF_STACK/.env" PROXY_DOMAIN | cut -d, -f1 | tr -d ' ')
+if [ -n "$host" ] && ! curl -fsS -m 15 "https://$host/healthz" >/dev/null 2>&1; then raise https "HTTPS de https://$host/healthz FALHOU (DNS/certificado/Caddy)."; else clear_ https; fi
+# sqlgate expirado -> fecha
+if [ -f "$LF_ETC/sqlgate.expiry" ] && [ "$now" -gt "$(cat "$LF_ETC/sqlgate.expiry")" ]; then "$LF_BIN/leoflow" sqlgate off || true; fi
+# arquivamento pausado esquecido (migrate restore interrompido) = sem PITR
+if [ -n "$(find "$LF_HOME/wal-spool/PAUSED" -mmin +240 2>/dev/null)" ]; then raise walpausado "Arquivamento de WAL PAUSADO há mais de 4 h (arquivo wal-spool/PAUSED): sem PITR."; else clear_ walpausado; fi
+if r2_ready; then clear_ semr2; else raise semr2 "R2 não configurado: backups e WAL só no disco do servidor (configure R2_* em até 1 semana)."; fi
+# heartbeat
+[ -n "${HEARTBEAT_URL:-}" ] && curl -fsS -m 10 -o /dev/null "$HEARTBEAT_URL" || true
+exit 0

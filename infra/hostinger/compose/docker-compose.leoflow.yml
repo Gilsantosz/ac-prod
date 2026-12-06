@@ -1,0 +1,159 @@
+# Override Leo Flow sobre o compose oficial do Supabase self-hosted (tag fixada em ../VERSIONS).
+#
+# Ordem de merge (feita por `leoflow stack render`):
+#   docker-compose.upstream.yml (docker-compose.yml da tag)  +  docker-compose.caddy.yml (upstream)  +  ESTE arquivo
+# O resultado vira UM arquivo /docker/supabase/docker-compose.yaml, para o Docker Manager da Hostinger enxergar
+# a pilha inteira como o projeto "supabase". Requer Docker Compose >= 2.24 (tags !reset/!override).
+#
+# O que este arquivo muda em relação ao oficial (e por quê):
+#  1. Portas: o Docker publica portas NA FRENTE do ufw. Tudo que não é 80/443 fica em 127.0.0.1.
+#  2. Postgres: ajuste fino para 16 GB de RAM (parâmetros abaixo), archive de WAL, pg_hba com replication local.
+#  3. Chaves JWT novas (ES256 + HS256 legado) ligadas em Auth/Realtime/Storage/Functions (o oficial deixa comentado).
+#  4. Caddy com TLS automático (Let's Encrypt), sem publicar o Studio, sem /mcp, com canal SQL opcional (sqlgate).
+#  5. Limites de memória por serviço e proteção do Postgres contra o OOM killer.
+services:
+
+  db:
+    shm_size: 1gb
+    oom_score_adj: -500
+    volumes:
+      # pg_hba derivado do oficial + "local replication supabase_admin trust" (pg_basebackup pelo socket do contêiner)
+      - ./leoflow/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      # spool de WAL: o archive_command grava aqui; o leoflow-wal-ship envia ao R2 (uid 100 = postgres da imagem)
+      - /opt/leoflow/wal-spool:/wal-spool
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - log_min_messages=fatal
+      # --- memória (KVM 4 = 16 GB; ~4 GB de shared_buffers, o resto fica para cache do SO + serviços) ---
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-4GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-10GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-1GB}
+      # --- conexões (o Supavisor limita o que vem do app; 200 cobre serviços internos + cron + migração) ---
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-200}
+      # --- WAL / checkpoint ---
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - min_wal_size=2GB
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - wal_compression=on
+      # --- NVMe ---
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      # --- paralelismo (4 vCPU) ---
+      - -c
+      - max_worker_processes=8
+      - -c
+      - max_parallel_workers=4
+      - -c
+      - max_parallel_workers_per_gather=2
+      - -c
+      - max_parallel_maintenance_workers=2
+      # --- manutenção / observabilidade ---
+      - -c
+      - jit=off
+      - -c
+      - autovacuum_vacuum_cost_limit=2000
+      - -c
+      - track_io_timing=on
+      # --- arquivamento de WAL (backup contínuo): gzip no spool; o host envia ao R2 a cada minuto ---
+      # Parâmetro de linha de comando VENCE o ALTER SYSTEM (testado): por isso a pausa durante a carga da migração é
+      # o arquivo /wal-spool/PAUSED (leoflow migrate restore cria e apaga), e não "alter system set archive_command".
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300
+      - -c
+      - "archive_command=test -f /wal-spool/PAUSED || { test ! -f /wal-spool/%f.gz && gzip -c %p > /wal-spool/%f.gz.tmp && mv /wal-spool/%f.gz.tmp /wal-spool/%f.gz; }"
+
+  supavisor:
+    # Pooler só em loopback: 5432 (session) e 6543 (transaction). Nunca públicos (o ufw não protege portas do Docker).
+    ports: !override
+      - 127.0.0.1:${POSTGRES_PORT}:5432
+      - 127.0.0.1:${POOLER_PROXY_PORT_TRANSACTION}:6543
+    mem_limit: 1g
+
+  api-gw:
+    # O overlay do Caddy remove as portas; reabrimos SÓ em loopback para ferramentas locais (smoke test).
+    ports:
+      - 127.0.0.1:8000:8000
+    mem_limit: 512m
+
+  studio:
+    # Studio fica desligado (profile). A administração é por `leoflow psql`, pelos jobs lf-* e pelo canal sqlgate.
+    profiles: ["studio"]
+    mem_limit: 768m
+
+  auth:
+    environment:
+      # Chaves novas (gerar com utils/add-new-auth-keys.sh): ES256 para assinar + HS256 legado para validar.
+      GOTRUE_JWT_KEYS: ${JWT_KEYS:-[]}
+    mem_limit: 512m
+
+  rest:
+    environment:
+      PGRST_DB_POOL: ${PGRST_DB_POOL:-30}
+    mem_limit: 512m
+
+  realtime:
+    environment:
+      API_JWT_JWKS: ${JWT_JWKS:-{"keys":[]}}
+    mem_limit: 1536m
+
+  storage:
+    environment:
+      JWT_JWKS: ${JWT_JWKS:-{"keys":[]}}
+      # limite por arquivo (padrão do upstream: 50 MB); o preflight da migração avisa se a origem tem objeto maior
+      FILE_SIZE_LIMIT: ${STORAGE_FILE_SIZE_LIMIT:-52428800}
+    mem_limit: 1g
+
+  imgproxy:
+    mem_limit: 768m
+
+  meta:
+    mem_limit: 512m
+
+  functions:
+    # functions.env (0600, fora do git) guarda os segredos das Edge Functions (Deno.env); opcional.
+    env_file:
+      - path: ./functions.env
+        required: false
+    environment:
+      SUPABASE_JWKS: ${JWT_JWKS:-{"keys":[]}}
+      # Funções públicas (verify_jwt=false na plataforma). O roteador oficial só tem um VERIFY_JWT global;
+      # `leoflow functions sync` aplica um patch pequeno no roteador para respeitar esta lista (CSV).
+      PUBLIC_FUNCTIONS: ${PUBLIC_FUNCTIONS:-}
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11.9}
+    mem_limit: 256m
+    # Sem o hash de senha do Studio (Studio não é publicado): sobe o Caddy direto.
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    environment: !override
+      PROXY_DOMAIN: ${PROXY_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    depends_on: !override
+      api-gw:
+        condition: service_healthy
+    volumes: !override
+      - ./leoflow/caddy:/etc/caddy
+      - /var/log/caddy:/var/log/caddy
+      - caddy_data:/data
+      - caddy_config:/config
