@@ -1,0 +1,8 @@
+// Só para `wrangler dev` na bateria ao vivo: não publique (sem rotas nem workers.dev).
+{
+  "name": "copilot-live-eval",
+  "main": "copilot-live-worker.mjs",
+  "compatibility_date": "2026-08-23",
+  "workers_dev": false,
+  "ai": { "binding": "AI", "remote": true }
+}

@@ -52,14 +52,6 @@ export const CATALOG = {
     about: 'Capas de cliente do lote geral (código da capa, status, fechamento e expedição).',
     columns: ['id', 'general_lot_code', 'customer_name_exact', 'cover_code', 'status', 'closed_at', 'shipped_at', 'created_at'],
   },
-  shipments: {
-    about: 'Expedições (código, transportadora, veículo, status, data de saída).',
-    columns: ['id', 'shipment_code', 'carrier', 'vehicle', 'status', 'shipped_at', 'created_at'],
-  },
-  packages: {
-    about: 'Volumes de embalagem (código, número do volume, status, itens, fechamento).',
-    columns: ['id', 'package_code', 'volume_number', 'status', 'total_items', 'closed_at', 'created_at'],
-  },
   cells: { about: 'Células produtivas.', columns: ['id', 'name', 'description', 'active', 'goal_mode'] },
   operators: {
     about: 'Operadores (nome, função, célula principal, turno, ativo). Sem dados de acesso.',
@@ -71,7 +63,8 @@ export const OPERATORS = ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'ilike', 'in', 
 export const MAX_ROWS = 200;
 
 export function catalogPrompt() {
-  return Object.entries(CATALOG).map(([table, { about, columns }]) => `- ${table}: ${about} Colunas: ${columns.join(', ')}.`).join('\n');
+  // "id" continua consultável; só não ocupa o prompt (cada passo do agente reenvia este texto).
+  return Object.entries(CATALOG).map(([table, { about, columns }]) => `- ${table}: ${about} Colunas: ${columns.filter((column) => column !== 'id').join(', ')}.`).join('\n');
 }
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
