@@ -7,6 +7,7 @@ O painel **Relatórios → WhatsApp** permite consultar a conexão, conferir o r
 ## Arquitetura
 
 - `src/storage.ts`: persistência binária do protocolo, enumeração completa e transações atômicas de chaves e tokens.
+- `src/client-revision.ts`: revisão do cliente WhatsApp Web anunciada na conexão, lida do `sw.js` público a cada abertura. O WhatsApp recusa revisões antigas com 405 "Client outdated" e não gera QR Code (foi o que derrubou a conexão em 28/11/2026, com a revisão fixa 1043857760). Se a consulta falhar, usa a revisão conferida em código.
 - `src/session.ts`: conexão, recuperação por alarme, pausa persistente e processamento da fila. O remetente fica restrito ao telefone autorizado no segredo `PILOT_PHONE`.
 - `src/reports.ts`: autentica o JWT original no Supabase e reutiliza `telegram-reports` para conferir setor, permissões, destinatário e conteúdo. Não aceita texto nem telefone livres do navegador e não armazena chave `service_role`.
 - `src/report-outbox.ts`: prévias e tentativas identificadas por UUID, isoladas por usuário e setor. Persiste a tentativa antes da operação externa.
