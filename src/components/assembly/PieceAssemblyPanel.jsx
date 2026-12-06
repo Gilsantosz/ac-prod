@@ -27,7 +27,7 @@ function Segmented({ label, options, value, onChange }) {
   </div>;
 }
 
-export function AssemblyView({ piece, document, onDetails, external = false, technicalByPiece, sector, moduleOption }) {
+export function AssemblyView({ piece, document, onDetails, external = false, technicalByPiece, sector, moduleOption, onReview }) {
   const [selected, setSelected] = useState(piece.id);
   const [mode, setMode] = useState(document?.validated ? 'assembled' : 'isolated');
   const [separation, setSeparation] = useState(200);
@@ -35,7 +35,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   // Optional internal view: the piece inside its module, positions estimated from the CSV.
   const estimate = !external && !document?.validated && moduleOption?.enabled ? moduleOption.estimate : null;
   const moduleParts = estimate?.parts?.length ? estimate.parts : null;
-  const [operation, setOperation] = useState(null);
+  const [, setOperation] = useState(null);
   const single = useMemo(() => [{ piece, position: [0, 0, 0], rotation: [0, 0, 0], location: '' }], [piece]);
   const parts = useMemo(() => (document?.validated ? document.parts : moduleParts || single).map(part => part.piece.id === piece.id ? { ...part, piece } : part), [document, moduleParts, single, piece]);
   const showModule = Boolean(moduleParts) && mode !== 'isolated';
@@ -43,48 +43,48 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   const documents = technicalByPiece || document?.technical_by_piece || {};
   const technical = current ? normalizeTechnicalDocument(current.piece, documents[current.piece.id] || current.piece.technical) : null;
   if (!current || !pieceBoxDimensions(current.piece)) return <p role="status" className="p-4 text-sm">Medidas válidas não disponíveis para gerar o 3D desta ocorrência. Consulte o detalhamento e confira o cadastro.</p>;
-  return <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_240px]" aria-label="Visualização 3D da peça">
-    <div className="space-y-3 min-w-0">
-      {(() => {
-        const moduleChoice = !external && !document?.validated && moduleOption?.available;
-        const options = document?.validated ? [['isolated', 'Peça isolada'], ['assembled', 'Montada'], ['exploded', 'Explodida']]
-          : moduleChoice ? [['isolated', 'Peça isolada'], ['module', 'Módulo montado'], ['exploded', 'Módulo explodido']] : null;
-        if (!options) return null;
-        return <div className="flex flex-wrap items-center gap-2">
-          <Segmented label="Montagem" options={options} value={mode} onChange={next => {
-            if (moduleChoice && next !== 'isolated' && !moduleOption.enabled) moduleOption.onToggle(true);
-            setMode(next); if (next === 'isolated') setTransparent(false);
-          }} />
-          {moduleChoice && <span className="text-xs text-muted-foreground">Módulo: montagem estimada pelo CSV (opcional)</span>}
-        </div>;
-      })()}
-      {moduleOption?.enabled && moduleOption.loading && <p role="status" className="text-sm">Reunindo as peças do módulo…</p>}
-      {moduleOption?.enabled && moduleOption.error && <p role="alert" className="text-sm">{moduleOption.error}</p>}
-      {moduleOption?.enabled && estimate && !moduleParts && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{estimate.reason}</p>}
-      {showModule && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-200">Montagem estimada · pedido {moduleOption.key.order} · item Promob {moduleOption.key.item}: {estimate.placed} peça(s) posicionada(s) pela função e pelas medidas{estimate.unplaced ? `; ${estimate.unplaced} sem posição estimada, exibida(s) ao lado` : ''}. Não substitui a montagem validada nem orienta o cliente.</p>}
-      {mode === 'exploded' && (document?.validated || moduleParts) && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
-      {(document?.validated || showModule) && mode !== 'isolated' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transparent} onChange={e => setTransparent(e.target.checked)} />Outras peças transparentes</label>}
-      <Suspense fallback={<p role="status">Preparando visualização 3D…</p>}><PieceScene parts={parts} selectedId={current.piece.id} onSelect={setSelected} technicalByPiece={documents} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} isolated={mode === 'isolated'} transparent={transparent} separation={mode === 'exploded' ? separation : 0} /></Suspense>
-      {!external && sector && <Suspense fallback={<p role="status">Conferindo fonte original…</p>}><PieceSourceEvidence key={current.piece.id} piece={current.piece} sector={sector} document={documents[current.piece.id]} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} /></Suspense>}
-    </div>
-    <aside className="space-y-3 rounded-xl border border-border p-3 min-w-0">
-      <p className="text-xs font-semibold text-primary">▣ Peça selecionada · contorno azul</p>
-      <h3 className="font-bold break-words">{current.piece.piece_name || 'Peça'}</h3>
-      <p className="font-mono text-sm break-all">{current.piece.traceability_code || 'Sem código físico'}</p>
-      <p className="text-sm">{pieceBoxDimensions(current.piece).join(' × ')} mm</p>
-      <p className="text-sm">{current.piece.material || 'Material não informado'}</p>
-      <p className="text-xs text-muted-foreground">{technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : current.piece.drawing_reconstruction?.profile ? 'Contorno calibrado pelo desenho · aproximação visual.' : 'Geometria simplificada pelas medidas.'} {technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</p>
-      <p className="text-xs text-muted-foreground">{technical.appearance.label}</p>
-      <p className="text-xs text-muted-foreground">{technical.appearance.edgeLabel}</p>
-      <p className="text-xs text-muted-foreground">{grainLabel(technical.grain)}</p>
-      {technical.warnings.map((message, index) => <p key={index} role="status" className="text-xs text-amber-700 dark:text-amber-300">{message}</p>)}
-      {operation && <p className="text-xs">Operação selecionada · {operation}</p>}
-      {showModule && <p className="text-sm">{current.location}</p>}
-      {document?.validated ? <><p className="text-sm font-semibold">{document.name} · {document.environment}</p><p className="text-sm">{current.location}</p><p className="text-xs text-muted-foreground">Montagem validada · versão {document.version}{document.validated_at && ` · ${new Date(document.validated_at).toLocaleDateString('pt-BR')}`}</p></> : <p role="status" className="text-sm text-amber-700 dark:text-amber-300">Posição no móvel ainda não cadastrada{document ? ' ou com validação pendente' : ''}.</p>}
-      {document?.validated && <label className="block text-sm">Selecionar ocorrência<select aria-label="Selecionar ocorrência" className="block w-full rounded-md border border-border bg-background p-2 text-sm" value={current.piece.id} onChange={e => setSelected(e.target.value)}>{parts.map(part => <option key={part.piece.id} value={part.piece.id}>{part.piece.traceability_code || part.piece.id} · {part.piece.piece_name}</option>)}</select></label>}
-      {onDetails && <Button size="sm" variant="outline" onClick={() => onDetails(current.piece)}>Detalhes da peça</Button>}
-      {external && <p className="text-xs text-muted-foreground">As instruções correspondem à versão autorizada deste módulo.</p>}
-    </aside>
+  const dimensionsText = pieceBoxDimensions(current.piece).join(' × ');
+  const marks = current.piece.drawing_reconstruction?.annotations?.length || 0;
+  const chips = [grainLabel(technical.grain), marks > 0 && `${marks} marca(s) de furo no desenho`, technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} pendente(s) de conferência`].filter(Boolean);
+  // Ficha da peça: primeira seção do painel lateral do 3D (mesmo desenho do protótipo aprovado).
+  const sidebarTop = <section>
+    <h2>Peça</h2>
+    <p className="pv-name">{current.piece.piece_name || 'Peça'}</p>
+    <p className="pv-code">{current.piece.traceability_code || 'Sem código físico'}</p>
+    <dl className="pv-facts">
+      <dt>Medidas</dt><dd>{dimensionsText} mm</dd>
+      <dt>Material</dt><dd>{current.piece.material || 'Material não informado'}</dd>
+      <dt>Origem</dt><dd>{technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : current.piece.drawing_reconstruction?.profile ? 'Contorno calibrado pelo desenho · aproximação visual.' : 'Geometria simplificada pelas medidas.'}{technical.pendingOperations.length > 0 && ` ${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</dd>
+    </dl>
+    {chips.length > 0 && <div className="pv-chips">{chips.map(chip => <span key={chip} className="pv-chip">{chip}</span>)}</div>}
+    {showModule && <p className="pv-say">{current.location}</p>}
+    {document?.validated ? <><p className="pv-say"><b>{document.name} · {document.environment}</b></p><p className="pv-say">{current.location}</p><p className="pv-say">Montagem validada · versão {document.version}{document.validated_at && ` · ${new Date(document.validated_at).toLocaleDateString('pt-BR')}`}</p></> : <p role="status" className="pv-say">Posição no móvel ainda não cadastrada{document ? ' ou com validação pendente' : ''}.</p>}
+    {document?.validated && <label className="pv-say">Selecionar ocorrência<select aria-label="Selecionar ocorrência" className="mt-1 block w-full rounded-md border border-border bg-background p-2 text-sm text-foreground" value={current.piece.id} onChange={e => setSelected(e.target.value)}>{parts.map(part => <option key={part.piece.id} value={part.piece.id}>{part.piece.traceability_code || part.piece.id} · {part.piece.piece_name}</option>)}</select></label>}
+    {onDetails && <Button size="sm" variant="outline" onClick={() => onDetails(current.piece)}>Detalhes da peça</Button>}
+    {external && <p className="pv-say">As instruções correspondem à versão autorizada deste módulo.</p>}
+  </section>;
+  return <section className="min-w-0 space-y-3" aria-label="Visualização 3D da peça">
+    {(() => {
+      const moduleChoice = !external && !document?.validated && moduleOption?.available;
+      const options = document?.validated ? [['isolated', 'Peça isolada'], ['assembled', 'Montada'], ['exploded', 'Explodida']]
+        : moduleChoice ? [['isolated', 'Peça isolada'], ['module', 'Módulo montado'], ['exploded', 'Módulo explodido']] : null;
+      if (!options) return null;
+      return <div className="flex flex-wrap items-center gap-2">
+        <Segmented label="Montagem" options={options} value={mode} onChange={next => {
+          if (moduleChoice && next !== 'isolated' && !moduleOption.enabled) moduleOption.onToggle(true);
+          setMode(next); if (next === 'isolated') setTransparent(false);
+        }} />
+        {moduleChoice && <span className="text-xs text-muted-foreground">Módulo: montagem estimada pelo CSV (opcional)</span>}
+      </div>;
+    })()}
+    {moduleOption?.enabled && moduleOption.loading && <p role="status" className="text-sm">Reunindo as peças do módulo…</p>}
+    {moduleOption?.enabled && moduleOption.error && <p role="alert" className="text-sm">{moduleOption.error}</p>}
+    {moduleOption?.enabled && estimate && !moduleParts && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{estimate.reason}</p>}
+    {showModule && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-200">Montagem estimada · pedido {moduleOption.key.order} · item Promob {moduleOption.key.item}: {estimate.placed} peça(s) posicionada(s) pela função e pelas medidas{estimate.unplaced ? `; ${estimate.unplaced} sem posição estimada, exibida(s) ao lado` : ''}. Não substitui a montagem validada nem orienta o cliente.</p>}
+    {mode === 'exploded' && (document?.validated || moduleParts) && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
+    {(document?.validated || showModule) && mode !== 'isolated' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transparent} onChange={e => setTransparent(e.target.checked)} />Outras peças transparentes</label>}
+    <Suspense fallback={<p role="status">Preparando visualização 3D…</p>}><PieceScene parts={parts} selectedId={current.piece.id} onSelect={setSelected} technicalByPiece={documents} sidebarTop={sidebarTop} onReview={onReview} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} isolated={mode === 'isolated'} transparent={transparent} separation={mode === 'exploded' ? separation : 0} /></Suspense>
+    {!external && sector && <Suspense fallback={<p role="status">Conferindo fonte original…</p>}><PieceSourceEvidence key={current.piece.id} piece={current.piece} sector={sector} document={documents[current.piece.id]} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} /></Suspense>}
   </section>;
 }
 
@@ -210,7 +210,7 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
       // Every occurrence can resolve to the same module. Refresh them together after a revision.
       void client.invalidateQueries({ queryKey: ['piece-assembly', sector?.accountId, sector?.id, sector?.generation] });
     }} onClose={() => setEditor(false)} /> : <>
-      <AssemblyView key={`${piece.id}:${query.data?.id}:${query.data?.version}`} piece={piece} document={query.error ? null : query.data} technicalByPiece={documents} sector={sector} onDetails={onDetails} moduleOption={moduleOption} />
+      <AssemblyView key={`${piece.id}:${query.data?.id}:${query.data?.version}`} piece={piece} document={query.error ? null : query.data} technicalByPiece={documents} sector={sector} onDetails={onDetails} moduleOption={moduleOption} onReview={canEdit ? () => setTechnicalEditor(true) : undefined} />
       {canEdit && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setTechnicalEditor(true)}>Conferir operações, material e veio</Button><Button variant="outline" onClick={() => setLibrary(true)}>Biblioteca de referências</Button></div>}
       {canEdit && !query.isPending && !query.error && <Button variant="outline" onClick={() => setEditor(true)}>Cadastrar / importar e validar montagem</Button>}
     </>}
