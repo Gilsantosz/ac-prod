@@ -12,6 +12,16 @@ import './pieceViewer.css';
 const faces=['X+','X-','Y+','Y-','A','B','core'];
 const directions={A:[0,0,1],B:[0,0,-1],'X+':[1,0,0],'X-':[-1,0,0],'Y+':[0,1,0],'Y-':[0,-1,0]};
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
+// Marca de centro redonda, como o furo no desenho (o ponto padrão do WebGL é quadrado).
+let dotTexture=null;
+function roundDot(){
+  if(dotTexture)return dotTexture;
+  const n=64,data=new Uint8Array(n*n*4);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,edge=(1-Math.hypot(x+.5-n/2,y+.5-n/2)/(n/2))*n/4;data[i]=data[i+1]=data[i+2]=255;data[i+3]=Math.round(255*Math.min(1,Math.max(0,edge)));}
+  dotTexture=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);dotTexture.needsUpdate=true;return dotTexture;
+}
+// Peça sozinha na tela: a marca fica sobre a chapa (a superfície inclinada cortava o disco); marcas de faces de costas já somem.
+const dotMaterial=(color,size,depthTest=true)=>new THREE.PointsMaterial({color,size,map:roundDot(),transparent:true,alphaTest:.05,sizeAttenuation:false,depthTest,depthWrite:false});
 // Marcas de usinagem em tamanho real, na cor do estado: vermelho = passante, azul = cego,
 // âmbar = pendente de conferência. Furos de topo ficam tracejados. Nunca são ampliadas.
 function faceShape(op,dimensions){
@@ -134,7 +144,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     const scene=new THREE.Scene(),perspective=new THREE.PerspectiveCamera(38,1,.01,1000000),orthographic=new THREE.OrthographicCamera(-1000,1000,1000,-1000,.01,1000000);
     const camera=effectiveProjection==='perspective'?perspective:orthographic,controls=new OrbitControls(camera,renderer.domElement);
     controls.enableDamping=false;controls.enableRotate=effectiveProjection==='perspective';controls.screenSpacePanning=true;
-    const markItems=[],activeTargets=[];
+    const markItems=[],activeTargets=[],alone=parts.length===1||isolated;
     let dimsGroup=null,dimAnchors=null,dimOffset=0,chosenMesh=null,slabs=null;const slabMeshes=[],chosenMaterials=[],bandMaterials=[];
     // Planos de corte proporcionais à distância: sem cintilação nem partes cortadas ao aproximar ou afastar.
     const fitClip=()=>{const {near,far}=clipPlanes(camera.position.distanceTo(controls.target));if(camera.near!==near||camera.far!==far){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}};
@@ -223,7 +233,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       if(chosen&&doc.frameConfirmed)for(const op of [...doc.operations.filter(op=>op.type!=='profile'),...doc.annotations]){
         const x=Number.isFinite(op.x)?op.x:op.path?.[0]?.[0],y=Number.isFinite(op.y)?op.y:op.path?.[0]?.[1],point=technicalFacePoint(op.face,dimensions,x,y,-.03);
         if(!point?.every(Number.isFinite))continue;
-        const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...point)]),material=new THREE.PointsMaterial({color:doc.operations.some(p=>p.id===op.id)?0x087fff:0xf59e0b,size:6,sizeAttenuation:false,depthTest:true,depthWrite:false});
+        const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...point)]),material=dotMaterial(doc.operations.some(p=>p.id===op.id)?0x087fff:0xf59e0b,6,!alone);
         const marker=new THREE.Points(geometry,material),validatedMark=doc.operations.some(p=>p.id===op.id),baseColor=validatedMark?TONE_COLORS[operationTone(op,true).tone]:TONE_COLORS.pending;material.color.set(baseColor);
         marker.renderOrder=3;marker.userData={operation:op,pieceId:part.piece.id};resources.push(geometry,material);mesh.add(marker);markerObjects.push(marker);
         const normal=technicalFaceFrame(op.face,dimensions)?.normal||[0,0,1];
@@ -257,7 +267,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
           const points = (op.path?.length ? op.path : [[op.x, op.y]]).map(([x,y]) => technicalFacePoint(face, dimensions, x, y, -.06));
           if (!points.every(p => p?.every(Number.isFinite))) continue;
           const geometry = new THREE.BufferGeometry().setFromPoints(points.map(p => new THREE.Vector3(...p)));
-          const material = points.length === 1 ? new THREE.PointsMaterial({ color: TONE_COLORS.pending, size: 8, sizeAttenuation: false, depthWrite: false })
+          const material = points.length === 1 ? dotMaterial(TONE_COLORS.pending, 8, !alone)
             : new THREE.LineDashedMaterial({ color: TONE_COLORS.pending, dashSize: Math.max(...dimensions) / 100, gapSize: Math.max(...dimensions) / 180, depthWrite: false });
           const marker = points.length === 1 ? new THREE.Points(geometry, material) : new THREE.Line(geometry, material);
           marker.computeLineDistances?.(); marker.userData = { operation: op, pieceId: part.piece.id }; marker.renderOrder = 6;
