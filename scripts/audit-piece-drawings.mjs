@@ -1,6 +1,8 @@
 // Conferência em lote do leitor de desenhos com os desenhos importados no PCP (somente leitura).
 //
-//   node scripts/audit-piece-drawings.mjs lista.json pasta-dos-arquivos [--limit N] [--geometry]
+//   node scripts/audit-piece-drawings.mjs lista.json pasta-dos-arquivos [--limit N] [--sample N]
+//        [--shard k/n] [--geometry] [--json saida.json]
+//   node scripts/audit-piece-drawings.mjs --merge parte-1.json parte-2.json …
 //
 // lista.json: [{ code, name, description, dims: [F, G, H], raw: [F, G, H], file, count }]
 //   code  código de rastreio da peça (só ele sai no relatório)
@@ -10,21 +12,50 @@
 // Faz o mesmo caminho do aplicativo: BMP → vetor sem perda → leitura do desenho → biblioteca da
 // marcenaria → documento do 3D (e, com --geometry, a malha escavada). Imprime só contagens,
 // motivos e códigos de peça: nenhum desenho, nome de cliente ou descrição sai daqui.
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { register } from 'node:module';
 import { join } from 'node:path';
 import { decodeMonoBmp, traceDiagram } from '../src/lib/pcpDiagram.mjs';
 import { estimateDrawingHoles } from '../src/lib/pieceDrawingHoles.mjs';
 import { readPieceWithLibrary, withWoodworkingLibrary } from '../src/lib/woodworkingLibrary.mjs';
 import { normalizeTechnicalDocument } from '../src/lib/pieceTechnicalModel.mjs';
 
-const [listPath, folder] = process.argv.slice(2);
-if (!listPath || !folder) throw new Error('Uso: node scripts/audit-piece-drawings.mjs lista.json pasta [--limit N] [--geometry]');
-const flag = name => process.argv.includes(name);
-const limitAt = process.argv.indexOf('--limit'), limit = limitAt > 0 ? Number(process.argv[limitAt + 1]) : Infinity;
-const buildGeometry = flag('--geometry') ? (await import('../src/lib/pieceTechnicalGeometry.js')).buildPieceTechnicalGeometry : null;
-const list = JSON.parse(await readFile(listPath, 'utf8')).slice(0, limit);
-
+const option = name => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : null; };
 const tally = new Map(), samples = new Map(), slow = [];
+const print = () => {
+  for (const [key, n] of [...tally].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const codes = samples.get(key);
+    console.log(`${String(n).padStart(7)}  ${key}${codes?.length ? `  [${codes.join(' ')}]` : ''}`);
+  }
+  slow.sort((a, b) => b[0] - a[0]);
+  console.log('Mais lentos (ms):', slow.slice(0, 5).map(([ms, code]) => `${code}:${Math.round(ms)}`).join(' '));
+};
+if (process.argv[2] === '--merge') {
+  for (const file of process.argv.slice(3)) {
+    const part = JSON.parse(await readFile(file, 'utf8'));
+    for (const [key, n] of part.tally) tally.set(key, (tally.get(key) || 0) + n);
+    for (const [key, codes] of part.samples) samples.set(key, [...(samples.get(key) || []), ...codes].slice(0, 8));
+    slow.push(...part.slow);
+  }
+  print();
+  process.exit(0);
+}
+const [listPath, folder] = process.argv.slice(2);
+if (!listPath || !folder) throw new Error('Uso: node scripts/audit-piece-drawings.mjs lista.json pasta [--limit N] [--sample N] [--shard k/n] [--geometry] [--json saida.json]');
+// Fora do Vite, importações sem extensão (./pieceLayeredCarve) resolvem como .js/.mjs.
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(spec, context, next) {
+  try { return await next(spec, context); } catch (error) {
+    if (/^\\.{1,2}\\//.test(spec) && !/\\.[cm]?js$/.test(spec)) for (const ext of ['.js', '.mjs']) { try { return await next(spec + ext, context); } catch {} }
+    throw error;
+  }
+}`));
+const buildGeometry = process.argv.includes('--geometry') ? (await import('../src/lib/pieceTechnicalGeometry.js')).buildPieceTechnicalGeometry : null;
+let list = JSON.parse(await readFile(listPath, 'utf8')).slice(0, Number(option('--limit')) || Infinity);
+const sample = Number(option('--sample'));
+if (sample > 0 && sample < list.length) { const step = list.length / sample; list = Array.from({ length: sample }, (_, i) => list[Math.floor(i * step)]); }
+const shard = option('--shard')?.split('/').map(Number);
+if (shard?.length === 2 && shard[1] > 0) list = list.filter((_, i) => i % shard[1] === shard[0] - 1);
+
 const count = (key, code, weight = 1) => {
   tally.set(key, (tally.get(key) || 0) + weight);
   if (code) { const list = samples.get(key) || []; if (list.length < 8) list.push(code); samples.set(key, list); }
@@ -75,9 +106,5 @@ for (const item of list) {
   }
 }
 console.log(`Conferência de ${list.length} desenhos distintos`);
-for (const [key, n] of [...tally].sort((a, b) => a[0].localeCompare(b[0]))) {
-  const codes = samples.get(key);
-  console.log(`${String(n).padStart(7)}  ${key}${codes?.length ? `  [${codes.join(' ')}]` : ''}`);
-}
-slow.sort((a, b) => b[0] - a[0]);
-console.log('Mais lentos (ms):', slow.slice(0, 5).map(([ms, code]) => `${code}:${Math.round(ms)}`).join(' '));
+print();
+if (option('--json')) await writeFile(option('--json'), JSON.stringify({ tally: [...tally], samples: [...samples], slow: slow.slice(0, 10) }));
