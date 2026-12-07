@@ -204,8 +204,22 @@ function lines32(candidates, minimum) {
 }
 
 const WITH = (reading, term) => reading.terms.has(term);
-/** Círculo de caneco: Ø25 a Ø45 desenhado em escala, até 60 mm da borda. */
-const hingeCup = c => c.kind === 'ring' && c.size >= 25 && c.size <= 45 && c.edgeDistance <= 60;
+/**
+ * Círculo de caneco: Ø25 a Ø45 desenhado em escala, até 60 mm da borda. Em desenho pequeno o símbolo
+ * encolhe (o miolo do caneco sai com uns Ø20): na distância de caneco da borda (15 a 30 mm) ele vale.
+ */
+const hingeCup = c => c.kind === 'ring' && c.size <= 45 && ((c.size >= 25 && c.edgeDistance <= 60) || (c.size >= 18 && c.edgeDistance >= 15 && c.edgeDistance <= 30));
+/**
+ * Partes do próprio símbolo da dobradiça: as orelhas (círculos pequenos ao lado do caneco, mais perto da
+ * borda) e o encosto do símbolo na fita, que o leitor vê como meia-lua de topo na mesma posição.
+ */
+function hingeSymbolParts(cup, free, dims) {
+  const edges = [['Y-', cup.y, cup.x], ['Y+', dims[1] - cup.y, cup.x], ['X-', cup.x, cup.y], ['X+', dims[0] - cup.x, cup.y]].sort((a, b) => a[1] - b[1]);
+  const [face, , along] = edges[0];
+  return free.filter(c => c !== cup && (
+    (c.kind === 'edge' && c.face === face && Math.abs(c.x - along) <= 25)
+    || (c.kind === 'ring' && c.size <= 16 && Math.hypot(c.x - cup.x, c.y - cup.y) <= 40 && c.edgeDistance <= cup.edgeDistance + 3)));
+}
 
 /**
  * Modelos da biblioteca, na ordem em que reivindicam as marcas. Cada um diz quando se aplica,
@@ -214,13 +228,13 @@ const hingeCup = c => c.kind === 'ring' && c.size >= 25 && c.size <= 45 && c.edg
 export const WOODWORKING_MODELS = [
   {
     id: 'dobradica', label: 'Dobradiça de caneco',
-    reference: 'Caneco Ø35 mm, cego, cerca de 12 mm de profundidade (catálogos de dobradiças de caneco).',
+    reference: 'Caneco Ø35 mm, cego, cerca de 12 mm de profundidade (catálogos de dobradiças de caneco). As orelhas e o encosto do símbolo na fita fazem parte do desenho do caneco.',
     pick({ reading, dims, free }) {
       if (reading.negated.has('DOBRADICA') || !(WITH(reading, 'DOBRADICA') || WITH(reading, 'PORTA'))) return [];
       const depth = blindDepth(12, dims[2]);
       if (!depth) return [];
       return free.filter(hingeCup)
-        .map(c => ({ candidate: c, diameter: 35, depth, through: false, defaults: ['Ø35', `profundidade ${mmText(depth)}`] }));
+        .map(c => ({ candidate: c, diameter: 35, depth, through: false, defaults: ['Ø35', `profundidade ${mmText(depth)}`], absorbs: hingeSymbolParts(c, free, dims) }));
     },
   },
   {
@@ -404,7 +418,7 @@ export function readPieceWithLibrary(piece, dimensions = pieceBoxDimensions(piec
     for (const item of picked) {
       if (claimed.has(item.candidate) || result.operations.length + operations.length >= MAX_OPERATIONS) continue;
       const operation = libraryOperation(model, item, dimensions);
-      if (operation) { operations.push(operation); claimed.add(item.candidate); }
+      if (operation) { operations.push(operation); claimed.add(item.candidate); for (const part of item.absorbs || []) claimed.add(part); }
     }
     if (!operations.length) continue;
     free = free.filter(c => !claimed.has(c));
