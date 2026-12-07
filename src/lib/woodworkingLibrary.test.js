@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeTechnicalDocument } from './pieceTechnicalModel.mjs';
+import { normalizeTechnicalDocument, RENDER_OPERATION_LIMIT, TECHNICAL_OPERATION_LIMIT } from './pieceTechnicalModel.mjs';
 import { isLibraryOperation, normalizeDescription, readDescription, readPieceWithLibrary, regularAxis, withWoodworkingLibrary } from './woodworkingLibrary.mjs';
 
 // Marcas do desenho como a reconstrução entrega: centro em mm, sem diâmetro, profundidade nem face.
@@ -152,12 +152,27 @@ describe('documento técnico da biblioteca para o 3D', () => {
     expect(withWoodworkingLibrary(piece('LATERAL', [720, 540, 15], []), undefined)).toBeUndefined();
   });
 
-  it('respeita o limite de 128 operações por peça', () => {
+  it('pegboard com centenas de furos aparece inteiro na tela; o limite de gravação continua 128', () => {
     const marks = [];
-    for (let row = 0; row < 10; row++) for (let col = 0; col < 15; col++) marks.push(dot(50 + col * 50, 50 + row * 50));
-    const result = readPieceWithLibrary(piece('PAINEL PEGBOARD', [800, 550, 18], marks));
-    expect(result.operations).toHaveLength(128);
-    expect(result.pending).toBe(22);
+    for (let row = 0; row < 13; row++) for (let col = 0; col < 26; col++) marks.push(dot(100 + col * 80, 15.6 + row * 80));
+    const p = piece('PAINEL ESPECIAL PEGBOARD 3 DIR 1086.7X2200X25MM', [2200, 1086.69, 25], marks), doc = withWoodworkingLibrary(p, undefined);
+    expect(doc.library.models[0]).toMatchObject({ id: 'pegboard', count: 338 });
+    const normalized = normalizeTechnicalDocument(p, doc);
+    expect(normalized.operations).toHaveLength(338);
+    expect(normalized.pendingOperations).toEqual([]);
+    expect(normalized.warnings).toEqual([]);
+    // Documento gravado (sem a biblioteca) segue o limite do banco e do editor.
+    const saved = normalizeTechnicalDocument(p, { ...doc, library: undefined });
+    expect(saved.operations.length + saved.pendingOperations.length).toBe(TECHNICAL_OPERATION_LIMIT);
+    expect(saved.warnings.join(' ')).toMatch(/Limite de 128 operações/);
+  });
+
+  it('respeita o limite de operações da tela', () => {
+    const marks = [];
+    for (let row = 0; row < 32; row++) for (let col = 0; col < 33; col++) marks.push(dot(40 + col * 60, 40 + row * 60));
+    const result = readPieceWithLibrary(piece('PAINEL PEGBOARD', [2060, 2000, 18], marks));
+    expect(result.operations).toHaveLength(RENDER_OPERATION_LIMIT);
+    expect(result.pending).toBe(33 * 32 - RENDER_OPERATION_LIMIT);
   });
 });
 

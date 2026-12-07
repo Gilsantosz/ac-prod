@@ -8,11 +8,11 @@
  * Marcas que nenhum modelo explica continuam pendentes (âmbar), como antes.
  */
 import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
-import { normalizeTechnicalDocument, technicalFaceFrame } from './pieceTechnicalModel.mjs';
+import { normalizeTechnicalDocument, RENDER_OPERATION_LIMIT, technicalFaceFrame } from './pieceTechnicalModel.mjs';
 
 export const WOODWORKING_LIBRARY_VERSION = 'marcenaria-1';
 export const WOODWORKING_SOURCE_KIND = 'woodworking_library';
-const MAX_OPERATIONS = 128;
+const MAX_OPERATIONS = RENDER_OPERATION_LIMIT;
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 const tenth = n => Math.round(n * 10) / 10;
 const mean = values => values.reduce((sum, v) => sum + v, 0) / values.length;
