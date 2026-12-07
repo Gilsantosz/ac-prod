@@ -98,6 +98,75 @@ function twinDots(image, blob, frame) {
   return parts.every(part => part.w >= 3 && part.h >= 3 && isFilledDot(image, part, frame)) ? parts : [];
 }
 
+const discOffsets = radius => {
+  const out = [], r = Math.max(1, radius);
+  for (let dy = -Math.floor(r); dy <= Math.floor(r); dy++) for (let dx = -Math.floor(r); dx <= Math.floor(r); dx++) if (dx * dx + dy * dy <= r * r) out.push([dx, dy]);
+  return out;
+};
+const inkAround = (image, cx, cy, offsets) => {
+  let ink = 0, total = 0;
+  for (const [dx, dy] of offsets) {
+    const x = Math.round(cx + dx), y = Math.round(cy + dy);
+    if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
+    total++; ink += image.mask[y * image.width + x];
+  }
+  return total ? ink / total : 0;
+};
+const ringInk = (image, cx, cy, radius) => {
+  let ink = 0;
+  for (let i = 0; i < 48; i++) {
+    const a = i / 48 * Math.PI * 2, x = Math.round(cx + radius * Math.cos(a)), y = Math.round(cy + radius * Math.sin(a));
+    if (x >= 0 && y >= 0 && x < image.width && y < image.height) ink += image.mask[y * image.width + x];
+  }
+  return ink / 48;
+};
+
+/**
+ * Dots covered by other ink (grain arrows, text, dimension or symbol lines) merge with it into one
+ * blob that is not a dot. Eroding the blob by most of the drawing's dot radius removes the thin
+ * strokes and leaves a small solid core at the centre of each covered dot. A core counts only when
+ * a full dot of the same size fits around it and the ring just outside is mostly blank, so thick
+ * strokes, letters and filled areas are not mistaken for holes.
+ */
+function coveredDots(image, blob, radius) {
+  if (!(radius >= 1.5) || blob.w < radius * 1.6 || blob.h < radius * 1.6 || blob.w * blob.h > 400_000) return [];
+  const { width, mask } = image, erode = Math.max(1, Math.floor(radius * 0.6)), disc = discOffsets(erode);
+  const core = new Uint8Array(blob.w * blob.h);
+  for (let y = 0; y < blob.h; y++) for (let x = 0; x < blob.w; x++) {
+    const gx = blob.x + x, gy = blob.y + y;
+    if (!mask[gy * width + gx]) continue;
+    let solid = true;
+    for (const [dx, dy] of disc) {
+      const px = gx + dx, py = gy + dy;
+      if (px < 0 || py < 0 || px >= width || py >= image.height || !mask[py * width + px]) { solid = false; break; }
+    }
+    core[y * blob.w + x] = solid ? 1 : 0;
+  }
+  const seen = new Uint8Array(core.length), found = [], maxCore = 2 * (radius - erode) + 3;
+  for (let start = 0; start < core.length; start++) {
+    if (!core[start] || seen[start]) continue;
+    const stack = [start]; seen[start] = 1;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, sx = 0, sy = 0, n = 0;
+    while (stack.length) {
+      const p = stack.pop(), x = p % blob.w, y = (p - x) / blob.w;
+      n++; sx += x; sy += y; minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const qx = x + dx, qy = y + dy;
+        if (qx < 0 || qy < 0 || qx >= blob.w || qy >= blob.h) continue;
+        const q = qy * blob.w + qx;
+        if (core[q] && !seen[q]) { seen[q] = 1; stack.push(q); }
+      }
+    }
+    // Elongated or large cores are thick strokes or filled areas, never a single dot.
+    if (maxX - minX + 1 > maxCore || maxY - minY + 1 > maxCore) continue;
+    const cx = blob.x + sx / n, cy = blob.y + sy / n;
+    if (inkAround(image, cx, cy, discOffsets(radius * 0.85)) < 0.9 || ringInk(image, cx, cy, radius * 1.6) > 0.5) continue;
+    const r = Math.round(radius);
+    found.push({ x: Math.round(cx) - r, y: Math.round(cy) - r, w: 2 * r + 1, h: 2 * r + 1, cx, cy, count: n, covered: true });
+  }
+  return found;
+}
+
 // Hollow circles (hinge cups, through holes) are rings: a small round blank region fully
 // enclosed by ink. Rings may overlap the outline (hinge cups at the edge), so the blank
 // region is searched instead of the ink blob. The piece interior itself is far larger.
@@ -199,8 +268,18 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
     w: Math.ceil(r.width + stroke), h: Math.ceil(r.height + stroke) };
   frame.w = Math.min(frame.w, image.width - frame.x); frame.h = Math.min(frame.h, image.height - frame.y);
   const blobs = interiorBlobs(image, frame, rectangularFrame);
-  const dots = blobs.flatMap(blob => isFilledDot(image, blob, frame) ? [blob] : twinDots(image, blob, frame))
-    .map(blob => ({ ...blob, cx: blob.x + (blob.w - 1) / 2, cy: blob.y + (blob.h - 1) / 2 }));
+  const rejected = [];
+  const dots = blobs.flatMap(blob => {
+    if (isFilledDot(image, blob, frame)) return [blob];
+    const twins = twinDots(image, blob, frame);
+    if (!twins.length) rejected.push(blob);
+    return twins;
+  }).map(blob => ({ ...blob, cx: blob.x + (blob.w - 1) / 2, cy: blob.y + (blob.h - 1) / 2 }));
+  // Same-size dots hidden under arrows, text or lines (the dot size comes from the clean dots).
+  if (dots.length >= 2) {
+    const sizes = dots.map(dot => (dot.w + dot.h) / 4).sort((a, b) => a - b), radius = sizes[Math.floor(sizes.length / 2)];
+    for (const blob of rejected) for (const dot of coveredDots(image, blob, radius)) dots.push(dot);
+  }
   const source = (blob, kind) => ({ ...options.source, kind, parser_version: DRAWING_HOLES_VERSION,
     pixel_region: { x: blob.x, y: blob.y, width: blob.w, height: blob.h },
     original_pixel_region: { x: blob.x + (options.source?.vector_origin?.[0] || 0), y: blob.y + (options.source?.vector_origin?.[1] || 0), width: blob.w, height: blob.h },
@@ -211,7 +290,7 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
     if (!pointInside([x, y], profile.path)) return [];
     return [{ id: `desenho-furo-${index + 1}`, type: 'hole', face: options.face || null, display_face: options.face || 'A', x, y,
       diameter: null, depth: null, through: null, estimated: true, state: 'pending',
-      source: source(blob, blob.ring ? 'raster_circle' : 'raster_center'),
+      source: source(blob, blob.ring ? 'raster_circle' : blob.covered ? 'raster_covered_center' : 'raster_center'),
       pending_parameters: ['face', 'diameter', 'depth', 'through'], confirmed: {} }];
   });
   // Thin straight traces can be grooves, folds, dimensions or direction marks. Keep

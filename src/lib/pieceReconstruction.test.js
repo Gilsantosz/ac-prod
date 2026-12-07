@@ -122,6 +122,13 @@ describe('furos de topo na moldura', () => {
     expect(detectFrameEdgeMarks(tips, rectangularDrawingFrame(tips), 7)).toEqual([]);
     expect(detectFrameEdgeMarks(bars, rectangularDrawingFrame(bars), 7)).toEqual([]);
   });
+  it('ignores a symbol that crosses the outline, such as the alignment arrow', () => {
+    const image = ringFrame({ marks: [{ cx: 210, r: 14, hollow: false, edge: 'top' }] });
+    expect(detectFrameEdgeMarks(image, rectangularDrawingFrame(image), 7)).toHaveLength(1);
+    // Haste do lado de fora da moldura, no mesmo ponto: é uma seta que atravessa a borda, não um furo de topo.
+    for (let y = 6; y < 20; y++) for (let x = 20 + 209; x <= 20 + 211; x++) image.mask[y * image.width + x] = 1;
+    expect(detectFrameEdgeMarks(image, rectangularDrawingFrame(image), 7)).toEqual([]);
+  });
   it('separates half-round excursions from a traced outline but keeps square and deep notches', () => {
     const dome = (cx, r) => Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8); return [cx + r * Math.cos(a), r * Math.sin(a)]; });
     const rect = [[0, 0], [0, 300], [200, 300], [200, 0]];

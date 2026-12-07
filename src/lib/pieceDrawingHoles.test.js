@@ -96,6 +96,22 @@ describe('furos que o 3D deixava de mostrar', () => {
     expect(estimateDrawingHoles({ ...base, rects }, row, [744, 80, 15]).holes).toHaveLength(2);
   });
 
+  it('finds a dot hidden under the grain arrow and does not invent one under an empty arrow', () => {
+    // Seta do veio (traço de 3 px com ponta) passando por cima do furo do meio.
+    const arrow = base => {
+      const rects = [...base.rects];
+      for (let t = -1; t <= 1; t++) rects.push([180, 63 + t, 141, 1]);
+      for (let i = 0; i < 6; i++) rects.push([320 - i, 63 - i, 1, 1], [320 - i, 63 + i, 1, 1]);
+      return { ...base, rects };
+    };
+    const covered = estimateDrawingHoles(arrow(drawing({ dots: [[100, 63], [240, 63], [380, 63]], arrows: false })), row, [744, 80, 15]);
+    expect(covered.holes).toHaveLength(3);
+    const middle = [...covered.holes].sort((a, b) => a.x - b.x)[1];
+    expect(middle.source.kind).toBe('raster_covered_center');
+    expect(middle.x).toBeGreaterThan(360); expect(middle.x).toBeLessThan(386);
+    expect(estimateDrawingHoles(arrow(drawing({ dots: [[100, 63], [380, 63]], arrows: false })), row, [744, 80, 15]).holes).toHaveLength(2);
+  });
+
   it('splits two touching dots into two holes', () => {
     const result = estimateDrawingHoles(drawing({ dots: [[100, 63], [108, 63]], radius: 4, arrows: false }), row, [744, 80, 15]);
     expect(result.holes).toHaveLength(2);
