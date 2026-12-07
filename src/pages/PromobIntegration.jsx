@@ -18,7 +18,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { downloadBlob } from '@/lib/reportBranding';
 import {
   Upload, Plug, History, FileText, Database, Shield, Settings, Download, Search,
-  RefreshCw, Trash2, Check, Lock, Cloud, ImagePlus, Eye, Filter, ArrowUpDown, ChevronLeft, ChevronRight, LayoutGrid, MoreVertical, CheckCircle2, CircleAlert, Clock
+  RefreshCw, Trash2, Check, Lock, Cloud, ImagePlus, Eye, Filter, ArrowUpDown, ChevronLeft, ChevronRight, LayoutGrid, MoreVertical, CheckCircle2, CircleAlert, Clock, ScanSearch
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -45,6 +45,7 @@ import { pcpConsultationHref } from '@/lib/orderConsultationLifecycle.mjs';
 const PcpHistoryLoadUploadDialog = lazy(() => import('@/components/promob/PcpHistoryLoadUploadDialog'));
 import { getPcpLoadSummary, pcpLotProductionState } from '@/lib/pcpOrderLoadService';
 const PcpHistoryImageUploadDialog = lazy(() => import('@/components/promob/PcpHistoryImageUploadDialog'));
+const PcpDrawingAuditPanel = lazy(() => import('@/components/promob/PcpDrawingAuditPanel'));
 const PCP_IMAGE_IMPORT_STATUSES = new Set(['processed', 'completed', 'imported']);
 const needsHistoryImages = (batch, summary, unavailable) => PCP_IMAGE_IMPORT_STATUSES.has(batch.status)
   && Number(batch.total_parts) > 0 && (unavailable || !summary
@@ -59,7 +60,7 @@ export default function PromobIntegration({ historyOnly = false }) {
   const isAdmin = user?.role === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab') || (historyOnly ? 'history' : null);
-  const allowedTabs = canEdit ? ['import', 'history'] : ['history'];
+  const allowedTabs = canEdit ? ['import', 'history', ...(isAdmin ? ['drawings'] : [])] : ['history'];
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : canEdit ? 'import' : 'history';
   useEffect(() => {
     if (!requestedTab || requestedTab === activeTab) return;
@@ -657,6 +658,7 @@ export default function PromobIntegration({ historyOnly = false }) {
         {[
           ['import', Upload, 'Importar arquivos', 'Planos de corte'],
           ['history', History, 'Histórico', 'Originais e origem'],
+          ['drawings', ScanSearch, 'Conferir desenhos', 'Leitor do 3D'],
         ].filter(([tab]) => allowedTabs.includes(tab)).map(([tab, Icon, label, description]) => (
           <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
             onClick={() => handleTabChange(tab)}
@@ -826,6 +828,17 @@ export default function PromobIntegration({ historyOnly = false }) {
             </div>
           </Card>
         </TabsContent>
+
+        {/* ── Conferência dos desenhos (administrador, somente leitura) ─── */}
+        {allowedTabs.includes('drawings') && (
+          <TabsContent value="drawings" className="space-y-6 outline-none">
+            {activeTab === 'drawings' && (
+              <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando a conferência…</p>}>
+                <PcpDrawingAuditPanel sectorId={workspace?.context?.id || ''} sectorName={workspace?.context?.name || ''} />
+              </Suspense>
+            )}
+          </TabsContent>
+        )}
 
         {/* ── 3. Ordens de Produção ──────────────────────────────── */}
         <TabsContent value="orders" className="space-y-6 outline-none">

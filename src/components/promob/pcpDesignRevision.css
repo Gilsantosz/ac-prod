@@ -1,6 +1,6 @@
 .lf-pcp-page, .lf-tracking-page { gap: 14px; }
 .lf-pcp-page .lf-reference-header h1,.lf-tracking-page .lf-reference-header h1 { font-size: 27px; }
-.pcp-section-tabs { display: flex; gap: 22px; align-items: center; border-bottom: 1px solid hsl(var(--border)); }
+.pcp-section-tabs { display: flex; flex-wrap: wrap; column-gap: 22px; row-gap: 0; align-items: center; border-bottom: 1px solid hsl(var(--border)); }
 .pcp-section-tab { display: flex; align-items: center; gap: 9px; padding: 10px 4px; color: hsl(var(--muted-foreground)); border-bottom: 2px solid transparent; text-align: left; }
 .pcp-section-tab strong { display: block; font-size: 12px; font-weight: 650; }
 .pcp-section-tab small { display: block; font-size: 9px; margin-top: 3px; }

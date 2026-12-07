@@ -13,7 +13,9 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 14
       await page.goto(route);
       const nav = page.getByRole('navigation', { name: 'Seções do PCP', exact: true });
       await expect(nav).toBeVisible();
-      await expect(nav.getByRole('button')).toHaveCount(2);
+      // Administrador: Importar, Histórico e a conferência dos desenhos (somente leitura).
+      await expect(nav.getByRole('button')).toHaveCount(3);
+      await expect(nav.getByRole('button', { name: /^Conferir desenhos/ })).toBeVisible();
       const importer = nav.getByRole('button', { name: /^Importar arquivos/ });
       const history = nav.getByRole('button', { name: /^Histórico/ });
       if (route !== 'pcp') {

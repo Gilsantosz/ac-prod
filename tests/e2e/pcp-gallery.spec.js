@@ -16,7 +16,7 @@ for(const width of [1600,390]){
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('pcp');
   const nav=page.getByRole('navigation',{name:'Seções do PCP'});
-  await expect(nav.getByRole('button')).toHaveCount(2);
+  await expect(nav.getByRole('button')).toHaveCount(3);
   await expect(page.getByRole('button',{name:'Selecionar arquivos',exact:true})).toBeVisible();
   await screenshot(page,`after-import-${width}`);
   await page.locator('input[type=file][accept^=".xlsx"]').setInputFiles([1,2].map(i=>({name:`Plano_DEMO_${i}.tsv`,mimeType:'text/tab-separated-values',buffer:Buffer.from(pcpTsv(i))})));
@@ -53,7 +53,7 @@ test('PCP galeria: links de seções ocultas abrem o importador sem carregar pla
   await page.goto(`pcp?tab=${tab}&importId=11111111-1111-4111-8111-111111111111`);
   await expect(page.getByRole('button',{name:'Selecionar arquivos',exact:true})).toBeVisible();
   await expect(page).not.toHaveURL(/tab=|importId=/);
-  await expect(page.getByRole('navigation',{name:'Seções do PCP'}).getByRole('button')).toHaveCount(2);
+  await expect(page.getByRole('navigation',{name:'Seções do PCP'}).getByRole('button')).toHaveCount(3);
  }
  expect(state.mutations).toEqual([]);
  expect(state.requests.some(r=>/get_pcp_v3_|pcp_plan_audit/.test(r.path))).toBe(false);
