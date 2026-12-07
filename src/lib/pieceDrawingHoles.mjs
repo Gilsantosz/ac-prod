@@ -287,7 +287,7 @@ function enclosedDiscs(image, frame) {
     const rx = Math.round(cx), ry = Math.round(cy);
     const stroke = Math.min(run(1, 0, maxX, ry), run(-1, 0, minX, ry), run(0, 1, rx, maxY), run(0, -1, rx, minY));
     // Diameter at the middle of the stroke: the symbol stroke is drawn thick, not to scale.
-    discs.push({ x: minX - stroke / 2, y: minY - stroke / 2, w: w + stroke, h: h + stroke, cx, cy, ring: true });
+    discs.push({ x: minX - stroke / 2, y: minY - stroke / 2, w: w + stroke, h: h + stroke, cx, cy, ring: true, inner: (w + h) / 4, stroke });
     if (discs.length > 500) break;
   }
   return discs;
@@ -394,6 +394,88 @@ export function drawingGrainArrows(image, blobs) {
       width: Math.max(...used.map(g => g.blob.x + g.blob.w)) - Math.min(...used.map(g => g.blob.x)), height: Math.max(...used.map(g => g.blob.y + g.blob.h)) - Math.min(...used.map(g => g.blob.y)) } };
 }
 
+// Pedaços de traço (vizinhança de 8) da tinta que sobrou dentro de um borrão.
+function strokeParts(image, blob) {
+  const { width, mask } = image, seen = new Uint8Array(blob.w * blob.h), parts = [];
+  for (let start = 0; start < seen.length; start++) {
+    const sx = start % blob.w, sy = (start - sx) / blob.w;
+    if (seen[start] || !mask[(blob.y + sy) * width + blob.x + sx]) continue;
+    const stack = [start], points = []; seen[start] = 1;
+    while (stack.length) {
+      const p = stack.pop(), x = p % blob.w, y = (p - x) / blob.w;
+      points.push([blob.x + x, blob.y + y]);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const qx = x + dx, qy = y + dy, q = qy * blob.w + qx;
+        if (qx >= 0 && qy >= 0 && qx < blob.w && qy < blob.h && !seen[q] && mask[(blob.y + qy) * width + blob.x + qx]) { seen[q] = 1; stack.push(q); }
+      }
+    }
+    if (points.length >= 4) parts.push(points);
+  }
+  return parts;
+}
+
+/**
+ * Sentido de um pedaço de seta pela ponta: a parte mais perto do meio da faixa é a ponta e a parte
+ * mais longe são as pernas. Na faixa deitada, ponta à esquerda das pernas é "<"; em pé, ponta acima
+ * é "^". Vale para a seta inteira, para a seta sem uma perna e para a perna solta.
+ */
+function arrowPart(points, axis, middle, minSpan) {
+  const across = p => axis === 'x' ? p[1] : p[0], along = p => axis === 'x' ? p[0] : p[1], dist = p => Math.abs(across(p) - middle);
+  const sorted = [...points].sort((p, q) => dist(p) - dist(q)), k = Math.max(2, Math.floor(sorted.length / 3));
+  const near = sorted.slice(0, k), far = sorted.slice(-k), mean = (list, f) => list.reduce((s, p) => s + f(p), 0) / list.length;
+  const run = mean(far, along) - mean(near, along), rise = mean(far, dist) - mean(near, dist);
+  if (Math.abs(run) < minSpan || rise < minSpan / 2 || rise / Math.abs(run) > 4) return null;
+  return { d: run > 0 ? (axis === 'x' ? '<' : '^') : (axis === 'x' ? '>' : 'v'), along: mean(points, along),
+    a: points.some(p => across(p) < middle - .5), b: points.some(p => across(p) > middle + .5) };
+}
+
+/**
+ * Setas do veio desenhadas por cima dos furos (pegboard) grudam neles num borrão só e não passam
+ * como glifo. Apaga os pontos já achados (com 1 px de folga para a borda do ponto) numa cópia do
+ * desenho. Se as setas saem inteiras, valem como no desenho limpo. Se o ponto comeu a ponta ou
+ * parte da perna, lê as pernas que sobraram: na faixa deitada, acima do meio "/" é perna de "<"
+ * e "\" é de ">", abaixo do meio é o contrário; na faixa em pé, à esquerda do meio "/" é de "^"
+ * e "\" é de "v". Cada sentido precisa das pernas dos dois lados do meio, os sentidos não podem
+ * se misturar ao longo da faixa e qualquer perna fora do padrão anula a leitura. Só roda quando
+ * algum borrão recusado encosta num ponto.
+ */
+function arrowsOverDots(image, frame, physicalFrame, rejected, dots, radius) {
+  const reach = radius + 1;
+  const merged = rejected.filter(blob => !blob.touches && dots.some(dot => dot.cx >= blob.x - reach && dot.cx <= blob.x + blob.w - 1 + reach
+    && dot.cy >= blob.y - reach && dot.cy <= blob.y + blob.h - 1 + reach));
+  if (!merged.length) return null;
+  const { width, height } = image, mask = image.mask.slice(), disc = discOffsets(reach);
+  for (const dot of dots) for (const [dx, dy] of disc) {
+    const x = Math.round(dot.cx + dx), y = Math.round(dot.cy + dy);
+    if (x >= 0 && y >= 0 && x < width && y < height) mask[y * width + x] = 0;
+  }
+  const clean = { ...image, mask };
+  const whole = drawingGrainArrows(clean, interiorBlobs(clean, frame, physicalFrame));
+  if (whole) return whole;
+  // Pedaço menor que o raio do ponto (ponta de perna que saiu do ponto, sobra da borda) não decide.
+  const extent = part => Math.max(...[0, 1].map(i => Math.max(...part.map(p => p[i])) - Math.min(...part.map(p => p[i])) + 1));
+  const parts = merged.flatMap(blob => strokeParts(clean, blob)).filter(part => extent(part) >= radius);
+  if (parts.length < 2) return null;
+  const all = parts.flat(), xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + 1, h: Math.max(...ys) - Math.min(...ys) + 1 };
+  const axis = box.w >= box.h * 1.5 ? 'x' : box.h >= box.w * 1.5 ? 'y' : null;
+  if (!axis) return null;
+  const middle = axis === 'x' ? box.y + (box.h - 1) / 2 : box.x + (box.w - 1) / 2, minSpan = Math.max(2, radius * .3);
+  const legs = parts.map(part => arrowPart(part, axis, middle, minSpan));
+  // Pedaço sem sentido claro (sobra da borda do ponto, traço reto) anula a leitura.
+  if (legs.length < 3 || legs.some(leg => !leg)) return null;
+  const [first, second] = axis === 'x' ? ['<', '>'] : ['^', 'v'];
+  const families = [first, second].map(d => legs.filter(leg => leg.d === d)).filter(list => list.length);
+  if (families.some(list => !list.some(leg => leg.a) || !list.some(leg => leg.b))) return null;
+  if (families.length === 2) {
+    const span = list => [Math.min(...list.map(leg => leg.along)), Math.max(...list.map(leg => leg.along))];
+    const [p, q] = families.map(span);
+    if (!(p[1] < q[0] || q[1] < p[0])) return null;
+    families.sort((u, v) => span(u)[0] - span(v)[0]);
+  }
+  return { axis, glyphs: families.map(list => list[0].d.repeat(2)).join(' '), region: { x: box.x, y: box.y, width: box.w, height: box.h } };
+}
+
 const edgeMarkPoint = (mark, dims) => mark.side === 'X-' ? [0, mark.along] : mark.side === 'X+' ? [dims[0], mark.along] : mark.side === 'Y-' ? [mark.along, 0] : [mark.along, dims[1]];
 
 /** The same calibrated perimeter/marks feed 3D, the original overlay and technical review. */
@@ -409,10 +491,6 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
     w: Math.ceil(r.width + stroke), h: Math.ceil(r.height + stroke) };
   frame.w = Math.min(frame.w, image.width - frame.x); frame.h = Math.min(frame.h, image.height - frame.y);
   const blobs = interiorBlobs(image, frame, rectangularFrame);
-  // Setas do veio: não são usinagem; dizem o sentido da madeira (eixo da imagem → eixo da peça).
-  const arrows = drawingGrainArrows(image, blobs), grainAxis = arrows ? (arrows.axis === 'x' ? calibration.horizontal_axis : 1 - calibration.horizontal_axis) : null;
-  const grain = arrows ? { state: 'source', mode: grainAxis === 0 ? 'longitudinal' : 'transverse', angle: grainAxis === 0 ? 0 : 90, axis: grainAxis === 0 ? 'F' : 'G', glyphs: arrows.glyphs,
-    source: { ...options.source, kind: 'drawing_grain_arrows', name: 'Setas de veio do desenho do PCP', pixel_region: arrows.region } } : null;
   const rejected = [];
   const dots = blobs.flatMap(blob => {
     if (isFilledDot(image, blob, frame)) return [blob];
@@ -421,16 +499,28 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
     return twins;
   }).map(blob => ({ ...blob, cx: blob.x + (blob.w - 1) / 2, cy: blob.y + (blob.h - 1) / 2 }));
   // Same-size dots hidden under arrows, text or lines (the dot size comes from the clean dots).
+  let dotRadius = null;
   if (dots.length >= 2) {
     const sizes = dots.map(dot => (dot.w + dot.h) / 4).sort((a, b) => a - b), radius = sizes[Math.floor(sizes.length / 2)];
     const covered = rejected.flatMap(blob => coveredDots(image, blob, radius));
     dots.push(...completeDotGrid(image, [...dots], covered, radius, rectangularFrame));
+    dotRadius = radius;
   }
+  // Setas do veio: não são usinagem; dizem o sentido da madeira (eixo da imagem → eixo da peça).
+  const arrows = drawingGrainArrows(image, blobs) || (dotRadius ? arrowsOverDots(image, frame, rectangularFrame, rejected, dots, dotRadius) : null);
+  const grainAxis = arrows ? (arrows.axis === 'x' ? calibration.horizontal_axis : 1 - calibration.horizontal_axis) : null;
+  const grain = arrows ? { state: 'source', mode: grainAxis === 0 ? 'longitudinal' : 'transverse', angle: grainAxis === 0 ? 0 : 90, axis: grainAxis === 0 ? 'F' : 'G', glyphs: arrows.glyphs,
+    source: { ...options.source, kind: 'drawing_grain_arrows', name: 'Setas de veio do desenho do PCP', pixel_region: arrows.region } } : null;
   const source = (blob, kind) => ({ ...options.source, kind, parser_version: DRAWING_HOLES_VERSION,
     pixel_region: { x: blob.x, y: blob.y, width: blob.w, height: blob.h },
     original_pixel_region: { x: blob.x + (options.source?.vector_origin?.[0] || 0), y: blob.y + (options.source?.vector_origin?.[1] || 0), width: blob.w, height: blob.h },
     uncertainty: calibration.uncertainty });
-  const discs = enclosedDiscs(image, frame).filter(ring => !dots.some(dot => Math.hypot(dot.cx - ring.cx, dot.cy - ring.cy) < Math.max(dot.w, dot.h) / 2));
+  // Branco fechado em parte pelo próprio ponto (seta ou traço cruzando o furo) não é círculo: um
+  // círculo desenhado tem o traço dele inteiro entre o miolo e o ponto vizinho.
+  const discs = enclosedDiscs(image, frame).filter(ring => !dots.some(dot => {
+    const distance = Math.hypot(dot.cx - ring.cx, dot.cy - ring.cy);
+    return distance < Math.max(dot.w, dot.h) / 2 || distance < ring.inner + Math.max(dot.w, dot.h) / 2 + Math.max(1, ring.stroke / 2);
+  }));
   const holes = [...dots, ...discs].sort((a, b) => a.cx - b.cx || a.cy - b.cy).flatMap((blob, index) => {
     const [x, y] = pixelToPiece([blob.cx, blob.cy], calibration);
     if (!pointInside([x, y], profile.path)) return [];

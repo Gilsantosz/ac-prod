@@ -1,7 +1,7 @@
 // Conferência em lote do leitor de desenhos com os desenhos importados no PCP (somente leitura).
 //
 //   node scripts/audit-piece-drawings.mjs lista.json pasta-dos-arquivos [--limit N] [--sample N]
-//        [--shard k/n] [--geometry] [--json saida.json]
+//        [--shard k/n] [--geometry] [--json saida.json] [--dump pasta]
 //   node scripts/audit-piece-drawings.mjs --merge parte-1.json parte-2.json …
 //
 // lista.json: [{ code, name, description, dims: [F, G, H], raw: [F, G, H], file, count }]
@@ -12,7 +12,9 @@
 // Faz o mesmo caminho do aplicativo: BMP → vetor sem perda → leitura do desenho → biblioteca da
 // marcenaria → documento do 3D (e, com --geometry, a malha escavada). Imprime só contagens,
 // motivos e códigos de peça: nenhum desenho, nome de cliente ou descrição sai daqui.
+// Com --dump, copia até 3 BMPs de cada motivo para a pasta indicada (exemplos para conferir).
 import { readFile, writeFile } from 'node:fs/promises';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { join } from 'node:path';
 import { decodeMonoBmp, traceDiagram } from '../src/lib/pcpDiagram.mjs';
@@ -56,9 +58,17 @@ if (sample > 0 && sample < list.length) { const step = list.length / sample; lis
 const shard = option('--shard')?.split('/').map(Number);
 if (shard?.length === 2 && shard[1] > 0) list = list.filter((_, i) => i % shard[1] === shard[0] - 1);
 
+const dumpDir = option('--dump'), dumped = new Map();
+if (dumpDir) mkdirSync(dumpDir, { recursive: true });
+let current = null;
+const slug = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 const count = (key, code, weight = 1) => {
   tally.set(key, (tally.get(key) || 0) + weight);
   if (code) { const list = samples.get(key) || []; if (list.length < 8) list.push(code); samples.set(key, list); }
+  if (dumpDir && code && current && (dumped.get(key) || 0) < 3) {
+    dumped.set(key, (dumped.get(key) || 0) + 1);
+    writeFileSync(join(dumpDir, `${slug(key)}__${slug(code)}.bmp`), current);
+  }
 };
 const bucket = n => n === 0 ? '0' : n <= 10 ? '1-10' : n <= 50 ? '11-50' : n <= 128 ? '51-128' : n <= 400 ? '129-400' : '>400';
 
@@ -67,7 +77,9 @@ for (const item of list) {
   const weight = Number(item.count) || 1, code = String(item.code || '?');
   count('desenhos distintos', null); count('peças cobertas', null, weight);
   let bytes;
+  current = null;
   try { bytes = await readFile(join(folder, item.file)); } catch { count('arquivo ausente no armazenamento', code); continue; }
+  current = bytes;
   const started = performance.now();
   try {
     const image = decodeMonoBmp(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -90,7 +102,12 @@ for (const item of list) {
     for (const a of drawing.annotations) kinds[a.source?.kind || a.type] = (kinds[a.source?.kind || a.type] || 0) + 1;
     for (const [kind, n] of Object.entries(kinds)) { count(`marcas: ${kind}`, null, n); count(`desenhos com ${kind}`, code); }
     count(`furos de face por desenho: ${bucket(drawing.holes.length)}`, drawing.holes.length > 128 ? code : null);
-    if (drawing.profile?.path?.length > 4) count('contorno não retangular', code);
+    if (drawing.profile?.path?.length > 4) {
+      count('contorno não retangular', code);
+      const n = drawing.profile.path.length;
+      count(`contorno não retangular: ${n <= 6 ? n : n <= 12 ? '7-12' : '>12'} vértices`, code);
+    }
+    if (drawing.grain) count(`veio pelas setas: ${drawing.grain.mode} ${drawing.grain.glyphs}`, null);
     const [F, G, H] = item.dims;
     const piece = { id: code, piece_name: item.name || '', description: item.description || '', width: F, height: G, thickness: H, pcp_import_batch_id: 'auditoria', drawing_reconstruction: drawing };
     const library = readPieceWithLibrary(piece);
