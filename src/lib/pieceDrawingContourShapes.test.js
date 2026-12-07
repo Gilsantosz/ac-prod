@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { physicalSidesRectangle, reconstructContour, rectangularDrawingFrame, squareContourCorners } from './pieceDrawingContour.mjs';
 import { reconstructDrawing } from './pieceDrawingHoles.mjs';
+import { readPieceWithLibrary } from './woodworkingLibrary.mjs';
 
 // Desenhos sintéticos no jeito do Promob: traço grosso (o entalhe raso fica mais estreito que o traço e
 // a linha dele encosta na de baixo), entalhes de rodapé e a seta cheia da face de alinhamento.
-function promobDrawing({ dims, scale, stroke, outline, arrowAt = null }) {
+function promobDrawing({ dims, scale, stroke, outline, arrowAt = null, extra = null }) {
   const pad = 40, width = Math.round(dims[0] * scale) + pad * 2, height = Math.round(dims[1] * scale) + pad * 2, mask = new Uint8Array(width * height);
   const pixel = ([x, y]) => [pad + x * scale, pad + (dims[1] - y) * scale];
   const paint = (inside, [x0, y0, x1, y1]) => {
@@ -26,6 +27,7 @@ function promobDrawing({ dims, scale, stroke, outline, arrowAt = null }) {
     paint(inside, [cx - 41, cy - 17, cx + 9, cy + 31]);
     paint((x, y) => Math.abs(x - (cx - 14)) >= 5 || y < cy + 34 || (y > cy + 37 && y < cy + 40), [cx - 24, cy + 30, cx - 4, cy + 46]);
   }
+  extra?.({ paint, pixel, mask, width });
   return { width, height, mask };
 }
 
@@ -100,5 +102,63 @@ describe('régua desenhada como barra cheia', () => {
 
   it('peça larga nunca vira barra: a proporção diferente continua recusada', () => {
     expect(reconstructContour(bar(), [800, 400, 15]).calibration.reason).toBe('Proporção do desenho diverge das medidas do PCP.');
+  });
+});
+
+describe('régua com o canto recortado', () => {
+  it('a letra grudada no canto não derruba a moldura: a régua é lida na proporção certa', () => {
+    // Régua 1500 × 80 com traço de 10 px: as 4 primeiras fileiras da linha de cima começam 6 px depois
+    // do lado esquerdo e um "<" encosta no lado (como o Promob desenha). Sem a moldura a peça saía com a
+    // grossura do traço a mais na altura (752 × 50 px em vez de 740 × 40) e era recusada.
+    const image = promobDrawing({ dims: [1500, 80, 15], scale: .5, stroke: 10, outline: [[0, 0], [1500, 0], [1500, 80], [0, 80]], extra: ({ mask, width, pixel, paint }) => {
+      const [x0, y0] = pixel([0, 80]);
+      for (let y = Math.floor(y0 - 5); y < y0 - 1; y++) for (let x = Math.floor(x0 - 5); x < x0 + 1; x++) mask[y * width + x] = 0;
+      paint((x, y) => Math.abs(y - (y0 + 20)) <= 12 - (x - (x0 - 16)) && x >= x0 - 16, [x0 - 16, y0 + 8, x0 - 4, y0 + 32]);
+    } });
+    const drawing = reconstructDrawing(image, null, [1500, 80, 15]);
+    expect(drawing.calibration.status).toBe('candidate');
+    expect(drawing.calibration.mm_per_pixel[0] / drawing.calibration.mm_per_pixel[1]).toBeCloseTo(1, 1);
+  });
+
+  it('rebaixo raso em quase toda a largura não vira moldura de uma fileira só', () => {
+    // A única fileira cheia é o encontro da linha do rebaixo com a de baixo: uma faixa bem mais fina que
+    // as outras. Ajustar o contorno nela deixaria o rebaixo com a metade da profundidade.
+    const recess = [[0, 0], [40, 0], [40, 25], [760, 25], [760, 0], [800, 0], [800, 660], [0, 660]];
+    expect(rectangularDrawingFrame(promobDrawing({ dims: [800, 660, 15], scale: .36, stroke: 10, outline: recess }))).toBeNull();
+  });
+});
+
+describe('porta com perfil puxador', () => {
+  // Porta 552 × 376,5: o Promob desenha a chapa sem os 32 mm do perfil e marca o lado do perfil com um
+  // traço bem grosso. Canecos de dobradiça a 90 mm de cada ponta da porta inteira.
+  const door = () => promobDrawing({ dims: [552, 376.5, 18], scale: 1 / 1.4, stroke: 6, outline: [[0, 0], [520, 0], [520, 376.5], [0, 376.5]], extra: ({ paint, pixel }) => {
+    const [bx] = pixel([520, 0]), [, top] = pixel([0, 376.5]), [, bottom] = pixel([0, 0]);
+    paint((x, y) => x >= bx - 13 && x < bx + 13, [bx - 13, top - 3, bx + 13, bottom + 3]);
+    for (const along of [90, 462]) {
+      const [cx, cy] = pixel([along, 21.5]), r = 17.5 / 1.4;
+      paint((x, y) => { const d = Math.hypot(x - cx, y - cy); return d <= r + 2 && d >= r - 2; }, [cx - r - 3, cy - r - 3, cx + r + 3, cy + r + 3]);
+    }
+  } });
+
+  it('a peça sai com a medida do PCP, a falta fica do lado grosso e a escala é uma só', () => {
+    const drawing = reconstructDrawing(door(), null, [552, 376.5, 18]);
+    expect(drawing.calibration.status).toBe('candidate');
+    expect(drawing.profile_side).toMatchObject({ side: 'right' });
+    expect(drawing.profile_side.gap_mm).toBeGreaterThan(25);
+    expect(drawing.profile_side.gap_mm).toBeLessThan(40);
+    expect(drawing.calibration.mm_per_pixel[0] / drawing.calibration.mm_per_pixel[1]).toBeCloseTo(1, 1);
+    expect(drawing.reason).toMatch(/perfil puxador/);
+    // Os furos ficam medidos do lado fino: 90 mm de cada ponta da porta inteira.
+    const cups = drawing.holes.map(h => [h.x, h.y]).sort((a, b) => a[0] - b[0]);
+    expect(cups).toHaveLength(2);
+    expect(cups[0][0]).toBeCloseTo(90, -1); expect(cups[1][0]).toBeCloseTo(462, -1);
+    expect(cups[0][1]).toBeCloseTo(21.5, -1);
+  });
+
+  it('a biblioteca põe caneco Ø35 nos dois círculos da porta', () => {
+    const drawing = reconstructDrawing(door(), null, [552, 376.5, 18]);
+    const library = readPieceWithLibrary({ id: 'p', piece_name: 'PTA INF ESQ 2D MODELO TOPO', width: 552, height: 376.5, thickness: 18, pcp_import_batch_id: 'b', drawing_reconstruction: drawing });
+    expect(library.models.map(model => [model.id, model.count])).toEqual([['dobradica', 2]]);
+    expect(library.pending).toBe(0);
   });
 });

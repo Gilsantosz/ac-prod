@@ -616,5 +616,6 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
   return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain,
     edge_sides: edge.sides || [], uncertainty_mm: calibration.uncertainty.localization_mm,
-    reason: holes.length || edgeHoles.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.' };
+    reason: [result.profile_side ? 'Lado do perfil puxador desenhado sem a faixa do perfil: peça completada pelas medidas do PCP nesse lado; furos medidos a partir do lado oposto.' : '',
+      holes.length || edgeHoles.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.'].filter(Boolean).join(' ') };
 }

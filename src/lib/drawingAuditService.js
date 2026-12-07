@@ -11,7 +11,7 @@ import { DRAWING_HOLES_VERSION } from './pieceDrawingHoles.mjs';
 import { createDrawingAuditTally, drawingAuditFamily, formatDrawingAuditDetail, isDrawingAuditProblem } from './drawingAudit.mjs';
 
 export const DRAWING_AUDIT_SAMPLE = 3000;
-const PAGE = 1000, DOWNLOADS = 3, EXAMPLES_PER_REASON = 6, EXAMPLES_LIMIT = 150, FAMILIES_PER_REASON = 12, DETAIL_LIMIT = 800, JOB_TIMEOUT_MS = 90000;
+const PAGE = 1000, DOWNLOADS = 3, EXAMPLES_PER_REASON = 6, EXAMPLES_LIMIT = 150, FAMILIES_PER_REASON = 12, KEPT_FAMILIES = 24, KEPT_REPEATS = 16, DETAIL_LIMIT = 800, JOB_TIMEOUT_MS = 90000;
 const ROW_COLUMNS = 'id,barcode_normalized,f:raw_cells->>5,g:raw_cells->>6,h:raw_cells->>7,x:raw_cells->>23,img:normalized_payload->>imageFileName,nx:normalized_payload->raw_cells->>23';
 const PIECE_COLUMNS = 'id,traceability_code,piece_name,description,width,height,length,thickness,updated_at';
 const aborted = () => new DOMException('Conferência interrompida.', 'AbortError');
@@ -106,7 +106,7 @@ const defaultWorker = () => new Worker(new URL('./drawingAudit.worker.js', impor
  */
 export async function runDrawingAudit({ mode = 'sample', sample = DRAWING_AUDIT_SAMPLE, signal, onProgress = () => {},
   client = supabase, createWorker = defaultWorker, workers, now = () => Date.now() } = {}) {
-  const startedAt = now(), tally = createDrawingAuditTally(), details = [], examples = [], perReason = new Map(), families = new Map(), seen = new Set();
+  const startedAt = now(), tally = createDrawingAuditTally(), details = [], kept = new Map(), families = new Map(), seen = new Set();
   let batches = [], expected = 0, totalImages = 0, processed = 0, found = 0, batchesDone = 0, lastEmit = 0;
   const emit = (phase, force = false) => {
     const at = now();
@@ -149,19 +149,26 @@ export async function runDrawingAudit({ mode = 'sample', sample = DRAWING_AUDIT_
       keepExample({ key, code, family, bytes, item: job, detail: result.detail });
     }
   };
-  // Exemplos de famílias diferentes: com o motivo cheio, uma família nova entra no lugar de uma repetida.
+  // Guarda os primeiros desenhos de cada família por motivo; no fim os exemplos saem das famílias com
+  // mais desenhos recusados (uma de cada, depois a segunda das maiores), não das que apareceram primeiro.
   const keepExample = example => {
-    const list = perReason.get(example.key) || [];
-    if (list.length < EXAMPLES_PER_REASON) {
-      if (examples.length >= EXAMPLES_LIMIT) return;
-      list.push(example); examples.push(example); perReason.set(example.key, list);
-      return;
+    // Até 24 famílias por motivo, e mais 16 desenhos repetidos para completar motivos com poucas famílias.
+    const byFamily = kept.get(example.key) || new Map(), list = byFamily.get(example.family) || [];
+    const repeats = [...byFamily.values()].reduce((sum, other) => sum + other.length - 1, 0);
+    if (list.length ? list.length >= EXAMPLES_PER_REASON || repeats >= KEPT_REPEATS : byFamily.size >= KEPT_FAMILIES) return;
+    list.push(example); byFamily.set(example.family, list); kept.set(example.key, byFamily);
+  };
+  const chooseExamples = () => {
+    const chosen = [];
+    for (const [key, byFamily] of kept) {
+      const counts = families.get(key) || new Map();
+      const ranked = [...byFamily].sort((a, b) => (counts.get(b[0]) || 0) - (counts.get(a[0]) || 0) || a[0].localeCompare(b[0])).map(([, list]) => list);
+      const picked = [];
+      for (let round = 0; round < EXAMPLES_PER_REASON && picked.length < EXAMPLES_PER_REASON; round++)
+        for (const list of ranked) if (list[round] && picked.length < EXAMPLES_PER_REASON) picked.push(list[round]);
+      chosen.push(...picked.slice(0, Math.max(0, EXAMPLES_LIMIT - chosen.length)));
     }
-    if (list.some(other => other.family === example.family)) return;
-    const repeated = new Map(); for (const other of list) repeated.set(other.family, (repeated.get(other.family) || 0) + 1);
-    const out = [...list].reverse().find(other => repeated.get(other.family) > 1);
-    if (!out) return;
-    list[list.indexOf(out)] = example; examples[examples.indexOf(out)] = example;
+    return chosen;
   };
   try {
     batches = await readAll(client, 'promob_import_batches', 'id,created_at', query => query.order('created_at', { ascending: false }), signal);
@@ -212,7 +219,7 @@ export async function runDrawingAudit({ mode = 'sample', sample = DRAWING_AUDIT_
   const finishedAt = now();
   onProgress({ phase: 'fim', processed, expected, found, batchesDone, batchesTotal: batches.length, elapsedMs: finishedAt - startedAt });
   return { reader: DRAWING_HOLES_VERSION, mode, sample, totalImages, processed, found, batchesDone, batchesTotal: batches.length,
-    startedAt, finishedAt, cancelled, tally: tally.toJSON(), entries: tally.entries(), details, examples,
+    startedAt, finishedAt, cancelled, tally: tally.toJSON(), entries: tally.entries(), details, examples: chooseExamples(),
     families: [...families].map(([key, byFamily]) => ({ key, families: [...byFamily].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, FAMILIES_PER_REASON) })) };
 }
 

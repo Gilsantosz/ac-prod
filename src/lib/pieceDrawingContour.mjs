@@ -1,6 +1,6 @@
 // Raster coordinates refer to pixel centres; canonical XY is mm, origin lower-left of A.
 // Geometry is a visual reconstruction. Stroke width bounds localization, not shop tolerance.
-export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-3';
+export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-4';
 const positive = n => Number.isFinite(n) && n > 0;
 const area = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2;
 
@@ -490,9 +490,11 @@ export function reconstructContour(image, dimensions, options = {}) {
   if (!outline?.length) return { calibration: unavailable('Perímetro acima do limite visual.') };
   // Long, continuous physical sides constrain outward annotation arrows. They never
   // replace inward notches: clip the recovered silhouette, not its bounding rectangle.
-  const frame = options.rectangularFrame;
+  // Por dentro a folga é pequena: o canto arredondado de um entalhe raso (mais raso que o traço) fica
+  // a poucos pixels do lado e, puxado para o lado, estreitava o entalhe.
+  const frame = options.rectangularFrame, inside = Math.min(stroke / 2 + 1, 2.5);
   if (frame) outline = outline.map(([x, y]) => {
-    const snap = (v, a, b) => v <= a + stroke / 2 + 1 ? a : v >= b - stroke / 2 - 1 ? b : v;
+    const snap = (v, a, b) => v <= a + inside ? a : v >= b - inside ? b : v;
     return [snap(x, frame.x, frame.x + frame.width), snap(y, frame.y, frame.y + frame.height)];
   });
   outline = tidyContour(outline);
@@ -509,10 +511,30 @@ export function reconstructContour(image, dimensions, options = {}) {
       if (clippedFit.error <= clippedFit.maxError && (fit.error > fit.maxError || clippedFit.error < fit.error / 2)) { outline = clipped; region = clippedRegion; fit = clippedFit; }
     }
   }
+  // Lado do perfil puxador (traço bem mais grosso que os outros, como nas portas e frentes com perfil):
+  // o Promob desenha a chapa sem a faixa do perfil e a medida do PCP inclui o perfil. Com a escala do
+  // eixo que bate, a falta inteira fica do lado grosso; os furos seguem medidos a partir do lado fino.
+  let profileSide = null;
+  if (fit.error > fit.maxError && frame?.thick_side) {
+    const side = frame.thick_side, across = side === 'left' || side === 'right' ? 'width' : 'height', along = across === 'width' ? 'height' : 'width';
+    const options2 = [0, 1].map(axis => {
+      // axis: eixo do PCP na horizontal da imagem.
+      const trusted = across === 'width' ? dimensions[1 - axis] : dimensions[axis], missing = across === 'width' ? dimensions[axis] : dimensions[1 - axis];
+      const scale = trusted / region[along], gap = missing / scale - region[across];
+      return { gap, mm: gap * scale };
+    }).filter(option => option.mm >= 10 && option.mm <= 60).sort((a, b) => a.mm - b.mm);
+    if (options2.length) {
+      const { gap, mm } = options2[0], edge = { left: region.x, right: region.x + region.width, top: region.y, bottom: region.y + region.height }[side];
+      const shift = side === 'left' || side === 'top' ? -gap : gap, index = across === 'width' ? 0 : 1;
+      const widened = outline.map(p => { if (Math.abs(p[index] - edge) > .01) return p; const q = [...p]; q[index] += shift; return q; });
+      const widenedRegion = boundsOf(widened), widenedFit = fitOf(widenedRegion, localizationPixels);
+      if (widenedFit.error <= widenedFit.maxError) { outline = widened; region = widenedRegion; fit = widenedFit; profileSide = { side, gap_mm: mm }; }
+    }
+  }
   if (fit.error > fit.maxError) return solidBar(Math.max(candidate.width, candidate.height)) || { calibration: unavailable('Proporção do desenho diverge das medidas do PCP.', { source_region: region,
     dimension_conflicts: [{ pcp_mm: dimensions.slice(0, 2), drawing_aspect: region.width / region.height, relative_aspect_error: fit.error }] }) };
   if (candidates[1]?.pixels.length > candidate.pixels.length * .8) return { calibration: unavailable('Mais de um contorno físico candidato; selecione a região na conferência.') };
-  return calibratedContour(image, dimensions, options, { outline, region, fit, stroke, localizationPixels, clipped: candidate.border });
+  return calibratedContour(image, dimensions, options, { outline, region, fit, stroke, localizationPixels, clipped: candidate.border, extra: profileSide ? { profile_side: profileSide } : {} });
 }
 
 function groups(values) {
@@ -552,7 +574,7 @@ export function rectangularDrawingFrame(image) {
   const edges = runs.filter(run => run.width >= longest * 0.93);
   const bands = groups([...new Set(edges.map(run => run.y))]);
   if (bands.length < 2) return null;
-  const top = bands[0], bottom = bands.at(-1);
+  let top = bands[0], bottom = bands.at(-1);
   const first = edges.find(run => run.y === top[0]);
   const last = edges.find(run => run.y === bottom[1]);
   if (bottom[1] - top[0] < 20 || Math.abs(first.x - last.x) > longest * 0.03) return null;
@@ -563,19 +585,38 @@ export function rectangularDrawingFrame(image) {
     if (ink / (bottom[1] - top[0] + 1) >= 0.92) columns.push(x);
   }
   const sides = groups(columns).filter(side => side[1] - side[0] < longest * 0.08);
-  const left = sides.find(side => Math.abs(side[0] - first.x) < longest * 0.04);
-  const right = sides.findLast(side => Math.abs(side[1] - (first.x + first.width - 1)) < longest * 0.04);
+  let left = sides.find(side => Math.abs(side[0] - first.x) < longest * 0.04);
+  let right = sides.findLast(side => Math.abs(side[1] - (first.x + first.width - 1)) < longest * 0.04);
   if (!left || !right || right[0] - left[1] < 20) return null;
-  // A moldura é a última tinta de cada lado. Tinta logo além da faixa (a linha de baixo passando sob
-  // um entalhe raso, que soma com a linha do entalhe numa fileira cheia) quer dizer que a faixa achada
-  // é o encontro de duas linhas: ajustar o contorno nela apagaria o entalhe.
+  // A moldura é a última tinta de cada lado: a faixa segue para fora enquanto a fileira (ou coluna)
+  // seguinte ainda é quase toda tinta. Num canto recortado (régua com a letra grudada no canto) a
+  // coluna de fora é o resto do mesmo traço e a faixa fica com a grossura das outras. Quando a faixa
+  // passa a ter bem mais que a grossura das outras, ela é o encontro de duas linhas (a de baixo
+  // passando sob um entalhe raso, somada à linha do entalhe): ajustar o contorno nela apagaria o
+  // entalhe, então não há moldura.
   const rowInk = y => { if (y < 0 || y >= height) return 0; let n = 0; for (let x = left[0]; x <= right[1]; x++) n += mask[y * width + x] ? 1 : 0; return n / (right[1] - left[0] + 1); };
   const columnInk = x => { if (x < 0 || x >= width) return 0; let n = 0; for (let y = top[0]; y <= bottom[1]; y++) n += mask[y * width + x] ? 1 : 0; return n / (bottom[1] - top[0] + 1); };
-  if (rowInk(top[0] - 1) > .5 || rowInk(bottom[1] + 1) > .5 || columnInk(left[0] - 1) > .5 || columnInk(right[1] + 1) > .5) return null;
+  const outward = (edge, step, ink) => { while (ink(edge + step) > .5) edge += step; return edge; };
+  const found = { top, bottom, left, right };
+  const outer = { top: [outward(top[0], -1, rowInk), top[1]], bottom: [bottom[0], outward(bottom[1], 1, rowInk)],
+    left: [outward(left[0], -1, columnInk), left[1]], right: [right[0], outward(right[1], 1, columnInk)] };
+  const names = Object.keys(outer), thickness = Object.fromEntries(names.map(side => [side, outer[side][1] - outer[side][0] + 1]));
+  const middle = list => { const sorted = [...list].sort((a, b) => a - b); return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; };
+  const usual = middle(Object.values(thickness));
+  if (names.some(side => thickness[side] > found[side][1] - found[side][0] + 1 && thickness[side] > 1.5 * usual)) return null;
+  // Faixa bem mais fina que as outras (uma fileira só) é o encontro de duas linhas, não um lado da peça;
+  // lado cortado pela borda da imagem fica de fora (a imagem é que cortou o traço).
+  const atBorder = { top: outer.top[0] === 0, bottom: outer.bottom[1] === height - 1, left: outer.left[0] === 0, right: outer.right[1] === width - 1 };
+  if (names.some(side => !atBorder[side] && thickness[side] < .5 * usual)) return null;
+  // Um lado inteiro com traço bem mais grosso que os outros (o lado do perfil puxador nas portas e
+  // frentes com perfil): quem usa a moldura decide o que fazer com ele.
+  const thick = names.filter(side => thickness[side] >= 1.8 * middle(names.filter(other => other !== side).map(other => thickness[other])));
+  ({ top, bottom, left, right } = outer);
   return { left, right, top, bottom, x: (left[0] + left[1]) / 2, y: (top[0] + top[1]) / 2,
     width: (right[0] + right[1] - left[0] - left[1]) / 2,
     height: (bottom[0] + bottom[1] - top[0] - top[1]) / 2,
-    cropped: left[0] === 0 || right[1] === width - 1 || top[0] === 0 || bottom[1] === height - 1 };
+    cropped: left[0] === 0 || right[1] === width - 1 || top[0] === 0 || bottom[1] === height - 1,
+    ...(thick.length === 1 ? { thick_side: thick[0], thin_stroke: middle(names.filter(side => side !== thick[0]).map(side => thickness[side])) } : {}) };
 }
 
 

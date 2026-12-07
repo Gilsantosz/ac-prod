@@ -142,6 +142,24 @@ describe('conferência no navegador', () => {
     expect(drawingAuditReportText(report)).toContain(`Famílias por motivo (peças pelo nome)\n${key}\n      7  REGUA\n      1  LATERAL ESQUERDA`);
   });
 
+  it('a família com mais recusas aparece nos exemplos mesmo chegando depois', async () => {
+    const names = [...Array.from({ length: 7 }, (_, i) => `PECA ${'ABCDEFG'[i]} 500X100X15X100MM`), ...Array.from({ length: 5 }, (_, i) => `FR DE GAV MODELO LONGO COR ${i}`)];
+    const many = {
+      promob_import_batches: [{ id: 'B8', created_at: '2026-12-05' }],
+      pcp_piece_images: names.map((_, i) => ({ id: 30 + i, batch_id: 'B8', file_key: `E${i}.BMP`, storage_path: `b8/E${i}.BMP`, sha256: `t${i}` })),
+      pcp_import_rows: names.map((_, i) => ({ batch_id: 'B8', ...row(`80${i}`, `E${i}.BMP`, '350', '152', '15') })),
+      production_pieces: names.map((name, i) => ({ pcp_import_batch_id: 'B8', ...piece(`80${i}`, 350, 152, 15, { piece_name: name }) })),
+    };
+    const refuse = () => {
+      const worker = { terminate: vi.fn(), postMessage({ id, item }) { setTimeout(() => worker.onmessage?.({ data: { id, counts: [['leitura: unavailable — Proporção do desenho diverge das medidas do PCP.', item.code, 1]], detail: null, ms: 1 } })); } };
+      return worker;
+    };
+    const report = await runDrawingAudit({ mode: 'all', client: fakeClient(many), createWorker: refuse, workers: 1 });
+    expect(report.examples).toHaveLength(6);
+    expect(report.examples[0].family).toBe('FR DE GAV MODELO LONGO');
+    expect(report.examples.filter(example => example.family === 'FR DE GAV MODELO LONGO')).toHaveLength(1);
+  });
+
   it('um conferidor travado vira erro do desenho e é trocado', async () => {
     vi.useFakeTimers();
     try {
