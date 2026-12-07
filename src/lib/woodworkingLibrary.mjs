@@ -341,8 +341,11 @@ export const WOODWORKING_MODELS = [
           const xs = c.path.map(p => p[0]), ys = c.path.map(p => p[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
           if (!(w > 0 && h > 0) || polygonArea(c.path) / (w * h) < 0.75) return [];
           // O branco de dentro termina na linha; o corte passa no eixo dela (meio traço para fora).
+          // Encostado na borda (pivô, rasgo que sai na lateral), o meio traço passava da face e o 3D recusava.
           const half = c.stroke / 2, rectangle = polygonArea(c.path) / (w * h) >= 0.97;
-          const path = rectangle ? [[Math.min(...xs) - half, Math.min(...ys) - half], [Math.max(...xs) + half, Math.min(...ys) - half], [Math.max(...xs) + half, Math.max(...ys) + half], [Math.min(...xs) - half, Math.max(...ys) + half]].map(p => p.map(tenth)) : c.path;
+          const inside = p => [tenth(Math.min(Math.max(p[0], 0), dims[0])), tenth(Math.min(Math.max(p[1], 0), dims[1]))];
+          const path = (rectangle ? [[Math.min(...xs) - half, Math.min(...ys) - half], [Math.max(...xs) + half, Math.min(...ys) - half], [Math.max(...xs) + half, Math.max(...ys) + half], [Math.min(...xs) - half, Math.max(...ys) + half]] : c.path).map(inside);
+          if (!(polygonArea(path) > 0)) return [];
           const thin = Math.max(w, h) > Math.min(w, h) * 6;
           if (thin && !groove) return [];
           return [{ candidate: c, path, depth: thin ? groove : null, through: !thin, defaults: [thin ? `rebaixo de ${mmText(groove)} mm` : 'recorte passante'] }];

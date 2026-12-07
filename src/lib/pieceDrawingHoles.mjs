@@ -478,6 +478,17 @@ function arrowsOverDots(image, frame, physicalFrame, rejected, dots, radius) {
 
 const edgeMarkPoint = (mark, dims) => mark.side === 'X-' ? [0, mark.along] : mark.side === 'X+' ? [dims[0], mark.along] : mark.side === 'Y-' ? [mark.along, 0] : [mark.along, dims[1]];
 
+// O PCP escreve a medida com a precisão dele ("1086,7") e o cadastro pode guardar mais casas
+// (1086,69): diferença dentro do arredondamento da célula não é divergência.
+function pcpDimensionConflicts(rawCells, dims) {
+  return [5, 6, 7].flatMap((cell, i) => {
+    const text = String(rawCells?.[cell] || '').trim().replace(',', '.'), n = Number(text);
+    if (!(n > 0)) return [];
+    const decimals = text.includes('.') ? text.split('.')[1].length : 0, rounding = .5 * 10 ** -decimals;
+    return Math.abs(n - dims[i]) > Math.max(.001, rounding) + 1e-9 ? [{ axis: ['F / X', 'G / Y', 'H / espessura'][i], pcp_mm: n, registered_mm: dims[i] }] : [];
+  });
+}
+
 /** The same calibrated perimeter/marks feed 3D, the original overlay and technical review. */
 export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   const dims = dimensions?.map(Number), rectangularFrame = rectangularDrawingFrame(image);
@@ -486,6 +497,15 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   const base = { version: DRAWING_HOLES_VERSION, ...result, holes: [], annotations: [], operations: [], edge_sides: [],
     source: options.source, reason: calibration.reason || '', dimensions_mm: dims };
   if (!profile) return base;
+  // Barra cheia (régua, filete): sem branco dentro não há como separar furo de traço; a peça é o
+  // retângulo das medidas do PCP e as marcas ficam para a conferência.
+  if (result.solid_bar) {
+    const conflicts = pcpDimensionConflicts(rawCells, dims);
+    calibration.dimension_conflicts = conflicts;
+    if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
+    return { ...base, axis: calibration.horizontal_axis, uncertainty_mm: calibration.uncertainty.localization_mm,
+      reason: 'Peça estreita desenhada como barra cheia: contorno pelas medidas do PCP, sem marcas de usinagem legíveis.' };
+  }
   const r = calibration.source_region, stroke = result.stroke_pixels;
   const frame = { x: Math.max(0, Math.floor(r.x - stroke / 2)), y: Math.max(0, Math.floor(r.y - stroke / 2)),
     w: Math.ceil(r.width + stroke), h: Math.ceil(r.height + stroke) };
@@ -590,14 +610,7 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
       pending_parameters: ['diameter', 'depth', 'through'], confirmed: {} };
   });
   const edge = analyzeDiagram(image, Array.isArray(rawCells) ? [{ raw_cells: rawCells }] : []);
-  // O PCP escreve a medida com a precisão dele ("1086,7") e o cadastro pode guardar mais casas
-  // (1086,69): diferença dentro do arredondamento da célula não é divergência.
-  const conflicts = [5, 6, 7].flatMap((cell, i) => {
-    const text = String(rawCells?.[cell] || '').trim().replace(',', '.'), n = Number(text);
-    if (!(n > 0)) return [];
-    const decimals = text.includes('.') ? text.split('.')[1].length : 0, rounding = .5 * 10 ** -decimals;
-    return Math.abs(n - dims[i]) > Math.max(.001, rounding) + 1e-9 ? [{ axis: ['F / X', 'G / Y', 'H / espessura'][i], pcp_mm: n, registered_mm: dims[i] }] : [];
-  });
+  const conflicts = pcpDimensionConflicts(rawCells, dims);
   calibration.dimension_conflicts = conflicts;
   // A conflicting occurrence cannot borrow another set of scales silently.
   if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };

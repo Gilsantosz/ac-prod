@@ -8,10 +8,10 @@ import { imageFileKey } from './pcpImageMatching.mjs';
 import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 import { decodeMonoBmp } from './pcpDiagram.mjs';
 import { DRAWING_HOLES_VERSION } from './pieceDrawingHoles.mjs';
-import { createDrawingAuditTally, formatDrawingAuditDetail, isDrawingAuditProblem } from './drawingAudit.mjs';
+import { createDrawingAuditTally, drawingAuditFamily, formatDrawingAuditDetail, isDrawingAuditProblem } from './drawingAudit.mjs';
 
 export const DRAWING_AUDIT_SAMPLE = 3000;
-const PAGE = 1000, DOWNLOADS = 3, EXAMPLES_PER_REASON = 3, EXAMPLES_LIMIT = 120, DETAIL_LIMIT = 800, JOB_TIMEOUT_MS = 90000;
+const PAGE = 1000, DOWNLOADS = 3, EXAMPLES_PER_REASON = 6, EXAMPLES_LIMIT = 150, FAMILIES_PER_REASON = 12, DETAIL_LIMIT = 800, JOB_TIMEOUT_MS = 90000;
 const ROW_COLUMNS = 'id,barcode_normalized,f:raw_cells->>5,g:raw_cells->>6,h:raw_cells->>7,x:raw_cells->>23,img:normalized_payload->>imageFileName,nx:normalized_payload->raw_cells->>23';
 const PIECE_COLUMNS = 'id,traceability_code,piece_name,description,width,height,length,thickness,updated_at';
 const aborted = () => new DOMException('Conferência interrompida.', 'AbortError');
@@ -106,7 +106,7 @@ const defaultWorker = () => new Worker(new URL('./drawingAudit.worker.js', impor
  */
 export async function runDrawingAudit({ mode = 'sample', sample = DRAWING_AUDIT_SAMPLE, signal, onProgress = () => {},
   client = supabase, createWorker = defaultWorker, workers, now = () => Date.now() } = {}) {
-  const startedAt = now(), tally = createDrawingAuditTally(), details = [], examples = [], perReason = new Map(), seen = new Set();
+  const startedAt = now(), tally = createDrawingAuditTally(), details = [], examples = [], perReason = new Map(), families = new Map(), seen = new Set();
   let batches = [], expected = 0, totalImages = 0, processed = 0, found = 0, batchesDone = 0, lastEmit = 0;
   const emit = (phase, force = false) => {
     const at = now();
@@ -141,11 +141,27 @@ export async function runDrawingAudit({ mode = 'sample', sample = DRAWING_AUDIT_
     }
     tally.addAll(result.counts); tally.timing(result.ms || 0, item.code);
     if (result.detail && details.length < DETAIL_LIMIT) details.push(result.detail);
+    const family = drawingAuditFamily(item.name);
     for (const [key, code] of result.counts) {
-      if (!code || !isDrawingAuditProblem(key) || (perReason.get(key) || 0) >= EXAMPLES_PER_REASON || examples.length >= EXAMPLES_LIMIT) continue;
-      perReason.set(key, (perReason.get(key) || 0) + 1);
-      examples.push({ key, code, bytes, item: job, detail: result.detail });
+      if (!code || !isDrawingAuditProblem(key)) continue;
+      const byFamily = families.get(key) || new Map();
+      byFamily.set(family, (byFamily.get(family) || 0) + 1); families.set(key, byFamily);
+      keepExample({ key, code, family, bytes, item: job, detail: result.detail });
     }
+  };
+  // Exemplos de famílias diferentes: com o motivo cheio, uma família nova entra no lugar de uma repetida.
+  const keepExample = example => {
+    const list = perReason.get(example.key) || [];
+    if (list.length < EXAMPLES_PER_REASON) {
+      if (examples.length >= EXAMPLES_LIMIT) return;
+      list.push(example); examples.push(example); perReason.set(example.key, list);
+      return;
+    }
+    if (list.some(other => other.family === example.family)) return;
+    const repeated = new Map(); for (const other of list) repeated.set(other.family, (repeated.get(other.family) || 0) + 1);
+    const out = [...list].reverse().find(other => repeated.get(other.family) > 1);
+    if (!out) return;
+    list[list.indexOf(out)] = example; examples[examples.indexOf(out)] = example;
   };
   try {
     batches = await readAll(client, 'promob_import_batches', 'id,created_at', query => query.order('created_at', { ascending: false }), signal);
@@ -196,7 +212,8 @@ export async function runDrawingAudit({ mode = 'sample', sample = DRAWING_AUDIT_
   const finishedAt = now();
   onProgress({ phase: 'fim', processed, expected, found, batchesDone, batchesTotal: batches.length, elapsedMs: finishedAt - startedAt });
   return { reader: DRAWING_HOLES_VERSION, mode, sample, totalImages, processed, found, batchesDone, batchesTotal: batches.length,
-    startedAt, finishedAt, cancelled, tally: tally.toJSON(), entries: tally.entries(), details, examples };
+    startedAt, finishedAt, cancelled, tally: tally.toJSON(), entries: tally.entries(), details, examples,
+    families: [...families].map(([key, byFamily]) => ({ key, families: [...byFamily].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, FAMILIES_PER_REASON) })) };
 }
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
@@ -204,7 +221,7 @@ const duration = ms => ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : 
 
 /** Texto do relatório para copiar e colar: alcance, contagem por motivo e os desenhos para olhar. */
 export function drawingAuditReportText(report, { sectorName = '' } = {}) {
-  const read = report.entries.filter(entry => entry.key.startsWith('leitura: '));
+  const read = report.entries.filter(entry => entry.key.startsWith('leitura: ')), counts = new Map(report.entries.map(entry => [entry.key, entry.n]));
   const share = n => report.processed ? `${Math.round(n / report.processed * 1000) / 10}%` : '-';
   const lines = [
     'Conferência dos desenhos do PCP',
@@ -219,6 +236,11 @@ export function drawingAuditReportText(report, { sectorName = '' } = {}) {
     'Contagem completa',
     ...report.entries.map(({ key, n, codes }) => `${String(n).padStart(7)}  ${key}${codes.length ? `  [${codes.join(' ')}]` : ''}`),
   ];
+  const groups = (report.families || []).filter(group => group.families.length).sort((a, b) => (counts.get(b.key) || 0) - (counts.get(a.key) || 0));
+  if (groups.length) {
+    lines.push('', 'Famílias por motivo (peças pelo nome)');
+    for (const group of groups) lines.push(`${group.key}`, ...group.families.map(([family, n]) => `${String(n).padStart(7)}  ${family}`));
+  }
   if (report.details.length) lines.push('', 'Desenhos para olhar: código medidas csv imagem região aspecto', ...report.details.map(formatDrawingAuditDetail));
   return lines.join('\n');
 }
@@ -233,7 +255,7 @@ export function drawingAuditZip(report, text) {
   return new Blob([zipSync(files, { level: 6 })], { type: 'application/zip' });
 }
 
-/** Grupos da prancha: até 3 exemplos por motivo, no máximo 40 motivos (o canvas tem limite de altura). */
+/** Grupos da prancha: os exemplos de cada motivo, no máximo 40 motivos (o canvas tem limite de altura). */
 export function drawingAuditSheetGroups(report) {
   const groups = new Map();
   for (const example of report.examples) {
@@ -262,25 +284,34 @@ function maskCanvas(image) {
  */
 export async function drawingAuditSheet(report, { sectorName = '' } = {}) {
   const groups = drawingAuditSheetGroups(report), counts = new Map(report.entries.map(entry => [entry.key, entry.n]));
-  const columns = 3, cellW = 380, cellH = 300, pad = 16, headH = 34, titleH = 96;
+  const columns = 3, cellW = 380, cellH = 316, pad = 16, headH = 34, titleH = 96;
+  const rowsOf = list => Math.ceil(list.length / columns);
   const canvas = document.createElement('canvas');
   canvas.width = pad * 2 + columns * cellW;
-  canvas.height = Math.max(titleH + 40, titleH + groups.size * (headH + cellH) + pad);
+  canvas.height = Math.max(titleH + 40, titleH + [...groups.values()].reduce((sum, list) => sum + headH + rowsOf(list) * cellH, 0) + pad);
   const ctx = canvas.getContext('2d');
+  // Texto do tamanho do quadro: código comprido (MARCENARIA-…) e nome não invadem o vizinho.
+  const fit = (text, max) => {
+    let value = String(text);
+    if (ctx.measureText(value).width <= max) return value;
+    while (value.length > 1 && ctx.measureText(`${value}…`).width > max) value = value.slice(0, -1);
+    return `${value}…`;
+  };
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#111827'; ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.fillText('Conferência dos desenhos do PCP · exemplos por motivo', pad, 34);
   ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = '#374151';
-  ctx.fillText(`${new Date(report.finishedAt).toLocaleString('pt-BR')}${sectorName ? ` · ${sectorName}` : ''} · ${number(report.processed)} desenhos conferidos · leitor ${report.reader}`, pad, 60);
-  ctx.fillText(groups.size ? 'Cada quadro: código · medidas do 3D · CSV F/G/H · imagem em pixels · nome da peça' : 'Nenhum desenho com problema nesta conferência.', pad, 82);
+  ctx.fillText(fit(`${new Date(report.finishedAt).toLocaleString('pt-BR')}${sectorName ? ` · ${sectorName}` : ''} · ${number(report.processed)} desenhos conferidos · leitor ${report.reader}`, canvas.width - pad * 2), pad, 60);
+  ctx.fillText(groups.size ? 'Cada quadro: código · medidas do 3D e CSV F/G/H · imagem em pixels · nome da peça' : 'Nenhum desenho com problema nesta conferência.', pad, 82);
   let y = titleH;
   for (const [key, list] of groups) {
     ctx.fillStyle = '#f3f4f6'; ctx.fillRect(pad, y, canvas.width - pad * 2, headH - 6);
     ctx.fillStyle = '#111827'; ctx.font = 'bold 15px system-ui, sans-serif';
-    ctx.fillText(`${key} · ${number(counts.get(key))}`.slice(0, 130), pad + 8, y + 19);
+    ctx.fillText(fit(`${key} · ${number(counts.get(key))}`, canvas.width - pad * 2 - 16), pad + 8, y + 19);
     y += headH;
     list.forEach((example, index) => {
-      const x = pad + index * cellW, box = { x: x + 6, y: y + 4, w: cellW - 12, h: cellH - 76 };
+      const x = pad + (index % columns) * cellW, top = y + Math.floor(index / columns) * cellH, width = cellW - 12;
+      const box = { x: x + 6, y: top + 4, w: width, h: cellH - 92 };
       ctx.strokeStyle = '#d1d5db'; ctx.strokeRect(box.x, box.y, box.w, box.h);
       const image = decodeMonoBmp(example.bytes);
       if (image) {
@@ -293,13 +324,15 @@ export async function drawingAuditSheet(report, { sectorName = '' } = {}) {
         ctx.fillText('Arquivo não é BMP preto e branco', box.x + 12, box.y + 24);
       }
       const { detail, item } = example;
-      ctx.fillStyle = '#111827'; ctx.font = '13px system-ui, sans-serif';
-      ctx.fillText(`${example.code} · ${item.dims.join(' × ')} · CSV ${item.raw.join('/')}`.slice(0, 58), x + 6, y + cellH - 52);
+      ctx.fillStyle = '#111827'; ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText(fit(example.code, width), x + 6, top + cellH - 70);
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillText(fit(`${item.dims.join(' × ')} · CSV ${item.raw.join('/')}`, width), x + 6, top + cellH - 52);
       ctx.fillStyle = '#4b5563';
-      if (detail) ctx.fillText(`imagem ${detail.image.join('×')}${detail.drawing_aspect != null ? ` · aspecto ${detail.drawing_aspect} × PCP ${detail.pcp_aspect}` : ''}`.slice(0, 58), x + 6, y + cellH - 34);
-      ctx.fillText(String(item.name || '').slice(0, 52), x + 6, y + cellH - 16);
+      if (detail) ctx.fillText(fit(`imagem ${detail.image.join('×')}${detail.drawing_aspect != null ? ` · aspecto ${detail.drawing_aspect} × PCP ${detail.pcp_aspect}` : ''}`, width), x + 6, top + cellH - 34);
+      ctx.fillText(fit(item.name || '', width), x + 6, top + cellH - 16);
     });
-    y += cellH;
+    y += rowsOf(list) * cellH;
   }
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Não foi possível montar a prancha.')), 'image/png'));
 }

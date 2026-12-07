@@ -175,6 +175,14 @@ describe('furação do desenho: a peça segue o desenho quando a descrição nã
     expect(result.pending).toBe(1);
   });
 
+  it('rebaixo encostado na borda (porta pivotante) fica dentro da face e o 3D aceita', () => {
+    // Faixas de 105 mm ao longo das bordas de uma chapa de 6 mm: o meio traço passava 1 mm da face.
+    const p = drawn('CHAPA PIVOTANTE 6MM', [2557, 940, 6], [outline([[0.5, 836.6], [2556.5, 836.6], [2556.5, 939.5], [0.5, 939.5]]), outline([[0.5, 0.5], [2556.5, 0.5], [2556.5, 105.3], [0.5, 105.3]])]);
+    const result = readPieceWithLibrary(p);
+    expect(result.operations.map(op => op.path)).toEqual([[[0, 835.6], [2557, 835.6], [2557, 940], [0, 940]], [[0, 0], [2557, 0], [2557, 106.3], [0, 106.3]]]);
+    expect(normalizeTechnicalDocument(p, withWoodworkingLibrary(p, undefined)).pendingOperations).toEqual([]);
+  });
+
   it('o 3D escava furos, topo, canal e recorte do desenho sem nenhuma usinagem recusada', async () => {
     const { buildPieceTechnicalGeometry } = await import('./pieceTechnicalGeometry.js');
     const p = drawn('LATERAL', [350, 152, 15], [dot(40, 76), dot(310, 76), edge('X-', 76, 15), groove([[1.5, 13], [348.5, 13]], { x: 5, y: 100, width: 694, height: 17 }),
