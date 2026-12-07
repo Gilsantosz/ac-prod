@@ -21,7 +21,7 @@ import { readPieceWithLibrary, withWoodworkingLibrary } from '../src/lib/woodwor
 import { normalizeTechnicalDocument } from '../src/lib/pieceTechnicalModel.mjs';
 
 const option = name => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : null; };
-const tally = new Map(), samples = new Map(), slow = [];
+const tally = new Map(), samples = new Map(), slow = [], details = [], detail = option('--detail');
 const print = () => {
   for (const [key, n] of [...tally].sort((a, b) => a[0].localeCompare(b[0]))) {
     const codes = samples.get(key);
@@ -78,7 +78,13 @@ for (const item of list) {
     const rawCells = Array(17).fill(''); (item.raw || []).forEach((value, i) => { rawCells[5 + i] = value == null ? '' : String(value); });
     const drawing = estimateDrawingHoles(vector, rawCells, item.dims);
     const status = drawing.calibration?.status || 'sem calibração';
-    count(`leitura: ${status}${drawing.reason ? ` — ${drawing.reason}` : ''}`, status === 'candidate' ? null : code);
+    const line = `leitura: ${status}${drawing.reason ? ` — ${drawing.reason}` : ''}`;
+    count(line, status === 'candidate' ? null : code);
+    if (detail && line.includes(detail) && details.length < 400) {
+      const region = drawing.calibration?.source_region || drawing.profile?.source?.pixel_region, conflict = drawing.calibration?.dimension_conflicts?.[0];
+      details.push([code, item.dims.join('x'), `img ${vector.source_width}x${vector.source_height} vetor ${vector.width}x${vector.height}`, region ? `${region.width}x${region.height}@${region.x},${region.y}` : '-',
+        conflict ? `aspecto ${conflict.drawing_aspect.toFixed(3)} pcp ${(item.dims[0] / item.dims[1]).toFixed(3)}` : '', `retangulos ${vector.rects.length}`].join(' '));
+    }
     if (status !== 'candidate') continue;
     const kinds = {};
     for (const a of drawing.annotations) kinds[a.source?.kind || a.type] = (kinds[a.source?.kind || a.type] || 0) + 1;
@@ -89,7 +95,21 @@ for (const item of list) {
     const piece = { id: code, piece_name: item.name || '', description: item.description || '', width: F, height: G, thickness: H, pcp_import_batch_id: 'auditoria', drawing_reconstruction: drawing };
     const library = readPieceWithLibrary(piece);
     for (const model of library.models) { count(`biblioteca: ${model.id}`, null); count(`biblioteca: furos ${model.id}`, null, model.count); }
-    if (!library.operations.length && drawing.annotations.length) count('marcas sem modelo da biblioteca (ficam pendentes)', code);
+    if (!library.operations.length && drawing.annotations.length) {
+      count('marcas sem modelo da biblioteca (ficam pendentes)', code);
+      // Que marcas sobram e o que a descrição diz delas: base para os padrões da biblioteca.
+      const scale = drawing.calibration.mm_per_pixel, [W, L] = item.dims;
+      count(`pendentes: termos ${library.terms.length ? [...library.terms].sort().join('+') : '(nenhum)'}`, null);
+      for (const a of drawing.annotations) {
+        const kind = a.source?.kind || a.type, region = a.source?.pixel_region;
+        if (a.type === 'hole' && !a.edge_mark && region) {
+          const size = (region.width * scale[0] + region.height * scale[1]) / 2, edge = Math.min(a.x, W - a.x, a.y, L - a.y);
+          const near = edge <= 12 ? '<=12' : edge <= 25 ? '<=25' : edge <= 40 ? '<=40' : edge <= 80 ? '<=80' : '>80';
+          count(`pendentes: ${kind} Ø${Math.round(size / 5) * 5} borda ${near} espessura ${item.dims[2]}`, null);
+        } else if (a.edge_mark) count(`pendentes: topo largura ${Math.round((a.edge_mark.extent_mm || 0) / 5) * 5} alcance ${Math.round((a.edge_mark.reach_mm || 0) / 5) * 5} espessura ${item.dims[2]}`, null);
+        else count(`pendentes: ${kind}`, null);
+      }
+    }
     if (library.pending) count('marcas pendentes depois da biblioteca', null, library.pending);
     const document = withWoodworkingLibrary(piece, undefined), normalized = document ? normalizeTechnicalDocument(piece, document) : null;
     if (normalized && normalized.pendingOperations.length) count('furos da biblioteca recusados pela validação do 3D', code);
@@ -107,4 +127,5 @@ for (const item of list) {
 }
 console.log(`Conferência de ${list.length} desenhos distintos`);
 print();
+if (details.length) console.log(`Detalhe (${detail}): código medidas imagem região\n${details.join('\n')}`);
 if (option('--json')) await writeFile(option('--json'), JSON.stringify({ tally: [...tally], samples: [...samples], slow: slow.slice(0, 10) }));
