@@ -146,7 +146,14 @@ export function effectiveGrain(piece, document) {
   const conferred = technicalGrain(document?.grain);
   if (conferred.state === 'validated') return conferred;
   const fromPlan = piece?.cut_plan?.grain;
-  if (fromPlan && ['source', 'free', 'conflict'].includes(fromPlan.state)) return { ...fromPlan };
+  // Setas "<< >>" / "^ v" do desenho do PCP: completam o CSV quando ele não trava o veio.
+  const drawn = piece?.drawing_reconstruction?.calibration?.status === 'candidate' && piece.drawing_reconstruction.grain?.state === 'source'
+    && ['longitudinal', 'transverse'].includes(piece.drawing_reconstruction.grain.mode) ? piece.drawing_reconstruction.grain : null;
+  if (fromPlan?.state === 'source' && fromPlan.mode === 'longitudinal' && drawn?.mode === 'transverse')
+    return { state: 'conflict', mode: 'unknown', angle: null, axis: null, source: fromPlan.source, reason: 'a trava de veio do CSV (coluna S) segue o comprimento, mas as setas do desenho apontam a largura.' };
+  if (fromPlan?.state === 'source') return { ...fromPlan };
+  if (drawn) return { ...drawn };
+  if (fromPlan && ['free', 'conflict'].includes(fromPlan.state)) return { ...fromPlan };
   return conferred;
 }
 
@@ -191,6 +198,12 @@ export function technicalAppearance(piece, document) {
   };
 }
 
+// Documento técnico gravado: até 128 operações (mesmo limite do banco e do editor). O documento
+// da biblioteca da marcenaria só desenha a peça na tela e pode passar disso (pegboard com
+// centenas de furos), sem nunca ser gravado assim.
+export const TECHNICAL_OPERATION_LIMIT = 128;
+export const RENDER_OPERATION_LIMIT = 1024;
+
 export function normalizeTechnicalDocument(piece, input = {}) {
   const doc = input || {}, dimensions = pieceBoxDimensions(piece);
   const frame = doc.frame || {};
@@ -199,8 +212,9 @@ export function normalizeTechnicalDocument(piece, input = {}) {
   const operations = [], pendingOperations = [], warnings = [];
   if(frame.dimension_conflict===true)warnings.push('Medidas da fonte e do CSV divergem; confira o referencial antes de validar.');
   if(frame.units&&frame.units!=='mm')warnings.push('Unidade da fonte precisa ser convertida e conferida em milímetros.');
-  const sourceOperations = Array.isArray(doc.operations) ? doc.operations.slice(0, 128) : [];
-  if (Array.isArray(doc.operations) && doc.operations.length > 128) warnings.push('Limite de 128 operações por peça; composição precisa de revisão.');
+  const limit = doc.library ? RENDER_OPERATION_LIMIT : TECHNICAL_OPERATION_LIMIT;
+  const sourceOperations = Array.isArray(doc.operations) ? doc.operations.slice(0, limit) : [];
+  if (Array.isArray(doc.operations) && doc.operations.length > limit) warnings.push(`Limite de ${limit} operações por peça; composição precisa de revisão.`);
   const seen = new Set();
   for (const raw of sourceOperations) {
     const op = raw && typeof raw === 'object' ? raw : {};
@@ -211,7 +225,7 @@ export function normalizeTechnicalDocument(piece, input = {}) {
     if (!frameConfirmed) issues.push('Transformação do desenho para a peça pendente de conferência.');
     if (issues.length) pendingOperations.push({ ...op, issues: [...new Set(issues)] }); else operations.push({ ...op });
   }
-  const annotations = [...(Array.isArray(doc.annotations) ? doc.annotations : []), ...pendingOperations].slice(0, 256)
+  const annotations = [...(Array.isArray(doc.annotations) ? doc.annotations : []), ...pendingOperations].slice(0, Math.max(256, limit))
     .filter(a => TECHNICAL_FACES.includes(a.face) && ((finite(a.x) && finite(a.y)) || (Array.isArray(a.path) && a.path.every(numberPair))));
   const appearance = technicalAppearance(piece, doc);
   const edges = (Array.isArray(doc.edges) ? doc.edges : []).filter(e => ['X-', 'X+', 'Y-', 'Y+'].includes(e.side) && e.state === 'validated' && hasSource(e.source) && positive(e.thickness_mm));
@@ -228,7 +242,7 @@ export function technicalTextureMapping(appearance, sample) {
 export function technicalModelSignature(piece, document) {
   const normalized = normalizeTechnicalDocument(piece, document);
   return JSON.stringify({ dimensions: normalized.dimensions, frame: normalized.frame, operations: normalized.operations,
-    material: document?.material,base_material:piece?.material,base_color:piece?.color,grain: document?.grain,cut_plan_grain:piece?.cut_plan?.grain, edges: normalized.edges,
+    material: document?.material,base_material:piece?.material,base_color:piece?.color,grain: document?.grain,cut_plan_grain:piece?.cut_plan?.grain,drawing_grain:piece?.drawing_reconstruction?.grain?.mode, edges: normalized.edges,
     annotations:normalized.annotations,reconstruction:piece?.drawing_reconstruction?.profile,drawing:document?.drawing||document?.drawing_revision,revision: document?.revision, source_revision: document?.source_revision });
 }
 

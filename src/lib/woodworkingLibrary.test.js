@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeTechnicalDocument } from './pieceTechnicalModel.mjs';
+import { normalizeTechnicalDocument, RENDER_OPERATION_LIMIT, TECHNICAL_OPERATION_LIMIT } from './pieceTechnicalModel.mjs';
 import { isLibraryOperation, normalizeDescription, readDescription, readPieceWithLibrary, regularAxis, withWoodworkingLibrary } from './woodworkingLibrary.mjs';
 
 // Marcas do desenho como a reconstrução entrega: centro em mm, sem diâmetro, profundidade nem face.
@@ -113,16 +113,83 @@ describe('modelos da biblioteca', () => {
     expect(result.operations[0].source.defaults).toEqual(['Ø5']);
   });
 
-  it('marcas que nenhum modelo explica continuam pendentes', () => {
+  it('sem modelo na descrição, o ponto do desenho vira furo Ø8 cego de 12 mm (padrão de referência)', () => {
     const result = readPieceWithLibrary(piece('LATERAL ESQ', [720, 540, 15], [dot(100, 100), dot(400, 300)]));
-    expect(result.operations).toEqual([]);
-    expect(result.pending).toBe(2);
+    expect(result.operations.map(op => [op.type, op.face, op.x, op.y, op.diameter, op.depth, op.through])).toEqual([['hole', 'A', 100, 100, 8, 12, false], ['hole', 'A', 400, 300, 8, 12, false]]);
+    expect(result.models).toMatchObject([{ id: 'desenho', count: 2 }]);
+    expect(result.operations[0].source.defaults).toEqual(['Ø8 (o ponto do desenho é símbolo)', 'profundidade 12']);
+    expect(result.notes.join(' ')).toMatch(/Furação do desenho: 2 furos na face na posição e no tamanho do desenho \(Ø8 mm\)\. Padrão de referência .*: confira\./);
+    expect(result.pending).toBe(0);
   });
 
   it('"sem furação" não cria furos e avisa', () => {
     const result = readPieceWithLibrary(piece('PAINEL PEGBOARD S/ FURACAO', [600, 300, 15], [dot(100, 100)]));
     expect(result.operations).toEqual([]);
     expect(result.notes.join(' ')).toMatch(/não tem furação/);
+  });
+});
+
+describe('furação do desenho: a peça segue o desenho quando a descrição não nomeia modelo', () => {
+  const groove = (path, region) => ({ id: `desenho-traco-${++serial}`, type: 'slot', face: null, display_face: 'A', x: (path[0][0] + path[1][0]) / 2, y: (path[0][1] + path[1][1]) / 2, path,
+    width: null, depth: null, through: null, end_style: null, state: 'pending', source: { kind: 'raster_parallel_lines', pixel_region: region } });
+  const outline = path => ({ id: `desenho-perfil-${++serial}`, type: 'pocket', face: null, display_face: 'A', x: 0, y: 0, path, state: 'pending', source: { kind: 'raster_internal_profile' } });
+  const drawn = (name, dims, annotations, stroke = 4) => { const p = piece(name, dims, annotations, [0.5, 0.5]); p.drawing_reconstruction.stroke_pixels = stroke; return p; };
+
+  it('círculo em escala usa a broca do desenho; Ø35 perto da borda é cego, Ø60 é passante', () => {
+    const result = readPieceWithLibrary(piece('LATERAL', [700, 400, 18], [ring(100, 22, 17.6), ring(350, 200, 30)]));
+    expect(result.operations.map(op => [op.diameter, op.depth, op.through])).toEqual([[35, 12, false], [60, 18, true]]);
+    expect(result.operations[0].source.defaults).toEqual(['Ø35 pelo círculo do desenho', 'profundidade 12']);
+  });
+
+  it('chapa fina (até 10 mm) recebe furo passante', () => {
+    expect(readPieceWithLibrary(piece('FUNDO', [800, 500, 6], [dot(100, 100)])).operations[0]).toMatchObject({ diameter: 8, depth: 6, through: true });
+  });
+
+  it('furo de topo do desenho vira Ø8 × 20 mm na borda certa', () => {
+    const result = readPieceWithLibrary(piece('LATERAL ESQUERDA', [400, 420, 15], [edge('X-', 37, 15), edge('X+', 383, 15)]));
+    expect(result.operations.map(op => [op.face, op.x, op.y, op.diameter, op.depth, op.through])).toEqual([['X-', 37, 7.5, 8, 20, false], ['X+', 383, 7.5, 8, 20, false]]);
+    expect(result.notes.join(' ')).toMatch(/2 furos de topo/);
+  });
+
+  it('linhas paralelas viram canal na largura desenhada, passando para fora da peça nas pontas', () => {
+    // 350 × 152 a 0,5 mm/px: linhas de 4 px com eixos a 13 px (6,5 mm) uma da outra.
+    const result = readPieceWithLibrary(drawn('LATERAL GAVETA', [350, 152, 15], [groove([[1.5, 13], [348.5, 13]], { x: 5, y: 100, width: 694, height: 17 })]));
+    expect(result.operations).toHaveLength(1);
+    expect(result.operations[0]).toMatchObject({ type: 'slot', path: [[-1, 13], [351, 13]], width: 6.5, depth: 8, through: false, end_style: 'square',
+      confirmed: expect.objectContaining({ overrun: true }) });
+    expect(result.notes.join(' ')).toMatch(/1 canal na posição e no tamanho do desenho/);
+  });
+
+  it('canal que para no meio da peça tem ponta redonda', () => {
+    const result = readPieceWithLibrary(drawn('BASE', [600, 400, 18], [groove([[100, 50], [300, 50]], { x: 200, y: 90, width: 400, height: 16 })]));
+    expect(result.operations[0]).toMatchObject({ type: 'slot', path: [[100, 50], [300, 50]], end_style: 'round', confirmed: expect.objectContaining({ overrun: false }) });
+  });
+
+  it('contorno fechado retangular vira recorte passante no eixo da linha; seta (contorno irregular) não', () => {
+    const rectangle = outline([[200, 100], [300, 100], [300, 160], [200, 160]]);
+    const arrow = outline([[400, 50], [480, 50], [480, 40], [500, 60], [480, 80], [480, 70], [400, 70]]);
+    const result = readPieceWithLibrary(drawn('TAMPO', [600, 400, 18], [rectangle, arrow]));
+    expect(result.operations).toHaveLength(1);
+    // Meio traço (4 px × 0,5 mm / 2 = 1 mm) para fora: o branco termina na linha, o corte passa no eixo dela.
+    expect(result.operations[0]).toMatchObject({ type: 'pocket', path: [[199, 99], [301, 99], [301, 161], [199, 161]], through: true, depth: 18 });
+    expect(result.pending).toBe(1);
+  });
+
+  it('o 3D escava furos, topo, canal e recorte do desenho sem nenhuma usinagem recusada', async () => {
+    const { buildPieceTechnicalGeometry } = await import('./pieceTechnicalGeometry.js');
+    const p = drawn('LATERAL', [350, 152, 15], [dot(40, 76), dot(310, 76), edge('X-', 76, 15), groove([[1.5, 13], [348.5, 13]], { x: 5, y: 100, width: 694, height: 17 }),
+      outline([[150, 60], [200, 60], [200, 100], [150, 100]])]);
+    const doc = withWoodworkingLibrary(p, undefined), normalized = normalizeTechnicalDocument(p, doc);
+    expect(normalized.pendingOperations).toEqual([]);
+    expect(normalized.operations.map(op => op.type).sort()).toEqual(['hole', 'hole', 'hole', 'pocket', 'slot']);
+    const built = buildPieceTechnicalGeometry(p, doc);
+    expect(built.issues).toEqual([]);
+    expect(built.appliedOperationIds).toHaveLength(5);
+  });
+
+  it('traço solto (sem par) continua pendente: pode ser cota, dobra ou indicação', () => {
+    const line = { id: `desenho-traco-${++serial}`, type: 'linear_mark', face: null, display_face: 'A', x: 100, y: 50, path: [[50, 50], [150, 50]], state: 'pending', source: { kind: 'raster_line' } };
+    expect(withWoodworkingLibrary(piece('BASE', [600, 400, 18], [line]), undefined)).toBeUndefined();
   });
 });
 
@@ -152,12 +219,27 @@ describe('documento técnico da biblioteca para o 3D', () => {
     expect(withWoodworkingLibrary(piece('LATERAL', [720, 540, 15], []), undefined)).toBeUndefined();
   });
 
-  it('respeita o limite de 128 operações por peça', () => {
+  it('pegboard com centenas de furos aparece inteiro na tela; o limite de gravação continua 128', () => {
     const marks = [];
-    for (let row = 0; row < 10; row++) for (let col = 0; col < 15; col++) marks.push(dot(50 + col * 50, 50 + row * 50));
-    const result = readPieceWithLibrary(piece('PAINEL PEGBOARD', [800, 550, 18], marks));
-    expect(result.operations).toHaveLength(128);
-    expect(result.pending).toBe(22);
+    for (let row = 0; row < 13; row++) for (let col = 0; col < 26; col++) marks.push(dot(100 + col * 80, 15.6 + row * 80));
+    const p = piece('PAINEL ESPECIAL PEGBOARD 3 DIR 1086.7X2200X25MM', [2200, 1086.69, 25], marks), doc = withWoodworkingLibrary(p, undefined);
+    expect(doc.library.models[0]).toMatchObject({ id: 'pegboard', count: 338 });
+    const normalized = normalizeTechnicalDocument(p, doc);
+    expect(normalized.operations).toHaveLength(338);
+    expect(normalized.pendingOperations).toEqual([]);
+    expect(normalized.warnings).toEqual([]);
+    // Documento gravado (sem a biblioteca) segue o limite do banco e do editor.
+    const saved = normalizeTechnicalDocument(p, { ...doc, library: undefined });
+    expect(saved.operations.length + saved.pendingOperations.length).toBe(TECHNICAL_OPERATION_LIMIT);
+    expect(saved.warnings.join(' ')).toMatch(/Limite de 128 operações/);
+  });
+
+  it('respeita o limite de operações da tela', () => {
+    const marks = [];
+    for (let row = 0; row < 32; row++) for (let col = 0; col < 33; col++) marks.push(dot(40 + col * 60, 40 + row * 60));
+    const result = readPieceWithLibrary(piece('PAINEL PEGBOARD', [2060, 2000, 18], marks));
+    expect(result.operations).toHaveLength(RENDER_OPERATION_LIMIT);
+    expect(result.pending).toBe(33 * 32 - RENDER_OPERATION_LIMIT);
   });
 });
 

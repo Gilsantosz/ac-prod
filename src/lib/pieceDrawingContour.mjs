@@ -40,6 +40,21 @@ function components(mask, width, height, predicate = v => !!v) {
   return result;
 }
 
+// Todo branco que não alcança a borda da imagem fica dentro de algum traço. Inclui os vãos
+// miúdos (miolo branco dos pontos de furo, frestas entre pontos e a moldura): deixados vazios,
+// o afinamento da moldura os ligava ao lado de fora e abria entalhes falsos no perímetro.
+function filledInterior(mask, width, height) {
+  const outside = new Uint8Array(mask.length), queue = new Int32Array(mask.length); let end = 0;
+  const push = p => { if (!mask[p] && !outside[p]) { outside[p] = 1; queue[end++] = p; } };
+  for (let x = 0; x < width; x++) { push(x); push((height - 1) * width + x); }
+  for (let y = 0; y < height; y++) { push(y * width); push(y * width + width - 1); }
+  for (let start = 0; start < end; start++) {
+    const p = queue[start], x = p % width;
+    if (x > 0) push(p - 1); if (x < width - 1) push(p + 1); if (p >= width) push(p - width); if (p < mask.length - width) push(p + width);
+  }
+  return Uint8Array.from(outside, (out, i) => mask[i] || !out ? 1 : 0);
+}
+
 function strokeWidth(image, region) {
   const { mask, width } = image, counts = new Map(), limit = Math.max(3, Math.min(20, Math.min(region.width, region.height) * .08));
   for (let y = region.y; y < region.y + region.height; y++) {
@@ -301,8 +316,7 @@ export function reconstructContour(image, dimensions, options = {}) {
   const unavailable = (reason, extra = {}) => ({ status: 'unavailable', reason, ...extra });
   if (!Array.isArray(dimensions) || dimensions.length !== 3 || !dimensions.every(positive)) return { calibration: unavailable('Medidas do PCP indisponíveis.') };
   const blanks = components(mask, width, height, v => !v).filter(c => !c.border);
-  const fill = Uint8Array.from(mask);
-  for (const c of blanks) for (const p of c.pixels) fill[p] = 1;
+  const fill = filledInterior(mask, width, height);
   const candidates = components(fill, width, height).filter(c => c.width >= 20 && c.height >= 8 && c.pixels.length > 128)
     .filter(c => blanks.some(b => b.pixels.length > 64 && b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height))
     .sort((a, b) => b.pixels.length - a.pixels.length);
@@ -375,10 +389,19 @@ export function rectangularDrawingFrame(image) {
   const { width, height, mask } = image;
   const runs = [];
   let longest = 0;
+  // Furinhos de até 2 px na linha (miolo branco de um ponto de furo encostado na moldura) não
+  // interrompem o traço: sem isso a faixa da moldura terminava antes e sobrava uma tira "solta".
+  const raw = (x, y) => x >= 0 && x < width && mask[y * width + x] === 1;
+  const inkAt = (x, y) => {
+    if (x >= width) return false;
+    if (raw(x, y)) return true;
+    const before = raw(x - 1, y) ? x - 1 : raw(x - 2, y) ? x - 2 : null, after = raw(x + 1, y) ? x + 1 : raw(x + 2, y) ? x + 2 : null;
+    return before !== null && after !== null && after - before - 1 <= 2;
+  };
   for (let y = 0; y < height; y++) {
     let start = -1;
     for (let x = 0; x <= width; x++) {
-      if (x < width && mask[y * width + x]) { if (start < 0) start = x; }
+      if (inkAt(x, y)) { if (start < 0) start = x; }
       else if (start >= 0) {
         if (x - start > width * 0.2) { runs.push({ x: start, y, width: x - start }); longest = Math.max(longest, x - start); }
         start = -1;

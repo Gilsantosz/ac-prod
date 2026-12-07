@@ -119,3 +119,113 @@ describe('furos que o 3D deixava de mostrar', () => {
     expect(b.x - a.x).toBeGreaterThan(10); expect(b.x - a.x).toBeLessThan(18);
   });
 });
+
+describe('pegboard com a última fileira sob a moldura', () => {
+  // Como o PAINEL ESPECIAL PEGBOARD 3 DIR 1086.7X2200X25MM: moldura grossa, pontos com miolo
+  // branco, 26 × 13 furos a cada 80 mm, a fileira de baixo meio coberta pela moldura, a seta do
+  // veio por cima dos furos do meio e a seta "A" da face de alinhamento cruzando o lado esquerdo.
+  const dims = [2200, 1086.69, 25], k = .2675, stroke = 9, left = 89.5, top = 95, radius = 5;
+  const px = ([x, y]) => [left + x * k, top + (dims[1] - y) * k];
+  function pegboard({ arrow = true, clippedRow = true } = {}) {
+    const width = 727, height = 522, mask = new Uint8Array(width * height);
+    const set = (x, y) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < width && y < height) mask[y * width + x] = 1; };
+    const right = left + dims[0] * k, bottom = top + dims[1] * k, half = (stroke - 1) / 2;
+    for (let y = top - half; y <= bottom + half; y++) for (let x = left - half; x <= right + half; x++)
+      if (x <= left + half || x >= right - half || y <= top + half || y >= bottom - half) set(x, y);
+    const dot = (cx, cy) => {
+      for (let y = -radius; y <= radius; y++) for (let x = -radius; x <= radius; x++) if (x * x + y * y <= radius * radius + 1) set(cx + x, cy + y);
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) mask[Math.round(cy + y) * width + Math.round(cx + x)] = 0;
+    };
+    for (let row = clippedRow ? 0 : 1; row < 13; row++) for (let col = 0; col < 26; col++) dot(...px([100 + col * 80, 15.6 + row * 80]));
+    if (arrow) {
+      // Seta do veio ">>>": traços grossos em diagonal sobre os furos do meio.
+      const [ax, ay] = px([900, 540]);
+      for (let chevron = 0; chevron < 3; chevron++) for (let t = 0; t <= 14; t++) for (let w = 0; w < 3; w++) {
+        set(ax + chevron * 22 + t + w, ay - 14 + t); set(ax + chevron * 22 + t + w, ay + 14 - t);
+      }
+    }
+    // Seta da face de alinhamento: triângulo cheio atravessando a moldura esquerda.
+    for (let y = 0; y <= 20; y++) for (let x = 0; x <= 20 - Math.abs(y - 10) * 2; x++) set(left - 14 + x, top + 200 + y);
+    const rects = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (mask[y * width + x]) { let end = x; while (end + 1 < width && mask[y * width + end + 1]) end++; rects.push([x, y, end - x + 1, 1]); x = end; }
+    return { width, height, rects };
+  }
+  const cells = ['', '', '', '', '', '2200', '1086,7', '25'];
+
+  it('lê o contorno retangular, todos os 338 furos e a fileira cortada como furos de face', () => {
+    const result = estimateDrawingHoles(pegboard(), cells, dims);
+    expect(result.calibration.status).toBe('candidate');
+    expect(result.profile.path).toHaveLength(4);
+    expect(result.holes).toHaveLength(338);
+    // Nem furo de topo, nem traço: a moldura e as setas não viram usinagem.
+    expect(result.annotations.filter(a => a.edge_mark || a.type !== 'hole')).toEqual([]);
+    const bottom = result.holes.filter(h => h.source.kind === 'raster_clipped_center');
+    expect(bottom).toHaveLength(26);
+    expect(bottom.every(h => h.y > 0 && h.y < 40)).toBe(true);
+    // Cada furo da grade aparece uma vez: 26 colunas × 13 fileiras.
+    const columns = new Set(result.holes.map(h => Math.round(h.x / 80))), rows = new Set(result.holes.map(h => Math.round((h.y - 15.6) / 80)));
+    expect([columns.size, rows.size]).toEqual([26, 13]);
+  });
+
+  it('não inventa furo: sem pontos na fileira de baixo, ela não aparece', () => {
+    const result = estimateDrawingHoles(pegboard({ clippedRow: false }), cells, dims);
+    expect(result.holes).toHaveLength(312);
+    expect(result.holes.some(h => h.source.kind === 'raster_clipped_center')).toBe(false);
+  });
+
+  it('a medida do PCP com uma casa (1086,7) confere com o cadastro (1086,69)', () => {
+    expect(estimateDrawingHoles(pegboard(), cells, dims).calibration.dimension_conflicts).toEqual([]);
+    const conflict = estimateDrawingHoles(pegboard(), ['', '', '', '', '', '2200', '1090', '25'], dims);
+    expect(conflict.calibration.status).toBe('conflict');
+  });
+});
+
+describe('setas do veio por cima dos furos do pegboard', () => {
+  // Como o PAINEL PTA PEGBOARD 1723 × 359,3: as setas "<< >>" finas passam por cima dos pontos e
+  // grudam neles num borrão só; o ponto come a ponta ou parte da perna de algumas setas.
+  const dims = [2200, 1086.69, 25], k = .2675, stroke = 9, left = 89.5, top = 95, radius = 5;
+  const px = ([x, y]) => [left + x * k, top + (dims[1] - y) * k];
+  function pegboard(marks) {
+    const width = 727, height = 522, mask = new Uint8Array(width * height);
+    const set = (x, y) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < width && y < height) mask[y * width + x] = 1; };
+    const right = left + dims[0] * k, bottom = top + dims[1] * k, half = (stroke - 1) / 2;
+    for (let y = top - half; y <= bottom + half; y++) for (let x = left - half; x <= right + half; x++)
+      if (x <= left + half || x >= right - half || y <= top + half || y >= bottom - half) set(x, y);
+    for (let row = 1; row < 13; row++) for (let col = 0; col < 26; col++) {
+      const [cx, cy] = px([100 + col * 80, 15.6 + row * 80]);
+      for (let y = -radius; y <= radius; y++) for (let x = -radius; x <= radius; x++) if (x * x + y * y <= radius * radius + 1) set(cx + x, cy + y);
+    }
+    const [ax, ay] = px([1060, 575.6]), s = 7;
+    const leg = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2); for (let i = 0; i <= n; i++) for (let t = 0; t < 2; t++) set(x0 + (x1 - x0) * i / n + t, y0 + (y1 - y0) * i / n); };
+    const tips = { '<': [[-s, 0], [s, -s], [s, s]], '>': [[s, 0], [-s, -s], [-s, s]], '^': [[0, -s], [-s, s], [s, s]], v: [[0, s], [-s, -s], [s, -s]] };
+    const chevron = (cx, cy, d) => { const [[tx, ty], ...ends] = tips[d]; for (const [ex, ey] of ends) leg(cx + tx, cy + ty, cx + ex, cy + ey); };
+    if (marks === 'deitadas') ['<', '<', '>', '>'].forEach((d, i) => chevron(ax - 33 + i * 18 + (i > 1 ? 8 : 0), ay, d));
+    if (marks === 'em pé') ['^', '^', 'v', 'v'].forEach((d, i) => chevron(ax, ay - 33 + i * 18 + (i > 1 ? 8 : 0), d));
+    if (marks === 'traço') leg(ax - 40, ay - 1, ax + 40, ay - 1);
+    if (marks === 'diagonal') leg(ax - 40, ay - 20, ax + 40, ay + 20);
+    const rects = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (mask[y * width + x]) { let end = x; while (end + 1 < width && mask[y * width + end + 1]) end++; rects.push([x, y, end - x + 1, 1]); x = end; }
+    return { width, height, rects };
+  }
+  const read = marks => estimateDrawingHoles(pegboard(marks), ['', '', '', '', '', '2200', '1086,7', '25'], dims);
+
+  it('lê as setas grudadas nos furos e o sentido do veio', () => {
+    const lying = read('deitadas');
+    expect(lying.grain).toMatchObject({ mode: 'longitudinal', axis: 'F', glyphs: '<< >>' });
+    const standing = read('em pé');
+    expect(standing.grain).toMatchObject({ mode: 'transverse', axis: 'G', glyphs: '^^ vv' });
+    // As setas não mudam a furação: os 312 furos da grade, nenhum a mais nem fora da grade.
+    for (const result of [lying, standing]) {
+      expect(result.holes).toHaveLength(312);
+      expect(result.holes.every(h => Math.abs((h.x - 100) / 80 - Math.round((h.x - 100) / 80)) < .1 && Math.abs((h.y - 15.6) / 80 - Math.round((h.y - 15.6) / 80)) < .1)).toBe(true);
+    }
+  });
+
+  it('não inventa seta: grade limpa, traço reto ou diagonal sobre os furos ficam sem veio', () => {
+    for (const marks of [null, 'traço', 'diagonal']) {
+      const result = read(marks);
+      expect(result.grain).toBeNull();
+      expect(result.holes).toHaveLength(312);
+    }
+  });
+});

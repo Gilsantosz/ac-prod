@@ -58,7 +58,8 @@ it.each([['/pcp', false], ['/pcp?tab=history', false], ['/pcp/historico', true]]
   const nav = within(screen.getByRole('navigation', { name: 'Seções do PCP' }));
   const importer = nav.getByRole('button', { name: /Importar arquivos/ });
   const history = nav.getByRole('button', { name: /Histórico/ });
-  expect(nav.getAllByRole('button')).toHaveLength(2);
+  // O administrador também vê a conferência dos desenhos (somente leitura).
+  expect(nav.getAllByRole('button').map(button => button.querySelector('strong')?.textContent)).toEqual(['Importar arquivos', 'Histórico', 'Conferir desenhos']);
   if (route !== '/pcp') {
     expect(history).toHaveAttribute('aria-current', 'page');
     fireEvent.click(importer);

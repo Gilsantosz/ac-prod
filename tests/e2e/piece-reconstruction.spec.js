@@ -97,9 +97,16 @@ for (const width of [1440,390]) test(`reconstrução dos originais PCP ${width}`
     await expect(comparison.getByText('Conferindo cotas do desenho neste aparelho…')).toHaveCount(0,{timeout:45000});
     const panel=modal.getByRole('complementary',{name:'Painel técnico da peça',exact:true});
     await expect(panel.getByText('Passante · biblioteca',{exact:true})).toHaveCount(sample.code==='10139376'?6:0);
+    // Sem modelo na descrição, o resto segue o desenho: o canal do fundo e os furos de topo também são escavados.
+    await expect(panel.getByText('Cego · biblioteca',{exact:true})).toHaveCount(sample.code==='10139376'?1:sample.code==='10223109'?6:0);
     if(sample.code==='10139376'){
-      await expect(comparison).toContainText('6 furo(s) da biblioteca da marcenaria',{timeout:30000});
+      await expect(comparison).toContainText('6 furo(s) e 1 canal(is) da biblioteca da marcenaria',{timeout:30000});
       await expect(panel).toContainText('Furo descrito: 6 furos passantes Ø5 mm');
+      await expect(panel).toContainText('Furação do desenho: 1 canal na posição e no tamanho do desenho');
+    }
+    if(sample.code==='10223109'){
+      await expect(comparison).toContainText('6 furo(s) da biblioteca da marcenaria',{timeout:30000});
+      await expect(panel).toContainText('Furação do desenho: 6 furos de topo');
     }
     expect(await page.evaluate(()=>window.__pieceCanvas===document.querySelector('[role="dialog"] canvas'))).toBe(true);
     const projection=await comparison.locator('svg > path[fill="#0284c7"]').getAttribute('d');
