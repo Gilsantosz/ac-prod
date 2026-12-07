@@ -203,6 +203,19 @@ supabase.channel = (...args) => {
   return channel;
 };
 
+// Login isolado (ex.: senha de supervisor para autorizar uma exceção): sessão só
+// em memória, sem renovação e sem tocar a sessão de quem está operando a tela.
+// Quem chama encerra com signOut({ scope: 'local' }), que revoga só este login.
+export const createIsolatedAuthClient = () => createClient(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: createAuthDeadlineFetch(workspaceFetch) },
+  auth: {
+    autoRefreshToken: false,
+    persistSession: false,
+    detectSessionInUrl: false,
+    storageKey: `${AUTH_STORAGE_KEY}-isolated-authorization`,
+  },
+});
+
 export const signInWithCredentials = (email, password) => trackAuthOperation(
   supabase.auth.signInWithPassword({ email, password }),
 );
