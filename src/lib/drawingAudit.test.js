@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { auditDrawing, createDrawingAuditTally, formatDrawingAuditDetail, isDrawingAuditProblem } from './drawingAudit.mjs';
+import { auditDrawing, createDrawingAuditTally, drawingAuditFamily, formatDrawingAuditDetail, isDrawingAuditProblem } from './drawingAudit.mjs';
 
 const fixture = code => readFileSync(`tests/fixtures/piece-reconstruction/${code}.bmp`);
 const keys = result => result.counts.map(([key]) => key);
@@ -43,3 +43,14 @@ describe('contagem acumulada', () => {
     expect(tally.entries().map(entry => entry.key)).toEqual(['erro: x', 'leitura: rejected', 'peças cobertas']);
   });
 });
+
+describe('família da peça', () => {
+  it('pega as palavras do nome antes da medida, sem as que têm número', () => {
+    expect(drawingAuditFamily('PTA INF ESQ 2D MODELO TOPO BRANCO  572X18X506.5 572X506.5X18')).toBe('PTA INF ESQ MODELO TOPO');
+    expect(drawingAuditFamily('REGUA 2720X30X15X30MM COR A')).toBe('REGUA');
+    expect(drawingAuditFamily('Lateral esquerda 800x530x15x530mm Off White')).toBe('LATERAL ESQUERDA');
+    expect(drawingAuditFamily('CHAPA TAMBURATO 6MM 890X200X6X200MM')).toBe('CHAPA TAMBURATO');
+    expect(drawingAuditFamily('')).toBe('(sem nome)');
+  });
+});
+

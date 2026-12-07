@@ -1,6 +1,6 @@
 // Raster coordinates refer to pixel centres; canonical XY is mm, origin lower-left of A.
 // Geometry is a visual reconstruction. Stroke width bounds localization, not shop tolerance.
-export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-2';
+export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-3';
 const positive = n => Number.isFinite(n) && n > 0;
 const area = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2;
 
@@ -311,16 +311,179 @@ function mergeEdgeMarks(primary, extra) {
   return marks.sort((a, b) => a.side.localeCompare(b.side) || a.along - b.along);
 }
 
+const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+/** Tira pontos repetidos e pontos no meio de uma reta (inclusive ida e volta pela mesma reta). */
+function tidyContour(points, epsilon = 1e-9) {
+  let outline = points.filter((p, i) => i === 0 || p.some((v, j) => v !== points[i - 1][j]));
+  if (outline.length > 1 && outline[0].every((v, i) => v === outline.at(-1)[i])) outline.pop();
+  let changed = true;
+  while (changed && outline.length > 3) {
+    changed = false;
+    outline = outline.filter((b, i) => {
+      if (Math.abs(cross(outline[(i + outline.length - 1) % outline.length], b, outline[(i + 1) % outline.length])) < epsilon) { changed = true; return false; }
+      return true;
+    });
+  }
+  return outline;
+}
+const boundsOf = points => {
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+};
+
+/**
+ * Retângulo cercado pelos lados físicos (trechos retos com pelo menos 20% do lado). A seta cheia da
+ * face de alinhamento encostada num canto entra no contorno pelo lado de fora e estica a peça; os
+ * lados retos compridos não mudam. Sem lado comprido nos quatro lados (curva, arco), não há retângulo.
+ */
+export function physicalSidesRectangle(outline) {
+  const box = boundsOf(outline), vertical = [], horizontal = [];
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length];
+    if (a[0] === b[0] && Math.abs(b[1] - a[1]) >= box.height * .2) vertical.push(a[0]);
+    else if (a[1] === b[1] && Math.abs(b[0] - a[0]) >= box.width * .2) horizontal.push(a[1]);
+  });
+  if (vertical.length < 2 || horizontal.length < 2) return null;
+  const rect = { x0: Math.min(...vertical), x1: Math.max(...vertical), y0: Math.min(...horizontal), y1: Math.max(...horizontal) };
+  return rect.x1 - rect.x0 >= box.width * .5 && rect.y1 - rect.y0 >= box.height * .5 ? rect : null;
+}
+
+/** Recorta o contorno no retângulo (Sutherland–Hodgman); o que passa para fora encosta na borda. */
+function clipToRectangle(points, r) {
+  const sides = [
+    [p => p[0] >= r.x0, (a, b) => [r.x0, a[1] + (b[1] - a[1]) * (r.x0 - a[0]) / (b[0] - a[0])]],
+    [p => p[0] <= r.x1, (a, b) => [r.x1, a[1] + (b[1] - a[1]) * (r.x1 - a[0]) / (b[0] - a[0])]],
+    [p => p[1] >= r.y0, (a, b) => [a[0] + (b[0] - a[0]) * (r.y0 - a[1]) / (b[1] - a[1]), r.y0]],
+    [p => p[1] <= r.y1, (a, b) => [a[0] + (b[0] - a[0]) * (r.y1 - a[1]) / (b[1] - a[1]), r.y1]],
+  ];
+  let out = points;
+  for (const [inside, meet] of sides) {
+    const input = out; out = [];
+    input.forEach((b, i) => {
+      const a = input[(i + input.length - 1) % input.length];
+      if (inside(b)) { if (!inside(a)) out.push(meet(a, b)); out.push(b); }
+      else if (inside(a)) out.push(meet(a, b));
+    });
+    if (!out.length) return [];
+  }
+  return tidyContour(out);
+}
+
+/**
+ * Cantos do contorno. Descontar meio traço arredonda o canto de dentro de um entalhe com raio de meio
+ * traço, e o canto de fora pode sair chanfrado (as linhas do Promob terminam sem ponta): sobra uma
+ * escadinha. Entre dois lados retos compridos, o trecho curto perto do encontro deles vira o canto
+ * vivo; um degrau curto entre dois lados paralelos vira degrau reto na parede dele. Curva e chanfro
+ * maiores que meio traço ficam como estão. `pixel`: mm por pixel; `inset`: meio traço em pixels.
+ */
+export function squareContourCorners(path, { pixel, inset }) {
+  const n = Array.isArray(path) ? path.length : 0;
+  if (n < 5 || !(pixel > 0) || !(inset >= 0)) return path;
+  const near = 1.5 * pixel, reach = (inset + 2.5) * pixel, minLong = (inset + 2) * pixel;
+  const sides = path.map((a, i) => {
+    const b = path[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    const axis = length >= minLong ? (Math.abs(dy) <= near ? 'h' : Math.abs(dx) <= near ? 'v' : null) : null;
+    return { a, b, length, axis, at: axis === 'h' ? (a[1] + b[1]) / 2 : axis === 'v' ? (a[0] + b[0]) / 2 : null };
+  });
+  const long = sides.flatMap((side, i) => side.axis ? [i] : []);
+  if (long.length < 2) return path;
+  const result = [];
+  long.forEach((i, k) => {
+    const j = long[(k + 1) % long.length], A = sides[i], B = sides[j], between = [], inner = [];
+    for (let m = (i + 1) % n; ; m = (m + 1) % n) { between.push(path[m]); if (m === j) break; inner.push(sides[m]); }
+    if (A.axis !== B.axis) {
+      const corner = A.axis === 'h' ? [B.at, A.at] : [A.at, B.at];
+      if (between.every(p => Math.hypot(p[0] - corner[0], p[1] - corner[1]) <= reach)) { result.push(corner); return; }
+    } else if (Math.abs(A.at - B.at) > near) {
+      const along = A.axis === 'h' ? 0 : 1, values = between.map(p => p[along]);
+      const walls = inner.filter(side => Math.abs(side.b[along] - side.a[along]) <= side.length * .5).sort((a, b) => b.length - a.length);
+      if (walls.length && Math.max(...values) - Math.min(...values) <= reach * 2) {
+        const at = (walls[0].a[along] + walls[0].b[along]) / 2;
+        result.push(...(along === 0 ? [[at, A.at], [at, B.at]] : [[A.at, at], [B.at, at]]));
+        return;
+      }
+    }
+    result.push(...between);
+  });
+  const squared = tidyContour(result, 1e-6), before = Math.abs(area(path)), after = Math.abs(area(squared));
+  return squared.length >= 3 && Math.abs(after - before) <= before * .05 ? squared : path;
+}
+
+// Régua, filete e afastador estreitos: o Promob desenha a peça como uma barra cheia (o traço de cima
+// encosta no de baixo, sem branco dentro) e a grossura da barra não segue a escala. A barra comprida e
+// cheia que atravessa o desenho é a peça: o comprimento vem dela e a largura, das medidas do PCP.
+function solidBarOutline(image, dimensions, smaller = 0) {
+  const [F, G] = dimensions, longest = Math.max(F, G), shortest = Math.min(F, G);
+  if (longest < shortest * 8) return null;
+  const { width, mask } = image;
+  let inks;
+  try { inks = components(mask, width, image.height); } catch { return null; }
+  for (const c of inks.sort((a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height))) {
+    const horizontal = c.width >= c.height, length = horizontal ? c.width : c.height;
+    if (length < (horizontal ? width : image.height) * .5 || length < smaller * 3) return null;
+    // Miolo da barra: linhas (ou colunas) com tinta em quase todo o comprimento; seta de veio e cota grudadas ficam de fora.
+    const counts = new Map();
+    for (const p of c.pixels) { const x = p % width, y = (p - x) / width, key = horizontal ? y : x; counts.set(key, (counts.get(key) || 0) + 1); }
+    const core = [...counts].filter(([, n]) => n >= length * .9).map(([key]) => key).sort((a, b) => a - b);
+    if (!core.length || core.at(-1) - core[0] + 1 !== core.length || length < core.length * 8) continue;
+    let from = Infinity, to = -Infinity;
+    for (const p of c.pixels) { const x = p % width, y = (p - x) / width, key = horizontal ? y : x; if (key >= core[0] && key <= core.at(-1)) { const v = horizontal ? x : y; from = Math.min(from, v); to = Math.max(to, v); } }
+    const span = to - from + 1, thick = span * shortest / longest, middle = (core[0] + core.at(-1) + 1) / 2;
+    const region = horizontal ? { x: from - .5, y: middle - .5 - thick / 2, width: span, height: thick } : { x: middle - .5 - thick / 2, y: from - .5, width: thick, height: span };
+    return { region, core: core.length };
+  }
+  return null;
+}
+
+/** Calibração e perfil a partir do contorno em pixels (o mesmo caminho para o contorno traçado e a barra cheia). */
+function calibratedContour(image, dimensions, options, { outline, region, fit, stroke, localizationPixels, clipped = false, extra = {} }) {
+  const unavailable = (reason, more = {}) => ({ status: 'unavailable', reason, ...more });
+  const { rotation, selectedAxis, error } = fit;
+  const mmPerPixel = [dimensions[selectedAxis] / region.width, dimensions[1 - selectedAxis] / region.height];
+  const localizationMm = Math.max(...mmPerPixel) * localizationPixels;
+  const calibration = { status: 'candidate', confirmed: false, source_region: region, dimensions_mm: dimensions,
+    mm_per_pixel: mmPerPixel, rotation_degrees: rotation, horizontal_axis: selectedAxis,
+    relative_aspect_error: error, clipped_stroke: clipped,
+    orientation: options.rotation_degrees == null ? 'Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.' : 'Rotação informada na conferência.',
+    uncertainty: { localization_pixels: localizationPixels, localization_mm: localizationMm, manufacturing_tolerance_mm: null } };
+  let simple = simplifyClosedContour(outline, .7);
+  // A shallow raster diagonal contains long staircases. The 1.2 px fallback is
+  // already included in the localization budget; never discard it by truncation.
+  if (simple.length > 128) simple = simplifyClosedContour(outline, 1.2);
+  if (simple.length > 128) return { calibration: unavailable('Contorno excede 128 segmentos; precisa de referência vetorial.', { source_region: region }) };
+  const traced = simple.map(p => pixelToPiece(p, calibration));
+  const { path: separated, marks: tracedMarks } = separateEdgeMarks(traced, dimensions, Math.max(...mmPerPixel) * 1.5);
+  const path = squareContourCorners(separated, { pixel: Math.max(...mmPerPixel), inset: Math.floor(stroke / 2) });
+  const edgeMarks = mergeEdgeMarks(frameEdgeMarks(image, options.rectangularFrame, calibration, stroke), tracedMarks);
+  return { calibration, edge_marks: edgeMarks, profile: { id: 'drawing-outline', type: 'profile', purpose: 'final_outline', face: 'A', path,
+    segments: fitContourSegments(path, Math.max(...mmPerPixel) * .8), estimated: true, source: { ...options.source, kind: 'raster_outline', pixel_region: region,
+      original_pixel_region: { ...region, x: region.x + (options.source?.vector_origin?.[0] || 0), y: region.y + (options.source?.vector_origin?.[1] || 0) },
+      parser_version: DRAWING_RECONSTRUCTION_VERSION, uncertainty: calibration.uncertainty } }, stroke_pixels: stroke, ...extra };
+}
+
 export function reconstructContour(image, dimensions, options = {}) {
   const { width, height, mask } = image;
   const unavailable = (reason, extra = {}) => ({ status: 'unavailable', reason, ...extra });
   if (!Array.isArray(dimensions) || dimensions.length !== 3 || !dimensions.every(positive)) return { calibration: unavailable('Medidas do PCP indisponíveis.') };
+  const fitOf = (region, localizationPixels) => {
+    const errors = [0, 1].map(axis => Math.abs(Math.log(region.width / region.height / (dimensions[axis] / dimensions[1 - axis]))));
+    const rotation = [0, 90, 180, 270].includes(options.rotation_degrees) ? options.rotation_degrees : errors[0] <= errors[1] ? 0 : 90;
+    const selectedAxis = rotation % 180 ? 1 : 0;
+    return { rotation, selectedAxis, error: errors[selectedAxis], maxError: Math.max(.025, localizationPixels / region.width + localizationPixels / region.height) };
+  };
+  const solidBar = (smaller = 0) => {
+    const bar = solidBarOutline(image, dimensions, smaller);
+    if (!bar) return null;
+    const { region } = bar, stroke = Math.max(1, Math.min(bar.core, 4)), localizationPixels = stroke / 2 + 1.2, fit = fitOf(region, localizationPixels);
+    const outline = [[region.x, region.y], [region.x + region.width, region.y], [region.x + region.width, region.y + region.height], [region.x, region.y + region.height]];
+    return calibratedContour(image, dimensions, options, { outline, region, fit, stroke, localizationPixels, extra: { solid_bar: true } });
+  };
   const blanks = components(mask, width, height, v => !v).filter(c => !c.border);
   const fill = filledInterior(mask, width, height);
   const candidates = components(fill, width, height).filter(c => c.width >= 20 && c.height >= 8 && c.pixels.length > 128)
     .filter(c => blanks.some(b => b.pixels.length > 64 && b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height))
     .sort((a, b) => b.pixels.length - a.pixels.length);
-  if (!candidates.length) return { calibration: unavailable('Contorno físico fechado não identificado; confira a região do desenho.') };
+  if (!candidates.length) return solidBar() || { calibration: unavailable('Contorno físico fechado não identificado; confira a região do desenho.') };
   const candidate = candidates[0], stroke = strokeWidth(image, candidate);
   const solid = new Uint8Array(mask.length); for (const p of candidate.pixels) solid[p] = 1;
   let outline = boundary(insetMask(solid, width, height, Math.floor(stroke / 2)), width, height);
@@ -332,47 +495,24 @@ export function reconstructContour(image, dimensions, options = {}) {
     const snap = (v, a, b) => v <= a + stroke / 2 + 1 ? a : v >= b - stroke / 2 - 1 ? b : v;
     return [snap(x, frame.x, frame.x + frame.width), snap(y, frame.y, frame.y + frame.height)];
   });
-  outline = outline.filter((p, i) => i === 0 || p.some((v, j) => v !== outline[i - 1][j]));
-  if (outline.length > 1 && outline[0].every((v, i) => v === outline.at(-1)[i])) outline.pop();
-  let changed = true;
-  while (changed && outline.length > 3) {
-    changed = false;
-    outline = outline.filter((b, i) => {
-      const a = outline[(i + outline.length - 1) % outline.length], c = outline[(i + 1) % outline.length];
-      if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) < 1e-9) { changed = true; return false; }
-      return true;
-    });
-  }
+  outline = tidyContour(outline);
   if (outline.length < 3) return { calibration: unavailable('Perímetro degenerado.') };
-  const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
-  const region = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
-  const errors = [0, 1].map(axis => Math.abs(Math.log(region.width / region.height / (dimensions[axis] / dimensions[1 - axis]))));
-  const axis = errors[0] <= errors[1] ? 0 : 1;
-  const rotation = [0, 90, 180, 270].includes(options.rotation_degrees) ? options.rotation_degrees : axis ? 90 : 0;
-  const selectedAxis = rotation % 180 ? 1 : 0;
   const localizationPixels = stroke / 2 + 1.2;
-  const maxError = Math.max(.025, localizationPixels / region.width + localizationPixels / region.height);
-  if (errors[selectedAxis] > maxError) return { calibration: unavailable('Proporção do desenho diverge das medidas do PCP.', { source_region: region,
-    dimension_conflicts: [{ pcp_mm: dimensions.slice(0, 2), drawing_aspect: region.width / region.height, relative_aspect_error: errors[selectedAxis] }] }) };
+  let region = boundsOf(outline), fit = fitOf(region, localizationPixels);
+  // Seta da face de alinhamento grudada no canto: a peça é o retângulo dos lados retos compridos,
+  // quando ele bate com as medidas do PCP melhor que o contorno inteiro.
+  const sides = physicalSidesRectangle(outline);
+  if (sides && (sides.x0 - region.x > stroke || region.x + region.width - sides.x1 > stroke || sides.y0 - region.y > stroke || region.y + region.height - sides.y1 > stroke)) {
+    const clipped = clipToRectangle(outline, sides);
+    if (clipped.length >= 4) {
+      const clippedRegion = boundsOf(clipped), clippedFit = fitOf(clippedRegion, localizationPixels);
+      if (clippedFit.error <= clippedFit.maxError && (fit.error > fit.maxError || clippedFit.error < fit.error / 2)) { outline = clipped; region = clippedRegion; fit = clippedFit; }
+    }
+  }
+  if (fit.error > fit.maxError) return solidBar(Math.max(candidate.width, candidate.height)) || { calibration: unavailable('Proporção do desenho diverge das medidas do PCP.', { source_region: region,
+    dimension_conflicts: [{ pcp_mm: dimensions.slice(0, 2), drawing_aspect: region.width / region.height, relative_aspect_error: fit.error }] }) };
   if (candidates[1]?.pixels.length > candidate.pixels.length * .8) return { calibration: unavailable('Mais de um contorno físico candidato; selecione a região na conferência.') };
-  const mmPerPixel = [dimensions[selectedAxis] / region.width, dimensions[1 - selectedAxis] / region.height];
-  const calibration = { status: 'candidate', confirmed: false, source_region: region, dimensions_mm: dimensions,
-    mm_per_pixel: mmPerPixel, rotation_degrees: rotation, horizontal_axis: selectedAxis,
-    relative_aspect_error: errors[selectedAxis], clipped_stroke: candidate.border,
-    orientation: options.rotation_degrees == null ? 'Pelos eixos F/G; sentido de 180° e face sujeitos à conferência.' : 'Rotação informada na conferência.',
-    uncertainty: { localization_pixels: localizationPixels, localization_mm: Math.max(...mmPerPixel) * localizationPixels, manufacturing_tolerance_mm: null } };
-  let simple = simplifyClosedContour(outline, .7);
-  // A shallow raster diagonal contains long staircases. The 1.2 px fallback is
-  // already included in the localization budget; never discard it by truncation.
-  if (simple.length > 128) simple = simplifyClosedContour(outline, 1.2);
-  if (simple.length > 128) return { calibration: unavailable('Contorno excede 128 segmentos; precisa de referência vetorial.', { source_region: region }) };
-  const traced = simple.map(p => pixelToPiece(p, calibration));
-  const { path, marks: tracedMarks } = separateEdgeMarks(traced, dimensions, Math.max(...mmPerPixel) * 1.5);
-  const edgeMarks = mergeEdgeMarks(frameEdgeMarks(image, options.rectangularFrame, calibration, stroke), tracedMarks);
-  return { calibration, edge_marks: edgeMarks, profile: { id: 'drawing-outline', type: 'profile', purpose: 'final_outline', face: 'A', path,
-    segments: fitContourSegments(path, Math.max(...mmPerPixel) * .8), estimated: true, source: { ...options.source, kind: 'raster_outline', pixel_region: region,
-      original_pixel_region: { ...region, x: region.x + (options.source?.vector_origin?.[0] || 0), y: region.y + (options.source?.vector_origin?.[1] || 0) },
-      parser_version: DRAWING_RECONSTRUCTION_VERSION, uncertainty: calibration.uncertainty } }, stroke_pixels: stroke };
+  return calibratedContour(image, dimensions, options, { outline, region, fit, stroke, localizationPixels, clipped: candidate.border });
 }
 
 function groups(values) {
@@ -426,6 +566,12 @@ export function rectangularDrawingFrame(image) {
   const left = sides.find(side => Math.abs(side[0] - first.x) < longest * 0.04);
   const right = sides.findLast(side => Math.abs(side[1] - (first.x + first.width - 1)) < longest * 0.04);
   if (!left || !right || right[0] - left[1] < 20) return null;
+  // A moldura é a última tinta de cada lado. Tinta logo além da faixa (a linha de baixo passando sob
+  // um entalhe raso, que soma com a linha do entalhe numa fileira cheia) quer dizer que a faixa achada
+  // é o encontro de duas linhas: ajustar o contorno nela apagaria o entalhe.
+  const rowInk = y => { if (y < 0 || y >= height) return 0; let n = 0; for (let x = left[0]; x <= right[1]; x++) n += mask[y * width + x] ? 1 : 0; return n / (right[1] - left[0] + 1); };
+  const columnInk = x => { if (x < 0 || x >= width) return 0; let n = 0; for (let y = top[0]; y <= bottom[1]; y++) n += mask[y * width + x] ? 1 : 0; return n / (bottom[1] - top[0] + 1); };
+  if (rowInk(top[0] - 1) > .5 || rowInk(bottom[1] + 1) > .5 || columnInk(left[0] - 1) > .5 || columnInk(right[1] + 1) > .5) return null;
   return { left, right, top, bottom, x: (left[0] + left[1]) / 2, y: (top[0] + top[1]) / 2,
     width: (right[0] + right[1] - left[0] - left[1]) / 2,
     height: (bottom[0] + bottom[1] - top[0] - top[1]) / 2,

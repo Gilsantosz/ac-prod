@@ -24,7 +24,7 @@ describe('drawing reconstruction against measured sources',()=>{
   if(item.name==='curva') {expect(ray(result.geometry,item.dimensions,2,2)).toBeUndefined();expect(drawing.profile.segments.some(s=>s.type==='arc')).toBe(true);}
   if(item.name==='entalhe-perimetro') {
     expect(ray(result.geometry,item.dimensions,120,100)).toBeUndefined();
-    expect(ray(result.geometry,item.dimensions,120,74)).toBe(9);
+    expect(ray(result.geometry,item.dimensions,120,74)).toBeCloseTo(9,6);
     expect(ray(result.geometry,item.dimensions,120,77)).toBeUndefined();
   }
   if(item.name==='rasgo-aberto') {expect(ray(result.geometry,item.dimensions,5,80)).toBeUndefined();expect(ray(result.geometry,item.dimensions,130,80)).toBe(9);}

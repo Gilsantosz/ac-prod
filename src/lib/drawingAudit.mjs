@@ -126,5 +126,19 @@ export function formatDrawingAuditDetail(detail) {
     `retangulos ${detail.rects}`, detail.name ? `"${detail.name}"` : ''].filter(Boolean).join(' ');
 }
 
+/**
+ * Família da peça pelo nome: até 5 palavras antes da primeira medida, sem as que têm número
+ * ("PTA INF ESQ 2D MODELO TOPO BRANCO 572X18X506.5" → "PTA INF ESQ MODELO TOPO").
+ * Serve para os exemplos de um motivo virem de peças diferentes, não de 3 cores da mesma régua.
+ */
+export function drawingAuditFamily(name) {
+  const words = String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().split(/\s+/).filter(Boolean), family = [];
+  for (const word of words) {
+    if (/\d+(?:[.,]\d+)?X\d/.test(word) || family.length === 5) break;
+    if (!/\d/.test(word)) family.push(word);
+  }
+  return family.join(' ') || '(sem nome)';
+}
+
 /** Motivo que pede olhar o desenho: recusa, erro, formato, contorno diferente ou marca sem modelo. */
 export const isDrawingAuditProblem = key => /^(leitura: (?!candidate)|erro:|formato:|vetor:|arquivo ausente|contorno não retangular|marcas sem modelo|furos da biblioteca recusados|3D: furos não escavados)/.test(key);

@@ -42,7 +42,7 @@ const tables = {
   ],
 };
 
-function fakeClient() {
+function fakeClient(source = tables) {
   const reads = [], downloads = [];
   return {
     reads, downloads,
@@ -55,7 +55,7 @@ function fakeClient() {
         range(from, to) { state.range = [from, to]; return builder; },
         abortSignal() { return builder; },
         then(resolve, reject) {
-          let data = (tables[table] || []).filter(item => state.filters.every(([column, value]) => item[column] === value));
+          let data = (source[table] || []).filter(item => state.filters.every(([column, value]) => item[column] === value));
           if (state.order) { const [column, ascending] = state.order; data = [...data].sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (ascending ? 1 : -1)); }
           if (state.head) return Promise.resolve({ count: data.length, error: null }).then(resolve, reject);
           if (state.range) data = data.slice(state.range[0], state.range[1] + 1);
@@ -120,6 +120,26 @@ describe('conferência no navegador', () => {
     expect(report.cancelled).toBe(true);
     expect(report.processed).toBeLessThan(3);
     expect(drawingAuditReportText(report)).toContain('INTERROMPIDA');
+  });
+
+  it('exemplos de um motivo vêm de famílias diferentes e o relatório conta as famílias', async () => {
+    const names = [...Array.from({ length: 7 }, (_, i) => `REGUA 2720X30X15X30MM COR ${i}`), 'PTA INF ESQ 2D MODELO TOPO BRANCO 572X18X506.5', 'LATERAL ESQUERDA 800X530X15X530MM'];
+    const many = {
+      promob_import_batches: [{ id: 'B9', created_at: '2026-12-05' }],
+      pcp_piece_images: names.map((_, i) => ({ id: 10 + i, batch_id: 'B9', file_key: `D${i}.BMP`, storage_path: `b9/D${i}.BMP`, sha256: `s${i}` })),
+      pcp_import_rows: names.map((_, i) => ({ batch_id: 'B9', ...row(`70${i}`, `D${i}.BMP`, '350', '152', '15') })),
+      production_pieces: names.map((name, i) => ({ pcp_import_batch_id: 'B9', ...piece(`70${i}`, 350, 152, 15, { piece_name: name }) })),
+    };
+    const refuse = () => {
+      const worker = { terminate: vi.fn(), postMessage({ id, item }) { setTimeout(() => worker.onmessage?.({ data: { id, counts: [['leitura: unavailable — Proporção do desenho diverge das medidas do PCP.', item.code, 1]], detail: null, ms: 1 } })); } };
+      return worker;
+    };
+    const report = await runDrawingAudit({ mode: 'all', client: fakeClient(many), createWorker: refuse, workers: 1 });
+    const key = 'leitura: unavailable — Proporção do desenho diverge das medidas do PCP.';
+    expect(report.examples).toHaveLength(6);
+    expect(new Set(report.examples.map(example => example.family))).toEqual(new Set(['REGUA', 'PTA INF ESQ MODELO TOPO', 'LATERAL ESQUERDA']));
+    expect(report.families).toEqual([{ key, families: [['REGUA', 7], ['LATERAL ESQUERDA', 1], ['PTA INF ESQ MODELO TOPO', 1]] }]);
+    expect(drawingAuditReportText(report)).toContain(`Famílias por motivo (peças pelo nome)\n${key}\n      7  REGUA\n      1  LATERAL ESQUERDA`);
   });
 
   it('um conferidor travado vira erro do desenho e é trocado', async () => {
