@@ -245,6 +245,15 @@ export function detectFrameEdgeMarks(image, frame, stroke = 3) {
     { side: 'left', from: inner.top + margin, to: inner.bottom - margin, length: spanY, reach: spanX, at: (t, d) => ink(inner.left + d, t), point: t => [x0 + inner.left, y0 + t] },
     { side: 'right', from: inner.top + margin, to: inner.bottom - margin, length: spanY, reach: spanX, at: (t, d) => ink(inner.right - d, t), point: t => [x0 + inner.right, y0 + t] },
   ];
+  // Símbolos que atravessam a moldura (seta da face de alinhamento, cotas) continuam do lado de
+  // fora da faixa; a meia-lua do furo de topo fica só do lado de dentro.
+  const raw = (x, y) => x >= 0 && y >= 0 && x < image.width && y < image.height && image.mask[y * image.width + x] === 1;
+  const outer = {
+    top: t => raw(x0 + t, frame.top[0] - 1) || raw(x0 + t, frame.top[0] - 2),
+    bottom: t => raw(x0 + t, frame.bottom[1] + 1) || raw(x0 + t, frame.bottom[1] + 2),
+    left: t => raw(frame.left[0] - 1, y0 + t) || raw(frame.left[0] - 2, y0 + t),
+    right: t => raw(frame.right[1] + 1, y0 + t) || raw(frame.right[1] + 2, y0 + t),
+  };
   const result = [];
   for (const { side, from, to, length, reach, at, point } of sides) {
     const maxDepth = Math.max(4, Math.min(length, reach) * .12), maxWidth = Math.max(8, length * .12), minDepth = Math.max(2, Math.round(stroke * .35));
@@ -257,7 +266,8 @@ export function detectFrameEdgeMarks(image, frame, stroke = 3) {
       const crown = run.filter(v => v >= peak * .8), center = (i + j) / 2, top = i + run.indexOf(peak);
       // Cúpula: base larga, topo que afina (um traço reto tem a mesma largura até o fim) e pico perto do meio.
       if (width >= 4 && width <= maxWidth && peak <= maxDepth && peak >= width * .3 && peak <= width * .85
-        && crown.length <= width * .8 && Math.abs(top - center) <= width * .3 && fillOf(run, width, peak) >= .62) {
+        && crown.length <= width * .8 && Math.abs(top - center) <= width * .3 && fillOf(run, width, peak) >= .62
+        && !Array.from({ length: width + 2 }, (_, k) => from + i - 1 + k).some(outer[side])) {
         result.push({ side, center: point(from + center), width, depth: peak });
       }
       i = j;

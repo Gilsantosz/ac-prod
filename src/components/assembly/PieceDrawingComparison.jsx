@@ -16,6 +16,7 @@ export default function PieceDrawingComparison({ piece, document, mesh, onOperat
   const calibrated = calibration?.status === 'candidate';
   const annotations = drawing?.annotations || [];
   const applied = mesh?.appliedOperationIds || [];
+  const libraryApplied = applied.filter(id => id.startsWith('biblioteca-')).length;
   const onKey = (event, annotation) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOperationSelect?.(annotation); } };
   return <section aria-label="Conferência 3D sobre o desenho original" className="min-w-0 space-y-3 rounded-lg border border-border p-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">3D sobre o desenho original</h4>
@@ -44,7 +45,7 @@ export default function PieceDrawingComparison({ piece, document, mesh, onOperat
     {calibration?.clipped_stroke && <p className="text-xs text-amber-700 dark:text-amber-300">O traço alcança o limite da imagem. O perímetro fechado e a proporção permitem a prévia, com precisão limitada pela espessura do traço.</p>}
     {calibration?.reason && <p role="status" className="text-xs">{calibration.reason}</p>}
     {calibration?.dimension_conflicts?.map((conflict, index) => <p role="alert" key={index} className="text-xs">Conflito {conflict.axis || 'de proporção'}: PCP {Array.isArray(conflict.pcp_mm) ? conflict.pcp_mm.join(' × ') : number(conflict.pcp_mm)} mm; cadastro {number(conflict.registered_mm)} mm{conflict.drawing_aspect && `; proporção da imagem ${number(conflict.drawing_aspect)}`}.</p>)}
-    <p className="text-xs">Malha: {applied.length ? applied.map(id => id === 'drawing-outline' ? 'contorno do desenho' : id).join(', ') : 'medidas cadastradas'}. {technical.pendingOperations.length} operação(ões) técnica(s) pendente(s).</p>
+    <p className="text-xs">Malha: {applied.length ? [...applied.filter(id => !id.startsWith('biblioteca-')).map(id => id === 'drawing-outline' ? 'contorno do desenho' : id), libraryApplied > 0 && `${libraryApplied} furo(s) da biblioteca da marcenaria`].filter(Boolean).join(', ') : 'medidas cadastradas'}. {technical.pendingOperations.length} operação(ões) técnica(s) pendente(s).</p>
     {references.map(reference => <details key={reference.id} className="rounded border border-border p-2 text-xs"><summary className="cursor-pointer break-all">{reference.name} · face {reference.face} · r{reference.revision} · {reference.operations.length} parâmetros de operações</summary>
       <p className="mt-2">Origem e orientação do programa pendentes. Valores lidos do arquivo são preservados na conferência técnica.</p>
       {reference.conflicts.map(conflict => <p role="alert" key={conflict.axis}>Conflito {conflict.axis}: PCP {number(conflict.pcp_mm)} mm; referência {number(conflict.reference_mm)} mm.</p>)}

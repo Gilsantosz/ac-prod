@@ -7,10 +7,21 @@ import { SANDWICH_SKIN_MM, SCENE_VIEWS, TONE_COLORS, clipPlanes, dimensionGeomet
 import { preparePieceMesh } from '@/lib/pieceReconstructionClient';
 import PieceDrawingComparison from './PieceDrawingComparison';
 import { generateSurfaceTexture, generatedTextureMapping } from '@/lib/pieceSurfaceTexture.mjs';
+import { isLibraryOperation, withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
 import './pieceViewer.css';
 const faces=['X+','X-','Y+','Y-','A','B','core'];
 const directions={A:[0,0,1],B:[0,0,-1],'X+':[1,0,0],'X-':[-1,0,0],'Y+':[0,1,0],'Y-':[0,-1,0]};
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
+// Marca de centro redonda, como o furo no desenho (o ponto padrão do WebGL é quadrado).
+let dotTexture=null;
+function roundDot(){
+  if(dotTexture)return dotTexture;
+  const n=64,data=new Uint8Array(n*n*4);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,edge=(1-Math.hypot(x+.5-n/2,y+.5-n/2)/(n/2))*n/4;data[i]=data[i+1]=data[i+2]=255;data[i+3]=Math.round(255*Math.min(1,Math.max(0,edge)));}
+  dotTexture=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);dotTexture.needsUpdate=true;return dotTexture;
+}
+// Peça sozinha na tela: a marca fica sobre a chapa (a superfície inclinada cortava o disco); marcas de faces de costas já somem.
+const dotMaterial=(color,size,depthTest=true)=>new THREE.PointsMaterial({color,size,map:roundDot(),transparent:true,alphaTest:.05,sizeAttenuation:false,depthTest,depthWrite:false});
 // Marcas de usinagem em tamanho real, na cor do estado: vermelho = passante, azul = cego,
 // âmbar = pendente de conferência. Furos de topo ficam tracejados. Nunca são ampliadas.
 function faceShape(op,dimensions){
@@ -66,6 +77,8 @@ const mm=v=>finite(v)?v.toLocaleString('pt-BR',{maximumFractionDigits:2}):'—';
 const posText=op=>{const x=op.x??op.path?.[0]?.[0],y=op.y??op.path?.[0]?.[1];return finite(x)&&finite(y)?`${mm(x)} ; ${mm(y)}`:'—';};
 const markTag=op=>op.type==='hole'?'Marca':op.type==='pocket'?'Perfil':'Traço';
 const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+// Documento da peça para o 3D: sem operações cadastradas, a biblioteca da marcenaria lê a descrição e os furos do desenho.
+const sourceFor=(part,byPiece)=>part&&withWoodworkingLibrary(part.piece,byPiece?.[part.piece.id]||part.piece.technical||part.technical);
 
 export default function PieceScene({parts,selectedId,onSelect,isolated=false,transparent=false,separation=0,technicalByPiece,onOperationSelect,sidebarTop=null,onReview}) {
   const container=useRef(null),shell=useRef(null),stage=useRef(null),side=useRef(null),api=useRef(null),selection=useRef(onSelect),operationSelection=useRef(onOperationSelect),ids=useId();
@@ -75,7 +88,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   const [overrides,setOverrides]=useState({}),[text,setText]=useState(''),[textOut,setTextOut]=useState(null);
   const activeRef=useRef(null),dimEls=useRef([]),explodeAnimation=useRef(0),pendingFocus=useRef(null),[fullscreen,setFullscreen]=useState(false);activeRef.current=activeKey;
   const selectedPart=parts.find(part=>part.piece.id===selectedId)||parts[0];
-  const selectedSource=selectedPart&&(technicalByPiece?.[selectedPart.piece.id]||selectedPart.piece.technical||selectedPart.technical);
+  const selectedSource=sourceFor(selectedPart,technicalByPiece);
   const selectedDocument=useMemo(()=>selectedPart?normalizeTechnicalDocument(selectedPart.piece,selectedSource):null,[selectedPart?.piece,selectedSource]);
   const selectedLayers=selectedDocument?.dimensions&&selectedPart?sandwichLayers(selectedPart.piece,selectedDocument.dimensions):null;
   const layersAvailable=Boolean(selectedLayers)&&!(selectedPart.piece.drawing_reconstruction?.profile?.path?.length>4)&&parts.length===1;
@@ -83,7 +96,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   // Estado de exibição lido pela cena sem refazê-la: ligar cotas, marcas, fita ou raio-X não reconstrói a malha.
   const viewRef=useRef(null);viewRef.current={...show,opacity:opacityPct,explode:explodePct,layerOn,solo,panelOn};
   const meshInputs = useMemo(() => parts.filter(part => part.piece.id === selectedPart?.piece.id).map(part => {
-    const source = technicalByPiece?.[part.piece.id] || part.piece.technical || part.technical;
+    const source = sourceFor(part, technicalByPiece);
     const piece = { ...part.piece, drawing_vector: undefined, drawing_references: undefined,
       drawing_reference_evidence: undefined, drawing_dimensions: undefined,
       drawing_reconstruction: part.piece.drawing_reconstruction && { ...part.piece.drawing_reconstruction, dimension_crops: undefined } };
@@ -93,7 +106,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   const meshInputsRef = useRef(meshInputs); meshInputsRef.current = meshInputs;
   const sceneInputs = useRef(null); sceneInputs.current = { parts, technicalByPiece, selectedDocument };
   const sceneKey = JSON.stringify(parts.map(part => [part.piece.id, part.position, part.rotation,
-    technicalModelSignature(part.piece, technicalByPiece?.[part.piece.id] || part.piece.technical || part.technical),
+    technicalModelSignature(part.piece, sourceFor(part, technicalByPiece)),
     part.piece.drawing_edges, part.piece.drawing_reconstruction?.annotations || part.piece.drawing_holes?.holes]));
   const [prepared, setPrepared] = useState(null);
   const meshCache = useRef(new Map());
@@ -114,7 +127,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       .catch(cause => { if (!controller.signal.aborted) setPrepared({ key: meshKey, error: cause.message }); });
     return () => controller.abort();
   }, [meshKey]);
-  const selectedMesh = prepared?.key === meshKey && prepared.results?.get(technicalModelSignature(selectedPart?.piece, technicalByPiece?.[selectedPart?.piece.id] || selectedPart?.piece.technical || selectedPart?.technical));
+  const selectedMesh = prepared?.key === meshKey && prepared.results?.get(technicalModelSignature(selectedPart?.piece, selectedSource));
   // Vistas de face e de topo dependem só das medidas estruturadas, por isso estão sempre disponíveis.
   const effectiveProjection=projection;
   useEffect(()=>{
@@ -131,7 +144,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     const scene=new THREE.Scene(),perspective=new THREE.PerspectiveCamera(38,1,.01,1000000),orthographic=new THREE.OrthographicCamera(-1000,1000,1000,-1000,.01,1000000);
     const camera=effectiveProjection==='perspective'?perspective:orthographic,controls=new OrbitControls(camera,renderer.domElement);
     controls.enableDamping=false;controls.enableRotate=effectiveProjection==='perspective';controls.screenSpacePanning=true;
-    const markItems=[],activeTargets=[];
+    const markItems=[],activeTargets=[],alone=parts.length===1||isolated;
     let dimsGroup=null,dimAnchors=null,dimOffset=0,chosenMesh=null,slabs=null;const slabMeshes=[],chosenMaterials=[],bandMaterials=[];
     // Planos de corte proporcionais à distância: sem cintilação nem partes cortadas ao aproximar ou afastar.
     const fitClip=()=>{const {near,far}=clipPlanes(camera.position.distanceTo(controls.target));if(camera.near!==near||camera.far!==far){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}};
@@ -159,7 +172,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     // Marca com posição na peça: some quando a face fica de costas para a câmera (se tiver normal).
     const track=(object,mesh,normal,point)=>{markItems.push({object,mesh,normal,point});};
     parts.forEach((part,index)=>{
-      const source=technicalByPiece?.[part.piece.id]||part.piece.technical||part.technical,chosen=part.piece.id===selectedId,simplified=parts.length>24&&!chosen;
+      const source=sourceFor(part,technicalByPiece),chosen=part.piece.id===selectedId,simplified=parts.length>24&&!chosen;
       const renderSource=source;
       if(renderSource!==source&&source?.operations?.length)sceneNotices.push('No conjunto com mais de 24 peças, usinagens das demais ocorrências são simplificadas. Selecione uma peça para conferir suas operações.');
       const signature=technicalModelSignature(part.piece,renderSource);
@@ -220,7 +233,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       if(chosen&&doc.frameConfirmed)for(const op of [...doc.operations.filter(op=>op.type!=='profile'),...doc.annotations]){
         const x=Number.isFinite(op.x)?op.x:op.path?.[0]?.[0],y=Number.isFinite(op.y)?op.y:op.path?.[0]?.[1],point=technicalFacePoint(op.face,dimensions,x,y,-.03);
         if(!point?.every(Number.isFinite))continue;
-        const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...point)]),material=new THREE.PointsMaterial({color:doc.operations.some(p=>p.id===op.id)?0x087fff:0xf59e0b,size:6,sizeAttenuation:false,depthTest:true,depthWrite:false});
+        const geometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...point)]),material=dotMaterial(doc.operations.some(p=>p.id===op.id)?0x087fff:0xf59e0b,6,!alone);
         const marker=new THREE.Points(geometry,material),validatedMark=doc.operations.some(p=>p.id===op.id),baseColor=validatedMark?TONE_COLORS[operationTone(op,true).tone]:TONE_COLORS.pending;material.color.set(baseColor);
         marker.renderOrder=3;marker.userData={operation:op,pieceId:part.piece.id};resources.push(geometry,material);mesh.add(marker);markerObjects.push(marker);
         const normal=technicalFaceFrame(op.face,dimensions)?.normal||[0,0,1];
@@ -254,7 +267,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
           const points = (op.path?.length ? op.path : [[op.x, op.y]]).map(([x,y]) => technicalFacePoint(face, dimensions, x, y, -.06));
           if (!points.every(p => p?.every(Number.isFinite))) continue;
           const geometry = new THREE.BufferGeometry().setFromPoints(points.map(p => new THREE.Vector3(...p)));
-          const material = points.length === 1 ? new THREE.PointsMaterial({ color: TONE_COLORS.pending, size: 8, sizeAttenuation: false, depthWrite: false })
+          const material = points.length === 1 ? dotMaterial(TONE_COLORS.pending, 8, !alone)
             : new THREE.LineDashedMaterial({ color: TONE_COLORS.pending, dashSize: Math.max(...dimensions) / 100, gapSize: Math.max(...dimensions) / 180, depthWrite: false });
           const marker = points.length === 1 ? new THREE.Points(geometry, material) : new THREE.Line(geometry, material);
           marker.computeLineDistances?.(); marker.userData = { operation: op, pieceId: part.piece.id }; marker.renderOrder = 6;
@@ -384,8 +397,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     let program=0,mark=0;
     return [...programs,...marks].map(item=>{
       const key=operationKey(item.op),patch=overrides[key],op=patch?{...item.op,...patch}:item.op,tone=item.validated?operationTone(op,true):{tone:'pending',label:'Pendente'};
-      const known=op.through===true?'Passante':op.through===false?'Cego':null,label=item.validated?tone.label:known?`${known} · ${patch?'simulação':'prévia'}`:'Pendente';
-      return {key,op,base:patch?{...item.op,...patch}:item.op,validated:item.validated,mark:item.mark,tone:tone.tone,label,simulated:Boolean(patch),number:item.mark?`M${++mark}`:`P${++program}`,
+      const known=op.through===true?'Passante':op.through===false?'Cego':null,library=item.validated&&isLibraryOperation(item.op),label=item.validated?library?`${tone.label} · biblioteca`:tone.label:known?`${known} · ${patch?'simulação':'prévia'}`:'Pendente';
+      return {key,op,base:patch?{...item.op,...patch}:item.op,validated:item.validated,library,mark:item.mark,tone:tone.tone,label,simulated:Boolean(patch),number:item.mark?`M${++mark}`:`P${++program}`,
         tag:item.mark?markTag(op):OP_LABEL[op.type]||op.type,face:op.face||op.display_face||'—',position:posText(op),size:finite(op.diameter)?mm(op.diameter):finite(op.width)?mm(op.width):'—',
         depth:op.through===true?'passa':mm(op.depth),pendingNames:(op.pending_parameters||[]).map(name=>PENDING_NAME[name]||name)};
     });
@@ -404,6 +417,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   if(selectedDocument?.appearance.label)notes.push([selectedDocument.appearance.label,false]);
   if(selectedDocument?.appearance.edgeLabel)notes.push([selectedDocument.appearance.edgeLabel,false]);
   for(const notice of notices)notes.push([notice,true]);
+  for(const note of selectedSource?.library?.notes||[])notes.push([note,true]);
   if(layersAvailable)notes.push([`Camadas ilustrativas do tamburato: chapa ${SANDWICH_SKIN_MM} mm + miolo ${selectedLayers.core} mm + chapa ${SANDWICH_SKIN_MM} mm = ${selectedLayers.thickness} mm. Usinagens não são aplicadas nas camadas.`,true]);
   const hasHoles=rows.some(row=>row.op.type==='hole');
   const dimensionTexts=dimensions?[mm(dimensions[0]),mm(dimensions[1]),mm(dimensions[2])].map(value=>`${value} mm`):[];
@@ -464,8 +478,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
               <div><span>{activeRow.op.type==='hole'||!finite(activeRow.op.width)?'Diâmetro (mm)':'Largura (mm)'}</span><output>{activeRow.size}</output></div>
               <div><span>Profundidade (mm)</span><output>{activeRow.depth}</output></div>
               <div><span>Face</span><output>{activeRow.face}</output></div>
-              <p className="pv-say wide">{activeRow.validated?'Valores conferidos na geometria; a peça foi escavada com eles.':`Valores ${activeRow.simulated?'simulados pelo texto':'de prévia'}${activeRow.pendingNames.length?` · pendente: ${activeRow.pendingNames.join(', ')}`:''}. A peça só é escavada depois da conferência.`}</p>
-              {onReview&&!activeRow.validated&&<div className="wide"><button type="button" className="pv-btn alt" onClick={onReview}>Conferir operações, material e veio</button></div>}
+              <p className="pv-say wide">{activeRow.library?`Valores da biblioteca da marcenaria (${activeRow.op.source.label})${activeRow.op.source.defaults?.length?`; padrão de referência: ${activeRow.op.source.defaults.join(', ')}`:''}. A peça foi escavada só nesta tela; confira na revisão técnica para gravar.`:activeRow.validated?'Valores conferidos na geometria; a peça foi escavada com eles.':`Valores ${activeRow.simulated?'simulados pelo texto':'de prévia'}${activeRow.pendingNames.length?` · pendente: ${activeRow.pendingNames.join(', ')}`:''}. A peça só é escavada depois da conferência.`}</p>
+              {onReview&&(!activeRow.validated||activeRow.library)&&<div className="wide"><button type="button" className="pv-btn alt" onClick={onReview}>Conferir operações, material e veio</button></div>}
             </div>:<p className="pv-say">Toque numa linha ou numa marca na peça para selecionar e aproximar.</p>}
           </>:<p className="pv-say">{selectedPart?.piece?.drawing_holes?.reason||'Nenhuma usinagem cadastrada para esta peça.'} Para furação exata (diâmetro e profundidade), envie os programas da máquina na Biblioteca de referências.</p>}
         </section>

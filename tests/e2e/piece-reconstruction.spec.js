@@ -6,7 +6,8 @@ import { buildConsultationView, decorateConsultationPieces } from '../../src/lib
 
 test.use({ serviceWorkers: 'block' });
 const samples = [
-  { id: '00000000-0000-4000-8000-000000000901', code: '10139376', name: 'Lateral', dimensions: [350,152,15], file: 'GAV00329397A', material: 'MDF OFF WHITE SUAVE 2F', programs: ['GAV00329397A','GAV00329397B'] },
+  // A descrição pede furo passante: a biblioteca da marcenaria escava as seis marcas do desenho.
+  { id: '00000000-0000-4000-8000-000000000901', code: '10139376', name: 'Lateral gaveta C/ FUR PASSANTE', dimensions: [350,152,15], file: 'GAV00329397A', material: 'MDF OFF WHITE SUAVE 2F', programs: ['GAV00329397A','GAV00329397B'] },
   { id: '00000000-0000-4000-8000-000000000902', code: '10138495', name: 'Fundo', dimensions: [2180,620,6], file: 'FUN00096107A', material: 'MDF ITAPUA EW ULTRA 2F', programs: ['', ''] },
   // Lateral com seis meias-luas coladas na fita: furos de topo pendentes, contorno retangular.
   { id: '00000000-0000-4000-8000-000000000903', code: '10223109', name: 'Lateral esquerda', dimensions: [400,420,15], file: 'LAT00223109A', material: 'MDF CINZA FOSSIL', programs: ['', ''] },
@@ -94,6 +95,12 @@ for (const width of [1440,390]) test(`reconstrução dos originais PCP ${width}`
     await expect(comparison.getByRole('button',{name:/Conferir desenho-furo-/})).toHaveCount(sample.code==='10139376'?6:0);
     await expect(comparison.getByRole('button',{name:/Conferir desenho-topo-/})).toHaveCount(sample.code==='10223109'?6:0);
     await expect(comparison.getByText('Conferindo cotas do desenho neste aparelho…')).toHaveCount(0,{timeout:45000});
+    const panel=modal.getByRole('complementary',{name:'Painel técnico da peça',exact:true});
+    await expect(panel.getByText('Passante · biblioteca',{exact:true})).toHaveCount(sample.code==='10139376'?6:0);
+    if(sample.code==='10139376'){
+      await expect(comparison).toContainText('6 furo(s) da biblioteca da marcenaria',{timeout:30000});
+      await expect(panel).toContainText('Furo descrito: 6 furos passantes Ø5 mm');
+    }
     expect(await page.evaluate(()=>window.__pieceCanvas===document.querySelector('[role="dialog"] canvas'))).toBe(true);
     const projection=await comparison.locator('svg > path[fill="#0284c7"]').getAttribute('d');
     expect(projection.length).toBeGreaterThan(20);

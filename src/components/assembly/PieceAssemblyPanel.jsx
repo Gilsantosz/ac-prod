@@ -5,6 +5,7 @@ import { usePageAccess } from '@/hooks/usePageAccess';
 import { assemblyWorkspace } from '@/lib/pieceAssemblyService';
 import { pieceBoxDimensions } from '@/lib/pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument } from '@/lib/pieceTechnicalModel.mjs';
+import { withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
 import { technicalWorkspace, loadPieceDrawingReferences } from '@/lib/pieceTechnicalService';
 import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
 import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
@@ -45,7 +46,10 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   if (!current || !pieceBoxDimensions(current.piece)) return <p role="status" className="p-4 text-sm">Medidas válidas não disponíveis para gerar o 3D desta ocorrência. Consulte o detalhamento e confira o cadastro.</p>;
   const dimensionsText = pieceBoxDimensions(current.piece).join(' × ');
   const marks = current.piece.drawing_reconstruction?.annotations?.length || 0;
-  const chips = [grainLabel(technical.grain), marks > 0 && `${marks} marca(s) de furo no desenho`, technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} pendente(s) de conferência`].filter(Boolean);
+  // Furos que a biblioteca da marcenaria explicou pela descrição da peça (só na tela, a conferir).
+  const library = withWoodworkingLibrary(current.piece, documents[current.piece.id] || current.piece.technical || current.technical)?.library;
+  const libraryHoles = library?.models?.reduce((sum, model) => sum + model.count, 0) || 0;
+  const chips = [grainLabel(technical.grain), marks > 0 && `${marks} marca(s) de furo no desenho`, libraryHoles > 0 && `${libraryHoles} furo(s) pela biblioteca`, technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} pendente(s) de conferência`].filter(Boolean);
   // Ficha da peça: primeira seção do painel lateral do 3D (mesmo desenho do protótipo aprovado).
   const sidebarTop = <section>
     <h2>Peça</h2>
@@ -54,7 +58,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
     <dl className="pv-facts">
       <dt>Medidas</dt><dd>{dimensionsText} mm</dd>
       <dt>Material</dt><dd>{current.piece.material || 'Material não informado'}</dd>
-      <dt>Origem</dt><dd>{technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : current.piece.drawing_reconstruction?.profile ? 'Contorno calibrado pelo desenho · aproximação visual.' : 'Geometria simplificada pelas medidas.'}{technical.pendingOperations.length > 0 && ` ${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</dd>
+      <dt>Origem</dt><dd>{libraryHoles > 0 ? `Contorno calibrado pelo desenho; ${libraryHoles} furo(s) pela biblioteca da marcenaria (${library.models.map(model => model.label).join(', ')}), a conferir.` : technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : current.piece.drawing_reconstruction?.profile ? 'Contorno calibrado pelo desenho · aproximação visual.' : 'Geometria simplificada pelas medidas.'}{technical.pendingOperations.length > 0 && ` ${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</dd>
     </dl>
     {chips.length > 0 && <div className="pv-chips">{chips.map(chip => <span key={chip} className="pv-chip">{chip}</span>)}</div>}
     {showModule && <p className="pv-say">{current.location}</p>}
