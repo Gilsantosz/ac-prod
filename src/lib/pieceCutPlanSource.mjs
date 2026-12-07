@@ -92,6 +92,8 @@ export function cutPlanAttributes(piece, row) {
 export function grainLabel(grain) {
   if (!grain) return 'Sentido do veio não informado.';
   if (grain.state === 'validated') return grain.mode === 'none' ? 'Veio conferido · sem veio' : `Veio conferido · ${grain.angle}°`;
+  if (grain.state === 'source' && grain.source?.kind === 'drawing_grain_arrows')
+    return `Veio ${grain.mode === 'transverse' ? 'na largura (L)' : 'ao longo do comprimento (C)'}, pelas setas do desenho do PCP (${grain.glyphs || 'setas'}).`;
   if (grain.state === 'source' && grain.mode === 'longitudinal') return 'Veio ao longo do comprimento (C), conforme coluna S do CSV/plano de corte.';
   if (grain.state === 'source' && grain.mode === 'none') return 'Material sem veio, conforme CSV/plano de corte.';
   if (grain.state === 'free') return 'Veio sem trava no plano de corte: direção real não definida.';

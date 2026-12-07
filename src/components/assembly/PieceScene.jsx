@@ -399,7 +399,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       const key=operationKey(item.op),patch=overrides[key],op=patch?{...item.op,...patch}:item.op,tone=item.validated?operationTone(op,true):{tone:'pending',label:'Pendente'};
       const known=op.through===true?'Passante':op.through===false?'Cego':null,library=item.validated&&isLibraryOperation(item.op),label=item.validated?library?`${tone.label} · biblioteca`:tone.label:known?`${known} · ${patch?'simulação':'prévia'}`:'Pendente';
       return {key,op,base:patch?{...item.op,...patch}:item.op,validated:item.validated,library,mark:item.mark,tone:tone.tone,label,simulated:Boolean(patch),number:item.mark?`M${++mark}`:`P${++program}`,
-        tag:item.mark?markTag(op):OP_LABEL[op.type]||op.type,face:op.face||op.display_face||'—',position:posText(op),size:finite(op.diameter)?mm(op.diameter):finite(op.width)?mm(op.width):'—',
+        tag:item.mark?markTag(op):op.type==='pocket'&&op.through===true?'Recorte':OP_LABEL[op.type]||op.type,face:op.face||op.display_face||'—',position:posText(op),size:finite(op.diameter)?mm(op.diameter):finite(op.width)?mm(op.width):'—',
         depth:op.through===true?'passa':mm(op.depth),pendingNames:(op.pending_parameters||[]).map(name=>PENDING_NAME[name]||name)};
     });
   },[selectedDocument,selectedPart?.piece.drawing_reconstruction,selectedPart?.piece.drawing_holes,overrides]);

@@ -344,6 +344,56 @@ function diagonalTrace(image, blob, stroke) {
   return [[cx+min*ux,cy+min*uy],[cx+max*ux,cy+max*uy]];
 }
 
+/**
+ * Direção de um glifo de seta de veio ("<", ">", "^", "v"): a ponta fica só no meio da faixa
+ * de um lado e as duas pernas ficam nas pontas do outro, com vazio entre elas. Triângulo cheio
+ * (seta da face de alinhamento), letra "A" (tem barra entre as pernas) e textos não passam.
+ */
+function chevronDirection(image, blob) {
+  if (blob.touches || blob.w < 5 || blob.h < 5 || blob.w > 64 || blob.h > 64 || blob.w > blob.h * 2.2 || blob.h > blob.w * 2.2) return null;
+  const fill = blob.count / (blob.w * blob.h);
+  if (fill < 0.15 || fill > 0.62) return null;
+  const { width, mask } = image;
+  // along = eixo para onde a seta aponta; across = eixo das pernas.
+  const test = (horizontal, tipFirst) => {
+    const along = horizontal ? blob.w : blob.h, across = horizontal ? blob.h : blob.w;
+    const ink = (a, c) => mask[(blob.y + (horizontal ? c : a)) * width + blob.x + (horizontal ? a : c)] === 1;
+    const band = (from, to) => { const hits = []; for (let a = Math.floor(from); a < Math.ceil(to); a++) for (let c = 0; c < across; c++) if (ink(a, c)) hits.push(c / (across - 1)); return hits; };
+    const tip = tipFirst ? band(0, along * 0.25) : band(along * 0.75, along), legs = tipFirst ? band(along * 0.75, along) : band(0, along * 0.25);
+    if (!tip.length || tip.some(c => c < 0.2 || c > 0.8)) return false;
+    if (!legs.some(c => c < 0.3) || !legs.some(c => c > 0.7) || legs.some(c => c > 0.4 && c < 0.6)) return false;
+    // Sem barra ligando as pernas na metade aberta (o "A" tem).
+    for (let a = Math.floor(along * (tipFirst ? 0.4 : 0.15)); a < Math.ceil(along * (tipFirst ? 0.85 : 0.6)); a++) {
+      let run = 0;
+      for (let c = 0; c < across; c++) { run = ink(a, c) ? run + 1 : 0; if (run >= across * 0.6) return false; }
+    }
+    return true;
+  };
+  return test(true, true) ? '<' : test(true, false) ? '>' : test(false, true) ? '^' : test(false, false) ? 'v' : null;
+}
+
+/**
+ * Setas do veio no meio da peça ("<< >>" ou "^^ vv"): pelo menos dois glifos do mesmo eixo,
+ * lado a lado nesse eixo. Devolve o eixo da imagem ('x' ou 'y') ou null se não houver ou se
+ * houver setas nos dois eixos.
+ */
+export function drawingGrainArrows(image, blobs) {
+  const glyphs = blobs.map(blob => ({ blob, d: chevronDirection(image, blob) })).filter(g => g.d);
+  const aligned = (family, horizontal) => {
+    const list = glyphs.filter(g => family.includes(g.d));
+    return list.filter(g => list.some(o => o !== g && (horizontal
+      ? Math.abs((g.blob.y + g.blob.h / 2) - (o.blob.y + o.blob.h / 2)) <= Math.max(g.blob.h, o.blob.h) / 2 && Math.abs(g.blob.x - o.blob.x) <= Math.max(g.blob.w, o.blob.w) * 6
+      : Math.abs((g.blob.x + g.blob.w / 2) - (o.blob.x + o.blob.w / 2)) <= Math.max(g.blob.w, o.blob.w) / 2 && Math.abs(g.blob.y - o.blob.y) <= Math.max(g.blob.h, o.blob.h) * 6)));
+  };
+  const x = aligned('<>', true), y = aligned('^v', false);
+  if (!x.length === !y.length) return null;
+  const used = x.length ? x : y;
+  const order = [...used].sort((a, b) => x.length ? a.blob.x - b.blob.x : a.blob.y - b.blob.y).map(g => g.d).join('');
+  return { axis: x.length ? 'x' : 'y', glyphs: order.replace(/([<^])([>v])/g, '$1 $2'),
+    region: { x: Math.min(...used.map(g => g.blob.x)), y: Math.min(...used.map(g => g.blob.y)),
+      width: Math.max(...used.map(g => g.blob.x + g.blob.w)) - Math.min(...used.map(g => g.blob.x)), height: Math.max(...used.map(g => g.blob.y + g.blob.h)) - Math.min(...used.map(g => g.blob.y)) } };
+}
+
 const edgeMarkPoint = (mark, dims) => mark.side === 'X-' ? [0, mark.along] : mark.side === 'X+' ? [dims[0], mark.along] : mark.side === 'Y-' ? [mark.along, 0] : [mark.along, dims[1]];
 
 /** The same calibrated perimeter/marks feed 3D, the original overlay and technical review. */
@@ -359,6 +409,10 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
     w: Math.ceil(r.width + stroke), h: Math.ceil(r.height + stroke) };
   frame.w = Math.min(frame.w, image.width - frame.x); frame.h = Math.min(frame.h, image.height - frame.y);
   const blobs = interiorBlobs(image, frame, rectangularFrame);
+  // Setas do veio: não são usinagem; dizem o sentido da madeira (eixo da imagem → eixo da peça).
+  const arrows = drawingGrainArrows(image, blobs), grainAxis = arrows ? (arrows.axis === 'x' ? calibration.horizontal_axis : 1 - calibration.horizontal_axis) : null;
+  const grain = arrows ? { state: 'source', mode: grainAxis === 0 ? 'longitudinal' : 'transverse', angle: grainAxis === 0 ? 0 : 90, axis: grainAxis === 0 ? 'F' : 'G', glyphs: arrows.glyphs,
+    source: { ...options.source, kind: 'drawing_grain_arrows', name: 'Setas de veio do desenho do PCP', pixel_region: arrows.region } } : null;
   const rejected = [];
   const dots = blobs.flatMap(blob => {
     if (isFilledDot(image, blob, frame)) return [blob];
@@ -457,7 +511,7 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   calibration.dimension_conflicts = conflicts;
   // A conflicting occurrence cannot borrow another set of scales silently.
   if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
-  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis,
+  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain,
     edge_sides: edge.sides || [], uncertainty_mm: calibration.uncertainty.localization_mm,
     reason: holes.length || edgeHoles.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.' };
 }

@@ -66,6 +66,25 @@ describe('cut-plan attributes read from the CSV row', () => {
     const conferred = { state: 'validated', mode: 'transverse', source: 'Conferência' };
     expect(effectiveGrain(piece, { grain: conferred })).toMatchObject({ state: 'validated', angle: 90 });
   });
+
+  it('as setas do desenho dão o veio quando o CSV não trava; discordância com a trava vira conferência', () => {
+    const drawn = mode => ({ calibration: { status: 'candidate' }, grain: { state: 'source', mode, angle: mode === 'transverse' ? 90 : 0, axis: mode === 'transverse' ? 'G' : 'F',
+      glyphs: mode === 'transverse' ? '^^ vv' : '<< >>', source: { kind: 'drawing_grain_arrows', name: 'Setas de veio do desenho do PCP' } } });
+    const free = cutPlanAttributes(back, { ...backRow, raw_cells: backRow.raw_cells.map((v, i) => i === 18 ? '0' : v) });
+    // Madeira sem trava no plano de corte: as setas "^^ vv" dizem que o veio corre na largura.
+    const grain = effectiveGrain({ ...back, cut_plan: free, drawing_reconstruction: drawn('transverse') }, {});
+    expect(grain).toMatchObject({ state: 'source', mode: 'transverse', angle: 90 });
+    expect(grainLabel(grain)).toBe('Veio na largura (L), pelas setas do desenho do PCP (^^ vv).');
+    expect(technicalAppearance({ ...back, cut_plan: free, drawing_reconstruction: drawn('transverse') }, {}).generated.directionKnown).toBe(true);
+    // Sem linha do CSV, o desenho sozinho também orienta.
+    expect(effectiveGrain({ ...back, drawing_reconstruction: drawn('longitudinal') }, {})).toMatchObject({ mode: 'longitudinal', angle: 0 });
+    // Trava do CSV ao longo de F e setas na largura: não escolhe sozinho.
+    const locked = effectiveGrain({ ...back, cut_plan: cutPlanAttributes(back, backRow), drawing_reconstruction: drawn('transverse') }, {});
+    expect(locked).toMatchObject({ state: 'conflict', angle: null });
+    expect(grainLabel(locked)).toMatch(/Veio pendente: a trava de veio do CSV/);
+    // Material liso (coluna S = 0): as setas não inventam madeira.
+    expect(effectiveGrain({ ...side, cut_plan: cutPlanAttributes(side, sideRow), drawing_reconstruction: drawn('longitudinal') }, {})).toMatchObject({ mode: 'none' });
+  });
 });
 
 describe('Duratex catalogue palette', () => {

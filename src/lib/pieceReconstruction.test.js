@@ -65,11 +65,15 @@ describe('drawing reconstruction against measured sources',()=>{
   expect(left.map(h=>h.y)).toEqual(expect.arrayContaining([expect.closeTo(37,0),expect.closeTo(100,0),expect.closeTo(132,0)]));
   const slot=r.annotations.find(a=>a.type==='slot');expect(slot.y).toBeCloseTo(13,0);expect(slot.width).toBeNull();
   expect(r.profile.path).toHaveLength(4);expect(r.uncertainty_mm).toBeLessThan(4);
+  // "<< >>" no meio da peça: veio ao longo do comprimento (F = 350), e as setas não viram marca.
+  expect(r.grain).toMatchObject({state:'source',mode:'longitudinal',angle:0,axis:'F',glyphs:'<< >>'});
+  expect(r.annotations).toHaveLength(7);
  });
  it('uses the real back-panel BMP, preserving its rectangular outline and annotations',()=>{
   const bytes=readFileSync('tests/fixtures/piece-reconstruction/10138495.bmp');
   const r=reconstructDrawing(decodeMonoBmp(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)),null,[2180,620,6]);
   expect(r.profile.path).toHaveLength(4);expect(r.annotations).toEqual([]);expect(r.calibration.clipped_stroke).toBe(true);
+  expect(r.grain).toMatchObject({mode:'longitudinal',glyphs:'<< >>'});
   const built=buildPieceTechnicalGeometry(pieceFor([2180,620,6],r));expect(built.appliedOperationIds).toEqual(['drawing-outline']);built.geometry.dispose();
  });
 });
@@ -104,10 +108,35 @@ describe('furos de topo na moldura', () => {
     }
     expect(edge.every(a => a.type === 'hole' && a.state === 'pending' && a.diameter === null && a.depth === null && a.through === null)).toBe(true);
     expect(edge.every(a => a.y === 7.5)).toBe(true);
+    // Desenho girado (420 na horizontal): "^^ vv" na vertical da imagem é o comprimento F = 400.
+    expect(r.calibration.rotation_degrees).toBe(90);
+    expect(r.grain).toMatchObject({ mode: 'longitudinal', axis: 'F', glyphs: '^^ vv' });
     // Marca pendente nunca é escavada: o modelo continua uma chapa retangular inteira.
     const built = buildPieceTechnicalGeometry(pieceFor([400, 420, 15], r));
     expect(built.appliedOperationIds).toEqual(['drawing-outline']);
     built.geometry.dispose();
+  });
+  it('lê as setas do veio e não confunde com o "A" da face de alinhamento nem com triângulo cheio', () => {
+    // Glifos de 16 px desenhados com traço de 3 px: chevrons, letra A e seta cheia.
+    const glyph = (image, kind, ox, oy, size = 16) => {
+      const line = (x0, y0, x1, y1) => { for (let t = 0; t <= 1; t += 1 / 64) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = Math.round(ox + x0 + (x1 - x0) * t) + dx, y = Math.round(oy + y0 + (y1 - y0) * t) + dy; image.mask[y * image.width + x] = 1; } };
+      const s = size - 1, m = s / 2;
+      if (kind === '<') { line(0, m, s, 0); line(0, m, s, s); } else if (kind === '>') { line(s, m, 0, 0); line(s, m, 0, s); }
+      else if (kind === '^') { line(m, 0, 0, s); line(m, 0, s, s); } else if (kind === 'v') { line(m, s, 0, 0); line(m, s, s, 0); }
+      else if (kind === 'A') { line(m, 0, 0, s); line(m, 0, s, s); line(m / 2, s * .65, s - m / 2, s * .65); }
+      else for (let y = 0; y <= s; y++) for (let x = Math.round(y / 2); x <= s - Math.round(y / 2); x++) image.mask[(oy + y) * image.width + ox + x] = 1;
+    };
+    const draw = glyphs => { const image = ringFrame({ width: 420, height: 300 }); for (const [kind, x, y] of glyphs) glyph(image, kind, x, y); return image; };
+    // 420 × 300 px para 420 × 300 mm (sem giro): "^^ vv" é a largura G.
+    const across = reconstructDrawing(draw([['^', 210, 120], ['^', 210, 140], ['v', 210, 170], ['v', 210, 190]]), null, [420, 300, 18]);
+    expect(across.calibration.rotation_degrees).toBe(0);
+    expect(across.grain).toMatchObject({ mode: 'transverse', angle: 90, axis: 'G', glyphs: '^^ vv' });
+    expect(reconstructDrawing(draw([['<', 170, 150], ['<', 190, 150], ['>', 230, 150], ['>', 250, 150]]), null, [420, 300, 18]).grain).toMatchObject({ mode: 'longitudinal', glyphs: '<< >>' });
+    // Letra "A", triângulo cheio e um chevron sozinho não dão veio; setas nos dois eixos ficam sem veio (confira).
+    expect(reconstructDrawing(draw([['A', 200, 150], ['A', 200, 175], ['T', 240, 150]]), null, [420, 300, 18]).grain).toBeNull();
+    expect(reconstructDrawing(draw([['<', 170, 150]]), null, [420, 300, 18]).grain).toBeNull();
+    expect(reconstructDrawing(draw([['<', 170, 150], ['<', 190, 150], ['^', 300, 100], ['^', 300, 120]]), null, [420, 300, 18]).grain).toBeNull();
   });
   it('detects solid and hollow half-round marks on the inner line at every size', () => {
     for (const hollow of [false, true]) {

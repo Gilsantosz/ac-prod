@@ -146,7 +146,14 @@ export function effectiveGrain(piece, document) {
   const conferred = technicalGrain(document?.grain);
   if (conferred.state === 'validated') return conferred;
   const fromPlan = piece?.cut_plan?.grain;
-  if (fromPlan && ['source', 'free', 'conflict'].includes(fromPlan.state)) return { ...fromPlan };
+  // Setas "<< >>" / "^ v" do desenho do PCP: completam o CSV quando ele não trava o veio.
+  const drawn = piece?.drawing_reconstruction?.calibration?.status === 'candidate' && piece.drawing_reconstruction.grain?.state === 'source'
+    && ['longitudinal', 'transverse'].includes(piece.drawing_reconstruction.grain.mode) ? piece.drawing_reconstruction.grain : null;
+  if (fromPlan?.state === 'source' && fromPlan.mode === 'longitudinal' && drawn?.mode === 'transverse')
+    return { state: 'conflict', mode: 'unknown', angle: null, axis: null, source: fromPlan.source, reason: 'a trava de veio do CSV (coluna S) segue o comprimento, mas as setas do desenho apontam a largura.' };
+  if (fromPlan?.state === 'source') return { ...fromPlan };
+  if (drawn) return { ...drawn };
+  if (fromPlan && ['free', 'conflict'].includes(fromPlan.state)) return { ...fromPlan };
   return conferred;
 }
 
@@ -235,7 +242,7 @@ export function technicalTextureMapping(appearance, sample) {
 export function technicalModelSignature(piece, document) {
   const normalized = normalizeTechnicalDocument(piece, document);
   return JSON.stringify({ dimensions: normalized.dimensions, frame: normalized.frame, operations: normalized.operations,
-    material: document?.material,base_material:piece?.material,base_color:piece?.color,grain: document?.grain,cut_plan_grain:piece?.cut_plan?.grain, edges: normalized.edges,
+    material: document?.material,base_material:piece?.material,base_color:piece?.color,grain: document?.grain,cut_plan_grain:piece?.cut_plan?.grain,drawing_grain:piece?.drawing_reconstruction?.grain?.mode, edges: normalized.edges,
     annotations:normalized.annotations,reconstruction:piece?.drawing_reconstruction?.profile,drawing:document?.drawing||document?.drawing_revision,revision: document?.revision, source_revision: document?.source_revision });
 }
 

@@ -5,12 +5,14 @@
  *
  * Os valores vêm de padrões de mercado e ficam identificados como "biblioteca", nunca como
  * conferidos: o 3D escava a peça com eles só na tela; nada é gravado na revisão técnica.
- * Marcas que nenhum modelo explica continuam pendentes (âmbar), como antes.
+ * O último modelo ("Furação do desenho") segue o próprio desenho: toda marca que nenhum
+ * modelo nomeado explica vira furo, canal ou recorte na posição e no tamanho desenhados, com
+ * a profundidade de referência marcada como "confira". Só traços soltos (sem par) ficam pendentes.
  */
 import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument, RENDER_OPERATION_LIMIT, technicalFaceFrame } from './pieceTechnicalModel.mjs';
 
-export const WOODWORKING_LIBRARY_VERSION = 'marcenaria-1';
+export const WOODWORKING_LIBRARY_VERSION = 'marcenaria-2';
 export const WOODWORKING_SOURCE_KIND = 'woodworking_library';
 const MAX_OPERATIONS = RENDER_OPERATION_LIMIT;
 const finite = n => typeof n === 'number' && Number.isFinite(n);
@@ -84,18 +86,55 @@ export function pieceDescriptionText(piece) {
   return [...new Set([piece?.piece_name, piece?.description].map(value => String(value ?? '').trim()).filter(Boolean))].join(' · ');
 }
 
-/** Marcas de furo do desenho: ponto (símbolo, fora de escala), círculo (em escala) ou meia-lua de topo. */
+const pathOk = (path, count) => Array.isArray(path) && path.length >= count && path.every(p => Array.isArray(p) && p.length === 2 && p.every(finite));
+const polygonArea = path => Math.abs(path.reduce((sum, p, i) => sum + p[0] * path[(i + 1) % path.length][1] - p[1] * path[(i + 1) % path.length][0], 0)) / 2;
+const isFaceHole = c => c.kind === 'dot' || c.kind === 'ring';
+
+/**
+ * Marcas do desenho que a biblioteca sabe ler: ponto (símbolo), círculo (em escala), meia-lua
+ * de topo, par de linhas paralelas (canal) e contorno fechado interno (recorte ou rebaixo).
+ * Tamanhos em mm vêm da escala do próprio desenho (mm por pixel de cada eixo da imagem).
+ */
 function holeCandidates(piece, dims) {
   const reconstruction = piece?.drawing_reconstruction || piece?.drawing_holes;
   const marks = reconstruction?.annotations || reconstruction?.holes || [];
-  const scale = reconstruction?.calibration?.mm_per_pixel;
-  return marks.filter(mark => mark?.type === 'hole' && finite(mark.x) && finite(mark.y) && mark.id).map(mark => {
-    const edge = Boolean(mark.edge_mark) || ['X-', 'X+', 'Y-', 'Y+'].includes(mark.face);
-    const kind = edge ? 'edge' : mark.source?.kind === 'raster_circle' ? 'ring' : 'dot';
-    const region = mark.source?.pixel_region;
-    const size = kind === 'ring' && region && Array.isArray(scale) && scale.every(finite) ? (region.width * scale[0] + region.height * scale[1]) / 2 : null;
-    return { mark, kind, face: edge ? mark.face : 'A', x: mark.x, y: mark.y, size, edgeDistance: edge ? null : Math.min(mark.x, dims[0] - mark.x, mark.y, dims[1] - mark.y) };
+  const scale = reconstruction?.calibration?.mm_per_pixel, scaled = Array.isArray(scale) && scale.length === 2 && scale.every(finite);
+  const stroke = finite(reconstruction?.stroke_pixels) ? reconstruction.stroke_pixels : 0;
+  return marks.filter(mark => mark?.id).flatMap(mark => {
+    const region = mark.source?.pixel_region, measured = region && scaled ? (region.width * scale[0] + region.height * scale[1]) / 2 : null;
+    if (mark.type === 'hole' && finite(mark.x) && finite(mark.y)) {
+      const edge = Boolean(mark.edge_mark) || ['X-', 'X+', 'Y-', 'Y+'].includes(mark.face);
+      const kind = edge ? 'edge' : mark.source?.kind === 'raster_circle' ? 'ring' : 'dot';
+      return [{ mark, kind, face: edge ? mark.face : 'A', x: mark.x, y: mark.y, size: kind === 'ring' ? measured : null,
+        edgeDistance: edge ? null : Math.min(mark.x, dims[0] - mark.x, mark.y, dims[1] - mark.y) }];
+    }
+    // Canal: as duas linhas são as bordas dele; a largura é a distância entre os eixos das linhas.
+    if (mark.type === 'slot' && mark.source?.kind === 'raster_parallel_lines' && pathOk(mark.path, 2) && region && scaled) {
+      const across = region.width >= region.height ? (region.height - stroke) * scale[1] : (region.width - stroke) * scale[0];
+      return across > 0 ? [{ mark, kind: 'slot', face: 'A', path: mark.path.slice(0, 2), width: across, stroke: stroke * Math.max(...scale) }] : [];
+    }
+    if (mark.type === 'pocket' && mark.source?.kind === 'raster_internal_profile' && pathOk(mark.path, 3)) {
+      return [{ mark, kind: 'pocket', face: 'A', path: mark.path, stroke: scaled ? stroke * Math.max(...scale) : 0 }];
+    }
+    return [];
   });
+}
+
+/** Brocas de marcenaria: o tamanho desenhado vai para a broca mais próxima (até 12% de diferença). */
+const DRILLS = [3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 100];
+function drillDiameter(size) {
+  if (!(size > 0)) return null;
+  const nearest = DRILLS.reduce((best, d) => Math.abs(d - size) < Math.abs(best - size) ? d : best);
+  return Math.abs(nearest - size) <= Math.max(1, size * 0.12) ? nearest : Math.round(size);
+}
+
+/** Canal até a borda passa 1 mm para fora da face (sobrecurso), como a serra ou a fresa sai da peça. */
+function slotThrough(path, [length, width], tolerance) {
+  const snap = (value, size) => value <= tolerance ? -1 : value >= size - tolerance ? size + 1 : value;
+  const horizontal = Math.abs(path[1][0] - path[0][0]) >= Math.abs(path[1][1] - path[0][1]);
+  const out = path.map(([x, y]) => horizontal ? [tenth(snap(x, length)), tenth(y)] : [tenth(x), tenth(snap(y, width))]);
+  const overrun = out.some(([x, y]) => x < 0 || y < 0 || x > length || y > width);
+  return { path: out, overrun };
 }
 
 /** Profundidade cega que deixa pelo menos 3 mm de fundo na chapa. */
@@ -165,6 +204,8 @@ function lines32(candidates, minimum) {
 }
 
 const WITH = (reading, term) => reading.terms.has(term);
+/** Círculo de caneco: Ø25 a Ø45 desenhado em escala, até 60 mm da borda. */
+const hingeCup = c => c.kind === 'ring' && c.size >= 25 && c.size <= 45 && c.edgeDistance <= 60;
 
 /**
  * Modelos da biblioteca, na ordem em que reivindicam as marcas. Cada um diz quando se aplica,
@@ -178,7 +219,7 @@ export const WOODWORKING_MODELS = [
       if (reading.negated.has('DOBRADICA') || !(WITH(reading, 'DOBRADICA') || WITH(reading, 'PORTA'))) return [];
       const depth = blindDepth(12, dims[2]);
       if (!depth) return [];
-      return free.filter(c => c.kind === 'ring' && c.size >= 25 && c.size <= 45 && c.edgeDistance <= 60)
+      return free.filter(hingeCup)
         .map(c => ({ candidate: c, diameter: 35, depth, through: false, defaults: ['Ø35', `profundidade ${mmText(depth)}`] }));
     },
   },
@@ -210,7 +251,7 @@ export const WOODWORKING_MODELS = [
     reference: 'Painel perfurado: furos passantes em grade; Ø8 mm para pinos de madeira de 8 mm (confira o pino usado).',
     pick({ reading, dims, free }) {
       if (!WITH(reading, 'PEGBOARD')) return [];
-      const holes = free.filter(c => c.kind !== 'edge');
+      const holes = free.filter(isFaceHole);
       if (!holes.length) return [];
       const xs = regularAxis(holes.map(c => c.x), dims[0]), ys = regularAxis(holes.map(c => c.y), dims[1]);
       const diameter = reading.diameter ?? 8, defaults = reading.diameter ? [] : ['Ø8'];
@@ -269,7 +310,45 @@ export const WOODWORKING_MODELS = [
       const diameter = reading.diameter ?? 5, depth = reading.through ? null : blindDepth(reading.depth ?? 12, dims[2]);
       if (!reading.through && !depth) return [];
       const defaults = [...(reading.diameter ? [] : ['Ø5']), ...(reading.through || reading.depth ? [] : [`profundidade ${mmText(depth)}`])];
-      return free.filter(c => c.kind !== 'edge').map(c => ({ candidate: c, diameter, depth, through: reading.through, defaults }));
+      return free.filter(isFaceHole).map(c => ({ candidate: c, diameter, depth, through: reading.through, defaults }));
+    },
+  },
+  {
+    id: 'desenho', label: 'Furação do desenho',
+    reference: 'Sem modelo na descrição, a peça segue o desenho: furo, canal e recorte na posição e no tamanho desenhados. '
+      + 'Círculo vale como desenhado (em escala); ponto é símbolo: Ø8. Furo cego de 12 mm, passante em chapa até 10 mm ou a partir de Ø40; '
+      + 'furo de topo Ø8 × 20 mm; canal de 8 mm de profundidade; contorno fechado é recorte passante (fino e comprido, rebaixo de 8 mm).',
+    pick({ reading, dims, free }) {
+      const blind = blindDepth(reading.depth ?? 12, dims[2]), groove = blindDepth(8, dims[2]);
+      return free.flatMap(c => {
+        if (c.kind === 'edge') return [{ candidate: c, diameter: 8, depth: 20, through: false, defaults: ['Ø8', 'profundidade 20'] }];
+        // "Sem dobradiça" vale mais que o desenho: o círculo de caneco fica pendente para conferência.
+        if (c.kind === 'ring' && reading.negated.has('DOBRADICA') && hingeCup(c)) return [];
+        if (isFaceHole(c)) {
+          // O círculo está em escala; o ponto é símbolo (o tamanho dele não acompanha a escala da peça).
+          const drawn = c.kind === 'ring' ? drillDiameter(c.size) : null, diameter = reading.diameter ?? drawn ?? 8;
+          const through = dims[2] <= 10 || diameter >= 40 || !blind;
+          const defaults = [...(reading.diameter ? [] : [drawn ? `Ø${mmText(diameter)} pelo círculo do desenho` : 'Ø8 (o ponto do desenho é símbolo)']), through ? 'passante' : `profundidade ${mmText(blind)}`];
+          return [{ candidate: c, diameter, depth: through ? null : blind, through, defaults }];
+        }
+        if (c.kind === 'slot' && groove) {
+          const { path, overrun } = slotThrough(c.path, dims, c.stroke + 2);
+          return [{ candidate: c, path, width: tenth(c.width), depth: groove, through: false, end_style: overrun ? 'square' : 'round', overrun,
+            defaults: [`profundidade ${mmText(groove)}`, ...(overrun ? [] : ['ponta redonda'])] }];
+        }
+        if (c.kind === 'pocket') {
+          // Seta, letra ou desenho irregular não é recorte: só contorno quase retangular ou redondo.
+          const xs = c.path.map(p => p[0]), ys = c.path.map(p => p[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+          if (!(w > 0 && h > 0) || polygonArea(c.path) / (w * h) < 0.75) return [];
+          // O branco de dentro termina na linha; o corte passa no eixo dela (meio traço para fora).
+          const half = c.stroke / 2, rectangle = polygonArea(c.path) / (w * h) >= 0.97;
+          const path = rectangle ? [[Math.min(...xs) - half, Math.min(...ys) - half], [Math.max(...xs) + half, Math.min(...ys) - half], [Math.max(...xs) + half, Math.max(...ys) + half], [Math.min(...xs) - half, Math.max(...ys) + half]].map(p => p.map(tenth)) : c.path;
+          const thin = Math.max(w, h) > Math.min(w, h) * 6;
+          if (thin && !groove) return [];
+          return [{ candidate: c, path, depth: thin ? groove : null, through: !thin, defaults: [thin ? `rebaixo de ${mmText(groove)} mm` : 'recorte passante'] }];
+        }
+        return [];
+      });
     },
   },
 ];
@@ -277,6 +356,16 @@ export const WOODWORKING_MODELS = [
 /** Furo da biblioteca no formato do documento técnico (todas as chaves "conferidas" pela biblioteca, nunca pelo revisor). */
 function libraryOperation(model, item, dims) {
   const { candidate } = item, face = candidate.kind === 'edge' ? candidate.face : 'A', frame = technicalFaceFrame(face, dims);
+  const source = { name: 'Biblioteca da marcenaria', kind: WOODWORKING_SOURCE_KIND, version: WOODWORKING_LIBRARY_VERSION, model: model.id, label: model.label,
+    annotation_id: candidate.mark.id, defaults: item.defaults || [], reference: model.reference };
+  if (candidate.kind === 'slot' || candidate.kind === 'pocket') {
+    const depth = item.through ? frame.thickness : item.depth;
+    if (!(depth > 0) || (!item.through && depth >= frame.thickness)) return null;
+    const common = { id: `biblioteca-${candidate.mark.id}`, face, path: item.path, depth, through: item.through, state: 'validated', source };
+    return candidate.kind === 'slot'
+      ? { ...common, type: 'slot', width: item.width, end_style: item.end_style, confirmed: { face: true, path: true, width: true, depth: true, through: true, end_style: true, overrun: Boolean(item.overrun) } }
+      : { ...common, type: 'pocket', confirmed: { face: true, path: true, depth: true, through: true } };
+  }
   if (!frame || !(item.diameter > 0) || item.diameter >= Math.min(frame.width, frame.height)) return null;
   const radius = item.diameter / 2, fit = (value, size) => Math.min(Math.max(value, radius + 0.5), size - radius - 0.5);
   const depth = item.through ? frame.thickness : item.depth;
@@ -284,15 +373,13 @@ function libraryOperation(model, item, dims) {
   return {
     id: `biblioteca-${candidate.mark.id}`, type: 'hole', face, x: tenth(fit(item.x ?? candidate.x, frame.width)), y: tenth(fit(item.y ?? candidate.y, frame.height)),
     diameter: item.diameter, depth, through: item.through, state: 'validated',
-    confirmed: { face: true, position: true, diameter: true, depth: true, through: true },
-    source: { name: 'Biblioteca da marcenaria', kind: WOODWORKING_SOURCE_KIND, version: WOODWORKING_LIBRARY_VERSION, model: model.id, label: model.label,
-      annotation_id: candidate.mark.id, defaults: item.defaults || [], reference: model.reference },
+    confirmed: { face: true, position: true, diameter: true, depth: true, through: true }, source,
   };
 }
 
 function plural(count, one, many) { return `${count} ${count === 1 ? one : many}`; }
 
-/** Lê a descrição e as marcas do desenho e devolve os furos que a biblioteca sabe explicar. */
+/** Lê a descrição e as marcas do desenho e devolve os furos, canais e recortes que a biblioteca sabe explicar. */
 export function readPieceWithLibrary(piece, dimensions = pieceBoxDimensions(piece)) {
   const text = pieceDescriptionText(piece), reading = readDescription(text);
   const result = { version: WOODWORKING_LIBRARY_VERSION, text, normalized: reading.normalized, terms: [...reading.terms], negated: [...reading.negated],
@@ -319,19 +406,27 @@ export function readPieceWithLibrary(piece, dimensions = pieceBoxDimensions(piec
     if (!operations.length) continue;
     free = free.filter(c => !claimed.has(c));
     result.operations.push(...operations);
-    const first = operations[0], through = operations.every(op => op.through), diameters = [...new Set(operations.map(op => op.diameter))];
+    const first = operations[0], through = operations.every(op => op.through), diameters = [...new Set(operations.map(op => op.diameter).filter(finite))].sort((a, b) => a - b);
     result.models.push({ id: model.id, label: model.label, count: operations.length, through, diameters, defaults: [...new Set(operations.flatMap(op => op.source.defaults))],
       reference: model.reference, grid: picked.grid ? { x: picked.grid.x.step, y: picked.grid.y.step, centered: picked.grid.x.centered && picked.grid.y.centered } : null });
+    const defaults = result.models.at(-1).defaults, check = defaults.length ? ` Padrão de referência (${defaults.join(', ')}): confira.` : '';
+    if (model.id === 'desenho') {
+      const holes = operations.filter(op => op.type === 'hole'), edges = holes.filter(op => op.face !== 'A');
+      const parts = [holes.length - edges.length && plural(holes.length - edges.length, 'furo na face', 'furos na face'), edges.length && plural(edges.length, 'furo de topo', 'furos de topo'),
+        operations.filter(op => op.type === 'slot').length && plural(operations.filter(op => op.type === 'slot').length, 'canal', 'canais'),
+        operations.filter(op => op.type === 'pocket').length && plural(operations.filter(op => op.type === 'pocket').length, 'recorte ou rebaixo', 'recortes ou rebaixos')].filter(Boolean);
+      result.notes.push(`${model.label}: ${parts.join(', ')} na posição e no tamanho do desenho${diameters.length ? ` (${diameters.map(d => `Ø${mmText(d)}`).join('/')} mm)` : ''}.${check}`);
+      continue;
+    }
     const kind = through ? (operations.length === 1 ? 'furo passante' : 'furos passantes') : operations.every(op => !op.through) ? (operations.length === 1 ? 'furo cego' : 'furos cegos') : 'furos';
     const grid = picked.grid?.x.step || picked.grid?.y.step ? ` em grade de ${[picked.grid.x.step, picked.grid.y.step].filter(Boolean).map(mmText).join(' × ')} mm${picked.grid.x.centered && picked.grid.y.centered ? ' centralizada' : ''}` : '';
-    const defaults = result.models.at(-1).defaults;
-    result.notes.push(`${model.label}: ${operations.length} ${kind} ${diameters.map(d => `Ø${mmText(d)}`).join('/')} mm${first.through ? '' : ` com ${mmText(first.depth)} mm de profundidade`}${grid}.${defaults.length ? ` Padrão de referência (${defaults.join(', ')}): confira.` : ''}`);
+    result.notes.push(`${model.label}: ${operations.length} ${kind} ${diameters.map(d => `Ø${mmText(d)}`).join('/')} mm${first.through ? '' : ` com ${mmText(first.depth)} mm de profundidade`}${grid}.${check}`);
   }
   if (reading.negated.has('DOBRADICA')) result.notes.push('Sem dobradiça: nenhum furo de caneco aplicado.');
   if (reading.terms.has('ESPECIAL')) result.notes.push('Furação especial na descrição: confira o desenho com o programa da máquina.');
   result.pending = free.length;
   if (result.operations.length) {
-    result.notes.push('Furos da biblioteca: a peça é escavada só nesta tela, com posição lida do desenho. Confira na revisão técnica para gravar.');
+    result.notes.push('Usinagem da biblioteca: a peça é escavada só nesta tela, com posição lida do desenho. Confira na revisão técnica para gravar.');
     if (free.length) result.notes.push(`${plural(free.length, 'marca continua pendente', 'marcas continuam pendentes')}: nenhum modelo da biblioteca explica ${free.length === 1 ? 'ela' : 'elas'}.`);
   }
   return result;
