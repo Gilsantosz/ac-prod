@@ -5,6 +5,7 @@ const service = vi.hoisted(() => ({
   applyExternalPackagingChunk: vi.fn(), confirmExternalPackaging: vi.fn(), downloadExternalPackagingFile: vi.fn(),
   loadExternalPackaging: vi.fn(), previewExternalPackaging: vi.fn(), readExternalPackagingFile: vi.fn(),
   stopExternalPackaging: vi.fn(), loadExternalPackagingResolution: vi.fn(), resolveExternalPackaging: vi.fn(), refreshExternalPackagingPreview: vi.fn(), resolveExternalPackagingMany: vi.fn(),
+  loadExternalPackagingCustomerDivergences: vi.fn(), authorizeExternalPackagingCustomerDivergence: vi.fn(),
 }));
 const job = vi.hoisted(() => ({ user: null, context: null, generation: 0 }));
 const getFileJob = vi.hoisted(() => vi.fn());
@@ -1016,6 +1017,55 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
     expect(service.previewExternalPackaging).not.toHaveBeenCalled();
     await waitFor(()=>expect(screen.queryByLabelText('Pendência para revisar')).not.toBeInTheDocument());
+  });
+
+  it('shows the customer divergence and accepts it only with a supervisor or administrator password, then recalculates without applying', async () => {
+    const divergent={...summary,invalid_count:2,can_apply:false,customer_divergence_count:2,errors:['Cliente divergente da origem da peça física.']};
+    const row=(sourceRow,code)=>({source_row:sourceRow,order_number:'148132',traceability_code:code,source_machining:code,source_description:'TAMPO',source_customer:'JCA PLANEJADOS LTDA',pcp_customer:'MARIA NEQUICIANE SILVA DE FARIA'});
+    service.loadExternalPackaging.mockResolvedValue({...base,latest:divergent});
+    service.loadExternalPackagingCustomerDivergences.mockResolvedValue({import_id:'import-1',rows:[row(12,'TAMB01.00014505'),row(13,'TAMB01.00014506')]});
+    service.authorizeExternalPackagingCustomerDivergence.mockResolvedValue({authorized_count:2,authorized_role:'supervisor'});
+    service.refreshExternalPackagingPreview.mockResolvedValue({...summary,id:'accepted'});
+    renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button',{name:'Revisar prévia'}));
+    const section=await screen.findByRole('region',{name:'Divergência de cliente'});
+    expect(await within(section).findAllByText('JCA PLANEJADOS LTDA')).toHaveLength(2);
+    expect(within(section).getAllByText('MARIA NEQUICIANE SILVA DE FARIA')).toHaveLength(2);
+    expect(service.loadExternalPackagingCustomerDivergences).toHaveBeenCalledWith('import-1','sector-lsm',expect.any(AbortSignal));
+    const submit=within(section).getByRole('button',{name:/Autorizar 2 linha/});
+    expect(submit).toBeDisabled();
+    await userEvent.type(within(section).getByLabelText('E-mail do supervisor ou administrador'),'supervisor@empresa.test');
+    await userEvent.type(within(section).getByLabelText('Senha do supervisor ou administrador'),'segredo');
+    expect(submit).toBeDisabled();
+    await userEvent.type(within(section).getByLabelText('Justificativa da divergência de cliente'),'Cliente corrigido no Promob');
+    expect(submit).toBeEnabled();
+    service.loadExternalPackaging.mockResolvedValue({...base,latest:{...summary,id:'accepted'}});
+    await userEvent.click(submit);
+    await waitFor(()=>expect(service.authorizeExternalPackagingCustomerDivergence).toHaveBeenCalledWith({importId:'import-1',sourceRows:[12,13],reason:'Cliente corrigido no Promob',email:'supervisor@empresa.test',password:'segredo'},'sector-lsm'));
+    await waitFor(()=>expect(service.refreshExternalPackagingPreview).toHaveBeenCalledWith('import-1','sector-lsm'));
+    expect(service.authorizeExternalPackagingCustomerDivergence.mock.invocationCallOrder[0]).toBeLessThan(service.refreshExternalPackagingPreview.mock.invocationCallOrder[0]);
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+    await waitFor(()=>expect(screen.queryByRole('region',{name:'Divergência de cliente'})).not.toBeInTheDocument());
+  });
+
+  it('keeps the preview blocked and shows the reason when the supervisor password is refused', async () => {
+    const divergent={...summary,invalid_count:1,can_apply:false,customer_divergence_count:1};
+    service.loadExternalPackaging.mockResolvedValue({...base,latest:divergent});
+    service.loadExternalPackagingCustomerDivergences.mockResolvedValue({import_id:'import-1',rows:[{source_row:12,order_number:'148132',source_customer:'JCA PLANEJADOS LTDA',pcp_customer:'MARIA NEQUICIANE SILVA DE FARIA'}]});
+    service.authorizeExternalPackagingCustomerDivergence.mockRejectedValue(new Error('E-mail ou senha do supervisor/administrador incorretos.'));
+    renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button',{name:'Revisar prévia'}));
+    const section=await screen.findByRole('region',{name:'Divergência de cliente'});
+    await within(section).findByText('JCA PLANEJADOS LTDA');
+    await userEvent.type(within(section).getByLabelText('E-mail do supervisor ou administrador'),'supervisor@empresa.test');
+    await userEvent.type(within(section).getByLabelText('Senha do supervisor ou administrador'),'errada');
+    await userEvent.type(within(section).getByLabelText('Justificativa da divergência de cliente'),'Cliente corrigido no Promob');
+    await userEvent.click(within(section).getByRole('button',{name:/Autorizar 1 linha/}));
+    expect((await screen.findAllByText('E-mail ou senha do supervisor/administrador incorretos.')).length).toBeGreaterThan(0);
+    expect(within(section).getByLabelText('Senha do supervisor ou administrador')).toHaveValue('');
+    expect(service.refreshExternalPackagingPreview).not.toHaveBeenCalled();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
   });
 
   it('recalculates a saved preview with retained bytes and never applies it automatically', async () => {

@@ -14,8 +14,10 @@ import {
   resolveExternalPackaging,
   refreshExternalPackagingPreview,
   resolveExternalPackagingMany,
+  authorizeExternalPackagingCustomerDivergence,
 } from '@/lib/externalPackagingService';
 import ExternalPackagingResolution from './ExternalPackagingResolution';
+import ExternalPackagingCustomerDivergence from './ExternalPackagingCustomerDivergence';
 import './consultation-reference-modals.css';
 import { useExternalPackagingSession } from '@/hooks/useExternalPackagingSession';
 import { assertExternalPackagingScope } from '@/lib/externalPackagingSession';
@@ -446,6 +448,23 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
   };
 
+  // The authorization comes from the supervisor/administrator sign-in; the
+  // preview is then recalculated with the operator's own session.
+  const authorizeCustomerDivergence = async authorization => {
+    if (busy.current || !canMutate || !preview || draftDirty) return;
+    const operationScope = scope;
+    busy.current = true; setWorking(true); setError('');
+    try {
+      await authorizeExternalPackagingCustomerDivergence({ importId: preview.id, ...authorization }, sectorId);
+      if (operationScope !== currentScope.current) return;
+      await refreshExternalPackagingPreview(preview.id, sectorId);
+      if (operationScope !== currentScope.current) return;
+      setProgress(null);
+      await reload(0);
+    } catch (failure) { if (operationScope === currentScope.current) setError(failure.message); }
+    finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
+  };
+
   return <section className="block1-csv-panel space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
     <div className="block1-csv-header flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="flex flex-wrap items-center gap-2 font-semibold"><PackageCheck className="size-5" />{title}{data?.active && <span className="block1-csv-state">{stateLabels[data.active.state] || data.active.state}</span>}</h2>
@@ -525,6 +544,8 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           <td className="space-y-1 p-3">{row.piece_name ? <p>{row.piece_name}</p> : !row.source_description && <p>—</p>}
             {row.source_description && <p className="text-xs text-muted-foreground">Descrição no CSV: {row.source_description}</p>}
             {row.source_customer && <p className="text-xs text-muted-foreground">Cliente no CSV: {row.source_customer}</p>}
+            {row.match_context?.customer_divergence && <p className="text-xs text-destructive">Cliente no PCP: {row.match_context.customer_divergence.pcp_customer || 'sem cliente'} · aguarda autorização de supervisor ou administrador</p>}
+            {row.match_context?.customer_divergence_authorized && <p className="text-xs text-amber-800">Cliente no PCP: {row.match_context.pcp_customer || 'sem cliente'} · divergência autorizada por {row.match_context.authorized_by_name || 'responsável'}</p>}
           </td><td className="p-3">{row.match_method === 'order_scope' ? 'Faltante do pedido · associado por lote + pedido' : resultLabels[row.result] || row.result || 'Pendente'}</td>
           <td className="p-3">{[row.replacement_code, row.reason, row.match_context?.reason].filter(Boolean).join(' · ') || '—'}</td>
         </tr>)}</tbody>
@@ -566,6 +587,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
               <details className="csv-reference-method"><summary>Como o sistema aplica este arquivo</summary><p>A aplicação abrange o lote inteiro, independente dos filtros da consulta. As peças presentes continuam em reposição; as ausentes são concluídas e saem da fila ativa. O histórico é preservado.</p><p>A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p><p>O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas exigem correção.</p></details>
             </section>
             {preview && <div className="space-y-3 rounded-xl border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Button variant="outline" disabled={working || !canMutate} onClick={() => resolve(null)}>Recalcular arquivo salvo</Button></div><Counts summary={preview} compact />{preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}{!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Revise as associações abaixo ou corrija os dados de origem e gere uma nova prévia.</p>}{preview.can_apply && <p className="text-sm">Ao clicar em <strong>Aplicar relatório oficial</strong>, o sistema confirma o lote {data?.lot_code} e processa as baixas do complemento e as reposições dos faltantes.</p>}</div>}
+            {preview && canMutate && Number(preview.customer_divergence_count) > 0 && <ExternalPackagingCustomerDivergence importId={preview.id} sectorId={sectorId} count={Number(preview.customer_divergence_count)} disabled={working} onAuthorize={authorizeCustomerDivergence} />}
             {preview && canMutate && <ExternalPackagingResolution importId={preview.id} sectorId={sectorId} rows={data?.pending_rows} disabled={working} onResolve={resolve} />}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {processing && <UploadProgress title={preparing ? 'Preparando a prévia do relatório' : applying ? 'Aplicando relatório oficial' : 'Validando e enviando relatório'} completed={applying && !preparing ? Number(applying.processed) : undefined} total={applying && !preparing ? Number(applying.total) : undefined} description={preparing ? 'A prévia será conferida antes de iniciar a aplicação. Mantenha esta consulta aberta até a confirmação.' : applying ? `${number(applying.processed)} de ${number(applying.total)} peças confirmadas. Aguarde a conclusão.` : 'Conferindo o lote, as associações e as reposições antes da baixa.'} />}
