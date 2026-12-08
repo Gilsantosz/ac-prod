@@ -1,7 +1,9 @@
 import { getCanonicalReplacementOrder } from './replacementCanonicalService';
 import { replacementDisplayPiece } from './replacementPieceModel';
 import { buildPieceLabelData } from './pieceLabelModel';
-import { createPieceLabelsPdf } from './exportPieceLabels';
+import { createPieceLabelBitmaps, createPieceLabelsPdf } from './exportPieceLabels';
+import { labelsToZpl, printDirect, stationPrinterLabel } from './labelPrinting/stationPrinter.js';
+import { stationPrintClient } from './labelPrinting/directPrint.js';
 import { loadReplacementLabelSources } from './replacementPieceDrawingService';
 import { loadPieceLabelDrawings } from './pieceLabelDrawingService';
 import { recordReplacementLabelPrint } from './replacementLabelService';
@@ -42,6 +44,37 @@ export async function prepareReplacementLabels(orders, { generatedAt = new Date(
   const drawings = await loadPieceLabelDrawings(labels, assertWorkspace);
   assertWorkspace();
   return { labels, orders: canonical, warnings: [...warnings,...drawings.warnings] };
+}
+
+/**
+ * Impressão direta na Zebra da estação (sem PDF). Mesma etiqueta e mesmo
+ * registro autorizado do PDF; a ordem é conferir a impressora, registrar cada
+ * via e só então enviar a ZPL.
+ */
+export async function printReplacementLabelsDirect(orders, { choice, client = stationPrintClient(), reprintReason = null, reprintReasonDetails = null, onStep } = {}) {
+  if (!choice?.device) throw new Error('Escolha a impressora desta estação antes de imprimir direto.');
+  const assertWorkspace = beginWorkspaceExport();
+  const prepared = await prepareReplacementLabels(orders);
+  const bitmaps = await createPieceLabelBitmaps(prepared.labels, { feedOrientation: choice.feedOrientation });
+  assertWorkspace();
+  const zpl = labelsToZpl(bitmaps, choice);
+  const receipts = [];
+  try {
+    await printDirect({ client, choice, zpl, onStep, register: async printerName => {
+      for (const order of prepared.orders) {
+        assertWorkspace();
+        receipts.push(await recordReplacementLabelPrint({ replacementOrderId: order.id, reprintReason, reprintReasonDetails, printerName }));
+      }
+    } });
+  } catch (error) {
+    if (receipts.length && !error.registeredBeforeFailure) {
+      const partial = new Error(`${error.message} ${receipts.length} via(s) já registrada(s); nada foi enviado à impressora. Confira o histórico antes de tentar novamente.`);
+      partial.registeredBeforeFailure = false;
+      throw partial;
+    }
+    throw error;
+  }
+  return { records: prepared.labels.length, warnings: prepared.warnings, receipts, printerName: stationPrinterLabel(choice) };
 }
 
 /** Same physical PDF renderer as Consultation, with a separately authorized replacement print ledger. */

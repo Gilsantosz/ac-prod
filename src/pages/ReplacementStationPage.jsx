@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ReplacementQueueWorkspace from '@/components/replacement/ReplacementQueueWorkspace';
+import StationPrinterButton from '@/components/labelPrinting/StationPrinterButton';
 import { NO_LOT } from '@/lib/replacementQueueLots';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { Badge } from '@/components/ui/badge';
@@ -446,6 +447,7 @@ function ReplacementStation() {
             <Badge variant="outline" className="gap-1.5 border-amber-500/25 bg-amber-500/5 px-3 py-2 text-amber-700 dark:text-amber-300"><Factory className="h-3.5 w-3.5" /> {selectedCellName}</Badge>
             <Badge variant="outline" className="gap-1.5 px-3 py-2"><Settings2 className="h-3.5 w-3.5" /> {selectedMachineName || 'Posto da célula'}</Badge>
             <Badge variant="outline" className={`gap-1.5 px-3 py-2 ${online ? 'text-emerald-600' : 'text-rose-600'}`}>{online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}{online ? 'Online' : 'Offline'}</Badge>
+            <StationPrinterButton />
             <Button size="sm" variant="outline" className="h-9 rounded-xl" onClick={logout}><LogOut className="mr-2 h-4 w-4" /> Trocar operador</Button>
           </div>
         </div>

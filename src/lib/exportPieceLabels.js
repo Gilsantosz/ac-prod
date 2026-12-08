@@ -251,6 +251,65 @@ export async function createPieceLabelPrintPages(labels, documentRef) {
   return pages;
 }
 
+/** Módulo do Code 128 em pontos inteiros da impressora (2 pontos = 0,25 mm a 203 dpi), quando cabe. */
+function dotAlignedModule(item, dotsPerMm) {
+  if (!item.code) return item.moduleWidth;
+  const base = item.moduleWidth ?? 0.254;
+  const moduleWidth = Math.max(2, Math.round(base * dotsPerMm)) / dotsPerMm;
+  return code128PrintGeometry(item.code, { moduleWidth }).width <= item.width ? moduleWidth : item.moduleWidth;
+}
+
+/**
+ * Mesma etiqueta do PDF, desenhada ponto a ponto para a Zebra (impressão direta).
+ * Devolve uma imagem de 1 bit por etiqueta, já no sentido do papel escolhido.
+ */
+export async function createPieceLabelBitmaps(labels, { feedOrientation = 'wide', dotsPerMm = 8, documentRef = globalThis.document } = {}) {
+  const [{ renderRasterLabel, loadPieceLabelCanvasFont }, { doc, plans }] = await Promise.all([
+    import('./labelPrinting/rasterLabelSurface.js'),
+    preparePieceLabels(labels, { feedOrientation }),
+  ]);
+  await loadPieceLabelCanvasFont(doc, documentRef);
+  const bitmaps = [];
+  for (let i = 0; i < labels.length; i++) {
+    if (i % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    const plan = { ...plans[i], barcodes: plans[i].barcodes.map(item => ({ ...item, moduleWidth: dotAlignedModule(item, dotsPerMm) })) };
+    bitmaps.push(renderRasterLabel(documentRef, doc, surface => drawPieceLabel(surface, labels[i], plan), { feedOrientation, dotsPerMm }));
+  }
+  return bitmaps;
+}
+
+/**
+ * Etiqueta de teste da estação: moldura a 2 mm da borda, régua a cada 10 mm e
+ * um Code 128 com módulo de 2 pontos. Não usa dados de peça nem grava histórico.
+ */
+export async function createPrinterTestBitmap({ feedOrientation = 'wide', printerName = '', dotsPerMm = 8, documentRef = globalThis.document, now = new Date() } = {}) {
+  const [{ renderRasterLabel, loadPieceLabelCanvasFont }, { jsPDF }] = await Promise.all([
+    import('./labelPrinting/rasterLabelSurface.js'), import('jspdf'),
+  ]);
+  const { width, height } = PIECE_LABEL_FORMAT;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [width, height] });
+  await registerPieceLabelFont(doc);
+  await loadPieceLabelCanvasFont(doc, documentRef);
+  const emitted = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(now);
+  const code = 'LEOFLOW-TESTE-105X90';
+  return renderRasterLabel(documentRef, doc, surface => {
+    surface.setDrawColor(...BLACK); surface.setLineWidth(.3);
+    surface.rect(2, 2, width - 4, height - 4);
+    for (let x = 10; x < width; x += 10) surface.line(x, 2, x, x % 50 === 0 ? 7 : 5);
+    for (let y = 10; y < height; y += 10) surface.line(2, y, y % 50 === 0 ? 7 : 5, y);
+    font(surface, 7);
+    for (const x of [50, 100]) surface.text(`${x}`, x, 10, { align: 'center' });
+    surface.text('50', 9, 51.5);
+    fitTextCentered(surface, 'Teste de impressão LeoFlow', width / 2, 24, 90, 15);
+    fitTextCentered(surface, `Etiqueta ${PIECE_LABEL_FORMAT.label} · rolo ${feedOrientation === 'tall' ? 'em pé (90 × 105)' : 'deitado (105 × 90)'}`, width / 2, 32, 90, 9);
+    if (printerName) fitTextCentered(surface, printerName, width / 2, 38.5, 90, 8);
+    fitTextCentered(surface, emitted, width / 2, 44, 90, 8);
+    fitTextCentered(surface, 'A moldura deve ficar inteira, a 2 mm das bordas.', width / 2, 51, 90, 7.5);
+    drawCode128Pdf(surface, code, { x: 10, y: 58, width: 85, height: 14, moduleWidth: 2 / dotsPerMm });
+    fitTextCentered(surface, code, width / 2, 76.5, 85, 8);
+  }, { feedOrientation, dotsPerMm });
+}
+
 export async function exportPieceLabels(input, { start = 1, end, print = false, feedOrientation = 'wide', allowDocumentedReferences = false, referenceMeasurements = {}, viewer: reservedViewer } = {}) {
   const assertWorkspace = beginWorkspaceExport();
   const context = getWorkspaceContext();

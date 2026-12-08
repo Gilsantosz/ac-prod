@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ canonical: vi.fn(), sources: vi.fn(), draw: vi.fn(), pdf: vi.fn(), record: vi.fn(), retain: vi.fn() }));
+const mocks = vi.hoisted(() => ({ canonical: vi.fn(), sources: vi.fn(), draw: vi.fn(), pdf: vi.fn(), record: vi.fn(), retain: vi.fn(), bitmaps: vi.fn() }));
 vi.mock('./replacementCanonicalService', () => ({ getCanonicalReplacementOrder: mocks.canonical }));
 vi.mock('./replacementPieceDrawingService', () => ({ loadReplacementLabelSources: mocks.sources }));
 vi.mock('./pieceLabelDrawingService', () => ({ loadPieceLabelDrawings: mocks.draw }));
 vi.mock('./orderConsultationService', () => ({ loadPieceLabelSources: vi.fn() }));
-vi.mock('./exportPieceLabels', () => ({ createPieceLabelsPdf: mocks.pdf }));
+vi.mock('./exportPieceLabels', () => ({ createPieceLabelsPdf: mocks.pdf, createPieceLabelBitmaps: mocks.bitmaps }));
 vi.mock('./replacementLabelService', () => ({ recordReplacementLabelPrint: mocks.record }));
 vi.mock('./pieceLabelPrint.mjs', () => ({ retainPieceLabelPdf: mocks.retain }));
-import { prepareReplacementLabels, exportReplacementLabels } from './exportReplacementLabels';
+import { prepareReplacementLabels, exportReplacementLabels, printReplacementLabelsDirect } from './exportReplacementLabels';
 const order = { id: 'o1', replacement_code: 'REP-1', status: 'released', canonical_barcode: '10093116', general_lot_code: '15921', order_number: '146390', route_steps: ['cut','separation'], original_piece: { id: 'p1', traceability_code: '10093116', piece_code: 'ITEM-N', machining_code: 'FUN01023A', machining_side_a: 'FUN01023A', machining_side_b: 'FUN01023B', piece_name: 'FUNDO', length: 2500, width: 986.5, thickness: 6, quantity: 1, material: 'MDF OFF WHITE 2750X1850X6MM', pcp_import_batch_id: 'batch1' } };
 let viewer;
 beforeEach(() => {
   mocks.canonical.mockResolvedValue(order); mocks.sources.mockResolvedValue([]); mocks.draw.mockResolvedValue({ warnings: [] });
-  mocks.pdf.mockResolvedValue({ output: () => new Blob(['PDF']) }); mocks.record.mockResolvedValue({ copy_number: 2 });
+  mocks.pdf.mockResolvedValue({ output: () => new Blob(['PDF']) }); mocks.record.mockReset().mockResolvedValue({ copy_number: 2 });
+  mocks.bitmaps.mockReset().mockImplementation(async labels => labels.map(() => ({ width: 840, height: 720, bits: new Uint8Array(840 * 720) })));
   viewer = { document: { body: {} }, location: { replace: vi.fn() }, closed: false, close: vi.fn() };
   vi.spyOn(window,'open').mockReturnValue(viewer);
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:label'), revokeObjectURL: vi.fn() });
@@ -75,5 +76,53 @@ describe('PDF auditado de reposição', () => {
     await expect(exportReplacementLabels([order])).rejects.toThrow('Permita a nova aba');
     expect(mocks.canonical).not.toHaveBeenCalled();
     expect(mocks.record).not.toHaveBeenCalled();
+  });
+});
+const zebra = { name: 'ZD230', uid: 'usb-1', connection: 'usb' };
+const ready = ['030,0,0,0720,000,0,0,0,000,0,0,0', '001,0,0,0,0,2,6,0,00000000,1,000', '1234,0'].map(p => `\u0002${p}\u0003`).join('');
+const fakeZebra = (sequence = [], status = ready) => ({
+  hostStatus: vi.fn(async () => { sequence.push('check'); return status; }),
+  write: vi.fn(async () => { sequence.push('send'); }),
+});
+describe('impressão direta na Zebra da estação', () => {
+  it('gera a mesma etiqueta no sentido do rolo, confere a Zebra, registra com o nome real e envia sem abrir aba', async () => {
+    const sequence = [];
+    mocks.record.mockImplementation(async args => { sequence.push(`record:${args.printerName}`); return { copy_number: 1 }; });
+    const client = fakeZebra(sequence);
+    const result = await printReplacementLabelsDirect([order], { choice: { device: zebra, feedOrientation: 'tall', offsetXmm: 0, offsetYmm: 0 }, client });
+    expect(mocks.bitmaps).toHaveBeenCalledWith([expect.objectContaining({ RASTREABILIDADE: '10093116', USINAGEM: 'FUN01023A' })], { feedOrientation: 'tall' });
+    expect(sequence).toEqual(['check', 'record:ZD230 · USB · impressão direta', 'send']);
+    expect(client.write.mock.lastCall[1]).toMatch(/^\^XA\^PW832\^LL720/);
+    expect(window.open).not.toHaveBeenCalled();
+    expect(mocks.pdf).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ records: 1, printerName: 'ZD230 · USB · impressão direta' });
+  });
+  it('não registra nem envia com a Zebra sem etiqueta, nem para ordem cancelada', async () => {
+    const client = fakeZebra([], ready.replace('030,0,0', '030,1,0'));
+    await expect(printReplacementLabelsDirect([order], { choice: { device: zebra }, client })).rejects.toThrow('Sem etiqueta');
+    mocks.canonical.mockResolvedValue({ ...order, status: 'cancelled' });
+    await expect(printReplacementLabelsDirect([order], { choice: { device: zebra }, client })).rejects.toThrow('cancelada');
+    expect(mocks.record).not.toHaveBeenCalled();
+    expect(client.write).not.toHaveBeenCalled();
+  });
+  it('repassa o motivo da 2ª via e a recusa do servidor sem enviar nada', async () => {
+    const client = fakeZebra();
+    mocks.record.mockResolvedValueOnce({ copy_number: 2 });
+    await printReplacementLabelsDirect([order], { choice: { device: zebra }, client, reprintReason: 'Etiqueta danificada ou ilegível', reprintReasonDetails: 'molhou' });
+    expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ reprintReason: 'Etiqueta danificada ou ilegível', reprintReasonDetails: 'molhou' }));
+    mocks.record.mockRejectedValueOnce(new Error('Toda reimpressao (2a via em diante) exige motivo obrigatorio.'));
+    await expect(printReplacementLabelsDirect([order], { choice: { device: zebra }, client })).rejects.toThrow('exige motivo');
+    expect(client.write).toHaveBeenCalledTimes(1);
+  });
+  it('em lote, se uma via for recusada no meio, avisa quantas já foram registradas e não envia nada', async () => {
+    const second = { ...order, id: 'o2' };
+    mocks.canonical.mockImplementation(async id => id === 'o2' ? second : order);
+    mocks.record.mockResolvedValueOnce({ copy_number: 1 }).mockRejectedValueOnce(new Error('Sem autorização.'));
+    const client = fakeZebra();
+    await expect(printReplacementLabelsDirect([order, second], { choice: { device: zebra }, client })).rejects.toThrow('Sem autorização. 1 via(s) já registrada(s); nada foi enviado à impressora.');
+    expect(client.write).not.toHaveBeenCalled();
+  });
+  it('exige a impressora escolhida', async () => {
+    await expect(printReplacementLabelsDirect([order], {})).rejects.toThrow('Escolha a impressora desta estação');
   });
 });

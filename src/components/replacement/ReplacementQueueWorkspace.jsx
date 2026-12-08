@@ -11,7 +11,7 @@ import {
 } from '@/lib/replacementQueueLots';
 import ReplacementSearch from './ReplacementSearch';
 import ReplacementPieceDetails from './ReplacementPieceDetails';
-import ReplacementLabelPreviewModal from './ReplacementLabelPreviewModal';
+import { useReplacementLabelPrinting } from './useReplacementLabelPrinting';
 import ReplacementPieceDetailDialog from './ReplacementPieceDetailDialog';
 
 // Phones and small tablets open the standard detail modal on tap; the side panel is for wide screens.
@@ -27,7 +27,7 @@ export default function ReplacementQueueWorkspace({
   const [mode, setMode] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
-  const [printOrder, setPrintOrder] = useState(null);
+  const printing = useReplacementLabelPrinting();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [requestedOffset, setRequestedOffset] = useState(0);
   const [queueOrder, setQueueOrder] = useState('oldest');
@@ -148,12 +148,12 @@ export default function ReplacementQueueWorkspace({
       </aside>
       <div className="lf-queue-detail hidden min-w-0 rounded-xl border border-border/60 bg-card p-3 sm:p-4 lg:block" key={selected.replacement_order_id}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-sm font-semibold">{selected.replacement_code}</p><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">{groups.find(([key]) => key === activeGroup)?.[1]}</span><Button size="sm" variant="outline" className="gap-1.5 rounded-lg" aria-haspopup="dialog" disabled={!currentOrder} onClick={() => setDialogOpen(true)}><Box className="h-4 w-4" />Detalhes e 3D</Button></div></div>
-        {detail.isPending ? <p role="status">Carregando dados da peça…</p> : detail.isError ? <div role="alert"><p>Não foi possível confirmar os detalhes desta reposição.</p><Button variant="outline" className="mt-3" onClick={() => detail.refetch()}>Tentar novamente</Button></div> : <ReplacementPieceDetails order={currentOrder} currentStep={selected.current_step} completed={currentOrder.status === 'completed'} onPrint={setPrintOrder} />}
+        {detail.isPending ? <p role="status">Carregando dados da peça…</p> : detail.isError ? <div role="alert"><p>Não foi possível confirmar os detalhes desta reposição.</p><Button variant="outline" className="mt-3" onClick={() => detail.refetch()}>Tentar novamente</Button></div> : <ReplacementPieceDetails order={currentOrder} currentStep={selected.current_step} completed={currentOrder.status === 'completed'} onPrint={printing.requestPrint} />}
       </div>
     </div>}
     {pendingPage && items.length > 0 && !awaitingSearch && pager('bottom')}
     {dialogOpen && currentOrder && <ReplacementPieceDetailDialog open order={currentOrder} currentStep={selected?.current_step} completed={currentOrder.status === 'completed'}
-      onOpenChange={setDialogOpen} onPrint={order => { setDialogOpen(false); setPrintOrder(order); }} />}
-    {printOrder && <ReplacementLabelPreviewModal open order={printOrder} onOpenChange={open => { if (!open) setPrintOrder(null); }} />}
+      onOpenChange={setDialogOpen} onPrint={order => { setDialogOpen(false); printing.requestPrint(order); }} />}
+    {printing.element}
   </section>;
 }

@@ -1,13 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ prepare: vi.fn(), print: vi.fn(), history: vi.fn() }));
-vi.mock('@/lib/exportReplacementLabels', () => ({ prepareReplacementLabels: mocks.prepare, exportReplacementLabels: mocks.print }));
+const mocks = vi.hoisted(() => ({ prepare: vi.fn(), print: vi.fn(), history: vi.fn(), direct: vi.fn() }));
+vi.mock('@/lib/exportReplacementLabels', () => ({ prepareReplacementLabels: mocks.prepare, exportReplacementLabels: mocks.print, printReplacementLabelsDirect: mocks.direct }));
 vi.mock('@/lib/replacementLabelService', () => ({ getReplacementLabelPrintHistory: mocks.history }));
 vi.mock('@/lib/exportPieceLabels', () => ({ createPieceLabelPrintPages: async () => [new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" width="105mm" height="90mm"><text>Prévia vetorial</text></svg>', 'image/svg+xml').documentElement] }));
 import ReplacementLabelPreviewModal from './ReplacementLabelPreviewModal';
+import { forgetStationPrinter, saveStationPrinter } from '@/lib/labelPrinting/stationPrinter';
 const order = { id: 'order1', status: 'released' };
-beforeEach(() => { mocks.prepare.mockResolvedValue({ labels: [{}] }); mocks.history.mockResolvedValue([]); mocks.print.mockResolvedValue({ records: 1, warnings: [] }); });
+beforeEach(() => { forgetStationPrinter(); mocks.prepare.mockResolvedValue({ labels: [{}] }); mocks.history.mockResolvedValue([]); mocks.print.mockResolvedValue({ records: 1, warnings: [] }); mocks.direct.mockReset().mockResolvedValue({ records: 1, warnings: [] }); });
 describe('etiqueta de reposição no formato validado', () => {
   it('prepara a prévia sem registrar via e abre o PDF antes de fechar o diálogo', async () => {
     const close = vi.fn();
@@ -32,5 +33,16 @@ describe('etiqueta de reposição no formato validado', () => {
     await screen.findByRole('alert');
     expect(mocks.print).toHaveBeenCalledWith([order], expect.objectContaining({ reprintReason: 'Etiqueta danificada' }));
     expect(close).not.toHaveBeenCalled();
+  });
+  it('com a Zebra desta estação salva, envia direto e mantém o PDF como alternativa', async () => {
+    saveStationPrinter({ device: { name: 'ZD230', uid: 'usb-1', connection: 'usb' }, feedOrientation: 'wide' });
+    const close = vi.fn();
+    render(<ReplacementLabelPreviewModal open order={order} onOpenChange={close} />);
+    await screen.findByLabelText('Prévia da etiqueta de reposição');
+    expect(screen.getByRole('button', { name: 'Abrir PDF' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar para ZD230' }));
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(mocks.direct).toHaveBeenCalledWith([order], expect.objectContaining({ reprintReason: null, choice: expect.objectContaining({ feedOrientation: 'wide' }) }));
+    expect(mocks.print).not.toHaveBeenCalled();
   });
 });
