@@ -283,16 +283,29 @@ export async function createPieceLabelBitmaps(labels, { feedOrientation = 'wide'
  * um Code 128 com módulo de 2 pontos. Não usa dados de peça nem grava histórico.
  */
 export async function createPrinterTestBitmap({ feedOrientation = 'wide', printerName = '', dotsPerMm = 8, documentRef = globalThis.document, now = new Date() } = {}) {
-  const [{ renderRasterLabel, loadPieceLabelCanvasFont }, { jsPDF }] = await Promise.all([
-    import('./labelPrinting/rasterLabelSurface.js'), import('jspdf'),
+  const [{ renderRasterLabel, loadPieceLabelCanvasFont }, { doc, draw }] = await Promise.all([
+    import('./labelPrinting/rasterLabelSurface.js'),
+    printerTestArtwork({ feedOrientation, printerName, moduleWidth: 2 / dotsPerMm, now }),
   ]);
+  await loadPieceLabelCanvasFont(doc, documentRef);
+  return renderRasterLabel(documentRef, doc, draw, { feedOrientation, dotsPerMm });
+}
+
+/** A mesma etiqueta de teste em SVG vetorial, para a impressão automática do Chrome. */
+export async function createPrinterTestPage({ feedOrientation = 'wide', printerName = '', documentRef = globalThis.document, now = new Date() } = {}) {
+  // Módulo de 0,254 mm, o mesmo das etiquetas vetoriais (2 pontos a 203 dpi).
+  const { doc, draw } = await printerTestArtwork({ feedOrientation, printerName, moduleWidth: 0.254, now });
+  return createVectorLabelPage(documentRef, doc, draw);
+}
+
+async function printerTestArtwork({ feedOrientation, printerName, moduleWidth, now }) {
+  const { jsPDF } = await import('jspdf');
   const { width, height } = PIECE_LABEL_FORMAT;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [width, height] });
   await registerPieceLabelFont(doc);
-  await loadPieceLabelCanvasFont(doc, documentRef);
   const emitted = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(now);
   const code = 'LEOFLOW-TESTE-105X90';
-  return renderRasterLabel(documentRef, doc, surface => {
+  return { doc, draw: surface => {
     surface.setDrawColor(...BLACK); surface.setLineWidth(.3);
     surface.rect(2, 2, width - 4, height - 4);
     for (let x = 10; x < width; x += 10) surface.line(x, 2, x, x % 50 === 0 ? 7 : 5);
@@ -305,9 +318,9 @@ export async function createPrinterTestBitmap({ feedOrientation = 'wide', printe
     if (printerName) fitTextCentered(surface, printerName, width / 2, 38.5, 90, 8);
     fitTextCentered(surface, emitted, width / 2, 44, 90, 8);
     fitTextCentered(surface, 'A moldura deve ficar inteira, a 2 mm das bordas.', width / 2, 51, 90, 7.5);
-    drawCode128Pdf(surface, code, { x: 10, y: 58, width: 85, height: 14, moduleWidth: 2 / dotsPerMm });
+    drawCode128Pdf(surface, code, { x: 10, y: 58, width: 85, height: 14, moduleWidth });
     fitTextCentered(surface, code, width / 2, 76.5, 85, 8);
-  }, { feedOrientation, dotsPerMm });
+  } };
 }
 
 export async function exportPieceLabels(input, { start = 1, end, print = false, feedOrientation = 'wide', allowDocumentedReferences = false, referenceMeasurements = {}, viewer: reservedViewer } = {}) {

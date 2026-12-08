@@ -1,38 +1,9 @@
-import { createRequire } from 'node:module';
 import { expect, test } from 'playwright/test';
 import { decodeGfa } from '../../src/lib/labelPrinting/zpl.js';
+import { readBarcodes, rotate, SYNTHETIC_PIECE as PIECE } from './labelBarcodes.js';
 
-const require = createRequire(import.meta.url);
-const { BarcodeFormat, BinaryBitmap, DecodeHintType, HybridBinarizer, MultiFormatReader, RGBLuminanceSource } = require('@zxing/library');
-
-// Peça fictícia (mesmos dados sintéticos dos testes de etiqueta).
-const PIECE = { id: 'piece', is_active: true, traceability_code: '09907876', machining_code: 'SOR03.000019541', piece_name: 'Frente Sorrento',
-  length: 560, width: 169, thickness: 18, material: 'MDF GIANDUIA TRAMA 2F 2750X1840X18MM', color: 'COR CAVA GIANDUIA TRAMA',
-  quantity: 1, customer_name: 'Cliente Árvore', general_lot_code: '15587', order_number: '143364', route_steps: ['cut', 'edge', 'cnc'], completed_steps: [] };
 const ZEBRA = { name: 'ZD230', uid: 'usb-zd230', connection: 'usb', deviceType: 'printer', version: 2, provider: 'com.zebra.ds.webdriver.desktop.provider.DefaultDeviceProvider', manufacturer: 'Zebra Technologies' };
 const READY = ['030,0,0,0720,000,0,0,0,000,0,0,0', '001,0,0,0,0,2,6,0,00000000,1,000', '1234,0'].map(part => `\u0002${part}\u0003`).join('\r\n');
-
-/** Gira a imagem do rolo em pé de volta para a horizontal. */
-function rotate({ width, height, bits }) {
-  const out = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) out[x * height + (height - 1 - y)] = bits[y * width + x];
-  return { width: height, height: width, bits: out };
-}
-function readBarcodes({ width, height, bits }) {
-  const found = new Set();
-  const hints = new Map([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128]], [DecodeHintType.TRY_HARDER, true]]);
-  for (let top = 0; top + 60 <= height; top += 20) {
-    for (const [x0, x1] of [[0, width], [0, width >> 1], [width >> 1, width]]) {
-      const w = x1 - x0, h = 60, lum = new Uint8ClampedArray(w * h);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) lum[y * w + x] = bits[(top + y) * width + x0 + x] ? 0 : 255;
-      try {
-        const reader = new MultiFormatReader(); reader.setHints(hints);
-        found.add(reader.decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(lum, w, h)))).getText());
-      } catch { /* faixa sem código */ }
-    }
-  }
-  return [...found].sort();
-}
 
 test('impressão direta: a etiqueta chega à Zebra como ZPL legível, pelo Browser Print local', async ({ page }) => {
   const sent = [];

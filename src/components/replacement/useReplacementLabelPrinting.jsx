@@ -4,7 +4,7 @@ import { useStationPrinter } from '@/hooks/useStationPrinter';
 import { printReplacementLabelsDirect } from '@/lib/exportReplacementLabels';
 import { getReplacementLabelPrintHistory } from '@/lib/replacementLabelService';
 import { directPrintErrorMessage, isPrinterUnavailable, isReprintReasonError } from '@/lib/labelPrinting/directPrint';
-import { DIRECT_PRINT_FAILURE_REASON } from '@/lib/labelPrinting/stationPrinter';
+import { DIRECT_PRINT_FAILURE_REASON, stationPrinterName } from '@/lib/labelPrinting/stationPrinter';
 import ReplacementLabelPreviewModal from './ReplacementLabelPreviewModal';
 import ReplacementReprintReasonDialog from './ReplacementReprintReasonDialog';
 
@@ -23,11 +23,11 @@ export function useReplacementLabelPrinting() {
   const send = async (order, reprintReason = null, reprintReasonDetails = null) => {
     const id = `replacement-direct-print-${order.id}`;
     busy.current = true;
-    toast.loading(`Enviando etiqueta para ${choice.device.name}…`, { id });
+    toast.loading(`Enviando etiqueta para ${stationPrinterName(choice)}…`, { id });
     try {
       const result = await printReplacementLabelsDirect([order], { choice, reprintReason, reprintReasonDetails });
       failed.current.delete(order.id);
-      toast.success(`Etiqueta enviada para ${choice.device.name}.`, { id, description: result.warnings.join(' ') || undefined });
+      toast.success(`Etiqueta enviada para ${stationPrinterName(choice)}.`, { id, description: result.warnings.join(' ') || undefined });
     } catch (error) {
       if (isReprintReasonError(error)) { toast.dismiss(id); setReason({ order }); return; }
       if (error?.registeredBeforeFailure) failed.current.add(order.id);
@@ -52,7 +52,7 @@ export function useReplacementLabelPrinting() {
 
   const element = <>
     {previewOrder && <ReplacementLabelPreviewModal open order={previewOrder} onOpenChange={open => { if (!open) setPreviewOrder(null); }} />}
-    {reason && <ReplacementReprintReasonDialog order={reason.order} printerName={choice?.device.name || 'a impressora'}
+    {reason && <ReplacementReprintReasonDialog order={reason.order} printerName={stationPrinterName(choice)}
       suggested={failed.current.has(reason.order.id) ? DIRECT_PRINT_FAILURE_REASON : ''}
       onCancel={() => setReason(null)}
       onUsePdf={() => { setPreviewOrder(reason.order); setReason(null); }}

@@ -41,6 +41,15 @@ describe('botão "Imprimir etiqueta da peça" no Posto', () => {
     expect(screen.queryByText(/Prévia em PDF/)).not.toBeInTheDocument();
   });
 
+  it('com a impressão automática do Chrome salva, envia direto e avisa com o nome da estação', async () => {
+    saveStationPrinter({ method: 'chrome', name: 'ZD230 Reposição' });
+    render(<Station />);
+    await userEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta da peça' }));
+    await waitFor(() => expect(mocks.direct).toHaveBeenCalledWith([order], expect.objectContaining({ choice: expect.objectContaining({ method: 'chrome', name: 'ZD230 Reposição' }), reprintReason: null })));
+    expect(mocks.toast.loading).toHaveBeenCalledWith('Enviando etiqueta para ZD230 Reposição…', expect.anything());
+    expect(mocks.toast.success).toHaveBeenCalledWith('Etiqueta enviada para ZD230 Reposição.', expect.anything());
+  });
+
   it('peça já impressa pede o motivo antes de enviar', async () => {
     saveStationPrinter(zebra);
     mocks.history.mockResolvedValue([{ copy_number: 1 }]);
