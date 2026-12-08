@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { exportReplacementLabels, printReplacementLabelsDirect } from '@/lib/exportReplacementLabels';
 import { useStationPrinter } from '@/hooks/useStationPrinter';
 import { directPrintErrorMessage } from '@/lib/labelPrinting/directPrint';
+import { stationPrinterName } from '@/lib/labelPrinting/stationPrinter';
 import { Input } from '@/components/ui/input';
 import { generateReplacementPdfReport } from '@/lib/reports/replacementPdfReportService';
 
@@ -56,7 +57,7 @@ export default function ReplacementBatchPrintModal({
     try {
       const result = await printReplacementLabelsDirect(validOrders, { choice, reprintReason: reprintReason.trim() || null });
       setProgress({ current: result.records, total: result.records });
-      toast.success(`${result.records} etiqueta(s) enviada(s) para ${choice.device.name}.`);
+      toast.success(`${result.records} etiqueta(s) enviada(s) para ${stationPrinterName(choice)}.`);
       if (result.warnings.length) toast.warning(result.warnings.join(' '));
       onBatchComplete(); onOpenChange(false);
     } catch (error) { toast.error(directPrintErrorMessage(error), { duration: 12000 }); }
@@ -92,7 +93,7 @@ export default function ReplacementBatchPrintModal({
 
         <div className="space-y-4 py-3 text-xs">
           <label className="block text-sm">Motivo, caso haja reimpressões na seleção<Input aria-label="Motivo das reimpressões em lote" value={reprintReason} onChange={event => setReprintReason(event.target.value)} className="mt-2" placeholder="Informe o motivo real das vias adicionais" /></label>
-          {choice && <p className="rounded-xl bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200">Impressão direta neste computador: {choice.device.name}. As etiquetas saem uma após a outra, sem PDF.</p>}
+          {choice && <p className="rounded-xl bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200">Impressão direta neste computador: {stationPrinterName(choice)}. As etiquetas saem uma após a outra, sem PDF.</p>}
           <p className="text-xs text-muted-foreground">As vias são registradas individualmente. Se alguma etiqueta já tiver sido emitida, o servidor exige justificativa. O PDF será aberto sem baixar antes e sem confirmar impressão física.</p>
           {/* Quadro de Resumo */}
           <div className="grid grid-cols-3 gap-3 text-center">
@@ -180,7 +181,7 @@ export default function ReplacementBatchPrintModal({
               className="w-full sm:w-auto h-10 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
             >
               <Printer className="w-4 h-4" />
-              Enviar {validOrders.length} para {choice.device.name}
+              Enviar {validOrders.length} para {stationPrinterName(choice)}
             </Button>}
           </div>
         </DialogFooter>

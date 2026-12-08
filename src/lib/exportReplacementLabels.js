@@ -1,9 +1,10 @@
 import { getCanonicalReplacementOrder } from './replacementCanonicalService';
 import { replacementDisplayPiece } from './replacementPieceModel';
 import { buildPieceLabelData } from './pieceLabelModel';
-import { createPieceLabelBitmaps, createPieceLabelsPdf } from './exportPieceLabels';
-import { labelsToZpl, printDirect, stationPrinterLabel } from './labelPrinting/stationPrinter.js';
+import { createPieceLabelBitmaps, createPieceLabelPrintPages, createPieceLabelsPdf } from './exportPieceLabels';
+import { isChromePrinting, labelsToZpl, printDirect, stationPrinterLabel } from './labelPrinting/stationPrinter.js';
 import { stationPrintClient } from './labelPrinting/directPrint.js';
+import { printLabelsSilently, printWithChrome } from './labelPrinting/chromePrint.js';
 import { loadReplacementLabelSources } from './replacementPieceDrawingService';
 import { loadPieceLabelDrawings } from './pieceLabelDrawingService';
 import { recordReplacementLabelPrint } from './replacementLabelService';
@@ -47,25 +48,32 @@ export async function prepareReplacementLabels(orders, { generatedAt = new Date(
 }
 
 /**
- * Impressão direta na Zebra da estação (sem PDF). Mesma etiqueta e mesmo
- * registro autorizado do PDF; a ordem é conferir a impressora, registrar cada
- * via e só então enviar a ZPL.
+ * Impressão direta da estação (sem PDF). Mesma etiqueta e mesmo registro
+ * autorizado do PDF. Zebra Browser Print: conferir a impressora, registrar cada
+ * via e só então enviar a ZPL. Impressão automática do Chrome: registrar e
+ * imprimir a etiqueta vetorial na impressora padrão do Windows.
  */
-export async function printReplacementLabelsDirect(orders, { choice, client = stationPrintClient(), reprintReason = null, reprintReasonDetails = null, onStep } = {}) {
-  if (!choice?.device) throw new Error('Escolha a impressora desta estação antes de imprimir direto.');
+export async function printReplacementLabelsDirect(orders, {
+  choice, client = stationPrintClient(), reprintReason = null, reprintReasonDetails = null, onStep, printPages = printLabelsSilently,
+} = {}) {
+  const chrome = isChromePrinting(choice);
+  if (!chrome && !choice?.device) throw new Error('Escolha a impressora desta estação antes de imprimir direto.');
   const assertWorkspace = beginWorkspaceExport();
   const prepared = await prepareReplacementLabels(orders);
-  const bitmaps = await createPieceLabelBitmaps(prepared.labels, { feedOrientation: choice.feedOrientation });
+  const artwork = chrome
+    ? await createPieceLabelPrintPages(prepared.labels, globalThis.document)
+    : labelsToZpl(await createPieceLabelBitmaps(prepared.labels, { feedOrientation: choice.feedOrientation }), choice);
   assertWorkspace();
-  const zpl = labelsToZpl(bitmaps, choice);
   const receipts = [];
+  const register = async printerName => {
+    for (const order of prepared.orders) {
+      assertWorkspace();
+      receipts.push(await recordReplacementLabelPrint({ replacementOrderId: order.id, reprintReason, reprintReasonDetails, printerName }));
+    }
+  };
   try {
-    await printDirect({ client, choice, zpl, onStep, register: async printerName => {
-      for (const order of prepared.orders) {
-        assertWorkspace();
-        receipts.push(await recordReplacementLabelPrint({ replacementOrderId: order.id, reprintReason, reprintReasonDetails, printerName }));
-      }
-    } });
+    if (chrome) await printWithChrome({ choice, pages: artwork, register, print: printPages, onStep });
+    else await printDirect({ client, choice, zpl: artwork, onStep, register });
   } catch (error) {
     if (receipts.length && !error.registeredBeforeFailure) {
       const partial = new Error(`${error.message} ${receipts.length} via(s) já registrada(s); nada foi enviado à impressora. Confira o histórico antes de tentar novamente.`);

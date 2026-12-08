@@ -4,20 +4,37 @@ import { labelZpl, parseZebraHostStatus, ZEBRA_DOTS_PER_MM } from './zpl.js';
 export const STATION_PRINTER_KEY = 'leoflow.labelPrinter.v1';
 export const DIRECT_PRINT_FAILURE_REASON = 'Falha no envio à impressora';
 
+/** Zebra Browser Print: programa da Zebra, confere a impressora antes de registrar. */
+export const BROWSER_PRINT_METHOD = 'browser-print';
+/** Chrome aberto com --kiosk-printing: imprime sem diálogo na impressora padrão do Windows. */
+export const CHROME_PRINT_METHOD = 'chrome';
+export const CHROME_DEFAULT_PRINTER_NAME = 'Zebra padrão do Windows';
+
 const listeners = new Set();
 // Navegador sem armazenamento (janela privada bloqueada): a escolha vale até fechar a aba.
 let memoryChoice;
 
+const cleanName = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
 function normalize(saved) {
-  if (!saved?.device?.uid || !saved.device.name) return null;
-  return {
-    device: saved.device,
-    feedOrientation: saved.feedOrientation === 'tall' ? 'tall' : 'wide',
-    offsetXmm: clampOffset(saved.offsetXmm),
-    offsetYmm: clampOffset(saved.offsetYmm),
-    savedAt: saved.savedAt || null,
+  const common = {
+    feedOrientation: saved?.feedOrientation === 'tall' ? 'tall' : 'wide',
+    offsetXmm: clampOffset(saved?.offsetXmm),
+    offsetYmm: clampOffset(saved?.offsetYmm),
+    savedAt: saved?.savedAt || null,
   };
+  if (saved?.method === CHROME_PRINT_METHOD) {
+    return { method: CHROME_PRINT_METHOD, name: cleanName(saved.name) || CHROME_DEFAULT_PRINTER_NAME, ...common };
+  }
+  // Escolhas salvas antes da 2ª opção não têm "method": são do Browser Print.
+  if (!saved?.device?.uid || !saved.device.name) return null;
+  return { method: BROWSER_PRINT_METHOD, device: saved.device, ...common };
 }
+
+export const isChromePrinting = choice => choice?.method === CHROME_PRINT_METHOD;
+
+/** Nome curto para botões e avisos. */
+export const stationPrinterName = choice => (isChromePrinting(choice) ? choice.name : choice?.device?.name) || 'a impressora';
 
 export function loadStationPrinter(storage = globalThis.localStorage) {
   try {
@@ -29,7 +46,7 @@ export function loadStationPrinter(storage = globalThis.localStorage) {
 
 export function saveStationPrinter(choice, storage = globalThis.localStorage) {
   const value = normalize({ ...choice, savedAt: new Date().toISOString() });
-  if (!value) throw new Error('Escolha uma impressora da lista.');
+  if (!value) throw new Error('Escolha uma impressora da lista ou a impressão automática do Chrome.');
   try { storage?.setItem(STATION_PRINTER_KEY, JSON.stringify(value)); memoryChoice = undefined; }
   catch { memoryChoice = value; }
   notify();
@@ -71,6 +88,7 @@ export function stationPrinterConnection(device) {
 
 /** Nome gravado no histórico de impressão. */
 export function stationPrinterLabel(choice) {
+  if (isChromePrinting(choice)) return `${choice.name} · impressão automática do Chrome`;
   return `${choice.device.name} · ${stationPrinterConnection(choice.device)} · impressão direta`;
 }
 

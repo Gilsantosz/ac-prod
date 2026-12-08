@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ canonical: vi.fn(), sources: vi.fn(), draw: vi.fn(), pdf: vi.fn(), record: vi.fn(), retain: vi.fn(), bitmaps: vi.fn() }));
+const mocks = vi.hoisted(() => ({ canonical: vi.fn(), sources: vi.fn(), draw: vi.fn(), pdf: vi.fn(), record: vi.fn(), retain: vi.fn(), bitmaps: vi.fn(), pages: vi.fn() }));
 vi.mock('./replacementCanonicalService', () => ({ getCanonicalReplacementOrder: mocks.canonical }));
 vi.mock('./replacementPieceDrawingService', () => ({ loadReplacementLabelSources: mocks.sources }));
 vi.mock('./pieceLabelDrawingService', () => ({ loadPieceLabelDrawings: mocks.draw }));
 vi.mock('./orderConsultationService', () => ({ loadPieceLabelSources: vi.fn() }));
-vi.mock('./exportPieceLabels', () => ({ createPieceLabelsPdf: mocks.pdf, createPieceLabelBitmaps: mocks.bitmaps }));
+vi.mock('./exportPieceLabels', () => ({ createPieceLabelsPdf: mocks.pdf, createPieceLabelBitmaps: mocks.bitmaps, createPieceLabelPrintPages: mocks.pages }));
 vi.mock('./replacementLabelService', () => ({ recordReplacementLabelPrint: mocks.record }));
 vi.mock('./pieceLabelPrint.mjs', () => ({ retainPieceLabelPdf: mocks.retain }));
 import { prepareReplacementLabels, exportReplacementLabels, printReplacementLabelsDirect } from './exportReplacementLabels';
@@ -14,6 +14,7 @@ beforeEach(() => {
   mocks.canonical.mockResolvedValue(order); mocks.sources.mockResolvedValue([]); mocks.draw.mockResolvedValue({ warnings: [] });
   mocks.pdf.mockResolvedValue({ output: () => new Blob(['PDF']) }); mocks.record.mockReset().mockResolvedValue({ copy_number: 2 });
   mocks.bitmaps.mockReset().mockImplementation(async labels => labels.map(() => ({ width: 840, height: 720, bits: new Uint8Array(840 * 720) })));
+  mocks.pages.mockReset().mockImplementation(async labels => labels.map((_, index) => `svg-${index + 1}`));
   viewer = { document: { body: {} }, location: { replace: vi.fn() }, closed: false, close: vi.fn() };
   vi.spyOn(window,'open').mockReturnValue(viewer);
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:label'), revokeObjectURL: vi.fn() });
@@ -124,5 +125,38 @@ describe('impressão direta na Zebra da estação', () => {
   });
   it('exige a impressora escolhida', async () => {
     await expect(printReplacementLabelsDirect([order], {})).rejects.toThrow('Escolha a impressora desta estação');
+  });
+});
+describe('impressão automática do Chrome na estação', () => {
+  const chrome = { method: 'chrome', name: 'Zebra padrão do Windows', feedOrientation: 'tall', offsetXmm: 1, offsetYmm: 0 };
+  it('registra com o nome da estação e imprime a mesma etiqueta vetorial, sem Browser Print nem aba', async () => {
+    const sequence = [];
+    mocks.record.mockImplementation(async args => { sequence.push(`record:${args.printerName}`); return { copy_number: 1 }; });
+    const printPages = vi.fn(async () => { sequence.push('print'); });
+    const client = fakeZebra(sequence);
+    const result = await printReplacementLabelsDirect([order], { choice: chrome, client, printPages });
+    expect(mocks.pages).toHaveBeenCalledWith([expect.objectContaining({ RASTREABILIDADE: '10093116', USINAGEM: 'FUN01023A' })], document);
+    expect(printPages).toHaveBeenCalledWith(['svg-1'], chrome);
+    expect(sequence).toEqual(['record:Zebra padrão do Windows · impressão automática do Chrome', 'print']);
+    expect(client.hostStatus).not.toHaveBeenCalled();
+    expect(mocks.bitmaps).not.toHaveBeenCalled();
+    expect(window.open).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ records: 1, printerName: 'Zebra padrão do Windows · impressão automática do Chrome' });
+  });
+  it('em lote, uma página por etiqueta num só trabalho; recusa no meio não imprime nada', async () => {
+    const second = { ...order, id: 'o2' };
+    mocks.canonical.mockImplementation(async id => id === 'o2' ? second : order);
+    const printPages = vi.fn();
+    await printReplacementLabelsDirect([order, second], { choice: chrome, printPages });
+    expect(printPages).toHaveBeenCalledWith(['svg-1', 'svg-2'], chrome);
+    printPages.mockClear();
+    mocks.record.mockResolvedValueOnce({ copy_number: 1 }).mockRejectedValueOnce(new Error('Sem autorização.'));
+    await expect(printReplacementLabelsDirect([order, second], { choice: chrome, printPages })).rejects.toThrow('Sem autorização. 1 via(s) já registrada(s); nada foi enviado à impressora.');
+    expect(printPages).not.toHaveBeenCalled();
+  });
+  it('falha do Chrome depois do registro deixa a via marcada para reimpressão com motivo', async () => {
+    const error = await printReplacementLabelsDirect([order], { choice: chrome, printPages: async () => { throw new Error('O Chrome não preparou a etiqueta para imprimir.'); } }).catch(e => e);
+    expect(error.registeredBeforeFailure).toBe(true);
+    expect(mocks.record).toHaveBeenCalledTimes(1);
   });
 });
