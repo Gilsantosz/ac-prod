@@ -32,6 +32,22 @@ describe('replacementService', () => {
     });
   });
 
+  it('"Mostrar todas" lê a fila em partes de 200 sem repetir solicitação deslocada', async () => {
+    const rows = Array.from({ length: 450 }, (_, index) => ({ replacement_order_id: `r${index}` }));
+    rpc.mockImplementation(async (_name, args) => {
+      // A queue that changes between calls repeats one request in the next window.
+      const start = args.p_pending_offset === 0 ? 0 : args.p_pending_offset - 1;
+      const awaiting = rows.slice(start, start + args.p_pending_limit);
+      return { data: { success: true, available: [], awaiting_release: awaiting, summary: { awaiting_release: 450 },
+        awaiting_release_page: { offset: args.p_pending_offset, limit: args.p_pending_limit, total: 450,
+          has_more: args.p_pending_offset + awaiting.length < 450, search: '', search_mode: 'all' } }, error: null };
+    });
+    const result = await getReplacementStationQueue('replacement-session', { pendingLimit: 5000 });
+    expect(rpc.mock.calls.map(([, args]) => [args.p_pending_offset, args.p_pending_limit])).toEqual([[0, 200], [200, 200], [400, 200]]);
+    expect(result.awaiting_release.map(row => row.replacement_order_id)).toEqual(rows.map(row => row.replacement_order_id));
+    expect(result.awaiting_release_page).toMatchObject({ offset: 0, limit: 5000, total: 450, has_more: false });
+  });
+
   it('mantém compatibilidade com chamada de fila sem signal e mostra bloqueios do servidor', async () => {
     rpc.mockResolvedValueOnce({ data: { success: true, available: [] }, error: null });
     expect(await getReplacementStationQueue('replacement-session')).toMatchObject({ success: true });

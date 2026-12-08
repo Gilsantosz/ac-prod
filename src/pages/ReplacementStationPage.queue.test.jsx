@@ -14,7 +14,7 @@ vi.mock('@/hooks/useCollectionQueue', () => ({ useCollectionQueue: () => ({ stat
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.context }) }));
 vi.mock('@/lib/operatorSessionService', () => ({ clearOperatorSession: mocks.clear, detachOperatorSession: vi.fn(), getDeviceId: () => 'device' }));
-vi.mock('@/lib/replacementService', () => ({ getReplacementStationQueue: mocks.queue,
+vi.mock('@/lib/replacementService', () => ({ getReplacementStationQueue: mocks.queue, STATION_PENDING_ALL_LIMIT: 5000,
   subscribeToReplacementCell: mocks.subscribe, unsubscribeFromReplacementCell: mocks.unsubscribe,
 }));
 vi.mock('@/lib/collectionEventDispatcher', () => ({ COLLECTION_EVENT_KINDS: { REPLACEMENT_STAGE: 'replacement_stage' }, dispatchCollectionEvent: vi.fn() }));
@@ -108,6 +108,30 @@ describe('atualização e escopo da fila do posto', () => {
     expect(mocks.queue).toHaveBeenCalledTimes(3);
     expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingOffset: 0, search: 'FUNDO', searchMode: 'name' });
     expect(mocks.workspaceProps.pendingOffset).toBe(0);
+  });
+
+  it('mostra todas as solicitações e filtra um lote inteiro no servidor', async () => {
+    vi.useFakeTimers();
+    render(app());
+    await settle();
+    await act(async () => mocks.workspaceProps.onPendingPageChange(100));
+    await settle();
+    await act(async () => mocks.workspaceProps.onPendingShowAllChange(true));
+    await settle();
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingLimit: 5000, pendingOffset: 0, search: null, searchMode: 'all' });
+    expect(mocks.workspaceProps).toMatchObject({ pendingShowAll: true, pendingLimit: 5000, pendingOffset: 0 });
+    await act(async () => mocks.workspaceProps.onPendingLotChange('16081'));
+    await settle();
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingLimit: 5000, pendingOffset: 0, search: '16081', searchMode: 'lot' });
+    expect(mocks.workspaceProps.pendingLot).toBe('16081');
+    // The typed text stays local while a lot is selected.
+    await act(async () => mocks.workspaceProps.onSearchChange({ search: 'PORTA', searchMode: 'name' }));
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ search: '16081', searchMode: 'lot' });
+    await act(async () => mocks.workspaceProps.onPendingLotChange(null));
+    await act(async () => mocks.workspaceProps.onPendingShowAllChange(false));
+    await settle();
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingLimit: 50, pendingOffset: 0, search: 'PORTA', searchMode: 'name' });
   });
 
   it.each(['célula', 'máquina', 'sessão', 'setor', 'usuário', 'permissões'])('descarta leitura e dados da %s anterior', async change => {

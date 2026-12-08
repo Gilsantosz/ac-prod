@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ReplacementQueueWorkspace from '@/components/replacement/ReplacementQueueWorkspace';
+import { NO_LOT } from '@/lib/replacementQueueLots';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ import {
   getDeviceId,
 } from '@/lib/operatorSessionService';
 import {
+  STATION_PENDING_ALL_LIMIT,
   getReplacementStationQueue,
   subscribeToReplacementCell,
   unsubscribeFromReplacementCell,
@@ -49,6 +51,8 @@ import '@/styles/operations-workspace.css';
 const EMPTY_QUEUE = { available: [], awaiting_release: [], on_way: [], completed: [], summary: {} };
 const QUEUE_REFRESH_MS = 60_000;
 const QUEUE_TIMEOUT_MS = 15_000;
+const QUEUE_ALL_TIMEOUT_MS = 45_000;
+const PENDING_PAGE_SIZE = 50;
 
 function ContextSelector({ session, onConfirm, loading }) {
   const cells = session?.cells || [];
@@ -127,7 +131,13 @@ function ReplacementStation() {
   const [pendingOffset, setPendingOffset] = useState(0);
   const [pendingSearch, setPendingSearch] = useState({ search: '', searchMode: 'all' });
   const [pendingQuery, setPendingQuery] = useState({ search: '', searchMode: 'all' });
-  const queueRequestScope = JSON.stringify([queueScope, pendingOffset, pendingQuery.search, pendingQuery.searchMode]);
+  const [pendingShowAll, setPendingShowAll] = useState(false);
+  const [pendingLot, setPendingLot] = useState(null);
+  const pendingLimit = pendingShowAll ? STATION_PENDING_ALL_LIMIT : PENDING_PAGE_SIZE;
+  // A selected lot replaces the text search on the server (search mode "lot");
+  // the workspace applies the typed text locally inside that lot.
+  const lotSearch = pendingLot && pendingLot !== NO_LOT ? pendingLot : null;
+  const queueRequestScope = JSON.stringify([queueScope, pendingOffset, pendingQuery.search, pendingQuery.searchMode, pendingLimit, lotSearch]);
   const [queueState, setQueueState] = useState({ scope: null, data: EMPTY_QUEUE });
   const [queueError, setQueueError] = useState(null);
   const queueKnown = queueState.scope === queueScope;
@@ -228,14 +238,15 @@ function ReplacementStation() {
     operation.promise = (async () => {
       try {
         const data = await Promise.race([
-          getReplacementStationQueue(token, { signal: operation.controller.signal, pendingLimit: 50,
-            pendingOffset, search: pendingQuery.search || null, searchMode: pendingQuery.searchMode }),
+          getReplacementStationQueue(token, { signal: operation.controller.signal, pendingLimit,
+            pendingOffset: pendingShowAll ? 0 : pendingOffset,
+            search: lotSearch || pendingQuery.search || null, searchMode: lotSearch ? 'lot' : pendingQuery.searchMode }),
           new Promise((_, reject) => {
             timeout = window.setTimeout(() => {
               timedOut = true;
               operation.controller.abort();
               reject(new Error('Tempo limite ao carregar a fila. Tente novamente.'));
-            }, QUEUE_TIMEOUT_MS);
+            }, pendingShowAll ? QUEUE_ALL_TIMEOUT_MS : QUEUE_TIMEOUT_MS);
           }),
         ]);
         if (isCurrent()) {
@@ -257,7 +268,7 @@ function ReplacementStation() {
       }
     })();
     return operation.promise;
-  }, [token, selectedCellId, queueScope, queueRequestScope, pendingOffset, pendingQuery.search, pendingQuery.searchMode]);
+  }, [token, selectedCellId, queueScope, queueRequestScope, pendingOffset, pendingQuery.search, pendingQuery.searchMode, pendingLimit, pendingShowAll, lotSearch]);
 
   useEffect(() => {
     setQueueError(null);
@@ -267,6 +278,8 @@ function ReplacementStation() {
     setPendingOffset(0);
     setPendingSearch({ search: '', searchMode: 'all' });
     setPendingQuery({ search: '', searchMode: 'all' });
+    setPendingShowAll(false);
+    setPendingLot(null);
   }, [queueScope]);
 
   useEffect(() => {
@@ -508,9 +521,12 @@ function ReplacementStation() {
       {(queueError?.scope !== queueScope || queueKnown) && <ReplacementQueueWorkspace key={queueScope} queue={queue} loading={loadingQueue}
         detailScope={JSON.stringify([user?.id, user?.permission_version, workspace?.context?.id,
           workspace?.context?.generation, session?.session_id, selectedCellId, selectedMachineId])}
-        pendingOffset={pendingOffset}
+        pendingOffset={pendingShowAll ? 0 : pendingOffset} pendingLimit={pendingLimit}
+        pendingShowAll={pendingShowAll} pendingLot={pendingLot}
         pendingLoading={loadingQueue || queueState.requestScope !== queueRequestScope}
-        onSearchChange={handlePendingSearch} onPendingPageChange={setPendingOffset} />}
+        onSearchChange={handlePendingSearch} onPendingPageChange={setPendingOffset}
+        onPendingShowAllChange={showAll => { setPendingShowAll(showAll); setPendingOffset(0); }}
+        onPendingLotChange={lot => { setPendingLot(lot); setPendingOffset(0); }} />}
 
     </div>
   );

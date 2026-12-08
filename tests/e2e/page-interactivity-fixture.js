@@ -81,6 +81,12 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         success:true,sector:{id:LSM,name:'LSM'},configured:false,tokenVersion:0,capacityConfirmed:false,
         canConfigureBot:false,recipients:[],contacts:[],groups:[],destinations:[],schedules:[],runs:[],
       });
+      // Leitura da situação do backup anual (Reposição): só conta linhas e procura a cópia no Drive.
+      // Sem Drive configurado a página não dispara o backup; a operação 'backup' continua proibida abaixo.
+      if (name === 'replacement-history-backup' && args?.operation === 'status') return json(route,{
+        success:true,current_year:2026,drive:'not_configured',folder:null,
+        years:[{year:2025,rows:0,complete_year:true,file:null},{year:2026,rows:0,complete_year:false,file:null}],
+      });
       businessWrites.push({name,method:request.method(),action:args?.action});
       return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
     }

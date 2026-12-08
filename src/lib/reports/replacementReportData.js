@@ -1,12 +1,13 @@
 import { supabase } from '@/lib/supabaseClient';
 import { replacementSearchFilters } from '@/lib/replacementCanonicalService';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
-import { replacementStatusMatchesTab, replacementTabStatuses, ACTIVE_REPLACEMENT_STATUSES, replacementDelayCutoff } from '@/lib/replacementStatus.mjs';
+import { replacementStatusMatchesTab, replacementTabStatuses, ACTIVE_REPLACEMENT_STATUSES, CLOSED_REPLACEMENT_STATUSES, replacementDelayCutoff } from '@/lib/replacementStatus.mjs';
+import { replacementClosedPeriodFilter } from '@/lib/replacementPeriod.mjs';
 
 const PAGE_SIZE = 1_000;
 const MAX_ROWS = 100_000;
 
-export async function fetchReplacementReportRows({ tab = 'active', status = 'all', priority = 'all', search = '', searchMode = 'all', delayedOnly = false } = {}) {
+export async function fetchReplacementReportRows({ tab = 'active', status = 'all', priority = 'all', search = '', searchMode = 'all', delayedOnly = false, period = null } = {}) {
   if (status !== 'all' && !replacementStatusMatchesTab(status, tab)) throw new Error('O status selecionado não pertence à aba de reposições.');
   const snapshotAt = new Date().toISOString();
   const assertWorkspace = beginWorkspaceExport();
@@ -25,7 +26,8 @@ export async function fetchReplacementReportRows({ tab = 'active', status = 'all
     else query = query.in('status', replacementTabStatuses(tab));
     if (delayedOnly) query = query.in('status', ACTIVE_REPLACEMENT_STATUSES).lt('created_at', replacementDelayCutoff(snapshotAt));
     if (priority !== 'all') query = query.eq('priority', priority);
-    if (searchFilter) query = query.or(searchFilter);
+    if (period && tab === 'completed') query = query.in('status', CLOSED_REPLACEMENT_STATUSES).or(replacementClosedPeriodFilter(period, searchFilter));
+    else if (searchFilter) query = query.or(searchFilter);
     return query;
   };
 

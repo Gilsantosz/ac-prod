@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { beginWorkspaceExport } from './workspaceExportGuard';
-import { ACTIVE_REPLACEMENT_STATUSES, replacementDelayCutoff } from './replacementStatus.mjs';
+import { ACTIVE_REPLACEMENT_STATUSES, CLOSED_REPLACEMENT_STATUSES, replacementDelayCutoff } from './replacementStatus.mjs';
+import { replacementClosedPeriodFilter } from './replacementPeriod.mjs';
 
 const literal = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const likeLiteral = value => literal(`%${String(value).replace(/[\\%_]/g, '\\$&')}%`);
@@ -104,6 +105,7 @@ export async function getCanonicalReplacementOrders({
   searchMode = 'all',
   statuses = null,
   delayedOnly = false,
+  closedPeriod = null,
   signal,
   limit = 50,
   offset = 0,
@@ -131,7 +133,8 @@ export async function getCanonicalReplacementOrders({
   if (customerName) query = query.ilike('customer_name', `%${customerName}%`);
   if (defectId) query = query.eq('defect_id', defectId);
   if (searchFilter === null) return { orders: [], count: 0 };
-  if (searchFilter) query = query.or(searchFilter);
+  if (closedPeriod) query = query.in('status', CLOSED_REPLACEMENT_STATUSES).or(replacementClosedPeriodFilter(closedPeriod, searchFilter));
+  else if (searchFilter) query = query.or(searchFilter);
 
   query = query.order('created_at', { ascending: false }).range(offset, offset + limit - 1);
   if (signal) query = query.abortSignal(signal);
