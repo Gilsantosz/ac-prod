@@ -75,7 +75,7 @@ describe('Impressão automática do Chrome (sem instalar)', () => {
     await screen.findByRole('radio', { name: /ZD220/ });
     await userEvent.click(screen.getByRole('radio', { name: /Impressão automática do Chrome/ }));
     const target = screen.getByRole('textbox', { name: 'Texto do atalho do Chrome' });
-    expect(target.value).toMatch(/^"C:\\Program Files\\Google\\Chrome\\Application\\chrome\.exe" --kiosk-printing --user-data-dir="C:\\Users\\Public\\LeoFlowPosto" /);
+    expect(target.value).toMatch(/^"C:\\Program Files\\Google\\Chrome\\Application\\chrome\.exe" --kiosk-printing --user-data-dir="%LOCALAPPDATA%\\LeoFlowPosto" /);
     expect(target.value).toMatch(/ "https:\/\/leoflow\.net\/(ac-prod\/)?reposicao\/posto"$/);
     expect(screen.queryByRole('radio', { name: /ZD230/ })).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole('textbox', { name: /Nome da impressora no histórico/ }), 'ZD230 Reposição');

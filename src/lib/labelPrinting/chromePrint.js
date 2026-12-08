@@ -13,7 +13,10 @@ export const CHROME_PRINT_FRAME_ATTRIBUTE = 'data-leoflow-label-print';
 export const CHROME_EXE = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 // Perfil próprio do Chrome: o modo automático vale só para o LeoFlow do posto, e
 // abre mesmo com o Chrome comum já aberto (um --user-data-dir é outro processo).
-export const CHROME_PROFILE_DIR = 'C:\\Users\\Public\\LeoFlowPosto';
+// Fica na pasta privada da conta do Windows (o atalho expande %LOCALAPPDATA% ao
+// abrir): a sessão do LeoFlow salva nesse perfil não pode ser lida por outra conta
+// do mesmo computador, como aconteceria em C:\Users\Public.
+export const CHROME_PROFILE_DIR = '%LOCALAPPDATA%\\LeoFlowPosto';
 export const CHROME_SHORTCUT_NAME = 'LeoFlow Posto';
 
 const BLANK_PAGE = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas LeoFlow</title></head><body></body></html>';

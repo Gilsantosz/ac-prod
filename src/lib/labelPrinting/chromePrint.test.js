@@ -26,7 +26,7 @@ afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
 describe('atalho do Chrome do posto', () => {
   it('abre o Posto de Reposição deste site num perfil próprio, com impressão automática', () => {
     const target = chromeShortcutTarget(stationPageUrl({ origin: 'https://leoflow.net' }, '/'));
-    expect(target).toBe('"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk-printing --user-data-dir="C:\\Users\\Public\\LeoFlowPosto" --no-first-run --no-default-browser-check "https://leoflow.net/reposicao/posto"');
+    expect(target).toBe('"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk-printing --user-data-dir="%LOCALAPPDATA%\\LeoFlowPosto" --no-first-run --no-default-browser-check "https://leoflow.net/reposicao/posto"');
     // O campo "Destino" do atalho do Windows aceita até 259 caracteres.
     expect(target.length).toBeLessThan(260);
     expect(stationPageUrl({ origin: 'https://gilsantosz.github.io' }, '/ac-prod/')).toBe('https://gilsantosz.github.io/ac-prod/reposicao/posto');
