@@ -38,5 +38,12 @@ describe('Content Security Policy', () => {
     expect(connections).not.toContain('https:');
     expect(connections).not.toContain('*');
   });
+
+  it('permite só as duas portas locais do Zebra Browser Print para a impressão direta', () => {
+    const connections = contentSecurityPolicy().split(';').find(part => part.trim().startsWith('connect-src')).trim().split(/\s+/).slice(1);
+    const local = connections.filter(source => /127\.0\.0\.1|localhost|^http:/.test(source));
+    expect(local).toEqual(['http://127.0.0.1:9100', 'https://127.0.0.1:9101']);
+    expect(connections).not.toContain('http:');
+  });
 });
 
