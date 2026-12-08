@@ -140,6 +140,59 @@ describe('ficha de reposição na própria página', () => {
     client.clear();
   });
 
+  it('mostra cards dos lotes em ordem de prioridade, filtra o lote no servidor e oferece "Mostrar todas"', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onPendingLotChange = vi.fn(); const onPendingShowAllChange = vi.fn(); const onPendingPageChange = vi.fn();
+    const rows = [['16081', 'PORTA A'], ['15990', 'FUNDO B'], ['16081', 'PORTA C'], ['16200', 'LATERAL D']].map(([lot, name], n) => ({
+      ...records[0], id: `q${n}`, replacement_order_id: `q${n}`, replacement_code: `REP-Q${n}`, status: 'requested', general_lot_code: lot,
+      original_piece: { ...records[0].original_piece, id: `qp${n}`, piece_name: name } }));
+    const page = { offset: 0, limit: 50, total: 1241, has_more: true, search: '', search_mode: 'all' };
+    const props = { pendingOffset: 0, pendingLimit: 50, onPendingLotChange, onPendingShowAllChange, onPendingPageChange };
+    const view = render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: [], awaiting_release: rows, summary: { awaiting_release: 1241 }, awaiting_release_page: page }} {...props} /></QueryClientProvider>);
+    const lots = screen.getByRole('group', { name: 'Lotes com peças para produzir' });
+    expect(within(lots).getAllByRole('button').map(button => button.textContent)).toEqual(['Todos os lotes', '160812 peça(s)', '159901 peça(s)', '162001 peça(s)']);
+    expect(screen.getByText(/Contagem nas 4 solicitações mais antigas carregadas/)).toBeInTheDocument();
+    const aside = screen.getByRole('complementary');
+    expect(within(aside).getAllByRole('button').map(button => button.textContent.match(/^\d+º/)[0])).toEqual(['1º', '2º', '3º', '4º']);
+    await userEvent.selectOptions(screen.getByLabelText('Ordem de prioridade da fila'), 'lot');
+    expect(within(aside).getAllByRole('button').map(button => button.textContent.match(/REP-Q\d/)[0])).toEqual(['REP-Q0', 'REP-Q2', 'REP-Q1', 'REP-Q3']);
+    expect(within(aside).getByText('Lote 16081 · 2 peça(s)')).toBeInTheDocument();
+    const nav = screen.getByRole('group', { name: 'Mais solicitações' });
+    expect(nav).toHaveTextContent('Fim da lista: 1–4 de 1241 solicitações. Há mais peças para produzir.');
+    await userEvent.click(within(nav).getByRole('button', { name: 'Próximas 50' }));
+    expect(onPendingPageChange).toHaveBeenLastCalledWith(50);
+    await userEvent.click(within(nav).getByRole('button', { name: 'Mostrar todas (1241)' }));
+    expect(onPendingShowAllChange).toHaveBeenLastCalledWith(true);
+    await userEvent.click(within(lots).getByRole('button', { name: 'Lote 16081: 2 peça(s)' }));
+    expect(onPendingLotChange).toHaveBeenLastCalledWith('16081');
+    // The server answers with every request of the lot (search mode "lot"); other lots stay as cards.
+    const lotRows = [rows[0], rows[2], { ...rows[0], id: 'q9', replacement_order_id: 'q9', replacement_code: 'REP-Q9' }, { ...rows[3], general_lot_code: '160811' }];
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: [], awaiting_release: lotRows, summary: { awaiting_release: 1241 }, awaiting_release_page: { ...page, total: 4, has_more: false, search: '16081', search_mode: 'lot' } }} {...props} pendingLot="16081" /></QueryClientProvider>);
+    expect(await screen.findByText(/3 peça\(s\) · Lote 16081/)).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary')).getAllByRole('button')).toHaveLength(3);
+    expect(within(screen.getByRole('group', { name: 'Lotes com peças para produzir' })).getByRole('button', { name: 'Lote 16081: 2 peça(s)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('group', { name: 'Lotes com peças para produzir' })).getByRole('button', { name: 'Lote 15990: 1 peça(s)' })).toBeInTheDocument();
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: [], awaiting_release: rows, summary: { awaiting_release: 1241 }, awaiting_release_page: { ...page, limit: 5000, total: 4, has_more: false } }} {...props} pendingLimit={5000} pendingShowAll /></QueryClientProvider>);
+    expect(screen.getByText(/Exibindo todas as 4 solicitações encontradas/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Próxima' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Mostrar 50 por vez' })[0]);
+    expect(onPendingShowAllChange).toHaveBeenLastCalledWith(false);
+    client.clear();
+  });
+
+  it('filtra lote localmente nas peças disponíveis', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const available = records.map((row, n) => ({ ...row, general_lot_code: n ? '200' : '100' }));
+    render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available }} /></QueryClientProvider>);
+    expect(within(screen.getByRole('complementary')).getAllByRole('button')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Lote 200: 1 peça(s)' }));
+    expect(within(screen.getByRole('complementary')).getAllByRole('button')).toHaveLength(1);
+    expect(await screen.findByRole('heading', { name: 'FUNDO 1', exact: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Todos os lotes' }));
+    expect(within(screen.getByRole('complementary')).getAllByRole('button')).toHaveLength(2);
+    client.clear();
+  });
+
   it('consulta novamente os detalhes quando muda o escopo operacional ou a versão de permissões', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const queue = { available: [records[0]] };

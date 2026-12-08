@@ -6,10 +6,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReplacementPage, { formatAverageTime } from './ReplacementPage';
 import { isDelayedReplacement } from '@/lib/replacementStatus.mjs';
 
-const mocks = vi.hoisted(() => ({ kpis: vi.fn(), list: vi.fn(), report: vi.fn(), pool: [], workspace: { id: 'lsm', generation: 1 } }));
+const mocks = vi.hoisted(() => ({ kpis: vi.fn(), year: vi.fn(), list: vi.fn(), report: vi.fn(), pool: [], workspace: { id: 'lsm', generation: 1 } }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', role: 'quality_manager', permission_version: 1 } }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.workspace }) }));
-vi.mock('@/lib/replacementService', async original => ({ ...await original(), getReplacementKpis: mocks.kpis, getActiveReplacementOperators: async () => [] }));
+vi.mock('@/lib/replacementService', async original => ({ ...await original(), getReplacementKpis: mocks.kpis, getReplacementYearTotals: mocks.year, getActiveReplacementOperators: async () => [] }));
 vi.mock('@/lib/replacementCanonicalService', () => ({ getCanonicalReplacementOrders: mocks.list }));
 vi.mock('@/lib/reports/replacementReportData', () => ({ fetchReplacementReportRows: mocks.report }));
 vi.mock('@/lib/reports/replacementPdfReportService', () => ({ generateReplacementPdfReport: vi.fn() }));
@@ -43,6 +43,7 @@ beforeEach(() => {
     ...Array.from({ length: 26 }, (_, index) => makeOrder(index + 26, index === 1 ? 'cancelled' : 'completed', index === 2 ? 100 : 70)),
     makeOrder(52, 'Finalizada')];
   mocks.kpis.mockReset().mockResolvedValue(completeKpis());
+  mocks.year.mockReset().mockImplementation(async ({ year }) => ({ year, closed: 382, completed: 380 }));
   mocks.list.mockReset().mockImplementation(async ({ status, statuses, limit, offset, delayedOnly }) => {
     const matching = mocks.pool.filter(order => statuses.includes(order.status) && (!status || order.status === status) && (!delayedOnly || isDelayedReplacement(order)));
     return { orders: matching.slice(offset, offset + limit), count: matching.length };
@@ -128,6 +129,7 @@ it('resets page and status when changing tabs and filters the history without re
 
 it('does not replace unavailable totals with zero and lets the operator read history independently', async () => {
   mocks.kpis.mockRejectedValue(new Error('Totals unavailable'));
+  mocks.year.mockRejectedValue(new Error('Totals unavailable'));
   const user = userEvent.setup(); open();
   await screen.findByText('PEÇA 1');
   expect(screen.getByRole('alert')).toHaveTextContent('A fila e o histórico continuam disponíveis.');
@@ -135,6 +137,8 @@ it('does not replace unavailable totals with zero and lets the operator read his
   await screen.findByText('PEÇA 26');
   expect(screen.queryByRole('button', { name: 'Histórico e concluídas (0)' })).not.toBeInTheDocument();
   mocks.kpis.mockResolvedValue(completeKpis());
+  mocks.year.mockResolvedValue({ year: 2026, closed: 382, completed: 380 });
+  await user.click(screen.getByRole('button', { name: 'Tentar de novo' }));
   await user.click(screen.getByRole('button', { name: 'Atualizar indicadores' }));
   await screen.findByRole('button', { name: 'Histórico e concluídas (382)' });
   expect(screen.getByText('PEÇA 26')).toBeInTheDocument();
@@ -164,4 +168,26 @@ it('keeps controls responsive while the first page is pending instead of repeate
   expect(mocks.list).toHaveBeenCalledTimes(2);
   await act(async () => { resolvePage({ orders: [makeOrder(100, 'requested')], count: 1 }); });
   expect(screen.queryByText('PEÇA 100')).not.toBeInTheDocument();
+});
+
+it('counts the history of the current plant year and filters the history by year and production month', async () => {
+  const user = userEvent.setup(); open();
+  const year = new Date(Date.now() - 3 * 3600 * 1000).getUTCFullYear();
+  await screen.findByRole('button', { name: 'Histórico e concluídas (382)' });
+  expect(mocks.year).toHaveBeenCalledWith(expect.objectContaining({ year }));
+  expect(within(screen.getByLabelText('Visão geral das reposições')).getByText(`Peças finalizadas em ${year}`)).toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Mês da produção' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Histórico e concluídas (382)' }));
+  await screen.findByText('PEÇA 26');
+  expect(mocks.list.mock.calls.at(-1)[0]).toMatchObject({ closedPeriod: { year, month: null }, offset: 0 });
+  await user.click(screen.getByRole('button', { name: 'Próxima' }));
+  await waitFor(() => expect(mocks.list.mock.calls.at(-1)[0].offset).toBe(24));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Mês da produção' }), '3');
+  await waitFor(() => expect(mocks.list.mock.calls.at(-1)[0]).toMatchObject({ closedPeriod: { year, month: 3 }, offset: 0 }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Ano do histórico' }), String(year - 1));
+  await waitFor(() => expect(mocks.list.mock.calls.at(-1)[0]).toMatchObject({ closedPeriod: { year: year - 1, month: 3 } }));
+  await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+  await waitFor(() => expect(mocks.list.mock.calls.at(-1)[0]).toMatchObject({ closedPeriod: { year, month: null } }));
+  await user.click(screen.getByRole('button', { name: 'Fila ativa (2250)' }));
+  await waitFor(() => expect(mocks.list.mock.calls.at(-1)[0].closedPeriod).toBeNull());
 });

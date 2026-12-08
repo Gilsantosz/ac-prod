@@ -22,9 +22,11 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  cancelReplacement, getReplacementKpis,
+  cancelReplacement, getReplacementKpis, getReplacementYearTotals,
   releaseReplacement,
 } from '@/lib/replacementService';
+import { REPLACEMENT_MONTHS, replacementPlantYear } from '@/lib/replacementPeriod.mjs';
+import ReplacementHistoryBackupPanel from '@/components/replacement/ReplacementHistoryBackupPanel';
 import { getCanonicalReplacementOrders } from '@/lib/replacementCanonicalService';
 import { replacementStatusMatchesTab, replacementTabStatuses } from '@/lib/replacementStatus.mjs';
 import { generateReplacementPdfReport } from '@/lib/reports/replacementPdfReportService';
@@ -65,9 +67,14 @@ export default function ReplacementPage() {
   const [searchDraft, setSearchDraft] = useState(entrySearch);
   const [searchMode, setSearchMode] = useState('all');
   const [page, setPage] = useState(0);
+  // History counts restart every January; earlier years stay reachable by year and month.
+  const currentYear = replacementPlantYear();
+  const [historyYear, setHistoryYear] = useState(currentYear);
+  const [historyMonth, setHistoryMonth] = useState('all');
+  const historyPeriod = { year: historyYear, month: historyMonth === 'all' ? null : Number(historyMonth) };
   const workspace = useSectorWorkspace();
   useEffect(() => { if (searchDraft.trim() === search) return; const timer = setTimeout(() => { setSearch(searchDraft.trim()); setPage(0); }, 350); return () => clearTimeout(timer); }, [searchDraft, search]);
-  useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, deadlineFilter, searchMode, workspace?.context?.id]);
+  useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, deadlineFilter, searchMode, historyYear, historyMonth, workspace?.context?.id]);
   const [approveOrderId, setApproveOrderId] = useState(null);
   const [labelModalOrder, setLabelModalOrder] = useState(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -85,6 +92,7 @@ export default function ReplacementPage() {
     manage_replacements: hasUserPermission(user, 'manage_replacements'),
     admin: user?.role === 'admin',
   };
+  const canBackupHistory = ['admin', 'manager'].includes(user?.role);
 
   const { data: kpis, isError: kpisError, refetch: refetchKpis } = useQuery({
     queryKey: ['replacement-kpis', workspace?.context?.id, workspace?.context?.generation, user?.id, user?.permission_version],
@@ -95,6 +103,14 @@ export default function ReplacementPage() {
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 30_000 },
   });
 
+  const { data: yearTotals, isError: yearTotalsError } = useQuery({
+    queryKey: ['replacement-year-totals', workspace?.context?.id, workspace?.context?.generation, user?.id, user?.permission_version, currentYear],
+    queryFn: ({ signal }) => getReplacementYearTotals({ year: currentYear, signal }),
+    staleTime: 60_000,
+    refetchInterval: query => query.state.error ? false : 60_000,
+    retry: false,
+  });
+
   const {
     data: ordersData = { orders: [], count: 0 },
     isLoading,
@@ -102,7 +118,7 @@ export default function ReplacementPage() {
     error: ordersError,
     refetch: refetchOrders,
   } = useQuery({
-    queryKey: ['replacement-orders', workspace?.context?.id, workspace?.context?.generation, activeTab, statusFilter, priorityFilter, deadlineFilter, search, searchMode, page],
+    queryKey: ['replacement-orders', workspace?.context?.id, workspace?.context?.generation, activeTab, statusFilter, priorityFilter, deadlineFilter, search, searchMode, page, activeTab === 'completed' ? historyYear : null, activeTab === 'completed' ? historyMonth : null],
     queryFn: ({ signal }) => getCanonicalReplacementOrders({
       status: statusFilter !== 'all' ? statusFilter : null,
       priority: priorityFilter !== 'all' ? priorityFilter : null,
@@ -110,6 +126,7 @@ export default function ReplacementPage() {
       search: search.trim() || null,
       searchMode, signal,
       statuses: replacementTabStatuses(activeTab),
+      closedPeriod: activeTab === 'completed' ? historyPeriod : null,
       limit: 24, offset: page * 24,
     }),
     refetchInterval: 30_000,
@@ -131,12 +148,13 @@ export default function ReplacementPage() {
   const selectedOrders = filteredOrders.filter((order) => selectedIds.includes(order.id));
   const printableSelected = selectedOrders.filter((order) => order.status !== 'cancelled');
   const activeTotal = kpis?.active ?? '—';
-  const closedTotal = kpis?.closed ?? '—';
+  const closedTotal = yearTotals?.closed ?? '—';
   const selectTab = tab => { setActiveTab(tab); setStatusFilter('all'); setDeadlineFilter('all'); setPage(0); setSelectedIds([]); };
   const showDelayed = () => { selectTab('active'); setDeadlineFilter('delayed'); };
 
   const handleRefresh = () => {
     invalidateAllMesQueries(queryClient);
+    queryClient.invalidateQueries({ queryKey: ['replacement-year-totals'] });
     refetchKpis();
     refetchOrders();
   };
@@ -199,7 +217,8 @@ export default function ReplacementPage() {
   };
 
   const loadReplacementReport = async () => {
-    const filters = { tab: activeTab, status: statusFilter, priority: priorityFilter, search, searchMode, delayedOnly: deadlineFilter === 'delayed' };
+    const filters = { tab: activeTab, status: statusFilter, priority: priorityFilter, search, searchMode, delayedOnly: deadlineFilter === 'delayed',
+      period: activeTab === 'completed' ? historyPeriod : null };
     const result = await fetchReplacementReportRows(filters);
     return createReplacementReportDefinition({
       ...result,
@@ -273,10 +292,11 @@ export default function ReplacementPage() {
         <Kpi icon={ClipboardList} label="Solicitadas" value={kpis?.requested} caption="Aguardando análise" tone="text-amber-600" />
         <Kpi icon={CheckCircle2} label="Aprovadas" value={kpis?.approved} caption="Prontas para liberar" tone="text-blue-600" />
         <Kpi icon={Settings} label="Em produção" value={kpis?.inProduction} caption="No chão de fábrica" tone="text-cyan-600" />
-        <Kpi icon={CheckCircle2} label="Concluídas" value={kpis?.completed} caption="Peças finalizadas" tone="text-emerald-600" />
+        <Kpi icon={CheckCircle2} label="Concluídas" value={yearTotals?.completed} caption={`Peças finalizadas em ${currentYear}`} tone="text-emerald-600" />
         <Kpi icon={AlertTriangle} alert={kpis?.delayed > 0} label="Atrasadas" value={kpis?.delayed} caption="Mais de 24h abertas" tone="text-rose-600" />
         <Kpi icon={Clock3} label="Tempo médio" value={kpis ? formatAverageTime(kpis.avgHours) : '—'} caption="Solicitação até conclusão" />
         </div>
+        {yearTotalsError && <p className="text-xs text-amber-800 dark:text-amber-200">Não foi possível confirmar a contagem de {currentYear}. <button type="button" className="font-semibold underline" onClick={() => queryClient.invalidateQueries({ queryKey: ['replacement-year-totals'] })}>Tentar de novo</button></p>}
         {kpisError && <p role="alert" className="text-xs text-amber-800 dark:text-amber-200">Não foi possível atualizar os indicadores.{kpis ? ' Os totais exibidos são da última consulta confirmada.' : ' A fila e o histórico continuam disponíveis.'} <button type="button" className="font-semibold underline" onClick={() => refetchKpis()}>Atualizar indicadores</button></p>}
       </section>
 
@@ -286,7 +306,7 @@ export default function ReplacementPage() {
             <TabButton active={activeTab === 'active'} onClick={() => selectTab('active')} icon={List}>
               Fila ativa ({activeTotal})
             </TabButton>
-            <TabButton active={activeTab === 'completed'} onClick={() => selectTab('completed')} icon={CheckCircle2} completed>
+            <TabButton active={activeTab === 'completed'} onClick={() => selectTab('completed')} icon={CheckCircle2} completed title={`Concluídas e canceladas em ${currentYear}. A contagem recomeça em 1º de janeiro.`}>
               Histórico e concluídas ({closedTotal})
             </TabButton>
           </div>
@@ -308,14 +328,19 @@ export default function ReplacementPage() {
               <option value="all">Todas</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option>
             </select>
           </label>
+          {activeTab === 'completed' && <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Ano<select aria-label="Ano do histórico" value={historyYear} onChange={event => { setHistoryYear(Number(event.target.value)); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">{Array.from({ length: 6 }, (_, index) => currentYear - index).map(year => <option key={year} value={year}>{year}</option>)}</select></label>
+            <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Mês da produção<select aria-label="Mês da produção" value={historyMonth} onChange={event => { setHistoryMonth(event.target.value); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground"><option value="all">Todos os meses</option>{REPLACEMENT_MONTHS.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}</select></label>
+          </div>}
           {activeTab === 'active' && <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Prazo<select aria-label="Prazo da reposição" value={deadlineFilter} onChange={event => { setDeadlineFilter(event.target.value); setPage(0); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground"><option value="all">Todos os prazos</option><option value="delayed">Atrasadas · mais de 24h</option></select></label>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           {activeTab === 'active' ? <label className="flex cursor-pointer items-center gap-2 font-medium"><input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={deadlineFilter === 'delayed'} onChange={event => { setDeadlineFilter(event.target.checked ? 'delayed' : 'all'); setPage(0); setSelectedIds([]); }} />Somente atrasadas</label> : <span />}
-          <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setDeadlineFilter('all'); setSelectedIds([]); setPage(0); }}>Limpar filtros</Button>
+          <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setDeadlineFilter('all'); setHistoryYear(currentYear); setHistoryMonth('all'); setSelectedIds([]); setPage(0); }}>Limpar filtros</Button>
         </div>
 
-      {activeTab === 'completed' && <p className="text-xs text-muted-foreground">As reposições concluídas e canceladas permanecem neste histórico vinculadas ao lote, inclusive enquanto houver peças pendentes.</p>}
+      {activeTab === 'completed' && <p className="text-xs text-muted-foreground">As reposições concluídas e canceladas permanecem neste histórico vinculadas ao lote, inclusive enquanto houver peças pendentes. O mês é o da conclusão (ou do cancelamento); a contagem da aba considera {currentYear} e recomeça em 1º de janeiro.</p>}
+      {canBackupHistory && <ReplacementHistoryBackupPanel currentYear={currentYear} visible={activeTab === 'completed'} />}
       <div className="lf-selection-toolbar flex flex-col justify-between gap-3 rounded-lg border border-border/60 bg-secondary/15 px-3 py-2 text-xs xl:flex-row xl:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" onClick={toggleAll} className="h-8 font-bold">
@@ -405,8 +430,8 @@ function Kpi({ icon: Icon, label, value, caption, tone = 'text-foreground', aler
   return <div className={`lf-operation-kpi flex gap-3 rounded-lg border bg-card p-3 ${alert ? 'border-rose-400 bg-rose-500/5' : 'border-border/60'}`}><span className={`lf-kpi-icon ${tone}`}><Icon className="h-5 w-5" /></span><div className="min-w-0"><p className="text-xs font-semibold text-muted-foreground">{label}</p><p className="mt-1 whitespace-nowrap text-2xl font-black tabular-nums text-foreground">{value ?? '—'}</p><p className="mt-1 text-[11px] text-muted-foreground">{caption}</p></div></div>;
 }
 
-function TabButton({ active, onClick, icon: Icon, children }) {
-  return <button type="button" aria-pressed={active} onClick={onClick} className={`flex items-center gap-2 rounded-lg px-4 py-2.5 ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}><Icon className="h-4 w-4" />{children}</button>;
+function TabButton({ active, onClick, icon: Icon, children, title }) {
+  return <button type="button" aria-pressed={active} onClick={onClick} title={title} className={`flex items-center gap-2 rounded-lg px-4 py-2.5 ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}><Icon className="h-4 w-4" />{children}</button>;
 }
 
 function OrderSkeleton() {
