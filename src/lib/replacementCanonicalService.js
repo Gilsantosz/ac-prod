@@ -145,7 +145,8 @@ export async function getCanonicalReplacementOrders({
 
   const orders = new Array(data?.length || 0); let next = 0;
   // Bounded hydration avoids launching a separate RPC for every card at once.
-  await Promise.all(Array.from({ length: Math.min(4, orders.length) }, async () => {
+  // Larger pages ("Todas" na Reposição) use a few more workers to stay usable.
+  await Promise.all(Array.from({ length: Math.min(orders.length > 50 ? 8 : 4, orders.length) }, async () => {
     while (next < orders.length) {
       const index = next++;
       orders[index] = await fetchReplacementOrderContext(data[index], signal);
