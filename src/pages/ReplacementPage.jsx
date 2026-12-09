@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight, CheckCircle2, CheckSquare, Download, FileText,
-  History, Printer, RefreshCw, RotateCcw,
+  History, Play, Printer, RefreshCw, RotateCcw,
   Settings, Square, Users, Clock3, ClipboardList, AlertTriangle, List, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -37,6 +37,13 @@ import { useAuth } from '@/lib/AuthContext';
 import { hasUserPermission } from '@/config/appRoutes';
 import ReplacementOrderTable from '@/components/replacement/ReplacementOrderTable';
 import ReplacementOrderCard from '@/components/replacement/ReplacementOrderCard';
+import { releaseReplacementsInBulk, replacementBulkAction } from '@/lib/replacementBulkRelease';
+
+// "Todas" mostra a fila inteira de uma vez; o histórico (dezenas de milhares)
+// continua paginado em blocos de até 500 para a tela não travar.
+const MAX_PAGE_LIMIT = 500;
+const PAGE_SIZE_OPTIONS = [24, 50, 100, 200];
+const pageLimitFor = size => (size === 'all' ? MAX_PAGE_LIMIT : Number(size) || 24);
 
 // Phones and small tablets get one card per order; the wide table needs ~1000 px.
 const COMPACT_QUERY = '(max-width: 1023px)';
@@ -67,6 +74,8 @@ export default function ReplacementPage() {
   const [searchDraft, setSearchDraft] = useState(entrySearch);
   const [searchMode, setSearchMode] = useState('all');
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(24);
+  const pageLimit = pageLimitFor(pageSize);
   // History counts restart every January; earlier years stay reachable by year and month.
   const currentYear = replacementPlantYear();
   const [historyYear, setHistoryYear] = useState(currentYear);
@@ -74,7 +83,7 @@ export default function ReplacementPage() {
   const historyPeriod = { year: historyYear, month: historyMonth === 'all' ? null : Number(historyMonth) };
   const workspace = useSectorWorkspace();
   useEffect(() => { if (searchDraft.trim() === search) return; const timer = setTimeout(() => { setSearch(searchDraft.trim()); setPage(0); }, 350); return () => clearTimeout(timer); }, [searchDraft, search]);
-  useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, deadlineFilter, searchMode, historyYear, historyMonth, workspace?.context?.id]);
+  useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, deadlineFilter, searchMode, historyYear, historyMonth, pageSize, workspace?.context?.id]);
   const [approveOrderId, setApproveOrderId] = useState(null);
   const [labelModalOrder, setLabelModalOrder] = useState(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -85,6 +94,8 @@ export default function ReplacementPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [confirmBulkRelease, setConfirmBulkRelease] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState(null);
 
   const userPermissions = {
     approve_replacements: hasUserPermission(user, 'manage_replacements') && hasUserPermission(user, 'approve_replacements'),
@@ -118,7 +129,7 @@ export default function ReplacementPage() {
     error: ordersError,
     refetch: refetchOrders,
   } = useQuery({
-    queryKey: ['replacement-orders', workspace?.context?.id, workspace?.context?.generation, activeTab, statusFilter, priorityFilter, deadlineFilter, search, searchMode, page, activeTab === 'completed' ? historyYear : null, activeTab === 'completed' ? historyMonth : null],
+    queryKey: ['replacement-orders', workspace?.context?.id, workspace?.context?.generation, activeTab, statusFilter, priorityFilter, deadlineFilter, search, searchMode, page, pageLimit, activeTab === 'completed' ? historyYear : null, activeTab === 'completed' ? historyMonth : null],
     queryFn: ({ signal }) => getCanonicalReplacementOrders({
       status: statusFilter !== 'all' ? statusFilter : null,
       priority: priorityFilter !== 'all' ? priorityFilter : null,
@@ -127,9 +138,10 @@ export default function ReplacementPage() {
       searchMode, signal,
       statuses: replacementTabStatuses(activeTab),
       closedPeriod: activeTab === 'completed' ? historyPeriod : null,
-      limit: 24, offset: page * 24,
+      limit: pageLimit, offset: page * pageLimit,
     }),
-    refetchInterval: 30_000,
+    // Páginas grandes consultam cada ordem; atualizam com menos frequência.
+    refetchInterval: pageLimit > 50 ? 120_000 : 30_000,
     refetchOnWindowFocus: false,
   });
 
@@ -147,6 +159,9 @@ export default function ReplacementPage() {
 
   const selectedOrders = filteredOrders.filter((order) => selectedIds.includes(order.id));
   const printableSelected = selectedOrders.filter((order) => order.status !== 'cancelled');
+  const canBulkRelease = userPermissions.approve_replacements || userPermissions.manage_replacements || userPermissions.admin;
+  const releasableSelected = selectedOrders.filter(order => replacementBulkAction(order, userPermissions));
+  const bulkRunning = bulkProgress !== null;
   const activeTotal = kpis?.active ?? '—';
   const closedTotal = yearTotals?.closed ?? '—';
   const selectTab = tab => { setActiveTab(tab); setStatusFilter('all'); setDeadlineFilter('all'); setPage(0); setSelectedIds([]); };
@@ -178,6 +193,38 @@ export default function ReplacementPage() {
       handleRefresh();
     } catch (error) {
       toast.error(error.message || 'Falha ao liberar a reposição.');
+    }
+  };
+
+  const runBulkRelease = async () => {
+    const orders = releasableSelected;
+    setConfirmBulkRelease(false);
+    if (!orders.length || bulkRunning) return;
+    setBulkProgress({ done: 0, total: orders.length });
+    const toastId = toast.loading(`Liberando 0 de ${orders.length} reposição(ões)...`);
+    try {
+      const result = await releaseReplacementsInBulk(orders, {
+        permissions: userPermissions,
+        onProgress: (done, total) => {
+          setBulkProgress({ done, total });
+          toast.loading(`Liberando ${done} de ${total} reposição(ões)...`, { id: toastId });
+        },
+      });
+      const pending = [...result.failed.map(item => item.order), ...result.skipped];
+      setSelectedIds(pending.map(order => order.id));
+      if (!pending.length) {
+        toast.success(`${result.released.length} reposição(ões) liberada(s) para a produção.`, { id: toastId });
+      } else {
+        const first = result.failed[0];
+        const detail = first ? ` ${first.order.replacement_code || 'Reposição'}: ${first.message}` : '';
+        const summary = result.released.length ? `${result.released.length} liberada(s); ` : '';
+        toast.error(`${summary}${pending.length} não liberada(s) e continuam selecionadas.${detail}`, { id: toastId, duration: 10_000 });
+      }
+    } catch (error) {
+      toast.error(error.message || 'Falha ao liberar as reposições selecionadas.', { id: toastId });
+    } finally {
+      setBulkProgress(null);
+      handleRefresh();
     }
   };
 
@@ -350,8 +397,16 @@ export default function ReplacementPage() {
             {selectedIds.length === filteredOrders.length && filteredOrders.length ? 'Desmarcar todos os visíveis' : 'Selecionar todos os visíveis'}
           </Button>
           <span className="font-semibold text-muted-foreground"><strong className="tabular-nums text-foreground">{selectedIds.length}</strong> selecionada(s)</span>
+          <label className="flex items-center gap-2 font-semibold text-muted-foreground">
+            Exibir
+            <select aria-label="Reposições por página" value={pageSize} onChange={event => { setPageSize(event.target.value === 'all' ? 'all' : Number(event.target.value)); setSelectedIds([]); }} className="h-8 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">
+              {PAGE_SIZE_OPTIONS.map(size => <option key={size} value={size}>{size} por página</option>)}
+              <option value="all">Todas (até {MAX_PAGE_LIMIT})</option>
+            </select>
+          </label>
         </div>
           <div className="flex flex-wrap gap-2">
+            {canBulkRelease && <Button size="sm" disabled={!releasableSelected.length || bulkRunning} className="rounded-lg font-bold" onClick={() => setConfirmBulkRelease(true)}><Play className="mr-2 h-4 w-4" />{bulkRunning ? `Liberando ${bulkProgress.done} de ${bulkProgress.total}...` : `Liberar selecionadas para reposição (${releasableSelected.length})`}</Button>}
             <Button variant="outline" size="sm" disabled={!selectedOrders.length} className="rounded-lg" onClick={() => exportPdf({ orders: selectedOrders, reportType: 'selected' })}><FileText className="mr-2 h-4 w-4" /> PDF da seleção</Button>
             <Button variant="outline" size="sm" disabled={!printableSelected.length} className="rounded-lg" onClick={() => setShowBatchModal(true)}><Printer className="mr-2 h-4 w-4" /> Etiquetas da seleção ({printableSelected.length})</Button>
             <Button variant="outline" size="sm" className="rounded-lg" onClick={() => setShowHistoryModal(true)}><History className="mr-2 h-4 w-4" /> Histórico de impressão</Button>
@@ -393,12 +448,30 @@ export default function ReplacementPage() {
       </section>
 
       {approveOrderId && <ReplacementApproveModal open onOpenChange={(open) => !open && setApproveOrderId(null)} orderId={approveOrderId} onApproved={handleRefresh} />}
-      {!isError && ordersData.count > 0 && <nav aria-label="Páginas de reposições" className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted-foreground">{page * 24 + 1}–{Math.min((page + 1) * 24, ordersData.count)} de {ordersData.count} reposições</p><div className="flex gap-2"><Button variant="outline" disabled={page === 0 || isLoading} onClick={() => setPage(value => value - 1)}>Anterior</Button><Button variant="outline" disabled={(page + 1) * 24 >= ordersData.count || isLoading} onClick={() => setPage(value => value + 1)}>Próxima</Button></div></nav>}
+      {!isError && ordersData.count > 0 && <nav aria-label="Páginas de reposições" className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted-foreground">{page * pageLimit + 1}–{Math.min((page + 1) * pageLimit, ordersData.count)} de {ordersData.count} reposições{pageSize === 'all' && ordersData.count > MAX_PAGE_LIMIT ? ` · "Todas" mostra até ${MAX_PAGE_LIMIT} por página` : ''}</p>{ordersData.count > pageLimit && <div className="flex gap-2"><Button variant="outline" disabled={page === 0 || isLoading} onClick={() => setPage(value => value - 1)}>Anterior</Button><Button variant="outline" disabled={(page + 1) * pageLimit >= ordersData.count || isLoading} onClick={() => setPage(value => value + 1)}>Próxima</Button></div>}</nav>}
       {labelModalOrder && <ReplacementLabelPreviewModal open onOpenChange={(open) => !open && setLabelModalOrder(null)} order={labelModalOrder} userPermissions={userPermissions} />}
       {showBatchModal && <ReplacementBatchPrintModal open onOpenChange={setShowBatchModal} selectedOrders={selectedOrders.length ? selectedOrders : filteredOrders} userPermissions={userPermissions} />}
       {showHistoryModal && <ReplacementHistoryModal open onOpenChange={setShowHistoryModal} />}
       {showConfigModal && <LabelTemplateConfigModal open onOpenChange={setShowConfigModal} />}
       {forceCompleteOrder && <ReplacementForceCompleteModal order={forceCompleteOrder} open onOpenChange={(open) => !open && setForceCompleteOrder(null)} onSuccess={handleRefresh} />}
+
+      <AlertDialog open={confirmBulkRelease} onOpenChange={setConfirmBulkRelease}>
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Liberar {releasableSelected.length} reposição(ões) para a produção?</AlertDialogTitle>
+            <AlertDialogDescription>
+              As reposições selecionadas serão aprovadas e as peças substitutas irão para a fila do posto da primeira etapa, com registro na auditoria.
+              {selectedOrders.length > releasableSelected.length && ` ${selectedOrders.length - releasableSelected.length} selecionada(s) ficam como estão, por já estarem liberadas, em produção ou encerradas.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction disabled={!releasableSelected.length} onClick={(event) => { event.preventDefault(); runBulkRelease(); }}>
+              Liberar {releasableSelected.length}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!cancelOrder} onOpenChange={(open) => !open && setCancelOrder(null)}>
         <AlertDialogContent className="rounded-2xl">
