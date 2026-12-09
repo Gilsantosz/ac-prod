@@ -47,3 +47,6 @@ jobs:
       - name: Station queue visibility, pagination, search and rollback
         run: node supabase/tests/replacement_station_queue_paging_v4.test.mjs
 
+      - name: Station released queue point lookups (equivalence, drift guard, rollback)
+        run: node supabase/tests/replacement_station_queue_v2_point_lookups.test.mjs
+
