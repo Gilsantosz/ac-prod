@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Testa a migração do motor de capacidade (e a reversão) num Postgres vazio e descartável.
+# Local: cria um cluster temporário com initdb/pg_ctl do PATH ou de CAP_TEST_PGBIN.
+# CI: CAP_TEST_PGURL aponta para um banco vazio e dedicado (CI=true obrigatório).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+migration="$root/supabase/migrations/20261210230000_capacity_engine_foundation_v1.sql"
+rollback="$root/supabase/rollbacks/20261210230000_capacity_engine_foundation_v1.sql"
+bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
+if [[ -n "${CAP_TEST_PGURL:-}" ]]; then
+  [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGURL só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
+  url="$CAP_TEST_PGURL"
+else
+  dir="$(mktemp -d /tmp/leoflow-cap-postgres-XXXXXX)"
+  trap '"${bin}pg_ctl" -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf -- "$dir"' EXIT
+  "${bin}initdb" -D "$dir/data" -A trust -U cap_test_owner --no-locale -E UTF8 >/dev/null
+  "${bin}pg_ctl" -D "$dir/data" -l "$dir/postgres.log" -o "-h '' -k $dir -p 55470" -w start >/dev/null
+  url="postgresql://cap_test_owner@/postgres?host=$dir&port=55470"
+fi
+run() { psql "$url" -X -q -v ON_ERROR_STOP=1 "$@"; }
+[[ "$(run -tAc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema' AND c.relkind='r'")" == 0 ]] \
+  || { echo "o banco de teste não está vazio" >&2; exit 2; }
+run -f "$here/fixture.sql"
+run -1 -f "$migration"
+run -f "$here/assertions.sql"
+# A reversão tem que deixar o banco como antes da migração, e a migração tem que poder voltar depois.
+run -1 -f "$rollback"
+left="$(run -tAc "SELECT count(*) FROM pg_class WHERE relname LIKE 'cap\_%'")$(run -tAc "SELECT count(*) FROM pg_proc WHERE proname LIKE 'cap\_%' OR proname = 'get_capacity_engine_release_state'")"
+[[ "$left" == "00" ]] || { echo "a reversão deixou objetos cap_* ($left)" >&2; exit 1; }
+run -1 -f "$migration"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
+echo "capacity-engine: migração, verificações e reversão ok"
