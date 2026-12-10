@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 # Testa a migração do motor de capacidade (e a reversão) num Postgres vazio e descartável.
 # Local: cria um cluster temporário com initdb/pg_ctl do PATH ou de CAP_TEST_PGBIN.
-# CI: CAP_TEST_PGURL aponta para um banco vazio e dedicado (CI=true obrigatório).
+# CI: CAP_TEST_PGHOST/PORT/USER/PASSWORD/DATABASE apontam para um banco vazio e dedicado (CI=true obrigatório).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 migration="$root/supabase/migrations/20261210230000_capacity_engine_foundation_v1.sql"
 rollback="$root/supabase/rollbacks/20261210230000_capacity_engine_foundation_v1.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
-if [[ -n "${CAP_TEST_PGURL:-}" ]]; then
-  [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGURL só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
-  url="$CAP_TEST_PGURL"
+if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
+  [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
+  export PGHOST="$CAP_TEST_PGHOST" PGPORT="${CAP_TEST_PGPORT:-5432}" PGUSER="$CAP_TEST_PGUSER" PGPASSWORD="${CAP_TEST_PGPASSWORD:-}"
+  url="dbname=$CAP_TEST_PGDATABASE"
 else
   dir="$(mktemp -d /tmp/leoflow-cap-postgres-XXXXXX)"
   trap '"${bin}pg_ctl" -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf -- "$dir"' EXIT
   "${bin}initdb" -D "$dir/data" -A trust -U cap_test_owner --no-locale -E UTF8 >/dev/null
   "${bin}pg_ctl" -D "$dir/data" -l "$dir/postgres.log" -o "-h '' -k $dir -p 55470" -w start >/dev/null
-  url="postgresql://cap_test_owner@/postgres?host=$dir&port=55470"
+  url="dbname=postgres host=$dir port=55470 user=cap_test_owner"
 fi
 run() { psql "$url" -X -q -v ON_ERROR_STOP=1 "$@"; }
 [[ "$(run -tAc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema' AND c.relkind='r'")" == 0 ]] \

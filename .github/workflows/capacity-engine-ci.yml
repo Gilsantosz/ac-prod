@@ -36,4 +36,8 @@ jobs:
           persist-credentials: false
       - run: bash tests/capacity-engine/run.sh
         env:
-          CAP_TEST_PGURL: postgresql://cap_test_owner:synthetic_capacity_fixture_only@127.0.0.1:5432/cap_fixture
+          CAP_TEST_PGHOST: 127.0.0.1
+          CAP_TEST_PGPORT: 5432
+          CAP_TEST_PGUSER: cap_test_owner
+          CAP_TEST_PGPASSWORD: synthetic_capacity_fixture_only
+          CAP_TEST_PGDATABASE: cap_fixture
