@@ -88,7 +88,9 @@ END $$;
 
 -- 7. Meta LSM do turno vira a taxa da máquina (400 peças em 8h = 50/h, origem meta_turno).
 RESET ROLE;
-INSERT INTO public.production_machine_goals(date, shift, machine_id, target) VALUES ('2026-12-15', '1º Turno', 'e0000000-0000-0000-0000-000000000002', 480);
+INSERT INTO public.production_machine_goals(date, shift, machine_id, metric_unit, target, updated_at) VALUES
+  ('2026-12-15', '1º Turno', 'e0000000-0000-0000-0000-000000000002', 'peças', 480, now() - interval '1 hour'),
+  ('2026-12-15', '1º Turno', 'e0000000-0000-0000-0000-000000000002', 'meters', 9999, now());  -- meta mais nova em outra unidade não vale
 SET ROLE authenticated;
 DO $$ DECLARE m jsonb; BEGIN
   SELECT x INTO m FROM jsonb_array_elements(public.cap_board_v1('2026-12-15', 'T1')->'machines') x WHERE x->>'machine_name' = 'Furadeira 1';
@@ -127,6 +129,20 @@ DO $$ DECLARE r jsonb; BEGIN
   -- campo desconhecido
   BEGIN PERFORM public.cap_command_v1('00000000-0000-0000-0000-0000000000c7', 'machine_type', 'save', '{"id":"b0000000-0000-0000-0000-000000000002","sector_id":"22222222-2222-2222-2222-222222222222"}', 2);
     RAISE EXCEPTION 'aceitou sector_id'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'CAP_UNKNOWN_FIELD', SQLERRM; END;
+  -- operador de outro setor
+  BEGIN PERFORM public.cap_command_v1('00000000-0000-0000-0000-0000000000c9', 'skill', 'save',
+    '{"operator_id":"a0000000-0000-0000-0000-00000000000e","machine_type_id":"b0000000-0000-0000-0000-000000000002","level":4}');
+    RAISE EXCEPTION 'aceitou operador de outro setor'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'CAP_UNKNOWN_OPERATOR', SQLERRM; END;
+  -- frações que não se cruzam no tempo não somam: 0,4 (1–10/1) + 0,4 (11–20/1) + 0,3 (1–20/1) passa; mais 0,4 em 5/1 estoura
+  PERFORM public.cap_command_v1('00000000-0000-0000-0000-0000000000ca', 'staffing', 'save',
+    '{"operator_id":"a0000000-0000-0000-0000-00000000000b","machine_id":"e0000000-0000-0000-0000-000000000003","shift_code":"T2","fraction":0.4,"valid_from":"2027-01-01","valid_until":"2027-01-10"}');
+  PERFORM public.cap_command_v1('00000000-0000-0000-0000-0000000000cb', 'staffing', 'save',
+    '{"operator_id":"a0000000-0000-0000-0000-00000000000b","machine_id":"e0000000-0000-0000-0000-000000000003","shift_code":"T2","fraction":0.4,"valid_from":"2027-01-11","valid_until":"2027-01-20"}');
+  PERFORM public.cap_command_v1('00000000-0000-0000-0000-0000000000cc', 'staffing', 'save',
+    '{"operator_id":"a0000000-0000-0000-0000-00000000000b","machine_id":"e0000000-0000-0000-0000-000000000002","shift_code":"T2","fraction":0.3,"valid_from":"2027-01-01","valid_until":"2027-01-20"}');
+  BEGIN PERFORM public.cap_command_v1('00000000-0000-0000-0000-0000000000cd', 'staffing', 'save',
+    '{"operator_id":"a0000000-0000-0000-0000-00000000000b","machine_id":"e0000000-0000-0000-0000-000000000001","shift_code":"T2","fraction":0.4,"valid_from":"2027-01-05","valid_until":"2027-01-05"}');
+    RAISE EXCEPTION 'aceitou 110%% no dia 5'; EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'CAP_STAFFING_OVERLAP', SQLERRM; END;
   -- cancelar ausência devolve a capacidade
   r := public.cap_command_v1('00000000-0000-0000-0000-0000000000c8', 'absence', 'cancel',
     jsonb_build_object('id', (SELECT x->>'id' FROM jsonb_array_elements(public.cap_calendar_v1('2026-12-14','2026-12-14')->'absences') x LIMIT 1)), 1);
@@ -145,7 +161,20 @@ DO $$ DECLARE r jsonb; BEGIN
     RAISE EXCEPTION 'confirmou sem aprovar'; EXCEPTION WHEN insufficient_privilege THEN ASSERT SQLERRM = 'CAP_ACCESS_DENIED', SQLERRM; END;
 END $$;
 
--- 10. Sem permissão de ver capacidade, nada sai; sem setor, nada sai.
+-- 10. Quem só vê capacidade enxerga "ausencia" sem tipo nem nota; quem perdeu a permissão não recebe repetição de recibo.
+SET test.perms = '{"view_capacity":true}';
+DO $$ DECLARE a jsonb; BEGIN
+  SELECT x INTO a FROM jsonb_array_elements(public.cap_calendar_v1('2027-01-01', '2027-01-31')->'absences') x LIMIT 1;
+  ASSERT a->>'kind' = 'ausencia' AND a->'note' = 'null'::jsonb AND a->>'operator_name' = 'Davi', 'redação: ' || (a)::text;
+  BEGIN PERFORM public.cap_command_v1('00000000-0000-0000-0000-0000000000c6', 'machine_type', 'save', '{"id":"b0000000-0000-0000-0000-000000000002","rate_per_hour":55}', 1);
+    RAISE EXCEPTION 'devolveu recibo sem permissão'; EXCEPTION WHEN insufficient_privilege THEN ASSERT SQLERRM = 'CAP_ACCESS_DENIED', SQLERRM; END;
+END $$;
+SET test.perms = '{"view_capacity":true,"manage_hr_records":true}';
+DO $$ BEGIN
+  ASSERT (SELECT x->>'kind' FROM jsonb_array_elements(public.cap_calendar_v1('2027-01-01', '2027-01-31')->'absences') x LIMIT 1) = 'ferias', 'RH vê o tipo';
+END $$;
+
+-- 11. Sem permissão de ver capacidade, nada sai; sem setor, nada sai.
 SET test.perms = '{"view_capacity":false}';
 DO $$ BEGIN
   BEGIN PERFORM public.cap_board_v1('2026-12-14', 'T1'); RAISE EXCEPTION 'leu sem permissão';

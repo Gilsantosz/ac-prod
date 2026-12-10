@@ -19,6 +19,7 @@ DROP FUNCTION IF EXISTS private.cap_shift_windows(uuid, date, date);
 DROP FUNCTION IF EXISTS private.cap_machine_in_sector(uuid, uuid);
 DROP FUNCTION IF EXISTS private.cap_require(uuid, text);
 DROP FUNCTION IF EXISTS private.cap_permissions(uuid);
+DROP FUNCTION IF EXISTS private.cap_unit(text);
 
 DROP TABLE IF EXISTS private.cap_record_revisions;
 DROP TABLE IF EXISTS private.cap_command_receipts;

@@ -15,7 +15,8 @@ CREATE TABLE public.sector_cells (sector_id uuid NOT NULL REFERENCES public.sect
 CREATE TABLE public.operators (id uuid PRIMARY KEY, name text NOT NULL, active boolean NOT NULL DEFAULT true);
 CREATE TABLE public.production_machines (id uuid PRIMARY KEY, name text NOT NULL, cell_name text NOT NULL, active boolean NOT NULL DEFAULT true);
 CREATE TABLE public.production_machine_goals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), date date NOT NULL, shift text NOT NULL,
-  machine_id uuid NOT NULL, cell_name text NOT NULL DEFAULT '', target numeric NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+  machine_id uuid NOT NULL, cell_name text NOT NULL DEFAULT '', metric_unit text NOT NULL DEFAULT 'peças', target numeric NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE public.sector_operators (sector_id uuid NOT NULL, operator_id uuid NOT NULL, PRIMARY KEY (sector_id, operator_id));
 
 -- Setor pedido pelo cliente e permissões vêm de configurações da sessão de teste.
 CREATE FUNCTION private.ws_requested_sector() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.sector', true), '')::uuid $$;
@@ -31,7 +32,9 @@ INSERT INTO public.cells(id, name) VALUES ('c0000000-0000-0000-0000-000000000001
 INSERT INTO public.sector_cells VALUES ('11111111-1111-1111-1111-111111111111', 'c0000000-0000-0000-0000-000000000001'),
   ('11111111-1111-1111-1111-111111111111', 'c0000000-0000-0000-0000-000000000002'), ('22222222-2222-2222-2222-222222222222', 'c0000000-0000-0000-0000-000000000003');
 INSERT INTO public.operators VALUES ('a0000000-0000-0000-0000-00000000000a', 'Ana'), ('a0000000-0000-0000-0000-00000000000b', 'Bruno'),
-  ('a0000000-0000-0000-0000-00000000000c', 'Carla'), ('a0000000-0000-0000-0000-00000000000d', 'Davi');
+  ('a0000000-0000-0000-0000-00000000000c', 'Carla'), ('a0000000-0000-0000-0000-00000000000d', 'Davi'), ('a0000000-0000-0000-0000-00000000000e', 'Elisa (CS)');
+INSERT INTO public.sector_operators SELECT '11111111-1111-1111-1111-111111111111', id FROM public.operators WHERE name <> 'Elisa (CS)';
+INSERT INTO public.sector_operators VALUES ('22222222-2222-2222-2222-222222222222', 'a0000000-0000-0000-0000-00000000000e');
 INSERT INTO public.production_machines VALUES ('e0000000-0000-0000-0000-000000000001', 'Seccionadora', 'Corte'),
   ('e0000000-0000-0000-0000-000000000002', 'Furadeira 1', 'Furação'), ('e0000000-0000-0000-0000-000000000003', 'Furadeira 2', ' Furação '),
   ('e0000000-0000-0000-0000-000000000009', 'Máquina CS', 'Outra');

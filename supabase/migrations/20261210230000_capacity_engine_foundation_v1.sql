@@ -290,6 +290,15 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
 $function$;
 
 -- ------------------------------------------------------------------ motor de capacidade
+-- Unidade escrita de vários jeitos nas tabelas atuais (peças, pecas, meters, metros...) vira pecas/metros/chapas.
+CREATE FUNCTION private.cap_unit(p_unit text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $function$
+  SELECT CASE translate(lower(btrim(coalesce(p_unit, ''))), 'çã', 'ca')
+    WHEN 'pecas' THEN 'pecas' WHEN 'peca' THEN 'pecas' WHEN 'pieces' THEN 'pecas' WHEN 'pcs' THEN 'pecas' WHEN 'pc' THEN 'pecas'
+    WHEN 'metros' THEN 'metros' WHEN 'metro' THEN 'metros' WHEN 'meters' THEN 'metros' WHEN 'm' THEN 'metros'
+    WHEN 'chapas' THEN 'chapas' WHEN 'chapa' THEN 'chapas' WHEN 'sheets' THEN 'chapas' END;
+$function$;
+
 -- Janelas de turno do setor no intervalo: início/fim reais (fuso do setor) e pausas.
 CREATE FUNCTION private.cap_shift_windows(p_sector uuid, p_from date, p_to date)
 RETURNS TABLE (work_date date, shift_code text, starts_at timestamptz, ends_at timestamptz, window_minutes numeric, break_minutes numeric)
@@ -391,6 +400,7 @@ WITH ev AS (
     FROM public.production_machine_goals goal
     WHERE goal.machine_id = t.machine_id AND goal.date = t.work_date
       AND split_part(btrim(goal.shift), 'º', 1) = substr(t.shift_code, 2) AND goal.target > 0
+      AND private.cap_unit(goal.metric_unit) = t.unit
     ORDER BY goal.updated_at DESC LIMIT 1
   ) g ON true
 ), covered AS (
@@ -448,7 +458,7 @@ BEGIN
   FOR cand IN
     WITH comp AS (SELECT * FROM private.cap_compute(p_sector, p_date, p_date, p_events) c WHERE c.shift_code = p_shift)
     SELECT tgt.machine_id AS to_machine, tgt.machine_name AS to_name, tgt.scheduled_minutes,
-      s.operator_id, o.name AS operator_name, s.machine_id AS from_machine, src.machine_name AS from_name, src.stage_code AS from_stage,
+      s.operator_id, o.name AS operator_name, s.machine_id AS from_machine, s.fraction, src.machine_name AS from_name, src.stage_code AS from_stage,
       lv.level
     FROM comp tgt
     JOIN public.cap_skills sk ON sk.sector_id = p_sector AND sk.machine_type_id = tgt.machine_type_id
@@ -467,7 +477,7 @@ BEGIN
     LIMIT 40
   LOOP
     mv := jsonb_build_object('type','move','operator_id',cand.operator_id,'from_machine_id',cand.from_machine,
-      'to_machine_id',cand.to_machine,'work_date',p_date,'shift_code',p_shift,'minutes',cand.scheduled_minutes);
+      'to_machine_id',cand.to_machine,'work_date',p_date,'shift_code',p_shift,'minutes',round(cand.scheduled_minutes * cand.fraction, 1));
     SELECT * INTO moved FROM private.cap_line(p_sector, p_date, p_date, coalesce(p_events, '[]'::jsonb) || jsonb_build_array(mv), p_fractions) l
       WHERE l.shift_code = p_shift;
     IF moved.line_capacity > base.line_capacity THEN
@@ -518,15 +528,15 @@ BEGIN
   -- Idempotência: mesmo pedido devolve o mesmo recibo; mesmo id com outro conteúdo é conflito.
   payload_hash := encode(sha256(convert_to(jsonb_build_array(p_sector, p_entity, p_operation, p_payload, p_expected_revision)::text, 'UTF8')), 'hex');
   PERFORM pg_advisory_xact_lock(hashtextextended('cap/request/' || actor::text || '/' || p_request_id::text, 0));
+  -- Permissão lida depois da espera e antes do recibo: quem perdeu o acesso não recebe nem a repetição.
+  required_perm := spec->>'perm';
+  IF p_entity = 'absence' AND p_payload->>'kind' IN ('ferias','folga') AND p_payload->>'status' = 'confirmada' THEN required_perm := 'approve'; END IF;
+  perms := private.cap_require(p_sector, required_perm);
   SELECT * INTO receipt FROM private.cap_command_receipts r WHERE r.actor_id = actor AND r.request_id = p_request_id;
   IF FOUND THEN
     IF receipt.payload_hash <> payload_hash OR receipt.sector_id <> p_sector THEN RAISE EXCEPTION 'CAP_IDEMPOTENCY_CONFLICT' USING ERRCODE = '40001'; END IF;
     RETURN receipt.response;
   END IF;
-  -- Permissão lida depois da espera (revogação no meio do pedido vale).
-  required_perm := spec->>'perm';
-  IF p_entity = 'absence' AND p_payload->>'kind' IN ('ferias','folga') AND p_payload->>'status' = 'confirmada' THEN required_perm := 'approve'; END IF;
-  perms := private.cap_require(p_sector, required_perm);
   PERFORM pg_advisory_xact_lock(hashtextextended('cap/sector/' || p_sector::text, 0));
 
   body := (SELECT coalesce(jsonb_object_agg(k, v), '{}'::jsonb) FROM jsonb_each(p_payload) AS j(k, v) WHERE k = ANY (allowed));
@@ -563,7 +573,8 @@ BEGIN
     RAISE EXCEPTION 'CAP_MACHINE_OUTSIDE_SECTOR';
   END IF;
   IF p_entity IN ('skill','staffing','absence','reallocation') AND body ? 'operator_id'
-     AND NOT EXISTS (SELECT 1 FROM public.operators o WHERE o.id = (body->>'operator_id')::uuid) THEN RAISE EXCEPTION 'CAP_UNKNOWN_OPERATOR'; END IF;
+     AND NOT EXISTS (SELECT 1 FROM public.operators o JOIN public.sector_operators so ON so.operator_id = o.id AND so.sector_id = p_sector
+       WHERE o.id = (body->>'operator_id')::uuid) THEN RAISE EXCEPTION 'CAP_UNKNOWN_OPERATOR'; END IF;
 
   IF p_entity = 'absence' AND p_operation = 'save' THEN
     -- Férias/folga/atestado: data inicial + dias (fim calculado no fuso do setor). Demais: starts_at/ends_at.
@@ -640,8 +651,12 @@ BEGIN
       UPDATE public.cap_absences a SET approved_by = actor, approved_at = now() WHERE a.id = (new_row->>'id')::uuid RETURNING to_jsonb(a) INTO new_row;
     END IF;
   ELSIF p_entity = 'staffing' AND new_row IS NOT NULL THEN
-    IF (SELECT sum(s.fraction) FROM public.cap_staffing s WHERE s.operator_id = (new_row->>'operator_id')::uuid AND s.shift_code = new_row->>'shift_code'
-      AND s.valid_from <= coalesce((new_row->>'valid_until')::date, 'infinity'::date) AND coalesce(s.valid_until, 'infinity'::date) >= (new_row->>'valid_from')::date) > 1 THEN
+    -- maior soma de frações no mesmo dia: o pico sempre cai no início de alguma das linhas que se sobrepõem
+    IF (WITH ov AS (SELECT s.fraction, s.valid_from, coalesce(s.valid_until, 'infinity'::date) AS valid_until FROM public.cap_staffing s
+          WHERE s.operator_id = (new_row->>'operator_id')::uuid AND s.shift_code = new_row->>'shift_code'
+            AND s.valid_from <= coalesce((new_row->>'valid_until')::date, 'infinity'::date) AND coalesce(s.valid_until, 'infinity'::date) >= (new_row->>'valid_from')::date)
+        SELECT max(x.total) FROM (SELECT (SELECT sum(o2.fraction) FROM ov o2 WHERE o2.valid_from <= d.day AND o2.valid_until >= d.day) AS total
+          FROM (SELECT greatest(ov.valid_from, (new_row->>'valid_from')::date) AS day FROM ov) d) x) > 1 THEN
       RAISE EXCEPTION 'CAP_STAFFING_OVERLAP';
     END IF;
   ELSIF p_entity = 'shift_template' AND new_row IS NOT NULL THEN
@@ -705,15 +720,18 @@ END $function$;
 
 CREATE FUNCTION public.cap_calendar_v1(p_from date, p_to date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $function$
-DECLARE s uuid := private.ws_requested_sector(); tz text;
+DECLARE s uuid := private.ws_requested_sector(); tz text; perms jsonb; full_detail boolean;
 BEGIN
-  PERFORM private.cap_require(s, 'view');
+  perms := private.cap_require(s, 'view');
+  -- Quem só vê capacidade enxerga "ausencia", sem tipo nem nota (mesma regra do hr_workspace_snapshot).
+  full_detail := (perms->>'manage')::boolean;
   tz := coalesce((SELECT c.timezone FROM public.cap_settings c WHERE c.sector_id = s), 'America/Sao_Paulo');
   IF p_from IS NULL OR p_to IS NULL OR p_to < p_from OR p_to - p_from > 62 THEN RAISE EXCEPTION 'CAP_INVALID_RANGE'; END IF;
   RETURN jsonb_build_object('from', p_from, 'to', p_to,
     'absences', coalesce((SELECT jsonb_agg(jsonb_build_object('id', a.id, 'operator_id', a.operator_id, 'operator_name', o.name,
-        'kind', a.kind, 'starts_at', lower(a.period), 'ends_at', upper(a.period), 'days', a.days, 'status', a.status,
-        'justified', a.justified, 'note', a.note, 'revision', a.revision) ORDER BY lower(a.period), o.name)
+        'kind', CASE WHEN full_detail THEN a.kind ELSE 'ausencia' END, 'starts_at', lower(a.period), 'ends_at', upper(a.period),
+        'days', a.days, 'status', a.status, 'justified', CASE WHEN full_detail THEN a.justified END,
+        'note', CASE WHEN full_detail THEN a.note END, 'revision', a.revision) ORDER BY lower(a.period), o.name)
       FROM public.cap_absences a JOIN public.operators o ON o.id = a.operator_id
       WHERE a.sector_id = s AND a.status <> 'cancelada'
         AND a.period && tstzrange(p_from::timestamp AT TIME ZONE tz, (p_to + 1)::timestamp AT TIME ZONE tz)), '[]'::jsonb),
@@ -756,7 +774,7 @@ $function$;
 DO $grants$
 DECLARE f text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['private.cap_permissions(uuid)','private.cap_require(uuid,text)','private.cap_machine_in_sector(uuid,uuid)',
+  FOREACH f IN ARRAY ARRAY['private.cap_unit(text)','private.cap_permissions(uuid)','private.cap_require(uuid,text)','private.cap_machine_in_sector(uuid,uuid)',
     'private.cap_shift_windows(uuid,date,date)','private.cap_compute(uuid,date,date,jsonb)','private.cap_line(uuid,date,date,jsonb,jsonb)',
     'private.cap_suggest(uuid,date,text,jsonb,jsonb)','private.cap_command(uuid,uuid,text,text,jsonb,integer)',
     'public.cap_command_v1(uuid,text,text,jsonb,integer)','public.cap_setup_v1(uuid,jsonb)','public.cap_board_v1(date,text)',
