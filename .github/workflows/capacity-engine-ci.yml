@@ -1,0 +1,43 @@
+name: Capacity engine
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*capacity_engine*'
+      - 'supabase/rollbacks/*capacity_engine*'
+      - 'tests/capacity-engine/**'
+      - '.github/workflows/capacity-engine-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/*capacity_engine*'
+      - 'supabase/rollbacks/*capacity_engine*'
+      - 'tests/capacity-engine/**'
+      - '.github/workflows/capacity-engine-ci.yml'
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cap_test_owner
+          POSTGRES_PASSWORD: synthetic_capacity_fixture_only
+          POSTGRES_DB: cap_fixture
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U cap_test_owner -d cap_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash tests/capacity-engine/run.sh
+        env:
+          CAP_TEST_PGHOST: 127.0.0.1
+          CAP_TEST_PGPORT: 5432
+          CAP_TEST_PGUSER: cap_test_owner
+          CAP_TEST_PGPASSWORD: synthetic_capacity_fixture_only
+          CAP_TEST_PGDATABASE: cap_fixture
