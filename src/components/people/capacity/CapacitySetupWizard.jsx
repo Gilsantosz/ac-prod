@@ -71,7 +71,7 @@ export default function CapacitySetupWizard({ state, onSaved }) {
   }
 
   return (
-    <section className="space-y-4" aria-label="Assistente de configuração da capacidade">
+    <section className="space-y-4 pb-24" aria-label="Assistente de configuração da capacidade">
       <ol className="flex flex-wrap gap-2" aria-label="Passos">
         {STEPS.map((s, index) => (
           <li key={s.key}>

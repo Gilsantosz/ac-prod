@@ -138,7 +138,7 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
   const loss = lineCapacity != null && nominalLine != null ? Math.max(0, nominalLine - lineCapacity) : null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24">
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
           <span className="block text-muted-foreground">Dia</span>
