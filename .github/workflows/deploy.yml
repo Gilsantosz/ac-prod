@@ -169,6 +169,7 @@ jobs:
           node supabase/tests/pcp_image_membership_stored_hash.test.mjs
           node supabase/tests/replacement_station_queue_paging_v4.test.mjs
           node supabase/tests/replacement_station_queue_v2_point_lookups.test.mjs
+          node supabase/tests/replacement_single_piece_accounting.test.mjs
           node supabase/tests/external_packaging_planner_memoization.test.mjs
           node supabase/tests/external_packaging_age_guard_set_lookup.test.mjs
           node tests/import-read-snapshot/database.mjs

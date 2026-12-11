@@ -22,6 +22,7 @@ const REJECTED = new Set(['rejected', 'reproved', 'reprovada', 'reprovado']);
 const OPEN_REWORK = new Set(['pending', 'in_progress']);
 const OPEN_REPLACEMENT = new Set(['requested', 'in_production']);
 const CLOSED_REPLACEMENT_ORDER = new Set(['cancelled', 'Cancelada']);
+const CANCELLED = new Set(['cancelled', 'canceled', 'cancelado', 'cancelada']);
 const STAGE_ORDER = ['cut', 'edge', 'drill', 'cnc', 'maranello', 'joinery', 'separation', 'packaging', 'shipping'];
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const time = value => { const parsed = new Date(value).getTime(); return Number.isFinite(parsed) ? parsed : null; };
@@ -47,7 +48,8 @@ export function describeMissingPiece(piece) {
   const kind = REJECTED.has(status) ? 'rejected'
     : piece.is_blocked === true ? 'blocked'
       : status.startsWith('rework') || OPEN_REWORK.has(piece.rework_status) ? 'rework'
-        : status.startsWith('replacement') || OPEN_REPLACEMENT.has(piece.replacement_status) ? 'replacement'
+        : status.startsWith('replacement') || OPEN_REPLACEMENT.has(piece.replacement_status)
+          || (piece.is_replacement === true && progress.state === 'pending') ? 'replacement'
           : progress.state === 'pending' ? 'pending'
             : progress.state === 'unknown' ? 'unknown' : null;
   if (!kind) return null;
@@ -57,9 +59,35 @@ export function describeMissingPiece(piece) {
   return { piece, kind, progress, current, issueStep, nextStep, focusStep: issueStep || nextStep || current };
 }
 
+// Liberar uma reposição cria um segundo registro para a mesma peça física. A original que já tem
+// peça de reposição viva (não cancelada) é representada por ela: a peça conta e aparece uma única vez.
+export function supersededOriginalIds(pieces = []) {
+  const ids = new Set();
+  for (const piece of pieces) {
+    if (piece?.is_replacement !== true || !piece.original_piece_id || piece.original_piece_id === piece.id) continue;
+    if (!CANCELLED.has(String(piece.status || '').trim().toLowerCase())) ids.add(piece.original_piece_id);
+  }
+  return ids;
+}
+
+// Sobe o vínculo da reposição até a peça original: é dela a rastreabilidade que identifica a peça física.
+function lineageOf(piece, byId) {
+  const ancestors = [];
+  const seen = new Set([piece.id]);
+  let current = piece;
+  while (current?.is_replacement && current.original_piece_id && !seen.has(current.original_piece_id)) {
+    current = byId.get(current.original_piece_id);
+    if (!current) break;
+    seen.add(current.id);
+    ancestors.push(current);
+  }
+  return ancestors;
+}
+
 // Acrescenta à peça faltante o que a rastreabilidade sabe dela: leituras, tempo parado e reposição.
 export function enrichMissingPieces({ pieces = [], readings = [], replacements = [], now = Date.now() }) {
   const byId = new Map(pieces.map(piece => [piece.id, piece]));
+  const superseded = supersededOriginalIds(pieces);
   const readingsByPiece = new Map();
   for (const reading of readings) {
     if (!reading?.piece_id) continue;
@@ -69,24 +97,36 @@ export function enrichMissingPieces({ pieces = [], readings = [], replacements =
   }
   for (const list of readingsByPiece.values()) list.sort((a, b) => (time(a.created_at) || 0) - (time(b.created_at) || 0));
   const ordersByOriginal = new Map();
+  const ordersByReplacement = new Map();
+  const latest = (map, key, order) => {
+    const previous = map.get(key);
+    if (!previous || (time(order.created_at) || 0) > (time(previous.created_at) || 0)) map.set(key, order);
+  };
   for (const order of replacements) {
     if (!order?.original_piece_id || CLOSED_REPLACEMENT_ORDER.has(order.status)) continue;
-    const previous = ordersByOriginal.get(order.original_piece_id);
-    if (!previous || (time(order.created_at) || 0) > (time(previous.created_at) || 0)) ordersByOriginal.set(order.original_piece_id, order);
+    latest(ordersByOriginal, order.original_piece_id, order);
+    if (order.replacement_piece_id) latest(ordersByReplacement, order.replacement_piece_id, order);
   }
-  return pieces.map(describeMissingPiece).filter(Boolean).map(item => {
-    const history = readingsByPiece.get(item.piece.id) || [];
-    const last = history[history.length - 1] || null;
+  return pieces.filter(piece => !superseded.has(piece?.id)).map(describeMissingPiece).filter(Boolean).map(item => {
+    const ancestors = lineageOf(item.piece, byId);
+    const originalPiece = ancestors[ancestors.length - 1] || null;
+    const own = readingsByPiece.get(item.piece.id) || [];
+    // O histórico acompanha a peça física: leituras da original e da reposição, em ordem.
+    const history = ancestors.length
+      ? [...ancestors.flatMap(piece => readingsByPiece.get(piece.id) || []), ...own].sort((a, b) => (time(a.created_at) || 0) - (time(b.created_at) || 0))
+      : own;
+    // Tempo parado e última leitura são do registro em produção.
+    const last = own[own.length - 1] || null;
     const lastAt = time(last?.created_at) ?? time(item.piece.updated_at);
     const idleMs = lastAt === null ? null : Math.max(0, now - lastAt);
     const rejection = [...history].reverse().find(reading => String(reading.status || '').toLowerCase() === 'rejected') || null;
-    const replacementOrder = ordersByOriginal.get(item.piece.id) || null;
+    const replacementOrder = ordersByOriginal.get(item.piece.id) || ordersByReplacement.get(item.piece.id) || null;
+    const replacementPiece = replacementOrder?.replacement_piece_id && replacementOrder.replacement_piece_id !== item.piece.id
+      ? byId.get(replacementOrder.replacement_piece_id) || null : null;
     return {
       ...item, history, last, idleMs,
       aging: idleMs === null ? null : idleMs >= STALLED_CRITICAL_MS ? 'critical' : idleMs >= STALLED_WARNING_MS ? 'warning' : null,
-      rejection, replacementOrder,
-      replacementPiece: replacementOrder?.replacement_piece_id ? byId.get(replacementOrder.replacement_piece_id) || null : null,
-      originalPiece: item.piece.is_replacement && item.piece.original_piece_id ? byId.get(item.piece.original_piece_id) || null : null,
+      rejection, replacementOrder, replacementPiece, originalPiece,
     };
   });
 }
@@ -100,6 +140,12 @@ function whereText(item, labels) {
   return current ? `Está em ${stageName(current, labels)}` : 'Etapa não informada';
 }
 const pieceCode = piece => piece?.traceability_code || piece?.piece_uid || 'Sem código';
+// A peça é identificada pela rastreabilidade original, mesmo quando quem está em produção é a reposição.
+const tracePiece = item => item.originalPiece || item.piece;
+const replacementText = item => [
+  item.replacementOrder ? `${item.replacementOrder.replacement_code || 'Ordem'} · ${replacementOrderStatusLabel(item.replacementOrder.status)}` : '',
+  item.originalPiece ? `peça ${pieceCode(item.piece)}` : '',
+].filter(Boolean).join(' · ');
 
 function RouteSteps({ item, labels }) {
   const { progress, issueStep } = item;
@@ -125,7 +171,7 @@ function csvCell(value) {
 }
 export function missingPiecesRows(items, labels = {}) {
   return items.map(item => ({
-    codigo: pieceCode(item.piece),
+    codigo: pieceCode(tracePiece(item)),
     peca: item.piece.piece_name || '',
     situacao: MISSING_SITUATIONS[item.kind].label,
     onde: whereText(item, labels),
@@ -134,7 +180,7 @@ export function missingPiecesRows(items, labels = {}) {
     operador: item.last ? readingOperatorName(item.last) : '',
     local: item.last ? readingPlace(item.last) : '',
     parada_ha: item.idleMs === null ? '' : formatDuration(item.idleMs),
-    reposicao: item.replacementOrder ? `${item.replacementOrder.replacement_code || 'Ordem'} · ${replacementOrderStatusLabel(item.replacementOrder.status)}` : '',
+    reposicao: replacementText(item),
   }));
 }
 const COLUMNS = [['codigo', 'Código'], ['peca', 'Peça'], ['situacao', 'Situação'], ['onde', 'Onde está'], ['etapas_pendentes', 'Etapas pendentes'],
@@ -168,7 +214,7 @@ function printRows(rows, title) {
 
 function PieceHistory({ item, labels }) {
   if (!item.history.length) return <p className="lot-missing-muted lot-missing-history-empty">Nenhuma leitura registrada para esta peça.</p>;
-  return <ol className="lot-missing-history" aria-label={`Histórico da peça ${pieceCode(item.piece)}`}>
+  return <ol className="lot-missing-history" aria-label={`Histórico da peça ${pieceCode(tracePiece(item))}`}>
     {[...item.history].reverse().map(reading => {
       const rejected = String(reading.status || '').toLowerCase() === 'rejected';
       return <li key={reading.id} data-tone={rejected ? 'rose' : 'green'}>
@@ -213,6 +259,7 @@ export default function LotMissingPieces({
 
   const labels = useMemo(() => Object.fromEntries((stages || []).filter(s => s?.stage_code).map(s => [canonicalStep(s.stage_code), s.stage_label])), [stages]);
   const items = useMemo(() => enrichMissingPieces({ pieces, readings, replacements, now }), [pieces, readings, replacements, now]);
+  const superseded = useMemo(() => supersededOriginalIds(pieces), [pieces]);
   const counts = useMemo(() => items.reduce((acc, item) => ({ ...acc, [item.kind]: (acc[item.kind] || 0) + 1 }), {}), [items]);
   const stalledCount = items.filter(item => item.aging === 'critical').length;
   const stageCounts = useMemo(() => {
@@ -224,10 +271,12 @@ export default function LotMissingPieces({
   const filtered = items.filter(item => (situation === 'all' || item.kind === situation)
     && (stage === 'all' || item.focusStep === stage)
     && (!stalledOnly || item.aging === 'critical')
-    && (!term || [item.piece.traceability_code, item.piece.piece_uid, item.piece.piece_name, item.piece.piece_code, pieceMachiningText(item.piece)]
+    && (!term || [item.piece.traceability_code, item.piece.piece_uid, item.piece.piece_name, item.piece.piece_code, pieceMachiningText(item.piece),
+      item.originalPiece?.traceability_code, item.originalPiece?.piece_uid]
       .some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(term))));
-  const sorted = [...filtered].sort((a, b) => sort === 'code' ? pieceCode(a.piece).localeCompare(pieceCode(b.piece), 'pt-BR', { numeric: true })
-    : sort === 'stage' ? (STAGE_ORDER.indexOf(a.focusStep) - STAGE_ORDER.indexOf(b.focusStep)) || pieceCode(a.piece).localeCompare(pieceCode(b.piece), 'pt-BR', { numeric: true })
+  const byCode = (a, b) => pieceCode(tracePiece(a)).localeCompare(pieceCode(tracePiece(b)), 'pt-BR', { numeric: true });
+  const sorted = [...filtered].sort((a, b) => sort === 'code' ? byCode(a, b)
+    : sort === 'stage' ? (STAGE_ORDER.indexOf(a.focusStep) - STAGE_ORDER.indexOf(b.focusStep)) || byCode(a, b)
       : (b.idleMs ?? -1) - (a.idleMs ?? -1));
   const visible = sorted.slice(0, visibleCount);
   const resetPage = () => setVisibleCount(PAGE_SIZE);
@@ -240,7 +289,10 @@ export default function LotMissingPieces({
     if (!code) return;
     const match = pieces.find(piece => [piece.traceability_code, piece.piece_uid].some(value => String(value || '').toLocaleLowerCase('pt-BR') === code));
     if (!match) { setScanFeedback(`Nenhuma peça deste pedido tem o código ${search.trim()}.`); return; }
-    setScanFeedback(items.some(item => item.piece.id === match.id) ? '' : `A peça ${pieceCode(match)} já concluiu o roteiro.`);
+    const listed = items.find(item => item.piece.id === match.id || item.originalPiece?.id === match.id);
+    setScanFeedback(listed ? '' : superseded.has(match.id)
+      ? `A peça ${pieceCode(match)} foi reposta e a reposição já concluiu o roteiro.`
+      : `A peça ${pieceCode(match)} já concluiu o roteiro.`);
     if (onOpenPiece) { event.preventDefault(); onOpenPiece(match.id); }
   };
   const toggleHistory = id => setOpenHistory(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -258,6 +310,7 @@ export default function LotMissingPieces({
         </h5>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Cada peça que ainda não concluiu o roteiro: onde está, desde quando, quem leu por último e o que aconteceu se foi reprovada.
+          A peça em reposição aparece uma única vez, com a rastreabilidade original.
         </p>
       </div>
       {!loading && !error && <div className="lot-missing-search">
@@ -328,19 +381,21 @@ export default function LotMissingPieces({
             : <ul className="lot-missing-list">
               {visible.map(item => {
                 const meta = MISSING_SITUATIONS[item.kind];
-                const code = pieceCode(item.piece);
+                const trace = tracePiece(item);
+                const code = pieceCode(trace);
+                const liveCode = pieceCode(item.piece);
                 const historyOpen = openHistory.has(item.piece.id);
                 const historyId = `lot-missing-history-${item.piece.id}`;
                 return <li key={item.piece.id} className="lot-missing-item" data-aging={item.aging || undefined}>
                   <div className="lot-missing-row">
                     <span className="lot-missing-identity">
                       {onOpenPiece
-                        ? <button type="button" className="lot-missing-code lot-missing-code-link" aria-label={`Ver detalhes da peça ${code}`} onClick={() => onOpenPiece(item.piece.id)}>{code}</button>
+                        ? <button type="button" className="lot-missing-code lot-missing-code-link" aria-label={`Ver detalhes da peça ${code}`} onClick={() => onOpenPiece(trace.id)}>{code}</button>
                         : <span className="lot-missing-code">{code}</span>}
-                      <span className="lot-missing-name">{item.piece.piece_name || 'Peça sem descrição'}</span>
-                      {item.originalPiece && <span className="lot-missing-muted">Reposição da peça {onOpenPiece
-                        ? <button type="button" className="lot-missing-inline-link" onClick={() => onOpenPiece(item.originalPiece.id)}>{pieceCode(item.originalPiece)}</button>
-                        : pieceCode(item.originalPiece)}</span>}
+                      <span className="lot-missing-name">{item.piece.piece_name || trace.piece_name || 'Peça sem descrição'}</span>
+                      {item.originalPiece && <span className="lot-missing-muted">Peça de reposição em produção: {onOpenPiece
+                        ? <button type="button" className="lot-missing-inline-link" onClick={() => onOpenPiece(item.piece.id)}>{liveCode}</button>
+                        : liveCode}</span>}
                       {item.piece.is_replacement && !item.originalPiece && <span className="lot-missing-muted">Peça de reposição</span>}
                     </span>
                     <span className="lot-missing-where" data-tone={meta.tone}>
@@ -370,14 +425,14 @@ export default function LotMissingPieces({
                       </span>}
                     </span>
                     <span className="lot-missing-actions">
-                      {onOpenPiece && <Button type="button" variant="outline" size="sm" className="gap-1" aria-label={`Abrir detalhes da peça ${code}`} onClick={() => onOpenPiece(item.piece.id)}>
+                      {onOpenPiece && <Button type="button" variant="outline" size="sm" className="gap-1" aria-label={`Abrir detalhes da peça ${liveCode}`} onClick={() => onOpenPiece(item.piece.id)}>
                         <Eye aria-hidden="true" className="h-3.5 w-3.5" />Detalhes
                       </Button>}
                       <Button type="button" variant="ghost" size="sm" className="gap-1" aria-expanded={historyOpen} aria-controls={historyId}
                         aria-label={`${historyOpen ? 'Ocultar' : 'Ver'} histórico da peça ${code}`} onClick={() => toggleHistory(item.piece.id)}>
                         <History aria-hidden="true" className="h-3.5 w-3.5" />Histórico{item.history.length ? ` (${item.history.length})` : ''}
                       </Button>
-                      {onCopyLink && <Button type="button" variant="ghost" size="sm" className="gap-1" aria-label={`Copiar link da peça ${code}`} onClick={() => copyLink(item.piece.id)}>
+                      {onCopyLink && <Button type="button" variant="ghost" size="sm" className="gap-1" aria-label={`Copiar link da peça ${liveCode}`} onClick={() => copyLink(item.piece.id)}>
                         {copied === item.piece.id ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : <Link2 aria-hidden="true" className="h-3.5 w-3.5" />}
                         {copied === item.piece.id ? 'Copiado' : 'Link'}
                       </Button>}
