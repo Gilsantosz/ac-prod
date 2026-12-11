@@ -50,7 +50,7 @@ export function createSectorRuntime() {
         try { savedLabelsRead = ['list', 'recipients'].includes(JSON.parse(init.body)?.p_action); }
         catch { /* An unknown/malformed action retains the write barrier. */ }
       }
-      const isRead = ['GET', 'HEAD'].includes(method) || ['search_replacement_orders_by_name_v1', 'search_mobile_pieces_v1'].includes(rpc)
+      const isRead = ['GET', 'HEAD'].includes(method) || ['search_replacement_orders_by_name_v1', 'search_mobile_pieces_v1', 'cap_board_v1', 'cap_calendar_v1', 'cap_simulate_v1', 'cap_setup_state_v1'].includes(rpc)
         || savedLabelsRead
         || (rpc && /^(get_|list_|has_|can_|current_|resolve_production_context$)/.test(rpc));
       const controller = new AbortController();

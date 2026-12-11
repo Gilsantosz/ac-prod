@@ -10,7 +10,7 @@ const pages = {
   operation: ['/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto'],
   consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote'],
   management: ['/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
-  people: ['/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
+  people: ['/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas', '/capacidade-turno'],
   admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes'],
 };
 const allItems = groups => groups.flatMap(group => group.items);

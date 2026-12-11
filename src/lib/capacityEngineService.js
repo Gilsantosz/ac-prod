@@ -1,0 +1,503 @@
+// Motor de capacidade (cap_*): leituras e escrita do assistente e do painel do turno.
+// Todo número vem do banco (cap_board_v1); aqui só montamos pedidos e propostas para o líder revisar.
+import { peopleCommandRequest } from "./peopleCommandTransport";
+import { supabase } from "@/lib/supabaseClient";
+import { getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntime.mjs";
+
+export const CAPACITY_QUERY_TIMEOUT_MS = 20000;
+export const CAPACITY_RELEASE_VERSION = "20261211_capacity_engine_setup_state_v2";
+export const SHIFT_CODES = ["T1", "T2", "T3"];
+export const UNITS = [
+  { value: "pecas", label: "peças" },
+  { value: "metros", label: "metros" },
+  { value: "chapas", label: "chapas" },
+];
+export const SKILL_LEVELS = [
+  { level: 0, short: "0", label: "Não opera" },
+  { level: 1, short: "1", label: "Em treino" },
+  { level: 2, short: "2", label: "Opera com apoio" },
+  { level: 3, short: "3", label: "Autônomo" },
+  { level: 4, short: "4", label: "Ensina" },
+];
+export const DEFAULT_BREAK_MINUTES = 45;
+export const DEFAULT_WEEKDAYS = [1, 2, 3, 4, 5];
+const DEFAULT_SHIFTS = {
+  T1: { starts: "06:00", ends: "14:00" },
+  T2: { starts: "14:30", ends: "22:30" },
+  T3: { starts: "22:30", ends: "06:00" },
+};
+
+// Etapas conhecidas do roteiro do LSM, na ordem em que a peça passa. Célula fora da lista vai para o fim.
+const KNOWN_STAGES = [
+  { match: /corte|seccion|nesting/, stage_code: "corte", stage_order: 1, name: "Corte" },
+  { match: /bordo|borda|colad|colagem/, stage_code: "colagem", stage_order: 2, name: "Coladeira de borda" },
+  { match: /fura/, stage_code: "furacao", stage_order: 3, name: "Furação" },
+  { match: /usinag|cnc/, stage_code: "usinagem", stage_order: 4, name: "Usinagem CNC" },
+  { match: /separa/, stage_code: "separacao", stage_order: 5, name: "Separação" },
+  { match: /embala/, stage_code: "embalagem", stage_order: 6, name: "Embalagem" },
+];
+
+export function normalizeKey(text) {
+  return String(text ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function stageCodeFor(text) {
+  const code = normalizeKey(text).replace(/[^a-z]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  return code.length >= 2 ? code : "etapa";
+}
+
+// Um tipo por célula com máquinas (o líder renomeia, junta ou separa no assistente).
+export function proposeMachineTypes(machines = []) {
+  const byCell = new Map();
+  for (const machine of machines) {
+    const cell = String(machine.cell_name ?? "").trim() || "Sem célula";
+    if (!byCell.has(cell)) byCell.set(cell, []);
+    byCell.get(cell).push(machine);
+  }
+  const types = [...byCell.entries()].map(([cell, list], index) => {
+    const known = KNOWN_STAGES.find((stage) => stage.match.test(normalizeKey(cell)));
+    const units = list.map((m) => m.unit).filter(Boolean);
+    const unit = mostCommon(units) ?? "pecas";
+    return {
+      key: `cell:${cell}`,
+      id: null,
+      name: known?.name ?? cell,
+      stage_code: known?.stage_code ?? stageCodeFor(cell),
+      stage_order: known?.stage_order ?? 10 + index,
+      unit,
+      rate_per_hour: null,
+      crew_required: 1,
+      cell_name: cell,
+      revision: 0,
+    };
+  });
+  return types.sort((a, b) => a.stage_order - b.stage_order || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+function mostCommon(values) {
+  const counts = new Map();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  let best = null;
+  for (const [value, count] of counts) if (best === null || count > counts.get(best)) best = value;
+  return best;
+}
+
+export function newId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+// Rascunho do assistente a partir do que o banco devolveu: o que já existe vem como está; o resto vem da proposta.
+export function buildSetupDraft(state) {
+  const settings = state?.settings ?? null;
+  const machines = state?.machines ?? [];
+  const savedTypes = state?.machine_types ?? [];
+  const proposedShifts = new Map((state?.proposal?.shift_templates ?? []).map((s) => [s.code, s]));
+  const savedShifts = state?.shift_templates ?? [];
+
+  const shifts = savedShifts.length
+    ? savedShifts.map((t) => ({
+        id: t.id,
+        code: t.code,
+        name: t.name,
+        starts: String(t.starts).slice(0, 5),
+        ends: String(t.ends).slice(0, 5),
+        break_minutes: (t.breaks ?? []).reduce((sum, b) => sum + Number(b.minutes || 0), 0),
+        weekdays: t.weekdays ?? DEFAULT_WEEKDAYS,
+        active: t.active !== false,
+        revision: t.revision ?? 0,
+      }))
+    : ["T1", "T2"].map((code) => ({
+        id: null,
+        code,
+        name: `${code.slice(1)}º turno`,
+        starts: proposedShifts.get(code)?.starts ?? DEFAULT_SHIFTS[code].starts,
+        ends: proposedShifts.get(code)?.ends ?? DEFAULT_SHIFTS[code].ends,
+        break_minutes: DEFAULT_BREAK_MINUTES,
+        weekdays: DEFAULT_WEEKDAYS,
+        active: true,
+        revision: 0,
+      }));
+
+  const types = savedTypes.length
+    ? savedTypes.map((t) => ({ ...t, key: `id:${t.id}`, rate_per_hour: t.rate_per_hour ?? null }))
+    : proposeMachineTypes(machines);
+
+  const typeKeyForMachine = (machine) => {
+    if (machine.machine_type_id) return `id:${machine.machine_type_id}`;
+    if (savedTypes.length) return null;
+    const cell = String(machine.cell_name ?? "").trim() || "Sem célula";
+    return `cell:${cell}`;
+  };
+
+  const draftMachines = machines.map((m) => ({
+    machine_id: m.machine_id,
+    name: m.name,
+    cell_name: m.cell_name,
+    included: m.configured ? m.active !== false : !savedTypes.length,
+    type_key: typeKeyForMachine(m),
+    rate_per_hour: m.rate_per_hour ?? null,
+    crew_required: m.crew_required ?? null,
+    shift_codes: m.shift_codes ?? null,
+    configured: Boolean(m.configured),
+    revision: m.revision ?? 0,
+  }));
+
+  const savedStaffing = state?.staffing ?? [];
+  const staffing = savedStaffing.length
+    ? savedStaffing.map((s) => ({ ...s, key: `id:${s.id}` }))
+    : (state?.proposal?.staffing ?? []).map((s) => ({
+        key: `p:${s.operator_id}:${s.shift_code}`,
+        id: null,
+        operator_id: s.operator_id,
+        machine_id: s.machine_id,
+        shift_code: s.shift_code,
+        fraction: 1,
+        source: s.source,
+        revision: 0,
+      }));
+
+  // Matriz: o que foi salvo; sem nada salvo, quem já trabalha numa máquina entra como autônomo (3) no tipo dela.
+  const skills = new Map();
+  for (const k of state?.skills ?? []) {
+    if (k.machine_id) continue;
+    skills.set(`${k.operator_id}|id:${k.machine_type_id}`, { level: k.level, id: k.id, revision: k.revision, saved: k.level });
+  }
+  if (!(state?.skills ?? []).length) {
+    for (const s of staffing) {
+      const machine = draftMachines.find((m) => m.machine_id === s.machine_id);
+      if (machine?.type_key) skills.set(`${s.operator_id}|${machine.type_key}`, { level: 3, id: null, revision: 0, saved: null });
+    }
+  }
+
+  return {
+    settings: {
+      pieces_per_cover: settings?.pieces_per_cover ?? 380,
+      default_efficiency: Number(settings?.default_efficiency ?? 0.85),
+      show_own_absences_in_collection: settings?.show_own_absences_in_collection ?? true,
+      revision: settings?.revision ?? 0,
+      exists: Boolean(settings),
+    },
+    shifts,
+    types,
+    machines: draftMachines,
+    staffing,
+    skills,
+    savedStaffingIds: new Set(savedStaffing.map((s) => s.id)),
+  };
+}
+
+function hhmmMinutes(text) {
+  const [h, m] = String(text).split(":").map(Number);
+  return h * 60 + m;
+}
+
+export function shiftWorkMinutes(shift) {
+  let span = hhmmMinutes(shift.ends) - hhmmMinutes(shift.starts);
+  if (span <= 0) span += 24 * 60;
+  return Math.max(0, span - Number(shift.break_minutes || 0));
+}
+
+// Conferência antes de salvar: devolve os problemas em frases para o líder corrigir.
+export function validateSetupDraft(draft) {
+  const problems = [];
+  const codes = new Set();
+  for (const shift of draft.shifts.filter((s) => s.active)) {
+    if (codes.has(shift.code)) problems.push(`O turno ${shift.code} aparece duas vezes.`);
+    codes.add(shift.code);
+    if (!/^\d{2}:\d{2}$/.test(shift.starts) || !/^\d{2}:\d{2}$/.test(shift.ends) || shift.starts === shift.ends)
+      problems.push(`Confira início e fim do turno ${shift.code}.`);
+    else if (shiftWorkMinutes(shift) <= 0) problems.push(`A pausa do turno ${shift.code} é maior que o turno.`);
+    if (!shift.weekdays?.length) problems.push(`Escolha ao menos um dia da semana para o turno ${shift.code}.`);
+  }
+  if (!codes.size) problems.push("Cadastre ao menos um turno.");
+  const usedTypes = new Set(draft.machines.filter((m) => m.included).map((m) => m.type_key));
+  for (const type of draft.types.filter((t) => usedTypes.has(t.key))) {
+    if (!String(type.name).trim()) problems.push("Todo tipo de máquina precisa de nome.");
+    if (!(Number(type.crew_required) >= 1)) problems.push(`Informe quantas pessoas operam ${type.name}.`);
+  }
+  const names = draft.types.map((t) => normalizeKey(t.name));
+  if (new Set(names).size !== names.length) problems.push("Dois tipos de máquina têm o mesmo nome.");
+  for (const machine of draft.machines.filter((m) => m.included))
+    if (!machine.type_key || !draft.types.some((t) => t.key === machine.type_key))
+      problems.push(`Escolha o tipo da máquina ${machine.name}.`);
+  if (!draft.machines.some((m) => m.included)) problems.push("Inclua ao menos uma máquina no piloto.");
+  return problems;
+}
+
+// Monta os itens de cap_setup_v1 (tudo numa transação). Só manda o que mudou em relação ao salvo.
+export function buildSetupItems(draft, saved = {}) {
+  const items = [];
+  const typeIds = new Map();
+  const { settings } = draft;
+  items.push({
+    entity: "settings",
+    payload: {
+      pieces_per_cover: Number(settings.pieces_per_cover),
+      default_efficiency: Number(settings.default_efficiency),
+      show_own_absences_in_collection: Boolean(settings.show_own_absences_in_collection),
+    },
+    expected_revision: settings.exists ? settings.revision : null,
+  });
+  for (const shift of draft.shifts) {
+    const id = shift.id ?? newId();
+    items.push({
+      entity: "shift_template",
+      payload: {
+        id,
+        code: shift.code,
+        name: shift.name || `${shift.code.slice(1)}º turno`,
+        starts: shift.starts,
+        ends: shift.ends,
+        breaks: Number(shift.break_minutes) > 0 ? [{ minutes: Number(shift.break_minutes) }] : [],
+        weekdays: shift.weekdays,
+        active: shift.active !== false,
+      },
+      expected_revision: shift.id ? shift.revision : null,
+    });
+  }
+  const usedTypes = new Set(draft.machines.filter((m) => m.included).map((m) => m.type_key));
+  for (const type of draft.types) {
+    if (!type.id && !usedTypes.has(type.key)) continue;
+    const id = type.id ?? newId();
+    typeIds.set(type.key, id);
+    items.push({
+      entity: "machine_type",
+      payload: {
+        id,
+        name: String(type.name).trim(),
+        stage_code: type.stage_code || stageCodeFor(type.name),
+        stage_order: Number(type.stage_order) || 0,
+        unit: type.unit || "pecas",
+        rate_per_hour: type.rate_per_hour === "" || type.rate_per_hour == null ? null : Number(type.rate_per_hour),
+        crew_required: Number(type.crew_required) || 1,
+        active: usedTypes.has(type.key) || type.active !== false,
+      },
+      expected_revision: type.id ? type.revision : null,
+    });
+  }
+  for (const machine of draft.machines) {
+    if (!machine.included && !machine.configured) continue;
+    const typeId = typeIds.get(machine.type_key);
+    if (!typeId) continue;
+    items.push({
+      entity: "machine",
+      payload: {
+        machine_id: machine.machine_id,
+        machine_type_id: typeId,
+        rate_per_hour: machine.rate_per_hour === "" || machine.rate_per_hour == null ? null : Number(machine.rate_per_hour),
+        crew_required: machine.crew_required === "" || machine.crew_required == null ? null : Number(machine.crew_required),
+        shift_codes: machine.shift_codes?.length ? machine.shift_codes : null,
+        active: Boolean(machine.included),
+      },
+      expected_revision: machine.configured ? machine.revision : null,
+    });
+  }
+  for (const [key, cell] of draft.skills) {
+    const [operatorId, typeKey] = key.split("|");
+    const typeId = typeIds.get(typeKey);
+    if (!typeId) continue;
+    if (cell.id && cell.level === cell.saved) continue;
+    if (!cell.id && !(cell.level > 0)) continue;
+    items.push({
+      entity: "skill",
+      payload: { id: cell.id ?? newId(), operator_id: operatorId, machine_type_id: typeId, level: cell.level },
+      expected_revision: cell.id ? cell.revision : null,
+    });
+  }
+  const includedMachines = new Set(draft.machines.filter((m) => m.included).map((m) => m.machine_id));
+  const kept = new Set();
+  for (const row of draft.staffing) {
+    if (!row.machine_id || !includedMachines.has(row.machine_id)) continue;
+    if (row.id) {
+      kept.add(row.id);
+      if (!row.dirty) continue;
+    }
+    items.push({
+      entity: "staffing",
+      payload: {
+        id: row.id ?? newId(),
+        operator_id: row.operator_id,
+        machine_id: row.machine_id,
+        shift_code: row.shift_code,
+        fraction: Number(row.fraction) || 1,
+        ...(row.id ? {} : { valid_from: saved.today ?? todayIso(), source: row.source ? `proposta:${row.source}`.slice(0, 80) : "assistente" }),
+      },
+      expected_revision: row.id ? row.revision : null,
+    });
+  }
+  // Escala salva que saiu do assistente é removida (antes das novas, para não somar mais de 100% da pessoa).
+  const removals = [...(draft.savedStaffingIds ?? [])]
+    .filter((id) => !kept.has(id))
+    .map((id) => {
+      const original = (saved.staffing ?? []).find((s) => s.id === id);
+      return { entity: "staffing", operation: "delete", payload: { id }, expected_revision: original?.revision ?? 1 };
+    });
+  const firstStaffing = items.findIndex((i) => i.entity === "staffing");
+  if (firstStaffing === -1) items.push(...removals);
+  else items.splice(firstStaffing, 0, ...removals);
+  return items;
+}
+
+export function todayIso(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" })
+    .formatToParts(now)
+    .reduce((acc, p) => ({ ...acc, [p.type]: p.value }), {});
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+// Turno que está acontecendo agora (ou o próximo), para abrir o painel no turno certo.
+export function currentShiftCode(shifts = [], now = new Date()) {
+  const active = shifts.filter((s) => s.active !== false);
+  if (!active.length) return "T1";
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .format(now)
+    .split(":")
+    .map(Number);
+  const minute = parts[0] * 60 + parts[1];
+  for (const s of active) {
+    const start = hhmmMinutes(String(s.starts).slice(0, 5));
+    let end = hhmmMinutes(String(s.ends).slice(0, 5));
+    if (end <= start) end += 24 * 60;
+    if ((minute >= start && minute < end) || (minute + 24 * 60 >= start && minute + 24 * 60 < end)) return s.code;
+  }
+  const next = active
+    .map((s) => ({ code: s.code, start: hhmmMinutes(String(s.starts).slice(0, 5)) }))
+    .sort((a, b) => ((a.start - minute + 1440) % 1440) - ((b.start - minute + 1440) % 1440))[0];
+  return next?.code ?? active[0].code;
+}
+
+const ERROR_MESSAGES = {
+  CAP_ACCESS_DENIED: "Seu perfil não tem permissão para esta ação de capacidade neste setor.",
+  HR_ACCESS_DENIED: "Seu perfil não tem acesso a capacidade neste setor.",
+  CAP_SECTOR_REQUIRED: "Selecione um setor para consultar a capacidade.",
+  CAP_STALE_REVISION: "Outra pessoa alterou este cadastro enquanto você editava. Atualize e confira antes de salvar de novo.",
+  CAP_IDEMPOTENCY_CONFLICT: "Este envio já foi usado com outros dados. Atualize a página e salve novamente.",
+  CAP_MACHINE_OUTSIDE_SECTOR: "A máquina escolhida não pertence às células deste setor.",
+  CAP_TYPE_OUTSIDE_SECTOR: "O tipo de máquina pertence a outro setor. Atualize a página.",
+  CAP_UNKNOWN_OPERATOR: "O operador escolhido não está vinculado a este setor.",
+  CAP_STAFFING_OVERLAP: "Uma pessoa ficou com mais de 100% da escala no mesmo turno. Confira as frações da escala.",
+  CAP_INVALID_BREAKS: "A pausa precisa ser menor que o turno.",
+  CAP_ABSENCE_OVERLAP: "Já existe uma ausência desta pessoa nesse horário.",
+  CAP_HEALTH_DATA_NOT_ALLOWED: "Não registre CID nem diagnóstico. Lance só o tipo e as datas do atestado.",
+  CAP_NOT_FOUND: "O cadastro não foi encontrado. Atualize a página.",
+  CAP_INVALID_COMMAND: "Os dados enviados estão incompletos. Confira e tente de novo.",
+  CAP_INVALID_RANGE: "Escolha um intervalo de até dois meses.",
+  CAP_NOTHING_TO_SAVE: "Não há alterações para salvar.",
+  SECTOR_CONTEXT_CHANGED: "O setor mudou. A operação anterior foi descartada.",
+};
+
+export function capacityErrorMessage(error) {
+  const text = `${error?.message ?? ""} ${error?.details ?? ""}`;
+  for (const [code, message] of Object.entries(ERROR_MESSAGES)) if (text.includes(code) || error?.code === code) return message;
+  if (/unique|duplicate key/i.test(text)) return "Já existe um cadastro igual. Confira nomes de tipos e códigos de turno.";
+  if (/check constraint|violates/i.test(text)) return "Algum valor ficou fora do permitido. Confira os números informados.";
+  return error?.message || "Não foi possível concluir. Tente novamente.";
+}
+
+function captureContext() {
+  const captured = getWorkspaceContext();
+  if (!captured?.id) throw workspaceError("Selecione um setor para consultar a capacidade.");
+  return captured;
+}
+
+function assertSameContext(captured, signal) {
+  const current = getWorkspaceContext();
+  if (current?.id !== captured.id || current?.generation !== captured.generation || current?.accountId !== captured.accountId)
+    throw workspaceError();
+  if (signal?.aborted) throw new DOMException("A consulta foi cancelada.", "AbortError");
+}
+
+async function capacityRpc(client, name, params, signal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal?.reason);
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
+  let timer;
+  try {
+    const query = client.rpc(name, params);
+    return await Promise.race([
+      query.abortSignal ? query.abortSignal(controller.signal) : query,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error("A consulta excedeu 20 segundos. Use Atualizar para tentar novamente."));
+        }, CAPACITY_QUERY_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
+function raise(error) {
+  throw Object.assign(new Error(capacityErrorMessage(error)), { code: error?.code, cause: error });
+}
+
+export async function fetchCapacityRelease({ client = supabase, signal } = {}) {
+  const { data, error } = await capacityRpc(client, "get_capacity_engine_release_state", {}, signal);
+  if (error) raise(error);
+  return {
+    ready: Boolean(data?.schema_ready) && data?.release_version >= CAPACITY_RELEASE_VERSION,
+    version: data?.release_version ?? null,
+  };
+}
+
+export async function fetchCapacitySetupState({ client = supabase, signal } = {}) {
+  const captured = captureContext();
+  const { data, error } = await capacityRpc(client, "cap_setup_state_v1", {}, signal);
+  assertSameContext(captured, signal);
+  if (error) raise(error);
+  if (!data || data.sector_id !== captured.id) throw workspaceError();
+  return { ...data, workspace: { id: captured.id, generation: captured.generation } };
+}
+
+export async function fetchCapacityBoard({ date, shiftCode, client = supabase, signal }) {
+  const captured = captureContext();
+  const { data, error } = await capacityRpc(client, "cap_board_v1", { p_date: date, p_shift_code: shiftCode }, signal);
+  assertSameContext(captured, signal);
+  if (error) raise(error);
+  return data;
+}
+
+export async function saveCapacitySetup({ items, requestId, workspace, client = supabase }) {
+  const captured = captureContext();
+  if (captured.id !== workspace?.id || captured.generation !== workspace?.generation) throw workspaceError();
+  const { data, error } = await peopleCommandRequest(client, "cap_setup_v1", {
+    p_request_id: requestId,
+    p_payload: { items },
+  });
+  assertSameContext(captured);
+  if (error) raise(error);
+  if (!data) throw new Error("O servidor não confirmou o salvamento.");
+  return data;
+}
+
+export async function executeCapacityCommand({ entity, operation = "save", payload, expectedRevision = null, requestId, workspace, client = supabase }) {
+  const captured = captureContext();
+  if (captured.id !== workspace?.id || captured.generation !== workspace?.generation) throw workspaceError();
+  const { data, error } = await peopleCommandRequest(client, "cap_command_v1", {
+    p_request_id: requestId,
+    p_entity: entity,
+    p_operation: operation,
+    p_payload: payload,
+    p_expected_revision: expectedRevision,
+  });
+  assertSameContext(captured);
+  if (error) raise(error);
+  if (!data) throw new Error("O servidor não confirmou o salvamento.");
+  return data;
+}
+
+export function formatNumber(value, digits = 0) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  return Number(value).toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}

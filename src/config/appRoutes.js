@@ -34,7 +34,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
-    '/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
+    '/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas', '/capacidade-turno',
   ]),
   admin: Object.freeze([
     '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
@@ -443,6 +443,7 @@ export const appRoutes = [
     ['/calendario-pessoas', 'Calendário de pessoas', 'Disponibilidade e cobertura nos doze meses', CalendarDays],
     ['/ausencias', 'Ausências', 'Faltas, ausências parciais e afastamentos', UserRoundCheck],
     ['/capacidade-pessoas', 'Capacidade e cobertura', 'Equipe prevista, competências e metas por unidade', ChartNoAxesCombined],
+    ['/capacidade-turno', 'Capacidade do turno', 'Linha do turno, gargalo e configuração do motor de capacidade (piloto)', Gauge],
   ].map(([path, label, description, icon]) => ({
     path, label, description, icon, group: 'people', permission: 'view_people_capacity',
     showInSidebar: true, showInDashboardHub: true,
@@ -571,6 +572,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/calendario-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
   '/ausencias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
   '/capacidade-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
+  '/capacidade-turno': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_configuration' },
   '/': { viewPermission: 'view_dashboards' },
   '/coleta': { viewPermission: 'view_collection', editPermission: 'traceability_collect' },
   '/rastreabilidade': { viewPermission: 'view_traceability' },
@@ -683,7 +685,7 @@ export const canUserViewRoute = (user, path) => {
 const sidebarLandingOrder = Object.values(SIDEBAR_ROUTE_ORDER).flat();
 
 // Subpáginas que não valem como página inicial (a Visão geral de Pessoas já leva a elas).
-const NON_LANDING_PATHS = new Set(['/pessoas-analise']);
+const NON_LANDING_PATHS = new Set(['/pessoas-analise', '/capacidade-turno']);
 
 export const getAvailableLandingPages = (user) => pageAccessCatalog.filter(
   (route) => !NON_LANDING_PATHS.has(route.path) && (!route.adminOnly || user?.role === 'admin') && canUserViewRoute(user, route.path),

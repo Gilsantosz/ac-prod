@@ -57,6 +57,7 @@ const VacationPlanning = lazyPage(() => import('@/pages/people/VacationPlanning'
 const PeopleCalendar = lazyPage(() => import('@/pages/people/PeopleCalendar'));
 const Absences = lazyPage(() => import('@/pages/people/Absences'));
 const PeopleCapacity = lazyPage(() => import('@/pages/people/PeopleCapacity'));
+const CapacityEngine = lazyPage(() => import('@/pages/people/CapacityEngine'));
 const PromobIntegration = lazyPage(() => import('@/pages/PromobIntegration'));
 const PcpImportHistoryPage = lazyPage(() => import('@/pages/PcpImportHistoryPage'));
 const SystemSettings = lazyPage(() => import('@/pages/SystemSettings'));
@@ -178,6 +179,7 @@ const AuthenticatedApp = () => {
           <Route path="/calendario-pessoas" element={<PeopleCalendar />} />
           <Route path="/ausencias" element={<Absences />} />
           <Route path="/capacidade-pessoas" element={<PeopleCapacity />} />
+          <Route path="/capacidade-turno" element={<CapacityEngine />} />
           <Route path="/metas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/celulas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/usuarios" element={<Users />} />
