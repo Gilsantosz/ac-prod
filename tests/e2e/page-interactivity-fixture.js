@@ -13,7 +13,7 @@ export const PAGE_ROUTES = [
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/pessoas-analise', 'Análise de pessoas'], ['/ferias', 'Férias e planejamento'],
   ['/calendario-pessoas', 'Calendário de pessoas'], ['/ausencias', 'Ausências'],
-  ['/capacidade-pessoas', 'Capacidade — horas, metas e modelos'], ['/usuarios', 'Usuários'],
+  ['/capacidade-pessoas', 'Capacidade — horas, metas e modelos'], ['/capacidade-turno', 'Capacidade do turno'], ['/usuarios', 'Usuários'],
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
@@ -126,6 +126,14 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         cells:[], ...Object.fromEntries(arrays.map(key => [key,[]])),
       });
       if (name === 'get_people_lsm_source_v1') return json(route,{complete:true,rows:[],state:'empty'});
+      // Motor de capacidade: leituras com nome cap_* (não são escrita).
+      if (name === 'get_capacity_engine_release_state') return json(route,{ schema_ready:true, migration_version:'20261211160000',
+        release_version:'20261211_capacity_engine_setup_state_v2' });
+      if (name === 'cap_setup_state_v1') return json(route,{ sector_id:request.headers()['x-client-info']?.replace('acprod-workspace/1/','')||LSM,
+        permissions:{view:true,manage:false,approve:false,configure:false}, configured:false, settings:null, shift_templates:[],
+        machine_types:[], machines:[], operators:[], skills:[], staffing:[], proposal:{shift_templates:[],staffing:[]} });
+      if (['cap_board_v1','cap_calendar_v1','cap_simulate_v1'].includes(name)) return json(route,{ date:args.p_date, shift_code:args.p_shift_code,
+        pieces_per_cover:380, machines:[], stages:[], bottleneck:null, line_capacity:null, line_covers:null, suggestions:[], days:[], absences:[] });
       // Reserva de vez do diagnóstico de alertas: coordenação, não dado de negócio.
       // "false" = outra aba já diagnosticou; a tela só lê os alertas gravados.
       if (name === 'claim_mes_alert_diagnostic_v1') return json(route,false);

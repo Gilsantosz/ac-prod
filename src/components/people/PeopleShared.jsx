@@ -89,7 +89,7 @@ export function usePeopleFilters({ annual = false, dashboard = false, planning =
 // Páginas do módulo, sempre visíveis no topo (antes ficavam num bloco recolhido).
 export const PEOPLE_MODULE_LINKS = Object.freeze([
   ['/pessoas-capacidade', 'Visão geral'], ['/pessoas-analise', 'Análise'], ['/ferias', 'Férias'], ['/calendario-pessoas', 'Calendário'],
-  ['/ausencias', 'Ausências'], ['/capacidade-pessoas', 'Capacidade'], ['/operadores', 'Operadores'],
+  ['/ausencias', 'Ausências'], ['/capacidade-pessoas', 'Capacidade'], ['/capacidade-turno', 'Turno (piloto)'], ['/operadores', 'Operadores'],
 ]);
 const CARRIED_FILTERS = ['from', 'to', 'cell', 'shift', 'year'];
 

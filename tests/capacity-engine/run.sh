@@ -7,6 +7,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 migration="$root/supabase/migrations/20261210230000_capacity_engine_foundation_v1.sql"
 rollback="$root/supabase/rollbacks/20261210230000_capacity_engine_foundation_v1.sql"
+migration2="$root/supabase/migrations/20261211160000_capacity_engine_setup_state_v2.sql"
+rollback2="$root/supabase/rollbacks/20261211160000_capacity_engine_setup_state_v2.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
 if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
   [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
@@ -25,10 +27,21 @@ run() { psql "$url" -X -q -v ON_ERROR_STOP=1 "$@"; }
 run -f "$here/fixture.sql"
 run -1 -f "$migration"
 run -f "$here/assertions.sql"
+run -1 -f "$migration2"
+run -f "$here/assertions-v2.sql"
+# Reversão da etapa 2: volta às funções da etapa 1 (meta da célula deixa de valer) e reaplica.
+run -1 -f "$rollback2"
+[[ "$(run -tAc "SELECT count(*) FROM pg_proc WHERE proname IN ('cap_setup_state_v1','cap_shift_code')")" == 0 ]] \
+  || { echo "a reversão da etapa 2 deixou funções" >&2; exit 1; }
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261210_capacity_engine_foundation_v1" ]]
+[[ "$(run -tAc "SELECT count(*) FROM private.cap_compute('11111111-1111-1111-1111-111111111111','2026-12-16','2026-12-16') WHERE rate_source = 'meta_celula'")" == 0 ]]
+run -1 -f "$migration2"
+run -1 -f "$rollback2"
 # A reversão tem que deixar o banco como antes da migração, e a migração tem que poder voltar depois.
 run -1 -f "$rollback"
 left="$(run -tAc "SELECT count(*) FROM pg_class WHERE relname LIKE 'cap\_%'")$(run -tAc "SELECT count(*) FROM pg_proc WHERE proname LIKE 'cap\_%' OR proname = 'get_capacity_engine_release_state'")"
 [[ "$left" == "00" ]] || { echo "a reversão deixou objetos cap_* ($left)" >&2; exit 1; }
 run -1 -f "$migration"
+run -1 -f "$migration2"
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
 echo "capacity-engine: migração, verificações e reversão ok"
