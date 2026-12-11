@@ -50,3 +50,6 @@ jobs:
       - name: Station released queue point lookups (equivalence, drift guard, rollback)
         run: node supabase/tests/replacement_station_queue_v2_point_lookups.test.mjs
 
+      - name: Replacement counts one physical piece (official file, counters, repair, rollback)
+        run: node supabase/tests/replacement_single_piece_accounting.test.mjs
+
