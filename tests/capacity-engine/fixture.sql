@@ -38,3 +38,27 @@ INSERT INTO public.sector_operators VALUES ('22222222-2222-2222-2222-22222222222
 INSERT INTO public.production_machines VALUES ('e0000000-0000-0000-0000-000000000001', 'Seccionadora', 'Corte'),
   ('e0000000-0000-0000-0000-000000000002', 'Furadeira 1', 'Furação'), ('e0000000-0000-0000-0000-000000000003', 'Furadeira 2', ' Furação '),
   ('e0000000-0000-0000-0000-000000000009', 'Máquina CS', 'Outra');
+
+-- Etapa 2: colunas e tabelas antigas que a leitura do assistente usa para propor turnos e escala.
+ALTER TABLE public.operators ADD COLUMN registration text, ADD COLUMN shift text, ADD COLUMN shift_start_time time,
+  ADD COLUMN shift_end_time time, ADD COLUMN primary_machine_id uuid;
+ALTER TABLE public.production_machines ADD COLUMN metric_unit text NOT NULL DEFAULT 'pieces';
+CREATE TABLE public.production_daily_goals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), date date NOT NULL, shift text NOT NULL,
+  cell_name text NOT NULL, metric_unit text NOT NULL, target numeric NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE public.operator_machine_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), operator_id uuid NOT NULL, machine_id uuid NOT NULL,
+  is_primary boolean NOT NULL DEFAULT false, active boolean NOT NULL DEFAULT true, valid_from timestamptz NOT NULL DEFAULT now() - interval '1 day',
+  valid_until timestamptz);
+CREATE TABLE public.hr_employees (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, operator_id uuid);
+CREATE TABLE public.hr_allocations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sector_id uuid NOT NULL, employee_id uuid NOT NULL,
+  shift text NOT NULL, machine_id uuid, valid_from date NOT NULL DEFAULT current_date - 1, valid_until date);
+UPDATE public.operators SET shift = '1º Turno', shift_start_time = '06:00', shift_end_time = '14:00', registration = 'M-' || left(name, 1);
+UPDATE public.operators SET shift = '2', shift_start_time = '14:30', shift_end_time = '22:30' WHERE name = 'Davi';
+UPDATE public.operators SET primary_machine_id = 'e0000000-0000-0000-0000-000000000001' WHERE name = 'Ana';
+-- Bruno: vínculo principal na Furadeira 1 vence a máquina principal antiga (Seccionadora)
+UPDATE public.operators SET primary_machine_id = 'e0000000-0000-0000-0000-000000000001' WHERE name = 'Bruno';
+INSERT INTO public.operator_machine_assignments(operator_id, machine_id, is_primary) VALUES
+  ('a0000000-0000-0000-0000-00000000000b', 'e0000000-0000-0000-0000-000000000002', true),
+  ('a0000000-0000-0000-0000-00000000000e', 'e0000000-0000-0000-0000-000000000009', true);   -- outro setor: fora da proposta
+INSERT INTO public.hr_employees(id, name, operator_id) VALUES ('d0000000-0000-0000-0000-00000000000d', 'Davi', 'a0000000-0000-0000-0000-00000000000d');
+INSERT INTO public.hr_allocations(sector_id, employee_id, shift, machine_id) VALUES
+  ('11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000d', '2º Turno', 'e0000000-0000-0000-0000-000000000003');
