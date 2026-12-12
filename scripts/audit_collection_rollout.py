@@ -617,8 +617,10 @@ def main() -> int:
             "setValue('')",
             "Promise.resolve(onRead",
             "fastPath: true",
-            "exactDigitCapture: true",
-            "expectedCodeLength: PRODUCTION_SCAN_LENGTH",
+            "exactDigitCapture: parsed.kind === 'digits'",
+            "expectedCodeLength: parsed.kind === 'digits' ? PRODUCTION_SCAN_LENGTH : null",
+            "GENERATED_SCAN_SETTLE_MS",
+            "GENERATED_SCAN_MAX_KEY_INTERVAL_MS",
         ),
         "captura imediata do scanner",
     )
@@ -632,13 +634,14 @@ def main() -> int:
     require_all(
         tag_input,
         (
-            'inputMode="numeric"',
+            "inputMode={manual ? 'text' : 'numeric'}",
             "09950001",
             "disparada automaticamente",
             "digitCount}/{PRODUCTION_SCAN_LENGTH}",
         ),
         "entrada visual de 8 dígitos",
     )
+    require_none(tag_input, ('pattern="[0-9]*"',), "entrada aceita o código gerado da etiqueta")
 
     scan_rules = read(repo / "src" / "lib" / "productionScanCode.js")
     require_all(
@@ -649,6 +652,9 @@ def main() -> int:
             "overflow",
             "hasUnsupportedCharacters",
             "preservando zeros à esquerda",
+            "GENERATED_SCAN_PREFIXES = Object.freeze(['MARCENARIA-', 'PCP-SEM-ETIQUETA-'])",
+            "GENERATED_SCAN_MAX_LENGTH = 64",
+            "GENERATED_SCAN_PATTERN = /^(?:MARCENARIA|PCP-SEM-ETIQUETA)(?:-[A-Z0-9]+){3,}$/",
         ),
         "regra de código produtivo",
     )
@@ -661,7 +667,7 @@ def main() -> int:
             "normalizeProductionScanCode",
             "supabase.rpc('process_production_reading'",
             "fastPath: true",
-            "expectedCodeLength: PRODUCTION_SCAN_LENGTH",
+            "expectedCodeLength: isGeneratedScanCode(code) ? null : PRODUCTION_SCAN_LENGTH",
         ),
         "serviço rápido de coleta",
     )
@@ -859,6 +865,18 @@ def main() -> int:
         "hierarquia de papéis",
     )
 
+    generated_label_sql = read(migrations / "20261115060000_collection_generated_label_code_v1.sql")
+    require_all(
+        generated_label_sql,
+        (
+            "normalize_collection_scan_code",
+            "^(MARCENARIA|PCP-SEM-ETIQUETA)(-[A-Z0-9]+){3,}$",
+            "length(label) <= 64",
+            "WHEN digits ~ '^[0-9]{8}$' THEN digits",
+        ),
+        "contrato SQL do código gerado na etiqueta (MARCENARIA-/PCP-SEM-ETIQUETA-)",
+    )
+
     edge = read(repo / "supabase" / "functions" / "admin-users" / "index.ts")
     require_all(
         edge,
@@ -870,7 +888,7 @@ def main() -> int:
     print(f"ledger_versions={len(REQUIRED_LEDGER)}")
     print("database_gate=collection_fast8_v8_5+async_v8_8+runtime_v9_2_3+immediate_v3_fail_closed")
     print("scanner_trigger=immediate_on_eighth_digit")
-    print("scanner_input=exactly_8_numeric_digits")
+    print("scanner_input=exactly_8_numeric_digits_or_pcp_generated_label")
     print("scanner_throughput=non_blocking_capture_fifo_sync")
     print("collection_rpc=single_round_trip_fast_path")
     print("history_modal=protected")
