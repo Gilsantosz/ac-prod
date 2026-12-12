@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRight, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarDays, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/AuthContext";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { Notice, PeoplePageShell, PeopleScope } from "@/components/people/PeopleShared";
 import CapacitySetupWizard from "@/components/people/capacity/CapacitySetupWizard";
+import AbsenceCalendar from "@/components/people/capacity/AbsenceCalendar";
 import {
   currentShiftCode,
   executeCapacityCommand,
@@ -33,7 +35,8 @@ function CapacityEnginePage() {
   const scope = getWorkspaceContext();
   const queryClient = useQueryClient();
   const scopeKey = [scope?.id ?? "sem-setor", scope?.generation ?? 0, scope?.accountId ?? null];
-  const [tab, setTab] = useState("painel");
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => (searchParams.get("aba") === "ausencias" ? "ausencias" : "painel"));
   const [date, setDate] = useState(() => todayIso());
   const [shiftOverride, setShiftOverride] = useState(null);
 
@@ -54,6 +57,7 @@ function CapacityEnginePage() {
   const shifts = setup.data?.shift_templates ?? [];
   const shiftCode = shiftOverride ?? currentShiftCode(shifts);
   const configured = setup.data?.configured === true;
+  const calendarReady = release.data?.calendarReady === true;
   const board = useQuery({
     queryKey: ["capacity-engine", "board", ...scopeKey, date, shiftCode],
     queryFn: ({ signal }) => fetchCapacityBoard({ date, shiftCode, signal }),
@@ -83,12 +87,13 @@ function CapacityEnginePage() {
       {release.data && !release.data.ready ? (
         <Notice warning title="Em preparação" text="O motor de capacidade ainda não está pronto neste banco. As telas atuais de pessoas seguem funcionando." />
       ) : setup.data ? (
-        <Tabs value={configured ? tab : "configurar"} onValueChange={setTab}>
+        <Tabs value={configured || (tab === "ausencias" && calendarReady) ? tab : "configurar"} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="painel" disabled={!configured}><Gauge className="mr-1 size-4" />Painel do turno</TabsTrigger>
+            {calendarReady && <TabsTrigger value="ausencias"><CalendarDays className="mr-1 size-4" />Calendário de ausências</TabsTrigger>}
             <TabsTrigger value="configurar"><Settings2 className="mr-1 size-4" />Configurar piloto</TabsTrigger>
           </TabsList>
-          {!configured && (
+          {!configured && tab !== "ausencias" && (
             <Notice
               title="Configure o piloto"
               text="Ainda não há máquinas ligadas ao motor neste setor. O assistente já vem preenchido com os turnos, as células e quem trabalha em cada máquina; confira os cinco passos e salve."
@@ -109,6 +114,11 @@ function CapacityEnginePage() {
               />
             )}
           </TabsContent>
+          {calendarReady && (
+            <TabsContent value="ausencias">
+              <AbsenceCalendar state={setup.data} scopeKey={scopeKey} />
+            </TabsContent>
+          )}
           <TabsContent value="configurar">
             <CapacitySetupWizard
               key={setup.dataUpdatedAt}

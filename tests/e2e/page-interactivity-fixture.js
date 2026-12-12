@@ -127,8 +127,8 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
       });
       if (name === 'get_people_lsm_source_v1') return json(route,{complete:true,rows:[],state:'empty'});
       // Motor de capacidade: leituras com nome cap_* (não são escrita).
-      if (name === 'get_capacity_engine_release_state') return json(route,{ schema_ready:true, migration_version:'20261211160000',
-        release_version:'20261211_capacity_engine_setup_state_v2' });
+      if (name === 'get_capacity_engine_release_state') return json(route,{ schema_ready:true, migration_version:'20261211200000',
+        release_version:'20261211_capacity_engine_absences_v3' });
       if (name === 'cap_setup_state_v1') return json(route,{ sector_id:request.headers()['x-client-info']?.replace('acprod-workspace/1/','')||LSM,
         permissions:{view:true,manage:false,approve:false,configure:false}, configured:false, settings:null, shift_templates:[],
         machine_types:[], machines:[], operators:[], skills:[], staffing:[], proposal:{shift_templates:[],staffing:[]} });

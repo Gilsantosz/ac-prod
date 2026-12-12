@@ -124,3 +124,58 @@ describe("motor de capacidade: turno atual e mensagens", () => {
     expect(capacityErrorMessage({})).toBe("Não foi possível concluir. Tente novamente.");
   });
 });
+
+describe("calendário de ausências", () => {
+  it("converte data e hora locais do setor em instante, inclusive em outro fuso", async () => {
+    const { zonedIso, localDay } = await import("./capacityEngineService");
+    expect(zonedIso("2027-05-10", "06:00")).toBe("2027-05-10T09:00:00.000Z");
+    expect(zonedIso("2027-01-10", "06:00", "Europe/Lisbon")).toBe("2027-01-10T06:00:00.000Z");
+    expect(zonedIso("2027-07-10", "06:00", "Europe/Lisbon")).toBe("2027-07-10T05:00:00.000Z");
+    expect(localDay("2027-05-11T02:59:00Z")).toBe("2027-05-10");
+  });
+
+  it("espalha cada ausência nos dias que ela toca (fim exclusivo)", async () => {
+    const { absencesByOperatorDay, dayRange } = await import("./capacityEngineService");
+    const days = dayRange("2027-05-03", 7);
+    const map = absencesByOperatorDay([
+      { id: "v", operator_id: "o1", starts_at: "2027-05-03T03:00:00Z", ends_at: "2027-05-08T03:00:00Z" },
+      { id: "a", operator_id: "o2", starts_at: "2027-05-04T09:00:00Z", ends_at: "2027-05-04T09:30:00Z" },
+    ], days);
+    expect(days.filter((d) => map.has(`o1|${d}`))).toEqual(["2027-05-03", "2027-05-04", "2027-05-05", "2027-05-06", "2027-05-07"]);
+    expect([...map.keys()].filter((k) => k.startsWith("o2"))).toEqual(["o2|2027-05-04"]);
+  });
+
+  it("monta o comando: dias para férias e falta, minutos no turno para atraso, falta parcial e saída", async () => {
+    const { buildAbsencePayload } = await import("./capacityEngineService");
+    const shift = { starts: "14:30:00", ends: "22:30:00" };
+    expect(buildAbsencePayload({ operatorId: "o1", kind: "ferias", date: "2027-05-03", days: "30", note: " " }))
+      .toEqual({ id: undefined, operator_id: "o1", kind: "ferias", start_date: "2027-05-03", days: 30 });
+    expect(buildAbsencePayload({ operatorId: "o1", kind: "atraso", date: "2027-05-04", minutes: 30, shift }))
+      .toMatchObject({ starts_at: "2027-05-04T17:30:00.000Z", ends_at: "2027-05-04T18:00:00.000Z" });
+    expect(buildAbsencePayload({ operatorId: "o1", kind: "saida_antecipada", date: "2027-05-04", minutes: 60, shift }))
+      .toMatchObject({ starts_at: "2027-05-05T00:30:00.000Z", ends_at: "2027-05-05T01:30:00.000Z" });
+    expect(buildAbsencePayload({ operatorId: "o1", kind: "falta_parcial", date: "2027-05-04", minutes: 120, time: "16:00", shift }))
+      .toMatchObject({ starts_at: "2027-05-04T19:00:00.000Z", ends_at: "2027-05-04T21:00:00.000Z" });
+    expect(() => buildAbsencePayload({ operatorId: "o1", kind: "falta", date: "2027-05-04", days: 0 })).toThrow(/dias/);
+    expect(() => buildAbsencePayload({ operatorId: "o1", kind: "atraso", date: "2027-05-04", minutes: "" })).toThrow(/minutos/);
+  });
+
+  it("calcula o impacto como peças a menos por dia e turno", async () => {
+    const { calendarImpact } = await import("./capacityEngineService");
+    expect(calendarImpact(
+      [{ date: "2027-05-04", shift_code: "T1", line_capacity: 2500 }, { date: "2027-05-04", shift_code: "T2", line_capacity: 2400 }],
+      [{ date: "2027-05-04", shift_code: "T1", line_capacity: 1875 }, { date: "2027-05-04", shift_code: "T2", line_capacity: 2400 }],
+    )).toEqual([{ date: "2027-05-04", shift_code: "T1", loss: 625 }]);
+  });
+
+  it("agrupa as pessoas pela etapa da máquina na escala de hoje", async () => {
+    const { groupOperatorsByStage } = await import("@/components/people/capacity/AbsenceCalendar");
+    const groups = groupOperatorsByStage({
+      machine_types: [{ id: "t1", stage_code: "corte", stage_order: 1 }, { id: "t2", stage_code: "colagem", stage_order: 2 }],
+      machines: [{ machine_id: "m1", machine_type_id: "t1" }, { machine_id: "m2", machine_type_id: "t2" }],
+      staffing: [{ operator_id: "o2", machine_id: "m2", valid_from: "2026-01-01" }, { operator_id: "o1", machine_id: "m1", valid_from: "2026-01-01", valid_until: "2026-02-01" }],
+      operators: [{ id: "o1", name: "Ana" }, { id: "o2", name: "Bruno" }, { id: "o3", name: "Carla" }],
+    }, "2026-12-11");
+    expect(groups.map((g) => [g.label, g.operators.map((o) => o.name)])).toEqual([["Colagem de borda", ["Bruno"]], ["Sem máquina na escala", ["Ana", "Carla"]]]);
+  });
+});

@@ -62,3 +62,34 @@ INSERT INTO public.operator_machine_assignments(operator_id, machine_id, is_prim
 INSERT INTO public.hr_employees(id, name, operator_id) VALUES ('d0000000-0000-0000-0000-00000000000d', 'Davi', 'a0000000-0000-0000-0000-00000000000d');
 INSERT INTO public.hr_allocations(sector_id, employee_id, shift, machine_id) VALUES
   ('11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000d', '2º Turno', 'e0000000-0000-0000-0000-000000000003');
+
+-- Etapa 3: as três fontes antigas de ausência (só as colunas que a cópia lê).
+CREATE TABLE public.hr_absences (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sector_id uuid NOT NULL, employee_id uuid NOT NULL,
+  starts_at timestamptz NOT NULL, ends_at timestamptz, type text NOT NULL, status text NOT NULL DEFAULT 'confirmed', expected_return_at timestamptz);
+CREATE TABLE public.hr_vacation_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sector_id uuid NOT NULL, employee_id uuid NOT NULL,
+  start_date date NOT NULL, end_date date NOT NULL, status text NOT NULL DEFAULT 'draft');
+CREATE TABLE private.manual_daily_report_absences (id uuid PRIMARY KEY, sector_id uuid NOT NULL, started_on date NOT NULL, ended_on date,
+  body jsonb NOT NULL, revision integer NOT NULL DEFAULT 1);
+INSERT INTO public.hr_employees(id, name, operator_id) VALUES ('d0000000-0000-0000-0000-00000000000a', 'Ana', 'a0000000-0000-0000-0000-00000000000a'),
+  ('d0000000-0000-0000-0000-00000000000b', 'Bruno', 'a0000000-0000-0000-0000-00000000000b'),
+  ('d0000000-0000-0000-0000-00000000000e', 'Elisa', 'a0000000-0000-0000-0000-00000000000e');
+INSERT INTO public.hr_vacation_requests(id, sector_id, employee_id, start_date, end_date, status) VALUES
+  ('70000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000a', '2027-05-03', '2027-05-07', 'approved'),
+  ('70000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000b', '2027-06-01', '2027-06-10', 'draft'),
+  ('70000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000b', '2027-06-20', '2027-06-25', 'rejected'),
+  -- Elisa é operadora do CS: férias lançadas no LSM ficam de fora
+  ('70000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000e', '2027-05-03', '2027-05-07', 'approved');
+INSERT INTO public.hr_absences(id, sector_id, employee_id, starts_at, ends_at, type, status) VALUES
+  ('71000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000d', '2027-05-10 06:00-03', '2027-05-10 14:00-03', 'falta', 'confirmed'),
+  ('71000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000d', '2027-07-01 00:00-03', NULL, 'afastamento', 'confirmed');
+INSERT INTO private.manual_daily_report_absences(id, sector_id, started_on, ended_on, body) VALUES
+  -- sem operador: o nome (sem acento e caixa) acha a Ana, única no setor; a justificativa só marca atestado
+  ('72000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', '2027-05-12', '2027-05-13',
+    '{"name":" ANA ","type":"falta","reason":"Atestado médico CID X","shift":"1º Turno"}'),
+  -- cai dentro das férias aprovadas da Ana: entra cancelada, com aviso
+  ('72000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', '2027-05-05', NULL,
+    '{"name":"Ana","operator_id":"a0000000-0000-0000-0000-00000000000a","type":"falta","reason":"","shift":"1º Turno"}'),
+  ('72000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', '2027-05-12', NULL,
+    '{"name":"Fulano","type":"falta","reason":"","shift":"1º Turno"}'),
+  ('72000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', '2027-05-13', NULL,
+    '{"name":"Bruno","operator_id":"a0000000-0000-0000-0000-00000000000b","type":"parcial","hours":"2","reason":"","shift":"2º Turno"}');

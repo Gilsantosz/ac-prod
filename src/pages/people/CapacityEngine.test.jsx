@@ -9,6 +9,9 @@ const state = vi.hoisted(() => ({
   setup: null,
   board: null,
   saved: [],
+  commands: [],
+  calendar: null,
+  calendarAfter: null,
 }));
 
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", role: "admin", active: true, permissions: {} } }) }));
@@ -18,7 +21,9 @@ vi.mock("@/lib/sectorWorkspaceRuntime.mjs", async (importOriginal) => ({
 }));
 vi.mock("@/lib/capacityEngineService", async (importOriginal) => ({
   ...(await importOriginal()),
-  fetchCapacityRelease: vi.fn(async () => ({ ready: true, version: "20261211_capacity_engine_setup_state_v2" })),
+  fetchCapacityRelease: vi.fn(async () => ({ ready: true, calendarReady: true, version: "20261211_capacity_engine_absences_v3" })),
+  fetchCapacityCalendar: vi.fn(async () => state.calendar),
+  executeCapacityCommand: vi.fn(async (args) => { state.commands.push(args); state.calendar = state.calendarAfter ?? state.calendar; return { record: {} }; }),
   fetchCapacitySetupState: vi.fn(async () => state.setup),
   fetchCapacityBoard: vi.fn(async () => state.board),
   saveCapacitySetup: vi.fn(async ({ items }) => { state.saved.push(items); return { count: items.length, results: [] }; }),
@@ -55,7 +60,7 @@ function renderPage() {
 }
 
 describe("Capacidade do turno", () => {
-  beforeEach(() => { state.saved = []; });
+  beforeEach(() => { state.saved = []; state.commands = []; state.calendarAfter = null; });
 
   it("sem configuração, abre o assistente preenchido e salva tudo de uma vez", async () => {
     state.setup = baseSetup;
@@ -108,5 +113,33 @@ describe("Capacidade do turno", () => {
     expect(screen.getByText(/\+525 peças na linha/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aplicar" })).toBeEnabled();
     expect(screen.getByText("Máquinas sem taxa")).toBeInTheDocument();
+  });
+
+  it("calendário: tecla F lança falta e mostra o impacto em peças", async () => {
+    const { toast } = await import("sonner");
+    const success = vi.spyOn(toast, "success");
+    state.setup = { ...baseSetup, configured: true, shift_templates: [{ id: "t1", code: "T1", starts: "06:00:00", ends: "14:00:00", active: true }] };
+    state.board = null;
+    const today = new Date();
+    const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(today);
+    state.calendar = { timezone: "America/Sao_Paulo", absences: [], days: [{ date: iso, shift_code: "T1", line_capacity: 2500, nominal_line: 2500, target_line: null }] };
+    state.calendarAfter = { timezone: "America/Sao_Paulo", absences: [{ id: "x", operator_id: "o1", operator_name: "Ana", kind: "falta", starts_at: `${iso}T03:00:00Z`, ends_at: new Date(Date.parse(`${iso}T03:00:00Z`) + 86400000).toISOString(), status: "confirmada", revision: 1 }],
+      days: [{ date: iso, shift_code: "T1", line_capacity: 1875, nominal_line: 2500, target_line: null }] };
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/capacidade-turno?aba=ausencias"]}><CapacityEngine /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const cells = await screen.findAllByRole("gridcell", { name: /^Ana, / });
+    const cell = cells.find((c) => c.getAttribute("aria-label").includes(`${iso.slice(8, 10)}/${iso.slice(5, 7)}`));
+    expect(await screen.findByTitle(/Linha 2\.500 de 2\.500 \(todos presentes\)/)).toBeInTheDocument();
+    cell.focus();
+    await user.keyboard("f");
+    expect(screen.getByRole("heading", { name: /Falta de Ana/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Lançar" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].payload).toMatchObject({ operator_id: "o1", kind: "falta", start_date: iso, days: 1 });
+    await waitFor(() => expect(success).toHaveBeenCalledWith(expect.stringMatching(/Falta de Ana: menos 625 peças/)));
   });
 });

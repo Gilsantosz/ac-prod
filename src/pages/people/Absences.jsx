@@ -20,6 +20,7 @@ import {
   Notice,
   usePeopleFilters,
 } from "@/components/people/PeopleShared";
+import LegacyAbsenceNotice from "@/components/people/capacity/LegacyAbsenceNotice";
 import {
   instantLabel,
   personForEmployment,
@@ -86,6 +87,7 @@ function AbsencePage() {
         )
       }
     >
+      <LegacyAbsenceNotice />
 
       <div className="people-absence-metrics">
         <PeopleStatCard

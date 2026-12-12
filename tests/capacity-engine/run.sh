@@ -9,6 +9,8 @@ migration="$root/supabase/migrations/20261210230000_capacity_engine_foundation_v
 rollback="$root/supabase/rollbacks/20261210230000_capacity_engine_foundation_v1.sql"
 migration2="$root/supabase/migrations/20261211160000_capacity_engine_setup_state_v2.sql"
 rollback2="$root/supabase/rollbacks/20261211160000_capacity_engine_setup_state_v2.sql"
+migration3="$root/supabase/migrations/20261211200000_capacity_engine_absences_v3.sql"
+rollback3="$root/supabase/rollbacks/20261211200000_capacity_engine_absences_v3.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
 if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
   [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
@@ -36,6 +38,16 @@ run -1 -f "$rollback2"
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261210_capacity_engine_foundation_v1" ]]
 [[ "$(run -tAc "SELECT count(*) FROM private.cap_compute('11111111-1111-1111-1111-111111111111','2026-12-16','2026-12-16') WHERE rate_source = 'meta_celula'")" == 0 ]]
 run -1 -f "$migration2"
+run -1 -f "$migration3"
+run -f "$here/assertions-v3.sql"
+# Reversão da etapa 3: sem gatilhos, sem cópias, calendário e versão da etapa 2; a reaplicação copia de novo.
+run -1 -f "$rollback3"
+[[ "$(run -tAc "SELECT count(*) FROM pg_trigger WHERE tgname = 'cap_sync_absence'")$(run -tAc "SELECT count(*) FROM public.cap_absences WHERE source LIKE 'legado:%'")" == "00" ]] \
+  || { echo "a reversão da etapa 3 deixou gatilhos ou cópias" >&2; exit 1; }
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261211_capacity_engine_setup_state_v2" ]]
+run -1 -f "$migration3"
+[[ "$(run -tAc "SELECT count(*) FROM public.cap_absences WHERE source LIKE 'legado:%'")" -ge 8 ]]
+run -1 -f "$rollback3"
 run -1 -f "$rollback2"
 # A reversão tem que deixar o banco como antes da migração, e a migração tem que poder voltar depois.
 run -1 -f "$rollback"
@@ -43,5 +55,6 @@ left="$(run -tAc "SELECT count(*) FROM pg_class WHERE relname LIKE 'cap\_%'")$(r
 [[ "$left" == "00" ]] || { echo "a reversão deixou objetos cap_* ($left)" >&2; exit 1; }
 run -1 -f "$migration"
 run -1 -f "$migration2"
+run -1 -f "$migration3"
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
 echo "capacity-engine: migração, verificações e reversão ok"

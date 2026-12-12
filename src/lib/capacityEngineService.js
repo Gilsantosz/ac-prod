@@ -6,6 +6,8 @@ import { getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntim
 
 export const CAPACITY_QUERY_TIMEOUT_MS = 20000;
 export const CAPACITY_RELEASE_VERSION = "20261211_capacity_engine_setup_state_v2";
+// Calendário de ausências precisa da etapa 3 (cópia das ausências antigas e linha do dia com meta).
+export const CAPACITY_CALENDAR_VERSION = "20261211_capacity_engine_absences_v3";
 export const SHIFT_CODES = ["T1", "T2", "T3"];
 export const UNITS = [
   { value: "pecas", label: "peças" },
@@ -445,10 +447,8 @@ function raise(error) {
 export async function fetchCapacityRelease({ client = supabase, signal } = {}) {
   const { data, error } = await capacityRpc(client, "get_capacity_engine_release_state", {}, signal);
   if (error) raise(error);
-  return {
-    ready: Boolean(data?.schema_ready) && data?.release_version >= CAPACITY_RELEASE_VERSION,
-    version: data?.release_version ?? null,
-  };
+  const ready = Boolean(data?.schema_ready) && data?.release_version >= CAPACITY_RELEASE_VERSION;
+  return { ready, calendarReady: ready && data.release_version >= CAPACITY_CALENDAR_VERSION, version: data?.release_version ?? null };
 }
 
 export async function fetchCapacitySetupState({ client = supabase, signal } = {}) {
@@ -463,6 +463,14 @@ export async function fetchCapacitySetupState({ client = supabase, signal } = {}
 export async function fetchCapacityBoard({ date, shiftCode, client = supabase, signal }) {
   const captured = captureContext();
   const { data, error } = await capacityRpc(client, "cap_board_v1", { p_date: date, p_shift_code: shiftCode }, signal);
+  assertSameContext(captured, signal);
+  if (error) raise(error);
+  return data;
+}
+
+export async function fetchCapacityCalendar({ from, to, client = supabase, signal }) {
+  const captured = captureContext();
+  const { data, error } = await capacityRpc(client, "cap_calendar_v1", { p_from: from, p_to: to }, signal);
   assertSameContext(captured, signal);
   if (error) raise(error);
   return data;
@@ -500,4 +508,100 @@ export async function executeCapacityCommand({ entity, operation = "save", paylo
 export function formatNumber(value, digits = 0) {
   if (value == null || Number.isNaN(Number(value))) return "—";
   return Number(value).toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+// ---------------------------------------------------------------- calendário de ausências
+export const ABSENCE_KINDS = [
+  { kind: "falta", key: "F", label: "Falta", mode: "days", color: "bg-red-500" },
+  { kind: "atraso", key: "A", label: "Atraso", mode: "minutes", color: "bg-amber-500" },
+  { kind: "falta_parcial", key: "P", label: "Falta parcial", mode: "minutes", color: "bg-orange-500" },
+  { kind: "saida_antecipada", key: "S", label: "Saída antecipada", mode: "minutes", color: "bg-yellow-500" },
+  { kind: "atestado", key: "T", label: "Atestado", mode: "days", color: "bg-sky-500" },
+  { kind: "ferias", key: "V", label: "Férias", mode: "days", color: "bg-emerald-500" },
+  { kind: "folga", key: "G", label: "Folga", mode: "days", color: "bg-teal-500" },
+  { kind: "afastamento", key: "X", label: "Afastamento", mode: "days", color: "bg-violet-500" },
+  { kind: "treinamento", key: "R", label: "Treinamento", mode: "days", color: "bg-indigo-500" },
+];
+export const ABSENCE_BY_KIND = Object.fromEntries(ABSENCE_KINDS.map((k) => [k.kind, k]));
+export const ABSENCE_BY_KEY = Object.fromEntries(ABSENCE_KINDS.map((k) => [k.key, k]));
+
+export function addDaysIso(iso, days) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function mondayOf(iso) {
+  const weekday = new Date(`${iso}T12:00:00Z`).getUTCDay();
+  return addDaysIso(iso, weekday === 0 ? -6 : 1 - weekday);
+}
+
+export function dayRange(from, count) {
+  return Array.from({ length: count }, (_, i) => addDaysIso(from, i));
+}
+
+// Data e hora locais do setor viram instante ISO com o deslocamento certo do fuso (sem depender do fuso do navegador).
+export function zonedIso(date, time, timeZone = "America/Sao_Paulo") {
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = String(time).slice(0, 5).split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(new Date(guess))
+    .reduce((acc, p) => ({ ...acc, [p.type]: Number(p.value) }), {});
+  const shown = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour % 24, parts.minute);
+  return new Date(guess - (shown - guess)).toISOString();
+}
+
+// Dia local (no fuso do setor) de um instante.
+export function localDay(instant, timeZone = "America/Sao_Paulo") {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(instant));
+}
+
+// Ausências que tocam cada dia: a ausência vale de 'starts_at' (inclusive) a 'ends_at' (exclusive).
+export function absencesByOperatorDay(absences = [], days = [], timeZone = "America/Sao_Paulo") {
+  const map = new Map();
+  for (const a of absences) {
+    const first = localDay(a.starts_at, timeZone);
+    const last = localDay(new Date(new Date(a.ends_at).getTime() - 1), timeZone);
+    for (const day of days) {
+      if (day < first || day > last) continue;
+      const key = `${a.operator_id}|${day}`;
+      map.set(key, [...(map.get(key) ?? []), a]);
+    }
+  }
+  return map;
+}
+
+// Comando de ausência a partir do formulário rápido.
+export function buildAbsencePayload({ id, operatorId, kind, date, days, minutes, time, shift, note }, timeZone = "America/Sao_Paulo") {
+  const meta = ABSENCE_BY_KIND[kind];
+  if (!meta) throw new Error("Escolha o tipo de ausência.");
+  const payload = { id, operator_id: operatorId, kind };
+  if (note?.trim()) payload.note = note.trim().slice(0, 280);
+  if (meta.mode === "days") {
+    const n = Math.round(Number(days));
+    if (!(n >= 1 && n <= 366)) throw new Error("Informe de 1 a 366 dias.");
+    return { ...payload, start_date: date, days: n };
+  }
+  const total = Math.round(Number(minutes));
+  if (!(total >= 1 && total <= 1440)) throw new Error("Informe os minutos (de 1 a 1440).");
+  const starts = String(shift?.starts ?? "06:00").slice(0, 5);
+  let ends = String(shift?.ends ?? "14:00").slice(0, 5);
+  const endDate = hhmmMinutes(ends) <= hhmmMinutes(starts) ? addDaysIso(date, 1) : date;
+  let startIso;
+  if (kind === "saida_antecipada") {
+    const endIso = zonedIso(endDate, ends, timeZone);
+    startIso = new Date(new Date(endIso).getTime() - total * 60000).toISOString();
+    return { ...payload, starts_at: startIso, ends_at: endIso };
+  }
+  startIso = zonedIso(date, kind === "falta_parcial" && time ? time : starts, timeZone);
+  return { ...payload, starts_at: startIso, ends_at: new Date(new Date(startIso).getTime() + total * 60000).toISOString() };
+}
+
+// Peças a menos por dia e turno entre duas leituras do calendário (impacto do que acabou de ser lançado).
+export function calendarImpact(before = [], after = []) {
+  const old = new Map(before.map((d) => [`${d.date}|${d.shift_code}`, Number(d.line_capacity ?? 0)]));
+  return after
+    .map((d) => ({ date: d.date, shift_code: d.shift_code, loss: Math.round((old.get(`${d.date}|${d.shift_code}`) ?? Number(d.line_capacity ?? 0)) - Number(d.line_capacity ?? 0)) }))
+    .filter((d) => d.loss !== 0);
 }
