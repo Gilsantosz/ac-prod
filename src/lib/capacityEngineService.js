@@ -6,8 +6,10 @@ import { getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntim
 
 export const CAPACITY_QUERY_TIMEOUT_MS = 20000;
 export const CAPACITY_RELEASE_VERSION = "20261211_capacity_engine_setup_state_v2";
+export const CAPACITY_RELEASE_MIGRATION = 20261211160000;
 // Calendário de ausências precisa da etapa 3 (cópia das ausências antigas e linha do dia com meta).
 export const CAPACITY_CALENDAR_VERSION = "20261211_capacity_engine_absences_v3";
+export const CAPACITY_CALENDAR_MIGRATION = 20261211200000;
 export const SHIFT_CODES = ["T1", "T2", "T3"];
 export const UNITS = [
   { value: "pecas", label: "peças" },
@@ -447,8 +449,10 @@ function raise(error) {
 export async function fetchCapacityRelease({ client = supabase, signal } = {}) {
   const { data, error } = await capacityRpc(client, "get_capacity_engine_release_state", {}, signal);
   if (error) raise(error);
-  const ready = Boolean(data?.schema_ready) && data?.release_version >= CAPACITY_RELEASE_VERSION;
-  return { ready, calendarReady: ready && data.release_version >= CAPACITY_CALENDAR_VERSION, version: data?.release_version ?? null };
+  // Compara pelo número da migração (AAAAMMDDhhmmss): o nome da versão não segue ordem alfabética.
+  const migration = Number(data?.migration_version ?? 0);
+  const ready = Boolean(data?.schema_ready) && migration >= CAPACITY_RELEASE_MIGRATION;
+  return { ready, calendarReady: ready && migration >= CAPACITY_CALENDAR_MIGRATION, version: data?.release_version ?? null };
 }
 
 export async function fetchCapacitySetupState({ client = supabase, signal } = {}) {

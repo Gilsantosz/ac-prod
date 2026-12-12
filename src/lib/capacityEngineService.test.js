@@ -179,3 +179,17 @@ describe("calendário de ausências", () => {
     expect(groups.map((g) => [g.label, g.operators.map((o) => o.name)])).toEqual([["Colagem de borda", ["Bruno"]], ["Sem máquina na escala", ["Ana", "Carla"]]]);
   });
 });
+
+describe("versão do banco", () => {
+  const client = (data) => ({ rpc: () => Promise.resolve({ data, error: null }) });
+  it("reconhece versões novas pelo número da migração, não pelo nome", async () => {
+    const { fetchCapacityRelease } = await import("./capacityEngineService");
+    expect(await fetchCapacityRelease({ client: client({ schema_ready: true, migration_version: "20261211200000", release_version: "20261211_capacity_engine_absences_v3" }) }))
+      .toMatchObject({ ready: true, calendarReady: true });
+    expect(await fetchCapacityRelease({ client: client({ schema_ready: true, migration_version: "20261211160000", release_version: "20261211_capacity_engine_setup_state_v2" }) }))
+      .toMatchObject({ ready: true, calendarReady: false });
+    expect(await fetchCapacityRelease({ client: client({ schema_ready: true, migration_version: "20261210230000", release_version: "20261210_capacity_engine_foundation_v1" }) }))
+      .toMatchObject({ ready: false });
+    expect(await fetchCapacityRelease({ client: client({ schema_ready: false, migration_version: "20261211200000" }) })).toMatchObject({ ready: false });
+  });
+});
