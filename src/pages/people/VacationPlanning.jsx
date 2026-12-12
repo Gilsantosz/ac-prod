@@ -27,6 +27,7 @@ import {
   Notice,
   usePeopleFilters,
 } from "@/components/people/PeopleShared";
+import LegacyAbsenceNotice from "@/components/people/capacity/LegacyAbsenceNotice";
 import {
   civilDate,
   fmtNumber,
@@ -150,6 +151,7 @@ function Planning() {
         )
       }
     >
+      <LegacyAbsenceNotice />
 
       {tab !== 'generator' && <div className="people-kpis people-vacation-kpis">
         <PeopleStatCard label="Colaboradores" icon={CalendarDays} value={workspace.data ? team.length : null} hint="Na equipe e busca selecionadas" />
