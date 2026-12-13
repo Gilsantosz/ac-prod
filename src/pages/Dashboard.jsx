@@ -80,18 +80,20 @@ import { REPORT_TIME_ZONE } from '@/lib/reports/reportDataUtils';
 import { getUnitLabel } from '@/lib/productionUnitRules';
 
 const PRIMARY_PANELS = ['cellChart', 'productionMix', 'shiftChart', 'hourly', 'generalLotProgress', 'weeklyTrend'];
-const PANEL_IDS = [...PRIMARY_PANELS, 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const PANEL_IDS = ['goalTrend', ...PRIMARY_PANELS, 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
 const QUARTER_PANELS = ['cellChart', 'productionMix', 'shiftChart', 'hourly', 'weeklyTrend'];
 const STANDARD_UNITS = ['pieces', 'sheets', 'meters'];
 const DEFAULT_HIDDEN = ['weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
 const GOAL_REGISTRY_PATH = '/celulas-metas';
 const productionDay = new Intl.DateTimeFormat('sv-SE', { timeZone: REPORT_TIME_ZONE });
 const productionTime = new Intl.DateTimeFormat('pt-BR', { timeZone: REPORT_TIME_ZONE, hour: '2-digit', minute: '2-digit' });
-const LAYOUT_OPTIONS = { presetVersion: 3, normalWidth: 3, defaultHeight: 8, defaultHalfPanels: QUARTER_PANELS, rowHeight: 27, gap: 16,
+const LAYOUT_OPTIONS = { presetVersion: 4, normalWidth: 3, defaultHeight: 8, defaultHalfPanels: QUARTER_PANELS, rowHeight: 27, gap: 16,
+  // Produção × meta (7 dias) chegou na versão 4: entra no topo de quem já tinha layout salvo.
+  insertedPanels: [{ id: 'goalTrend', version: 4, h: 8 }],
   legacyOrder: ['cellChart', 'productionMix', 'hourly', 'generalLotProgress', 'shiftChart', 'productivity', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'],
   defaultHidden: DEFAULT_HIDDEN,
-  defaultGrid: { cellChart: { x: 0, y: 0, w: 3, h: 8 }, productionMix: { x: 3, y: 0, w: 3, h: 8 },
-    shiftChart: { x: 6, y: 0, w: 3, h: 8 }, hourly: { x: 9, y: 0, w: 3, h: 8 }, generalLotProgress: { x: 0, y: 8, w: 12, h: 8 } },
+  defaultGrid: { goalTrend: { x: 0, y: 0, w: 12, h: 8 }, cellChart: { x: 0, y: 8, w: 3, h: 8 }, productionMix: { x: 3, y: 8, w: 3, h: 8 },
+    shiftChart: { x: 6, y: 8, w: 3, h: 8 }, hourly: { x: 9, y: 8, w: 3, h: 8 }, generalLotProgress: { x: 0, y: 16, w: 12, h: 8 } },
   previousPreset: {
     order: ['cellChart', 'productionMix', 'hourly', 'shiftChart', 'generalLotProgress', 'weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'],
     normalWidth: 4, defaultHeight: 8, defaultHalfPanels: PRIMARY_PANELS, defaultHidden: DEFAULT_HIDDEN,
@@ -438,11 +440,13 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
 
     if (dayMode) {
       result.push(
+        { id: 'goalTrend', title: 'Produção × meta (7 dias)', node: <GoalTrendPanel days={weeklyTrend} unitLabel={chartUnit?.unitLabel} loading={historyStatus === 'loading'} error={historyStatus === 'error'} /> },
         { id: 'hourly', title: 'Confirmações por hora', node: <HourlyChart variant="reference" compact title="Confirmações por hora" grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle={`Volume confirmado · ${chartUnit?.unitLabel || ''}`} /> },
         { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel variant="reference" title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
         { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" title="Comparativo por turno" subtitle={`Produção e meta · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'weeklyTrend', title: 'Tendência Semanal', node: <WeeklyEfficiencyChart data={weeklyTrend} cellLabel={weeklyTrendLabel} /> },
       );
+      // Na TV, um painel vazio não entra na rotação: sem metas na semana não há eficiência para mostrar.
+      if (!kiosk || weeklyTrend.some(day => day.efficiency != null)) result.push({ id: 'weeklyTrend', title: 'Tendência Semanal', node: <WeeklyEfficiencyChart data={weeklyTrend} cellLabel={weeklyTrendLabel} /> });
     } else {
       result.push(
         { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel variant="reference" title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
@@ -472,7 +476,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
     }
 
     return result;
-  }, [annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, origin, canReadLots, lotScope, scopedQualityRecords, qualityStatus, lotQuerySchedule]);
+  }, [historyStatus, annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, origin, canReadLots, lotScope, scopedQualityRecords, qualityStatus, lotQuerySchedule]);
 
   const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
   const tvPages = useMemo(() => {
@@ -597,7 +601,6 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
       {selectedPeriod.valid && needsExternal && externalError && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
 
       {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} compact trend={executiveTrend} trendLoading={dayMode && historyStatus === 'loading' && analysisStatus !== 'error'} periodMode={selectedPeriod.mode} goalHref={kiosk ? undefined : GOAL_REGISTRY_PATH} />}
-      {!kiosk && selectedPeriod.valid && dayMode && dataUpdatedAt > 0 && historyStatus !== 'error' && <GoalTrendPanel days={weeklyTrend} unitLabel={chartUnit?.unitLabel} loading={historyStatus === 'loading'} goalHref={GOAL_REGISTRY_PATH} />}
       <div key="sortable-panels" className="productivity-charts">
         <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}

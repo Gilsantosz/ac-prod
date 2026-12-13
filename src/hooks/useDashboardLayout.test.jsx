@@ -9,6 +9,22 @@ beforeEach(() => { base44.auth.me.mockResolvedValue({}); });
 const ids=['insights','hourly','cellChart','shiftChart'];
 const threeColumns = { normalWidth: 4, defaultHeight: 8, defaultHalfPanels: ids, defaultHidden: ['insights'] };
 describe('organização persistida dos gráficos', () => {
+  it('coloca um painel novo no topo de layouts salvos, uma única vez, sem mudar o resto', () => {
+    const panelIds = ['trend', 'hourly', 'cellChart'];
+    const options = { normalWidth: 3, defaultHalfPanels: ['hourly', 'cellChart'], presetVersion: 4, insertedPanels: [{ id: 'trend', version: 4, h: 8 }] };
+    const saved = { order: ['cellChart', 'hourly'], hidden: ['trend'], sizes: { hourly: 'half', cellChart: 'full' }, gridPresetVersion: 3,
+      grid: { cellChart: { x: 0, y: 0, w: 12, h: 10 }, hourly: { x: 0, y: 10, w: 3, h: 8 } } };
+    const merged = mergeDashboardLayout(saved, panelIds, options);
+    expect(merged.order).toEqual(['trend', 'cellChart', 'hourly']);
+    expect(merged.hidden).toEqual([]);
+    expect(merged.grid).toEqual({ trend: { x: 0, y: 0, w: 12, h: 8 }, cellChart: { x: 0, y: 8, w: 12, h: 10 }, hourly: { x: 0, y: 18, w: 3, h: 8 } });
+    expect(merged.gridPresetVersion).toBe(4);
+    // Depois de salvo, a escolha da pessoa vale: mover para baixo ou ocultar não volta atrás.
+    const moved = { ...merged, hidden: ['trend'], grid: { ...merged.grid, trend: { x: 0, y: 30, w: 6, h: 8 } } };
+    expect(mergeDashboardLayout(moved, panelIds, options)).toMatchObject({ hidden: ['trend'], grid: { trend: { x: 0, y: 30, w: 6, h: 8 } } });
+    // Sem layout salvo, vale o padrão de quem chega.
+    expect(mergeDashboardLayout(null, panelIds, options).order).toEqual(panelIds);
+  });
   it('salva a Central em um campo independente, sem substituir o layout do Painel', async () => {
     const central = { profileField: 'shift_center_layout', initialGrid: { hourly: { x: 0, y: 0, w: 6, h: 8 } } };
     base44.auth.me.mockResolvedValue({ dashboard_layout: { order: [...ids].reverse(), hidden: ['hourly'] }, shift_center_layout: null });
