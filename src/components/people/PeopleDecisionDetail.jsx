@@ -26,8 +26,8 @@ const primaryOrigins = {
     ["/ferias", "Férias"],
     ["/ausencias", "Ausências"],
   ],
-  coverage: [["/capacidade-pessoas", "Capacidade e cobertura"]],
-  indispensable_skill: [["/capacidade-pessoas", "Capacidade e cobertura"]],
+  coverage: [["/capacidade-turno", "Capacidade"]],
+  indispensable_skill: [["/capacidade-turno", "Capacidade"]],
   exposed_plan: [
     ["/resumo-diario", "Resumo Diário"],
     ["/pcp", "Programação do PCP", { tab: "planning" }],
@@ -35,7 +35,7 @@ const primaryOrigins = {
   concession_limit: [["/ferias", "Férias e períodos", { tab: "periods" }]],
   forecast_actual: [
     ["/resumo-diario", "Resumo Diário"],
-    ["/capacidade-pessoas", "Capacidade e cobertura"],
+    ["/capacidade-turno", "Capacidade"],
   ],
   registered_people: [["/pessoas-capacidade", "Cadastro de pessoas"]],
   planned_vacations: [["/ferias", "Férias planejadas", { tab: "planning" }]],
@@ -50,7 +50,7 @@ const sourceNames = {
   workspace: "Cadastros e jornadas",
   people: "Cadastros e jornadas",
   hr: "Cadastros de RH",
-  capacity: "Capacidade e cobertura",
+  capacity: "Capacidade",
   goals: "Metas vigentes",
   pcp: "Programação do PCP",
   production: "Produção confirmada",
@@ -525,7 +525,7 @@ function Detail({
                           : "Sem horas disponíveis",
                   },
                   gapColumn,
-                  originColumn("/capacidade-pessoas"),
+                  originColumn("/capacidade-turno"),
                 ]}
               />
             ) : tab === "constraints" ? (
@@ -579,7 +579,7 @@ function Detail({
                         : "Confira a restrição cadastrada",
                   },
                   gapColumn,
-                  originColumn("/capacidade-pessoas"),
+                  originColumn("/capacidade-turno"),
                 ]}
               />
             ) : (

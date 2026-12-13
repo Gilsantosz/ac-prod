@@ -7,7 +7,7 @@ export default function LegacyAbsenceNotice() {
     <Notice title="Novo: Calendário de ausências">
       <p>
         Faltas, atrasos, atestados e férias agora também ficam no{" "}
-        <Link className="font-semibold underline" to="/capacidade-turno?aba=ausencias">calendário de ausências da Capacidade do turno</Link>,
+        <Link className="font-semibold underline" to="/capacidade-turno?aba=ausencias">calendário de ausências da página Capacidade</Link>,
         que mostra quantas peças cada ausência custa. O que for lançado aqui é copiado para lá automaticamente.
       </p>
     </Notice>

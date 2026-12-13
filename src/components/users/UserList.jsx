@@ -28,7 +28,7 @@ import {
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 import DefaultPageSelect from '@/components/users/DefaultPageSelect';
-import { getAvailableLandingPages } from '@/config/appRoutes';
+import { getAvailableLandingPages, resolveLandingPath } from '@/config/appRoutes';
 import ExternalPackagingPermissionPanel from '@/components/users/ExternalPackagingPermissionPanel';
 import PeoplePermissionPanel from '@/components/users/PeoplePermissionPanel';
 import ResetPasswordDialog from '@/components/users/ResetPasswordDialog';
@@ -178,7 +178,7 @@ function UserCard({
         : user.cell ? [user.cell] : [],
   );
   const [editPermissions, setEditPermissions] = useState(() => user.permissions || getRoleDefaultPermissions(user.role));
-  const [selectedDefaultPage, setSelectedDefaultPage] = useState(user.access_scope?.default_page || '');
+  const [selectedDefaultPage, setSelectedDefaultPage] = useState(resolveLandingPath(user.access_scope?.default_page) || '');
   const [editReportDelivery, setEditReportDelivery] = useState(Boolean(user.report_delivery_enabled));
   const [editDailyReport, setEditDailyReport] = useState(Boolean(user.receives_daily_report));
   const [editReportEmail, setEditReportEmail] = useState(user.report_email || user.email || '');
@@ -207,7 +207,7 @@ function UserCard({
           : user.cell ? [user.cell] : [],
     );
     setEditPermissions(user.permissions || getRoleDefaultPermissions(user.role));
-    setSelectedDefaultPage(user.access_scope?.default_page || '');
+    setSelectedDefaultPage(resolveLandingPath(user.access_scope?.default_page) || '');
     setEditReportDelivery(Boolean(user.report_delivery_enabled));
     setEditDailyReport(Boolean(user.receives_daily_report));
     setEditReportEmail(user.report_email || user.email || '');

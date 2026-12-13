@@ -156,22 +156,18 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
       await page.getByText('Mais configurações de pessoas', {
         exact: true
       }).click();
+      // Alocação, jornada, modelo e cenário viraram um só atalho: a configuração da página Capacidade.
       await page.getByRole('link', {
-        name: 'Nova alocação',
+        name: 'Configurar capacidade: turnos, máquinas e escala',
         exact: true
       }).click();
-      await expect(page.getByRole('dialog', {
-        name: 'Novo alocação',
+      await expect(page).toHaveURL(/\/capacidade-turno\?.*aba=configurar/);
+      await expect(page.getByRole('heading', {
+        level: 1,
+        name: 'Capacidade',
         exact: true
       })).toBeVisible();
-      await page.getByRole('dialog', {
-        name: 'Novo alocação',
-        exact: true
-      }).getByRole('button', {
-        name: 'Cancelar',
-        exact: true
-      }).click();
-      await expect(page).not.toHaveURL(/editor=allocation/);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       if (width === 1440 && theme === 'light') {
         await page.goto('usuarios');
         await page.getByLabel('Buscar contas', {

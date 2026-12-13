@@ -13,7 +13,8 @@ export const PAGE_ROUTES = [
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/pessoas-analise', 'Análise de pessoas'], ['/ferias', 'Férias e planejamento'],
   ['/calendario-pessoas', 'Calendário de pessoas'], ['/ausencias', 'Ausências'],
-  ['/capacidade-pessoas', 'Capacidade — horas, metas e modelos'], ['/capacidade-turno', 'Capacidade do turno'], ['/usuarios', 'Usuários'],
+  // /capacidade-pessoas é o endereço antigo de "Capacidade e cobertura": abre a página Capacidade.
+  ['/capacidade-pessoas', 'Capacidade'], ['/capacidade-turno', 'Capacidade'], ['/usuarios', 'Usuários'],
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],

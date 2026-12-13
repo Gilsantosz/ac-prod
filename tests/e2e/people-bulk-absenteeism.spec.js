@@ -3,6 +3,20 @@ import { mkdir } from 'node:fs/promises';
 import { vacationReferencesFixture } from './block3-vacation-references-fixture';
 test.use({ serviceWorkers: 'block' });
 const output = 'docs/validation/people-bulk-20261122';
+// Alocação e jornada em grupo abrem no vínculo do colaborador, na análise de pessoas
+// (a antiga "Capacidade e cobertura" virou a página Capacidade, com a escala do motor).
+async function openRecordEditor(page, query, person, action) {
+  await page.goto(`pessoas-analise?${query}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Análise de pessoas', exact: true })).toBeVisible();
+  const section = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Cadastro, jornadas, vínculos e indicadores complementares' }) });
+  if (await section.getAttribute('open') === null) await section.locator(':scope > summary').click();
+  const links = page.locator('section.people-panel').filter({ has: page.getByRole('heading', { name: 'Vínculos e escala', exact: true }) });
+  // Tabela no computador e cartões no celular: a linha (ou o cartão) visível do colaborador.
+  const record = links.locator('tr, div.space-y-2.p-4').filter({ visible: true }).filter({ has: page.getByText(person, { exact: true }) }).first();
+  await record.getByRole('button', { name: action, exact: true }).click();
+  const dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible();
+  return dialog;
+}
 for (const width of [1440, 390]) {
   test(`group allocations, schedules, vacations and absence indicators ${width}`, async ({ page }) => {
     test.setTimeout(150000);
@@ -28,8 +42,12 @@ for (const width of [1440, 390]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
       await page.screenshot({ path: `${output}/${name}-${width}.png`, fullPage: false, animations: 'disabled' });
     };
+    // O endereço antigo do editor leva à configuração da página Capacidade, sem abrir diálogo.
     await page.goto('capacidade-pessoas?from=2026-11-01&to=2026-12-31&editor=allocation');
-    let dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/capacidade-turno\?aba=configurar$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Capacidade', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    let dialog = await openRecordEditor(page, 'from=2026-11-01&to=2026-12-31', 'Colaborador sintético 01', 'Alocação');
     await people(dialog); await dialog.getByLabel('Célula *', { exact: true }).selectOption(cells[0].id);
     await dialog.getByLabel('Turno *', { exact: true }).selectOption('1º Turno');
     await dialog.getByLabel('Vigente desde *', { exact: true }).fill('2027-01-01');
@@ -40,8 +58,7 @@ for (const width of [1440, 390]) {
     await expect(dialog).toHaveCount(0);
     expect(requests[0].p_request_id).toBe(requests[1].p_request_id);
     expect(requests[1].p_records).toHaveLength(2);
-    await page.goto('capacidade-pessoas?from=2026-11-01&to=2026-12-31&editor=schedule');
-    dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible(); await people(dialog);
+    dialog = await openRecordEditor(page, 'from=2026-11-01&to=2026-12-31', 'Colaborador sintético 01', 'Jornada'); await people(dialog);
     await dialog.getByLabel('Célula *', { exact: true }).selectOption(cells[0].id);
     await dialog.getByLabel('Turno *', { exact: true }).selectOption('1º Turno');
     await dialog.getByLabel('Data operacional *', { exact: true }).fill('2027-01-02');
@@ -119,11 +136,7 @@ for (const width of [1440, 390]) {
       data.allocations.push(...records);
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ request_id: body.p_request_id, sector_id: data.sector_id, entity: body.p_entity, records }) });
     });
-    await page.goto('capacidade-pessoas?from=2026-11-23&to=2026-11-23');
-    await expect(page.getByRole('button', { name: 'Alocar equipe', exact: true })).toBeVisible();
-    await expect(page.getByText('Horas da equipe base', { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Alocar equipe', exact: true }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = await openRecordEditor(page, 'from=2026-11-23&to=2026-11-23', 'Colaborador sintético 01', 'Alocação');
     await dialog.getByLabel('Selecionar vários colaboradores', { exact: true }).check();
     for (const name of [/^Colaborador sintético 01/, /^Colaborador sintético 07/]) await dialog.getByRole('checkbox', { name }).check();
     await dialog.getByLabel('Célula *', { exact: true }).selectOption(cells[0].id);
@@ -143,15 +156,9 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     await dialog.getByRole('button', { name: 'Concluir', exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await page.getByText(/Conferir alocações no período/).click();
-    const allocations = page.getByRole('region', { name: 'Alocações no período' });
-    await allocations.getByRole('textbox', { name: 'Buscar nas alocações' }).fill('QA-0001');
-    await expect(allocations).toContainText('2 registros');
-    // The first visible row is the newly saved allocation; existing rows remain editable too.
-    await allocations.getByRole('button', { name: 'Editar alocação de Colaborador sintético 01' }).last().click();
-    await expect(dialog.getByLabel('Participação no turno (%)', { exact: true })).toHaveValue('40');
-    await expect(dialog.getByLabel('Turno *', { exact: true })).toHaveValue('1º Turno');
-    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    // A lista "Alocações no período" saiu com a página antiga; editar uma alocação existente
+    // (participação no turno) segue coberto em PeopleBulkEditing.test.jsx.
+    expect(data.allocations.filter(row => row.id.startsWith('advisory-'))).toHaveLength(2);
     expect(errors).toEqual([]);
   });
 }

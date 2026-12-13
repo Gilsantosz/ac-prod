@@ -34,7 +34,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
-    '/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas', '/capacidade-turno',
+    '/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-turno',
   ]),
   admin: Object.freeze([
     '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
@@ -442,11 +442,11 @@ export const appRoutes = [
     ['/ferias', 'Férias e planejamento', 'Planejamento, solicitações e períodos de férias', CalendarRange],
     ['/calendario-pessoas', 'Calendário de pessoas', 'Disponibilidade e cobertura nos doze meses', CalendarDays],
     ['/ausencias', 'Ausências', 'Faltas, ausências parciais e afastamentos', UserRoundCheck],
-    ['/capacidade-pessoas', 'Capacidade e cobertura', 'Equipe prevista, competências e metas por unidade', ChartNoAxesCombined],
-    ['/capacidade-turno', 'Capacidade do turno', 'Linha do turno, gargalo e configuração do motor de capacidade (piloto)', Gauge],
-  ].map(([path, label, description, icon]) => ({
+    // A antiga "Capacidade e cobertura" (/capacidade-pessoas) redireciona para esta página.
+    ['/capacidade-turno', 'Capacidade', 'Painel do turno, ausências, máquinas e configuração', Gauge, { aliases: ['/capacidade-pessoas'] }],
+  ].map(([path, label, description, icon, extra]) => ({
     path, label, description, icon, group: 'people', permission: 'view_people_capacity',
-    showInSidebar: true, showInDashboardHub: true,
+    showInSidebar: true, showInDashboardHub: true, ...extra,
   })),
 
   // ─── CONFIGURAÇÃO E CADASTROS ──────────────────────────────────────
@@ -571,7 +571,6 @@ const PAGE_ACCESS_OVERRIDES = {
   '/ferias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules', alternateEditPermission: 'manage_hr_records' },
   '/calendario-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
   '/ausencias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
-  '/capacidade-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
   '/capacidade-turno': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_configuration' },
   '/': { viewPermission: 'view_dashboards' },
   '/coleta': { viewPermission: 'view_collection', editPermission: 'traceability_collect' },
@@ -685,7 +684,13 @@ export const canUserViewRoute = (user, path) => {
 const sidebarLandingOrder = Object.values(SIDEBAR_ROUTE_ORDER).flat();
 
 // Subpáginas que não valem como página inicial (a Visão geral de Pessoas já leva a elas).
-const NON_LANDING_PATHS = new Set(['/pessoas-analise', '/capacidade-turno']);
+const NON_LANDING_PATHS = new Set(['/pessoas-analise']);
+
+// Páginas iniciais salvas com endereços que deixaram de existir e o endereço que as substituiu.
+const LEGACY_LANDING_PAGES = Object.freeze({ '/capacidade-pessoas': '/capacidade-turno' });
+
+/** Página inicial salva, já trocada pelo endereço atual quando a página antiga foi substituída. */
+export const resolveLandingPath = (path) => (typeof path === 'string' && LEGACY_LANDING_PAGES[path]) || path || null;
 
 export const getAvailableLandingPages = (user) => pageAccessCatalog.filter(
   (route) => !NON_LANDING_PATHS.has(route.path) && (!route.adminOnly || user?.role === 'admin') && canUserViewRoute(user, route.path),
@@ -694,7 +699,8 @@ export const getAvailableLandingPages = (user) => pageAccessCatalog.filter(
 export const getDefaultLandingPage = (user) => {
   const allowedPages = getAvailableLandingPages(user);
   const allowedPaths = new Set(allowedPages.map(({ path }) => path));
-  if (allowedPaths.has(user?.default_page)) return user.default_page;
+  const savedPage = resolveLandingPath(user?.default_page);
+  if (allowedPaths.has(savedPage)) return savedPage;
   return sidebarLandingOrder.find((path) => allowedPaths.has(path))
     ?? allowedPages[0]?.path
     ?? activeAppRoutes.find((route) => canUserViewRoute(user, route.path))?.path

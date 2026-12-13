@@ -514,6 +514,34 @@ export function formatNumber(value, digits = 0) {
   return Number(value).toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+// ---------------------------------------------------------------- painel do turno
+export const STAGE_LABELS = Object.freeze({ corte: "Corte", colagem: "Colagem de borda", furacao: "Furação", usinagem: "Usinagem", separacao: "Separação", embalagem: "Embalagem" });
+export const RATE_SOURCES = Object.freeze({ meta_turno: "meta da máquina", meta_celula: "meta da célula", maquina: "taxa da máquina", tipo: "taxa do tipo", sem_taxa: "sem taxa" });
+export const stageLabel = (code) => STAGE_LABELS[code] ?? code;
+
+/**
+ * Leitura do painel (cap_board_v1) usada na tela e no relatório: a linha com todos
+ * presentes é a etapa mais fraca sem ausências (possível ÷ fração das peças); a perda
+ * é a diferença para a linha do turno.
+ */
+export function summarizeBoard(board) {
+  const machines = board?.machines ?? [];
+  const lineCapacity = board?.line_capacity == null ? null : Number(board.line_capacity);
+  const nominalLine = board?.stages?.length
+    ? Math.min(...board.stages.map((s) => Number(s.nominal) / Number(s.fraction || 1)))
+    : null;
+  const loss = lineCapacity != null && nominalLine != null ? Math.max(0, nominalLine - lineCapacity) : null;
+  return {
+    machines,
+    lineCapacity,
+    nominalLine,
+    loss,
+    piecesPerCover: Number(board?.pieces_per_cover || 380),
+    uncovered: machines.filter((m) => Number(m.scheduled_minutes) > 0 && Number(m.coverage) < 1),
+    missingRate: machines.filter((m) => m.rate_source === "sem_taxa"),
+  };
+}
+
 // ---------------------------------------------------------------- calendário de ausências
 export const ABSENCE_KINDS = [
   { kind: "falta", key: "F", label: "Falta", mode: "days", color: "bg-red-500" },

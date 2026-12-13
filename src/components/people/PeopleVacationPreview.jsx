@@ -159,7 +159,7 @@ export default function PeopleVacationPreview({
         text={
           data.capacity?.incomplete
             ? "A escala ou os modelos de capacidade ainda estão incompletos. A prévia legal não comprova a cobertura produtiva."
-            : "Consulte Capacidade e cobertura para analisar a disponibilidade. Férias não alteram metas ou o planejamento do PCP automaticamente."
+            : "Consulte a página Capacidade para analisar a disponibilidade. Férias não alteram metas ou o planejamento do PCP automaticamente."
         }
       />
     </div>

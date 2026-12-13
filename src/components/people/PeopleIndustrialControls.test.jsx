@@ -44,15 +44,6 @@ import PeopleLsmSourcePanel from "./PeopleLsmSourcePanel";
 import PeopleIndustrialPlanningPanel from "./PeopleIndustrialPlanningPanel";
 import PeopleIndustrialReferenceEditor from "./PeopleIndustrialReferenceEditor";
 import PeopleRecordEditor from "./PeopleRecordEditor";
-import PeopleCapacity from "@/pages/people/PeopleCapacity";
-import { buildPeopleCapacityPageAnalysis } from '@/lib/peopleCapacityPageAnalysis';
-// Browser integration uses a real Worker; jsdom emulates its message boundary.
-beforeEach(() => vi.stubGlobal('Worker', class {
-  active = true;
-  postMessage({ id, input }) { queueMicrotask(() => { if (this.active) this.onmessage?.({ data: { id, result: buildPeopleCapacityPageAnalysis(input) } }); }); }
-  terminate() { this.active = false; }
-}));
-afterEach(() => vi.unstubAllGlobals());
 import { buildIndustrialReferencePlanning } from "@/lib/peopleIndustrialPlanning";
 
 const ACCOUNT = "11111111-1111-4111-8111-111111111111";
@@ -70,7 +61,7 @@ const changed = () => calls("update_hr_lsm_planning_v1");
 const commandCalls = () => calls("hr_command_v1");
 // Tables render responsive cards too; scope row actions to the desktop table
 // instead of counting two equivalent controls in jsdom without Tailwind media.
-const primaryTable = () => screen.queryByRole('heading', { name: 'Modelos de capacidade' })?.closest('section')?.querySelector('table') || screen.getByRole('table');
+const primaryTable = () => screen.getByRole('table');
 const tableButton = (name) => within(primaryTable()).getByRole('button', { name });
 const findTableButton = async (name) =>
   (await waitFor(() => primaryTable()), within(primaryTable()).findByRole('button', { name }));
@@ -83,9 +74,8 @@ function deferred() {
 }
 function shell(
   component,
-  path = "/capacidade-pessoas?from=2026-11-01&to=2026-11-30",
+  path = "/pessoas-analise?from=2026-11-01&to=2026-11-30",
 ) {
-  if (component.type === PeopleCapacity && !path.includes('tab=')) path += '&tab=coverage';
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
@@ -730,16 +720,26 @@ describe("distribuição de metas, sem produção individual inferida", () => {
 });
 
 describe("modelo nativo de equipe e limites do editor", () => {
+  // O editor de modelos é o mesmo cadastro nativo (hr_command_v1), agora aberto direto:
+  // a página antiga que listava os modelos foi substituída pela página Capacidade.
+  const nativeWorkspace = () => ({
+    data: state.native,
+    isSaving: false,
+    command: async ({ entity, payload, expectedRevision }) => {
+      const { data, error } = await state.rpc("hr_command_v1", { p_entity: entity, p_payload: payload, p_expected_revision: expectedRevision ?? null });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+  });
+  const modelEditor = (record) => {
+    const onClose = vi.fn();
+    shell(<PeopleRecordEditor entity="capacity_model" record={record} workspace={nativeWorkspace()} filters={filters} onClose={onClose} />);
+    return onClose;
+  };
   it("escolher Embalagem inicia curva de nove pessoas e salva taxa coletiva sem taxa individual", async () => {
     const user = userEvent.setup();
-    shell(
-      <PeopleCapacity />,
-      "/capacidade-pessoas?from=2026-11-01&to=2026-11-30&tab=models",
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Novo modelo" }),
-    );
-    const dialog = screen.getByRole("dialog");
+    const onClose = modelEditor();
+    const dialog = await screen.findByRole("dialog");
     await user.selectOptions(within(dialog).getByLabelText(/^Célula/), PACK);
     expect(within(dialog).getByLabelText(/^Modelo produtivo/)).toHaveValue(
       "team_curve",
@@ -773,9 +773,7 @@ describe("modelo nativo de equipe e limites do editor", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Salvar cadastro" }),
     );
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(commandCalls()[0][1]).toMatchObject({
       p_entity: "capacity_model",
       p_payload: {
@@ -788,34 +786,10 @@ describe("modelo nativo de equipe e limites do editor", () => {
       },
     });
   });
-  it("pausa e reativa um modelo nativo com confirmação e versão do registro", async () => {
-    const user = userEvent.setup();
-    shell(
-      <PeopleCapacity />,
-      "/capacidade-pessoas?from=2026-11-01&to=2026-11-30&tab=models",
-    );
-    await user.click(await findTableButton("Pausar modelo"));
-    await findTableButton("Ativar modelo");
-    expect(commandCalls()[0][1]).toMatchObject({
-      p_entity: "capacity_model",
-      p_expected_revision: 2,
-      p_payload: { id: "native-model", planning_active: false },
-    });
-    await user.click(tableButton("Ativar modelo"));
-    await findTableButton("Pausar modelo");
-    expect(commandCalls()[1][1]).toMatchObject({
-      p_expected_revision: 3,
-      p_payload: { planning_active: true },
-    });
-  });
   it("recusa ao salvar modelo nativo conserva valores e o diálogo", async () => {
     const user = userEvent.setup();
-    shell(
-      <PeopleCapacity />,
-      "/capacidade-pessoas?from=2026-11-01&to=2026-11-30&tab=models",
-    );
-    await user.click(await findTableButton("Editar modelo"));
-    const dialog = screen.getByRole("dialog");
+    const onClose = modelEditor(state.native.capacity_models[0]);
+    const dialog = await screen.findByRole("dialog");
     const rate = within(dialog).getByLabelText(
       "Produção por hora de trabalho (pessoa-h)",
     );
@@ -831,6 +805,8 @@ describe("modelo nativo de equipe e limites do editor", () => {
     expect(rate).toHaveValue(12);
     expect(state.native.capacity_models[0].rate_per_labor_hour).toBe(10);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(commandCalls()[0][1]).toMatchObject({ p_entity: "capacity_model", p_expected_revision: 2, p_payload: { id: "native-model" } });
   });
   it("trocar o vínculo industrial para Embalagem sugere nove pessoas para produção conjunta", async () => {
     const user = userEvent.setup(),
@@ -927,150 +903,6 @@ describe("modelo nativo de equipe e limites do editor", () => {
   );
 });
 
-describe("distribuição nativa na cobertura", () => {
-  function nativeTeam({ withoutSchedule = false } = {}) {
-    const day = "2026-11-02";
-    state.native.config.pilot_enabled = true;
-    state.native.employees = Array.from({ length: 9 }, (_, index) => ({
-      id: `person-${index}`,
-      name: `Pessoa sintética ${index}`,
-      active: true,
-    }));
-    state.native.schedules = state.native.employees.map((person) => ({
-      employee_id: person.id,
-      cell_id: PACK,
-      cell_name: "Embalagem",
-      shift: "1º Turno",
-      work_date: day,
-      starts_at: `${day}T06:00:00-03:00`,
-      ends_at: `${day}T14:00:00-03:00`,
-      break_minutes: 0,
-      break_intervals: [],
-    }));
-    if (withoutSchedule) state.native.schedules = [];
-    state.native.capacity_models = [
-      {
-        id: "native-team",
-        revision: 1,
-        cell_id: PACK,
-        cell_name: "Embalagem",
-        shift: "1º Turno",
-        metric_unit: "pieces",
-        model_type: "team_curve",
-        team_curve: [{ staff: 9, capacity: 100 }],
-        min_staff: 9,
-        nominal_capacity: 1000,
-        required_skill_ids: [],
-        validation_status: "validated",
-        calibration_source: "Fixture sintética",
-        valid_from: "2026-01-01",
-        planning_active: true,
-        goal_distribution: "equal",
-      },
-    ];
-    state.goalContext = {
-      goals: [
-        {
-          id: "native-goal",
-          date: "2026-07-01",
-          sector_id: SECTOR,
-          cell_name: "Embalagem",
-          shift: "1º Turno",
-          metric_unit: "pieces",
-          target: 901,
-          capacity: 1000,
-        },
-      ],
-      calendar: [],
-    };
-    return shell(
-      <PeopleCapacity />,
-      "/capacidade-pessoas?from=2026-11-02&to=2026-11-02&tab=coverage",
-    );
-  }
-  it("abre metas planejadas por pessoa sem coluna de produção individual", async () => {
-    const user = userEvent.setup();
-    nativeTeam();
-    await screen.findByRole('heading', { name: 'Capacidade por célula e turno' });
-    // Worker results clear and replace the table while goals finish loading.
-    // Resolve the current table on every retry instead of retaining a detached one.
-    const coverageTable = () => within(screen.getByRole('heading', { name: 'Capacidade por célula e turno' }).closest('section')).getByRole('table');
-    await waitFor(() => expect(within(coverageTable()).getByText('901', { exact: true })).toBeInTheDocument());
-    const table = coverageTable();
-    await user.click(
-      within(table).getByRole("button", { name: "Ver metas por pessoa" }),
-    );
-    const dialog = screen.getByRole("dialog"),
-      distribution = within(dialog).getByRole("table");
-    expect(within(distribution).getAllByRole("row")).toHaveLength(10);
-    expect(
-      within(distribution).getByRole("cell", { name: "101" }),
-    ).toBeInTheDocument();
-    expect(
-      within(distribution).getAllByRole("cell", { name: "100" }),
-    ).toHaveLength(8);
-    expect(within(dialog).getByText("Meta da célula: 901")).toBeInTheDocument();
-    expect(
-      within(distribution).queryByRole("columnheader", {
-        name: /Produzido|Realizado|Produção individual/,
-      }),
-    ).not.toBeInTheDocument();
-  });
-  it("falta de jornada mostra distribuição indisponível sem inventar metas individuais zero", async () => {
-    const user = userEvent.setup();
-    nativeTeam({ withoutSchedule: true });
-    await screen.findByRole('heading', { name: 'Capacidade por célula e turno' });
-    // Worker results clear and replace the table while goals finish loading.
-    // Resolve the current table on every retry instead of retaining a detached one.
-    const coverageTable = () => within(screen.getByRole('heading', { name: 'Capacidade por célula e turno' }).closest('section')).getByRole('table');
-    await waitFor(() => expect(within(coverageTable()).getByText('901', { exact: true })).toBeInTheDocument());
-    const table = coverageTable();
-    await user.click(
-      within(table).getByRole("button", { name: "Ver metas por pessoa" }),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(
-      within(dialog).getByText("Distribuição ainda indisponível"),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(
-        "Sem participantes confirmados para distribuir a meta.",
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByText("Meta da célula: 901")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
-  });
-  it("modelo pausado durante atualização não mantém diálogo de distribuição antiga", async () => {
-    const user = userEvent.setup(),
-      { client } = nativeTeam();
-    await screen.findByRole('heading', { name: 'Capacidade por célula e turno' });
-    // Worker results clear and replace the table while goals finish loading.
-    // Resolve the current table on every retry instead of retaining a detached one.
-    const coverageTable = () => within(screen.getByRole('heading', { name: 'Capacidade por célula e turno' }).closest('section')).getByRole('table');
-    await waitFor(() => expect(within(coverageTable()).getByText('901', { exact: true })).toBeInTheDocument());
-    const table = coverageTable();
-    await user.click(
-      within(table).getByRole("button", { name: "Ver metas por pessoa" }),
-    );
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    state.native = {
-      ...state.native,
-      revision: 2,
-      capacity_models: state.native.capacity_models.map((model) => ({
-        ...model,
-        planning_active: false,
-        revision: 2,
-      })),
-    };
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: ["people-workspace"] });
-    });
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-  });
-});
-
 describe("recortes seguros das hipóteses industriais", () => {
   const calculate = (source, options = {}) =>
     buildIndustrialReferencePlanning({
@@ -1162,22 +994,6 @@ describe('seletores de hipóteses pausadas', () => {
     expect(select).toHaveValue('');
     expect(screen.queryByText(/Cenário ausente, pausado ou duplicado/)).not.toBeInTheDocument();
   });
-  it('identifica o cenário diário pausado e permite retornar ao cenário base', async () => {
-    const user = userEvent.setup();
-    state.native.scenarios = [{id:'scenario-test',name:'Cenário teste',planning_active:true,status:'draft',results:{rows:[]},input_versions:{}}];
-    const {client} = shell(<PeopleCapacity/>);
-    const select = await screen.findByRole('combobox',{name:'Comparar cenário de capacidade'});
-    await user.selectOptions(select,'scenario-test');
-    expect(select).toHaveValue('scenario-test');
-    state.native.scenarios[0].planning_active = false;
-    state.native.revision++;
-    await act(async()=>client.invalidateQueries({queryKey:['people-workspace']}));
-    await waitFor(()=>expect(within(select).getByRole('option',{name:'Cenário selecionado indisponível'})).toBeDisabled());
-    expect(select).toHaveValue('scenario-test');
-    await user.selectOptions(select,'');
-    expect(select).toHaveValue('');
-    expect(screen.getByRole('heading',{name:'Capacidade por célula e turno'})).toBeInTheDocument();
-  });
 });
 
 describe('referências chegam antes das metas',()=>{
@@ -1187,5 +1003,10 @@ describe('referências chegam antes das metas',()=>{
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getAllByText(/Metas nativas indisponíveis/).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link',{name:'—'}).length).toBeGreaterThan(0);
+    // A edição e a pausa das referências ficam na fonte LSM da análise de pessoas (a página antiga saiu).
+    const edit=new URL(screen.getAllByRole('link',{name:'Editar e pausar referências'})[0].getAttribute('href'),'https://example.test');
+    expect(edit.pathname).toBe('/pessoas-analise');
+    expect(Object.fromEntries(edit.searchParams)).toEqual({from:filters.from,to:filters.to,section:'lsm'});
+    expect(edit.hash).toBe('#people-lsm-source');
   });
 });

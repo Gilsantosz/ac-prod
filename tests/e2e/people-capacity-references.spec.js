@@ -8,12 +8,12 @@ for(const config of [{width:1440,height:1000,theme:'light'},{width:1440,height:1
     test.setTimeout(90000);
     await page.setViewportSize({width:config.width,height:config.height});
     await page.clock.setFixedTime(new Date('2026-11-02T12:00:00Z'));
-    const {writes,state,snapshot}=await capacityReferenceFixture(page,config.theme);
+    const {writes,state,engine}=await capacityReferenceFixture(page,config.theme);
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     const phase=process.env.DESIGN_BLOCK3_PHASE||'after';
     const path=`docs/design-block3/capacity/${phase}`;await mkdir(path,{recursive:true});
     const referenceOnly=process.env.DESIGN_BLOCK3_REFERENCE;
-    const routes=[['reference-3',`pessoas-capacidade?${CAPACITY_REFERENCE_QUERY}`],['reference-1',`pessoas-analise?${CAPACITY_REFERENCE_QUERY}`],['reference-11',`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=coverage`]].filter(([id])=>!referenceOnly || id===`reference-${referenceOnly}`);
+    const routes=[['reference-3',`pessoas-capacidade?${CAPACITY_REFERENCE_QUERY}`],['reference-1',`pessoas-analise?${CAPACITY_REFERENCE_QUERY}`],['reference-11',`capacidade-turno?${CAPACITY_REFERENCE_QUERY}`]].filter(([id])=>!referenceOnly || id===`reference-${referenceOnly}`);
     const receipt=[];
     for(const[id,route]of routes){
       if(config.width===1288)await page.setViewportSize({width:1288,height:id==='reference-11'?750:744});
@@ -21,9 +21,12 @@ for(const config of [{width:1440,height:1000,theme:'light'},{width:1440,height:1
       await expect(page.locator('main.people-page')).toBeVisible();
       await expect(page.getByText('Carregando a base autorizada do setor...', {exact:true})).toHaveCount(0);
       if(id==='reference-11'){
-        await expect(page.getByText(/Calculando capacidade em segundo plano/)).toHaveCount(0);
-        await expect(page.getByText('Horas da equipe base',{exact:true}).locator('..').locator('strong')).toContainText('616');
-        if(phase!=='before')await expect(page.locator('section.people-panel').filter({has:page.getByRole('heading',{name:'Capacidade por célula e turno',exact:true})}).locator('thead th')).toHaveCount(11);
+        // Página Capacidade: painel do turno calculado pelo motor (dia e turno atuais do relógio fixo).
+        await expect(page.getByRole('heading',{level:1,name:'Capacidade',exact:true})).toBeVisible();
+        await expect(page.getByText('Gargalo: Corte',{exact:true})).toBeVisible();
+        await expect(page.getByRole('table',{name:'Máquinas do turno'}).getByRole('row')).toHaveCount(2);
+        await expect(page.getByRole('table',{name:'Máquinas do turno'})).toContainText('Máquina sintética de corte');
+        await expect(page.getByRole('button',{name:/Exportar/})).toBeEnabled();
       }
       if(id==='reference-1'){
         await expect(page.getByRole('img',{name:'Gráfico de rosca das situações de férias'})).toBeVisible();
@@ -53,49 +56,25 @@ for(const config of [{width:1440,height:1000,theme:'light'},{width:1440,height:1
       receipt.push({id,url:page.url(),viewport:page.viewportSize(),theme:config.theme});
     }
     if(phase!=='before' && !referenceOnly){
-      await page.getByRole('tab',{name:'Modelos de capacidade',exact:true}).click();
-      await expect(page).toHaveURL(/tab=models/);
-      await page.getByRole('button',{name:'Novo modelo',exact:true}).click();
-      const dialog=page.getByRole('dialog');
-      await dialog.getByLabel('Célula *',{exact:true}).selectOption('10000000-0000-4000-8000-000000000001');
-      const machine=dialog.getByLabel('Máquina ou posto',{exact:true});
-      await expect(machine).toBeEnabled();await machine.selectOption('44444444-4444-4444-8444-444444444444');
-      await expect(machine).toHaveValue('44444444-4444-4444-8444-444444444444');
-      await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
-      await page.getByRole('tab',{name:'Capacidade',exact:true}).click();
-      const coverage=page.locator('section.people-panel').filter({has:page.getByRole('heading',{name:'Capacidade por célula e turno',exact:true})});
-      const next=coverage.getByRole('button',{name:'Próxima página',exact:true});
-      while(await next.isEnabled())await next.click();
-      await expect(coverage.locator('.people-capacity-resource-chip:visible').first()).toContainText('Máquina sintética de corte');
-      const projectedIndex=config.width===1440 && config.theme==='light' ? await coverage.getByRole('columnheader',{name:'Prevista',exact:true}).evaluate(element=>element.cellIndex) : null;
-      const machineProjection=projectedIndex!=null ? await coverage.locator('.people-capacity-resource-chip:visible').first().locator('xpath=ancestor::tr').getByRole('cell').nth(projectedIndex).innerText() : null;
-      await page.locator('.people-production-evidence > summary').click();
-      await expect(page.getByRole('region',{name:'Produção observada para referência'})).toContainText('200');
-      await expect(page.getByLabel('Observado até',{exact:true})).toHaveValue('2026-11-01');
+      // Produção real por máquina e configuração ficam em abas da mesma página.
+      await page.getByRole('tab',{name:'Máquinas',exact:true}).click();
+      await expect(page).toHaveURL(/aba=maquinas/);
+      await expect(page.getByRole('heading',{name:'Capacidade real por máquina',exact:true})).toBeVisible();
+      await page.getByRole('tab',{name:'Configurar',exact:true}).click();
+      await expect(page).toHaveURL(/aba=configurar/);
+      await expect(page.getByRole('list',{name:'Passos'})).toContainText('Escala padrão');
+      await expect(page.getByRole('button',{name:'Salvar configuração',exact:true})).toBeVisible();
+      // Os editores antigos de jornada e alocação viram a configuração da página Capacidade.
       await page.goto(`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=coverage&editor=schedule`);
-      const schedule=page.getByRole('dialog');
-      await expect(schedule.getByLabel('Colaborador e vínculo *',{exact:true})).toBeVisible();
-      await schedule.getByRole('button',{name:'Cancelar',exact:true}).click();
-      await expect(page).not.toHaveURL(/editor=/);
-      await page.getByLabel('De',{exact:true}).fill('2026-11-03');
-      await expect(page).toHaveURL(/from=2026-11-03/);
-      await page.getByLabel('De',{exact:true}).fill('2026-11-02');
-      await expect(page).toHaveURL(/from=2026-11-02/);
+      await expect(page).toHaveURL(/\/capacidade-turno\?aba=configurar$/);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByRole('tab',{name:'Configurar',exact:true})).toHaveAttribute('aria-selected','true');
       if(config.width===1440 && config.theme==='light'){
-        await page.route('**/rest/v1/production_machines?*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify([{id:'44444444-4444-4444-8444-444444444444',name:'Máquina sintética de corte',cell_name:'Corte LSM',metric_unit:'pieces',active:false,shifts:['1º Turno']}])}));
-        await page.goto(`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=coverage`);
-        await expect(page.getByText(/Calculando capacidade em segundo plano/)).toHaveCount(0);
-        while(await next.isEnabled())await next.click();
-        const inactive=coverage.locator('.people-capacity-resource-chip:visible').first();
-        await expect(inactive).toContainText('Inativa no cadastro atual');
-        expect(machineProjection).not.toBe('—');expect(machineProjection).not.toBe('0');
-        await expect(inactive.locator('xpath=ancestor::tr').getByRole('cell').nth(projectedIndex)).toHaveText(machineProjection);
-        await expect(inactive.locator('xpath=ancestor::tr').locator('.people-reference-confidence')).toHaveAttribute('title','Previsão condicional à jornada e ao modelo; recurso inativo no cadastro atual.');
-        snapshot.permissions.manage_hr_records=false;snapshot.permissions.manage_schedules=false;
-        await page.goto(`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=coverage&editor=schedule`);
-        await expect(page.getByRole('heading',{name:'Capacidade — horas, metas e modelos',exact:true})).toBeVisible();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
-        await expect(page.getByRole('button',{name:'Cadastrar jornada',exact:true})).toHaveCount(0);
+        engine.setup.permissions.configure=false;engine.setup.permissions.manage=false;
+        await page.goto(`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=models`);
+        await expect(page.getByRole('heading',{level:1,name:'Capacidade',exact:true})).toBeVisible();
+        await expect(page.getByRole('note')).toContainText('só quem configura pessoas no setor pode salvar');
+        await expect(page.getByRole('button',{name:'Salvar configuração',exact:true})).toBeDisabled();
       }
     }
     if(phase!=='before' && referenceOnly==='1'){
@@ -105,10 +84,9 @@ for(const config of [{width:1440,height:1000,theme:'light'},{width:1440,height:1
       await page.getByText('Conferir contagem mensal e origem',{exact:true}).click();
       await expect(page.getByText('Série detalhada anterior, por pessoas distintas em cada mês:',{exact:true})).toBeVisible();
       await page.getByRole('link',{name:'realocações: ver registros'}).click();
-      await expect(page).toHaveURL(/editor=allocation/);
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
-      await expect(page).not.toHaveURL(/editor=/);
+      await expect(page).toHaveURL(/\/capacidade-turno\?.*aba=configurar/);
+      await expect(page.getByRole('heading',{level:1,name:'Capacidade',exact:true})).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
     }
     expect(writes).toEqual([]);expect(state.mutations).toEqual([]);expect(errors).toEqual([]);
     const receiptPath=referenceOnly?`docs/design-block3/capacity/refinements/reference-${referenceOnly}-coherence`:path;

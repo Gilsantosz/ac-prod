@@ -18,11 +18,11 @@ import {
   formatNumber,
   mondayOf,
   newId,
+  stageLabel,
   todayIso,
 } from "@/lib/capacityEngineService";
 
 const DAYS_SHOWN = 14;
-const STAGE_LABELS = { corte: "Corte", colagem: "Colagem de borda", furacao: "Furação", usinagem: "Usinagem", separacao: "Separação", embalagem: "Embalagem" };
 const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const dayLabel = (iso) => `${WEEKDAY[new Date(`${iso}T12:00:00Z`).getUTCDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const shortDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -41,7 +41,7 @@ export function groupOperatorsByStage(state, today = todayIso()) {
   for (const op of state.operators ?? []) {
     const stage = stageOf.get(op.id) ?? { code: null, order: 999 };
     const key = stage.code ?? "_sem";
-    if (!groups.has(key)) groups.set(key, { code: stage.code, order: stage.order, label: stage.code ? STAGE_LABELS[stage.code] ?? stage.code : "Sem máquina na escala", operators: [] });
+    if (!groups.has(key)) groups.set(key, { code: stage.code, order: stage.order, label: stage.code ? stageLabel(stage.code) : "Sem máquina na escala", operators: [] });
     groups.get(key).operators.push(op);
   }
   return [...groups.values()]

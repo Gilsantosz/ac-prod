@@ -1,9 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("@/lib/supabaseClient", () => ({ supabase: {} }));
-import {
-  simulatePeopleScenario,
-  scenarioInputsCurrent,
-} from "./peopleScenarios";
+import { simulatePeopleScenario } from "./peopleScenarios";
 const date = "2026-10-05";
 const filters = { from: date, to: date };
 function fixture() {
@@ -170,19 +167,6 @@ describe("scenario changes only a forecast copy", () => {
     expect(result.results.rows[0].estimated_capacity).toBeNull();
     expect(result.results.rows[0].risk).toBeNull();
     expect(result.results.by_cell_unit).toEqual([]);
-  });
-  it("invalidates scenarios after roster, goals, calendar or filter changes", () => {
-    const data = fixture();
-    const scenario = simulatePeopleScenario(data, filters, {});
-    expect(scenarioInputsCurrent(scenario, data, filters)).toBe(true);
-    expect(
-      scenarioInputsCurrent(scenario, data, { ...filters, to: "2026-10-06" }),
-    ).toBe(false);
-    data.goalContext.goals[0].target = 200;
-    expect(scenarioInputsCurrent(scenario, data, filters)).toBe(false);
-    const current = fixture();
-    current.schedules[0].revision = 2;
-    expect(scenarioInputsCurrent(scenario, current, filters)).toBe(false);
   });
   it("never gives a technical administrator an implicit planning permission", () => {
     const data = fixture();

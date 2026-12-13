@@ -10,7 +10,7 @@ export const SHIFT_CENTER_SHORTCUTS = Object.freeze([
   { path: '/reposicao', kind: 'replacements', label: 'Reposições' },
   { path: '/alertas-mes/dashboard', kind: 'alerts', label: 'Alertas' },
   { path: '/qualidade', kind: 'quality', label: 'Qualidade' },
-  { path: '/capacidade-pessoas', kind: 'coverage', label: 'Cobertura de pessoas' },
+  { path: '/capacidade-turno', kind: 'coverage', label: 'Capacidade' },
   { path: '/gamificacao', kind: 'ranking', label: 'Ranking' },
 ]);
 const KEY = 'lf-shift-center-trail:v1';

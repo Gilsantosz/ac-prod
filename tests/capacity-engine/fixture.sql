@@ -93,3 +93,40 @@ INSERT INTO private.manual_daily_report_absences(id, sector_id, started_on, ende
     '{"name":"Fulano","type":"falta","reason":"","shift":"1º Turno"}'),
   ('72000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', '2027-05-13', NULL,
     '{"name":"Bruno","operator_id":"a0000000-0000-0000-0000-00000000000b","type":"parcial","hours":"2","reason":"","shift":"2º Turno"}');
+
+-- Etapa 4: o que o espelho da escala nas alocações antigas lê e grava.
+ALTER TABLE public.hr_employees ADD COLUMN active boolean NOT NULL DEFAULT true;
+CREATE TABLE public.hr_employments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), sector_id uuid NOT NULL, employee_id uuid NOT NULL,
+  status text NOT NULL DEFAULT 'active', admission_date date, termination_date date, created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE public.hr_allocations ADD COLUMN employment_id uuid, ADD COLUMN cell_id uuid REFERENCES public.cells(id), ADD COLUMN cell_name text,
+  ADD COLUMN allocation_fraction numeric NOT NULL DEFAULT 1 CHECK (allocation_fraction > 0 AND allocation_fraction <= 1),
+  ADD COLUMN revision integer NOT NULL DEFAULT 1, ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now(),
+  ADD CONSTRAINT hr_allocations_shift_check CHECK (shift = ANY (ARRAY['1','2','3','1º Turno','2º Turno','3º Turno'])),
+  ADD CONSTRAINT hr_allocations_check CHECK (valid_until IS NULL OR valid_until >= valid_from);
+CREATE TABLE public.hr_schedules (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), allocation_id uuid REFERENCES public.hr_allocations(id));
+ALTER TABLE public.hr_absences ADD COLUMN allocation_id uuid;
+INSERT INTO public.hr_employments(id, sector_id, employee_id) VALUES
+  ('d1000000-0000-0000-0000-00000000000a', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000a'),
+  ('d1000000-0000-0000-0000-00000000000b', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000b'),
+  ('d1000000-0000-0000-0000-00000000000d', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000d');
+-- datas no fuso do setor (o teste roda em UTC; perto da meia-noite o dia UTC já é outro)
+UPDATE public.hr_allocations SET employment_id = 'd1000000-0000-0000-0000-00000000000d', cell_id = 'c0000000-0000-0000-0000-000000000002',
+  cell_name = 'Furação', valid_from = (now() AT TIME ZONE 'America/Sao_Paulo')::date - 5;
+-- Bruno já tinha na antiga a mesma escala que terá na nova (Furadeira 1, 1º turno): o espelho reconhece, não duplica.
+-- Ana tinha uma alocação na célula "Outra" (fora do motor) e uma futura no Corte: as duas ficam como estão.
+INSERT INTO public.hr_allocations(id, sector_id, employee_id, employment_id, cell_id, cell_name, shift, machine_id, valid_from) VALUES
+  ('a1000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000b',
+    'd1000000-0000-0000-0000-00000000000b', 'c0000000-0000-0000-0000-000000000002', 'Furação', '1', 'e0000000-0000-0000-0000-000000000002', (now() AT TIME ZONE 'America/Sao_Paulo')::date - 10),
+  ('a1000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000a',
+    'd1000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-000000000003', 'Outra', '1º Turno', NULL, (now() AT TIME ZONE 'America/Sao_Paulo')::date - 10),
+  ('a1000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000a',
+    'd1000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-000000000001', 'Corte', '1º Turno', NULL, (now() AT TIME ZONE 'America/Sao_Paulo')::date + 30);
+-- Ana (como na produção): a mesma máquina com fim distante e, em dobro, a célula inteira sem fim. O espelho reconhece a da
+-- máquina (que mantém o fim dela) e encerra a duplicada.
+INSERT INTO public.hr_allocations(id, sector_id, employee_id, employment_id, cell_id, cell_name, shift, machine_id, valid_from, valid_until) VALUES
+  ('a1000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000a',
+    'd1000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-000000000001', 'Corte', '1º Turno', 'e0000000-0000-0000-0000-000000000001',
+    (now() AT TIME ZONE 'America/Sao_Paulo')::date - 20, '2030-12-31'),
+  ('a1000000-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000a',
+    'd1000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-000000000001', 'Corte', '1', NULL,
+    (now() AT TIME ZONE 'America/Sao_Paulo')::date - 20, NULL);

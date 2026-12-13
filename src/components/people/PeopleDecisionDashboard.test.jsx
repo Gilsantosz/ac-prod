@@ -56,21 +56,21 @@ describe("Pessoas dashboard decisions and registry", () => {
     expect(screen.getByRole('link',{name:'indisponibilidades: ver registros'})).toHaveTextContent('1');
     expect(screen.getByRole('link',{name:'em análise: ver registros'})).toHaveAttribute('title',expect.stringContaining('Rascunhos'));
   });
-  it('não trata alocações iniciais como realocações e mantém o acesso autorizado ao cadastro vigente', () => {
+  it('não trata alocações iniciais como realocações e leva quem edita a escala à configuração da Capacidade', () => {
     const origin=(path,overrides)=>peopleOriginUrl(path,{query:filters.query,sectorId:'lsm',revision:7,overrides});
     render(tree({reference:true,buildOriginUrl:origin,data:{permissions:{manage_schedules:true},allocations:[{id:'initial',employee_id:'ana',valid_from:'2024-01-01'}]}}));
     const link=screen.getByRole('link',{name:'realocações: ver registros'});
     expect(link).toHaveTextContent('—');
     expect(link).toHaveAttribute('title',expect.stringContaining('Alocações iniciais não são contadas como realocações'));
     const url=new URL(link.getAttribute('href'),'https://example.test');
-    expect(url.pathname).toBe('/capacidade-pessoas');expect(url.searchParams.get('tab')).toBe('coverage');
-    expect(url.searchParams.get('editor')).toBe('allocation');
+    expect(url.pathname).toBe('/capacidade-turno');expect(url.searchParams.get('aba')).toBe('configurar');
+    expect(url.searchParams.has('tab')).toBe(false);expect(url.searchParams.has('editor')).toBe(false);
     expect(url.searchParams.get('from')).toBe(filters.from);expect(url.searchParams.getAll('cell')).toEqual(['Corte','Bordo']);
   });
-  it('o acesso de leitura de realocações não solicita editor sem permissão de planejamento', () => {
+  it('o acesso de leitura de realocações abre o painel da Capacidade sem a configuração', () => {
     render(tree({reference:true,data:{permissions:{manage_schedules:false,manage_hr_records:false}}}));
     const url=new URL(screen.getByRole('link',{name:'realocações: ver registros'}).getAttribute('href'),'https://example.test');
-    expect(url.pathname).toBe('/capacidade-pessoas');expect(url.searchParams.has('editor')).toBe(false);
+    expect(url.pathname).toBe('/capacidade-turno');expect(url.searchParams.has('aba')).toBe(false);expect(url.searchParams.has('editor')).toBe(false);
   });
   it('a composição de referência não transforma classificação restrita de ausência em zero afastados', () => {
     const source=insights(2);source.registry.cards[0].rows=[{employee_id:'ana',active:true},{employee_id:'bia',active:false}];
