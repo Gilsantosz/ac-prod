@@ -1,0 +1,186 @@
+/* Ausências (redesign dez/2026): cards com ícone à esquerda, registros no centro, indicadores na lateral.
+   Os seletores repetem .people-absences-reference.people-absences-v2 para vencer as regras antigas
+   de peopleVacationReferences.css sem mexer nas páginas de férias. */
+
+/* Ações do cabeçalho */
+.people-reference-page.people-absences-v2 .people-workspace-bar .people-quick-actions { display:none!important; }
+.people-absence-secondary-action { display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 14px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); color:hsl(var(--foreground)); font-size:12px; font-weight:650; white-space:nowrap; }
+.people-absence-secondary-action:hover { border-color:hsl(var(--primary)/.5); }
+.people-absence-secondary-action svg { width:15px; height:15px; color:hsl(var(--primary)); }
+.people-absence-clear { height:36px; padding:0 10px; border:0; background:transparent; color:hsl(var(--primary)); font-size:11px; font-weight:650; white-space:nowrap; cursor:pointer; }
+.people-absence-link { padding:0; border:0; background:transparent; color:hsl(var(--primary)); text-decoration:underline; font:inherit; cursor:pointer; }
+
+/* Cards de resumo */
+.people-absence-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi { min-height:0; display:flex; align-items:flex-start; gap:14px; padding:16px; border:1px solid hsl(var(--border)/.8); border-radius:12px; background:hsl(var(--card)); box-shadow:0 1px 3px hsl(var(--foreground)/.03); }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi >span.people-absence-kpi-icon,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi >span.people-absence-kpi-icon { display:flex; align-items:center; justify-content:center; width:46px; height:46px; flex:0 0 46px; border-radius:12px; background:#ffe3ec; color:#e3336a; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi svg,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi svg { width:23px; height:23px; }
+.people-absences-v2 .people-kpi.people-absence-kpi[data-tone=orange] >span.people-absence-kpi-icon { background:#fff0d4; color:#e98a00; }
+.people-absences-v2 .people-kpi.people-absence-kpi[data-tone=blue] >span.people-absence-kpi-icon { background:#deeeff; color:#086bff; }
+.people-absences-v2 .people-kpi.people-absence-kpi[data-tone=purple] >span.people-absence-kpi-icon { background:#f0e3ff; color:#8a35e0; }
+.people-absences-v2 .people-kpi.people-absence-kpi[data-tone=slate] >span.people-absence-kpi-icon { background:hsl(var(--muted)); color:hsl(var(--muted-foreground)); }
+.dark .people-absences-v2 .people-kpi.people-absence-kpi >span.people-absence-kpi-icon { background:hsl(var(--primary)/.16); }
+.people-absence-kpi-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi .people-kpi-label,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi .people-kpi-label { margin:2px 0 0; font-size:12px; font-weight:750; color:hsl(var(--foreground)); }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi strong,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi strong { display:block; margin-top:6px; font-size:30px; line-height:1.05; font-weight:800; font-variant-numeric:tabular-nums; }
+.people-absences-v2 .people-kpi.people-absence-kpi strong >span { margin-left:2px; font-size:15px; font-weight:700; }
+.people-absences-v2 .people-kpi.people-absence-kpi strong.is-empty { color:hsl(var(--muted-foreground)/.7); }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi small,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi small { display:block; margin-top:6px; font-size:11px; color:hsl(var(--muted-foreground)); }
+.people-absence-badge { flex-shrink:0; padding:3px 8px; border-radius:999px; background:#fff4d6; color:#8a5a00; font-size:10px; font-weight:750; white-space:nowrap; }
+.dark .people-absence-badge { background:hsl(38 90% 50% / .18); color:#f7c768; }
+
+/* Cards compactos de horas (lateral) */
+.people-reference-page.people-absences-v2 .people-absence-indicators >.people-panel-heading { display:flex; flex-wrap:nowrap; align-items:flex-start; justify-content:space-between; gap:12px; }
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi.is-compact >span.people-absence-kpi-icon { display:none!important; }
+.people-absence-hours { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:0 16px; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi.is-compact,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi.is-compact { padding:12px; gap:10px; box-shadow:none; background:hsl(var(--muted)/.35); }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi.is-compact >span.people-absence-kpi-icon,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi.is-compact >span.people-absence-kpi-icon { width:34px; height:34px; flex-basis:34px; border-radius:10px; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi.is-compact svg,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi.is-compact svg { width:17px; height:17px; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi.is-compact .people-kpi-label,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi.is-compact .people-kpi-label { font-size:11px; font-weight:650; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi.is-compact strong,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi.is-compact strong { font-size:20px; margin-top:3px; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi.is-compact small,
+.people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi.is-compact small { font-size:10px; margin-top:3px; }
+
+/* Grade principal */
+.people-absence-layout { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
+.people-absence-main { flex:999 1 620px; min-width:0; display:flex; flex-direction:column; gap:14px; }
+.people-absence-side { flex:1 1 320px; min-width:0; display:flex; flex-direction:column; gap:14px; }
+.people-reference-page.people-absences-reference.people-absences-v2 .people-panel-heading p { display:block; font-size:11px; }
+.people-absences-v2 .people-panel { margin:0; }
+
+/* Registros */
+.people-absence-type-filter { display:flex; flex-wrap:wrap; gap:6px; }
+.people-absence-type-filter button { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:0 10px; border:1px solid hsl(var(--border)); border-radius:999px; background:hsl(var(--card)); color:hsl(var(--foreground)); font-size:11px; font-weight:650; cursor:pointer; }
+.people-absence-type-filter button span { min-width:18px; padding:0 5px; border-radius:999px; background:hsl(var(--muted)); font-size:10px; text-align:center; }
+.people-absence-type-filter button[aria-pressed=true] { background:hsl(var(--foreground)); border-color:hsl(var(--foreground)); color:hsl(var(--background)); }
+.people-absence-type-filter button[aria-pressed=true] span { background:hsl(var(--background)/.2); }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-absence-records .people-table :is(th,td) { font-size:12px; padding:11px 14px; height:auto; vertical-align:middle; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-absence-records .people-table th { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+.people-absence-person { display:flex; align-items:center; gap:10px; min-width:0; text-align:left; }
+.people-absence-person >i { display:flex; align-items:center; justify-content:center; width:34px; height:34px; flex-shrink:0; border-radius:50%; background:#deeeff; color:#0b5fe0; font-style:normal; font-size:11px; font-weight:800; }
+.dark .people-absence-person >i { background:hsl(var(--primary)/.2); color:hsl(var(--primary)); }
+.people-absence-person strong { display:block; font-weight:700; }
+.people-absence-person-note { display:block; font-size:11px; color:#b45309; }
+.people-absence-person-meta { display:block; font-size:11px; color:hsl(var(--muted-foreground)); }
+.people-absences-v2 .people-absence-source-details { font-size:11px!important; }
+.people-absence-type { display:inline-flex; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; white-space:nowrap; background:hsl(var(--muted)); color:hsl(var(--foreground)); }
+.people-absence-type[data-kind=falta] { background:#ffe3ec; color:#b8164a; }
+.people-absence-type[data-kind=falta_parcial] { background:#fef3c7; color:#92400e; }
+.people-absence-type[data-kind=afastamento] { background:#fff0d4; color:#9a3412; }
+.dark .people-absence-type[data-kind] { background:hsl(var(--muted)); color:hsl(var(--foreground)); }
+.people-absence-period { display:flex; flex-direction:column; gap:3px; }
+.people-absence-period >span { display:inline-flex; flex-wrap:wrap; align-items:center; gap:5px; }
+.people-absence-period small { font-size:11px; color:hsl(var(--muted-foreground)); }
+.people-absences-v2 .people-absence-actions { justify-content:flex-end; gap:8px; }
+.people-absence-return { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 10px; border:1px solid hsl(var(--primary)/.2); border-radius:8px; background:hsl(var(--primary)/.08); color:hsl(var(--primary)); font-size:11px; font-weight:650; white-space:nowrap; cursor:pointer; }
+
+/* Calendário */
+.people-absence-legend { display:flex; flex-wrap:wrap; gap:12px; font-size:11px; color:hsl(var(--muted-foreground)); }
+.people-absence-legend li { display:flex; align-items:center; gap:6px; }
+.people-absence-legend i { width:10px; height:10px; border-radius:3px; }
+:is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=falta] { background:#e0457b; }
+:is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=falta_parcial] { background:#d97706; }
+:is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=afastamento] { background:#f59e0b; }
+.people-absence-calendar-body { padding:0 16px 16px; }
+.people-absence-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin:0; padding:0; list-style:none; }
+.people-absence-calendar-grid + .people-absence-calendar-grid { margin-top:6px; }
+.people-absence-weekday { font-size:10px; font-weight:700; text-align:center; color:hsl(var(--muted-foreground)); }
+.people-absence-calendar-grid >li { min-height:54px; display:flex; flex-direction:column; justify-content:space-between; padding:6px 7px; border:1px solid hsl(var(--border)); border-radius:8px; background:hsl(var(--card)); }
+.people-absence-calendar-grid >li.is-blank { border:0; background:transparent; }
+.people-absence-calendar-grid >li.is-weekend { background:hsl(var(--muted)/.5); color:hsl(var(--muted-foreground)); }
+.people-absence-calendar-grid >li.has-absence { background:#fff8ec; border-color:#f6dca8; }
+.dark .people-absence-calendar-grid >li.has-absence { background:hsl(38 90% 50% / .1); border-color:hsl(38 90% 50% / .35); }
+.people-absence-calendar-grid >li.is-today { outline:2px solid hsl(var(--primary)); outline-offset:-2px; }
+.people-absence-day-number { font-size:12px; font-weight:700; }
+.people-absence-day-marks { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:3px; }
+.people-absence-day-marks b { min-width:18px; padding:1px 5px; border-radius:5px; color:#fff; font-size:10px; font-weight:800; text-align:center; }
+.people-absence-calendar-empty { padding:0 16px 16px; font-size:12px; color:hsl(var(--muted-foreground)); }
+
+/* Lateral */
+.people-absence-setup { scroll-margin-top:90px; display:flex; flex-direction:column; gap:9px; padding:16px; border:1px solid #f5d98a; border-radius:12px; background:#fffaf0; color:#5c3a00; }
+.dark .people-absence-setup { background:hsl(38 90% 50% / .1); border-color:hsl(38 90% 50% / .35); color:#f7d38c; }
+.people-absence-setup h2 { font-size:13px; font-weight:800; }
+.people-absence-setup p { font-size:12px; line-height:1.45; }
+.people-absence-setup ul { display:flex; flex-direction:column; gap:6px; font-size:12px; list-style:none; }
+.people-absence-setup li { display:flex; align-items:center; gap:8px; }
+.people-absence-setup li:before { content:''; width:14px; height:14px; flex-shrink:0; border:2px solid #d9a400; border-radius:50%; }
+.people-absence-setup a { align-self:flex-start; font-size:12px; font-weight:700; color:hsl(var(--primary)); }
+.people-absence-footnote { padding:10px 16px 16px; font-size:11px; line-height:1.45; color:hsl(var(--muted-foreground)); }
+.people-absence-cells .people-table { width:100%; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-absence-cells .people-table :is(th,td) { font-size:12px; padding:9px 16px; height:auto; }
+.people-absence-cells tbody th { text-align:left; font-weight:600; }
+.people-absences-v2 .people-absence-method { font-size:11px; }
+.people-absences-v2 .people-absence-method >summary { display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:650; color:hsl(var(--muted-foreground)); }
+.people-absences-v2 .people-absence-method >summary svg { width:15px; height:15px; }
+.people-absences-v2 .people-absence-method[open] >summary { margin-bottom:8px; }
+.people-absences-v2 .people-absence-method >.people-notice + .people-notice { margin-top:8px; }
+
+@media (max-width:1150px) { .people-absence-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:767px) {
+  .people-absence-kpis { gap:8px; }
+  .leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi,
+  .people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi { padding:12px; gap:10px; }
+  .leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi >span.people-absence-kpi-icon,
+  .people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi >span.people-absence-kpi-icon { width:36px; height:36px; flex-basis:36px; }
+  .leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.people-absence-kpi strong,
+  .people-reference-page.people-absences-v2 .people-kpi.people-absence-kpi strong { font-size:24px; }
+  .people-absence-calendar-grid { gap:3px; }
+  .people-absence-calendar-grid >li { min-height:44px; padding:4px; }
+  .people-absence-secondary-action { height:38px; }
+}
+
+/* Modal "Registrar ausência" */
+.people-dialog.people-absence-dialog[role=dialog] { width:min(720px,calc(100vw - 28px)); max-width:720px; }
+.people-dialog.people-absence-dialog .people-form-grid { display:block; }
+.people-absence-form { display:flex; flex-direction:column; gap:18px; }
+.people-absence-form-section { display:flex; flex-direction:column; gap:8px; min-width:0; margin:0; padding:0; border:0; }
+.people-absence-form-section >legend,.people-absence-form-section >h3 { margin-bottom:8px; padding:0; font-size:13px; font-weight:700; }
+.people-absence-form-search { display:flex; align-items:center; gap:8px; height:40px; padding:0 12px; border:1px solid hsl(var(--input)); border-radius:10px; background:hsl(var(--card)); }
+.people-absence-form-search svg { width:15px; height:15px; flex-shrink:0; color:hsl(var(--muted-foreground)); }
+.people-absence-dialog .people-absence-form-search input { height:36px; min-height:0; padding:0; border:0; box-shadow:none; background:transparent; }
+.people-absence-form-person { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid hsl(var(--primary)/.25); border-radius:10px; background:hsl(var(--primary)/.06); }
+.people-absence-form-person >i { display:flex; align-items:center; justify-content:center; width:36px; height:36px; flex-shrink:0; border-radius:50%; background:hsl(var(--primary)/.14); color:hsl(var(--primary)); }
+.people-absence-form-person >i svg { width:18px; height:18px; }
+.people-absence-form-person strong { display:block; font-size:14px; }
+.people-absence-form-person small { display:block; font-size:12px; color:hsl(var(--muted-foreground)); }
+.people-absence-type-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.people-absence-type-option,.people-absence-status-option { position:relative; display:flex; align-items:flex-start; gap:10px; min-height:58px; padding:10px 12px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); cursor:pointer; }
+.people-absence-type-option input,.people-absence-status-option input { position:absolute; opacity:0; width:1px; height:1px; }
+.people-absence-type-option:has(input:checked),.people-absence-status-option:has(input:checked) { border:2px solid hsl(var(--primary)); padding:9px 11px; background:hsl(var(--primary)/.06); }
+.people-absence-type-option:has(input:focus-visible),.people-absence-status-option:has(input:focus-visible) { outline:2px solid hsl(var(--primary)); outline-offset:2px; }
+.people-absence-type-option >svg { width:18px; height:18px; flex-shrink:0; margin-top:1px; color:#e0457b; }
+.people-absence-type-option[data-kind=falta_parcial] >svg { color:#d97706; }
+.people-absence-type-option[data-kind=afastamento] >svg { color:#ea8a00; }
+.people-absence-type-option strong,.people-absence-status-option strong { display:block; font-size:13px; }
+.people-absence-type-option small,.people-absence-status-option small { display:block; margin-top:2px; font-size:11px; line-height:1.35; color:hsl(var(--muted-foreground)); }
+.people-absence-form-hint { font-size:11px; color:hsl(var(--muted-foreground)); }
+.people-absence-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.people-absence-form-shortcuts { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:11px; color:hsl(var(--muted-foreground)); }
+.people-absence-form-shortcuts button { min-height:30px; padding:0 10px; border:1px solid hsl(var(--primary)/.25); border-radius:999px; background:hsl(var(--primary)/.06); color:hsl(var(--primary)); font-size:11px; font-weight:650; cursor:pointer; }
+.people-absence-form-duration { display:flex; align-items:center; gap:8px; padding:9px 12px; border-radius:10px; background:hsl(var(--muted)/.6); font-size:12px; }
+.people-absence-form-duration svg { width:16px; height:16px; color:hsl(var(--primary)); }
+.people-absence-form-duration.is-error { background:hsl(var(--destructive)/.08); color:hsl(var(--destructive)); }
+.people-absence-form-return { padding:14px; border:1px solid #f5d98a; border-radius:12px; background:#fffaf0; }
+.dark .people-absence-form-return { background:hsl(38 90% 50% / .08); border-color:hsl(38 90% 50% / .3); }
+.people-absence-status-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.people-absence-status-option { min-height:0; padding:9px 11px; }
+.people-absence-status-option strong:before { content:''; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:#16a34a; vertical-align:1px; }
+.people-absence-status-option[data-status=open] strong:before { background:#d97706; }
+.people-absence-status-option[data-status=closed] strong:before { background:#2563eb; }
+.people-absence-status-option[data-status=cancelled] strong:before { background:#dc2626; }
+.people-absence-form-saved { padding:10px 12px; border-radius:10px; background:#e3f7ea; color:#166534; font-size:13px; font-weight:600; }
+.dark .people-absence-form-saved { background:hsl(142 60% 40% / .15); color:#86efac; }
+@media (min-width:640px) { .people-absence-dialog .people-dialog-actions .people-absence-another { order:1; } .people-absence-dialog .people-dialog-actions .people-absence-save { order:2; } }
+@media (max-width:640px) { .people-absence-type-options,.people-absence-form-grid { grid-template-columns:1fr; } .people-absence-status-options { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.people-reference-page.people-absences-v2 .people-absence-indicators .people-hours-switch { flex-shrink:0; margin-right:2px; }

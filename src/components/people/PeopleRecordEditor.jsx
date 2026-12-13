@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { allocationPlanningPreview, planningShiftLabel, savedPlanningWarnings } from "@/lib/peopleAllocationPlanning";
 import { Save, Loader2, X, Check } from "lucide-react";
 import VisualIcon from "@/components/ui/VisualIcon";
@@ -17,6 +17,8 @@ import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { simulatePeopleScenario } from "@/lib/peopleScenarios";
 import { Notice, PeopleStatus } from "./PeopleShared";
 import PeopleMultiSelect from './PeopleMultiSelect';
+import PeopleAbsenceFields from './PeopleAbsenceFields';
+import "./peopleAbsences.css";
 import { buildPeopleBulkRecords, matchingScheduleAllocations } from '@/lib/peopleBulkRecords';
 import PeopleVacationPreview, {
   VacationPeriodProposal,
@@ -27,7 +29,6 @@ import {
   localInstantInput,
   inputInstant,
   personForEmployment,
-  ABSENCE_LABELS,
 } from "./peoplePresentation";
 
 const PeopleResourceSelector = lazy(() => import('./PeopleResourceSelector'));
@@ -230,6 +231,9 @@ export default function PeopleRecordEditor({
   const [savedWarnings, setSavedWarnings] = useState(null);
   const preview = useMemo(() => entity === "allocation" ? allocationPlanningPreview(data, form, bulk ? employmentIds : [form.employment_id], record?.id) : [], [entity, data, form, bulk, employmentIds, record?.id]);
   const [saving, setSaving] = useState(false);
+  // "Salvar e registrar outra" (só ausência nova): mantém o modal aberto e limpa o colaborador e as datas.
+  const registerAnother = useRef(false);
+  const [savedNote, setSavedNote] = useState("");
   const busy = saving || workspace.isSaving;
   const field = (key, value) =>
     setForm((previous) => {
@@ -353,8 +357,12 @@ export default function PeopleRecordEditor({
       : null;
   async function submit(event) {
     event.preventDefault();
+    const another = registerAnother.current;
+    registerAnother.current = false;
     if (savedWarnings || busy) return;
+    registerAnother.current = another;
     setError("");
+    setSavedNote("");
     setSaving(true);
     try {
       const payload = Object.fromEntries(
@@ -463,13 +471,17 @@ export default function PeopleRecordEditor({
       });
       const warnings = savedPlanningWarnings(result);
       if (warnings.length) setSavedWarnings(warnings);
-      else onClose();
+      else if (entity === "absence" && !record?.id && registerAnother.current) {
+        setForm(previous => ({ ...createDefaults.absence, type: previous.type, status: previous.status }));
+        setSavedNote("Ausência salva. Preencha a próxima.");
+      } else onClose();
     } catch (failure) {
       setError(
         failure.message ||
           "Não foi possível salvar. Seus dados continuam no formulário.",
       );
     } finally {
+      registerAnother.current = false;
       setSaving(false);
     }
   }
@@ -480,14 +492,14 @@ export default function PeopleRecordEditor({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="leoflow-design-dialog people-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent className={`leoflow-design-dialog people-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto${entity === "absence" ? " people-absence-dialog" : ""}`}>
         <DialogHeader>
           <DialogTitle className="people-dialog-title">
             <VisualIcon kind={entity} name={titles[entity]} className="size-10" />
-            {savedWarnings ? "Cadastro concluído" : `${record?.id ? "Editar" : "Novo"} ${titles[entity]?.toLowerCase()}`}
+            {savedWarnings ? "Cadastro concluído" : entity === "absence" ? (record?.id ? "Editar ausência" : "Registrar ausência") : `${record?.id ? "Editar" : "Novo"} ${titles[entity]?.toLowerCase()}`}
           </DialogTitle>
           <DialogDescription>
-            {savedWarnings ? 'As alocações foram salvas. Você pode continuar o planejamento da produção.' : 'Cadastro do setor ativo. Campos pendentes permanecem desconhecidos até validação. Horários em Brasília.'}
+            {savedWarnings ? 'As alocações foram salvas. Você pode continuar o planejamento da produção.' : entity === 'absence' ? `Setor ${getWorkspaceContext()?.name || 'ativo'} · horários de Brasília · campos com * são obrigatórios.` : 'Cadastro do setor ativo. Campos pendentes permanecem desconhecidos até validação. Horários em Brasília.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
@@ -694,53 +706,7 @@ export default function PeopleRecordEditor({
                 )}
               </>
             )}
-            {entity === "absence" && (
-              <>
-                {employment()}
-                {select(
-                  "type",
-                  "Tipo de ausência",
-                  Object.entries(ABSENCE_LABELS),
-                  true,
-                )}
-                {input(
-                  "starts_at",
-                  "Início da ausência",
-                  "datetime-local",
-                  true,
-                )}
-                {input(
-                  "ends_at",
-                  "Fim da ausência",
-                  "datetime-local",
-                  form.type !== "afastamento",
-                  form.type === "afastamento"
-                    ? "Sem fim: o afastamento permanece aberto até encerramento central."
-                    : "",
-                )}
-                {input(
-                  "expected_return_at",
-                  "Retorno previsto",
-                  "datetime-local",
-                )}
-                {input(
-                  "actual_return_at",
-                  "Retorno confirmado",
-                  "datetime-local",
-                )}
-                {select(
-                  "status",
-                  "Situação",
-                  [
-                    ["confirmed", "Confirmada"],
-                    ["open", "Em aberto"],
-                    ["closed", "Encerrada"],
-                    ["cancelled", "Cancelada"],
-                  ],
-                  true,
-                )}
-              </>
-            )}
+            {entity === "absence" && <PeopleAbsenceFields form={form} field={field} busy={busy} data={data} />}
             {entity === "capacity_model" && (
               <>
                 {cell()}
@@ -1000,6 +966,7 @@ export default function PeopleRecordEditor({
           )}
           </>}
           {savedWarnings && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"><p className="font-semibold">Cadastro salvo com aviso de planejamento</p><p className="mt-2">Há alocações simultâneas acima de 100% do turno. Em “Conferir alocações no período”, você pode ajustar as vigências e a participação dos vínculos. As horas disponíveis continuam dependendo das jornadas confirmadas.</p></div>}
+          {savedNote && <p role="status" className="people-absence-form-saved">{savedNote}</p>}
           {error && (
             <div
               role="alert"
@@ -1017,7 +984,7 @@ export default function PeopleRecordEditor({
             >
               {savedWarnings ? <Check className="size-4" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}{savedWarnings ? "Concluir" : "Cancelar"}
             </Button>
-            {!savedWarnings && <Button className="people-button" type="submit" disabled={busy}>
+            {!savedWarnings && <Button className="people-button people-absence-save" type="submit" disabled={busy} onClick={() => { registerAnother.current = false; }}>
               {busy ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
@@ -1030,7 +997,12 @@ export default function PeopleRecordEditor({
                 ? "alterações"
                 : entity === "vacation" || entity === "scenario"
                   ? "rascunho"
-                  : "cadastro"}
+                  : entity === "absence"
+                    ? "ausência"
+                    : "cadastro"}
+            </Button>}
+            {!savedWarnings && entity === "absence" && !record?.id && <Button type="submit" variant="outline" className="people-absence-another" disabled={busy} onClick={() => { registerAnother.current = true; }}>
+              Salvar e registrar outra
             </Button>}
           </DialogFooter>
         </form>

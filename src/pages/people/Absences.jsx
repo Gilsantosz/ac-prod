@@ -1,12 +1,15 @@
 import "@/components/people/peopleVacationReferences.css";
+import "@/components/people/peopleAbsences.css";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
-import PeopleAbsenteeism from '@/components/people/PeopleAbsenteeism';
+import PeopleAbsenceCalendar from "@/components/people/PeopleAbsenceCalendar";
 import { useEffect, useMemo, useState } from "react";
 import { buildPeopleAbsenteeism, selectPeopleAbsenceRows } from '@/lib/peopleAbsenteeism';
-import { Clock3, Plus, Pencil, UserRound, BarChart3, Eye, FileText, MoreHorizontal } from "lucide-react";
+import { Clock3, Plus, Pencil, UserRound, Users, Percent, Eye, FileText, MoreHorizontal, CalendarPlus, Search, Undo2, CalendarClock, Palmtree, Info } from "lucide-react";
 import { Link } from 'react-router-dom';
+import { canUserViewRoute } from '@/config/appRoutes';
 import { absencePersonName, isManualReportAbsence, manualAbsenceReportLink } from '@/lib/manualReportAbsenceProjection';
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { LazyPeopleRecordEditor as PeopleRecordEditor } from "@/components/people/peopleLazy";
@@ -16,9 +19,9 @@ import {
   PeoplePanel,
   PeopleTable,
   PeopleStatus,
-  PeopleStatCard,
   Notice,
   usePeopleFilters,
+  usePeopleModuleLink,
 } from "@/components/people/PeopleShared";
 import LegacyAbsenceNotice from "@/components/people/capacity/LegacyAbsenceNotice";
 import {
@@ -26,8 +29,33 @@ import {
   personForEmployment,
   ABSENCE_LABELS,
   civilDate,
+  civilToday,
   fmtNumber,
 } from "@/components/people/peoplePresentation";
+
+const COUNTED_STATUSES = ['confirmed', 'closed', 'approved', 'in_progress', 'completed'];
+const TYPE_FILTERS = [['', 'Todos'], ['falta', 'Faltas'], ['falta_parcial', 'Faltas parciais'], ['afastamento', 'Afastamentos']];
+const initials = name => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('pt-BR') || '?';
+
+/** Card de indicador no padrão das outras páginas do LeoFlow: ícone colorido à esquerda. */
+function AbsenceKpi({ label, value, unit, hint, icon: Icon, tone, badge, compact = false }) {
+  return (
+    <div className={`people-kpi people-absence-kpi${compact ? ' is-compact' : ''}`} data-tone={tone}>
+      <span className="people-absence-kpi-icon" aria-hidden="true"><Icon /></span>
+      <div className="min-w-0 flex-1">
+        <div className="people-absence-kpi-head">
+          <p className="people-kpi-label">{label}</p>
+          {badge}
+        </div>
+        <strong className={value == null ? 'is-empty' : ''}>
+          {fmtNumber(value)}
+          {unit && value != null && <span>{unit}</span>}
+        </strong>
+        <small>{hint}</small>
+      </div>
+    </div>
+  );
+}
 
 export default function Absences() {
   return <PeopleScope component={AbsencePage} />;
@@ -45,12 +73,22 @@ function AbsencePage() {
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
+  const linkTo = usePeopleModuleLink({ from: workspace.data?.from, to: workspace.data?.to });
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
   const manage = data.permissions?.manage_hr_records === true;
+  const permissions = data.permissions || {};
+  const canPlanVacation = (permissions.manage_hr_records || permissions.manage_vacations || permissions.manage_schedules) === true && (!workspace.user || canUserViewRoute(workspace.user, '/ferias'));
   const rows = filters.invalid ? [] : selectPeopleAbsenceRows(data, filters, { search, status });
+  const tableRows = manage && typeFilter ? rows.filter(row => row.type === typeFilter) : rows;
   const metrics = useMemo(() => showHours && workspace.data && !filters.invalid ? buildPeopleAbsenteeism(workspace.data, filters, { search, status }) : null,
     [workspace.data, filters.from, filters.to, filters.query, filters.invalid, search, status, showHours]);
+  const personOf = row => isManualReportAbsence(row) ? row.employee_id || `manual:${row.reported_name}` : row.employee_id || data.employments?.find(item => item.id === row.employment_id)?.employee_id;
+  const counted = rows.filter(row => COUNTED_STATUSES.includes(row.status));
+  const affected = metrics ? metrics.affected : new Set(counted.map(personOf).filter(Boolean)).size;
+  const openLeaves = manage ? rows.filter(row => row.type === "afastamento" && !row.ends_at && row.status !== "cancelled").length : null;
+  const nameOf = row => isManualReportAbsence(row) ? absencePersonName(data, row) : personForEmployment(data, row.employment_id, row.employee_id).name;
   // Atalho "Registrar ausência" (?novo=ausencia): abre o cadastro já com o colaborador do filtro.
   const requestedNew = new URLSearchParams(filters.query).get('novo') === 'ausencia';
   const loaded = !!workspace.data;
@@ -64,145 +102,196 @@ function AbsencePage() {
   }, [requestedNew, loaded, manage]);
   const selectedId=new URLSearchParams(filters.query).get('absence');
   const selectedAbsence=selectedId?rows.find(row=>row.id===selectedId):null;
+  const hasFilters = !!(search || status || filters.employee || filters.cells.length || filters.shifts.length);
+  const clearFilters = () => { setSearch(''); setStatus(''); setTypeFilter(''); filters.setFilters({ employee: '', operator: '', cell: '', shift: '', source_revision: '' }); };
+  const today = civilToday();
+  const openDays = row => {
+    const start = isManualReportAbsence(row) ? row.started_on : new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(row.starts_at));
+    if (!start || start > today) return null;
+    return Math.round((Date.parse(`${today}T12:00Z`) - Date.parse(`${start}T12:00Z`)) / 86400000) + 1;
+  };
+  const periodDetail = row => {
+    if (row.actual_return_at) return `Retorno confirmado em ${instantLabel(row.actual_return_at)}`;
+    if (row.expected_return_at) return `Retorno previsto em ${instantLabel(row.expected_return_at)}`;
+    if (!row.ends_at && row.status !== 'cancelled') { const days = openDays(row); return days ? `${days} dia(s) até hoje · retorno não informado` : 'Retorno não informado'; }
+    return null;
+  };
   return (
     <PeoplePageShell
       title={<><span className="people-reference-eyebrow" aria-hidden="true">GESTÃO DE PESSOAS E OPERAÇÃO</span>Ausências</>}
       description="Registre intervalos de indisponibilidade e acompanhe o retorno sem inferir faltas por ausência de leituras."
-      className="people-absences-reference"
+      className="people-absences-reference people-absences-v2"
       icon={UserRound}
       filters={<PeopleVacationReferenceFilters filters={filters}>
         <select aria-label="Colaborador da ausência" className="people-field" value={filters.employee||''} onChange={event=>filters.setFilters({employee:event.target.value,operator:''})}><option value="">Todos os colaboradores</option>{[...(data.employees||[])].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(person=><option key={person.id} value={person.id}>{person.name}{person.corporate_id?` · ${person.corporate_id}`:''}</option>)}</select>
         <select aria-label="Situação da ausência" className="people-field" value={status} onChange={event=>setStatus(event.target.value)}><option value="">Todas as situações</option><option value="confirmed">Confirmadas</option><option value="open">Em aberto</option><option value="closed">Encerradas</option><option value="cancelled">Canceladas</option></select>
+        <label className="people-reference-search"><Search aria-hidden="true" /><Input aria-label="Buscar colaborador" placeholder="Buscar colaborador ou matrícula" value={search} onChange={event=>setSearch(event.target.value)} /></label>
+        {hasFilters && <button type="button" className="people-absence-clear" onClick={clearFilters}>Limpar filtros</button>}
       </PeopleVacationReferenceFilters>}
       workspace={workspace}
-      actions={
-        manage && (
-          <Button
-            className="people-button"
-            onClick={() => setEditor({ entity: "absence" })}
-          >
+      actions={<>
+        {canPlanVacation && <Link className="people-absence-secondary-action" to={linkTo('/ferias', { novo: 'ferias', employee: filters.employee })}><CalendarPlus aria-hidden="true" />Planejar férias</Link>}
+        {manage && (
+          <Button className="people-button" onClick={() => setEditor({ entity: "absence" })}>
             <Plus className="size-4" />
-            Novo registro
+            Registrar ausência
           </Button>
-        )
-      }
+        )}
+      </>}
     >
-      <LegacyAbsenceNotice />
+      <section className="people-absence-kpis" aria-label="Resumo das ausências">
+        <AbsenceKpi tone="pink" icon={UserRound} label="Ocorrências no período" value={workspace.data ? rows.length : null} hint={hasFilters ? 'Com os filtros e a busca atuais' : 'Todas as ausências do recorte'} />
+        <AbsenceKpi tone="orange" icon={Clock3} label="Afastamentos em aberto" value={openLeaves} hint={manage ? 'Sem alta presumida' : 'Base insuficiente'} />
+        <AbsenceKpi tone="blue" icon={Users} label="Colaboradores com ausência" value={workspace.data ? affected : null} hint={`${metrics ? metrics.occurrences : counted.length} ocorrência(s) confirmada(s) no recorte`} />
+        <AbsenceKpi tone="purple" icon={Percent} label="Taxa de absenteísmo" value={metrics?.totals?.absenteeism_pct ?? null} unit="%"
+          badge={metrics?.pending ? <span className="people-absence-badge">Sem base</span> : null}
+          hint={!showHours ? 'Ative o cálculo de horas para ver a taxa' : metrics?.pending ? <>Faltam dados de jornada · <button type="button" className="people-absence-link" onClick={() => document.getElementById('absence-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>ver o que falta</button></> : 'Horas de faltas ÷ horas previstas, sem férias'} />
+      </section>
 
-      <div className="people-absence-metrics">
-        <PeopleStatCard
-          label="Ocorrências cadastradas"
-          icon={UserRound}
-          value={workspace.data ? rows.length : null}
-          hint="Nos filtros e na busca selecionados"
-        />
-        <PeopleStatCard
-          label="Afastamentos em aberto"
-          icon={Clock3}
-          value={
-            manage
-              ? rows.filter(
-                  (row) =>
-                    row.type === "afastamento" &&
-                    !row.ends_at &&
-                    row.status !== "cancelled",
-                ).length
-              : null
-          }
-          hint="Sem alta presumida"
-        />
-        <section className="people-hours-panel"><header><h2><BarChart3 aria-hidden="true" />Calcular impacto em horas</h2><button type="button" role="switch" aria-label="Calcular impacto em horas" aria-checked={showHours} onClick={()=>setShowHours(value=>!value)} className="people-hours-switch"><span /></button></header><div className="people-hours-values"><div><p>Horas indisponíveis</p><strong>{fmtNumber(metrics?.totals?.absence_hours)} <small>h</small></strong><p>Soma do período selecionado.</p></div><div><p>Horas previstas na escala</p><strong>{fmtNumber(metrics?.totals?.scheduled_hours)} <small>h</small></strong><p>No período selecionado.</p></div></div>{!showHours&&<p className="people-hours-pending">Ative o cálculo para consultar as horas deste recorte.</p>}</section>
-      </div>
-      {metrics && <PeopleAbsenteeism metrics={metrics} />}
-      {selectedId&&workspace.data&&<section className="people-absence-selected" aria-label="Ausência selecionada">{selectedAbsence?<><div><strong>{isManualReportAbsence(selectedAbsence)?absencePersonName(data,selectedAbsence):personForEmployment(data,selectedAbsence.employment_id,selectedAbsence.employee_id).name}</strong><p>{isManualReportAbsence(selectedAbsence)?'Relatório manual':'Registro de ausência'} · {isManualReportAbsence(selectedAbsence)?civilDate(selectedAbsence.started_on):instantLabel(selectedAbsence.starts_at)} · Revisão {selectedAbsence.revision}</p></div>{isManualReportAbsence(selectedAbsence)?<Link to={manualAbsenceReportLink(selectedAbsence)}>Abrir relatório de origem</Link>:manage&&<Button variant="outline" onClick={()=>setEditor({entity:'absence',record:selectedAbsence})}>Editar registro selecionado</Button>}</>:<p>O registro indicado não está disponível neste recorte autorizado. Confira o período e os filtros.</p>}</section>}
-      <PeoplePanel
-        title="Registros de ausência"
-        description="A visão operacional omite subcategorias e informações médicas."
-      >
-        <PeopleTable
-          rows={rows}
-          columns={[
-            {
-              key: "person",
-              label: "Colaborador",
-              render: (row) => isManualReportAbsence(row) ? <span>{absencePersonName(data, row)}{row.identity_status === 'pending' && <span className="block text-xs text-muted-foreground">Vínculo a conferir no relatório</span>}</span> : personForEmployment(data, row.employment_id, row.employee_id).name,
-            },
-            {
-              key: 'source', label: 'Origem', render: row => isManualReportAbsence(row) ? <span><Link className="people-absence-origin" to={manualAbsenceReportLink(row)}><FileText aria-hidden="true" />Relatório manual</Link><span className="people-absence-source-details block text-xs text-muted-foreground">{row.cell_name} · {row.shift}{row.reported_hours != null ? ` · ${row.reported_hours} h informadas` : ''}</span></span> : 'Registro de ausência',
-            },
-            {
-              key: "type",
-              label: "Categoria",
-              render: (row) =>
-                manage
-                  ? ABSENCE_LABELS[row.type] || "Indisponibilidade"
-                  : "Indisponibilidade",
-            },
-            {
-              key: "starts_at",
-              label: "Início",
-              render: (row) => isManualReportAbsence(row) ? civilDate(row.started_on) : instantLabel(row.starts_at),
-            },
-            {
-              key: "ends_at",
-              label: "Fim",
-              render: (row) =>
-                isManualReportAbsence(row) && row.ends_at ? (
-                  row.type === 'afastamento' ? `Retorno em ${civilDate(row.ended_on)}` : `Dia produtivo ${civilDate(row.started_on)}`
-                ) : row.ends_at ? (
-                  instantLabel(row.ends_at)
-                ) : (
-                  <PeopleStatus status="open">Em aberto</PeopleStatus>
-                ),
-            },
-            {
-              key: "expected_return_at",
-              label: "Retorno previsto",
-              render: (row) => instantLabel(row.expected_return_at),
-            },
-            {
-              key: "actual_return_at",
-              label: "Retorno confirmado",
-              render: (row) => instantLabel(row.actual_return_at),
-            },
-            {
-              key: "status",
-              label: "Situação",
-              render: (row) => <PeopleStatus status={row.status} />,
-            },
-            ...(manage
-              ? [
-                  {
-                    key: "actions",
-                    label: "Ações",
-                    render: (row) => isManualReportAbsence(row) ? <div className="people-absence-actions"><Link aria-label="Abrir relatório de origem" title="Abrir relatório de origem" to={manualAbsenceReportLink(row)}><Eye aria-hidden="true" /><span className="sr-only">Abrir relatório de origem</span></Link><Popover><PopoverTrigger asChild><button type="button" className="people-absence-info-trigger" aria-label={'Mais informações de '+absencePersonName(data,row)}><MoreHorizontal aria-hidden="true" /></button></PopoverTrigger><PopoverContent align="end" side="top" collisionPadding={12} className="people-absence-info-popover" aria-label={'Informações de '+absencePersonName(data,row)}><p>Relatório manual · Revisão {row.revision}<br />{row.cell_name} · {row.shift}</p></PopoverContent></Popover></div> : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setEditor({ entity: "absence", record: row })
-                        }
-                      >
-                        <Pencil className="size-4" /><span className="sr-only">Editar / encerrar</span>
-                      </Button>
-                    ),
+      <div className="people-absence-layout">
+        <div className="people-absence-main">
+          {selectedId&&workspace.data&&<section className="people-absence-selected" aria-label="Ausência selecionada">{selectedAbsence?<><div><strong>{nameOf(selectedAbsence)}</strong><p>{isManualReportAbsence(selectedAbsence)?'Relatório manual':'Registro de ausência'} · {isManualReportAbsence(selectedAbsence)?civilDate(selectedAbsence.started_on):instantLabel(selectedAbsence.starts_at)} · Revisão {selectedAbsence.revision}</p></div>{isManualReportAbsence(selectedAbsence)?<Link to={manualAbsenceReportLink(selectedAbsence)}>Abrir relatório de origem</Link>:manage&&<Button variant="outline" onClick={()=>setEditor({entity:'absence',record:selectedAbsence})}>Editar registro selecionado</Button>}</>:<p>O registro indicado não está disponível neste recorte autorizado. Confira o período e os filtros.</p>}</section>}
+          <PeoplePanel
+            title="Registros de ausência"
+            description={`${tableRows.length} registro(s) no período · a visão operacional omite subcategorias e informações médicas.`}
+            className="people-absence-records"
+            actions={manage && rows.length > 0 && <div className="people-absence-type-filter" role="group" aria-label="Filtrar por tipo">
+              {TYPE_FILTERS.map(([value, label]) => <button key={value || 'all'} type="button" aria-pressed={typeFilter === value} onClick={() => setTypeFilter(value)}>{label}<span>{value ? rows.filter(row => row.type === value).length : rows.length}</span></button>)}
+            </div>}
+          >
+            <PeopleTable
+              rows={tableRows}
+              columns={[
+                {
+                  key: "person",
+                  label: "Colaborador",
+                  render: (row) => {
+                    const manual = isManualReportAbsence(row);
+                    const name = nameOf(row);
+                    return <span className="people-absence-person">
+                      <i aria-hidden="true">{initials(name)}</i>
+                      <span>
+                        <strong>{name}</strong>
+                        {manual && row.identity_status === 'pending' && <span className="people-absence-person-note">Vínculo a conferir no relatório</span>}
+                        <span className="people-absence-person-meta">
+                          {manual ? <><Link className="people-absence-origin" to={manualAbsenceReportLink(row)}><FileText aria-hidden="true" />Relatório manual</Link><span className="people-absence-source-details"> · {row.cell_name} · {row.shift}{row.reported_hours != null ? ` · ${row.reported_hours} h informadas` : ''}</span></> : 'Registro de ausência'}
+                        </span>
+                      </span>
+                    </span>;
                   },
-                ]
-              : []),
-          ]}
-          empty="Nenhuma ausência cadastrada no período. Falta de leitura não é prova de ausência."
-        />
-      </PeoplePanel>
-      <details className="people-absence-method"><summary>Buscar colaborador e orientações</summary><label>Buscar colaborador<input className="people-field" aria-label="Buscar colaborador" placeholder="Nome ou matrícula" value={search} onChange={event=>setSearch(event.target.value)} /></label>
-      <Notice
-        methodology title="Intervalos e retorno"
-        text="Relatórios manuais salvos aparecem nesta lista e são corrigidos no relatório de origem. O retorno encerra o afastamento a partir do dia informado. Horas parciais sem horário e nomes sem vínculo confirmado exigem conferência antes do cálculo de disponibilidade."
-      />
-      <Notice
-        methodology title="Metodologia preservada"
-        text="Férias não entram automaticamente no numerador de faltas. Sem jornada validada, as horas e a taxa de absenteísmo permanecem indisponíveis; não são convertidas em zero."
-      />
-      </details>
+                },
+                {
+                  key: "type",
+                  label: "Tipo",
+                  render: (row) => <span className="people-absence-type" data-kind={manage ? row.type : 'hidden'}>{manage ? ABSENCE_LABELS[row.type] || "Indisponibilidade" : "Indisponibilidade"}</span>,
+                },
+                {
+                  key: "period",
+                  label: "Período",
+                  render: (row) => {
+                    const manual = isManualReportAbsence(row);
+                    const start = manual ? civilDate(row.started_on) : instantLabel(row.starts_at);
+                    const end = manual && row.ends_at
+                      ? (row.type === 'afastamento' ? `Retorno em ${civilDate(row.ended_on)}` : `Dia produtivo ${civilDate(row.started_on)}`)
+                      : row.ends_at ? instantLabel(row.ends_at) : null;
+                    const detail = periodDetail(row);
+                    return <span className="people-absence-period">
+                      <span><strong>{start}</strong> → {end ? <strong>{end}</strong> : <PeopleStatus status="open">Em aberto</PeopleStatus>}</span>
+                      {detail && <small>{detail}</small>}
+                    </span>;
+                  },
+                },
+                {
+                  key: "status",
+                  label: "Situação",
+                  render: (row) => <PeopleStatus status={row.status} />,
+                },
+                ...(manage
+                  ? [
+                      {
+                        key: "actions",
+                        label: "Ações",
+                        render: (row) => isManualReportAbsence(row) ? <div className="people-absence-actions"><Link aria-label="Abrir relatório de origem" title="Abrir relatório de origem" to={manualAbsenceReportLink(row)}><Eye aria-hidden="true" /><span className="sr-only">Abrir relatório de origem</span></Link><Popover><PopoverTrigger asChild><button type="button" className="people-absence-info-trigger" aria-label={'Mais informações de '+absencePersonName(data,row)}><MoreHorizontal aria-hidden="true" /></button></PopoverTrigger><PopoverContent align="end" side="top" collisionPadding={12} className="people-absence-info-popover" aria-label={'Informações de '+absencePersonName(data,row)}><p>Relatório manual · Revisão {row.revision}<br />{row.cell_name} · {row.shift}</p></PopoverContent></Popover></div> : (
+                          <div className="people-absence-actions">
+                            {row.type === 'afastamento' && !row.ends_at && row.status !== 'cancelled' && (
+                              <button type="button" className="people-absence-return" onClick={() => setEditor({ entity: "absence", record: row })}>
+                                <Undo2 aria-hidden="true" />Registrar retorno
+                              </button>
+                            )}
+                            <Button variant="ghost" size="sm" title="Editar / encerrar" onClick={() => setEditor({ entity: "absence", record: row })}>
+                              <Pencil className="size-4" /><span className="sr-only">Editar / encerrar</span>
+                            </Button>
+                          </div>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+              empty={typeFilter ? "Nenhuma ausência deste tipo no período." : "Nenhuma ausência cadastrada no período. Falta de leitura não é prova de ausência."}
+            />
+          </PeoplePanel>
+          {workspace.data && !filters.invalid && <PeopleAbsenceCalendar rows={rows} from={filters.from} to={filters.to} byDay={metrics?.byDay} showTypes={manage} />}
+        </div>
+
+        <aside className="people-absence-side" aria-label="Indicadores e orientações">
+          {metrics?.pending && (
+            <section id="absence-setup" className="people-absence-setup" aria-label="Dados que faltam para a taxa">
+              <h2>Taxa de absenteísmo indisponível</h2>
+              <p>Falta de dados não equivale a 0%. Confira estes cadastros para liberar a taxa e as horas:</p>
+              <ul>
+                <li>Jornadas dos colaboradores no período</li>
+                <li>Vínculos com célula e turno</li>
+                <li>Horários de início e fim das ausências</li>
+                <li>Permissão para consultar a classificação</li>
+              </ul>
+              {(!workspace.user || canUserViewRoute(workspace.user, '/capacidade-pessoas')) && <Link to={linkTo('/capacidade-pessoas')}>Abrir cadastros de capacidade →</Link>}
+            </section>
+          )}
+
+          <PeoplePanel
+            title="Indicadores de absenteísmo"
+            description="Horas do período, célula, turno e colaboradores dos filtros."
+            className="people-absence-indicators"
+            actions={<button type="button" role="switch" aria-label="Calcular impacto em horas" title="Calcular impacto em horas" aria-checked={showHours} onClick={()=>setShowHours(value=>!value)} className="people-hours-switch"><span /></button>}
+          >
+            {metrics ? <>
+              <div className="people-absence-hours">
+                <AbsenceKpi compact tone="pink" icon={Clock3} label="Horas de faltas" value={metrics.totals.absence_hours} unit="h" hint="Faltas integrais e parciais" />
+                <AbsenceKpi compact tone="orange" icon={CalendarClock} label="Horas em afastamento" value={metrics.totals.leave_hours} unit="h" hint="Fora do índice de faltas" />
+                <AbsenceKpi compact tone="blue" icon={Palmtree} label="Horas em férias" value={metrics.totals.vacation_hours} unit="h" hint="Indisponibilidade planejada" />
+                <AbsenceKpi compact tone="slate" icon={Users} label="Horas previstas, sem férias" value={metrics.totals.expected_hours} unit="h" hint="Jornada menos pausas e férias" />
+              </div>
+              <p className="people-absence-footnote">Na escala: <strong>{fmtNumber(metrics.totals.scheduled_hours)} h</strong> no período. Férias e afastamentos não entram nas horas de faltas; períodos sobrepostos da mesma pessoa contam uma vez.</p>
+            </> : <p className="people-absence-footnote">Ative o cálculo para consultar as horas deste recorte.</p>}
+          </PeoplePanel>
+
+          {metrics && (
+            <section className="people-panel people-absence-cells" aria-label="Absenteísmo por célula e turno">
+              <header className="people-panel-heading"><div><h2>Por célula e turno</h2></div></header>
+              {metrics.byCellShift.length ? (
+                <table className="people-table">
+                  <thead><tr><th scope="col">Célula · turno</th><th scope="col" className="text-right">Faltas</th><th scope="col" className="text-right">Taxa</th></tr></thead>
+                  <tbody>{metrics.byCellShift.map(row => <tr key={row.id}><th scope="row">{row.label}</th><td className="text-right">{row.known ? `${fmtNumber(row.absence_hours)} h` : '—'}</td><td className="text-right">{row.absenteeism_pct == null ? '—' : `${fmtNumber(row.absenteeism_pct)}%`}</td></tr>)}</tbody>
+                </table>
+              ) : <p className="people-absence-footnote">Nenhuma jornada neste recorte.</p>}
+            </section>
+          )}
+
+          <LegacyAbsenceNotice />
+
+          <details className="people-absence-method">
+            <summary><Info aria-hidden="true" />Orientações sobre os registros</summary>
+            <Notice
+              methodology title="Intervalos e retorno"
+              text="Relatórios manuais salvos aparecem nesta lista e são corrigidos no relatório de origem. O retorno encerra o afastamento a partir do dia informado. Horas parciais sem horário e nomes sem vínculo confirmado exigem conferência antes do cálculo de disponibilidade."
+            />
+            <Notice
+              methodology title="Metodologia preservada"
+              text="Férias não entram automaticamente no numerador de faltas. Sem jornada validada, as horas e a taxa de absenteísmo permanecem indisponíveis; não são convertidas em zero."
+            />
+          </details>
+        </aside>
+      </div>
       {editor && manage && (
         <PeopleRecordEditor
           key={editor.record?.id || "new"}

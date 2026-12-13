@@ -34,7 +34,7 @@ describe('absence reference layout preserves authorized facts',()=>{
   fireEvent.change(screen.getByLabelText('Buscar colaborador'),{target:{value:'00123'}});
   expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('Ana');
   expect(screen.getByText('Taxa de absenteísmo').closest('.people-kpi')).toHaveTextContent('50%');
-  expect(screen.getByText('Horas indisponíveis').parentElement.querySelector('strong')).toHaveTextContent('4 h');
+  expect(screen.getByText('Horas de faltas',{selector:'.people-kpi-label'}).closest('.people-kpi').querySelector('strong')).toHaveTextContent('4h');
  });
  it('shows an after-midnight absence and its hours under the night shift work date',()=>{
   state.data.absences=[{...state.data.absences[0],starts_at:'2026-11-03T04:00:00Z',ends_at:'2026-11-03T06:00:00Z'}];
@@ -65,5 +65,28 @@ describe('absence reference layout preserves authorized facts',()=>{
   expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('não está disponível neste recorte autorizado');
   expect(screen.queryByRole('button',{name:'Editar registro selecionado'})).not.toBeInTheDocument();
   expect(state.calls.every(options=>!Object.hasOwn(options,'absence'))).toBe(true);
+ });
+ it('filters the records by type, draws the period calendar and opens the editor from the header',async()=>{
+  mount('/ausencias?from=2026-11-01&to=2026-11-30');
+  const records=screen.getByText('Registros de ausência').closest('.people-panel');
+  fireEvent.click(screen.getByRole('button',{name:/^Faltas parciais/}));
+  expect(records).toHaveTextContent('Ana');
+  expect(records).not.toHaveTextContent('Bruno');
+  fireEvent.click(screen.getByRole('button',{name:/^Todos/}));
+  expect(records).toHaveTextContent('Bruno');
+  const calendar=screen.getByRole('region',{name:'Calendário de ausências'});
+  expect(calendar.querySelectorAll('ol li:not(.is-blank)')).toHaveLength(30);
+  expect(screen.getByLabelText(/^02\/11\/2026: 1 falta/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/^03\/11\/2026: 1 falta parcial/)).toBeInTheDocument();
+  expect(screen.getByRole('link',{name:'Planejar férias'})).toHaveAttribute('href',expect.stringContaining('/ferias?'));
+  fireEvent.click(screen.getByRole('button',{name:'Registrar ausência'}));
+  expect(screen.getByRole('dialog',{name:'Editor de ausência'})).toHaveTextContent('new');
+ });
+ it('clears search and URL filters together',()=>{
+  mount('/ausencias?from=2026-11-01&to=2026-11-30&employee=ana');
+  expect(screen.getByText('Ocorrências no período').closest('.people-kpi').querySelector('strong')).toHaveTextContent('1');
+  fireEvent.click(screen.getByRole('button',{name:'Limpar filtros'}));
+  expect(screen.getByText('Ocorrências no período').closest('.people-kpi').querySelector('strong')).toHaveTextContent('2');
+  expect(screen.queryByRole('button',{name:'Limpar filtros'})).not.toBeInTheDocument();
  });
 });
