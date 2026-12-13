@@ -98,7 +98,6 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.people-kpi').filter({ has: page.getByText('Horas de faltas', { exact: true }) }).locator('strong')).toHaveText('12h');
     await page.getByRole('heading', { name: 'Indicadores de absenteísmo', exact: true }).scrollIntoViewIfNeeded();
     await capture('absenteismo');
-    await page.getByText('Buscar colaborador e orientações', { exact: true }).click();
     await page.getByLabel('Buscar colaborador', { exact: true }).fill('QA-0009');
     await expect(page.locator('.people-kpi').filter({ has: page.getByText('Taxa de absenteísmo', { exact: true }) }).locator('strong')).toHaveText('25%');
     await expect(page.locator('.people-kpi').filter({ has: page.getByText('Horas de faltas', { exact: true }) }).locator('strong')).toHaveText('4h');

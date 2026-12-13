@@ -20,8 +20,13 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
   await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
   await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
   if (phase === 'after' && width > 767) {
-    const gap = await page.locator('.productivity-charts').evaluate(element => element.getBoundingClientRect().top - document.querySelector('[data-testid=executive-kpis]').getBoundingClientRect().bottom);
-    expect(gap).toBeLessThanOrEqual(18);
+    // O painel Produção × meta (7 dias) fica entre os cards e a grade: cada um segue o anterior sem vão.
+    const gaps = await page.locator('.productivity-charts').evaluate(element => {
+      const kpis = document.querySelector('[data-testid=executive-kpis]').getBoundingClientRect();
+      const trend = document.querySelector('[data-testid=goal-trend-panel]')?.getBoundingClientRect();
+      return trend ? [trend.top - kpis.bottom, element.getBoundingClientRect().top - trend.bottom] : [element.getBoundingClientRect().top - kpis.bottom];
+    });
+    for (const gap of gaps) expect(gap).toBeLessThanOrEqual(18);
   }
   if (phase === 'after') {
     await page.locator('.productivity-origin >summary').click();
@@ -108,8 +113,10 @@ if (phase === 'after') {
     expect(new Set(geometry.charts.map(chart => chart.y)).size).toBe(1);
     expect(geometry.charts[0].h).toBeGreaterThanOrEqual(320);
     expect(geometry.charts[0].h).toBeLessThanOrEqual(334);
-    expect(geometry.lots.y).toBeGreaterThanOrEqual(663);
-    expect(geometry.lots.y).toBeLessThanOrEqual(691);
+    // Com o painel Produção × meta acima da grade, os lotes seguem logo abaixo da primeira linha de gráficos.
+    const lotsGap = geometry.lots.y - (geometry.charts[0].y + geometry.charts[0].h);
+    expect(lotsGap).toBeGreaterThanOrEqual(4);
+    expect(lotsGap).toBeLessThanOrEqual(28);
     expect(geometry.lots.h).toBeGreaterThanOrEqual(320);
     expect(geometry.lots.h).toBeLessThanOrEqual(334);
     const labels = workspace.locator('[data-panel-id="cellChart"] .reference-chart-tick');
