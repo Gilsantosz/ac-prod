@@ -189,7 +189,8 @@
 .productivity-tv .modern-chart-header { padding-right: 0; }
 .productivity-tv .modern-chart-title { font-size: clamp(14px, 1.16vw, 21px); }
 .productivity-tv .modern-chart-subtitle { font-size: clamp(11px, .9vw, 15px); }
-.productivity-tv .dashboard-panel-grid { gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.productivity-tv .dashboard-panel-grid { gap: 12px; grid-template-columns: repeat(var(--panel-count, 4), minmax(0, 1fr)); }
+.productivity-tv[data-tv-layout="all"] .dashboard-panel-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .productivity-tv .dashboard-panel-grid > .dashboard-sortable-panel { height: 300px; }
 .productivity-tv .dashboard-panel-grid > :is([data-panel-size="full"], :only-child) { grid-column: 1 / -1; }
 .productivity-tv[data-tv-layout="all"] .dashboard-panel-grid > .dashboard-sortable-panel {
@@ -350,7 +351,7 @@
   .productivity-tv:not([data-tv-layout="all"]) .dashboard-panel-grid > .dashboard-sortable-panel { height: auto; min-height: 0; }
 }
 @media (max-width: 1179px) {
-  .productivity-tv .dashboard-panel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .productivity-tv .dashboard-panel-grid, .productivity-tv[data-tv-layout="all"] .dashboard-panel-grid { grid-template-columns: repeat(min(2, var(--panel-count, 2)), minmax(0, 1fr)); }
 }
 @media (max-width: 940px) {
   .productivity-tv-header { grid-template-columns: 1fr; }
@@ -420,3 +421,12 @@
 .productivity-tv-brand { flex: 1 1 auto; }
 .report-dashboard.dashboard-tv .report-executive .executive-kpi-value { font-size: clamp(42px, 4vw, 64px); }
 .report-dashboard.dashboard-tv .report-executive .executive-kpi-value[data-empty="true"] { opacity: .6; }
+
+/* TV: cada página ocupa a tela toda e o texto acompanha o tamanho da tela. */
+.productivity-tv .report-executive-title h2 { font-size: clamp(13px, 1.25vw, 22px); }
+.productivity-tv .report-executive .executive-kpi-note, .productivity-tv .report-metric-unit, .productivity-tv .report-metric-warning { font-size: clamp(11px, .95vw, 17px); line-height: 1.3; }
+.productivity-tv .productivity-lot-table > header h3 { font-size: clamp(16px, 1.4vw, 26px); }
+.productivity-tv .productivity-lot-table :is(th, td) { padding-block: clamp(8px, 1.4vh, 18px); font-size: clamp(13px, 1.15vw, 21px); }
+.productivity-tv .productivity-lot-progress i { width: clamp(60px, 9vw, 200px); height: 9px; }
+.productivity-tv .productivity-lot-totals dd { font-size: clamp(16px, 1.4vw, 26px); }
+.productivity-tv .productivity-lot-totals dt { font-size: clamp(11px, .9vw, 16px); }

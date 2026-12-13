@@ -20,13 +20,8 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
   await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
   await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
   if (phase === 'after' && width > 767) {
-    // O painel Produção × meta (7 dias) fica entre os cards e a grade: cada um segue o anterior sem vão.
-    const gaps = await page.locator('.productivity-charts').evaluate(element => {
-      const kpis = document.querySelector('[data-testid=executive-kpis]').getBoundingClientRect();
-      const trend = document.querySelector('[data-testid=goal-trend-panel]')?.getBoundingClientRect();
-      return trend ? [trend.top - kpis.bottom, element.getBoundingClientRect().top - trend.bottom] : [element.getBoundingClientRect().top - kpis.bottom];
-    });
-    for (const gap of gaps) expect(gap).toBeLessThanOrEqual(18);
+    const gap = await page.locator('.productivity-charts').evaluate(element => element.getBoundingClientRect().top - document.querySelector('[data-testid=executive-kpis]').getBoundingClientRect().bottom);
+    expect(gap).toBeLessThanOrEqual(18);
   }
   if (phase === 'after') {
     await page.locator('.productivity-origin >summary').click();
@@ -65,6 +60,9 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
       expect(bounds.gap).toBeLessThanOrEqual(18);
     }
   }
+  // A página 1 da TV é Produção × meta (7 dias); a distribuição por célula está na página 2.
+  await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();
+  await page.getByRole('button', { name: 'Próximo', exact: true }).click();
   if (phase === 'after') await expect.poll(() => page.locator('.production-mix-visual').evaluate(element => {
     const svg = element.querySelector('svg'), total = element.querySelector('.production-mix-total');
     if (!svg || !total) return 9999;
@@ -98,7 +96,7 @@ if (phase === 'after') {
       };
       const cards = [...element.querySelectorAll('.report-executive-card')].map(bounds);
       const charts = ['cellChart', 'productionMix', 'shiftChart', 'hourly'].map(id => bounds(element.querySelector(`[data-panel-id="${id}"]`)));
-      return { width: surface.width, cards, charts, lots: bounds(element.querySelector('[data-panel-id="generalLotProgress"]')) };
+      return { width: surface.width, cards, charts, trend: bounds(element.querySelector('[data-panel-id="goalTrend"]')), lots: bounds(element.querySelector('[data-panel-id="generalLotProgress"]')) };
     });
     expect(geometry.width).toBe(1784);
     expect(geometry.cards).toHaveLength(4);
@@ -113,7 +111,8 @@ if (phase === 'after') {
     expect(new Set(geometry.charts.map(chart => chart.y)).size).toBe(1);
     expect(geometry.charts[0].h).toBeGreaterThanOrEqual(320);
     expect(geometry.charts[0].h).toBeLessThanOrEqual(334);
-    // Com o painel Produção × meta acima da grade, os lotes seguem logo abaixo da primeira linha de gráficos.
+    // Produção × meta (7 dias) abre a grade; a linha de gráficos e os lotes seguem logo abaixo.
+    expect(geometry.trend.y).toBeLessThan(geometry.charts[0].y);
     const lotsGap = geometry.lots.y - (geometry.charts[0].y + geometry.charts[0].h);
     expect(lotsGap).toBeGreaterThanOrEqual(4);
     expect(lotsGap).toBeLessThanOrEqual(28);
@@ -148,7 +147,8 @@ if (phase === 'after') {
     const fixture = await productivityReferenceFixture(page, baseURL);
     await page.goto('');
     const panels = page.locator('.dashboard-resizable-grid .dashboard-sortable-panel');
-    await expect(panels).toHaveCount(5);
+    await expect(panels).toHaveCount(6);
+    await expect(panels.first()).toHaveAttribute('data-panel-id', 'goalTrend');
     await expect(page.locator('[data-panel-id=shiftChart] .reference-chart-legend')).toContainText('Meta');
     await expect(page.locator('[data-panel-id=shiftChart] [data-goal-marker="1350"]')).toBeVisible();
     await page.locator('[data-panel-id=shiftChart] .recharts-bar-rectangle').first().hover();
@@ -165,14 +165,14 @@ if (phase === 'after') {
     await expect(dialog.locator('.productivity-layout-list >.productivity-layout-row')).toHaveCount(6);
     await expect(dialog.locator('.productivity-layout-options')).not.toHaveAttribute('open');
     await dialog.locator('.productivity-layout-options >summary').click();
-    await expect(dialog.getByRole('checkbox')).toHaveCount(10);
+    await expect(dialog.getByRole('checkbox')).toHaveCount(11);
     await expect(dialog.getByRole('button', { name: 'Restaurar grade de 4 colunas', exact: true })).toBeVisible();
     await dialog.locator('.productivity-layout-options >summary').click();
     await dialog.getByRole('checkbox', { name: 'Mostrar Distribuição por célula', exact: true }).uncheck();
     await dialog.getByRole('radio', { name: 'Largura total de Comparativo por célula', exact: true }).check();
     expect(fixture.preferenceWrites).toEqual([]);
     await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
-    await expect(panels).toHaveCount(5);
+    await expect(panels).toHaveCount(6);
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     await expect(dialog.getByRole('checkbox', { name: 'Mostrar Distribuição por célula', exact: true })).toBeChecked();
     await expect(dialog.getByRole('radio', { name: 'Normal de Comparativo por célula', exact: true })).toBeChecked();
@@ -180,7 +180,7 @@ if (phase === 'after') {
     await handle.focus(); await page.keyboard.press('Space');
     const dragging = dialog.locator('.productivity-layout-row.is-dragging');
     await expect(dragging).toBeVisible();
-    for (let step = 0; step < 3; step++) { const previous = await dragging.getAttribute('style'); await page.keyboard.press('ArrowUp'); await expect.poll(() => dragging.getAttribute('style')).not.toBe(previous); }
+    for (let step = 0; step < 4; step++) { const previous = await dragging.getAttribute('style'); await page.keyboard.press('ArrowUp'); await expect.poll(() => dragging.getAttribute('style')).not.toBe(previous); }
     await page.keyboard.press('Space');
     await expect.poll(() => dialog.locator('.productivity-layout-list >.productivity-layout-row').first().getAttribute('data-panel-id')).toBe('hourly');
     await dialog.getByRole('checkbox', { name: 'Mostrar Distribuição por célula', exact: true }).uncheck();
@@ -188,9 +188,9 @@ if (phase === 'after') {
     expect(fixture.preferenceWrites).toEqual([]);
     await dialog.getByRole('button', { name: 'Salvar configuração', exact: true }).click();
     await expect.poll(() => fixture.preferenceWrites.length).toBe(1);
-    expect(fixture.profile.dashboard_layout).toMatchObject({ order: ['hourly', 'cellChart', 'productionMix', 'shiftChart', 'generalLotProgress', 'weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'], hidden: expect.arrayContaining(['weeklyTrend', 'productionMix']), sizes: { cellChart: 'full' }, grid: { cellChart: { w: 12 } } });
+    expect(fixture.profile.dashboard_layout).toMatchObject({ order: ['hourly', 'goalTrend', 'cellChart', 'productionMix', 'shiftChart', 'generalLotProgress', 'weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'], hidden: expect.arrayContaining(['weeklyTrend', 'productionMix']), sizes: { cellChart: 'full' }, grid: { cellChart: { w: 12 } } });
     await page.reload();
-    await expect(panels).toHaveCount(4);
+    await expect(panels).toHaveCount(5);
     await expect(panels.first()).toHaveAttribute('data-panel-id', 'hourly');
     const hourly = panels.filter({ has: page.getByRole('heading', { name: 'Confirmações por hora', exact: true }) });
     const right = hourly.locator('.react-resizable-handle-e');
@@ -202,7 +202,7 @@ if (phase === 'after') {
     await page.mouse.move(south.x + south.width / 2, south.y + south.height / 2 + 64, { steps: 8 }); await page.mouse.up();
     await expect.poll(() => fixture.profile.dashboard_layout.grid.hourly.h).toBeGreaterThan(heightBeforeResize);
     const saved = structuredClone(fixture.profile.dashboard_layout);
-    await page.reload(); await expect(panels).toHaveCount(4);
+    await page.reload(); await expect(panels).toHaveCount(5);
     expect(fixture.profile.dashboard_layout).toEqual(saved);
     await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
     expect(fixture.businessWrites).toEqual([]); expect(fixture.state.mutations).toEqual([]);
@@ -220,12 +220,12 @@ if (phase === 'after') {
     fixture.profile.dashboard_layout = { order: legacyOrder, hidden: [], sizes: legacySizes, grid: gridById(buildPanelGrid(legacyOrder, legacySizes)) };
     await page.goto('');
     const normalPanels = page.locator('.dashboard-resizable-grid .dashboard-sortable-panel');
-    await expect(normalPanels).toHaveCount(5);
+    await expect(normalPanels).toHaveCount(6);
     await expect.poll(() => normalPanels.evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().x))).size)).toBe(4);
     expect(fixture.preferenceWrites).toEqual([]);
     fixture.profile.dashboard_layout = { order, hidden, sizes, grid };
     await page.reload();
-    await expect(page.locator('.dashboard-resizable-grid .dashboard-sortable-panel')).toHaveCount(5);
+    await expect(page.locator('.dashboard-resizable-grid .dashboard-sortable-panel')).toHaveCount(6);
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /Configurar painéis/i });
     await dialog.locator('.productivity-layout-options >summary').click();
@@ -237,7 +237,7 @@ if (phase === 'after') {
     await dialog.getByRole('button', { name: 'Restaurar grade de 4 colunas', exact: true }).click();
     await dialog.getByRole('button', { name: 'Salvar configuração', exact: true }).click();
     await expect.poll(() => fixture.preferenceWrites.length).toBe(1);
-    expect(fixture.profile.dashboard_layout).toMatchObject({ order, hidden, sizes });
+    expect(fixture.profile.dashboard_layout).toMatchObject({ order: ['goalTrend', ...order], hidden, sizes });
     expect(fixture.profile.dashboard_layout.grid.hourly).toMatchObject({ w: 3, h: 8 });
     expect(fixture.profile.dashboard_layout.grid.shiftChart.w).toBe(12);
     await page.reload();
@@ -254,18 +254,20 @@ if (phase === 'after') {
     const fixture = await productivityReferenceFixture(page, baseURL);
     await page.goto('quiosque');
     const indicator = page.getByTestId('tv-page-indicator');
-    await expect(indicator).toContainText('Painel 1 de 2');
+    await expect(indicator).toContainText('Painel 1 de 3');
+    await expect(page.getByTestId('goal-trend-panel')).toBeVisible();
     await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
     await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toHaveCount(1);
-    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 2 de 2');
+    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 2 de 3');
+    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 3 de 3');
     await expect(page.getByRole('table', { name: 'Andamento atual dos lotes PCP' })).toBeVisible();
     await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();
-    await page.clock.fastForward(40000); await expect(indicator).toContainText('Painel 2 de 2');
-    await page.getByRole('button', { name: 'Próximo', exact: true }).click(); await expect(indicator).toContainText('Painel 1 de 2');
-    await page.getByRole('button', { name: 'Anterior', exact: true }).click(); await expect(indicator).toContainText('Painel 2 de 2');
+    await page.clock.fastForward(40000); await expect(indicator).toContainText('Painel 3 de 3');
+    await page.getByRole('button', { name: 'Próximo', exact: true }).click(); await expect(indicator).toContainText('Painel 1 de 3');
+    await page.getByRole('button', { name: 'Anterior', exact: true }).click(); await expect(indicator).toContainText('Painel 3 de 3');
     await page.getByRole('button', { name: 'Alternar a cada 20 s', exact: true }).click();
-    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 1 de 2');
-    await page.getByLabel('Layout do modo TV', { exact: true }).selectOption('single'); await expect(indicator).toContainText('Painel 1 de 5');
+    await page.clock.fastForward(20000); await expect(indicator).toContainText('Painel 1 de 3');
+    await page.getByLabel('Layout do modo TV', { exact: true }).selectOption('single'); await expect(indicator).toContainText('Painel 1 de 6');
     await page.getByLabel('Layout do modo TV', { exact: true }).selectOption('all'); await expect(indicator).toContainText('Painel 1 de 1');
     await expect(page.getByRole('button', { name: 'Próximo', exact: true })).toBeDisabled();
     await page.getByLabel('Layout do modo TV', { exact: true }).selectOption('standard');
@@ -307,6 +309,10 @@ if (phase === 'after') {
     const fixture = await productivityReferenceFixture(page, baseURL);
     await page.goto('quiosque');
     await expect(page.getByTestId('tv-brand-heading')).toHaveText('LSM');
+    // A página 1 é Produção × meta (7 dias); os quatro gráficos vêm na página 2.
+    await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();
+    await page.getByRole('button', { name: 'Próximo', exact: true }).click();
+    await expect(page.getByTestId('tv-page-indicator')).toContainText('Painel 2 de 3');
     await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('1.240');
     await expect(page.locator('[data-kpi="target"] .executive-kpi-value')).toHaveText('1.600');
     await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
