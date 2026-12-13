@@ -119,6 +119,11 @@ describe("native people screens", () => {
     expect(screen.getAllByText('Ana Silva').length).toBeGreaterThan(0);
     if (Component === VacationPlanning) expect(screen.getByRole('tab', { name: 'Reservas da equipe' })).toHaveAttribute('aria-selected', 'true');
   });
+  it('vindo da Capacidade, "Planejar férias" abre o planejamento com a pessoa ligada ao operador', async () => {
+    state.data.employees[0].operator_id = 'op-ana';
+    render(tree(<VacationPlanning />, '/ferias?novo=ferias&operator=op-ana&sector=lsm'));
+    expect(await screen.findByLabelText('Colaborador', { selector: 'select' })).toHaveValue('person');
+  });
   it('keeps complete vacation history static while cell, shift and person search still filter the authorized records', async () => {
     const user = userEvent.setup();
     state.data.allocations = [{ id: 'allocation', employee_id: 'person', employment_id: 'employment', cell_id: 'cut', cell_name: 'Corte', shift: '1º Turno', valid_from: '2000-01-01' }];

@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, ExternalLink, Loader2, X } from "lucide-react";
+import "./capacityEngine.css";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/people/PeopleShared";
 import {
@@ -26,6 +28,44 @@ const DAYS_SHOWN = 14;
 const WEEKDAY = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const dayLabel = (iso) => `${WEEKDAY[new Date(`${iso}T12:00:00Z`).getUTCDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const shortDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+// Cada tipo tem uma só origem. Férias: Planejamento de férias. Faltas, atrasos, saídas, atestados e afastamentos:
+// apontamentos de absenteísmo (página Ausências e relatório diário). O calendário mostra o que veio de lá e leva até lá;
+// só folga e treinamento, que não existem nos apontamentos, são lançados aqui.
+const VACATIONS = { path: "/ferias", create: "ferias", name: "Planejamento de férias", action: "Planejar férias" };
+const ABSENTEEISM = { path: "/ausencias", create: "ausencia", name: "apontamentos de absenteísmo", action: "Registrar ausência" };
+const ABSENTEEISM_TYPE = { falta: "falta", atestado: "falta", atraso: "falta_parcial", falta_parcial: "falta_parcial", saida_antecipada: "falta_parcial", afastamento: "afastamento" };
+export const sourceOfKind = (kind) => (kind === "ferias" ? VACATIONS : ABSENTEEISM_TYPE[kind] ? ABSENTEEISM : null);
+export const LOCAL_KINDS = ABSENCE_KINDS.filter((k) => !sourceOfKind(k.kind));
+
+/** Endereço da tela de origem do tipo: para registrar (create) ou para conferir o registro. */
+export function sourcePageUrl({ kind, operatorId, sectorId, date, create = false } = {}) {
+  const source = sourceOfKind(kind);
+  if (!source) return null;
+  const params = new URLSearchParams();
+  if (create) params.set("novo", source.create);
+  if (operatorId) params.set("operator", operatorId);
+  if (source === ABSENTEEISM && date) {
+    if (create) { params.set("dia", date); params.set("tipo", ABSENTEEISM_TYPE[kind]); }
+    else { params.set("from", date); params.set("to", date); }
+  }
+  if (sectorId) params.set("sector", sectorId);
+  return `${source.path}?${params}`;
+}
+const joinLabels = (labels) => (labels.length > 1 ? `${labels.slice(0, -1).join(", ")} ou ${labels[labels.length - 1]}` : labels[0] ?? "");
+
+/** Quantas ausências de cada tipo aparecem no período e quem tem alguma dos tipos escolhidos. */
+export function summarizeAbsenceKinds(cells, kinds = new Set()) {
+  const ids = new Map();
+  const operators = new Set();
+  for (const [key, list] of cells) {
+    for (const absence of list) {
+      if (!ids.has(absence.kind)) ids.set(absence.kind, new Set());
+      ids.get(absence.kind).add(absence.id);
+      if (kinds.has(absence.kind)) operators.add(key.slice(0, key.lastIndexOf("|")));
+    }
+  }
+  return { counts: new Map([...ids].map(([kind, set]) => [kind, set.size])), operators };
+}
 
 // Pessoas agrupadas pela etapa da máquina em que estão na escala de hoje.
 export function groupOperatorsByStage(state, today = todayIso()) {
@@ -54,7 +94,10 @@ export default function AbsenceCalendar({ state, scopeKey }) {
   const [selected, setSelected] = useState(null); // { operatorId, date }
   const [draft, setDraft] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [routing, setRouting] = useState(null); // { kind, operatorId, date }: tipo que se registra na tela de origem
   const [saving, setSaving] = useState(false);
+  // Tipos marcados na legenda: com algum marcado, só aparecem as pessoas e as marcas desses tipos.
+  const [kinds, setKinds] = useState(() => new Set());
   const requestRef = useRef({ fingerprint: null, id: null });
   const canManage = state.permissions?.manage === true;
   const canApprove = state.permissions?.approve === true;
@@ -70,6 +113,19 @@ export default function AbsenceCalendar({ state, scopeKey }) {
   const timeZone = calendar.data?.timezone ?? "America/Sao_Paulo";
   const groups = useMemo(() => groupOperatorsByStage(state), [state]);
   const cells = useMemo(() => absencesByOperatorDay(calendar.data?.absences ?? [], days, timeZone), [calendar.data, days, timeZone]);
+  const filtering = kinds.size > 0;
+  const kindSummary = useMemo(() => summarizeAbsenceKinds(cells, kinds), [cells, kinds]);
+  const shownGroups = useMemo(() => (filtering
+    ? groups.map((g) => ({ ...g, operators: g.operators.filter((op) => kindSummary.operators.has(op.id)) })).filter((g) => g.operators.length)
+    : groups), [filtering, groups, kindSummary]);
+  const shownCount = shownGroups.reduce((sum, g) => sum + g.operators.length, 0);
+  const kindLabels = ABSENCE_KINDS.filter((k) => kinds.has(k.kind)).map((k) => k.label);
+  const toggleKind = (kind) => setKinds((current) => {
+    const next = new Set(current);
+    if (next.has(kind)) next.delete(kind);
+    else next.add(kind);
+    return next;
+  });
   const dayTotals = useMemo(() => {
     const totals = new Map();
     for (const d of calendar.data?.days ?? []) {
@@ -92,7 +148,13 @@ export default function AbsenceCalendar({ state, scopeKey }) {
     if (!canManage) return;
     const meta = ABSENCE_BY_KIND[kind];
     setDetail(null);
-    setDraft({ kind, operatorId, date, days: kind === "ferias" ? 30 : 1, minutes: meta.mode === "minutes" ? 30 : "", time: String(shiftOf(operatorId)?.starts ?? "06:00").slice(0, 5), note: "" });
+    if (sourceOfKind(kind)) {
+      setDraft(null);
+      setRouting({ kind, operatorId, date });
+      return;
+    }
+    setRouting(null);
+    setDraft({ kind, operatorId, date, days: 1, minutes: meta.mode === "minutes" ? 30 : "", time: String(shiftOf(operatorId)?.starts ?? "06:00").slice(0, 5), note: "" });
   }
 
   function onCellKey(event, operatorId, date) {
@@ -161,13 +223,34 @@ export default function AbsenceCalendar({ state, scopeKey }) {
         <Button size="sm" variant="outline" aria-label="Próxima semana" onClick={() => setFrom(addDaysIso(from, 7))}><ChevronRight className="size-4" /></Button>
         <Button size="sm" variant="ghost" onClick={() => setFrom(mondayOf(todayIso()))}>Hoje</Button>
         {calendar.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Atualizando" />}
-        <ul className="ml-auto flex flex-wrap gap-2 text-xs text-muted-foreground" aria-label="Legenda e atalhos">
-          {ABSENCE_KINDS.map((k) => (
-            <li key={k.kind} className="inline-flex items-center gap-1"><span className={`inline-block size-2.5 rounded-sm ${k.color}`} />{k.label}{canManage && <kbd className="rounded border border-border px-1">{k.key}</kbd>}</li>
-          ))}
+        <ul className="capacity-legend ml-auto" aria-label="Filtrar por tipo de ausência">
+          {ABSENCE_KINDS.map((k) => {
+            const count = kindSummary.counts.get(k.kind) ?? 0;
+            return (
+              <li key={k.kind}>
+                <button type="button" aria-pressed={kinds.has(k.kind)} onClick={() => toggleKind(k.kind)} aria-label={`${k.label} (${k.key}): ${count} no período`}
+                  title={`${kinds.has(k.kind) ? "Tirar" : "Mostrar só"} ${k.label.toLowerCase()} (pode marcar vários tipos)`}>
+                  <span aria-hidden="true" className={`inline-block size-2.5 rounded-full ${k.color}`} />
+                  {k.label}
+                  <kbd>{k.key}</kbd>
+                  <span className="capacity-legend-count">{count}</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </div>
-      {canManage && <p className="text-xs text-muted-foreground">Clique num dia e tecle a letra do tipo (F falta, A atraso, P falta parcial, T atestado, V férias, G folga). Férias pedem só a data inicial e os dias. Atestado: só tipo e datas, nunca CID.</p>}
+      {filtering && (
+        <div className="capacity-filter-summary">
+          <span role="status">{shownCount ? `${shownCount} pessoa(s) com ${joinLabels(kindLabels).toLowerCase()} de ${shortDate(from)} a ${shortDate(to)}` : `Ninguém com ${joinLabels(kindLabels).toLowerCase()} de ${shortDate(from)} a ${shortDate(to)}`}</span>
+          <button type="button" onClick={() => setKinds(new Set())}>Mostrar todos os tipos</button>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Toque nos tipos da legenda para ver só essas ausências; dá para marcar vários de uma vez.
+        {" Faltas, atrasos, atestados e afastamentos vêm dos apontamentos de absenteísmo (Ausências e relatório diário); férias vêm do Planejamento de férias, e as que aguardam aprovação ficam tracejadas."}
+        {canManage && " Clique num dia e tecle a letra do tipo: F, A, P, S, T e X abrem o registro em Ausências, V abre o Planejamento de férias, já com a pessoa e o dia; G (folga) e R (treinamento) são lançados aqui."}
+      </p>
 
       {calendar.error ? (
         <Notice warning title="Não foi possível carregar o calendário" text={calendar.error.message} />
@@ -196,14 +279,18 @@ export default function AbsenceCalendar({ state, scopeKey }) {
                 })}
               </tr>
             </thead>
-            {groups.map((g) => (
+            {filtering && !shownCount && (
+              <tbody><tr><td colSpan={days.length + 1} className="p-4 text-center text-sm text-muted-foreground">Nenhuma ausência desses tipos nestas duas semanas.</td></tr></tbody>
+            )}
+            {shownGroups.map((g) => (
               <tbody key={g.label}>
                 <tr><th colSpan={days.length + 1} scope="colgroup" className="bg-muted/60 px-2 py-1 text-left text-xs font-semibold uppercase tracking-wide">{g.label}</th></tr>
                 {g.operators.map((op) => (
                   <tr key={op.id} className="border-t border-border">
                     <th scope="row" className="sticky left-0 z-10 max-w-48 truncate bg-card p-2 text-left font-normal">{op.name}<span className="ml-1 text-xs text-muted-foreground">{op.shift_code}</span></th>
                     {days.map((d) => {
-                      const list = cells.get(`${op.id}|${d}`) ?? [];
+                      const all = cells.get(`${op.id}|${d}`) ?? [];
+                      const list = filtering ? all.filter((a) => kinds.has(a.kind)) : all;
                       const isSel = selected?.operatorId === op.id && selected?.date === d;
                       return (
                         <td key={d} className="p-0.5">
@@ -213,7 +300,7 @@ export default function AbsenceCalendar({ state, scopeKey }) {
                             aria-label={`${op.name}, ${dayLabel(d)}${list.length ? `: ${list.map((a) => ABSENCE_BY_KIND[a.kind]?.label ?? "ausência").join(", ")}` : ""}`}
                             aria-selected={isSel}
                             onFocus={() => setSelected({ operatorId: op.id, date: d })}
-                            onClick={() => { setSelected({ operatorId: op.id, date: d }); if (list.length) { setDraft(null); setDetail(list[0]); } }}
+                            onClick={() => { setSelected({ operatorId: op.id, date: d }); if (list.length) { setDraft(null); setRouting(null); setDetail(list[0]); } }}
                             onKeyDown={(e) => onCellKey(e, op.id, d)}
                             className={`flex h-8 min-w-[3.25rem] items-center justify-center gap-0.5 rounded outline-none ${isSel ? "ring-2 ring-primary" : "focus-visible:ring-2 focus-visible:ring-primary"} ${list.length ? "cursor-pointer" : ""}`}
                           >
@@ -238,6 +325,33 @@ export default function AbsenceCalendar({ state, scopeKey }) {
         </div>
       )}
 
+      {routing && (() => {
+        const source = sourceOfKind(routing.kind);
+        const name = operatorsById.get(routing.operatorId)?.name ?? "Pessoa";
+        const label = ABSENCE_BY_KIND[routing.kind]?.label ?? "Ausência";
+        return (
+          <section aria-label="Registrar na tela de origem" className="rounded-lg border border-primary/40 bg-card p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-start gap-2">
+                <CalendarRange className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>
+                  <strong>{label} de {name} em {dayLabel(routing.date)}</strong> é registrada nos {source.name === "Planejamento de férias" ? "planos do Planejamento de férias, com saldo, período aquisitivo e aprovação" : "apontamentos de absenteísmo, a mesma base do relatório de ausências"}.
+                  {" "}Depois de salva lá, aparece aqui e entra no cálculo da linha.
+                </span>
+              </p>
+              <div className="flex gap-2">
+                <Button asChild size="sm">
+                  <Link to={sourcePageUrl({ kind: routing.kind, operatorId: routing.operatorId, sectorId: state.workspace?.id ?? state.sector_id, date: routing.date, create: true })}>
+                    <ExternalLink className="size-4" />{source.action}
+                  </Link>
+                </Button>
+                <Button size="sm" variant="ghost" aria-label="Fechar" onClick={() => setRouting(null)}><X className="size-4" /></Button>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
       {draft && (
         <section aria-label="Lançar ausência" className="rounded-lg border border-primary/50 bg-card p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -246,8 +360,8 @@ export default function AbsenceCalendar({ state, scopeKey }) {
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">Tipo
-              <select className="mt-1 block h-9 rounded-md border border-border bg-background px-2" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value, days: e.target.value === "ferias" ? 30 : draft.days || 1, minutes: ABSENCE_BY_KIND[e.target.value].mode === "minutes" ? draft.minutes || 30 : draft.minutes })}>
-                {ABSENCE_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+              <select className="mt-1 block h-9 rounded-md border border-border bg-background px-2" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value, days: draft.days || 1, minutes: ABSENCE_BY_KIND[e.target.value].mode === "minutes" ? draft.minutes || 30 : draft.minutes })}>
+                {LOCAL_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
               </select>
             </label>
             <label className="text-sm">{draftMeta.mode === "days" ? "Início" : "Dia"}
@@ -289,12 +403,23 @@ export default function AbsenceCalendar({ state, scopeKey }) {
             <p>
               <strong>{ABSENCE_BY_KIND[detail.kind]?.label ?? "Ausência"}</strong> de {detail.operator_name}: {new Date(detail.starts_at).toLocaleString("pt-BR", { timeZone, dateStyle: "short", timeStyle: "short" })} até {new Date(detail.ends_at).toLocaleString("pt-BR", { timeZone, dateStyle: "short", timeStyle: "short" })}
               {detail.status === "previa" && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">prévia</span>}
-              {detail.imported && <span className="ml-2 text-xs text-muted-foreground">(veio das telas antigas)</span>}
+              {detail.imported && <span className="ml-2 text-xs text-muted-foreground">({detail.kind === "ferias" ? "do Planejamento de férias" : "dos apontamentos de absenteísmo"})</span>}
               {detail.note && <span className="block text-xs text-muted-foreground">{detail.note}</span>}
             </p>
             <div className="flex gap-2">
-              {canApprove && detail.status === "previa" && <Button size="sm" disabled={saving} onClick={() => act(detail, "save", { status: "confirmada", kind: detail.kind })}>Confirmar</Button>}
-              {canManage && <Button size="sm" variant="outline" disabled={saving} onClick={() => act(detail, "cancel")}>Cancelar ausência</Button>}
+              {detail.imported ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link to={sourcePageUrl({ kind: detail.kind, operatorId: detail.operator_id, sectorId: state.workspace?.id ?? state.sector_id, date: selected?.date })}>
+                    <ExternalLink className="size-4" />
+                    {detail.kind === "ferias" ? (detail.status === "previa" ? "Aprovar no Planejamento de férias" : "Abrir no Planejamento de férias") : "Abrir nos apontamentos de absenteísmo"}
+                  </Link>
+                </Button>
+              ) : (
+                <>
+                  {canApprove && detail.status === "previa" && <Button size="sm" disabled={saving} onClick={() => act(detail, "save", { status: "confirmada", kind: detail.kind })}>Confirmar</Button>}
+                  {canManage && <Button size="sm" variant="outline" disabled={saving} onClick={() => act(detail, "cancel")}>Cancelar ausência</Button>}
+                </>
+              )}
               <Button size="sm" variant="ghost" aria-label="Fechar" onClick={() => setDetail(null)}><X className="size-4" /></Button>
             </div>
           </div>

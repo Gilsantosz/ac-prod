@@ -57,6 +57,23 @@ function AbsenceKpi({ label, value, unit, hint, icon: Icon, tone, badge, compact
   );
 }
 
+const ABSENCE_PRESET_TYPES = ['falta', 'falta_parcial', 'afastamento'];
+/** Cadastro pré-preenchido: dia inteiro (00h às 00h do dia seguinte) e tipo válido; o resto o usuário confere. */
+export function absencePreset({ employmentId, day, type } = {}) {
+  const preset = {};
+  if (employmentId) preset.employment_id = employmentId;
+  if (ABSENCE_PRESET_TYPES.includes(type)) preset.type = type;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day || '')) {
+    preset.starts_at = `${day}T00:00`;
+    if (preset.type !== 'afastamento') {
+      const next = new Date(`${day}T12:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 1);
+      preset.ends_at = `${next.toISOString().slice(0, 10)}T00:00`;
+    }
+  }
+  return preset;
+}
+
 export default function Absences() {
   return <PeopleScope component={AbsencePage} />;
 }
@@ -89,16 +106,19 @@ function AbsencePage() {
   const affected = metrics ? metrics.affected : new Set(counted.map(personOf).filter(Boolean)).size;
   const openLeaves = manage ? rows.filter(row => row.type === "afastamento" && !row.ends_at && row.status !== "cancelled").length : null;
   const nameOf = row => isManualReportAbsence(row) ? absencePersonName(data, row) : personForEmployment(data, row.employment_id, row.employee_id).name;
-  // Atalho "Registrar ausência" (?novo=ausencia): abre o cadastro já com o colaborador do filtro.
-  const requestedNew = new URLSearchParams(filters.query).get('novo') === 'ausencia';
+  // Atalho "Registrar ausência" (?novo=ausencia): abre o cadastro já com o colaborador do filtro. A página Capacidade
+  // manda o operador, o dia (?dia=AAAA-MM-DD) e o tipo (?tipo=falta|falta_parcial|afastamento) do calendário.
+  const newParams = new URLSearchParams(filters.query);
+  const requestedNew = newParams.get('novo') === 'ausencia';
   const loaded = !!workspace.data;
   useEffect(() => {
     if (!requestedNew || !loaded) return;
     if (manage) {
-      const employment = filters.employee ? (data.employments || []).find(row => row.employee_id === filters.employee && !['terminated', 'cancelled'].includes(row.status)) : null;
-      setEditor({ entity: 'absence', preset: employment ? { employment_id: employment.id } : {} });
+      const employeeId = filters.employee || (filters.operator && (data.employees || []).find(row => row.operator_id === filters.operator)?.id);
+      const employment = employeeId ? (data.employments || []).find(row => row.employee_id === employeeId && !['terminated', 'cancelled'].includes(row.status)) : null;
+      setEditor({ entity: 'absence', preset: absencePreset({ employmentId: employment?.id, day: newParams.get('dia'), type: newParams.get('tipo') }) });
     }
-    filters.setFilters({ novo: '' });
+    filters.setFilters({ novo: '', dia: '', tipo: '' });
   }, [requestedNew, loaded, manage]);
   const selectedId=new URLSearchParams(filters.query).get('absence');
   const selectedAbsence=selectedId?rows.find(row=>row.id===selectedId):null;
