@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRight, CalendarDays, Factory, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, CalendarDays, Factory, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
+import VisualIcon from "@/components/ui/VisualIcon";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/AuthContext";
@@ -10,6 +11,7 @@ import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { Notice, PeoplePageShell, PeopleScope } from "@/components/people/PeopleShared";
 import CapacitySetupWizard from "@/components/people/capacity/CapacitySetupWizard";
 import AbsenceCalendar from "@/components/people/capacity/AbsenceCalendar";
+import "@/components/people/capacity/capacityEngine.css";
 import MachineCapacityPanel from "@/components/people/MachineCapacityPanel";
 import ExportReportMenu from "@/components/reports/ExportReportMenu";
 import { createCapacityEngineReport } from "@/lib/capacityEngineReport";
@@ -214,32 +216,40 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
         <Notice title="Sem turno neste dia" text={`Não há ${shiftCode} programado em ${new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR")} (fim de semana, feriado ou turno fora dos dias configurados).`} />
       ) : (
         <>
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Metric label="Linha do turno" value={formatNumber(lineCapacity)} unit="peças" caption={data.bottleneck ? `Gargalo: ${stageLabel(data.bottleneck)}` : "Sem gargalo calculado"} />
-            <Metric label="Capas previstas" value={formatNumber(data.line_covers, 1)} unit="capas" caption={`${formatNumber(data.pieces_per_cover)} peças por capa`} />
-            <Metric label="Perda por ausências" value={formatNumber(loss)} unit="peças" caption={loss ? `${formatNumber(loss / piecesPerCover, 1)} capa(s) a menos que com todos presentes` : "Turno completo"} tone={loss ? "warning" : "ok"} />
-            <Metric label="Máquinas descobertas" value={uncovered.length} unit={`de ${machines.length}`} caption={uncovered.length ? uncovered.slice(0, 3).map((m) => m.machine_name).join(", ") : "Todas com operador"} tone={uncovered.length ? "warning" : "ok"} />
+          <dl className="capacity-metrics">
+            <Metric label="Linha do turno" visual={{ category: "management", kind: "pieces" }} value={formatNumber(lineCapacity)} unit="peças" caption={data.bottleneck ? `Gargalo: ${stageLabel(data.bottleneck)}` : "Sem gargalo calculado"} />
+            <Metric label="Capas previstas" visual={{ category: "cell", name: "capas" }} value={formatNumber(data.line_covers, 1)} unit="capas" caption={`${formatNumber(data.pieces_per_cover)} peças por capa`} />
+            <Metric label="Perda por ausências" visual={{ kind: "absence" }} value={formatNumber(loss)} unit="peças" caption={loss ? `${formatNumber(loss / piecesPerCover, 1)} capa(s) a menos que com todos presentes` : "Turno completo"} tone={loss ? "warning" : "ok"} />
+            <Metric label="Máquinas descobertas" visual={{ category: "management", kind: "coverage" }} value={uncovered.length} unit={`de ${machines.length}`} caption={uncovered.length ? uncovered.slice(0, 3).map((m) => m.machine_name).join(", ") : "Todas com operador"} tone={uncovered.length ? "warning" : "ok"} />
           </dl>
 
           {missingRate.length > 0 && (
             <Notice warning title="Máquinas sem taxa" text={`${missingRate.map((m) => m.machine_name).join(", ")}: sem meta do turno nem taxa no tipo. Elas contam como zero; informe a taxa no assistente ou cadastre a meta do turno.`} />
           )}
 
-          <section aria-label="Etapas do roteiro" className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <section aria-label="Etapas do roteiro" className="capacity-stages">
             {data.stages.map((stage) => {
               const isBottleneck = stage.stage_code === data.bottleneck;
+              const label = stageLabel(stage.stage_code);
+              const nominal = Number(stage.nominal);
+              const share = nominal > 0 && stage.available != null ? Math.max(0, Math.min(1, Number(stage.available) / nominal)) : 0;
+              const bar = isBottleneck ? "#ef4156" : share < 0.9 ? "#f19100" : "#00ab71";
               return (
-                <div key={stage.stage_code} className={`rounded-lg border p-3 ${isBottleneck ? "border-destructive/70 bg-destructive/5" : "border-border bg-card"}`}>
-                  <p className="flex items-center justify-between text-sm font-semibold">
-                    {stageLabel(stage.stage_code)}
-                    {isBottleneck && <span className="rounded bg-destructive px-1.5 py-0.5 text-xs text-destructive-foreground">gargalo</span>}
-                  </p>
-                  <p className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(stage.available)}</p>
-                  <p className="text-xs text-muted-foreground">
+                <article key={stage.stage_code} data-bottleneck={isBottleneck} className="capacity-stage" aria-label={`${label}${isBottleneck ? ", gargalo da linha" : ""}`}>
+                  <div className="capacity-stage-head">
+                    <VisualIcon category="cell" name={label} className="size-10 rounded-xl" />
+                    <h3>{label}</h3>
+                    {isBottleneck && <span className="capacity-stage-badge"><Activity aria-hidden="true" />gargalo</span>}
+                  </div>
+                  <p className="capacity-stage-value"><strong>{formatNumber(stage.available)}</strong><span>disponíveis no turno</span></p>
+                  <div className="capacity-stage-bar" title={`${formatNumber(share * 100)}% do possível com todos presentes`}>
+                    <span style={{ width: `${share * 100}%`, "--bar": bar }} />
+                  </div>
+                  <p className="capacity-stage-meta">
                     de {formatNumber(stage.nominal)} possíveis · {stage.machines} máquina(s){Number(stage.fraction) < 1 ? ` · ${formatNumber(Number(stage.fraction) * 100)}% das peças` : ""}
                     {stage.target != null ? ` · meta ${formatNumber(stage.target)}` : ""}
                   </p>
-                </div>
+                </article>
               );
             })}
           </section>
@@ -277,14 +287,13 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
   );
 }
 
-function Metric({ label, value, unit, caption, tone = "neutral" }) {
-  const toneClass = tone === "warning" ? "border-amber-500/60" : tone === "ok" ? "border-emerald-500/50" : "border-border";
+function Metric({ label, value, unit, caption, tone = "neutral", visual }) {
   return (
-    <div className={`rounded-lg border bg-card p-3 ${toneClass}`}>
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1">
-        <span className="text-2xl font-semibold tabular-nums">{value}</span> <span className="text-sm text-muted-foreground">{unit}</span>
-        <p className="text-xs text-muted-foreground">{caption}</p>
+    <div className="capacity-metric" data-tone={tone}>
+      <dt><VisualIcon {...visual} name={visual?.name ?? label} className="capacity-metric-icon" />{label}</dt>
+      <dd>
+        <span className="capacity-metric-value">{value}</span>{" "}<span className="capacity-metric-unit">{unit}</span>
+        <span className="capacity-metric-caption">{caption}</span>
       </dd>
     </div>
   );

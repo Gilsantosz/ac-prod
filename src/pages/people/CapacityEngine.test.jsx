@@ -154,12 +154,13 @@ describe("Capacidade do turno", () => {
     expect(screen.getAllByText("1.875")).toHaveLength(2); // linha e etapa gargalo
     expect(screen.getByText("Perda por ausências").nextElementSibling).toHaveTextContent("625 peças"); // 2.500 possíveis − 1.875
     expect(screen.getByText("gargalo")).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Colagem de borda, gargalo da linha" })).toHaveTextContent("de 2.500 possíveis · 4 máquina(s)");
     expect(screen.getByText(/\+525 peças na linha/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aplicar" })).toBeEnabled();
     expect(screen.getByText("Máquinas sem taxa")).toBeInTheDocument();
   });
 
-  it("calendário: tecla F lança falta e mostra o impacto em peças", async () => {
+  it("calendário: tecla G lança folga aqui e mostra o impacto em peças", async () => {
     const { toast } = await import("sonner");
     const success = vi.spyOn(toast, "success");
     state.setup = { ...baseSetup, configured: true, shift_templates: [{ id: "t1", code: "T1", starts: "06:00:00", ends: "14:00:00", active: true }] };
@@ -167,7 +168,7 @@ describe("Capacidade do turno", () => {
     const today = new Date();
     const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(today);
     state.calendar = { timezone: "America/Sao_Paulo", absences: [], days: [{ date: iso, shift_code: "T1", line_capacity: 2500, nominal_line: 2500, target_line: null }] };
-    state.calendarAfter = { timezone: "America/Sao_Paulo", absences: [{ id: "x", operator_id: "o1", operator_name: "Ana", kind: "falta", starts_at: `${iso}T03:00:00Z`, ends_at: new Date(Date.parse(`${iso}T03:00:00Z`) + 86400000).toISOString(), status: "confirmada", revision: 1 }],
+    state.calendarAfter = { timezone: "America/Sao_Paulo", absences: [{ id: "x", operator_id: "o1", operator_name: "Ana", kind: "folga", starts_at: `${iso}T03:00:00Z`, ends_at: new Date(Date.parse(`${iso}T03:00:00Z`) + 86400000).toISOString(), status: "confirmada", revision: 1 }],
       days: [{ date: iso, shift_code: "T1", line_capacity: 1875, nominal_line: 2500, target_line: null }] };
     const user = userEvent.setup();
     renderPage("/capacidade-turno?aba=ausencias");
@@ -175,12 +176,110 @@ describe("Capacidade do turno", () => {
     const cell = cells.find((c) => c.getAttribute("aria-label").includes(`${iso.slice(8, 10)}/${iso.slice(5, 7)}`));
     expect(await screen.findByTitle(/Linha 2\.500 de 2\.500 \(todos presentes\)/)).toBeInTheDocument();
     cell.focus();
-    await user.keyboard("f");
-    expect(screen.getByRole("heading", { name: /Falta de Ana/ })).toBeInTheDocument();
+    await user.keyboard("g");
+    expect(screen.getByRole("heading", { name: /Folga de Ana/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Lançar" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
-    expect(state.commands[0].payload).toMatchObject({ operator_id: "o1", kind: "falta", start_date: iso, days: 1 });
-    await waitFor(() => expect(success).toHaveBeenCalledWith(expect.stringMatching(/Falta de Ana: menos 625 peças/)));
+    expect(state.commands[0].payload).toMatchObject({ operator_id: "o1", kind: "folga", start_date: iso, days: 1 });
+    await waitFor(() => expect(success).toHaveBeenCalledWith(expect.stringMatching(/Folga de Ana: menos 625 peças/)));
+  });
+
+  it("assistente: seletores de busca, célula, turno e situação na matriz e na escala", async () => {
+    state.setup = { ...baseSetup, operators: [{ id: "o1", name: "Ana", registration: "1001", shift_code: "T1" }, { id: "o2", name: "Bruno", registration: "2002", shift_code: "T1" }] };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Configure a capacidade");
+    await user.click(screen.getByRole("button", { name: /Habilidades/ }));
+    const matrix = () => screen.getAllByRole("row").map((row) => row.textContent);
+    expect(screen.getByText(/^Mostrando \d+ de/)).toHaveTextContent("Mostrando 2 de 2 operadores");
+    await user.type(screen.getByLabelText("Buscar operadores"), "2002");
+    expect(matrix().some((text) => text.startsWith("Bruno"))).toBe(true);
+    expect(matrix().some((text) => text.startsWith("Ana"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    await user.selectOptions(screen.getByLabelText("Filtrar operadores por célula"), "Corte");
+    expect(screen.getByText(/^Mostrando \d+ de/)).toHaveTextContent("Mostrando 1 de 2 operadores");
+    expect(screen.getByText("Matrícula 1001 · Corte")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filtrar operadores por célula"), "all");
+    await user.selectOptions(screen.getByLabelText("Filtrar operadores por situação"), "fora_escala");
+    expect(screen.getByText(/^Mostrando \d+ de/)).toHaveTextContent("Mostrando 1 de 2 operadores");
+    expect(screen.getByText("Matrícula 2002 · Fora da escala")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Escala padrão/ }));
+    expect(screen.getByLabelText("Turno da escala")).toHaveValue("T1");
+    await user.selectOptions(screen.getByLabelText("Filtrar máquinas por situação"), "sem_operador");
+    expect(screen.getByText(/^Mostrando \d+ de/)).toHaveTextContent("Mostrando 1 de 2 máquinas");
+    expect(screen.queryByText("Biesse 1")).not.toBeInTheDocument();
+    const add = screen.getByLabelText("Adicionar operador em Homag (Bordo)");
+    // Quem já tem nível na etapa vem primeiro; Ana já está escalada no turno e aparece como "mover".
+    expect(within(add).getAllByRole("option").map((o) => o.textContent)).toEqual(["Adicionar operador…", "Ana (mover)", "Bruno"]);
+    // Voltar à matriz mantém o filtro escolhido lá.
+    await user.click(screen.getByRole("button", { name: /Habilidades/ }));
+    expect(screen.getByLabelText("Filtrar operadores por situação")).toHaveValue("fora_escala");
+  });
+
+  it("calendário: tocar nos tipos da legenda filtra pessoas e marcas, com vários tipos ao mesmo tempo", async () => {
+    state.setup = { ...baseSetup, configured: true, shift_templates: [{ id: "t1", code: "T1", starts: "06:00:00", ends: "14:00:00", active: true }] };
+    state.board = null;
+    const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    const day = (kind, id, operatorId, name) => ({ id, operator_id: operatorId, operator_name: name, kind, starts_at: `${iso}T03:00:00Z`, ends_at: new Date(Date.parse(`${iso}T03:00:00Z`) + 86400000).toISOString(), status: "confirmada", revision: 1 });
+    state.calendar = { timezone: "America/Sao_Paulo", absences: [day("falta", "x1", "o1", "Ana"), day("ferias", "x2", "o2", "Bruno")], days: [] };
+    const user = userEvent.setup();
+    renderPage("/capacidade-turno?aba=ausencias");
+    await screen.findAllByRole("gridcell", { name: /^Ana, / });
+    const legend = screen.getByRole("list", { name: "Filtrar por tipo de ausência" });
+    const falta = await within(legend).findByRole("button", { name: /^Falta \(F\): 1 no período/ });
+    expect(falta).toHaveAttribute("aria-pressed", "false");
+    await user.click(falta);
+    expect(falta).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/pessoa\(s\) com|Ninguém com/)).toHaveTextContent("1 pessoa(s) com falta");
+    expect(screen.queryAllByRole("gridcell", { name: /^Bruno, / })).toHaveLength(0);
+    await user.click(within(legend).getByRole("button", { name: /^Férias \(V\): 1 no período/ }));
+    expect(screen.getByText(/pessoa\(s\) com|Ninguém com/)).toHaveTextContent("2 pessoa(s) com falta ou férias");
+    expect(screen.getAllByRole("gridcell", { name: /^Bruno, / }).length).toBeGreaterThan(0);
+    await user.click(within(legend).getByRole("button", { name: /^Atestado \(T\): 0 no período/ }));
+    await user.click(screen.getByRole("button", { name: /^Falta \(F\)/ }));
+    await user.click(screen.getByRole("button", { name: /^Férias \(V\)/ }));
+    expect(screen.getByText(/pessoa\(s\) com|Ninguém com/)).toHaveTextContent("Ninguém com atestado");
+    expect(screen.getByText("Nenhuma ausência desses tipos nestas duas semanas.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mostrar todos os tipos" }));
+    expect(screen.getAllByRole("gridcell", { name: /^Ana, / }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("gridcell", { name: /^Bruno, / }).length).toBeGreaterThan(0);
+  });
+
+  it("calendário: férias vêm do Planejamento e faltas dos apontamentos de absenteísmo (as teclas e as marcas levam até lá)", async () => {
+    state.setup = { ...baseSetup, configured: true, shift_templates: [{ id: "t1", code: "T1", starts: "06:00:00", ends: "14:00:00", active: true }] };
+    state.board = null;
+    const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    state.calendar = { timezone: "America/Sao_Paulo", days: [], absences: [{ id: "v1", operator_id: "o2", operator_name: "Bruno", kind: "ferias", imported: true,
+      starts_at: `${iso}T03:00:00Z`, ends_at: new Date(Date.parse(`${iso}T03:00:00Z`) + 86400000).toISOString(), status: "previa", revision: 1 }] };
+    const user = userEvent.setup();
+    renderPage("/capacidade-turno?aba=ausencias");
+    await screen.findByRole("button", { name: /^Férias \(V\): 1 no período/ });
+    const today = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+    const ana = screen.getAllByRole("gridcell", { name: /^Ana, / }).find((c) => c.getAttribute("aria-label").includes(today));
+    ana.focus();
+    await user.keyboard("v");
+    const routing = () => screen.getByRole("region", { name: "Registrar na tela de origem" });
+    expect(within(routing()).getByRole("link", { name: /Planejar férias/ })).toHaveAttribute("href", "/ferias?novo=ferias&operator=o1&sector=s1");
+    expect(screen.queryByRole("region", { name: "Lançar ausência" })).not.toBeInTheDocument();
+    await user.keyboard("f");
+    expect(routing()).toHaveTextContent(/Falta de Ana .*apontamentos de absenteísmo/);
+    expect(within(routing()).getByRole("link", { name: /Registrar ausência/ })).toHaveAttribute("href", `/ausencias?novo=ausencia&operator=o1&dia=${iso}&tipo=falta&sector=s1`);
+    await user.keyboard("s");
+    expect(within(routing()).getByRole("link", { name: /Registrar ausência/ })).toHaveAttribute("href", expect.stringContaining("tipo=falta_parcial"));
+    await user.keyboard("g");
+    expect(screen.queryByRole("region", { name: "Registrar na tela de origem" })).not.toBeInTheDocument();
+    const kinds = within(screen.getByRole("region", { name: "Lançar ausência" })).getAllByRole("option").map((o) => o.textContent);
+    expect(kinds).toEqual(["Folga", "Treinamento"]);
+
+    const bruno = screen.getAllByRole("gridcell", { name: /^Bruno, .*Férias/ })[0];
+    await user.click(bruno);
+    const detail = screen.getByRole("region", { name: "Ausência selecionada" });
+    expect(detail).toHaveTextContent("(do Planejamento de férias)");
+    expect(within(detail).getByRole("link", { name: /Aprovar no Planejamento de férias/ })).toHaveAttribute("href", "/ferias?operator=o2&sector=s1");
+    expect(within(detail).queryByRole("button", { name: "Cancelar ausência" })).not.toBeInTheDocument();
+    expect(within(detail).queryByRole("button", { name: "Confirmar" })).not.toBeInTheDocument();
+    expect(state.commands).toHaveLength(0);
   });
 
   it("página única: título Capacidade, aba Máquinas com o setor atual e a aba no endereço", async () => {

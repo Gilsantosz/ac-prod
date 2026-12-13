@@ -80,7 +80,9 @@ function Planning() {
   const loaded = !!workspace.data;
   useEffect(() => {
     if (!requestedNew || !loaded) return;
-    if (controlManage) { setSavedMessage(''); setControlEditor(filters.employee ? { preset: { employee_id: filters.employee } } : {}); }
+    // A página Capacidade conhece o operador: o cadastro do RH ligado a ele vem pré-selecionado.
+    const presetEmployee = filters.employee || (filters.operator && data.employees?.find(row => row.operator_id === filters.operator)?.id);
+    if (controlManage) { setSavedMessage(''); setControlEditor(presetEmployee ? { preset: { employee_id: presetEmployee } } : {}); }
     filters.setFilters({ novo: '' });
   }, [requestedNew, loaded, controlManage]);
   const beginVacation = (value = {}) => { setSavedMessage(''); setVacationEditor(value); };

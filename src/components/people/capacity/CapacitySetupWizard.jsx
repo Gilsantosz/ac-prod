@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, ChevronLeft, ChevronRight, Loader2, Save } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, Save, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   SHIFT_CODES,
@@ -15,6 +15,19 @@ import {
   validateSetupDraft,
   formatNumber,
 } from "@/lib/capacityEngineService";
+import {
+  EMPTY_FILTERS,
+  MACHINE_SITUATIONS,
+  OPERATOR_SITUATIONS,
+  cellOptions,
+  filterMachines,
+  filterOperators,
+  hasActiveFilters,
+  operatorCells,
+  rankOperatorsForMachine,
+  shiftLabel,
+  shiftOptions,
+} from "@/lib/capacityEngineFilters";
 
 const STEPS = [
   { key: "turnos", label: "Turnos" },
@@ -38,6 +51,9 @@ export default function CapacitySetupWizard({ state, onSaved }) {
   const [draft, setDraft] = useState(() => buildSetupDraft(state));
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Os filtros ficam no assistente: voltar a um passo mantém o recorte escolhido.
+  const [skillFilters, setSkillFilters] = useState(EMPTY_FILTERS);
+  const [staffFilters, setStaffFilters] = useState(() => ({ ...EMPTY_FILTERS, shift: draft.shifts.find((s) => s.active)?.code ?? "T1" }));
   const request = useRef({ fingerprint: null, id: null });
   const operators = state.operators ?? [];
   const operatorName = useMemo(() => new Map(operators.map((o) => [o.id, o.name])), [operators]);
@@ -98,8 +114,8 @@ export default function CapacitySetupWizard({ state, onSaved }) {
         {step === 0 && <ShiftsStep draft={draft} update={update} />}
         {step === 1 && <TypesStep draft={draft} update={update} usedTypeKeys={usedTypeKeys} />}
         {step === 2 && <MachinesStep draft={draft} update={update} />}
-        {step === 3 && <SkillsStep draft={draft} update={update} operators={operators} types={usedTypes} />}
-        {step === 4 && <StaffingStep draft={draft} update={update} operators={operators} machines={includedMachines} operatorName={operatorName} />}
+        {step === 3 && <SkillsStep draft={draft} update={update} operators={operators} types={usedTypes} machines={includedMachines} filters={skillFilters} setFilters={setSkillFilters} />}
+        {step === 4 && <StaffingStep draft={draft} update={update} operators={operators} machines={includedMachines} operatorName={operatorName} filters={staffFilters} setFilters={setStaffFilters} />}
         {step === 5 && <SummaryStep draft={draft} problems={problems} types={usedTypes} machines={includedMachines} />}
       </div>
 
@@ -140,6 +156,39 @@ function StepIntro({ title, children }) {
     <div className="mb-3">
       <h3 className="text-base font-semibold text-foreground">{title}</h3>
       <p className="text-sm text-muted-foreground">{children}</p>
+    </div>
+  );
+}
+
+// Mesma barra de filtros da tela Operadores: busca, célula, turno e situação.
+function FilterBar({ noun, filters, setFilters, placeholder, cells, shifts, allShifts, situations }) {
+  const set = (key) => (event) => setFilters((current) => ({ ...current, [key]: event.target.value }));
+  return (
+    <div className="capacity-filters" role="search" aria-label={`Filtros de ${noun}`}>
+      <div className="capacity-filter-search">
+        <Search aria-hidden="true" />
+        <input type="search" aria-label={`Buscar ${noun}`} placeholder={placeholder} value={filters.search} onChange={set("search")} />
+      </div>
+      <select aria-label={`Filtrar ${noun} por célula`} value={filters.cell} onChange={set("cell")}>
+        <option value="all">Todas as células</option>
+        {cells.map((cell) => <option key={cell} value={cell}>{cell}</option>)}
+      </select>
+      <select aria-label={allShifts ? `Filtrar ${noun} por turno` : "Turno da escala"} value={filters.shift} onChange={set("shift")}>
+        {allShifts && <option value="all">Todos os turnos</option>}
+        {shifts.map((code) => <option key={code} value={code}>{shiftLabel(code)}</option>)}
+      </select>
+      <select aria-label={`Filtrar ${noun} por situação`} value={filters.situation} onChange={set("situation")}>
+        {situations.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function FilterSummary({ shown, total, noun, active, onClear }) {
+  return (
+    <div className="capacity-filter-summary">
+      <span role="status">Mostrando {shown} de {total} {noun}</span>
+      {active && <button type="button" onClick={onClear}>Limpar filtros</button>}
     </div>
   );
 }
@@ -280,9 +329,9 @@ function MachinesStep({ draft, update }) {
   );
 }
 
-function SkillsStep({ draft, update, operators, types }) {
-  const [filter, setFilter] = useState("");
-  const shown = operators.filter((o) => !filter || o.name.toLowerCase().includes(filter.toLowerCase()));
+function SkillsStep({ draft, update, operators, types, machines, filters, setFilters }) {
+  const shown = useMemo(() => filterOperators(operators, { filters, draft, types }), [operators, filters, draft, types]);
+  const cellsOf = useMemo(() => operatorCells(draft), [draft]);
   const levelOf = (operatorId, typeKey) => draft.skills.get(`${operatorId}|${typeKey}`)?.level ?? 0;
   const cycle = (operatorId, typeKey) =>
     update((d) => {
@@ -296,7 +345,9 @@ function SkillsStep({ draft, update, operators, types }) {
       <StepIntro title="Matriz de habilidades">
         Toque na célula para avançar o nível: 0 não opera, 1 em treino, 2 opera com apoio, 3 autônomo, 4 ensina. É ela que diz quem cobre quem.
       </StepIntro>
-      <input aria-label="Filtrar operadores" placeholder="Filtrar por nome" className={`${field} mb-3 w-64`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <FilterBar noun="operadores" filters={filters} setFilters={setFilters} placeholder="Buscar por nome ou matrícula..."
+        cells={cellOptions(machines)} shifts={shiftOptions(draft, operators)} allShifts situations={OPERATOR_SITUATIONS} />
+      <FilterSummary shown={shown.length} total={operators.length} noun="operadores" active={hasActiveFilters(filters)} onClear={() => setFilters(EMPTY_FILTERS)} />
       {!types.length ? (
         <p className="text-sm text-muted-foreground">Inclua máquinas no cálculo para montar a matriz.</p>
       ) : (
@@ -306,9 +357,17 @@ function SkillsStep({ draft, update, operators, types }) {
               <tr><th className="p-2">Operador</th>{types.map((t) => <th key={t.key} className="p-2 text-center">{t.name}</th>)}</tr>
             </thead>
             <tbody>
+              {!shown.length && (
+                <tr><td colSpan={types.length + 1} className="p-4 text-center text-muted-foreground">Nenhum operador com esses filtros.</td></tr>
+              )}
               {shown.map((operator) => (
                 <tr key={operator.id} className="border-t border-border">
-                  <td className="p-2 whitespace-nowrap">{operator.name}<span className="ml-1 text-xs text-muted-foreground">{operator.shift_code ?? ""}</span></td>
+                  <td className="p-2 whitespace-nowrap">
+                    {operator.name}<span className="ml-1 text-xs text-muted-foreground">{operator.shift_code ?? ""}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {[operator.registration && `Matrícula ${operator.registration}`, [...(cellsOf.get(operator.id) ?? [])].join(", ") || "Fora da escala"].filter(Boolean).join(" · ")}
+                    </span>
+                  </td>
                   {types.map((t) => {
                     const level = levelOf(operator.id, t.key);
                     return (
@@ -344,24 +403,32 @@ function SkillsStep({ draft, update, operators, types }) {
   );
 }
 
-function StaffingStep({ draft, update, operators, machines, operatorName }) {
+function StaffingStep({ draft, update, operators, machines, operatorName, filters, setFilters }) {
   const shifts = draft.shifts.filter((s) => s.active).map((s) => s.code);
-  const [shift, setShift] = useState(shifts[0] ?? "T1");
+  const shift = shifts.includes(filters.shift) ? filters.shift : shifts[0] ?? "T1";
   const rows = draft.staffing.map((row, index) => ({ row, index })).filter(({ row }) => row.shift_code === shift);
   const staffedOperators = new Set(rows.map(({ row }) => row.operator_id));
+  const shown = filterMachines(machines, { filters, draft, shift, operatorName });
+  const option = ({ operator, level }) => (
+    <option key={operator.id} value={operator.id}>
+      {operator.name}{level ? ` · nível ${level}` : ""}{staffedOperators.has(operator.id) ? " (mover)" : ""}
+    </option>
+  );
   return (
     <div>
       <StepIntro title="Escala padrão">
         Quem trabalha em qual máquina em cada turno. Vale todos os dias do turno; faltas e férias entram depois, por cima dela. Máquina sem ninguém fica em vermelho.
       </StepIntro>
-      <div className="mb-3 flex gap-2" role="group" aria-label="Turno da escala">
-        {shifts.map((code) => (
-          <Button key={code} variant={code === shift ? "default" : "outline"} size="sm" onClick={() => setShift(code)}>{code}</Button>
-        ))}
-      </div>
+      <FilterBar noun="máquinas" filters={{ ...filters, shift }} setFilters={setFilters} placeholder="Buscar máquina, célula ou operador..."
+        cells={cellOptions(machines)} shifts={shifts.length ? shifts : ["T1"]} situations={MACHINE_SITUATIONS} />
+      <FilterSummary shown={shown.length} total={machines.length} noun="máquinas" active={hasActiveFilters({ ...filters, shift: "all" })}
+        onClear={() => setFilters((current) => ({ ...EMPTY_FILTERS, shift: current.shift }))} />
+      {!shown.length && <p className="text-sm text-muted-foreground">Nenhuma máquina com esses filtros.</p>}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {machines.map((machine) => {
+        {shown.map((machine) => {
           const here = rows.filter(({ row }) => row.machine_id === machine.machine_id);
+          const ranked = rankOperatorsForMachine(operators, { draft, machine, shift });
+          const others = ranked.filter((r) => !r.sameShift);
           return (
             <div key={machine.machine_id} className={`rounded-md border p-3 ${here.length ? "border-border" : "border-destructive/60 bg-destructive/5"}`}>
               <p className="font-medium">{machine.name} <span className="text-xs text-muted-foreground">{machine.cell_name}</span></p>
@@ -388,9 +455,8 @@ function StaffingStep({ draft, update, operators, machines, operatorName }) {
                   });
                 }}>
                 <option value="">Adicionar operador…</option>
-                {operators.map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}{staffedOperators.has(o.id) ? " (mover)" : ""}</option>
-                ))}
+                <optgroup label={`Do ${shiftLabel(shift)}, por nível nesta máquina`}>{ranked.filter((r) => r.sameShift).map(option)}</optgroup>
+                {others.length > 0 && <optgroup label="Outros turnos">{others.map(option)}</optgroup>}
               </select>
             </div>
           );

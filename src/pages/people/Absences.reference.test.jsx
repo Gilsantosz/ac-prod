@@ -2,14 +2,25 @@ import {render,screen,fireEvent} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,it,expect,vi} from 'vitest';
-import Absences from './Absences';
+import Absences, { absencePreset } from './Absences';
 const state=vi.hoisted(()=>({calls:[],data:null}));
 vi.mock('@/hooks/usePeopleWorkspace',()=>({usePeopleWorkspace:options=>{state.calls.push(options);return {data:state.data,refetch:vi.fn(),user:{id:'manager',role:'admin'},command:vi.fn()};}}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>({id:'LSM',name:'LSM',generation:1,cells:[{id:'cell',name:'Corte'}]})}));
-vi.mock('@/components/people/peopleLazy',()=>({LazyPeopleRecordEditor:({record,onClose})=><section role="dialog" aria-label="Editor de ausência"><span>{record?.id||'new'}</span><button onClick={onClose}>Cancelar</button></section>}));
+vi.mock('@/components/people/peopleLazy',()=>({LazyPeopleRecordEditor:({record,preset,onClose})=><section role="dialog" aria-label="Editor de ausência"><span>{record?.id||'new'}</span><output aria-label="Pré-preenchido">{JSON.stringify(preset||{})}</output><button onClick={onClose}>Cancelar</button></section>}));
 const mount=path=>render(<MemoryRouter initialEntries={[path||'/ausencias?from=2026-11-01&to=2026-11-30']}><Absences /></MemoryRouter>);
 beforeEach(()=>{state.calls=[];state.data={sector_id:'LSM',from:'2026-11-01',to:'2026-11-30',config:{pilot_enabled:true},permissions:{manage_hr_records:true},employees:[{id:'ana',name:'Ana',active:true},{id:'bruno',name:'Bruno',active:true}],employments:[{id:'job',employee_id:'ana'}],allocations:[],schedules:[],capacity:{totals:{absence_hours:4,scheduled_hours:8}},absences:[{id:'hr-1',employee_id:'ana',employment_id:'job',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T13:00:00Z',type:'falta_parcial',status:'confirmed',revision:2},{id:'manual-1',sector_id:'LSM',employee_id:'bruno',reported_name:'Bruno',source:'manual_daily_report',source_report_date:'2026-11-02',source_edit_date:'2026-11-04',started_on:'2026-11-02',ended_on:'2026-11-03',starts_at:'2026-11-02T03:00:00Z',ends_at:'2026-11-03T03:00:00Z',shift:'1º Turno',cell_name:'Corte',type:'falta',status:'confirmed',revision:3}]};});
 describe('absence reference layout preserves authorized facts',()=>{
+ it('vindo da Capacidade, abre o registro com a pessoa do operador, o dia e o tipo',async()=>{
+  state.data.employees[0].operator_id='op-ana';
+  mount('/ausencias?from=2026-11-01&to=2026-11-30&novo=ausencia&operator=op-ana&dia=2026-11-10&tipo=falta');
+  const preset=JSON.parse((await screen.findByLabelText('Pré-preenchido')).textContent);
+  expect(preset).toEqual({employment_id:'job',type:'falta',starts_at:'2026-11-10T00:00',ends_at:'2026-11-11T00:00'});
+ });
+ it('o pré-preenchimento ignora tipo e dia inválidos e deixa o afastamento sem fim',()=>{
+  expect(absencePreset({day:'2026-12-31',type:'afastamento'})).toEqual({type:'afastamento',starts_at:'2026-12-31T00:00'});
+  expect(absencePreset({day:'2026-12-31',type:'ferias'})).toEqual({starts_at:'2026-12-31T00:00',ends_at:'2027-01-01T00:00'});
+  expect(absencePreset({day:'31/12',type:'falta'})).toEqual({type:'falta'});
+ });
  it('renders numeric hours and the computed percentage in the indicator cards',()=>{
   state.data.schedules=['ana','bruno'].map(employee_id=>({id:employee_id,employee_id,cell_name:'Corte',shift:'1º Turno',work_date:'2026-11-03',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T17:00:00Z',break_minutes:0}));
   mount();
