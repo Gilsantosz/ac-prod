@@ -20,8 +20,13 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
   await expect(page.locator('[data-kpi="attainment"] .executive-kpi-value')).toHaveText('77,5%');
   await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
   if (phase === 'after' && width > 767) {
-    const gap = await page.locator('.productivity-charts').evaluate(element => element.getBoundingClientRect().top - document.querySelector('[data-testid=executive-kpis]').getBoundingClientRect().bottom);
-    expect(gap).toBeLessThanOrEqual(18);
+    // O painel Produção × meta (7 dias) fica entre os cards e a grade: cada um segue o anterior sem vão.
+    const gaps = await page.locator('.productivity-charts').evaluate(element => {
+      const kpis = document.querySelector('[data-testid=executive-kpis]').getBoundingClientRect();
+      const trend = document.querySelector('[data-testid=goal-trend-panel]')?.getBoundingClientRect();
+      return trend ? [trend.top - kpis.bottom, element.getBoundingClientRect().top - trend.bottom] : [element.getBoundingClientRect().top - kpis.bottom];
+    });
+    for (const gap of gaps) expect(gap).toBeLessThanOrEqual(18);
   }
   if (phase === 'after') {
     await page.locator('.productivity-origin >summary').click();
