@@ -61,10 +61,11 @@ for(const [width,height,theme] of [[1440,1000,'light'],[1440,1000,'dark'],[390,8
   }
 
   if(phase==='after'&&width===1440&&theme==='light'){
-   await page.getByRole('link',{name:'Configurar jornadas',exact:true}).click();
-   await expect(page).toHaveURL(/editor=schedule/);await expect(page.getByRole('dialog')).toBeVisible();
-   await expect(page.getByRole('dialog').getByRole('button',{name:/Salvar cadastro/})).toBeVisible();
-   await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
+   // Jornadas e modelos são configurados num só lugar: a configuração da página Capacidade.
+   await page.getByRole('link',{name:'Configurar capacidade',exact:true}).click();
+   await expect(page).toHaveURL(/\/capacidade-turno\?aba=configurar/);
+   await expect(page.getByRole('heading',{level:1,name:'Capacidade',exact:true})).toBeVisible();
+   await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   expect(writes).toEqual([]);expect(errors).toEqual([]);
   await writeFile(`${directory}/results-${width}-${theme}.json`,JSON.stringify({phase,width,height,theme,screenshots:shots,synthetic_backend:true,business_writes:writes,page_errors:errors,normal_clicks:true,approval_preserved:true,production_fallback_honest:true},null,2));

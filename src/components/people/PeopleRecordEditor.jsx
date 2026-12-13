@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { allocationPlanningPreview, planningShiftLabel, savedPlanningWarnings } from "@/lib/peopleAllocationPlanning";
 import { Save, Loader2, X, Check } from "lucide-react";
 import VisualIcon from "@/components/ui/VisualIcon";
@@ -14,6 +14,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
+import { capacityUrl } from "@/lib/capacityEngineNavigation";
 import { simulatePeopleScenario } from "@/lib/peopleScenarios";
 import { Notice, PeopleStatus } from "./PeopleShared";
 import PeopleMultiSelect from './PeopleMultiSelect';
@@ -190,6 +191,19 @@ export default function PeopleRecordEditor({
   onClose,
 }) {
   const data = workspace.data || {};
+  const [engineCells, setEngineCells] = useState(() => new Set());
+  useEffect(() => {
+    if (entity !== "allocation") return undefined;
+    const controller = new AbortController();
+    // Sem o motor (ou sem permissão para lê-lo), nenhuma célula fica de fora.
+    import("@/lib/capacityEngineService")
+      .then(({ fetchCapacitySetupState }) => fetchCapacitySetupState({ signal: controller.signal }))
+      .then((state) => setEngineCells(new Set((state?.machines ?? [])
+        .filter((machine) => machine.configured && machine.active !== false)
+        .map((machine) => String(machine.cell_name ?? "").trim()).filter(Boolean))))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [entity]);
   const [form, setForm] = useState(() => {
     const initial = { ...createDefaults[entity], ...preset, ...record };
     if ("shift" in initial) initial.shift = planningShiftLabel(initial.shift);
@@ -316,6 +330,9 @@ export default function PeopleRecordEditor({
     return [item.id, `${person.name}${person.person?.corporate_id ? ` · ${person.person.corporate_id}` : ''} · ${item.admission_date ? civilDate(item.admission_date) : 'Admissão pendente'}`];
   });
   const cells = data.cells || getWorkspaceContext()?.cells || [];
+  // Células com máquinas configuradas na página Capacidade: a escala delas é feita lá (e espelhada nas alocações).
+  const selectedCellName = cells.find((item) => item.id === form.cell_id)?.name?.trim();
+  const engineCell = entity === "allocation" && !record?.id && !!selectedCellName && engineCells.has(selectedCellName);
   const employment = () =>
     select("employment_id", "Colaborador e vínculo", employmentOptions, true);
   const cell = () =>
@@ -354,6 +371,10 @@ export default function PeopleRecordEditor({
   async function submit(event) {
     event.preventDefault();
     if (savedWarnings || busy) return;
+    if (engineCell) {
+      setError(`A escala da célula ${selectedCellName} é feita na página Capacidade.`);
+      return;
+    }
     setError("");
     setSaving(true);
     try {
@@ -572,6 +593,12 @@ export default function PeopleRecordEditor({
               <>
                 {!bulk && employment()}
                 {cell()}
+                {engineCell && (
+                  <div role="status" className="sm:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                    A célula {selectedCellName} tem máquinas na página Capacidade: a escala dessas pessoas é feita lá e vira alocação automaticamente.{" "}
+                    <a className="font-semibold underline" href={capacityUrl({ aba: "configurar", sector: getWorkspaceContext()?.id })}>Abrir a escala na Capacidade</a>
+                  </div>
+                )}
                 <Suspense fallback={<p role="status" className="text-xs">Carregando seleção de máquina…</p>}><PeopleResourceSelector workspace={workspace} cellId={form.cell_id} value={form.machine_id} onChange={value => field('machine_id', value)} /></Suspense>
                 {shift()}
                 {input("valid_from", "Vigente desde", "date", true)}

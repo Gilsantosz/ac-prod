@@ -11,6 +11,8 @@ migration2="$root/supabase/migrations/20261211160000_capacity_engine_setup_state
 rollback2="$root/supabase/rollbacks/20261211160000_capacity_engine_setup_state_v2.sql"
 migration3="$root/supabase/migrations/20261211200000_capacity_engine_absences_v3.sql"
 rollback3="$root/supabase/rollbacks/20261211200000_capacity_engine_absences_v3.sql"
+migration4="$root/supabase/migrations/20261212160000_capacity_engine_single_page_v4.sql"
+rollback4="$root/supabase/rollbacks/20261212160000_capacity_engine_single_page_v4.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
 if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
   [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
@@ -47,6 +49,18 @@ run -1 -f "$rollback3"
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261211_capacity_engine_setup_state_v2" ]]
 run -1 -f "$migration3"
 [[ "$(run -tAc "SELECT count(*) FROM public.cap_absences WHERE source LIKE 'legado:%'")" -ge 8 ]]
+run -1 -f "$migration4"
+run -f "$here/assertions-v4.sql"
+# Reversão da etapa 4: sem gatilhos e com as alocações antigas como estavam (fim original, sem as criadas pelo espelho).
+run -1 -f "$rollback4"
+[[ "$(run -tAc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('cap_mirror_staffing','cap_sync_assignment','cap_operator_inactive')")" == 0 ]] \
+  || { echo "a reversão da etapa 4 deixou gatilhos" >&2; exit 1; }
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261211_capacity_engine_absences_v3" ]]
+[[ "$(run -tAc "SELECT count(*) FROM public.hr_allocations")$(run -tAc "SELECT count(*) FROM public.hr_allocations WHERE valid_until IS NOT NULL")" == "61" ]] \
+  || { echo "a reversão da etapa 4 não devolveu as alocações antigas" >&2; run -c "TABLE public.hr_allocations" >&2; exit 1; }
+run -1 -f "$migration4"
+[[ "$(run -tAc "SELECT count(*) FROM private.cap_staffing_allocations")" -ge 1 ]]
+run -1 -f "$rollback4"
 run -1 -f "$rollback3"
 run -1 -f "$rollback2"
 # A reversão tem que deixar o banco como antes da migração, e a migração tem que poder voltar depois.
@@ -56,5 +70,7 @@ left="$(run -tAc "SELECT count(*) FROM pg_class WHERE relname LIKE 'cap\_%'")$(r
 run -1 -f "$migration"
 run -1 -f "$migration2"
 run -1 -f "$migration3"
+run -1 -f "$migration4"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261212_capacity_engine_single_page_v4" ]]
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
 echo "capacity-engine: migração, verificações e reversão ok"

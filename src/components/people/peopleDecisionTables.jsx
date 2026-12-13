@@ -190,7 +190,7 @@ export function buildDecisionColumns(detailId, tools, data) {
       },
       { key: "risk", label: "Cobertura", render: (row) => risk(row.risk) },
       gapColumn,
-      originColumn("/capacidade-pessoas"),
+      originColumn("/capacidade-turno"),
     ];
   if (detailId === "indispensable_skill")
     return [
@@ -233,7 +233,7 @@ export function buildDecisionColumns(detailId, tools, data) {
               : "Indisponível",
       },
       gapColumn,
-      originColumn("/capacidade-pessoas"),
+      originColumn("/capacidade-turno"),
     ];
   if (detailId === "exposed_plan")
     return [
@@ -490,7 +490,7 @@ export function buildTrendColumns({ originColumn }) {
           stable: "Estável",
         })[row.trend] || "Indisponível",
     },
-    originColumn("/capacidade-pessoas", "Abrir origem", (row) => ({
+    originColumn("/capacidade-turno", "Abrir origem", (row) => ({
       from: row.from,
       to: row.to,
     })),

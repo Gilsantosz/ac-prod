@@ -241,7 +241,7 @@ function Overview() {
         visualKind="capacity"
         description="Mesmo dia, turno, recurso e unidade física. A previsão exige jornadas e modelos confirmados."
         className="people-reference-capacity-preview"
-        actions={<Button asChild variant="outline"><Link to={link('/capacidade-pessoas', { tab: 'coverage', detail: '', view: '' })}>Ver referências</Link></Button>}
+        actions={<Button asChild variant="outline"><Link to={link('/capacidade-turno', { tab: '', detail: '', view: '' })}>Ver capacidade</Link></Button>}
       >
         <PeopleTable
           pageSize={7}
@@ -287,7 +287,7 @@ function Overview() {
           value={totals.scheduled_hours}
           unit="h"
           visualKind="working_hours"
-          to={link("/capacidade-pessoas")}
+          to={link("/capacidade-turno", { tab: "" })}
         />
         <PeopleStatCard
           label="Horas disponíveis"
@@ -295,7 +295,7 @@ function Overview() {
           unit="h"
           visualKind="available_hours"
           estimated
-          to={link("/capacidade-pessoas")}
+          to={link("/capacidade-turno", { tab: "" })}
         />
         <PeopleStatCard
           label="Horas de férias"
@@ -379,7 +379,7 @@ function Overview() {
         <PeoplePanel
           title="Vínculos e escala"
           visualKind="employment"
-          description="As alocações possuem vigência. Uma autorização de acesso não comprova competência ou presença."
+          description="As alocações possuem vigência. Nas células com máquinas na página Capacidade, a escala é feita lá e vira alocação automaticamente. Uma autorização de acesso não comprova competência ou presença."
         >
           <PeopleTable
             rows={employmentRows}

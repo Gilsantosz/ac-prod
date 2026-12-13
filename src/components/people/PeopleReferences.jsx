@@ -145,19 +145,9 @@ export default function PeopleReferences({
           })}>Novo colaborador</Link><Link to={destination('/pessoas-capacidade', {
             editor: 'employment'
           })}>Novo vínculo laboral</Link></>}
-      {scheduling && <><Link to={destination('/capacidade-pessoas', {
-            tab: 'coverage',
-            editor: 'allocation'
-          })}>Nova alocação</Link><Link to={destination('/capacidade-pessoas', {
-            tab: 'coverage',
-            editor: 'schedule'
-          })}>Nova jornada individual</Link><Link to={destination('/capacidade-pessoas', {
-            tab: 'models',
-            editor: 'capacity_model'
-          })}>Novo modelo de capacidade</Link><Link to={destination('/capacidade-pessoas', {
-            tab: 'scenarios',
-            editor: 'scenario'
-          })}>Novo cenário</Link></>}
+      {scheduling && <Link to={destination('/capacidade-turno', {
+            aba: 'configurar'
+          })}>Configurar capacidade: turnos, máquinas e escala</Link>}
       <Link to={destination('/pessoas-capacidade', {
           view: 'team'
         })}>Equipe e supervisores</Link>{hr && <Link to={`${destination('/pessoas-analise', {

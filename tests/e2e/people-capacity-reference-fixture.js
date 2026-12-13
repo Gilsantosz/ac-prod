@@ -24,14 +24,32 @@ export async function capacityReferenceFixture(page, theme) {
       metric_unit:i===1?'meters':'pieces',model_type:'linear',rate_per_labor_hour:10,min_staff:1,nominal_capacity:320,required_skill_ids:[],
       calibration_source:'Estudo sintético',calibration_sample:5,calibration_date:'2026-10-30',valid_from:'2026-01-01',validation_status:'validated',revision:1,updated_at:'2026-10-30T12:00:00Z'})),
     scenarios:[],operators:[],profiles:[]};
+  // Motor de capacidade (cap_*) da página Capacidade: só leitura, com a máquina do PCP na escala.
+  const engine={
+    setup:{sector_id:LSM,permissions:{view:true,manage:true,approve:true,configure:true},configured:true,settings:{pieces_per_cover:380},
+      shift_templates:[{id:'cap-shift-t1',code:'T1',name:'1º turno',starts:'06:00:00',ends:'14:00:00',breaks:[{minutes:45}],weekdays:[1,2,3,4,5],active:true,revision:1}],
+      machine_types:[],machines:[{machine_id:PCP_MACHINE,name:'Máquina sintética de corte',cell_name:cells[0].name,unit:'pecas',configured:true}],
+      operators:employees.slice(0,2).map((person,i)=>({id:`cap-operator-${i}`,name:person.name,registration:person.corporate_id,shift_code:'T1'})),skills:[],
+      staffing:[{id:'cap-staffing-0',operator_id:'cap-operator-0',machine_id:PCP_MACHINE,shift_code:'T1',fraction:1,valid_from:'2026-01-01',valid_until:null}],
+      proposal:{shift_templates:[],staffing:[]}},
+    board:(date,shift)=>({date,shift_code:shift,pieces_per_cover:380,line_capacity:1200,line_covers:3.16,bottleneck:'corte',
+      stages:[{stage_code:'corte',available:1200,nominal:1600,machines:1,fraction:1,target:1400}],
+      machines:[{machine_id:PCP_MACHINE,machine_name:'Máquina sintética de corte',stage_code:'corte',coverage:0.75,scheduled_minutes:435,rate_per_hour:260,rate_source:'meta_turno',efficiency:0.85,available_capacity:1200,nominal_capacity:1600,target:1400}],
+      suggestions:[]}),
+  };
   await page.route('**/rest/v1/**',async route=>{
     const url=new URL(route.request().url()),name=url.pathname.split('/').pop();
     const json=body=>route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
+    const args=route.request().method()==='POST'?route.request().postDataJSON()||{}:{};
+    if(name==='get_capacity_engine_release_state')return json({schema_ready:true,migration_version:'20261211200000',release_version:'20261211_capacity_engine_absences_v3'});
+    if(name==='cap_setup_state_v1')return json(engine.setup);
+    if(name==='cap_board_v1')return json(engine.board(args.p_date,args.p_shift_code));
+    if(name==='cap_calendar_v1')return json({timezone:'America/Sao_Paulo',absences:[],days:[]});
     if(['get_hr_workspace_v1','get_people_control_workspace_v1'].includes(name))return json(snapshot);
     if(name==='production_daily_goals')return json(Number(url.searchParams.get('offset'))>0?[]:goals);
     if(name==='production_entries')return json(Number(url.searchParams.get('offset'))>0?[]:cells.map((cell,i)=>({id:`observation-${i}`,date:'2026-10-20',cell:cell.name,shift:'1º Turno',machine_id:i===0?PCP_MACHINE:null,
       metric_unit:i===1?'meters':'pieces',produced:200,pieces_quantity:i===1?null:200,edge_meters:i===1?200:null,updated_at:'2026-10-20T18:00:00Z'})));
     return route.fallback();
   });
-  return {...fixture,snapshot};
+  return {...fixture,snapshot,engine};
 }

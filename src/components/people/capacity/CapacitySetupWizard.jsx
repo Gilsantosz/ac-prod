@@ -247,12 +247,12 @@ function MachinesStep({ draft, update }) {
   return (
     <div>
       <StepIntro title="Máquinas">
-        Marque as máquinas do piloto. Cada uma herda taxa e pessoas do tipo; só preencha o que for diferente.
+        Marque as máquinas que entram no cálculo. Cada uma herda taxa e pessoas do tipo; só preencha o que for diferente.
       </StepIntro>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-muted-foreground">
-            <tr><th className="p-2">No piloto</th><th className="p-2">Máquina</th><th className="p-2">Célula</th><th className="p-2">Tipo</th><th className="p-2">Taxa própria (/h)</th><th className="p-2">Pessoas</th></tr>
+            <tr><th className="p-2">No cálculo</th><th className="p-2">Máquina</th><th className="p-2">Célula</th><th className="p-2">Tipo</th><th className="p-2">Taxa própria (/h)</th><th className="p-2">Pessoas</th></tr>
           </thead>
           <tbody>
             {draft.machines.map((machine, index) => {
@@ -298,7 +298,7 @@ function SkillsStep({ draft, update, operators, types }) {
       </StepIntro>
       <input aria-label="Filtrar operadores" placeholder="Filtrar por nome" className={`${field} mb-3 w-64`} value={filter} onChange={(e) => setFilter(e.target.value)} />
       {!types.length ? (
-        <p className="text-sm text-muted-foreground">Inclua máquinas no piloto para montar a matriz.</p>
+        <p className="text-sm text-muted-foreground">Inclua máquinas no cálculo para montar a matriz.</p>
       ) : (
         <div className="max-h-[60vh] overflow-auto">
           <table className="text-sm">
@@ -417,7 +417,7 @@ function SummaryStep({ draft, problems, types, machines }) {
       <dl className="grid gap-2 text-sm sm:grid-cols-4">
         <div><dt className="text-muted-foreground">Turnos ativos</dt><dd className="text-lg font-semibold">{draft.shifts.filter((s) => s.active).map((s) => s.code).join(", ") || "—"}</dd></div>
         <div><dt className="text-muted-foreground">Tipos de máquina</dt><dd className="text-lg font-semibold">{types.length}</dd></div>
-        <div><dt className="text-muted-foreground">Máquinas no piloto</dt><dd className="text-lg font-semibold">{machines.length}</dd></div>
+        <div><dt className="text-muted-foreground">Máquinas no cálculo</dt><dd className="text-lg font-semibold">{machines.length}</dd></div>
         <div><dt className="text-muted-foreground">Vínculos de escala</dt><dd className="text-lg font-semibold">{draft.staffing.filter((s) => machines.some((m) => m.machine_id === s.machine_id)).length}</dd></div>
       </dl>
       {draft.shifts.filter((s) => s.active).map((shift) => {

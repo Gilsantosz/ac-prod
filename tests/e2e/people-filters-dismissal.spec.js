@@ -10,8 +10,13 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 14
     const { writes, state } = await capacityReferenceFixture(page, config.theme);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    // A antiga "Capacidade e cobertura" virou a página Capacidade (sem filtro de período próprio);
+    // o período integrado ao cabeçalho continua na Visão geral de Pessoas.
     await page.goto(`capacidade-pessoas?${CAPACITY_REFERENCE_QUERY}&tab=coverage`);
-    const heading = page.getByRole('heading', { name: 'Capacidade — horas, metas e modelos', exact: true });
+    await expect(page).toHaveURL(/\/capacidade-turno$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Capacidade', exact: true })).toBeVisible();
+    await page.goto(`pessoas-capacidade?${CAPACITY_REFERENCE_QUERY}`);
+    const heading = page.getByRole('heading', { level: 1, name: 'Pessoas e capacidade', exact: true });
     await expect(heading).toBeVisible();
     await expect(page.getByText('Carregando a base autorizada do setor...', { exact: true })).toHaveCount(0);
 
@@ -47,14 +52,15 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 14
     await page.getByRole('button', { name: 'Semana', exact: true }).click();
     await expect(menu).not.toHaveAttribute('open');
     await expect(page).toHaveURL(/window=week/);
-    await expect(page.getByRole('tab', { name: 'Modelos de capacidade', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Colaboradores', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`capacity-period-${config.width}-${config.theme}.png`), fullPage: true });
 
-    await page.getByRole('tab', { name: 'Modelos de capacidade', exact: true }).click();
-    await page.getByRole('button', { name: 'Novo modelo', exact: true }).click();
+    // Um cadastro aberto e já alterado também fecha ao clicar fora, sem gravar.
+    await page.getByRole('tab', { name: 'Colaboradores', exact: true }).click();
+    await page.getByRole('button', { name: 'Novo colaborador', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel('Célula *', { exact: true }).selectOption('10000000-0000-4000-8000-000000000001');
+    await dialog.getByRole('textbox').first().fill('Pessoa sintética de teste');
     await expect(dialog).toBeVisible();
     await page.mouse.click(2, 2);
     await expect(dialog).toHaveCount(0);

@@ -23,6 +23,7 @@ import { canUserViewRoute } from '@/config/appRoutes';
 import KioskLayout from '@/components/layout/KioskLayout';
 import { SectorWorkspaceProvider, SectorWorkspaceRoute } from '@/components/sectors/SectorWorkspace';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
+import LegacyCapacityRedirect from '@/pages/people/LegacyCapacityRedirect';
 
 
 // Route components are stable module-level declarations. Large page/report
@@ -56,7 +57,6 @@ const PeopleOverview = lazyPage(() => import('@/pages/people/PeopleOverview'));
 const VacationPlanning = lazyPage(() => import('@/pages/people/VacationPlanning'));
 const PeopleCalendar = lazyPage(() => import('@/pages/people/PeopleCalendar'));
 const Absences = lazyPage(() => import('@/pages/people/Absences'));
-const PeopleCapacity = lazyPage(() => import('@/pages/people/PeopleCapacity'));
 const CapacityEngine = lazyPage(() => import('@/pages/people/CapacityEngine'));
 const PromobIntegration = lazyPage(() => import('@/pages/PromobIntegration'));
 const PcpImportHistoryPage = lazyPage(() => import('@/pages/PcpImportHistoryPage'));
@@ -178,7 +178,7 @@ const AuthenticatedApp = () => {
           <Route path="/ferias" element={<VacationPlanning />} />
           <Route path="/calendario-pessoas" element={<PeopleCalendar />} />
           <Route path="/ausencias" element={<Absences />} />
-          <Route path="/capacidade-pessoas" element={<PeopleCapacity />} />
+          <Route path="/capacidade-pessoas" element={<LegacyCapacityRedirect />} />
           <Route path="/capacidade-turno" element={<CapacityEngine />} />
           <Route path="/metas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/celulas" element={<Navigate to="/celulas-metas" replace />} />

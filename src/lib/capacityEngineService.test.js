@@ -184,6 +184,9 @@ describe("versão do banco", () => {
   const client = (data) => ({ rpc: () => Promise.resolve({ data, error: null }) });
   it("reconhece versões novas pelo número da migração, não pelo nome", async () => {
     const { fetchCapacityRelease } = await import("./capacityEngineService");
+    // etapa 4 (escala espelhada nas alocações antigas): "single_page_v4" vem antes de "setup_state_v2" no alfabeto
+    expect(await fetchCapacityRelease({ client: client({ schema_ready: true, migration_version: "20261212160000", release_version: "20261212_capacity_engine_single_page_v4" }) }))
+      .toMatchObject({ ready: true, calendarReady: true });
     expect(await fetchCapacityRelease({ client: client({ schema_ready: true, migration_version: "20261211200000", release_version: "20261211_capacity_engine_absences_v3" }) }))
       .toMatchObject({ ready: true, calendarReady: true });
     expect(await fetchCapacityRelease({ client: client({ schema_ready: true, migration_version: "20261211160000", release_version: "20261211_capacity_engine_setup_state_v2" }) }))

@@ -486,7 +486,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const handoverReady = !attentionLoading;
   const handoverText = handoverReady ? buildHandoverText({ sectorName: scope.name, date: today, clock, units: unitsWithProjection, pace: visiblePace, attention,
     route: can.lots ? route : null, replacements: can.replacements ? replacements : null, alerts: can.alerts ? alertCauses : null, unchecked, generatedAt: now }) : '';
-  // Cobertura de pessoas abre já no recorte da Central (dados de pessoas ficam na página deles).
+  // Capacidade abre já no recorte da Central: um dia só vira o dia do painel e um turno, o turno do painel.
   const coverageParams = new URLSearchParams({ from: range.from, to: range.to, sector: scope.id });
   for (const name of filters.cell ? [filters.cell] : cellNames) coverageParams.append('cell', name);
   if (shift !== 'all') coverageParams.append('shift', shift);
@@ -566,7 +566,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
       <button type="button" className="lf-shift-clear" disabled={!activeFilters} onClick={() => setFilters(EMPTY_FILTERS)}><FilterX aria-hidden="true" />Limpar filtros{activeFilters > 0 && <span aria-label={`${activeFilters} filtro(s) aplicado(s)`}>{activeFilters}</span>}</button>
     </div>
 
-    <ShiftCenterShortcuts user={user} pathname="/central-turno" searchByPath={{ '/capacidade-pessoas': coverageSearch }} />
+    <ShiftCenterShortcuts user={user} pathname="/central-turno" searchByPath={{ '/capacidade-turno': coverageSearch }} />
 
     <section aria-label="Indicadores do turno">
       <SortablePanels panels={panels} order={layout.order} sizes={layout.sizes} grid={layout.grid} layoutOptions={SHIFT_LAYOUT}

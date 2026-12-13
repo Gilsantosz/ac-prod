@@ -16,7 +16,7 @@ const routes = [
   ["ferias", "Férias e planejamento"],
   ["calendario-pessoas", "Calendário de pessoas"],
   ["ausencias", "Ausências"],
-  ["capacidade-pessoas", "Capacidade — horas, metas e modelos"],
+  ["capacidade-turno", "Capacidade"],
 ];
 const analysisRoute = ["pessoas-analise", "Análise de pessoas"];
 const params = `?from=${DAY}&to=${DAY}`;
@@ -157,7 +157,68 @@ function seedSector(sectorId, name, count) {
   };
 }
 
-async function fixture(page, { manageHr = true, failGoals = false, sharedState } = {}) {
+// Motor de capacidade (cap_*) sintético da página Capacidade: duas máquinas, T1 com uma ausência
+// parcial na coladeira (gargalo) e T2 completo. Só leitura; qualquer comando cap_* é recusado.
+const CAP_CUT = uuid(5101), CAP_EDGE = uuid(5102);
+function seedCapacityEngine(sectorId) {
+  const operators = [
+    { id: uuid(5201), name: "Operador sintético corte", registration: "CAP-1", shift_code: "T1" },
+    { id: uuid(5202), name: "Operador sintético bordo", registration: "CAP-2", shift_code: "T1" },
+  ];
+  const board = (date, shift) => {
+    const absent = shift === "T1";
+    return {
+      date, shift_code: shift, pieces_per_cover: 380, bottleneck: "colagem",
+      line_capacity: absent ? 1875 : 2500, line_covers: absent ? 4.93 : 6.58,
+      stages: [
+        { stage_code: "corte", available: 3000, nominal: 3000, machines: 1, fraction: 1, target: null },
+        { stage_code: "colagem", available: absent ? 1875 : 2500, nominal: 2500, machines: 1, fraction: 1, target: 2200 },
+      ],
+      machines: [
+        { machine_id: CAP_CUT, machine_name: "Seccionadora sintética", stage_code: "corte", coverage: 1, scheduled_minutes: 435, rate_per_hour: 500, rate_source: "tipo", efficiency: 0.85, available_capacity: 3000, nominal_capacity: 3000, target: null },
+        { machine_id: CAP_EDGE, machine_name: "Coladeira sintética", stage_code: "colagem", coverage: absent ? 0.75 : 1, scheduled_minutes: 435, rate_per_hour: 400, rate_source: "maquina", efficiency: 0.85, available_capacity: absent ? 1875 : 2500, nominal_capacity: 2500, target: 2200 },
+      ],
+      suggestions: [],
+    };
+  };
+  return {
+    setup: {
+      sector_id: sectorId,
+      permissions: { view: true, manage: true, approve: true, configure: true },
+      configured: true,
+      settings: { pieces_per_cover: 380 },
+      shift_templates: [
+        { id: uuid(5001), code: "T1", name: "1º turno", starts: "06:00:00", ends: "14:00:00", breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4, 5], active: true, revision: 1 },
+        { id: uuid(5002), code: "T2", name: "2º turno", starts: "14:30:00", ends: "22:30:00", breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4, 5], active: true, revision: 1 },
+      ],
+      machine_types: [],
+      machines: [
+        { machine_id: CAP_CUT, name: "Seccionadora sintética", cell_name: "Corte", unit: "pecas", configured: true },
+        { machine_id: CAP_EDGE, name: "Coladeira sintética", cell_name: "Bordo", unit: "pecas", configured: true },
+      ],
+      operators,
+      skills: [],
+      staffing: [
+        { id: uuid(5301), operator_id: operators[0].id, machine_id: CAP_CUT, shift_code: "T1", fraction: 1, valid_from: "2026-01-01", valid_until: null },
+        { id: uuid(5302), operator_id: operators[1].id, machine_id: CAP_EDGE, shift_code: "T1", fraction: 1, valid_from: "2026-01-01", valid_until: null },
+      ],
+      proposal: { shift_templates: [], staffing: [] },
+    },
+    board,
+    calendar: (from, to) => {
+      const days = [];
+      for (let day = new Date(`${from}T12:00:00Z`); day.toISOString().slice(0, 10) <= to; day.setUTCDate(day.getUTCDate() + 1))
+        if (![0, 6].includes(day.getUTCDay()))
+          for (const shift of ["T1", "T2"]) {
+            const date = day.toISOString().slice(0, 10), row = board(date, shift);
+            days.push({ date, shift_code: shift, line_capacity: row.line_capacity, nominal_line: 2500, target_line: 2200, bottleneck: "colagem" });
+          }
+      return { timezone: "America/Sao_Paulo", absences: [], days };
+    },
+  };
+}
+
+async function fixture(page, { manageHr = true, failGoals = false, sharedState, capacity = false } = {}) {
   const state = sharedState || {
     sectors: {
       [LSM]: seedSector(LSM, "LSM", 10),
@@ -168,6 +229,8 @@ async function fixture(page, { manageHr = true, failGoals = false, sharedState }
     failCommand: false,
     failGoals,
   };
+  if (capacity && !state.capacity)
+    state.capacity = Object.fromEntries(Object.keys(state.sectors).map((id) => [id, seedCapacityEngine(id)]));
   if (!manageHr) {
     for (const data of Object.values(state.sectors)) {
       data.permissions.manage_hr_records = false;
@@ -271,6 +334,21 @@ async function fixture(page, { manageHr = true, failGoals = false, sharedState }
     if (url.pathname.includes("/functions/v1/"))
       return respond({ success: true });
     const data = state.sectors[sector];
+    // Sem state.capacity o motor responde vazio (banco sem o motor): a página mostra "Em preparação".
+    if (state.capacity && name === "get_capacity_engine_release_state")
+      return respond({ schema_ready: true, migration_version: "20261211200000", release_version: "20261211_capacity_engine_absences_v3" });
+    if (state.capacity && name.startsWith("cap_")) {
+      const engine = state.capacity[sector];
+      if (!engine) return respond({ message: "CAP_ACCESS_DENIED", code: "42501" }, 403);
+      if (name === "cap_setup_state_v1") return respond(engine.setup);
+      if (name === "cap_board_v1") {
+        if (state.capacity.failBoard) return respond({ message: "Falha sintética ao calcular o turno", code: "XX000" }, 500);
+        return respond(engine.board(body.p_date, body.p_shift_code));
+      }
+      if (name === "cap_calendar_v1") return respond(engine.calendar(body.p_from, body.p_to));
+      state.writes.push({ sector, body, name });
+      return respond({ message: "CAP_COMMAND_DENIED", code: "42501" }, 403);
+    }
     if (name === 'get_hr_lsm_source_v1') return respond(state.source && sector===LSM ? {...state.source,archive:body.p_archive ? state.source.archive : null} : { sector_id: sector, available: false });
     if(name==='update_hr_lsm_planning_v1') {
       state.writes.push({sector,body});
@@ -444,8 +522,6 @@ async function openAnalysisPage(page, route, query = params) {
   // A análise tem página própria; a Visão geral continua em /pessoas-capacidade.
   if (route === 'pessoas-capacidade') route = 'pessoas-analise';
   const main = await openControlPage(page, route, '?' + selected);
-  if (route === 'capacidade-pessoas' && await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).isVisible())
-    await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).click();
   if (route === 'calendario-pessoas') await page.getByRole('tab', { name: 'Ano completo', exact: true }).click();
   if (route === 'pessoas-analise' && await page.locator('summary').filter({ hasText: 'Cadastro, jornadas, vínculos e indicadores complementares' }).count()) {
     await openPeopleSection(page, 'Cadastro, jornadas, vínculos e indicadores complementares');
@@ -461,15 +537,6 @@ const panel = (page, title) =>
   page
     .locator("section.people-panel:visible")
     .filter({ has: page.getByRole("heading", { name: title, exact: true, includeHidden: true }) });
-const capacityRow = (page) =>
-  panel(page, "Capacidade por célula e turno").locator("tbody tr").first();
-async function capacityCell(page, column) {
-  const table = panel(page, 'Capacidade por célula e turno').getByRole('table');
-  const header = table.getByRole('columnheader', { name: column, exact: true });
-  await expect(header).toBeVisible();
-  const index = await header.evaluate(element => element.cellIndex);
-  return capacityRow(page).getByRole('cell').nth(index);
-}
 const hrReads = (state) =>
   state.requests.filter((row) => ["get_hr_workspace_v1", "get_people_control_workspace_v1"].includes(row.name));
 async function captureDesign(page, name) {
@@ -547,7 +614,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await page.clock.setFixedTime(new Date('2026-10-05T12:00:00Z'));
     const state=await fixture(page),data=state.sectors[LSM],second=data.employees[1];
     data.employees=data.employees.slice(0,1);
-    await openControlPage(page,'capacidade-pessoas');
+    // A equipe cadastrada fica na Visão geral (a página Capacidade usa a escala do motor, não o cadastro de RH).
+    await openControlPage(page,'pessoas-capacidade');
     await expect(page.locator('.people-kpi').filter({hasText:'Equipe cadastrada'}).locator('strong')).toHaveText('1colaboradores');
     await navigatePeoplePage(page, 'Calendário');
     await openPeopleSection(page, /^Conflitos de férias ·/);
@@ -563,7 +631,6 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(panel(page,'Colaboradores')).toContainText(second.name);
     await sender.close();
     await page.bringToFront();
-    await navigatePeoplePage(page, 'Capacidade');
     await expect(page.locator('.people-kpi').filter({hasText:'Equipe cadastrada'}).locator('strong')).toHaveText('2colaboradores');
     await navigatePeoplePage(page, 'Calendário');
     await openPeopleSection(page, /^Conflitos de férias ·/);
@@ -574,7 +641,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   for (const width of [1440,390]) test(`operational navigation ${width}: today, conflicts, automatic native capacity and distinct vacation stages`, async ({page},testInfo) => {
     await page.setViewportSize({width,height:1000});
     await page.clock.setFixedTime(new Date('2026-10-05T12:00:00Z'));
-    const state=await fixture(page);
+    const state=await fixture(page,{capacity:true});
     const designOutput = testInfo.outputPath('people-design');
     await mkdir(designOutput,{recursive:true});
     await openControlPage(page,'calendario-pessoas');
@@ -585,14 +652,11 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await page.getByRole('button',{name:/Hoje ·/}).click();
     await expect(page.locator('[aria-current="date"]')).toBeVisible();
     await page.screenshot({path:resolve(designOutput,`calendario-${width}.png`),fullPage:true});
-    const d=state.sectors[LSM];d.schedules=[];d.capacity_models=[];d.absences=[];
-    d.employees=d.employees.map(e=>({...e,source_details:{cell_name:'Corte',shift:'1º Turno'}}));
-    await openControlPage(page,'capacidade-pessoas');
-    await openPeopleSection(page,'Equipe e capacidade automática');
-    const automatic=panel(page,'Capacidade automática por célula e turno');
-    await expect(automatic).toContainText('750'); await expect(automatic).toContainText('1.000');
-    await expect(automatic).toContainText('800');
-    expect(state.requests.some(r=>r.name==='production_daily_goals')).toBe(true);
+    // Capacidade do turno: o motor calcula a linha a partir da escala e das ausências do dia.
+    await openControlPage(page,'capacidade-turno',`${params}&shift=T1`);
+    await expect(page.getByText('Gargalo: Colagem de borda',{exact:true})).toBeVisible();
+    await expect(page.getByRole('table',{name:'Máquinas do turno'})).toContainText('Coladeira sintética');
+    expect(state.requests.filter(r=>r.name==='cap_board_v1').at(-1).body).toEqual({p_date:DAY,p_shift_code:'T1'});
     await page.screenshot({path:resolve(designOutput,`capacidade-${width}.png`),fullPage:true});
     await openControlPage(page,'ferias');
     await expect(page.getByRole('tab',{name:'Férias definitivas',exact:true})).toHaveAttribute('aria-selected','true');
@@ -740,8 +804,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes[0].body.p_payload).not.toHaveProperty('status');
     expect(state.requests.filter(item=>item.name==='get_hr_workspace_v1')).toHaveLength(0);
   });
-  test('controle usa leitura leve, ausências carregam jornadas e capacidade consulta metas autorizadas', async ({page}) => {
-    const state = await fixture(page);
+  test('controle usa leitura leve, ausências carregam jornadas e capacidade consulta só o motor de capacidade', async ({page}) => {
+    const state = await fixture(page,{capacity:true});
     for (const [route] of routes) {
       const before=state.requests.length;
       const main = await openControlPage(page, route);
@@ -749,10 +813,14 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       await expect(main.getByRole('navigation', {name:'Pessoas e capacidade'})).toBeVisible();
       const reads=state.requests.slice(before);
       const full=reads.filter(row=>row.name==='get_hr_workspace_v1');
-      if(route==='capacidade-pessoas'){
-        expect(full).toHaveLength(0);
-        expect(reads.find(row=>row.name==='get_people_control_workspace_v1')).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
-        expect(reads.filter(row=>row.name==='production_daily_goals').length).toBeGreaterThan(0);
+      if(route==='capacidade-turno'){
+        // A página Capacidade lê só o motor (release, configuração e painel do dia), sem o cadastro de RH nem metas.
+        await expect(page.getByText('Gargalo: Colagem de borda',{exact:true})).toBeVisible();
+        expect(hrReads({requests:reads})).toHaveLength(0);
+        expect(reads.filter(row=>row.name==='production_daily_goals')).toHaveLength(0);
+        expect(reads.map(row=>row.name)).toEqual(expect.arrayContaining(['get_capacity_engine_release_state','cap_setup_state_v1','cap_board_v1']));
+        expect(reads.filter(row=>row.name.startsWith('cap_')).every(row=>row.sector===LSM)).toBe(true);
+        expect(reads.find(row=>row.name==='cap_board_v1').body.p_date).toBe(DAY);
       }else if(route==='ausencias'){
         expect(full).toHaveLength(1);
         expect(full[0]).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
@@ -760,13 +828,15 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       }else expect(full).toHaveLength(0);
     }
     expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1')).toHaveLength(1);
-    expect(state.requests.filter(row => row.name === 'production_daily_goals').length).toBeGreaterThan(0);
     expect(hrReads(state).every(row => ['get_people_control_workspace_v1','get_hr_workspace_v1'].includes(row.name) && row.sector === LSM)).toBe(true);
     expect(state.writes).toHaveLength(0);
     await captureDesign(page, 'control-capacity');
-    await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).click();
-    await expect.poll(() => state.requests.filter(row => row.name === 'get_hr_workspace_v1').length).toBe(2);
-    expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1').at(-1)).toMatchObject({sector:LSM,body:{p_from:DAY,p_to:DAY}});
+    // A produção por máquina (metas e apontamentos) só é consultada quando a aba Máquinas abre.
+    const beforeMachines=state.requests.length;
+    await page.getByRole('tab',{name:'Máquinas',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Capacidade real por máquina',exact:true})).toBeVisible();
+    await expect(page).toHaveURL(/aba=maquinas/);
+    expect(hrReads({requests:state.requests.slice(beforeMachines)})).toHaveLength(0);
   });
   test('férias confirmadas no controle atualizam a cobertura e mantêm o calendário navegável', async ({page}) => {
     const state = await fixture(page);
@@ -782,7 +852,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes.at(-2).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,control_confirmed:true});
     expect(state.writes.at(-1).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,approve:true});
     expect(state.writes.at(-2).body.p_payload.status).toBeUndefined();
-    await openControlPage(page, 'capacidade-pessoas');
+    await openControlPage(page, 'pessoas-capacidade');
     await expect(page.locator('.people-kpi').filter({hasText:'Maior saída por férias'}).locator('strong')).toHaveText('3colaboradores');
     await expect(page.locator('.people-kpi').filter({hasText:'Menor equipe prevista'}).locator('strong')).toHaveText('7colaboradores');
     await navigatePeoplePage(page, 'Calendário');
@@ -790,7 +860,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(page.getByRole('heading',{name:'Calendário de pessoas',exact:true})).toBeVisible();
     expect(state.sectors[LSM].vacations.at(-1).status).toBe('approved');
   });
-  for(const route of ['pessoas-capacidade','capacidade-pessoas'])test(`${route} permanece visível quando referências chegam antes das metas`,async({page})=>{
+  for(const route of ['pessoas-capacidade'])test(`${route} permanece visível quando referências chegam antes das metas`,async({page})=>{
     const state=await fixture(page);let releaseGoals;
     state.goalGate=new Promise(resolve=>{releaseGoals=resolve;});
     state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,planning_active:true,planning_controls_enabled:true,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',data:{capacity:[{source_index:1,celula:'Corte',cell_id:state.sectors[LSM].cells[0].id,turno:'Turno 1',metric_unit:'pieces',equipeideal:10,horasliquidasmes:176,oee:.85,produtividadepadraounidh:18}],scenarios:[]}};
@@ -808,7 +878,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     data.allocations=data.employees.map((person,index)=>({id:uuid(2800+index),employee_id:person.id,employment_id:data.employments[index].id,sector_id:LSM,cell_id:data.cells[0].id,cell_name:'Corte',shift:'1º Turno',valid_from:'2026-07-01',revision:1}));
     state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,planning_active:true,planning_controls_enabled:true,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',
       data:{capacity:[{source_index:1,celula:'Corte',turno:'Turno 1',equipeminima:3,equipeideal:10,equipemaxima:12,horasliquidasmes:176,oee:.85,produtividadepadraounidh:18}],scenarios:[]}};
-    await openAnalysisPage(page,'capacidade-pessoas',`${params}&tab=industrial`);
+    // Referências industriais são editadas na análise de pessoas (fonte LSM), não mais na página de capacidade.
+    await openAnalysisPage(page,'pessoas-capacidade',`${params}&tab=industrial`);
     const sourcePanel=panel(page,'Base LSM completa e referências industriais');
     await sourcePanel.getByRole('button',{name:'Editar referência',exact:true}).click();
     await page.getByLabel('Unidade vinculada').selectOption('pieces');
@@ -839,21 +910,24 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(page.getByRole('button',{name:'Ver metas por pessoa',includeHidden:true})).toHaveCount(0);
     expect(state.sectors[LSM].employees).toHaveLength(10);
   });
-  test('pausa e reativa modelos e cenários preservando suas hipóteses',async({page})=>{
-    const state=await fixture(page),data=state.sectors[LSM];data.config.planning_controls_enabled=true;
-    data.scenarios.push({id:uuid(9991),name:'Cenário sintético',status:'draft',planning_active:true,revision:1,assumptions:{extra_hours:10},input_versions:{workspace_revision:0},results:{}});
-    await openAnalysisPage(page,'capacidade-pessoas',`${params}&tab=models`);
-    await page.getByRole('button',{name:'Pausar modelo',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Ativar modelo',exact:true})).toBeVisible();
-    expect(data.capacity_models[0].planning_active).toBe(false);
-    await page.getByRole('button',{name:'Ativar modelo',exact:true}).click();
-    await page.getByRole('tab',{name:'Cenários salvos',exact:true}).click();
-    await page.getByRole('button',{name:'Pausar cenário',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Ativar cenário',exact:true})).toBeVisible();
-    expect(data.scenarios[0].assumptions).toEqual({extra_hours:10});
-    await page.getByRole('button',{name:'Ativar cenário',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Pausar cenário',exact:true})).toBeVisible();
-    expect(data.scenarios[0].planning_active).toBe(true);
+  test('endereços antigos de Capacidade e cobertura abrem a aba equivalente da página Capacidade',async({page})=>{
+    const state=await fixture(page,{capacity:true});
+    for(const [legacy,expected,tab] of [
+      [`capacidade-pessoas${params}&tab=models&sector=${LSM}`,`/capacidade-turno?aba=configurar&sector=${LSM}`,'Configurar'],
+      [`capacidade-pessoas${params}&tab=scenarios`,'/capacidade-turno?aba=configurar','Configurar'],
+      [`capacidade-pessoas${params}&tab=coverage&editor=allocation`,'/capacidade-turno?aba=configurar','Configurar'],
+      [`capacidade-pessoas${params}&tab=machines`,'/capacidade-turno?aba=maquinas','Máquinas'],
+      [`capacidade-pessoas${params}&tab=coverage`,'/capacidade-turno','Painel do turno'],
+    ]){
+      await page.goto(legacy);
+      await expect(page.getByRole('heading',{level:1,name:'Capacidade',exact:true})).toBeVisible();
+      await expect.poll(()=>{const url=new URL(page.url());return url.pathname.replace(/^.*(\/capacidade-turno)$/,'$1')+url.search;}).toBe(expected);
+      await expect(page.getByRole('tab',{name:tab,exact:true})).toHaveAttribute('aria-selected','true');
+    }
+    // O menu não oferece mais a página antiga.
+    await expect(page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Capacidade',exact:true})).toHaveAttribute('href',/\/capacidade-turno/);
+    await expect(page.locator('a[href*="capacidade-pessoas"]')).toHaveCount(0);
+    expect(state.writes).toHaveLength(0);
   });
   test('gráficos de rosca, barras, pizza e linha abrem o mesmo recorte e a base original é consultável', async ({page}) => {
     const state=await fixture(page);
@@ -1021,7 +1095,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       }),
     ).toBeVisible();
     for (const [route, heading] of routes.slice(1)) {
-      const names = {ferias:'Férias', 'calendario-pessoas':'Calendário', ausencias:'Ausências', 'capacidade-pessoas':'Capacidade'};
+      const names = {ferias:'Férias', 'calendario-pessoas':'Calendário', ausencias:'Ausências', 'capacidade-turno':'Capacidade'};
       const link = main.getByRole('navigation', {name:'Pessoas e capacidade'}).getByRole("link", { name: names[route], exact: true });
       await expect(link).toHaveAttribute(
         "href",
@@ -1035,34 +1109,36 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
         route,
         route === "calendario-pessoas" ? "?year=2026" : params,
       );
-    expect(hrReads(state).length).toBeGreaterThanOrEqual(5);
+    // Capacidade usa o motor de capacidade; as outras quatro páginas leem a base de pessoas.
+    expect(hrReads(state).length).toBeGreaterThanOrEqual(4);
     expect(hrReads(state).every((row) => row.sector === LSM)).toBe(true);
     expect(state.writes).toHaveLength(0);
   });
 
-  test("escala, férias, falta e modelo calculam 80/60 horas e 600 previstos sem copiar a meta 750", async ({
+  test("Capacidade mostra linha, gargalo e perda do turno e exporta PDF, Excel e CSV do mesmo painel", async ({
     page,
   }) => {
-    await fixture(page);
-    await openAnalysisPage(page, "capacidade-pessoas");
-    await expect(await capacityCell(page,'Dia')).toHaveText('05/10/2026');
-    await expect(await capacityCell(page,'Célula')).toHaveText('Corte');
-    await expect(await capacityCell(page,'Turno')).toHaveText('1º Turno');
-    await expect(await capacityCell(page,'Unidade')).toHaveText('peças');
-    await expect(await capacityCell(page,'Horas base')).toHaveText('80');
-    await expect(await capacityCell(page,'Disponíveis')).toHaveText('60');
-    await expect(await capacityCell(page,'Nominal')).toHaveText('1.000');
-    await expect(await capacityCell(page,'Prevista')).toHaveText('600');
-    await expect((await capacityCell(page,'Meta vigente')).locator('span').first()).toHaveText('750');
-    await expect((await capacityCell(page,'Meta vigente')).locator('.people-capacity-goal-cell')).toHaveAttribute('title','Coletiva da célula');
-    await expect(await capacityCell(page,'Diferença prevista')).toHaveText('-150');
-    await expect(
-      page
-        .locator(".people-kpi")
-        .filter({ hasText: "Horas disponíveis" })
-        .locator("strong"),
-    ).toHaveText("60h");
+    const state = await fixture(page, { capacity: true });
+    await openControlPage(page, "capacidade-turno", `${params}&shift=T1`);
+    const metric = (label) => page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
+    await expect(metric("Linha do turno")).toContainText("1.875");
+    await expect(metric("Linha do turno")).toContainText("Gargalo: Colagem de borda");
+    await expect(metric("Perda por ausências")).toContainText("625");
+    await expect(metric("Máquinas descobertas")).toContainText("1 de 2");
+    await expect(page.getByRole("table", { name: "Máquinas do turno" }).getByRole("row")).toHaveCount(3);
     await captureDesign(page, "capacity");
+    for (const [label, extension] of [["PDF — Relatório", "pdf"], ["Excel — Relatório editável", "xlsx"], ["CSV — Dados brutos", "csv"]]) {
+      await page.getByRole("button", { name: /Exportar/ }).click();
+      const download = page.waitForEvent("download");
+      await page.getByRole("menuitem", { name: new RegExp(label) }).click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe(`leo-flow-${extension === "csv" ? "dados" : "relatorio"}-capacidade-${DAY}-${DAY}.${extension}`);
+      if (extension === "csv") {
+        const csv = await readFile(await file.path(), "utf8");
+        expect(csv).toContain(`${DAY};T1;Coladeira sintética;Colagem de borda;Operador sintético bordo;0.75;400;taxa da máquina;1875;2500;625;Sim`);
+      }
+    }
+    expect(state.writes).toHaveLength(0);
   });
 
   test("falha ao cadastrar conserva o formulário e a base; uma confirmação posterior recarrega o cadastro", async ({
@@ -1257,53 +1333,38 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes).toHaveLength(0);
   });
 
-  test("alterar período busca dados novos e retornar a turno/célula restaura a previsão sem cache vazio", async ({
+  test("trocar dia e turno consulta o painel daquele turno e voltar restaura o turno anterior sem cache vazio", async ({
     page,
   }) => {
-    const state = await fixture(page);
-    await openAnalysisPage(page, "capacidade-pessoas");
-    await expect(await capacityCell(page,'Prevista')).toHaveText("600");
-    await page.getByLabel("Célula", { exact: true }).selectOption("Bordo");
-    await expect(
-      panel(page, "Capacidade por célula e turno").locator("tbody tr"),
-    ).toHaveCount(0);
-    await page.getByLabel("Célula", { exact: true }).selectOption("Corte");
-    await expect(await capacityCell(page,'Prevista')).toHaveText("600");
-    await page.getByLabel("Turno", { exact: true }).selectOption("2º Turno");
-    await expect(
-      panel(page, "Capacidade por célula e turno").locator("tbody tr"),
-    ).toHaveCount(0);
-    await page.getByLabel("Turno", { exact: true }).selectOption("1º Turno");
-    await expect(await capacityCell(page,'Prevista')).toHaveText("600");
-    await page.getByLabel("Até", { exact: true }).fill(NEXT_DAY);
-    await page.getByLabel("De", { exact: true }).fill(NEXT_DAY);
-    await expect(await capacityCell(page,'Dia')).toHaveText(
-      "06/10/2026",
-    );
-    await expect(await capacityCell(page,'Disponíveis')).toHaveText("80");
-    await expect(await capacityCell(page,'Prevista')).toHaveText("800");
+    const state = await fixture(page, { capacity: true });
+    await openControlPage(page, "capacidade-turno", `${params}&shift=T1`);
+    const line = page.locator("dl > div").filter({ has: page.getByText("Linha do turno", { exact: true }) });
+    await expect(line).toContainText("1.875");
+    const shifts = page.getByRole("group", { name: "Turno do painel" });
+    await shifts.getByRole("button", { name: "T2", exact: true }).click();
+    await expect(line).toContainText("2.500");
+    await expect(page.getByText("Turno completo", { exact: true })).toBeVisible();
+    await shifts.getByRole("button", { name: "T1", exact: true }).click();
+    await expect(line).toContainText("1.875");
+    await page.getByLabel("Dia do painel", { exact: true }).fill(NEXT_DAY);
     await expect
-      .poll(() =>
-        hrReads(state).some(
-          (row) => row.body.p_from === NEXT_DAY && row.body.p_to === NEXT_DAY,
-        ),
-      )
-      .toBe(true);
+      .poll(() => state.requests.filter((row) => row.name === "cap_board_v1").map((row) => row.body))
+      .toEqual(expect.arrayContaining([{ p_date: DAY, p_shift_code: "T2" }, { p_date: NEXT_DAY, p_shift_code: "T1" }]));
+    await expect(line).toContainText("1.875");
+    expect(state.requests.filter((row) => row.name.startsWith("cap_")).every((row) => row.sector === LSM)).toBe(true);
   });
 
-  test("falha nas metas mantém as horas e a previsão técnica, sinalizando comparação incompleta", async ({
+  test("falha no cálculo do turno avisa sem inventar números e a exportação fica bloqueada", async ({
     page,
   }) => {
-    await fixture(page, { failGoals: true });
-    await openAnalysisPage(page, "capacidade-pessoas");
-    await expect(await capacityCell(page,'Horas base')).toHaveText('80');
-    await expect(await capacityCell(page,'Disponíveis')).toHaveText('60');
-    await expect(await capacityCell(page,'Prevista')).toHaveText('600');
-    await expect((await capacityCell(page,'Meta vigente')).locator('span').first()).toHaveText('—');
-    await expect(await capacityCell(page,'Confiança')).not.toHaveText('Base completa');
-    await expect(page.locator("main.people-page")).toContainText(
-      /base incompleta|base insuficiente|previsão incompleta/i,
-    );
+    const state = await fixture(page, { capacity: true });
+    state.capacity.failBoard = true;
+    await openControlPage(page, "capacidade-turno", `${params}&shift=T1`);
+    await expect(page.getByText("Não foi possível calcular o turno", { exact: true })).toBeVisible();
+    await expect(page.locator("main.people-page")).toContainText("Falha sintética ao calcular o turno");
+    await expect(page.getByText("Linha do turno", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Exportar/ })).toBeDisabled();
+    expect(state.writes).toHaveLength(0);
   });
 });
 

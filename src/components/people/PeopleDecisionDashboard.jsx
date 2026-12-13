@@ -83,11 +83,11 @@ export default function PeopleDecisionDashboard({
     const day = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(value));
     const away = data?.permissions?.manage_hr_records === true && data?.absences ? new Set(data.absences.filter(row => ids.has(row.employee_id) && row.type === 'afastamento' && row.starts_at
       && ['confirmed', 'closed', 'open'].includes(row.status) && day(row.starts_at) <= filters.to && (!row.ends_at || day(Date.parse(row.ends_at) - 1) >= filters.from)).map(row => row.employee_id)).size : null;
-    const [allocationPath, allocationQuery = ''] = decisionUrl(buildOriginUrl, '/capacidade-pessoas', filters, { view: '', detail: '', tab: 'coverage', editor: '' }).split('?');
+    const [allocationPath, allocationQuery = ''] = decisionUrl(buildOriginUrl, '/capacidade-turno', filters, { view: '', detail: '', tab: '', editor: '' }).split('?');
     const allocationParams = new URLSearchParams(allocationQuery);
     // Origin links whitelist context filters; append only this authorized,
-    // fixed editor after that filtering, without broadening the shared builder.
-    if (canEditPeopleEntity(data?.permissions, 'allocation')) allocationParams.set('editor', 'allocation');
+    // fixed tab after that filtering: a escala de cada máquina fica na configuração da Capacidade.
+    if (canEditPeopleEntity(data?.permissions, 'allocation')) allocationParams.set('aba', 'configurar');
     const allocationUrl = `${allocationPath}?${allocationParams}`;
     const periodGroups = data?.permissions?.manage_hr_records === true ? buildPeopleReferenceGroups(data, filters) : [];
     const periodGroup = id => periodGroups.find(row => row.id === id) || { value: null, description: 'A origem autorizada dos registros precisa de confirmação.' };

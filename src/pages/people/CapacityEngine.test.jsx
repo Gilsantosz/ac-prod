@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const state = vi.hoisted(() => ({
@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({
   commands: [],
   calendar: null,
   calendarAfter: null,
+  release: { ready: true, calendarReady: true, version: "20261211_capacity_engine_absences_v3" },
+  machinePanel: [],
+  exported: [],
 }));
 
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", role: "admin", active: true, permissions: {} } }) }));
@@ -21,7 +24,7 @@ vi.mock("@/lib/sectorWorkspaceRuntime.mjs", async (importOriginal) => ({
 }));
 vi.mock("@/lib/capacityEngineService", async (importOriginal) => ({
   ...(await importOriginal()),
-  fetchCapacityRelease: vi.fn(async () => ({ ready: true, calendarReady: true, version: "20261211_capacity_engine_absences_v3" })),
+  fetchCapacityRelease: vi.fn(async () => state.release),
   fetchCapacityCalendar: vi.fn(async () => state.calendar),
   executeCapacityCommand: vi.fn(async (args) => { state.commands.push(args); state.calendar = state.calendarAfter ?? state.calendar; return { record: {} }; }),
   fetchCapacitySetupState: vi.fn(async () => state.setup),
@@ -29,7 +32,16 @@ vi.mock("@/lib/capacityEngineService", async (importOriginal) => ({
   saveCapacitySetup: vi.fn(async ({ items }) => { state.saved.push(items); return { count: items.length, results: [] }; }),
 }));
 
+// A aba Máquinas reaproveita o painel de produção real por máquina; aqui só importa o setor que ela recebe.
+vi.mock("@/components/people/MachineCapacityPanel", () => ({
+  default: (props) => { state.machinePanel.push(props); return <section aria-label="Capacidade por máquina">Painel de máquinas</section>; },
+}));
+vi.mock("@/lib/reports/reportEngine", () => ({
+  exportReport: vi.fn(async (report, format) => { state.exported.push({ report, format }); return { filename: `capacidade.${format}` }; }),
+}));
+
 import CapacityEngine from "./CapacityEngine";
+import LegacyCapacityRedirect from "./LegacyCapacityRedirect";
 
 const machines = [
   { machine_id: "m1", name: "Biesse 1", cell_name: "Corte", unit: "pecas", configured: false },
@@ -50,23 +62,55 @@ const baseSetup = {
   proposal: { shift_templates: [{ code: "T1", starts: "06:00", ends: "14:00" }], staffing: [{ operator_id: "o1", machine_id: "m1", shift_code: "T1", source: "operators" }] },
 };
 
-function renderPage() {
+function Where() {
+  const location = useLocation();
+  return <output aria-label="endereço">{`${location.pathname}${location.search}`}</output>;
+}
+
+function renderPage(entry = "/capacidade-turno") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/capacidade-turno"]}><CapacityEngine /></MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/capacidade-pessoas" element={<LegacyCapacityRedirect />} />
+          <Route path="/capacidade-turno" element={<><CapacityEngine /><Where /></>} />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
+const configuredSetup = () => ({
+  ...baseSetup,
+  configured: true,
+  shift_templates: [{ id: "t1", code: "T1", starts: "06:00:00", ends: "14:00:00", breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4, 5], active: true, revision: 1 }],
+  staffing: [{ id: "st1", operator_id: "o1", machine_id: "m1", shift_code: "T1", fraction: 1, valid_from: "2026-01-01", valid_until: null }],
+});
+const sampleBoard = () => ({
+  date: "2026-12-14", shift_code: "T1", pieces_per_cover: 380, line_capacity: 1875, line_covers: 4.93, bottleneck: "colagem",
+  stages: [
+    { stage_code: "corte", available: 3000, nominal: 3000, machines: 1, fraction: 1, target: null },
+    { stage_code: "colagem", available: 1875, nominal: 2500, machines: 4, fraction: 1, target: null },
+  ],
+  machines: [
+    { machine_id: "m1", machine_name: "Biesse 1", stage_code: "corte", coverage: 1, scheduled_minutes: 435, rate_per_hour: 500, rate_source: "tipo", available_capacity: 3000, nominal_capacity: 3000, efficiency: 0.85 },
+    { machine_id: "m2", machine_name: "Homag", stage_code: "colagem", coverage: 0, scheduled_minutes: 435, rate_per_hour: 105, rate_source: "sem_taxa", available_capacity: 0, nominal_capacity: 625, efficiency: 0.85 },
+  ],
+  suggestions: [],
+});
+
 describe("Capacidade do turno", () => {
-  beforeEach(() => { state.saved = []; state.commands = []; state.calendarAfter = null; });
+  beforeEach(() => {
+    state.saved = []; state.commands = []; state.calendarAfter = null; state.machinePanel = []; state.exported = [];
+    state.release = { ready: true, calendarReady: true, version: "20261211_capacity_engine_absences_v3" };
+  });
 
   it("sem configuração, abre o assistente preenchido e salva tudo de uma vez", async () => {
     state.setup = baseSetup;
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByText("Configure o piloto")).toBeInTheDocument();
+    expect(await screen.findByText("Configure a capacidade")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Painel do turno/ })).toBeDisabled();
     expect(screen.getByLabelText("Início do T1")).toHaveValue("06:00");
 
@@ -126,11 +170,7 @@ describe("Capacidade do turno", () => {
     state.calendarAfter = { timezone: "America/Sao_Paulo", absences: [{ id: "x", operator_id: "o1", operator_name: "Ana", kind: "falta", starts_at: `${iso}T03:00:00Z`, ends_at: new Date(Date.parse(`${iso}T03:00:00Z`) + 86400000).toISOString(), status: "confirmada", revision: 1 }],
       days: [{ date: iso, shift_code: "T1", line_capacity: 1875, nominal_line: 2500, target_line: null }] };
     const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/capacidade-turno?aba=ausencias"]}><CapacityEngine /></MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderPage("/capacidade-turno?aba=ausencias");
     const cells = await screen.findAllByRole("gridcell", { name: /^Ana, / });
     const cell = cells.find((c) => c.getAttribute("aria-label").includes(`${iso.slice(8, 10)}/${iso.slice(5, 7)}`));
     expect(await screen.findByTitle(/Linha 2\.500 de 2\.500 \(todos presentes\)/)).toBeInTheDocument();
@@ -141,5 +181,90 @@ describe("Capacidade do turno", () => {
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0].payload).toMatchObject({ operator_id: "o1", kind: "falta", start_date: iso, days: 1 });
     await waitFor(() => expect(success).toHaveBeenCalledWith(expect.stringMatching(/Falta de Ana: menos 625 peças/)));
+  });
+
+  it("página única: título Capacidade, aba Máquinas com o setor atual e a aba no endereço", async () => {
+    state.setup = configuredSetup();
+    state.board = sampleBoard();
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 1, name: "Capacidade" })).toBeInTheDocument();
+    expect(await screen.findByText("Gargalo: Colagem de borda")).toBeInTheDocument();
+    expect(state.machinePanel).toHaveLength(0); // só monta quando a aba abre
+
+    await user.click(screen.getByRole("tab", { name: /Máquinas/ }));
+    expect(await screen.findByRole("region", { name: "Capacidade por máquina" })).toBeInTheDocument();
+    expect(state.machinePanel.at(-1)).toMatchObject({ scopeKey: "s1" });
+    expect(screen.getByLabelText("endereço").textContent).toBe("/capacidade-turno?aba=maquinas");
+
+    await user.click(screen.getByRole("tab", { name: /Painel do turno/ }));
+    expect(screen.getByLabelText("endereço").textContent).toBe("/capacidade-turno");
+  });
+
+  it("motor ainda não pronto: avisa e mantém a aba Máquinas disponível", async () => {
+    state.release = { ready: false, calendarReady: false, version: null };
+    renderPage("/capacidade-turno?aba=painel");
+    expect(await screen.findByText("Em preparação")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Máquinas/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Painel do turno/ })).toBeDisabled();
+    expect(screen.queryByRole("tab", { name: /Configurar/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Capacidade por máquina" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Exportar/ })).toBeDisabled();
+  });
+
+  it("abre no dia e no turno vindos de outra tela", async () => {
+    const { fetchCapacityBoard } = await import("@/lib/capacityEngineService");
+    state.setup = { ...configuredSetup(), shift_templates: [...configuredSetup().shift_templates, { id: "t2", code: "T2", starts: "14:30:00", ends: "22:30:00", active: true }] };
+    state.board = sampleBoard();
+    renderPage("/capacidade-turno?from=2026-12-15&to=2026-12-15&shift=2%C2%BA+Turno");
+    await screen.findByText("Gargalo: Colagem de borda");
+    expect(fetchCapacityBoard).toHaveBeenLastCalledWith(expect.objectContaining({ date: "2026-12-15", shiftCode: "T2" }));
+  });
+
+  it("exporta o painel do turno em PDF, Excel e CSV", async () => {
+    state.setup = configuredSetup();
+    state.board = sampleBoard();
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Gargalo: Colagem de borda");
+    const button = screen.getByRole("button", { name: /Exportar/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await user.click(await screen.findByRole("menuitem", { name: /Excel/ }));
+    await waitFor(() => expect(state.exported).toHaveLength(1));
+    const { report, format } = state.exported[0];
+    expect(format).toBe("xlsx");
+    expect(report).toMatchObject({ id: "capacidade", title: "Capacidade", filters: { Turno: "T1", Gargalo: "Colagem de borda" } });
+    expect(report.tables[0].rows.map((row) => [row.machine, row.operators])).toEqual([["Biesse 1", "Ana"], ["Homag", "Sem operador na escala"]]);
+  });
+
+  it("com o calendário aberto, a exportação inclui a linha prevista × meta por dia", async () => {
+    state.setup = configuredSetup();
+    state.board = sampleBoard();
+    state.calendar = { timezone: "America/Sao_Paulo", absences: [], days: [{ date: "2026-12-14", shift_code: "T1", line_capacity: 1875, nominal_line: 2500, target_line: 2000 }] };
+    const user = userEvent.setup();
+    renderPage("/capacidade-turno?aba=ausencias");
+    expect(await screen.findByTitle(/Linha 1\.875 de 2\.000 \(meta\)/)).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: /Exportar/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await user.click(await screen.findByRole("menuitem", { name: /PDF/ }));
+    await waitFor(() => expect(state.exported).toHaveLength(1));
+    const calendar = state.exported[0].report.tables.find((table) => table.id === "calendar");
+    expect(calendar.rows).toEqual([expect.objectContaining({ date: "2026-12-14", line: 1875, target_line: 2000, gap: -125, loss: 625 })]);
+  });
+
+  it.each([
+    ["/capacidade-pessoas?tab=machines&sector=s1&from=2026-12-01", "/capacidade-turno?aba=maquinas&sector=s1", /Máquinas/],
+    ["/capacidade-pessoas?tab=models", "/capacidade-turno?aba=configurar", /Configurar/],
+    ["/capacidade-pessoas?tab=coverage&editor=allocation", "/capacidade-turno?aba=configurar", /Configurar/],
+    ["/capacidade-pessoas?tab=coverage&cell=Corte", "/capacidade-turno", /Painel do turno/],
+  ])("o endereço antigo %s abre %s", async (from, to, selected) => {
+    state.setup = configuredSetup();
+    state.board = sampleBoard();
+    renderPage(from);
+    expect(await screen.findByRole("heading", { level: 1, name: "Capacidade" })).toBeInTheDocument();
+    expect(screen.getByLabelText("endereço").textContent).toBe(to);
+    await waitFor(() => expect(screen.getByRole("tab", { name: selected })).toHaveAttribute("aria-selected", "true"));
   });
 });

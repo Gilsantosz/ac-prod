@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRight, CalendarDays, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarDays, Factory, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/AuthContext";
@@ -10,7 +10,12 @@ import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { Notice, PeoplePageShell, PeopleScope } from "@/components/people/PeopleShared";
 import CapacitySetupWizard from "@/components/people/capacity/CapacitySetupWizard";
 import AbsenceCalendar from "@/components/people/capacity/AbsenceCalendar";
+import MachineCapacityPanel from "@/components/people/MachineCapacityPanel";
+import ExportReportMenu from "@/components/reports/ExportReportMenu";
+import { createCapacityEngineReport } from "@/lib/capacityEngineReport";
+import { capacityDateFromSearch, capacityShiftFromSearch, capacityTabFromSearch } from "@/lib/capacityEngineNavigation";
 import {
+  RATE_SOURCES,
   currentShiftCode,
   executeCapacityCommand,
   fetchCapacityBoard,
@@ -18,13 +23,21 @@ import {
   fetchCapacitySetupState,
   formatNumber,
   newId,
+  stageLabel,
+  summarizeBoard,
   todayIso,
 } from "@/lib/capacityEngineService";
 
-const STAGE_LABELS = { corte: "Corte", colagem: "Colagem de borda", furacao: "Furação", usinagem: "Usinagem", separacao: "Separação", embalagem: "Embalagem" };
-const RATE_SOURCES = { meta_turno: "meta da máquina", meta_celula: "meta da célula", maquina: "taxa da máquina", tipo: "taxa do tipo", sem_taxa: "sem taxa" };
-const stageLabel = (code) => STAGE_LABELS[code] ?? code;
 const ACCESS_DENIED = /CAP_ACCESS_DENIED|HR_ACCESS_DENIED|WORKSPACE_ACCESS_DENIED|permissão|acesso/i;
+
+// Calendário que a tela abriu por último (o que está na tela, se a aba estiver aberta).
+function loadedCalendar(queryClient, scopeKey) {
+  const queries = queryClient.getQueryCache()
+    .findAll({ queryKey: ["capacity-engine", "calendar", ...scopeKey] })
+    .filter((query) => query.state.data);
+  queries.sort((a, b) => b.getObserversCount() - a.getObserversCount() || b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+  return queries[0]?.state.data ?? null;
+}
 
 export default function CapacityEngine() {
   return <PeopleScope component={CapacityEnginePage} />;
@@ -35,10 +48,10 @@ function CapacityEnginePage() {
   const scope = getWorkspaceContext();
   const queryClient = useQueryClient();
   const scopeKey = [scope?.id ?? "sem-setor", scope?.generation ?? 0, scope?.accountId ?? null];
-  const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState(() => (searchParams.get("aba") === "ausencias" ? "ausencias" : "painel"));
-  const [date, setDate] = useState(() => todayIso());
-  const [shiftOverride, setShiftOverride] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Outras telas abrem o painel no dia e no turno do recorte (?date= ou ?from=&to= de um dia, ?shift=).
+  const [date, setDate] = useState(() => capacityDateFromSearch(searchParams) ?? todayIso());
+  const [shiftOverride, setShiftOverride] = useState(() => capacityShiftFromSearch(searchParams));
 
   const release = useQuery({
     queryKey: ["capacity-engine", "release", ...scopeKey],
@@ -54,10 +67,24 @@ function CapacityEnginePage() {
     staleTime: 60000,
     retry: (count, error) => count < 1 && !ACCESS_DENIED.test(error?.message ?? ""),
   });
+  const engineMissing = Boolean(release.data) && release.data.ready !== true;
   const shifts = setup.data?.shift_templates ?? [];
-  const shiftCode = shiftOverride ?? currentShiftCode(shifts);
+  const activeShift = (code) => code && (!shifts.length || shifts.some((s) => s.code === code && s.active !== false));
+  const shiftCode = activeShift(shiftOverride) ? shiftOverride : currentShiftCode(shifts);
   const configured = setup.data?.configured === true;
   const calendarReady = release.data?.calendarReady === true;
+
+  // A aba fica no endereço (?aba=) para links de outras telas e para o voltar do navegador.
+  const available = { painel: configured, ausencias: calendarReady && Boolean(setup.data), maquinas: true, configurar: Boolean(setup.data) };
+  const requestedTab = capacityTabFromSearch(searchParams);
+  const tab = requestedTab && available[requestedTab] ? requestedTab : !setup.data ? "maquinas" : configured ? "painel" : "configurar";
+  const setTab = (value) => setSearchParams((current) => {
+    const next = new URLSearchParams(current);
+    if (value === "painel") next.delete("aba");
+    else next.set("aba", value);
+    return next;
+  }, { replace: true });
+
   const board = useQuery({
     queryKey: ["capacity-engine", "board", ...scopeKey, date, shiftCode],
     queryFn: ({ signal }) => fetchCapacityBoard({ date, shiftCode, signal }),
@@ -77,25 +104,45 @@ function CapacityEnginePage() {
     user,
   };
 
+  // O relatório só é montado no clique de exportar, com o painel e o calendário já carregados.
+  const canExport = configured && setup.data?.permissions?.view === true && Boolean(board.data);
+  const getReport = () => createCapacityEngineReport({
+    board: board.data,
+    setup: setup.data,
+    calendar: loadedCalendar(queryClient, scopeKey),
+    date,
+    shiftCode,
+    generatedBy: user?.name || "",
+  });
+
   return (
     <PeoplePageShell
-      title="Capacidade do turno"
-      description="Quantas peças e capas a linha faz no turno, onde está o gargalo e quanto cada ausência custa."
+      title="Capacidade"
+      description="Quantas peças e capas a linha faz no turno, onde está o gargalo, quanto cada ausência custa e o que cada máquina produziu."
       icon={Gauge}
       workspace={workspace}
+      actions={
+        <ExportReportMenu
+          getReport={canExport ? getReport : undefined}
+          formats={["pdf", "xlsx", "csv"]}
+          disabled={!canExport || board.isFetching}
+        />
+      }
     >
-      {release.data && !release.data.ready ? (
-        <Notice warning title="Em preparação" text="O motor de capacidade ainda não está pronto neste banco. As telas atuais de pessoas seguem funcionando." />
-      ) : setup.data ? (
-        <Tabs value={configured || (tab === "ausencias" && calendarReady) ? tab : "configurar"} onValueChange={setTab}>
-          <TabsList>
+      {engineMissing && (
+        <Notice warning title="Em preparação" text="O motor de capacidade ainda não está pronto neste banco. A produção por máquina já pode ser consultada na aba Máquinas." />
+      )}
+      {(setup.data || engineMissing) && (
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="painel" disabled={!configured}><Gauge className="mr-1 size-4" />Painel do turno</TabsTrigger>
-            {calendarReady && <TabsTrigger value="ausencias"><CalendarDays className="mr-1 size-4" />Calendário de ausências</TabsTrigger>}
-            <TabsTrigger value="configurar"><Settings2 className="mr-1 size-4" />Configurar piloto</TabsTrigger>
+            {available.ausencias && <TabsTrigger value="ausencias"><CalendarDays className="mr-1 size-4" />Calendário de ausências</TabsTrigger>}
+            <TabsTrigger value="maquinas"><Factory className="mr-1 size-4" />Máquinas</TabsTrigger>
+            {available.configurar && <TabsTrigger value="configurar"><Settings2 className="mr-1 size-4" />Configurar</TabsTrigger>}
           </TabsList>
-          {!configured && tab !== "ausencias" && (
+          {setup.data && !configured && tab === "configurar" && (
             <Notice
-              title="Configure o piloto"
+              title="Configure a capacidade"
               text="Ainda não há máquinas ligadas ao motor neste setor. O assistente já vem preenchido com os turnos, as células e quem trabalha em cada máquina; confira os cinco passos e salve."
             />
           )}
@@ -114,38 +161,35 @@ function CapacityEnginePage() {
               />
             )}
           </TabsContent>
-          {calendarReady && (
+          {available.ausencias && (
             <TabsContent value="ausencias">
               <AbsenceCalendar state={setup.data} scopeKey={scopeKey} />
             </TabsContent>
           )}
-          <TabsContent value="configurar">
-            <CapacitySetupWizard
-              key={setup.dataUpdatedAt}
-              state={setup.data}
-              onSaved={async () => {
-                await setup.refetch();
-                setTab("painel");
-              }}
-            />
+          <TabsContent value="maquinas">
+            <MachineCapacityPanel scopeKey={scope?.id} />
           </TabsContent>
+          {available.configurar && (
+            <TabsContent value="configurar">
+              <CapacitySetupWizard
+                key={setup.dataUpdatedAt}
+                state={setup.data}
+                onSaved={async () => {
+                  await setup.refetch();
+                  setTab("painel");
+                }}
+              />
+            </TabsContent>
+          )}
         </Tabs>
-      ) : null}
+      )}
     </PeoplePageShell>
   );
 }
 
 function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, canManage, workspace, onApplied }) {
   const data = board.data;
-  const machines = data?.machines ?? [];
-  const uncovered = machines.filter((m) => Number(m.scheduled_minutes) > 0 && Number(m.coverage) < 1);
-  const missingRate = machines.filter((m) => m.rate_source === "sem_taxa");
-  const lineCapacity = data?.line_capacity == null ? null : Number(data.line_capacity);
-  const nominalLine = useMemo(() => {
-    if (!data?.stages?.length) return null;
-    return Math.min(...data.stages.map((s) => Number(s.nominal) / Number(s.fraction || 1)));
-  }, [data]);
-  const loss = lineCapacity != null && nominalLine != null ? Math.max(0, nominalLine - lineCapacity) : null;
+  const { machines, uncovered, missingRate, lineCapacity, loss, piecesPerCover } = summarizeBoard(data);
 
   return (
     <div className="space-y-4 pb-24">
@@ -173,7 +217,7 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
           <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Metric label="Linha do turno" value={formatNumber(lineCapacity)} unit="peças" caption={data.bottleneck ? `Gargalo: ${stageLabel(data.bottleneck)}` : "Sem gargalo calculado"} />
             <Metric label="Capas previstas" value={formatNumber(data.line_covers, 1)} unit="capas" caption={`${formatNumber(data.pieces_per_cover)} peças por capa`} />
-            <Metric label="Perda por ausências" value={formatNumber(loss)} unit="peças" caption={loss ? `${formatNumber(loss / Number(data.pieces_per_cover || 380), 1)} capa(s) a menos que com todos presentes` : "Turno completo"} tone={loss ? "warning" : "ok"} />
+            <Metric label="Perda por ausências" value={formatNumber(loss)} unit="peças" caption={loss ? `${formatNumber(loss / piecesPerCover, 1)} capa(s) a menos que com todos presentes` : "Turno completo"} tone={loss ? "warning" : "ok"} />
             <Metric label="Máquinas descobertas" value={uncovered.length} unit={`de ${machines.length}`} caption={uncovered.length ? uncovered.slice(0, 3).map((m) => m.machine_name).join(", ") : "Todas com operador"} tone={uncovered.length ? "warning" : "ok"} />
           </dl>
 
