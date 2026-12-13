@@ -17,8 +17,14 @@ export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTION
       : (OLD_CHARTS.includes(id) && ['full', 'half'].includes(source.sizes?.charts)) ? source.sizes.charts
       : (options.defaultHalfPanels || DEFAULT_HALF_PANELS).includes(id) ? 'half' : 'full']));
   let grid = normalizePanelGrid(source.grid ?? (saved == null ? options.initialGrid : undefined), defaultIds);
+  // Painéis novos de uma versão de preset entram no topo de layouts já salvos,
+  // empurrando a grade existente para baixo; depois disso a pessoa move à vontade.
+  const knownIds = new Set(expand(source.order));
+  const inserted = saved == null ? [] : (options.insertedPanels || []).filter(panel => defaultIds.includes(panel.id)
+    && !knownIds.has(panel.id) && !(Number(source.gridPresetVersion) >= panel.version));
+  const withoutInserted = ids => ids.filter(id => !inserted.some(panel => panel.id === id));
   if (options.presetVersion >= 2 && saved != null && !(Number(source.gridPresetVersion) >= 2)) {
-    const legacyOrder = !expand(source.order).filter(id => defaultIds.includes(id)).length && options.legacyOrder ? options.legacyOrder : order;
+    const legacyOrder = !expand(source.order).filter(id => defaultIds.includes(id)).length && options.legacyOrder ? options.legacyOrder : withoutInserted(order);
     const visible = legacyOrder.filter(id => !hidden.includes(id));
     const legacySizes = Object.fromEntries(defaultIds.map(id => [id,
       ['full', 'half'].includes(source.sizes?.[id]) ? source.sizes[id]
@@ -42,12 +48,7 @@ export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTION
       grid = gridById(buildPanelGrid(order.filter(id => !hidden.includes(id)), sizes, {}, false, options));
     }
   }
-  // Painéis novos de uma versão de preset entram no topo de layouts já salvos,
-  // empurrando a grade existente para baixo; depois disso a pessoa move à vontade.
-  const knownIds = new Set(expand(source.order));
-  const inserted = saved == null ? [] : (options.insertedPanels || []).filter(panel => defaultIds.includes(panel.id)
-    && !knownIds.has(panel.id) && !(Number(source.gridPresetVersion) >= panel.version));
-  const baseOrder = order.filter(id => !inserted.some(panel => panel.id === id));
+  const baseOrder = withoutInserted(order);
   const previous = options.previousPreset;
   if (previous && Number(source.gridPresetVersion) === 2
     && baseOrder.join('|') === previous.order.join('|')

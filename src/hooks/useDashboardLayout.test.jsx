@@ -22,6 +22,12 @@ describe('organização persistida dos gráficos', () => {
     // Depois de salvo, a escolha da pessoa vale: mover para baixo ou ocultar não volta atrás.
     const moved = { ...merged, hidden: ['trend'], grid: { ...merged.grid, trend: { x: 0, y: 30, w: 6, h: 8 } } };
     expect(mergeDashboardLayout(moved, panelIds, options)).toMatchObject({ hidden: ['trend'], grid: { trend: { x: 0, y: 30, w: 6, h: 8 } } });
+    // Um layout legado inteiro no padrão continua adotando o preset (inclusive os ocultos padrão).
+    const legacy = { ...options, legacyOrder: ['hourly', 'cellChart'], defaultHidden: ['cellChart'], defaultGrid: { trend: { x: 0, y: 0, w: 12, h: 8 } } };
+    const legacySizes = { hourly: 'half', cellChart: 'half' };
+    const adopted = mergeDashboardLayout({ order: ['hourly', 'cellChart'], hidden: [], sizes: legacySizes, grid: gridById(buildPanelGrid(['hourly', 'cellChart'], legacySizes)) },
+      ['trend', 'hourly', 'cellChart'], { ...legacy, defaultHalfPanels: ['hourly', 'cellChart'] });
+    expect(adopted.hidden).toEqual(['cellChart']);
     // Sem layout salvo, vale o padrão de quem chega.
     expect(mergeDashboardLayout(null, panelIds, options).order).toEqual(panelIds);
   });

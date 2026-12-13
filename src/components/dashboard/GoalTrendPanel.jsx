@@ -25,7 +25,7 @@ export default function GoalTrendPanel({ days = [], unitLabel = '', loading = fa
       <div><h3>Produção × meta · 7 dias</h3><p>{unit}</p></div>
       <ul className="goal-trend-legend"><li><span className="goal-trend-swatch" aria-hidden="true" />Produzido</li><li data-missing={!hasTargets}><span className="goal-trend-dash" aria-hidden="true" />{hasTargets ? 'Meta' : 'Meta não cadastrada'}</li></ul>
     </header>
-    {error ? <p className="goal-trend-empty" role="alert">Não foi possível carregar os últimos 7 dias.</p>
+    {error ? <p className="goal-trend-empty" role="status">Não foi possível carregar os últimos 7 dias.</p>
       : loading && !known.length ? <p className="goal-trend-empty" role="status">Carregando os últimos 7 dias…</p> : <div className="goal-trend-body">
       <div className="goal-trend-chart" role="img" aria-label={`Produção por dia: ${summary}`}>
         <div className="goal-trend-axis" aria-hidden="true">{ticks.map(tick => <span key={tick}>{formatMetric(tick)}</span>)}</div>

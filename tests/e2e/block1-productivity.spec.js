@@ -60,6 +60,9 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
       expect(bounds.gap).toBeLessThanOrEqual(18);
     }
   }
+  // A página 1 da TV é Produção × meta (7 dias); a distribuição por célula está na página 2.
+  await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();
+  await page.getByRole('button', { name: 'Próximo', exact: true }).click();
   if (phase === 'after') await expect.poll(() => page.locator('.production-mix-visual').evaluate(element => {
     const svg = element.querySelector('svg'), total = element.querySelector('.production-mix-total');
     if (!svg || !total) return 9999;
