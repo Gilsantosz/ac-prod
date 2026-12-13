@@ -133,7 +133,7 @@ export function ReferenceHourlyChart({ title, subtitle, grouped, unitLabel = '',
             </defs>
             <CartesianGrid className="reference-chart-grid" strokeDasharray="3 4" vertical={compact} />
             <XAxis dataKey="hour" tick={<ChartTick />} tickFormatter={formatHour} minTickGap={14} axisLine={false} tickLine={false} />
-            <YAxis tick={<ChartTick />} width={38} tickFormatter={number} axisLine={false} tickLine={false} />
+            <YAxis tick={<ChartTick />} width={38} tickFormatter={number} allowDecimals={false} axisLine={false} tickLine={false} />
             <Tooltip formatter={(value, name) => [`${number(value)} ${measuredUnit}`, name]} contentStyle={tooltip} />
             {/* Degradê sob a linha: só preenchimento, sem item próprio na legenda ou na dica. */}
             {!compact && <Area className="reference-line-fill" type="monotone" dataKey="accumulated" fill={`url(#${id}-accumulated-fill)`} stroke="none"

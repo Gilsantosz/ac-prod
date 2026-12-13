@@ -392,3 +392,31 @@
   .productivity-workspace:not(.productivity-tv) .production-kpis-compact .executive-kpi-note { font-size: 11px; }
   .productivity-workspace:not(.productivity-tv) .production-kpi-sparkline { height: 22px; }
 }
+
+/* Painéis executivos (dez/2026): resumo dos lotes, situação por cor, meta ausente e máquinas inativas. */
+.productivity-lot-totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.productivity-lot-totals > div { display: flex; flex-direction: column; padding: 6px 12px; border-radius: 11px; background: var(--production-soft); min-width: 0; }
+.productivity-lot-totals dt { font-size: 11.5px; color: var(--production-muted); }
+.productivity-lot-totals dd { margin: 0; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--production-text); }
+.productivity-lot-totals dd small { font-size: 12.5px; font-weight: 500; color: var(--production-muted); }
+.productivity-lot-totals [data-tone="pending"] { background: #fff6dc; } .productivity-lot-totals [data-tone="pending"] :is(dt, dd) { color: #6b4e12; }
+.productivity-lot-totals [data-tone="progress"] { background: var(--production-selected); } .productivity-lot-totals [data-tone="progress"] :is(dt, dd) { color: var(--production-accent); }
+.dark .productivity-lot-totals [data-tone="pending"] { background: #3a3220; } .dark .productivity-lot-totals [data-tone="pending"] :is(dt, dd) { color: #ffd77a; }
+.productivity-lot-table tr[data-state="idle"] .productivity-lot-state { background: #fff6dc; color: #6b4e12; }
+.productivity-lot-table tr[data-state="idle"] .productivity-lot-pending { color: #9a6a00; font-weight: 800; }
+.productivity-lot-table tr[data-state="near"] .productivity-lot-state { background: var(--production-finished-bg); color: var(--production-finished-text); }
+.dark .productivity-lot-table tr[data-state="idle"] .productivity-lot-state { background: #3a3220; color: #ffd77a; }
+.dark .productivity-lot-table tr[data-state="idle"] .productivity-lot-pending { color: #ffd77a; }
+.goal-track-missing { height: 10px; margin-bottom: 6px; border-radius: 6px; background: repeating-linear-gradient(135deg, var(--production-soft, #f3f6f9) 0 6px, var(--production-border, #e1eaf0) 6px 12px); }
+.machine-goal-toggle { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--production-border, hsl(var(--border))); background: var(--production-card, hsl(var(--card))); color: var(--production-text, hsl(var(--foreground))); font-size: 13px; font-weight: 620; cursor: pointer; }
+.machine-goal-toggle:hover { background: var(--production-soft, hsl(var(--secondary))); }
+.machine-goal-toggle:focus-visible { outline: 3px solid #289df2; outline-offset: 2px; }
+.productivity-primary-action { background: linear-gradient(135deg, #249bed, #2563eb) !important; color: #fff !important; border: 0 !important; box-shadow: 0 6px 14px rgba(37, 99, 235, .25); font-weight: 700; }
+.productivity-primary-action:hover { filter: brightness(1.06); }
+.productivity-primary-action:focus-visible { outline: 3px solid #289df2; outline-offset: 2px; }
+.productivity-tv-clock { display: flex; flex-direction: column; align-items: flex-end; margin: 0 0 0 auto; padding-left: 16px; line-height: 1.05; }
+.productivity-tv-clock strong { font-size: clamp(28px, 3.2vw, 52px); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--production-text); }
+.productivity-tv-clock span { font-size: clamp(12px, 1vw, 18px); color: var(--production-muted); text-transform: capitalize; }
+.productivity-tv-brand { flex: 1 1 auto; }
+.report-dashboard.dashboard-tv .report-executive .executive-kpi-value { font-size: clamp(42px, 4vw, 64px); }
+.report-dashboard.dashboard-tv .report-executive .executive-kpi-value[data-empty="true"] { opacity: .6; }

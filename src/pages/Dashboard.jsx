@@ -19,6 +19,7 @@ import SectorSelector from '@/components/dashboard/SectorSelector';
 import ProductionMixChart from '@/components/dashboard/ProductionMixChart';
 import DashboardProductivityPanel from '@/components/dashboard/DashboardProductivityPanel';
 import DashboardExternalCompletionNotice from '@/components/dashboard/DashboardExternalCompletionNotice';
+import GoalTrendPanel from '@/components/dashboard/GoalTrendPanel';
 import '@/styles/dashboard-modern.css';
 
 import ExecutiveDashboard, { ExecutiveGoalCoverage } from '@/components/reports/ExecutiveDashboard';
@@ -29,6 +30,7 @@ import '@/components/dashboard/productivityReference.css';
 import '@/styles/productivity-workspace.css';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import TvBrandHeading from '@/components/dashboard/TvBrandHeading';
+import TvClock from '@/components/dashboard/TvClock';
 import { useKiosk } from '@/lib/KioskContext';
 import { useCells } from '@/hooks/useCells';
 import {
@@ -82,6 +84,7 @@ const PANEL_IDS = [...PRIMARY_PANELS, 'productivity', 'realtimeProgress', 'month
 const QUARTER_PANELS = ['cellChart', 'productionMix', 'shiftChart', 'hourly', 'weeklyTrend'];
 const STANDARD_UNITS = ['pieces', 'sheets', 'meters'];
 const DEFAULT_HIDDEN = ['weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const GOAL_REGISTRY_PATH = '/celulas-metas';
 const productionDay = new Intl.DateTimeFormat('sv-SE', { timeZone: REPORT_TIME_ZONE });
 const productionTime = new Intl.DateTimeFormat('pt-BR', { timeZone: REPORT_TIME_ZONE, hour: '2-digit', minute: '2-digit' });
 const LAYOUT_OPTIONS = { presetVersion: 3, normalWidth: 3, defaultHeight: 8, defaultHalfPanels: QUARTER_PANELS, rowHeight: 27, gap: 16,
@@ -111,10 +114,10 @@ export default function Dashboard({ kioskModeOverride = false }) {
   if (isLoading) return <div className="p-8" role="status">Verificando acesso aos setores…</div>;
   if (error) return <div className="space-y-3 p-8" role="alert"><p>Não foi possível confirmar seu acesso aos setores.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>;
   if (!user || !scope.allowed) return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
-  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={!workspace && isAdmin} userId={user.id} actorKey={dashboardActorKey(user)} getActor={getActor} canReadLots={canShowOperationalLotProgress(user)} />;
+  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={!workspace && isAdmin} sectorInHeader={Boolean(workspace)} userId={user.id} actorKey={dashboardActorKey(user)} getActor={getActor} canReadLots={canShowOperationalLotProgress(user)} />;
 }
 
-function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, userId, actorKey, getActor, canReadLots }) {
+function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, sectorInHeader = false, userId, actorKey, getActor, canReadLots }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [theme, setTheme] = useTheme();
@@ -299,13 +302,11 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     return () => clearInterval(timer);
   }, [kiosk]);
 
-  const handleOpenKiosk = async () => {
-    try {
-      if (isFullscreenSupported()) {
-        await enterFullscreen();
-      }
-    } catch (error) {
-      console.warn('Fullscreen bloqueado ou falhou:', error);
+  const handleOpenKiosk = () => {
+    // A tela cheia é pedida no próprio clique, mas a TV abre mesmo se o
+    // navegador negar ou nunca responder ao pedido.
+    if (isFullscreenSupported()) {
+      Promise.resolve().then(enterFullscreen).catch((error) => console.warn('Fullscreen bloqueado ou falhou:', error));
     }
     navigate(`/quiosque?sector=${encodeURIComponent(scope.id)}`);
   };
@@ -531,11 +532,13 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
             </div>
           </header>
           <div className="report-dashboard-toolbar productivity-toolbar">
-            {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
+            {/* Com o seletor de setor no topo do sistema, o daqui seria repetido. */}
+            {!scope.preparation && !sectorInHeader && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <DismissibleDetails className="productivity-origin"><summary><Layers3 aria-hidden="true" />{productionOriginLabel(origin)}<ChevronDown aria-hidden="true" /></summary><div className="productivity-support-popover"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />{indicatorSupport}</div></DismissibleDetails>
             {unitTabs}
             <div className="productivity-toolbar-actions">
             <CellReportButton
+              primary
               cells={cells}
               allEntries={volumeEntries}
               goalContext={{ ...goalContext, status: selectedPeriod.valid ? goalContext.status : 'unavailable', period, filters: { ...scopeFilters, metric_unit: chartUnit?.key } }}
@@ -559,6 +562,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       {kiosk && <header className="productivity-tv-header">
         <div className="productivity-tv-brand">
           <TvBrandHeading sectorName={scope.name} cellName={activeCell} />
+          <TvClock />
           <Button variant="outline" size="icon" className="productivity-theme" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
             aria-label={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'} title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}>
             {theme === 'dark' ? <Sun /> : <Moon />}
@@ -592,7 +596,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       </div>}
       {selectedPeriod.valid && needsExternal && externalError && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
 
-      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} compact trend={executiveTrend} trendLoading={dayMode && historyStatus === 'loading' && analysisStatus !== 'error'} periodMode={selectedPeriod.mode} />}
+      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} compact trend={executiveTrend} trendLoading={dayMode && historyStatus === 'loading' && analysisStatus !== 'error'} periodMode={selectedPeriod.mode} goalHref={kiosk ? undefined : GOAL_REGISTRY_PATH} />}
+      {!kiosk && selectedPeriod.valid && dayMode && dataUpdatedAt > 0 && historyStatus !== 'error' && <GoalTrendPanel days={weeklyTrend} unitLabel={chartUnit?.unitLabel} loading={historyStatus === 'loading'} goalHref={GOAL_REGISTRY_PATH} />}
       <div key="sortable-panels" className="productivity-charts">
         <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}

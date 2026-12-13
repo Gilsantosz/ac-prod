@@ -2,6 +2,7 @@ import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { Package, Target, Gauge, Clock, CheckCircle2, Info } from 'lucide-react';
 import { formatMetric } from '@/lib/operationalAnalysis';
 import { useId } from 'react';
+import { Link } from 'react-router-dom';
 import './referenceReports.css';
 
 const styles = {
@@ -60,7 +61,7 @@ function ProductionTrend({ values, label }) {
   </svg>;
 }
 
-export default function ExecutiveDashboard({ analysis, showCoverage = true, compact = false, trend, trendLoading = false, periodMode }) {
+export default function ExecutiveDashboard({ analysis, showCoverage = true, compact = false, trend, trendLoading = false, periodMode, goalHref }) {
   if (!analysis) return null;
   const linked = Boolean(analysis.goalCoverage);
   const unavailable = linked && analysis.status !== 'ready';
@@ -90,18 +91,21 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true, comp
         const { icon: Icon, tone } = styles[field];
         return <article key={field} className="executive-kpi report-executive-card" data-kpi={field} data-tone={tone}>
           <div className="report-executive-title"><h2 className="executive-kpi-label">{label}</h2><span className="report-metric-icon"><Icon aria-hidden="true" /></span></div>
-          {field === 'downtime' ? <div><p className="executive-kpi-value">{formatMetric(analysis.downtime)}<span>min</span></p><p className="report-metric-unit">{analysis.recordCount.toLocaleString('pt-BR')} apontamento(s) válidos</p></div>
+          {field === 'downtime' ? <div><p className="executive-kpi-value" data-empty={analysis.downtime == null}>{analysis.downtime == null ? '—' : formatMetric(analysis.downtime)}<span>min</span></p><p className="report-metric-unit">{analysis.downtime == null && analysis.recordCount > 0 ? 'Duração não informada' : `${analysis.recordCount.toLocaleString('pt-BR')} apontamento(s) válidos`}</p></div>
           : analysis.units.length ? <div className="report-executive-values">{analysis.units.map(unit => {
             const waiting = unavailable && field !== 'produced';
             const value = waiting ? null : unit[field];
             const missingMeasurement = field === 'produced' && unit.measurementPending > 0 && !unit.count;
-            const caption = waiting ? analysis.status === 'loading' ? 'Carregando' : 'Indisponível' : missingMeasurement ? 'A medir' : value == null ? 'Sem base' : formatMetric(value);
+            const empty = !waiting && !missingMeasurement && value == null;
+            const caption = waiting ? analysis.status === 'loading' ? 'Carregando' : 'Indisponível' : missingMeasurement ? 'A medir' : empty ? '—' : formatMetric(value);
+            const noGoal = empty && unit.target == null;
             const met = field === 'attainment' && value != null && value >= 100;
             return <div key={unit.key}>
-              <p className="executive-kpi-value" data-unavailable={value == null || missingMeasurement}>{caption}{field === 'attainment' && value != null && <span>%</span>}</p>
+              <p className="executive-kpi-value" data-unavailable={waiting || missingMeasurement} data-empty={empty}>{caption}{field === 'attainment' && value != null && <span>%</span>}</p>
               <p className="report-metric-unit">{unit.unitLabel}{met && ' · Meta alcançada'}</p>
               {field === 'attainment' && value != null && <div role="progressbar" aria-label={`Avanço da meta em ${unit.unitLabel}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, value))} aria-valuetext={`${formatMetric(value)}% da meta`} className="report-metric-progress"><span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>}
-              {field === 'attainment' && value == null && <p className="report-metric-warning">{unit.measurementPending ? 'Medição parcial: falta conferir a base completa' : unit.unassignedShiftCount ? 'Baixa sem turno informado: volume exibido, atingimento sem base' : !unit.count ? 'Aguardando apontamentos' : 'Confira o vínculo com as metas'}</p>}
+              {field === 'attainment' && value == null && <p className="report-metric-warning">{waiting ? '' : unit.measurementPending ? 'Medição parcial: falta conferir a base completa' : unit.unassignedShiftCount ? 'Baixa sem turno informado: volume exibido, atingimento sem base' : noGoal ? 'Sem meta para comparar' : !unit.count ? 'Aguardando apontamentos' : 'Confira o vínculo com as metas'}</p>}
+              {field === 'target' && noGoal && <p className="report-metric-warning report-metric-action">Meta não cadastrada{goalHref && <> · <Link to={goalHref}>Cadastrar meta</Link></>}</p>}
             </div>;
           })}</div> : <p className="report-metric-warning">{unavailable ? analysis.status === 'loading' ? 'Carregando base' : 'Base indisponível' : 'Sem registros'}</p>}
           <p className="executive-kpi-note">{compact ? compactNotes[field] || (field === 'attainment' ? '' : note) : note}</p>

@@ -180,10 +180,21 @@ function LotProgressTable({ batches, isLoading, isError, operational }) {
   const [pageSize, setPageSize] = useState(5);
   const pages = Math.ceil(batches.length / pageSize) || 1;
   const current = Math.min(page, pages - 1);
+  const totals = batches.reduce((sum, batch) => {
+    const total = Number(batch.total_parts), done = Number(batch.completed_parts);
+    if (!Number.isFinite(total) || !Number.isFinite(done)) return sum;
+    return { total: sum.total + total, done: sum.done + done, known: sum.known + 1 };
+  }, { total: 0, done: 0, known: 0 });
+  const showTotals = totals.known > 0 && totals.total > 0;
   return (
     <section className="productivity-lot-table">
       <header>
         <h3>Andamento atual dos lotes <span>PCP</span></h3>
+        {showTotals && <dl className="productivity-lot-totals" aria-label="Resumo dos lotes PCP">
+          <div><dt>Peças finalizadas</dt><dd>{lotNumber(totals.done)} <small>/ {lotNumber(totals.total)}</small></dd></div>
+          <div data-tone="pending"><dt>Faltantes</dt><dd>{lotNumber(Math.max(0, totals.total - totals.done))}</dd></div>
+          <div data-tone="progress"><dt>Progresso geral</dt><dd>{lotNumber(totals.done / totals.total * 100)}%</dd></div>
+        </dl>}
         {batches.length > 0 && <nav aria-label="Páginas dos lotes PCP">
           <button type="button" aria-label="Página anterior" onClick={() => setPage(current - 1)} disabled={current === 0}><ChevronLeft aria-hidden="true" /></button>
           {Array.from({ length: pages }, (_, index) => <button type="button" key={index} aria-label={`Página ${index + 1}`}
@@ -207,14 +218,17 @@ function LotProgressTable({ batches, isLoading, isError, operational }) {
             const lot = batch.general_lot_code || batch.file_name || '—';
             const finished = percent === 100;
             const pending = batch.pending_parts ?? (batch.total_parts != null && batch.completed_parts != null ? Math.max(0, Number(batch.total_parts) - Number(batch.completed_parts)) : null);
-            return <tr key={batch.id} data-complete={finished}>
+            const near = !finished && percent != null && percent >= 99 && pending != null && pending > 0 && pending <= 5;
+            const idle = percent === 0;
+            const state = finished ? 'Operações concluídas' : percent == null ? 'Sem progresso informado' : idle ? 'Não iniciado' : near ? `Falta${pending === 1 ? '' : 'm'} ${lotNumber(pending)} peça${pending === 1 ? '' : 's'}` : 'Em andamento';
+            return <tr key={batch.id} data-complete={finished} data-state={finished ? 'done' : idle ? 'idle' : near ? 'near' : 'progress'}>
               <td><strong>{lot}</strong></td>
               <td>{lotNumber(batch.client_lots_count)}</td>
               <td>{lotPair(batch.completed_operations, batch.total_operations)}</td>
               <td>{lotPair(batch.completed_parts, batch.total_parts)}</td>
-              <td>{lotNumber(pending)}</td>
+              <td className="productivity-lot-pending">{lotNumber(pending)}</td>
               <td><span className="productivity-lot-progress">{percent != null && <i aria-hidden="true"><b style={{ width: `${percent}%` }} /></i>}<strong>{percent == null ? '—' : `${lotNumber(percent)}%`}</strong></span></td>
-              <td><span className="productivity-lot-state">{finished ? 'Operações concluídas' : percent == null ? 'Sem progresso informado' : 'Em andamento'}</span></td>
+              <td><span className="productivity-lot-state">{state}</span></td>
               <td><Dialog>
                 <DialogTrigger asChild><Button type="button" variant="outline" size="icon" aria-label={`Detalhes do lote ${lot}`}><Eye aria-hidden="true" /></Button></DialogTrigger>
                 <DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Lote {lot}</DialogTitle><DialogDescription>Peças, pedidos e operações confirmadas.</DialogDescription></DialogHeader>
