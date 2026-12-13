@@ -85,10 +85,10 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     await vacation.getByRole('button', { name: 'Fechar', exact: true }).click();
 
     await page.goto(`ausencias?from=${FROM}&to=${TO}`);
-    await expect(page.locator('.people-kpi').filter({ hasText: 'Ocorrências cadastradas' }).locator('strong')).toHaveText('2');
+    await expect(page.locator('.people-kpi').filter({ hasText: 'Ocorrências no período' }).locator('strong')).toHaveText('2');
     await page.getByLabel('Colaborador da ausência', { exact: true }).selectOption(PERSON);
     await expect(page).toHaveURL(new RegExp(`employee=${PERSON}`));
-    await expect(page.locator('.people-kpi').filter({ hasText: 'Ocorrências cadastradas' }).locator('strong')).toHaveText('1');
+    await expect(page.locator('.people-kpi').filter({ hasText: 'Ocorrências no período' }).locator('strong')).toHaveText('1');
     await expect(page.getByText('Outra pessoa sintética', { exact: true }).filter({ visible: true })).toHaveCount(0);
     await page.screenshot({ path: `${evidenceDirectory}/absence-${config.theme}-${config.width}.png`, fullPage: true });
 
