@@ -113,8 +113,10 @@ if (phase === 'after') {
     expect(new Set(geometry.charts.map(chart => chart.y)).size).toBe(1);
     expect(geometry.charts[0].h).toBeGreaterThanOrEqual(320);
     expect(geometry.charts[0].h).toBeLessThanOrEqual(334);
-    expect(geometry.lots.y).toBeGreaterThanOrEqual(663);
-    expect(geometry.lots.y).toBeLessThanOrEqual(691);
+    // Com o painel Produção × meta acima da grade, os lotes seguem logo abaixo da primeira linha de gráficos.
+    const lotsGap = geometry.lots.y - (geometry.charts[0].y + geometry.charts[0].h);
+    expect(lotsGap).toBeGreaterThanOrEqual(4);
+    expect(lotsGap).toBeLessThanOrEqual(28);
     expect(geometry.lots.h).toBeGreaterThanOrEqual(320);
     expect(geometry.lots.h).toBeLessThanOrEqual(334);
     const labels = workspace.locator('[data-panel-id="cellChart"] .reference-chart-tick');
