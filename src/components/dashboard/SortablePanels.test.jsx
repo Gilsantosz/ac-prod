@@ -63,4 +63,17 @@ describe('reposicionamento discreto dos painéis', () => {
     fireEvent.keyDown(handle, { key: 'ArrowDown' });
     expect(onReorder).toHaveBeenCalledWith(['quality', 'production']);
   });
+
+  it('com o layout travado mantém a grade salva, sem alças de mover nem de redimensionar', () => {
+    const onCommitGrid = vi.fn();
+    const grid = { production: { x: 0, y: 0, w: 6, h: 9 }, quality: { x: 6, y: 0, w: 6, h: 9 } };
+    const { container } = render(<SortablePanels panels={panels} order={['production', 'quality']} grid={grid} locked onReorder={vi.fn()} onCommitGrid={onCommitGrid} />);
+    expect(container.querySelector('.dashboard-resizable-grid')).toHaveAttribute('data-locked', 'true');
+    // Continua na grade salva (mesma posição e tamanho), não na lista simples.
+    expect(screen.getByRole('group', { name: 'Painel Produção' })).toHaveClass('react-grid-item');
+    expect(screen.queryByRole('button', { name: /Reposicionar/ })).not.toBeInTheDocument();
+    expect(container.querySelector('.panel-resize-handle')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Abrir detalhes' })).toBeEnabled();
+    expect(onCommitGrid).not.toHaveBeenCalled();
+  });
 });
