@@ -6,19 +6,71 @@
   "captures": [
     {
       "reference": 2,
-      "filename": "reference-2-1440-dark.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-2-1440-dark.png",
+          "scrollTop": 0
+        }
+      ]
     },
     {
       "reference": 4,
-      "filename": "reference-4-1440-dark.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-4-1440-dark.png",
+          "scrollTop": 0
+        }
+      ]
     },
     {
       "reference": 5,
-      "filename": "reference-5-1440-dark.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 998,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-5-1440-dark.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-1440-dark-scroll-1.png",
+          "scrollTop": 54
+        }
+      ]
     },
     {
       "reference": 9,
-      "filename": "reference-9-1440-dark.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1222,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-9-1440-dark.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-9-1440-dark-scroll-1.png",
+          "scrollTop": 278
+        }
+      ]
     }
   ],
   "writes": [],

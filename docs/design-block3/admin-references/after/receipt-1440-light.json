@@ -6,19 +6,71 @@
   "captures": [
     {
       "reference": 2,
-      "filename": "reference-2-1440-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-2-1440-light.png",
+          "scrollTop": 0
+        }
+      ]
     },
     {
       "reference": 4,
-      "filename": "reference-4-1440-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-4-1440-light.png",
+          "scrollTop": 0
+        }
+      ]
     },
     {
       "reference": 5,
-      "filename": "reference-5-1440-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 998,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-5-1440-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-1440-light-scroll-1.png",
+          "scrollTop": 54
+        }
+      ]
     },
     {
       "reference": 9,
-      "filename": "reference-9-1440-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1222,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-9-1440-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-9-1440-light-scroll-1.png",
+          "scrollTop": 278
+        }
+      ]
     }
   ],
   "writes": [
@@ -39,7 +91,8 @@
           "access_scope": {
             "cells": [
               "Corte LSM"
-            ]
+            ],
+            "default_page": null
           },
           "permissions": {
             "view_dashboards": true,
@@ -98,10 +151,11 @@
             "manage_downtime_reasons": false,
             "correct_downtime": true,
             "force_complete_replacements": true,
-            "view_people_capacity": true,
             "manage_system_settings": false,
+            "view_people_capacity": true,
             "manage_hr_records": false,
-            "manage_people_schedules": false
+            "manage_people_schedules": false,
+            "manage_people_configuration": false
           },
           "report_delivery_enabled": false,
           "receives_daily_report": false,
@@ -169,7 +223,7 @@
       "method": "POST",
       "sector": "acprod-workspace/1/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
       "args": {
-        "p_request_id": "de466468-c68a-4328-9972-861aac1e5b35",
+        "p_request_id": "804a981d-45ea-40e0-a8d1-ba9faa9e1e19",
         "p_entity": "employer",
         "p_operation": "save",
         "p_payload": {

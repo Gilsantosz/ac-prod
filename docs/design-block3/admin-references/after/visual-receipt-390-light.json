@@ -1,0 +1,132 @@
+{
+  "phase": "after",
+  "width": 390,
+  "height": 844,
+  "theme": "light",
+  "references": [
+    2,
+    4,
+    5,
+    9
+  ],
+  "captures": [
+    {
+      "reference": 2,
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1580,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-2-390-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-2-390-light-scroll-1.png",
+          "scrollTop": 624
+        },
+        {
+          "filename": "reference-2-390-light-scroll-2.png",
+          "scrollTop": 800
+        }
+      ]
+    },
+    {
+      "reference": 4,
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1394,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-4-390-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-4-390-light-scroll-1.png",
+          "scrollTop": 614
+        }
+      ]
+    },
+    {
+      "reference": 5,
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1488,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-5-390-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-390-light-scroll-1.png",
+          "scrollTop": 624
+        },
+        {
+          "filename": "reference-5-390-light-scroll-2.png",
+          "scrollTop": 708
+        }
+      ]
+    },
+    {
+      "reference": 9,
+      "metrics": {
+        "height": 780,
+        "contentHeight": 2386,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-9-390-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-9-390-light-scroll-1.png",
+          "scrollTop": 624
+        },
+        {
+          "filename": "reference-9-390-light-scroll-2.png",
+          "scrollTop": 1248
+        },
+        {
+          "filename": "reference-9-390-light-scroll-3.png",
+          "scrollTop": 1606
+        }
+      ]
+    }
+  ],
+  "writes": [],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

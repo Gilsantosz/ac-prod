@@ -7,6 +7,12 @@
   "remoteBusinessRequestsAllowed": 0,
   "reads": [
     {
+      "name": "system_settings",
+      "args": {},
+      "query": "?select=id%2Cdefault_timeout_minutes%2Cwarning_seconds%2Crole_timeouts%2Ccell_timeouts%2Csectors%2Cversion%2Cupdated_at&id=eq.session",
+      "method": "GET"
+    },
+    {
       "name": "user",
       "args": {},
       "query": "",
@@ -53,7 +59,7 @@
     {
       "name": "cells",
       "args": {},
-      "query": "?select=id%2Cname%2Ctype%2Cactive&active=eq.true&order=name.asc",
+      "query": "?select=id%2Cname%2Cactive&active=eq.true&order=name.asc",
       "method": "GET"
     },
     {
@@ -65,7 +71,7 @@
     {
       "name": "manual_production_records",
       "args": {},
-      "query": "?select=*&order=created_at.desc&limit=30&created_at=gte.2026-11-02T00%3A00%3A00-03%3A00&created_at=lte.2026-11-02T23%3A59%3A59.999-03%3A00",
+      "query": "?select=*&order=created_at.desc&limit=30&created_at=gte.2026-12-14T00%3A00%3A00-03%3A00&created_at=lte.2026-12-14T23%3A59%3A59.999-03%3A00",
       "method": "GET"
     },
     {

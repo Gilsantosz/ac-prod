@@ -6,5 +6,21 @@
   "business_writes": [
     "manual_daily_report_v1"
   ],
-  "remote_requests": []
+  "remote_requests": [],
+  "status_hit_proof": {
+    "statusBounds": {
+      "x": 12,
+      "y": 637.6875,
+      "width": 366,
+      "height": 16.5
+    },
+    "summaryBounds": {
+      "x": 23,
+      "y": 674.1875,
+      "width": 344,
+      "height": 18
+    },
+    "hitIsSummary": true,
+    "normalClickOpenedTools": true
+  }
 }

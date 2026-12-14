@@ -6,19 +6,95 @@
   "captures": [
     {
       "reference": 2,
-      "filename": "reference-2-390-dark.png"
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1580,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-2-390-dark.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-2-390-dark-scroll-1.png",
+          "scrollTop": 624
+        },
+        {
+          "filename": "reference-2-390-dark-scroll-2.png",
+          "scrollTop": 800
+        }
+      ]
     },
     {
       "reference": 4,
-      "filename": "reference-4-390-dark.png"
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1394,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-4-390-dark.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-4-390-dark-scroll-1.png",
+          "scrollTop": 614
+        }
+      ]
     },
     {
       "reference": 5,
-      "filename": "reference-5-390-dark.png"
+      "metrics": {
+        "height": 780,
+        "contentHeight": 1488,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-5-390-dark.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-390-dark-scroll-1.png",
+          "scrollTop": 624
+        },
+        {
+          "filename": "reference-5-390-dark-scroll-2.png",
+          "scrollTop": 708
+        }
+      ]
     },
     {
       "reference": 9,
-      "filename": "reference-9-390-dark.png"
+      "metrics": {
+        "height": 780,
+        "contentHeight": 2386,
+        "width": 390,
+        "contentWidth": 390
+      },
+      "segments": [
+        {
+          "filename": "reference-9-390-dark.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-9-390-dark-scroll-1.png",
+          "scrollTop": 624
+        },
+        {
+          "filename": "reference-9-390-dark-scroll-2.png",
+          "scrollTop": 1248
+        },
+        {
+          "filename": "reference-9-390-dark-scroll-3.png",
+          "scrollTop": 1606
+        }
+      ]
     }
   ],
   "writes": [],

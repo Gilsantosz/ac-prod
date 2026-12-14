@@ -6,19 +6,79 @@
   "captures": [
     {
       "reference": 2,
-      "filename": "reference-2-1024-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1013,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-2-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-2-1024-light-scroll-1.png",
+          "scrollTop": 69
+        }
+      ]
     },
     {
       "reference": 4,
-      "filename": "reference-4-1024-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1047,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-4-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-4-1024-light-scroll-1.png",
+          "scrollTop": 103
+        }
+      ]
     },
     {
       "reference": 5,
-      "filename": "reference-5-1024-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1178,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-5-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-1024-light-scroll-1.png",
+          "scrollTop": 234
+        }
+      ]
     },
     {
       "reference": 9,
-      "filename": "reference-9-1024-light.png"
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1508,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-9-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-9-1024-light-scroll-1.png",
+          "scrollTop": 564
+        }
+      ]
     }
   ],
   "writes": [],

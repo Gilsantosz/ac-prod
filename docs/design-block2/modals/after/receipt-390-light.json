@@ -2,6 +2,20 @@
   "phase": "after",
   "width": 390,
   "theme": "light",
+  "metrics": {
+    "csv": {
+      "width": 374,
+      "height": 984,
+      "overlayBackground": "rgba(237, 244, 247, 0.1)",
+      "backdropFilter": "none"
+    },
+    "piece": {
+      "width": 374,
+      "height": 984,
+      "overlayBackground": "rgba(237, 244, 247, 0.1)",
+      "backdropFilter": "none"
+    }
+  },
   "blockedMutations": [],
   "pageErrors": [],
   "loads": [

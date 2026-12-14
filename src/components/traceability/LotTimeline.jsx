@@ -54,14 +54,29 @@ export default function LotTimeline({ trace, filters = {}, onAvailableShifts }) 
   const { data: events = [], isLoading: eventsLoading, error: eventsError } = useQuery({
     queryKey: ['lot-events', selectedLotId, ...cacheScope],
     queryFn: async ({ signal }) => {
+      // lot_step_events.user_id aponta para auth.users (não há relação com profiles),
+      // então os nomes dos autores vêm numa consulta à parte que não derruba a linha do tempo.
       const [{ data, error }, external] = await Promise.all([
-        supabase.from('lot_step_events').select('*, profiles(name, role)')
+        supabase.from('lot_step_events').select('*')
           .eq('lot_id', selectedLotId).order('created_at', { ascending: true }).abortSignal(signal),
         fetchExternalPackagingHistory({ lotId: selectedLotId, signal }),
       ]);
       if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
       if (error) throw error;
-      return [...(data || []), ...external];
+      const rows = data || [];
+      const authorIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
+      let authors = new Map();
+      if (authorIds.length) {
+        try {
+          const { data: profiles, error: profilesError } = await supabase.from('profiles').select('id, name, role')
+            .in('id', authorIds).abortSignal(signal);
+          if (!profilesError) authors = new Map((profiles || []).map(profile => [profile.id, profile]));
+        } catch (profileFailure) {
+          if (profileFailure?.name === 'AbortError') throw profileFailure;
+        }
+        if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
+      }
+      return [...rows.map(row => ({ ...row, profiles: authors.get(row.user_id) || null })), ...external];
     },
     enabled: !!selectedLot,
     retry: false,

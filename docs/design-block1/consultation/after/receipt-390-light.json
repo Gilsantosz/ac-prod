@@ -2,11 +2,11 @@
   "phase": "after",
   "width": 390,
   "theme": "light",
-  "contentHeight": 3643,
+  "contentHeight": 3703,
   "composition": {
     "block1-search-band": 273,
-    "block1-ongoing-panel": 383,
-    "block1-target-panel": 464,
+    "block1-ongoing-panel": 367,
+    "block1-target-panel": 522,
     "block1-csv-panel": 273,
     "block1-categories": 671,
     "block1-piece-toolbar": 268

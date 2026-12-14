@@ -4,9 +4,10 @@
     "height": 732,
     "scrollHeight": 732,
     "scrollWidth": 1298,
-    "chartTop": 361.5,
-    "kpiBottom": 345.5,
-    "chartBottom": 713.5
+    "chartTop": 395.203125,
+    "kpiBottom": 379.203125,
+    "chartBottom": 710,
+    "chartColumns": 4
   },
   "errors": [],
   "businessWrites": [],
