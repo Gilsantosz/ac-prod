@@ -100,3 +100,13 @@ describe('LotDetailsSheet', () => {
     expect(screen.queryByRole('link', { name: 'Detalhes do pedido' })).not.toBeInTheDocument();
   });
 });
+
+describe('tempo sem leitura no cartão', () => {
+  it('só mostra o tempo quando há leitura de coleta', () => {
+    const { unmount } = renderWithProviders(<LotCard lot={baseLot({ created_at: '2026-01-01T00:00:00Z' })} />);
+    expect(screen.queryByTitle('Tempo desde a última leitura')).not.toBeInTheDocument();
+    unmount();
+    renderWithProviders(<LotCard lot={baseLot({ latest_reading: { created_at: new Date(Date.now() - 3 * 36e5).toISOString() } })} />);
+    expect(screen.getByTitle('Tempo desde a última leitura')).toHaveTextContent('3h');
+  });
+});

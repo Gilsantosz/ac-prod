@@ -24,15 +24,17 @@ describe('resumo do lote no Kanban', () => {
   });
 
   it('marca bloqueio, atraso e lote parado há mais de 48h', () => {
-    const summary = summarizeLot(lot({ status: 'blocked', blocked_reason: 'Falta de chapa', production_orders: { customer_name: 'X', delivery_date: '2026-12-01' } }), NOW);
-    expect(summary).toMatchObject({ isBlocked: true, blockedReason: 'Falta de chapa', isLate: true, isIdle: true, idleLabel: '4d' });
+    const summary = summarizeLot(lot({ status: 'blocked', blocked_reason: 'Falta de chapa', latest_reading: { created_at: '2026-12-10T12:00:00Z' }, production_orders: { customer_name: 'X', delivery_date: '2026-12-01' } }), NOW);
+    expect(summary).toMatchObject({ isBlocked: true, blockedReason: 'Falta de chapa', isLate: true, isIdle: true, idleLabel: '4d', hasReading: true });
     expect(summarizeLot(lot({ current_stage: 'completed', production_orders: { delivery_date: '2026-12-01' } }), NOW)).toMatchObject({ isLate: false, isIdle: false, nextStage: null });
+    // Progresso só por baixa externa, sem leitura: não vira "parado" pela data de criação do lote.
+    expect(summarizeLot(lot(), NOW)).toMatchObject({ hasReading: false, isIdle: false, idleLabel: 'sem leitura' });
   });
 
-  it('usa a leitura mais recente como última movimentação', () => {
+  it('usa só leituras de coleta como última movimentação', () => {
     expect(lastMovementAt({ created_at: '2026-12-01T00:00:00Z', production_stage_readings: [{ created_at: '2026-12-13T00:00:00Z' }, { created_at: 'inválida' }] })).toBe(new Date('2026-12-13T00:00:00Z').getTime());
-    expect(lastMovementAt({})).toBeNull();
-    expect(formatIdle(null)).toBe('—');
+    expect(lastMovementAt({ created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-11T00:00:00Z' })).toBeNull();
+    expect(formatIdle(null)).toBe('sem leitura');
     expect(formatIdle(0.5)).toBe('agora');
     expect(formatIdle(50)).toBe('2d 2h');
   });
