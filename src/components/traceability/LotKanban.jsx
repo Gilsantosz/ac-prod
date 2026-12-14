@@ -1,211 +1,81 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { KANBAN_STAGES, STAGE_NEXT } from '@/hooks/useTraceability';
-import LotCard from './LotCard';
-import {
-  ChevronRight,
-  ChevronLeft,
-  Layers,
-  User,
-  Package,
-  Box,
-  Lock,
-  Settings,
-  Truck,
-  CheckCircle2,
-  FileText,
-} from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { ChevronRight, Search, X } from 'lucide-react';
+import { KANBAN_STAGES } from '@/hooks/useTraceability';
 import { cn } from '@/lib/utils';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import { useAuth } from '@/lib/AuthContext';
 import { canUserViewRoute } from '@/config/appRoutes';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import LotCard, { STEP_COLORS } from './LotCard';
+import LotDetailsSheet from './LotDetailsSheet';
+import {
+  GROUP_MODES,
+  LOT_FILTERS,
+  STAGE_ACCENTS,
+  attentionRank,
+  filterTest,
+  groupLots,
+  matchesSearch,
+  summarizeLot,
+} from './kanbanModel';
 
-export default function LotKanban({ trace }) {
+const STAGE_LABEL = Object.fromEntries(KANBAN_STAGES.map((stage) => [stage.code, stage.label]));
+const SCROLL_STEP = 320;
+
+export default function LotKanban({ trace, filter: controlledFilter, onFilterChange }) {
   const { user } = useAuth();
   const canReadOrderDetails = canUserViewRoute(user, '/integridade-lote');
-  const [expandedStages, setExpandedStages] = useState(
-    Object.fromEntries(KANBAN_STAGES.map((s) => [s.code, true])),
-  );
-  const [groupMode, setGroupMode] = useState('cover'); // 'none' | 'cover' | 'batch'
+  const [localFilter, setLocalFilter] = useState('all');
+  const filter = controlledFilter ?? localFilter;
+  const setFilter = onFilterChange || setLocalFilter;
+  const [query, setQuery] = useState('');
+  const [groupMode, setGroupMode] = useState('cover');
+  const [detailed, setDetailed] = useState(false);
+  const [hideEmpty, setHideEmpty] = useState(true);
+  const [collapsed, setCollapsed] = useState({});
+  const [selectedId, setSelectedId] = useState(null);
+  const [dragId, setDragId] = useState(null);
+  const [overStage, setOverStage] = useState(null);
+  const [pendingMove, setPendingMove] = useState(null);
+  const boardRef = useRef(null);
 
-  const kanbanRef = useRef(null);
-  const stickyScrollRef = useRef(null);
-  const [scroll, setScroll] = useState({ width: 0, viewport: 0, left: 0 });
-
-  const updateScrollWidth = useCallback(() => {
-    if (kanbanRef.current) {
-      const {
-        scrollWidth: width,
-        clientWidth: viewport,
-        scrollLeft: left,
-      } = kanbanRef.current;
-      setScroll((previous) =>
-        previous.width === width &&
-        previous.viewport === viewport &&
-        previous.left === left
-          ? previous
-          : { width, viewport, left },
-      );
-    }
-  }, []);
-
-  useEffect(() => {
-    updateScrollWidth();
-    const observer =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(updateScrollWidth)
-        : null;
-    if (kanbanRef.current) observer?.observe(kanbanRef.current);
-    const timer = setTimeout(updateScrollWidth, 150);
-    window.addEventListener('resize', updateScrollWidth);
-    return () => {
-      clearTimeout(timer);
-      observer?.disconnect();
-      window.removeEventListener('resize', updateScrollWidth);
-    };
-  }, [trace.lots.data, groupMode, expandedStages, updateScrollWidth]);
-
-  const handleMainScroll = () => {
-    updateScrollWidth();
-    if (kanbanRef.current && stickyScrollRef.current) {
-      if (
-        Math.abs(
-          stickyScrollRef.current.scrollLeft - kanbanRef.current.scrollLeft,
-        ) > 1
-      )
-        stickyScrollRef.current.scrollLeft = kanbanRef.current.scrollLeft;
-    }
-  };
-
-  const handleStickyScroll = () => {
-    if (kanbanRef.current && stickyScrollRef.current) {
-      if (
-        Math.abs(
-          kanbanRef.current.scrollLeft - stickyScrollRef.current.scrollLeft,
-        ) > 1
-      )
-        kanbanRef.current.scrollLeft = stickyScrollRef.current.scrollLeft;
-      updateScrollWidth();
-    }
-  };
-
-  const scrollByAmount = (amount) => {
-    if (kanbanRef.current) {
-      kanbanRef.current.scrollBy({
-        left: amount,
-        behavior: 'instant',
-      });
-    }
-  };
+  const lots = trace.lots.data;
+  const entries = useMemo(() => {
+    const now = Date.now();
+    return lots.map((lot) => ({ lot, summary: summarizeLot(lot, now) }));
+    // dataUpdatedAt renova o "tempo sem leitura" a cada atualização do quadro.
+  }, [lots, trace.lots.dataUpdatedAt]);
+  const entryById = useMemo(() => new Map(entries.map((entry) => [entry.lot.id, entry])), [entries]);
 
   const scrollToStage = (stageCode) => {
-    const stageEl = kanbanRef.current?.querySelector(
-      `[data-stage="${stageCode}"]`,
-    );
-    if (stageEl && kanbanRef.current) {
-      const board = kanbanRef.current;
-      board.scrollTo({
-        left:
-          stageEl.getBoundingClientRect().left -
-          board.getBoundingClientRect().left +
-          board.scrollLeft,
-        behavior: 'instant',
-      });
-      // The picker can be above the board on narrow screens. Bring the
-      // selected column header into view as well as scrolling horizontally.
-      stageEl.firstElementChild?.scrollIntoView({
-        block: 'nearest',
-        inline: 'nearest',
-        behavior: 'instant',
-      });
-    }
+    const board = boardRef.current;
+    const column = board?.querySelector(`[data-stage="${stageCode}"]`);
+    if (!board || !column) return;
+    board.scrollTo({ left: column.getBoundingClientRect().left - board.getBoundingClientRect().left + board.scrollLeft, behavior: 'instant' });
+    column.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   };
 
-  const toggleStage = (code) =>
-    setExpandedStages((p) => ({ ...p, [code]: !p[code] }));
-
-  // Agrupa os lotes de um estágio baseado no modo selecionado
-  const getGroupedLotsForStage = (stageLots) => {
-    if (groupMode === 'none') {
-      return stageLots.map((lot) => ({ type: 'lot', data: lot }));
-    }
-
-    const groups = {};
-    stageLots.forEach((lot) => {
-      let key, name;
-      if (groupMode === 'cover') {
-        if (lot.customer_cover_id) {
-          key = lot.customer_cover_id;
-          name = lot.customer_name || 'Sem nome';
-        } else {
-          key = `nocover-${lot.customer_name || 'vazio'}`;
-          name = lot.customer_name || 'Cliente não informado';
-        }
-      } else if (groupMode === 'batch') {
-        key = lot.pcp_import_batch_id || 'nobatch';
-        name =
-          lot.pcp_import_batch?.general_lot_code ||
-          lot.lot_code ||
-          'Sem lote';
-      }
-
-      if (!groups[key]) {
-        groups[key] = {
-          key,
-          name,
-          lots: [],
-        };
-      }
-      groups[key].lots.push(lot);
-    });
-
-    const result = [];
-    Object.values(groups).forEach((group) => {
-      result.push({
-        type: 'header',
-        key: `header-${group.key}`,
-        name: group.name,
-        count: group.lots.length,
-      });
-      group.lots.forEach((lot) => {
-        result.push({
-          type: 'lot',
-          key: lot.id,
-          data: lot,
-        });
-      });
-    });
-
-    return result;
-  };
-
-  if (
-    trace.lots.isLoading ||
-    (!trace.lots.dataUpdatedAt && trace.lots.isFetching && !trace.lots.isError)
-  ) {
+  if (trace.lots.isLoading || (!trace.lots.dataUpdatedAt && trace.lots.isFetching && !trace.lots.isError)) {
     return (
-      <div
-        role="status"
-        aria-label="Carregando lotes e etapas"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
-      >
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="h-64 bg-card border border-border/40 rounded-2xl animate-pulse"
-          />
-        ))}
+      <div role="status" aria-label="Carregando lotes e etapas" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {[1, 2, 3, 4].map((i) => <div key={i} className="h-64 animate-pulse rounded-2xl border border-border/40 bg-card" />)}
       </div>
     );
   }
 
   if (trace.lots.isError) {
     return (
-      <div
-        role="alert"
-        className="border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/20 rounded-xl p-5 text-sm text-red-700 dark:text-red-300"
-      >
-        Não foi possível carregar o Kanban de rastreabilidade. Atualize a página
-        ou tente novamente.
+      <div role="alert" className="rounded-xl border border-red-200 bg-red-50/70 p-5 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">
+        Não foi possível carregar o Kanban de rastreabilidade. Atualize a página ou tente novamente.
         {trace.lots.error?.message && (
           <details className="mt-2">
             <summary className="cursor-pointer">Ver detalhes do Kanban</summary>
@@ -216,163 +86,134 @@ export default function LotKanban({ trace }) {
     );
   }
 
-  if (!trace.lots.data.length) {
+  if (!lots.length) {
     return (
-      <div className="text-center py-12 text-muted-foreground border border-dashed border-border/40 rounded-xl">
+      <div className="rounded-xl border border-dashed border-border/40 py-12 text-center text-muted-foreground">
         <p className="font-medium text-foreground">Nenhum lote no Kanban</p>
-        <p className="text-sm mt-1">
-          Os lotes importados aparecerão aqui após o processamento da
-          integração.
-        </p>
+        <p className="mt-1 text-sm">Os lotes importados aparecerão aqui após o processamento da integração.</p>
       </div>
     );
   }
 
+  const passes = (entry) => matchesSearch(entry.summary, query) && filterTest(filter)(entry.summary);
+  const visibleCount = entries.filter(passes).length;
+  const narrowed = Boolean(query.trim()) || filter !== 'all';
+  const stageEntries = (code) => (trace.lotsByStage?.[code] || lots.filter((lot) => lot.current_stage === code))
+    .map((lot) => entryById.get(lot.id))
+    .filter(Boolean);
+  const maxCount = Math.max(1, ...KANBAN_STAGES.map((stage) => stageEntries(stage.code).length));
+
+  const dragEntry = dragId ? entryById.get(dragId) : null;
+  const dropTarget = dragEntry && !dragEntry.summary.isBlocked ? dragEntry.summary.nextStage : null;
+  const selected = selectedId ? entryById.get(selectedId) : null;
+  const busy = Boolean(trace.advanceLot?.isPending || trace.blockLot?.isPending || trace.unblockLot?.isPending);
+
+  const requestMove = (lot, targetStage) => targetStage && setPendingMove({ lot, targetStage });
+  const confirmMove = () => {
+    if (pendingMove) trace.advanceLot?.mutate({ lot: pendingMove.lot, targetStage: pendingMove.targetStage });
+    setPendingMove(null);
+  };
+  const endDrag = () => { setDragId(null); setOverStage(null); };
+
   return (
-    // kanban-page escopa o kanban-design.css (navegação por etapas, colunas,
-    // botões). A página redesenhada não usa mais essa classe no contêiner.
-    <div className="lot-kanban kanban-page space-y-3 relative">
+    <div className="lot-kanban lf-kb relative min-w-0 space-y-3">
       <PeopleCoverageSummary compact />
-      {/* Controles de agrupamento */}
-      <div className="kanban-grouping flex items-center justify-between bg-card border border-border/60 rounded-xl p-3 shadow-sm flex-wrap gap-3">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-xs font-bold text-muted-foreground">
-            Agrupar por:
-          </span>
-          <div
-            className="flex items-center gap-2 flex-wrap"
-            role="group"
-            aria-label="Agrupar lotes por"
-          >
-            <button
-              onClick={() => setGroupMode('none')}
-              aria-pressed={groupMode === 'none'}
-              className={cn(
-                'px-3.5 py-1.5 text-xs font-semibold rounded-full border transition-all flex items-center gap-2 select-none',
-                groupMode === 'none'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 shadow-sm'
-                  : 'bg-background text-muted-foreground border-border/60 hover:text-foreground hover:border-border',
-              )}
-            >
-              <span
-                className={cn(
-                  'w-2 h-2 rounded-full',
-                  groupMode === 'none'
-                    ? 'bg-emerald-500'
-                    : 'bg-muted-foreground/30',
-                )}
-              />
-              <Layers className="w-3.5 h-3.5" /> Lista
-            </button>
 
-            <button
-              onClick={() => setGroupMode('cover')}
-              aria-pressed={groupMode === 'cover'}
-              className={cn(
-                'px-3.5 py-1.5 text-xs font-semibold rounded-full border transition-all flex items-center gap-2 select-none',
-                groupMode === 'cover'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 shadow-sm'
-                  : 'bg-background text-muted-foreground border-border/60 hover:text-foreground hover:border-border',
-              )}
-            >
-              <span
-                className={cn(
-                  'w-2 h-2 rounded-full',
-                  groupMode === 'cover'
-                    ? 'bg-emerald-500'
-                    : 'bg-muted-foreground/30',
-                )}
-              />
-              <User className="w-3.5 h-3.5 text-purple-500" /> Capa / Cliente
-            </button>
-
-            <button
-              onClick={() => setGroupMode('batch')}
-              aria-pressed={groupMode === 'batch'}
-              className={cn(
-                'px-3.5 py-1.5 text-xs font-semibold rounded-full border transition-all flex items-center gap-2 select-none',
-                groupMode === 'batch'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 shadow-sm'
-                  : 'bg-background text-muted-foreground border-border/60 hover:text-foreground hover:border-border',
-              )}
-            >
-              <span
-                className={cn(
-                  'w-2 h-2 rounded-full',
-                  groupMode === 'batch'
-                    ? 'bg-emerald-500'
-                    : 'bg-muted-foreground/30',
-                )}
-              />
-              <Package className="w-3.5 h-3.5 text-blue-500" /> Lote
-            </button>
-          </div>
+      <nav aria-label="Fluxo das etapas" className="rounded-2xl border border-border/60 bg-card p-3">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 px-1">
+          <strong className="text-sm">Fluxo das etapas</strong>
+          <span className="text-xs text-muted-foreground">Clique numa etapa para ir até a coluna</span>
         </div>
-        <div className="text-xs text-muted-foreground font-semibold">
-          Total de{' '}
-          <span className="text-foreground font-bold">
-            {trace.lots.data.length}
-          </span>{' '}
-          lotes listados
-        </div>
-      </div>
-
-      <nav
-        className="kanban-navigation"
-        aria-label="Navegar pelas etapas do Kanban"
-      >
-        <div className="kanban-navigation-copy">
-          <strong>Etapas de produção</strong>
-          <span>Use as setas ou escolha uma etapa</span>
-        </div>
-        <label className="kanban-stage-picker">
-          Ir para etapa
-          <select
-            aria-label="Ir para etapa"
-            defaultValue=""
-            onChange={(event) => {
-              scrollToStage(event.target.value);
-              event.target.value = '';
-            }}
-          >
-            <option value="" disabled>
-              Selecionar etapa
-            </option>
-            {KANBAN_STAGES.map((stage) => (
-              <option key={stage.code} value={stage.code}>
-                {stage.label} · {(trace.lotsByStage[stage.code] || []).length}{' '}
-                lotes
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="kanban-direction-buttons">
-          <button
-            type="button"
-            aria-label="Rolar para esquerda"
-            aria-controls="kanban-columns"
-            disabled={scroll.left <= 1}
-            onClick={() => scrollByAmount(-320)}
-          >
-            <ChevronLeft size={18} />
-            <span>Voltar</span>
-          </button>
-          <button
-            type="button"
-            aria-label="Rolar para direita"
-            aria-controls="kanban-columns"
-            disabled={scroll.left + scroll.viewport >= scroll.width - 1}
-            onClick={() => scrollByAmount(320)}
-          >
-            <span>Avançar</span>
-            <ChevronRight size={18} />
-          </button>
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {KANBAN_STAGES.map((stage) => {
+            const count = stageEntries(stage.code).length;
+            return (
+              <button
+                key={stage.code}
+                type="button"
+                onClick={() => scrollToStage(stage.code)}
+                aria-label={`Ir para ${stage.label}: ${count} ${count === 1 ? 'lote' : 'lotes'}`}
+                className={cn('flex min-w-[84px] flex-1 flex-col gap-1.5 rounded-xl bg-secondary/50 px-2.5 py-2 text-left transition-colors hover:bg-secondary', !count && 'text-muted-foreground')}
+              >
+                <span className="truncate text-[11px] font-semibold">{stage.label}</span>
+                <span className={cn('text-lg font-extrabold leading-none tabular-nums', count && 'text-foreground')}>{count}</span>
+                <span className="block h-1 rounded-full bg-border/70" aria-hidden="true">
+                  <span className="block h-1 rounded-full" style={{ width: count ? `${Math.max(6, Math.round((count * 100) / maxCount))}%` : 0, background: STAGE_ACCENTS[stage.code] }} />
+                </span>
+              </button>
+            );
+          })}
         </div>
       </nav>
 
-      {/* Container principal do Kanban com scroll horizontal */}
+      <div role="toolbar" aria-label="Filtros do quadro" className="flex flex-wrap items-center gap-3 rounded-2xl border border-border/60 bg-card p-3">
+        <label className="relative flex min-w-[220px] flex-[1_1_240px] items-center sm:max-w-[340px]">
+          <Search className="pointer-events-none absolute left-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar lote, cliente ou carga"
+            aria-label="Buscar no quadro"
+            className="h-10 w-full rounded-lg border border-border/70 bg-background pl-9 pr-9 text-sm"
+          />
+          {query && (
+            <button type="button" aria-label="Limpar busca" onClick={() => setQuery('')} className="absolute right-2 rounded p-1 text-muted-foreground hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </label>
+        <div role="group" aria-label="Filtrar lotes" className="flex flex-wrap gap-1.5">
+          {LOT_FILTERS.map((item) => {
+            const on = filter === item.key;
+            const count = entries.filter((entry) => matchesSearch(entry.summary, query) && item.test(entry.summary)).length;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFilter(item.key)}
+                className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors', on ? 'border-foreground bg-foreground text-background' : 'border-border/70 bg-background text-foreground/80 hover:border-foreground/40')}
+              >
+                {item.label}<span className="tabular-nums opacity-75">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
+          <div role="group" aria-label="Agrupar lotes por" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-secondary p-0.5">
+            {GROUP_MODES.map((mode) => (
+              <button
+                key={mode.key}
+                type="button"
+                aria-pressed={groupMode === mode.key}
+                onClick={() => setGroupMode(mode.key)}
+                className={cn('h-8 rounded-md px-3 text-xs font-semibold', groupMode === mode.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" aria-pressed={detailed} onClick={() => setDetailed((value) => !value)} className="h-8 rounded-lg border border-border/70 bg-background px-3 text-xs font-semibold">
+            {detailed ? 'Cartões detalhados' : 'Cartões compactos'}
+          </button>
+          <button type="button" aria-pressed={!hideEmpty} onClick={() => setHideEmpty((value) => !value)} className="h-8 rounded-lg border border-border/70 bg-background px-3 text-xs font-semibold">
+            {hideEmpty ? 'Mostrar etapas vazias' : 'Recolher etapas vazias'}
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
+        <span><strong className="text-foreground">{visibleCount} de {lots.length} lotes</strong> · arraste um lote para a próxima etapa ou clique para abrir</span>
+        <span className="flex flex-wrap items-center gap-3" aria-hidden="true">
+          <span className="inline-flex items-center gap-1.5"><span className={cn('h-1.5 w-3.5 rounded-full', STEP_COLORS.done)} />etapa concluída</span>
+          <span className="inline-flex items-center gap-1.5"><span className={cn('h-1.5 w-3.5 rounded-full', STEP_COLORS.partial)} />em andamento</span>
+          <span className="inline-flex items-center gap-1.5"><span className={cn('h-1.5 w-3.5 rounded-full', STEP_COLORS.pending)} />pendente</span>
+        </span>
+      </div>
+
       <div
-        ref={kanbanRef}
+        ref={boardRef}
         id="kanban-columns"
         role="region"
         aria-label="Colunas das etapas de produção"
@@ -381,180 +222,149 @@ export default function LotKanban({ trace }) {
           if (event.target !== event.currentTarget) return;
           if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
             event.preventDefault();
-            scrollByAmount(event.key === 'ArrowRight' ? 320 : -320);
+            boardRef.current.scrollBy({ left: event.key === 'ArrowRight' ? SCROLL_STEP : -SCROLL_STEP, behavior: 'instant' });
           }
           if (event.key === 'Home' || event.key === 'End') {
             event.preventDefault();
-            kanbanRef.current.scrollTo({
-              left: event.key === 'Home' ? 0 : scroll.width,
-              behavior: 'instant',
-            });
+            boardRef.current.scrollTo({ left: event.key === 'Home' ? 0 : boardRef.current.scrollWidth, behavior: 'instant' });
           }
         }}
-        onScroll={handleMainScroll}
-        className="kanban-columns overflow-x-auto pb-3 pt-1 custom-horizontal-scrollbar"
+        className="kanban-columns custom-horizontal-scrollbar overflow-x-auto rounded-2xl pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <div className="flex gap-3 min-w-max items-stretch">
+        <div className="flex min-w-max items-start gap-3">
           {KANBAN_STAGES.map((stage) => {
-            const stageLots = trace.lotsByStage[stage.code] || [];
-            const StageIcon =
-              stage.code === 'released'
-                ? Lock
-                : ['cut', 'cnc', 'joinery'].includes(stage.code)
-                  ? Settings
-                  : ['shipping', 'waiting_shipping'].includes(stage.code)
-                    ? Truck
-                    : stage.code === 'completed'
-                      ? CheckCircle2
-                      : Box;
-
-            const stageLotsGrouped = getGroupedLotsForStage(stageLots);
-
-            return (
-              <div
-                key={stage.code}
-                id={`kanban-stage-${stage.code}`}
-                data-stage={stage.code}
-                className="kanban-column shrink-0"
-              >
-                {/* Header da coluna */}
-                <div
-                  className={cn(
-                    'kanban-column-header w-full flex items-center justify-between px-4 py-3',
-                    stage.bg,
-                    'border-border/40',
-                  )}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <StageIcon className={cn('h-5 w-5', stage.color)} />
-                    <span className={cn('font-bold text-sm', stage.color)}>
-                      {stage.label}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-xs font-extrabold px-2 py-0.5 rounded-full',
-                        stageLots.length > 0
-                          ? stage.color
-                          : 'text-muted-foreground',
-                        'bg-background/80 shadow-xs',
-                      )}
-                    >
-                      {stageLots.length}
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={() => toggleStage(stage.code)}
-                    className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background/50 transition-colors"
-                    title={
-                      expandedStages[stage.code]
-                        ? 'Recolher coluna'
-                        : 'Expandir coluna'
-                    }
-                    aria-label={`${expandedStages[stage.code] ? 'Recolher' : 'Expandir'} ${stage.label}`}
-                    aria-expanded={expandedStages[stage.code]}
-                  >
-                    <ChevronRight
-                      className={cn(
-                        'w-4 h-4',
-                        stage.color,
-                        'transition-transform',
-                        expandedStages[stage.code] ? 'rotate-90' : '',
-                      )}
-                    />
+            const accent = STAGE_ACCENTS[stage.code];
+            const all = stageEntries(stage.code);
+            const shown = all.filter(passes).sort((a, b) => attentionRank(a.summary) - attentionRank(b.summary));
+            const isTarget = dropTarget === stage.code;
+            if (!all.length && hideEmpty && !isTarget) {
+              return (
+                <section key={stage.code} data-stage={stage.code} aria-label={`${stage.label}: nenhum lote`} className="w-[52px] shrink-0 rounded-2xl border border-t-[3px] border-border/60 bg-secondary/40" style={{ borderTopColor: accent }}>
+                  <button type="button" onClick={() => setHideEmpty(false)} aria-label={`${stage.label}: nenhum lote. Mostrar etapas vazias`} className="flex w-full flex-col items-center gap-2.5 py-3 text-muted-foreground hover:text-foreground">
+                    <span className="text-xs font-extrabold">0</span>
+                    <span className="whitespace-nowrap text-xs font-semibold [transform:rotate(180deg)] [writing-mode:vertical-rl]">{stage.label}</span>
                   </button>
-                </div>
-
-                {/* Lotes da coluna */}
-                {expandedStages[stage.code] && (
-                  <div className="kanban-column-body space-y-2">
-                    {stageLots.length === 0 && (
-                      <div className="kanban-empty-column text-center text-muted-foreground text-xs">
-                        <FileText className="h-9 w-9" />
-                        <strong>Nenhum lote</strong>
-                        <span>Não há lotes nesta etapa no momento.</span>
-                      </div>
-                    )}
-                    {stageLotsGrouped.map((item) => {
-                      if (item.type === 'header') {
-                        const isCover = groupMode === 'cover';
-                        return (
-                          <div
-                            key={item.key}
-                            className={cn(
-                              'flex items-center justify-between px-3 py-1.5 rounded-lg border text-[11px] font-semibold mt-3 first:mt-0 shadow-sm',
-                              isCover
-                                ? 'bg-purple-500/5 border-purple-500/20 text-purple-700 dark:text-purple-300'
-                                : 'bg-blue-500/5 border-blue-500/20 text-blue-700 dark:text-blue-300',
-                            )}
-                          >
-                            <div className="flex items-center gap-1.5 truncate max-w-[80%]">
-                              <span
-                                className={cn(
-                                  'text-[9px] font-bold uppercase px-1 py-0.5 rounded',
-                                  isCover
-                                    ? 'bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300'
-                                    : 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300',
-                                )}
-                              >
-                                {isCover ? 'Capa' : 'Geral'}
-                              </span>
-                              <span className="truncate" title={item.name}>
-                                {item.name}
-                              </span>
-                            </div>
-                            <span className="text-[10px] font-bold opacity-80 shrink-0">
-                              {item.count} {item.count === 1 ? 'lote' : 'lotes'}
-                            </span>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <LotCard
-                          key={item.data.id}
-                          lot={item.data}
-                          canReadOrderDetails={canReadOrderDetails}
-                          stage={stage}
-                          onAdvance={() => {
-                            const next = STAGE_NEXT[stage.code];
-                            if (next)
-                              trace.advanceLot.mutate({
-                                lot: item.data,
-                                targetStage: next,
-                              });
-                          }}
-                          onBlock={(reason) =>
-                            trace.blockLot.mutate({
-                              lotId: item.data.id,
-                              reason,
-                            })
-                          }
-                          onUnblock={(notes) =>
-                            trace.unblockLot.mutate({
-                              lotId: item.data.id,
-                              notes,
-                            })
-                          }
-                        />
-                      );
-                    })}
-                  </div>
+                </section>
+              );
+            }
+            const groups = groupLots(shown, groupMode);
+            const pieces = shown.reduce((sum, entry) => sum + entry.summary.pieces, 0);
+            return (
+              <section
+                key={stage.code}
+                data-stage={stage.code}
+                aria-label={stage.label}
+                onDragOver={(event) => { if (!isTarget) return; event.preventDefault(); if (overStage !== stage.code) setOverStage(stage.code); }}
+                onDragLeave={() => isTarget && setOverStage(null)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (isTarget && dragEntry) requestMove(dragEntry.lot, stage.code);
+                  endDrag();
+                }}
+                className={cn(
+                  'flex w-[288px] shrink-0 flex-col rounded-2xl border-t-[3px] transition-colors',
+                  isTarget ? 'border-2 border-dashed border-emerald-500' : 'border border-border/60',
+                  isTarget ? (overStage === stage.code ? 'bg-emerald-100/70 dark:bg-emerald-950/40' : 'bg-emerald-50/70 dark:bg-emerald-950/20') : 'bg-secondary/40',
                 )}
-              </div>
+                style={{ borderTopColor: accent, borderTopStyle: 'solid' }}
+              >
+                <header className="flex items-center gap-2 px-3.5 pb-2.5 pt-3">
+                  <strong className="text-sm">{stage.label}</strong>
+                  <span className="rounded-full border border-border/60 bg-background px-2 text-xs font-extrabold tabular-nums">
+                    {narrowed ? `${shown.length}/${all.length}` : all.length}
+                  </span>
+                  <span className="ml-auto text-xs tabular-nums text-muted-foreground">{pieces.toLocaleString('pt-BR')} pç</span>
+                </header>
+                {isTarget && (
+                  <p className="mx-2.5 mb-2 rounded-lg bg-background p-2.5 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    Solte aqui para mover para {stage.label}
+                  </p>
+                )}
+                <div className="flex max-h-[780px] flex-col gap-2 overflow-y-auto px-2.5 pb-3">
+                  {!shown.length && (
+                    <p className="rounded-lg border border-dashed border-border/70 px-3 py-7 text-center text-xs text-muted-foreground">
+                      {all.length ? 'Nenhum lote com esse filtro' : 'Nenhum lote nesta etapa'}
+                    </p>
+                  )}
+                  {groups.map((group) => {
+                    const groupId = `${stage.code}|${group.key}`;
+                    const open = !collapsed[groupId];
+                    return (
+                      <div key={group.key} className="flex flex-col gap-2">
+                        {groupMode !== 'none' && (
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            onClick={() => setCollapsed((current) => ({ ...current, [groupId]: open }))}
+                            className="flex w-full flex-col gap-1.5 px-0.5 pt-1.5 text-left text-foreground/85"
+                          >
+                            <span className="flex w-full items-center gap-1.5">
+                              <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 transition-transform', open && 'rotate-90')} aria-hidden="true" />
+                              <span className="min-w-0 flex-1 truncate text-xs font-bold" title={group.name}>{group.name}</span>
+                              <span className="shrink-0 text-[11px] text-muted-foreground">
+                                {group.entries.length === 1 ? '1 lote' : `${group.entries.length} lotes`} · {group.pieces.toLocaleString('pt-BR')} pç
+                              </span>
+                            </span>
+                            <span className="ml-5 block h-[3px] rounded-full bg-border/70" aria-hidden="true">
+                              <span className="block h-full rounded-full bg-[#2d9c4a]" style={{ width: `${group.percent}%` }} />
+                            </span>
+                          </button>
+                        )}
+                        {open && group.entries.map(({ lot, summary }) => (
+                          <LotCard
+                            key={lot.id}
+                            lot={lot}
+                            summary={summary}
+                            detailed={detailed}
+                            showCustomer={groupMode !== 'cover'}
+                            selected={selectedId === lot.id}
+                            draggable={Boolean(summary.nextStage && !summary.isBlocked)}
+                            onOpen={() => setSelectedId(lot.id)}
+                            onDragStart={(event) => {
+                              try { event.dataTransfer.setData('text/plain', lot.id); event.dataTransfer.effectAllowed = 'move'; } catch { /* navegador sem dataTransfer */ }
+                              setDragId(lot.id);
+                            }}
+                            onDragEnd={endDrag}
+                          />
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
         </div>
       </div>
 
-      <div
-        ref={stickyScrollRef}
-        onScroll={handleStickyScroll}
-        className="kanban-scroll-rail overflow-x-auto custom-horizontal-scrollbar"
-        aria-label="Barra horizontal das etapas"
-      >
-        <div style={{ width: `${scroll.width}px`, height: '2px' }} />
-      </div>
+      <LotDetailsSheet
+        lot={selected?.lot}
+        summary={selected?.summary}
+        open={Boolean(selected)}
+        onOpenChange={(open) => { if (!open) setSelectedId(null); }}
+        canReadOrderDetails={canReadOrderDetails}
+        busy={busy}
+        onRequestMove={requestMove}
+        onBlock={(reason) => selected && trace.blockLot?.mutate({ lotId: selected.lot.id, reason })}
+        onUnblock={(notes) => selected && trace.unblockLot?.mutate({ lotId: selected.lot.id, notes })}
+      />
+
+      <AlertDialog open={Boolean(pendingMove)} onOpenChange={(open) => { if (!open) setPendingMove(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Mover o lote {pendingMove?.lot?.lot_code}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O lote sai de {STAGE_LABEL[pendingMove?.lot?.current_stage] || 'sua etapa atual'} e vai para {STAGE_LABEL[pendingMove?.targetStage]}. O movimento fica registrado no histórico do lote.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction className="bg-[#2d9c4a] text-white hover:bg-[#25813d]" onClick={confirmMove}>
+              Mover para {STAGE_LABEL[pendingMove?.targetStage]}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -263,17 +263,10 @@ for (const width of [390, 1280, 1586]) {
       path: test.info().outputPath(`kanban-${width}.png`),
       fullPage: true,
     });
-    const left = page.getByRole('button', { name: 'Rolar para esquerda' }),
-      right = page.getByRole('button', { name: 'Rolar para direita' });
-    await expect(left).toBeDisabled();
-    await expect(right).toBeEnabled();
-    await right.click();
-    await expect
-      .poll(() => board.evaluate((e) => e.scrollLeft))
-      .toBeGreaterThan(250);
-    await left.click();
-    await expect.poll(() => board.evaluate((e) => e.scrollLeft)).toBe(0);
-    await page.getByLabel('Ir para etapa').selectOption('completed');
+    await page
+      .getByRole('navigation', { name: 'Fluxo das etapas' })
+      .getByRole('button', { name: 'Ir para Finalizado: 1 lote', exact: true })
+      .click();
     await expect
       .poll(() =>
         board.evaluate(
@@ -281,7 +274,6 @@ for (const width of [390, 1280, 1586]) {
         ),
       )
       .toBe(true);
-    await expect(right).toBeDisabled();
     await expect(board.locator('[data-stage="completed"]')).toBeInViewport();
     await board.focus();
     await page.keyboard.press('Home');
@@ -290,25 +282,39 @@ for (const width of [390, 1280, 1586]) {
     await expect
       .poll(() => board.evaluate((e) => e.scrollLeft))
       .toBeGreaterThan(0);
+    const cutGroup = board
+      .locator('[data-stage="cut"]')
+      .getByRole('button', { name: /Cliente sintético/ });
+    await cutGroup.click();
+    await expect(cutGroup).toHaveAttribute('aria-expanded', 'false');
+    await cutGroup.click();
+    await expect(cutGroup).toHaveAttribute('aria-expanded', 'true');
+    for (const mode of ['Sem grupo', 'Lote geral', 'Carga']) {
+      const button = page
+        .getByRole('group', { name: 'Agrupar lotes por' })
+        .getByRole('button', { name: mode, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    }
     await page
-      .getByRole('button', { name: 'Recolher Corte', exact: true })
-      .click();
-    await expect(
-      page.getByRole('button', { name: 'Expandir Corte', exact: true }),
-    ).toHaveAttribute('aria-expanded', 'false');
-    await page
-      .getByRole('button', { name: 'Expandir Corte', exact: true })
-      .click();
-    await page.getByRole('button', { name: 'Lista', exact: true }).click();
-    await expect(
-      page.getByRole('button', { name: 'Lista', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    await page
-      .getByRole('button', { name: 'Lote', exact: true })
-      .click();
-    await expect(
-      page.getByRole('button', { name: 'Lote', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'true');
+      .getByRole('searchbox', { name: 'Buscar no quadro' })
+      .fill('TESTE-2');
+    await expect(page.getByText('1 de 12 lotes')).toBeVisible();
+    await page.getByRole('button', { name: 'Limpar busca' }).click();
+    await board.getByRole('button', { name: 'Abrir lote TESTE-2', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Lote TESTE-2' });
+    await expect(sheet.getByRole('button', { name: /Mover para Bordo/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await page.getByRole('button', { name: 'Modo TV', exact: true }).click();
+    const tv = page.getByRole('dialog', { name: 'Kanban em modo TV' });
+    await expect(tv).toBeVisible();
+    await expect(page).toHaveURL(/tv=1/);
+    await page.screenshot({
+      path: test.info().outputPath(`kanban-tv-${width}.png`),
+    });
+    await tv.getByRole('button', { name: 'Sair do modo TV' }).click();
+    await expect(tv).toBeHidden();
     await page
       .getByRole('button', { name: 'Atualizar KPIs', exact: true })
       .click();

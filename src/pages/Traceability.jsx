@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { format } from 'date-fns';
 import '@/styles/block1-history.css';
 import '@/styles/block2-history-search.css';
@@ -12,20 +12,19 @@ import LotKanban from '@/components/traceability/LotKanban';
 import LotSearch from '@/components/traceability/LotSearch';
 import LotTimeline from '@/components/traceability/LotTimeline';
 import UpdateKpiModal from '@/components/traceability/UpdateKpiModal';
+import KanbanKpiCards from '@/components/traceability/KanbanKpiCards';
+import KanbanTvMode from '@/components/traceability/KanbanTvMode';
+import { computeBoardKpis, summarizeLot } from '@/components/traceability/kanbanModel';
 
 import {
-  Layers,
   LayoutGrid,
   Search,
   RefreshCw,
-  Clock,
-  CheckCircle2,
-  Lock,
-  TrendingUp, Box, Columns3, List,
+  TrendingUp, Box, Columns3, List, MonitorPlay,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { ReferencePage, ReferencePageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
+import { ReferencePage, ReferencePageHeader } from '@/components/design/ReferencePage';
 import { cn } from '@/lib/utils';
 
 export default function Traceability() {
@@ -57,17 +56,24 @@ export default function Traceability() {
   };
 
   const boardConfirmed = Boolean(trace.lots.dataUpdatedAt);
-  const totalLots = trace.stats.total || 0;
-  const blockedLots = trace.stats.blocked || 0;
-  const lateLots = trace.stats.late || 0;
-  const completedLots = trace.stats.completed || 0;
-
-  const blockedPercent =
-    totalLots > 0 ? Math.round((blockedLots / totalLots) * 100) : 0;
-  const latePercent =
-    totalLots > 0 ? Math.round((lateLots / totalLots) * 100) : 0;
-  const completedPercent =
-    totalLots > 0 ? Math.round((completedLots / totalLots) * 100) : 0;
+  const [boardFilter, setBoardFilter] = useState('all');
+  const boardKpis = useMemo(() => {
+    const now = Date.now();
+    return computeBoardKpis(trace.lots.data.map(lot => summarizeLot(lot, now)));
+  }, [trace.lots.data, trace.lots.dataUpdatedAt]);
+  const tvMode = searchParams.get('tv') === '1';
+  const openTvMode = () => {
+    setSearchParams({ tv: '1' }, { replace: true });
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  const closeTvMode = () => {
+    setSearchParams({}, { replace: true });
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  };
+  const filterBoard = (value) => {
+    setBoardFilter(value);
+    if (activeTab !== 'kanban') handleTabChange('kanban');
+  };
 
   return (
     <ReferencePage className={`lf-kanban-workspace ${activeTab === 'timeline' ? 'lf-block1-history-page' : activeTab === 'search' ? 'lf-block2-search-page' : ''}`} data-reference-page="kanban">
@@ -76,16 +82,18 @@ export default function Traceability() {
         filters={activeTab === 'search' ? <><select aria-label="Setor da busca" value={searchWorkspace?.context?.id || ''} disabled={searchWorkspace?.switching || !searchWorkspace?.sectors?.length} onChange={event => searchWorkspace.changeSector(event.target.value)}>{(searchWorkspace?.sectors?.length ? searchWorkspace.sectors : [searchWorkspace?.context].filter(Boolean)).map(sector => <option key={sector.id} value={sector.id}>{sector.name || 'Setor atual'}</option>)}</select><select aria-label="Turno da busca" value={searchShift} onChange={event => setSearchShift(event.target.value)}><option value="all">Todos os turnos</option>{searchOptions.shifts.map(shift => <option key={shift} value={shift}>{/^\d+$/.test(shift) ? `${shift}º Turno` : shift}</option>)}</select><select aria-label="Célula da busca" value={searchCell} onChange={event => setSearchCell(event.target.value)}><option value="all">Todas as células</option>{[...new Set([...(searchWorkspace?.context?.cells || []).map(cell => cell.name),...searchOptions.cells])].filter(Boolean).map(cell => <option key={cell} value={cell}>{cell}</option>)}</select></> : activeTab === 'timeline' && <><select aria-label="Setor do histórico" value={historySector} onChange={event => setHistorySector(event.target.value)}><option value="all">Todos os setores</option>{sectors.map(sector => <option key={sector.id} value={sector.id}>{sector.name}</option>)}</select><select aria-label="Turno do histórico" value={historyShift} onChange={event => setHistoryShift(event.target.value)}><option value="all">Todos os turnos</option>{shifts.map(shift => <option key={shift} value={shift}>{/^\d+$/.test(shift) ? `${shift}º Turno` : shift}</option>)}</select><input type="date" aria-label="Histórico até" value={historyUntil} onChange={event => setHistoryUntil(event.target.value)} /></>}
         actions={activeTab !== 'timeline' && activeTab !== 'search' && <><span className="text-xs text-muted-foreground">{trace.lots.isFetching ? 'Atualizando…' : trace.lots.dataUpdatedAt ? `Atualizado às ${new Date(trace.lots.dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando consulta'}</span>
           <Button variant="outline" size="sm" disabled={trace.lots.isFetching} onClick={() => trace.refetch().catch(e => toast.error(e?.message || 'Falha ao atualizar indicadores.'))} aria-label="Atualizar dados agora"><RefreshCw className={cn('mr-2 h-4 w-4', trace.lots.isFetching && 'animate-spin')} />Atualizar</Button>
+          <Button variant="outline" size="sm" onClick={openTvMode}><MonitorPlay className="mr-2 h-4 w-4" />Modo TV</Button>
           <Button size="sm" onClick={() => setIsKpiModalOpen(true)}><TrendingUp className="mr-2 h-4 w-4" />Atualizar KPIs</Button></>} />
       {trace.lots.isError && <p role="alert" className="text-sm text-destructive">Falha na última atualização. Os valores podem estar desatualizados; tente atualizar novamente.</p>}
       {activeTab !== 'timeline' && activeTab !== 'search' && <details className="lf-kanban-summary" open={activeTab === 'kanban' || activeTab === 'overview'} key={activeTab}>
         <summary>Resumo dos lotes</summary>
-        <div className="lf-reference-metrics">
-          <ReferenceMetric label="Lotes no painel" value={boardConfirmed ? totalLots : '—'} icon={Layers} caption={!boardConfirmed ? trace.lots.isError ? 'Consulta indisponível' : 'Consultando lotes' : totalLots ? '100% dos lotes carregados' : 'Sem lotes carregados'} />
-          <ReferenceMetric label="Bloqueados" value={boardConfirmed ? blockedLots : '—'} icon={Lock} tone="rose" caption={boardConfirmed ? `${blockedPercent}% do total` : 'Aguardando consulta'} />
-          <ReferenceMetric label="Em Atraso" value={boardConfirmed ? lateLots : '—'} icon={Clock} tone="amber" caption={boardConfirmed ? `${latePercent}% do total` : 'Aguardando consulta'} />
-          <ReferenceMetric label="Concluídos" value={boardConfirmed ? completedLots : '—'} icon={CheckCircle2} tone="green" caption={boardConfirmed ? `${completedPercent}% do total` : 'Aguardando consulta'} />
-        </div>
+        <KanbanKpiCards
+          kpis={boardKpis}
+          ready={boardConfirmed}
+          unavailableCaption={trace.lots.isError ? 'Consulta indisponível' : 'Aguardando consulta'}
+          filter={boardFilter}
+          onFilter={filterBoard}
+        />
       </details>}
 
       {/* ── Abas de Navegação ────────────────────────────────────────── */}
@@ -127,7 +135,7 @@ export default function Traceability() {
 
 <TabsContent value="overview"><div className="lf-reference-toolbar"><Button variant="outline" onClick={() => handleTabChange('search')}><Search className="mr-2 h-4 w-4" />Buscar peças e lotes</Button><Button variant="outline" onClick={() => handleTabChange('kanban')}>Abrir quadro de produção</Button></div></TabsContent>
         <TabsContent value="kanban">
-          <LotKanban trace={trace} />
+          <LotKanban trace={trace} filter={boardFilter} onFilterChange={setBoardFilter} />
         </TabsContent>
 
         <TabsContent value="search">
@@ -144,9 +152,11 @@ export default function Traceability() {
         <div className="flex flex-wrap items-center justify-center gap-2 pt-6 text-xs font-medium text-muted-foreground/60 select-none border-t border-border/30 mt-8">
           <span>Fim do Kanban</span>
           <span>•</span>
-          <span>Use os botões Voltar e Avançar ou escolha uma etapa</span>
+          <span>Arraste um lote para a próxima etapa ou clique nele para ver a rota e agir</span>
         </div>
       )}
+
+      {tvMode && <KanbanTvMode trace={trace} sectorName={searchWorkspace?.context?.name} onExit={closeTvMode} />}
 
       {/* ── Modal de Atualização de KPIs ────────────────────────────── */}
       <UpdateKpiModal
