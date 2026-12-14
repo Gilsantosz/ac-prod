@@ -117,7 +117,21 @@ describe('snapshot do relatório de integridade', () => {
     expect(report.colorTotals).toEqual([{ color: 'Branco', cavaColor: '', quantity: 6 }, { color: 'Sorrento', cavaColor: 'Preto', quantity: 4 }]);
     expect(JSON.stringify(report)).not.toContain('SEGREDO');
     expect(JSON.stringify(report)).not.toContain('NÃO EXPORTAR');
-    expect(report.filters).toEqual({ search: 'Cliente', status: 'Pedidos iniciados (em andamento)', cell: 'Corte concluída (100%)', balance: 'Menos equilibrados (variação >= 25%)' });
+    expect(report.filters).toEqual({ search: 'Cliente', status: 'Pedidos iniciados (em andamento)', cell: 'Corte concluída (100%)', balance: 'Menos equilibrados (variação >= 25%)', missingInProgress: 'Todos os pedidos' });
+    expect(report.stageSummary).toBe(false);
+    expect(report.stageDistribution).toEqual([]);
+  });
+
+  it('registra o botão de faltantes em andamento e o resumo por etapa no relatório', () => {
+    const report = buildLotIntegrityReport(input({
+      filters: { clientLotSearch: '', filterStatus: 'all', filterCell: 'all', filterBalance: 'all', onlyMissingInProgress: true },
+      stageSummary: true,
+    }));
+    expect(report.activeFilters).toEqual(['Só pedidos faltantes em andamento']);
+    expect(report.filters.missingInProgress).toBe('Só faltantes em andamento');
+    expect(report.rows[0]).toMatchObject({ currentStage: 'Furação', stageState: 'in_progress', pendingStages: 'Furação 3' });
+    expect(report.stageDistribution).toEqual([{ label: 'Furação', orders: 1 }]);
+    expect(report.filename).toBe('integridade-lote-015955-resumo-etapas.pdf');
   });
 
   it('soma as cores dos pedidos apresentados sem duplicar materiais e mantém a cava separada', () => {
@@ -278,6 +292,31 @@ describe('snapshot do relatório de integridade', () => {
 
 
 describe('PDF compacto de integridade', () => {
+  it('imprime o resumo por etapa com a etapa atual e a carga de cada pedido filtrado', async () => {
+    const report = buildLotIntegrityReport(input({
+      clientLots: [lot(), lot({ lot_id: 'order-2', lot_code: '002345', progress_percent: 100,
+        stages: [{ stage_code: 'drill', stage_label: 'Furação', required_pieces: 10, completed_pieces: 10, remaining_pieces: 0, progress_percent: 100 }] })],
+      loadsByLot: { 'order-1': '00424601' },
+      filters: { clientLotSearch: '', filterStatus: 'all', filterCell: 'all', filterBalance: 'all', onlyMissingInProgress: true },
+      stageSummary: true,
+    }));
+    const doc = await createLotIntegrityPdf(report, { logoDataUrl: null });
+    const content = doc.internal.pages.flat().join('\n');
+    expect(content).toContain('(Integridade do lote 015955 - resumo por etapa)');
+    expect(content).toContain('(Só pedidos faltantes em andamento)');
+    expect(content).toContain('(Resumo por etapa)');
+    expect(content).toContain('(Etapa atual)');
+    expect(content).toContain('Furação: 1 pedido');
+    expect(content).toContain('Concluído: 1 pedido');
+    expect(content).toContain('(Furação 3)');
+    expect(content).toContain('(Nada faltando na produção)');
+  });
+
+  it('sem o resumo, o PDF não traz a tabela de etapas', async () => {
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(input()), { logoDataUrl: null });
+    expect(doc.internal.pages.flat().join('\n')).not.toContain('(Resumo por etapa)');
+  });
+
   it('imprime a carga sob o pedido filtrado e identifica a ausência de vínculo', async () => {
     const report = buildLotIntegrityReport(input({
       clientLots: [lot(), lot({ lot_id: 'order-2', lot_code: '002345' })],

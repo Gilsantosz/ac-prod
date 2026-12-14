@@ -136,6 +136,43 @@ export function forecastSeparationOrder(clientLots = [], specials = null, { incl
   }));
 }
 
+function groupForecast(ranked, keyOf, labelOf) {
+  const groups = new Map();
+  for (const item of ranked) {
+    const key = keyOf(item);
+    const group = groups.get(key) || { key, label: labelOf(item, key), orders: [], etaMinutes: 0, ready: true,
+      specialPending: 0, specialKnown: true, slowest: null };
+    group.orders.push(item);
+    if (item.etaMinutes >= group.etaMinutes) { group.etaMinutes = item.etaMinutes; if (!item.ready) group.slowest = item; }
+    group.ready = group.ready && item.ready;
+    if (item.specialPending == null) group.specialKnown = false; else group.specialPending += item.specialPending;
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+const byReadyThenEta = (a, b) => Number(b.ready) - Number(a.ready) || a.etaMinutes - b.etaMinutes;
+
+/** Capas (cliente): a capa fica pronta quando o último pedido dela fica pronto. */
+export function groupForecastByCover(ranked = []) {
+  return groupForecast(ranked, item => item.customer || `Pedido ${item.lotCode}`, (item, key) => key)
+    .sort((a, b) => byReadyThenEta(a, b) || a.label.localeCompare(b.label, 'pt-BR'));
+}
+
+export const NO_LOAD_KEY = '';
+
+/**
+ * Cargas do plano de corte: a carga fica completa quando todos os pedidos dela
+ * ficam prontos. Pedidos sem carga na planilha ficam juntos no fim.
+ * @param {Object<string,string>} loadsByLot código da carga por lot_id
+ */
+export function groupForecastByLoad(ranked = [], loadsByLot = {}) {
+  return groupForecast(ranked, item => String(loadsByLot?.[item.lotId] || NO_LOAD_KEY),
+    (item, key) => (key ? `Carga ${key}` : 'Sem carga na planilha'))
+    .sort((a, b) => Number(!a.key) - Number(!b.key) || byReadyThenEta(a, b)
+      || a.key.localeCompare(b.key, 'pt-BR', { numeric: true }));
+}
+
 export const SPECIAL_CATEGORY_LABELS = {
   joinery: 'Marcenaria especial', regua: 'Réguas', sorrento: 'Sorrento', pivotante: 'Pivotante', gallardo: 'Gallardo',
   maranello: 'Maranelo', tamburato: 'Tamburato', paileo: 'Paileo', painel_edi: 'Painel EDI', mao_amiga: 'Mão amiga',

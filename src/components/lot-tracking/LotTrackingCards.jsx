@@ -1,7 +1,4 @@
-import {
-  AlertTriangle, Boxes, CalendarClock, ChevronRight, Disc, Drill,
-  Factory, Hammer, Layers3, Package, UsersRound, Wrench,
-} from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronRight, Layers3, UsersRound } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import {
@@ -12,17 +9,9 @@ import {
   groupClientLotsByCustomer,
   calculateLotBalance,
 } from '@/lib/lotTrackingService';
+import { fallbackStageVisual, stageVisuals } from './stageVisuals';
 
-const stageVisuals = {
-  cut: [Disc, 'bg-emerald-500', 'text-emerald-600 dark:text-emerald-400'],
-  edge: [Layers3, 'bg-sky-500', 'text-sky-600 dark:text-sky-400'],
-  drill: [Drill, 'bg-cyan-500', 'text-cyan-600 dark:text-cyan-400'],
-  cnc: [Factory, 'bg-violet-500', 'text-violet-600 dark:text-violet-400'],
-  joinery: [Hammer, 'bg-amber-500', 'text-amber-600 dark:text-amber-400'],
-  separation: [Boxes, 'bg-orange-500', 'text-orange-600 dark:text-orange-400'],
-  packaging: [Package, 'bg-fuchsia-500', 'text-fuchsia-600 dark:text-fuchsia-400'],
-};
-const fallbackVisual = [Wrench, 'bg-primary', 'text-primary'];
+const fallbackVisual = fallbackStageVisual;
 const quantity = (n) => n == null ? '—' : Number(n).toLocaleString('pt-BR');
 const percent = (n) => n == null ? '—' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
 

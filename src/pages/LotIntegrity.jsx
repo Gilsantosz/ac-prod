@@ -14,6 +14,8 @@ import {
 } from '@/components/lot-tracking/LotTrackingCards';
 import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifiers';
 import SeparationForecastDialog from '@/components/lot-tracking/SeparationForecastDialog';
+import LotOrderStageSummary from '@/components/lot-tracking/LotOrderStageSummary';
+import { isMissingInProgress } from '@/lib/lotOrderStage';
 import LotSpecialPiecesCard from '@/components/lot-tracking/LotSpecialPiecesCard';
 import LotMissingPieces, { enrichMissingPieces } from '@/components/lot-tracking/LotMissingPieces';
 import LotClosingBlockers from '@/components/lot-tracking/LotClosingBlockers';
@@ -26,6 +28,7 @@ import { canUserViewRoute } from '@/config/appRoutes';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
 import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import '@/styles/operations-admin.css';
+import '@/components/lot-tracking/lotIntegrityOrders.css';
 import { lotPickerProgress } from '@/lib/lotProgress';
 import LotProgress from '@/components/lots/LotProgress';
 import { Card } from '@/components/ui/card';
@@ -527,6 +530,10 @@ export default function LotIntegrity() {
   const [filterStatus, setFilterStatus] = useState('all'); // all, started, not_started, completed
   const [filterCell, setFilterCell] = useState('all');
   const [filterBalance, setFilterBalance] = useState('all'); // all, balanced, unbalanced
+  // Botões rápidos: só pedidos com peças faltando já em andamento, e o resumo por etapa.
+  const [onlyMissingInProgress, setOnlyMissingInProgress] = useState(false);
+  const [stageSummaryView, setStageSummaryView] = useState(false);
+  const [loadsRequested, setLoadsRequested] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportError, setExportError] = useState('');
   const exportOperationRef = useRef(null);
@@ -628,8 +635,25 @@ export default function LotIntegrity() {
     }
   }, [originalClientLots, searchParams, selectedBatchId]);
 
+  // Carga de cada pedido (planilha de cargas do PCP), para o resumo e a previsão por carga.
+  const wantLoads = Boolean(selectedBatchId) && originalClientLots.length > 0 && (stageSummaryView || loadsRequested);
+  const { data: loadsByLot, error: loadsError, isLoading: loadingLoads, refetch: refetchLoads } = useQuery({
+    queryKey: ['general-lot-tracking', 'order-loads', selectedBatchId, originalClientLots.map(lot => lot.lot_id).join(','), ...cacheScope],
+    queryFn: async ({ signal }) => {
+      const { fetchLotIntegrityReportLoads } = await import('@/lib/lotIntegrityReportData');
+      return fetchLotIntegrityReportLoads({ batchId: selectedBatchId, clientLots: originalClientLots, signal });
+    },
+    enabled: wantLoads,
+    ...LOT_QUERY_OPTIONS,
+  });
+
+  const missingInProgressCount = useMemo(() => originalClientLots.filter(isMissingInProgress).length, [originalClientLots]);
+
   const filteredClientLots = useMemo(() => {
     let lots = originalClientLots;
+
+    // 0. Botão rápido: só pedidos com peças faltando que já estão em andamento
+    if (onlyMissingInProgress) lots = lots.filter(isMissingInProgress);
 
     // 1. Busca por texto (Código ou Cliente)
     if (clientLotSearch.trim()) {
@@ -671,9 +695,14 @@ export default function LotIntegrity() {
     }
 
     return lots;
-  }, [originalClientLots, clientLotSearch, filterStatus, filterCell, filterBalance]);
+  }, [originalClientLots, onlyMissingInProgress, clientLotSearch, filterStatus, filterCell, filterBalance]);
 
-  const exportScope = JSON.stringify([...cacheScope, selectedBatchId, clientLotSearch, filterStatus, filterCell, filterBalance]);
+  const anyOrderFilter = onlyMissingInProgress || Boolean(clientLotSearch) || filterStatus !== 'all' || filterCell !== 'all' || filterBalance !== 'all';
+  const clearOrderFilters = () => {
+    setOnlyMissingInProgress(false); setClientLotSearch(''); setFilterStatus('all'); setFilterCell('all'); setFilterBalance('all');
+  };
+
+  const exportScope = JSON.stringify([...cacheScope, selectedBatchId, clientLotSearch, filterStatus, filterCell, filterBalance, onlyMissingInProgress, stageSummaryView]);
   const currentExportScopeRef = useRef(exportScope);
   currentExportScopeRef.current = exportScope;
 
@@ -712,7 +741,8 @@ export default function LotIntegrity() {
     const input = {
       generalLot: selectedGeneralLot,
       clientLots: [...filteredClientLots],
-      filters: { clientLotSearch, filterStatus, filterCell, filterBalance },
+      filters: { clientLotSearch, filterStatus, filterCell, filterBalance, onlyMissingInProgress },
+      stageSummary: stageSummaryView,
       sector: workspace?.context,
       generatedAt: new Date(),
       dataUpdatedAt: selectedDataUpdatedAt,
@@ -845,8 +875,16 @@ export default function LotIntegrity() {
   const handleOpenForecastLot = (lotId) => {
     const lot = originalClientLots.find(item => item.lot_id === lotId);
     if (!lot) return;
-    setClientLotSearch(''); setFilterStatus('all'); setFilterCell('all'); setFilterBalance('all');
+    clearOrderFilters();
+    setStageSummaryView(false);
     if (expandedLotIds.includes(lotId)) setFocusedLotId(lotId);
+    else handleToggleClientLot(lot);
+  };
+
+  // Do resumo por etapa para o card do pedido: o pedido está na lista filtrada.
+  const handleOpenSummaryLot = (lot) => {
+    setStageSummaryView(false);
+    if (expandedLotIds.includes(lot.lot_id)) setFocusedLotId(lot.lot_id);
     else handleToggleClientLot(lot);
   };
 
@@ -1149,6 +1187,11 @@ export default function LotIntegrity() {
               specialsError={specialPiecesError}
               generalLotCode={selectedGeneralLot?.general_lot_code || ''}
               onOpenLot={handleOpenForecastLot}
+              loadsByLot={loadsByLot || null}
+              loadsLoading={wantLoads && loadingLoads}
+              loadsError={loadsError}
+              onRequestLoads={() => setLoadsRequested(true)}
+              onRetryLoads={() => refetchLoads()}
               disabled={loadingSelectedBatch || !selectedGeneralLot}
               defaultOpen={searchParams.get('separacao') === '1'}
               onClose={() => {
@@ -1168,6 +1211,26 @@ export default function LotIntegrity() {
               {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               <span className="sr-only 2xl:not-sr-only">{exportingPdf ? 'Gerando relatório...' : 'Baixar relatório PDF'}</span>
             </Button>
+          </div>
+          <div className="lot-orders-quickbar" role="group" aria-label="Visões rápidas dos pedidos">
+            <Button variant="outline" size="sm" className="lot-orders-toggle h-9 gap-2 rounded-xl" aria-pressed={onlyMissingInProgress}
+              disabled={!originalClientLots.length} onClick={() => setOnlyMissingInProgress(value => !value)}
+              title="Mostra só os pedidos com peças faltando que já começaram a produção">
+              <Clock className="h-4 w-4" aria-hidden="true" />Só faltantes em andamento
+              <span className="lot-orders-toggle-count">{missingInProgressCount}</span>
+            </Button>
+            <Button variant="outline" size="sm" className="lot-orders-toggle h-9 gap-2 rounded-xl" aria-pressed={stageSummaryView}
+              disabled={!originalClientLots.length} onClick={() => setStageSummaryView(value => !value)}
+              title="Mostra em que etapa produtiva cada pedido está">
+              <ListChecks className="h-4 w-4" aria-hidden="true" />Resumo por etapa
+            </Button>
+            {anyOrderFilter && (
+              <p role="status" className="lot-orders-quickbar-status">
+                {filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros{onlyMissingInProgress ? ' · só faltantes em andamento' : ''}.
+                {stageSummaryView ? ' O resumo e o PDF mostram só esses pedidos.' : ' O PDF mostra só esses pedidos.'}
+              </p>
+            )}
+            {!anyOrderFilter && stageSummaryView && <p className="lot-orders-quickbar-status">O PDF sai com o resumo por etapa.</p>}
           </div>
           {filtersOpen && <Card id="integrity-order-filters" className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-3">
             {/* Status / Andamento */}
@@ -1220,11 +1283,8 @@ export default function LotIntegrity() {
                 <option value="unbalanced">{"Menos Equilibrados (Var. >= 25%)"}</option>
               </select>
             </div>
-            <Button variant="outline" disabled={!clientLotSearch && filterStatus === 'all' && filterCell === 'all' && filterBalance === 'all'} onClick={() => { setClientLotSearch(''); setFilterStatus('all'); setFilterCell('all'); setFilterBalance('all'); }}>Limpar filtros</Button>
+            <Button variant="outline" disabled={!anyOrderFilter} onClick={clearOrderFilters}>Limpar filtros</Button>
           </Card>}
-          {(clientLotSearch || filterStatus !== 'all' || filterCell !== 'all' || filterBalance !== 'all') && (
-            <p role="status" className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros.</p>
-          )}
           {exportError && <p role="alert" className="lot-integrity-tone-text text-sm" data-tone="rose">{exportError}</p>}
 
           {loadingSelectedBatch ? (
@@ -1233,6 +1293,12 @@ export default function LotIntegrity() {
             <Card className="p-8 border-dashed text-center text-sm text-muted-foreground">
               Nenhum pedido corresponde aos filtros selecionados. Experimente limpar ou ajustar os filtros.
             </Card>
+          ) : stageSummaryView ? (
+            <>
+              {loadsError && <p role="status" className="text-xs text-muted-foreground">Não foi possível carregar as cargas agora; o resumo mostra as etapas sem a carga.</p>}
+              <LotOrderStageSummary clientLots={filteredClientLots} loadsByLot={loadsByLot || null}
+                loadsLoading={wantLoads && loadingLoads} onOpenOrder={handleOpenSummaryLot} />
+            </>
           ) : (
             <ClientLotHierarchy
               clientLots={filteredClientLots}
