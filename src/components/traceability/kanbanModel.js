@@ -30,21 +30,22 @@ function toTime(value) {
   return Number.isFinite(time) ? time : null;
 }
 
-/** Momento da última movimentação conhecida do lote (leitura, atualização ou criação). */
+/**
+ * Momento da última leitura de coleta do lote. Datas de criação ou atualização
+ * do lote não contam: baixas externas e sincronizações mudam essas datas sem
+ * dizer quando o lote andou de verdade. Sem leitura, devolve null.
+ */
 export function lastMovementAt(lot = {}) {
   const readings = Array.isArray(lot.production_stage_readings) ? lot.production_stage_readings : [];
   const candidates = [
     lot.latest_reading?.created_at,
     ...readings.map((reading) => reading?.created_at),
-    lot.updated_at,
-    lot.started_at,
-    lot.created_at,
   ].map(toTime).filter((time) => time !== null);
   return candidates.length ? Math.max(...candidates) : null;
 }
 
 export function formatIdle(hours) {
-  if (hours === null || hours === undefined || !Number.isFinite(hours)) return '—';
+  if (hours === null || hours === undefined || !Number.isFinite(hours)) return 'sem leitura';
   if (hours < 1) return 'agora';
   if (hours < 24) return `${Math.floor(hours)}h`;
   const days = Math.floor(hours / 24);
@@ -113,6 +114,7 @@ export function summarizeLot(lot = {}, now = Date.now()) {
     isLate,
     isCompleted,
     idleHours,
+    hasReading: idleHours !== null,
     idleLabel: formatIdle(idleHours),
     isIdle: !isCompleted && idleHours !== null && idleHours >= IDLE_ALERT_HOURS,
     hasCnc: routeHas(lot, ['cnc', 'usinagem'], 'requires_cnc'),

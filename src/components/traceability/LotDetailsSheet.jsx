@@ -38,7 +38,7 @@ export default function LotDetailsSheet({ lot, summary, open, onOpenChange, canR
       <SheetContent side="right" overlayClassName="bg-slate-950/40" className="flex w-full flex-col gap-5 overflow-y-auto sm:max-w-md">
         <SheetHeader className="space-y-1 pr-8 text-left">
           <span className="text-xs font-semibold" style={{ color: accent }}>
-            {summary.stageLabel} · sem leitura há {summary.idleLabel}
+            {summary.stageLabel} · {summary.hasReading ? `última leitura há ${summary.idleLabel}` : 'sem leitura de coleta no quadro'}
           </span>
           <SheetTitle className="text-2xl font-extrabold tracking-tight">Lote {summary.code}</SheetTitle>
           <SheetDescription>

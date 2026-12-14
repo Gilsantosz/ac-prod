@@ -144,7 +144,7 @@ export default function KanbanTvMode({ trace, sectorName, onExit }) {
                       <strong className="text-[2.4vh] tabular-nums tracking-tight">{lot.code}</strong>
                       {lot.isBlocked && <span className="rounded-md bg-red-600 px-2 py-0.5 text-[1.3vh] font-extrabold text-white">BLOQUEADO</span>}
                       {lot.isLate && !lot.isBlocked && <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[1.3vh] font-extrabold text-slate-950">ATRASADO</span>}
-                      <span className={cn('ml-auto whitespace-nowrap text-[1.6vh] font-bold tabular-nums', lot.isIdle ? 'text-orange-700 dark:text-orange-300' : 'text-slate-500 dark:text-slate-400')}>{lot.idleLabel}</span>
+                      {lot.hasReading && <span className={cn('ml-auto whitespace-nowrap text-[1.6vh] font-bold tabular-nums', lot.isIdle ? 'text-orange-700 dark:text-orange-300' : 'text-slate-500 dark:text-slate-400')}>{lot.idleLabel}</span>}
                     </div>
                     <span className="truncate text-[1.6vh] text-slate-600 dark:text-slate-300">{lot.customer}</span>
                     <div className="flex items-center gap-2.5">

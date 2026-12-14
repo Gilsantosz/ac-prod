@@ -25,7 +25,7 @@ export default function KanbanKpiCards({ kpis, ready = true, unavailableCaption 
     { key: 'pieces', label: 'Peças pendentes', icon: Package, tone: 'slate', value: kpis.pendingPieces, unit: 'peças', width: share(kpis.pendingPieces, kpis.activePieces), caption: `de ${fmt(kpis.activePieces)} previstas · ${kpis.activePieces ? 100 - share(kpis.pendingPieces, kpis.activePieces) : 0}% feito` },
     { key: 'blocked', filterKey: 'blocked', label: 'Bloqueados', icon: Lock, tone: 'red', value: kpis.blocked, unit: lotsUnit(kpis.blocked), width: share(kpis.blocked, kpis.active), caption: `${share(kpis.blocked, kpis.active)}% dos lotes em produção` },
     { key: 'late', filterKey: 'late', label: 'Atrasados', icon: Clock, tone: 'amber', value: kpis.late, unit: lotsUnit(kpis.late), width: share(kpis.late, kpis.active), caption: 'passaram da data de entrega' },
-    { key: 'idle', filterKey: 'idle', label: `Parados há +${IDLE_ALERT_HOURS}h`, icon: Hourglass, tone: 'orange', value: kpis.idle, unit: lotsUnit(kpis.idle), width: share(kpis.idle, kpis.active), caption: `sem leitura há mais de ${IDLE_ALERT_HOURS}h` },
+    { key: 'idle', filterKey: 'idle', label: `Parados há +${IDLE_ALERT_HOURS}h`, icon: Hourglass, tone: 'orange', value: kpis.idle, unit: lotsUnit(kpis.idle), width: share(kpis.idle, kpis.active), caption: `última coleta há mais de ${IDLE_ALERT_HOURS}h` },
     { key: 'completed', label: 'Finalizados', icon: CheckCircle2, tone: 'green', value: kpis.completed, unit: lotsUnit(kpis.completed), width: share(kpis.completed, kpis.total), caption: `${share(kpis.completed, kpis.total)}% do quadro concluído` },
   ];
 
