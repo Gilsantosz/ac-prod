@@ -124,6 +124,14 @@ describe("native people screens", () => {
     render(tree(<VacationPlanning />, '/ferias?novo=ferias&operator=op-ana&sector=lsm'));
     expect(await screen.findByLabelText('Colaborador', { selector: 'select' })).toHaveValue('person');
   });
+  it('vindo da Capacidade com alguém fora da equipe, o planejamento avisa e não abre um cadastro vazio', async () => {
+    const user = userEvent.setup();
+    render(tree(<VacationPlanning />, '/ferias?novo=ferias&operator=op-outro&sector=lsm'));
+    expect(await screen.findByText('Essa pessoa não está na equipe que você acompanha aqui')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Colaborador', { selector: 'select' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver as férias de toda a equipe' }));
+    expect(screen.queryByText('Essa pessoa não está na equipe que você acompanha aqui')).not.toBeInTheDocument();
+  });
   it('keeps complete vacation history static while cell, shift and person search still filter the authorized records', async () => {
     const user = userEvent.setup();
     state.data.allocations = [{ id: 'allocation', employee_id: 'person', employment_id: 'employment', cell_id: 'cut', cell_name: 'Corte', shift: '1º Turno', valid_from: '2000-01-01' }];

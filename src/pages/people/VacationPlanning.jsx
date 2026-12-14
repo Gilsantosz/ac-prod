@@ -78,11 +78,13 @@ function Planning() {
   // Atalho "Planejar férias" (?novo=ferias): abre o planejamento direto, com o colaborador do filtro.
   const requestedNew = new URLSearchParams(filters.query).get('novo') === 'ferias';
   const loaded = !!workspace.data;
+  // Pessoa vinda da Capacidade que não está entre os colaboradores que este usuário acompanha aqui.
+  const operatorOutsideTeam = loaded && !!filters.operator && !filters.employee && !(data.employees || []).some(row => row.operator_id === filters.operator);
   useEffect(() => {
     if (!requestedNew || !loaded) return;
     // A página Capacidade conhece o operador: o cadastro do RH ligado a ele vem pré-selecionado.
     const presetEmployee = filters.employee || (filters.operator && data.employees?.find(row => row.operator_id === filters.operator)?.id);
-    if (controlManage) { setSavedMessage(''); setControlEditor(presetEmployee ? { preset: { employee_id: presetEmployee } } : {}); }
+    if (controlManage && !operatorOutsideTeam) { setSavedMessage(''); setControlEditor(presetEmployee ? { preset: { employee_id: presetEmployee } } : {}); }
     filters.setFilters({ novo: '' });
   }, [requestedNew, loaded, controlManage]);
   const beginVacation = (value = {}) => { setSavedMessage(''); setVacationEditor(value); };
@@ -165,6 +167,12 @@ function Planning() {
       }
       {coverage?.pending>0&&tab!=='generator'&&<p className="people-vacation-coverage-pending">Cobertura a conferir em {coverage.pending} períodos. Confirme as jornadas e os mínimos cadastrados antes de classificar conflitos.</p>}
       {savedMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{savedMessage}</p>}
+      {operatorOutsideTeam && (
+        <Notice warning title="Essa pessoa não está na equipe que você acompanha aqui">
+          <p>A Capacidade mostra todo o setor, mas o Planejamento de férias mostra só os colaboradores da sua equipe. Peça o planejamento ao gestor da equipe dessa pessoa ou a um administrador.</p>
+          <Button variant="link" className="h-auto p-0" onClick={() => filters.setFilters({ operator: '' })}>Ver as férias de toda a equipe</Button>
+        </Notice>
+      )}
       {tab === 'generator' ? <nav className="people-generator-tabs" aria-label="Planejamento de férias"><button onClick={()=>setTab('planning')}>Visão geral</button><Link to={`/calendario-pessoas?${filters.query}`}>Calendário</Link><button aria-current="page">Gerador automático de férias</button><button onClick={()=>setTab('history')}>Histórico</button></nav> : <div role="tablist" aria-label="Férias" className="people-tabs">
         {[
           ["planning", "Planejamentos"],
