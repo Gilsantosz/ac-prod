@@ -63,13 +63,13 @@ export default function LotCard({
           <strong className="text-sm font-bold tabular-nums text-foreground">{summary.code}</strong>
           {summary.isBlocked && <StatusBadge tone="red">Bloqueado</StatusBadge>}
           {summary.isLate && !summary.isBlocked && <StatusBadge tone="amber">Atrasado</StatusBadge>}
-          <span
+          {summary.hasReading && <span
             title="Tempo desde a última leitura"
             className={cn('ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold tabular-nums', summary.isIdle ? 'text-orange-700 dark:text-orange-300' : 'text-muted-foreground')}
           >
             <Clock className="h-3 w-3" aria-hidden="true" />
             <span className="sr-only">Sem leitura há </span>{summary.idleLabel}
-          </span>
+          </span>}
         </span>
         {showCustomer && <span className="w-full truncate text-xs text-foreground/80">{summary.customer}</span>}
         {steps.length > 0 && (
