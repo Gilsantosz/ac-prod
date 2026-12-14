@@ -111,9 +111,11 @@ function AbsencePage() {
   const newParams = new URLSearchParams(filters.query);
   const requestedNew = newParams.get('novo') === 'ausencia';
   const loaded = !!workspace.data;
+  // Pessoa vinda da Capacidade que não está entre os colaboradores que este usuário acompanha aqui.
+  const operatorOutsideTeam = loaded && !!filters.operator && !filters.employee && !(data.employees || []).some(row => row.operator_id === filters.operator);
   useEffect(() => {
     if (!requestedNew || !loaded) return;
-    if (manage) {
+    if (manage && !operatorOutsideTeam) {
       const employeeId = filters.employee || (filters.operator && (data.employees || []).find(row => row.operator_id === filters.operator)?.id);
       const employment = employeeId ? (data.employments || []).find(row => row.employee_id === employeeId && !['terminated', 'cancelled'].includes(row.status)) : null;
       setEditor({ entity: 'absence', preset: absencePreset({ employmentId: employment?.id, day: newParams.get('dia'), type: newParams.get('tipo') }) });
@@ -159,6 +161,12 @@ function AbsencePage() {
         )}
       </>}
     >
+      {operatorOutsideTeam && (
+        <Notice warning title="Essa pessoa não está na equipe que você acompanha aqui">
+          <p>A Capacidade mostra todo o setor, mas em Ausências você registra só os colaboradores da sua equipe. Peça o registro ao gestor da equipe dessa pessoa ou a um administrador.</p>
+          <button type="button" className="people-absence-link" onClick={() => filters.setFilters({ operator: '' })}>Ver todas as ausências da equipe</button>
+        </Notice>
+      )}
       <section className="people-absence-kpis" aria-label="Resumo das ausências">
         <AbsenceKpi tone="pink" icon={UserRound} label="Ocorrências no período" value={workspace.data ? rows.length : null} hint={hasFilters ? 'Com os filtros e a busca atuais' : 'Todas as ausências do recorte'} />
         <AbsenceKpi tone="orange" icon={Clock3} label="Afastamentos em aberto" value={openLeaves} hint={manage ? 'Sem alta presumida' : 'Base insuficiente'} />

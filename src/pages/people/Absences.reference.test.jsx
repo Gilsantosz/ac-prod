@@ -16,6 +16,14 @@ describe('absence reference layout preserves authorized facts',()=>{
   const preset=JSON.parse((await screen.findByLabelText('Pré-preenchido')).textContent);
   expect(preset).toEqual({employment_id:'job',type:'falta',starts_at:'2026-11-10T00:00',ends_at:'2026-11-11T00:00'});
  });
+ it('vindo da Capacidade com alguém fora da equipe, avisa e não abre um cadastro vazio',async()=>{
+  const user=userEvent.setup();
+  mount('/ausencias?from=2026-11-01&to=2026-11-30&novo=ausencia&operator=op-outro&dia=2026-11-10&tipo=falta');
+  expect(await screen.findByText('Essa pessoa não está na equipe que você acompanha aqui')).toBeInTheDocument();
+  expect(screen.queryByRole('dialog',{name:'Editor de ausência'})).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button',{name:'Ver todas as ausências da equipe'}));
+  expect(screen.queryByText('Essa pessoa não está na equipe que você acompanha aqui')).not.toBeInTheDocument();
+ });
  it('o pré-preenchimento ignora tipo e dia inválidos e deixa o afastamento sem fim',()=>{
   expect(absencePreset({day:'2026-12-31',type:'afastamento'})).toEqual({type:'afastamento',starts_at:'2026-12-31T00:00'});
   expect(absencePreset({day:'2026-12-31',type:'ferias'})).toEqual({starts_at:'2026-12-31T00:00',ends_at:'2027-01-01T00:00'});
