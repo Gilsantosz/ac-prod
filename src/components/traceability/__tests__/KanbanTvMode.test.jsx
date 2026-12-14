@@ -37,6 +37,20 @@ describe('Modo TV do Kanban', () => {
   });
 });
 
+describe('Modo TV: marca e tema', () => {
+  it('usa a logo oficial e troca entre tema claro e escuro', () => {
+    localStorage.setItem('theme', 'dark');
+    render(<KanbanTvMode trace={{ lots: { data: lots, dataUpdatedAt: 1 } }} onExit={vi.fn()} />);
+    const tv = screen.getByRole('dialog', { name: 'Kanban em modo TV' });
+    expect(within(tv).getByRole('img', { name: 'Leo Madeiras' })).toBeInTheDocument();
+    act(() => { within(tv).getByRole('button', { name: 'Ativar Modo Claro' }).click(); });
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(localStorage.getItem('theme')).toBe('light');
+    act(() => { within(tv).getByRole('button', { name: 'Ativar Modo Escuro' }).click(); });
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+});
+
 describe('Modo TV com muitas etapas ocupadas', () => {
   it('limita as colunas, tira Finalizado primeiro e avisa o que ficou de fora', () => {
     const stages = ['imported', 'released', 'cut', 'edge', 'drill', 'cnc', 'joinery', 'completed'];
