@@ -5,14 +5,15 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import './productivityReference.css';
 
-export default function DashboardLayoutSettings({ panels, configuration, onApply, disabled = false, saving = false, compact = false, normalColumns }) {
+export default function DashboardLayoutSettings({ panels, configuration, onApply, disabled = false, locked = false, saving = false, compact = false, normalColumns }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ order: [], hidden: [], sizes: {} });
   const [expanded, setExpanded] = useState(false);
   const panelById = new Map(panels.map(panel => [panel.id, panel]));
   const editableOrder = draft.order.filter(id => panelById.has(id));
+  const blocked = disabled || locked;
   const changeOpen = value => {
-    if (value && (disabled || saving)) return;
+    if (value && (blocked || saving)) return;
     if (value) { setDraft({ order: [...configuration.order], hidden: [...configuration.hidden], sizes: { ...configuration.sizes } }); setExpanded(false); }
     setOpen(value);
   };
@@ -37,7 +38,7 @@ export default function DashboardLayoutSettings({ panels, configuration, onApply
     </Draggable>;
   };
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogTrigger asChild><Button disabled={disabled || saving} variant="outline" aria-label={compact ? 'Configurar painéis' : undefined} title={compact ? 'Configurar painéis' : undefined} className={`productivity-layout-trigger ${compact ? 'is-compact' : ''}`}><Settings2 className="h-4 w-4" />{!compact && (saving ? 'Salvando…' : 'Layout')}</Button></DialogTrigger>
+    <DialogTrigger asChild><Button disabled={blocked || saving} variant="outline" aria-label={compact ? 'Configurar painéis' : undefined} title={locked ? 'Layout travado. Destrave para alterar os painéis.' : compact ? 'Configurar painéis' : undefined} className={`productivity-layout-trigger ${compact ? 'is-compact' : ''}`}><Settings2 className="h-4 w-4" />{!compact && (saving ? 'Salvando…' : 'Layout')}</Button></DialogTrigger>
     <DialogContent className="leoflow-design-dialog productivity-layout-dialog">
       <DialogHeader><DialogTitle>Configurar painéis</DialogTitle><DialogDescription>Escolha quais painéis exibir e defina o tamanho de cada um. A organização é salva no seu perfil.</DialogDescription></DialogHeader>
       <DragDropContext onDragEnd={({ source, destination, draggableId }) => { if (destination && source.index !== destination.index) moveTo(draggableId, destination.index); }}>

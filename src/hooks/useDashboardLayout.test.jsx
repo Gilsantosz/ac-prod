@@ -178,3 +178,78 @@ describe('organização persistida dos gráficos', () => {
     expect(base44.auth.updateMe.mock.lastCall[0].dashboard_layout).toMatchObject({order:[...ids].reverse(),hidden:['hourly','shiftChart'],sizes:{cellChart:'full'}});
   });
 });
+
+describe('trava opcional e layout padrão', () => {
+  const saved = { order: ids, hidden: ['insights'], sizes: { hourly: 'full' }, grid: { hourly: { x: 0, y: 0, w: 12, h: 10 } } };
+  it('travar salva o layout atual como padrão e bloqueia qualquer outra mudança até destravar', async () => {
+    base44.auth.me.mockResolvedValue({ dashboard_layout: saved });
+    base44.auth.updateMe.mockReset().mockResolvedValue({});
+    const { result } = renderHook(() => useDashboardLayout(ids));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current).toMatchObject({ locked: false, standard: null });
+    act(() => result.current.setLocked(true));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    const locked = base44.auth.updateMe.mock.lastCall[0].dashboard_layout;
+    expect(locked.locked).toBe(true);
+    expect(locked.standard).toMatchObject({ order: ids, hidden: ['insights'], grid: { hourly: { x: 0, y: 0, w: 12, h: 10 } } });
+    expect(Number.isFinite(Date.parse(locked.standard.savedAt))).toBe(true);
+    expect(locked.standard).not.toHaveProperty('locked');
+    expect(locked.standard).not.toHaveProperty('standard');
+    expect(result.current).toMatchObject({ locked: true, modified: false });
+    // Arrastar, redimensionar, ocultar, reordenar, configurar e salvar/restaurar padrão ficam bloqueados.
+    const writes = base44.auth.updateMe.mock.calls.length;
+    act(() => {
+      result.current.toggleHidden('hourly');
+      result.current.toggleSize('cellChart');
+      result.current.reorder(['shiftChart', 'cellChart', 'hourly']);
+      result.current.commitGrid([{ i: 'hourly', x: 0, y: 0, w: 3, h: 6 }]);
+      result.current.resetSize('hourly');
+      result.current.configure({ order: ids, hidden: [], sizes: {} });
+      result.current.saveStandard();
+      result.current.restoreStandard();
+    });
+    expect(base44.auth.updateMe).toHaveBeenCalledTimes(writes);
+    expect(result.current.hidden).toEqual(['insights']);
+    act(() => result.current.setLocked(false));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    const unlocked = base44.auth.updateMe.mock.lastCall[0].dashboard_layout;
+    expect(unlocked).not.toHaveProperty('locked');
+    expect(unlocked.standard).toEqual(locked.standard);
+    act(() => result.current.toggleHidden('hourly'));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    expect(base44.auth.updateMe.mock.lastCall[0].dashboard_layout.hidden).toEqual(['insights', 'hourly']);
+  });
+  it('continua travado ao reabrir e restaura o padrão depois de destravar', async () => {
+    const standard = { ...saved, savedAt: '2026-12-14T13:32:00.000Z' };
+    base44.auth.me.mockResolvedValue({ shift_center_layout: { ...saved, hidden: [], locked: true, standard } });
+    base44.auth.updateMe.mockReset().mockResolvedValue({});
+    const central = { profileField: 'shift_center_layout' };
+    const { result } = renderHook(() => useDashboardLayout(ids, central));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current).toMatchObject({ locked: true, modified: true, standard: { savedAt: standard.savedAt } });
+    act(() => result.current.toggleHidden('cellChart'));
+    expect(base44.auth.updateMe).not.toHaveBeenCalled();
+    act(() => result.current.setLocked(false));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    // Destravar não troca o padrão salvo anteriormente.
+    expect(base44.auth.updateMe.mock.lastCall[0].shift_center_layout.standard.savedAt).toBe(standard.savedAt);
+    act(() => result.current.restoreStandard());
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    const restored = base44.auth.updateMe.mock.lastCall[0].shift_center_layout;
+    expect(restored).toMatchObject({ order: ids, hidden: ['insights'], grid: { hourly: { x: 0, y: 0, w: 12, h: 10 } } });
+    expect(restored).not.toHaveProperty('savedAt');
+    expect(restored.standard.savedAt).toBe(standard.savedAt);
+    expect(result.current.modified).toBe(false);
+    act(() => result.current.toggleHidden('cellChart'));
+    await waitFor(() => expect(result.current.modified).toBe(true));
+  });
+  it('ignora trava e padrão inválidos e mantém layouts antigos sem campos novos', () => {
+    expect(mergeDashboardLayout(saved, ids)).not.toHaveProperty('locked');
+    expect(mergeDashboardLayout(saved, ids)).not.toHaveProperty('standard');
+    expect(mergeDashboardLayout({ ...saved, locked: 'sim', standard: 'padrão' }, ids)).not.toHaveProperty('locked');
+    expect(mergeDashboardLayout({ ...saved, standard: ['x'] }, ids)).not.toHaveProperty('standard');
+    const merged = mergeDashboardLayout({ ...saved, standard: { order: ['cellChart', 'desconhecido'], savedAt: 'ontem' } }, ids);
+    expect(merged.standard.order).toEqual(['cellChart', 'insights', 'hourly', 'shiftChart']);
+    expect(merged.standard.savedAt).toBeNull();
+  });
+});

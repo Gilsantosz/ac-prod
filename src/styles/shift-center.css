@@ -65,7 +65,7 @@
 .lf-shift-center .lf-shift-goals table th:first-child { text-align: left; }
 .lf-shift-center .lf-shift-goals table thead th { font-size: 10px; }
 .lf-shift-center .lf-shift-goals small { line-height: 1.2; }
-.lf-shift-center .mes-primary-filters { flex: 1 1 740px; width: auto; grid-template-columns: minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(130px, 1fr) auto auto; }
+.lf-shift-center .mes-primary-filters { flex: 1 1 740px; width: auto; grid-template-columns: minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(130px, 1fr) auto auto auto; }
 @media (max-width: 767px) { .lf-shift-center .mes-primary-filters { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Card de metas no mesmo padrão dos cards do cabeçalho (ícone de 36 px em círculo). */

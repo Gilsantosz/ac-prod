@@ -56,6 +56,7 @@ import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import { usePerformanceAlert } from '@/hooks/usePerformanceAlert';
 import { useEfficiencyDropAlert } from '@/hooks/useEfficiencyDropAlert';
 import DashboardLayoutSettings from '@/components/dashboard/DashboardLayoutSettings';
+import LayoutLockControl from '@/components/dashboard/LayoutLockControl';
 import RealtimeCellProgressPanel from '@/components/dashboard/RealtimeCellProgressPanel';
 import GeneralLotProgressPanel, { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
 import AnnualProductionSummary from '@/components/dashboard/AnnualProductionSummary';
@@ -143,7 +144,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
   const period = useMemo(() => selectedPeriod.valid ? { from: selectedPeriod.from, to: selectedPeriod.to }
     : { from: filters.date, to: filters.date }, [selectedPeriod, filters.date]);
   const periodOptions = useMemo(() => ({ cellNames: scope.cellNames, ...(dayMode || annualMode ? {} : { period: selectedPeriod }) }), [scope.cellNames, dayMode, annualMode, selectedPeriod]);
-  const { order, hidden, sizes, grid, configuration, configure, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS, LAYOUT_OPTIONS);
+  const { order, hidden, sizes, grid, configuration, configure, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving,
+    locked: layoutLocked, standard: layoutStandard, modified: layoutModified, setLocked: setLayoutLocked, saveStandard: saveLayoutStandard, restoreStandard: restoreLayoutStandard } = useDashboardLayout(PANEL_IDS, LAYOUT_OPTIONS);
   // Only the monthly panel needs the whole month of CSV completions; the card
   // sparklines read the six previous days and appear much sooner.
   const monthlyHistory = !hidden.includes('monthlyTracker');
@@ -506,7 +508,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
         {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas às ${productionTime.format(goalsUpdatedAt)}.` : 'Aguardando metas.'}
         {needsExternal && externalRanges.history && (historyError ? ` Falha na consulta do histórico ${monthlyHistory ? 'mensal' : 'dos últimos 7 dias'}.` : !historyUpdatedAt ? ` Carregando histórico ${monthlyHistory ? 'mensal' : 'dos últimos 7 dias'}…` : '')}
       </p>
-      {!kiosk && <details className="productivity-help"><summary>Como organizar</summary><p>Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</p></details>}
+      {!kiosk && <details className="productivity-help"><summary>Como organizar</summary><p>Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil. Use Travar para guardar o layout como padrão e evitar mudanças sem querer.</p></details>}
       <ExecutiveGoalCoverage analysis={selectedPeriod.valid ? analysis : null} />
     </div>
   );
@@ -550,7 +552,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
               periodLabel={dayMode ? '' : selectedPeriod.label}
             />
             <ExportMenu entries={chartEntries} allEntries={volumeEntries} goalContext={goalContext} filters={{ ...filters, cell: activeCell, origin, metric_unit: chartUnit?.key }} chartsRef={chartsRef} />
-            <DashboardLayoutSettings normalColumns={4} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
+            <DashboardLayoutSettings normalColumns={4} disabled={!layoutReady} locked={layoutLocked} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
+            <LayoutLockControl locked={layoutLocked} standard={layoutStandard} modified={layoutModified} disabled={!layoutReady} saving={layoutSaving}
+              onLockChange={setLayoutLocked} onSaveStandard={saveLayoutStandard} onRestoreStandard={restoreLayoutStandard} />
             <Button
               variant="outline"
               className="gap-2 bg-card border-border/80 text-foreground hover:bg-secondary/60 rounded-full shadow-sm"
@@ -576,7 +580,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
           <div className="productivity-tv-selectors">
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <KioskCellControl compact cells={cells} active={kioskCell} setActive={setKioskFilterCell} rotating={rotating} setRotating={setRotating} />
-            <div className="productivity-tv-layout"><label>Layout<select aria-label="Layout do modo TV" value={tvLayout} onChange={event => { setTvLayout(event.target.value); setTvPage(0); }}><option value="standard">Padrão TV</option><option value="single">Um painel por página</option><option value="all">Todos os painéis</option></select></label><DashboardLayoutSettings compact normalColumns={4} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} /><DismissibleDetails className="productivity-tv-info"><summary aria-label="Informações dos indicadores" title="Informações dos indicadores"><Info aria-hidden="true" /></summary><div className="productivity-support-popover">{indicatorSupport}</div></DismissibleDetails></div>
+            <div className="productivity-tv-layout"><label>Layout<select aria-label="Layout do modo TV" value={tvLayout} onChange={event => { setTvLayout(event.target.value); setTvPage(0); }}><option value="standard">Padrão TV</option><option value="single">Um painel por página</option><option value="all">Todos os painéis</option></select></label><DashboardLayoutSettings compact normalColumns={4} disabled={!layoutReady} locked={layoutLocked} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} /><DismissibleDetails className="productivity-tv-info"><summary aria-label="Informações dos indicadores" title="Informações dos indicadores"><Info aria-hidden="true" /></summary><div className="productivity-support-popover">{indicatorSupport}</div></DismissibleDetails></div>
           </div>
           <nav aria-label="Páginas do modo TV" className="productivity-tv-actions">
             <Button variant="outline" disabled={tvPages.length < 2} onClick={() => { setTvCycling(false); setTvPage((currentTvPage - 1 + tvPages.length) % tvPages.length); }}><ChevronLeft />Anterior</Button>
@@ -602,7 +606,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
 
       {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} compact trend={executiveTrend} trendLoading={dayMode && historyStatus === 'loading' && analysisStatus !== 'error'} periodMode={selectedPeriod.mode} goalHref={kiosk ? undefined : GOAL_REGISTRY_PATH} />}
       <div key="sortable-panels" className="productivity-charts">
-        <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
+        <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} locked={layoutLocked} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
       {/* Fora da grade de layout: não altera layouts salvos; aparece só com meta por máquina. */}

@@ -25,6 +25,7 @@ import { buildShiftCenterGoalAnalysis } from '@/lib/shiftCenterGoals';
 import ShiftGoalCard from '@/components/management/ShiftGoalCard';
 import SortablePanels from '@/components/dashboard/SortablePanels';
 import DashboardLayoutSettings from '@/components/dashboard/DashboardLayoutSettings';
+import LayoutLockControl from '@/components/dashboard/LayoutLockControl';
 import { useDashboardLayout } from '@/hooks/useDashboardLayout';
 import '@/styles/dashboard-modern.css';
 import '@/styles/productivity-workspace.css';
@@ -547,7 +548,9 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
           <option value="">Todas as células</option>{cellNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
         <label><span className="sr-only">Lote</span><select aria-label="Lote" value={filters.lot} disabled={!can.lots} onChange={event => setFilter('lot', event.target.value)}>
           <option value="">Todos os lotes</option>{[...rankedLots.active, ...rankedLots.done].map(lot => <option key={lot.batch_id} value={lot.batch_id}>Lote {lot.code}</option>)}</select></label>
-        <DashboardLayoutSettings normalColumns={4} panels={panels} configuration={layout.configuration} onApply={layout.configure} disabled={!layout.ready} saving={layout.saving} />
+        <DashboardLayoutSettings normalColumns={4} panels={panels} configuration={layout.configuration} onApply={layout.configure} disabled={!layout.ready} locked={layout.locked} saving={layout.saving} />
+        <LayoutLockControl locked={layout.locked} standard={layout.standard} modified={layout.modified} disabled={!layout.ready} saving={layout.saving}
+          onLockChange={layout.setLocked} onSaveStandard={layout.saveStandard} onRestoreStandard={layout.restoreStandard} />
         <Button variant="outline" onClick={refresh} disabled={refreshing} className="mes-refresh"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Atualizar</Button>
       </div>
     </header>
@@ -570,7 +573,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
 
     <section aria-label="Indicadores do turno">
       <SortablePanels panels={panels} order={layout.order} sizes={layout.sizes} grid={layout.grid} layoutOptions={SHIFT_LAYOUT}
-        editable={layout.ready} onReorder={layout.reorder} onToggleHide={layout.toggleHidden} onToggleSize={layout.toggleSize}
+        editable={layout.ready} locked={layout.locked} onReorder={layout.reorder} onToggleHide={layout.toggleHidden} onToggleSize={layout.toggleSize}
         onCommitGrid={layout.commitGrid} onResetSize={layout.resetSize} />
     </section>
   </div>;

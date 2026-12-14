@@ -7,7 +7,38 @@ const OLD_CHARTS = ['hourly', 'cellChart', 'shiftChart'];
 const DEFAULT_HALF_PANELS = ['hourly', 'cellChart', 'shiftChart', 'weeklyTrend', 'productionMix'];
 const DEFAULT_OPTIONS = {};
 
+const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const validTimestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+
+/**
+ * A trava e o padrão salvo andam junto com a organização no mesmo campo do
+ * perfil (jsonb), então Painel e Central têm cada um a sua trava.
+ * `standard` é uma cópia da organização (sem trava) que pode ser restaurada.
+ */
 export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTIONS) {
+  const merged = mergeLayoutArrangement(saved, defaultIds, options);
+  const source = isPlainObject(saved) ? saved : {};
+  const standard = isPlainObject(source.standard) && Array.isArray(source.standard.order)
+    ? { ...mergeLayoutArrangement(source.standard, defaultIds, options), savedAt: validTimestamp(source.standard.savedAt) }
+    : null;
+  return { ...merged, ...(source.locked === true ? { locked: true } : {}), ...(standard ? { standard } : {}) };
+}
+
+/** Geometria que a tela realmente desenha, para comparar layouts gravados de formas diferentes. */
+export function sameDashboardArrangement(a, b, options = DEFAULT_OPTIONS) {
+  if (!a || !b) return false;
+  const visible = layout => layout.order.filter(id => !layout.hidden.includes(id));
+  const [first, second] = [visible(a), visible(b)];
+  if (first.join('|') !== second.join('|')) return false;
+  if (first.some(id => (a.sizes[id] === 'half') !== (b.sizes[id] === 'half'))) return false;
+  const gridA = gridById(buildPanelGrid(first, a.sizes, a.grid, false, options));
+  const gridB = gridById(buildPanelGrid(second, b.sizes, b.grid, false, options));
+  return first.every(id => ['x', 'y', 'w', 'h'].every(key => gridA[id]?.[key] === gridB[id]?.[key]));
+}
+
+const arrangementOf = ({ locked: _locked, standard: _standard, ...arrangement }) => arrangement;
+
+function mergeLayoutArrangement(saved, defaultIds, options = DEFAULT_OPTIONS) {
   const source = Array.isArray(saved) ? { order: saved } : saved && typeof saved === 'object' ? saved : {};
   const expand = (ids) => (Array.isArray(ids) ? ids : []).flatMap((id) => id === 'charts' ? OLD_CHARTS : [id]);
   let order = [...new Set([...expand(source.order), ...defaultIds])].filter((id) => defaultIds.includes(id));
@@ -59,7 +90,7 @@ export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTION
     const storedIds = Object.keys(grid);
     const isDefaultGrid = !storedIds.length || storedIds.length === visible.length
       && visible.every(id => ['x', 'y', 'w', 'h'].every(key => grid[id]?.[key] === expected[id]?.[key]));
-    if (isDefaultGrid) return mergeDashboardLayout(null, defaultIds, options);
+    if (isDefaultGrid) return mergeLayoutArrangement(null, defaultIds, options);
   }
   for (const panel of [...inserted].reverse()) {
     if (order[0] === panel.id && grid[panel.id]?.y === 0 && grid[panel.id]?.x === 0) continue;
@@ -83,6 +114,7 @@ export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
   const current = useRef(layout);
   const saved = useRef(layout);
   const pending = useRef(null);
+  const message = useRef(null);
   const running = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -119,16 +151,32 @@ export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
     }
     running.current = false;
     if (mounted.current) setSaving(false);
-    if (succeeded) toast.success('Organização salva no seu perfil.');
+    const success = message.current || 'Organização salva no seu perfil.';
+    message.current = null;
+    if (succeeded) toast.success(success);
   }, [profileField]);
-  const change = useCallback((update) => {
-    if (!ready) return;
+  // Com a trava ligada, nada além de destravar altera a organização.
+  const change = useCallback((update, { unlocking = false, success = null } = {}) => {
+    if (!ready || (current.current.locked && !unlocking)) return;
     const next = mergeDashboardLayout(update(current.current), defaultIds, options);
     current.current = next;
     setLayout(next);
     pending.current = next;
+    message.current = success;
     void persist();
   }, [ready, defaultIds, options, persist]);
+  const snapshot = layout => ({ ...arrangementOf(layout), savedAt: new Date().toISOString() });
+  const setLocked = useCallback((locked) => change((prev) => locked
+    ? { ...prev, locked: true, standard: snapshot(prev) }
+    : { ...prev, locked: false }, {
+    unlocking: true,
+    success: locked ? 'Layout travado e salvo como padrão.' : 'Layout destravado. Você pode reorganizar os painéis.',
+  }), [change]);
+  const saveStandard = useCallback(() => change((prev) => ({ ...prev, standard: snapshot(prev) }),
+    { success: 'Layout atual salvo como padrão.' }), [change]);
+  const restoreStandard = useCallback(() => change((prev) => prev.standard
+    ? { ...arrangementOf(prev.standard), standard: prev.standard }
+    : prev, { success: 'Layout padrão restaurado.' }), [change]);
   const reorder = useCallback((visible) => change((prev) => {
     const ids = new Set(visible); let index = 0;
     return { ...prev, order: prev.order.map((id) => ids.has(id) ? visible[index++] : id),
@@ -173,7 +221,11 @@ export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
     return { ...next, grid: { ...currentGrid,
       ...gridById(buildPanelGrid(visible, next.sizes, currentGrid, reordered || resized.some(id => visible.includes(id)), options)) } };
   }), [change, defaultIds, options]);
+  const locked = layout.locked === true;
+  const standard = layout.standard || null;
+  const modified = !standard || !sameDashboardArrangement(layout, standard, options);
   return { order: layout.order.filter((id) => !layout.hidden.includes(id)), hidden: layout.hidden,
     configuration: layout, configure,
-    sizes: layout.sizes, grid: layout.grid, reorder, toggleHidden, toggleSize, commitGrid, resetSize, saving, ready };
+    sizes: layout.sizes, grid: layout.grid, reorder, toggleHidden, toggleSize, commitGrid, resetSize, saving, ready,
+    locked, standard, modified, setLocked, saveStandard, restoreStandard };
 }

@@ -15,7 +15,7 @@ const DRAG_CANCEL = '.panel-resize-handle, button:not(.panel-move-handle), a, in
 
 /** Moving uses the panel title; resizing uses the edges, leaving chart interactions free. */
 export default function SortablePanels({
-  panels, order, sizes = {}, grid = {}, onReorder, onCommitGrid, editable = true, layoutOptions, fillHeight = false,
+  panels, order, sizes = {}, grid = {}, onReorder, onCommitGrid, editable = true, locked = false, layoutOptions, fillHeight = false,
 }) {
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
   const [keyboardMoving, setKeyboardMoving] = useState(null);
@@ -79,18 +79,19 @@ export default function SortablePanels({
     </>;
   };
 
-  return <div ref={containerRef} className="dashboard-resizable-grid">
+  // Travado, o layout continua desenhado na grade salva, só sem mover nem redimensionar.
+  return <div ref={containerRef} className="dashboard-resizable-grid" data-locked={locked ? 'true' : undefined}>
     {!editable || !mounted ? <div className="dashboard-panel-grid grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6" data-panel-count={ordered.length} style={{ '--panel-count': Math.max(1, Math.min(4, ordered.length)) }}>
       {ordered.map(panel => <div key={panel.id} data-panel-id={panel.id} data-panel-size={sizes[panel.id] === 'half' ? 'half' : 'full'} className={`dashboard-sortable-panel relative min-w-0 ${sizes[panel.id] === 'half' ? 'col-span-1' : 'col-span-1 md:col-span-2'}`}><div className="dashboard-panel-content"><ResizablePanelContext.Provider value={fillHeight}>{panel.node}</ResizablePanelContext.Provider></div></div>)}
     </div> : <GridLayout width={width} layout={layout} compactor={verticalCompactor}
       gridConfig={{ cols: mobile ? 1 : twoColumns ? 2 : 12, rowHeight: layoutOptions?.rowHeight ?? 20,
         margin: [layoutOptions?.gap ?? 12, layoutOptions?.gap ?? 12], containerPadding: [0, 0] }}
-      dragConfig={{ enabled: !responsive, handle: DRAG_HANDLE, cancel: DRAG_CANCEL }}
-      resizeConfig={{ enabled: true, handles: responsive ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
+      dragConfig={{ enabled: !responsive && !locked, handle: DRAG_HANDLE, cancel: DRAG_CANCEL }}
+      resizeConfig={{ enabled: !locked, handles: locked ? [] : responsive ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
       onDragStop={commit} onResizeStop={commit}>
       {ordered.map((panel, index) => <div key={panel.id} data-panel-id={panel.id} role="group" aria-label={`Painel ${panel.title || panel.id}`}
         className="dashboard-sortable-panel relative min-w-0">
-        {controls(panel, index)}
+        {!locked && controls(panel, index)}
         <div className="dashboard-panel-content"><ResizablePanelContext.Provider value={true}>{panel.node}</ResizablePanelContext.Provider></div>
       </div>)}
     </GridLayout>}
