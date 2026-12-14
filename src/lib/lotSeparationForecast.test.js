@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forecastSeparationOrder, specialCategoryItems } from './lotSeparationForecast';
+import { forecastSeparationOrder, groupForecastByCover, groupForecastByLoad, specialCategoryItems } from './lotSeparationForecast';
 
 const stage = (code, order, remaining, minutes, label = code) => ({ stage_code: code, stage_label: label, stage_order: order,
   required_pieces: 10, completed_pieces: 10 - remaining, remaining_pieces: remaining, estimated_remaining_minutes: minutes });
@@ -58,5 +58,29 @@ describe('previsão de separação', () => {
   it('lista categorias especiais sem o total de marcenaria', () => {
     expect(specialCategoryItems({ joinery: { quantity: 5, pending: 1 }, regua: { quantity: 3, pending: 0 }, large: { quantity: 4, pending: 2 } }))
       .toEqual([{ code: 'large', label: 'Peças grandes', quantity: 4, pending: 2 }, { code: 'regua', label: 'Réguas', quantity: 3, pending: 0 }]);
+  });
+});
+
+describe('previsão por carga e por capa', () => {
+  const item = (lotId, etaMinutes, ready, extra = {}) => ({ lotId, lotCode: lotId.toUpperCase(), customer: 'Cliente', etaMinutes, ready,
+    specialPending: 0, remainingByStage: ready ? [] : [{ label: 'Corte', pieces: 2 }], ...extra });
+
+  it('carga completa quando todos os pedidos ficam prontos; a mais rápida vem primeiro e sem carga fica no fim', () => {
+    const ranked = [item('a', 0, true), item('b', 30, false), item('c', 0, true), item('d', 90, false), item('e', 10, false)];
+    const loads = groupForecastByLoad(ranked, { a: '148320', b: '148320', c: '148319', d: '148321', e: '' });
+    expect(loads.map(group => group.label)).toEqual(['Carga 148319', 'Carga 148320', 'Carga 148321', 'Sem carga na planilha']);
+    expect(loads[0]).toMatchObject({ ready: true, etaMinutes: 0 });
+    expect(loads[1]).toMatchObject({ ready: false, etaMinutes: 30 });
+    expect(loads[1].orders.map(order => order.lotCode)).toEqual(['A', 'B']);
+    expect(loads[1].slowest.lotCode).toBe('B');
+    expect(loads[3].orders.map(order => order.lotCode)).toEqual(['E']);
+  });
+
+  it('soma especiais pendentes só quando todas são conhecidas', () => {
+    const loads = groupForecastByLoad([item('a', 0, true, { specialPending: 2 }), item('b', 5, false, { specialPending: null })], { a: 'X', b: 'X' });
+    expect(loads[0]).toMatchObject({ specialKnown: false });
+    const covers = groupForecastByCover([item('a', 0, true, { specialPending: 2 }), item('b', 5, false, { specialPending: 1, customer: 'Outro' })]);
+    expect(covers.map(group => group.label)).toEqual(['Cliente', 'Outro']);
+    expect(covers[0]).toMatchObject({ specialKnown: true, specialPending: 2, ready: true });
   });
 });

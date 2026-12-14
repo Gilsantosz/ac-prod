@@ -3,6 +3,7 @@ import { normalizeReportImage } from '@/lib/brandAssets';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { mergeLotIntegritySheetUsage } from './lotIntegritySheetUsage.mjs';
+import { orderStageSummary, pendingStagesText, stageDistribution } from './lotOrderStage';
 
 const STATUS_LABELS = {
   all: 'Todos os andamentos', started: 'Pedidos iniciados (em andamento)',
@@ -70,12 +71,12 @@ function sheetUsageLabel(stock) {
 
 // Only the caller's already-filtered orders enter the snapshot. Never substitute
 // generalLot.client_lots, and copy every value before any asynchronous PDF work.
-export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, sector, colorsByLot = {}, loadsByLot = {}, generatedAt = new Date(), dataUpdatedAt } = {}) {
+export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, stageSummary = false, sector, colorsByLot = {}, loadsByLot = {}, generatedAt = new Date(), dataUpdatedAt } = {}) {
   if (!generalLot?.batch_id || !Array.isArray(clientLots) || !clientLots.length || !sector?.id
     || clientLots.some(lot => !lot?.lot_id)) {
     throw new Error('Selecione um lote e pedidos no setor atual antes de gerar o PDF.');
   }
-  const { clientLotSearch = '', filterStatus = 'all', filterCell = 'all', filterBalance = 'all' } = filters;
+  const { clientLotSearch = '', filterStatus = 'all', filterCell = 'all', filterBalance = 'all', onlyMissingInProgress = false } = filters;
   if (!Object.hasOwn(STATUS_LABELS, filterStatus) || !Object.hasOwn(CELL_LABELS, filterCell)
     || !Object.hasOwn(BALANCE_LABELS, filterBalance)) {
     throw new Error('Filtros inválidos. Atualize a consulta antes de gerar o PDF.');
@@ -89,6 +90,7 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
     const ready = total !== null && readyCount !== null && readyCount <= total ? readyCount : null;
     const progress = percent(lot.progress_percent);
     const colors = (colorsByLot instanceof Map ? colorsByLot.get(lot.lot_id) : colorsByLot[lot.lot_id]) || [];
+    const stageNow = orderStageSummary(lot);
     return {
       id: lot.lot_id, code: text(lot.lot_code) || 'Não informado',
       customer: text(lot.customer_name) || 'Não informado', load: text(loadsByLot[lot.lot_id]), total, ready,
@@ -98,6 +100,7 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
       progress, status: progress === null ? 'A confirmar' : progress === 100 ? 'Concluído' : progress === 0 ? 'Não iniciado' : 'Em andamento',
       integrity: total === null || ready === null ? null : total ? ready * 100 / total : 100,
       bottleneck: text(lot.bottleneck_stage) || 'A confirmar',
+      currentStage: text(stageNow.label), stageState: stageNow.state, pendingStages: text(pendingStagesText(stageNow)),
       colors: colors.map(color => {
         const sheetUsage = mergeLotIntegritySheetUsage([color.sheetUsage])[0];
         return {
@@ -129,8 +132,12 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
       search: text(clientLotSearch) || 'Todos os clientes e pedidos', status: STATUS_LABELS[filterStatus],
       cell: filterCell === 'all' ? CELL_LABELS.all : `${CELL_LABELS[filterCell]} concluída (100%)`,
       balance: BALANCE_LABELS[filterBalance],
+      missingInProgress: onlyMissingInProgress ? 'Só faltantes em andamento' : 'Todos os pedidos',
     },
+    stageSummary: Boolean(stageSummary),
+    stageDistribution: stageSummary ? stageDistribution(clientLots).map(group => ({ label: text(group.label), orders: group.orders })) : [],
     activeFilters: [
+      onlyMissingInProgress && 'Só pedidos faltantes em andamento',
       text(clientLotSearch) && `Cliente/pedido: ${text(clientLotSearch)}`,
       filterStatus !== 'all' && `Andamento: ${STATUS_LABELS[filterStatus]}`,
       filterCell !== 'all' && `Célula concluída: ${CELL_LABELS[filterCell]}`,
@@ -141,7 +148,7 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
     colorTotals: compactLotIntegrityColors(rows.flatMap(colorsForOrder)),
     sheetTotals: sheetTotalsForRows(rows),
     rows,
-    filename: `integridade-lote-${text(generalLot.general_lot_code).replace(/[^\p{L}\p{N}_-]/gu, '_').slice(0, 80) || 'selecionado'}-filtrado.pdf`,
+    filename: `integridade-lote-${text(generalLot.general_lot_code).replace(/[^\p{L}\p{N}_-]/gu, '_').slice(0, 80) || 'selecionado'}-${stageSummary ? 'resumo-etapas' : 'filtrado'}.pdf`,
   };
 }
 
@@ -217,10 +224,55 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
     }
     y += gap;
   };
-  paragraph(`Integridade do lote ${report.code}`, { bold: true, size: 14, color: REPORT_BRAND.primary, gap: 3 });
+  // Resumo por etapa: em que etapa produtiva cada pedido está, com a carga.
+  const stageSummarySection = async () => {
+    paragraph('Resumo por etapa', { bold: true, size: 9, color: REPORT_BRAND.primary });
+    paragraph('Etapa atual: a primeira etapa do roteiro que ainda tem peças faltando no pedido.', { size: 7, color: REPORT_BRAND.muted, gap: 2 });
+    if (report.stageDistribution?.length) {
+      paragraph(report.stageDistribution.map(group => `${group.label}: ${display(group.orders)} pedido(s)`).join(' | '), { bold: true, size: 7.5, gap: 3 });
+    }
+    const stageColumns = [
+      { label: 'Pedido / carga', width: 30 }, { label: 'Cliente', width: 44 }, { label: 'Etapa atual', width: 32 },
+      { label: 'Faltam por etapa', width: width - 134 }, { label: 'Produção', width: 28 },
+    ];
+    const header = () => {
+      if (y + 17 > bottom) addPage();
+      doc.setFillColor(...REPORT_BRAND.primary); doc.rect(margin, y, width, 8, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(255, 255, 255);
+      let x = margin;
+      for (const column of stageColumns) { doc.text(column.label, x + 2, y + 5.2); x += column.width; }
+      y += 8;
+    };
+    header();
+    for (const [index, row] of report.rows.entries()) {
+      if (index && index % 40 === 0) await cooperate();
+      const values = [`${row.code}\nCarga: ${row.load || 'Não informada'}`, row.customer, row.currentStage || 'A confirmar',
+        row.pendingStages || 'A confirmar', percentage(row.progress)];
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+      const cells = values.map((value, col) => doc.splitTextToSize(text(value), stageColumns[col].width - 4));
+      const height = Math.max(1, ...cells.map(lines => lines.length)) * lineHeight + 4;
+      if (y + height > bottom) { addPage(); header(); }
+      doc.setFillColor(...(index % 2 ? [242, 248, 245] : [255, 255, 255]));
+      doc.rect(margin, y, width, height, 'F');
+      let x = margin;
+      cells.forEach((cell, col) => {
+        cell.forEach((line, lineIndex) => {
+          doc.setFont('helvetica', col === 0 && lineIndex === 0 || col === 2 ? 'bold' : 'normal');
+          doc.setFontSize(7.5); doc.setTextColor(...REPORT_BRAND.ink);
+          doc.text(line, col === 4 ? x + stageColumns[col].width - 2 : x + 2, y + 4.8 + lineIndex * lineHeight, { align: col === 4 ? 'right' : 'left' });
+        });
+        x += stageColumns[col].width;
+      });
+      doc.setDrawColor(...REPORT_BRAND.border); doc.line(margin, y + height, margin + width, y + height);
+      y += height;
+    }
+    y += 6;
+  };
+  paragraph(`Integridade do lote ${report.code}${report.stageSummary ? ' - resumo por etapa' : ''}`, { bold: true, size: 14, color: REPORT_BRAND.primary, gap: 3 });
   paragraph(`Setor: ${report.sector} | ${display(report.rows.length)} pedido(s) | ${display(report.totals.total)} peças | ${display(report.totals.pending)} pendentes`, { bold: true });
   if (report.activeFilters?.length) paragraph(report.activeFilters.join(' | '), { size: 7.5, color: REPORT_BRAND.muted });
   paragraph('Prontas: peças aptas à separação. Integridade: prontas / total.', { size: 7, color: REPORT_BRAND.muted, gap: 4 });
+  if (report.stageSummary) await stageSummarySection();
 
   const colorTotals = report.colorTotals || compactLotIntegrityColors(report.rows.flatMap(colorsForOrder));
   const sheetTotals = new Map((report.sheetTotals || sheetTotalsForRows(report.rows)).map(finish => [finishKey(finish), finish.stocks]));

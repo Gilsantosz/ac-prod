@@ -71,6 +71,35 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     expect(guard.assertCurrent).toEqual(expect.any(Function));
   });
 
+  it('botão "Só faltantes em andamento" e "Resumo por etapa" filtram a lista e seguem para o PDF', async () => {
+    await setup();
+    const user = userEvent.setup();
+    const missing = screen.getByRole('button', { name: /Só faltantes em andamento/ });
+    expect(missing).toHaveAttribute('aria-pressed', 'false');
+    expect(missing.textContent).toContain('1');
+    await user.click(missing);
+    expect(missing).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('146714')).not.toBeInTheDocument();
+    expect(screen.getByText(/1 de 2 pedidos nos filtros · só faltantes em andamento/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Resumo por etapa' }));
+    const table = await screen.findByRole('table');
+    expect(table.textContent).toContain('146702');
+    expect(table.textContent).not.toContain('146714');
+    await waitFor(() => expect(table.textContent).toContain('00424601'));
+    expect(mocks.loads).toHaveBeenCalledWith(expect.objectContaining({ batchId: 'batch-a' }));
+
+    await user.click(screen.getByRole('button', { name: 'Baixar relatório PDF' }));
+    await waitFor(() => expect(mocks.pdf).toHaveBeenCalledOnce());
+    const [report] = mocks.pdf.mock.calls[0];
+    expect(report.clientLots.map(lot => lot.lot_id)).toEqual(['lot-a']);
+    expect(report).toMatchObject({ stageSummary: true, filters: { onlyMissingInProgress: true } });
+
+    await user.click(screen.getByRole('button', { name: 'Abrir o pedido 146702' }));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resumo por etapa' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('desabilita o relatório se nenhum pedido atende aos filtros', async () => {
     await setup();
     await userEvent.type(screen.getByRole('textbox', { name: 'Buscar cliente ou pedido na integridade' }), 'Ausente');
