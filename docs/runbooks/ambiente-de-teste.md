@@ -26,6 +26,24 @@ VITE_APP_ENVIRONMENT=teste VITE_CONSULTATION_PAGING_V2=true VITE_DURABLE_FILE_JO
 npx wrangler deploy --config wrangler.teste.jsonc
 ```
 
+## Igualar o banco de teste à produção
+
+Feito em 15/12/2026 (estrutura até `20261212160000`). Repita quando os dois se afastarem; no dia a dia basta aplicar cada migração nova primeiro no teste.
+
+1. **Estrutura**, sem dados, do servidor da produção: `pg_dump --schema-only --no-owner --no-publications --no-subscriptions`, sem os esquemas da plataforma (`auth`, `storage`, `realtime`, `extensions`, `vault`, `cron`, `pgmq`, `net`, `supabase_migrations`...).
+2. **Cadastros de funcionamento**: `pg_dump --data-only -t ...` só das tabelas de configuração (células, máquinas, metas, regras, motivos, marcadores de versão). Nunca pessoas, usuários, contatos, pedidos, segredos ou integrações (`pcp_integration_settings`, `internal_edge_secrets`, `telegram_*`, `whatsapp_*`, `hr_*` de pessoas).
+3. **Extras**: políticas de `storage`/`realtime`, buckets, tabelas do Realtime e agendamentos do `pg_cron` que não chamam a internet. Arquivo de produção, relatórios agendados e WhatsApp ficam fora do teste.
+4. `scripts/ambiente-teste/montar-carga.py` junta tudo, troca os endereços da produção pelos do teste e apaga "criado por". Ensaie num Postgres descartável (`public.ecr.aws/supabase/postgres`).
+5. `receber-carga.sql` abre a porta temporária no banco de teste, `enviar-carga.mjs` envia as partes e devolve o sha256. Execute tudo num único `do $$ ... execute ... $$` que confere o sha256, e depois remova a porta.
+
+Os esquemas anteriores não são apagados: viram `capacity_archive_*_<data>`. Os ensaios de carga de 2026 (`docs/performance/`) usavam os dados que agora estão em `capacity_archive_*_20261215`.
+
 ## Acesso
 
-As credenciais do usuário de teste não ficam no repositório, que é público.
+Administrador de teste: `teste@leoflow.net` (LSM e CS), criado por `scripts/ambiente-teste/criar-usuario.sql`. A senha não fica no repositório, que é público. O lote fictício `TESTE001` (40 peças) foi importado pela tela do PCP.
+
+## Limites conhecidos
+
+- As Edge Functions do teste são as de outubro de 2026; as que mudaram depois (principalmente `admin-users` e relatórios) precisam ser publicadas lá antes de validar uma mudança nelas.
+- Copilot/IA, WhatsApp e relatórios agendados não funcionam no teste, de propósito.
+- O banco de teste é um banco-ramo do projeto Supabase antigo. Apagar o projeto `uozuzdfvnufsjsonswag` apaga também o ambiente de teste.

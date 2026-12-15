@@ -3,7 +3,7 @@
 
 Uso: montar-carga.py <estrutura.sql> <config.sql> <extras.sql> <AAAAMMDD> > carga.sql
 Nada é apagado: os esquemas atuais do teste são renomeados para capacity_archive_*_<data>.
-O resultado roda numa transação só (psql --single-transaction) e falha inteiro se algo não bater.
+O resultado roda numa transação só, dentro do banco de teste (enviar-carga.mjs), e falha inteiro se algo não bater.
 """
 import re
 import sys
@@ -32,20 +32,41 @@ def structure_sections(sql):
     return sql[:cut.start()], sql[cut.start():]
 
 
-def config_without_actors(sql):
-    """Remove quem criou/alterou cada cadastro: esses usuários só existem na produção."""
-    out, columns = [], None
+COPY_ESCAPES = {'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v', '\\': '\\'}
+
+
+def literal(value):
+    if value == '\\N':
+        return 'NULL'
+    text = re.sub(r'\\(.)', lambda match: COPY_ESCAPES.get(match.group(1), match.group(1)), value)
+    return "'" + text.replace("'", "''") + "'"
+
+
+def config_as_inserts(sql):
+    """COPY vira INSERT (a carga roda dentro do banco) e some quem criou/alterou cada
+    cadastro: esses usuários só existem na produção."""
+    out, table, columns = [], None, None
     for line in re.sub(r'^\\(?:un)?restrict .*\n', '', sql, flags=re.M).splitlines():
-        copy = re.match(r'COPY [\w."]+ \((.*)\) FROM stdin;', line)
+        copy = re.match(r'COPY ([\w."]+) \((.*)\) FROM stdin;', line)
         if copy:
-            columns = [name.strip().strip('"') for name in copy.group(1).split(',')]
+            table, columns = copy.group(1), [name.strip() for name in copy.group(2).split(',')]
         elif line == '\\.':
-            columns = None
+            table = columns = None
         elif columns:
-            values = line.split('\t')
-            line = '\t'.join('\\N' if name in ACTOR_COLUMNS else value for name, value in zip(columns, values))
-        out.append(line)
+            raw = line.split('\t')
+            if len(raw) != len(columns):
+                raise SystemExit(f'Linha de {table} com número de colunas inesperado.')
+            values = ['NULL' if name.strip('"') in ACTOR_COLUMNS else literal(value) for name, value in zip(columns, raw)]
+            out.append(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join(values)});")
+        else:
+            out.append(line)
     return '\n'.join(out) + '\n'
+
+
+def transaction_local(sql):
+    """Nenhuma configuração da carga pode sobrar na conexão que a executou."""
+    sql = re.sub(r'^SET (?!LOCAL )', 'SET LOCAL ', sql, flags=re.M)
+    return sql.replace("set_config('search_path', '', false)", "set_config('search_path', '', true)")
 
 
 def to_test(sql):
@@ -59,8 +80,8 @@ def main():
     stamp = sys.argv[4]
     if not re.fullmatch(r'\d{8}', stamp):
         raise SystemExit('Informe a data como AAAAMMDD.')
-    before, after = structure_sections(to_test(structure))
-    print("SET statement_timeout = 0; SET lock_timeout = '30s'; SET client_min_messages = warning;")
+    before, after = structure_sections(transaction_local(to_test(structure)))
+    print("SET LOCAL statement_timeout = 0; SET LOCAL lock_timeout = '30s'; SET LOCAL client_min_messages = warning;")
     print('CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;')
     print('SELECT cron.unschedule(jobid) FROM cron.job;')
     print("""DO $$ DECLARE r record; BEGIN
@@ -78,9 +99,9 @@ DROP TRIGGER IF EXISTS tr_auto_confirm_user_email ON auth.users;""")
         print(f'ALTER SCHEMA {schema} RENAME TO {archive}; REVOKE ALL ON SCHEMA {archive} FROM PUBLIC, anon, authenticated;')
     print('CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;')
     print(before)
-    print(to_test(config_without_actors(config)))
+    print(transaction_local(to_test(config_as_inserts(config))))
     print(after)
-    print("SET search_path = public, auth, extensions;")
+    print("SET LOCAL search_path = public, auth, extensions;")
     print('CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();')
     print('CREATE TRIGGER tr_auto_confirm_user_email BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.auto_confirm_user_email();')
     print(to_test(extras))
