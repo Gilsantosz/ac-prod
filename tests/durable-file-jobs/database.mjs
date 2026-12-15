@@ -220,6 +220,24 @@ try {
   await owner(db);same(await value(db,"SELECT count(*)::int FROM private.file_jobs_v1 WHERE kind='external'"),1,'one queue record');
   same(await value(db,"SELECT count(*)::int FROM system_audit_logs WHERE action='external_packaging.duplicate_confirmation' AND user_id=$1",[ADMIN2]),1,'second authority confirmation audited');
  });
+ await scenario('checkpoint slower than its lease is retried, never reported as lost authorization',async()=>{
+  const name='20261215153000_file_job_expired_lease_recoverable_v1.sql',body=async folder=>(await read(`supabase/${folder}/${name}`)).replace(/^BEGIN;\n/m,'').replace(/COMMIT;\s*$/,'');
+  const current=()=>value(db,"SELECT pg_get_functiondef('private.process_file_job_v1()'::regprocedure)"),original=await current();
+  const f=await seed(713,3);await actor();const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-713']);await worker();await owner(db);
+  // Same worker with a one-second lease, and a checkpoint that outlives it.
+  const shortLease=async()=>{const definition=await current();await db.exec(definition.replace("interval '60 seconds'","interval '1 second'"));return definition;};
+  const slow=async ending=>db.exec(`CREATE OR REPLACE FUNCTION private.external_packaging_apply(p_import_id uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$BEGIN PERFORM pg_sleep(1.1);${ending} END$$`);
+  const requeue=()=>db.query("UPDATE private.file_jobs_v1 SET state='queued',consecutive_failures=0,last_error_code=NULL,last_error=NULL,next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=$1",[queued.job_id]);
+  const identityLost="IF private.file_job_actor_v1() IS NULL THEN RAISE EXCEPTION 'Sem autorização' USING errcode='42501'; END IF;RETURN NULL;",finishedLate="RETURN jsonb_build_object('processed',3,'state','completed');";
+  await slow(identityLost);await shortLease();
+  same((await worker()).state,'stopped','defect reproduced: slow checkpoint stops for good');await owner(db);await requeue();
+  await db.exec(original);await db.exec(await body('migrations'));await db.exec(await body('migrations'));const fixed=await shortLease();
+  let receipt=await worker();same(receipt.state,'recoverable','lost identity after the lease is retried');same(receipt.error_code,'57014','classified as delay');await owner(db);await requeue();
+  await slow(finishedLate);receipt=await worker();same(receipt.state,'recoverable','late success is retried, not failed');same(receipt.processed,0,'late effects discarded');await owner(db);await requeue();
+  await db.query('UPDATE public.profiles SET active=false WHERE id=$1',[ADMIN]);
+  receipt=await worker();same(receipt.state,'stopped','real revocation still stops');same(receipt.error_code,'42501','real revocation keeps its code');
+  await owner(db);await db.exec(fixed);await db.exec(await body('rollbacks'));same(await current(),original,'exact rollback');
+ });
  await scenario('query cancellation persists bounded retries instead of rolling claim back forever',async()=>{
   const f=await seed(706,3);await actor();const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-706']);
   await worker();await owner(db);
