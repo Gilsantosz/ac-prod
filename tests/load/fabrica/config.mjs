@@ -8,6 +8,8 @@ const testKey = () => runtime.match(/TEST_PUBLISHABLE_KEY = \[([\s\S]*?)\]/)[1].
 
 const ALVOS = {
   teste: { api: 'https://smnsihksrhzbkhcbdjfu.supabase.co', site: 'https://teste.leoflow.net', key: testKey, turno: '1º Turno' },
+  // Supabase local no Docker deste Mac, só com estrutura e cadastros: serve para ver os postos ao vivo de dia.
+  local: { api: 'http://127.0.0.1:18100', site: 'http://127.0.0.1:4181', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '1º Turno' },
   // Cópia isolada no servidor da Hostinger, acessada só por túnel SSH neste Mac.
   copia: { api: 'http://127.0.0.1:18000', site: 'http://127.0.0.1:4180', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '3º Turno' },
 };

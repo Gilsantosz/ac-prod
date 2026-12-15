@@ -1,6 +1,7 @@
 // Um operador simulado: entra no sistema, identifica a dupla e lê peças pela tela /coleta, num navegador de verdade.
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { chromium } from 'playwright';
 import { SITE, TURNO, acessos, alvo } from './config.mjs';
 
 // Cada posto guarda o próprio navegador, como o computador da máquina: se cair, volta com a mesma equipe.
@@ -16,9 +17,24 @@ export async function entrarNoSite(pagina, conta, caminho) {
   }
 }
 
-export async function abrirPosto(navegador, posto, { aoFalhar = () => {} } = {}) {
+// Janela própria do sistema, com perfil próprio: é o computador daquela máquina, e quem está na frente do Mac a vê e usa.
+export async function abrirJanela(posto) {
+  const contexto = await chromium.launchPersistentContext(`${homedir()}/.leoflow/fabrica-janelas-${alvo}/${posto.id}`, { headless: false, viewport: null, ignoreDefaultArgs: ['--enable-automation'],
+    args: [`--app=${SITE}/coleta`, '--window-size=512,440', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+  const pagina = contexto.pages()[0] || await contexto.newPage(), cdp = await contexto.newCDPSession(pagina), { windowId } = await cdp.send('Browser.getWindowForTarget');
+  // A página continua com 1280 de largura, como no posto; a janela só mostra reduzida. Quem aumenta a janela vê a tela aumentar junto.
+  let visto = ''; const escalar = async ({ width, height }) => {
+    if (`${width}x${height}` === visto) return; visto = `${width}x${height}`;
+    const escala = width / 1280; await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: Math.round((height - 30) / escala), deviceScaleFactor: 0, mobile: false, scale: escala });
+  };
+  const ajustar = async ({ x, y, largura, altura }) => { await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: x, top: y, width: largura, height: altura } }); await escalar({ width: largura, height: altura }); };
+  const olho = setInterval(() => { cdp.send('Browser.getWindowBounds', { windowId }).then(({ bounds }) => escalar(bounds)).catch(() => {}); }, 700); contexto.on('close', () => clearInterval(olho));
+  return { contexto, pagina, ajustar };
+}
+
+export async function abrirPosto(navegador, posto, { aoFalhar = () => {}, janela } = {}) {
   const dados = acessos(), arquivo = `${sessoes}/${posto.id}.json`;
-  const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 }, ...(existsSync(arquivo) ? { storageState: arquivo } : {}) }), pagina = await contexto.newPage();
+  const contexto = janela?.contexto || await navegador.newContext({ viewport: { width: 1280, height: 800 }, ...(existsSync(arquivo) ? { storageState: arquivo } : {}) }), pagina = janela?.pagina || await contexto.newPage();
   pagina.on('response', r => { if (r.status() >= 400) aoFalhar(`${r.status()} ${new URL(r.url()).pathname}`); });
   pagina.on('pageerror', e => aoFalhar(`erro de tela: ${String(e.message).slice(0, 120)}`));
   await entrarNoSite(pagina, dados.contas[posto.id], '/coleta');
@@ -26,9 +42,9 @@ export async function abrirPosto(navegador, posto, { aoFalhar = () => {} } = {})
   await Promise.race([entrada.waitFor({ timeout: 60_000 }), nome.waitFor({ timeout: 60_000 })]);
   if (await nome.isVisible()) {
     await nome.fill(`${posto.id}.a`); await pagina.locator('#op-reg').fill(dados.operadores[`${posto.id}.a`]);
-    await pagina.getByRole('button', { name: /Adicionar colaborador/i }).click();
+    await pagina.getByRole('button', { name: /Adicionar colaborador/i }).evaluate(b => b.click());
     await pagina.getByLabel('Nome/login do colaborador 2').fill(`${posto.id}.b`); await pagina.getByLabel('Matrícula do colaborador 2').fill(dados.operadores[`${posto.id}.b`]);
-    await pagina.getByRole('button', { name: /Iniciar com 2 colaboradores/i }).click();
+    await pagina.getByRole('button', { name: /Iniciar com 2 colaboradores/i }).evaluate(b => b.click());
     const aviso = pagina.locator('form.lf-identification-form [role=alert]');
     const resultado = await Promise.race([entrada.waitFor({ timeout: 60_000 }).then(() => ''), aviso.waitFor({ timeout: 60_000 }).then(() => aviso.innerText())]);
     if (resultado) { await contexto.close(); throw new Error(`${posto.id}: ${resultado}`); }

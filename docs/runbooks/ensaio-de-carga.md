@@ -11,6 +11,19 @@ Serve para achar defeitos, não para medir capacidade: a instância é bem menor
 3. `node tests/load/fabrica/gravar-consultas.mjs`: anota as consultas reais de cada página, por perfil.
 4. `node tests/load/fabrica/ensaio.mjs --minutos 15 --ciclo 8 --consultas 40 --lotes 90001,90002,90003`: mural ao vivo em http://127.0.0.1:4190; relatório em `~/.leoflow/ensaio-*.json`.
 
+Para ver cada posto numa janela real do sistema, some `--janelas` (aumentar a janela aumenta a tela; `--gradual` acrescenta um posto por vez). No banco de teste, 4 postos já bastaram para as leituras passarem de 0,7 s para 15 s em 15/12/2026: para ver os 17, use a cópia local.
+
+## Ao vivo neste computador, de dia
+
+Supabase local no Docker, só com estrutura e cadastros da produção (sem pedidos, clientes ou pessoas). Serve para ver os 17 postos e achar defeitos; a velocidade é a deste computador, não a da Hostinger.
+
+1. Pasta `~/.leoflow/ao-vivo/` com `supabase/config.toml` (projeto `leoflow-ao-vivo`, API 18100, banco 18102) e `supabase/functions`. Fixe em `supabase/.temp/postgres-version` **a mesma versão da produção** (`17.6.1.167`): no 17.12, a regra de acesso por setor varre todas as peças a cada leitura mostrada e o histórico da coleta passa de 12 ms para 5 s.
+2. Em `sql/`, só leitura na produção: `estrutura.sql`, `config.sql` e `extras.sql` (passos 1 a 3 de [ambiente-de-teste.md](ambiente-de-teste.md)) e `filas.sql` (`pgmq.create` de cada fila de `pgmq.meta`; sem elas toda leitura é recusada).
+3. `npx supabase start --workdir ~/.leoflow/ao-vivo`, depois `tests/load/fabrica/montar-local.sh [migrações novas]`.
+4. `FABRICA_ALVO=local`, `FABRICA_ADMIN=~/.leoflow/acesso-ao-vivo.txt`, `FABRICA_CHAVE_PUBLICA` (de `publico.env`). Monte o site em `~/.leoflow/site-local` e sirva com `servir-copia.mjs` (http://127.0.0.1:4181).
+5. `cadastro.mjs`, `importar-lotes.mjs` e `ensaio.mjs --janelas`, como acima.
+6. Ao fim: `npx supabase stop --no-backup --workdir ~/.leoflow/ao-vivo`.
+
 ## Na máquina da produção, com uma cópia isolada
 
 Mede se o servidor da Hostinger aguenta. Só entre 22h e 5h, fora dos backups (02:30, 03:10, domingo 04:30, dia 2 às 05:00). `infra/hostinger/ensaio/leoflow-ensaio` cria a cópia em `/opt/leoflow-ensaio`, com rede sem saída para a internet, nenhuma porta publicada e segredos novos. Do banco da produção só lê.
