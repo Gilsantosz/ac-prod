@@ -63,7 +63,7 @@ describe('publicação exige o release de setores no banco', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain(`DASHBOARD_SECTOR_RELEASE_OK release=${release}`);
     expect(result.arguments).toEqual([
-      '--fail', '--silent', '--show-error', '--connect-timeout', '10', '--max-time', '30',
+      '--fail', '--silent', '--show-error', '--retry', '4', '--retry-delay', '5', '--retry-all-errors', '--connect-timeout', '10', '--max-time', '30',
       '--request', 'POST', '--header', 'apikey: public-fixture-key',
       '--header', 'Authorization: Bearer public-fixture-key', '--header', 'Content-Type: application/json',
       '--data', '{}', 'https://fixture.supabase.co/rest/v1/rpc/get_dashboard_sector_release_v1',
