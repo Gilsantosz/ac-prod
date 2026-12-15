@@ -34,7 +34,7 @@ export async function abrirPosto(navegador, posto, { aoFalhar = () => {} } = {})
     if (resultado) { await contexto.close(); throw new Error(`${posto.id}: ${resultado}`); }
   }
   const visivel = id => pagina.locator(`${id} option:checked`).textContent().then(t => t.trim().toLowerCase());
-  await pagina.waitForFunction(() => document.querySelector('#traceability-machine')?.value, null, { timeout: 30_000 });
+  await pagina.waitForFunction(() => document.querySelector('#traceability-machine')?.value && document.querySelector('#traceability-cell')?.value, null, { timeout: 30_000 });
   if (await visivel('#traceability-cell') !== posto.celula.toLowerCase() || await visivel('#traceability-machine') !== posto.maquina.toLowerCase()) throw new Error(`${posto.id}: abriu em ${await visivel('#traceability-cell')} / ${await visivel('#traceability-machine')}`);
   if (await pagina.locator('#traceability-shift').inputValue() !== TURNO) await pagina.locator('#traceability-shift').selectOption(TURNO);
   await contexto.storageState({ path: arquivo, indexedDB: true });
