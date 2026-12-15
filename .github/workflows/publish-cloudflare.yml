@@ -14,6 +14,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read # a trava confere a validação no ambiente de teste
 
 concurrency:
   group: leoflow-cloudflare-production
