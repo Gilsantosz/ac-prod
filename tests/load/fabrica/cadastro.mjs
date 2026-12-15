@@ -1,6 +1,6 @@
 // Cadastra a fábrica do ensaio com o login do administrador e as mesmas chamadas das telas
 // Células/Máquinas, Operadores e Usuários. Pode repetir: só cria o que faltar.
-import { POSTOS, CONSULTAS, TURNO, acessos, salvarAcessos, novaSenha, adminDoAlvo, permissoesPadrao, entrar, cliente, alvo } from './config.mjs';
+import { POSTOS, CONSULTAS, TURNO, HORARIO, acessos, salvarAcessos, novaSenha, adminDoAlvo, permissoesPadrao, entrar, cliente, alvo } from './config.mjs';
 
 const admin = adminDoAlvo(), sessao = await entrar(admin.email, admin.senha);
 const setor = (await cliente(sessao.access_token).get('sectors?select=id,name&name=eq.LSM'))[0].id;
@@ -25,7 +25,7 @@ for (const [i, p] of POSTOS.entries()) for (const [j, letra] of ['a', 'b'].entri
   const login = `${p.id}.${letra}`, matricula = dados.operadores[login] || String(970000 + i * 10 + j);
   if (!operadores.some(o => o.login_name === login)) {
     const cel = celulaDe(p.celula).id, maq = maquinaDe(p).id;
-    const r = await c.rpc('admin_upsert_operator_v2', { p_operator_id: null, p_data: { name: `Colaborador ${p.id} ${letra.toUpperCase()}`, login_name: login, registration: matricula, shift: TURNO, active: true, cell_ids: [cel], machine_ids: [maq], primary_cell_id: cel, primary_machine_id: maq } });
+    const r = await c.rpc('admin_upsert_operator_v2', { p_operator_id: null, p_data: { name: `Colaborador ${p.id} ${letra.toUpperCase()}`, login_name: login, registration: matricula, shift: TURNO, ...HORARIO, active: true, cell_ids: [cel], machine_ids: [maq], primary_cell_id: cel, primary_machine_id: maq } });
     if (!r?.success) throw new Error(`Operador ${login}: ${r?.error}`); conta.operadores += 1;
   }
   dados.operadores[login] = matricula; salvarAcessos(dados);
@@ -38,7 +38,7 @@ if (process.argv.includes('--liberar')) {
   for (const p of POSTOS.filter(x => presos.includes(x.id))) for (const letra of ['a', 'b']) {
     const o = atuais.find(x => x.login_name === `${p.id}.${letra}`), cel = celulaDe(p.celula).id, maq = maquinaDe(p).id;
     for (const active of [false, true]) {
-      const r = await c.rpc('admin_upsert_operator_v2', { p_operator_id: o.id, p_data: { name: o.name, login_name: o.login_name, registration: dados.operadores[o.login_name], shift: TURNO, active, cell_ids: [cel], machine_ids: [maq], primary_cell_id: cel, primary_machine_id: maq } });
+      const r = await c.rpc('admin_upsert_operator_v2', { p_operator_id: o.id, p_data: { name: o.name, login_name: o.login_name, registration: dados.operadores[o.login_name], shift: TURNO, ...HORARIO, active, cell_ids: [cel], machine_ids: [maq], primary_cell_id: cel, primary_machine_id: maq } });
       if (!r?.success) throw new Error(`${o.login_name}: ${r?.error}`);
     }
   }

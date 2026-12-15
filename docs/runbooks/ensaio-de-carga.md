@@ -30,11 +30,13 @@ Resultado de 15/12/2026, em 45 minutos: 3.813 leituras aprovadas, todas gravadas
 
 ## Na máquina da produção, com uma cópia isolada
 
-Mede se o servidor da Hostinger aguenta. Só entre 22h e 5h, fora dos backups (02:30, 03:10, domingo 04:30, dia 2 às 05:00). `infra/hostinger/ensaio/leoflow-ensaio` cria a cópia em `/opt/leoflow-ensaio`, com rede sem saída para a internet, nenhuma porta publicada e segredos novos. Do banco da produção só lê.
+Mede se o servidor da Hostinger aguenta. Só entre 20h e 5h, fora dos backups (02:30, 03:10, domingo 04:30, dia 2 às 05:00). `infra/hostinger/ensaio/leoflow-ensaio` cria a cópia em `/opt/leoflow-ensaio`, com rede sem saída para a internet, nenhuma porta publicada e segredos novos. Do banco da produção só lê.
 
 1. `leoflow-ensaio conferir`, depois `preparar`. Para se faltar memória, disco ou se houver backup rodando.
 2. `leoflow-ensaio admin`: guarde a saída em arquivo 0600 neste computador e aponte `FABRICA_ADMIN` para ele.
 3. Túnel: `ssh -N -L 18000:<ip de "endereco">:8000 leoflow-vps`. Site: comandos no topo de `tests/load/fabrica/servir-copia.mjs`, com a chave pública de `endereco`; abre em http://127.0.0.1:4180.
 4. `leoflow-ensaio vigiar` num terminal durante todo o ensaio: mede cópia e produção a cada 5 s e derruba a cópia se a produção demorar mais de 1,5 s ou a memória livre cair abaixo de 1,2 GB por três medidas seguidas.
 5. Repita os passos do banco de teste com `FABRICA_ALVO=copia` e `FABRICA_CHAVE_PUBLICA`.
-6. `leoflow-ensaio apagar` ao fim, sempre. A cópia tem dados reais de clientes.
+6. `leoflow-ensaio apagar` ao fim, sempre. A cópia tem dados reais de clientes. Se ninguém apagar, ela some sozinha 4 horas depois de `preparar`.
+
+O alvo `copia` cadastra os colaboradores no 2º turno (14h30 às 22h30), porque os indicadores do posto só contam leituras dentro do turno. Para rodar depois das 22h30, troque `turno` e `horario` em `config.mjs`.

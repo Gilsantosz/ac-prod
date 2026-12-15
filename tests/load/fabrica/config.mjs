@@ -11,7 +11,7 @@ const ALVOS = {
   // Supabase local no Docker deste Mac, só com estrutura e cadastros: serve para ver os postos ao vivo de dia.
   local: { api: 'http://127.0.0.1:18100', site: 'http://127.0.0.1:4181', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '1º Turno' },
   // Cópia isolada no servidor da Hostinger, acessada só por túnel SSH neste Mac.
-  copia: { api: 'http://127.0.0.1:18000', site: 'http://127.0.0.1:4180', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '3º Turno' },
+  copia: { api: 'http://127.0.0.1:18000', site: 'http://127.0.0.1:4180', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '2º Turno', horario: ['14:30', '22:30'] },
 };
 const PRODUCAO = /srv2241651|uozuzdfvnufsjsonswag|^https?:\/\/(www\.)?leoflow\.net/i;
 
@@ -19,6 +19,8 @@ export const alvo = process.env.FABRICA_ALVO || 'teste';
 const escolhido = ALVOS[alvo];
 if (!escolhido) throw new Error(`Alvo desconhecido: ${alvo}`);
 export const API = escolhido.api, SITE = escolhido.site, KEY = escolhido.key(), TURNO = escolhido.turno;
+// Os indicadores do posto só contam leituras dentro do horário do colaborador: o ensaio precisa caber nele.
+export const HORARIO = escolhido.horario ? { shift_start_time: escolhido.horario[0], shift_end_time: escolhido.horario[1] } : {};
 if (PRODUCAO.test(API) || PRODUCAO.test(SITE)) throw new Error('Este ensaio não roda contra a produção.');
 if (!KEY) throw new Error('Chave pública do alvo ausente.');
 

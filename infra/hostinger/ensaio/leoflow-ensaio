@@ -6,8 +6,8 @@
 #:   endereco   IP interno da API (para o túnel SSH) e a chave PÚBLICA da cópia
 #:   sql        psql na cópia (lê da entrada padrão)
 #:   admin      cria um administrador sintético SÓ na cópia e mostra Login/Senha (some com a cópia)
-#:   apagar     remove contêineres, rede, volumes e a pasta da cópia
-#: Nunca escreve no banco de produção. Só roda entre 22h e 5h (ENSAIO_FORA_DE_HORA=sim libera "conferir").
+#:   apagar     remove contêineres, rede, volumes e a pasta da cópia (acontece sozinho 4 h depois de preparar)
+#: Nunca escreve no banco de produção. Só roda entre 20h e 5h (ENSAIO_FORA_DE_HORA=sim libera "conferir").
 set -euo pipefail
 PROD=/docker/supabase; DIR=/opt/leoflow-ensaio; PROJ=leoflow-ensaio
 MIN_MEM_MB=7000; MIN_DISCO_GB=40; PISO_MEM_MB=1200; LIMITE_PROD_MS=1500
@@ -17,7 +17,7 @@ morre() { log "PAROU: $*"; exit 1; }
 dc() { docker compose -p $PROJ --project-directory $DIR --env-file $DIR/.env -f $DIR/base.yaml -f $DIR/docker-compose.ensaio.yml "$@"; }
 mem_mb() { awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo; }
 prod_ms() { local a b; a=$(date +%s%3N); timeout 10 docker exec supabase-db psql -U postgres -Atqc 'select count(*) from public.sectors' >/dev/null 2>&1 || { echo 99999; return; }; b=$(date +%s%3N); echo $((b - a)); }
-horario() { local h; h=$(TZ=America/Sao_Paulo date +%-H); [ "$h" -ge 22 ] || [ "$h" -lt 5 ] || morre "fora da janela das 22h às 5h (agora ${h}h)"; }
+horario() { local h; h=$(TZ=America/Sao_Paulo date +%-H); [ "$h" -ge 20 ] || [ "$h" -lt 5 ] || morre "fora da janela das 20h às 5h (agora ${h}h)"; }
 conferir() {
   local m d p; m=$(mem_mb); d=$(df -BG --output=avail /opt | tail -1 | tr -dc 0-9); p=$(prod_ms)
   log "memória livre ${m} MB (mínimo $MIN_MEM_MB), disco livre ${d} GB (mínimo $MIN_DISCO_GB), produção respondeu em ${p} ms"
@@ -45,6 +45,8 @@ segredos() { # todos novos: nenhuma credencial da produção entra na cópia
 preparar() {
   [ "${ENSAIO_FORA_DE_HORA:-}" = sim ] && morre "preparar só roda na janela da noite"
   conferir; [ ! -e $DIR/data ] || morre "$DIR já existe: rode 'apagar' antes"
+  # A cópia tem dados reais de clientes: some sozinha em 4 h mesmo que ninguém volte para apagar.
+  systemctl stop $PROJ-fim.timer 2>/dev/null || true; systemd-run --quiet --collect --unit=$PROJ-fim --on-active=4h "$(readlink -f "$0")" apagar
   umask 077; mkdir -p $DIR/data $DIR/volumes/storage $DIR/leoflow
   cp "$(dirname "$(readlink -f "$0")")/docker-compose.ensaio.yml" $DIR/; cp $PROD/docker-compose.yaml $DIR/base.yaml
   cp -r $PROD/utils $DIR/; cp $PROD/leoflow/pg_hba.conf $DIR/leoflow/; cp -r $PROD/volumes/api $PROD/volumes/realtime $PROD/volumes/functions $DIR/volumes/
@@ -99,7 +101,7 @@ SQL
 apagar() {
   [ "$DIR" = /opt/leoflow-ensaio ] || morre "pasta inesperada"
   [ ! -f $DIR/.env ] || dc down -v --remove-orphans --timeout 10 || true
-  docker volume rm ${PROJ}_deno-cache ${PROJ}_ensaio-db-config >/dev/null 2>&1 || true; rm -rf /opt/leoflow-ensaio; log "cópia apagada"
+  docker volume rm ${PROJ}_deno-cache ${PROJ}_ensaio-db-config >/dev/null 2>&1 || true; rm -rf /opt/leoflow-ensaio; systemctl stop $PROJ-fim.timer 2>/dev/null || true; log "cópia apagada"
 }
 case "${1:-}" in
   conferir|preparar|vigiar|admin|apagar) "$1" ;;
