@@ -24,6 +24,10 @@ Supabase local no Docker, só com estrutura e cadastros da produção (sem pedid
 5. `cadastro.mjs`, `importar-lotes.mjs` e `ensaio.mjs --janelas`, como acima.
 6. Ao fim: `npx supabase stop --no-backup --workdir ~/.leoflow/ao-vivo`.
 
+Limites desta cópia: a projeção da coleta não roda (a fila `collection_projection_v3` só cresce) e o PostgREST usa 10 conexões, contra 30 na produção. Com 17 janelas e 40 usuários o Mac esquenta e corta o processador pela metade (`pmset -g therm`); confira antes de acreditar em qualquer tempo. Nunca importe lotes durante a medição.
+
+Resultado de 15/12/2026, em 45 minutos: 3.813 leituras aprovadas, todas gravadas, nenhuma em dobro, 166 repetições de propósito barradas. Achou duas consultas pedidas a cada peça que pioram com o volume, corrigidas em `20261215170000` e `20261215173000`.
+
 ## Na máquina da produção, com uma cópia isolada
 
 Mede se o servidor da Hostinger aguenta. Só entre 22h e 5h, fora dos backups (02:30, 03:10, domingo 04:30, dia 2 às 05:00). `infra/hostinger/ensaio/leoflow-ensaio` cria a cópia em `/opt/leoflow-ensaio`, com rede sem saída para a internet, nenhuma porta publicada e segredos novos. Do banco da produção só lê.

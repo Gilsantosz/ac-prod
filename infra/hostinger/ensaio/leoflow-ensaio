@@ -58,8 +58,13 @@ preparar() {
   [ -s $DIR/data/PG_VERSION ] || morre "cópia incompleta"; rm -f $DIR/data/standby.signal $DIR/data/recovery.signal
   # Os agendamentos rodam (fazem parte da carga real), menos os que chamam endereço externo.
   dc up -d db; for _ in $(seq 60); do docker exec ensaio-db pg_isready -U postgres -h localhost >/dev/null 2>&1 && break; sleep 2; done
-  docker exec -i ensaio-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt <<SQL
+  # Cofre: apaga todos os segredos da produção (Telegram, WhatsApp, Drive...) e aponta os processadores da coleta para
+  # dentro da cópia. Sem isso a fila de projeção só acumula e a carga medida fica menor que a real.
+  docker exec -i ensaio-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt >/dev/null <<SQL
 update cron.job set active=false where command ~* 'http|net\.';
+delete from vault.secrets;
+select vault.create_secret('$(openssl rand -hex 32)','acprod_collection_worker_secret');
+select vault.create_secret('http://api-gw:8000/functions/v1/'||v.funcao, v.nome) from (values ('process-collection-inbox','acprod_collection_worker_url'),('process-collection-v3','acprod_collection_v3_decision_url'),('project-collection-v3','acprod_collection_v3_projection_url')) v(funcao,nome);
 do \$\$ declare r text; begin foreach r in array array['authenticator','supabase_auth_admin','supabase_storage_admin','supabase_functions_admin','supabase_admin','postgres','pgbouncer'] loop
   if exists(select 1 from pg_roles where rolname=r) then execute format('alter role %I password %L', r, '$(valor POSTGRES_PASSWORD $DIR)'); end if; end loop; end \$\$;
 SQL

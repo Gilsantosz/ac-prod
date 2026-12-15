@@ -1,6 +1,7 @@
 // Ensaio: 17 postos em navegadores reais coletando + 40 usuários consultando, com mural ao vivo em http://127.0.0.1:4190
 // node ensaio.mjs --minutos 15 --ciclo 8 --consultas 40
 // --janelas abre cada posto numa janela real do sistema; --gradual começa com um e acrescenta outro só enquanto o banco responde bem.
+// --so-consultas --porta 4191 soma os usuários de consulta a um ensaio de postos que já está rodando.
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -9,7 +10,7 @@ import { API, KEY, POSTOS, CONSULTAS, acessos, alvo, entrar } from './config.mjs
 import { abrirJanela, abrirPosto, ler } from './posto.mjs';
 
 const arg = (n, p) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? p : Number(process.argv[i + 1]); };
-const MINUTOS = arg('minutos', 15), CICLO = arg('ciclo', 8) * 1000, QTD = arg('consultas', 40), PORTA = arg('porta', 4190), JANELAS = process.argv.includes('--janelas'), GRADUAL = process.argv.includes('--gradual'), BASE = `${homedir()}/.leoflow`;
+const MINUTOS = arg('minutos', 15), CICLO = arg('ciclo', 8) * 1000, QTD = arg('consultas', 40), PORTA = arg('porta', 4190), JANELAS = process.argv.includes('--janelas'), GRADUAL = process.argv.includes('--gradual'), SO_CONSULTAS = process.argv.includes('--so-consultas'), BASE = `${homedir()}/.leoflow`;
 const dormir = ms => new Promise(ok => setTimeout(ok, ms)), sorteio = (a, b) => a + Math.random() * (b - a), pct = (v, p) => v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))] : 0;
 const PASSO = { CORTAR: 'cut', BORDEAR: 'edge', FURAR: 'drill', USINAGEM: 'cnc', CANAL: 'canal', MARANELLO: 'maranello', 'USI ESPECIAL': 'usi_especial', MARCENARIA: 'joinery' }, ORDEM = ['cut', 'edge', 'drill', 'cnc', 'canal', 'maranello', 'usi_especial', 'joinery'];
 
@@ -24,7 +25,7 @@ for (let i = 0; grupos.some(g => g.length); i += 1) { const m = i % 15, g = grup
 
 const inicio = Date.now(), fim = () => inicioCarga && Date.now() > inicioCarga + MINUTOS * 60_000; let inicioCarga = 0, parar = false;
 const leituras = [], anomalias = [], consultas = { ok: 0, falhas: new Map(), ms: [], porRota: new Map() };
-const postos = POSTOS.map(p => ({ ...p, equipe: `${p.id}.a + ${p.id}.b`, lidas: 0, ultima: 'Abrindo o posto…', estado: 'espera', quadro: 0, tela: null, falhas: new Map() }));
+const postos = (SO_CONSULTAS ? [] : POSTOS).map(p => ({ ...p, equipe: `${p.id}.a + ${p.id}.b`, lidas: 0, ultima: 'Abrindo o posto…', estado: 'espera', quadro: 0, tela: null, falhas: new Map() }));
 const anotar = (p, f) => p.falhas.set(f, (p.falhas.get(f) || 0) + 1);
 
 createServer((req, res) => {
@@ -117,9 +118,9 @@ if (GRADUAL) {
   console.log(`${abertos.length} de ${postos.length} postos abertos em ${Math.round((Date.now() - inicio) / 1000)} s`); inicioCarga = Date.now(); operacoes.push(...abertos.map(([p, a]) => operar(p, a)));
 }
 await Promise.all([...operacoes, ...visitantes]);
-for (const [, a] of abertos) { await a.pagina.getByRole('button', { name: /Trocar operador/ }).evaluate(b => b.click(), null, { timeout: 5000 }).catch(() => {}); await dormir(400); await a.contexto.close().catch(() => {}); }
-await navegador.close(); writeFileSync(arquivoFeitas, JSON.stringify(feitas));
+for (const [, a] of abertos) { await a.pagina.getByRole('button', { name: /Trocar operador/ }).evaluate(b => b.click(), null, { timeout: 5000 }).catch(() => {}); await a.pagina.getByRole('button', { name: /Adicionar colaborador/i }).waitFor({ timeout: 10_000 }).catch(() => {}); await a.contexto.close().catch(() => {}); } // só fecha depois que a equipe saiu de fato
+await navegador.close(); if (!SO_CONSULTAS) writeFileSync(arquivoFeitas, JSON.stringify(feitas));
 const ms = leituras.map(l => l.ms), relatorio = { alvo, minutos: MINUTOS, inicio: new Date(inicioCarga).toISOString(), fim: new Date().toISOString(), postos: abertos.length, leituras: leituras.length, aprovadas: leituras.filter(l => l.decisao === 'approved').length, repetidas_avisadas: leituras.filter(l => l.decisao === 'duplicated').length, leitura_ms: { tipico: pct(ms, 0.5), p95: pct(ms, 0.95), p99: pct(ms, 0.99), max: Math.max(0, ...ms) },
   anomalias, falhas_postos: Object.fromEntries(postos.filter(p => p.falhas.size).map(p => [p.id, [...p.falhas]])), consultas: { ok: consultas.ok, falhas: [...consultas.falhas], ms: { tipico: Math.round(pct(consultas.ms, 0.5)), p95: Math.round(pct(consultas.ms, 0.95)), p99: Math.round(pct(consultas.ms, 0.99)) }, mais_lentas: [...consultas.porRota].map(([r, v]) => ({ rota: r, vezes: v.length, tipico: Math.round(pct(v, 0.5)), p95: Math.round(pct(v, 0.95)) })).sort((a, b) => b.p95 - a.p95).slice(0, 15) }, detalhe: leituras };
-const saida = `${BASE}/ensaio-${alvo}-${new Date().toISOString().slice(0, 16).replace(/\D/g, '')}.json`; writeFileSync(saida, JSON.stringify(relatorio, null, 1));
+const saida = `${BASE}/ensaio-${alvo}${SO_CONSULTAS ? '-consultas' : ''}-${new Date().toISOString().slice(0, 16).replace(/\D/g, '')}.json`; writeFileSync(saida, JSON.stringify(relatorio, null, 1));
 console.log(JSON.stringify({ ...relatorio, detalhe: undefined, anomalias: anomalias.slice(0, 12) }, null, 1)); console.log('relatório', saida); process.exit(0);
