@@ -10,6 +10,7 @@ export function isProductionProjectRef(projectRef) {
 }
 export const TEST_PROJECT_REF = 'smnsihksrhzbkhcbdjfu';
 export const TEST_ENVIRONMENT_STORAGE_KEY = 'ac-prod-runtime-environment';
+export const PRODUCTION_SITE_URL = 'https://leoflow.net/';
 
 // Chaves publishable são públicas por definição e podem ser usadas no navegador.
 // A service_role nunca é enviada ao cliente.
@@ -24,11 +25,16 @@ const TEST_ENVIRONMENT = Object.freeze({
   kind: 'test',
   name: 'capacity-test',
   label: 'Ambiente de teste isolado',
+  lockedByBuild: false,
   projectRef: TEST_PROJECT_REF,
   supabaseUrl: `https://${TEST_PROJECT_REF}.supabase.co`,
   supabaseAnonKey: TEST_PUBLISHABLE_KEY,
   isTest: true,
 });
+
+// Site de teste (teste.leoflow.net): o próprio build fixa o banco de teste. Nem a
+// URL nem o armazenamento do navegador conseguem levar esse site à produção.
+const LOCKED_TEST_ENVIRONMENT = Object.freeze({ ...TEST_ENVIRONMENT, lockedByBuild: true });
 
 function projectRefFromUrl(url) {
   try {
@@ -60,7 +66,10 @@ export function resolveRuntimeEnvironment({
   storage,
   productionUrl = '',
   productionAnonKey = '',
+  buildEnvironment = '',
 } = {}) {
+  if (buildEnvironment === 'teste') return LOCKED_TEST_ENVIRONMENT;
+
   const requested = new URLSearchParams(search).get('ambiente')?.trim().toLowerCase();
 
   if (requested === 'teste' || requested === 'test') {
@@ -84,6 +93,7 @@ export function resolveRuntimeEnvironment({
     projectRef: projectRefFromUrl(productionUrl),
     supabaseUrl: productionUrl,
     supabaseAnonKey: productionAnonKey,
+    lockedByBuild: false,
     isTest: false,
   });
 }
@@ -103,6 +113,7 @@ export const runtimeEnvironment = resolveRuntimeEnvironment({
   storage: browserStorage,
   productionUrl: import.meta.env.VITE_SUPABASE_URL,
   productionAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+  buildEnvironment: import.meta.env.VITE_APP_ENVIRONMENT,
 });
 
 export function storageKeyForProject(baseKey, projectRef) {

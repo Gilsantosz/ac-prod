@@ -1,0 +1,14 @@
+{
+  // Site de TESTE (teste.leoflow.net). Worker separado do de produção (ac-prod2, wrangler.jsonc):
+  // só serve os arquivos do build de teste, sem IA, sem limitadores e sem rota da produção.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ac-prod2-teste",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-08-23",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "teste.leoflow.net", "custom_domain": true }]
+}

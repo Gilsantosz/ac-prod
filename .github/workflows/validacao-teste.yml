@@ -1,0 +1,32 @@
+name: Validação no ambiente de teste
+
+# Fica vermelho até alguém validar em https://teste.leoflow.net e pôr a etiqueta
+# "validado-no-teste". Commit novo no PR derruba a etiqueta: precisa validar de novo.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: validacao-teste-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  validated:
+    name: Validado no ambiente de teste
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Derrubar validação de um commit anterior
+        if: ${{ github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'validado-no-teste') }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/validado-no-teste"
+      - name: Exigir a etiqueta validado-no-teste
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name' | grep -qx 'validado-no-teste' \
+            || { echo 'Aguardando validação em https://teste.leoflow.net (etiqueta validado-no-teste).'; exit 1; }

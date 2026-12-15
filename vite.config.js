@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => {
   const features = { consultation_paging_v2: flags.VITE_CONSULTATION_PAGING_V2 === 'true',
     consultation_cache_v3: flags.VITE_CONSULTATION_CACHE_V3 === 'true',
     durable_file_jobs_v1: flags.VITE_DURABLE_FILE_JOBS_V1 === 'true' };
+  // Build do site de teste (teste.leoflow.net): banco de teste fixo e nome próprio ao instalar o app.
+  const isTestBuild = flags.VITE_APP_ENVIRONMENT === 'teste';
   // Default de produção compatível com Cloudflare Pages/custom domains.
   // Hosts que publicam em subpath (ex.: GitHub Pages) devem definir VITE_APP_BASE explicitamente.
   const appBase = process.env.VITE_APP_BASE || '/';
@@ -27,7 +29,7 @@ export default defineConfig(({ mode }) => {
     logLevel: 'info',
     plugins: [
       react(),
-      { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net', features }) }); } },
+      { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net', environment: isTestBuild ? 'teste' : 'production', features }) }); } },
       {
         name: 'spa-fallback',
         configureServer(server) {
@@ -100,8 +102,8 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
         manifest: {
           id: normalizedBase,
-          name: 'Leo Flow — Controle de Produção',
-          short_name: 'Leo Flow',
+          name: isTestBuild ? 'Leo Flow TESTE' : 'Leo Flow — Controle de Produção',
+          short_name: isTestBuild ? 'Flow TESTE' : 'Leo Flow',
           description: 'Sistema MES de controle de produção, rastreabilidade e painéis industriais.',
           theme_color: '#005f2f',
           background_color: '#f3f4f6',
