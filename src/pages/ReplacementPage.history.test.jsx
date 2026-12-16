@@ -191,3 +191,12 @@ it('counts the history of the current plant year and filters the history by year
   await user.click(screen.getByRole('button', { name: 'Fila ativa (2250)' }));
   await waitFor(() => expect(mocks.list.mock.calls.at(-1)[0].closedPeriod).toBeNull());
 });
+
+it('o card Liberadas mostra as peças liberadas para reposição', async () => {
+  mocks.kpis.mockResolvedValue({ ...completeKpis(), requested: 2243, released: 7 });
+  open();
+  const caption = await screen.findByText('Liberadas para reposição');
+  await waitFor(() => expect(caption.parentElement.textContent).toContain('7'));
+  expect(caption.parentElement.textContent).toContain('Liberadas');
+  expect(screen.queryByText('Prontas para liberar')).toBeNull();
+});
