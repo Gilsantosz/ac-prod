@@ -191,7 +191,8 @@ function AbsencePage() {
       </div>
       {view === 'ponto' ? (
         <div id="absence-view-panel" role="tabpanel" aria-labelledby="absence-view-timecard">
-          <TimecardPanel timecard={timecard} onPickFolder={pickFolder} onPickFiles={pickFiles} onDrop={dropTimecard} userName={workspace.user?.full_name || workspace.user?.name || ''} />
+          <TimecardPanel timecard={timecard} onPickFolder={pickFolder} onPickFiles={pickFiles} onDrop={dropTimecard} userName={workspace.user?.full_name || workspace.user?.name || ''}
+            workspace={workspace} onShowRecords={period => filters.setFilters({ from: period.from, to: period.to, vista: '' })} />
         </div>
       ) : <>
         {operatorOutsideTeam && (
@@ -235,7 +236,7 @@ function AbsencePage() {
                           <strong>{name}</strong>
                           {manual && row.identity_status === 'pending' && <span className="people-absence-person-note">Vínculo a conferir no relatório</span>}
                           <span className="people-absence-person-meta">
-                            {manual ? <><Link className="people-absence-origin" to={manualAbsenceReportLink(row)}><FileText aria-hidden="true" />Relatório manual</Link><span className="people-absence-source-details"> · {row.cell_name} · {row.shift}{row.reported_hours != null ? ` · ${row.reported_hours} h informadas` : ''}</span></> : 'Registro de ausência'}
+                            {manual ? <><Link className="people-absence-origin" to={manualAbsenceReportLink(row)}><FileText aria-hidden="true" />Relatório manual</Link><span className="people-absence-source-details"> · {row.cell_name} · {row.shift}{row.reported_hours != null ? ` · ${row.reported_hours} h informadas` : ''}</span></> : row.source === 'cartao_ponto' ? 'Lançada pelo cartão de ponto' : 'Registro de ausência'}
                           </span>
                         </span>
                       </span>;

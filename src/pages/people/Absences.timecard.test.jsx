@@ -6,8 +6,15 @@ import Absences from './Absences';
 import TimecardPanel from '@/components/people/timecard/TimecardPanel';
 import { FULL_DAY, timecardPageItems } from '@/test/fixtures/timecardPage';
 
-const state = vi.hoisted(() => ({ reads: 0 }));
-vi.mock('@/hooks/usePeopleWorkspace', () => ({ usePeopleWorkspace: () => ({ data: { sector_id: 'LSM', from: '2026-12-01', to: '2026-12-31', config: { pilot_enabled: true }, permissions: { manage_hr_records: true }, employees: [], employments: [], allocations: [], schedules: [], absences: [] }, refetch: vi.fn(), user: { id: 'manager', role: 'admin', full_name: 'Gestora' } }) }));
+const state = vi.hoisted(() => ({ reads: 0, commands: [], refetches: 0, data: null }));
+vi.mock('@/hooks/usePeopleWorkspace', () => ({ usePeopleWorkspace: () => ({ data: state.data, refetch: () => { state.refetches += 1; }, scope: { id: 'LSM', generation: 1 }, user: { id: 'manager', role: 'admin', full_name: 'Gestora' } }) }));
+vi.mock('@/lib/peopleWorkspaceService', () => ({
+  executePeopleCommand: async (request) => {
+    state.commands.push(request);
+    if (request.payload.type === 'falta') throw Object.assign(new Error('Já existe ausência confirmada nesse horário.'), { code: 'HR_DUPLICATE_ABSENCE' });
+    return { record: { id: `hr-${state.commands.length}` } };
+  },
+}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'LSM', name: 'LSM', generation: 1, cells: [] }) }));
 vi.mock('@/components/people/peopleLazy', () => ({
   LazyPeopleRecordEditor: () => null,
@@ -41,7 +48,14 @@ vi.mock('@/lib/timecard/timecardPdfReader', () => ({
 const mount = (path = '/ausencias?from=2026-12-01&to=2026-12-31') => render(<MemoryRouter initialEntries={[path]}><Absences /></MemoryRouter>);
 const pdf = name => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 
-beforeEach(() => { state.reads = 0; window.sessionStorage.clear(); });
+beforeEach(() => {
+  Object.assign(state, { reads: 0, commands: [], refetches: 0 });
+  state.data = { sector_id: 'LSM', from: '2026-12-01', to: '2026-12-31', config: { pilot_enabled: true }, permissions: { manage_hr_records: true },
+    employees: [{ id: 'maria', name: 'Maria Exemplo da Silva', corporate_id: '0900001', active: true }, { id: 'joao', name: 'João Souza', corporate_id: null, active: true }],
+    employments: [{ id: 'job-maria', employee_id: 'maria', status: 'active', admission_date: '2025-01-01' }, { id: 'job-joao', employee_id: 'joao', status: 'active', admission_date: '2025-01-01' }],
+    allocations: [], schedules: [], absences: [] };
+  window.sessionStorage.clear();
+});
 
 describe('Ausências: cartão de ponto', () => {
   it('oferece a pasta no cabeçalho e mostra a área de carga na aba do cartão de ponto', async () => {
@@ -104,5 +118,40 @@ describe('Ausências: cartão de ponto', () => {
     await user.click(screen.getByRole('button', { name: 'Limpar' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Carregue a pasta com o ponto dos colaboradores' })).toBeInTheDocument());
     expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('lança as faltas e atrasos em Ausências registradas, sem duplicar o que já existe', async () => {
+    const user = userEvent.setup();
+    mount();
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
+    await user.click(await screen.findByRole('button', { name: 'Lançar em Ausências' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Lançar em Ausências registradas' });
+    expect(within(dialog).getByText('João Souza')).toBeInTheDocument();
+    expect(within(dialog).getByText(/nome parecido · confira/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /Atrasos/ })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /Saídas antecipadas/ })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Lançar 2 ausência(s) de 2 colaborador(es)' }));
+    expect(await within(dialog).findByText('1 ausência(s) lançada(s)')).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 já estava\(m\) em Ausências/)).toBeInTheDocument();
+    const late = state.commands.find(request => request.payload.type === 'falta_parcial');
+    expect(late).toMatchObject({ entity: 'absence', operation: 'save', sectorId: 'LSM', generation: 1,
+      payload: { employment_id: 'job-maria', type: 'falta_parcial', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-16T19:15:00.000Z', status: 'confirmed', source: 'cartao_ponto' } });
+    expect(late.requestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(state.commands.find(request => request.payload.type === 'falta').payload).toMatchObject({ employment_id: 'job-joao', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-17T01:30:00.000Z' });
+    expect(state.refetches).toBe(1);
+    await user.click(within(dialog).getByRole('button', { name: 'Ver em Ausências registradas' }));
+    expect(screen.getByRole('tab', { name: 'Ausências registradas' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: /Cartão de ponto/ }));
+    expect((await screen.findAllByText('Em Ausências')).length).toBeGreaterThanOrEqual(2);
+    await user.click(screen.getByRole('button', { name: 'Lançar em Ausências' }));
+    expect(within(await screen.findByRole('dialog', { name: 'Lançar em Ausências registradas' })).getByRole('button', { name: 'Nada para lançar' })).toBeDisabled();
+  });
+
+  it('esconde o lançamento para quem não pode registrar ausências', async () => {
+    state.data.permissions = { manage_hr_records: false, manage_schedules: false };
+    mount('/ausencias?vista=ponto');
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
+    await screen.findByText('Banco negativo · cobrar', { selector: '.people-kpi-label' });
+    expect(screen.queryByRole('button', { name: 'Lançar em Ausências' })).not.toBeInTheDocument();
   });
 });
