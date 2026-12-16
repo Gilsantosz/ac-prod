@@ -237,7 +237,7 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 4 --retry-delay 5 --retry-all-errors \
             --connect-timeout 10 --max-time 30 \
             --request POST \
             --header "apikey: ${SUPABASE_ANON_KEY}" \
@@ -268,7 +268,7 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 4 --retry-delay 5 --retry-all-errors \
             --connect-timeout 10 --max-time 30 \
             --request POST \
             --header "apikey: ${SUPABASE_ANON_KEY}" \
@@ -299,7 +299,7 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 4 --retry-delay 5 --retry-all-errors \
             --request POST \
             --header "apikey: ${SUPABASE_ANON_KEY}" \
             --header "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
@@ -363,7 +363,7 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 4 --retry-delay 5 --retry-all-errors \
             --request POST \
             --header "apikey: ${SUPABASE_ANON_KEY}" \
             --header "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
@@ -422,7 +422,7 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 4 --retry-delay 5 --retry-all-errors \
             --request POST \
             --header "apikey: ${SUPABASE_ANON_KEY}" \
             --header "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
@@ -504,7 +504,7 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --retry 4 --retry-delay 5 --retry-all-errors \
             --request POST \
             --header "apikey: ${SUPABASE_ANON_KEY}" \
             --header "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
