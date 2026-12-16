@@ -1,6 +1,7 @@
 // Ensaio: 17 postos em navegadores reais coletando + 40 usuários consultando, com mural ao vivo em http://127.0.0.1:4190
 // node ensaio.mjs --minutos 15 --ciclo 8 --consultas 40
 // --janelas abre cada posto numa janela real do sistema; --gradual começa com um e acrescenta outro só enquanto o banco responde bem.
+// --pausa 40: segundos que cada usuário de consulta fica em cada página (padrão 10, uso bem mais intenso que o real).
 // --so-consultas --porta 4191 soma os usuários de consulta a um ensaio de postos que já está rodando.
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { API, KEY, POSTOS, CONSULTAS, acessos, alvo, entrar } from './config.mjs
 import { abrirJanela, abrirPosto, ler } from './posto.mjs';
 
 const arg = (n, p) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? p : Number(process.argv[i + 1]); };
-const MINUTOS = arg('minutos', 15), CICLO = arg('ciclo', 8) * 1000, QTD = arg('consultas', 40), PORTA = arg('porta', 4190), JANELAS = process.argv.includes('--janelas'), GRADUAL = process.argv.includes('--gradual'), SO_CONSULTAS = process.argv.includes('--so-consultas'), BASE = `${homedir()}/.leoflow`;
+const MINUTOS = arg('minutos', 15), CICLO = arg('ciclo', 8) * 1000, QTD = arg('consultas', 40), PORTA = arg('porta', 4190), PAUSA = arg('pausa', 10) * 1000, JANELAS = process.argv.includes('--janelas'), GRADUAL = process.argv.includes('--gradual'), SO_CONSULTAS = process.argv.includes('--so-consultas'), BASE = `${homedir()}/.leoflow`;
 const dormir = ms => new Promise(ok => setTimeout(ok, ms)), sorteio = (a, b) => a + Math.random() * (b - a), pct = (v, p) => v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))] : 0;
 const PASSO = { CORTAR: 'cut', BORDEAR: 'edge', FURAR: 'drill', USINAGEM: 'cnc', CANAL: 'canal', MARANELLO: 'maranello', 'USI ESPECIAL': 'usi_especial', MARCENARIA: 'joinery' }, ORDEM = ['cut', 'edge', 'drill', 'cnc', 'canal', 'maranello', 'usi_especial', 'joinery'];
 
@@ -77,7 +78,7 @@ async function consultar(u, gravacao) {
         } catch (e) { const k = `sem resposta ${rota} ${e.name}`; consultas.falhas.set(k, (consultas.falhas.get(k) || 0) + 1); }
       }
     }));
-    await dormir(sorteio(5000, 15_000)); // lendo a página
+    await dormir(PAUSA * sorteio(0.5, 1.5)); // lendo a página
   }
 }
 

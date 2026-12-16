@@ -6,7 +6,7 @@
 #:   endereco   IP interno da API (para o túnel SSH) e a chave PÚBLICA da cópia
 #:   sql        psql na cópia (lê da entrada padrão)
 #:   admin      cria um administrador sintético SÓ na cópia e mostra Login/Senha (some com a cópia)
-#:   apagar     remove contêineres, rede, volumes e a pasta da cópia (acontece sozinho 4 h depois de preparar)
+#:   apagar     remove contêineres, rede, volumes e a pasta da cópia (acontece sozinho 3 h depois de preparar)
 #: Nunca escreve no banco de produção. Só roda entre 20h e 5h (ENSAIO_FORA_DE_HORA=sim libera "conferir").
 set -euo pipefail
 PROD=/docker/supabase; DIR=/opt/leoflow-ensaio; PROJ=leoflow-ensaio
@@ -45,8 +45,8 @@ segredos() { # todos novos: nenhuma credencial da produção entra na cópia
 preparar() {
   [ "${ENSAIO_FORA_DE_HORA:-}" = sim ] && morre "preparar só roda na janela da noite"
   conferir; [ ! -e $DIR/data ] || morre "$DIR já existe: rode 'apagar' antes"
-  # A cópia tem dados reais de clientes: some sozinha em 4 h mesmo que ninguém volte para apagar.
-  systemctl stop $PROJ-fim.timer 2>/dev/null || true; systemd-run --quiet --collect --unit=$PROJ-fim --on-active=4h "$(readlink -f "$0")" apagar
+  # A cópia tem dados reais de clientes: some sozinha em 3 h mesmo que ninguém volte para apagar.
+  systemctl stop $PROJ-fim.timer 2>/dev/null || true; systemd-run --quiet --collect --unit=$PROJ-fim --on-active=3h "$(readlink -f "$0")" apagar
   umask 077; mkdir -p $DIR/data $DIR/volumes/storage $DIR/leoflow
   cp "$(dirname "$(readlink -f "$0")")/docker-compose.ensaio.yml" $DIR/; cp $PROD/docker-compose.yaml $DIR/base.yaml
   cp -r $PROD/utils $DIR/; cp $PROD/leoflow/pg_hba.conf $DIR/leoflow/; cp -r $PROD/volumes/api $PROD/volumes/realtime $PROD/volumes/functions $DIR/volumes/

@@ -37,6 +37,23 @@ Mede se o servidor da Hostinger aguenta. Só entre 20h e 5h, fora dos backups (0
 3. Túnel: `ssh -N -L 18000:<ip de "endereco">:8000 leoflow-vps`. Site: comandos no topo de `tests/load/fabrica/servir-copia.mjs`, com a chave pública de `endereco`; abre em http://127.0.0.1:4180.
 4. `leoflow-ensaio vigiar` num terminal durante todo o ensaio: mede cópia e produção a cada 5 s e derruba a cópia se a produção demorar mais de 1,5 s ou a memória livre cair abaixo de 1,2 GB por três medidas seguidas.
 5. Repita os passos do banco de teste com `FABRICA_ALVO=copia` e `FABRICA_CHAVE_PUBLICA`.
-6. `leoflow-ensaio apagar` ao fim, sempre. A cópia tem dados reais de clientes. Se ninguém apagar, ela some sozinha 4 horas depois de `preparar`.
+6. `leoflow-ensaio apagar` ao fim, sempre. A cópia tem dados reais de clientes. Se ninguém apagar, ela some sozinha 3 horas depois (não prepare entre 23h30 e 3h30: encostaria nos backups) de `preparar`.
 
-O alvo `copia` cadastra os colaboradores no 2º turno (14h30 às 22h30), porque os indicadores do posto só contam leituras dentro do turno. Para rodar depois das 22h30, troque `turno` e `horario` em `config.mjs`.
+O alvo `copia` cadastra os colaboradores no 3º turno (22h30 às 6h), porque os indicadores do posto só contam leituras dentro do turno. Para rodar antes das 22h30, troque `turno` e `horario` em `config.mjs`.
+
+### Resultado de 15/12/2026, das 23h30 às 00h17
+
+17 postos, uma peça a cada 8 s em cada um, mais 40 usuários. Importar 2.800 a 3.000 peças com imagens levou pouco mais de 2 minutos por lote.
+
+| Medição | Consultas | Leitura típica | 95% até | 99% até | Processador (de 400%) | Consultas com falha |
+|---|---|---|---|---|---|---|
+| Funções como estão na produção | uma página a cada 10 s | 1,9 s | 9,5 s | 17,3 s | 359% | 586 de 19.508 |
+| Com as três correções de 15/12 | uma página a cada 10 s | 0,5 s | 2,4 s | 3,9 s | 361% | 352 de 28.531 |
+| Com as três correções de 15/12 | uma página a cada 40 s (`--pausa 40`) | 0,16 s | 1,0 s | 2,0 s | 231% | 2 de 11.988 |
+
+4.180 leituras aprovadas, 4.180 gravadas, nenhuma em dobro. A produção respondeu em no máximo 0,17 s durante todo o ensaio.
+
+Achados que ainda não têm correção:
+
+- `private.collection_piece_status_contract_valid_v1()` é falsa na produção desde a mudança para a Hostinger e `20261203050000`, então situação e detalhes da peça usam o caminho lento (cerca de 140 ms por peça em vez de 12 ms). **Não basta renovar a assinatura**: `get_collection_piece_statuses_point_v1` não mostra peças de lotes planejados sem leitura, que a regra de acesso atual mostra (29 de 44 na prova).
+- `/reposicao` avalia as regras de acesso nas 22 mil linhas de `replacement_orders` a cada consulta (1 a 1,8 s com o banco livre, cancelada aos 8 s sob carga pesada). Calcular só as permissões uma vez rende 20% e troca erro por lista vazia para quem não acessa o setor; falta tratar também `sector_read_boundary`.

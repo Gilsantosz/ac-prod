@@ -9,7 +9,11 @@ const hora = () => new Date().toLocaleTimeString('pt-BR'), admin = adminDoAlvo()
 const falhas = new Map(); pagina.on('response', async r => { if (r.status() >= 400) { const k = `${r.status()} ${r.request().method()} ${new URL(r.url()).pathname.replace(/[0-9a-f-]{36}|[A-Z]{3}\d{8}\w?.*/g, '*')}`; if (!falhas.has(k)) console.log(hora(), 'recusa', k, (await r.text().catch(() => '')).slice(0, 240)); falhas.set(k, (falhas.get(k) || 0) + 1); } });
 pagina.on('pageerror', e => console.log(hora(), 'erro de tela', String(e.message).slice(0, 200)));
 await pagina.goto(`${SITE}/pcp`); await pagina.locator('input[type=email]').fill(admin.email); await pagina.locator('input[type=password]').fill(admin.senha); await pagina.locator('input[type=password]').press('Enter');
-await pagina.waitForURL(u => !/login|entrar/.test(u.pathname), { timeout: 60_000 }); await pagina.waitForTimeout(5000); await pagina.goto(`${SITE}/pcp`);
+await pagina.waitForURL(u => !/login|entrar/.test(u.pathname), { timeout: 60_000 }); await pagina.waitForTimeout(5000);
+// Com mais de um setor (como na produção), o administrador escolhe o LSM ao entrar.
+const escolha = pagina.getByText('Escolha o setor de trabalho');
+if (await escolha.isVisible().catch(() => false)) { await pagina.getByRole('button', { name: /Entrar no setor LSM/i }).click(); await escolha.waitFor({ state: 'hidden', timeout: 30_000 }); await pagina.waitForTimeout(3000); }
+await pagina.goto(`${SITE}/pcp`);
 for (const lote of lotes) {
   const csv = readdirSync(completos).find(x => x.endsWith(`_${lote}.csv`)), imagens = readdirSync(`${origem}/${lote}/Imagens_Promob`).map(x => `${origem}/${lote}/Imagens_Promob/${x}`);
   const inicio = Date.now(), seg = () => `${Math.round((Date.now() - inicio) / 1000)}s`, foto = n => pagina.screenshot({ path: `${completos}/${alvo}-${lote}-${n}.png`, fullPage: true });

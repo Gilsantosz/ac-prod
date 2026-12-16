@@ -11,7 +11,7 @@ const ALVOS = {
   // Supabase local no Docker deste Mac, só com estrutura e cadastros: serve para ver os postos ao vivo de dia.
   local: { api: 'http://127.0.0.1:18100', site: 'http://127.0.0.1:4181', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '1º Turno' },
   // Cópia isolada no servidor da Hostinger, acessada só por túnel SSH neste Mac.
-  copia: { api: 'http://127.0.0.1:18000', site: 'http://127.0.0.1:4180', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '2º Turno', horario: ['14:30', '22:30'] },
+  copia: { api: 'http://127.0.0.1:18000', site: 'http://127.0.0.1:4180', key: () => process.env.FABRICA_CHAVE_PUBLICA, turno: '3º Turno', horario: ['22:30', '06:00'] },
 };
 const PRODUCAO = /srv2241651|uozuzdfvnufsjsonswag|^https?:\/\/(www\.)?leoflow\.net/i;
 
