@@ -122,8 +122,8 @@ export default defineConfig(({ mode }) => {
           // Inclui também marca legada e todos os módulos de exportação. O motor
           // Excel continua lazy no JS, mas não desaparece no primeiro uso offline.
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff2}'],
-          // OCR and the 3D renderer download only when explicitly opened.
-          globIgnores: ['**/ocr/**', '**/mobilePhotoBarcode.worker-*', '**/PieceScene-*', '**/PieceAssemblyPanel-*', '**/PieceAssemblyGuide-*', '**/PieceTechnical*', '**/PieceReference*', '**/PieceSourceEvidence-*', '**/pieceTechnical*', '**/pieceReference*', '**/pieceRasterEvidence-*'],
+          // OCR, the 3D renderer and the time-card PDF reader download only when explicitly opened.
+          globIgnores: ['**/ocr/**', '**/timecardPdf*', '**/mobilePhotoBarcode.worker-*', '**/PieceScene-*', '**/PieceAssemblyPanel-*', '**/PieceAssemblyGuide-*', '**/PieceTechnical*', '**/PieceReference*', '**/PieceSourceEvidence-*', '**/pieceTechnical*', '**/pieceReference*', '**/pieceRasterEvidence-*'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // Navigation order and its bounded network/offline policy live in src/sw.js.
         },

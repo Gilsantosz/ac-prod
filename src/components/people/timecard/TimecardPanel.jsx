@@ -1,0 +1,467 @@
+import "./timecard.css";
+import { useEffect, useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AlertTriangle, CalendarX2, Eye, FileUp, FileWarning, FolderUp, Loader2, Receipt, Search, ShieldCheck, Timer, Trash2, TrendingDown, TrendingUp, Users, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import ExportReportMenu from "@/components/reports/ExportReportMenu";
+import { PeoplePanel, PeopleTable } from "@/components/people/PeopleShared";
+import { BANK_STATUS, IMPACT_LABELS, MINOR_MINUTES, buildTimecardPeriods } from "@/lib/timecard/timecardAnalysis";
+import { fold, formatMinutes } from "@/lib/timecard/timecardParser";
+import { createTimecardReport } from "@/lib/timecard/timecardReport";
+
+// Polaridade do saldo: azul = crédito, vermelho = negativo (par divergente validado do guia de gráficos).
+const NEGATIVE_FILL = "#ec4647";
+const POSITIVE_FILL = "#257de0";
+const PARTICLES = new Set(["de", "da", "do", "das", "dos", "e"]);
+const ROMAN = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x)$/;
+
+export const titleName = (name) => String(name || "").toLocaleLowerCase("pt-BR").split(/\s+/).filter(Boolean)
+  .map((word, index) => (ROMAN.test(word) && index ? word.toLocaleUpperCase("pt-BR") : index && PARTICLES.has(word) ? word : word.charAt(0).toLocaleUpperCase("pt-BR") + word.slice(1))).join(" ");
+/** Marcas redondas do eixo (1, 2, 5, 10, 20, 25, 50... horas) que cobrem o intervalo. */
+const axisTicks = (min, max) => {
+  const raw = Math.max(1, (max - min) / 5);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].find((value) => value >= raw) || Math.ceil(raw / 500) * 500;
+  const ticks = [];
+  for (let value = Math.ceil(min / step) * step; value <= max; value += step) ticks.push(value);
+  return ticks;
+};
+const shortName = (name) => {
+  const parts = titleName(name).split(" ").filter((word) => !PARTICLES.has(word));
+  return parts.length > 2 ? `${parts[0]} ${parts[parts.length - 1]}` : parts.join(" ");
+};
+const compactName = (name) => {
+  const parts = shortName(name).split(" ");
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
+};
+/** Telas estreitas: o gráfico encurta os nomes e abre mais espaço para os saldos escritos ao lado das barras. */
+function useNarrow(query = "(max-width: 640px)") {
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(query)?.matches);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return undefined;
+    const update = () => setNarrow(!!list.matches);
+    update();
+    list.addEventListener?.("change", update);
+    return () => list.removeEventListener?.("change", update);
+  }, [query]);
+  return narrow;
+}
+const initials = (name) => titleName(name).split(" ").filter((word) => !PARTICLES.has(word)).slice(0, 2).map((word) => word[0]).join("").toLocaleUpperCase("pt-BR") || "?";
+const fullDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+const shortDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
+const signed = (minutes) => formatMinutes(minutes, { sign: true });
+const clock = (iso) => (iso ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(new Date(iso)) : "");
+const STATUS_ICONS = { negative: TrendingDown, positive: TrendingUp };
+const DAY_STATUS = { folga: "Folga", trabalho_folga: "Trabalho em folga", ferias: "Férias", abonado: "Abonado", sem_jornada: "Sem jornada", trabalho: "Normal" };
+
+function Kpi({ tone, icon: Icon, label, value, unit, hint }) {
+  return (
+    <div className="people-kpi people-absence-kpi timecard-kpi" data-tone={tone}>
+      <span className="people-absence-kpi-icon" aria-hidden="true"><Icon /></span>
+      <div className="min-w-0 flex-1">
+        <div className="people-absence-kpi-head"><p className="people-kpi-label">{label}</p></div>
+        <strong>{value}{unit && <span>{unit}</span>}</strong>
+        <small>{hint}</small>
+      </div>
+    </div>
+  );
+}
+
+function BankBadge({ status }) {
+  const Icon = STATUS_ICONS[status];
+  return <span className="timecard-bank-badge" data-status={status}>{Icon && <Icon aria-hidden="true" />}{BANK_STATUS[status]?.label}</span>;
+}
+
+function ImpactBadge({ impact }) {
+  return <span className="timecard-impact" data-impact={impact}>{IMPACT_LABELS[impact] || impact}</span>;
+}
+
+function PersonCell({ person, onOpen }) {
+  return (
+    <span className="people-absence-person">
+      <i aria-hidden="true">{initials(person.name)}</i>
+      <span className="min-w-0">
+        <button type="button" className="timecard-person-link" onClick={() => onOpen(person.id)}>{titleName(person.name)}</button>
+        <span className="people-absence-person-meta">{[person.code && `Mat. ${person.code}`, titleName(person.role)].filter(Boolean).join(" · ")}</span>
+      </span>
+    </span>
+  );
+}
+
+/** Barra com a ponta arredondada no lado do valor e o saldo escrito logo depois dela. */
+function BankBar({ x, y, width, height, payload }) {
+  const negative = payload.balance < 0;
+  const left = Math.min(x, x + width);
+  const size = Math.abs(width);
+  const radius = Math.min(4, size, height / 2);
+  const right = left + size;
+  const path = !size ? null : negative
+    ? `M${right},${y} H${left + radius} A${radius},${radius} 0 0 0 ${left},${y + radius} V${y + height - radius} A${radius},${radius} 0 0 0 ${left + radius},${y + height} H${right} Z`
+    : `M${left},${y} H${right - radius} A${radius},${radius} 0 0 1 ${right},${y + radius} V${y + height - radius} A${radius},${radius} 0 0 1 ${right - radius},${y + height} H${left} Z`;
+  return (
+    <g className="timecard-bank-bar">
+      {path && <path d={path} fill={negative ? NEGATIVE_FILL : POSITIVE_FILL} />}
+      <text x={negative ? left - 6 : right + 6} y={y + height / 2} textAnchor={negative ? "end" : "start"} dominantBaseline="central" className="timecard-bank-bar-label">
+        {signed(payload.balance)}
+      </text>
+    </g>
+  );
+}
+
+function BankTooltip({ active, payload }) {
+  const row = active && payload?.[0]?.payload;
+  if (!row) return null;
+  return (
+    <div className="timecard-tooltip">
+      <strong>{titleName(row.name)}</strong>
+      {row.code && <span>Matrícula {row.code}</span>}
+      <dl>
+        <dt>Saldo anterior</dt><dd>{signed(row.previous)}</dd>
+        <dt>Crédito no mês</dt><dd>{signed(row.credit)}</dd>
+        <dt>Débito no mês</dt><dd>{formatMinutes(-row.debit)}</dd>
+        <dt>Saldo atual</dt><dd><b>{signed(row.balance)}</b></dd>
+      </dl>
+    </div>
+  );
+}
+
+function BankChart({ people, onOpen }) {
+  const narrow = useNarrow();
+  const known = people.filter((person) => person.bank.balance != null).sort((a, b) => a.bank.balance - b.bank.balance);
+  const trimmed = known.length > 30;
+  const rows = (trimmed ? [...known.slice(0, 15), ...known.slice(-15)] : known).map((person) => ({
+    id: person.id, name: person.name, code: person.code, label: narrow ? compactName(person.name) : shortName(person.name), hours: person.bank.balance / 60,
+    balance: person.bank.balance, previous: person.bank.previous, credit: person.bank.credit, debit: person.bank.debit,
+  }));
+  if (!rows.length) return <p className="people-absence-footnote">Os cartões não trazem o saldo do banco de horas.</p>;
+  const min = Math.min(0, ...rows.map((row) => row.hours));
+  const max = Math.max(0, ...rows.map((row) => row.hours));
+  const pad = Math.max(1, (max - min) * (narrow ? 0.34 : 0.16));
+  const dense = rows.length > 16;
+  const domain = [min < 0 ? min - pad : 0, max > 0 ? max + pad : 0];
+  return (
+    <div className="timecard-chart">
+      <ul className="timecard-legend" aria-label="Legenda">
+        <li><i style={{ background: NEGATIVE_FILL }} />Negativo · cobrar</li>
+        <li><i style={{ background: POSITIVE_FILL }} />Positivo · crédito</li>
+      </ul>
+      <div role="img" aria-label={`Saldo do banco de horas de ${rows.length} colaboradores, do mais negativo ao mais positivo. A tabela Banco de horas traz os mesmos valores.`}>
+        <ResponsiveContainer width="100%" height={rows.length * (dense ? 22 : 30) + 44}>
+          <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 12, bottom: 4, left: 4 }} barCategoryGap={dense ? 4 : 8}>
+            <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+            <XAxis type="number" domain={domain} ticks={axisTicks(domain[0], domain[1])} tickFormatter={(value) => `${value}h`} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} allowDecimals={false} />
+            <YAxis type="category" dataKey="label" width={narrow ? 86 : 156} interval={0} tick={{ fontSize: 11, fill: "hsl(var(--foreground))" }} axisLine={false} tickLine={false} />
+            <ReferenceLine x={0} stroke="hsl(var(--muted-foreground))" strokeWidth={1} />
+            <Tooltip content={<BankTooltip />} cursor={{ fill: "hsl(var(--muted) / .45)" }} isAnimationActive={false} />
+            <Bar dataKey="hours" barSize={dense ? 12 : 16} shape={(props) => <BankBar {...props} />} onClick={(row) => onOpen(row.id)} isAnimationActive={false} className="cursor-pointer" />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {trimmed && <p className="people-absence-footnote">Mostrando os 15 menores e os 15 maiores saldos. A tabela abaixo traz todos os {known.length} colaboradores.</p>}
+    </div>
+  );
+}
+
+function TypeBreakdown({ rows, active, onSelect }) {
+  const max = Math.max(1, ...rows.map((row) => row.count));
+  if (!rows.length) return <p className="people-absence-footnote">Nenhuma ausência, atraso ou saída antecipada acima de {MINOR_MINUTES} minutos.</p>;
+  return (
+    <ul className="timecard-types">
+      {rows.map((row) => (
+        <li key={row.type}>
+          <button type="button" aria-pressed={active === row.type} onClick={() => onSelect(active === row.type ? "" : row.type)}>
+            <span className="timecard-types-label"><span>{row.label}</span><small>{row.people} pessoa(s) · {formatMinutes(row.minutes)} h · <ImpactBadge impact={row.impact} /></small></span>
+            <span className="timecard-types-track" aria-hidden="true"><span data-impact={row.impact} style={{ width: `${(row.count / max) * 100}%` }} /></span>
+            <strong>{row.count}</strong>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PersonDialog({ person, onClose }) {
+  if (!person) return null;
+  const dayStatus = (day) => {
+    if (day.occurrences.length) return "";
+    if (day.values?.excused) return `Abonado ${formatMinutes(day.values.excused)}`;
+    return day.label || DAY_STATUS[day.status] || "";
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="leoflow-design-dialog people-dialog timecard-dialog">
+        <DialogHeader>
+          <DialogTitle>{titleName(person.name)}</DialogTitle>
+          <DialogDescription>
+            {[person.code && `Matrícula ${person.code}`, titleName(person.role), person.team].filter(Boolean).join(" · ")} · {fullDate(person.period.from)} a {fullDate(person.period.to)}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="timecard-person-stats">
+          <div><span>Saldo anterior</span><strong>{signed(person.bank.previous)}</strong></div>
+          <div><span>Crédito no mês</span><strong>{signed(person.bank.credit)}</strong></div>
+          <div><span>Débito no mês</span><strong>{formatMinutes(-person.bank.debit)}</strong></div>
+          <div data-status={person.bank.status}><span>Saldo atual</span><strong>{signed(person.bank.balance)}</strong><BankBadge status={person.bank.status} /></div>
+          <div><span>Trabalhadas · noturnas</span><strong>{formatMinutes(person.worked_minutes)} <small>+ {formatMinutes(person.night_minutes)}</small></strong></div>
+          <div><span>Descontos em folha</span><strong>{formatMinutes(person.discount_minutes)}</strong></div>
+          <div><span>Horas extras</span><strong>{formatMinutes(person.overtime_minutes)}</strong></div>
+          <div><span>Abonadas</span><strong>{formatMinutes(person.excused_minutes)}</strong></div>
+        </div>
+        {person.warnings.length > 0 && <p className="timecard-warning"><AlertTriangle aria-hidden="true" />{person.warnings.join(" ")}</p>}
+        <div className="timecard-days">
+          <table className="people-table">
+            <thead><tr><th scope="col">Data</th><th scope="col">Marcações</th><th scope="col" className="text-right">Trabalhadas</th><th scope="col" className="text-right">Noturnas</th><th scope="col" className="text-right">Crédito BH</th><th scope="col" className="text-right">Débito BH</th><th scope="col" className="text-right">Falta/atraso</th><th scope="col" className="text-right">Extras</th><th scope="col">Situação</th></tr></thead>
+            <tbody>
+              {person.days.map((day) => {
+                const values = day.values || {};
+                const extras = (values.overtime_50 || 0) + (values.overtime_60 || 0) + (values.overtime_80 || 0) + (values.overtime_100 || 0);
+                const show = (value) => (value ? formatMinutes(value) : "");
+                return (
+                  <tr key={day.date || day.day} data-occurrence={day.occurrences.length ? day.occurrences[0].impact : undefined} data-off={["folga", "ferias"].includes(day.status) || undefined}>
+                    <th scope="row">{shortDate(day.date)} <small>{day.weekday}</small></th>
+                    <td>{day.punches.length ? day.punches.join(" ") : <span className="text-muted-foreground">{day.note || "—"}</span>}</td>
+                    <td className="people-number">{show(values.worked)}</td>
+                    <td className="people-number">{show(values.night)}</td>
+                    <td className="people-number">{show(values.bank_credit)}</td>
+                    <td className="people-number">{show(values.bank_debit)}</td>
+                    <td className="people-number">{show(values.absence_late)}</td>
+                    <td className="people-number">{show(extras)}</td>
+                    <td>
+                      {day.occurrences.map((item) => <span key={item.type} className="timecard-type" data-impact={item.impact} title={item.detail}>{item.label}</span>)}
+                      {dayStatus(day) && <span className="text-muted-foreground">{dayStatus(day)}</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReadingState({ progress, onCancel }) {
+  const percent = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  return (
+    <section className="timecard-reading" role="status" aria-live="polite">
+      <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      <div>
+        <strong>Lendo os cartões de ponto… {progress.done} de {progress.total} arquivo(s)</strong>
+        <span className="timecard-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
+        {progress.current && <small>{progress.current}</small>}
+      </div>
+      <Button variant="outline" onClick={onCancel}>Cancelar</Button>
+    </section>
+  );
+}
+
+function FileIssues({ files, duplicates }) {
+  const issues = files.filter((file) => file.status !== "ok");
+  if (!issues.length && !duplicates.length) return null;
+  return (
+    <details className="timecard-files">
+      <summary><FileWarning aria-hidden="true" />{issues.length ? `${issues.length} arquivo(s) não lido(s)` : ""}{issues.length && duplicates.length ? " · " : ""}{duplicates.length ? `${duplicates.length} cartão(ões) repetido(s) ignorado(s)` : ""}</summary>
+      <ul>
+        {issues.map((file) => <li key={file.name}><strong>{file.name}</strong> · {file.message}</li>)}
+        {duplicates.map((item, index) => <li key={`${item.code}-${index}`}><strong>{titleName(item.name) || item.code}</strong> · cartão repetido em {item.source}</li>)}
+      </ul>
+    </details>
+  );
+}
+
+export function TimecardEmpty({ onPickFolder, onPickFiles, onDrop, failure, onDismissFailure }) {
+  const [over, setOver] = useState(false);
+  return (
+    <>
+      {failure && (
+        <div role="alert" className="people-notice people-notice-warning timecard-failure">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{failure.message}</p>
+            {failure.files?.filter((file) => file.status !== "ok").length > 0 && (
+              <ul>{failure.files.filter((file) => file.status !== "ok").slice(0, 8).map((file) => <li key={file.name}>{file.name} · {file.message}</li>)}</ul>
+            )}
+          </div>
+          <button type="button" className="timecard-icon-button" aria-label="Fechar aviso" onClick={onDismissFailure}><X aria-hidden="true" /></button>
+        </div>
+      )}
+      <section
+        className={`timecard-dropzone${over ? " is-over" : ""}`}
+        aria-label="Carregar cartões de ponto"
+        onDragOver={(event) => { event.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => { event.preventDefault(); setOver(false); onDrop(event.dataTransfer); }}
+      >
+        <span className="timecard-dropzone-icon" aria-hidden="true"><FolderUp /></span>
+        <h2>Carregue a pasta com o ponto dos colaboradores</h2>
+        <p>O sistema lê os PDFs do cartão de ponto e separa sozinho as faltas, os atrasos, as saídas antecipadas, os descontos em folha e o saldo do banco de horas de cada pessoa.</p>
+        <div className="timecard-dropzone-actions">
+          <Button className="people-button" onClick={onPickFolder}><FolderUp className="size-4" />Carregar pasta</Button>
+          <Button variant="outline" onClick={onPickFiles}><FileUp className="size-4" />Selecionar PDFs</Button>
+        </div>
+        <small>Ou arraste a pasta para cá · um PDF por colaborador ou um PDF com todos</small>
+      </section>
+      <p className="timecard-privacy"><ShieldCheck aria-hidden="true" />Os arquivos são lidos neste navegador e não são enviados ao servidor. A análise fica nesta aba até você limpar ou fechar.</p>
+    </>
+  );
+}
+
+export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "" }) {
+  const result = timecard.result;
+  const periods = useMemo(() => (result?.cards?.length ? buildTimecardPeriods(result.cards) : []), [result]);
+  const [periodId, setPeriodId] = useState("");
+  const [search, setSearch] = useState("");
+  const [bankFilter, setBankFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [showMinor, setShowMinor] = useState(false);
+  const [openId, setOpenId] = useState("");
+  const period = periods.find((item) => item.id === periodId) || periods[0];
+
+  if (timecard.progress) return <ReadingState progress={timecard.progress} onCancel={timecard.cancel} />;
+  if (!period) return <TimecardEmpty onPickFolder={onPickFolder} onPickFiles={onPickFiles} onDrop={onDrop} failure={timecard.failure} onDismissFailure={timecard.dismissFailure} />;
+
+  const { summary } = period;
+  const query = fold(search);
+  const matches = (name, code) => !query || fold(`${name} ${code || ""}`).includes(query);
+  const people = summary.people.filter((person) => matches(person.name, person.code));
+  const bankRows = people.filter((person) => !bankFilter || person.bank.status === bankFilter)
+    .sort((a, b) => (a.bank.balance ?? 0) - (b.bank.balance ?? 0) || a.name.localeCompare(b.name, "pt-BR"));
+  const occurrenceRows = summary.occurrences
+    .filter((item) => (showMinor || !item.minor) && (!typeFilter || item.type === typeFilter) && matches(item.person_name, item.person_code))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.person_name.localeCompare(b.person_name, "pt-BR"));
+  const personById = new Map(summary.people.map((person) => [person.id, person]));
+  const open = personById.get(openId);
+  const files = result.files || [];
+  const readFiles = files.filter((file) => file.status === "ok").length;
+  const bankCounts = { negative: summary.negative.count, positive: summary.positive.count, zero: summary.zero };
+  const getReport = () => createTimecardReport(period, { generatedBy: userName, includeMinor: showMinor, files: readFiles });
+
+  return (
+    <div className="timecard">
+      {timecard.failure && (
+        <div role="alert" className="people-notice people-notice-warning timecard-failure">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <p className="min-w-0 flex-1"><span className="font-semibold">{timecard.failure.message}</span> A análise anterior continua abaixo.</p>
+          <button type="button" className="timecard-icon-button" aria-label="Fechar aviso" onClick={timecard.dismissFailure}><X aria-hidden="true" /></button>
+        </div>
+      )}
+      <header className="timecard-toolbar">
+        <div className="min-w-0">
+          <h2>Cartão de ponto · {fullDate(period.from)} a {fullDate(period.to)}</h2>
+          <p>{summary.employees} colaborador(es) · {readFiles} arquivo(s) lido(s) · carregado em {clock(result.loadedAt)} neste navegador</p>
+        </div>
+        <div className="timecard-toolbar-actions">
+          {periods.length > 1 && (
+            <select aria-label="Período do cartão de ponto" className="people-field" value={period.id} onChange={(event) => { setPeriodId(event.target.value); setOpenId(""); }}>
+              {periods.map((item) => <option key={item.id} value={item.id}>{fullDate(item.from)} a {fullDate(item.to)} · {item.summary.employees}</option>)}
+            </select>
+          )}
+          <ExportReportMenu getReport={getReport} formats={["xlsx", "pdf", "csv"]} />
+          <Button variant="outline" className="people-button-outline" onClick={onPickFolder}><FolderUp className="size-4" />Carregar outra pasta</Button>
+          <Button variant="ghost" onClick={timecard.clear} title="Remove a análise desta aba"><Trash2 className="size-4" />Limpar</Button>
+        </div>
+      </header>
+      <FileIssues files={files} duplicates={result.duplicates || []} />
+
+      <section className="timecard-kpis" aria-label="Resumo do cartão de ponto">
+        <Kpi tone="slate" icon={Users} label="Colaboradores" value={summary.employees} hint={`${fullDate(period.from)} a ${fullDate(period.to)}`} />
+        <Kpi tone="red" icon={TrendingDown} label="Banco negativo · cobrar" value={summary.negative.count} hint={summary.negative.count ? `${formatMinutes(summary.negative.minutes)} h no total` : "Ninguém com saldo negativo"} />
+        <Kpi tone="blue" icon={TrendingUp} label="Banco positivo" value={summary.positive.count} hint={summary.positive.count ? `+${formatMinutes(summary.positive.minutes)} h de crédito` : "Ninguém com crédito"} />
+        <Kpi tone="pink" icon={CalendarX2} label="Ausências de dia inteiro" value={summary.full_absences.count} hint={`${summary.full_absences.people} pessoa(s) · ${summary.partial.count} atraso(s) e saída(s)`} />
+        <Kpi tone="orange" icon={Receipt} label="Descontos em folha" value={formatMinutes(summary.discount.minutes)} unit="h" hint={summary.discount.people ? `${summary.discount.people} pessoa(s) · faltas e atrasos` : "Sem faltas ou atrasos a descontar"} />
+        <Kpi tone="purple" icon={Timer} label="Horas extras" value={formatMinutes(summary.overtime.minutes)} unit="h" hint={summary.overtime.people ? `${summary.overtime.people} pessoa(s) · 50% a 100%` : "Sem horas extras"} />
+      </section>
+
+      <div className="timecard-grid">
+        <PeoplePanel title="Saldo do banco de horas" description="Do mais negativo ao mais positivo · passe o mouse para ver crédito e débito do mês, clique para abrir o cartão" className="timecard-chart-panel">
+          <BankChart people={summary.people} onOpen={setOpenId} />
+        </PeoplePanel>
+        <PeoplePanel title="Ocorrências por tipo" description={`Acima de ${MINOR_MINUTES} min · clique para filtrar a lista`} className="timecard-types-panel">
+          <TypeBreakdown rows={summary.byType} active={typeFilter} onSelect={(type) => { setTypeFilter(type); document.getElementById("timecard-occurrences")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
+          {summary.review.count > 0 && <p className="timecard-review"><AlertTriangle aria-hidden="true" />{summary.review.count} dia(s) para conferir: marcação ímpar ou dia de trabalho sem marcação.</p>}
+        </PeoplePanel>
+      </div>
+
+      <label className="people-reference-search timecard-search"><Search aria-hidden="true" /><Input aria-label="Buscar colaborador no cartão de ponto" placeholder="Buscar colaborador ou matrícula" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+
+      <PeoplePanel
+        title="Banco de horas"
+        description="Saldo anterior + crédito − débito do mês = saldo atual, como no rodapé de cada cartão."
+        className="people-absence-records timecard-bank"
+        actions={<div className="people-absence-type-filter" role="group" aria-label="Filtrar pelo saldo">
+          {[["", "Todos", summary.employees], ["negative", "Negativo", bankCounts.negative], ["positive", "Positivo", bankCounts.positive], ["zero", "Zerado", bankCounts.zero]].map(([value, label, count]) => (
+            <button key={value || "all"} type="button" aria-pressed={bankFilter === value} onClick={() => setBankFilter(value)}>{label}<span>{count}</span></button>
+          ))}
+        </div>}
+      >
+        <PeopleTable
+          key={`bank-${bankFilter}-${query}-${period.id}`}
+          rows={bankRows}
+          pageSize={15}
+          empty="Nenhum colaborador com esse saldo."
+          columns={[
+            { key: "person", label: "Colaborador", render: (person) => <PersonCell person={person} onOpen={setOpenId} /> },
+            { key: "team", label: "Equipe", render: (person) => person.team || "—" },
+            { key: "previous", label: "Saldo anterior", numeric: true, render: (person) => signed(person.bank.previous) },
+            { key: "credit", label: "Crédito no mês", numeric: true, render: (person) => signed(person.bank.credit) },
+            { key: "debit", label: "Débito no mês", numeric: true, render: (person) => formatMinutes(-person.bank.debit) },
+            { key: "balance", label: "Saldo atual", numeric: true, render: (person) => <strong className="timecard-balance">{signed(person.bank.balance)}</strong> },
+            { key: "status", label: "Situação", render: (person) => <BankBadge status={person.bank.status} /> },
+            { key: "open", label: "Cartão", render: (person) => <button type="button" className="timecard-icon-button" aria-label={`Ver o cartão de ${titleName(person.name)}`} title="Ver o cartão" onClick={() => setOpenId(person.id)}><Eye aria-hidden="true" /></button> },
+          ]}
+        />
+      </PeoplePanel>
+
+      <div id="timecard-occurrences" className="timecard-anchor">
+        <PeoplePanel
+          title="Ausências, atrasos e descontos"
+          description={`${occurrenceRows.length} ocorrência(s) · o lançamento mostra se as horas foram descontadas na folha ou no banco de horas`}
+          className="people-absence-records timecard-occurrences"
+          actions={<div className="timecard-occurrence-filters">
+            <div className="people-absence-type-filter" role="group" aria-label="Filtrar por ocorrência">
+              <button type="button" aria-pressed={!typeFilter} onClick={() => setTypeFilter("")}>Todas<span>{summary.occurrences.filter((item) => showMinor || !item.minor).length}</span></button>
+              {summary.byType.map((row) => <button key={row.type} type="button" aria-pressed={typeFilter === row.type} onClick={() => setTypeFilter(row.type)}>{row.label}<span>{row.count}</span></button>)}
+            </div>
+            {summary.minor.count > 0 && (
+              <label className="timecard-minor-toggle"><input type="checkbox" checked={showMinor} onChange={(event) => setShowMinor(event.target.checked)} />Mostrar diferenças de até {MINOR_MINUTES} min ({summary.minor.count})</label>
+            )}
+          </div>}
+        >
+          <PeopleTable
+            key={`occ-${typeFilter}-${showMinor}-${query}-${period.id}`}
+            rows={occurrenceRows}
+            pageSize={15}
+            empty="Nenhuma ocorrência com esses filtros."
+            columns={[
+              { key: "person", label: "Colaborador", render: (item) => <PersonCell person={personById.get(item.card_id) || { id: item.card_id, name: item.person_name, code: item.person_code }} onOpen={setOpenId} /> },
+              { key: "date", label: "Data", render: (item) => <span className="timecard-date">{shortDate(item.date)} <small>{item.weekday}</small></span> },
+              { key: "type", label: "Ocorrência", render: (item) => <span className="timecard-type" data-impact={item.impact}>{item.label}</span> },
+              { key: "minutes", label: "Horas", numeric: true, render: (item) => formatMinutes(item.minutes) },
+              { key: "impact", label: "Lançamento", render: (item) => <ImpactBadge impact={item.impact} /> },
+              { key: "detail", label: "Detalhe", render: (item) => (
+                <span className="timecard-detail">
+                  {item.detail}{item.dsr_risk ? " · conferir o DSR da semana" : ""}
+                  {item.punches?.length > 0 && <small>Marcações: {item.punches.join(" ")}</small>}
+                </span>
+              ) },
+            ]}
+          />
+        </PeoplePanel>
+      </div>
+
+      <details className="people-absence-method timecard-method">
+        <summary>Como o sistema lê o cartão de ponto</summary>
+        <ul>
+          <li>Saldo, créditos, débitos, faltas, atrasos e extras vêm das colunas e do rodapé do próprio cartão. Nada é recalculado por fora das regras do sistema de ponto.</li>
+          <li><strong>Desconto em folha</strong> = horas de falta + horas de atraso do rodapé. Horas lançadas no banco (débito BH) não são descontadas na folha.</li>
+          <li><strong>Atraso</strong> e <strong>saída antecipada</strong> comparam a primeira e a última marcação com o horário do dia. Diferenças de até {MINOR_MINUTES} min ficam ocultas por padrão.</li>
+          <li><strong>Marcação incompleta</strong> (número ímpar de batidas) e dia de trabalho sem marcação ficam para conferência.</li>
+          <li>Os PDFs são lidos neste navegador; nenhum arquivo é enviado ao servidor.</li>
+        </ul>
+      </details>
+      <PersonDialog person={open} onClose={() => setOpenId("")} />
+    </div>
+  );
+}
