@@ -184,3 +184,15 @@
 @media (min-width:640px) { .people-absence-dialog .people-dialog-actions .people-absence-another { order:1; } .people-absence-dialog .people-dialog-actions .people-absence-save { order:2; } }
 @media (max-width:640px) { .people-absence-type-options,.people-absence-form-grid { grid-template-columns:1fr; } .people-absence-status-options { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .people-reference-page.people-absences-v2 .people-absence-indicators .people-hours-switch { flex-shrink:0; margin-right:2px; }
+
+/* Abas: ausências registradas × cartão de ponto (o painel do ponto tem o próprio CSS, carregado sob demanda) */
+.people-absence-views { display:inline-flex; gap:4px; padding:4px; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--card)); align-self:flex-start; max-width:100%; overflow-x:auto; }
+.people-absence-views button { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 14px; border:0; border-radius:9px; background:transparent; color:hsl(var(--muted-foreground)); font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
+.people-absence-views button svg { width:15px; height:15px; }
+.people-absence-views button span { min-width:20px; padding:1px 6px; border-radius:999px; background:hsl(var(--muted)); font-size:10px; text-align:center; color:hsl(var(--foreground)); }
+.people-absence-views button[aria-selected=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
+.people-absence-views button[aria-selected=true] span { background:hsl(var(--primary-foreground)/.2); color:inherit; }
+.people-absence-views button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+.people-absences-v2 .timecard-upload-action { cursor:pointer; }
+.people-absences-v2 .timecard-upload-action[aria-busy=true] { opacity:.7; cursor:progress; }
+@media (max-width:767px) { .people-absence-views { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; } .people-absence-views button { justify-content:center; padding:0 8px; } }

@@ -19,3 +19,4 @@ export const LazyPeopleSupervisorEditor = deferred(() => import('./PeopleSupervi
 export const LazyPeopleVacationAutoPlanner = deferred(() => import('./PeopleVacationAutoPlanner'));
 
 
+export const LazyTimecardPanel = deferred(() => import('./timecard/TimecardPanel'));

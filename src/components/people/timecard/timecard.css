@@ -1,0 +1,142 @@
+/* Cartão de ponto na página Ausências: leitura da pasta de PDFs, banco de horas e ocorrências.
+   Usa os mesmos cards (.people-absence-kpi) e painéis da página; aqui ficam só as peças novas. */
+
+.timecard { display:flex; flex-direction:column; gap:14px; min-width:0; }
+
+/* Vazio, arraste e leitura */
+.timecard-dropzone { display:flex; flex-direction:column; align-items:center; gap:10px; padding:44px 24px; border:2px dashed hsl(var(--border)); border-radius:16px; background:hsl(var(--card)); text-align:center; transition:border-color .15s, background-color .15s; }
+.timecard-dropzone.is-over { border-color:hsl(var(--primary)); background:hsl(var(--primary)/.05); }
+.timecard-dropzone-icon { display:flex; align-items:center; justify-content:center; width:56px; height:56px; border-radius:16px; background:#deeeff; color:#086bff; }
+.dark .timecard-dropzone-icon { background:hsl(var(--primary)/.16); color:hsl(var(--primary)); }
+.timecard-dropzone-icon svg { width:28px; height:28px; }
+.timecard-dropzone h2 { font-size:17px; font-weight:800; }
+.timecard-dropzone p { max-width:560px; font-size:13px; line-height:1.5; color:hsl(var(--muted-foreground)); }
+.timecard-dropzone small { font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-dropzone-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:4px; }
+.timecard-privacy { display:flex; align-items:center; gap:8px; font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-privacy svg { width:14px; height:14px; flex-shrink:0; color:hsl(var(--primary)); }
+.timecard-reading { display:flex; align-items:center; gap:14px; padding:18px; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--card)); }
+.timecard-reading >svg { width:24px; height:24px; flex-shrink:0; color:hsl(var(--primary)); }
+.timecard-reading >div { display:flex; flex:1; min-width:0; flex-direction:column; gap:6px; }
+.timecard-reading strong { font-size:13px; }
+.timecard-reading small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-progress { display:block; height:6px; border-radius:999px; background:hsl(var(--muted)); overflow:hidden; }
+.timecard-progress span { display:block; height:100%; border-radius:999px; background:hsl(var(--primary)); transition:width .2s; }
+.timecard-failure ul { margin-top:6px; font-size:12px; list-style:disc; padding-left:18px; }
+.timecard-icon-button { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex-shrink:0; border:1px solid transparent; border-radius:8px; background:transparent; color:hsl(var(--muted-foreground)); cursor:pointer; }
+.timecard-icon-button:hover { border-color:hsl(var(--border)); color:hsl(var(--primary)); background:hsl(var(--primary)/.06); }
+.timecard-icon-button svg { width:16px; height:16px; }
+
+/* Barra do período */
+.timecard-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border:1px solid hsl(var(--border)/.8); border-radius:12px; background:hsl(var(--card)); }
+.timecard-toolbar h2 { font-size:15px; font-weight:800; }
+.timecard-toolbar p { margin-top:2px; font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-toolbar-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.timecard-toolbar-actions .people-field { height:38px; }
+.timecard-files { padding:10px 14px; border:1px solid #f5d98a; border-radius:10px; background:#fffaf0; color:#5c3a00; font-size:12px; }
+.dark .timecard-files { background:hsl(38 90% 50% / .1); border-color:hsl(38 90% 50% / .35); color:#f7d38c; }
+.timecard-files summary { display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer; }
+.timecard-files summary svg { width:15px; height:15px; }
+.timecard-files ul { display:flex; flex-direction:column; gap:4px; margin-top:8px; padding-left:22px; list-style:disc; }
+
+/* Cards */
+.timecard-kpis { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; }
+.people-absences-v2 .people-kpi.people-absence-kpi[data-tone=red] >span.people-absence-kpi-icon { background:#ffe4e4; color:#d92d20; }
+.people-absences-v2 .people-kpi.people-absence-kpi[data-tone=pink] >span.people-absence-kpi-icon { background:#ffe3ec; color:#e3336a; }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-kpi.timecard-kpi strong,
+.people-reference-page.people-absences-v2 .people-kpi.timecard-kpi strong { font-size:26px; }
+
+/* Gráfico e tipos */
+.timecard-grid { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
+.timecard-chart-panel { flex:999 1 560px; min-width:0; }
+.timecard-types-panel { flex:1 1 300px; min-width:0; }
+.timecard-chart { padding:0 16px 14px; }
+.timecard-legend { display:flex; flex-wrap:wrap; gap:14px; margin-bottom:6px; font-size:11px; color:hsl(var(--muted-foreground)); list-style:none; }
+.timecard-legend li { display:flex; align-items:center; gap:6px; }
+.timecard-legend i { width:10px; height:10px; border-radius:3px; }
+.timecard-bank-bar-label { font-size:11px; font-weight:700; fill:hsl(var(--foreground)); font-variant-numeric:tabular-nums; }
+.timecard-tooltip { min-width:190px; padding:10px 12px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); color:hsl(var(--foreground)); box-shadow:0 8px 24px hsl(var(--foreground)/.12); font-size:12px; }
+.timecard-tooltip >strong { display:block; font-size:12px; }
+.timecard-tooltip >span { display:block; font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-tooltip dl { display:grid; grid-template-columns:auto auto; gap:3px 14px; margin-top:8px; }
+.timecard-tooltip dt { color:hsl(var(--muted-foreground)); }
+.timecard-tooltip dd { text-align:right; font-variant-numeric:tabular-nums; }
+.timecard-types { display:flex; flex-direction:column; gap:4px; padding:0 10px 12px; list-style:none; }
+.timecard-types button { display:grid; grid-template-columns:minmax(0,1fr) 80px 32px; align-items:center; gap:10px; width:100%; padding:8px 6px; border:1px solid transparent; border-radius:10px; background:transparent; color:hsl(var(--foreground)); text-align:left; cursor:pointer; }
+.timecard-types button:hover { background:hsl(var(--muted)/.5); }
+.timecard-types button[aria-pressed=true] { border-color:hsl(var(--primary)/.45); background:hsl(var(--primary)/.06); }
+.timecard-types-label { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.timecard-types-label >span { font-size:12px; font-weight:700; }
+.timecard-types-label small { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:10px; color:hsl(var(--muted-foreground)); }
+.timecard-types-track { height:8px; border-radius:999px; background:hsl(var(--muted)); overflow:hidden; }
+.timecard-types-track span { display:block; height:100%; border-radius:999px; background:#94a3b8; }
+.timecard-types-track span[data-impact=desconto] { background:#e98a00; }
+.timecard-types-track span[data-impact=banco] { background:#257de0; }
+.timecard-types-track span[data-impact=justificado] { background:#00a888; }
+.timecard-types-track span[data-impact=conferir] { background:#8a35e0; }
+.timecard-types strong { text-align:right; font-size:15px; font-variant-numeric:tabular-nums; }
+.timecard-review { display:flex; align-items:flex-start; gap:8px; margin:0 16px 14px; padding:9px 11px; border-radius:9px; background:#f0e3ff; color:#5b21b6; font-size:11px; line-height:1.4; }
+.dark .timecard-review { background:hsl(270 70% 60% / .15); color:#d8b4fe; }
+.timecard-review svg { width:14px; height:14px; flex-shrink:0; margin-top:1px; }
+
+/* Tabelas */
+.timecard-search { max-width:420px; }
+.timecard-person-link { padding:0; border:0; background:transparent; color:hsl(var(--foreground)); font:inherit; font-weight:700; text-align:left; cursor:pointer; }
+.timecard-person-link:hover { color:hsl(var(--primary)); text-decoration:underline; }
+.timecard-balance { font-size:13px; font-variant-numeric:tabular-nums; }
+.timecard-bank-badge { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:6px; background:hsl(var(--muted)); color:hsl(var(--foreground)); font-size:11px; font-weight:700; white-space:nowrap; }
+.timecard-bank-badge svg { width:13px; height:13px; }
+.timecard-bank-badge[data-status=negative] { background:#ffe4e4; color:#b42318; }
+.timecard-bank-badge[data-status=positive] { background:#deeeff; color:#0b5fe0; }
+.dark .timecard-bank-badge[data-status=negative] { background:hsl(0 80% 60% / .16); color:#fca5a5; }
+.dark .timecard-bank-badge[data-status=positive] { background:hsl(214 90% 60% / .16); color:#93c5fd; }
+.timecard-type,.timecard-impact { display:inline-flex; padding:3px 8px; border-radius:6px; background:hsl(var(--muted)); color:hsl(var(--foreground)); font-size:11px; font-weight:700; white-space:nowrap; }
+.timecard-impact { padding:2px 7px; border:1px solid hsl(var(--border)); background:transparent; font-weight:650; }
+:is(.timecard-type,.timecard-impact)[data-impact=desconto] { background:#fff0d4; color:#9a3412; border-color:transparent; }
+:is(.timecard-type,.timecard-impact)[data-impact=banco] { background:#deeeff; color:#0b5fe0; border-color:transparent; }
+:is(.timecard-type,.timecard-impact)[data-impact=justificado] { background:#d9f7ee; color:#00664f; border-color:transparent; }
+:is(.timecard-type,.timecard-impact)[data-impact=conferir] { background:#f0e3ff; color:#6b21a8; border-color:transparent; }
+.dark :is(.timecard-type,.timecard-impact)[data-impact] { background:hsl(var(--muted)); color:hsl(var(--foreground)); }
+.timecard-type + .timecard-type { margin-left:4px; }
+.timecard-date { white-space:nowrap; font-weight:650; font-variant-numeric:tabular-nums; }
+.timecard-date small,.timecard-days th small { margin-left:3px; font-size:10px; font-weight:600; color:hsl(var(--muted-foreground)); }
+.timecard-detail { display:flex; flex-direction:column; gap:2px; max-width:340px; font-size:11px; line-height:1.35; text-align:left; }
+.timecard-detail small { color:hsl(var(--muted-foreground)); font-variant-numeric:tabular-nums; }
+.timecard-anchor { scroll-margin-top:90px; }
+.timecard-occurrence-filters { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+.timecard-minor-toggle { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:hsl(var(--muted-foreground)); cursor:pointer; }
+.timecard-minor-toggle input { width:14px; height:14px; accent-color:hsl(var(--primary)); }
+.leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .timecard .people-table :is(th,td) { vertical-align:middle; }
+.timecard-method ul { display:flex; flex-direction:column; gap:6px; padding-left:18px; list-style:disc; line-height:1.45; color:hsl(var(--muted-foreground)); }
+
+/* Detalhe do colaborador */
+.people-dialog.timecard-dialog[role=dialog] { width:min(980px,calc(100vw - 28px)); max-width:980px; }
+.timecard-person-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.timecard-person-stats >div { display:flex; flex-direction:column; gap:3px; padding:10px 12px; border-radius:10px; background:hsl(var(--muted)/.45); }
+.timecard-person-stats span { font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-person-stats strong { font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; }
+.timecard-person-stats strong small { font-size:12px; font-weight:650; color:hsl(var(--muted-foreground)); }
+.timecard-person-stats >div[data-status] { flex-direction:row; flex-wrap:wrap; align-items:center; column-gap:8px; }
+.timecard-person-stats >div[data-status] >span:first-child { flex-basis:100%; }
+.timecard-warning { display:flex; align-items:flex-start; gap:8px; padding:9px 11px; border-radius:9px; background:#fffaf0; color:#5c3a00; font-size:12px; }
+.timecard-warning svg { width:15px; height:15px; flex-shrink:0; margin-top:1px; }
+.timecard-days { overflow-x:auto; border:1px solid hsl(var(--border)); border-radius:10px; }
+.timecard-days .people-table { width:100%; font-size:12px; }
+.timecard-days .people-table :is(th,td) { padding:7px 10px; white-space:nowrap; }
+.timecard-days tbody th { text-align:left; font-weight:650; font-variant-numeric:tabular-nums; }
+.timecard-days tbody td { font-variant-numeric:tabular-nums; }
+.timecard-days tr[data-off=true] { background:hsl(var(--muted)/.4); color:hsl(var(--muted-foreground)); }
+.timecard-days tr[data-occurrence=desconto] { background:#fff8ec; }
+.timecard-days tr[data-occurrence=banco] { background:#f3f8ff; }
+.timecard-days tr[data-occurrence=conferir] { background:#f8f2ff; }
+.dark .timecard-days tr[data-occurrence] { background:hsl(var(--primary)/.08); }
+
+@media (max-width:1280px) { .timecard-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:767px) {
+  .timecard-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .timecard-dropzone { padding:28px 16px; }
+  .timecard-toolbar-actions { width:100%; }
+  .timecard-person-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .timecard-occurrence-filters { align-items:flex-start; }
+  .timecard-types button { grid-template-columns:minmax(0,1fr) 56px 28px; }
+}
