@@ -42,13 +42,17 @@ export function createTimecardReport(period, { generatedBy = '', includeMinor = 
       detail: [item.detail, item.dsr_risk ? 'Conferir desconto do DSR da semana' : ''].filter(Boolean).join(' · '),
       punches: item.punches?.join(' ') || '',
     }));
+  // O relatório só de banco de horas pode não ter período, ou só a data do saldo.
+  const today = new Date().toISOString().slice(0, 10);
+  const from = period.from || period.to || today;
+  const to = period.to || period.from || today;
   return createReportDefinition({
     id: 'cartao-ponto-banco-horas',
-    title: 'Cartão de ponto: ausências, descontos e banco de horas',
+    title: summary.bank_only ? 'Banco de horas por colaborador' : 'Cartão de ponto: ausências, descontos e banco de horas',
     subtitle: `${summary.employees} colaborador(es) · ${files} arquivo(s) lido(s)`,
     generatedBy,
-    period: { from: period.from, to: period.to },
-    filters: { Origem: 'PDF do cartão de ponto carregado na página Ausências', 'Diferenças de até 10 min': includeMinor ? 'Incluídas' : 'Ocultas' },
+    period: { from, to },
+    filters: { Origem: summary.bank_only ? 'PDF do relatório de banco de horas carregado na página Ausências' : 'PDF do cartão de ponto carregado na página Ausências', 'Diferenças de até 10 min': includeMinor ? 'Incluídas' : 'Ocultas' },
     summary: [
       { key: 'employees', label: 'Colaboradores analisados', value: summary.employees, format: 'integer' },
       { key: 'negative', label: 'Banco negativo (pessoas)', value: summary.negative.count, format: 'integer' },

@@ -33,3 +33,16 @@ describe('createTimecardReport', () => {
     expect(() => createTimecardReport({ from: '2026-11-15', to: '2026-12-15', summary: summarizeTimecards([]) })).toThrow(/Carregue/);
   });
 });
+
+describe('createTimecardReport com relatório só de banco de horas', () => {
+  it('aceita relatório sem período e deixa vazio o que ele não traz', () => {
+    const bank = analyzeTimecard({ id: '7||', kind: 'bank', source: 'banco.pdf', period: { from: null, to: null }, employee: { code: '7', name: 'ANA', role: '', team: '', location: '', category: '' },
+      schedules: {}, days: [], totals: { bank_balance: -90, bank_previous: null, bank_credit: null, bank_debit: null } });
+    const summary = summarizeTimecards([bank]);
+    expect(summary.bank_only).toBe(true);
+    expect(bank.bank).toMatchObject({ balance: -90, previous: null, credit: null, debit: null, change: null, status: 'negative' });
+    const report = createTimecardReport({ from: null, to: null, summary });
+    expect(report.title).toBe('Banco de horas por colaborador');
+    expect(report.tables[0].rows[0]).toMatchObject({ balance: '−1:30', previous: '—', credit: '—', debit: '—', discount: '—' });
+  });
+});

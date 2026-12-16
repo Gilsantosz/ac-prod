@@ -149,14 +149,20 @@ export function analyzeTimecard(card) {
     ...item, id: `${card.id}|${day.date || day.day}|${index}`, card_id: card.id, date: day.date, day: day.day, weekday: day.weekday,
     punches: day.punches, note: day.note, code: day.code,
   })));
-  const credit = totals.bank_credit ?? sumDays(card.days, 'bank_credit');
-  const debit = totals.bank_debit ?? sumDays(card.days, 'bank_debit');
+  // Relatório só de banco de horas: não há dias para somar, e o que ele não traz fica sem valor (nunca zero).
+  const bankOnly = card.kind === 'bank';
+  const credit = totals.bank_credit ?? (bankOnly ? null : sumDays(card.days, 'bank_credit'));
+  const debit = totals.bank_debit ?? (bankOnly ? null : sumDays(card.days, 'bank_debit'));
   const balance = totals.bank_balance ?? null;
+  const change = credit != null && debit != null ? credit - debit : null;
+  const previous = totals.bank_previous ?? (balance != null && change != null ? balance - change : null);
   const hasFooterDiscount = totals.absence != null || totals.late != null;
   const discount = hasFooterDiscount ? (totals.absence || 0) + (totals.late || 0) : sumDays(card.days, 'absence_late');
   const warnings = [];
   if (!card.totals) warnings.push('O rodapé com os totais não foi encontrado: o saldo do banco de horas fica sem valor.');
-  for (const [key, label] of [['bank_credit', 'créditos'], ['bank_debit', 'débitos']]) {
+  if (bankOnly && totals.bank_previous != null && change != null && balance != null && totals.bank_previous + change !== balance)
+    warnings.push('No relatório, saldo anterior + créditos − débitos não dá o saldo atual. Confira no sistema de ponto.');
+  if (!bankOnly) for (const [key, label] of [['bank_credit', 'créditos'], ['bank_debit', 'débitos']]) {
     if (totals[key] != null && totals[key] !== sumDays(card.days, key)) warnings.push(`A soma dos ${label} do banco nos dias não bate com o total do rodapé.`);
   }
   if (card.days.some(day => day.unread?.length)) warnings.push('Alguns valores da grade não foram associados a uma coluna.');
@@ -172,20 +178,19 @@ export function analyzeTimecard(card) {
     category: card.employee.category,
     period: card.period,
     source: card.source,
+    kind: bankOnly ? 'bank' : 'timecard',
     schedules: card.schedules,
     bank: {
-      balance, credit, debit,
-      change: credit - debit,
-      previous: balance == null ? null : balance - (credit - debit),
+      balance, credit, debit, change, previous,
       status: balance == null ? 'unknown' : balance < 0 ? 'negative' : balance > 0 ? 'positive' : 'zero',
     },
     // Como no rodapé do cartão: "Horas Trabalhadas" (diurnas) e "Hora Noturna" separadas.
-    worked_minutes: totals.worked ?? sumDays(card.days, 'worked'),
-    night_minutes: totals.night ?? sumDays(card.days, 'night'),
-    excused_minutes: totals.excused ?? sumDays(card.days, 'excused'),
+    worked_minutes: totals.worked ?? (bankOnly ? null : sumDays(card.days, 'worked')),
+    night_minutes: totals.night ?? (bankOnly ? null : sumDays(card.days, 'night')),
+    excused_minutes: totals.excused ?? (bankOnly ? null : sumDays(card.days, 'excused')),
     absence_minutes: totals.absence ?? null,
     late_minutes: totals.late ?? null,
-    discount_minutes: discount,
+    discount_minutes: bankOnly && !hasFooterDiscount ? null : discount,
     overtime_minutes: OVERTIME_KEYS.reduce((total, key) => total + (totals[key] ?? sumDays(card.days, key)), 0),
     overtime: Object.fromEntries(OVERTIME_KEYS.map(key => [key, totals[key] ?? sumDays(card.days, key)])),
     days,
@@ -225,11 +230,13 @@ export function summarizeTimecards(people) {
     partial: { count: partial.length, minutes: partial.reduce((total, item) => total + item.minutes, 0) },
     review: { count: review.length },
     minor: { count: occurrences.length - relevant.length },
-    discount: { minutes: list.reduce((total, person) => total + person.discount_minutes, 0), people: list.filter(person => person.discount_minutes > 0).length },
-    bank_debit: list.reduce((total, person) => total + person.bank.debit, 0),
-    bank_credit: list.reduce((total, person) => total + person.bank.credit, 0),
+    discount: { minutes: list.reduce((total, person) => total + (person.discount_minutes || 0), 0), people: list.filter(person => person.discount_minutes > 0).length },
+    bank_debit: list.reduce((total, person) => total + (person.bank.debit || 0), 0),
+    bank_credit: list.reduce((total, person) => total + (person.bank.credit || 0), 0),
     overtime: { minutes: list.reduce((total, person) => total + person.overtime_minutes, 0), people: list.filter(person => person.overtime_minutes > 0).length },
     byType,
+    // Período com relatório só de banco de horas: a tela mostra saldos e esconde ausências e descontos.
+    bank_only: list.length > 0 && list.every(person => person.kind === 'bank'),
     warnings: list.filter(person => person.warnings.length).length,
   };
 }

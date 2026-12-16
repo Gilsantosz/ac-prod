@@ -3,6 +3,7 @@
 // só são baixados quando alguém carrega uma pasta (import dinâmico na página Ausências).
 import { getDocument, PDFWorker } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { mergeTimecards, parseTimecardPage } from './timecardParser.js';
+import { parseBankReport } from './bankReportParser.js';
 
 export const MAX_TIMECARD_FILES = 1500;
 export const MAX_TIMECARD_FILE_BYTES = 60 * 1024 * 1024;
@@ -56,6 +57,7 @@ export async function readTimecardFiles(fileList, { onProgress, signal } = {}) {
         const pdf = await task.promise;
         let found = 0;
         let textItems = 0;
+        const others = [];
         for (let number = 1; number <= pdf.numPages; number += 1) {
           const page = await pdf.getPage(number);
           const viewport = page.getViewport({ scale: 1 });
@@ -63,12 +65,15 @@ export async function readTimecardFiles(fileList, { onProgress, signal } = {}) {
           const items = content.items.filter(item => 'str' in item).map(item => ({ str: item.str, x: item.transform[4], y: item.transform[5], w: item.width }));
           textItems += items.length;
           const parsed = parseTimecardPage(items, { pageWidth: viewport.width, pageNumber: number });
-          if (parsed) { pages.push({ ...parsed, source: name }); found += 1; }
+          if (parsed) { pages.push({ ...parsed, source: name }); found += 1; } else others.push({ items, pageNumber: number });
           page.cleanup();
         }
-        files.push(found
-          ? { name, status: 'ok', pages: pdf.numPages, cards: found }
-          : { name, status: 'error', pages: pdf.numPages, message: textItems < 5 ? 'PDF sem texto (digitalizado como imagem)' : 'Nenhum cartão de ponto reconhecido' });
+        // Páginas que não são cartão de ponto: relatório só de banco de horas, se for um.
+        const bank = others.length ? parseBankReport(others).map(entry => ({ ...entry, source: name })) : [];
+        pages.push(...bank);
+        files.push(found || bank.length
+          ? { name, status: 'ok', pages: pdf.numPages, cards: found + bank.length, ...(bank.length ? { bank: bank.length } : {}) }
+          : { name, status: 'error', pages: pdf.numPages, message: textItems < 5 ? 'PDF sem texto (digitalizado como imagem)' : 'Nenhum cartão de ponto ou banco de horas reconhecido' });
       } catch (error) {
         files.push({ name, status: 'error', message: readErrorMessage(error) });
       } finally {

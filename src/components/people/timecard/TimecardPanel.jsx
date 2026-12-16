@@ -1,7 +1,7 @@
 import "./timecard.css";
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CalendarX2, CheckCircle2, ClipboardCheck, Eye, FileUp, FileWarning, FolderUp, Loader2, Receipt, Search, ShieldCheck, Timer, Trash2, TrendingDown, TrendingUp, Users, X } from "lucide-react";
+import { AlertTriangle, CalendarX2, CheckCircle2, ClipboardCheck, Eye, Scale, FileUp, FileWarning, FolderUp, Loader2, Receipt, Search, ShieldCheck, Timer, Trash2, TrendingDown, TrendingUp, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -53,6 +53,10 @@ const initials = (name) => titleName(name).split(" ").filter((word) => !PARTICLE
 const fullDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
 const shortDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
 const signed = (minutes) => formatMinutes(minutes, { sign: true });
+const debitLabel = (minutes) => (minutes == null ? "—" : formatMinutes(-minutes));
+/** Período do relatório: o cartão traz início e fim; o relatório de banco de horas às vezes só a data do saldo. */
+export const periodLabel = (period) => (period?.from && period?.to ? `${fullDate(period.from)} a ${fullDate(period.to)}`
+  : period?.to ? `até ${fullDate(period.to)}` : "sem data no relatório");
 const clock = (iso) => (iso ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(new Date(iso)) : "");
 const STATUS_ICONS = { negative: TrendingDown, positive: TrendingUp };
 const DAY_STATUS = { folga: "Folga", trabalho_folga: "Trabalho em folga", ferias: "Férias", abonado: "Abonado", sem_jornada: "Sem jornada", trabalho: "Normal" };
@@ -85,7 +89,7 @@ function PersonCell({ person, onOpen }) {
       <i aria-hidden="true">{initials(person.name)}</i>
       <span className="min-w-0">
         <button type="button" className="timecard-person-link" onClick={() => onOpen(person.id)}>{titleName(person.name)}</button>
-        <span className="people-absence-person-meta">{[person.code && `Mat. ${person.code}`, titleName(person.role)].filter(Boolean).join(" · ")}</span>
+        <span className="people-absence-person-meta">{[person.code && `Mat. ${person.code}`, titleName(person.role), person.kind === "bank" && "relatório de banco de horas"].filter(Boolean).join(" · ")}</span>
       </span>
     </span>
   );
@@ -121,7 +125,7 @@ function BankTooltip({ active, payload }) {
       <dl>
         <dt>Saldo anterior</dt><dd>{signed(row.previous)}</dd>
         <dt>Crédito no mês</dt><dd>{signed(row.credit)}</dd>
-        <dt>Débito no mês</dt><dd>{formatMinutes(-row.debit)}</dd>
+        <dt>Débito no mês</dt><dd>{debitLabel(row.debit)}</dd>
         <dt>Saldo atual</dt><dd><b>{signed(row.balance)}</b></dd>
       </dl>
     </div>
@@ -196,21 +200,25 @@ function PersonDialog({ person, onClose }) {
         <DialogHeader>
           <DialogTitle>{titleName(person.name)}</DialogTitle>
           <DialogDescription>
-            {[person.code && `Matrícula ${person.code}`, titleName(person.role), person.team].filter(Boolean).join(" · ")} · {fullDate(person.period.from)} a {fullDate(person.period.to)}
+            {[person.code && `Matrícula ${person.code}`, titleName(person.role), person.team].filter(Boolean).join(" · ")} · {periodLabel(person.period)}
           </DialogDescription>
         </DialogHeader>
         <div className="timecard-person-stats">
           <div><span>Saldo anterior</span><strong>{signed(person.bank.previous)}</strong></div>
           <div><span>Crédito no mês</span><strong>{signed(person.bank.credit)}</strong></div>
-          <div><span>Débito no mês</span><strong>{formatMinutes(-person.bank.debit)}</strong></div>
+          <div><span>Débito no mês</span><strong>{debitLabel(person.bank.debit)}</strong></div>
           <div data-status={person.bank.status}><span>Saldo atual</span><strong>{signed(person.bank.balance)}</strong><BankBadge status={person.bank.status} /></div>
+          {person.kind !== "bank" && <>
           <div><span>Trabalhadas · noturnas</span><strong>{formatMinutes(person.worked_minutes)} <small>+ {formatMinutes(person.night_minutes)}</small></strong></div>
           <div><span>Descontos em folha</span><strong>{formatMinutes(person.discount_minutes)}</strong></div>
           <div><span>Horas extras</span><strong>{formatMinutes(person.overtime_minutes)}</strong></div>
           <div><span>Abonadas</span><strong>{formatMinutes(person.excused_minutes)}</strong></div>
+          </>}
         </div>
         {person.warnings.length > 0 && <p className="timecard-warning"><AlertTriangle aria-hidden="true" />{person.warnings.join(" ")}</p>}
-        <div className="timecard-days">
+        {person.kind === "bank" ? (
+          <p className="timecard-bank-note">Veio de um relatório só de banco de horas ({person.source}): não há marcações por dia, ausências ou descontos para mostrar.</p>
+        ) : <div className="timecard-days">
           <table className="people-table">
             <thead><tr><th scope="col">Data</th><th scope="col">Marcações</th><th scope="col" className="text-right">Trabalhadas</th><th scope="col" className="text-right">Noturnas</th><th scope="col" className="text-right">Crédito BH</th><th scope="col" className="text-right">Débito BH</th><th scope="col" className="text-right">Falta/atraso</th><th scope="col" className="text-right">Extras</th><th scope="col">Situação</th></tr></thead>
             <tbody>
@@ -237,7 +245,7 @@ function PersonDialog({ person, onClose }) {
               })}
             </tbody>
           </table>
-        </div>
+        </div>}
       </DialogContent>
     </Dialog>
   );
@@ -297,12 +305,12 @@ export function TimecardEmpty({ onPickFolder, onPickFiles, onDrop, failure, onDi
       >
         <span className="timecard-dropzone-icon" aria-hidden="true"><FolderUp /></span>
         <h2>Carregue a pasta com o ponto dos colaboradores</h2>
-        <p>O sistema lê os PDFs do cartão de ponto e separa sozinho as faltas, os atrasos, as saídas antecipadas, os descontos em folha e o saldo do banco de horas de cada pessoa.</p>
+        <p>O sistema lê os PDFs do cartão de ponto e separa sozinho as faltas, os atrasos, as saídas antecipadas, os descontos em folha e o saldo do banco de horas de cada pessoa. Também aceita o relatório só de banco de horas.</p>
         <div className="timecard-dropzone-actions">
           <Button className="people-button" onClick={onPickFolder}><FolderUp className="size-4" />Carregar pasta</Button>
           <Button variant="outline" onClick={onPickFiles}><FileUp className="size-4" />Selecionar PDFs</Button>
         </div>
-        <small>Ou arraste a pasta para cá · um PDF por colaborador ou um PDF com todos</small>
+        <small>Ou arraste a pasta para cá · cartão de ponto ou banco de horas · um PDF por colaborador ou um PDF com todos</small>
       </section>
       <p className="timecard-privacy"><ShieldCheck aria-hidden="true" />Os arquivos são lidos neste navegador e não são enviados ao servidor. A análise fica nesta aba até você limpar ou fechar.</p>
     </>
@@ -343,6 +351,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   // Mesma permissão do "Registrar ausência": o servidor confere de novo em cada lançamento.
   const canLaunch = !!workspace?.data && (permissions.manage_hr_records === true || permissions.manage_schedules === true);
   const launched = result.launched || {};
+  const bankOnly = summary.bank_only;
 
   return (
     <div className="timecard">
@@ -355,16 +364,16 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
       )}
       <header className="timecard-toolbar">
         <div className="min-w-0">
-          <h2>Cartão de ponto · {fullDate(period.from)} a {fullDate(period.to)}</h2>
+          <h2>{bankOnly ? "Banco de horas" : "Cartão de ponto"} · {periodLabel(period)}</h2>
           <p>{summary.employees} colaborador(es) · {readFiles} arquivo(s) lido(s) · carregado em {clock(result.loadedAt)} neste navegador</p>
         </div>
         <div className="timecard-toolbar-actions">
           {periods.length > 1 && (
             <select aria-label="Período do cartão de ponto" className="people-field" value={period.id} onChange={(event) => { setPeriodId(event.target.value); setOpenId(""); }}>
-              {periods.map((item) => <option key={item.id} value={item.id}>{fullDate(item.from)} a {fullDate(item.to)} · {item.summary.employees}</option>)}
+              {periods.map((item) => <option key={item.id} value={item.id}>{item.summary.bank_only ? "Banco de horas " : ""}{periodLabel(item)} · {item.summary.employees}</option>)}
             </select>
           )}
-          {canLaunch && <Button className="people-button" onClick={() => setLaunching(true)}><ClipboardCheck className="size-4" />Lançar em Ausências</Button>}
+          {canLaunch && !bankOnly && <Button className="people-button" onClick={() => setLaunching(true)}><ClipboardCheck className="size-4" />Lançar em Ausências</Button>}
           <ExportReportMenu getReport={getReport} formats={["xlsx", "pdf", "csv"]} />
           <Button variant="outline" className="people-button-outline" onClick={onPickFolder}><FolderUp className="size-4" />Carregar outra pasta</Button>
           <Button variant="ghost" onClick={timecard.clear} title="Remove a análise desta aba"><Trash2 className="size-4" />Limpar</Button>
@@ -372,30 +381,34 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
       </header>
       <FileIssues files={files} duplicates={result.duplicates || []} />
 
-      <section className="timecard-kpis" aria-label="Resumo do cartão de ponto">
-        <Kpi tone="slate" icon={Users} label="Colaboradores" value={summary.employees} hint={`${fullDate(period.from)} a ${fullDate(period.to)}`} />
+      <section className="timecard-kpis" data-compact={bankOnly || undefined} aria-label="Resumo do cartão de ponto">
+        <Kpi tone="slate" icon={Users} label="Colaboradores" value={summary.employees} hint={periodLabel(period)} />
         <Kpi tone="red" icon={TrendingDown} label="Banco negativo · cobrar" value={summary.negative.count} hint={summary.negative.count ? `${formatMinutes(summary.negative.minutes)} h no total` : "Ninguém com saldo negativo"} />
         <Kpi tone="blue" icon={TrendingUp} label="Banco positivo" value={summary.positive.count} hint={summary.positive.count ? `+${formatMinutes(summary.positive.minutes)} h de crédito` : "Ninguém com crédito"} />
+        {bankOnly ? (
+          <Kpi tone="purple" icon={Scale} label="Saldo geral do banco" value={signed(summary.bank_net)} unit="h" hint={`${summary.zero} zerado(s) · soma de todos os saldos`} />
+        ) : <>
         <Kpi tone="pink" icon={CalendarX2} label="Ausências de dia inteiro" value={summary.full_absences.count} hint={`${summary.full_absences.people} pessoa(s) · ${summary.partial.count} atraso(s) e saída(s)`} />
         <Kpi tone="orange" icon={Receipt} label="Descontos em folha" value={formatMinutes(summary.discount.minutes)} unit="h" hint={summary.discount.people ? `${summary.discount.people} pessoa(s) · faltas e atrasos` : "Sem faltas ou atrasos a descontar"} />
         <Kpi tone="purple" icon={Timer} label="Horas extras" value={formatMinutes(summary.overtime.minutes)} unit="h" hint={summary.overtime.people ? `${summary.overtime.people} pessoa(s) · 50% a 100%` : "Sem horas extras"} />
+        </>}
       </section>
 
       <div className="timecard-grid">
         <PeoplePanel title="Saldo do banco de horas" description="Do mais negativo ao mais positivo · passe o mouse para ver crédito e débito do mês, clique para abrir o cartão" className="timecard-chart-panel">
           <BankChart people={summary.people} onOpen={setOpenId} />
         </PeoplePanel>
-        <PeoplePanel title="Ocorrências por tipo" description={`Acima de ${MINOR_MINUTES} min · clique para filtrar a lista`} className="timecard-types-panel">
+        {!bankOnly && <PeoplePanel title="Ocorrências por tipo" description={`Acima de ${MINOR_MINUTES} min · clique para filtrar a lista`} className="timecard-types-panel">
           <TypeBreakdown rows={summary.byType} active={typeFilter} onSelect={(type) => { setTypeFilter(type); document.getElementById("timecard-occurrences")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
           {summary.review.count > 0 && <p className="timecard-review"><AlertTriangle aria-hidden="true" />{summary.review.count} dia(s) para conferir: marcação ímpar ou dia de trabalho sem marcação.</p>}
-        </PeoplePanel>
+        </PeoplePanel>}
       </div>
 
       <label className="people-reference-search timecard-search"><Search aria-hidden="true" /><Input aria-label="Buscar colaborador no cartão de ponto" placeholder="Buscar colaborador ou matrícula" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
 
       <PeoplePanel
         title="Banco de horas"
-        description="Saldo anterior + crédito − débito do mês = saldo atual, como no rodapé de cada cartão."
+        description={bankOnly ? "Saldos como vieram no relatório de banco de horas; o que ele não traz aparece como —." : "Saldo anterior + crédito − débito do mês = saldo atual, como no rodapé de cada cartão."}
         className="people-absence-records timecard-bank"
         actions={<div className="people-absence-type-filter" role="group" aria-label="Filtrar pelo saldo">
           {[["", "Todos", summary.employees], ["negative", "Negativo", bankCounts.negative], ["positive", "Positivo", bankCounts.positive], ["zero", "Zerado", bankCounts.zero]].map(([value, label, count]) => (
@@ -413,7 +426,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
             { key: "team", label: "Equipe", render: (person) => person.team || "—" },
             { key: "previous", label: "Saldo anterior", numeric: true, render: (person) => signed(person.bank.previous) },
             { key: "credit", label: "Crédito no mês", numeric: true, render: (person) => signed(person.bank.credit) },
-            { key: "debit", label: "Débito no mês", numeric: true, render: (person) => formatMinutes(-person.bank.debit) },
+            { key: "debit", label: "Débito no mês", numeric: true, render: (person) => debitLabel(person.bank.debit) },
             { key: "balance", label: "Saldo atual", numeric: true, render: (person) => <strong className="timecard-balance">{signed(person.bank.balance)}</strong> },
             { key: "status", label: "Situação", render: (person) => <BankBadge status={person.bank.status} /> },
             { key: "open", label: "Cartão", render: (person) => <button type="button" className="timecard-icon-button" aria-label={`Ver o cartão de ${titleName(person.name)}`} title="Ver o cartão" onClick={() => setOpenId(person.id)}><Eye aria-hidden="true" /></button> },
@@ -421,7 +434,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
         />
       </PeoplePanel>
 
-      <div id="timecard-occurrences" className="timecard-anchor">
+      {!bankOnly && <div id="timecard-occurrences" className="timecard-anchor">
         <PeoplePanel
           title="Ausências, atrasos e descontos"
           description={`${occurrenceRows.length} ocorrência(s) · o lançamento mostra se as horas foram descontadas na folha ou no banco de horas`}
@@ -461,7 +474,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
             ]}
           />
         </PeoplePanel>
-      </div>
+      </div>}
 
       <details className="people-absence-method timecard-method">
         <summary>Como o sistema lê o cartão de ponto</summary>
@@ -470,6 +483,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
           <li><strong>Desconto em folha</strong> = horas de falta + horas de atraso do rodapé. Horas lançadas no banco (débito BH) não são descontadas na folha.</li>
           <li><strong>Atraso</strong> e <strong>saída antecipada</strong> comparam a primeira e a última marcação com o horário do dia. Diferenças de até {MINOR_MINUTES} min ficam ocultas por padrão.</li>
           <li><strong>Marcação incompleta</strong> (número ímpar de batidas) e dia de trabalho sem marcação ficam para conferência.</li>
+          <li><strong>Relatório só de banco de horas</strong> (sem as marcações do dia): o saldo é lido pela coluna do cabeçalho (Saldo Atual, Saldo Final) ou pelo rótulo do bloco de cada colaborador. Sem isso o arquivo aparece como não reconhecido, para não mostrar saldo errado. Se o mesmo colaborador vier no cartão de ponto do mesmo período, vale o cartão.</li>
           <li>Os PDFs são lidos neste navegador; nenhum arquivo é enviado ao servidor.</li>
         </ul>
       </details>

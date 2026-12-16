@@ -6,7 +6,7 @@ import Absences from './Absences';
 import TimecardPanel from '@/components/people/timecard/TimecardPanel';
 import { FULL_DAY, timecardPageItems } from '@/test/fixtures/timecardPage';
 
-const state = vi.hoisted(() => ({ reads: 0, commands: [], refetches: 0, data: null }));
+const state = vi.hoisted(() => ({ reads: 0, commands: [], refetches: 0, data: null, bankOnly: false }));
 vi.mock('@/hooks/usePeopleWorkspace', () => ({ usePeopleWorkspace: () => ({ data: state.data, refetch: () => { state.refetches += 1; }, scope: { id: 'LSM', generation: 1 }, user: { id: 'manager', role: 'admin', full_name: 'Gestora' } }) }));
 vi.mock('@/lib/peopleWorkspaceService', () => ({
   executePeopleCommand: async (request) => {
@@ -24,6 +24,11 @@ vi.mock('@/lib/timecard/timecardPdfReader', () => ({
   readTimecardFiles: async (files, { onProgress }) => {
     state.reads += 1;
     const { parseTimecardPage, mergeTimecards } = await import('@/lib/timecard/timecardParser');
+    if (state.bankOnly) {
+      const bank = (code, name, balance) => ({ kind: 'bank', source: 'banco.pdf', pageNumber: 1, period: { from: null, to: '2026-12-15' }, employee: { code, name, role: '', location: '', team: '', category: '' },
+        schedules: {}, days: [], totals: { bank_balance: balance, bank_previous: null, bank_credit: null, bank_debit: null }, layout: { fromHeader: true } });
+      return { cards: mergeTimecards([bank('900101', 'ANA EXEMPLO', -930), bank('900102', 'BRUNO TESTE', 270)]).cards, duplicates: [], files: [{ name: 'banco.pdf', status: 'ok', pages: 1, cards: 2, bank: 2 }] };
+    }
     onProgress?.({ done: 0, total: files.length, current: 'ponto/maria.pdf' });
     const totals = (balance, credit, debit) => [['Horas Trabalhadas', '100:00'], ['Hora Noturna', '010:00'], ['Adicional Noturno', '010:00'], ['Hora Reduzida', '001:00'], ['Horas Abonadas', '000:00'], ['Horas Falta', '000:00'],
       ['Horas Atraso', '000:00'], ['Extras 50%', '000:00'], ['Extras 60%', '000:00'], ['Extras 80%', '000:00'], ['Extras 100%', '000:00'], ['Falta Atest 1/2 Per. Manhã', '000:00'],
@@ -49,7 +54,7 @@ const mount = (path = '/ausencias?from=2026-12-01&to=2026-12-31') => render(<Mem
 const pdf = name => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 
 beforeEach(() => {
-  Object.assign(state, { reads: 0, commands: [], refetches: 0 });
+  Object.assign(state, { reads: 0, commands: [], refetches: 0, bankOnly: false });
   state.data = { sector_id: 'LSM', from: '2026-12-01', to: '2026-12-31', config: { pilot_enabled: true }, permissions: { manage_hr_records: true },
     employees: [{ id: 'maria', name: 'Maria Exemplo da Silva', corporate_id: '0900001', active: true }, { id: 'joao', name: 'João Souza', corporate_id: null, active: true }],
     employments: [{ id: 'job-maria', employee_id: 'maria', status: 'active', admission_date: '2025-01-01' }, { id: 'job-joao', employee_id: 'joao', status: 'active', admission_date: '2025-01-01' }],
@@ -153,5 +158,20 @@ describe('Ausências: cartão de ponto', () => {
     fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
     await screen.findByText('Banco negativo · cobrar', { selector: '.people-kpi-label' });
     expect(screen.queryByRole('button', { name: 'Lançar em Ausências' })).not.toBeInTheDocument();
+  });
+
+  it('reconhece o PDF só de banco de horas e mostra os saldos sem ausências nem lançamento', async () => {
+    state.bankOnly = true;
+    mount('/ausencias?vista=ponto');
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('banco.pdf')] } });
+    expect(await screen.findByRole('heading', { name: 'Banco de horas · até 15/12/2026' })).toBeInTheDocument();
+    expect(screen.getByText('Saldo geral do banco', { selector: '.people-kpi-label' }).closest('.people-kpi')).toHaveTextContent('−11:00');
+    expect(screen.queryByText('Ausências de dia inteiro', { selector: '.people-kpi-label' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Ausências, atrasos e descontos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lançar em Ausências' })).not.toBeInTheDocument();
+    const rows = within(screen.getByRole('heading', { name: 'Banco de horas' }).closest('section')).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent('Ana Exemplo');
+    expect(rows[0]).toHaveTextContent('−15:30');
+    expect(rows[0]).toHaveTextContent('—');
   });
 });

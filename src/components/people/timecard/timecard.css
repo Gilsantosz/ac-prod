@@ -182,3 +182,8 @@
 .timecard-launch-result ul { margin-top:8px; padding-left:18px; list-style:disc; font-size:12px; color:#9a3412; }
 .timecard-launch-actions { gap:8px; }
 @media (max-width:767px) { .timecard-launch-people label { grid-template-columns:1fr; } }
+
+/* Relatório só de banco de horas */
+.timecard-kpis[data-compact] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media (max-width:1100px) { .timecard-kpis[data-compact] { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.timecard-bank-note { padding:12px 14px; border-radius:10px; background:hsl(var(--muted)/.5); font-size:12px; color:hsl(var(--muted-foreground)); }
