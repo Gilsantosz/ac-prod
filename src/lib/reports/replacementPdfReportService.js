@@ -9,6 +9,10 @@ import { ptBR } from 'date-fns/locale';
 import { supabase } from '@/lib/supabaseClient';
 import { REPLACEMENT_STATUS_LABELS, REPLACEMENT_PRIORITY_LABELS, formatStageName } from '@/lib/replacementService';
 import { formatPieceFullContext } from '@/lib/pieceFormat';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
+
+// A reposição mantém a rastreabilidade física original; o código interno .REP. não aparece.
+const physicalTrace = (orig = {}, repl = {}) => orig.traceability_code || stripReplacementSuffix(repl.traceability_code) || stripReplacementSuffix(repl.piece_uid) || orig.piece_code || 'N/A';
 import { drawBrandedPdfHeader, drawBrandedPdfFooter } from '@/lib/reportBranding';
 
 /**
@@ -152,7 +156,7 @@ export async function generateReplacementPdfReport({
       ['Célula de Origem:', order.origin_cell_name || 'N/A', 'Próxima Célula:', formatStageName(order.destination_cell_name || 'Corte')],
       ['Etapa Reprovada:', formatStageName(order.rejection_stage), 'Lote:', order.lot_code || orig.general_lot_code || 'N/A'],
       ['Pedido:', load ? `${orderNumber} · Carga: ${load}` : orderNumber, 'Cliente:', order.customer_name || orig.customer_name || 'N/A'],
-      ['Código Peça Original:', orig.piece_code || 'N/A', 'Rastreio Substituta:', repl.traceability_code || repl.piece_uid || `${orig.piece_code || '0000'}-REP-R01`],
+      ['Código Peça Original:', orig.piece_code || 'N/A', 'Rastreabilidade:', physicalTrace(orig, repl)],
       ['Ambiente / Módulo:', order.environment_name || orig.environment_name || 'N/A', 'Rota Reposição:', order.route_steps ? sanitizePdfText(order.route_steps.join(' -> ')) : 'Corte']
     ];
 
@@ -224,7 +228,7 @@ export async function generateReplacementPdfReport({
       { step: '5', title: 'Motivo / Defeito Informado', desc: order.defect_name || order.reason || 'Defeito detectado na coleta', date: order.created_at },
       { step: '6', title: 'Solicitação de Reposição', desc: `Gerada ordem de reposição ${order.replacement_code}`, date: order.created_at },
       { step: '7', title: 'Aprovação da Reposição', desc: order.approved_at ? `Aprovada por ${order.approver_name || 'Gestor MES'}` : 'Aguardando Aprovação', date: order.approved_at },
-      { step: '8', title: 'Criação da Peça Substituta', desc: `Instância física substituta vinculada com Rastreio: ${repl.traceability_code || 'REP-R01'}`, date: order.approved_at || order.created_at },
+      { step: '8', title: 'Criação da Peça Substituta', desc: `Peça refeita com a rastreabilidade original: ${physicalTrace(orig, repl)}`, date: order.approved_at || order.created_at },
       { step: '9', title: 'Emissão da Etiqueta Térmica', desc: 'Impressão da etiqueta 100 x 50 mm Promob', date: order.approved_at },
       { step: '10', title: 'Entrada na Rota Produtiva', desc: 'Reinício de produção na célula de Corte', date: order.approved_at },
       { step: '11', title: 'Passagens pelas Células', desc: 'Acompanhamento de bips via coletor industrial', date: null },
@@ -437,7 +441,7 @@ export async function generateReplacementPdfReport({
       doc.setFont(undefined, 'bold');
       doc.setFontSize(6.5);
       doc.setTextColor(15, 23, 42);
-      const traceCode = repl.traceability_code || repl.piece_uid || `${orig.piece_code || '0000'}-REP-R01`;
+      const traceCode = physicalTrace(orig, repl);
       doc.text(sanitizePdfText(traceCode), columns[4].x + 1.5, centerY, { maxWidth: columns[4].width - 2 });
 
       // Coluna 5: Lote, pedido e carga

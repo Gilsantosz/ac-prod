@@ -14,6 +14,8 @@ import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { formatStructuredMeasures } from '@/lib/consultationMeasures.mjs';
 import { getPcpOrderLoadCode } from '@/lib/pcpOrderLoadService';
 import { consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
+import { replacementRouteState, withPhysicalIdentity } from '@/lib/pieceTraceability.mjs';
+import { supabase } from '@/lib/supabaseClient';
 import PieceDrawingPreview from './PieceDrawingPreview';
 import PieceIdentificationCodes from './PieceIdentificationCodes';
 import PieceConstructionDetails from './PieceConstructionDetails';
@@ -42,6 +44,20 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
     enabled: Boolean(sector?.id && batchId && orderNumber && !(replacementOrderId && piece?.pcp_order_load_code)),
     retry: false,
   });
+  // Código interno da peça original, para a reposição mostrar a mesma identificação.
+  // Leitura opcional: sem ela o código físico continua vindo do próprio registro.
+  const originalId = piece?.is_replacement && !piece?.original_piece ? piece.original_piece_id : null;
+  const original = useQuery({
+    queryKey: ['piece-original-identity', sector?.accountId, sector?.id, sector?.generation, originalId],
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.from('production_pieces').select('piece_code,traceability_code').eq('id', originalId).abortSignal(signal).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    enabled: Boolean(originalId),
+    retry: false,
+    staleTime: 300_000,
+  });
   if (!piece) return null;
   const loadCode = load.data || piece.pcp_order_load_code;
   const loadValue = loadCode ? <Link to={consultationSearchHref({ searchMode: 'load', searchText: loadCode })} className="text-primary underline underline-offset-2">{loadCode}</Link>
@@ -53,6 +69,9 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
   const route = hasPhysicalIdentity ? consultationProgress(piece, routeMode ? { routeMode } : { includeLogistics: true }) : progress;
   const activeStep = canonicalStep(piece.current_stage);
   const machining = pieceMachiningText(piece);
+  // A reposição mantém o código físico original; ela aparece só no roteiro e na situação.
+  const identity = withPhysicalIdentity(original.data ? { ...piece, original_piece: original.data } : piece);
+  const replacement = replacementRouteState(piece);
   return <>
     <DialogHeader className="piece-reference-header shrink-0 pr-8 text-left"><DialogTitle>Detalhes da peça</DialogTitle><DialogDescription className="sr-only">Identificação, origem dos destaques e roteiro produtivo.</DialogDescription><div role="group" aria-label="Visualização da peça" className="flex gap-2 pt-2"><Button size="sm" variant={view === 'details' ? 'default' : 'outline'} aria-pressed={view === 'details'} onClick={() => changeView('details')}>Detalhes</Button><Button size="sm" variant={view === '3d' ? 'default' : 'outline'} aria-pressed={view === '3d'} onClick={() => changeView('3d')}><Box className="size-4" />3D</Button></div></DialogHeader>
     <div ref={scroll} hidden={view !== 'details'} style={view !== 'details' ? { display: 'none' } : undefined} className="piece-reference-content min-h-0 overflow-y-auto overscroll-contain" data-testid="piece-details-content">
@@ -60,14 +79,14 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
         {[[Grid2X2, 'Lote', piece.general_lot_code || 'Não informado', 'Produção'],
           [FileText, 'Pedido', orderNumber || 'Não informado', piece.customer_name || piece.source_customer || 'Cliente não informado'],
           [Truck, 'Carga', loadValue, 'Expedição'],
-          [Link2, 'Rastreabilidade', piece.traceability_code || 'Sem código', piece.is_documented_missing ? 'Produto informado no CSV' : 'Identificação física'],
+          [Link2, 'Rastreabilidade', identity.traceability_code || 'Sem código', piece.is_documented_missing ? 'Produto informado no CSV' : 'Identificação física'],
           [Settings2, 'Usinagem', machining || 'Não informada', machining ? 'Programa cadastrado' : 'Sem programa informado']].map(([Icon, label, value, note]) => <div key={label} role="group" aria-label={`${label} da peça`} className="piece-reference-identifier"><span className="piece-reference-identity-icon"><Icon aria-hidden="true" /></span><div><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>)}
       </div>
       <div className="piece-reference-columns">
         <section className="piece-reference-identification piece-reference-panel" aria-label="Identificação da peça">
           <h4><Grid2X2 aria-hidden="true" />Identificação da peça</h4>
           <h3>{piece.piece_name || 'Peça sem nome'}</h3>
-          <div className="piece-reference-tags"><span>Código interno: <strong>{piece.piece_code || piece.source_item_code || 'Não informado'}</strong></span><PieceTags piece={piece} /></div>
+          <div className="piece-reference-tags"><span>Código interno: <strong>{identity.piece_code || piece.source_item_code || 'Não informado'}</strong></span><PieceTags piece={piece} /></div>
           {piece.is_documented_missing && <p className="piece-reference-source">Arquivo: <strong>{piece.source_file_name}</strong> · Linha {piece.source_row} · Item: <strong>{piece.source_item_code || 'Não informado'}</strong> · Cliente: <strong>{piece.source_customer || 'Não informado'}</strong></p>}
           {sourceOrderPiece && <Link className="piece-reference-source text-primary underline" to={`/consulta-pedidos?kind=order&id=${encodeURIComponent(sourceOrderPiece.production_order_id)}&source=pcp`}>Consultar componentes do pedido {piece.order_number} no PCP</Link>}
           <div className="piece-reference-specification">
@@ -89,17 +108,19 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
         </section>
         <div className="piece-reference-route-column">
           <section className="piece-reference-panel piece-reference-route" aria-label="Roteiro e situação"><h4><ClipboardList aria-hidden="true" />Roteiro e situação</h4>
+            {replacement && <div role="status" aria-label="Situação da reposição" data-replacement-state={replacement.done ? 'done' : 'open'} className={cn('mb-2 rounded-lg border px-3 py-2 text-xs', replacement.done ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200' : 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200')}><strong className="block text-sm">{replacement.label}</strong><span>{replacement.detail}</span></div>}
+            {piece.is_replacement && <p className="piece-reference-source mb-1 text-xs font-semibold uppercase tracking-wide">Roteiro da reposição</p>}
             <ol>{route.required_steps.map(step => {
               const pending = route.pending_steps.includes(step), active = pending && step === activeStep;
               return <li key={step} className={cn(!pending && 'is-complete', active && 'is-current')}><span className="piece-reference-route-marker" aria-hidden="true">{!pending ? <Check /> : <span />}</span><strong>{STAGE_LABELS[step] || step}{routeMode === 'extended' && ['separation', 'packaging'].includes(step) ? ' · complementar' : ''}</strong><span>{pending ? active ? piece.status === 'in_progress' ? 'Em produção' : 'Etapa atual' : 'Aguardando' : 'Concluída'}</span></li>;
             })}</ol>
             {!route.required_steps.length && <p className="piece-reference-source">Roteiro não definido: conclusão não presumida.</p>}
-            <p className="piece-reference-route-state">{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[progress.state]}</p>
+            <p className="piece-reference-route-state">{piece.is_documented_missing ? 'Faltante informado no CSV' : replacement ? `${replacement.label} · ${STATE_LABELS[progress.state]}` : STATE_LABELS[progress.state]}</p>
             {piece.is_blocked && <p className="text-sm text-destructive">{piece.block_reason || 'Peça bloqueada'}</p>}
           </section>
           <section className="piece-reference-panel piece-reference-codes"><h4><Barcode aria-hidden="true" />Códigos de identificação</h4>
-            <div className="piece-reference-code-values">{[['Código da peça', piece.piece_code || piece.source_item_code], ['Código de barras', piece.traceability_code], ['Código do cliente', piece.customer_code]].map(([label, value]) => <div key={label} role="group" aria-label={label}><span>{label}</span><strong>{value || 'Não informado'}</strong></div>)}</div>
-            {hasPhysicalIdentity ? <PieceIdentificationCodes piece={piece} embedded /> : <div><h5 className="piece-reference-source font-semibold">Item informado no CSV</h5><p className="piece-reference-source">Sem código de rastreabilidade ou programa de usinagem de uma peça física comprovada.</p></div>}
+            <div className="piece-reference-code-values">{[['Código da peça', identity.piece_code || piece.source_item_code], ['Código de barras', identity.traceability_code], ['Código do cliente', piece.customer_code]].map(([label, value]) => <div key={label} role="group" aria-label={label}><span>{label}</span><strong>{value || 'Não informado'}</strong></div>)}</div>
+            {hasPhysicalIdentity ? <PieceIdentificationCodes piece={identity} embedded /> : <div><h5 className="piece-reference-source font-semibold">Item informado no CSV</h5><p className="piece-reference-source">Sem código de rastreabilidade ou programa de usinagem de uma peça física comprovada.</p></div>}
           </section>
         </div>
       </div>

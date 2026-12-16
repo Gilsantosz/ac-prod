@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
+import { physicalTraceabilityCode } from '@/lib/pieceTraceability.mjs';
 
 const COMPACT_ROWS = 3;
 const PAGE_SIZE = 25;
@@ -31,10 +32,10 @@ export default function OrderPieceIdentifiers({ pieces = [], loading = false, er
               <thead className="bg-secondary/30 text-muted-foreground"><tr><th className="p-3">Peça</th><th className="p-3">Código de usinagem</th><th className="p-3">Código de rastreio</th></tr></thead>
               <tbody>{visible.map(piece => <tr key={piece.id} className="border-t border-border/40 align-top">
                 <td className="p-3">{onOpenPiece
-                  ? <button type="button" className="break-words text-left font-medium text-primary underline-offset-2 hover:underline" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.piece_name || ''}`.trim()} onClick={() => onOpenPiece(piece.id)}>{piece.piece_name || 'Peça sem descrição'}</button>
+                  ? <button type="button" className="break-words text-left font-medium text-primary underline-offset-2 hover:underline" aria-label={`Ver detalhes da peça ${physicalTraceabilityCode(piece) || piece.piece_name || ''}`.trim()} onClick={() => onOpenPiece(piece.id)}>{piece.piece_name || 'Peça sem descrição'}</button>
                   : <p className="break-words font-medium">{piece.piece_name || 'Peça sem descrição'}</p>}{piece.is_replacement && <p className="mt-1 text-[10px] text-muted-foreground">Reposição</p>}</td>
                 <td className="break-all p-3 font-mono font-semibold">{pieceMachiningText(piece) || 'Não informado'}</td>
-                <td className="break-all p-3 font-mono font-bold">{piece.traceability_code || 'Não informado'}</td>
+                <td className="break-all p-3 font-mono font-bold">{physicalTraceabilityCode(piece) || 'Não informado'}</td>
               </tr>)}</tbody>
             </table></div>
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Exibindo {number(offset + 1)}–{number(offset + visible.length)} de {number(pieces.length)} peças cadastradas</span>
