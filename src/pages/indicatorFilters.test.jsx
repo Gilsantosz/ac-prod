@@ -33,6 +33,13 @@ vi.mock('@/components/dashboard/GeneralLotProgressPanel', async importOriginal =
   ...await importOriginal(),
   default: ({ operational, scopeKey }) => <output data-testid="lot-scope">{JSON.stringify({ operational, scopeKey })}</output>,
 }));
+// Fluxo dos lotes (mesmas leituras da Central): vazio aqui; o teste confere o recorte pedido.
+const flowCalls = vi.hoisted(() => []);
+vi.mock('@/hooks/useShiftLotFlow', () => ({ useShiftLotFlow: (args) => {
+  flowCalls.push(args);
+  return { summary: { data: null }, routes: {}, routeErrors: {}, orders: { data: [] }, stalled: null, machineSources: { data: null },
+    replacementAgeByLot: new Map(), loading: false, error: false, updatedAt: 0 };
+} }));
 vi.mock('@/components/dashboard/GoalPeriodSummary', () => ({ default: ({ analysis }) => <output data-testid="monthly-values">{JSON.stringify(analysis.units[0] || {})}</output> }));
 vi.mock('@/components/dashboard/ExportMenu', () => ({ default: ({ entries }) => <output data-testid="dashboard-export">{JSON.stringify(entries)}</output> }));
 vi.mock('@/components/reports/ExportReportMenu', () => ({ default: ({ report, disabled }) => <output data-testid="report-export" data-disabled={disabled}>{JSON.stringify(report?.tables[0].rows || [])}</output> }));
@@ -52,6 +59,9 @@ import OEE from './OEE';
 const row = (date, cell, produced, shift = '1º Turno', extra = {}) => ({ date, cell, produced, target: produced * 2, shift, hour: '08:00', scrap: 0, downtime: 0, lot_id: `${cell}-${date}-${shift}`, ...extra });
 const entries = [row('2026-08-01', 'Corte', 10), row('2026-08-01', 'Corte', 30, '2º Turno'), row('2026-08-01', 'Bordo', 200), row('2026-08-01', 'Embalagem', 50), row('2026-08-02', 'Corte', 90), row('2025-08-01', 'Corte', 7), row('2026-08-01', 'Corte', 999, '1º Turno', { approval_status: 'reversed' })];
 const data = (testId) => JSON.parse(screen.getByTestId(testId).textContent);
+// Cards por etapa do modo dia: um por célula e unidade (Corte em chapas, Bordo em metros, demais em peças).
+const stageCard = (cell, unit = 'pieces') => document.querySelector(`[data-stage-card="${cell}"][data-unit="${unit}"]`);
+const stageValue = (cell, unit) => stageCard(cell, unit)?.querySelector('[data-stage-value]');
 function mount(Page, initialEntries = ['/'], client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={initialEntries}><Page /></MemoryRouter></QueryClientProvider>);
   return userEvent.setup();
@@ -62,6 +72,7 @@ async function selectRadix(label, text) {
 }
 beforeEach(() => {
   layout.hidden = [];
+  flowCalls.length = 0;
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
   HTMLElement.prototype.hasPointerCapture = () => false;
   HTMLElement.prototype.setPointerCapture = () => {};
@@ -89,7 +100,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     const user = mount(Dashboard, ['/?origin=manual_reports']);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
     await waitFor(() => expect(data('dashboard-export').map(e => e.source)).toEqual(['manual_daily_report']));
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.279');
+    await waitFor(() => expect(stageValue('Embalagem')).toHaveTextContent(/^2\.279$/));
     expect(screen.getByRole('button', { name: 'Relatórios manuais', exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(mocks.external).not.toHaveBeenCalled();
     await user.selectOptions(screen.getByLabelText('Origem da produção'), 'recorded');
@@ -106,13 +117,14 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
     await selectRadix('Célula do painel', 'Corte');
     await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([2096]));
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.096');
+    await waitFor(() => expect(stageValue('Corte')).toHaveTextContent(/^2\.096$/));
+    // Tocar na etapa abre a produção dela por hora: a baixa entra na hora da confirmação.
+    fireEvent.click(stageCard('Corte'));
+    expect(stageCard('Corte')).toHaveAttribute('aria-pressed', 'true');
     const hourly = JSON.parse(screen.getByTestId('hourly').querySelector('output').textContent);
     expect(hourly).toEqual([{ hour: '10:00', volume: 2096, accumulated: 2096 }]);
-    const shifts = JSON.parse(screen.getByTestId('shiftChart').querySelector('output').textContent);
-    expect(shifts.some((group) => group.name === 'Não informado no arquivo' && group.Produzido === 2096)).toBe(true);
     expect(data('physical-analysis').some((entry) => entry.source === source)).toBe(false);
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Baixa sem turno informado');
+    expect(stageCard('Corte')).toHaveTextContent('Baixa sem turno informado');
     expect(screen.getByLabelText('Origem das baixas confirmadas')).toHaveTextContent('hora indicam a confirmação');
     const query = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' })[0];
     expect(query.meta).toEqual({
@@ -131,10 +143,10 @@ describe('filtros conectados aos indicadores e gráficos', () => {
       for (let event = 0; event < 10; event++) await client.invalidateQueries({ queryKey: ['production'] });
     });
     expect(mocks.external.mock.calls).toHaveLength(before);
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.096');
+    expect(stageValue('Corte')).toHaveTextContent(/^2\.096$/);
     mocks.external.mockResolvedValue({ version: 1, entries: [{ ...csv, produced: 2097, pieces_quantity: 2097 }], cutting: [], coverage: {}, warnings: [] });
     await act(async () => { expect(await invalidateExternalPackagingQueries(client)).toBe(true); });
-    await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.097'));
+    await waitFor(() => expect(stageValue('Corte')).toHaveTextContent(/^2\.097$/));
     expect(mocks.external.mock.calls).toHaveLength(before + activeCsvQueries.length);
     expect(mocks.external.mock.calls.slice(before).map(([, , options]) => options.dateRange))
       .toEqual(expect.arrayContaining(activeCsvQueries.map(active => active.queryKey.at(-1))));
@@ -180,7 +192,11 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Baixas por CSV e encerramento administrativo pendentes.');
     await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([10, 30]));
     expect(data('physical-analysis').map((entry) => entry.produced)).toEqual([10, 30]);
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Indisponível');
+    // O volume dos apontamentos continua visível; o percentual da meta fica suspenso até as baixas voltarem.
+    expect(stageValue('Corte', 'sheets')).toHaveTextContent(/^40$/);
+    expect(stageCard('Corte', 'sheets')).toHaveTextContent('Indisponível');
+    expect(stageCard('Corte', 'sheets').querySelector('[data-stage-reason="unavailable"]')).not.toBeNull();
+    expect(stageCard('Corte', 'sheets')).not.toHaveTextContent('% da meta');
   });
 
   it('Painel aplica dia, turno, célula, unidade e ano aos gráficos e às exportações', async () => {
@@ -192,10 +208,17 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(JSON.parse(screen.getByTestId('hourly').querySelector('output').textContent)[0].volume).toBe(40);
     await selectRadix('Turno do painel', '1º Turno');
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([10]));
-    await user.click(screen.getByRole('button', { name: 'metros', exact: true }));
+    // Tocar na etapa escolhe a unidade da exportação e do gráfico por hora (antes, a aba "metros").
+    await user.click(stageCard('Bordo', 'meters'));
     expect(data('dashboard-export').map(e => e.produced)).toEqual([200]);
-    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
-    expect(screen.getByTestId('realtimeProgress')).toHaveTextContent('200 / 400 metros');
+    expect(stageCard('Bordo', 'meters')).toHaveAttribute('aria-pressed', 'true');
+    expect(stageCard('Bordo', 'meters')).toHaveTextContent('50% da meta de 400 metros');
+    // Dia já encerrado: fecha como meta não alcançada, sem projeção de ritmo.
+    expect(stageCard('Bordo', 'meters')).toHaveTextContent('Meta não alcançada');
+    expect(screen.getByRole('region', { name: 'Resumo do dia' })).toHaveTextContent('Etapas com meta atingida0de 3dia encerrado');
+    expect(JSON.parse(screen.getByTestId('hourly').querySelector('output').textContent)[0].volume).toBe(200);
+    // Dia que não é hoje: a faixa de lotes em andamento e a matriz não aparecem.
+    expect(screen.queryByTestId('lotMatrix')).not.toBeInTheDocument();
     await selectRadix('Célula do painel', 'Corte');
     expect(data('dashboard-export').map(e => e.produced)).toEqual([10]);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-02' } });
@@ -230,29 +253,28 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: REPORT_TIME_ZONE });
     mocks.production.mockResolvedValue(entries.filter(e => e.date === '2026-08-01').map(e => ({ ...e, date: today })));
     const user = mount(() => <Dashboard kioskModeOverride />);
-    await screen.findByTestId('executive-kpis');
-    // Production follows the chosen cell. The current operational lot panel
-    // keeps its authorized sector scope independently of these time/unit filters.
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^40$/);
-    fireEvent.click(screen.getByRole('button', { name: 'Próximo', exact: true }));
-    // The reference TV layout starts with production charts; the operational lot
-    // panel remains reachable through the same page controls.
-    for (let page = 0; page < 10 && !screen.queryByTestId('lot-scope'); page += 1)
+    // A TV do dia passa pelas páginas do fluxo; a de etapas segue a célula escolhida.
+    for (let page = 0; page < 10 && !document.querySelector('.lf-flow-tv-stages'); page += 1)
       await user.click(screen.getByRole('button', { name: 'Próximo', exact: true }));
-    await waitFor(() => expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' }));
+    await waitFor(() => expect(stageValue('Corte', 'sheets')).toHaveTextContent(/^40$/));
+    expect(stageValue('Bordo', 'meters')).toHaveTextContent(/^200$/);
     await selectRadix('Célula do quiosque', 'Bordo');
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^200$/);
-    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
+    await waitFor(() => expect(stageCard('Corte', 'sheets')).toBeNull());
+    expect(stageValue('Bordo', 'meters')).toHaveTextContent(/^200$/);
     await selectRadix('Célula do quiosque', 'Todas as células');
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^40$/);
-    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
+    await waitFor(() => expect(stageValue('Corte', 'sheets')).toHaveTextContent(/^40$/));
+    expect(document.querySelectorAll('[data-stage-card]')).toHaveLength(3);
+    // Os lotes do dia mantêm o setor autorizado, independentemente da célula da TV.
+    expect(flowCalls.at(-1)).toMatchObject({ scope: expect.objectContaining({ id: 'all' }), lots: true, withMachines: true });
   });
   it('modo TV mantém as baixas nos cards e gráficos sem mostrar o aviso de CSV', async () => {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: REPORT_TIME_ZONE });
     mocks.production.mockResolvedValue([row(today, 'Corte', 40, '1º Turno', { metric_unit: 'pieces', pieces_quantity: 40, source: 'collection_fabric_v3' })]);
     mocks.external.mockResolvedValue({ version: 1, entries: [{ id: 'csv-tv', date: today, hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv', entry_mode: 'external_completion', produced: 100, pieces_quantity: 100, metric_unit: 'pieces', is_additive: true, _externalCompletion: true }], cutting: [], coverage: {}, warnings: ['Data da conciliação'] });
     const user = mount(() => <Dashboard kioskModeOverride />);
-    await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^140$/));
+    for (let page = 0; page < 10 && !document.querySelector('.lf-flow-tv-stages'); page += 1)
+      await user.click(screen.getByRole('button', { name: 'Próximo', exact: true }));
+    await waitFor(() => expect(stageValue('Corte')).toHaveTextContent(/^140$/));
     expect(screen.queryByLabelText('Origem das baixas confirmadas')).not.toBeInTheDocument();
     expect(screen.queryByText('Informações das baixas por CSV')).not.toBeInTheDocument();
     expect(screen.queryByText(/Os cards e gráficos somam/)).not.toBeInTheDocument();
@@ -262,15 +284,17 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     const user = mount(Dashboard);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([10, 30]));
-    await user.click(screen.getByRole('button', { name: 'metros', exact: true }));
+    await user.click(stageCard('Bordo', 'meters'));
     expect(data('dashboard-export').map(e => e.produced)).toEqual([200]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Setor do painel' }), 'packing');
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([50]));
-    expect(screen.getByRole('button', { name: 'peças', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'metros', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    // A etapa de metros não existe no novo setor: volta para a unidade com produção.
+    expect(stageCard('Bordo', 'meters')).toBeNull();
+    expect(stageValue('Embalagem')).toHaveTextContent(/^50$/);
     expect(mocks.production).toHaveBeenCalledWith('2026-08-01', 'disabled', expect.objectContaining({ cellNames: ['Embalagem'] }));
     expect(mocks.quality).toHaveBeenCalledWith('2026-08-01', 'disabled', expect.objectContaining({ cellNames: ['Embalagem'] }));
-    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:packing' });
+    // Os lotes do dia seguem o setor escolhido; em um dia que não é hoje, não há lotes em andamento.
+    expect(flowCalls.at(-1)).toMatchObject({ userId: 'filter-test-admin', scope: expect.objectContaining({ id: 'packing' }), lots: false });
   });
 
   it('Relatórios mantém gráficos, tabela e arquivo no recorte e não troca a unidade quando ele está vazio', async () => {

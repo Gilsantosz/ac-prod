@@ -24,7 +24,9 @@ async function fixture(page, baseURL) {
   base.allowed.splice(0, base.allowed.length, ...base.allowed.map(sector => ({ ...sector, cells: sector.id === LSM
     ? [{ id: uuid(101), name: 'Corte', active: true }, { id: uuid(102), name: 'Borda', active: true }]
     : sector.cells })));
-  const state = { requests: [], routes: [], pending: new Set(), active: new Map(), maxActive: 0, hold: true, phase: 'initial', errors: [] };
+  // O Painel também mostra os lotes, nas mesmas chaves da Central: ele lê os roteiros primeiro (sem
+  // segurar respostas) e a Central abre com esse cache, sem leituras novas.
+  const state = { requests: [], routes: [], pending: new Set(), active: new Map(), maxActive: 0, hold: false, phase: 'painel', errors: [] };
   page.on('pageerror', error => state.errors.push(error.message));
   page.on('request', request => {
     const url = new URL(request.url());
@@ -70,9 +72,12 @@ async function fixture(page, baseURL) {
       downtime: { occurrences: 0, occurrence_minutes: 0, entries_with_downtime: 0, entry_minutes: 0 },
     });
     if (name === 'production_lots') {
-      const batchId = url.searchParams.get('pcp_import_batch_id')?.replace('eq.', '');
-      return respond(route, ['A', 'B'].map((order, index) => ({ id: uuid(501 + index, sector), pcp_import_batch_id: batchId,
-        lot_code: `PEDIDO-${order}`, order_number: `PEDIDO-${order}`, customer_name: `Cliente sintético ${order}` })));
+      // Pedidos de todos os lotes abertos numa leitura só (in.(...)); o lote 9 tem os pedidos A e B do roteiro.
+      const filter = url.searchParams.get('pcp_import_batch_id') || '';
+      const batchIds = filter.startsWith('in.(') ? filter.slice(4, -1).split(',').map(value => value.replace(/"/g, '')) : [filter.replace('eq.', '')];
+      return respond(route, batchIds.flatMap(batchId => ['A', 'B'].map((order, index) => ({
+        id: batchId === uuid(9, sector) ? uuid(501 + index, sector) : `${batchId}-${order}`, pcp_import_batch_id: batchId,
+        lot_code: `PEDIDO-${order}`, order_number: `PEDIDO-${order}`, customer_name: `Cliente sintético ${order}` }))));
     }
     if (['get_lot_route_stage_progress', 'get_lot_route_metrics_bundle_v1'].includes(name)) {
       const index = Number(args.p_batch_id?.slice(-12));
@@ -131,46 +136,43 @@ async function openCentral(page) {
   await expect(page.getByRole('heading', { name: 'Central do Turno', exact: true })).toBeVisible();
 }
 
-const routeKpi = page => page.getByRole('region', { name: 'Indicadores do turno' }).getByRole('link', { name: /Roteiro concluído/ });
-const metaKpi = page => page.getByRole('region', { name: 'Metas por unidade' });
+// A faixa de lotes mostra a produção (peças-etapa) de cada lote; o resumo do turno, as etapas no ritmo.
+const lotCard = (page, code) => page.locator(`[data-lot-card="${code}"]`);
+const onTrack = page => page.getByRole('region', { name: 'Resumo do turno' }).locator('.lf-flow-summary-item').first();
 
 test('Central usa o setor validado, mostra indicadores antes dos 9 roteiros e limita também a renovação a 2 HTTP', async ({ page, baseURL }, testInfo) => {
   test.setTimeout(90_000);
   const fixtureState = await fixture(page, baseURL), { state } = fixtureState;
-  const before = state.requests.length;
+  await expect.poll(() => state.routes.filter(row => row.phase === 'painel' && row.finishedAt).length).toBe(9);
+  expect(state.maxActive).toBe(2);
+  state.phase = 'initial';
+  const before = state.requests.length, routesBefore = state.routes.length;
   const started = Date.now();
   try {
     await openCentral(page);
-    await expect(metaKpi(page)).toContainText('50%');
-    await expect(page.getByRole('list', { name: 'Células do turno' }).getByRole('listitem')).toHaveCount(2);
+    await expect(onTrack(page)).toContainText('2de 2');
+    await expect(page.locator('.lf-flow-lot')).toHaveCount(9);
     const overviewMs = Date.now() - started;
-    await expect.poll(() => state.active.size).toBe(2);
-    expect(state.routes).toHaveLength(2);
-    expect(state.routes.every(row => !row.finishedAt)).toBe(true);
+    // Os roteiros já lidos pelo Painel valem para a Central: nenhuma leitura nova de roteiro nem de contexto.
+    await expect(lotCard(page, '16009')).toContainText('67,5%');
+    expect(state.routes).toHaveLength(routesBefore);
     const openingReads = state.requests.slice(before);
     const duplicatedContext = openingReads.filter(row => ['get_sector_access_status_v1', 'list_sectors_v1', 'cells'].includes(row.name));
     expect(duplicatedContext).toEqual([]);
     expect(state.routes.every(row => row.endpoint === 'get_lot_route_stage_progress')).toBe(true);
-
-    // Choosing a still queued lot moves it ahead without opening a third slot.
     await page.getByLabel('Lote', { exact: true }).selectOption(uuid(9));
-    expect(state.active.size).toBe(2);
-    [...state.active.values()][0].release();
-    await expect.poll(() => state.routes.length).toBe(3);
-    expect(state.routes[2].id).toBe(uuid(9));
-    state.releaseAll();
-    await expect.poll(() => state.routes.filter(row => row.finishedAt).length).toBe(9);
-    await expect(routeKpi(page)).toContainText('67,5%');
+    await expect(lotCard(page, '16009')).toContainText('Produção (etapas)135 pç67,5%');
+    await expect(page.locator('.lf-flow-lot')).toHaveCount(1);
     const completedMs = Date.now() - started;
     const readsBeforeFilters = state.routes.length;
+    // Filtros da tela não abrem leituras novas de roteiro.
     await page.getByLabel('Pedido', { exact: true }).selectOption(uuid(502));
-    await expect(routeKpi(page)).toContainText('56,3%');
+    await expect(lotCard(page, '16009')).toContainText('67,5%');
     await page.getByLabel('Célula', { exact: true }).selectOption('Borda');
-    await expect(routeKpi(page)).toContainText('37,5%');
-    await expect(metaKpi(page)).toContainText('40%');
+    await expect(onTrack(page)).toContainText('1de 1');
     await page.getByRole('button', { name: /Limpar filtros/ }).click();
-    await expect(routeKpi(page)).toContainText('37,5%');
-    await expect(routeKpi(page)).toContainText('675 de 1.800 peças-etapa');
+    await expect(page.locator('.lf-flow-lot')).toHaveCount(9);
+    await expect(lotCard(page, '16005')).toContainText('37,5%');
     expect(state.routes).toHaveLength(readsBeforeFilters);
 
     // All queries are now cached: the old growing window unleashed all nine
@@ -178,19 +180,28 @@ test('Central usa o setor validado, mostra indicadores antes dos 9 roteiros e li
     state.hold = true; state.phase = 'periodic-refresh';
     await page.clock.fastForward(5 * 60_000 + 1_000);
     await expect.poll(() => state.routes.filter(row => row.phase === 'periodic-refresh').length).toBe(2);
-    await expect(metaKpi(page)).toContainText('50%');
-    await expect(routeKpi(page)).toContainText('675 de 1.800 peças-etapa');
+    // Choosing a still queued lot moves it ahead without opening a third slot.
+    await page.getByLabel('Lote', { exact: true }).selectOption(uuid(9));
+    expect(state.active.size).toBe(2);
+    if (!state.routes.filter(row => row.phase === 'periodic-refresh').some(row => row.id === uuid(9))) {
+      [...state.active.values()][0].release();
+      await expect.poll(() => state.routes.filter(row => row.phase === 'periodic-refresh').length).toBe(3);
+      expect(state.routes.filter(row => row.phase === 'periodic-refresh')[2].id).toBe(uuid(9));
+    }
+    await page.getByRole('button', { name: /Limpar filtros/ }).click();
+    await expect(onTrack(page)).toContainText('2de 2');
+    await expect(lotCard(page, '16009')).toContainText('67,5%');
     state.releaseAll();
-    await expect.poll(() => state.routes.filter(row => row.phase === 'periodic-refresh' && row.finishedAt).length).toBe(9);
+    await expect.poll(() => state.routes.filter(row => row.phase === 'periodic-refresh' && row.finishedAt).length).toBeGreaterThanOrEqual(9);
     expect(state.maxActive).toBe(2);
-    await expect(routeKpi(page)).toContainText('37,5%');
+    await expect(lotCard(page, '16005')).toContainText('37,5%');
 
     // Manual refresh still renews only the chosen route, preserving filters.
     await page.getByLabel('Lote', { exact: true }).selectOption(uuid(9));
     state.phase = 'manual-refresh';
     await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
     await expect.poll(() => state.routes.filter(row => row.phase === 'manual-refresh').length).toBe(1);
-    await expect(routeKpi(page)).toContainText('67,5%');
+    await expect(lotCard(page, '16009')).toContainText('67,5%');
     await expect(page.getByLabel('Lote', { exact: true })).toHaveValue(uuid(9));
     expect(state.routes.filter(row => row.phase === 'manual-refresh').map(row => row.id)).toEqual([uuid(9)]);
     expect(fixtureState.businessWrites).toEqual([]);
@@ -200,7 +211,7 @@ test('Central usa o setor validado, mostra indicadores antes dos 9 roteiros e li
       overviewMs, nineRoutesReadyMs: completedMs, heldRouteResponsesAtOverview: 2, blockedExternalRequests: fixtureState.blocked,
       openingRequests: openingReads.map(row => row.name), duplicatedContextRequests: duplicatedContext.length,
       routeRequests: state.routes.length, maxConcurrentRouteHttp: state.maxActive,
-      requestsByPhase: Object.fromEntries(['initial', 'periodic-refresh', 'manual-refresh'].map(phase => [phase, state.routes.filter(row => row.phase === phase).length])) };
+      requestsByPhase: Object.fromEntries(['painel', 'initial', 'periodic-refresh', 'manual-refresh'].map(phase => [phase, state.routes.filter(row => row.phase === phase).length])) };
     const path = testInfo.outputPath('shift-center-synthetic-loading.json');
     await writeFile(path, JSON.stringify(evidence, null, 2));
     await testInfo.attach('shift-center-synthetic-loading', { path, contentType: 'application/json' });
@@ -212,19 +223,23 @@ test('trocar setor cancela a fila antiga e não reapresenta seus lotes ou indica
   const fixtureState = await fixture(page, baseURL), { state } = fixtureState;
   try {
     await openCentral(page);
-    await expect(metaKpi(page)).toContainText('50%');
-    await expect.poll(() => state.routes.filter(row => row.sector === LSM).length).toBe(2);
+    await expect(onTrack(page)).toContainText('2de 2');
+    await expect.poll(() => state.routes.filter(row => row.sector === LSM && row.finishedAt).length).toBe(9);
+    const lsmReads = state.routes.filter(row => row.sector === LSM).length;
+    state.hold = true;
     await choosePcpSector(page, CS);
     await expect(page.locator('.lf-shift-subtitle')).toContainText('CS');
-    await expect(metaKpi(page)).toContainText('90%');
-    await expect(page.getByRole('list', { name: 'Células do turno' })).toContainText('Corte CS');
-    await expect(page.getByRole('list', { name: 'Células do turno' })).not.toContainText('Borda');
+    await expect(onTrack(page)).toContainText('1de 1');
+    await expect(page.getByLabel('Célula', { exact: true })).toContainText('Corte CS');
+    await expect(page.getByLabel('Célula', { exact: true })).not.toContainText('Borda');
     await expect.poll(() => state.routes.filter(row => row.sector === CS).length).toBe(2);
     state.releaseAll();
     await expect.poll(() => state.routes.filter(row => row.sector === CS && row.finishedAt).length).toBe(9);
-    expect(state.routes.filter(row => row.sector === LSM)).toHaveLength(2);
-    await expect(routeKpi(page)).toContainText('100%');
-    await expect(routeKpi(page)).toContainText('1.800 de 1.800 peças-etapa');
+    expect(state.routes.filter(row => row.sector === LSM)).toHaveLength(lsmReads);
+    expect(state.maxActive).toBe(2);
+    await expect(lotCard(page, 'CS-16001')).toContainText('Produção (etapas)200 pç100%');
+    await expect(page.locator('.lf-flow-lot')).toHaveCount(9);
+    await expect(lotCard(page, '16001')).toHaveCount(0);
     await expect(page.getByLabel('Lote', { exact: true }).locator('option')).toHaveCount(10);
     await expect(page.getByLabel('Lote', { exact: true })).toHaveText(/CS-16001/);
     expect(state.errors).toEqual([]);

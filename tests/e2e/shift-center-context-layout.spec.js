@@ -60,14 +60,15 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     test.setTimeout(90_000);
     await page.setViewportSize(viewport);
     const { state, businessWrites, blocked } = await setup(page, baseURL);
-    const table = page.getByRole('table', { name: 'Meta e realizado por unidade' });
-    await expect(table.locator('[data-unit="pieces"]')).toContainText('1005050%');
-    await expect(table.locator('[data-unit="sheets"]')).toContainText('10550%');
-    await expect(table.locator('[data-unit="meters"]')).toContainText('3006020%');
+    // Metas por unidade (com a meta por máquina do Bordo) seguem na passagem de turno, na mesma base do Painel.
+    const handover = page.getByLabel('Texto da passagem de turno', { exact: true });
+    await expect(handover).toContainText('Peças: 50 de 100 (50%)');
+    await expect(handover).toContainText('Chapas: 5 de 10 (50%)');
+    await expect(handover).toContainText('Metros: 60 de 300 (20%)');
+    await expect(page.getByRole('region', { name: 'Resumo do turno' })).toContainText('Etapas no ritmo');
     await expect(panel(page, 'machines')).toContainText('LOTE-14001');
     await expect(panel(page, 'machines')).toContainText('PED-780025');
     await expect(panel(page, 'machines')).toContainText('PED-147295');
-    expect(await table.evaluate(t => t.getBoundingClientRect().bottom <= t.closest('[data-panel-id]').getBoundingClientRect().bottom)).toBe(true);
     await page.clock.runFor(1800);
     await page.screenshot({ path: testInfo.outputPath(`central-inicial-${viewport.width}.png`) });
     await panel(page, 'machines').scrollIntoViewIfNeeded();
@@ -79,8 +80,8 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByLabel('Célula', { exact: true }).selectOption('Bordo');
     await expect(panel(page, 'machines')).not.toContainText('Serra de teste');
     await expect(panel(page, 'machines')).toContainText('Bordadeira de teste');
-    await expect(table.locator('[data-unit="pieces"]')).toContainText('Peças—0');
-    await expect(table.locator('[data-unit="meters"]')).toContainText('3006020%');
+    await expect(handover).not.toContainText('Peças:');
+    await expect(handover).toContainText('Metros: 60 de 300 (20%)');
     await page.getByRole('button', { name: /Limpar filtros/ }).click();
     // The same organizer as the Dashboard is usable by touch and keyboard.
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
@@ -96,23 +97,17 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     expect(state.writes.every(p => Object.keys(p).join(',') === 'shift_center_layout')).toBe(true);
     expect(state.profile.dashboard_layout).toEqual({ order: ['hourly', 'kpis'], hidden: ['weeklyTrend'] });
     // Resize via edge keyboard interaction; desktop also exercises dragging.
-    const edge = panel(page, 'goals').getByRole('button', { name: 'Redimensionar pela borda inferior. Use as setas do teclado.', exact: true });
+    const edge = panel(page, 'attention').getByRole('button', { name: 'Redimensionar pela borda inferior. Use as setas do teclado.', exact: true });
     await edge.focus(); await edge.press('ArrowDown');
-    await expect.poll(() => state.profile.shift_center_layout.grid.goals.h).toBe(7);
+    await expect.poll(() => state.profile.shift_center_layout.grid.attention.h).toBe(18);
+    expect(state.profile.shift_center_layout.layoutVersion).toBe(2);
     if (viewport.width > 1000) {
       // Sem alça nem barra de botões visíveis: o painel é arrastado pelo título.
-      await panel(page, 'routeKpi').hover();
-      await expect(panel(page, 'routeKpi').getByRole('button', { name: /^Reposicionar/ })).toHaveCSS('opacity', '0');
-      await expect(panel(page, 'routeKpi').getByRole('group', { name: /Controles de layout/ })).toHaveCount(0);
-      // Cartão de indicador (link inteiro): arrasta pela zona invisível da borda superior.
-      const handle = panel(page, 'routeKpi').getByRole('button', { name: /^Reposicionar/ });
-      await handle.scrollIntoViewIfNeeded();
-      const box = await handle.boundingBox(), old = state.writes.length;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down(); await page.mouse.move(box.x - 180, box.y + 240, { steps: 16 }); await page.mouse.up();
-      await expect.poll(() => state.writes.length).toBeGreaterThan(old);
+      await panel(page, 'separation').hover();
+      await expect(panel(page, 'separation').getByRole('button', { name: /^Reposicionar/ })).toHaveCSS('opacity', '0');
+      await expect(panel(page, 'separation').getByRole('group', { name: /Controles de layout/ })).toHaveCount(0);
       // Painel com título: arrasta pelo próprio título.
-      const title = panel(page, 'routeStages').getByRole('heading', { name: 'Roteiro produtivo por etapa' });
+      const title = panel(page, 'blocks').getByRole('heading', { name: 'Bloqueios', exact: true });
       await title.scrollIntoViewIfNeeded();
       const titleBox = await title.boundingBox(), beforeTitle = state.writes.length;
       await page.mouse.move(titleBox.x + 20, titleBox.y + titleBox.height / 2);
@@ -122,9 +117,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const saved = structuredClone(state.profile.shift_center_layout);
     await page.reload();
     await expect(page.getByRole('button', { name: 'Layout', exact: true })).toBeEnabled();
-    await expect(panel(page, 'goals')).toBeVisible();
+    await expect(panel(page, 'attention')).toBeVisible();
     const actualOrder = await grid(page).locator('[data-panel-id]').evaluateAll(nodes => nodes.map(n => n.dataset.panelId));
-    expect(actualOrder).toEqual(saved.order.filter(id => id !== 'orders'));
+    expect(actualOrder).toEqual(saved.order);
     await page.screenshot({ path: testInfo.outputPath(`central-${viewport.width}.png`), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect(state.errors).toEqual([]);

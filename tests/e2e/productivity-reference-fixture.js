@@ -12,8 +12,23 @@ const entries = productivityCells.map((cell, index) => ({ id: `reference-product
   cell: cell.name, shift: index === 2 ? '2º Turno' : '1º Turno', hour: `${8 + index * 2}:00`,
   metric_unit: 'pieces', produced: produced[index], pieces_quantity: produced[index], target: targets[index],
   downtime: [5, 5, 4, 4][index], scrap: 0, source: 'collector', entry_mode: 'scan', approval_status: 'valid',
-  created_at: `${PRODUCTIVITY_DATE}T12:00:00Z`,
+  created_at: `${PRODUCTIVITY_DATE}T12:00:00Z`, ...(index === 0 ? { pcp_import_batch_id: 'reference-lot-0' } : {}),
 }));
+// Fluxo dos lotes (faixa de lotes, roteiro por pedido e Modo TV): 1001 e 1002 em produção, 1003 na fila do corte.
+const stage = (code, required, completed, replacement = 0) => ({ stage_code: code, required_pieces: required, completed_pieces: completed, replacement_pending_pieces: replacement });
+export const referenceLots = [800, 600, 400].map((total, index) => ({ batch_id: `reference-lot-${index}`, code: String(1001 + index), total_parts: total,
+  completed_parts: [620, 410, 0][index], pending_parts: total - [620, 410, 0][index], progress_percent: [77.5, 68.33, 0][index],
+  total_operations: total, completed_operations: [620, 410, 0][index], customers_count: 2, created_at: `2026-10-2${7 + index}T12:00:00Z` }));
+const orderStages = { 'reference-lot-0': { 'reference-order-1': [stage('cut', 500, 500), stage('drill', 500, 500), stage('separation', 500, 300), stage('packaging', 500, 100)],
+  'reference-order-2': [stage('cut', 300, 300), stage('drill', 300, 280, 4), stage('separation', 300, 0), stage('packaging', 300, 0)] },
+'reference-lot-1': { 'reference-order-3': [stage('cut', 400, 400), stage('drill', 400, 400), stage('separation', 400, 0), stage('packaging', 400, 0)],
+  'reference-order-4': [stage('cut', 200, 200), stage('drill', 200, 90), stage('separation', 200, 0), stage('packaging', 200, 0)] },
+'reference-lot-2': { 'reference-order-5': [stage('cut', 400, 0), stage('drill', 400, 0), stage('separation', 400, 0), stage('packaging', 400, 0)] } };
+const batchStages = orders => ['cut', 'drill', 'separation', 'packaging'].map(code => { const rows = Object.values(orders).flat().filter(row => row.stage_code === code);
+  return stage(code, rows.reduce((sum, row) => sum + row.required_pieces, 0), rows.reduce((sum, row) => sum + row.completed_pieces, 0), rows.reduce((sum, row) => sum + row.replacement_pending_pieces, 0)); });
+export const referenceRoutes = Object.fromEntries(Object.entries(orderStages).map(([id, orders]) => [id, { batch_id: id, batch_stages: batchStages(orders), lot_stages: orders }]));
+const referenceOrders = Object.entries(orderStages).flatMap(([batch, orders]) => Object.keys(orders).map(id => ({ id, lot_code: `L-${id.slice(-1)}`,
+  order_number: String(147000 + Number(id.slice(-1))), customer_name: `Cliente ${id.slice(-1)}`, pcp_import_batch_id: batch })));
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: {
   'content-range': Array.isArray(body) ? body.length ? `0-${body.length - 1}/${body.length}` : '*/0' : '0-0/1',
   'access-control-expose-headers': 'content-range',
@@ -74,6 +89,14 @@ export async function productivityReferenceFixture(page, baseURL) {
       ] });
       return json(route, batchPart(manifest, TEST_BATCH_A, metrics));
     }
+    if (name === 'get_shift_center_summary_v1') return json(route, { version: 1, date: PRODUCTIVITY_DATE, as_of: `${PRODUCTIVITY_DATE}T12:00:00Z`, lots: referenceLots,
+      replacements: { open: 1, delayed: 0, oldest_at: `${PRODUCTIVITY_DATE}T10:00:00Z`, by_lot: [{ general_lot_code: '1001', lot_code: 'L-2', order_number: '147002',
+        customer_name: 'Cliente 2', open: 1, oldest_at: `${PRODUCTIVITY_DATE}T10:00:00Z` }], by_cell: [{ cell: 'Usinagem', open: 1 }] },
+      quality: { open: 0, critical: 0, overdue: 0 }, collection: [], downtime: { occurrences: 0, occurrence_minutes: 0, entries_with_downtime: 4, entry_minutes: 18 } });
+    if (name === 'get_lot_route_stage_progress') return json(route, referenceRoutes[args.p_batch_id] || { batch_id: args.p_batch_id, batch_stages: [], lot_stages: {} });
+    if (name === 'production_lots' && url.searchParams.get('select')?.includes('pcp_import_batch_id')) return json(route, referenceOrders);
+    if (name === 'production_pieces' && url.searchParams.get('select')?.includes('current_stage')) return json(route, []);
+    if (name === 'get_shift_machine_status_v1') return json(route, { version: 1, date: PRODUCTIVITY_DATE, machines: [], events: [], downtimes: [] });
     if (name === 'get_dashboard_external_completion_metrics_v1') return json(route, { version: 1, entries: [], cutting: [], coverage: {}, warnings: [] });
     if (name === 'get_production_refresh_revision_v1') return json(route, {
       version: 1, sector_id: LSM, enabled: true, tables: { promob_import_batches: String(audit.revision) },

@@ -100,11 +100,13 @@ try {
     await page.getByRole('combobox',{name:'Período do painel'}).click();
     await page.getByRole('option',{name:'Dia',exact:true}).click();
     await page.getByLabel('Data do painel').fill('2026-09-21');
-    await page.waitForFunction(()=>document.querySelector('[data-kpi="target"]')?.textContent.includes('3.000'));
-    await page.waitForFunction(()=>document.querySelector('[data-kpi="attainment"]')?.textContent.includes('33,3%'));
-    const kpi=(field)=>page.locator(`[data-kpi="${field}"]`);
-    assert.match(await kpi('produced').innerText(),/1\.000/);
-    assert.match(await kpi('attainment').innerText(),/33,3%/);
+    // Card da etapa na unidade dela: Bordo em metros, meta do cadastro contada uma vez.
+    const cardSelector=unit=>`[data-stage-card="Bordo"][data-unit="${unit}"]`;
+    const card=unit=>page.locator(cardSelector(unit));
+    const cardHas=(unit,text)=>page.waitForFunction(([selector,value])=>document.querySelector(selector)?.textContent.includes(value),[cardSelector(unit),text]);
+    await cardHas('meters','33,3% da meta de 3.000 metros');
+    assert.equal(await card('meters').locator('[data-stage-value]').innerText(),'1.000');
+    assert.match(await card('meters').innerText(),/33,3% da meta de 3\.000 metros/);
     assert.equal(await page.getByRole('button',{name:'Exportar',exact:true}).count(),1);
     const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal page overflow');
     await noOverflow();
@@ -114,7 +116,7 @@ try {
     for(const dark of [false,true]){
       await page.evaluate(d=>document.documentElement.classList.toggle('dark',d),dark);
       await page.waitForTimeout(400);
-      await page.locator('[data-testid="executive-kpis"]').screenshot({path:path.join(artifacts,`kpis-${width}-${dark?'dark':'light'}.png`)});
+      await page.locator('.lf-flow-stages').screenshot({path:path.join(artifacts,`kpis-${width}-${dark?'dark':'light'}.png`)});
     }
     await page.evaluate(()=>document.documentElement.classList.remove('dark'));
     // Click the real export menu and reopen the file. Two reads, one daily target.
@@ -141,32 +143,34 @@ try {
     assert.equal(historicalOrigin,true);
     // Simulate a registry mutation using the existing invalidation namespace.
     await page.evaluate(async()=>{window.goalFixture.goals[0].target=2000;await window.goalQueryClient.invalidateQueries({queryKey:['dailyGoals']});});
-    await page.waitForFunction(()=>document.querySelector('[data-kpi="attainment"]')?.textContent.includes('50%'));
-    assert.match(await kpi('target').innerText(),/2\.000/);
+    await cardHas('meters','50% da meta de 2.000 metros');
     // A failed refetch must not say there are no registered goals, or show 50%.
     await page.evaluate(async()=>{window.goalFixture.failGoals=true;await window.refreshGoalFixture();});
     await page.getByRole('alert').filter({hasText:'metas ou o calendário'}).waitFor();
-    assert.match(await kpi('attainment').innerText(),/Indisponível/);
+    await page.waitForFunction(selector=>document.querySelector(`${selector} [data-stage-reason="unavailable"]`),cardSelector('meters'));
+    assert.match(await card('meters').innerText(),/Indisponível/);
+    assert.doesNotMatch(await card('meters').innerText(),/% da meta/);
     assert.equal(await page.getByRole('button',{name:'Exportar',exact:true}).isDisabled(),true);
     // Restore and test the known volume protocol, without manufacturing meters.
     await page.evaluate(async()=>{window.goalFixture.failGoals=false;window.goalFixture.entries=window.goalFixture.entries.map(e=>({...e,entry_mode:'manual_volume',pieces_quantity:e.produced,edge_meters:0}));await window.refreshGoalFixture();});
     // Production-bearing units win the initial selection: pieces must be
     // visible immediately even when the registry lists physical goals first.
-    await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.000') && document.querySelector('button[aria-pressed="true"]')?.textContent.trim()==='peças');
-    assert.match(await kpi('target').innerText(),/Meta não cadastrada/);
-    assert.match(await kpi('attainment').innerText(),/—/);
+    await page.waitForFunction(selector=>document.querySelector(`${selector} [data-stage-value]`)?.textContent==='1.000',cardSelector('pieces'));
+    assert.match(await card('pieces').innerText(),/sem meta cadastrada nesta unidade/);
+    assert.doesNotMatch(await card('pieces').innerText(),/% da meta/);
     assert.equal(await page.getByText('Peças não são metros nem chapas',{exact:true}).count(),0);
-    // The unit selector is directly available on the productivity toolbar.
-    const units=page.getByRole('group',{name:'Unidade dos indicadores',exact:true});
-    await units.getByRole('button',{name:'metros',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('A medir'));
-    assert.match(await kpi('attainment').innerText(),/—/);
-    await units.getByRole('button',{name:'peças',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.000'));
-    assert.match(await kpi('target').innerText(),/Meta não cadastrada/);
-    assert.match(await kpi('attainment').innerText(),/—/);
+    // Metros: a meta continua no card e a produção fica "A medir", sem fabricar metros nem percentual.
+    await page.waitForFunction(selector=>document.querySelector(`${selector} [data-stage-value]`)?.textContent==='A medir',cardSelector('meters'));
+    assert.match(await card('meters').innerText(),/Medição parcial/);
+    assert.doesNotMatch(await card('meters').innerText(),/% da meta/);
+    // Tocar na etapa escolhe a unidade (antes, as abas peças/metros na barra).
+    await card('meters').click();
+    await page.waitForFunction(selector=>document.querySelector(selector)?.getAttribute('aria-pressed')==='true',cardSelector('meters'));
+    await card('pieces').click();
+    await page.waitForFunction(selector=>document.querySelector(selector)?.getAttribute('aria-pressed')==='true',cardSelector('pieces'));
+    assert.equal(await card('pieces').locator('[data-stage-value]').innerText(),'1.000');
     await noOverflow();
-    await page.locator('[data-testid="executive-kpis"]').screenshot({path:path.join(artifacts,`pecas-${width}.png`)});
+    await page.locator('.lf-flow-stages').screenshot({path:path.join(artifacts,`pecas-${width}.png`)});
     // Annual filter uses per-date goal history and keeps the single export menu.
     await page.getByRole('combobox',{name:'Período do painel'}).click();
     await page.getByRole('option',{name:'Ano',exact:true}).click();
