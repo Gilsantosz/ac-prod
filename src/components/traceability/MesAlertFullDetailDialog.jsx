@@ -16,6 +16,7 @@ import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 import { exportPieceLabels } from '@/lib/exportPieceLabels';
 import { buildSelectedConsultationInput } from '@/lib/consultationDocumentSelection.mjs';
 import ConsultationPieceDetailContent from '@/components/consultation/ConsultationPieceDetailContent';
+import { physicalTraceabilityCode } from '@/lib/pieceTraceability.mjs';
 
 const PAGE_SIZE = 50;
 const dialogClass = 'flex max-h-[calc(100dvh-2rem)] max-w-[1120px] flex-col gap-3 overflow-hidden p-4 sm:p-5';
@@ -142,7 +143,7 @@ export default function MesAlertFullDetailDialog({ target, onClose, clientLotId 
       {selectedPiece ? <ConsultationPieceDetailContent piece={selectedPiece} sector={sector} extraPanels={pieceExtra ? pieceExtra(selectedPiece) : null}
         feedback={feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{feedback.message}</p>}>
         {pieceActions && draftIsCurrent && <form className="piece-reference-replacement-confirmation" onSubmit={sendReplacement} aria-label="Confirmar reposição desta peça">
-          <p>Enviar a peça {selectedPiece.traceability_code || selectedPiece.id} para o fluxo de Reposição. Solicitações abertas serão mantidas.</p>
+          <p>Enviar a peça {physicalTraceabilityCode(selectedPiece) || selectedPiece.id} para o fluxo de Reposição. Solicitações abertas serão mantidas.</p>
           <label>Motivo da reposição<Input aria-label="Motivo da reposição" maxLength={1000} value={replacementReason} disabled={replacementBusy} onChange={event => setReplacementReason(event.target.value)} /></label>
           <Button type="button" variant="outline" disabled={replacementBusy} onClick={() => setReplacementDraft(null)}>Voltar</Button><Button type="submit" disabled={!canReplace || !replacementReason.trim() || replacementBusy}>Confirmar envio para reposição</Button>
         </form>}
@@ -167,7 +168,7 @@ export default function MesAlertFullDetailDialog({ target, onClose, clientLotId 
                   <Input aria-label="Buscar peça no detalhamento do alerta" placeholder="Rastreabilidade, usinagem, peça ou pedido" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} />
                   <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain">
                     {filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(piece => <Button key={piece.id} variant="outline" className="h-auto w-full justify-start whitespace-normal py-3 text-left" onClick={() => choosePiece(piece.id)}>
-                      <span><strong className="block">{piece.traceability_code || 'Sem código'} · {piece.piece_name || 'Peça'}</strong><span className="text-xs text-muted-foreground">Pedido {piece.order_number || 'Não informado'}{piece.is_replacement ? ' · Reposição' : ''}</span></span>
+                      <span><strong className="block">{physicalTraceabilityCode(piece) || 'Sem código'} · {piece.piece_name || 'Peça'}</strong><span className="text-xs text-muted-foreground">Pedido {piece.order_number || 'Não informado'}{piece.is_replacement ? ' · Reposição' : ''}</span></span>
                     </Button>)}
                     {!filtered.length && <p className="py-4 text-sm text-muted-foreground">Nenhuma peça encontrada neste filtro.</p>}
                   </div>

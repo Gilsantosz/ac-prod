@@ -3,6 +3,10 @@ import { loadPieceLabelDrawings } from './pieceLabelDrawingService';
 import { imageReference } from './pcpImageMatching.mjs';
 import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
+
+// A reposição usa o desenho do PCP da peça original: a linha do PCP tem o código físico.
+const pcpCode = piece => physicalTraceabilityCode(piece);
 
 /** Same exact PCP origin and private Storage reader used by the production label. Read only. */
 export async function loadConsultationPieceDrawing(piece, sector, signal, { getSources } = {}) {
@@ -15,13 +19,13 @@ export async function loadConsultationPieceDrawing(piece, sector, signal, { getS
     assertWorkspace();
   };
   check();
-  if (!piece.pcp_import_batch_id || !piece.traceability_code) return { label: null, warnings: [] };
+  if (!piece.pcp_import_batch_id || !pcpCode(piece)) return { label: null, warnings: [] };
   // getSources lets a caller share one authorized PCP-row read between views.
   const sources = getSources ? await getSources() : await loadPieceLabelSources([piece], sector.id, signal);
   check();
   // A machining code can belong to many pieces. Never use it as a unique image key.
   const matches = sources.filter(source => source.batch_id === piece.pcp_import_batch_id &&
-    source.barcode_normalized === piece.traceability_code);
+    source.barcode_normalized === pcpCode(piece));
   if (matches.length > 1) throw new Error('Origem PCP ambígua. Confira o cadastro do desenho.');
   const source = matches[0];
   if (!source || !imageReference(source)) return { label: null, source, warnings: [] };
@@ -53,7 +57,7 @@ export async function loadConsultationResultDrawings(pieces, sector, signal) {
   const sources = await loadPieceLabelSources(pieces, sector.id, signal);
   check();
   const results = pieces.map(piece => {
-    const matches = sources.filter(source => source.batch_id === piece.pcp_import_batch_id && source.barcode_normalized === piece.traceability_code);
+    const matches = sources.filter(source => source.batch_id === piece.pcp_import_batch_id && source.barcode_normalized === pcpCode(piece));
     if (matches.length > 1) return { piece, label: null, warnings: ['Origem PCP ambígua. Confira o cadastro do desenho.'] };
     const source = matches[0];
     const label = source && imageReference(source) ? { ORIGEM_DESENHO: {

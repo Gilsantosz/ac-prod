@@ -45,6 +45,7 @@ import {
   XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown, Eye,
   Check, ArrowRight, ChevronLeft, ChevronRight, ListChecks, X, Clock, Layers, Ban, RotateCcw, Repeat2, ScanBarcode, Camera
 } from 'lucide-react';
+import { stripReplacementSuffix, physicalTraceabilityCode } from '@/lib/pieceTraceability.mjs';
 
 const FALLBACK_STAGE_CATALOG = [
   { stage_code: 'cut', stage_label: 'Corte', stage_order: 1 },
@@ -1662,7 +1663,7 @@ export default function LotIntegrity() {
                                   <TableBody>
                                     {problematicPieces.map((p) => (
                                       <TableRow key={p.id}>
-                                        <TableCell className="font-mono text-xs font-bold">{p.traceability_code}</TableCell>
+                                        <TableCell className="font-mono text-xs font-bold">{physicalTraceabilityCode(p)}</TableCell>
                                         <TableCell className="text-xs font-semibold">{stageLabel(p.current_stage)}</TableCell>
                                         <TableCell className="text-xs">
                                           <Badge variant={p.is_blocked ? "destructive" : "secondary"} className="text-[10px] py-0">
@@ -1682,7 +1683,7 @@ export default function LotIntegrity() {
                                               size="sm"
                                               variant="outline"
                                               className="h-7 text-[10px] gap-1"
-                                              aria-label={`Ver detalhes da peça ${p.traceability_code || ''}`.trim()}
+                                              aria-label={`Ver detalhes da peça ${physicalTraceabilityCode(p) || ''}`.trim()}
                                               onClick={() => openPiece(p.id)}
                                             >
                                               <Eye className="w-3.5 h-3.5" /> Detalhes
@@ -1762,8 +1763,8 @@ export default function LotIntegrity() {
                               {outOfFlowReadings.map((evt) => (
                                 <TableRow key={evt.id}>
                                   <TableCell className="font-mono text-xs font-bold">{openPiece && evt.piece_id
-                                    ? <button type="button" className="text-primary underline-offset-2 hover:underline" aria-label={`Ver detalhes da peça ${evt.traceability_code}`} onClick={() => openPiece(evt.piece_id)}>{evt.traceability_code}</button>
-                                    : evt.traceability_code}</TableCell>
+                                    ? <button type="button" className="text-primary underline-offset-2 hover:underline" aria-label={`Ver detalhes da peça ${stripReplacementSuffix(evt.traceability_code)}`} onClick={() => openPiece(evt.piece_id)}>{evt.traceability_code}</button>
+                                    : stripReplacementSuffix(evt.traceability_code)}</TableCell>
                                   <TableCell className="text-xs font-semibold">{evt.cell_name}</TableCell>
                                   <TableCell className="text-xs">{stageLabel(evt.from_stage)}</TableCell>
                                   <TableCell className="lot-integrity-tone-text text-xs font-bold" data-tone="rose">{stageLabel(evt.to_stage)}</TableCell>
@@ -1894,7 +1895,7 @@ export default function LotIntegrity() {
                 Liberação Especial de Fluxo
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-1">
-                Aprovação manual supervisionada da peça <strong className="font-mono text-foreground">{selectedPieceForRelease?.piece?.traceability_code}</strong> na etapa <strong className="capitalize text-foreground">{selectedPieceForRelease?.targetStage}</strong>. Esta ação anula bloqueios e audita o responsável.
+                Aprovação manual supervisionada da peça <strong className="font-mono text-foreground">{stripReplacementSuffix(selectedPieceForRelease?.piece?.traceability_code)}</strong> na etapa <strong className="capitalize text-foreground">{selectedPieceForRelease?.targetStage}</strong>. Esta ação anula bloqueios e audita o responsável.
               </DialogDescription>
             </DialogHeader>
 

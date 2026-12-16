@@ -9,6 +9,7 @@ import { consultationCategoriesIn, consultationIntentFromHistory, parseConsultat
 import { isPieceDetailQuestion } from '../../../shared/pieceAnswers.mjs';
 import { answerActiveLotsQuestion, isActiveLotsQuestion } from './aiActiveLotsService';
 import { barsChart } from './chatCharts';
+import { physicalTraceabilityCode } from '../pieceTraceability.mjs';
 
 const quantity = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 6 });
 const clean = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -17,7 +18,7 @@ const aborted = () => new DOMException('Consulta cancelada.', 'AbortError');
 const DRAWING_REQUEST = /\b(desenhos?|3d|tridimensional|visualiza\w*|croqui|imagem|planta|modelo)\b/i;
 export const isDrawingRequest = question => DRAWING_REQUEST.test(String(question || ''));
 const pieceDetailAction = (row, label) => ({ action: 'open_piece_detail', pieceId: row.id,
-  label: label || `Desenho e 3D · ${clean(row.traceability_code || row.piece_name || 'peça')}` });
+  label: label || `Desenho e 3D · ${clean(physicalTraceabilityCode(row) || row.piece_name || 'peça')}` });
 /** "desenho 10154168" → pergunta de peça reconhecida pelo mesmo analisador da consulta. */
 function normalizeDrawingQuestion(question) {
   if (!isDrawingRequest(question) || /\b(pe[cç]a|pedido|lote|carga|rastreabilidade|c[oó]digo)\b/i.test(question)) return question;
@@ -79,7 +80,7 @@ function filterDescription(request, parsed) {
 
 function describePiece(row) {
   const cells = [clean(row.piece_name || row.description) || 'Descrição não informada', `quantidade ${row.counted_quantity > 0 ? quantity(row.counted_quantity) : 'inválida/não informada'}`,
-    `rastreabilidade ${clean(row.traceability_code) || 'não informada'}`, formatConsultationMeasures(row),
+    `rastreabilidade ${clean(physicalTraceabilityCode(row)) || 'não informada'}`, formatConsultationMeasures(row),
     `material ${clean(row.material) || 'não informado'}`, STATE_LABELS[row.progress.state]];
   // The composition proves a route, but does not assert a cell assignment.
   if (row.progress.required_steps.length) cells.push(`roteiro: ${row.progress.required_steps.map(step => STAGE_LABELS[step] || clean(step)).join(' → ')}`);

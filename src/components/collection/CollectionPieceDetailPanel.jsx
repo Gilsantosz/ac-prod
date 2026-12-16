@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
 import PieceProductionFlow from './PieceProductionFlow';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 const summaryStatus = {
   approved: ['Aprovada', 'green'], active: ['Ativa', 'blue'],
@@ -13,7 +14,7 @@ const summaryStatus = {
 };
 
 function SelectedPieceSummary({ piece, loading, onOpenTraceability, children }) {
-  const code = piece?.piece_uid || piece?.traceability_code || piece?.piece_code;
+  const code = stripReplacementSuffix(piece?.piece_uid || piece?.traceability_code || piece?.piece_code);
   const length = piece?.length || piece?.length_mm || piece?.height;
   const width = piece?.width || piece?.width_mm;
   const thickness = piece?.thickness || piece?.thickness_mm;
@@ -106,7 +107,7 @@ function FullPieceDetailPanel({
       <div className="flex justify-between items-start gap-4 pb-4 border-b border-border/40">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h4 className="font-extrabold text-foreground text-base font-mono">{piece.piece_uid || piece.traceability_code}</h4>
+            <h4 className="font-extrabold text-foreground text-base font-mono">{stripReplacementSuffix(piece.piece_uid || piece.traceability_code)}</h4>
             {getStatusBadge()}
             {piece.is_manual || piece.entry_type === 'manual_quantitativo' ? (
               <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 text-xs font-bold">

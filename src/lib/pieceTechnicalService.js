@@ -4,6 +4,7 @@ import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 import { loadPieceLabelSources } from './orderConsultationService';
 import { PCP_IMAGE_BUCKET } from './pcpImageService';
 import { REFERENCE_PARSER_VERSION } from './pieceReferenceFormats.mjs';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 const cleanDocument = value => JSON.parse(JSON.stringify(value, (key, item) => key === 'texture_url' || key === 'references' ? undefined : item));
 function guard(sector) {
@@ -113,9 +114,9 @@ export async function indexExistingTechnicalDrawings(batchId, sector, onProgress
 
 const drawings = new Map();
 export async function loadTechnicalOriginal(piece, sector, signal) {
-  guard(sector); if (!piece.pcp_import_batch_id || !piece.traceability_code) return null;
+  guard(sector); if (!piece.pcp_import_batch_id || !physicalTraceabilityCode(piece)) return null;
   const sources = await loadPieceLabelSources([piece], sector.id, signal); guard(sector);
-  const exact = sources.filter(x => x.batch_id === piece.pcp_import_batch_id && x.barcode_normalized === piece.traceability_code);
+  const exact = sources.filter(x => x.batch_id === piece.pcp_import_batch_id && x.barcode_normalized === physicalTraceabilityCode(piece));
   if (exact.length !== 1) return null;
   const key = String(exact[0].raw_cells?.[23] || '').replace(/\\/g, '/').split('/').pop().toUpperCase();
   if (!key) return null;

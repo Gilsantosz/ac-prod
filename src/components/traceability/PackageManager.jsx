@@ -20,6 +20,7 @@ import {
   getPackingProgress
 } from '@/lib/packingService';
 import { printVolumeLabel } from '@/lib/volumeLabelPrinter';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 export default function PackageManager({ trace }) {
   const qc = useQueryClient();
@@ -384,7 +385,7 @@ export default function PackageManager({ trace }) {
                                     {item.production_pieces?.piece_name || 'Peça sem nome'}
                                   </p>
                                   <p className="text-[10px] text-muted-foreground font-mono">
-                                    {item.traceability_code} · {item.production_pieces?.material} {item.production_pieces?.color}
+                                    {stripReplacementSuffix(item.traceability_code)} · {item.production_pieces?.material} {item.production_pieces?.color}
                                   </p>
                                 </div>
                                 {activeVolume.status === 'open' && (
