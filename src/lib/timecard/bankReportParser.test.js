@@ -64,4 +64,36 @@ describe('parseBankReport', () => {
     ])])).toEqual([]);
     expect(parseBankReport([page([item('Nota fiscal', 20, 800), item('Total', 20, 780), item('10:00', 80, 780)])])).toEqual([]);
   });
+
+  it('lê o "Relatório de Saldo Banco Horas" (Banco Positivo, Banco Negativo, Saldo Banco Horas) e confere com o Total Geral', () => {
+    // Posições do relatório real do sistema de ponto; nomes, matrículas e equipes fictícios.
+    const row = (y, code, name, section, team, positive, negative, balance, balanceX = 694.1) => [
+      item(`${code} ${name}`, 16.5, y, Math.round(`${code} ${name}`.length * 4.5)), item(`${section} ${team}`, 215.1, y, 151.6),
+      item(positive, 556.8, y, 15.8), item(negative, 626.7, y, 15.8), item(balance, balanceX, y - 0.7, 22.1),
+    ];
+    const items = [
+      item('Relatório de Saldo Banco Horas', 270.3, 555.5, 216.6), item('Período:', 310.8, 544.5, 25.7), item('20/11/2026 a', 351.3, 544.5, 40.5), item('21/12/2026', 397, 544.5, 33.8),
+      item('Matrícula', 48, 544.5, 27.9), item('Nome Colaborador', 45.8, 544.5, 57.4),
+      item('Código Seção', 229.1, 515.9, 42.3), item('Local / Seção', 286.5, 515.9, 41.6), item('Banco', 606.7, 515.9, 18.8), item('Negativo', 629.6, 515.9, 26.1),
+      item('Banco', 538.3, 515.9, 18.8), item('Positivo', 561.1, 515.9, 23.2), item('Saldo Banco Horas', 673, 515.9, 58.5),
+      ...row(501.3, '900201', 'MARIA EXEMPLO DA SILVA', '1.4.3.01.01.01.01.1', 'EQP - INDUSTRIA TESTE', '0:38', '0:11', '14:31-', 692.6),
+      ...row(486.6, '900202', 'JOAO TESTE SOUZA', '1.4.3.02.01.01.01.1', 'EQP - QUALIDADE TESTE', '22:01', '6:34', '54:42'),
+      item('900203CARLA PROVA', 18, 472, 80), item('1.4.3.02.01.01.01.1 EQP - INDUSTRIA TESTE', 215.1, 472, 151.6), item('1:20', 556.8, 472, 15.8), item('0:00', 626.7, 472, 15.8), item('5:58', 698, 471.3, 17.2),
+      item('Total Geral Banco de Horas ============>', 350.6, 455.5, 170), item('23:59', 553.8, 455.5, 20.7), item('6:45', 623.8, 455.5, 20.7), item('46:09', 691.4, 455.5, 25.2),
+    ];
+    const entries = parseBankReport([page(items)]);
+    expect(pick(entries)).toEqual([
+      ['900201', 'MARIA EXEMPLO DA SILVA', null, 38, 11, -871],
+      ['900202', 'JOAO TESTE SOUZA', null, 1321, 394, 3282],
+      ['900203', 'CARLA PROVA', null, 80, 0, 358],
+    ]);
+    expect(entries[0].employee).toMatchObject({ location: '1.4.3.01.01.01.01.1', team: 'EQP - INDUSTRIA TESTE' });
+    expect(entries[0].period).toEqual({ from: '2026-11-20', to: '2026-12-21' });
+    expect(entries.every(entry => entry.layout.totalCheck === 'ok')).toBe(true);
+
+    // Uma linha que não foi lida faz a soma divergir do Total Geral.
+    const missing = parseBankReport([page(items.filter(entry => entry.y !== 472 && entry.y !== 471.3))]);
+    expect(missing).toHaveLength(2);
+    expect(missing.every(entry => entry.layout.totalCheck === 'mismatch')).toBe(true);
+  });
 });

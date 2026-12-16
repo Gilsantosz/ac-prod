@@ -71,8 +71,10 @@ export async function readTimecardFiles(fileList, { onProgress, signal } = {}) {
         // Páginas que não são cartão de ponto: relatório só de banco de horas, se for um.
         const bank = others.length ? parseBankReport(others).map(entry => ({ ...entry, source: name })) : [];
         pages.push(...bank);
+        // Conferência com a linha "Total Geral" do relatório de banco de horas, quando ele traz.
+        const check = bank.find(entry => entry.layout?.totalCheck)?.layout.totalCheck;
         files.push(found || bank.length
-          ? { name, status: 'ok', pages: pdf.numPages, cards: found + bank.length, ...(bank.length ? { bank: bank.length } : {}) }
+          ? { name, status: 'ok', pages: pdf.numPages, cards: found + bank.length, ...(bank.length ? { bank: bank.length } : {}), ...(check ? { check } : {}) }
           : { name, status: 'error', pages: pdf.numPages, message: textItems < 5 ? 'PDF sem texto (digitalizado como imagem)' : 'Nenhum cartão de ponto ou banco de horas reconhecido' });
       } catch (error) {
         files.push({ name, status: 'error', message: readErrorMessage(error) });
