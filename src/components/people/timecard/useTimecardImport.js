@@ -73,6 +73,16 @@ export function useTimecardImport(ownerKey) {
     }
   }, [storageKey]);
 
+  // Lançamentos em Ausências e cadastros escolhidos à mão ficam junto da análise.
+  const update = useCallback(patch => setResult(current => {
+    if (!current) return current;
+    const next = { ...current, ...patch(current) };
+    writeStored(storageKey, next);
+    return next;
+  }), [storageKey]);
+  const markLaunched = useCallback(map => update(current => ({ launched: { ...(current.launched || {}), ...map } })), [update]);
+  const setLinks = useCallback(links => update(() => ({ links })), [update]);
+
   const cancel = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
@@ -86,5 +96,5 @@ export function useTimecardImport(ownerKey) {
     writeStored(storageKey, null);
   }, [cancel, storageKey]);
 
-  return { result, progress, failure, busy: !!progress, load, cancel, clear, dismissFailure: () => setFailure(null) };
+  return { result, progress, failure, busy: !!progress, load, cancel, clear, markLaunched, setLinks, dismissFailure: () => setFailure(null) };
 }

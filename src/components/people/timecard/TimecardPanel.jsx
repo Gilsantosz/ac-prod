@@ -1,7 +1,7 @@
 import "./timecard.css";
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CalendarX2, Eye, FileUp, FileWarning, FolderUp, Loader2, Receipt, Search, ShieldCheck, Timer, Trash2, TrendingDown, TrendingUp, Users, X } from "lucide-react";
+import { AlertTriangle, CalendarX2, CheckCircle2, ClipboardCheck, Eye, FileUp, FileWarning, FolderUp, Loader2, Receipt, Search, ShieldCheck, Timer, Trash2, TrendingDown, TrendingUp, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import { PeoplePanel, PeopleTable } from "@/components/people/PeopleShared";
 import { BANK_STATUS, IMPACT_LABELS, MINOR_MINUTES, buildTimecardPeriods } from "@/lib/timecard/timecardAnalysis";
 import { fold, formatMinutes } from "@/lib/timecard/timecardParser";
 import { createTimecardReport } from "@/lib/timecard/timecardReport";
+import TimecardLaunchDialog from "./TimecardLaunchDialog";
 
 // Polaridade do saldo: azul = crédito, vermelho = negativo (par divergente validado do guia de gráficos).
 const NEGATIVE_FILL = "#ec4647";
@@ -308,7 +309,7 @@ export function TimecardEmpty({ onPickFolder, onPickFiles, onDrop, failure, onDi
   );
 }
 
-export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "" }) {
+export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "", workspace = null, onShowRecords = () => {} }) {
   const result = timecard.result;
   const periods = useMemo(() => (result?.cards?.length ? buildTimecardPeriods(result.cards) : []), [result]);
   const [periodId, setPeriodId] = useState("");
@@ -317,6 +318,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const [typeFilter, setTypeFilter] = useState("");
   const [showMinor, setShowMinor] = useState(false);
   const [openId, setOpenId] = useState("");
+  const [launching, setLaunching] = useState(false);
   const period = periods.find((item) => item.id === periodId) || periods[0];
 
   if (timecard.progress) return <ReadingState progress={timecard.progress} onCancel={timecard.cancel} />;
@@ -337,6 +339,10 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const readFiles = files.filter((file) => file.status === "ok").length;
   const bankCounts = { negative: summary.negative.count, positive: summary.positive.count, zero: summary.zero };
   const getReport = () => createTimecardReport(period, { generatedBy: userName, includeMinor: showMinor, files: readFiles });
+  const permissions = workspace?.data?.permissions || {};
+  // Mesma permissão do "Registrar ausência": o servidor confere de novo em cada lançamento.
+  const canLaunch = !!workspace?.data && (permissions.manage_hr_records === true || permissions.manage_schedules === true);
+  const launched = result.launched || {};
 
   return (
     <div className="timecard">
@@ -358,6 +364,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
               {periods.map((item) => <option key={item.id} value={item.id}>{fullDate(item.from)} a {fullDate(item.to)} · {item.summary.employees}</option>)}
             </select>
           )}
+          {canLaunch && <Button className="people-button" onClick={() => setLaunching(true)}><ClipboardCheck className="size-4" />Lançar em Ausências</Button>}
           <ExportReportMenu getReport={getReport} formats={["xlsx", "pdf", "csv"]} />
           <Button variant="outline" className="people-button-outline" onClick={onPickFolder}><FolderUp className="size-4" />Carregar outra pasta</Button>
           <Button variant="ghost" onClick={timecard.clear} title="Remove a análise desta aba"><Trash2 className="size-4" />Limpar</Button>
@@ -437,7 +444,12 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
             columns={[
               { key: "person", label: "Colaborador", render: (item) => <PersonCell person={personById.get(item.card_id) || { id: item.card_id, name: item.person_name, code: item.person_code }} onOpen={setOpenId} /> },
               { key: "date", label: "Data", render: (item) => <span className="timecard-date">{shortDate(item.date)} <small>{item.weekday}</small></span> },
-              { key: "type", label: "Ocorrência", render: (item) => <span className="timecard-type" data-impact={item.impact}>{item.label}</span> },
+              { key: "type", label: "Ocorrência", render: (item) => (
+                <span className="timecard-type-cell">
+                  <span className="timecard-type" data-impact={item.impact}>{item.label}</span>
+                  {launched[item.id] && <span className="timecard-launched"><CheckCircle2 aria-hidden="true" />Em Ausências</span>}
+                </span>
+              ) },
               { key: "minutes", label: "Horas", numeric: true, render: (item) => formatMinutes(item.minutes) },
               { key: "impact", label: "Lançamento", render: (item) => <ImpactBadge impact={item.impact} /> },
               { key: "detail", label: "Detalhe", render: (item) => (
@@ -462,6 +474,18 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
         </ul>
       </details>
       <PersonDialog person={open} onClose={() => setOpenId("")} />
+      {launching && canLaunch && (
+        <TimecardLaunchDialog
+          period={period}
+          workspace={workspace}
+          launched={launched}
+          links={result.links || {}}
+          onLinksChange={timecard.setLinks}
+          onLaunched={timecard.markLaunched}
+          onShowRecords={onShowRecords}
+          onClose={() => setLaunching(false)}
+        />
+      )}
     </div>
   );
 }

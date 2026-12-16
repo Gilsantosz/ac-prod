@@ -140,3 +140,45 @@
   .timecard-occurrence-filters { align-items:flex-start; }
   .timecard-types button { grid-template-columns:minmax(0,1fr) 56px 28px; }
 }
+
+/* Lançamento em Ausências registradas */
+.timecard-type-cell { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.timecard-launched { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:650; color:#00664f; white-space:nowrap; }
+.dark .timecard-launched { color:#6ee7b7; }
+.timecard-launched svg { width:13px; height:13px; }
+.timecard-launch fieldset { display:flex; flex-direction:column; gap:6px; min-width:0; margin:0; padding:0; border:0; }
+.timecard-launch legend { margin-bottom:6px; padding:0; font-size:13px; font-weight:750; }
+.timecard-launch-categories label { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; padding:9px 12px; border:1px solid hsl(var(--border)); border-radius:10px; cursor:pointer; }
+.timecard-launch-categories label:has(input:checked) { border-color:hsl(var(--primary)/.45); background:hsl(var(--primary)/.05); }
+.timecard-launch-categories label[data-disabled] { opacity:.55; cursor:default; }
+.timecard-launch-categories input { width:16px; height:16px; accent-color:hsl(var(--primary)); }
+.timecard-launch-categories span,.timecard-launch-people label >span { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.timecard-launch-categories strong,.timecard-launch-people strong { font-size:12px; }
+.timecard-launch-categories small,.timecard-launch-people small { font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-launch-categories em { min-width:28px; padding:2px 8px; border-radius:999px; background:hsl(var(--muted)); font-size:12px; font-style:normal; font-weight:800; text-align:center; font-variant-numeric:tabular-nums; }
+.timecard-launch-people p { font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-launch-people label { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,260px); align-items:center; gap:10px; padding:6px 0; border-bottom:1px solid hsl(var(--border)/.6); }
+.timecard-launch-people select { height:36px; width:100%; }
+.timecard-launch-list { max-height:320px; overflow:auto; border:1px solid hsl(var(--border)); border-radius:10px; }
+.timecard-launch-list .people-table { width:100%; font-size:12px; }
+.timecard-launch-list .people-table :is(th,td) { padding:7px 10px; white-space:nowrap; text-align:left; }
+.timecard-launch-list thead th { position:sticky; top:0; z-index:1; }
+.timecard-launch-list tbody th { font-weight:650; }
+.timecard-launch-list :is(th,td) small { display:block; font-size:10px; font-weight:500; color:hsl(var(--muted-foreground)); }
+.timecard-launch-list td small { display:inline; margin-left:3px; }
+.timecard-launch-list tr[data-off] { opacity:.55; }
+.timecard-launch-status { display:inline-flex; padding:2px 8px; border-radius:6px; background:hsl(var(--muted)); font-size:11px; font-weight:700; }
+.timecard-launch-status[data-status=ready] { background:#deeeff; color:#0b5fe0; }
+.timecard-launch-status:is([data-status=exists],[data-status=launched]) { background:#d9f7ee; color:#00664f; }
+.timecard-launch-status:is([data-status=no_person],[data-status=ambiguous],[data-status=no_employment],[data-status=no_schedule]) { background:#fff0d4; color:#9a3412; }
+.dark .timecard-launch-status[data-status] { background:hsl(var(--muted)); color:hsl(var(--foreground)); }
+.timecard-launch-note { display:flex; align-items:flex-start; gap:8px; font-size:11px; line-height:1.45; color:hsl(var(--muted-foreground)); }
+.timecard-launch-note svg { width:14px; height:14px; flex-shrink:0; margin-top:1px; color:#d97706; }
+.timecard-launch-result { display:flex; align-items:flex-start; gap:12px; padding:16px; border-radius:12px; background:#ecfdf5; color:#065f46; }
+.dark .timecard-launch-result { background:hsl(160 60% 40% / .15); color:#a7f3d0; }
+.timecard-launch-result >svg { width:26px; height:26px; flex-shrink:0; }
+.timecard-launch-result strong { font-size:15px; }
+.timecard-launch-result p { margin-top:2px; font-size:12px; }
+.timecard-launch-result ul { margin-top:8px; padding-left:18px; list-style:disc; font-size:12px; color:#9a3412; }
+.timecard-launch-actions { gap:8px; }
+@media (max-width:767px) { .timecard-launch-people label { grid-template-columns:1fr; } }
