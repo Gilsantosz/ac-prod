@@ -13,6 +13,7 @@ import {
   formatDateTime, formatDuration, readingOperatorName, readingPlace, readingResultLabel,
   replacementOrderStatusLabel, stageLabel as translatedStage,
 } from '@/lib/lotIntegrityLabels';
+import { physicalTraceabilityCode, stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 const PAGE_SIZE = 20;
 export const STALLED_WARNING_MS = 8 * 60 * 60 * 1000;
@@ -139,7 +140,8 @@ function whereText(item, labels) {
   if (nextStep) return `Falta ${stageName(nextStep, labels)}`;
   return current ? `Está em ${stageName(current, labels)}` : 'Etapa não informada';
 }
-const pieceCode = piece => piece?.traceability_code || piece?.piece_uid || 'Sem código';
+// A reposição mostra o código físico original; o sufixo interno .REP. não aparece.
+const pieceCode = piece => physicalTraceabilityCode(piece) || stripReplacementSuffix(piece?.piece_uid) || 'Sem código';
 // A peça é identificada pela rastreabilidade original, mesmo quando quem está em produção é a reposição.
 const tracePiece = item => item.originalPiece || item.piece;
 const replacementText = item => [

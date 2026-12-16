@@ -9,11 +9,12 @@ import { getConsultationReadApi } from './consultationReadApi.mjs';
 import { consultationViewRequestKey } from './orderConsultationViewRequest';
 import { MOBILE_PIECE_SEARCH_MAX_OFFSET, searchMobilePieces } from './mobilePieceSearchService';
 import { summarizeLotLoads } from './consultationLotLoads.mjs';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
 const BATCH='id,general_lot_code,file_name,created_at,production_archived,production_closed_at,documented_missing_parts';
-const PIECE='id,traceability_code,piece_code,machining_code,machining_side_a,machining_side_b,machining_source,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
+const PIECE='id,traceability_code,piece_code,original_piece_id,replacement_status,machining_code,machining_side_a,machining_side_b,machining_source,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
 const MAX_ROWS=50000;
 const READ_PAGE_SIZE=1000;
 const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
@@ -407,8 +408,9 @@ async function performSearch({mode,text,after},sectorId,signal) {
     options = result.rows.filter(row => openable.has(row.id)).map(row => {
       const machining = pieceMachiningText(row);
       const measures = [row.length, row.width, row.thickness].filter(value => Number(value) > 0).join(' x ');
-      return { kind: 'piece', id: row.id, code: row.traceability_code || row.piece_uid || machining || row.piece_name || 'Peça',
-        traceability_code: row.traceability_code || null, label: 'Peça', is_replacement: row.is_replacement === true,
+      const physical = physicalTraceabilityCode(row);
+      return { kind: 'piece', id: row.id, code: physical || machining || row.piece_name || 'Peça',
+        traceability_code: physical || null, label: 'Peça', is_replacement: row.is_replacement === true,
         context: [row.piece_name || row.description, measures && `${measures} mm`, row.order_number && `Pedido ${row.order_number}`,
           row.general_lot_code && `Lote ${row.general_lot_code}`, machining && `Usinagem ${machining}`, row.is_replacement && 'Reposição'].filter(Boolean).join(' · ') };
     });

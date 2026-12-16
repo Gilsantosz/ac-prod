@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as model from '../../src/lib/orderConsultationModel.mjs';
 import * as machining from '../../src/lib/pieceMachining.mjs';
+import * as pieceTraceability from '../../src/lib/pieceTraceability.mjs';
 import * as lifecycle from '../../src/lib/orderConsultationLifecycle.mjs';
 import * as measures from '../../src/lib/pieceMeasureSearch.mjs';
 import * as readCache from '../../src/lib/consultationIdentifierReadCache.js';
@@ -194,6 +195,7 @@ await service.link(async spec=>{
   else if(spec==='@/lib/sectorWorkspaceRuntime.mjs') exports={getWorkspaceContext:()=>({id:currentSector})};
   else if(spec==='./orderConsultationModel.mjs') exports=model;
   else if(spec==='./pieceMachining.mjs') exports=machining;
+  else if(spec==='./pieceTraceability.mjs') exports=pieceTraceability;
   else if(spec==='./orderConsultationLifecycle.mjs') exports=lifecycle;
   else if(spec==='./pieceMeasureSearch.mjs') exports=measures;
   else if(spec==='./consultationIdentifierReadCache') exports=readCache;

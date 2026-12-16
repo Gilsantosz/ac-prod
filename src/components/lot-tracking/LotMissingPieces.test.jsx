@@ -63,7 +63,7 @@ describe('peças faltantes do pedido', () => {
     expect(item.history.map(reading => reading.id)).toEqual(['r4', 'r5']);
     expect(item.rejection).toMatchObject({ id: 'r5', operator_name_snapshot: 'Carla' });
     expect(item.last).toBeNull();
-    expect(missingPiecesRows([item])[0]).toMatchObject({ codigo: '106', situacao: 'Em reposição', onde: 'Falta Corte', reposicao: 'REP-2 · Em fabricação · peça 106.REP.A1' });
+    expect(missingPiecesRows([item])[0]).toMatchObject({ codigo: '106', situacao: 'Em reposição', onde: 'Falta Corte', reposicao: 'REP-2 · Em fabricação · peça 106' });
   });
 
   it('reposição concluída encerra a peça; reposição cancelada devolve a original à lista', () => {
@@ -85,7 +85,9 @@ describe('peças faltantes do pedido', () => {
     renderPanel({ onOpenPiece });
     expect(screen.getByRole('heading', { name: 'Peças faltantes (4)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ver detalhes da peça 106' })).toBeInTheDocument();
-    expect(screen.getByText(/Peça de reposição em produção/)).toHaveTextContent('106.REP.A1');
+    // A reposição mantém o código físico original: o sufixo interno .REP. nunca aparece.
+    expect(screen.getByText(/Peça de reposição em produção/)).toHaveTextContent('106');
+    expect(screen.getByText(/Peça de reposição em produção/)).not.toHaveTextContent('REP.A1');
     expect(screen.queryByRole('button', { name: 'Ver detalhes da peça 106.REP.A1' })).not.toBeInTheDocument();
     expect(screen.getByText('Falta Borda')).toBeInTheDocument();
     expect(screen.getByText('Reprovada em Borda')).toBeInTheDocument();
@@ -107,7 +109,7 @@ describe('peças faltantes do pedido', () => {
     renderPanel({ onOpenPiece });
     await userEvent.click(screen.getByRole('button', { name: 'Ver detalhes da peça 106' }));
     expect(onOpenPiece).toHaveBeenLastCalledWith('sup');
-    await userEvent.click(screen.getByRole('button', { name: 'Abrir detalhes da peça 106.REP.A1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir detalhes da peça 106' }));
     expect(onOpenPiece).toHaveBeenLastCalledWith('rep');
     await userEvent.click(screen.getByRole('button', { name: 'Ver histórico da peça 106' }));
     expect(within(screen.getByRole('list', { name: 'Histórico da peça 106' })).getByText(/Carla/)).toBeInTheDocument();
