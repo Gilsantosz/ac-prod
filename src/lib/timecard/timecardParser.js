@@ -314,6 +314,15 @@ export function mergeTimecards(pages) {
       previous.pages.push(page.pageNumber);
       continue;
     }
+    // O cartão de ponto (com os dias) vale mais que a linha do mesmo período num relatório só de banco de horas.
+    if (previous && previous.kind === 'bank' && page.kind !== 'bank') {
+      const card = { ...page, id: key, schedules: { ...page.schedules }, days: [...page.days], pages: [page.pageNumber] };
+      delete card.pageNumber;
+      cards[cards.indexOf(previous)] = card;
+      byKey.set(key, card);
+      duplicates.push({ name: previous.employee.name, code: previous.employee.code, source: previous.source });
+      continue;
+    }
     if (previous) { duplicates.push({ name: page.employee.name, code: page.employee.code, source: page.source }); continue; }
     const card = { ...page, id: key, schedules: { ...page.schedules }, days: [...page.days], pages: [page.pageNumber] };
     delete card.pageNumber;

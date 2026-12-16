@@ -82,6 +82,7 @@ export function useTimecardImport(ownerKey) {
   }), [storageKey]);
   const markLaunched = useCallback(map => update(current => ({ launched: { ...(current.launched || {}), ...map } })), [update]);
   const setLinks = useCallback(links => update(() => ({ links })), [update]);
+  const setSettings = useCallback(settings => update(current => ({ settings: { ...(current.settings || {}), ...settings } })), [update]);
 
   const cancel = useCallback(() => {
     controllerRef.current?.abort();
@@ -96,5 +97,5 @@ export function useTimecardImport(ownerKey) {
     writeStored(storageKey, null);
   }, [cancel, storageKey]);
 
-  return { result, progress, failure, busy: !!progress, load, cancel, clear, markLaunched, setLinks, dismissFailure: () => setFailure(null) };
+  return { result, progress, failure, busy: !!progress, load, cancel, clear, markLaunched, setLinks, setSettings, dismissFailure: () => setFailure(null) };
 }
