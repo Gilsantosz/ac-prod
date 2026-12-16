@@ -66,11 +66,13 @@ export async function createCell(payload) {
     }
   };
 
-  const { data, error } = await supabase
-    .from('cells')
-    .insert([dbPayload])
-    .select()
-    .single();
+  // O vínculo com o setor nasce num gatilho posterior ao INSERT. Pedir a linha de volta na mesma
+  // instrução faz a regra de leitura recusar a gravação inteira: grava primeiro, lê depois.
+  const id = crypto.randomUUID();
+  const { error: insertError } = await supabase.from('cells').insert([{ id, ...dbPayload }]);
+  if (insertError) throw insertError;
+
+  const { data, error } = await supabase.from('cells').select('*').eq('id', id).single();
   if (error) throw error;
   return data;
 }

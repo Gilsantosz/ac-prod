@@ -47,4 +47,5 @@ Administrador de teste: `teste@leoflow.net` (LSM e CS), criado por `scripts/ambi
 - Edge Functions: `admin-users` e `promob-import-xml` foram igualadas à `main` em 15/12/2026. As demais são de outubro de 2026 (relatórios, backups, Google Drive, WhatsApp); publique a que for mudar antes de validar, com o "sim" do responsável: `npx supabase functions deploy <nome> --project-ref smnsihksrhzbkhcbdjfu --use-api --yes`. Nunca use esse comando com outro projeto.
 - Não envie relatórios a contatos reais a partir do teste: o envio manual não foi verificado lá.
 - Copilot/IA, WhatsApp e relatórios agendados não funcionam no teste, de propósito.
+- Ensaio de carga: `docs/runbooks/ensaio-de-carga.md`.
 - O banco de teste é um banco-ramo do projeto Supabase antigo. Apagar o projeto `uozuzdfvnufsjsonswag` apaga também o ambiente de teste.

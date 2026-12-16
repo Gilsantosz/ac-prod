@@ -1,0 +1,89 @@
+# Cópia isolada para ensaio de carga, no MESMO servidor da produção. Aplicada sobre o compose da produção por `leoflow-ensaio`.
+#  - rede interna, sem rota para a internet: nada de Telegram, WhatsApp, e-mail ou chamada às funções da produção;
+#  - nenhuma porta publicada: só o próprio servidor alcança (acesso por túnel SSH);
+#  - perde a disputa por CPU e memória para a produção (cpu_shares e oom_score_adj).
+networks:
+  default: !override
+    name: leoflow-ensaio
+    internal: true
+x-baixa-prioridade: &baixa
+  cpu_shares: 256
+  oom_score_adj: 800
+  restart: "no"
+  extra_hosts: ["${HOST_PRODUCAO}:127.0.0.1"]
+services:
+  db:
+    <<: *baixa
+    container_name: ensaio-db
+    mem_limit: 8g
+    command: !override
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - log_min_messages=fatal
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-4GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-10GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-200}
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - wal_compression=on
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - max_worker_processes=8
+      - -c
+      - max_parallel_workers=4
+      - -c
+      - max_parallel_workers_per_gather=2
+      - -c
+      - jit=off
+      - -c
+      - autovacuum_vacuum_cost_limit=2000
+      - -c
+      - track_io_timing=on
+      # a cópia nunca escreve no arquivo de WAL da produção
+      - -c
+      - archive_mode=off
+    volumes: !override
+      - ./data:/var/lib/postgresql/data
+      - ./leoflow/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ensaio-db-config:/etc/postgresql-custom
+  auth: { <<: *baixa, container_name: ensaio-auth }
+  rest: { <<: *baixa, container_name: ensaio-rest }
+  realtime:
+    <<: *baixa
+    container_name: ensaio-realtime
+    networks: { default: { aliases: ["realtime-dev.supabase-realtime"] } }
+  storage: { <<: *baixa, container_name: ensaio-storage }
+  imgproxy: { <<: *baixa, container_name: ensaio-imgproxy }
+  functions:
+    <<: *baixa
+    container_name: ensaio-functions
+    env_file: !reset []
+  api-gw:
+    <<: *baixa
+    container_name: ensaio-api
+    ports: !reset []
+  caddy: { profiles: ["nunca"] }
+  supavisor: { profiles: ["nunca"] }
+  meta: { profiles: ["nunca"] }
+  studio: { profiles: ["nunca"] }
+volumes:
+  ensaio-db-config: {}
