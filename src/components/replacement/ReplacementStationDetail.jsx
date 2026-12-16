@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { AlertTriangle, Barcode, Box, Check, ClipboardList, PenLine, Printer, Ruler, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Barcode, Box, Check, ClipboardList, FileText, Grid2X2, Link2, PenLine, Printer, Ruler, Settings2, ShieldAlert, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
 import PieceIdentificationCodes from '@/components/consultation/PieceIdentificationCodes';
@@ -37,13 +37,15 @@ export default function ReplacementStationDetail({ order, currentStep, completed
   const replacement = replacementRouteState(piece);
   const machining = pieceMachiningText(piece);
   const originalTrace = order.original_piece?.traceability_code;
-  const facts = [
-    ['Lote', piece.general_lot_code || 'Não informado', true],
-    ['Pedido', [piece.order_number || 'Não informado', piece.customer_name].filter(Boolean).join(' · '), false],
-    ['Carga', piece.pcp_order_load_code || 'Não informada', true],
-    ['Rastreabilidade', identity.traceability_code || 'Sem código', true],
-    ['Usinagem', machining || 'Não informada', true],
-    ['Código interno', identity.piece_code || piece.source_item_code || 'Não informado', true],
+  // Same identification strip as the official piece detail; widths keep its proportions
+  // (Lote 1 · Pedido 1.25 · Carga 0.9 · Rastreabilidade 1.1 · Usinagem 1.35). Each minimum fits a whole
+  // code, so narrow screens wrap into Lote/Pedido/Carga and Rastreabilidade/Usinagem instead of splitting numbers.
+  const identifiers = [
+    [Grid2X2, 'Lote', piece.general_lot_code || 'Não informado', 'Produção', 'flex-[1_1_10rem]'],
+    [FileText, 'Pedido', piece.order_number || 'Não informado', piece.customer_name || 'Cliente não informado', 'flex-[1.25_1_10.5rem]'],
+    [Truck, 'Carga', piece.pcp_order_load_code || 'Não informada', 'Expedição', 'flex-[0.9_1_10rem]'],
+    [Link2, 'Rastreabilidade', identity.traceability_code || 'Sem código', 'Identificação física', 'flex-[1.1_1_11.5rem]'],
+    [Settings2, 'Usinagem', machining || 'Não informada', machining ? 'Programa cadastrado' : 'Sem programa informado', 'flex-[1.35_1_12.5rem]'],
   ];
   const cut = [
     ['Quantidade', `${piece.quantity ?? '—'} · Reposição`],
@@ -54,16 +56,29 @@ export default function ReplacementStationDetail({ order, currentStep, completed
     ['Embalagem', classification.packaging?.detail || 'Sem orientação especial cadastrada'],
   ];
   return <section aria-label="Detalhes da peça de reposição" className="lf-station-detail space-y-3">
-    <header className="flex flex-wrap items-start gap-x-4 gap-y-2 px-0.5">
-      <div className="min-w-0 flex-1 basis-80">
-        <h3 className="break-words text-lg font-black leading-tight md:text-xl">{piece.piece_name || 'Peça sem descrição'}</h3>
-        <dl className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-          {facts.map(([label, value, mono]) => <div key={label} className="flex min-w-0 items-baseline gap-1.5">
-            <dt className="text-muted-foreground">{label}</dt><dd className={cn('break-all font-bold', mono && 'font-mono')}>{value}</dd>
+    <header className="space-y-2.5">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2 px-0.5">
+        <div className="min-w-0 flex-1 basis-80">
+          <h3 className="break-words text-lg font-black leading-tight md:text-xl">{piece.piece_name || 'Peça sem descrição'}</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Código interno <strong className="font-mono text-foreground">{identity.piece_code || piece.source_item_code || 'Não informado'}</strong></p>
+        </div>
+        {onPrint && <Button className="h-10 gap-2 rounded-xl" disabled={order.status === 'cancelled'} onClick={() => onPrint(order)}><Printer className="h-4 w-4" />Imprimir etiqueta da peça</Button>}
+      </div>
+      {/* The negative margins hide the first divider of every wrapped row inside the rounded frame. */}
+      <div className="overflow-hidden rounded-2xl border border-border/60 bg-secondary/15">
+        <dl aria-label="Identificação da peça" className="-ml-px -mt-px flex flex-wrap">
+          {identifiers.map(([Icon, label, value, note, width]) => <div key={label} className={cn('flex min-w-0 items-start gap-3 border-l border-t border-border/60 px-3 py-3', width)}>
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-card"><Icon className="h-5 w-5" /></span>
+            <div className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="m-0">
+                <strong className={cn('block break-words font-black leading-tight tabular-nums', label === 'Usinagem' ? 'text-base' : 'text-lg md:text-xl')}>{value}</strong>
+                <span className="mt-0.5 block break-words text-xs leading-snug text-muted-foreground">{note}</span>
+              </dd>
+            </div>
           </div>)}
         </dl>
       </div>
-      {onPrint && <Button className="h-10 gap-2 rounded-xl" disabled={order.status === 'cancelled'} onClick={() => onPrint(order)}><Printer className="h-4 w-4" />Imprimir etiqueta da peça</Button>}
     </header>
 
     <div className="grid items-stretch gap-3 min-[900px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
