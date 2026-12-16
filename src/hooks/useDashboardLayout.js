@@ -16,11 +16,17 @@ const validTimestamp = value => typeof value === 'string' && Number.isFinite(Dat
  * `standard` é uma cópia da organização (sem trava) que pode ser restaurada.
  */
 export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTIONS) {
-  const merged = mergeLayoutArrangement(saved, defaultIds, options);
   const source = isPlainObject(saved) ? saved : {};
-  const standard = isPlainObject(source.standard) && Array.isArray(source.standard.order)
-    ? { ...mergeLayoutArrangement(source.standard, defaultIds, options), savedAt: validTimestamp(source.standard.savedAt) }
-    : null;
+  // Uma nova arrumação da tela (layoutVersion) começa do novo padrão para todos: os painéis
+  // antigos deixaram de existir. A trava continua ligada e o novo padrão vira o "padrão salvo".
+  const version = Number(options.layoutVersion) || 0;
+  const outdated = version > 0 && saved != null && !(Number(source.layoutVersion) >= version);
+  const merged = { ...mergeLayoutArrangement(outdated ? null : saved, defaultIds, options), ...(version ? { layoutVersion: version } : {}) };
+  const standard = outdated
+    ? (source.locked === true ? { ...arrangementOf(merged), savedAt: null } : null)
+    : isPlainObject(source.standard) && Array.isArray(source.standard.order)
+      ? { ...mergeLayoutArrangement(source.standard, defaultIds, options), ...(version ? { layoutVersion: version } : {}), savedAt: validTimestamp(source.standard.savedAt) }
+      : null;
   return { ...merged, ...(source.locked === true ? { locked: true } : {}), ...(standard ? { standard } : {}) };
 }
 

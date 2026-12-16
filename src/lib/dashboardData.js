@@ -9,6 +9,8 @@ const PAGE_SIZE = 1000;
 export const DASHBOARD_PRODUCTION_SELECT = [
   'id',
   'lot_id',
+  // Lote geral da bipagem: produção do dia por lote e etapa na faixa de lotes.
+  'pcp_import_batch_id',
   'date',
   'shift',
   'cell',

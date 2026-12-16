@@ -55,7 +55,7 @@ export function buildAttentionItems({ pace = [], stalled = null, replacements = 
 }
 
 /** Texto simples da passagem de turno, para copiar no WhatsApp ou imprimir. */
-export function buildHandoverText({ sectorName = 'Setor', date, clock, units = [], pace = [], attention = [], route = null, replacements = null, alerts = null, unchecked = [], generatedAt = new Date() }) {
+export function buildHandoverText({ sectorName = 'Setor', date, clock, units = [], pace = [], attention = [], route = null, replacements = null, alerts = null, lots = null, unchecked = [], generatedAt = new Date() }) {
   const lines = [];
   const day = date ? date.split('-').reverse().join('/') : '';
   lines.push(`PASSAGEM DE TURNO · ${sectorName} · ${day}${clock ? ` · ${clock.label} (${clock.startLabel}–${clock.endLabel})` : ''}`);
@@ -64,6 +64,13 @@ export function buildHandoverText({ sectorName = 'Setor', date, clock, units = [
   if (withTarget.length) {
     lines.push('', 'METAS');
     for (const row of withTarget) lines.push(`- ${row.label}: ${fmt(row.produced)} de ${fmt(row.target)}${row.attainment != null ? ` (${fmt(row.attainment)}%)` : ''}${row.projection ? ` · projeção ${fmt(row.projection.attainment)}%` : ''}`);
+  }
+  const openLots = (lots || []).filter(lot => lot.loaded);
+  if (openLots.length) {
+    lines.push('', 'LOTES');
+    const pct = value => (value == null ? '—' : `${fmt(value)}%`);
+    for (const lot of openLots) lines.push(`- ${lot.code}: ${pct(lot.released.percent)} pronto para separar (${fmt(lot.released.pieces)} de ${fmt(lot.pieces)} pç) · produção ${pct(lot.production.percent)}`
+      + ` · separado ${pct(lot.separated?.percent ?? null)} · embalado ${pct(lot.packed?.percent ?? null)}${lot.replacement.pieces ? ` · ${fmt(lot.replacement.pieces)} pç em reposição` : ''}`);
   }
   const critical = pace.filter(row => ['off_track', 'at_risk', 'missed'].includes(row.status));
   if (critical.length) {

@@ -85,7 +85,8 @@ async function dashboardFixture(page, baseURL) {
     await expect.poll(() => count('quality', sector)).toBeGreaterThan(0);
     await expect.poll(() => count('years', sector)).toBeGreaterThanOrEqual(2);
     await expect.poll(() => state.active.size).toBe(0);
-    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText(sector === CS ? '100' : '10');
+    // Dia: o volume confirmado aparece no card da etapa (célula), na unidade dela.
+    await expect(page.locator(`[data-stage-card="${sector === CS ? 'Corte CS' : 'Corte LSM'}"] [data-stage-value]`)).toHaveText(sector === CS ? '100' : '10');
   };
   await choosePcpSector(page, LSM);
   return { state, count, ready, release, fixture, fence };
@@ -148,7 +149,7 @@ test('fontes lentas do Painel ficam limitadas a duas por vez no início, nas rev
     await expect(page.getByRole('combobox', { name: 'Turno do painel', exact: true })).toHaveText('1º Turno');
     await page.getByRole('combobox', { name: 'Turno do painel', exact: true }).click();
     await page.getByRole('option', { name: 'Todos os turnos', exact: true }).click();
-    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('10');
+    await expect(page.locator('[data-stage-card="Corte LSM"] [data-stage-value]')).toHaveText('10');
     release();
     await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
     await expect.poll(() => state.active.size).toBe(0);
@@ -168,7 +169,7 @@ test('fontes lentas do Painel ficam limitadas a duas por vez no início, nas rev
     await page.clock.fastForward(1_000);
     await expect.poll(() => count(state.failedFamily)).toBeGreaterThan(afterError);
     await expect(auditNotice).toHaveCount(0);
-    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('10');
+    await expect(page.locator('[data-stage-card="Corte LSM"] [data-stage-value]')).toHaveText('10');
     expect(state.maxFamilies).toBeLessThanOrEqual(2);
     expect(state.maxRequests).toBeLessThanOrEqual(3);
     expect(errors).toEqual([]);
@@ -201,7 +202,7 @@ test('troca de setor cancela a fonte lenta e descarta consultas enfileiradas do 
     release();
     await ready(CS);
     expect(state.starts.slice(switchedAt).filter(item => item.sector === LSM)).toEqual([]);
-    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('100');
+    await expect(page.locator('[data-stage-card="Corte CS"] [data-stage-value]')).toHaveText('100');
     expect(errors).toEqual([]);
     expect(fixture.mutations).toEqual([]);
     expect(fence.blocked.filter(row => !/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(row.origin))).toEqual([]);

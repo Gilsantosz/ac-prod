@@ -106,7 +106,8 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`report comp
     return;
   }
   await page.goto('');
-  await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).not.toHaveCount(0);
+  // Dia: o volume aparece nos cards por etapa (cada um na unidade da célula).
+  await expect(page.locator('[data-stage-card] [data-stage-value]')).not.toHaveCount(0);
   await capture('dashboard');
   await page.getByRole('button', { name: 'Layout', exact: true }).click();
   const layoutDialog = page.getByRole('dialog', { name: 'Configurar painéis', exact: true });

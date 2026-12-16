@@ -181,6 +181,23 @@ export async function fetchLotOrders(batchId, { signal } = {}) {
   }));
 }
 
+/** Pedidos de vários lotes gerais numa leitura só (faixa de lotes e pedidos para separar). */
+export const LOT_ORDERS_LIMIT = 3000;
+export async function fetchLotOrdersForBatches(batchIds = [], { signal } = {}) {
+  const ids = [...new Set((batchIds || []).filter(Boolean))].sort();
+  if (!ids.length) return [];
+  let request = supabase.from('production_lots').select('id, lot_code, customer_name, order_number, pcp_import_batch_id')
+    .in('pcp_import_batch_id', ids).order('order_number', { ascending: true }).limit(LOT_ORDERS_LIMIT);
+  if (signal) request = request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  const allowed = new Set(ids);
+  return (data || []).filter(row => allowed.has(row.pcp_import_batch_id)).map(row => ({
+    id: row.id, batchId: row.pcp_import_batch_id, order: String(row.order_number || row.lot_code || '').trim(),
+    lotCode: String(row.lot_code || '').trim(), customer: String(row.customer_name || '').trim(),
+  }));
+}
+
 /**
  * Consolida o roteiro (peças necessárias, concluídas, aguardando reposição e
  * pendentes por etapa) somando os lotes informados. Com `orderId`, usa só as
