@@ -60,7 +60,10 @@ BEGIN
  SELECT contract INTO STRICT status_before FROM private.collection_piece_status_scope_contract_v1 WHERE singleton FOR UPDATE;
  SELECT string_agg(f->>'signature',', ' ORDER BY f->>'signature') INTO drift
  FROM jsonb_array_elements(status_before->'functions') f LEFT JOIN pg_proc p ON p.oid=to_regprocedure(f->>'signature')
- WHERE f IS DISTINCT FROM jsonb_build_object('signature',f->>'signature','body_md5',md5(pg_get_functiondef(p.oid)),'owner',pg_get_userbyid(p.proowner),'acl',p.proacl,'config',p.proconfig,'definer',p.prosecdef,'volatility',p.provolatile);
+ WHERE f-'acl' IS DISTINCT FROM jsonb_build_object('signature',f->>'signature','body_md5',md5(pg_get_functiondef(p.oid)),'owner',pg_get_userbyid(p.proowner),'config',p.proconfig,'definer',p.prosecdef,'volatility',p.provolatile)
+ -- Permissões comparadas como conjunto: a cópia para a Hostinger regravou algumas em outra ordem, sem mudar nenhuma.
+ OR (SELECT array_agg(a ORDER BY a) FROM jsonb_array_elements_text(CASE jsonb_typeof(f->'acl') WHEN 'array' THEN f->'acl' ELSE '[]' END) a)
+  IS DISTINCT FROM (SELECT array_agg(a::text ORDER BY a::text) FROM unnest(p.proacl) a);
  IF drift IS NOT NULL AND drift<>'public.current_profile_readable_order_ids()' THEN RAISE EXCEPTION 'PIECE_SCOPE_CONTRACT_DRIFT %',drift; END IF;
  SELECT jsonb_set(status_before,'{functions}',jsonb_agg(jsonb_build_object('signature',v.signature,'body_md5',md5(pg_get_functiondef(p.oid)),'owner',pg_get_userbyid(p.proowner),'acl',p.proacl,'config',p.proconfig,'definer',p.prosecdef,'volatility',p.provolatile) ORDER BY v.signature)) INTO status_after
  FROM (SELECT f->>'signature' signature FROM jsonb_array_elements(status_before->'functions') f UNION SELECT unnest(known)) v JOIN pg_proc p ON p.oid=to_regprocedure(v.signature);

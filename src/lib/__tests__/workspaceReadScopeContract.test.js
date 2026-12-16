@@ -20,6 +20,8 @@ describe('caminho rápido da peça', () => {
     expect(ida).not.toMatch(/\bGRANT\b/);
     expect(ida).toContain("drift<>'public.current_profile_readable_order_ids()' THEN RAISE EXCEPTION");
     expect(ida).toContain('PIECE_SCOPE_CONTRACT_STILL_INVALID');
+    // A ordem em que o banco guarda as permissões não é mudança de acesso; o conjunto é.
+    expect(ida).toContain('SELECT array_agg(a::text ORDER BY a::text) FROM unnest(p.proacl) a');
   });
 });
 
