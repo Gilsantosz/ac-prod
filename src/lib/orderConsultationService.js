@@ -634,9 +634,11 @@ export async function loadPieceLabelSources(pieces, sectorId, signal) {
   await authorize(sectorId, signal);
   const groups = new Map();
   for (const p of pieces) {
-    if (!p.pcp_import_batch_id || !p.traceability_code) continue;
+    // Reposição: a linha do PCP é a da peça original (mesmo código físico).
+    const code = physicalTraceabilityCode(p);
+    if (!p.pcp_import_batch_id || !code) continue;
     if (!groups.has(p.pcp_import_batch_id)) groups.set(p.pcp_import_batch_id, new Set());
-    groups.get(p.pcp_import_batch_id).add(p.traceability_code);
+    groups.get(p.pcp_import_batch_id).add(code);
   }
   const sources = [];
   for (const [batch, codes] of groups) {

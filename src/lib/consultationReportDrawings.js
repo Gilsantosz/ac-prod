@@ -3,6 +3,7 @@ import { loadPieceLabelDrawings } from './pieceLabelDrawingService';
 import { imageReference } from './pcpImageMatching.mjs';
 import { pieceDrawingVector, pieceDrawingSchematic } from './consultationDrawingModel.mjs';
 import { REPORT_BRAND } from './reportBranding';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 /** One bounded group in memory; reuse the exact batch + physical identity, never a program/name. */
 export function createConsultationReportDrawingLoader(rows, sectorId, assertWorkspace) {
@@ -12,7 +13,7 @@ export function createConsultationReportDrawingLoader(rows, sectorId, assertWork
     if (next !== group) {
       group = next;
       const part = rows.slice(next * 32, next * 32 + 32);
-      const pieces = part.map(row => row.drawingIdentity).filter(piece => piece?.pcp_import_batch_id && piece.traceability_code);
+      const pieces = part.map(row => row.drawingIdentity).filter(piece => piece?.pcp_import_batch_id && physicalTraceabilityCode(piece));
       let sources = [];
       if (pieces.length) {
         try { sources = await loadPieceLabelSources(pieces, sectorId); }
@@ -21,7 +22,7 @@ export function createConsultationReportDrawingLoader(rows, sectorId, assertWork
       assertWorkspace();
       drawings = part.map(row => {
         const piece = row.drawingIdentity;
-        const matches = sources.filter(source => source.batch_id === piece?.pcp_import_batch_id && source.barcode_normalized === piece?.traceability_code);
+        const matches = sources.filter(source => source.batch_id === piece?.pcp_import_batch_id && source.barcode_normalized === physicalTraceabilityCode(piece));
         const source = matches.length === 1 ? matches[0] : null;
         return { ORIGEM_DESENHO: source ? { batch_id: source.batch_id, file_key: imageReference(source), raw_cells: source.raw_cells || [] } : {} };
       });

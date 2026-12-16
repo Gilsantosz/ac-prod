@@ -6,6 +6,7 @@
 // board length, which is the grain direction of a grained board.
 
 import { DURATEX_CATALOG, DURATEX_PATTERNS } from './duratexCatalogPalette.mjs';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 const text = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 const number = value => Number(String(value ?? '').replace(',', '.'));
@@ -57,8 +58,9 @@ export function materialPattern(material) {
  * Several matches are ambiguous and never resolved by picking the first one.
  */
 export function exactCutPlanRow(piece, sources) {
-  if (!piece?.pcp_import_batch_id || !piece?.traceability_code || !Array.isArray(sources)) return null;
-  const rows = sources.filter(row => row?.batch_id === piece.pcp_import_batch_id && row?.barcode_normalized === piece.traceability_code && Array.isArray(row.raw_cells));
+  const code = physicalTraceabilityCode(piece);
+  if (!piece?.pcp_import_batch_id || !code || !Array.isArray(sources)) return null;
+  const rows = sources.filter(row => row?.batch_id === piece.pcp_import_batch_id && row?.barcode_normalized === code && Array.isArray(row.raw_cells));
   return rows.length === 1 ? rows[0] : null;
 }
 

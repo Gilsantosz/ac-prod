@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { loadPieceLabelSources } from './orderConsultationService';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
 import { buildPieceConstruction, constructionFamily, constructionRow } from './pieceConstructionModel.mjs';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 export async function loadPieceConstruction(piece, sector, signal) {
   const captured = getWorkspaceContext();
@@ -15,9 +16,9 @@ export async function loadPieceConstruction(piece, sector, signal) {
   const family = constructionFamily(piece), order = piece.source_order_number || piece.order_number;
   if (!family || !piece.pcp_import_batch_id || !order) return null;
   let anchor = null;
-  if (!piece.is_documented_missing && piece.traceability_code) {
+  if (!piece.is_documented_missing && physicalTraceabilityCode(piece)) {
     const rows = await loadPieceLabelSources([piece], sector.id, signal); guard();
-    const exact = rows.filter(r => r.batch_id === piece.pcp_import_batch_id && r.barcode_normalized === piece.traceability_code);
+    const exact = rows.filter(r => r.batch_id === piece.pcp_import_batch_id && r.barcode_normalized === physicalTraceabilityCode(piece));
     if (exact.length > 1) throw new Error('Origem da composição ambígua. Confira o PCP.');
     anchor = exact[0] || null;
   }
