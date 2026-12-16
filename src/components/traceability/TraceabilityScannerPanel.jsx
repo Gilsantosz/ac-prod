@@ -16,6 +16,7 @@ import {
   collectionStateFromResult,
   getCollectionStatePresentation,
 } from '@/lib/collectionStateMachine';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 const DUPLICATE_TRIGGER_GUARD_MS = 0;
 const SCANNER_STICKY_FRAME_GUARD_MS = 900;
@@ -390,7 +391,7 @@ export default function TraceabilityScannerPanel({
           </p>
           {(feedback.item || feedback.lot || feedback.order) && (
             <div className="mt-1 grid grid-cols-2 gap-2 border-t border-current/15 pt-2 text-xs lg:grid-cols-5">
-              <div><span className="block opacity-70">Peça</span><strong className="break-all font-mono">{feedback.item?.traceability_code || feedback.item?.piece_uid || feedback.reading?.tag_value || '—'}</strong></div>
+              <div><span className="block opacity-70">Peça</span><strong className="break-all font-mono">{stripReplacementSuffix(feedback.item?.traceability_code || feedback.item?.piece_uid || feedback.reading?.tag_value) || '—'}</strong></div>
               <div><span className="block opacity-70">Pedido</span><strong>{feedback.lot?.lot_code || '—'}</strong></div>
               <div><span className="block opacity-70">Pedido / OP</span><strong>{feedback.order?.order_number || feedback.order?.order_code || '—'}</strong></div>
               <div><span className="block opacity-70">Cliente</span><strong>{feedback.order?.customer_name || '—'}</strong></div>

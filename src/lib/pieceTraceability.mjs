@@ -21,7 +21,9 @@ export function stripReplacementSuffix(code) {
 /** Código de rastreabilidade físico (o da etiqueta) de qualquer peça. */
 export function physicalTraceabilityCode(piece) {
   if (!piece) return null;
-  if (!piece.is_replacement) return clean(piece.traceability_code);
+  // O sufixo .REP só existe em registros de reposição; sem o campo is_replacement
+  // na leitura, o código ainda volta ao físico.
+  if (!piece.is_replacement) return stripReplacementSuffix(piece.traceability_code);
   return clean(piece.original_piece?.traceability_code)
     || stripReplacementSuffix(piece.traceability_code)
     || stripReplacementSuffix(piece.piece_uid);
@@ -36,7 +38,7 @@ export function physicalPieceCode(piece) {
 
 /** Mesma peça com os códigos físicos, para telas que mostram identificação. */
 export function withPhysicalIdentity(piece) {
-  if (!piece?.is_replacement) return piece;
+  if (!piece?.is_replacement && physicalTraceabilityCode(piece) === clean(piece?.traceability_code)) return piece;
   return { ...piece, traceability_code: physicalTraceabilityCode(piece), piece_code: physicalPieceCode(piece), internal_traceability_code: piece.traceability_code };
 }
 

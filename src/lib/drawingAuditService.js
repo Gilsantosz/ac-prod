@@ -9,6 +9,7 @@ import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 import { decodeMonoBmp } from './pcpDiagram.mjs';
 import { DRAWING_HOLES_VERSION } from './pieceDrawingHoles.mjs';
 import { createDrawingAuditTally, drawingAuditFamily, formatDrawingAuditDetail, isDrawingAuditProblem } from './drawingAudit.mjs';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 export const DRAWING_AUDIT_SAMPLE = 3000;
 const PAGE = 1000, DOWNLOADS = 3, EXAMPLES_PER_REASON = 6, EXAMPLES_LIMIT = 150, FAMILIES_PER_REASON = 12, KEPT_FAMILIES = 24, KEPT_REPEATS = 16, DETAIL_LIMIT = 800, JOB_TIMEOUT_MS = 90000;
@@ -40,7 +41,7 @@ export function drawingAuditItems(batchId, pieces, rows, images) {
   const items = new Map(), skipped = { semLinha: 0, ambigua: 0, semNome: 0, naoImportado: 0, semMedidas: 0 };
   const recent = [...(pieces || [])].sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   for (const piece of recent) {
-    const matches = rowsByCode.get(piece.traceability_code) || [];
+    const matches = rowsByCode.get(physicalTraceabilityCode(piece)) || [];
     if (matches.length !== 1) { skipped[matches.length ? 'ambigua' : 'semLinha']++; continue; }
     const row = matches[0], fileKey = imageFileKey(row.x || row.img || row.nx);
     if (!fileKey) { skipped.semNome++; continue; }

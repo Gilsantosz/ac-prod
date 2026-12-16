@@ -5,6 +5,7 @@ import { imageReference } from './pcpImageMatching.mjs';
 import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 import { pieceProjectSpecification } from './pieceProjectSpecification.mjs';
 import { documentedReferenceDimensions } from './documentedLabelReference.mjs';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 export const MAX_PIECE_LABELS = 200;
 const text = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
@@ -51,13 +52,15 @@ export function buildPieceLabelData(selection, sources = []) {
         BORDAS: {}, ORIGEM_DESENHO: {}, VEIO: '', OBS: 'Identificação do produto do CSV; conferir projeto.',
         ARQUIVO_ORIGEM: text(p.source_file_name), LINHA_ORIGEM: p.source_row, ITEM_ORIGEM: absent(p.source_item_code) };
     }
-    const source = sourceMap.get(labelSourceKey(p.pcp_import_batch_id, p.traceability_code));
+    // Reposição: a etiqueta e a origem PCP são as da peça original (código físico).
+    const physical = physicalTraceabilityCode(p) || p.traceability_code;
+    const source = sourceMap.get(labelSourceKey(p.pcp_import_batch_id, physical));
     const imported = source?.normalized_payload || {};
     const cells = Array.isArray(source?.raw_cells) ? source.raw_cells : [];
     const appearance = pieceMaterialAppearance(p);
     const specification = pieceProjectSpecification(p, source);
     if (![specification.length, specification.width, specification.thickness].every(positive)) throw new Error(`Peça ${p.traceability_code || p.id}: confira comprimento, largura e espessura reais antes de etiquetar.`);
-    const trace = text(p.traceability_code);
+    const trace = text(physical);
     const internalOnly = trace.startsWith('PCP-SEM-ETIQUETA-');
     const steps = Array.isArray(p.route_steps) ? p.route_steps.map(s => STAGE_LABELS[s] || ({ canal: 'Rasgo', sorrento: 'Sorrento' })[s] || text(s)) : [];
     return {

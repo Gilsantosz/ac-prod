@@ -2,6 +2,7 @@ import { canUserViewRoute } from '@/config/appRoutes';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { describePiece, isPieceDetailQuestion, pieceSearchText } from '../../../shared/pieceAnswers.mjs';
 import { consultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
+import { physicalTraceabilityCode } from '../pieceTraceability.mjs';
 
 export { isPieceDetailQuestion };
 const DRAWING = /\b(desenhos?|3d|tridimensional|visualiza\w*|croqui|imagem)\b/i;
@@ -26,8 +27,8 @@ export async function answerPieceQuestion(question, { user, signal } = {}) {
   const single = rows.find(row => row.id === data.exact_piece_id) || (rows.length === 1 ? rows[0] : null);
   const drawing = DRAWING.test(question);
   const pieceActions = (single ? [single] : rows).map(row => ({ action: 'open_piece_detail', pieceId: row.id,
-    label: single ? 'Ver desenho e 3D' : `Desenho e 3D · ${row.traceability_code || row.piece_name}` }));
-  const consultation = single?.traceability_code ? [{ label: 'Abrir na consulta', path: consultationSearchHref({ searchMode: 'barcode', searchText: single.traceability_code }) }] : [];
+    label: single ? 'Ver desenho e 3D' : `Desenho e 3D · ${physicalTraceabilityCode(row) || row.piece_name}` }));
+  const consultation = single?.traceability_code ? [{ label: 'Abrir na consulta', path: consultationSearchHref({ searchMode: 'barcode', searchText: physicalTraceabilityCode(single) }) }] : [];
   return {
     content: single
       ? `${drawing ? 'Abri o desenho e o 3D da peça.\n\n' : ''}${describePiece(single)}`

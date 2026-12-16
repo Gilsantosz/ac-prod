@@ -49,6 +49,7 @@ import '@/components/consultation/consultationDesign.css';
 import '@/components/consultation/consultationBlock1.css';
 import { moveConsultationCard } from '@/lib/consultationCardLayout.mjs';
 import { sanitizeConsultationSearch } from '../../shared/consultationSearchIntent.mjs';
+import { physicalTraceabilityCode } from '@/lib/pieceTraceability.mjs';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -959,7 +960,7 @@ export default function OrderConsultation() {
 // Linha da tabela de peças. Memorizada: marcar uma peça redesenha só ela, não
 // as outras dezenas de linhas da página (selos, etiquetas e botões).
 const ConsultationRow = memo(function ConsultationRow({ piece, checked, canSelect, onToggle, onPrefetch, onOpen }) {
-  const pieceLabel = piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id;
+  const pieceLabel = piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : physicalTraceabilityCode(piece) || piece.id;
   const prefetch = () => onPrefetch(piece);
   return <tr className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
     <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${pieceLabel}`} checked={checked} disabled={!canSelect} onChange={e => onToggle(piece.id, e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>

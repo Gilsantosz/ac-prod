@@ -17,6 +17,7 @@ import { withLabelDeadline } from '@/lib/savedPieceLabelSelection';
 import { ReferencePageHeader } from '@/components/design/ReferencePage';
 import SavedLabelSharing from '@/components/consultation/SavedLabelSharing';
 import '@/styles/locate-piece.css';
+import { stripReplacementSuffix, physicalTraceabilityCode } from '@/lib/pieceTraceability.mjs';
 
 const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePieceCapture'));
 const fields = [['lot', 'Lote'], ['order', 'Pedido'], ['traceability', 'Rastreabilidade'], ['machining', 'Usinagem / Item'], ['name', 'Nome da peça'], ['customer', 'Cliente'], ['environment', 'Ambiente'], ['color', 'Cor'], ['material', 'Material'], ['length', 'Comprimento (mm)'], ['width', 'Largura (mm)'], ['thickness', 'Espessura (mm)']];
@@ -54,7 +55,7 @@ function PieceResultCard({ piece, sector, drawing, drawingsLoading, drawingsFail
     <div className="lf-locate-result-info">
       <h3>{name}</h3>
       <dl>
-        <div><dt className="sr-only">Rastreabilidade</dt><dd><ScanBarcode aria-hidden="true" />{piece.traceability_code || piece.piece_uid || 'Sem código físico'}</dd></div>
+        <div><dt className="sr-only">Rastreabilidade</dt><dd><ScanBarcode aria-hidden="true" />{physicalTraceabilityCode(piece) || stripReplacementSuffix(piece.piece_uid) || 'Sem código físico'}</dd></div>
         <div><dt className="sr-only">Medidas</dt><dd><Ruler aria-hidden="true" />{mobilePieceMeasures(piece)}</dd></div>
         <div><dt className="sr-only">Material e cor</dt><dd><Layers3 aria-hidden="true" />{[piece.material, piece.color].filter(Boolean).join(' · ') || 'Material não informado'}</dd></div>
         <div className="lf-locate-result-order"><dt><Package aria-hidden="true" /> Lote</dt><dd>{piece.general_lot_code || piece.lot_code || 'Não informado'}</dd></div>

@@ -16,6 +16,7 @@ import { drawingEdgeFaces, DRAWING_HOLES_VERSION } from '@/lib/pieceDrawingHoles
 import { reconstructPieceDrawing, analyzeDrawingReferences } from '@/lib/pieceReconstructionClient';
 import { readDrawingDimensions } from '@/lib/pieceDrawingDimensions';
 import AssemblyEditor from './AssemblyEditor';
+import { physicalTraceabilityCode } from '@/lib/pieceTraceability.mjs';
 const PieceScene = lazy(() => import('./PieceScene'));
 const PieceTechnicalEditor = lazy(() => import('./PieceTechnicalEditor'));
 const PieceReferenceLibrary = lazy(() => import('./PieceReferenceLibrary'));
@@ -54,7 +55,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   const sidebarTop = <section>
     <h2>Peça</h2>
     <p className="pv-name">{current.piece.piece_name || 'Peça'}</p>
-    <p className="pv-code">{current.piece.traceability_code || 'Sem código físico'}</p>
+    <p className="pv-code">{physicalTraceabilityCode(current.piece) || 'Sem código físico'}</p>
     <dl className="pv-facts">
       <dt>Medidas</dt><dd>{dimensionsText} mm</dd>
       <dt>Material</dt><dd>{current.piece.material || 'Material não informado'}</dd>
@@ -180,7 +181,7 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
       const data = await loadPieceModule(moduleKey, sector.id, signal);
       if (!data) return null;
       const rowByCode = new Map(data.rows.map(row => [row.barcode_normalized, row]));
-      const pieces = data.pieces.map(item => item.id === piece.id ? piece : { ...item, cut_plan: cutPlanAttributes(item, rowByCode.get(item.traceability_code)) });
+      const pieces = data.pieces.map(item => item.id === piece.id ? piece : { ...item, cut_plan: cutPlanAttributes(item, rowByCode.get(physicalTraceabilityCode(item))) });
       return estimateModuleAssembly(pieces.some(item => item.id === piece.id) ? pieces : [...pieces, piece]);
     },
     retry: false, staleTime: 300000,

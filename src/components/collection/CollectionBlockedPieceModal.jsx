@@ -7,6 +7,7 @@ import VisualIcon from '@/components/ui/VisualIcon';
 import { supabase } from '@/lib/supabaseClient';
 import { cn } from '@/lib/utils';
 import { blockedGuidance, blockedSubtitle, buildBlockedRoute } from '@/lib/collectionBlockedFlow';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 const STATE = {
   done: { card: 'border-emerald-500/40 bg-emerald-500/[0.06]', badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', badgeText: 'Concluída', icon: Check, caption: 'Concluída', captionClass: 'text-emerald-700 dark:text-emerald-300' },
@@ -66,7 +67,7 @@ export default function CollectionBlockedPieceModal({ block, fallbackPiece, onCl
     stepCode: block?.stepCode, pendingCodes: block?.pendingCodes,
   }), [data.route_steps, data.completed_steps, block?.stepCode, block?.pendingCodes]);
   const skipped = route.filter(step => step.state === 'skipped').length;
-  const code = data.piece_uid || data.traceability_code || block?.rawValue || '';
+  const code = stripReplacementSuffix(data.piece_uid || data.traceability_code || block?.rawValue) || '';
   const description = [data.piece_name || data.description, data.color || data.material].filter(Boolean).join(' • ');
 
   return <Dialog open={open} onOpenChange={next => { if (!next) onClose?.(); }}>
