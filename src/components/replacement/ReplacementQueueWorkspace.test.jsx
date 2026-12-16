@@ -211,3 +211,28 @@ describe('ficha de reposição na própria página', () => {
   });
 });
 
+describe('Posto de Reposição: ficha e coleta na própria página', () => {
+  it('usa o grupo dos indicadores, mostra a coleta acima da ficha e a ficha completa sem modal', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const scanBar = ({ selected, rank }) => <p>Coleta: {selected ? `${selected.replacement_code} · ${rank}º` : 'sem peça'}</p>;
+    const view = render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: records, completed: [] }} stationLayout group="available" renderScanBar={scanBar} autoReprintReason="Reimpressão no Posto de Reposição" /></QueryClientProvider>);
+    expect(screen.getByText('Coleta: REP-0 · 1º')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Grupos da fila de reposição' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'FUNDO 0', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Informações de corte' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Desenho da peça' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Roteiro e situação' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Visualização da peça' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Detalhes e 3D/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('complementary')).getByRole('button', { name: /REP-1/ }));
+    expect(screen.getByText('Coleta: REP-1 · 2º')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'FUNDO 1', exact: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta da peça' }));
+    expect(screen.getByText('Impressão solicitada')).toBeInTheDocument();
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: records, completed: [] }} stationLayout group="completed" renderScanBar={scanBar} /></QueryClientProvider>);
+    expect(screen.getByText('Coleta: sem peça')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma peça corresponde à busca neste grupo.')).toBeInTheDocument();
+    client.clear();
+  });
+});

@@ -41,3 +41,18 @@ export function orderReplacementQueue(items = [], mode = 'oldest') {
 }
 
 export const isInReplacementLot = (item, lot) => !lot || replacementLotCode(item) === lot;
+
+/** Groups of the station queue, in the order the station shows them. */
+export const REPLACEMENT_QUEUE_GROUPS = [
+  ['available', 'Disponíveis agora'],
+  ['awaiting_release', 'Solicitadas · aguardando liberação'],
+  ['on_way', 'A caminho'],
+  ['completed', 'Últimas baixas do turno'],
+];
+
+/** Without a choice, show what can be produced now; with nothing available, the pending requests. */
+export function defaultReplacementGroup(queue = {}) {
+  const page = queue.awaiting_release_page;
+  const pending = queue.awaiting_release?.length || Number(queue.summary?.awaiting_release) > 0 || Number(page?.total) > 0;
+  return !queue.available?.length && pending ? 'awaiting_release' : 'available';
+}
