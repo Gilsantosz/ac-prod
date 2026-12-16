@@ -337,7 +337,7 @@ export default function ReplacementPage() {
         <h2 className="text-lg font-bold">Visão geral</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Kpi icon={ClipboardList} label="Solicitadas" value={kpis?.requested} caption="Aguardando análise" tone="text-amber-600" />
-        <Kpi icon={CheckCircle2} label="Aprovadas" value={kpis?.approved} caption="Prontas para liberar" tone="text-blue-600" />
+        <Kpi icon={CheckCircle2} label="Liberadas" value={kpis?.released} caption="Liberadas para reposição" tone="text-indigo-600" />
         <Kpi icon={Settings} label="Em produção" value={kpis?.inProduction} caption="No chão de fábrica" tone="text-cyan-600" />
         <Kpi icon={CheckCircle2} label="Concluídas" value={yearTotals?.completed} caption={`Peças finalizadas em ${currentYear}`} tone="text-emerald-600" />
         <Kpi icon={AlertTriangle} alert={kpis?.delayed > 0} label="Atrasadas" value={kpis?.delayed} caption="Mais de 24h abertas" tone="text-rose-600" />
