@@ -10,6 +10,7 @@ import { PeoplePanel, PeopleTable } from "@/components/people/PeopleShared";
 import { BANK_STATUS, IMPACT_LABELS, MINOR_MINUTES, buildTimecardPeriods } from "@/lib/timecard/timecardAnalysis";
 import { fold, formatMinutes } from "@/lib/timecard/timecardParser";
 import { createTimecardReport } from "@/lib/timecard/timecardReport";
+import { WORKDAY_SOURCES, bankDays, buildWorkdays, formatDays, formatDecimalDays, parseWorkday } from "@/lib/timecard/timecardDays";
 import TimecardLaunchDialog from "./TimecardLaunchDialog";
 
 // Polaridade do saldo: azul = crédito, vermelho = negativo (par divergente validado do guia de gráficos).
@@ -127,18 +128,21 @@ function BankTooltip({ active, payload }) {
         <dt>Crédito no mês</dt><dd>{signed(row.credit)}</dd>
         <dt>Débito no mês</dt><dd>{debitLabel(row.debit)}</dd>
         <dt>Saldo atual</dt><dd><b>{signed(row.balance)}</b></dd>
+        <dt>Em dias</dt><dd>{formatDays(row.days)}</dd>
       </dl>
+      {row.workday && <span>Jornada de {formatMinutes(row.workday.minutes)} h · {WORKDAY_SOURCES[row.workday.source]}</span>}
     </div>
   );
 }
 
-function BankChart({ people, onOpen }) {
+function BankChart({ people, onOpen, workdays }) {
   const narrow = useNarrow();
   const known = people.filter((person) => person.bank.balance != null).sort((a, b) => a.bank.balance - b.bank.balance);
   const trimmed = known.length > 30;
   const rows = (trimmed ? [...known.slice(0, 15), ...known.slice(-15)] : known).map((person) => ({
     id: person.id, name: person.name, code: person.code, label: narrow ? compactName(person.name) : shortName(person.name), hours: person.bank.balance / 60,
     balance: person.bank.balance, previous: person.bank.previous, credit: person.bank.credit, debit: person.bank.debit,
+    workday: workdays?.get(person.id), days: bankDays(person.bank.balance, workdays?.get(person.id)?.minutes),
   }));
   if (!rows.length) return <p className="people-absence-footnote">Os cartões não trazem o saldo do banco de horas.</p>;
   const min = Math.min(0, ...rows.map((row) => row.hours));
@@ -187,7 +191,7 @@ function TypeBreakdown({ rows, active, onSelect }) {
   );
 }
 
-function PersonDialog({ person, onClose }) {
+function PersonDialog({ person, workday, onClose }) {
   if (!person) return null;
   const dayStatus = (day) => {
     if (day.occurrences.length) return "";
@@ -208,6 +212,8 @@ function PersonDialog({ person, onClose }) {
           <div><span>Crédito no mês</span><strong>{signed(person.bank.credit)}</strong></div>
           <div><span>Débito no mês</span><strong>{debitLabel(person.bank.debit)}</strong></div>
           <div data-status={person.bank.status}><span>Saldo atual</span><strong>{signed(person.bank.balance)}</strong><BankBadge status={person.bank.status} /></div>
+          <div className="timecard-person-days"><span>Saldo em dias</span><strong>{formatDays(bankDays(person.bank.balance, workday?.minutes))}</strong>
+            {workday && <small>Jornada de {formatMinutes(workday.minutes)} h · {WORKDAY_SOURCES[workday.source]}</small>}</div>
           {person.kind !== "bank" && <>
           <div><span>Trabalhadas · noturnas</span><strong>{formatMinutes(person.worked_minutes)} <small>+ {formatMinutes(person.night_minutes)}</small></strong></div>
           <div><span>Descontos em folha</span><strong>{formatMinutes(person.discount_minutes)}</strong></div>
@@ -328,6 +334,10 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const [openId, setOpenId] = useState("");
   const [launching, setLaunching] = useState(false);
   const period = periods.find((item) => item.id === periodId) || periods[0];
+  const [workdayText, setWorkdayText] = useState("");
+  // Jornada de cada pessoa para converter o saldo em dias (cadastro de Jornadas > horário do cartão > padrão).
+  const workdays = useMemo(() => buildWorkdays(period?.summary.people || [], workspace?.data || {}, { defaultMinutes: result?.settings?.workday, links: result?.links || {} }),
+    [period, workspace?.data, result?.settings?.workday, result?.links]);
 
   if (timecard.progress) return <ReadingState progress={timecard.progress} onCancel={timecard.cancel} />;
   if (!period) return <TimecardEmpty onPickFolder={onPickFolder} onPickFiles={onPickFiles} onDrop={onDrop} failure={timecard.failure} onDismissFailure={timecard.dismissFailure} />;
@@ -346,7 +356,19 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const files = result.files || [];
   const readFiles = files.filter((file) => file.status === "ok").length;
   const bankCounts = { negative: summary.negative.count, positive: summary.positive.count, zero: summary.zero };
-  const getReport = () => createTimecardReport(period, { generatedBy: userName, includeMinor: showMinor, files: readFiles });
+  const getReport = () => createTimecardReport(period, { generatedBy: userName, includeMinor: showMinor, files: readFiles, workdays: workdays.byPerson });
+  const daysOf = (person) => bankDays(person.bank.balance, workdays.byPerson.get(person.id)?.minutes);
+  const sumDays = (list) => list.reduce((total, person) => total + (daysOf(person)?.value || 0), 0);
+  const negativeDays = sumDays(summary.people.filter((person) => person.bank.status === "negative"));
+  const positiveDays = sumDays(summary.people.filter((person) => person.bank.status === "positive"));
+  const dayCount = (value) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1, signDisplay: "exceptZero" }).replace("-", "−")} dia(s)`;
+  const onDefault = [...workdays.byPerson.values()].filter((row) => row.source === "padrao").length;
+  const defaultWorkday = result.settings?.workday || workdays.suggested;
+  const saveWorkday = () => {
+    const minutes = parseWorkday(workdayText);
+    if (minutes) timecard.setSettings({ workday: minutes });
+    setWorkdayText("");
+  };
   const permissions = workspace?.data?.permissions || {};
   // Mesma permissão do "Registrar ausência": o servidor confere de novo em cada lançamento.
   const canLaunch = !!workspace?.data && (permissions.manage_hr_records === true || permissions.manage_schedules === true);
@@ -383,8 +405,8 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
 
       <section className="timecard-kpis" data-compact={bankOnly || undefined} aria-label="Resumo do cartão de ponto">
         <Kpi tone="slate" icon={Users} label="Colaboradores" value={summary.employees} hint={periodLabel(period)} />
-        <Kpi tone="red" icon={TrendingDown} label="Banco negativo · cobrar" value={summary.negative.count} hint={summary.negative.count ? `${formatMinutes(summary.negative.minutes)} h no total` : "Ninguém com saldo negativo"} />
-        <Kpi tone="blue" icon={TrendingUp} label="Banco positivo" value={summary.positive.count} hint={summary.positive.count ? `+${formatMinutes(summary.positive.minutes)} h de crédito` : "Ninguém com crédito"} />
+        <Kpi tone="red" icon={TrendingDown} label="Banco negativo · cobrar" value={summary.negative.count} hint={summary.negative.count ? `${formatMinutes(summary.negative.minutes)} h · ${dayCount(negativeDays)}` : "Ninguém com saldo negativo"} />
+        <Kpi tone="blue" icon={TrendingUp} label="Banco positivo" value={summary.positive.count} hint={summary.positive.count ? `+${formatMinutes(summary.positive.minutes)} h · ${dayCount(positiveDays)}` : "Ninguém com crédito"} />
         {bankOnly ? (
           <Kpi tone="purple" icon={Scale} label="Saldo geral do banco" value={signed(summary.bank_net)} unit="h" hint={`${summary.zero} zerado(s) · soma de todos os saldos`} />
         ) : <>
@@ -396,7 +418,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
 
       <div className="timecard-grid">
         <PeoplePanel title="Saldo do banco de horas" description="Do mais negativo ao mais positivo · passe o mouse para ver crédito e débito do mês, clique para abrir o cartão" className="timecard-chart-panel">
-          <BankChart people={summary.people} onOpen={setOpenId} />
+          <BankChart people={summary.people} onOpen={setOpenId} workdays={workdays.byPerson} />
         </PeoplePanel>
         {!bankOnly && <PeoplePanel title="Ocorrências por tipo" description={`Acima de ${MINOR_MINUTES} min · clique para filtrar a lista`} className="timecard-types-panel">
           <TypeBreakdown rows={summary.byType} active={typeFilter} onSelect={(type) => { setTypeFilter(type); document.getElementById("timecard-occurrences")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
@@ -410,10 +432,18 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
         title="Banco de horas"
         description={bankOnly ? "Saldos como vieram no relatório de banco de horas; o que ele não traz aparece como —." : "Saldo anterior + crédito − débito do mês = saldo atual, como no rodapé de cada cartão."}
         className="people-absence-records timecard-bank"
-        actions={<div className="people-absence-type-filter" role="group" aria-label="Filtrar pelo saldo">
-          {[["", "Todos", summary.employees], ["negative", "Negativo", bankCounts.negative], ["positive", "Positivo", bankCounts.positive], ["zero", "Zerado", bankCounts.zero]].map(([value, label, count]) => (
-            <button key={value || "all"} type="button" aria-pressed={bankFilter === value} onClick={() => setBankFilter(value)}>{label}<span>{count}</span></button>
-          ))}
+        actions={<div className="timecard-bank-actions">
+          <div className="people-absence-type-filter" role="group" aria-label="Filtrar pelo saldo">
+            {[["", "Todos", summary.employees], ["negative", "Negativo", bankCounts.negative], ["positive", "Positivo", bankCounts.positive], ["zero", "Zerado", bankCounts.zero]].map(([value, label, count]) => (
+              <button key={value || "all"} type="button" aria-pressed={bankFilter === value} onClick={() => setBankFilter(value)}>{label}<span>{count}</span></button>
+            ))}
+          </div>
+          <label className="timecard-workday" title="Usada para converter em dias quem não tem jornada no cadastro nem horário no cartão">
+            Jornada padrão
+            <input inputMode="numeric" aria-label="Jornada padrão em horas por dia" placeholder={formatMinutes(defaultWorkday)} value={workdayText}
+              onChange={(event) => setWorkdayText(event.target.value)} onBlur={saveWorkday} onKeyDown={(event) => { if (event.key === "Enter") saveWorkday(); }} />
+            <small>h/dia · {onDefault ? `usada por ${onDefault}` : "ninguém usa"}</small>
+          </label>
         </div>}
       >
         <PeopleTable
@@ -428,6 +458,15 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
             { key: "credit", label: "Crédito no mês", numeric: true, render: (person) => signed(person.bank.credit) },
             { key: "debit", label: "Débito no mês", numeric: true, render: (person) => debitLabel(person.bank.debit) },
             { key: "balance", label: "Saldo atual", numeric: true, render: (person) => <strong className="timecard-balance">{signed(person.bank.balance)}</strong> },
+            { key: "days", label: "Em dias", render: (person) => {
+              const workday = workdays.byPerson.get(person.id);
+              return (
+                <span className="timecard-days-cell">
+                  <strong>{formatDays(daysOf(person))}</strong>
+                  <small>{formatDecimalDays(daysOf(person))} · {formatMinutes(workday?.minutes)} h/dia, {WORKDAY_SOURCES[workday?.source] || "—"}</small>
+                </span>
+              );
+            } },
             { key: "status", label: "Situação", render: (person) => <BankBadge status={person.bank.status} /> },
             { key: "open", label: "Cartão", render: (person) => <button type="button" className="timecard-icon-button" aria-label={`Ver o cartão de ${titleName(person.name)}`} title="Ver o cartão" onClick={() => setOpenId(person.id)}><Eye aria-hidden="true" /></button> },
           ]}
@@ -487,7 +526,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
           <li>Os PDFs são lidos neste navegador; nenhum arquivo é enviado ao servidor.</li>
         </ul>
       </details>
-      <PersonDialog person={open} onClose={() => setOpenId("")} />
+      <PersonDialog person={open} workday={open ? workdays.byPerson.get(open.id) : null} onClose={() => setOpenId("")} />
       {launching && canLaunch && (
         <TimecardLaunchDialog
           period={period}

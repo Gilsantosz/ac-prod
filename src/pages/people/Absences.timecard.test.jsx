@@ -82,8 +82,8 @@ describe('Ausências: cartão de ponto', () => {
     expect(state.reads).toBe(1);
     expect(screen.getByRole('tab', { name: /Cartão de ponto/ })).toHaveAttribute('aria-selected', 'true');
     expect(negativeCard.querySelector('strong')).toHaveTextContent('1');
-    expect(negativeCard).toHaveTextContent('−5:58 h no total');
-    expect(screen.getByText('Banco positivo', { selector: '.people-kpi-label' }).closest('.people-kpi')).toHaveTextContent('+17:30 h de crédito');
+    expect(negativeCard).toHaveTextContent('−5:58 h · −0,8 dia(s)');
+    expect(screen.getByText('Banco positivo', { selector: '.people-kpi-label' }).closest('.people-kpi')).toHaveTextContent('+17:30 h · +2,3 dia(s)');
     expect(screen.getByText('Ausências de dia inteiro', { selector: '.people-kpi-label' }).closest('.people-kpi').querySelector('strong')).toHaveTextContent('1');
     expect(screen.getByText('1 arquivo(s) não lido(s)')).toBeInTheDocument();
 
@@ -92,6 +92,9 @@ describe('Ausências: cartão de ponto', () => {
     expect(rows[0]).toHaveTextContent('Maria Exemplo da Silva');
     expect(rows[0]).toHaveTextContent('−5:58');
     expect(rows[0]).toHaveTextContent('Negativo · cobrar');
+    // Sem jornada no cadastro, o saldo vira dias pelo horário do cartão (14:30 às 22:30 com 30 min de pausa = 7:30).
+    expect(rows[0]).toHaveTextContent('−0,8 dia(s) · 7:30 h/dia, horário do cartão');
+    expect(rows[1]).toHaveTextContent('+2 dias e 2:30 h');
     expect(rows[1]).toHaveTextContent('Joao Teste Souza');
     expect(rows[1]).toHaveTextContent('+17:30');
     await user.click(within(bank).getByRole('button', { name: /Negativo/ }));

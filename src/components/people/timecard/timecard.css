@@ -187,3 +187,14 @@
 .timecard-kpis[data-compact] { grid-template-columns:repeat(4,minmax(0,1fr)); }
 @media (max-width:1100px) { .timecard-kpis[data-compact] { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .timecard-bank-note { padding:12px 14px; border-radius:10px; background:hsl(var(--muted)/.5); font-size:12px; color:hsl(var(--muted-foreground)); }
+
+/* Banco de horas em dias */
+.timecard-bank-actions { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+.timecard-workday { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:650; color:hsl(var(--muted-foreground)); }
+.timecard-workday input { width:62px; height:30px; padding:0 8px; border:1px solid hsl(var(--input)); border-radius:8px; background:hsl(var(--card)); color:hsl(var(--foreground)); font-size:12px; font-weight:700; text-align:center; font-variant-numeric:tabular-nums; }
+.timecard-workday small { font-size:10px; font-weight:500; }
+.timecard-days-cell { display:flex; flex-direction:column; gap:2px; white-space:nowrap; }
+.timecard-days-cell strong { font-size:12px; font-variant-numeric:tabular-nums; }
+.timecard-days-cell small { font-size:10px; color:hsl(var(--muted-foreground)); }
+.timecard-person-days small { font-size:10px; color:hsl(var(--muted-foreground)); }
+@media (max-width:767px) { .timecard-bank-actions { align-items:flex-start; } }
