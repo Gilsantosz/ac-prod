@@ -12,8 +12,11 @@ import ReplacementReprintReasonDialog from './ReplacementReprintReasonDialog';
  * "Imprimir etiqueta da peça": com impressora padrão neste computador, envia
  * direto para a Zebra (pedindo o motivo se já houver via); sem ela, abre a
  * prévia e o PDF como antes.
+ *
+ * Com `autoReprintReason` (Posto de Reposição) a 2ª via em diante não pergunta
+ * o motivo: o texto fixo vai para o registro da via, que o servidor exige.
  */
-export function useReplacementLabelPrinting() {
+export function useReplacementLabelPrinting({ autoReprintReason = null } = {}) {
   const choice = useStationPrinter();
   const [previewOrder, setPreviewOrder] = useState(null);
   const [reason, setReason] = useState(null);
@@ -29,7 +32,12 @@ export function useReplacementLabelPrinting() {
       failed.current.delete(order.id);
       toast.success(`Etiqueta enviada para ${stationPrinterName(choice)}.`, { id, description: result.warnings.join(' ') || undefined });
     } catch (error) {
-      if (isReprintReasonError(error)) { toast.dismiss(id); setReason({ order }); return; }
+      if (isReprintReasonError(error)) {
+        toast.dismiss(id);
+        // A via apareceu entre a consulta do histórico e o envio: repete com o motivo automático.
+        if (autoReprintReason && !reprintReason) { busy.current = false; await send(order, autoReprintReason); return; }
+        setReason({ order }); return;
+      }
       if (error?.registeredBeforeFailure) failed.current.add(order.id);
       toast.error(directPrintErrorMessage(error), {
         id, duration: 12000,
@@ -46,12 +54,16 @@ export function useReplacementLabelPrinting() {
     let history = [];
     try { history = await getReplacementLabelPrintHistory(order.id); } catch { /* o servidor ainda exige o motivo se houver via */ }
     busy.current = false;
-    if (history.length) { setReason({ order }); return; }
+    if (history.length) {
+      // Depois de uma falha registrada, a via nova leva o motivo da falha, como a janela sugeria.
+      if (autoReprintReason) { await send(order, failed.current.has(order.id) ? DIRECT_PRINT_FAILURE_REASON : autoReprintReason); return; }
+      setReason({ order }); return;
+    }
     await send(order);
   };
 
   const element = <>
-    {previewOrder && <ReplacementLabelPreviewModal open order={previewOrder} onOpenChange={open => { if (!open) setPreviewOrder(null); }} />}
+    {previewOrder && <ReplacementLabelPreviewModal open order={previewOrder} autoReprintReason={autoReprintReason} onOpenChange={open => { if (!open) setPreviewOrder(null); }} />}
     {reason && <ReplacementReprintReasonDialog order={reason.order} printerName={stationPrinterName(choice)}
       suggested={failed.current.has(reason.order.id) ? DIRECT_PRINT_FAILURE_REASON : ''}
       onCancel={() => setReason(null)}

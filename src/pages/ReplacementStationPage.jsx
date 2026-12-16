@@ -22,7 +22,8 @@ import {
 import { toast } from 'sonner';
 import ReplacementQueueWorkspace from '@/components/replacement/ReplacementQueueWorkspace';
 import StationPrinterButton from '@/components/labelPrinting/StationPrinterButton';
-import { NO_LOT } from '@/lib/replacementQueueLots';
+import { NO_LOT, defaultReplacementGroup } from '@/lib/replacementQueueLots';
+import { replacementDisplayPiece } from '@/lib/replacementPieceModel';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -54,6 +55,10 @@ const QUEUE_REFRESH_MS = 60_000;
 const QUEUE_TIMEOUT_MS = 15_000;
 const QUEUE_ALL_TIMEOUT_MS = 45_000;
 const PENDING_PAGE_SIZE = 50;
+// O posto não pergunta o motivo da 2ª via; o servidor registra este texto em cada reimpressão.
+const STATION_REPRINT_REASON = 'Reimpressão no Posto de Reposição';
+// Campos que recebem digitação ou escolha mantêm o foco; o resto devolve o foco ao leitor.
+const KEEP_FOCUS_SELECTOR = 'input, select, textarea, [contenteditable="true"], [role="dialog"], [role="listbox"], [role="menu"]';
 
 function ContextSelector({ session, onConfirm, loading }) {
   const cells = session?.cells || [];
@@ -134,6 +139,8 @@ function ReplacementStation() {
   const [pendingQuery, setPendingQuery] = useState({ search: '', searchMode: 'all' });
   const [pendingShowAll, setPendingShowAll] = useState(false);
   const [pendingLot, setPendingLot] = useState(null);
+  const [group, setGroup] = useState(null);
+  const [scannerFocused, setScannerFocused] = useState(false);
   const pendingLimit = pendingShowAll ? STATION_PENDING_ALL_LIMIT : PENDING_PAGE_SIZE;
   // A selected lot replaces the text search on the server (search mode "lot");
   // the workspace applies the typed text locally inside that lot.
@@ -281,6 +288,7 @@ function ReplacementStation() {
     setPendingQuery({ search: '', searchMode: 'all' });
     setPendingShowAll(false);
     setPendingLot(null);
+    setGroup(null);
   }, [queueScope]);
 
   useEffect(() => {
@@ -337,10 +345,11 @@ function ReplacementStation() {
   }, [selectedCellId, loadQueue]);
 
   useEffect(() => {
-    if (!selectedCellId) return undefined;
-    focusTimerRef.current = window.setTimeout(() => inputRef.current?.focus(), 80);
+    // The field is disabled while a reading is processed; focus it again once it is free.
+    if (!selectedCellId || processing) return undefined;
+    focusTimerRef.current = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 80);
     return () => window.clearTimeout(focusTimerRef.current);
-  }, [selectedCellId, lastResult]);
+  }, [selectedCellId, lastResult, processing]);
 
   const submitScan = useCallback(async (rawBarcode) => {
     const code = String(rawBarcode || '').replace(/[\r\n]/g, '').trim();
@@ -418,6 +427,29 @@ function ReplacementStation() {
     }
   }, [setContext]);
 
+  // O leitor fica sempre pronto: um clique em botão, lista ou área vazia devolve o foco
+  // ao campo da coleta. Campos de digitação, seletores e janelas abertas ficam com o foco;
+  // só cliques contam, então a navegação pelo teclado continua livre.
+  const keepScannerFocus = useCallback((event) => {
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest(KEEP_FOCUS_SELECTOR)) return;
+    window.clearTimeout(focusTimerRef.current);
+    focusTimerRef.current = window.setTimeout(() => {
+      if (document.querySelector('[role="dialog"]')) return;
+      if (document.activeElement?.matches?.(KEEP_FOCUS_SELECTOR)) return;
+      inputRef.current?.focus({ preventScroll: true });
+    }, 120);
+  }, []);
+
+  // Rendered by the queue at the top of the piece detail, so reading and checking stay together.
+  const renderScanBar = ({ selected, rank, groupLabel }) => <StationScanBar
+    inputRef={inputRef} barcode={barcode} processing={processing} lastResult={lastResult}
+    focused={scannerFocused} onFocusChange={setScannerFocused}
+    onResume={() => inputRef.current?.focus({ preventScroll: true })}
+    onChange={handleBarcodeChange}
+    onSubmit={() => { window.clearTimeout(scanTimerRef.current); submitScan(barcode); }}
+    selected={selected} rank={rank} groupLabel={groupLabel} />;
+
   if (!selectedCellId) {
     return (
       <div className="lf-operations min-h-full p-4 md:p-8">
@@ -430,89 +462,45 @@ function ReplacementStation() {
     );
   }
 
+  const kpiValue = (key) => queueKnown ? queue.summary?.[key] ?? queue[key]?.length ?? 0 : '—';
+  const activeGroup = group || defaultReplacementGroup(queue);
+  const groupCard = (key) => ({ active: activeGroup === key, onClick: () => setGroup(key) });
+
   return (
-    <div className="lf-operations lf-replacement-station mx-auto max-w-[1760px] space-y-4 p-4 md:p-6">
+    <div className="lf-operations lf-replacement-station mx-auto max-w-[1760px] space-y-3 p-3 md:p-4" onPointerDown={keepScannerFocus}>
       <header className="lf-panel overflow-hidden border border-border/70 bg-card shadow-sm">
-        <div className="flex flex-col gap-4 p-4 xl:flex-row xl:items-center xl:justify-between md:p-5">
-          <div className="flex items-start gap-3">
-            <Button size="icon" variant="outline" className="rounded-xl" onClick={() => navigate('/reposicao')} aria-label="Voltar para gestão"><ArrowLeft className="h-4 w-4" /></Button>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Produção de peça substituta</p>
-              <h1 className="mt-1 text-balance text-xl font-black md:text-2xl">Posto de Reposição — {selectedCellName}</h1>
-              <p className="mt-1 text-pretty text-xs text-muted-foreground">Visualize o que produzir, confira os dados técnicos e realize a baixa sequencial pela etiqueta da peça substituta.</p>
-            </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 md:px-4">
+          <Button size="icon" variant="outline" className="h-10 w-10 shrink-0 rounded-xl" onClick={() => navigate('/reposicao')} aria-label="Voltar para gestão"><ArrowLeft className="h-4 w-4" /></Button>
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Produção de peça substituta</p>
+            <h1 className="text-balance text-lg font-black leading-tight md:text-xl" title="Visualize o que produzir, confira os dados técnicos e realize a baixa sequencial pela etiqueta da peça substituta.">Posto de Reposição — {selectedCellName}</h1>
+            <p className="sr-only">Visualize o que produzir, confira os dados técnicos e realize a baixa sequencial pela etiqueta da peça substituta.</p>
           </div>
-          <div className="flex flex-wrap gap-2 text-xs">
-            <Badge variant="outline" className="gap-1.5 px-3 py-2"><UserRound className="h-3.5 w-3.5" /> {operatorName} · {registration || 'matrícula validada'}</Badge>
-            <Badge variant="outline" className="gap-1.5 border-amber-500/25 bg-amber-500/5 px-3 py-2 text-amber-700 dark:text-amber-300"><Factory className="h-3.5 w-3.5" /> {selectedCellName}</Badge>
-            <Badge variant="outline" className="gap-1.5 px-3 py-2"><Settings2 className="h-3.5 w-3.5" /> {selectedMachineName || 'Posto da célula'}</Badge>
-            <Badge variant="outline" className={`gap-1.5 px-3 py-2 ${online ? 'text-emerald-600' : 'text-rose-600'}`}>{online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}{online ? 'Online' : 'Offline'}</Badge>
+          <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">
+            <Badge variant="outline" className="h-9 gap-1.5 px-2.5"><UserRound className="h-3.5 w-3.5" /> {operatorName} · {registration || 'matrícula validada'}</Badge>
+            <Badge variant="outline" className="h-9 gap-1.5 border-amber-500/25 bg-amber-500/5 px-2.5 text-amber-700 dark:text-amber-300"><Factory className="h-3.5 w-3.5" /> {selectedCellName}</Badge>
+            <Badge variant="outline" className="h-9 gap-1.5 px-2.5"><Settings2 className="h-3.5 w-3.5" /> {selectedMachineName || 'Posto da célula'}</Badge>
+            <Badge variant="outline" className={`h-9 gap-1.5 px-2.5 ${online ? 'text-emerald-600' : 'text-rose-600'}`}>{online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}{online ? 'Online' : 'Offline'}</Badge>
             <StationPrinterButton />
+            {stats.error > 0 && <Button size="sm" variant="outline" className="h-9 rounded-xl" onClick={retryQueueErrors}>Reprocessar {stats.error}</Button>}
+            <Button size="sm" variant="outline" className="h-9 rounded-xl" onClick={() => loadQueue()} disabled={loadingQueue}><RefreshCw className={`mr-2 h-4 w-4 ${loadingQueue ? 'animate-spin' : ''}`} /> Atualizar fila</Button>
             <Button size="sm" variant="outline" className="h-9 rounded-xl" onClick={logout}><LogOut className="mr-2 h-4 w-4" /> Trocar operador</Button>
           </div>
         </div>
-        <div className="grid border-t border-border/50 bg-secondary/15 sm:grid-cols-3">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border/50 bg-secondary/15 px-3 py-1.5 md:px-4">
           <HeaderDetail icon={PackageCheck} title="Produza somente o disponível" text="Itens a caminho não aceitam baixa antecipada." />
           <HeaderDetail icon={ScanLine} title="Bipe a peça substituta" text="A etiqueta original permanece reprovada." />
           <HeaderDetail icon={Route} title="Siga a sequência da rota" text="O servidor libera uma etapa por vez." />
         </div>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        <StatusCard icon={PackageCheck} label="Disponíveis agora" value={queueKnown ? queue.summary?.available ?? queue.available?.length ?? 0 : '—'} caption="Prontas nesta célula" tone="emerald" />
-        <StatusCard icon={RotateCcw} label="Solicitadas" value={queueKnown ? queue.summary?.awaiting_release ?? queue.awaiting_release?.length ?? 0 : '—'} caption="Aguardando aprovação/liberação" tone="amber" />
-        <StatusCard icon={Truck} label="A caminho" value={queueKnown ? queue.summary?.on_way ?? queue.on_way?.length ?? 0 : '—'} caption="Etapas anteriores pendentes" tone="blue" />
-        <StatusCard icon={CheckCircle2} label="Concluídas no turno" value={queueKnown ? queue.summary?.completed ?? queue.completed?.length ?? 0 : '—'} caption="Baixas confirmadas" tone="violet" />
+      <section aria-label="Indicadores do posto" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        <StatusCard icon={PackageCheck} label="Disponíveis agora" value={kpiValue('available')} caption="Prontas nesta célula" tone="emerald" {...groupCard('available')} />
+        <StatusCard icon={RotateCcw} label="Solicitadas" value={queueKnown ? queue.summary?.awaiting_release ?? queue.awaiting_release?.length ?? 0 : '—'} caption="Aguardando aprovação/liberação" tone="amber" {...groupCard('awaiting_release')} />
+        <StatusCard icon={Truck} label="A caminho" value={kpiValue('on_way')} caption="Etapas anteriores pendentes" tone="blue" {...groupCard('on_way')} />
+        <StatusCard icon={CheckCircle2} label="Concluídas no turno" value={kpiValue('completed')} caption="Baixas confirmadas" tone="violet" {...groupCard('completed')} />
         <StatusCard icon={RefreshCw} label="Fila local pendente" value={unsyncedCount} caption={unsyncedCount ? 'Aguardando sincronização' : 'Tudo sincronizado'} tone={unsyncedCount ? 'amber' : 'slate'} spin={flushing} />
         <StatusCard icon={BellRing} label="Realtime da célula" value={!online ? 'Offline' : realtimeStatus === 'SUBSCRIBED' ? 'Ativo' : ['CHANNEL_ERROR', 'TIMED_OUT'].includes(realtimeStatus) ? 'Indisponível' : 'Conectando'} caption="Atualização da fila" tone={online && realtimeStatus === 'SUBSCRIBED' ? 'emerald' : 'amber'} />
-      </section>
-
-      <section className="lf-panel lf-station-scanner overflow-hidden border border-border/70 border-l-[3px] border-l-amber-400 bg-card shadow-sm">
-        <div className="grid lg:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="border-b border-border/60 p-4 lg:border-b-0 lg:border-r md:p-5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600"><ScanLine className="h-5 w-5" /></div>
-            <h2 className="mt-3 text-base font-black">Leitor de código de barras</h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Bipe a etiqueta da peça substituta exibida em “Disponíveis agora”. O sistema valida célula, operador, máquina e sequência produtiva.</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {stats.error > 0 && <Button size="sm" variant="outline" onClick={retryQueueErrors}>Reprocessar {stats.error}</Button>}
-              <Button size="sm" variant="outline" onClick={() => loadQueue()} disabled={loadingQueue}><RefreshCw className={`mr-2 h-4 w-4 ${loadingQueue ? 'animate-spin' : ''}`} /> Atualizar fila</Button>
-            </div>
-          </div>
-          <div className="p-4 md:p-5">
-            <form onSubmit={(event) => { event.preventDefault(); submitScan(barcode); }}>
-              <Label htmlFor="replacement-barcode" className="mb-2 block text-xs text-muted-foreground">Código de barras da peça substituta</Label>
-              <Input
-                id="replacement-barcode"
-                ref={inputRef}
-                value={barcode}
-                onChange={handleBarcodeChange}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    window.clearTimeout(scanTimerRef.current);
-                    submitScan(barcode);
-                  }
-                }}
-                disabled={processing}
-                autoComplete="off"
-                aria-label="Código de barras da peça substituta"
-                placeholder="Bipe a etiqueta da peça substituta"
-                className="h-12 rounded-lg border-border pl-4 font-mono text-sm font-semibold focus-visible:ring-primary/30"
-              />
-            </form>
-            <p className="mt-2 text-[11px] text-muted-foreground">Somente peças disponíveis nesta célula podem receber baixa. Uma bipagem antecipada será bloqueada sem alterar a produção.</p>
-            {lastResult && (
-              <div role="status" className={`mt-4 flex items-start gap-3 rounded-lg border p-3 ${lastResult.success ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : lastResult.result_status === 'offline_queued' ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>
-                {lastResult.success ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <ShieldAlert className="h-5 w-5 shrink-0" />}
-                <div className="min-w-0">
-                  <p className="font-bold">{lastResult.message}</p>
-                  <p className="mt-1 break-all text-xs">{lastResult.reason_code || lastResult.result_status} · {lastResult.barcode}</p>
-                  {lastResult.expected_stage && <p className="mt-1 text-xs">Etapa esperada: <strong>{lastResult.expected_stage}</strong></p>}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
       </section>
 
       {queueError?.scope === queueScope && <section role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4">
@@ -528,17 +516,80 @@ function ReplacementStation() {
         pendingLoading={loadingQueue || queueState.requestScope !== queueRequestScope}
         onSearchChange={handlePendingSearch} onPendingPageChange={setPendingOffset}
         onPendingShowAllChange={showAll => { setPendingShowAll(showAll); setPendingOffset(0); }}
-        onPendingLotChange={lot => { setPendingLot(lot); setPendingOffset(0); }} />}
+        onPendingLotChange={lot => { setPendingLot(lot); setPendingOffset(0); }}
+        stationLayout group={activeGroup} renderScanBar={renderScanBar} autoReprintReason={STATION_REPRINT_REASON} />}
 
     </div>
   );
 }
 
-function HeaderDetail({ icon: Icon, title, text }) {
-  return <div className="flex items-start gap-3 border-border/60 p-4 sm:border-r sm:last:border-r-0"><span className="lf-kpi-icon text-primary"><Icon className="h-5 w-5" /></span><div><p className="text-xs font-bold">{title}</p><p className="mt-1 text-[11px] text-muted-foreground">{text}</p></div></div>;
+/**
+ * Coleta compacta no topo do detalhe: peça selecionada, leitura e resultado em
+ * duas linhas, fixas enquanto o operador rola o desenho e as informações de corte.
+ */
+function StationScanBar({ inputRef, barcode, processing, lastResult, focused, onFocusChange, onResume, onChange, onSubmit, selected, rank, groupLabel }) {
+  const piece = selected ? replacementDisplayPiece(selected) : null;
+  const tone = !lastResult ? 'bg-secondary/40 text-foreground'
+    : lastResult.success ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+    : lastResult.result_status === 'offline_queued' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-200'
+    : 'bg-rose-500/10 text-rose-800 dark:text-rose-200';
+  return (
+    <section aria-label="Coleta da peça substituta" className="lf-station-scanbar sticky top-2 z-20 space-y-2 rounded-2xl border border-primary/25 bg-card p-2.5 shadow-md">
+      <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+        <div className="min-w-0 flex-1 basis-52">
+          {selected ? <>
+            <p className="font-mono text-sm font-bold">{selected.replacement_code}</p>
+            <p className="flex flex-wrap gap-x-1.5 text-[11px] text-muted-foreground">
+              {rank && <span className="rounded bg-secondary px-1.5 font-semibold tabular-nums text-foreground">{rank}º</span>}
+              <span>Lote {piece.general_lot_code || '—'}</span><span>· {groupLabel}</span>
+            </p>
+          </> : <p className="text-xs font-semibold text-muted-foreground">Bipe a etiqueta de qualquer peça disponível nesta célula.</p>}
+        </div>
+        <div className="relative min-w-0 flex-[2_1_17rem]">
+          <ScanLine className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-600" aria-hidden="true" />
+          <Label htmlFor="replacement-barcode" className="sr-only">Código de barras da peça substituta</Label>
+          <Input
+            id="replacement-barcode"
+            ref={inputRef}
+            value={barcode}
+            onChange={onChange}
+            onFocus={() => onFocusChange(true)}
+            onBlur={() => onFocusChange(false)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') { event.preventDefault(); onSubmit(); }
+            }}
+            disabled={processing}
+            autoComplete="off"
+            aria-label="Código de barras da peça substituta"
+            placeholder="Bipe a etiqueta da peça substituta"
+            className="h-11 rounded-xl border-2 border-primary/50 pl-9 font-mono text-base font-semibold focus-visible:ring-primary/30"
+          />
+        </div>
+        <Button type="submit" className="h-11 rounded-xl px-4" disabled={processing || !barcode.trim()}>{processing ? 'Validando…' : 'Validar'}</Button>
+        {focused || processing
+          ? <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" aria-hidden="true" />Leitor ativo</span>
+          : <Button type="button" variant="outline" className="h-8 rounded-full border-amber-500/40 bg-amber-500/10 px-3 text-[11px] font-bold text-amber-800 hover:bg-amber-500/20 dark:text-amber-200" onClick={onResume}>Leitor pausado · retomar</Button>}
+      </form>
+      <div role="status" aria-live="polite" className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-xl px-3 py-1.5 text-xs ${tone}`}>
+        {lastResult ? <>
+          {lastResult.success ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> : <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />}
+          <strong>{lastResult.message}</strong>
+          <span className="break-all font-mono">{lastResult.reason_code || lastResult.result_status} · {lastResult.barcode}</span>
+          {lastResult.expected_stage && <span>Etapa esperada: <strong>{lastResult.expected_stage}</strong></span>}
+        </> : <>
+          <strong>Aguardando leitura.</strong>
+          <span className="text-muted-foreground">O sistema valida célula, operador, máquina e sequência produtiva. Somente peças disponíveis nesta célula recebem baixa; uma bipagem antecipada é bloqueada sem alterar a produção.</span>
+        </>}
+      </div>
+    </section>
+  );
 }
 
-function StatusCard({ icon: Icon, label, value, caption, tone, spin = false }) {
+function HeaderDetail({ icon: Icon, title, text }) {
+  return <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground" title={text}><Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" /><strong className="font-bold text-foreground">{title}</strong><span className="hidden 2xl:inline">· {text}</span></p>;
+}
+
+function StatusCard({ icon: Icon, label, value, caption, tone, spin = false, active = false, onClick }) {
   const tones = {
     emerald: 'text-emerald-600 bg-emerald-500/10 border-emerald-500/15',
     blue: 'text-blue-600 bg-blue-500/10 border-blue-500/15',
@@ -546,13 +597,16 @@ function StatusCard({ icon: Icon, label, value, caption, tone, spin = false }) {
     amber: 'text-amber-600 bg-amber-500/10 border-amber-500/15',
     slate: 'text-slate-500 bg-slate-500/10 border-slate-500/15',
   };
+  const Tag = onClick ? 'button' : 'div';
+  // Label and value stay siblings: the caption is read by screen readers and shown on hover.
   return (
-    <div className="lf-operation-kpi flex items-start gap-3 rounded-xl border border-border/70 bg-card p-3 shadow-sm">
-      <div className={`inline-flex shrink-0 rounded-xl border p-2.5 ${tones[tone] || tones.slate}`}><Icon className={`h-5 w-5 ${spin ? 'animate-spin' : ''}`} /></div>
-      <div className="min-w-0"><p className="text-[11px] font-semibold text-muted-foreground">{label}</p>
-      <p className={`mt-1 font-black tabular-nums text-foreground ${String(value).length > 8 ? 'text-lg leading-tight' : 'text-2xl'}`}>{value}</p>
-      <p className="mt-1 text-[10px] text-muted-foreground">{caption}</p></div>
-    </div>
+    <Tag {...(onClick ? { type: 'button', onClick, 'aria-pressed': active } : {})} title={caption}
+      className={`lf-operation-kpi flex min-h-14 min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 py-2 text-left shadow-sm transition-colors ${active ? 'border-primary ring-2 ring-primary/20' : 'border-border/70'} ${onClick ? 'hover:bg-secondary/30' : ''}`}>
+      <span className={`inline-flex shrink-0 rounded-lg border p-1.5 ${tones[tone] || tones.slate}`}><Icon className={`h-4 w-4 ${spin ? 'animate-spin' : ''}`} /></span>
+      <span className="min-w-0 flex-1 text-xs font-semibold leading-tight">{label}</span>
+      <span className="sr-only">{caption}</span>
+      <span className={`font-black tabular-nums text-foreground ${String(value).length > 8 ? 'text-sm' : 'text-xl'}`}>{value}</span>
+    </Tag>
   );
 }
 
