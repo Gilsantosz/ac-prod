@@ -273,11 +273,12 @@ function ReadingState({ progress, onCancel }) {
 }
 
 function FileIssues({ files, duplicates }) {
-  const issues = files.filter((file) => file.status !== "ok");
+  const issues = files.filter((file) => file.status !== "ok" || file.check === "mismatch")
+    .map((file) => (file.check === "mismatch" ? { ...file, message: "a soma das linhas não bate com o Total Geral do relatório; confira se todas as linhas foram lidas" } : file));
   if (!issues.length && !duplicates.length) return null;
   return (
     <details className="timecard-files">
-      <summary><FileWarning aria-hidden="true" />{issues.length ? `${issues.length} arquivo(s) não lido(s)` : ""}{issues.length && duplicates.length ? " · " : ""}{duplicates.length ? `${duplicates.length} cartão(ões) repetido(s) ignorado(s)` : ""}</summary>
+      <summary><FileWarning aria-hidden="true" />{issues.length ? `${issues.length} arquivo(s) não lido(s) ou para conferir` : ""}{issues.length && duplicates.length ? " · " : ""}{duplicates.length ? `${duplicates.length} cartão(ões) repetido(s) ignorado(s)` : ""}</summary>
       <ul>
         {issues.map((file) => <li key={file.name}><strong>{file.name}</strong> · {file.message}</li>)}
         {duplicates.map((item, index) => <li key={`${item.code}-${index}`}><strong>{titleName(item.name) || item.code}</strong> · cartão repetido em {item.source}</li>)}
@@ -387,7 +388,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
       <header className="timecard-toolbar">
         <div className="min-w-0">
           <h2>{bankOnly ? "Banco de horas" : "Cartão de ponto"} · {periodLabel(period)}</h2>
-          <p>{summary.employees} colaborador(es) · {readFiles} arquivo(s) lido(s) · carregado em {clock(result.loadedAt)} neste navegador</p>
+          <p>{summary.employees} colaborador(es) · {readFiles} arquivo(s) lido(s){files.some((file) => file.check === "ok") ? " · soma conferida com o Total Geral do relatório" : ""} · carregado em {clock(result.loadedAt)} neste navegador</p>
         </div>
         <div className="timecard-toolbar-actions">
           {periods.length > 1 && (
@@ -430,7 +431,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
 
       <PeoplePanel
         title="Banco de horas"
-        description={bankOnly ? "Saldos como vieram no relatório de banco de horas; o que ele não traz aparece como —." : "Saldo anterior + crédito − débito do mês = saldo atual, como no rodapé de cada cartão."}
+        description={bankOnly ? "Crédito, débito e saldo como vieram no relatório de banco de horas; o saldo anterior é calculado (saldo − crédito + débito) e o que não dá para calcular aparece como —." : "Saldo anterior + crédito − débito do mês = saldo atual, como no rodapé de cada cartão."}
         className="people-absence-records timecard-bank"
         actions={<div className="timecard-bank-actions">
           <div className="people-absence-type-filter" role="group" aria-label="Filtrar pelo saldo">

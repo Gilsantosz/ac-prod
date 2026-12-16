@@ -85,7 +85,7 @@ describe('Ausências: cartão de ponto', () => {
     expect(negativeCard).toHaveTextContent('−5:58 h · −0,8 dia(s)');
     expect(screen.getByText('Banco positivo', { selector: '.people-kpi-label' }).closest('.people-kpi')).toHaveTextContent('+17:30 h · +2,3 dia(s)');
     expect(screen.getByText('Ausências de dia inteiro', { selector: '.people-kpi-label' }).closest('.people-kpi').querySelector('strong')).toHaveTextContent('1');
-    expect(screen.getByText('1 arquivo(s) não lido(s)')).toBeInTheDocument();
+    expect(screen.getByText('1 arquivo(s) não lido(s) ou para conferir')).toBeInTheDocument();
 
     const bank = screen.getByRole('heading', { name: 'Banco de horas' }).closest('section');
     const rows = within(bank).getAllByRole('row').slice(1);

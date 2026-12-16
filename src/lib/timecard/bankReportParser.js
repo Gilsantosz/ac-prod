@@ -11,18 +11,36 @@ const DATE = /(\d{2})\/(\d{2})\/(\d{4})/g;
 const toIso = (day, month, year) => `${year}-${month}-${day}`;
 const clean = word => fold(word).replace(/[.:;,()]/g, '');
 
-/** Palavras da linha com o centro estimado de cada uma (um item do PDF pode trazer a linha inteira). */
+/** Palavras da linha com início, centro e fim estimados (um item do PDF pode trazer a linha inteira). */
 function tokens(line) {
   const result = [];
   for (const item of line.items) {
     const total = item.str.length || 1;
     let offset = 0;
     for (const word of item.str.split(' ')) {
-      if (word) result.push({ text: word, key: clean(word), center: item.x + item.w * ((offset + word.length / 2) / total), x: item.x + item.w * (offset / total) });
-      offset += word.length + 1;
+      // Matrícula colada no nome ("900203CARLA"): separa em duas palavras.
+      const glued = word.match(/^(\d{3,12})(\p{L}.*)$/u);
+      for (const part of glued ? [glued[1], glued[2]] : word ? [word] : []) {
+        const at = item.x + item.w * (offset / total);
+        const end = item.x + item.w * ((offset + part.length) / total);
+        result.push({ text: part, key: clean(part), x: at, end, center: (at + end) / 2 });
+        offset += part.length;
+      }
+      offset += 1;
     }
   }
-  return result;
+  return result.sort((a, b) => a.x - b.x);
+}
+
+/** Agrupa palavras vizinhas (até 6 pt de espaço) em células, como os títulos de coluna de várias palavras. */
+function cells(words, gap = 6) {
+  const result = [];
+  for (const word of [...words].sort((a, b) => a.x - b.x)) {
+    const last = result[result.length - 1];
+    if (last && word.x - last.end <= gap) { last.words.push(word); last.end = Math.max(last.end, word.end); }
+    else result.push({ words: [word], x: word.x, end: word.end });
+  }
+  return result.map(cell => ({ ...cell, keys: cell.words.map(word => word.key), center: (cell.x + cell.end) / 2 }));
 }
 
 /** Junta o sinal solto ("005:58" "-") ao valor e lê a duração com sinal. */
@@ -47,23 +65,20 @@ const COLUMN_WORDS = [
   ['debit', /^(debitos?|negativas?|negativos?|saidas?)$/],
 ];
 
-/** Colunas do cabeçalho da tabela; exige a coluna do saldo. */
+const matches = (keys, column) => keys.some(key => COLUMN_WORDS.find(([name]) => name === column)[1].test(key));
+/**
+ * Colunas do cabeçalho da tabela; exige a coluna do saldo. O centro de cada coluna é o centro do título inteiro
+ * ("Saldo Banco Horas", "Banco Positivo"), porque é por ele que os valores ficam alinhados.
+ */
 function headerColumns(words) {
   if (!words.some(word => word.key === 'saldo')) return null;
   const columns = {};
-  words.forEach((word, index) => {
-    const found = COLUMN_WORDS.find(([, pattern]) => pattern.test(word.key));
-    if (found) {
-      const [column] = found;
-      const previous = words[index - 1];
-      // "Saldo Anterior" e "Saldo Atual": o centro da coluna fica entre as duas palavras.
-      const center = previous?.key === 'saldo' && word.center - previous.center < 70 ? (word.center + previous.center) / 2 : word.center;
-      if (columns[column] == null) columns[column] = center;
-    } else if (word.key === 'saldo' && !COLUMN_WORDS.some(([, pattern]) => pattern.test(words[index + 1]?.key || '')) && columns.balance == null) {
-      columns.balance = word.center;
-    }
-  });
-  return columns.balance != null && Object.keys(columns).length >= 1 ? columns : null;
+  for (const cell of cells(words)) {
+    const column = cell.keys.includes('saldo') ? (matches(cell.keys, 'previous') ? 'previous' : 'balance')
+      : matches(cell.keys, 'credit') ? 'credit' : matches(cell.keys, 'debit') ? 'debit' : null;
+    if (column && columns[column] == null) columns[column] = cell.center;
+  }
+  return columns.balance != null ? columns : null;
 }
 
 function nearest(columns, center) {
@@ -71,6 +86,7 @@ function nearest(columns, center) {
   let best = null;
   entries.forEach(([column, x], index) => {
     const gap = Math.min(...[entries[index - 1], entries[index + 1]].filter(Boolean).map(other => Math.abs(other[1] - x)), 120);
+    // Tolerância: metade da distância até a coluna vizinha (mínimo 18 pt), para valores alinhados à direita.
     const distance = Math.abs(center - x);
     if (distance <= Math.max(18, gap / 2) && (!best || distance < best.distance)) best = { column, distance };
   });
@@ -78,12 +94,32 @@ function nearest(columns, center) {
 }
 
 const NOISE = /^(total|totais|subtotal|pagina|pag|emitido|impresso|gerado|assinatura)/;
-/** Identificação do colaborador à esquerda dos valores: matrícula (só números) e nome. */
+const SECTION_CODE = /^\d+(\.\d+){2,}$/;
+/**
+ * Identificação à esquerda dos valores: matrícula e nome na primeira célula; depois dela, o código da seção
+ * ("1.4.3.02.01.01.01.1") e a equipe ("EQP - INDUSTRIA LSM"), quando o relatório traz.
+ */
 function identity(words) {
-  const parts = words.filter(word => !DURATION.test(word.text) && word.text !== '-');
-  const codeWord = parts.find(word => /^\d{2,12}$/.test(word.text));
-  const name = parts.filter(word => word !== codeWord && /\p{L}/u.test(word.text)).map(word => word.text).join(' ').trim();
-  return { code: codeWord?.text.replace(/^0+(?=\d)/, '') || '', name };
+  const parts = words.filter(word => !DURATION.test(word.text));
+  const groups = cells(parts, 8);
+  const first = groups.findIndex(group => group.words.some(word => /\p{L}/u.test(word.text)));
+  if (first < 0) return { code: '', name: '', location: '', team: '' };
+  const head = [];
+  const rest = [];
+  let inHead = true;
+  for (const group of groups.slice(first)) {
+    for (const word of group.words) {
+      if (SECTION_CODE.test(word.text)) inHead = false;
+      (inHead ? head : rest).push(word);
+    }
+    inHead = false;
+  }
+  const leading = groups.slice(0, first).flatMap(group => group.words);
+  const codeWord = [...leading, ...head].find(word => /^\d{2,12}$/.test(word.text));
+  const name = head.filter(word => word !== codeWord && /\p{L}/u.test(word.text)).map(word => word.text).join(' ').trim();
+  const location = rest.find(word => SECTION_CODE.test(word.text))?.text || '';
+  const team = rest.filter(word => !SECTION_CODE.test(word.text)).map(word => word.text).join(' ').replace(/^[-\s]+|[-\s]+$/g, '').trim();
+  return { code: codeWord?.text.replace(/^0+(?=\d)/, '') || '', name, location, team };
 }
 
 function periodOf(text) {
@@ -158,6 +194,7 @@ function parseBlocks(lines, pageNumbers) {
 function parseTable(lines, pageNumbers) {
   const entries = [];
   let columns = null;
+  let total = null;
   lines.forEach((line, index) => {
     const words = tokens(line);
     const values = durations(words);
@@ -173,14 +210,21 @@ function parseTable(lines, pageNumbers) {
     }
     if (!columns) return;
     const who = identity(words.filter(word => word.center < values[0].center));
-    if ((!who.code && who.name.split(' ').length < 2) || NOISE.test(fold(who.name))) return;
     const bank = {};
     for (const value of values) {
       const column = nearest(columns, value.center);
       if (column && bank[column] == null) bank[column] = value.value;
     }
+    // "Total Geral": guarda para conferir a soma das linhas lidas.
+    if (/^total/.test(fold(who.name)) || /^total/.test(fold(who.team))) { if (bank.balance != null) total = bank; return; }
+    if ((!who.code && who.name.split(' ').length < 2) || NOISE.test(fold(who.name))) return;
     if (bank.balance != null) entries.push({ ...who, bank, pageNumber: pageNumbers[index] });
   });
+  if (total && entries.length) {
+    const sum = column => entries.reduce((acc, entry) => acc + (entry.bank[column] ?? 0), 0);
+    const ok = ['balance', 'credit', 'debit'].every(column => total[column] == null || entries.every(entry => entry.bank[column] == null) || sum(column) === total[column]);
+    entries.forEach(entry => { entry.totalCheck = ok ? 'ok' : 'mismatch'; });
+  }
   return entries;
 }
 
@@ -209,10 +253,10 @@ export function parseBankReport(pages) {
     kind: 'bank',
     pageNumber: entry.pageNumber,
     period,
-    employee: { code: entry.code, name: entry.name, role: '', location: '', team: '', category: '' },
+    employee: { code: entry.code, name: entry.name, role: '', location: entry.location || '', team: entry.team || '', category: '' },
     schedules: {},
     days: [],
     totals: { bank_balance: entry.bank.balance, bank_previous: entry.bank.previous ?? null, bank_credit: entry.bank.credit ?? null, bank_debit: entry.bank.debit ?? null },
-    layout: { fromHeader: true },
+    layout: { fromHeader: true, totalCheck: entry.totalCheck || null },
   }));
 }
