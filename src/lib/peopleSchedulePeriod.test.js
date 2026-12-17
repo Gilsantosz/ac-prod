@@ -118,7 +118,8 @@ describe('apoios do diálogo', () => {
 
   it('sugere o horário mais comum do turno ou o padrão', () => {
     expect(suggestShiftTimes(data(), '2º Turno')).toMatchObject({ start: '14:00', end: '22:00', source: 'cadastro' });
-    expect(suggestShiftTimes(data(), '3º Turno')).toEqual({ start: '22:00', end: '06:00', breakStart: '', breakEnd: '', weekdays: [1, 2, 3, 4, 5], source: 'padrao' });
+    // Sem cadastro: jornada oficial do turno, com a ceia como intervalo.
+    expect(suggestShiftTimes(data(), '3º Turno')).toEqual({ start: '21:45', end: '06:30', breakStart: '00:00', breakEnd: '00:45', weekdays: [1, 2, 3, 4, 5], source: 'padrao' });
   });
 
   it('usa primeiro o turno configurado na Capacidade: dias, horário e pausa no meio do turno', () => {
@@ -127,9 +128,12 @@ describe('apoios do diálogo', () => {
       { code: 'T2', starts: '14:15:00', ends: '23:00:00', breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4, 5, 6, 7], active: true },
       { code: 'T3', starts: '22:30:00', ends: '06:00:00', breaks: [], weekdays: [1, 2, 3, 4, 5], active: false },
     ];
-    expect(capacityShiftTemplate(templates, '1º Turno')).toEqual({ start: '06:00', end: '14:45', breakStart: '10:00', breakEnd: '10:45', pauseMinutes: 45, weekdays: [1, 2, 3, 4, 5], code: 'T1' });
+    // Turno no horário oficial: a pausa vai para o almoço oficial (11:30–12:15).
+    expect(capacityShiftTemplate(templates, '1º Turno')).toEqual({ start: '06:00', end: '14:45', breakStart: '11:30', breakEnd: '12:15', pauseMinutes: 45, weekdays: [1, 2, 3, 4, 5], code: 'T1' });
+    // Fora do horário oficial, a pausa continua no meio do turno.
+    expect(capacityShiftTemplate([{ ...templates[0], ends: '14:00:00' }], '1º Turno')).toMatchObject({ breakStart: '09:45', breakEnd: '10:30' });
     const second = suggestShiftTimes(data(), '2', templates);
-    expect(second).toMatchObject({ start: '14:15', end: '23:00', breakStart: '18:15', breakEnd: '19:00', weekdays: [1, 2, 3, 4, 5, 6, 0], source: 'capacidade' });
+    expect(second).toMatchObject({ start: '14:15', end: '23:00', breakStart: '19:30', breakEnd: '20:15', weekdays: [1, 2, 3, 4, 5, 6, 0], source: 'capacidade' });
     expect(shiftTemplate(second).work).toBe(480);
     // Turno inativo na Capacidade não vale: volta para o padrão.
     expect(suggestShiftTimes(data(), '3º Turno', templates).source).toBe('padrao');

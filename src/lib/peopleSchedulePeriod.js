@@ -95,7 +95,9 @@ const capacityCode = (shift) => {
 
 /**
  * Turno configurado em Capacidade → Configurar → Turnos: entrada, saída, dias da semana e pausa.
- * A Capacidade guarda só a duração da pausa; ela entra no meio do turno (o líder pode ajustar).
+ * A Capacidade guarda só a duração da pausa. Turno no horário oficial com a pausa da refeição
+ * oficial usa o horário dela (almoço, jantar ou ceia); senão a pausa entra no meio do turno.
+ * O líder pode ajustar.
  */
 export function capacityShiftTemplate(templates, shift) {
   const code = capacityCode(shift);
@@ -110,7 +112,14 @@ export function capacityShiftTemplate(templates, shift) {
   const pause = Math.round((template.breaks || []).reduce((total, row) => total + Number(row?.minutes || 0), 0));
   let breakStart = '';
   let breakEnd = '';
-  if (pause > 0 && pause < span) {
+  const official = SHIFT_WINDOWS[`${code.slice(1)}º Turno`];
+  const meal = official?.breaks?.find((row) => row.label !== 'DS e DQ');
+  const officialMeal = official && meal && start === clockLabel(official.start * 60) && end === clockLabel(official.end * 60)
+    && Math.round((meal.end - meal.start) * 60) === pause;
+  if (officialMeal) {
+    breakStart = clockLabel(Math.round(meal.start * 60) % 1440);
+    breakEnd = clockLabel(Math.round(meal.end * 60) % 1440);
+  } else if (pause > 0 && pause < span) {
     const offset = Math.round((span - pause) / 2 / 15) * 15;
     breakStart = clockLabel((startMin + offset) % 1440);
     breakEnd = clockLabel((startMin + offset + pause) % 1440);
@@ -142,8 +151,11 @@ export function suggestShiftTimes(data, shift, templates = []) {
     const [start, end, breakStart, breakEnd] = best[0].split('|');
     return { start, end, breakStart, breakEnd, weekdays: DEFAULT_WEEKDAYS, source: 'cadastro' };
   }
+  // Jornada oficial do turno, com a refeição (almoço, jantar ou ceia) como intervalo.
   const window = SHIFT_WINDOWS[planningShiftLabel(shift)] || SHIFT_WINDOWS['1º Turno'];
-  return { start: clockLabel(window.start * 60), end: clockLabel(window.end * 60), breakStart: '', breakEnd: '', weekdays: DEFAULT_WEEKDAYS, source: 'padrao' };
+  const meal = (window.breaks || []).find((pause) => pause.label !== 'DS e DQ');
+  return { start: clockLabel(window.start * 60), end: clockLabel(window.end * 60), breakStart: meal ? clockLabel(meal.start * 60) : '',
+    breakEnd: meal ? clockLabel(meal.end * 60) : '', weekdays: DEFAULT_WEEKDAYS, source: 'padrao' };
 }
 
 /** Colaboradores alocados no turno durante o período, com quantos dias ainda estão sem jornada. */

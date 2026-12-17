@@ -90,6 +90,9 @@
 .lf-shift-clock-text strong { color: var(--mes-text, inherit); }
 .lf-shift-live { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: #19bf9914; color: #12a37f; font-weight: 700; }
 .lf-shift-live > span { width: 7px; height: 7px; border-radius: 999px; background: #19bf99; box-shadow: 0 0 0 3px #19bf992e; animation: lf-shift-pulse 2s ease-in-out infinite; }
+.lf-shift-clock-pause { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: #f5a52418; color: #b36f00; font-weight: 700; }
+.lf-shift-clock-pause > svg { width: 13px; height: 13px; }
+.dark .lf-shift-clock-pause { color: #f4c66e; }
 @keyframes lf-shift-pulse { 50% { box-shadow: 0 0 0 6px #19bf9900; } }
 @media (prefers-reduced-motion: reduce) { .lf-shift-live > span { animation: none; } }
 

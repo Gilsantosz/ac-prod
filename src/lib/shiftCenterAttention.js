@@ -17,7 +17,7 @@ export function buildAttentionItems({ pace = [], stalled = null, replacements = 
     if (row.status === 'off_track' || row.status === 'at_risk') {
       items.push({ id: `pace-${row.key}`, severity: row.status === 'off_track' ? 'high' : 'medium', tone: PACE_STATUS[row.status].tone, kind: 'pace',
         title: `${row.cell}: projeção de ${fmt(row.projectedAttainment)}% da meta`,
-        detail: `Ritmo atual ${rate(row.currentRate, row.unitLabel)}; precisa de ${rate(row.neededRate, row.unitLabel)} nas ${formatHours(clock?.remainingHours)} restantes.`,
+        detail: `Ritmo atual ${rate(row.currentRate, row.unitLabel)}; precisa de ${rate(row.neededRate, row.unitLabel)} nas ${formatHours(clock?.remainingHours)} de produção que faltam.`,
         href: cellHref(row.cell) });
     } else if (row.status === 'missed') {
       items.push({ id: `pace-${row.key}`, severity: 'medium', tone: 'rose', kind: 'pace', title: `${row.cell}: meta do turno não alcançada`,
@@ -135,7 +135,7 @@ export function formatHandoverText(summary, { whatsapp = false } = {}) {
   const bullet = tone => (whatsapp ? `${TONE_DOT[tone] || '▪️'} ` : '- ');
   const { shift } = summary;
   const lines = [`${bold('PASSAGEM DE TURNO')} · ${summary.sectorName} · ${summary.day}${shift ? ` · ${shift.label} (${shift.startLabel}–${shift.endLabel})` : ''}`];
-  const generated = `Gerado às ${summary.generatedAt}${shift ? ` · ${shift.ended ? 'turno encerrado' : `faltam ${shift.remaining}`}` : ''}`;
+  const generated = `Gerado às ${summary.generatedAt}${shift ? ` · ${shift.ended ? 'turno encerrado' : `faltam ${shift.remaining} de produção`}` : ''}`;
   lines.push(whatsapp ? `_${generated}_` : generated);
   // Fonte que falhou vai no topo: quem assume precisa saber antes de confiar no resto.
   if (summary.unchecked.length) lines.push('', `${whatsapp ? '⚠️ ' : ''}${bold('NÃO CONFERIDO AGORA:')} ${summary.unchecked.join(', ')}. Confira antes de assumir.`);

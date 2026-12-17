@@ -98,7 +98,7 @@ describe('PeopleSchedulePeriodDialog', () => {
     renderDialog();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Turno' }), '1º Turno');
     expect(screen.getByLabelText('Entrada')).toHaveValue('06:00');
-    expect(screen.getByLabelText('Saída')).toHaveValue('14:00');
+    expect(screen.getByLabelText('Saída')).toHaveValue('14:45');
     expect(screen.getByRole('checkbox', { name: /Carla Modelo/ })).toBeChecked();
     expect(screen.queryByText('Ana Teste')).not.toBeInTheDocument();
   });
@@ -108,8 +108,8 @@ describe('PeopleSchedulePeriodDialog', () => {
     expect(await screen.findByText(/Turno T2 configurado na Capacidade/)).toBeInTheDocument();
     expect(screen.getByLabelText('Entrada')).toHaveValue('14:15');
     expect(screen.getByLabelText('Saída')).toHaveValue('23:00');
-    expect(screen.getByLabelText('Início da pausa')).toHaveValue('18:15');
-    expect(screen.getByLabelText('Fim da pausa')).toHaveValue('19:00');
+    expect(screen.getByLabelText('Início da pausa')).toHaveValue('19:30');
+    expect(screen.getByLabelText('Fim da pausa')).toHaveValue('20:15');
     expect(screen.getByRole('button', { name: 'sexta' })).toHaveAttribute('aria-pressed', 'false');
     // 01 a 04/12 sem a sexta (04): 3 dias x 2 pessoas x 8 h.
     expect(screen.getByRole('region', { name: 'Prévia' })).toHaveTextContent('6 jornada(s) para 2 colaborador(es) em 3 dia(s) · 48 h previstas');

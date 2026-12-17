@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  AlertTriangle, ArrowUpRight, BellRing, CalendarDays, Check, ClipboardCopy, ClipboardList, Clock3, Factory, Hourglass, Info, Layers3,
+  AlertTriangle, ArrowUpRight, BellRing, CalendarDays, Check, ClipboardCopy, ClipboardList, Clock3, Coffee, Factory, Hourglass, Info, Layers3,
   LayoutDashboard, MessageCircle, PackageCheck, Printer, RefreshCw, RotateCcw, Route, Siren, Target, Timer, TrendingDown, TrendingUp, Gauge, XCircle,
 } from 'lucide-react';
 import { ReferencePanel } from '@/components/design/ReferencePage';
@@ -29,8 +29,11 @@ export function ShiftClockStrip({ clock, live, ranged }) {
       <span style={{ width: `${percent}%` }} />
     </span>
     <span className="lf-shift-clock-text">
-      {state === 'waiting' ? `Começa às ${clock.startLabel}` : state === 'ended' ? 'Turno encerrado' : <><strong>{percent}%</strong> do turno · faltam {formatHours(clock.remainingHours)}</>}
+      {state === 'waiting' ? `Começa às ${clock.startLabel}`
+        : state === 'ended' ? (clock.pause ? `Produção encerrada · ${clock.pause.label} até ${clock.pause.endLabel}` : 'Turno encerrado')
+          : <><strong>{percent}%</strong> do tempo produtivo · faltam {formatHours(clock.remainingHours)} de produção</>}
     </span>
+    {state === 'running' && clock.pause && <span className="lf-shift-clock-pause"><Coffee aria-hidden="true" />{clock.pause.label} até {clock.pause.endLabel}</span>}
     {live && <span className="lf-shift-live"><span aria-hidden="true" />Ao vivo</span>}
   </div>;
 }
@@ -104,7 +107,7 @@ export function PaceChart({ pace, clock, loading, ranged, onSelect }) {
             {row.name}: {fmt(row.done)}% realizado{row.projection != null ? `, projeção ${fmt(row.projection)}%` : ''}</button>)}</div>
           <p className="lf-shift-chart-note">{ranged ? 'Período maior que um dia: só o realizado, sem projeção.'
             : !clock ? 'Sem turno com meta hoje: só o realizado.'
-              : projecting ? `Projeção = ritmo desde ${clock.startLabel} mantido até ${clock.endLabel}.` : clock.ended ? 'Turno encerrado: só o realizado.' : 'A projeção aparece após 30 min de turno.'}</p>
+              : projecting ? `Projeção = ritmo desde ${clock.startLabel} mantido até ${clock.endLabel}, só no tempo produtivo (sem refeição nem DS/DQ).` : clock.ended ? 'Turno encerrado: só o realizado.' : 'A projeção aparece após 30 min de turno.'}</p>
         </>}
   </section>;
 }
@@ -170,7 +173,7 @@ export function HandoverSummary({ summary }) {
       <span><Factory aria-hidden="true" /><strong>{summary.sectorName}</strong></span>
       <span><CalendarDays aria-hidden="true" />{summary.day}</span>
       {shift && <span><Clock3 aria-hidden="true" /><strong>{shift.label}</strong>{shift.startLabel}–{shift.endLabel}</span>}
-      {shift && <span data-tone={shift.ended ? 'slate' : 'blue'}><Hourglass aria-hidden="true" />{shift.ended ? 'Turno encerrado' : <>Faltam <strong>{shift.remaining}</strong></>}</span>}
+      {shift && <span data-tone={shift.ended ? 'slate' : 'blue'}><Hourglass aria-hidden="true" />{shift.ended ? 'Turno encerrado' : <>Faltam <strong>{shift.remaining}</strong> de produção</>}</span>}
       <span><RefreshCw aria-hidden="true" />Gerado às {summary.generatedAt}</span>
     </div>
     {unchecked.length > 0 && <p className="lf-shift-unchecked" role="alert"><AlertTriangle aria-hidden="true" />Não conferido agora: {unchecked.join(', ')}. Confira antes de assumir.</p>}

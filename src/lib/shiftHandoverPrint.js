@@ -15,7 +15,7 @@ const section = (title, body) => `<section><h2>${escape(title)}</h2>${body}</sec
 export function handoverPrintHtml(summary) {
   const { shift } = summary;
   const head = `<header><h1>Passagem de turno</h1><p><b>${escape(summary.sectorName)}</b> · ${escape(summary.day)}${shift ? ` · <b>${escape(shift.label)}</b> (${escape(shift.startLabel)}–${escape(shift.endLabel)})` : ''}`
-    + ` · Gerado às ${escape(summary.generatedAt)}${shift ? ` · ${shift.ended ? 'turno encerrado' : `faltam ${escape(shift.remaining)}`}` : ''}</p></header>`;
+    + ` · Gerado às ${escape(summary.generatedAt)}${shift ? ` · ${shift.ended ? 'turno encerrado' : `faltam ${escape(shift.remaining)} de produção`}` : ''}</p></header>`;
   const parts = [head];
   if (summary.unchecked.length) parts.push(`<p class="warn"><b>Não conferido agora:</b> ${escape(summary.unchecked.join(', '))}. Confira antes de assumir.</p>`);
   if (summary.overview.length) {

@@ -59,6 +59,7 @@ import { usePageAccess } from '@/hooks/usePageAccess';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleOperator } from '@/lib/selectedSectorPresentation';
 import { fetchProductionMachines } from '@/lib/traceabilityService';
+import { officialShiftTimes } from '@/lib/shiftClock';
 import {
   fetchOperators,
   fetchOperatorEmployeeRecords,
@@ -770,12 +771,12 @@ export function OperatorFormModal({
   const [shiftStartTime, setShiftStartTime] = useState(
     operator?.shift_start_time
       ? String(operator.shift_start_time).slice(0, 5)
-      : '06:00',
+      : officialShiftTimes(operator?.shift || '1º Turno')?.start || '06:00',
   );
   const [shiftEndTime, setShiftEndTime] = useState(
     operator?.shift_end_time
       ? String(operator.shift_end_time).slice(0, 5)
-      : '14:00',
+      : officialShiftTimes(operator?.shift || '1º Turno')?.end || '14:45',
   );
   const [replacementEnabled, setReplacementEnabled] = useState(
     operator?.replacement_enabled === true,
@@ -914,8 +915,8 @@ export function OperatorFormModal({
       login_name: loginNormalized,
       registration: password,
       shift,
-      shift_start_time: shiftStartTime ? `${shiftStartTime}:00` : '06:00:00',
-      shift_end_time: shiftEndTime ? `${shiftEndTime}:00` : '14:00:00',
+      shift_start_time: `${shiftStartTime || officialShiftTimes(shift)?.start || '06:00'}:00`,
+      shift_end_time: `${shiftEndTime || officialShiftTimes(shift)?.end || '14:45'}:00`,
       primary_cell_id: primaryCellId || null,
       primary_machine_id: primaryMachineId || null,
       cell_ids: cellIds,
@@ -993,15 +994,11 @@ export function OperatorFormModal({
                 onChange={(e) => {
                   const s = e.target.value;
                   setShift(s);
-                  if (s === '1º Turno') {
-                    setShiftStartTime('06:00');
-                    setShiftEndTime('14:00');
-                  } else if (s === '2º Turno') {
-                    setShiftStartTime('14:00');
-                    setShiftEndTime('22:00');
-                  } else if (s === '3º Turno') {
-                    setShiftStartTime('22:00');
-                    setShiftEndTime('06:00');
+                  // Jornada oficial do turno; horários diferentes continuam editáveis abaixo.
+                  const times = officialShiftTimes(s);
+                  if (times) {
+                    setShiftStartTime(times.start);
+                    setShiftEndTime(times.end);
                   }
                 }}
                 className="w-full h-9 rounded-lg border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium"
