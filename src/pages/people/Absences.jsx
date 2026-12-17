@@ -97,7 +97,9 @@ function AbsencePage() {
   const data = workspace.data || {};
   // Cartão de ponto: a pasta de PDFs é lida no navegador; a aba fica na URL (?vista=ponto).
   const sectorId = getWorkspaceContext()?.id || '';
-  const timecard = useTimecardImport(workspace.user?.id ? `${workspace.user.id}:${sectorId}` : null);
+  // Quem pode registrar ausências salva as cargas no sistema e consulta o histórico do setor.
+  const canSaveTimecard = !!workspace.data && (workspace.data.permissions?.manage_hr_records === true || workspace.data.permissions?.manage_schedules === true);
+  const timecard = useTimecardImport(workspace.user?.id ? `${workspace.user.id}:${sectorId}` : null, { persist: canSaveTimecard });
   const view = new URLSearchParams(filters.query).get('vista') === 'ponto' ? 'ponto' : 'registros';
   const setView = next => filters.setFilters({ vista: next === 'ponto' ? 'ponto' : '' });
   const loadTimecard = fileList => { const files = Array.from(fileList || []); if (!files.length) return; setView('ponto'); timecard.load(files); };
