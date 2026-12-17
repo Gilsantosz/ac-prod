@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
-import { LazyPeopleRecordEditor as PeopleRecordEditor, LazyTimecardPanel as TimecardPanel } from "@/components/people/peopleLazy";
+import { LazyPeopleRecordEditor as PeopleRecordEditor, LazyPeopleSchedulePeriodDialog as PeopleSchedulePeriodDialog, LazyTimecardPanel as TimecardPanel } from "@/components/people/peopleLazy";
 import { useTimecardImport } from "@/components/people/timecard/useTimecardImport";
 import { filesFromDataTransfer } from "@/lib/timecard/timecardDrop";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
@@ -84,6 +84,7 @@ function AbsencePage() {
   const filters = usePeopleFilters();
   const [showHours, setShowHours] = useState(true);
   const [editor, setEditor] = useState(null);
+  const [schedulePeriod, setSchedulePeriod] = useState(false);
   const folderInput = useRef(null);
   const filesInput = useRef(null);
   const workspace = usePeopleWorkspace({
@@ -308,6 +309,7 @@ function AbsencePage() {
                   <li>Horários de início e fim das ausências</li>
                   <li>Permissão para consultar a classificação</li>
                 </ul>
+                {data.permissions?.manage_schedules === true && <button type="button" className="people-absence-setup-action" onClick={() => setSchedulePeriod(true)}><CalendarClock aria-hidden="true" />Cadastrar jornadas do período</button>}
                 {(!workspace.user || canUserViewRoute(workspace.user, '/capacidade-pessoas')) && <Link to={linkTo('/capacidade-pessoas')}>Abrir cadastros de capacidade →</Link>}
               </section>
             )}
@@ -364,6 +366,9 @@ function AbsencePage() {
           workspace={workspace}
           onClose={() => setEditor(null)}
         />
+      )}
+      {schedulePeriod && workspace.data && (
+        <PeopleSchedulePeriodDialog workspace={workspace} range={{ from: filters.from, to: filters.to }} onClose={() => setSchedulePeriod(false)} />
       )}
     </PeoplePageShell>
   );

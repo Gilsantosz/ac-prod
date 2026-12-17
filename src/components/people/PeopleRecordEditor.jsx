@@ -429,16 +429,16 @@ export default function PeopleRecordEditor({
           throw new Error("Informe o início e o fim da pausa.");
         payload.break_intervals = [
           ...(payload.break_start_at
-            ? [{ start: payload.break_start_at, end: payload.break_end_at }]
+            ? [{ starts_at: payload.break_start_at, ends_at: payload.break_end_at }]
             : []),
           ...(record?.break_intervals || []).slice(1).map((item) => ({
-            start: item.starts_at ?? item.start,
-            end: item.ends_at ?? item.end,
+            starts_at: item.starts_at ?? item.start,
+            ends_at: item.ends_at ?? item.end,
           })),
         ];
         payload.break_minutes = payload.break_intervals.reduce(
           (total, item) =>
-            total + (Date.parse(item.end) - Date.parse(item.start)) / 60000,
+            total + (Date.parse(item.ends_at) - Date.parse(item.starts_at)) / 60000,
           0,
         );
         delete payload.break_start_at;
