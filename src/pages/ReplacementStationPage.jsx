@@ -308,7 +308,9 @@ function ReplacementStation() {
       onMessage: (message) => {
         if (!mountedRef.current || queueScopeRef.current !== queueScope) return;
         loadQueue({ silent: true });
-        const notification = message?.payload?.message;
+        // Baixa feita nesta mesma célula: quem bipou já ouviu e leu a confirmação. Repetir
+        // pareceria leitura em dobro; som e mensagem ficam para a peça que acabou de chegar.
+        const notification = message?.event !== 'replacement_queue_updated' && message?.payload?.message;
         if (notification) {
           playFeedback(true);
           toast.info(notification);
