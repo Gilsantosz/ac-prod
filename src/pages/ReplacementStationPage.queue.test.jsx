@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { toast } from 'sonner';
 
 const mocks = vi.hoisted(() => ({
   queue: vi.fn(), subscribe: vi.fn(), unsubscribe: vi.fn(), clear: vi.fn(), flush: vi.fn(), enqueue: vi.fn(), processNow: vi.fn(),
@@ -249,6 +250,21 @@ describe('atualização e escopo da fila do posto', () => {
     await waitFor(() => expect(mocks.queue).toHaveBeenCalledTimes(3));
     await act(async () => resolveNew(snapshot('Fila depois da baixa')));
     expect(await screen.findByText('Fila depois da baixa')).toBeInTheDocument();
+  });
+
+  it('avisa a peça que chegou, mas não repete a baixa feita na própria célula', async () => {
+    const info = vi.spyOn(toast, 'info');
+    render(app());
+    await screen.findByText('Peça disponível');
+    const { onMessage } = mocks.subscribe.mock.lastCall[0];
+    mocks.queue.mockClear().mockResolvedValue(snapshot('Fila depois do aviso'));
+    await act(async () => onMessage({ event: 'replacement_queue_updated', payload: { message: 'Corte concluida.' } }));
+    expect(await screen.findByText('Fila depois do aviso')).toBeInTheDocument();
+    expect(info).not.toHaveBeenCalled();
+    await act(async () => onMessage({ event: 'replacement_available', payload: { message: 'Nova reposicao disponivel.' } }));
+    expect(info).toHaveBeenCalledWith('Nova reposicao disponivel.');
+    expect(mocks.queue).toHaveBeenCalledTimes(2);
+    info.mockRestore();
   });
 
   it('cancela a consulta ao sair e não reage a um callback antigo do canal', async () => {
