@@ -180,6 +180,8 @@ describe('Ausências: cartão de ponto', () => {
     mount('/ausencias?vista=ponto');
     fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
     const negative = (await screen.findByText('Banco negativo · cobrar', { selector: '.people-kpi-label' })).closest('button');
+    // O único span filho direto do card é o ícone: as regras antigas do módulo pintam esse span como ícone.
+    for (const card of document.querySelectorAll('.timecard-kpi')) expect([...card.children].filter(child => child.tagName === 'SPAN').map(child => child.className)).toEqual(['people-absence-kpi-icon']);
     await user.click(negative);
     expect(negative).toHaveAttribute('aria-pressed', 'true');
     const bank = screen.getByRole('heading', { name: 'Banco de horas' }).closest('section');

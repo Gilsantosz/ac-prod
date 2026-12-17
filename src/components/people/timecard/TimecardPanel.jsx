@@ -67,11 +67,12 @@ const DAY_STATUS = { folga: "Folga", trabalho_folga: "Trabalho em folga", ferias
 function Kpi({ tone, icon: Icon, label, value, unit, hint, onClick, active = false, target }) {
   const content = <>
     <span className="people-absence-kpi-icon" aria-hidden="true"><Icon /></span>
-    <span className="min-w-0 flex-1">
-      <span className="people-absence-kpi-head"><span className="people-kpi-label">{label}</span></span>
+    {/* div, não span: as regras antigas do módulo pintam todo span filho direto do card como o ícone. */}
+    <div className="min-w-0 flex-1 timecard-kpi-body">
+      <div className="people-absence-kpi-head"><span className="people-kpi-label">{label}</span></div>
       <strong>{value}{unit && <span>{unit}</span>}</strong>
       <small>{hint}</small>
-    </span>
+    </div>
   </>;
   if (!onClick) return <div className="people-kpi people-absence-kpi timecard-kpi" data-tone={tone}>{content}</div>;
   return (
