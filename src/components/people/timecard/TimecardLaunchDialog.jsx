@@ -55,7 +55,7 @@ export default function TimecardLaunchDialog({ period, workspace, launched = {},
           created[item.id] = response?.record?.id || "lancada";
           outcome.push({ item, status: "created" });
         } catch (error) {
-          if (error?.code === "HR_DUPLICATE_ABSENCE") {
+          if (error?.cause?.message === "HR_DUPLICATE_ABSENCE" || error?.code === "HR_DUPLICATE_ABSENCE") {
             created[item.id] = "existente";
             outcome.push({ item, status: "exists" });
           } else {

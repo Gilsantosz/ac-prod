@@ -116,6 +116,10 @@
 .people-absence-setup li { display:flex; align-items:center; gap:8px; }
 .people-absence-setup li:before { content:''; width:14px; height:14px; flex-shrink:0; border:2px solid #d9a400; border-radius:50%; }
 .people-absence-setup a { align-self:flex-start; font-size:12px; font-weight:700; color:hsl(var(--primary)); }
+.people-absence-setup-action { display:inline-flex; align-self:flex-start; align-items:center; gap:7px; min-height:36px; padding:0 14px; border-radius:9px; background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-size:12px; font-weight:750; }
+.people-absence-setup-action:hover { background:hsl(var(--primary)/.9); }
+.people-absence-setup-action:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+.people-absence-setup-action svg { width:15px; height:15px; }
 .people-absence-footnote { padding:10px 16px 16px; font-size:11px; line-height:1.45; color:hsl(var(--muted-foreground)); }
 .people-absence-cells .people-table { width:100%; }
 .leoflow-workspace .people-reference-page.people-absences-reference.people-absences-v2 .people-absence-cells .people-table :is(th,td) { font-size:12px; padding:9px 16px; height:auto; }

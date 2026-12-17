@@ -30,7 +30,7 @@ import PeopleDeleteDialog from "@/components/people/PeopleDeleteDialog";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getUnitLabel } from "@/lib/productionUnitRules";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
-import { LazyPeopleRecordEditor as PeopleRecordEditor } from "@/components/people/peopleLazy";
+import { LazyPeopleRecordEditor as PeopleRecordEditor, LazyPeopleSchedulePeriodDialog as PeopleSchedulePeriodDialog } from "@/components/people/peopleLazy";
 import { LazyPeopleImportDialog as PeopleImportDialog } from "@/components/people/peopleLazy";
 import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
 import { LazyPeopleConfiguration as PeopleConfiguration } from "@/components/people/peopleLazy";
@@ -84,6 +84,7 @@ function Overview() {
   const analysis = onAnalysisPage;
   const requestedEditor = params.get('editor');
   const [editor, setEditor] = useState(null);
+  const [schedulePeriod, setSchedulePeriod] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   // O resumo abre só com a leitura leve, que não traz períodos aquisitivos. O alerta de
   // férias perto do limite lê a base completa sob demanda, só da janela do alerta (hoje + 60 dias).
@@ -101,7 +102,7 @@ function Overview() {
     shift: filters.shifts.length > 1 ? filters.shifts : filters.shift,
     capacity: false,
     goals: false,
-    detail: references || analysis || !!editor || importOpen || ['employee','employment'].includes(requestedEditor),
+    detail: references || analysis || !!editor || schedulePeriod || importOpen || ['employee','employment'].includes(requestedEditor),
     enabled: !filters.invalid && !sectorMismatch,
   });
   const extra = usePeopleDashboardSources({
@@ -476,6 +477,7 @@ function Overview() {
           title="Jornadas cadastradas"
           visualKind="schedule"
           description="A data operacional e os horários explícitos atendem também a turnos que cruzam a meia-noite."
+          actions={<Button variant="outline" onClick={() => setSchedulePeriod(true)}><VisualIcon kind="schedule" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Jornadas por período</Button>}
         >
           <PeopleTable
             rows={(data.schedules || []).filter(
@@ -523,6 +525,9 @@ function Overview() {
         text="Férias e ausências contextualizam a cobertura. Elas não alteram automaticamente a meta, a revisão publicada do PCP, a produção atribuída ou o cálculo oficial do OEE."
       />
       </LazySection>}
+      {schedulePeriod && workspace.data && (
+        <PeopleSchedulePeriodDialog workspace={pageWorkspace} range={{ from: filters.from, to: filters.to }} onClose={() => setSchedulePeriod(false)} />
+      )}
       {editor && canEditPeopleEntity(data.permissions, editor.entity) && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}

@@ -466,8 +466,8 @@ describe("native people screens", () => {
     );
     expect(
       saved.payload.break_intervals.map((item) => [
-        Date.parse(item.start),
-        Date.parse(item.end),
+        Date.parse(item.starts_at),
+        Date.parse(item.ends_at),
       ]),
     ).toEqual(
       record.break_intervals.map((item) => [

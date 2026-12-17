@@ -9,7 +9,7 @@ export async function savePeopleBulk({ entity, records, approve = false, request
   const { data, error } = await peopleCommandRequest(client, 'save_people_bulk_v1', { p_request_id: requestId, p_entity: entity, p_records: records, p_approve: approve });
   const current = getWorkspaceContext();
   if (scope.id !== current?.id || scope.accountId !== current?.accountId || scope.generation !== current?.generation) throw workspaceError();
-  if (error) throw Object.assign(new Error(peopleErrorMessage(error)), { code: error.code });
+  if (error) throw Object.assign(new Error(peopleErrorMessage(error)), { code: error.code, cause: error });
   const identity = entity === 'vacation' ? 'employee_id' : 'employment_id';
   const expected = new Set(records.map(row => row[identity]));
   if (data?.request_id !== requestId || data?.sector_id !== scope.id || data?.entity !== entity ||
