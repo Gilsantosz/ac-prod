@@ -130,6 +130,9 @@ describe('apoios do diálogo', () => {
     ];
     // Turno no horário oficial: a pausa vai para o almoço oficial (11:30–12:15).
     expect(capacityShiftTemplate(templates, '1º Turno')).toEqual({ start: '06:00', end: '14:45', breakStart: '11:30', breakEnd: '12:15', pauseMinutes: 45, weekdays: [1, 2, 3, 4, 5], code: 'T1' });
+    // DS e DQ não é intervalo da jornada: com refeição + DS/DQ, a pausa continua sendo só a refeição.
+    expect(capacityShiftTemplate([{ ...templates[0], breaks: [{ minutes: 45, kind: 'refeicao' }, { minutes: 15, kind: 'ds_dq' }] }], '1º Turno'))
+      .toMatchObject({ breakStart: '11:30', breakEnd: '12:15', pauseMinutes: 45 });
     // Fora do horário oficial, a pausa continua no meio do turno.
     expect(capacityShiftTemplate([{ ...templates[0], ends: '14:00:00' }], '1º Turno')).toMatchObject({ breakStart: '09:45', breakEnd: '10:30' });
     const second = suggestShiftTimes(data(), '2', templates);

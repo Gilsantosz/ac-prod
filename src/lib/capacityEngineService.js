@@ -25,6 +25,25 @@ export const SKILL_LEVELS = [
   { level: 4, short: "4", label: "Ensina" },
 ];
 export const DEFAULT_BREAK_MINUTES = 45;
+// DS e DQ (Diálogo de Segurança e de Qualidade): 15 min por dia, trabalhados mas fora da produção.
+export const DEFAULT_DSDQ_MINUTES = 15;
+export const MEAL_BREAK_KIND = "refeicao";
+export const DSDQ_BREAK_KIND = "ds_dq";
+
+/**
+ * Pausas guardadas no turno da Capacidade, separadas em refeição e DS/DQ. Pausa sem tipo
+ * (cadastro anterior) conta como refeição. As duas saem do tempo produtivo; só a refeição
+ * é intervalo na jornada do colaborador.
+ */
+export function splitShiftBreaks(breaks = []) {
+  let meal = 0, dsdq = 0;
+  for (const row of breaks || []) {
+    const minutes = Number(row?.minutes || 0);
+    if (row?.kind === DSDQ_BREAK_KIND) dsdq += minutes;
+    else meal += minutes;
+  }
+  return { meal, dsdq };
+}
 export const DEFAULT_WEEKDAYS = [1, 2, 3, 4, 5];
 // Jornada oficial (vigência 16/12/2026): proposta para quem ainda não cadastrou os turnos.
 export const DEFAULT_SHIFTS = {
@@ -115,7 +134,8 @@ export function buildSetupDraft(state) {
         name: t.name,
         starts: String(t.starts).slice(0, 5),
         ends: String(t.ends).slice(0, 5),
-        break_minutes: (t.breaks ?? []).reduce((sum, b) => sum + Number(b.minutes || 0), 0),
+        break_minutes: splitShiftBreaks(t.breaks).meal,
+        dsdq_minutes: splitShiftBreaks(t.breaks).dsdq,
         weekdays: t.weekdays ?? DEFAULT_WEEKDAYS,
         active: t.active !== false,
         revision: t.revision ?? 0,
@@ -127,6 +147,7 @@ export function buildSetupDraft(state) {
         starts: proposedShifts.get(code)?.starts ?? DEFAULT_SHIFTS[code].starts,
         ends: proposedShifts.get(code)?.ends ?? DEFAULT_SHIFTS[code].ends,
         break_minutes: DEFAULT_BREAK_MINUTES,
+        dsdq_minutes: DEFAULT_DSDQ_MINUTES,
         weekdays: DEFAULT_WEEKDAYS,
         active: true,
         revision: 0,
@@ -209,7 +230,7 @@ function hhmmMinutes(text) {
 export function shiftWorkMinutes(shift) {
   let span = hhmmMinutes(shift.ends) - hhmmMinutes(shift.starts);
   if (span <= 0) span += 24 * 60;
-  return Math.max(0, span - Number(shift.break_minutes || 0));
+  return Math.max(0, span - Number(shift.break_minutes || 0) - Number(shift.dsdq_minutes || 0));
 }
 
 // Conferência antes de salvar: devolve os problemas em frases para o líder corrigir.
@@ -221,7 +242,7 @@ export function validateSetupDraft(draft) {
     codes.add(shift.code);
     if (!/^\d{2}:\d{2}$/.test(shift.starts) || !/^\d{2}:\d{2}$/.test(shift.ends) || shift.starts === shift.ends)
       problems.push(`Confira início e fim do turno ${shift.code}.`);
-    else if (shiftWorkMinutes(shift) <= 0) problems.push(`A pausa do turno ${shift.code} é maior que o turno.`);
+    else if (shiftWorkMinutes(shift) <= 0) problems.push(`Refeição e DS/DQ do turno ${shift.code} somam mais que o turno.`);
     if (!shift.weekdays?.length) problems.push(`Escolha ao menos um dia da semana para o turno ${shift.code}.`);
   }
   if (!codes.size) problems.push("Cadastre ao menos um turno.");
@@ -264,7 +285,10 @@ export function buildSetupItems(draft, saved = {}) {
         name: shift.name || `${shift.code.slice(1)}º turno`,
         starts: shift.starts,
         ends: shift.ends,
-        breaks: Number(shift.break_minutes) > 0 ? [{ minutes: Number(shift.break_minutes) }] : [],
+        breaks: [
+          ...(Number(shift.break_minutes) > 0 ? [{ minutes: Number(shift.break_minutes), kind: MEAL_BREAK_KIND }] : []),
+          ...(Number(shift.dsdq_minutes) > 0 ? [{ minutes: Number(shift.dsdq_minutes), kind: DSDQ_BREAK_KIND }] : []),
+        ],
         weekdays: shift.weekdays,
         active: shift.active !== false,
       },

@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import { Check, ChevronLeft, ChevronRight, Loader2, Save, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  DEFAULT_BREAK_MINUTES,
+  DEFAULT_DSDQ_MINUTES,
   DEFAULT_SHIFTS,
   SHIFT_CODES,
   SKILL_LEVELS,
@@ -200,12 +202,13 @@ function ShiftsStep({ draft, update }) {
   return (
     <div>
       <StepIntro title="Turnos">
-        Início, fim e pausa de cada turno. O horário veio do cadastro dos operadores; confira antes de seguir.
+        Início, fim, refeição e DS/DQ de cada turno. Refeição e DS/DQ saem do tempo produtivo; na jornada do colaborador só a
+        refeição vira intervalo. O horário veio do cadastro dos operadores; confira antes de seguir.
       </StepIntro>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-muted-foreground">
-            <tr><th className="p-2">Turno</th><th className="p-2">Início</th><th className="p-2">Fim</th><th className="p-2">Pausa (min)</th><th className="p-2">Dias</th><th className="p-2">Produtivo</th><th className="p-2">Ativo</th></tr>
+            <tr><th className="p-2">Turno</th><th className="p-2">Início</th><th className="p-2">Fim</th><th className="p-2">Refeição (min)</th><th className="p-2">DS e DQ (min)</th><th className="p-2">Dias</th><th className="p-2">Produtivo</th><th className="p-2">Ativo</th></tr>
           </thead>
           <tbody>
             {draft.shifts.map((shift, index) => (
@@ -213,7 +216,8 @@ function ShiftsStep({ draft, update }) {
                 <td className="p-2 font-semibold">{shift.code}</td>
                 <td className="p-2"><input aria-label={`Início do ${shift.code}`} type="time" className={field} value={shift.starts} onChange={(e) => update((d) => { d.shifts[index].starts = e.target.value; return d; })} /></td>
                 <td className="p-2"><input aria-label={`Fim do ${shift.code}`} type="time" className={field} value={shift.ends} onChange={(e) => update((d) => { d.shifts[index].ends = e.target.value; return d; })} /></td>
-                <td className="p-2"><input aria-label={`Pausa do ${shift.code}`} type="number" min="0" max="240" className={`${field} w-20`} value={shift.break_minutes} onChange={(e) => update((d) => { d.shifts[index].break_minutes = e.target.value; return d; })} /></td>
+                <td className="p-2"><input aria-label={`Refeição do ${shift.code}`} type="number" min="0" max="240" className={`${field} w-20`} value={shift.break_minutes} onChange={(e) => update((d) => { d.shifts[index].break_minutes = e.target.value; return d; })} /></td>
+                <td className="p-2"><input aria-label={`DS e DQ do ${shift.code}`} type="number" min="0" max="240" className={`${field} w-20`} value={shift.dsdq_minutes} onChange={(e) => update((d) => { d.shifts[index].dsdq_minutes = e.target.value; return d; })} /></td>
                 <td className="p-2">
                   <div className="flex flex-wrap gap-1">
                     {WEEKDAYS.map(([day, label]) => {
@@ -236,7 +240,7 @@ function ShiftsStep({ draft, update }) {
         </table>
       </div>
       {free.length > 0 && (
-        <Button variant="outline" className="mt-3" onClick={() => update((d) => { d.shifts.push({ id: null, code: free[0], name: `${free[0].slice(1)}º turno`, starts: DEFAULT_SHIFTS[free[0]]?.starts ?? "21:45", ends: DEFAULT_SHIFTS[free[0]]?.ends ?? "06:30", break_minutes: 45, weekdays: [1, 2, 3, 4, 5], active: true, revision: 0 }); return d; })}>
+        <Button variant="outline" className="mt-3" onClick={() => update((d) => { d.shifts.push({ id: null, code: free[0], name: `${free[0].slice(1)}º turno`, starts: DEFAULT_SHIFTS[free[0]]?.starts ?? "21:45", ends: DEFAULT_SHIFTS[free[0]]?.ends ?? "06:30", break_minutes: DEFAULT_BREAK_MINUTES, dsdq_minutes: DEFAULT_DSDQ_MINUTES, weekdays: [1, 2, 3, 4, 5], active: true, revision: 0 }); return d; })}>
           Adicionar {free[0]}
         </Button>
       )}
