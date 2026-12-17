@@ -13,6 +13,8 @@ vi.mock('@/lib/peopleWorkspaceService', () => ({
   }),
 }));
 vi.mock('@/lib/peopleRefresh', () => ({ refreshPeopleAfterSave: vi.fn(async () => {}) }));
+const capacity = vi.hoisted(() => ({ templates: [] }));
+vi.mock('@/lib/capacityEngineService', () => ({ fetchCapacitySetupState: vi.fn(async () => ({ shift_templates: capacity.templates })) }));
 
 import PeopleSchedulePeriodDialog from './PeopleSchedulePeriodDialog';
 
@@ -45,7 +47,7 @@ function renderDialog(extra = {}) {
 }
 
 describe('PeopleSchedulePeriodDialog', () => {
-  beforeEach(() => { commands.calls = []; commands.fail = null; });
+  beforeEach(() => { commands.calls = []; commands.fail = null; capacity.templates = []; });
 
   it('mostra a prévia e cadastra um lote por dia', async () => {
     const user = userEvent.setup();
@@ -99,5 +101,17 @@ describe('PeopleSchedulePeriodDialog', () => {
     expect(screen.getByLabelText('Saída')).toHaveValue('14:00');
     expect(screen.getByRole('checkbox', { name: /Carla Modelo/ })).toBeChecked();
     expect(screen.queryByText('Ana Teste')).not.toBeInTheDocument();
+  });
+  it('aplica o turno configurado na Capacidade: dias, horário e pausa', async () => {
+    capacity.templates = [{ code: 'T2', starts: '14:15:00', ends: '23:00:00', breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4], active: true }];
+    renderDialog();
+    expect(await screen.findByText(/Turno T2 configurado na Capacidade/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Entrada')).toHaveValue('14:15');
+    expect(screen.getByLabelText('Saída')).toHaveValue('23:00');
+    expect(screen.getByLabelText('Início da pausa')).toHaveValue('18:15');
+    expect(screen.getByLabelText('Fim da pausa')).toHaveValue('19:00');
+    expect(screen.getByRole('button', { name: 'sexta' })).toHaveAttribute('aria-pressed', 'false');
+    // 01 a 04/12 sem a sexta (04): 3 dias x 2 pessoas x 8 h.
+    expect(screen.getByRole('region', { name: 'Prévia' })).toHaveTextContent('6 jornada(s) para 2 colaborador(es) em 3 dia(s) · 48 h previstas');
   });
 });

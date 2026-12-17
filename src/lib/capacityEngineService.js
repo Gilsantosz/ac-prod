@@ -1,5 +1,6 @@
 // Motor de capacidade (cap_*): leituras e escrita do assistente e do painel do turno.
 // Todo número vem do banco (cap_board_v1); aqui só montamos pedidos e propostas para o líder revisar.
+import { normalizeCollectionNotice } from "@/lib/collectionNotices";
 import { peopleCommandRequest } from "./peopleCommandTransport";
 import { supabase } from "@/lib/supabaseClient";
 import { getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntime.mjs";
@@ -186,6 +187,7 @@ export function buildSetupDraft(state) {
       pieces_per_cover: settings?.pieces_per_cover ?? 380,
       default_efficiency: Number(settings?.default_efficiency ?? 0.85),
       show_own_absences_in_collection: settings?.show_own_absences_in_collection ?? true,
+      collection_notice: normalizeCollectionNotice(settings?.collection_notice),
       revision: settings?.revision ?? 0,
       exists: Boolean(settings),
     },
@@ -247,6 +249,7 @@ export function buildSetupItems(draft, saved = {}) {
       pieces_per_cover: Number(settings.pieces_per_cover),
       default_efficiency: Number(settings.default_efficiency),
       show_own_absences_in_collection: Boolean(settings.show_own_absences_in_collection),
+      collection_notice: normalizeCollectionNotice(settings.collection_notice),
     },
     expected_revision: settings.exists ? settings.revision : null,
   });
