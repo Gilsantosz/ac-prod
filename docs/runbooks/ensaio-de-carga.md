@@ -57,3 +57,18 @@ Dois achados corrigidos em 16/12/2026, provados com `tests/workspace-scope/piece
 
 - Situação e detalhes da peça usavam o caminho lento porque o contrato `collection_piece_status_contract_valid_v1()` não reconhecia a nova `current_profile_readable_order_ids`. Renovar só a assinatura esconderia peças de lotes planejados sem leitura: o caminho rápido tinha uma cópia antiga da regra de lotes. `20261216040000` troca a cópia por uma chamada à regra atual. **Ao mudar `current_profile_readable_lot_ids_uncached_v1`, mude junto `current_profile_readable_lot_ids_among_v1`** (mesmo texto, limitado aos lotes pedidos) e renove o contrato; sem isso o caminho rápido se desliga sozinho e a coleta volta a ficar lenta, sem erro.
 - `/reposicao` refazia `ws_matches_in_sector` e `has_permission` nas 22 mil linhas de `replacement_orders` a cada consulta (1 a 1,8 s com o banco livre, cancelada sob carga: 288 das 352 falhas da segunda medição). `20261216041500` usa a posse indexada que a `workspace_selected_read` da mesma tabela já usava e pergunta cada permissão uma vez: 1.078 ms medidos na produção, 52 ms na cópia local com a correção e o mesmo volume. Quem enxerga o quê não muda; só o perfil desativado, que recebia erro, passa a receber lista vazia.
+
+### Velocidade da leitura, 17/12/2026
+
+Medido nas telas reais, na cópia deste computador, com 94.600 peças e 22 mil reposições (mesmo porte da produção), uma leitura por vez, de apertar Enter até o resultado aparecer:
+
+| Tela | Versão | Típica | Mais lenta | Acima de 1 s |
+|---|---|---|---|---|
+| Coleta | a que está na produção | 0,15 s | 0,82 s | 0 de 40 |
+| Posto de Reposição | a que está na produção | 2,9 s | 4,5 s | 15 de 15 |
+| Posto de Reposição | com `20261217140000` | 0,26 s | 0,7 s | 0 de 15 |
+
+- **Meça pela tela, não só pela função.** O gatilho `trg_sync_replacement_trail_from_reading` roda no fechamento da gravação: não entra no tempo da função nem no `pg_stat_statements`, e é metade da espera. Num teste em SQL, use `SET CONSTRAINTS ALL IMMEDIATE` antes de parar o relógio.
+- Na leitura do Posto (marca `acprod.replacement_station_read`), o progresso do lote geral vai para `private.collection_batch_refresh_requests_v1` e é refeito por `refresh-stale-collection-snapshots-v1` em até 30 s. **Nova alteração de peça dentro dessa gravação cai na mesma fila**; se precisar do lote geral na hora, recalcule de propósito.
+- Excluir um lote deixa o contexto da célula com o código antigo e sem identificador. `20261217141000` trata isso como célula sem lote ativo; antes o painel somava a fábrica inteira (96 mil peças, até 4,9 s na produção).
+- Provas, só em banco local: `tests/workspace-scope/replacement-station-fast-read.sql` e `collection-panel-without-lot.sql`.

@@ -389,7 +389,9 @@ function ReplacementStation() {
       setLastResult({ ...result, barcode: code });
       playFeedback(true);
       toast.success(result.message || 'Baixa confirmada pelo servidor.');
-      await loadQueue({ silent: true });
+      // A baixa já está gravada: o leitor volta na hora e a fila se atualiza em seguida. Uma
+      // consulta iniciada antes desta baixa ainda mostraria a peça; espera ela e pede outra.
+      Promise.resolve(queueRequestRef.current?.promise).then(() => loadQueue({ silent: true }));
     } catch (error) {
       if (!isCurrentScan()) return;
       const result = error.result || {

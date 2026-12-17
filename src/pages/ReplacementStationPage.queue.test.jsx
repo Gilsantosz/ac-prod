@@ -43,6 +43,8 @@ beforeEach(() => {
   mocks.unsubscribe.mockReset();
   mocks.clear.mockReset().mockResolvedValue(undefined);
   mocks.flush.mockReset();
+  mocks.enqueue.mockReset();
+  mocks.processNow.mockReset();
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
@@ -220,6 +222,33 @@ describe('atualização e escopo da fila do posto', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar carregar fila novamente' }));
     await settle();
     expect(screen.getByText('Fila após timeout')).toBeInTheDocument();
+  });
+
+  it('libera o leitor assim que a baixa é confirmada, sem esperar a fila', async () => {
+    mocks.enqueue.mockResolvedValue(undefined);
+    mocks.processNow.mockResolvedValue({ success: true, message: 'Corte concluída.', result_status: 'approved' });
+    render(app());
+    expect(await screen.findByText('Peça disponível')).toBeInTheDocument();
+    // Uma consulta que já estava em andamento antes da baixa ainda mostraria a peça lida.
+    let resolveOld;
+    let resolveNew;
+    mocks.queue.mockImplementationOnce(() => new Promise(done => { resolveOld = done; }));
+    mocks.queue.mockImplementationOnce(() => new Promise(done => { resolveNew = done; }));
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(mocks.queue).toHaveBeenCalledTimes(2));
+
+    const bar = () => mocks.workspaceProps.renderScanBar({ selected: null, rank: null, groupLabel: 'Disponíveis' }).props;
+    await act(async () => bar().onChange({ target: { value: '12345678\n' } }));
+    await settle();
+    expect(mocks.processNow).toHaveBeenCalledOnce();
+    expect(bar().lastResult).toMatchObject({ success: true, barcode: '12345678' });
+    expect(bar().processing).toBe(false);
+    expect(mocks.queue).toHaveBeenCalledTimes(2);
+
+    await act(async () => resolveOld(snapshot('Fila de antes da baixa')));
+    await waitFor(() => expect(mocks.queue).toHaveBeenCalledTimes(3));
+    await act(async () => resolveNew(snapshot('Fila depois da baixa')));
+    expect(await screen.findByText('Fila depois da baixa')).toBeInTheDocument();
   });
 
   it('cancela a consulta ao sair e não reage a um callback antigo do canal', async () => {
