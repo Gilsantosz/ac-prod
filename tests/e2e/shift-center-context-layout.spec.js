@@ -61,10 +61,16 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.setViewportSize(viewport);
     const { state, businessWrites, blocked } = await setup(page, baseURL);
     // Metas por unidade (com a meta por máquina do Bordo) seguem na passagem de turno, na mesma base do Painel.
-    const handover = page.getByLabel('Texto da passagem de turno', { exact: true });
-    await expect(handover).toContainText('Peças: 50 de 100 (50%)');
-    await expect(handover).toContainText('Chapas: 5 de 10 (50%)');
-    await expect(handover).toContainText('Metros: 60 de 300 (20%)');
+    // Cada meta é um cartão com o realizado, o percentual e a barra colorida.
+    const handover = page.getByRole('group', { name: 'Resumo da passagem de turno', exact: true });
+    const goals = handover.getByRole('region', { name: 'Metas do turno', exact: true });
+    const goal = label => goals.getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
+    await expect(goal('Peças')).toContainText('50 de 100');
+    await expect(goals.getByRole('progressbar', { name: 'Peças: 50% da meta', exact: true })).toHaveCount(1);
+    await expect(goal('Chapas')).toContainText('5 de 10');
+    await expect(goals.getByRole('progressbar', { name: 'Chapas: 50% da meta', exact: true })).toHaveCount(1);
+    await expect(goal('Metros')).toContainText('60 de 300');
+    await expect(goals.getByRole('progressbar', { name: 'Metros: 20% da meta', exact: true })).toHaveCount(1);
     await expect(page.getByRole('region', { name: 'Resumo do turno' })).toContainText('Etapas no ritmo');
     await expect(panel(page, 'machines')).toContainText('LOTE-14001');
     await expect(panel(page, 'machines')).toContainText('PED-780025');
@@ -80,8 +86,8 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.getByLabel('Célula', { exact: true }).selectOption('Bordo');
     await expect(panel(page, 'machines')).not.toContainText('Serra de teste');
     await expect(panel(page, 'machines')).toContainText('Bordadeira de teste');
-    await expect(handover).not.toContainText('Peças:');
-    await expect(handover).toContainText('Metros: 60 de 300 (20%)');
+    await expect(goal('Peças')).toHaveCount(0);
+    await expect(goals.getByRole('progressbar', { name: 'Metros: 20% da meta', exact: true })).toHaveCount(1);
     await page.getByRole('button', { name: /Limpar filtros/ }).click();
     // The same organizer as the Dashboard is usable by touch and keyboard.
     await page.getByRole('button', { name: 'Layout', exact: true }).click();
