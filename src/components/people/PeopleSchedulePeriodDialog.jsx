@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CalendarRange, CheckCircle2, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { executePeopleCommand } from "@/lib/peopleWorkspaceService";
 import { refreshPeopleAfterSave } from "@/lib/peopleRefresh";
+import { fetchCapacitySetupState } from "@/lib/capacityEngineService";
+import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import {
-  DEFAULT_WEEKDAYS, MAX_PERIOD_DAYS, SCHEDULE_SHIFTS, WEEKDAYS, addDays, batchRequestId, buildSchedulePeriodPlan,
+  MAX_PERIOD_DAYS, SCHEDULE_SHIFTS, WEEKDAYS, addDays, batchRequestId, buildSchedulePeriodPlan,
   formatWorkMinutes, hasValidatedCalendar, scheduleBatches, shiftCandidates, suggestShiftTimes,
 } from "@/lib/peopleSchedulePeriod";
 import "./peopleSchedulePeriod.css";
@@ -34,7 +36,20 @@ export default function PeopleSchedulePeriodDialog({ workspace, range, initialSh
     const counts = SCHEDULE_SHIFTS.map((shift) => [shift, shiftCandidates(data, { from: min, to: max, shift }).filter((row) => row.missing_days > 0).length]);
     return (counts.sort((a, b) => b[1] - a[1])[0] || ["1º Turno"])[0];
   }, [data, min, max, initialShift]);
-  const [form, setForm] = useState(() => ({ from: min, to: max, weekdays: DEFAULT_WEEKDAYS, shift: firstShift, respectCalendar: true, ...suggestShiftTimes(data, firstShift) }));
+  // Turnos configurados em Capacidade → Configurar → Turnos: viram o horário, a pausa e os dias padrão.
+  const capacity = useQuery({
+    queryKey: ["capacity-shift-templates", getWorkspaceContext()?.id || null],
+    queryFn: ({ signal }) => fetchCapacitySetupState({ signal }).then((state) => state.shift_templates || []),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const templates = useMemo(() => capacity.data || [], [capacity.data]);
+  const touched = useRef(false);
+  const [form, setForm] = useState(() => ({ from: min, to: max, shift: firstShift, respectCalendar: true, ...suggestShiftTimes(data, firstShift) }));
+  useEffect(() => {
+    if (!templates.length || touched.current) return;
+    setForm((current) => ({ ...current, ...suggestShiftTimes(data, current.shift, templates) }));
+  }, [templates, data]);
   const candidates = useMemo(() => shiftCandidates(data, form), [data, form]);
   const [selected, setSelected] = useState(() => new Set(shiftCandidates(data, { from: min, to: max, shift: firstShift }).filter((row) => row.missing_days > 0).map((row) => row.employment_id)));
   const [search, setSearch] = useState("");
@@ -48,9 +63,12 @@ export default function PeopleSchedulePeriodDialog({ workspace, range, initialSh
   const sending = phase === "sending";
   const tooLong = form.from && form.to && form.to >= form.from && addDays(form.from, MAX_PERIOD_DAYS - 1) < form.to;
 
-  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key, value) => {
+    if (["start", "end", "breakStart", "breakEnd", "weekdays"].includes(key)) touched.current = true;
+    setForm((current) => ({ ...current, [key]: value }));
+  };
   const changeShift = (shift) => {
-    setForm((current) => ({ ...current, shift, ...suggestShiftTimes(data, shift) }));
+    setForm((current) => ({ ...current, shift, ...suggestShiftTimes(data, shift, templates) }));
     setSelected(new Set(shiftCandidates(data, { ...form, shift }).filter((row) => row.missing_days > 0).map((row) => row.employment_id)));
   };
   const toggleDay = (day) => set("weekdays", form.weekdays.includes(day) ? form.weekdays.filter((item) => item !== day) : [...form.weekdays, day]);
@@ -167,7 +185,14 @@ export default function PeopleSchedulePeriodDialog({ workspace, range, initialSh
                 <label>Fim da pausa<input type="time" className="people-field" value={form.breakEnd} onChange={(event) => set("breakEnd", event.target.value)} /></label>
                 <p className="schedule-period-work">{plan.template ? <><strong>{formatWorkMinutes(plan.template.work)}</strong> trabalhadas por dia</> : "—"}</p>
               </div>
-              <small>{form.source === "cadastro" ? "Horário mais usado nas jornadas já cadastradas deste turno." : "Horário padrão do turno. Ajuste se a equipe trabalha em outro horário."} Se a saída for menor que a entrada, a jornada termina no dia seguinte.</small>
+              <small data-source={form.source}>
+                {form.source === "capacidade"
+                  ? `Turno ${form.code} configurado na Capacidade: dias, entrada e saída${form.pauseMinutes ? ` e pausa de ${form.pauseMinutes} min (lá não tem horário: entrou no meio do turno; ajuste se for outro)` : ""}.`
+                  : capacity.isLoading ? "Buscando os turnos configurados na Capacidade…"
+                  : form.source === "cadastro" ? "Este turno não está configurado na Capacidade: horário mais usado nas jornadas já cadastradas."
+                  : "Este turno não está configurado na Capacidade: horário padrão. Ajuste se a equipe trabalha em outro horário."}
+                {" "}Se a saída for menor que a entrada, a jornada termina no dia seguinte.
+              </small>
               {calendarOption && (
                 <label className="schedule-period-check"><input type="checkbox" checked={form.respectCalendar} onChange={(event) => set("respectCalendar", event.target.checked)} />Pular feriados e folgas do calendário do vínculo</label>
               )}

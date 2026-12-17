@@ -87,8 +87,48 @@ export function shiftTemplate({ start, end, breakStart = '', breakEnd = '' }) {
   return { startMin, duration, pause, work: duration - (pause ? pause.to - pause.from : 0) };
 }
 
-/** Horário sugerido para o turno: o mais comum entre as jornadas já cadastradas, senão o padrão do turno. */
-export function suggestShiftTimes(data, shift) {
+/** Código do turno na Capacidade (T1, T2, T3) para o turno da alocação (1º, 2º, 3º Turno). */
+const capacityCode = (shift) => {
+  const key = planningShiftKey(shift);
+  return /^[123]$/.test(key) ? `T${key}` : null;
+};
+
+/**
+ * Turno configurado em Capacidade → Configurar → Turnos: entrada, saída, dias da semana e pausa.
+ * A Capacidade guarda só a duração da pausa; ela entra no meio do turno (o líder pode ajustar).
+ */
+export function capacityShiftTemplate(templates, shift) {
+  const code = capacityCode(shift);
+  const template = (templates || []).find((row) => row.code === code && row.active !== false);
+  if (!template) return null;
+  const start = String(template.starts || '').slice(0, 5);
+  const end = String(template.ends || '').slice(0, 5);
+  const startMin = clockMinutes(start);
+  const endMin = clockMinutes(end);
+  if (startMin == null || endMin == null || startMin === endMin) return null;
+  const span = endMin > startMin ? endMin - startMin : endMin + 1440 - startMin;
+  const pause = Math.round((template.breaks || []).reduce((total, row) => total + Number(row?.minutes || 0), 0));
+  let breakStart = '';
+  let breakEnd = '';
+  if (pause > 0 && pause < span) {
+    const offset = Math.round((span - pause) / 2 / 15) * 15;
+    breakStart = clockLabel((startMin + offset) % 1440);
+    breakEnd = clockLabel((startMin + offset + pause) % 1440);
+  }
+  const weekdays = (template.weekdays || []).map((day) => Number(day) % 7).filter((day) => day >= 0 && day <= 6);
+  return { start, end, breakStart, breakEnd, pauseMinutes: pause, weekdays: weekdays.length ? [...new Set(weekdays)] : null, code };
+}
+
+/**
+ * Horário sugerido para o turno: primeiro o turno configurado na Capacidade; sem ele, o mais comum
+ * entre as jornadas já cadastradas; por último o padrão do turno.
+ */
+export function suggestShiftTimes(data, shift, templates = []) {
+  const capacity = capacityShiftTemplate(templates, shift);
+  if (capacity) {
+    return { start: capacity.start, end: capacity.end, breakStart: capacity.breakStart, breakEnd: capacity.breakEnd,
+      weekdays: capacity.weekdays || DEFAULT_WEEKDAYS, source: 'capacidade', code: capacity.code, pauseMinutes: capacity.pauseMinutes };
+  }
   const key = planningShiftKey(shift);
   const counts = new Map();
   for (const row of data?.schedules || []) {
@@ -100,10 +140,10 @@ export function suggestShiftTimes(data, shift) {
   const best = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
   if (best) {
     const [start, end, breakStart, breakEnd] = best[0].split('|');
-    return { start, end, breakStart, breakEnd, source: 'cadastro' };
+    return { start, end, breakStart, breakEnd, weekdays: DEFAULT_WEEKDAYS, source: 'cadastro' };
   }
   const window = SHIFT_WINDOWS[planningShiftLabel(shift)] || SHIFT_WINDOWS['1º Turno'];
-  return { start: clockLabel(window.start * 60), end: clockLabel(window.end * 60), breakStart: '', breakEnd: '', source: 'padrao' };
+  return { start: clockLabel(window.start * 60), end: clockLabel(window.end * 60), breakStart: '', breakEnd: '', weekdays: DEFAULT_WEEKDAYS, source: 'padrao' };
 }
 
 /** Colaboradores alocados no turno durante o período, com quantos dias ainda estão sem jornada. */

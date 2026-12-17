@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  batchRequestId, buildSchedulePeriodPlan, periodDates, scheduleBatches, shiftCandidates, shiftTemplate, suggestShiftTimes,
+  batchRequestId, buildSchedulePeriodPlan, capacityShiftTemplate, periodDates, scheduleBatches, shiftCandidates, shiftTemplate, suggestShiftTimes,
 } from './peopleSchedulePeriod';
 
 const data = () => ({
@@ -118,7 +118,21 @@ describe('apoios do diálogo', () => {
 
   it('sugere o horário mais comum do turno ou o padrão', () => {
     expect(suggestShiftTimes(data(), '2º Turno')).toMatchObject({ start: '14:00', end: '22:00', source: 'cadastro' });
-    expect(suggestShiftTimes(data(), '3º Turno')).toEqual({ start: '22:00', end: '06:00', breakStart: '', breakEnd: '', source: 'padrao' });
+    expect(suggestShiftTimes(data(), '3º Turno')).toEqual({ start: '22:00', end: '06:00', breakStart: '', breakEnd: '', weekdays: [1, 2, 3, 4, 5], source: 'padrao' });
+  });
+
+  it('usa primeiro o turno configurado na Capacidade: dias, horário e pausa no meio do turno', () => {
+    const templates = [
+      { code: 'T1', starts: '06:00:00', ends: '14:45:00', breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4, 5], active: true },
+      { code: 'T2', starts: '14:15:00', ends: '23:00:00', breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4, 5, 6, 7], active: true },
+      { code: 'T3', starts: '22:30:00', ends: '06:00:00', breaks: [], weekdays: [1, 2, 3, 4, 5], active: false },
+    ];
+    expect(capacityShiftTemplate(templates, '1º Turno')).toEqual({ start: '06:00', end: '14:45', breakStart: '10:00', breakEnd: '10:45', pauseMinutes: 45, weekdays: [1, 2, 3, 4, 5], code: 'T1' });
+    const second = suggestShiftTimes(data(), '2', templates);
+    expect(second).toMatchObject({ start: '14:15', end: '23:00', breakStart: '18:15', breakEnd: '19:00', weekdays: [1, 2, 3, 4, 5, 6, 0], source: 'capacidade' });
+    expect(shiftTemplate(second).work).toBe(480);
+    // Turno inativo na Capacidade não vale: volta para o padrão.
+    expect(suggestShiftTimes(data(), '3º Turno', templates).source).toBe('padrao');
   });
 
   it('divide em lotes por dia e gera o mesmo identificador para o mesmo lote', async () => {

@@ -28,6 +28,7 @@ import {
   shiftLabel,
   shiftOptions,
 } from "@/lib/capacityEngineFilters";
+import CollectionNoticeSettings from "./CollectionNoticeSettings";
 
 const STEPS = [
   { key: "turnos", label: "Turnos" },
@@ -238,7 +239,7 @@ function ShiftsStep({ draft, update }) {
           Adicionar {free[0]}
         </Button>
       )}
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">
           <span className="block text-muted-foreground">Peças por capa</span>
           <input type="number" min="1" className={`${field} w-full`} value={draft.settings.pieces_per_cover} onChange={(e) => update((d) => { d.settings.pieces_per_cover = e.target.value; return d; })} />
@@ -247,11 +248,13 @@ function ShiftsStep({ draft, update }) {
           <span className="block text-muted-foreground">Eficiência padrão (0 a 1)</span>
           <input type="number" min="0.1" max="1" step="0.01" className={`${field} w-full`} value={draft.settings.default_efficiency} onChange={(e) => update((d) => { d.settings.default_efficiency = e.target.value; return d; })} />
         </label>
-        <label className="flex items-center gap-2 self-end text-sm">
-          <input type="checkbox" checked={draft.settings.show_own_absences_in_collection} onChange={(e) => update((d) => { d.settings.show_own_absences_in_collection = e.target.checked; return d; })} />
-          Mostrar ao operador as próprias ausências na coleta
-        </label>
       </div>
+      <CollectionNoticeSettings
+        enabled={draft.settings.show_own_absences_in_collection}
+        notice={draft.settings.collection_notice}
+        field={field}
+        onChange={({ enabled, notice }) => update((d) => { d.settings.show_own_absences_in_collection = enabled; d.settings.collection_notice = notice; return d; })}
+      />
     </div>
   );
 }

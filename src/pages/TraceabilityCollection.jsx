@@ -45,6 +45,7 @@ import CollectionIdlePrompt from '@/components/collection/CollectionIdlePrompt';
 import CollectionFullscreenKiosk from '@/components/collection/CollectionFullscreenKiosk';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
 import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
+import CollectionAbsenceNotice from '@/components/collection/CollectionAbsenceNotice';
 import { collectionFeedbackMessage, hasCollectionLotIdentity, mergeCollectionFeedback, normalizeCollectionFeedback, resolveCollectionLotContext, restoreCollectionFeedback } from '@/lib/collectionFeedback';
 import CollectionVolumeEntryPanel from '@/components/collection/CollectionVolumeEntryPanel';
 import CollectionErrorBoundary from '@/components/ui/CollectionErrorBoundary';
@@ -1284,6 +1285,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
       )}
 
       {!embedded && <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />}
+      {opSession?.session_id && <CollectionAbsenceNotice session={opSession} />}
       {/* Contexto de coleta (célula, máquina, turno, operador) */}
       <div className="lf-collection-context lf-panel grid gap-3 border border-border/70 bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className={`lf-context-field flex-1 ${embedded ? '' : 'space-y-1.5'}`}>
