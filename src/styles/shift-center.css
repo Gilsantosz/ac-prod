@@ -126,13 +126,85 @@
 .lf-shift-stalled-lots svg { width: 14px; height: 14px; color: var(--mes-muted); }
 .lf-shift-stalled-count { color: #d98a00; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* Passagem de turno */
-.lf-shift-handover { max-height: 340px; margin: 0; overflow: auto; padding: 10px 12px; border: 1px solid var(--mes-border); border-radius: 9px; background: var(--mes-hover); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
-.lf-shift-handover:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
+/* Passagem de turno: blocos com título em negrito, ícone tingido e barras coloridas pela situação. */
 .lf-shift-handover-action { display: inline-flex; min-height: 30px; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--mes-border); border-radius: 8px; background: var(--mes-panel); color: inherit; font-size: 11.5px; font-weight: 600; text-decoration: none; }
 .lf-shift-handover-action:hover { background: var(--mes-hover); }
 .lf-shift-handover-action:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
 .lf-shift-handover-action > svg { width: 14px; height: 14px; }
+.lf-shift-handover-action[data-tone="whatsapp"] > svg { color: #1faa53; }
+.lf-handover { display: grid; gap: 14px; color: var(--mes-text); }
+.lf-handover :is(.lf-handover-section, [data-tone]) { --tone: #289df2; --tone-text: #1f6fd1; }
+.lf-handover [data-tone="green"] { --tone: #19bf99; --tone-text: #0e8a6b; }
+.lf-handover [data-tone="amber"] { --tone: #f5a524; --tone-text: #b36f00; }
+.lf-handover [data-tone="rose"] { --tone: #ff4562; --tone-text: #d42a46; }
+.lf-handover [data-tone="violet"] { --tone: #a66af3; --tone-text: #7c4ddb; }
+.lf-handover [data-tone="slate"] { --tone: #8996a8; --tone-text: #5d6b80; }
+.dark .lf-handover [data-tone="blue"], .dark .lf-handover .lf-handover-section:not([data-tone]) { --tone-text: #7cbcff; }
+.dark .lf-handover [data-tone="green"] { --tone-text: #58deb2; }
+.dark .lf-handover [data-tone="amber"] { --tone-text: #f4c66e; }
+.dark .lf-handover [data-tone="rose"] { --tone-text: #ff90a4; }
+.dark .lf-handover [data-tone="violet"] { --tone-text: #c4a3ff; }
+.dark .lf-handover [data-tone="slate"] { --tone-text: #a1b0be; }
+
+/* Cabeçalho: setor, dia, turno, tempo restante e hora em que o resumo foi gerado. */
+.lf-handover-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.lf-handover-meta > span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--mes-border); border-radius: 999px; background: var(--mes-hover); color: var(--mes-muted); font-size: 11px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.lf-handover-meta strong { color: var(--mes-text); font-weight: 800; }
+.lf-handover-meta svg { width: 13px; height: 13px; flex: none; color: var(--mes-accent); }
+.lf-handover-meta > [data-tone] svg { color: var(--tone); }
+.lf-handover .lf-shift-unchecked, .lf-handover .lf-shift-allclear { margin: 0; }
+
+/* Blocos: título em negrito com ícone tingido e contador. */
+.lf-handover-section { display: grid; gap: 8px; min-width: 0; }
+.lf-handover-section + .lf-handover-section { padding-top: 12px; border-top: 1px dashed var(--mes-border); }
+.lf-handover-title { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--mes-text); font-size: 13px; font-weight: 800; line-height: 1.3; letter-spacing: -.01em; }
+.lf-handover-title-icon { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone); }
+.lf-handover-title-icon > svg { width: 15px; height: 15px; }
+.lf-handover-count { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone-text); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Situação geral: indicadores com ícone em círculo, número grande e barra. */
+.lf-handover-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.lf-handover-kpi { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 8px 10px; padding: 10px 12px; border: 1px solid var(--mes-border); border-radius: 10px; background: var(--mes-panel); }
+.lf-handover-kpi-icon { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--tone); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 14%, transparent); }
+.lf-handover-kpi-icon > svg { width: 16px; height: 16px; }
+.lf-handover-kpi-label { display: block; color: var(--mes-muted); font-size: 10.5px; font-weight: 650; line-height: 1.25; }
+.lf-handover-kpi strong { display: block; color: var(--tone-text); font-size: 19px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.lf-handover-kpi strong small { color: var(--mes-muted); font-size: 11px; font-weight: 650; }
+.lf-handover-kpi .min-w-0 > small { display: block; margin-top: 1px; color: var(--tone-text); font-size: 10.5px; font-weight: 650; }
+.lf-handover-kpi .lf-flow-bar { grid-column: 1 / -1; height: 10px; }
+
+/* Metas e células: cartão com faixa lateral na cor da situação, percentual em destaque e barra. */
+.lf-handover-bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lf-handover-bars > li { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--mes-border); border-left: 4px solid var(--tone); border-radius: 9px; background: var(--mes-panel); }
+.lf-handover-bar-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.lf-handover-bar-head > strong { min-width: 0; overflow: hidden; color: var(--mes-text); font-size: 13px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.lf-handover-bar-head > span:not(.lf-handover-pill) { color: var(--mes-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lf-handover-pct { margin-left: auto; color: var(--tone-text); font-size: 16px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.lf-handover-note { display: flex; align-items: flex-start; gap: 5px; color: var(--mes-muted); font-size: 11px; line-height: 1.35; }
+.lf-handover-note > svg { width: 13px; height: 13px; flex: none; margin-top: 1px; color: var(--tone); }
+.lf-handover-note b { color: var(--mes-text); font-weight: 750; }
+.lf-handover-pill { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone-text); font-size: 10.5px; font-weight: 750; line-height: 1.3; white-space: nowrap; }
+.lf-handover-pill > svg { width: 11px; height: 11px; }
+
+/* Pendências: mesma lista do Atenção agora, um pouco mais compacta. */
+.lf-handover-pending { gap: 5px; }
+.lf-handover-pending :is(a, li > div) { display: grid; grid-template-columns: 30px minmax(0, 1fr) 14px; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--mes-border); border-left: 3px solid var(--tone); border-radius: 9px; color: inherit; text-decoration: none; }
+.lf-handover-pending li > div { grid-template-columns: 30px minmax(0, 1fr); }
+.lf-handover-pending li > div > span > span { display: block; margin-top: 2px; color: var(--mes-muted); font-size: 11px; line-height: 1.35; }
+.lf-handover-pending li > div strong { display: block; font-size: 12px; line-height: 1.3; }
+
+/* Lotes: um cartão por lote com o pronto para separar em destaque e as etapas em barras. */
+.lf-handover-lots { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lf-handover-lots > li { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--mes-border); border-radius: 10px; background: var(--mes-panel); }
+.lf-handover-lot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
+.lf-handover-lot-head > svg { width: 15px; height: 15px; color: #a66af3; }
+.lf-handover-lot-head > strong { font-size: 13px; font-weight: 800; }
+.lf-handover-lot-head > .lf-handover-pill { margin-left: auto; }
+.lf-handover-lot-hero { display: flex; align-items: baseline; gap: 5px; margin: 0 0 2px; color: var(--mes-muted); font-size: 11px; }
+.lf-handover-lot-hero > b { color: var(--mes-text); font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lf-handover-stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; color: var(--mes-muted); font-size: 11px; }
+.lf-handover-stage > b { color: var(--mes-text); font-weight: 750; font-variant-numeric: tabular-nums; }
+.lf-handover-stage > .lf-flow-bar { grid-column: 1 / -1; height: 9px; padding: 1px; }
 @media (max-width: 767px) { .lf-shift-clock-bar { width: 100%; order: 3; } .lf-shift-pace-chart { height: 230px; } }
 /* Com o menu lateral aberto o cabeçalho quebra a linha em vez de empurrar a página para fora. */
 .lf-shift-center .mes-dashboard-header { flex-wrap: wrap; row-gap: 12px; }

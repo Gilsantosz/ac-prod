@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { currentShiftName, defaultShiftFor, formatHours, shiftClock } from './shiftClock';
 import { buildCellPace, paceFor, unitProjection } from './shiftCenterPace';
-import { buildAttentionItems, buildHandoverText } from './shiftCenterAttention';
+import { buildAttentionItems, buildHandoverSummary, buildHandoverText, formatHandoverText } from './shiftCenterAttention';
+import { handoverPrintHtml } from './shiftHandoverPrint';
 import { DONE_PIECE_STATUSES, summarizeStalledPieces } from './shiftCenter';
 
 // 12:00 UTC = 09:00 em São Paulo: 3 h do 1º turno (06–14).
@@ -86,6 +87,45 @@ describe('atenção agora e passagem de turno', () => {
     expect(text).toContain('- Peças: 20 de 100 (20%) · projeção 53,3%');
     expect(text).toContain('- Furação: abaixo do ritmo · 20 de 100 peças · precisa de 16 peças/h');
     expect(text).toContain('3 peça(s) sem movimento há mais de 24 h');
+  });
+  it('organiza a passagem em blocos com a cor de cada situação para o painel visual', () => {
+    const attention = buildAttentionItems({ pace, clock, stalled, replacements: { open: 68, delayed: 3 } });
+    const summary = buildHandoverSummary({ sectorName: 'LSM', date: '2026-11-17', clock, pace, attention, generatedAt: NINE,
+      replacements: { open: 68, delayed: 3 }, alerts: { total: 583, critical: 0 },
+      units: [{ label: 'Peças', produced: 20, target: 100, attainment: 20, projection: { attainment: 53.3, status: 'off_track' } },
+        { label: 'Chapas', produced: 12, target: 10, attainment: 120, projection: null }, { label: 'Metros', produced: 5, target: 40, attainment: null }] });
+    expect(summary.shift).toMatchObject({ label: '1º Turno', remaining: '5 h', ended: false });
+    expect(summary.goals.map(row => [row.label, row.tone, row.attainment])).toEqual([['Peças', 'rose', 20], ['Chapas', 'green', 120], ['Metros', 'blue', null]]);
+    expect(summary.cells[0]).toMatchObject({ cell: 'Furação', statusLabel: 'Abaixo do ritmo', tone: 'rose', percent: 20, neededRate: 16 });
+    expect(summary.pending.map(item => item.kind)).toEqual(['replacement', 'stalled']);
+    expect(summary.overview).toEqual([
+      expect.objectContaining({ key: 'onTrack', value: 0, of: 1, tone: 'rose' }),
+      expect.objectContaining({ key: 'replacements', value: 68, detail: '3 há mais de 24 h', tone: 'rose' }),
+      expect.objectContaining({ key: 'alerts', value: 583, detail: null, tone: 'amber' }),
+    ]);
+    expect(summary.allClear).toBe(false);
+  });
+  it('marca títulos em negrito e a situação com pontos coloridos na mensagem do WhatsApp', () => {
+    const attention = buildAttentionItems({ pace, clock, stalled });
+    const summary = buildHandoverSummary({ sectorName: 'LSM', date: '2026-11-17', clock, pace, attention, generatedAt: NINE, unchecked: ['alertas'],
+      units: [{ label: 'Peças', produced: 20, target: 100, attainment: 20, projection: { attainment: 53.3, status: 'off_track' } }] });
+    const message = formatHandoverText(summary, { whatsapp: true });
+    expect(message.split('\n')[0]).toBe('*PASSAGEM DE TURNO* · LSM · 17/11/2026 · 1º Turno (06:00–14:00)');
+    expect(message).toContain('⚠️ *NÃO CONFERIDO AGORA:* alertas. Confira antes de assumir.');
+    expect(message).toContain('🎯 *METAS*\n🔴 Peças: 20 de 100 (20%) · projeção 53,3%');
+    expect(message).toContain('🔴 Furação: abaixo do ritmo · 20 de 100 peças · precisa de 16 peças/h');
+    expect(message).toContain('📌 *PENDÊNCIAS*\n🟡 3 peça(s) sem movimento há mais de 24 h');
+    // O texto de copiar segue simples, sem marcações.
+    expect(formatHandoverText(summary)).not.toMatch(/[*🎯🔴]/u);
+  });
+  it('imprime os mesmos blocos com barras e escapa o texto vindo dos cadastros', () => {
+    const summary = buildHandoverSummary({ sectorName: 'LSM <b>', date: '2026-11-17', clock, pace, generatedAt: NINE,
+      units: [{ label: 'Peças', produced: 20, target: 100, attainment: 20 }] });
+    const html = handoverPrintHtml(summary);
+    expect(html).toContain('LSM &lt;b&gt;');
+    expect(html).toContain('<h2>Metas do turno</h2>');
+    expect(html).toContain('<span style="width:20%;background:#289df2"></span>');
+    expect(html).toContain('<h2>Células que precisam de atenção</h2>');
   });
 });
 

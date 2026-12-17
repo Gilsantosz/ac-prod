@@ -38,7 +38,8 @@ const sector = { id: 's1', name: 'LSM', active: true, cells: [{ name: 'Corte' },
 const workspaceContext = { ...sector, accountId: 'gestor', generation: 1 };
 const panel = id => document.querySelector(`.dashboard-resizable-grid [data-panel-id="${id}"]`);
 const lotCard = code => document.querySelector(`[data-lot-card="${code}"]`);
-const handover = () => screen.getByLabelText('Texto da passagem de turno');
+const handover = () => screen.getByRole('group', { name: 'Resumo da passagem de turno' });
+const handoverBar = name => within(handover()).getByRole('progressbar', { name });
 const pending = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
 describe('Central do Turno', () => {
@@ -88,8 +89,8 @@ describe('Central do Turno', () => {
     within(shortcuts).getByRole('link', { name: /OEE/ }).click();
     expect(JSON.parse(sessionStorage.getItem('lf-shift-center-trail:v1'))).toEqual(expect.objectContaining({ userId: 'gestor' }));
     // Atenção agora: reposições atrasadas e alertas altos chegam com o link de onde resolver.
-    expect(await screen.findByText('400 reposição(ões) aberta(s) há mais de 24 h')).toBeInTheDocument();
-    expect(await screen.findByText('131 alerta(s) alto(s) ou crítico(s) ativo(s)')).toBeInTheDocument();
+    expect(await within(panel('attention')).findByText('400 reposição(ões) aberta(s) há mais de 24 h')).toBeInTheDocument();
+    expect(await within(panel('attention')).findByText('131 alerta(s) alto(s) ou crítico(s) ativo(s)')).toBeInTheDocument();
     // Bloqueios: reposições por pedido, peças paradas e alertas por causa num bloco só.
     const blocks = panel('blocks');
     expect(blocks).toHaveTextContent('147001 · lote 15992');
@@ -99,8 +100,16 @@ describe('Central do Turno', () => {
     expect(screen.getByRole('list', { name: 'Pendências de dados' })).toHaveTextContent('Nenhuma parada registrada hoje');
     expect(screen.getByRole('list', { name: 'Pendências de dados' })).toHaveTextContent('2 de 3 células sem bipagem hoje');
     // Passagem de turno com metas e lotes.
-    await waitFor(() => expect(handover()).toHaveTextContent('Peças: 250 de 300 (83,3%)'));
-    expect(handover()).toHaveTextContent('16002: 0% pronto para separar (0 de 2.964 pç) · produção 75%');
+    await waitFor(() => expect(handoverBar('Peças: 83,3% da meta')).toBeInTheDocument());
+    expect(within(handover()).getByRole('region', { name: 'Metas do turno' })).toHaveTextContent('Peças250 de 300');
+    const handoverLots = within(handover()).getByRole('region', { name: 'Lotes abertos' });
+    expect(handoverLots).toHaveTextContent('Lote 16002');
+    expect(handoverLots).toHaveTextContent('0%pronto para separar · 0 de 2.964 pç');
+    expect(handoverBar('Lote 16002 · Produção: 75%')).toHaveAttribute('aria-valuenow', '75');
+    // O texto enviado continua o mesmo resumo, com títulos em negrito para o WhatsApp.
+    const whatsapp = decodeURIComponent(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href').split('?text=')[1]);
+    expect(whatsapp).toContain('🎯 *METAS*');
+    expect(whatsapp).toContain('Peças: 250 de 300 (83,3%)');
     expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'], period: expect.objectContaining({ from: today, to: today }) }));
     expect(fetchLotOrdersForBatches).toHaveBeenCalledWith(['b1', 'b2'], expect.anything());
     expect(useSectors).not.toHaveBeenCalled();
@@ -120,7 +129,8 @@ describe('Central do Turno', () => {
     renderWithProviders(<ShiftControlCenter />);
     expect(await screen.findByText('Montando o resumo do turno…')).toBeInTheDocument();
     await act(async () => configuration.resolve([{ name: 'Corte', goal_mode: 'cell' }, { name: 'Borda', goal_mode: 'machines' }]));
-    await waitFor(() => expect(handover()).toHaveTextContent('Metros: 15 de 30 (50%)'));
+    await waitFor(() => expect(handoverBar('Metros: 50% da meta')).toBeInTheDocument());
+    expect(within(handover()).getByRole('region', { name: 'Metas do turno' })).toHaveTextContent('Metros15 de 30');
     expect(useCells).not.toHaveBeenCalled();
     expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'] }));
   });
@@ -188,7 +198,7 @@ describe('Central do Turno', () => {
 
   it('não apresenta o resultado de hoje como se já fosse do novo período', async () => {
     renderWithProviders(<ShiftControlCenter />);
-    await waitFor(() => expect(handover()).toHaveTextContent('Peças: 250 de 300 (83,3%)'));
+    await waitFor(() => expect(handoverBar('Peças: 83,3% da meta')).toBeInTheDocument());
     const gate = pending();
     fetchDashboardProductionEntries.mockReturnValueOnce(gate.promise);
     fireEvent.change(screen.getByLabelText('Período'), { target: { value: '7d' } });
