@@ -198,3 +198,22 @@
 .timecard-days-cell small { font-size:10px; color:hsl(var(--muted-foreground)); }
 .timecard-person-days small { font-size:10px; color:hsl(var(--muted-foreground)); }
 @media (max-width:767px) { .timecard-bank-actions { align-items:flex-start; } }
+
+/* Cargas salvas no sistema e histórico */
+.timecard-saved { display:inline-flex; align-items:center; gap:4px; color:#00664f; font-weight:650; }
+.dark .timecard-saved { color:#6ee7b7; }
+.timecard-saved svg { width:12px; height:12px; }
+.timecard-history { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.timecard-history .people-field { height:38px; min-width:0; }
+.timecard-history .people-field:last-of-type { flex:1 1 420px; max-width:720px; }
+.timecard-archived { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px 14px; border:1px solid #c7d7fe; border-radius:12px; background:#eef4ff; color:#1e3a8a; font-size:12px; line-height:1.45; }
+.dark .timecard-archived { background:hsl(220 80% 60% / .12); border-color:hsl(220 80% 60% / .35); color:#bfdbfe; }
+.timecard-archived >svg { width:18px; height:18px; flex-shrink:0; }
+
+/* Cards como atalho de filtro */
+.people-reference-page.people-absences-v2 button.people-kpi.timecard-kpi-link { width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer; transition:border-color .15s, box-shadow .15s, transform .15s; }
+.people-reference-page.people-absences-v2 button.people-kpi.timecard-kpi-link:hover { border-color:hsl(var(--primary)/.45); box-shadow:0 4px 14px hsl(var(--primary)/.10); }
+.people-reference-page.people-absences-v2 button.people-kpi.timecard-kpi-link:active { transform:translateY(1px); }
+.people-reference-page.people-absences-v2 button.people-kpi.timecard-kpi-link:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+.people-reference-page.people-absences-v2 button.people-kpi.timecard-kpi-link[aria-pressed=true] { border-color:hsl(var(--primary)); box-shadow:0 0 0 1px hsl(var(--primary)); }
+.timecard-kpi-link .people-kpi-label,.timecard-kpi-link small,.timecard-kpi-link strong { display:block; }

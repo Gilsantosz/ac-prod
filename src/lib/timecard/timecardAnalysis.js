@@ -164,7 +164,8 @@ export function analyzeTimecard(card) {
     warnings.push('A soma das linhas lidas não bate com o Total Geral do relatório: confira se todas as linhas foram lidas.');
   if (bankOnly && totals.bank_previous != null && change != null && balance != null && totals.bank_previous + change !== balance)
     warnings.push('No relatório, saldo anterior + créditos − débitos não dá o saldo atual. Confira no sistema de ponto.');
-  if (!bankOnly) for (const [key, label] of [['bank_credit', 'créditos'], ['bank_debit', 'débitos']]) {
+  // No histórico só ficam os dias com ocorrência: as somas por dia não fecham com o rodapé de propósito.
+  if (!bankOnly && !card.compact) for (const [key, label] of [['bank_credit', 'créditos'], ['bank_debit', 'débitos']]) {
     if (totals[key] != null && totals[key] !== sumDays(card.days, key)) warnings.push(`A soma dos ${label} do banco nos dias não bate com o total do rodapé.`);
   }
   if (card.days.some(day => day.unread?.length)) warnings.push('Alguns valores da grade não foram associados a uma coluna.');
@@ -181,6 +182,7 @@ export function analyzeTimecard(card) {
     period: card.period,
     source: card.source,
     kind: bankOnly ? 'bank' : 'timecard',
+    compact: !!card.compact,
     schedules: card.schedules,
     bank: {
       balance, credit, debit, change, previous,

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,32 @@ vi.mock('@/lib/peopleWorkspaceService', () => ({
     if (request.payload.type === 'falta') throw Object.assign(new Error('Já existe ausência confirmada nesse horário.'), { code: 'HR_DUPLICATE_ABSENCE' });
     return { record: { id: `hr-${state.commands.length}` } };
   },
+}));
+// Banco simulado das cargas salvas: a nova vira a atual e a anterior vai para o histórico.
+const store = vi.hoisted(() => ({ imports: [], updates: [] }));
+vi.mock('@/lib/timecard/timecardStore', () => ({
+  TIMECARD_KIND_LABELS: { cartao: 'Cartão de ponto', banco: 'Banco de horas', misto: 'Cartão e banco de horas' },
+  saveTimecardImport: async (result) => {
+    store.imports.forEach(row => { if (row.status === 'current') Object.assign(row, { status: 'archived', archived_at: '2026-12-17T13:00:00.000Z' }); });
+    const id = `imp-${store.imports.length + 1}`;
+    const kind = result.cards.every(card => card.kind === 'bank') ? 'banco' : 'cartao';
+    store.imports.unshift({ id, kind, status: 'current', employees: result.cards.length, period_from: result.cards[0].period.from, period_to: result.cards[0].period.to,
+      created_at: '2026-12-17T12:00:00.000Z', created_by_name: 'Gestora', payload: { cards: result.cards, files: result.files, duplicates: result.duplicates, loadedAt: result.loadedAt }, state: {} });
+    return { id };
+  },
+  fetchTimecardImports: async (id) => {
+    const selected = id ? store.imports.find(row => row.id === id) : store.imports.find(row => row.status === 'current');
+    return { imports: store.imports.map(({ payload, state, ...row }) => row), selected: selected || null };
+  },
+  updateTimecardState: async (id, patch) => {
+    const row = store.imports.find(item => item.id === id);
+    row.state = { ...row.state, ...patch };
+    store.updates.push(patch);
+    return { id, state: row.state };
+  },
+  resultFromImport: (selected) => (selected ? { cards: selected.payload.cards, files: selected.payload.files || [], duplicates: selected.payload.duplicates || [], loadedAt: selected.payload.loadedAt,
+    launched: selected.state.launched || {}, links: selected.state.links || {}, settings: selected.state.settings || {}, importId: selected.id, status: selected.status,
+    archivedAt: selected.archived_at || null, savedAt: selected.created_at, stored: true } : null),
 }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'LSM', name: 'LSM', generation: 1, cells: [] }) }));
 vi.mock('@/components/people/peopleLazy', () => ({
@@ -55,6 +81,7 @@ const pdf = name => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 
 beforeEach(() => {
   Object.assign(state, { reads: 0, commands: [], refetches: 0, bankOnly: false });
+  Object.assign(store, { imports: [], updates: [] });
   state.data = { sector_id: 'LSM', from: '2026-12-01', to: '2026-12-31', config: { pilot_enabled: true }, permissions: { manage_hr_records: true },
     employees: [{ id: 'maria', name: 'Maria Exemplo da Silva', corporate_id: '0900001', active: true }, { id: 'joao', name: 'João Souza', corporate_id: null, active: true }],
     employments: [{ id: 'job-maria', employee_id: 'maria', status: 'active', admission_date: '2025-01-01' }, { id: 'job-joao', employee_id: 'joao', status: 'active', admission_date: '2025-01-01' }],
@@ -113,19 +140,63 @@ describe('Ausências: cartão de ponto', () => {
     expect(dialog).toHaveTextContent('16:15 19:42 20:13 22:30');
   });
 
-  it('mantém a análise ao voltar para a página e limpa quando pedido', async () => {
+  it('salva a carga no sistema, reabre ao voltar e guarda a anterior no histórico com filtro', async () => {
     const user = userEvent.setup();
     const first = mount('/ausencias?vista=ponto');
     fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('maria.pdf')] } });
     await screen.findByText('Banco negativo · cobrar', { selector: '.people-kpi-label' });
-    expect(Object.keys(window.sessionStorage)).toEqual(['leoflow.timecard.v1:manager:LSM']);
+    expect(store.imports.map(row => [row.kind, row.status])).toEqual([['cartao', 'current']]);
+    expect(window.sessionStorage.length).toBe(0);
+    expect(screen.getByText(/salvo no sistema em/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Limpar' })).not.toBeInTheDocument();
     first.unmount();
+
     mount('/ausencias?vista=ponto');
     expect(await screen.findByText('Banco negativo · cobrar', { selector: '.people-kpi-label' })).toBeInTheDocument();
     expect(state.reads).toBe(1);
-    await user.click(screen.getByRole('button', { name: 'Limpar' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Carregue a pasta com o ponto dos colaboradores' })).toBeInTheDocument());
-    expect(window.sessionStorage.length).toBe(0);
+
+    // Carga nova: vira a atual e a anterior vai para o histórico.
+    state.bankOnly = true;
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('banco.pdf')] } });
+    expect(await screen.findByRole('heading', { name: 'Banco de horas · até 15/12/2026' })).toBeInTheDocument();
+    expect(store.imports.map(row => [row.kind, row.status])).toEqual([['banco', 'current'], ['cartao', 'archived']]);
+    const loads = screen.getByLabelText('Carga salva para consultar');
+    expect(within(loads).getAllByRole('option').map(option => option.textContent)).toEqual([
+      expect.stringMatching(/^Atual · Banco de horas · até 15\/12\/2026 · 2 pessoa\(s\)/),
+      expect.stringMatching(/^Histórico · Cartão de ponto · 15\/11\/2026 a 15\/12\/2026 · 2 pessoa\(s\).* por Gestora$/),
+    ]);
+    await user.selectOptions(screen.getByLabelText('Tipo de carga'), 'cartao');
+    expect(within(loads).getAllByRole('option')).toHaveLength(2);
+    await user.selectOptions(loads, 'imp-1');
+    expect(await screen.findByText('Consulta do histórico.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cartão de ponto · 15/11/2026 a 15/12/2026' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lançar em Ausências' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Voltar para a carga atual' }));
+    expect(await screen.findByRole('heading', { name: 'Banco de horas · até 15/12/2026' })).toBeInTheDocument();
+  });
+
+  it('os cards levam direto à informação que mostram, já filtrada', async () => {
+    const user = userEvent.setup();
+    mount('/ausencias?vista=ponto');
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
+    const negative = (await screen.findByText('Banco negativo · cobrar', { selector: '.people-kpi-label' })).closest('button');
+    await user.click(negative);
+    expect(negative).toHaveAttribute('aria-pressed', 'true');
+    const bank = screen.getByRole('heading', { name: 'Banco de horas' }).closest('section');
+    expect(within(bank).getByRole('button', { name: /^Negativo/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(bank).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([expect.stringContaining('Maria Exemplo da Silva')]);
+
+    await user.click(screen.getByText('Ausências de dia inteiro', { selector: '.people-kpi-label' }).closest('button'));
+    const occurrences = screen.getByRole('heading', { name: 'Ausências, atrasos e descontos' }).closest('section');
+    expect(within(occurrences).getByRole('button', { name: /^Dia inteiro/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(occurrences).getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([expect.stringContaining('Falta compensada no banco')]);
+
+    await user.click(screen.getByText('Horas extras', { selector: '.people-kpi-label' }).closest('button'));
+    expect(within(bank).getByRole('button', { name: /^Com horas extras/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(bank).getByText('Nenhum colaborador com esse saldo.')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Colaboradores', { selector: '.people-kpi-label' }).closest('button'));
+    expect(within(bank).getAllByRole('row')).toHaveLength(3);
   });
 
   it('lança as faltas e atrasos em Ausências registradas, sem duplicar o que já existe', async () => {
@@ -147,6 +218,8 @@ describe('Ausências: cartão de ponto', () => {
     expect(late.requestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(state.commands.find(request => request.payload.type === 'falta').payload).toMatchObject({ employment_id: 'job-joao', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-17T01:30:00.000Z' });
     expect(state.refetches).toBe(1);
+    expect(store.updates.at(-1).launched).toEqual(expect.objectContaining({}));
+    expect(Object.keys(store.updates.at(-1).launched)).toHaveLength(2);
     await user.click(within(dialog).getByRole('button', { name: 'Ver em Ausências registradas' }));
     expect(screen.getByRole('tab', { name: 'Ausências registradas' })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('tab', { name: /Cartão de ponto/ }));
