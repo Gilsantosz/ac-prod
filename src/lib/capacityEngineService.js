@@ -26,10 +26,11 @@ export const SKILL_LEVELS = [
 ];
 export const DEFAULT_BREAK_MINUTES = 45;
 export const DEFAULT_WEEKDAYS = [1, 2, 3, 4, 5];
-const DEFAULT_SHIFTS = {
-  T1: { starts: "06:00", ends: "14:00" },
-  T2: { starts: "14:30", ends: "22:30" },
-  T3: { starts: "22:30", ends: "06:00" },
+// Jornada oficial (vigência 16/12/2026): proposta para quem ainda não cadastrou os turnos.
+export const DEFAULT_SHIFTS = {
+  T1: { starts: "06:00", ends: "14:45" },
+  T2: { starts: "14:15", ends: "23:00" },
+  T3: { starts: "21:45", ends: "06:30" },
 };
 
 // Etapas conhecidas do roteiro do LSM, na ordem em que a peça passa. Célula fora da lista vai para o fim.

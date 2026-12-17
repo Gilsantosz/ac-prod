@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Check, ChevronLeft, ChevronRight, Loader2, Save, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  DEFAULT_SHIFTS,
   SHIFT_CODES,
   SKILL_LEVELS,
   UNITS,
@@ -235,7 +236,7 @@ function ShiftsStep({ draft, update }) {
         </table>
       </div>
       {free.length > 0 && (
-        <Button variant="outline" className="mt-3" onClick={() => update((d) => { d.shifts.push({ id: null, code: free[0], name: `${free[0].slice(1)}º turno`, starts: "22:30", ends: "06:00", break_minutes: 45, weekdays: [1, 2, 3, 4, 5], active: true, revision: 0 }); return d; })}>
+        <Button variant="outline" className="mt-3" onClick={() => update((d) => { d.shifts.push({ id: null, code: free[0], name: `${free[0].slice(1)}º turno`, starts: DEFAULT_SHIFTS[free[0]]?.starts ?? "21:45", ends: DEFAULT_SHIFTS[free[0]]?.ends ?? "06:30", break_minutes: 45, weekdays: [1, 2, 3, 4, 5], active: true, revision: 0 }); return d; })}>
           Adicionar {free[0]}
         </Button>
       )}

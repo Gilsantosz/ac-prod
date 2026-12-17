@@ -69,6 +69,7 @@ import {
 import { applyCollectionTerminalResultToCache, collectionSnapshotIsBehindDecision, collectionSnapshotMatchesPendingLot, preserveCollectionSnapshotIdentity } from '@/lib/collectionLocalProjection';
 import { resolveCollectionSnapshotAfterLocalUpdates, scheduleCollectionCounterReconciliation } from '@/hooks/collectionCounterReconciliation';
 import { useCollectionLotKpiReconciliation } from '@/hooks/useCollectionLotKpiReconciliation';
+import { officialShiftTimes } from '@/lib/shiftClock';
 import '@/styles/operations-workspace.css';
 
 const COLLECTION_STATUS_TOAST_ID = 'collection-live-status';
@@ -83,41 +84,27 @@ function currentShift() {
 }
 
 function getShiftRange(shift, reference = new Date(), startTime = null, endTime = null) {
+  // Sem horário no cadastro do operador, vale a jornada oficial do turno.
+  if (!startTime || !endTime) {
+    const official = officialShiftTimes(shift) || officialShiftTimes('3º Turno');
+    startTime = official.start;
+    endTime = official.end;
+  }
   const start = new Date(reference);
   const end = new Date(reference);
+  const [sH, sM] = String(startTime).split(':').map(Number);
+  const [eH, eM] = String(endTime).split(':').map(Number);
+  start.setHours(sH || 0, sM || 0, 0, 0);
+  end.setHours(eH || 0, eM || 0, 0, 0);
 
-  if (startTime && endTime) {
-    const [sH, sM] = String(startTime).split(':').map(Number);
-    const [eH, eM] = String(endTime).split(':').map(Number);
-    
-    start.setHours(sH || 0, sM || 0, 0, 0);
-    end.setHours(eH || 0, eM || 0, 0, 0);
-
-    // Turnos que viram a noite (ex: 22:00 até 06:00)
-    if (end <= start) {
-      if (reference.getHours() < (eH || 0)) {
-        start.setDate(start.getDate() - 1);
-      } else {
-        end.setDate(end.getDate() + 1);
-      }
+  // Turnos que viram a noite (ex.: 21:45 até 06:30): antes da saída, o turno começou ontem.
+  if (end <= start) {
+    if (reference.getHours() * 60 + reference.getMinutes() < (eH || 0) * 60 + (eM || 0)) {
+      start.setDate(start.getDate() - 1);
+    } else {
+      end.setDate(end.getDate() + 1);
     }
-    return { dateFrom: start.toISOString(), dateTo: end.toISOString() };
   }
-
-  if (shift === '1º Turno') {
-    start.setHours(6, 0, 0, 0);
-    end.setHours(14, 0, 0, 0);
-  } else if (shift === '2º Turno') {
-    start.setHours(14, 0, 0, 0);
-    end.setHours(22, 0, 0, 0);
-  } else {
-    if (reference.getHours() < 6) start.setDate(start.getDate() - 1);
-    start.setHours(22, 0, 0, 0);
-    end.setTime(start.getTime());
-    end.setDate(end.getDate() + 1);
-    end.setHours(6, 0, 0, 0);
-  }
-
   return { dateFrom: start.toISOString(), dateTo: end.toISOString() };
 }
 

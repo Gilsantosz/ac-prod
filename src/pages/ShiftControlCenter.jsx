@@ -30,7 +30,7 @@ import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLot
 import { alertServerSearch, applyShiftFilters, buildCellBoard, buildDataHealth, groupAlertsByCause, sameName, shiftPeriod } from '@/lib/shiftCenter';
 import { currentShiftName, defaultShiftFor, shiftClock } from '@/lib/shiftClock';
 import { buildCellPace, unitProjection } from '@/lib/shiftCenterPace';
-import { buildAttentionItems, buildHandoverText } from '@/lib/shiftCenterAttention';
+import { buildAttentionItems, buildHandoverSummary } from '@/lib/shiftCenterAttention';
 import { buildMachineStatus } from '@/lib/shiftMachineStatus';
 import { buildLotFlows, buildShiftSummary, buildStageCards, lotAttentionItems, separationQueue } from '@/lib/lotFlow';
 import { AttentionPanel, HandoverPanel, ShiftClockStrip } from '@/components/management/ShiftCenterLive';
@@ -242,8 +242,8 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const unchecked = [analysisStatus === 'error' && 'metas', summary.isError && 'lotes e reposições', flow.machineSources.isError && 'máquinas',
     can.alerts && alerts.isError && 'alertas', can.lots && flow.stalledQuery.isError && 'peças paradas', can.lots && flow.routeErrors > 0 && 'roteiro de lotes'].filter(Boolean);
   const handoverReady = !attentionLoading;
-  const handoverText = handoverReady ? buildHandoverText({ sectorName: scope.name, date: today, clock, units: unitsWithProjection, pace: visiblePace, attention,
-    replacements: can.replacements ? replacements : null, alerts: can.alerts ? alertCauses : null, lots: can.lots ? flows : null, unchecked, generatedAt: now }) : '';
+  const handover = handoverReady ? buildHandoverSummary({ sectorName: scope.name, date: today, clock, units: unitsWithProjection, pace: visiblePace, attention,
+    replacements: can.replacements ? replacements : null, alerts: can.alerts ? alertCauses : null, lots: can.lots ? flows : null, unchecked, generatedAt: now }) : null;
   // Capacidade abre já no recorte da Central: um dia só vira o dia do painel e um turno, o turno do painel.
   const coverageParams = new URLSearchParams({ from: range.from, to: range.to, sector: scope.id });
   for (const name of filters.cell ? [filters.cell] : cellNames) coverageParams.append('cell', name);
@@ -256,7 +256,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
     { id: 'machines', title: 'Máquinas agora', node: <ShiftMachineStatusPanel date={today} cellNames={filters.cell ? [filters.cell] : cellNames} queryKey={key} /> },
     ...(can.lots || can.replacements || can.alerts ? [{ id: 'blocks', title: 'Bloqueios', node: <BlocksPanel replacements={summary.data ? replacements : null}
       stalled={stalled} alerts={alertCauses} now={now.getTime()} canReplacements={can.replacements} canLots={can.lots} canAlerts={can.alerts} /> }] : []),
-    { id: 'handover', title: 'Passagem de turno', node: <HandoverPanel text={handoverText} ready={handoverReady} /> },
+    { id: 'handover', title: 'Passagem de turno', node: <HandoverPanel summary={handover} ready={handoverReady} /> },
     { id: 'health', title: 'Confiabilidade dos números', node: <DataHealthPanel items={health} loading={summary.isLoading} /> },
   ];
 
