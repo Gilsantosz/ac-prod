@@ -1,4 +1,4 @@
-import {render,screen,fireEvent} from '@testing-library/react';
+import {render,screen,fireEvent,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,it,expect,vi} from 'vitest';
@@ -94,7 +94,7 @@ describe('absence reference layout preserves authorized facts',()=>{
   fireEvent.click(screen.getByRole('button',{name:/^Todos/}));
   expect(records).toHaveTextContent('Bruno');
   const calendar=screen.getByRole('region',{name:'Calendário de ausências'});
-  expect(calendar.querySelectorAll('ol li:not(.is-blank)')).toHaveLength(30);
+  expect(calendar.querySelectorAll('ol.people-absence-calendar-grid > li:not(.is-blank)')).toHaveLength(30);
   expect(screen.getByLabelText(/^02\/11\/2026: 1 falta/)).toBeInTheDocument();
   expect(screen.getByLabelText(/^03\/11\/2026: 1 falta parcial/)).toBeInTheDocument();
   expect(screen.getByRole('link',{name:'Planejar férias'})).toHaveAttribute('href',expect.stringContaining('/ferias?'));
@@ -107,5 +107,42 @@ describe('absence reference layout preserves authorized facts',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Limpar filtros'}));
   expect(screen.getByText('Ocorrências no período').closest('.people-kpi').querySelector('strong')).toHaveTextContent('2');
   expect(screen.queryByRole('button',{name:'Limpar filtros'})).not.toBeInTheDocument();
+ });
+ it('o calendário mostra quem faltou ao passar o mouse e o clique filtra o dia',async()=>{
+  const user=userEvent.setup();
+  mount('/ausencias?from=2026-11-01&to=2026-11-30');
+  const calendar=screen.getByRole('region',{name:'Calendário de ausências'});
+  const day=screen.getByRole('button',{name:/^03\/11\/2026: 1 falta parcial/});
+  const card=day.parentElement.querySelector('[role=tooltip]');
+  expect(card).toHaveTextContent('Ana');
+  expect(card).toHaveTextContent('Falta parcial · 06:00 às 10:00');
+  expect(calendar.querySelector('[role=tooltip]')).toBeInTheDocument();
+  await user.click(day);
+  expect(day).toHaveAttribute('aria-pressed','true');
+  const records=screen.getByText('Registros de ausência').closest('.people-panel');
+  expect(records).toHaveTextContent('1 registro(s) no período');
+  expect(records).toHaveTextContent('Ana');
+  expect(records).not.toHaveTextContent('Bruno');
+  await user.click(screen.getByRole('button',{name:/Dia 03\/11\/2026/}));
+  expect(records).toHaveTextContent('2 registro(s) no período');
+ });
+ it('os cards de cima filtram: afastamentos em aberto e colaboradores com ausência',async()=>{
+  const user=userEvent.setup();
+  state.data.employments.push({id:'job-b',employee_id:'bruno'});
+  state.data.absences.push({id:'hr-2',employee_id:'bruno',employment_id:'job-b',starts_at:'2026-11-10T03:00:00Z',ends_at:null,type:'afastamento',status:'confirmed',revision:1});
+  mount('/ausencias?from=2026-11-01&to=2026-11-30');
+  const records=screen.getByText('Registros de ausência').closest('.people-panel');
+  const kpis=within(screen.getByRole('region',{name:'Resumo das ausências'}));
+  await user.click(kpis.getByRole('button',{name:/Afastamentos em aberto/}));
+  expect(kpis.getByRole('button',{name:/Afastamentos em aberto/})).toHaveAttribute('aria-pressed','true');
+  expect(records).toHaveTextContent('1 registro(s) no período');
+  expect(records).toHaveTextContent('Bruno');
+  await user.click(kpis.getByRole('button',{name:/Colaboradores com ausência/}));
+  const people=screen.getByLabelText('Colaboradores com ausência',{selector:'div'});
+  expect(people).toHaveTextContent('Bruno2');
+  await user.click(screen.getByRole('button',{name:/^Ana\s*1$/}));
+  expect(screen.getByLabelText('Colaborador da ausência')).toHaveValue('ana');
+  await user.click(kpis.getByRole('button',{name:/Ocorrências no período/}));
+  expect(kpis.getByRole('button',{name:/Afastamentos em aberto/})).toHaveAttribute('aria-pressed','false');
  });
 });

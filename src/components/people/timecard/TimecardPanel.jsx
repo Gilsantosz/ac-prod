@@ -1,7 +1,7 @@
 import "./timecard.css";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CalendarX2, CheckCircle2, ClipboardCheck, Eye, History, Scale, FileUp, FileWarning, FolderUp, Loader2, Receipt, Search, ShieldCheck, Timer, Trash2, TrendingDown, TrendingUp, Users, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarX2, CheckCircle2, ClipboardCheck, Eye, History, Scale, FileUp, FileWarning, FolderUp, Loader2, Receipt, Search, ShieldCheck, Timer, Trash2, TrendingDown, TrendingUp, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { fold, formatMinutes } from "@/lib/timecard/timecardParser";
 import { createTimecardReport } from "@/lib/timecard/timecardReport";
 import { WORKDAY_SOURCES, bankDays, buildWorkdays, formatDays, formatDecimalDays, parseWorkday } from "@/lib/timecard/timecardDays";
 import TimecardLaunchDialog from "./TimecardLaunchDialog";
+const TimecardScheduleDialog = lazy(() => import("./TimecardScheduleDialog"));
 import { TIMECARD_KIND_LABELS } from "@/lib/timecard/timecardStore";
 
 // Polaridade do saldo: azul = crédito, vermelho = negativo (par divergente validado do guia de gráficos).
@@ -354,7 +355,7 @@ export function TimecardEmpty({ onPickFolder, onPickFiles, onDrop, failure, onDi
   );
 }
 
-export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "", workspace = null, onShowRecords = () => {} }) {
+export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "", workspace = null, onShowRecords = () => {}, openSchedules = false, onSchedulesOpened = () => {} }) {
   const result = timecard.result;
   const periods = useMemo(() => (result?.cards?.length ? buildTimecardPeriods(result.cards) : []), [result]);
   const [periodId, setPeriodId] = useState("");
@@ -368,12 +369,21 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const [openId, setOpenId] = useState("");
   const [shortcut, setShortcut] = useState("");
   const [launching, setLaunching] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const period = periods.find((item) => item.id === periodId) || periods[0];
   const [workdayText, setWorkdayText] = useState("");
   // Jornada de cada pessoa para converter o saldo em dias (cadastro de Jornadas > horário do cartão > padrão).
   const workdays = useMemo(() => buildWorkdays(period?.summary.people || [], workspace?.data || {}, { defaultMinutes: result?.settings?.workday, links: result?.links || {} }),
     [period, workspace?.data, result?.settings?.workday, result?.links]);
 
+  // Atalho do aviso "Taxa de absenteísmo indisponível": abre direto o cadastro de jornadas do cartão.
+  const scheduleReady = !!period && !period.summary.bank_only && result?.status !== "archived" && workspace?.data?.permissions?.manage_schedules === true;
+  useEffect(() => {
+    // Espera a análise e o cadastro do setor carregarem antes de decidir.
+    if (!openSchedules || !period || !workspace?.data) return;
+    if (scheduleReady) setScheduling(true);
+    onSchedulesOpened();
+  }, [openSchedules, scheduleReady, !!period, !!workspace?.data]);
   if (timecard.progress) return <ReadingState progress={timecard.progress} onCancel={timecard.cancel} />;
   const notice = timecard.notice ? (
     <div role="alert" className="people-notice people-notice-warning timecard-failure">
@@ -417,6 +427,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const permissions = workspace?.data?.permissions || {};
   // Mesma permissão do "Registrar ausência": o servidor confere de novo em cada lançamento.
   const canLaunch = !!workspace?.data && (permissions.manage_hr_records === true || permissions.manage_schedules === true);
+  const canSchedule = !!workspace?.data && permissions.manage_schedules === true;
   const launched = result.launched || {};
   const archived = result.status === "archived";
   const bankOnly = summary.bank_only;
@@ -442,6 +453,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
               {periods.map((item) => <option key={item.id} value={item.id}>{item.summary.bank_only ? "Banco de horas " : ""}{periodLabel(item)} · {item.summary.employees}</option>)}
             </select>
           )}
+          {canSchedule && !bankOnly && !archived && <Button variant="outline" className="people-button-outline" onClick={() => setScheduling(true)} title="Cria a jornada prevista de cada dia de trabalho do cartão: base dos indicadores e da taxa de absenteísmo"><CalendarClock className="size-4" />Cadastrar jornadas</Button>}
           {canLaunch && !bankOnly && !archived && <Button className="people-button" onClick={() => setLaunching(true)}><ClipboardCheck className="size-4" />Lançar em Ausências</Button>}
           <ExportReportMenu getReport={getReport} formats={["xlsx", "pdf", "csv"]} />
           <Button variant="outline" className="people-button-outline" onClick={onPickFolder}><FolderUp className="size-4" />Carregar outra pasta</Button>
@@ -590,6 +602,11 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
         </ul>
       </details>
       <PersonDialog person={open} workday={open ? workdays.byPerson.get(open.id) : null} onClose={() => setOpenId("")} />
+      {scheduling && canSchedule && (
+        <Suspense fallback={null}>
+          <TimecardScheduleDialog period={period} workspace={workspace} links={result.links || {}} onClose={() => setScheduling(false)} />
+        </Suspense>
+      )}
       {launching && canLaunch && (
         <TimecardLaunchDialog
           period={period}
