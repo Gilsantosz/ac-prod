@@ -131,8 +131,12 @@ export function shiftDefaults(shift, templates = []) {
   const code = `T${String(shift).charAt(0)}`;
   const template = (templates || []).find((row) => row.code === code && row.active !== false);
   if (template?.starts && template?.ends) return { start: String(template.starts).slice(0, 5), end: String(template.ends).slice(0, 5), source: 'capacidade' };
+  // Jornada oficial do turno (horas decimais desde a meia-noite: 14,25 = 14:15; 30,5 = 06:30).
   const window = SHIFT_WINDOWS[shift] || SHIFT_WINDOWS['1º Turno'];
-  const label = (hours) => `${String(Math.floor(hours) % 24).padStart(2, '0')}:00`;
+  const label = (hours) => {
+    const minutes = Math.round(hours * 60);
+    return `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  };
   return { start: label(window.start), end: label(window.end), source: 'padrao' };
 }
 
