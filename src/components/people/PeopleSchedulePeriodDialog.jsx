@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CalendarRange, CheckCircle2, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { executePeopleCommand } from "@/lib/peopleWorkspaceService";
+import { saveScheduleBatches } from "@/lib/peopleScheduleSave";
 import { refreshPeopleAfterSave } from "@/lib/peopleRefresh";
 import { fetchCapacitySetupState } from "@/lib/capacityEngineService";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import {
-  MAX_PERIOD_DAYS, SCHEDULE_SHIFTS, WEEKDAYS, addDays, batchRequestId, buildSchedulePeriodPlan,
+  MAX_PERIOD_DAYS, SCHEDULE_SHIFTS, WEEKDAYS, addDays, buildSchedulePeriodPlan,
   formatWorkMinutes, hasValidatedCalendar, scheduleBatches, shiftCandidates, suggestShiftTimes,
 } from "@/lib/peopleSchedulePeriod";
 import "./peopleSchedulePeriod.css";
@@ -17,10 +17,6 @@ const fullDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.s
 const shortDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
 const normalize = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 const hoursLabel = (minutes) => `${(minutes / 60).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h`;
-// Problemas de um colaborador específico: o lote do dia é refeito pessoa a pessoa para salvar os demais.
-const RECORD_ERRORS = new Set(["HR_PERSON_DOUBLE_BOOKED", "HR_ALLOCATION_MISMATCH", "HR_OUTSIDE_EMPLOYMENT_WINDOW", "HR_PERSON_OUTSIDE_CELL_SCOPE",
-  "HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE", "HR_CELL_OUTSIDE_SCOPE", "HR_SCHEDULE_CIVIL_DATE_MISMATCH", "HR_INVALID_BULK"]);
-const serverCode = (error) => error?.cause?.message || error?.serverCode || error?.code;
 
 /**
  * Cadastra jornadas para vários colaboradores em vários dias de uma vez: período, dias da semana,
@@ -78,43 +74,10 @@ export default function PeopleSchedulePeriodDialog({ workspace, range, initialSh
     return next;
   });
 
-  async function saveBatch(batch, scope) {
-    const request = { entity: "schedule", sectorId: scope?.id, generation: scope?.generation };
-    try {
-      await executePeopleCommand({ ...request, operation: "bulk_create", payload: { records: batch.records }, requestId: await batchRequestId(scope?.id, batch.records) });
-      return { created: batch.records.length, errors: [] };
-    } catch (error) {
-      if (!RECORD_ERRORS.has(serverCode(error)) || batch.records.length === 1) {
-        if (batch.records.length > 1) return { created: 0, errors: [{ date: batch.date, name: `${batch.records.length} colaborador(es)`, message: error?.message || "Não foi possível salvar o dia." }], failed: batch };
-        return { created: 0, errors: [{ date: batch.date, employment_id: batch.records[0].employment_id, message: error?.message || "Não foi possível salvar." }], failed: batch };
-      }
-      // Um colaborador com problema não impede os outros: refaz o dia um a um.
-      let created = 0;
-      const errors = [];
-      for (const record of batch.records) {
-        try {
-          await executePeopleCommand({ ...request, operation: "save", payload: record, requestId: await batchRequestId(scope?.id, [record]) });
-          created += 1;
-        } catch (single) {
-          errors.push({ date: batch.date, employment_id: record.employment_id, message: single?.message || "Não foi possível salvar." });
-        }
-      }
-      return { created, errors };
-    }
-  }
-
   async function send(batches = scheduleBatches(plan)) {
-    const scope = workspace.scope;
-    const summary = { created: 0, errors: [], failed: [] };
     setPhase("sending");
     setProgress({ done: 0, total: batches.length });
-    for (const batch of batches) {
-      const outcome = await saveBatch(batch, scope);
-      summary.created += outcome.created;
-      summary.errors.push(...outcome.errors);
-      if (outcome.failed) summary.failed.push(outcome.failed);
-      setProgress((current) => ({ ...current, done: current.done + 1 }));
-    }
+    const summary = await saveScheduleBatches(batches, workspace.scope, { onProgress: (done, total) => setProgress({ done, total }) });
     setResult((previous) => (previous ? { ...summary, created: summary.created + previous.created } : summary));
     setPhase("done");
     void refreshPeopleAfterSave(queryClient).catch(() => {});

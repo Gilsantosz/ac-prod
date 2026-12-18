@@ -1,10 +1,10 @@
 import "@/components/people/peopleVacationReferences.css";
 import "@/components/people/peopleAbsences.css";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
-import PeopleAbsenceCalendar from "@/components/people/PeopleAbsenceCalendar";
+import PeopleAbsenceCalendar, { absenceTouchesDay } from "@/components/people/PeopleAbsenceCalendar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildPeopleAbsenteeism, selectPeopleAbsenceRows } from '@/lib/peopleAbsenteeism';
-import { Clock3, Plus, Pencil, UserRound, Users, Percent, Eye, FileText, MoreHorizontal, CalendarPlus, Search, Undo2, CalendarClock, Palmtree, Info, FolderUp, FileClock, Loader2 } from "lucide-react";
+import { Clock3, Plus, Pencil, UserRound, Users, Percent, Eye, FileText, MoreHorizontal, CalendarPlus, Search, Undo2, CalendarClock, Palmtree, Info, FolderUp, FileClock, Loader2, X } from "lucide-react";
 import { Link } from 'react-router-dom';
 import { canUserViewRoute } from '@/config/appRoutes';
 import { absencePersonName, isManualReportAbsence, manualAbsenceReportLink } from '@/lib/manualReportAbsenceProjection';
@@ -41,9 +41,12 @@ const TYPE_FILTERS = [['', 'Todos'], ['falta', 'Faltas'], ['falta_parcial', 'Fal
 const initials = name => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('pt-BR') || '?';
 
 /** Card de indicador no padrão das outras páginas do LeoFlow: ícone colorido à esquerda. */
-function AbsenceKpi({ label, value, unit, hint, icon: Icon, tone, badge, compact = false }) {
+function AbsenceKpi({ label, value, unit, hint, icon: Icon, tone, badge, compact = false, onClick, active = false, action = '' }) {
+  // Com onClick o card vira atalho: filtra ou leva direto à informação que ele mostra.
+  const Tag = onClick ? 'button' : 'div';
   return (
-    <div className={`people-kpi people-absence-kpi${compact ? ' is-compact' : ''}`} data-tone={tone}>
+    <Tag className={`people-kpi people-absence-kpi${compact ? ' is-compact' : ''}${onClick ? ' is-action' : ''}`} data-tone={tone}
+      {...(onClick ? { type: 'button', onClick, 'aria-pressed': active, title: action || undefined } : {})}>
       <span className="people-absence-kpi-icon" aria-hidden="true"><Icon /></span>
       <div className="min-w-0 flex-1">
         <div className="people-absence-kpi-head">
@@ -56,7 +59,7 @@ function AbsenceKpi({ label, value, unit, hint, icon: Icon, tone, badge, compact
         </strong>
         <small>{hint}</small>
       </div>
-    </div>
+    </Tag>
   );
 }
 
@@ -112,17 +115,23 @@ function AbsencePage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  // Filtros dos atalhos: dia clicado no calendário, afastamentos em aberto e a lista por colaborador.
+  const [dayFilter, setDayFilter] = useState("");
+  const [openOnly, setOpenOnly] = useState(false);
+  const [showPeople, setShowPeople] = useState(false);
   const manage = data.permissions?.manage_hr_records === true;
   const permissions = data.permissions || {};
   const canPlanVacation = (permissions.manage_hr_records || permissions.manage_vacations || permissions.manage_schedules) === true && (!workspace.user || canUserViewRoute(workspace.user, '/ferias'));
   const rows = filters.invalid ? [] : selectPeopleAbsenceRows(data, filters, { search, status });
-  const tableRows = manage && typeFilter ? rows.filter(row => row.type === typeFilter) : rows;
+  const isOpenLeave = row => row.type === "afastamento" && !row.ends_at && row.status !== "cancelled";
+  const tableRows = rows.filter(row => (!manage || !typeFilter || row.type === typeFilter)
+    && (!dayFilter || absenceTouchesDay(row, dayFilter)) && (!openOnly || isOpenLeave(row)));
   const metrics = useMemo(() => showHours && workspace.data && !filters.invalid ? buildPeopleAbsenteeism(workspace.data, filters, { search, status }) : null,
     [workspace.data, filters.from, filters.to, filters.query, filters.invalid, search, status, showHours]);
   const personOf = row => isManualReportAbsence(row) ? row.employee_id || `manual:${row.reported_name}` : row.employee_id || data.employments?.find(item => item.id === row.employment_id)?.employee_id;
   const counted = rows.filter(row => COUNTED_STATUSES.includes(row.status));
   const affected = metrics ? metrics.affected : new Set(counted.map(personOf).filter(Boolean)).size;
-  const openLeaves = manage ? rows.filter(row => row.type === "afastamento" && !row.ends_at && row.status !== "cancelled").length : null;
+  const openLeaves = manage ? rows.filter(isOpenLeave).length : null;
   const nameOf = row => isManualReportAbsence(row) ? absencePersonName(data, row) : personForEmployment(data, row.employment_id, row.employee_id).name;
   // Atalho "Registrar ausência" (?novo=ausencia): abre o cadastro já com o colaborador do filtro. A página Capacidade
   // manda o operador, o dia (?dia=AAAA-MM-DD) e o tipo (?tipo=falta|falta_parcial|afastamento) do calendário.
@@ -143,7 +152,27 @@ function AbsencePage() {
   const selectedId=new URLSearchParams(filters.query).get('absence');
   const selectedAbsence=selectedId?rows.find(row=>row.id===selectedId):null;
   const hasFilters = !!(search || status || filters.employee || filters.cells.length || filters.shifts.length);
-  const clearFilters = () => { setSearch(''); setStatus(''); setTypeFilter(''); filters.setFilters({ employee: '', operator: '', cell: '', shift: '', source_revision: '' }); };
+  const clearFilters = () => { setSearch(''); setStatus(''); setTypeFilter(''); setDayFilter(''); setOpenOnly(false); filters.setFilters({ employee: '', operator: '', cell: '', shift: '', source_revision: '' }); };
+  const goTo = id => window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const showRecords = ({ type = '', day = '', open = false, people = false } = {}) => { setTypeFilter(type); setDayFilter(day); setOpenOnly(open); setShowPeople(people); goTo('absence-records'); };
+  // Colaboradores com ausência no recorte (sem cancelados), do que tem mais ocorrências para o que tem menos.
+  const absentPeople = (() => {
+    const groups = new Map();
+    for (const row of rows.filter(item => item.status !== 'cancelled')) {
+      const key = personOf(row) || `manual:${row.reported_name}`;
+      const entry = groups.get(key) || { key, employeeId: isManualReportAbsence(row) ? row.employee_id || '' : row.employee_id || personOf(row) || '', name: nameOf(row), count: 0 };
+      entry.count += 1;
+      groups.set(key, entry);
+    }
+    return [...groups.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'));
+  })();
+  const pickPerson = person => {
+    if (person.employeeId) filters.setFilters({ employee: person.employeeId, operator: '' });
+    else setSearch(person.name);
+    setShowPeople(false);
+    goTo('absence-records');
+  };
+  const hasTimecard = (timecard.result?.cards?.length || 0) > 0 && timecard.result?.status !== 'archived';
   const today = civilToday();
   const openDays = row => {
     const start = isManualReportAbsence(row) ? row.started_on : new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(row.starts_at));
@@ -195,7 +224,8 @@ function AbsencePage() {
       {view === 'ponto' ? (
         <div id="absence-view-panel" role="tabpanel" aria-labelledby="absence-view-timecard">
           <TimecardPanel timecard={timecard} onPickFolder={pickFolder} onPickFiles={pickFiles} onDrop={dropTimecard} userName={workspace.user?.full_name || workspace.user?.name || ''}
-            workspace={workspace} onShowRecords={period => filters.setFilters({ from: period.from, to: period.to, vista: '' })} />
+            workspace={workspace} onShowRecords={period => filters.setFilters({ from: period.from, to: period.to, vista: '' })}
+            openSchedules={new URLSearchParams(filters.query).get('jornadas') === '1'} onSchedulesOpened={() => filters.setFilters({ jornadas: '' })} />
         </div>
       ) : <>
         {operatorOutsideTeam && (
@@ -205,17 +235,23 @@ function AbsencePage() {
           </Notice>
         )}
         <section className="people-absence-kpis" aria-label="Resumo das ausências">
-          <AbsenceKpi tone="pink" icon={UserRound} label="Ocorrências no período" value={workspace.data ? rows.length : null} hint={hasFilters ? 'Com os filtros e a busca atuais' : 'Todas as ausências do recorte'} />
-          <AbsenceKpi tone="orange" icon={Clock3} label="Afastamentos em aberto" value={openLeaves} hint={manage ? 'Sem alta presumida' : 'Base insuficiente'} />
-          <AbsenceKpi tone="blue" icon={Users} label="Colaboradores com ausência" value={workspace.data ? affected : null} hint={`${metrics ? metrics.occurrences : counted.length} ocorrência(s) confirmada(s) no recorte`} />
+          <AbsenceKpi tone="pink" icon={UserRound} label="Ocorrências no período" value={workspace.data ? rows.length : null} hint={hasFilters ? 'Com os filtros e a busca atuais' : 'Todas as ausências do recorte'}
+            onClick={workspace.data ? () => showRecords() : undefined} action="Ver todos os registros do período" />
+          <AbsenceKpi tone="orange" icon={Clock3} label="Afastamentos em aberto" value={openLeaves} hint={manage ? 'Sem alta presumida' : 'Base insuficiente'}
+            onClick={manage && workspace.data ? () => (openOnly ? showRecords() : showRecords({ type: 'afastamento', open: true })) : undefined} active={openOnly} action="Filtrar os afastamentos sem retorno" />
+          <AbsenceKpi tone="blue" icon={Users} label="Colaboradores com ausência" value={workspace.data ? affected : null} hint={`${metrics ? metrics.occurrences : counted.length} ocorrência(s) confirmada(s) no recorte`}
+            onClick={workspace.data ? () => (showPeople ? setShowPeople(false) : showRecords({ type: typeFilter, day: dayFilter, open: openOnly, people: true })) : undefined} active={showPeople} action="Ver quem teve ausência e filtrar por colaborador" />
           <AbsenceKpi tone="purple" icon={Percent} label="Taxa de absenteísmo" value={metrics?.totals?.absenteeism_pct ?? null} unit="%"
             badge={metrics?.pending ? <span className="people-absence-badge">Sem base</span> : null}
-            hint={!showHours ? 'Ative o cálculo de horas para ver a taxa' : metrics?.pending ? <>Faltam dados de jornada · <button type="button" className="people-absence-link" onClick={() => document.getElementById('absence-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>ver o que falta</button></> : 'Horas de faltas ÷ horas previstas, sem férias'} />
+            onClick={showHours && metrics ? () => goTo(metrics.pending ? 'absence-setup' : 'absence-indicators') : undefined}
+            action={metrics?.pending ? 'Ver o que falta para calcular a taxa' : 'Ver os indicadores de absenteísmo'}
+            hint={!showHours ? 'Ative o cálculo de horas para ver a taxa' : metrics?.pending ? 'Faltam dados de jornada · clique para ver o que falta' : 'Horas de faltas ÷ horas previstas, sem férias'} />
         </section>
 
         <div className="people-absence-layout">
           <div className="people-absence-main">
             {selectedId&&workspace.data&&<section className="people-absence-selected" aria-label="Ausência selecionada">{selectedAbsence?<><div><strong>{nameOf(selectedAbsence)}</strong><p>{isManualReportAbsence(selectedAbsence)?'Relatório manual':'Registro de ausência'} · {isManualReportAbsence(selectedAbsence)?civilDate(selectedAbsence.started_on):instantLabel(selectedAbsence.starts_at)} · Revisão {selectedAbsence.revision}</p></div>{isManualReportAbsence(selectedAbsence)?<Link to={manualAbsenceReportLink(selectedAbsence)}>Abrir relatório de origem</Link>:manage&&<Button variant="outline" onClick={()=>setEditor({entity:'absence',record:selectedAbsence})}>Editar registro selecionado</Button>}</>:<p>O registro indicado não está disponível neste recorte autorizado. Confira o período e os filtros.</p>}</section>}
+            <span id="absence-records" className="people-absence-anchor" aria-hidden="true" />
             <PeoplePanel
               title="Registros de ausência"
               description={`${tableRows.length} registro(s) no período · a visão operacional omite subcategorias e informações médicas.`}
@@ -224,6 +260,22 @@ function AbsencePage() {
                 {TYPE_FILTERS.map(([value, label]) => <button key={value || 'all'} type="button" aria-pressed={typeFilter === value} onClick={() => setTypeFilter(value)}>{label}<span>{value ? rows.filter(row => row.type === value).length : rows.length}</span></button>)}
               </div>}
             >
+              {(dayFilter || openOnly) && (
+                <div className="people-absence-active-filters" role="group" aria-label="Filtros dos atalhos">
+                  {dayFilter && <button type="button" onClick={() => setDayFilter('')}>Dia {civilDate(dayFilter)}<X aria-hidden="true" /><span className="sr-only">Tirar o filtro do dia</span></button>}
+                  {openOnly && <button type="button" onClick={() => { setOpenOnly(false); setTypeFilter(''); }}>Afastamentos em aberto<X aria-hidden="true" /><span className="sr-only">Tirar o filtro</span></button>}
+                </div>
+              )}
+              {showPeople && (
+                <div className="people-absence-people" aria-label="Colaboradores com ausência">
+                  <p>{absentPeople.length ? 'Clique num colaborador para ver só os registros dele.' : 'Ninguém com ausência neste recorte.'}</p>
+                  <ul>
+                    {absentPeople.map(person => (
+                      <li key={person.key}><button type="button" onClick={() => pickPerson(person)}><i aria-hidden="true">{initials(person.name)}</i><span>{person.name}</span><em>{person.count}</em></button></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <PeopleTable
                 rows={tableRows}
                 columns={[
@@ -295,7 +347,8 @@ function AbsencePage() {
                 empty={typeFilter ? "Nenhuma ausência deste tipo no período." : "Nenhuma ausência cadastrada no período. Falta de leitura não é prova de ausência."}
               />
             </PeoplePanel>
-            {workspace.data && !filters.invalid && <PeopleAbsenceCalendar rows={rows} from={filters.from} to={filters.to} byDay={metrics?.byDay} showTypes={manage} />}
+            {workspace.data && !filters.invalid && <PeopleAbsenceCalendar rows={rows} from={filters.from} to={filters.to} byDay={metrics?.byDay} showTypes={manage}
+              nameOf={nameOf} selectedDay={dayFilter} onSelectDay={day => (day ? showRecords({ type: typeFilter, day }) : setDayFilter(''))} />}
           </div>
 
           <aside className="people-absence-side" aria-label="Indicadores e orientações">
@@ -309,11 +362,13 @@ function AbsencePage() {
                   <li>Horários de início e fim das ausências</li>
                   <li>Permissão para consultar a classificação</li>
                 </ul>
-                {data.permissions?.manage_schedules === true && <button type="button" className="people-absence-setup-action" onClick={() => setSchedulePeriod(true)}><CalendarClock aria-hidden="true" />Cadastrar jornadas do período</button>}
+                {data.permissions?.manage_schedules === true && hasTimecard && <button type="button" className="people-absence-setup-action" onClick={() => filters.setFilters({ vista: 'ponto', jornadas: '1' })}><FileClock aria-hidden="true" />Cadastrar pelo cartão de ponto</button>}
+                {data.permissions?.manage_schedules === true && <button type="button" className={hasTimecard ? "people-absence-setup-secondary" : "people-absence-setup-action"} onClick={() => setSchedulePeriod(true)}><CalendarClock aria-hidden="true" />Cadastrar jornadas do período</button>}
                 {(!workspace.user || canUserViewRoute(workspace.user, '/capacidade-pessoas')) && <Link to={linkTo('/capacidade-pessoas')}>Abrir cadastros de capacidade →</Link>}
               </section>
             )}
 
+            <span id="absence-indicators" className="people-absence-anchor" aria-hidden="true" />
             <PeoplePanel
               title="Indicadores de absenteísmo"
               description="Horas do período, célula, turno e colaboradores dos filtros."
