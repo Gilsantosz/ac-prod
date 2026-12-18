@@ -6,6 +6,7 @@ import {
   currentShiftCode,
   proposeMachineTypes,
   shiftWorkMinutes,
+  splitShiftBreaks,
   stageCodeFor,
   validateSetupDraft,
 } from "./capacityEngineService";
@@ -43,13 +44,15 @@ describe("motor de capacidade: proposta do assistente", () => {
     expect(stageCodeFor("É")).toBe("etapa");
   });
 
-  it("monta o rascunho com turnos propostos, pausa de 45 min e quem já opera como nível 3", () => {
+  it("monta o rascunho com turnos propostos, refeição de 45 min, DS/DQ de 15 min e quem já opera como nível 3", () => {
     const draft = buildSetupDraft(freshState);
-    expect(draft.shifts.map((s) => [s.code, s.starts, s.ends, s.break_minutes])).toEqual([
-      ["T1", "06:00", "14:00", 45],
-      ["T2", "14:30", "22:30", 45],
+    expect(draft.shifts.map((s) => [s.code, s.starts, s.ends, s.break_minutes, s.dsdq_minutes])).toEqual([
+      ["T1", "06:00", "14:00", 45, 15],
+      ["T2", "14:30", "22:30", 45, 15],
     ]);
-    expect(shiftWorkMinutes(draft.shifts[0])).toBe(435);
+    expect(shiftWorkMinutes(draft.shifts[0])).toBe(420);
+    // Jornada oficial: 06:00–14:45 com refeição e DS/DQ = 7 h 45 min produtivas.
+    expect(shiftWorkMinutes({ starts: "06:00", ends: "14:45", break_minutes: 45, dsdq_minutes: 15 })).toBe(465);
     expect(draft.machines.every((m) => m.included)).toBe(true);
     expect(draft.staffing).toHaveLength(1);
     expect(draft.skills.get("o1|cell:Bordo")).toMatchObject({ level: 3 });
@@ -61,7 +64,8 @@ describe("motor de capacidade: proposta do assistente", () => {
     const items = buildSetupItems(draft, { staffing: [], today: "2026-12-11" });
     const byEntity = (entity) => items.filter((i) => i.entity === entity);
     expect(byEntity("settings")[0]).toMatchObject({ payload: { pieces_per_cover: 380, default_efficiency: 0.85 }, expected_revision: null });
-    expect(byEntity("shift_template").map((i) => i.payload.breaks)).toEqual([[{ minutes: 45 }], [{ minutes: 45 }]]);
+    const breaks = [{ minutes: 45, kind: "refeicao" }, { minutes: 15, kind: "ds_dq" }];
+    expect(byEntity("shift_template").map((i) => i.payload.breaks)).toEqual([breaks, breaks]);
     const types = byEntity("machine_type");
     expect(types).toHaveLength(4);
     const bordo = types.find((t) => t.payload.stage_code === "colagem").payload.id;
@@ -78,7 +82,7 @@ describe("motor de capacidade: proposta do assistente", () => {
     expect(buildSetupItems(draft).filter((i) => i.entity === "machine_type")).toHaveLength(3);
     draft.machines[0].type_key = null;
     draft.shifts[0].break_minutes = 600;
-    expect(validateSetupDraft(draft)).toEqual(["A pausa do turno T1 é maior que o turno.", "Escolha o tipo da máquina Biesse 1."]);
+    expect(validateSetupDraft(draft)).toEqual(["Refeição e DS/DQ do turno T1 somam mais que o turno.", "Escolha o tipo da máquina Biesse 1."]);
   });
 
   it("reabre o que já foi salvo e remove da escala quem saiu, antes de gravar as novas linhas", () => {
@@ -93,6 +97,8 @@ describe("motor de capacidade: proposta do assistente", () => {
       staffing: [{ id: "st1", operator_id: "o1", machine_id: "m2", shift_code: "T1", fraction: 1, revision: 4 }],
     };
     const draft = buildSetupDraft(saved);
+    // Pausa salva antes do DS/DQ (sem tipo) continua como refeição; o DS/DQ começa zerado até o líder informar.
+    expect(draft.shifts[0]).toMatchObject({ break_minutes: 45, dsdq_minutes: 0 });
     expect(draft.machines.find((m) => m.machine_id === "m1").included).toBe(false);
     expect(draft.settings).toMatchObject({ pieces_per_cover: 400, exists: true, revision: 2 });
     draft.staffing = [{ key: "n", id: null, operator_id: "o2", machine_id: "m2", shift_code: "T1", fraction: 1, revision: 0 }];
@@ -104,6 +110,20 @@ describe("motor de capacidade: proposta do assistente", () => {
     const staffing = items.filter((i) => i.entity === "staffing");
     expect(staffing[0]).toEqual({ entity: "staffing", operation: "delete", payload: { id: "st1" }, expected_revision: 4 });
     expect(staffing[1].payload).toMatchObject({ operator_id: "o2", machine_id: "m2" });
+  });
+});
+
+describe("motor de capacidade: refeição e DS/DQ", () => {
+  it("separa as pausas salvas e grava só as que têm minutos", () => {
+    expect(splitShiftBreaks([{ minutes: 45 }])).toEqual({ meal: 45, dsdq: 0 });
+    expect(splitShiftBreaks([{ minutes: 45, kind: "refeicao" }, { minutes: 15, kind: "ds_dq" }])).toEqual({ meal: 45, dsdq: 15 });
+    expect(splitShiftBreaks(null)).toEqual({ meal: 0, dsdq: 0 });
+    const draft = buildSetupDraft({ ...freshState, shift_templates: [{ id: "t1", code: "T1", name: "1º turno", starts: "06:00:00", ends: "14:45:00",
+      breaks: [{ minutes: 45, kind: "refeicao" }, { minutes: 15, kind: "ds_dq" }], weekdays: [1, 2, 3, 4, 5], active: true, revision: 4 }] });
+    expect(draft.shifts[0]).toMatchObject({ break_minutes: 45, dsdq_minutes: 15 });
+    expect(shiftWorkMinutes(draft.shifts[0])).toBe(465);
+    draft.shifts[0].dsdq_minutes = 0;
+    expect(buildSetupItems(draft).find((i) => i.entity === "shift_template").payload.breaks).toEqual([{ minutes: 45, kind: "refeicao" }]);
   });
 });
 

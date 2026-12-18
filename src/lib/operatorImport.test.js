@@ -44,7 +44,8 @@ describe('leitura da planilha', () => {
     expect(['06:00', '6h', '6:30', '14:45:00', '22h30', 0.5, '25:00', 'manhã'].map(parseClock)).toEqual(['06:00', '06:00', '06:30', '14:45', '22:30', '12:00', null, null]);
     expect([900101, '900101', '900.101', '00123', 'A123', ''].map(parseCorporateId)).toEqual(['900101', '900101', '900101', '00123', null, null]);
     expect(shiftDefaults('1º Turno', templates)).toEqual({ start: '06:00', end: '14:45', source: 'capacidade' });
-    expect(shiftDefaults('2º Turno', templates)).toEqual({ start: '14:00', end: '22:00', source: 'padrao' });
+    expect(shiftDefaults('2º Turno', templates)).toEqual({ start: '14:15', end: '23:00', source: 'padrao' });
+    expect(shiftDefaults('3º Turno', templates)).toEqual({ start: '21:45', end: '06:30', source: 'padrao' });
   });
 });
 

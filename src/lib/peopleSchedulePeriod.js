@@ -109,7 +109,8 @@ export function capacityShiftTemplate(templates, shift) {
   const endMin = clockMinutes(end);
   if (startMin == null || endMin == null || startMin === endMin) return null;
   const span = endMin > startMin ? endMin - startMin : endMin + 1440 - startMin;
-  const pause = Math.round((template.breaks || []).reduce((total, row) => total + Number(row?.minutes || 0), 0));
+  // Só a refeição é intervalo da jornada; DS e DQ é tempo trabalhado (fora da produção, não da jornada).
+  const pause = Math.round((template.breaks || []).filter((row) => row?.kind !== 'ds_dq').reduce((total, row) => total + Number(row?.minutes || 0), 0));
   let breakStart = '';
   let breakEnd = '';
   const official = SHIFT_WINDOWS[`${code.slice(1)}º Turno`];

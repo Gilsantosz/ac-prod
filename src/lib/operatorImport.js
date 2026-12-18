@@ -3,7 +3,7 @@
 // célula ou área, máquina, turno e horário. Nada é gravado aqui: o plano mostra o que entra,
 // o que já existe e o que precisa de correção, e o diálogo envia linha a linha.
 import { generateOperatorLogin } from '@/lib/peopleOperatorLink';
-import { SHIFT_WINDOWS } from '@/lib/shiftClock';
+import { officialShiftTimes } from '@/lib/shiftClock';
 
 export const IMPORT_LIMIT = 500;
 export const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
@@ -131,9 +131,9 @@ export function shiftDefaults(shift, templates = []) {
   const code = `T${String(shift).charAt(0)}`;
   const template = (templates || []).find((row) => row.code === code && row.active !== false);
   if (template?.starts && template?.ends) return { start: String(template.starts).slice(0, 5), end: String(template.ends).slice(0, 5), source: 'capacidade' };
-  const window = SHIFT_WINDOWS[shift] || SHIFT_WINDOWS['1º Turno'];
-  const label = (hours) => `${String(Math.floor(hours) % 24).padStart(2, '0')}:00`;
-  return { start: label(window.start), end: label(window.end), source: 'padrao' };
+  // Jornada oficial do turno, com os minutos (06:00–14:45, 14:15–23:00, 21:45–06:30).
+  const official = officialShiftTimes(shift) || officialShiftTimes('1º Turno');
+  return { start: official.start, end: official.end, source: 'padrao' };
 }
 
 /** Identificador estável por setor e matrícula: reenviar a mesma linha não cria outro colaborador. */
