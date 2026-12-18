@@ -13,7 +13,7 @@ describe('AC.Prod2 collection fast8 v8.5 contract', () => {
     expect(scanner).toContain("setValue('')");
     expect(scanner).toContain('Promise.resolve(onRead');
     expect(scanner).toContain('fastPath: true');
-    expect(scanner).toContain('exactDigitCapture: true');
+    expect(scanner).toContain("exactDigitCapture: parsed.kind === 'digits'");
     expect(scanner).not.toContain('autoSubmitTimer');
     expect(scanner).not.toContain('setTimeout(() => submitInput(), 160)');
   });
@@ -26,7 +26,8 @@ describe('AC.Prod2 collection fast8 v8.5 contract', () => {
     expect(rules).toContain('PRODUCTION_SCAN_PATTERN = /^\\d{8}$/');
     expect(rules).toContain('preservando zeros à esquerda');
     expect(input).toContain('09950001');
-    expect(input).toContain('inputMode="numeric"');
+    expect(input).toContain("inputMode={manual ? 'text' : 'numeric'}");
+    expect(input).not.toContain('pattern="[0-9]*"');
     expect(input).toContain('disparada automaticamente');
   });
 

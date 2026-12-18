@@ -20,6 +20,11 @@ import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 const DUPLICATE_TRIGGER_GUARD_MS = 0;
 const SCANNER_STICKY_FRAME_GUARD_MS = 900;
+// O código gerado (MARCENARIA-...) não tem tamanho fixo: sem Enter do leitor,
+// ele é registrado quando a rajada do scanner termina. Digitação humana no
+// modo scanner (teclas espaçadas) não dispara sozinha; pede Enter.
+const GENERATED_SCAN_SETTLE_MS = 180;
+const GENERATED_SCAN_MAX_KEY_INTERVAL_MS = 60;
 
 export default function TraceabilityScannerPanel({
   mode,
@@ -48,6 +53,7 @@ export default function TraceabilityScannerPanel({
   const [capturedCount, setCapturedCount] = useState(0);
   const inputRef = useRef(null);
   const lastCaptureRef = useRef({ code: null, at: 0 });
+  const generatedBurstRef = useRef({ startedAt: 0, lastAt: 0, length: 0 });
   const mountedRef = useRef(true);
   const refocusTimerRef = useRef(null);
   const lastApprovalSoundRef = useRef(null);
@@ -132,6 +138,7 @@ export default function TraceabilityScannerPanel({
 
     // Libera o campo antes de qualquer acesso ao IndexedDB ou à rede. Assim o
     // próximo código já pode ser recebido enquanto o anterior sincroniza.
+    generatedBurstRef.current = { startedAt: 0, lastAt: 0, length: 0 };
     setValue('');
     setScanError(null);
     setCapturedCount((current) => current + 1);
@@ -156,8 +163,8 @@ export default function TraceabilityScannerPanel({
       machineId: machine?.id || null,
       machineName: machine?.name || null,
       fastPath: true,
-      exactDigitCapture: true,
-      expectedCodeLength: PRODUCTION_SCAN_LENGTH,
+      exactDigitCapture: parsed.kind === 'digits',
+      expectedCodeLength: parsed.kind === 'digits' ? PRODUCTION_SCAN_LENGTH : null,
       capturedAtClient,
     }))
       .catch((error) => {
@@ -178,6 +185,27 @@ export default function TraceabilityScannerPanel({
 
   const handleValueChange = useCallback((rawValue) => {
     const parsed = parseProductionScanCode(rawValue);
+
+    if (parsed.kind === 'generated') {
+      if (parsed.overflow) {
+        generatedBurstRef.current = { startedAt: 0, lastAt: 0, length: 0 };
+        setValue('');
+        setScanError(getProductionScanCodeError(rawValue));
+        refocus();
+        return;
+      }
+      const now = performance.now();
+      const burst = generatedBurstRef.current;
+      generatedBurstRef.current = {
+        startedAt: burst.length && parsed.compact.length > burst.length ? burst.startedAt : now,
+        lastAt: now,
+        length: parsed.compact.length,
+      };
+      setValue(parsed.compact);
+      setScanError(null);
+      return;
+    }
+    generatedBurstRef.current = { startedAt: 0, lastAt: 0, length: 0 };
 
     if (parsed.overflow) {
       const lastCapture = lastCaptureRef.current;
@@ -222,6 +250,27 @@ export default function TraceabilityScannerPanel({
     }
   }, [dispatchCapturedReading, mode, refocus]);
 
+  useEffect(() => {
+    if (mode !== 'scanner') return undefined;
+    const parsed = parseProductionScanCode(value);
+    if (parsed.kind !== 'generated' || !parsed.valid) return undefined;
+    const settle = setTimeout(() => {
+      const burst = generatedBurstRef.current;
+      const keyInterval = (burst.lastAt - burst.startedAt) / Math.max(1, burst.length - 1);
+      if (keyInterval > GENERATED_SCAN_MAX_KEY_INTERVAL_MS) {
+        setScanError('Confira o código e pressione Enter para registrar.');
+        return;
+      }
+      dispatchCapturedReading(parsed.value, {
+        readerType: 'keyboard_barcode',
+        readerName: 'Scanner Teclado',
+        mode: 'scanner',
+        confirmed: true,
+      });
+    }, GENERATED_SCAN_SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, [dispatchCapturedReading, mode, value]);
+
   const submitInput = useCallback(({ confirmed = mode !== 'manual' } = {}) => {
     const parsed = parseProductionScanCode(value);
     if (!parsed.valid) {
@@ -229,7 +278,7 @@ export default function TraceabilityScannerPanel({
       return;
     }
     if (mode === 'manual' && !confirmed) {
-      setScanError('Confirme que os 8 dígitos foram conferidos antes da baixa manual.');
+      setScanError('Confirme que o código foi conferido antes da baixa manual.');
       return;
     }
 
