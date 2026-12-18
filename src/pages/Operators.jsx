@@ -1,5 +1,5 @@
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -27,6 +27,7 @@ import {
   LayoutGrid,
   List,
   Clock3,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
@@ -70,6 +71,8 @@ import {
   fetchAccessAttempts,
 } from '@/lib/operatorAdminService';
 
+const OperatorImportDialog = lazy(() => import('@/components/operators/OperatorImportDialog'));
+
 export default function Operators() {
   const { canEdit, guardMutation } = usePageAccess('/operadores');
   const context = getWorkspaceContext();
@@ -94,6 +97,7 @@ export default function Operators() {
 
   // Modais
   const [formModalOpen, setFormModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [selectedOperator, setSelectedOperator] = useState(null);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyLoginName, setHistoryLoginName] = useState(null);
@@ -307,6 +311,15 @@ export default function Operators() {
               className={`size-5 ${refreshingOperators ? 'animate-spin' : ''}`}
             />{' '}
             Atualizar
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setImportOpen(true)}
+            disabled={!canEdit || loadingData || Boolean(dataError)}
+            className="cells-outline-button"
+            title="Cadastrar vários operadores de uma vez a partir de uma planilha Excel"
+          >
+            <FileSpreadsheet className="size-5" /> Importar planilha
           </Button>
           <Button
             onClick={handleCreateClick}
@@ -631,6 +644,18 @@ export default function Operators() {
 
       {/* Modal de Formulário (Add/Edit) */}
       <details className="user-sector-disclosure"><summary>Cobertura da equipe e vínculos de Pessoas</summary><PeopleCoverageSummary cells={cellFilter !== 'all' ? [cellFilter] : []} shifts={shiftFilter !== 'all' ? [shiftFilter] : []} compact /></details>
+      {importOpen && canEdit && (
+        <Suspense fallback={null}>
+          <OperatorImportDialog
+            operators={operators}
+            cells={activeCells}
+            machines={allMachines}
+            createOne={guardMutation(createOperator)}
+            onDone={invalidateOperators}
+            onClose={() => setImportOpen(false)}
+          />
+        </Suspense>
+      )}
       {formModalOpen && canEdit && (
         <OperatorFormModal
           operator={selectedOperator}
