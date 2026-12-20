@@ -69,6 +69,13 @@ describe('operatorSessionService', () => {
     expect(rpc).toHaveBeenCalledWith('operator_login_v2', expect.any(Object));
   });
 
+  it('recusa de regra do banco (P0001) aparece sem o prefixo de falha de conexão', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'Este operador está numa equipe em uso em outro posto.' } });
+    await expect(loginOperator('operador', '123')).rejects.toThrow(/^Este operador está numa equipe em uso em outro posto\.$/);
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '08006', message: 'connection refused' } });
+    await expect(loginOperator('operador', '123')).rejects.toThrow('Falha ao conectar: connection refused');
+  });
+
   it('remove a credencial imediatamente mesmo quando o logout remoto demora', async () => {
     rpc.mockResolvedValueOnce(loginResult());
     await loginOperator('operador', '123');
