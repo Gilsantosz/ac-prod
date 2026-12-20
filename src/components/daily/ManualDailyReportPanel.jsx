@@ -52,6 +52,8 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   const [report, setReport] = useState(null);
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Último erro ao salvar: fica visível ao lado do botão até a próxima tentativa (o aviso flutuante some sozinho).
+  const [saveError, setSaveError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState('');
   const [view, setView] = useState('edit');
@@ -143,6 +145,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   };
   const save = async () => {
     if (savingLock.current || !canWrite) return;
+    setSaveError('');
     try {
       // Linhas de máquina passam a gravar o vínculo com o cadastro (mesmo nome e célula).
       const linked = linkReportMachines(report, cells, machines);
@@ -179,7 +182,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       if (data.report?.notesOccurrence?.id) syncManualReportNotes({ report: data.report, date, actorId: user.id })
         .then(result => { if (result.saved) void client.invalidateQueries({ queryKey: ['occurrences'] }); })
         .catch(error => toast.info('Relatório salvo, mas a observação não foi registrada em Ocorrências: ' + (error?.message || 'tente salvar de novo.')));
-    } catch (error) { toast.error(error.message || 'Não foi possível salvar. O rascunho foi mantido para tentar novamente.'); }
+    } catch (error) { const message = error.message || 'Não foi possível salvar. O rascunho foi mantido para tentar novamente.'; setSaveError(message); toast.error(message); }
     finally { savingLock.current = false; setSaving(false); }
   };
   const reload = async () => {
@@ -291,7 +294,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       </aside></div>
     </fieldset>
     <div hidden={view !== 'edit'} className="manual-editor-footer">{canWrite && <Button onClick={save} disabled={saving || (!dirty && revision > 0)}><Save className="mr-2 size-4" />{saving ? 'Salvando…' : 'Salvar / atualizar relatório'}</Button>}<details className="manual-reload-details"><summary>Mais ações</summary><Button variant="outline" onClick={reload} disabled={saving}><RefreshCw className="mr-2 size-4" />Recarregar salvo</Button></details><Button onClick={generate}><FileText className="mr-2 size-4" />Gerar relatório</Button></div>
-    <span role="status" className="manual-save-state">{saving ? 'Salvando…' : dirty ? 'Rascunho · alterações não salvas' : revision ? 'Salvo · revisão ' + revision : 'Novo relatório'}</span>
+    <span role="status" className="manual-save-state" data-error={saveError && !saving ? 'true' : undefined}>{saving ? 'Salvando…' : saveError ? 'Não salvo: ' + saveError : dirty ? 'Rascunho · alterações não salvas' : revision ? 'Salvo · revisão ' + revision : 'Novo relatório'}</span>
       <details className="manual-support-details"><summary>Importação, responsáveis e orientações</summary>    <div className="manual-view-tabs" role="tablist" aria-label="Produção manual e prévia"><button type="button" role="tab" aria-selected={view === 'edit'} onClick={() => setView('edit')}>Lançar produção</button><button type="button" role="tab" aria-selected={view === 'preview'} onClick={() => setView('preview')}>Prévia e ações</button></div>
       <p className="text-xs text-muted-foreground">Informe somente a produção que ainda não foi apontada na coleta. Salvar novamente corrige este relatório, sem gerar leituras de peças.</p>
       {canWrite && <ManualProductionImport report={report} sectorName={scope.name} active={active} disabled={saving} onResolvePeople={prepareManualProductionImportPeople} onApply={next => { edit(next); toast.success('Produção preenchida. Confira e salve o relatório.'); }} />}

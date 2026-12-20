@@ -17,6 +17,9 @@ export async function fetchOperatorEmployeeRecords({ signal } = {}) {
  * Serviço de administração de operadores (Cadastro, Vincular Célula/Máquina, Ledger de Acessos).
  */
 
+// Lista de Operadores: ativos e desativados; só os arquivados pela exclusão ficam de fora.
+export const ACTIVE_OR_DEACTIVATED_OPERATORS_FILTER = 'deactivated_at.is.null,login_name.not.like.*.arquivado.*';
+
 export async function fetchOperators() {
   const [{ data, error }, directory] = await Promise.all([supabase
     .from('operators')
@@ -28,7 +31,10 @@ export async function fetchOperators() {
       machine_assignments:operator_machine_assignments(machine_id, is_primary, active, production_machines(name))
     `)
     // Operadores excluídos ficam arquivados (histórico preservado) e saem da lista.
-    .is('deactivated_at', null)
+    // "Desativar" também grava deactivated_at, então o arquivo é reconhecido pelo login
+    // que admin_delete_operator troca para "<login>.arquivado.<id>"; desativados continuam
+    // na lista como Inativos e podem ser reativados.
+    .or(ACTIVE_OR_DEACTIVATED_OPERATORS_FILTER)
     .order('name'), fetchOperatorEmployeeRecords()]);
 
   if (error) {

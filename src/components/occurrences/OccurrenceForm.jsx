@@ -30,6 +30,12 @@ function getCurrentShift() {
   return '3º Turno';
 }
 
+// Horas e minutos são campos só do formulário: a tabela `occurrences` guarda o total em `downtime`.
+export function buildOccurrencePayload(data) {
+  const { downtimeHours, downtimeMinutes, ...fields } = data;
+  return { ...fields, downtime: toTotalMinutes(downtimeHours, downtimeMinutes) };
+}
+
 function buildInitialState(user) {
   return {
     date: format(new Date(), 'yyyy-MM-dd'),
@@ -73,11 +79,9 @@ export default function OccurrenceForm({ onSubmit, saving }) {
   // ─── Submit ──────────────────────────────────────────────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const totalMinutes = toTotalMinutes(data.downtimeHours, data.downtimeMinutes);
-    await onSubmit({
-      ...data,
-      downtime: totalMinutes,
-    });
+    const saved = await onSubmit(buildOccurrencePayload(data));
+    // Mantém o que foi digitado quando a gravação falha.
+    if (saved === false) return;
 
     // Preservar contexto para o próximo lançamento
     setData((prev) => ({

@@ -32,7 +32,8 @@ Feito em 15/12/2026 (estrutura até `20261212160000`). Repita quando os dois se 
 
 1. **Estrutura**, sem dados, do servidor da produção: `pg_dump --schema-only --no-owner --no-publications --no-subscriptions`, sem os esquemas da plataforma (`auth`, `storage`, `realtime`, `extensions`, `vault`, `cron`, `pgmq`, `net`, `supabase_migrations`...).
 2. **Cadastros de funcionamento**: `pg_dump --data-only -t ...` só das tabelas de configuração (células, máquinas, metas, regras, motivos, marcadores de versão). Nunca pessoas, usuários, contatos, pedidos, segredos ou integrações (`pcp_integration_settings`, `internal_edge_secrets`, `telegram_*`, `whatsapp_*`, `hr_*` de pessoas).
-3. **Extras**: políticas de `storage`/`realtime`, buckets, tabelas do Realtime e agendamentos do `pg_cron` que não chamam a internet. Arquivo de produção, relatórios agendados e WhatsApp ficam fora do teste.
+3. **Extras**: políticas de `storage`/`realtime`, buckets, tabelas do Realtime e agendamentos do `pg_cron` que não chamam a internet.
+   Inclua os **dados-semente que vêm em migrações** e moram no esquema `private`, como `private.manual_daily_report_catalog` (32 linhas do relatório manual, `20261022151420`). Sem ele, salvar o relatório manual responde `MANUAL_REPORT_INVALID` (achado de 20/12/2026; para repor: `scripts/ambiente-teste/semear-catalogo-relatorio-manual.sql`). Arquivo de produção, relatórios agendados e WhatsApp ficam fora do teste.
 4. `scripts/ambiente-teste/montar-carga.py` junta tudo, troca os endereços da produção pelos do teste e apaga "criado por". Ensaie num Postgres descartável (`public.ecr.aws/supabase/postgres`).
 5. `receber-carga.sql` abre a porta temporária no banco de teste, `enviar-carga.mjs` envia as partes e devolve o sha256. Execute tudo num único `do $$ ... execute ... $$` que confere o sha256, e depois remova a porta.
 
