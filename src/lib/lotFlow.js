@@ -229,6 +229,8 @@ export function buildStageCards({ cells = [], entries = [], clock = null, clockF
       // Meta sem apontamento ainda conta 0%; com base incompleta, nenhum percentual é mostrado.
       share: reason || !(target > 0) ? null : cell.attainment != null ? Math.round(num(cell.attainment) * 10) / 10 : 0,
       reason, measurementPending: num(cell.measurementPending), unassignedShiftCount: num(cell.unassignedShiftCount),
+      // Só dias não úteis no recorte: não é falta de meta, é o calendário.
+      outsideCalendar: !(target > 0) && num(cell.nonWorkday) > 0 && num(cell.nonWorkday) === num(cell.buckets),
       pieces, pace, status: pace.status,
       hourly: first == null ? [] : Array.from({ length: last - first + 1 }, (_, index) => ({ hour: first + index, value: hourly.get(first + index) || 0 })),
       byLot: [...byLot.values()].sort((a, b) => b.value - a.value),
@@ -242,7 +244,7 @@ export function buildStageCards({ cells = [], entries = [], clock = null, clockF
 export function stageStatus(card) {
   const map = { done: ['good', 'Meta atingida', 'green'], on_track: ['good', 'No ritmo', 'green'], at_risk: ['warn', 'Atenção', 'amber'],
     off_track: ['crit', 'Fora do ritmo', 'rose'], missed: ['crit', 'Meta não alcançada', 'rose'], early: ['none', PACE_STATUS.early.label, 'blue'],
-    no_target: ['none', 'Sem meta', 'violet'], suspended: ['none', card.reason === 'unavailable' ? 'Indisponível' : 'Sem base', 'violet'] };
+    no_target: ['none', card.outsideCalendar ? 'Dia não útil' : 'Sem meta', 'violet'], suspended: ['none', card.reason === 'unavailable' ? 'Indisponível' : 'Sem base', 'violet'] };
   return map[card.status] || map.no_target;
 }
 

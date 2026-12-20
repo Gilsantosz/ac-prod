@@ -62,7 +62,7 @@ export function MesStatusDonut({ rows, colorOf, centerValue, centerLabel, onSele
       <ResponsiveContainer width="100%" height="100%"><PieChart>
         <defs>{rows.map((row, index) => <ChartGradientStops key={row.key} id={`${id}-${index}`} color={colorOf(row)} direction="diagonal" />)}</defs>
         <Pie data={rows} dataKey="count" nameKey="name" innerRadius="65%" outerRadius="92%" paddingAngle={total ? 2 : 0} onClick={onSelect}>
-          {rows.map((row, index) => <Cell key={row.key} fill={`url(#${id}-${index})`} cursor={onSelect ? 'pointer' : undefined} />)}
+          {rows.map((row, index) => <Cell key={row.key} fill={`url(#${id}-${index})`} cursor={onSelect ? 'pointer' : undefined} aria-label={`${row.name}: ${row.count}`} />)}
         </Pie>
         <Tooltip content={<ChartTooltip />} />
       </PieChart></ResponsiveContainer>

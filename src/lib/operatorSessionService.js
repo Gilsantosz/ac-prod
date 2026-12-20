@@ -122,7 +122,9 @@ export async function loginOperator(loginName, registration, { purpose = 'produc
   });
 
   if (error) {
-    throw new Error(`Falha ao conectar: ${error.message}`);
+    // P0001 é uma recusa de regra do banco (ex.: operador em equipe em uso em outro posto): a
+    // mensagem já explica o que fazer e não é falha de conexão.
+    throw new Error(error.code === 'P0001' ? error.message : `Falha ao conectar: ${error.message}`);
   }
 
   if (!data?.success) {

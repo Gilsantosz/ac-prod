@@ -148,6 +148,7 @@ export default function Users({ reportsOnly = false }) {
 
   const handleInvite = async (email, role, name, password, permissions, cell, managedCells = [], reportSettings = {}) => {
     setSaving(true);
+    let failureReported = false;
     try {
       const explicitSectors = Object.prototype.hasOwnProperty.call(reportSettings, 'sector_ids');
       if (explicitSectors) {
@@ -157,7 +158,8 @@ export default function Users({ reportsOnly = false }) {
           throw new Error('Selecione pelo menos um setor para esta conta.');
         }
       }
-      const created = await invite.mutateAsync({ email, role, name, password, permissions, cell, managedCells, reportSettings });
+      const created = await invite.mutateAsync({ email, role, name, password, permissions, cell, managedCells, reportSettings })
+        .catch((error) => { failureReported = true; throw error; });
       if (!created?.id) throw new Error('O servidor não confirmou a identificação da conta criada.');
       let sectorPending = role !== 'admin';
       if (explicitSectors) {
@@ -188,6 +190,11 @@ export default function Users({ reportsOnly = false }) {
       // Auth creation and grant assignment are two separate operations. On a grant failure,
       // return the existing account to close the create form instead of creating duplicates.
       return created;
+    } catch (error) {
+      // A falha do cadastro já é avisada pelo onError da mutação; as demais são avisadas aqui.
+      // Devolver null mantém o formulário aberto, sem promessa rejeitada solta no console.
+      if (!failureReported) toast.error(error?.message || 'Falha ao cadastrar usuário');
+      return null;
     } finally {
       setSaving(false);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLotFlow, buildLotFlows, buildShiftSummary, buildStageCards, buildStageHistory, lotAttentionItems, orderFlowState, separationQueue } from './lotFlow';
+import { buildLotFlow, buildLotFlows, buildShiftSummary, buildStageCards, buildStageHistory, lotAttentionItems, orderFlowState, separationQueue, stageStatus } from './lotFlow';
 
 const stage = (code, required, completed, replacement = 0) => ({ stage_code: code, required_pieces: required, completed_pieces: completed, replacement_pending_pieces: replacement });
 const NOW = Date.parse('2026-12-16T13:40:00Z');
@@ -99,6 +99,15 @@ describe('buildStageCards', () => {
     expect(edge.nowLot).toBe('16147');
     expect(edge.status).toBe('off_track');
     expect(cards[0].nowLot).toBeNull();
+  });
+  it('em dia não útil diz "Dia não útil" em vez de "Sem meta"', () => {
+    const sunday = buildStageCards({ cells: [{ cell: 'Corte', metric_unit: 'sheets', unitLabel: 'chapas', produced: 30, target: null, buckets: 1, nonWorkday: 1 }],
+      entries: [], clock, now: NOW });
+    expect(sunday[0].outsideCalendar).toBe(true);
+    expect(stageStatus(sunday[0])[1]).toBe('Dia não útil');
+    const noGoal = buildStageCards({ cells: [{ cell: 'Corte', metric_unit: 'sheets', unitLabel: 'chapas', produced: 30, target: null, buckets: 1, nonWorkday: 0 }],
+      entries: [], clock, now: NOW });
+    expect(stageStatus(noGoal[0])[1]).toBe('Sem meta');
   });
   it('usa o atingimento oficial e suspende o percentual sem base completa ou com fonte em falha', () => {
     const base = { metric_unit: 'pieces', unitLabel: 'peças', target: 100, count: 2 };

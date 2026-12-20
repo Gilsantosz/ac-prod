@@ -7,6 +7,7 @@
 .manual-eyebrow { color:hsl(var(--muted-foreground)); text-transform:uppercase; font-size:10px; font-weight:800; letter-spacing:.045em; margin-bottom:3px; }
 .manual-block2-header :is(h1,h2),.saved-block2-header h1 { font-size:clamp(20px,2.1vw,30px); font-weight:800; line-height:1.12; letter-spacing:-.035em; }
 .manual-save-state { position:absolute; right:0; bottom:11px; max-width:40%; font-size:11px; font-weight:600; color:hsl(var(--muted-foreground)); pointer-events:none; }
+.manual-save-state[data-error="true"] { max-width:55%; color:hsl(var(--destructive)); font-size:12px; text-align:right; }
 .manual-block2 .manual-view-tabs { grid-column:1; grid-row:2; font-size:10px; margin:0; align-self:start; }
 .manual-block2 .manual-view-tabs button { min-height:28px!important; padding:4px 10px; font-size:11px; }
 .manual-block2 > :is([role="alert"],section,p) { grid-column:1/-1; }

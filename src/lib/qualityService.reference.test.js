@@ -30,9 +30,18 @@ describe('qualidade: origem dos dados e amostras', () => {
   it('não interpreta vírgulas e aspas de uma busca como filtros PostgREST', async () => {
     await getNonconformities({ search: 'painel, "azul"', cellName: 'Usinagem' });
     expect(db.calls).toContainEqual(['eq', 'cell_name', 'Usinagem']);
-    const clause = db.calls.find(([method]) => method === 'or')[1];
+    const clause = db.calls.find(([method, value]) => method === 'or' && value.includes('nc_code'))[1];
     expect(clause).toContain('nc_code.ilike."%painel, \\"azul\\"%"');
     expect(clause.match(/\.ilike\./g)).toHaveLength(5);
+  });
+  it('acha a NC pelo código da peça, resolvendo antes o id da peça', async () => {
+    db.data = [{ id: '11111111-2222-4333-8444-555555555555' }];
+    await getNonconformities({ search: '97720002', includeActions: false });
+    expect(db.calls).toContainEqual(['from', 'production_pieces']);
+    const pieceLookup = db.calls.find(([method, value]) => method === 'or' && value.includes('piece_uid'))[1];
+    expect(pieceLookup).toBe('piece_uid.eq."97720002",traceability_code.eq."97720002",piece_code.eq."97720002"');
+    const clause = db.calls.find(([method, value]) => method === 'or' && value.includes('nc_code'))[1];
+    expect(clause).toContain('piece_id.in.(11111111-2222-4333-8444-555555555555)');
   });
   it('calcula limites p e u com média ponderada e preserva precisão em amostras desiguais', () => {
     const metrics = calculateQualityDashboardMetrics({

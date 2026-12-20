@@ -30,6 +30,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { hasUserPermission } from '@/config/appRoutes';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
 import { getEffectiveProductionGoals } from '@/lib/cellsGoalsService';
+import { brDate, canMarkWorkday, isWorkdayFor, markWorkdayFor, weekdayName } from '@/lib/workdayCalendarService';
 import {
   PRODUCTION_UNITS,
   getProductionMetricRule,
@@ -90,6 +91,35 @@ export default function DailyGoalEditor({
   const canEditGoals = !isOperatorLoggedIn && (!Object.hasOwn(user?.permissions || {}, 'view_cells') || user.permissions.view_cells === true)
     && hasUserPermission(user, 'manage_cells', 'manage_goals');
   const selectedUnit = unit || inferred.unit;
+
+  // Meta salva em sábado, domingo ou dia marcado como não útil: os painéis não comparam produção
+  // com meta nesse dia. Avisa na hora e, para quem pode, oferece marcar o dia como útil.
+  const warnWhenNotWorkday = async ({ date: goalDate, cell, shift: goalShift }) => {
+    try {
+      if (await isWorkdayFor({ date: goalDate, cell, shift: goalShift })) return;
+    } catch {
+      return; // sem leitura do calendário, não há o que avisar
+    }
+    const day = `${brDate(goalDate)} (${weekdayName(goalDate)})`;
+    toast.warning(`${day} é dia não útil no calendário`, {
+      duration: 15000,
+      description: canMarkWorkday(user)
+        ? 'A meta foi salva e vale a partir do próximo dia útil. Para os painéis compararem a produção deste dia com a meta, marque-o como dia útil.'
+        : 'A meta foi salva e vale a partir do próximo dia útil. Para comparar a produção deste dia com a meta, peça a um Gestor ou Administrador para marcá-lo como dia útil.',
+      action: canMarkWorkday(user) ? {
+        label: 'Marcar como dia útil',
+        onClick: async () => {
+          try {
+            await markWorkdayFor({ date: goalDate, cell, shift: goalShift });
+            toast.success(`${day} marcado como dia útil para ${cell}, ${goalShift}.`);
+            await onSaved?.();
+          } catch (error) {
+            toast.error(`Não foi possível marcar o dia como útil: ${error.message}`);
+          }
+        },
+      } : undefined,
+    });
+  };
 
   useEffect(() => {
     if (!cellName && activeCells[0]?.name) setCellName(activeCells[0].name);
@@ -197,6 +227,7 @@ export default function DailyGoalEditor({
       );
       await onSaved?.();
       await loadExistingGoal();
+      void warnWhenNotWorkday({ date, cell: finalCell, shift });
     } catch (error) {
       toast.error(
         /row-level security policy|permission denied/i.test(error.message || '')

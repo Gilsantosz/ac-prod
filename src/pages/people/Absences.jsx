@@ -218,8 +218,8 @@ function AbsencePage() {
       <input ref={filesInput} type="file" multiple hidden accept=".pdf,application/pdf" aria-hidden="true" tabIndex={-1}
         onChange={event => { loadTimecard(event.target.files); event.target.value = ''; }} />
       <div className="people-absence-views" role="tablist" aria-label="Visão da página Ausências">
-        <button type="button" role="tab" id="absence-view-records" aria-controls="absence-view-panel" aria-selected={view === 'registros'} onClick={() => setView('registros')}><UserRound aria-hidden="true" />Ausências registradas</button>
-        <button type="button" role="tab" id="absence-view-timecard" aria-controls="absence-view-panel" aria-selected={view === 'ponto'} onClick={() => setView('ponto')}><FileClock aria-hidden="true" />Cartão de ponto{timecardPeople > 0 && <span>{timecardPeople}</span>}</button>
+        <button type="button" role="tab" id="absence-view-records" aria-selected={view === 'registros'} onClick={() => setView('registros')}><UserRound aria-hidden="true" />Ausências registradas</button>
+        <button type="button" role="tab" id="absence-view-timecard" aria-controls={view === 'ponto' ? 'absence-view-panel' : undefined} aria-selected={view === 'ponto'} onClick={() => setView('ponto')}><FileClock aria-hidden="true" />Cartão de ponto{timecardPeople > 0 && <span>{timecardPeople}</span>}</button>
       </div>
       {view === 'ponto' ? (
         <div id="absence-view-panel" role="tabpanel" aria-labelledby="absence-view-timecard">

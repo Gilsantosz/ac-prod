@@ -115,6 +115,19 @@ export async function saveDefectInCatalog(defect) {
 /**
  * Não Conformidades: Lista com filtros e paginação.
  */
+// A NC guarda só o id da peça. Para a busca achar a NC pelo código da peça, resolve antes os ids
+// das peças com esse código exato (igualdade, que usa os índices da tabela de peças).
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function findPieceIdsByCode(code) {
+  if (code.length < 3) return [];
+  const literal = JSON.stringify(code);
+  const { data, error } = await supabase.from('production_pieces').select('id')
+    .or(`piece_uid.eq.${literal},traceability_code.eq.${literal},piece_code.eq.${literal}`)
+    .range(0, 19);
+  if (error) return [];
+  return (data || []).map((piece) => piece.id).filter((id) => UUID_PATTERN.test(String(id)));
+}
+
 export async function getNonconformities({
   status = null,
   disposition = null,
@@ -159,7 +172,10 @@ export async function getNonconformities({
   }
   if (search && search.trim()) {
     const term = search.trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[%_]/g, '\\$&');
-    query = query.or(['nc_code', 'defect_name', 'lot_code', 'order_number', 'customer_name'].map(column => `${column}.ilike."%${term}%"`).join(','));
+    const clauses = ['nc_code', 'defect_name', 'lot_code', 'order_number', 'customer_name'].map(column => `${column}.ilike."%${term}%"`);
+    const pieceIds = await findPieceIdsByCode(search.trim());
+    if (pieceIds.length) clauses.push(`piece_id.in.(${pieceIds.join(',')})`);
+    query = query.or(clauses.join(','));
   }
 
   const from = normalizeQualityBoundary(dateFrom, 'from');

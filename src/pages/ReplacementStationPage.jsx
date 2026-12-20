@@ -48,6 +48,7 @@ import {
   COLLECTION_EVENT_KINDS,
   dispatchCollectionEvent,
 } from '@/lib/collectionEventDispatcher';
+import { stationFailureMessage, stationText } from '@/lib/replacementStationText';
 import '@/styles/operations-workspace.css';
 
 const EMPTY_QUEUE = { available: [], awaiting_release: [], on_way: [], completed: [], summary: {} };
@@ -313,7 +314,7 @@ function ReplacementStation() {
         const notification = message?.event !== 'replacement_queue_updated' && message?.payload?.message;
         if (notification) {
           playFeedback(true);
-          toast.info(notification);
+          toast.info(stationText(notification));
         }
       },
     });
@@ -388,19 +389,20 @@ function ReplacementStation() {
 
       const result = await processNow(clientEventId);
       if (!isCurrentScan()) return;
-      setLastResult({ ...result, barcode: code });
+      const confirmed = { ...result, message: stationText(result.message) || 'Baixa confirmada pelo servidor.' };
+      setLastResult({ ...confirmed, barcode: code });
       playFeedback(true);
-      toast.success(result.message || 'Baixa confirmada pelo servidor.');
+      toast.success(confirmed.message);
       // A baixa já está gravada: o leitor volta na hora e a fila se atualiza em seguida. Uma
       // consulta iniciada antes desta baixa ainda mostraria a peça; espera ela e pede outra.
       Promise.resolve(queueRequestRef.current?.promise).then(() => loadQueue({ silent: true }));
     } catch (error) {
       if (!isCurrentScan()) return;
-      const result = error.result || {
+      const result = error.result ? { ...error.result, message: stationText(error.result.message) } : {
         success: false,
         result_status: 'error',
         reason_code: 'SYNC_PENDING',
-        message: error.message || 'Falha ao sincronizar. O evento permanece na fila.',
+        message: stationFailureMessage(error),
       };
       setLastResult({ ...result, barcode: code });
       playFeedback(false);
@@ -578,7 +580,10 @@ function StationScanBar({ inputRef, barcode, processing, lastResult, focused, on
         {lastResult ? <>
           {lastResult.success ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> : <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />}
           <strong>{lastResult.message}</strong>
-          <span className="break-all font-mono">{lastResult.reason_code || lastResult.result_status} · {lastResult.barcode}</span>
+          <span className="break-all font-mono">{lastResult.barcode}</span>
+          {!lastResult.success && (lastResult.reason_code || lastResult.result_status) && (
+            <details className="text-[11px] opacity-80"><summary className="cursor-pointer">Detalhe técnico</summary><span className="break-all font-mono">{lastResult.reason_code || lastResult.result_status}</span></details>
+          )}
           {lastResult.expected_stage && <span>Etapa esperada: <strong>{lastResult.expected_stage}</strong></span>}
         </> : <>
           <strong>Aguardando leitura.</strong>

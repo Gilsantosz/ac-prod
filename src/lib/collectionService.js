@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { enrichCollectionTeamHistory } from '@/lib/collectionTeamHistory';
 import { auditLog, AUDIT_ACTIONS } from '@/lib/auditLog';
+import { rejectionErrorMessage } from '@/lib/qualityRejectionAccess';
 
 
 function normalizeCurrentPieceStatus(piece) {
@@ -712,7 +713,7 @@ export async function rejectPieceFromCollection({
 
   if (rpcError) {
     console.error('Erro na RPC register_quality_rejection:', rpcError);
-    throw new Error(`Falha ao registrar reprovação: ${rpcError.message || rpcError}`);
+    throw new Error(rejectionErrorMessage(rpcError));
   }
 
   if (!rpcResult?.success) {

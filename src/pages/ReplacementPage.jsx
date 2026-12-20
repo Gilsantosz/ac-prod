@@ -357,7 +357,7 @@ export default function ReplacementPage() {
               Histórico e concluídas ({closedTotal})
             </TabButton>
           </div>
-          {kpis?.delayed > 0 && <button type="button" onClick={showDelayed} className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas · filtrar</button>}
+          {kpis?.delayed > 0 && <button type="button" onClick={showDelayed} className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas · filtrar</button>}
         </div>
         <div className="lf-replacement-filters grid gap-3 text-xs xl:grid-cols-[minmax(0,2.8fr)_1fr_1fr_1fr]">
           <div className="min-w-0"><p className="mb-1.5 font-semibold text-muted-foreground">Pesquisar por</p><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
