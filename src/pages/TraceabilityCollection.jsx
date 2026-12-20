@@ -14,6 +14,8 @@ import RfidReadinessPanel from '@/components/traceability/RfidReadinessPanel';
 import OccurrenceQuickDialog from '@/components/entry/OccurrenceQuickDialog';
 import CollectionQueuePanel from '@/components/entry/CollectionQueuePanel';
 import { useAuth } from '@/lib/AuthContext';
+import { canRejectPieces, REJECTION_BLOCKED_HINT } from '@/lib/qualityRejectionAccess';
+import { withPieceSpecs } from '@/lib/collectionPieceSpecs';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
 import { useCollectionQueue } from '@/hooks/useCollectionQueue';
 import {
@@ -138,6 +140,8 @@ function mergeCanonicalPiece(previous, traceability) {
 
 export default function TraceabilityCollection({ embedded = false, onChangeOperator }) {
   const { user } = useAuth();
+  // O banco só aceita reprovação de quem gerencia a Qualidade; a tela segue a mesma regra.
+  const canRejectPiece = canRejectPieces(user);
   const { session: opSession, setContext: setOpSessionContext } = useOperatorSession();
   const { activeCells, isLoading: cellsLoading } = useCells();
   const queryClient = useQueryClient();
@@ -411,10 +415,12 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
   ].join(':');
   activeCollectionScopeRef.current = activeCollectionScope;
   const { events: selectedPieceEvents, loading: loadingPieceEvents,
-    refresh: refreshSelectedPieceTraceability, installReadings: installCanonicalPieceReadings } = useCollectionPieceTraceability({
+    refresh: refreshSelectedPieceTraceability, installReadings: installCanonicalPieceReadings,
+    canonicalPiece: selectedPieceCanonical } = useCollectionPieceTraceability({
     piece: selectedPiece, selectionIntent: traceSelectionIntent, refreshSignal: refreshReadsSignal,
     scope: activeCollectionScope,
   });
+  const selectedPieceWithSpecs = useMemo(() => withPieceSpecs(selectedPiece, selectedPieceCanonical), [selectedPiece, selectedPieceCanonical]);
   const selectPieceAutomatically = useCallback((piece, eventId) => {
     const target = piece?.id || piece?.piece_uid || null;
     setSelectedPiece(piece);
@@ -437,9 +443,11 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         : { id: confirmedContext.machineId, name: confirmedContext.machineName }));
       return;
     }
-    if (displayMachines.length === 1) {
+    // Com mais de uma célula liberada, quem escolhe o posto é o operador: a máquina única não
+    // confirma a célula sozinha (a confirmação fixa o posto até "Trocar operador").
+    if (displayMachines.length === 1 && displayCells.length <= 1) {
       setMachine(displayMachines[0]);
-    } else if (displayMachines.length > 1) {
+    } else if (displayMachines.length >= 1) {
       const savedId = sessionStorage.getItem(`selected-machine-id-${getWorkspaceContext()?.id || 'legacy'}-${cellName}`);
       const savedMachine = displayMachines.find(m => m.id === savedId);
       if (savedMachine) {
@@ -450,7 +458,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     } else {
       setMachine(null);
     }
-  }, [displayMachines, cellName, confirmedContext?.machineId, confirmedContext?.machineName]);
+  }, [displayMachines, displayCells.length, cellName, confirmedContext?.machineId, confirmedContext?.machineName]);
 
   const {
     contextReady: collectionContextReady,
@@ -463,6 +471,16 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     machineId: selectedMachineId,
     setContext: setOpSessionContext,
   });
+
+  // "Trocar operador / equipe": a próxima sessão escolhe o posto de novo. A máquina lembrada
+  // reabria o posto já confirmado na última célula, sem dar chance de mudar.
+  const handleChangeOperator = () => {
+    try {
+      const prefix = `selected-machine-id-${getWorkspaceContext()?.id || 'legacy'}-`;
+      Object.keys(sessionStorage).filter((key) => key.startsWith(prefix)).forEach((key) => sessionStorage.removeItem(key));
+    } catch { /* armazenamento indisponível */ }
+    onChangeOperator?.();
+  };
 
   const handleMachineChange = (selected) => {
     if (confirmedContext) return;
@@ -1252,7 +1270,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           <span className="lf-collection-connection" data-online={collectionOnline} title={collectionOnline ? 'Conexão ativa' : 'Leituras locais preservadas'}>
             {collectionOnline ? <Wifi size={16} aria-hidden="true" /> : <WifiOff size={16} aria-hidden="true" />}{collectionOnline ? 'Online' : 'Offline'}
           </span>
-          {onChangeOperator && <Button type="button" variant="outline" onClick={onChangeOperator}><Users aria-hidden="true" />Trocar operador / equipe</Button>}
+          {onChangeOperator && <Button type="button" variant="outline" onClick={handleChangeOperator}><Users aria-hidden="true" />Trocar operador / equipe</Button>}
           <Button type="button" variant="outline" className="lf-collection-stop" onClick={() => setDowntimeDialogOpen(true)}><AlertTriangle aria-hidden="true" />Registrar parada</Button>
           <Button type="button" className="lf-open-focus" onClick={() => setKioskOpen(true)}><Maximize2 aria-hidden="true" />Modo Foco</Button>
         </div>
@@ -1391,7 +1409,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           onCreateOccurrence={handleOpenReadingOccurrence}
           onOpenTraceability={handleOpenTraceabilityDrawer}
           refreshSignal={refreshReadsSignal}
-          canReject
+          canReject={canRejectPiece}
           realtimeEnabled={false}
           periodicReconciliationEnabled={false}
           localResultGenerationRef={collectionSnapshotGenerationRef}
@@ -1476,7 +1494,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             onCreateOccurrence={handleOpenReadingOccurrence}
             onOpenTraceability={handleOpenTraceabilityDrawer}
             refreshSignal={refreshReadsSignal}
-            canReject={true}
+            canReject={canRejectPiece}
             realtimeEnabled={false}
             periodicReconciliationEnabled={false}
             localResultGenerationRef={collectionSnapshotGenerationRef}
@@ -1486,7 +1504,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         <div className="h-full">
           <CollectionPieceDetailPanel
             compact={embedded}
-            piece={selectedPiece}
+            piece={selectedPieceWithSpecs}
             events={selectedPieceEvents}
             loading={loadingPieceEvents}
             onReject={handleOpenRejectModal}
@@ -1494,7 +1512,8 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             onOpenDetails={canUserViewRoute(user, '/consulta-pedidos') ? piece => setDetailPieceId(piece.id) : undefined}
             onRefresh={() => { refreshSelectedPieceTraceability({ refreshSignalWillChange: true }); setRefreshReadsSignal(prev => prev + 1); }}
             onReplacement={handleRequestReplacement}
-            canReject={true}
+            canReject={canRejectPiece}
+            rejectBlockedHint={canRejectPiece ? '' : REJECTION_BLOCKED_HINT}
           />
         </div>
       </div>
@@ -1536,7 +1555,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         open={traceabilityOpen}
         onOpenChange={setTraceabilityOpen}
         pieceCode={traceabilityCodeForDrawer}
-        canReject={true}
+        canReject={canRejectPiece}
         onReject={handleOpenRejectModal}
       />
 
@@ -1597,6 +1616,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           idlePrompt={idlePrompt}
           selectedPiece={selectedPiece}
           onSelectPiece={selectPieceByUser}
+          canReject={canRejectPiece}
           handleOpenRejectModal={handleOpenRejectModal}
           handleOpenReadingOccurrence={handleOpenReadingOccurrence}
           handleOpenTraceabilityDrawer={handleOpenTraceabilityDrawer}

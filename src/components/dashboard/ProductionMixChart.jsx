@@ -23,7 +23,7 @@ export default function ProductionMixChart({ grouped = [], unitLabel = '', perce
             <defs>{data.map((item, index) => <ChartGradientStops key={item.name} id={`${id}-slice-${index}`} color={item.color} direction="diagonal" />)}</defs>
             <Pie data={data} dataKey="value" nameKey="name" innerRadius="66%" outerRadius="97%" startAngle={90} endAngle={-270} paddingAngle={0} cornerRadius={0}
               stroke="var(--production-card, hsl(var(--card)))" strokeWidth={2.5} isAnimationActive={isAnimated} animationDuration={500}>
-              {data.map((item, index) => <Cell key={item.name} fill={`url(#${id}-slice-${index})`} />)}
+              {data.map((item, index) => <Cell key={item.name} fill={`url(#${id}-slice-${index})`} aria-label={`${item.name}: ${formatMetric(item.value)} ${unitLabel}`} />)}
             </Pie>
             <Tooltip formatter={(value, name) => [`${formatMetric(value)} ${unitLabel} · ${formatMetric(value / total * 100)}%`, name]} contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 14, color: 'hsl(var(--foreground))' }} />
           </PieChart>

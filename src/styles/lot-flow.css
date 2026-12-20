@@ -2,7 +2,7 @@
    Mesma superfície dos painéis MES: cards brancos, ícone em círculo colorido,
    barras em degradê e selos tingidos. Tema escuro segue o .dark do sistema. */
 :root {
-  --flow-card: #fff; --flow-border: #e6edf5; --flow-text: #18273e; --flow-muted: #6b7890;
+  --flow-card: #fff; --flow-border: #e6edf5; --flow-text: #18273e; --flow-muted: #5f6c84;
   --flow-soft: #f4f8fd; --flow-step: #fbfdff; --flow-track: #edf2f8; --flow-accent: #2867e8;
 }
 .dark {

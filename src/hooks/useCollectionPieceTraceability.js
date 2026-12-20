@@ -8,7 +8,8 @@ export function useCollectionPieceTraceability({ piece, selectionIntent, refresh
   const currentRef = useRef(null); currentRef.current = target ? { target, key } : null;
   const schedulerRef = useRef(null), previousRefreshRef = useRef(refreshSignal);
   const skipNextRefreshRef = useRef(false);
-  const [snapshot, setSnapshot] = useState({ key: null, readings: [] });
+  // `piece` é o cadastro da peça que veio junto com as leituras (medidas, material).
+  const [snapshot, setSnapshot] = useState({ key: null, readings: [], piece: null });
   const [loadingKey, setLoadingKey] = useState(null);
   const scheduler = useCallback(() => {
     if (!schedulerRef.current) schedulerRef.current = createCollectionTraceabilityCoalescer({
@@ -16,7 +17,7 @@ export function useCollectionPieceTraceability({ piece, selectionIntent, refresh
         ...options, automaticReadingsOnly: request.automaticReadingsOnly === true,
       }),
       onSelection: request => setLoadingKey(request.key),
-      onResult: (result, request) => { setSnapshot({ key: request.key, readings: result.readings || [] }); setLoadingKey(null); },
+      onResult: (result, request) => { setSnapshot({ key: request.key, readings: result.readings || [], piece: result.piece || null }); setLoadingKey(null); },
       onError: (error) => { setLoadingKey(null); console.error(error); },
     });
     return schedulerRef.current;
@@ -26,7 +27,7 @@ export function useCollectionPieceTraceability({ piece, selectionIntent, refresh
   }, [scope]);
   useEffect(() => {
     const request = currentRef.current;
-    if (!request) { scheduler().clear(); setSnapshot({ key: null, readings: [] }); setLoadingKey(null); return; }
+    if (!request) { scheduler().clear(); setSnapshot({ key: null, readings: [], piece: null }); setLoadingKey(null); return; }
     if (selectionIntent?.kind === 'manual') scheduler().requestImmediate({ ...request, automaticReadingsOnly: false });
     else scheduler().requestAutomatic({ ...request, automaticReadingsOnly: true });
   }, [key, selectionIntent, scheduler]);
@@ -43,8 +44,8 @@ export function useCollectionPieceTraceability({ piece, selectionIntent, refresh
   const installReadings = useCallback((canonicalPiece, readings) => {
     scheduler().clear(); setLoadingKey(null);
     const canonicalTarget = canonicalPiece?.id || canonicalPiece?.piece_uid;
-    if (canonicalTarget) setSnapshot({ key: JSON.stringify([scope, canonicalTarget]), readings });
+    if (canonicalTarget) setSnapshot({ key: JSON.stringify([scope, canonicalTarget]), readings, piece: canonicalPiece });
   }, [scope, scheduler]);
-  const clear = useCallback(() => { scheduler().clear(); setSnapshot({ key: null, readings: [] }); setLoadingKey(null); }, [scheduler]);
-  return { events: snapshot.key === key ? snapshot.readings : [], loading: Boolean(key && loadingKey === key), refresh, installReadings, clear };
+  const clear = useCallback(() => { scheduler().clear(); setSnapshot({ key: null, readings: [], piece: null }); setLoadingKey(null); }, [scheduler]);
+  return { events: snapshot.key === key ? snapshot.readings : [], canonicalPiece: snapshot.key === key ? snapshot.piece : null, loading: Boolean(key && loadingKey === key), refresh, installReadings, clear };
 }

@@ -55,7 +55,8 @@ function FullPieceDetailPanel({
   onOpenDetails,
   onRefresh,
   onReplacement,
-  canReject = false
+  canReject = false,
+  rejectBlockedHint = ''
 }) {
   if (loading) {
     return (
@@ -259,6 +260,9 @@ function FullPieceDetailPanel({
 
       {/* 5. Ações de Detalhe da Peça */}
       <div className="flex flex-col gap-2 pt-4 border-t border-border/40">
+        {!canReject && rejectBlockedHint && !isRejected && piece.status !== 'replaced' && (
+          <p className="text-xs text-muted-foreground">{rejectBlockedHint}</p>
+        )}
         <div className="flex flex-wrap gap-2.5">
           {canReject && !isRejected && piece.status !== 'replaced' && (
             <Button

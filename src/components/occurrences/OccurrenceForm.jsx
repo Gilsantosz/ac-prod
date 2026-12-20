@@ -111,11 +111,12 @@ export default function OccurrenceForm({ onSubmit, saving }) {
         {/* Linha 1: Data e Turno */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5 h-5">
+            <Label htmlFor="occurrence-date" className="flex items-center gap-1.5 h-5">
               <span>Data</span>
               <span className="text-[10px] text-muted-foreground font-normal">(automático)</span>
             </Label>
             <Input
+              id="occurrence-date"
               type="date"
               value={data.date}
               onChange={(e) => setData((d) => ({ ...d, date: e.target.value, _dateEdited: true }))}
@@ -125,7 +126,7 @@ export default function OccurrenceForm({ onSubmit, saving }) {
           </div>
 
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5 h-5">
+            <Label htmlFor="occurrence-shift" className="flex items-center gap-1.5 h-5">
               <span>Turno</span>
               <span className="text-[10px] text-muted-foreground font-normal">(automático)</span>
             </Label>
@@ -133,7 +134,7 @@ export default function OccurrenceForm({ onSubmit, saving }) {
               value={data.shift}
               onValueChange={(v) => setData((d) => ({ ...d, shift: v, _shiftEdited: true }))}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="occurrence-shift"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="1º Turno">1º Turno</SelectItem>
                 <SelectItem value="2º Turno">2º Turno</SelectItem>
@@ -146,12 +147,12 @@ export default function OccurrenceForm({ onSubmit, saving }) {
         {/* Linha 2: Célula e Tempo de Parada (Horas e Minutos) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5 h-5">
+            <Label htmlFor="occurrence-cell" className="flex items-center gap-1.5 h-5">
               <span>Célula</span>
               {user?.cell && <span className="text-[10px] text-primary font-normal">(do perfil)</span>}
             </Label>
             <Select value={data.cell} onValueChange={(v) => set('cell', v)} required>
-              <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+              <SelectTrigger id="occurrence-cell"><SelectValue placeholder="Selecione" /></SelectTrigger>
               <SelectContent>
                 {activeCells.length === 0 && (
                   <SelectItem value="__none" disabled>Cadastre células primeiro</SelectItem>
@@ -164,10 +165,10 @@ export default function OccurrenceForm({ onSubmit, saving }) {
           </div>
 
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5 h-5">
+            <p id="occurrence-downtime-label" className="flex items-center gap-1.5 h-5 text-sm font-medium leading-none">
               <span>Tempo de Parada</span>
-            </Label>
-            <div className="grid grid-cols-2 gap-2">
+            </p>
+            <div role="group" aria-labelledby="occurrence-downtime-label" className="grid grid-cols-2 gap-2">
               <div>
                 <Label htmlFor="downtime-hours" className="text-[10px] text-muted-foreground">Horas</Label>
                 <Input
@@ -208,24 +209,25 @@ export default function OccurrenceForm({ onSubmit, saving }) {
         {/* Linha 3: Motivo e Operador */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5 h-5">
+            <Label htmlFor="occurrence-reason" className="flex items-center gap-1.5 h-5">
               <span>Motivo da Parada</span>
             </Label>
             <Select value={data.reason} onValueChange={(v) => set('reason', v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="occurrence-reason"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5 h-5">
+            <Label htmlFor="occurrence-operator" className="flex items-center gap-1.5 h-5">
               <span>Operador</span>
               {user?.role !== 'admin' && user?.name && (
                 <span className="text-[10px] text-primary font-normal">(do perfil)</span>
               )}
             </Label>
             <Input
+              id="occurrence-operator"
               value={data.operator}
               onChange={(e) => set('operator', e.target.value)}
               placeholder="Nome do operador"
@@ -235,10 +237,11 @@ export default function OccurrenceForm({ onSubmit, saving }) {
 
         {/* Detalhes */}
         <div className="space-y-2">
-          <Label className="flex items-center gap-1.5 h-5">
+          <Label htmlFor="occurrence-notes" className="flex items-center gap-1.5 h-5">
             <span>Detalhes</span>
           </Label>
           <Textarea
+            id="occurrence-notes"
             value={data.notes}
             onChange={(e) => set('notes', e.target.value)}
             placeholder="Descreva a ocorrência..."

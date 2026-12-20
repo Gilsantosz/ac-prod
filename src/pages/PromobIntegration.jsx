@@ -41,6 +41,8 @@ import { loadPcpImportForResume, PCP_RESUMABLE_STATUSES } from '@/lib/pcpImportR
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { pcpConsultationHref } from '@/lib/orderConsultationLifecycle.mjs';
+import { postgrestSearchTerm } from '@/lib/postgrestSearchTerm';
+import { batchCustomerLabel, fetchBatchCustomers } from '@/lib/pcpBatchCustomers';
 
 const PcpHistoryLoadUploadDialog = lazy(() => import('@/components/promob/PcpHistoryLoadUploadDialog'));
 import { getPcpLoadSummary, pcpLotProductionState } from '@/lib/pcpOrderLoadService';
@@ -86,6 +88,7 @@ export default function PromobIntegration({ historyOnly = false }) {
   
   // Estados para o Histórico de Importações
   const [batches, setBatches] = useState([]);
+  const [batchCustomers, setBatchCustomers] = useState({});
   const [batchesIdentity, setBatchesIdentity] = useState(null);
   const [batchesCount, setBatchesCount] = useState(0);
   const [batchPage, setBatchPage] = useState(0);
@@ -217,14 +220,19 @@ export default function PromobIntegration({ historyOnly = false }) {
       if (batchStatusFilter) {
         query = query.eq('status', batchStatusFilter);
       }
-      if (batchSearch) {
-        query = query.or(`file_name.ilike.%${batchSearch}%,customer_name.ilike.%${batchSearch}%,order_code.ilike.%${batchSearch}%,general_lot_code.ilike.%${batchSearch}%`);
+      const batchTerm = postgrestSearchTerm(batchSearch);
+      if (batchTerm) {
+        query = query.or(`file_name.ilike.%${batchTerm}%,customer_name.ilike.%${batchTerm}%,order_code.ilike.%${batchTerm}%,general_lot_code.ilike.%${batchTerm}%`);
       }
 
       const { data, count, error } = await query;
       if (!deleteMounted.current || currentImageUploadIdentity.current !== identity || batchRequest.current !== requestId) return;
       if (error) throw error;
       setBatches(data || []);
+      // O rótulo "Múltiplos clientes" é conferido nos pedidos do lote, sem segurar a lista.
+      void fetchBatchCustomers(data || []).then((customers) => {
+        if (deleteMounted.current && batchRequest.current === requestId) setBatchCustomers(customers);
+      });
       setBatchesIdentity(identity);
       setBatchesCount(count || 0);
       const lastPage = Math.max(0, Math.ceil((count || 0) / historyPageSize) - 1);
@@ -418,8 +426,9 @@ export default function PromobIntegration({ historyOnly = false }) {
       if (orderStatusFilter) {
         query = query.eq('status', orderStatusFilter);
       }
-      if (orderSearch) {
-        query = query.or(`order_code.ilike.%${orderSearch}%,customer_name.ilike.%${orderSearch}%,promob_project_name.ilike.%${orderSearch}%`);
+      const orderTerm = postgrestSearchTerm(orderSearch);
+      if (orderTerm) {
+        query = query.or(`order_code.ilike.%${orderTerm}%,customer_name.ilike.%${orderTerm}%,promob_project_name.ilike.%${orderTerm}%`);
       }
 
       const { data, count, error } = await query;
@@ -711,7 +720,7 @@ export default function PromobIntegration({ historyOnly = false }) {
                 <table className="w-full text-sm">
                   <thead className="bg-secondary/30 border-b border-border/60">
                     <tr>
-                      {[['Data/Hora','created_at'],['Arquivo','file_name'],['Lote','general_lot_code'],['Cliente/Projeto','customer_name'],['Pedido','order_code'],['Peças','total_parts'],['Status do arquivo','status'],['Imagens do lote',null],['Retenção 4 Anos','retention_until'],['Ações',null]].map(([label,field]) => <th key={label} scope="col" aria-sort={historySort.field === field ? historySort.ascending ? 'ascending' : 'descending' : undefined}>{field ? <button type="button" aria-label={`Ordenar por ${label}`} onClick={() => { setHistorySort(current => ({field,ascending:current.field === field ? !current.ascending : true})); setBatchPage(0); }}>{label}<ArrowUpDown aria-hidden="true" /></button> : label}</th>)}
+                      {[['Data/Hora','created_at'],['Arquivo','file_name'],['Lote','general_lot_code'],['Cliente/Projeto','customer_name'],['Pedido','order_code'],['Peças','total_parts'],['Status do arquivo','status'],['Imagens do lote',null],['Retenção (12 meses)','retention_until'],['Ações',null]].map(([label,field]) => <th key={label} scope="col" aria-sort={historySort.field === field ? historySort.ascending ? 'ascending' : 'descending' : undefined}>{field ? <button type="button" aria-label={`Ordenar por ${label}`} onClick={() => { setHistorySort(current => ({field,ascending:current.field === field ? !current.ascending : true})); setBatchPage(0); }}>{label}<ArrowUpDown aria-hidden="true" /></button> : label}</th>)}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40">
@@ -736,7 +745,7 @@ export default function PromobIntegration({ historyOnly = false }) {
                           )}
                         </td>
                         <td className="px-4 py-3 text-xs">
-                          <p className="text-foreground font-medium">{batch.customer_name || '—'}</p>
+                          <p className="text-foreground font-medium" title={batchCustomerLabel(batch, batchCustomers).title}>{batchCustomerLabel(batch, batchCustomers).label}</p>
                           <p className="text-muted-foreground text-[10px]">{batch.promob_project_name || '—'}</p>
                         </td>
                         <td className="px-4 py-3 text-xs font-medium text-foreground">
@@ -1086,7 +1095,7 @@ export default function PromobIntegration({ historyOnly = false }) {
               <div className="grid grid-cols-2 gap-3 text-xs pt-1">
                 <div>
                   <p className="text-muted-foreground">Retenção de Arquivo</p>
-                  <p className="font-bold text-foreground">4 Anos (1.460 dias)</p>
+                  <p className="font-bold text-foreground">12 meses</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Bucket de Storage</p>

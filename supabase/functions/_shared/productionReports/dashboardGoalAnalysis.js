@@ -70,8 +70,10 @@ export function aggregateGoalBuckets(buckets, keyFor) {
     const g = groups.get(key) || { key, cell: b.cell, metric_unit: b.metric_unit, unitLabel: b.unitLabel,
       produced: 0, comparableProduced: 0, target: 0, scrap: 0, downtime: 0, count: 0, missingTargets: 0,
       buckets: 0, matchedGoals: 0, inheritedGoals: 0, noProduction: 0, measurementPending: 0, knownTargets: 0,
-      externalProduced: 0, externalCount: 0, unassignedShiftCount: 0, unreportedFactCount: 0 };
+      externalProduced: 0, externalCount: 0, unassignedShiftCount: 0, unreportedFactCount: 0, nonWorkday: 0 };
     for (const field of ['produced', 'scrap', 'downtime', 'count']) g[field] += b[field];
+    // Dia fora do calendário: a meta existe, mas não é comparada. As telas explicam em vez de dizer "Sem meta".
+    g.nonWorkday += b.status === 'non_workday' ? 1 : 0;
     // Volume medido em outra unidade (ex.: peças do Bordo, cuja meta é em metros)
     // aparece no volume, mas não entra no atingimento desta unidade.
     if (!b.otherUnitGoal) g.comparableProduced += b.produced;

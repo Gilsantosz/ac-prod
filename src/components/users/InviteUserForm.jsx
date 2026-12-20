@@ -45,7 +45,7 @@ export default function InviteUserForm({ onInvite, saving }) {
       return;
     }
 
-    await onInvite(
+    const created = await onInvite(
       email.trim().toLowerCase(),
       role,
       name.trim(),
@@ -58,6 +58,8 @@ export default function InviteUserForm({ onInvite, saving }) {
         receives_daily_report: receivesDailyReport,
       },
     );
+    // Falhou (o aviso já foi mostrado): mantém o que foi digitado.
+    if (!created) return;
 
     setName('');
     setEmail('');

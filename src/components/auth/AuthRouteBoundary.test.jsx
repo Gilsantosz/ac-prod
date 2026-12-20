@@ -140,6 +140,22 @@ describe('formulário de autenticação estável durante recuperação', () => {
     expect(screen.getByText('Coleta liberada')).toBeInTheDocument();
   });
 
+  it('validação demorada explica a espera e oferece tentar de novo ou sair', () => {
+    vi.useFakeTimers();
+    try {
+      mocks.auth.isLoadingAuth = true;
+      render(tree('/relatorios'));
+      expect(screen.getByRole('status', { name: 'Validando acesso' })).toBeInTheDocument();
+      expect(screen.queryByText('Ainda validando seu acesso…')).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(10_000); });
+      expect(screen.getByText('Ainda validando seu acesso…')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+      expect(mocks.auth.checkUserAuth).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: 'Sair do sistema' }));
+      expect(mocks.auth.logout).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('não libera página privada durante validação nem para perfil recusado', () => {
     mocks.auth.isLoadingAuth = true;
     const view = render(tree('/'));

@@ -262,7 +262,8 @@ describe('atualização e escopo da fila do posto', () => {
     expect(await screen.findByText('Fila depois do aviso')).toBeInTheDocument();
     expect(info).not.toHaveBeenCalled();
     await act(async () => onMessage({ event: 'replacement_available', payload: { message: 'Nova reposicao disponivel.' } }));
-    expect(info).toHaveBeenCalledWith('Nova reposicao disponivel.');
+    // O banco manda o aviso sem acento; o posto mostra acentuado.
+    expect(info).toHaveBeenCalledWith('Nova reposição disponível.');
     expect(mocks.queue).toHaveBeenCalledTimes(2);
     info.mockRestore();
   });

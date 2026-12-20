@@ -64,6 +64,7 @@ export default function CollectionFullscreenKiosk({
   idlePrompt = null,
   selectedPiece,
   onSelectPiece,
+  canReject = false,
   handleOpenRejectModal,
   handleOpenReadingOccurrence,
   handleOpenTraceabilityDrawer,
@@ -216,7 +217,7 @@ export default function CollectionFullscreenKiosk({
                 onCreateOccurrence={handleOpenReadingOccurrence && (read => { setActivePanel(null); handleOpenReadingOccurrence(read); })}
                 onOpenTraceability={handleOpenTraceabilityDrawer && (read => { setActivePanel(null); handleOpenTraceabilityDrawer(read); })}
                 refreshSignal={refreshReadsSignal}
-                canReject={true}
+                canReject={canReject}
                 realtimeEnabled={realtimeEnabled}
                 periodicReconciliationEnabled={periodicReconciliationEnabled}
                 refetchOnMount={false}
