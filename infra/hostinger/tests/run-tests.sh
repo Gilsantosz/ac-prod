@@ -84,6 +84,11 @@ pub=$(sed -n 's/^LF_PUBLIC_FUNCTIONS=${LF_PUBLIC_FUNCTIONS:-\([^}]*\)}.*/\1/p' i
 want=archive-production-history,drive-oauth-callback,drive-production-retention,process-collection-inbox,process-collection-v3,project-collection-v3,recover-password,send-scheduled-reports,telegram-report-webhook,whatsapp-report-schedules
 [ "$pub" = "$want" ] && ok "funções públicas = as 10 com verify_jwt=false em produção" || bad "lista de funções públicas difere da produção: $pub"
 grep -q 'test -f /wal-spool/PAUSED' compose/docker-compose.leoflow.yml && ok "archive_command pausável (restore sem encher o spool)" || bad "archive_command sem pausa"
+# Conexões da API: com o padrão do PostgREST (30 min) cada conexão era trocada antes de esquentar e a maioria das chamadas
+# pagava o custo da 1ª execução (medição de 21/12/2026 em docs/migracao-hostinger.md). O tempo ocioso fica no padrão.
+grep -q 'PGRST_DB_POOL_MAX_LIFETIME: ${PGRST_DB_POOL_MAX_LIFETIME:-43200}' compose/docker-compose.leoflow.yml \
+  && ! grep -q 'PGRST_DB_POOL_MAX_IDLETIME' compose/docker-compose.leoflow.yml \
+  && ok "conexões do PostgREST vivem 12 h (pool quente), tempo ocioso no padrão" || bad "vida das conexões do PostgREST fora do combinado (12 h, sem mexer no tempo ocioso)"
 # Laço "while read" cuja lista vem pelo stdin e cujo corpo chama o pg17/docker (`docker run -i`): o contêiner come o resto da
 # lista (aconteceu em 05/12: só o 1º role foi criado). Esses laços precisam ler do fd 3 (`read ... <&3` + `done 3< <(...)`).
 stdin_loops=$(awk '

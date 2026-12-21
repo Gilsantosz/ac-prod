@@ -146,6 +146,26 @@ seria necessária se o repositório ficasse privado: `functions keygen` e cadast
   `/etc/leoflow/migrations.baseline` e não viram aviso.
 - `LF_CMD=functions status`: commit publicado, o que espera a janela e se o automático está ligado. `functions schedule off` desliga.
 
+### 4.6 Conexões da API (PostgREST): pool quente
+
+No Postgres, catálogo e planos ficam guardados **por conexão**: a primeira execução de cada função numa conexão nova custa de
+0,1 a 0,45 s a mais. O PostgREST troca cada conexão do pool a cada 30 min (`db-pool-max-lifetime`, padrão 1800 s) e distribui os
+pedidos em rodízio; uma função chamada poucas vezes por hora quase sempre caía numa conexão que ainda não a tinha executado.
+
+- **Medição (21/12/2026, produção parada, canal sqlgate):** lista de lotes da consulta 313 ms fria x 8 ms quente; busca de pedido
+  por `id` 458 ms x 43 ms; indicadores da Reposição 335 ms x 53 ms. As médias do `pg_stat_statements` (263, 236 e 1.002 ms) eram
+  próximas do tempo **frio**. Uma conexão quente ocupa ~27 MB; o servidor usa de 4,4 a 6,4 GB dos 16 GB.
+- **Ajuste:** `PGRST_DB_POOL_MAX_LIFETIME=43200` (12 h) no `compose/docker-compose.leoflow.yml`. O tempo ocioso fica no padrão
+  (30 s): a verificação de saúde do gateway (a cada 5 s) mantém cerca de 5 conexões vivas, e poucas conexões esquentam mais rápido.
+- **Aplicar ou mudar:** `kit update <url> <sha256>` e depois `stack up` (recria só o contêiner `rest`; a API fica alguns segundos
+  fora, faça fora do turno). Para outro valor sem mexer no kit: job com `LF_SET_STK_PGRST_DB_POOL_MAX_LIFETIME=<segundos>` e
+  `LF_CMD=stack up`. Para voltar ao padrão: `1800`.
+- **Conferir:** `select now()-backend_start from pg_stat_activity where application_name like 'PostgREST%'` passa de 30 min.
+
+Observado e **não** alterado: o gateway (Envoy, arquivo do Supabase oficial `volumes/api/envoy/cds.yaml`) testa a saúde do `rest`
+com `GET /` a cada 5 s, e o PostgREST monta o OpenAPI do esquema inteiro a cada teste (215 mil vezes em 12 dias, cerca de 18% do
+tempo de execução do banco). O limite desse teste é 2 s; três falhas seguidas tiram a API do ar para o gateway.
+
 ## 5. Linha do tempo e GO/NO-GO
 
 Janela: sáb 05/12 e dom 06/12/2026 (fábrica parada); a fábrica volta seg 07/12 06:00. Horários BRT; durações estimadas, o ensaio recalibra.
