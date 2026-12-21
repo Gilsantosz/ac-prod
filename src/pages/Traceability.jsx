@@ -149,7 +149,7 @@ export default function Traceability() {
 
       {/* ── Indicador do Rodapé e Espaçamento para Barra Horizontal ─── */}
       {activeTab === 'kanban' && (
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-6 text-xs font-medium text-muted-foreground/60 select-none border-t border-border/30 mt-8">
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-6 text-xs font-medium text-muted-foreground select-none border-t border-border/30 mt-8">
           <span>Fim do Kanban</span>
           <span>•</span>
           <span>Arraste um lote para a próxima etapa ou clique nele para ver a rota e agir</span>

@@ -26,7 +26,7 @@ export const NC_DISPOSITION_LABELS = {
 };
 
 export const NC_STATUS_LABELS = {
-  open: { label: 'Aberta', color: 'bg-sky-500/10 text-sky-600 border-sky-500/20' },
+  open: { label: 'Aberta', color: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20' },
   contained: { label: 'Contida', color: 'bg-purple-500/10 text-purple-600 border-purple-500/20' },
   analysis: { label: 'Em Análise', color: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
   action_plan: { label: 'Plano de Ação', color: 'bg-blue-500/10 text-blue-600 border-blue-500/20' },

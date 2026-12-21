@@ -1,0 +1,117 @@
+/* Contraste WCAG AA (4,5:1 para texto normal) no tema escuro. Teste de usabilidade de 20/12/2026,
+   P-17: a medição do tema escuro (axe-core, 40 páginas + telas de posto) achou 250 textos abaixo
+   do mínimo, quase todos por dois motivos: tom escuro do Tailwind (600 a 900) sem a variante
+   dark:, e o azul da marca usado como texto sobre fundo escuro (3,3:1). Todas as regras só valem
+   com a classe .dark; o tema claro fica em contrast-light.css. */
+
+/* 1. Tons de texto do Tailwind sem variante dark:. O texto 600 a 900 de cada cor passa ao tom
+      claro da mesma cor (o mesmo que as telas já usam em dark:text-...-300/400). Dentro de uma
+      superfície que continua clara no tema escuro (bg-white, bg-...-50 a 300 sem dark:bg-: papel,
+      etiqueta, aviso claro) a variável é desligada e o texto mantém o tom original. */
+:root.dark {
+  --lf-dk-amber: #fbbf24;
+  --lf-dk-yellow: #facc15;
+  --lf-dk-orange: #fb923c;
+  --lf-dk-lime: #a3e635;
+  --lf-dk-green: #4ade80;
+  --lf-dk-emerald: #34d399;
+  --lf-dk-teal: #2dd4bf;
+  --lf-dk-cyan: #22d3ee;
+  --lf-dk-sky: #38bdf8;
+  --lf-dk-blue: #93c5fd;
+  --lf-dk-indigo: #a5b4fc;
+  --lf-dk-violet: #c4b5fd;
+  --lf-dk-purple: #d8b4fe;
+  --lf-dk-fuchsia: #f0abfc;
+  --lf-dk-pink: #f9a8d4;
+  --lf-dk-rose: #fda4af;
+  --lf-dk-red: #fca5a5;
+  --lf-dk-brand: #79b1ff;
+}
+:root.dark :is(
+  .bg-white, .bg-amber-50, .bg-amber-100, .bg-amber-200, .bg-amber-300, .bg-yellow-50,
+  .bg-yellow-100, .bg-yellow-200, .bg-yellow-300, .bg-orange-50, .bg-orange-100, .bg-orange-200,
+  .bg-orange-300, .bg-lime-50, .bg-lime-100, .bg-lime-200, .bg-lime-300, .bg-green-50,
+  .bg-green-100, .bg-green-200, .bg-green-300, .bg-emerald-50, .bg-emerald-100, .bg-emerald-200,
+  .bg-emerald-300, .bg-teal-50, .bg-teal-100, .bg-teal-200, .bg-teal-300, .bg-cyan-50,
+  .bg-cyan-100, .bg-cyan-200, .bg-cyan-300, .bg-sky-50, .bg-sky-100, .bg-sky-200, .bg-sky-300,
+  .bg-blue-50, .bg-blue-100, .bg-blue-200, .bg-blue-300, .bg-indigo-50, .bg-indigo-100,
+  .bg-indigo-200, .bg-indigo-300, .bg-violet-50, .bg-violet-100, .bg-violet-200, .bg-violet-300,
+  .bg-purple-50, .bg-purple-100, .bg-purple-200, .bg-purple-300, .bg-fuchsia-50, .bg-fuchsia-100,
+  .bg-fuchsia-200, .bg-fuchsia-300, .bg-pink-50, .bg-pink-100, .bg-pink-200, .bg-pink-300,
+  .bg-rose-50, .bg-rose-100, .bg-rose-200, .bg-rose-300, .bg-red-50, .bg-red-100, .bg-red-200,
+  .bg-red-300, .bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-slate-300, .bg-gray-50,
+  .bg-gray-100, .bg-gray-200, .bg-gray-300, .bg-zinc-50, .bg-zinc-100, .bg-zinc-200, .bg-zinc-300,
+  .bg-neutral-50, .bg-neutral-100, .bg-neutral-200, .bg-neutral-300, .bg-stone-50, .bg-stone-100,
+  .bg-stone-200, .bg-stone-300
+):not([class*="dark:bg-"]) {
+  --lf-dk-amber: initial; --lf-dk-yellow: initial; --lf-dk-orange: initial;
+  --lf-dk-lime: initial; --lf-dk-green: initial; --lf-dk-emerald: initial;
+  --lf-dk-teal: initial; --lf-dk-cyan: initial; --lf-dk-sky: initial; --lf-dk-blue: initial;
+  --lf-dk-indigo: initial; --lf-dk-violet: initial; --lf-dk-purple: initial;
+  --lf-dk-fuchsia: initial; --lf-dk-pink: initial; --lf-dk-rose: initial; --lf-dk-red: initial;
+  --lf-dk-brand: initial;
+}
+:root.dark .text-amber-600:not([class*="dark:text-"]) { color: var(--lf-dk-amber, #d97706); } :root.dark .text-amber-700:not([class*="dark:text-"]) { color: var(--lf-dk-amber, #b45309); } :root.dark .text-amber-800:not([class*="dark:text-"]) { color: var(--lf-dk-amber, #92400e); } :root.dark .text-amber-900:not([class*="dark:text-"]) { color: var(--lf-dk-amber, #78350f); }
+:root.dark .text-yellow-600:not([class*="dark:text-"]) { color: var(--lf-dk-yellow, #ca8a04); } :root.dark .text-yellow-700:not([class*="dark:text-"]) { color: var(--lf-dk-yellow, #a16207); } :root.dark .text-yellow-800:not([class*="dark:text-"]) { color: var(--lf-dk-yellow, #854d0e); } :root.dark .text-yellow-900:not([class*="dark:text-"]) { color: var(--lf-dk-yellow, #713f12); }
+:root.dark .text-orange-600:not([class*="dark:text-"]) { color: var(--lf-dk-orange, #ea580c); } :root.dark .text-orange-700:not([class*="dark:text-"]) { color: var(--lf-dk-orange, #c2410c); } :root.dark .text-orange-800:not([class*="dark:text-"]) { color: var(--lf-dk-orange, #9a3412); } :root.dark .text-orange-900:not([class*="dark:text-"]) { color: var(--lf-dk-orange, #7c2d12); }
+:root.dark .text-lime-600:not([class*="dark:text-"]) { color: var(--lf-dk-lime, #65a30d); } :root.dark .text-lime-700:not([class*="dark:text-"]) { color: var(--lf-dk-lime, #4d7c0f); } :root.dark .text-lime-800:not([class*="dark:text-"]) { color: var(--lf-dk-lime, #3f6212); } :root.dark .text-lime-900:not([class*="dark:text-"]) { color: var(--lf-dk-lime, #365314); }
+:root.dark .text-green-600:not([class*="dark:text-"]) { color: var(--lf-dk-green, #16a34a); } :root.dark .text-green-700:not([class*="dark:text-"]) { color: var(--lf-dk-green, #15803d); } :root.dark .text-green-800:not([class*="dark:text-"]) { color: var(--lf-dk-green, #166534); } :root.dark .text-green-900:not([class*="dark:text-"]) { color: var(--lf-dk-green, #14532d); }
+:root.dark .text-emerald-600:not([class*="dark:text-"]) { color: var(--lf-dk-emerald, #059669); } :root.dark .text-emerald-700:not([class*="dark:text-"]) { color: var(--lf-dk-emerald, #047857); } :root.dark .text-emerald-800:not([class*="dark:text-"]) { color: var(--lf-dk-emerald, #065f46); } :root.dark .text-emerald-900:not([class*="dark:text-"]) { color: var(--lf-dk-emerald, #064e3b); }
+:root.dark .text-teal-600:not([class*="dark:text-"]) { color: var(--lf-dk-teal, #0d9488); } :root.dark .text-teal-700:not([class*="dark:text-"]) { color: var(--lf-dk-teal, #0f766e); } :root.dark .text-teal-800:not([class*="dark:text-"]) { color: var(--lf-dk-teal, #115e59); } :root.dark .text-teal-900:not([class*="dark:text-"]) { color: var(--lf-dk-teal, #134e4a); }
+:root.dark .text-cyan-600:not([class*="dark:text-"]) { color: var(--lf-dk-cyan, #0891b2); } :root.dark .text-cyan-700:not([class*="dark:text-"]) { color: var(--lf-dk-cyan, #0e7490); } :root.dark .text-cyan-800:not([class*="dark:text-"]) { color: var(--lf-dk-cyan, #155e75); } :root.dark .text-cyan-900:not([class*="dark:text-"]) { color: var(--lf-dk-cyan, #164e63); }
+:root.dark .text-sky-600:not([class*="dark:text-"]) { color: var(--lf-dk-sky, #0284c7); } :root.dark .text-sky-700:not([class*="dark:text-"]) { color: var(--lf-dk-sky, #0369a1); } :root.dark .text-sky-800:not([class*="dark:text-"]) { color: var(--lf-dk-sky, #075985); } :root.dark .text-sky-900:not([class*="dark:text-"]) { color: var(--lf-dk-sky, #0c4a6e); }
+:root.dark .text-blue-600:not([class*="dark:text-"]) { color: var(--lf-dk-blue, #2563eb); } :root.dark .text-blue-700:not([class*="dark:text-"]) { color: var(--lf-dk-blue, #1d4ed8); } :root.dark .text-blue-800:not([class*="dark:text-"]) { color: var(--lf-dk-blue, #1e40af); } :root.dark .text-blue-900:not([class*="dark:text-"]) { color: var(--lf-dk-blue, #1e3a8a); }
+:root.dark .text-indigo-600:not([class*="dark:text-"]) { color: var(--lf-dk-indigo, #4f46e5); } :root.dark .text-indigo-700:not([class*="dark:text-"]) { color: var(--lf-dk-indigo, #4338ca); } :root.dark .text-indigo-800:not([class*="dark:text-"]) { color: var(--lf-dk-indigo, #3730a3); } :root.dark .text-indigo-900:not([class*="dark:text-"]) { color: var(--lf-dk-indigo, #312e81); }
+:root.dark .text-violet-600:not([class*="dark:text-"]) { color: var(--lf-dk-violet, #7c3aed); } :root.dark .text-violet-700:not([class*="dark:text-"]) { color: var(--lf-dk-violet, #6d28d9); } :root.dark .text-violet-800:not([class*="dark:text-"]) { color: var(--lf-dk-violet, #5b21b6); } :root.dark .text-violet-900:not([class*="dark:text-"]) { color: var(--lf-dk-violet, #4c1d95); }
+:root.dark .text-purple-600:not([class*="dark:text-"]) { color: var(--lf-dk-purple, #9333ea); } :root.dark .text-purple-700:not([class*="dark:text-"]) { color: var(--lf-dk-purple, #7e22ce); } :root.dark .text-purple-800:not([class*="dark:text-"]) { color: var(--lf-dk-purple, #6b21a8); } :root.dark .text-purple-900:not([class*="dark:text-"]) { color: var(--lf-dk-purple, #581c87); }
+:root.dark .text-fuchsia-600:not([class*="dark:text-"]) { color: var(--lf-dk-fuchsia, #c026d3); } :root.dark .text-fuchsia-700:not([class*="dark:text-"]) { color: var(--lf-dk-fuchsia, #a21caf); } :root.dark .text-fuchsia-800:not([class*="dark:text-"]) { color: var(--lf-dk-fuchsia, #86198f); } :root.dark .text-fuchsia-900:not([class*="dark:text-"]) { color: var(--lf-dk-fuchsia, #701a75); }
+:root.dark .text-pink-600:not([class*="dark:text-"]) { color: var(--lf-dk-pink, #db2777); } :root.dark .text-pink-700:not([class*="dark:text-"]) { color: var(--lf-dk-pink, #be185d); } :root.dark .text-pink-800:not([class*="dark:text-"]) { color: var(--lf-dk-pink, #9d174d); } :root.dark .text-pink-900:not([class*="dark:text-"]) { color: var(--lf-dk-pink, #831843); }
+:root.dark .text-rose-600:not([class*="dark:text-"]) { color: var(--lf-dk-rose, #e11d48); } :root.dark .text-rose-700:not([class*="dark:text-"]) { color: var(--lf-dk-rose, #be123c); } :root.dark .text-rose-800:not([class*="dark:text-"]) { color: var(--lf-dk-rose, #9f1239); } :root.dark .text-rose-900:not([class*="dark:text-"]) { color: var(--lf-dk-rose, #881337); }
+:root.dark .text-red-600:not([class*="dark:text-"]) { color: var(--lf-dk-red, #dc2626); } :root.dark .text-red-700:not([class*="dark:text-"]) { color: var(--lf-dk-red, #b91c1c); } :root.dark .text-red-800:not([class*="dark:text-"]) { color: var(--lf-dk-red, #991b1b); } :root.dark .text-red-900:not([class*="dark:text-"]) { color: var(--lf-dk-red, #7f1d1d); }
+/* Selo cinza translúcido (por exemplo "Não iniciado"): só o selo, para não mexer no texto cinza
+   das áreas de papel. */
+:root.dark :is(.text-slate-500, .text-slate-600, .text-slate-700)[class*="bg-slate-500/"]:not([class*="dark:text-"]) { color: #cbd5e1; }
+
+/* 2. Azul da marca como TEXTO. No tema escuro --primary (#0a68ff) serve de fundo com texto
+      branco (4,7:1), mas como texto sobre o fundo escuro dá 3,3:1. O texto usa o azul claro que a
+      navegação escura já usa (#79b1ff, 7:1); os fundos azuis ficam como estão. */
+:root.dark .text-primary:not([class*="dark:text-"]),
+:root.dark .hover\:text-primary:hover,
+:root.dark .focus\:text-primary:focus { color: var(--lf-dk-brand, hsl(var(--primary))); }
+/* Aba ativa padrão do sistema: mesmo peso da regra original (workspace-design.css, carregado
+   antes deste arquivo), para as abas com cor própria continuarem valendo. */
+:where(:root.dark) :is(.leoflow-workspace, .leoflow-design-dialog) [role="tab"][data-state="active"] { color: #79b1ff; }
+/* Regras de tela que repetem o azul da marca como texto, só as que a medição apontou: outras
+   abas do sistema têm variantes de fundo azul com texto branco, que não podem mudar. "html" só
+   acrescenta o peso mínimo para vencer a regra original, que é carregada depois deste arquivo. */
+html:where(.dark) .report-delivery-page .report-delivery-nav > [role="tab"][data-state="active"],
+html:where(.dark) .leoflow-workspace .people-page .people-button-outline,
+html:where(.dark) .reference-quality-tabs [aria-current="page"],
+html:where(.dark) .pcp-section-tab-active,
+html:where(.dark) .people-absence-setup a { color: #79b1ff; }
+/* O botão azul cheio do cabeçalho de painel de Pessoas continua com texto branco. */
+html:where(.dark) .people-reference-v3 .people-panel-heading .people-button-outline { background: #0a68ff; border-color: #0a68ff; color: #fff; }
+/* Azuis fixos usados como texto. */
+:root.dark .manual-card-heading > button,
+:root.dark .quality-workspace-tabs [aria-pressed=true],
+:root.dark .lf4-settings .reference-settings-tabs > [data-state=active],
+:root.dark .lf4-settings .reference-settings-subtabs [data-state=active] { color: #79b1ff; }
+
+/* 3. Texto branco sobre azul fixo mais claro que o da marca (3,5:1 a 4,3:1): passa ao azul da
+      marca do tema escuro (#0a68ff, 4,7:1). */
+:root.dark .manual-block2 .manual-editor-footer > button:last-child,
+:root.dark .ai-operational-document-actions button:last-child,
+:root.dark .quality-chart-switch [aria-pressed="true"],
+:root.dark .lf4-operators .cells-primary-button,
+:root.dark .lf4-settings .reference-settings-footer button[type=submit],
+:root.dark .leoflow-workspace .people-capacity-reference.people-reference-page .people-chart-modes button[aria-pressed=true],
+:root.dark .mes-entry-submit-actions .mes-entry-primary,
+:root.dark .mes-entry-action-icon { background: #0a68ff; }
+
+/* 4. Selos e ações com cor própria. */
+:root.dark .b3-sector-toolbar > [role=group] > button[aria-pressed=true] { border-color: #34d399; color: #34d399; }
+:root.dark .b3-user-delete-button,
+:root.dark .b3-user-delete-button:hover { color: #fca5a5; border-color: #fca5a566; }
+/* A cor de destaque do indicador continua na borda; só o selo de texto clareia. */
+:root.dark .report-oee-metric > div > span { color: color-mix(in srgb, var(--oee-color) 45%, #fff); }

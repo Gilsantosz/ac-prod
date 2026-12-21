@@ -5,12 +5,16 @@ import { resolve } from 'node:path';
 const repoFile = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 describe('AC.Prod2 replacement workflow v8.4 dentro do release de coleta v8.5', () => {
-  it('aprova diretamente sem modal, senha, justificativa ou células automáticas', () => {
+  it('aprova com uma confirmação curta, sem formulário, senha, justificativa ou células automáticas', () => {
     const modal = repoFile('src/components/replacement/ReplacementApproveModal.jsx');
     const service = repoFile('src/lib/replacementApprovalService.js');
 
     expect(modal).toContain('approveReplacement(orderId)');
+    expect(modal).toContain('<AlertDialog');
+    expect(modal).not.toContain('useEffect');
     expect(modal).not.toContain('<Dialog');
+    expect(modal).not.toContain('<Input');
+    expect(modal).not.toContain('<Textarea');
     expect(modal).not.toContain('selectedCells');
     expect(modal).not.toContain('type="password"');
     expect(service).toContain("approvalMode: 'station_queue'");

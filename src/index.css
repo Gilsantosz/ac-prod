@@ -2,6 +2,9 @@
 
 @import './styles/dark-theme.css';
 @import './styles/workspace-design.css';
+@import './styles/contrast-shared.css';
+@import './styles/contrast-light.css';
+@import './styles/contrast-dark.css';
 
 @tailwind base;
 @tailwind components;
