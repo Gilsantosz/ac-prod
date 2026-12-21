@@ -340,7 +340,9 @@ describe("Capacidade do turno", () => {
   it("com o calendário aberto, a exportação inclui a linha prevista × meta por dia", async () => {
     state.setup = configuredSetup();
     state.board = sampleBoard();
-    state.calendar = { timezone: "America/Sao_Paulo", absences: [], days: [{ date: "2026-12-14", shift_code: "T1", line_capacity: 1875, nominal_line: 2500, target_line: 2000 }] };
+    // O calendário abre na semana de hoje: o dia do teste precisa estar nela (uma data fixa só passava naquela semana).
+    const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    state.calendar = { timezone: "America/Sao_Paulo", absences: [], days: [{ date: iso, shift_code: "T1", line_capacity: 1875, nominal_line: 2500, target_line: 2000 }] };
     const user = userEvent.setup();
     renderPage("/capacidade-turno?aba=ausencias");
     expect(await screen.findByTitle(/Linha 1\.875 de 2\.000 \(meta\)/)).toBeInTheDocument();
@@ -350,7 +352,7 @@ describe("Capacidade do turno", () => {
     await user.click(await screen.findByRole("menuitem", { name: /PDF/ }));
     await waitFor(() => expect(state.exported).toHaveLength(1));
     const calendar = state.exported[0].report.tables.find((table) => table.id === "calendar");
-    expect(calendar.rows).toEqual([expect.objectContaining({ date: "2026-12-14", line: 1875, target_line: 2000, gap: -125, loss: 625 })]);
+    expect(calendar.rows).toEqual([expect.objectContaining({ date: iso, line: 1875, target_line: 2000, gap: -125, loss: 625 })]);
   });
 
   it.each([

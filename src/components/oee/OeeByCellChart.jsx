@@ -176,9 +176,9 @@ export default function OeeByCellChart({ rows = [] }) {
     ? '0 2px 20px rgba(0,0,0,0.4), 0 1px 0 rgba(255,255,255,0.04) inset'
     : '0 2px 16px rgba(0,0,0,0.07)';
   const titleColor = dark ? 'hsl(var(--foreground))' : '#1e293b';
-  const iconColor = dark ? 'hsl(var(--muted-foreground))' : '#94a3b8';
+  const iconColor = dark ? 'hsl(var(--muted-foreground))' : '#64748b';
   const labelColor = dark ? 'hsl(var(--muted-foreground))' : '#475569';
-  const scaleColor = dark ? 'hsl(var(--muted-foreground))' : '#94a3b8';
+  const scaleColor = dark ? 'hsl(var(--muted-foreground))' : '#64748b';
   const legendColor = dark ? 'hsl(var(--muted-foreground))' : '#475569';
   const cardBorder = dark ? '1px solid hsl(var(--border) / .65)' : 'none';
 

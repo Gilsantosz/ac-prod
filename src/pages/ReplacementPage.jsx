@@ -84,7 +84,7 @@ export default function ReplacementPage() {
   const workspace = useSectorWorkspace();
   useEffect(() => { if (searchDraft.trim() === search) return; const timer = setTimeout(() => { setSearch(searchDraft.trim()); setPage(0); }, 350); return () => clearTimeout(timer); }, [searchDraft, search]);
   useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, deadlineFilter, searchMode, historyYear, historyMonth, pageSize, workspace?.context?.id]);
-  const [approveOrderId, setApproveOrderId] = useState(null);
+  const [approveOrder, setApproveOrder] = useState(null);
   const [labelModalOrder, setLabelModalOrder] = useState(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -431,13 +431,13 @@ export default function ReplacementPage() {
       ) : (
         compact ? <div className="grid gap-3" aria-label="Ordens de reposição">{filteredOrders.map(order => <ReplacementOrderCard key={order.id} order={order}
           userPermissions={userPermissions} isSelected={selectedIds.includes(order.id)} onToggleSelect={() => toggleOne(order.id)}
-          onApprove={item => setApproveOrderId(item.id)} onRelease={handleRelease} onComplete={setForceCompleteOrder}
+          onApprove={setApproveOrder} onRelease={handleRelease} onComplete={setForceCompleteOrder}
           onCancel={item => { setCancelOrder(item); setCancelReason(''); }} onOpenLabelModal={setLabelModalOrder}
           onOpenPdfReport={singleOrder => exportPdf({ singleOrder, reportType: 'individual' })} onOpenHistoryModal={() => setShowHistoryModal(true)} />)}</div> :
         <ReplacementOrderTable
           orders={filteredOrders} selectedIds={selectedIds} onToggleSelect={toggleOne}
           userPermissions={userPermissions}
-          onApprove={(order) => setApproveOrderId(order.id)} onRelease={handleRelease}
+          onApprove={setApproveOrder} onRelease={handleRelease}
           onComplete={setForceCompleteOrder}
           onCancel={(order) => { setCancelOrder(order); setCancelReason(''); }}
           onPrint={setLabelModalOrder}
@@ -447,7 +447,7 @@ export default function ReplacementPage() {
       )}
       </section>
 
-      {approveOrderId && <ReplacementApproveModal open onOpenChange={(open) => !open && setApproveOrderId(null)} orderId={approveOrderId} onApproved={handleRefresh} />}
+      {approveOrder && <ReplacementApproveModal open onOpenChange={(open) => !open && setApproveOrder(null)} order={approveOrder} onApproved={handleRefresh} />}
       {!isError && ordersData.count > 0 && <nav aria-label="Páginas de reposições" className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted-foreground">{page * pageLimit + 1}–{Math.min((page + 1) * pageLimit, ordersData.count)} de {ordersData.count} reposições{pageSize === 'all' && ordersData.count > MAX_PAGE_LIMIT ? ` · "Todas" mostra até ${MAX_PAGE_LIMIT} por página` : ''}</p>{ordersData.count > pageLimit && <div className="flex gap-2"><Button variant="outline" disabled={page === 0 || isLoading} onClick={() => setPage(value => value - 1)}>Anterior</Button><Button variant="outline" disabled={(page + 1) * pageLimit >= ordersData.count || isLoading} onClick={() => setPage(value => value + 1)}>Próxima</Button></div>}</nav>}
       {labelModalOrder && <ReplacementLabelPreviewModal open onOpenChange={(open) => !open && setLabelModalOrder(null)} order={labelModalOrder} userPermissions={userPermissions} />}
       {showBatchModal && <ReplacementBatchPrintModal open onOpenChange={setShowBatchModal} selectedOrders={selectedOrders.length ? selectedOrders : filteredOrders} userPermissions={userPermissions} />}

@@ -8,7 +8,8 @@
   --card-foreground: 223 46% 11%;
   --popover: 0 0% 100%;
   --popover-foreground: 223 46% 11%;
-  --primary: 217 100% 52%;
+  /* Azul da marca no tema claro: 48% de luminosidade dá 4,5:1 com branco e sobre os fundos claros (P-17). */
+  --primary: 217 100% 48%;
   --primary-foreground: 0 0% 100%;
   --secondary: 205 36% 97%;
   --secondary-foreground: 223 35% 17%;
@@ -18,16 +19,16 @@
   --accent-foreground: 217 94% 40%;
   --border: 211 31% 89%;
   --input: 211 31% 87%;
-  --ring: 217 100% 52%;
+  --ring: 217 100% 48%;
   --radius: .75rem;
   --sidebar-background: 0 0% 100%;
   --sidebar-foreground: 223 46% 11%;
-  --sidebar-primary: 217 100% 52%;
+  --sidebar-primary: 217 100% 48%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 213 100% 96%;
   --sidebar-accent-foreground: 217 94% 40%;
   --sidebar-border: 211 31% 89%;
-  --sidebar-ring: 217 100% 52%;
+  --sidebar-ring: 217 100% 48%;
   --chart-1: 217 100% 52%;
   --chart-2: 158 64% 42%;
   --chart-3: 39 95% 53%;

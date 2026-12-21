@@ -11,11 +11,11 @@ export const REPLACEMENT_STATUS_LABELS = {
   under_review: { label: 'Em análise', color: 'bg-purple-500/10 text-purple-600 border-purple-500/20' },
   approved: { label: 'Aprovada', color: 'bg-blue-500/10 text-blue-600 border-blue-500/20' },
   released: { label: 'Liberada', color: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20' },
-  in_production: { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-600 border-cyan-500/20' },
+  in_production: { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/20' },
   completed: { label: 'Concluída', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
   cancelled: { label: 'Cancelada', color: 'bg-slate-500/10 text-slate-600 border-slate-500/20' },
   'Reposição solicitada': { label: 'Solicitada', color: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
-  'Reposição em produção': { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-600 border-cyan-500/20' },
+  'Reposição em produção': { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/20' },
   Finalizada: { label: 'Concluída', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
   Cancelada: { label: 'Cancelada', color: 'bg-slate-500/10 text-slate-600 border-slate-500/20' },
 };

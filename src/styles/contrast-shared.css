@@ -1,0 +1,24 @@
+/* Contraste WCAG AA (4,5:1 para texto normal): regras que valem no tema claro e no escuro.
+   Teste de usabilidade de 20/12/2026, P-17. O prefixo :root só dá peso à regra, para vencer a
+   original em qualquer ordem de carregamento. */
+
+/* 1. Texto branco sobre fundo colorido (selos, contadores e botões): o fundo 400/500 não dá 4,5:1
+      com branco (âmbar 2,1:1, verde 2,5:1). O fundo passa ao tom que dá, na mesma cor. */
+:root .bg-amber-500.text-white { background-color: #b45309; }
+:root .bg-amber-500.text-white.hover\:bg-amber-600:hover { background-color: #92400e; }
+:root .bg-orange-500.text-white { background-color: #c2410c; }
+:root .bg-orange-500.text-white.hover\:bg-orange-600:hover { background-color: #9a3412; }
+:root .bg-emerald-500.text-white { background-color: #047857; }
+:root .bg-green-500.text-white { background-color: #15803d; }
+:root .bg-sky-500.text-white { background-color: #0369a1; }
+:root :is(.bg-blue-400, .bg-blue-500).text-white { background-color: #1d4ed8; }
+:root .bg-rose-500.text-white { background-color: #be123c; }
+:root .bg-red-500.text-white { background-color: #dc2626; }
+:root .pcp-history-panel .lf-pcp-load-count { background: #15803d; }
+:root .b3-sectors-reference .lf-reference-actions > button { background: #008558; }
+
+/* 2. Etapa que não se aplica ao lote: continua apagada, mas legível (antes a opacidade derrubava
+      o texto para 2,2:1 no claro e 2,9:1 no escuro). */
+:root .lf-flow-step[data-empty="true"] { opacity: 1; border-style: dashed; background: transparent; }
+:root .lf-flow-step[data-empty="true"] :is(h4, .lf-flow-caption) { color: var(--flow-muted); font-weight: 600; }
+:root .lf-flow-step[data-empty="true"] h4 svg { opacity: .55; }
