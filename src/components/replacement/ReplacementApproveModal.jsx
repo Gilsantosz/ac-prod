@@ -10,9 +10,9 @@ import { formatStageName } from '@/lib/replacementService';
 
 /**
  * A aprovação é uma autorização de produção, não uma baixa produtiva. Por isso
- * não há formulário, senha, justificativa nem seleção de células: só uma
- * confirmação curta, igual à da liberação em massa, para um toque sem querer
- * não mandar a peça substituta para a fila do posto.
+ * não há formulário nem dado a preencher: só uma confirmação curta, igual à da
+ * liberação em massa, para um toque sem querer não mandar a peça substituta
+ * para a fila do posto.
  */
 export default function ReplacementApproveModal({
   open = false,

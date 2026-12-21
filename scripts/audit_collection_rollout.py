@@ -794,15 +794,17 @@ def main() -> int:
     )
 
     approval_modal = read(repo / "src" / "components" / "replacement" / "ReplacementApproveModal.jsx")
+    # A aprovação continua sem formulário, mas pede uma confirmação curta antes de gravar
+    # (teste de usabilidade de 20/12/2026, P-14): o clique sozinho não chama o banco.
     require_all(
         approval_modal,
-        ("approveReplacement(orderId)", "A aprovação é uma autorização de produção", "return null"),
-        "aprovação direta da reposição",
+        ("approveReplacement(orderId)", "A aprovação é uma autorização de produção", "<AlertDialog", "AlertDialogCancel"),
+        "aprovação da reposição com confirmação curta",
     )
     require_none(
         approval_modal,
-        ("<Dialog", "selected_cells", "selectedCells", 'type="password"', "Justificativa"),
-        "aprovação direta da reposição",
+        ("<Dialog", "selected_cells", "selectedCells", 'type="password"', "Justificativa", "<Input", "<Textarea", "useEffect"),
+        "aprovação da reposição com confirmação curta",
     )
 
     approval_service = read(repo / "src" / "lib" / "replacementApprovalService.js")
