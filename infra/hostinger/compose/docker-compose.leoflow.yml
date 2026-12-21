@@ -110,6 +110,12 @@ services:
   rest:
     environment:
       PGRST_DB_POOL: ${PGRST_DB_POOL:-30}
+      # Vida de cada conexão do pool: 12 h (padrão do PostgREST: 1800 s). Com 30 min, toda conexão era trocada
+      # antes de "esquentar": a 1ª execução de cada função numa conexão nova custa de 0,1 a 0,45 s a mais (catálogo e
+      # planos do Postgres são por conexão) e os pedidos giram em rodízio pelas conexões. Medido em 21/12/2026 na
+      # produção: lista de lotes 313 ms fria x 8 ms quente, e a média histórica (263 ms) era quase a fria.
+      # Uma conexão quente ocupa ~27 MB. O tempo ocioso (30 s) fica no padrão: poucas conexões, todas quentes.
+      PGRST_DB_POOL_MAX_LIFETIME: ${PGRST_DB_POOL_MAX_LIFETIME:-43200}
     mem_limit: 512m
 
   realtime:
