@@ -114,8 +114,14 @@ services:
       # antes de "esquentar": a 1ª execução de cada função numa conexão nova custa de 0,1 a 0,45 s a mais (catálogo e
       # planos do Postgres são por conexão) e os pedidos giram em rodízio pelas conexões. Medido em 21/12/2026 na
       # produção: lista de lotes 313 ms fria x 8 ms quente, e a média histórica (263 ms) era quase a fria.
-      # Uma conexão quente ocupa ~27 MB. O tempo ocioso (30 s) fica no padrão: poucas conexões, todas quentes.
+      # Uma conexão quente ocupa ~27 MB.
       PGRST_DB_POOL_MAX_LIFETIME: ${PGRST_DB_POOL_MAX_LIFETIME:-43200}
+      # Tempo ocioso: também 12 h (padrão do PostgREST: 30 s). Com 30 s, bastava uma rajada levar o pool a 7 ou mais
+      # conexões para o rodízio deixar cada uma parada mais de 30 s (a sonda de saúde do gateway usa uma a cada 5 s):
+      # o PostgREST passava a fechar e abrir uma conexão a cada 5 s e todas ficavam frias. Medido na produção em
+      # 21/12/2026 à noite e reproduzido com o PostgREST 14.18: 21 conexões novas em 2 min com 30 s, nenhuma com 12 h.
+      # O teto continua sendo PGRST_DB_POOL (30 conexões, ~0,8 GB no pior caso; o banco aceita 200).
+      PGRST_DB_POOL_MAX_IDLETIME: ${PGRST_DB_POOL_MAX_IDLETIME:-43200}
     mem_limit: 512m
 
   realtime:
