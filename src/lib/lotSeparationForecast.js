@@ -176,7 +176,7 @@ export function groupForecastByLoad(ranked = [], loadsByLot = {}) {
 export const SPECIAL_CATEGORY_LABELS = {
   joinery: 'Marcenaria especial', regua: 'Réguas', sorrento: 'Sorrento', pivotante: 'Pivotante', gallardo: 'Gallardo',
   maranello: 'Maranelo', tamburato: 'Tamburato', paileo: 'Paileo', painel_edi: 'Painel EDI', mao_amiga: 'Mão amiga',
-  mao_francesa: 'Mão francesa', filete_miranda: 'Filete Miranda', large: 'Peças grandes',
+  mao_francesa: 'Mão francesa', filete_miranda: 'Filete Miranda', large: 'Peças grandes', borda_curva: 'Borda curva',
 };
 
 /** Lista "Réguas 14 (2 pend.)" ordenada pela quantidade. Marcenaria especial é o total e fica à parte. */
