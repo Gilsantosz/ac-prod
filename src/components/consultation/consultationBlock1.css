@@ -301,7 +301,7 @@
 .consultation-block1 :is(.consultation-category-grid [data-card-id=regua],.block1-table-tags [data-category=regua]),
 .consultation-block1 :is(.consultation-category-grid [data-card-id=painel_edi],.block1-table-tags [data-category=painel_edi]) { --category-ink: #cb245c; --category-tint: #ffedf3; }
 .consultation-block1 :is(.consultation-category-grid [data-card-id=paileo],.block1-table-tags [data-category=paileo]) { --category-ink: #058b7f; --category-tint: #e5f9f4; }
-.consultation-block1 :is(.consultation-category-grid [data-card-id=joinery],.block1-table-tags [data-category=joinery]) { --category-ink: #526176; --category-tint: #eef1f5; }
+.consultation-block1 :is(.consultation-category-grid [data-card-id=joinery],.block1-table-tags [data-category=joinery],.block1-table-tags [data-category=borda_curva]) { --category-ink: #526176; --category-tint: #eef1f5; }
 .consultation-block1 .consultation-category-grid .consultation-card-slot > button > [aria-hidden]:first-child { color: var(--category-ink); background: var(--category-tint); }
 .consultation-block1 .consultation-category-grid .consultation-card-slot > button:not([aria-pressed=true]) { border-color: var(--consultation-line); }
 .consultation-block1 .consultation-category-grid .consultation-card-slot > button[aria-pressed=true],
@@ -316,7 +316,7 @@
 .dark .consultation-block1 :is(.consultation-category-grid [data-card-id=regua],.block1-table-tags [data-category=regua]),
 .dark .consultation-block1 :is(.consultation-category-grid [data-card-id=painel_edi],.block1-table-tags [data-category=painel_edi]) { --category-ink: #ffa2bf; --category-tint: #402232; }
 .dark .consultation-block1 :is(.consultation-category-grid [data-card-id=paileo],.block1-table-tags [data-category=paileo]) { --category-ink: #76dec7; --category-tint: #173833; }
-.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=joinery],.block1-table-tags [data-category=joinery]) { --category-ink: #c4cfdf; --category-tint: #293341; }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=joinery],.block1-table-tags [data-category=joinery],.block1-table-tags [data-category=borda_curva]) { --category-ink: #c4cfdf; --category-tint: #293341; }
 /* Reference 1 final parity: fixed lookup proportions, native control order and pills. */
 .consultation-block1 .block1-header-actions :is(button,a) { min-height: 40px; height: 40px; border-radius: 8px; padding-inline: 13px; font-size: 12px; font-weight: 600; }
 .consultation-block1 .block1-sector-context { display: inline; margin-left: 8px; font-size: 10px; color: var(--consultation-muted); }

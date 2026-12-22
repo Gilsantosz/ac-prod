@@ -10,7 +10,7 @@ export const CONSULTATION_CATEGORIES = [
   ['joinery', 'Marcenaria especial'],
 ];
 export const CATEGORY_LABELS = Object.fromEntries([...CONSULTATION_CATEGORIES,
-  ['mao_francesa', 'Mão francesa'],
+  ['mao_francesa', 'Mão francesa'], ['borda_curva', 'Borda curva'],
   ['painel_grande', 'Painel grande'], ['dimensao_especial', 'Dimensão acima de 1.200 mm']]);
 export const CONSULTATION_PACKAGING = {
   paileo: {code:'special_box',label:'Embalagem especial: caixa',detail:'PaiLeo deve receber embalagem especial em caixa.'},
@@ -51,7 +51,24 @@ const rules = [
 // editável que cita PaiLeo no nome conta só como Painel Edi.
 const exclusiveCategories = [['painel_edi', 'paileo']];
 // Consultation grouping only: never adds or completes a production route step.
-const joineryProducts = new Set(['tamburato','sorrento','pivotante','mao_francesa','gallardo','maranello','regua','paileo','painel_edi']);
+const joineryProducts = new Set(['tamburato','sorrento','pivotante','mao_francesa','gallardo','maranello','regua','paileo','painel_edi','borda_curva']);
+// Peças com borda curva: a coladeira não borda a curva, então a fita (B1) da borda curva é
+// aplicada na Marcenaria, mesmo sem Marcenaria no roteiro. Vale para o painel porta-joias e
+// para a peça que traz "curvo/curva" no nome. Em "CN- CURVO ..." a palavra é o nome do módulo:
+// só conta a peça que também diz arredondada/arr/curva (a travessa vertical é reta).
+// O arquivo do Promob não traz a fita por lado; "a peça leva fita" = o roteiro tem Bordo.
+// Mesma regra em private.consultation_features_v2 (casos em consultationCategoryCases.fixture.mjs).
+const jewelryPanelPattern = /(?:^|[^a-z0-9])paine(?:l|is)[^a-z0-9]+porta[^a-z0-9]*joias?(?:[^a-z0-9]|$)/;
+const curvedModulePattern = /(?:^|[^a-z0-9])cn[^a-z0-9]*curv[oa]s?(?:[^a-z0-9]|$)/g;
+const curvedWordPattern = /(?:^|[^a-z0-9])curv[oa]s?(?:[^a-z0-9]|$)/;
+const roundedWordPattern = /(?:^|[^a-z0-9])(?:arredondad[oa]s?|arr)(?:[^a-z0-9]|$)/;
+const hasCurvedEdgeName = text => {
+  if (jewelryPanelPattern.test(text)) return true;
+  const rest = text.replace(curvedModulePattern, ' ');
+  return curvedWordPattern.test(rest) || (rest !== text && roundedWordPattern.test(rest));
+};
+const pieceSteps = piece => [piece.current_stage, ...(Array.isArray(piece.route_steps) ? piece.route_steps : []),
+  ...(Array.isArray(piece.completed_steps) ? piece.completed_steps : [])].map(canonicalStep);
 export const isMaranelloCrosspiece = piece => {
   const text = normalize(`${piece?.piece_name || ''} ${piece?.description || ''}`);
   return /\btravessas?\b/.test(text) && /\bmaranell?os?\b/.test(text);
@@ -74,8 +91,11 @@ export function classifyConsultationPiece(piece) {
     categories.splice(categories.indexOf(loser), 1);
     reasons.splice(reasons.findIndex(reason => reason.category === loser), 1);
   }
-  const joinerySteps = [piece.current_stage, ...(Array.isArray(piece.route_steps) ? piece.route_steps : []),
-    ...(Array.isArray(piece.completed_steps) ? piece.completed_steps : [])].map(canonicalStep);
+  const joinerySteps = pieceSteps(piece);
+  if (hasCurvedEdgeName(text) && joinerySteps.includes('edge')) {
+    categories.push('borda_curva');
+    reasons.push({category:'borda_curva',source:'Texto importado + roteiro com Bordo',detail:'Peça com borda curva que leva fita de bordo (B1). A coladeira não borda a curva: a fita da borda curva é aplicada na Marcenaria, mesmo sem Marcenaria no roteiro.'});
+  }
   const registeredJoinery = !isCommonMaranelloCrosspiece(piece)
     && (piece.manual_joinery === true || piece.requires_joinery === true || joinerySteps.includes('joinery'));
   const productJoinery = categories.filter(category => joineryProducts.has(category));
@@ -100,7 +120,7 @@ export function classifyConsultationPiece(piece) {
     packaging={code:'review',label:'Embalagem a revisar',detail:'Confirmar o tipo do produto antes de definir a embalagem.'};
   }
   if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
-  return {categories,reasons,packaging,review_reasons,needs_review:review_reasons.length>0,version:5};
+  return {categories,reasons,packaging,review_reasons,needs_review:review_reasons.length>0,version:6};
 }
 const logisticsSteps = new Set(['packaging', 'shipping']);
 export function consultationProgress(piece, { includeLogistics = false, routeMode } = {}) {

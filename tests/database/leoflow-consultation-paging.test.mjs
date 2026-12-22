@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { buildConsultationView, classifyConsultationPiece, decorateConsultationPieces } from '../../src/lib/orderConsultationModel.mjs';
-import { CONSULTATION_CATEGORY_CASES } from '../../src/lib/consultationCategoryCases.fixture.mjs';
+import { CONSULTATION_CATEGORY_CASES, CURVED_EDGE_CATEGORY_CASES } from '../../src/lib/consultationCategoryCases.fixture.mjs';
 process.on('uncaughtException', error => { const position=Number(error.position || error.internalPosition);console.error(JSON.stringify({message:error.message,code:error.code,where:error.where,position,context:position?(error.query || error.internalQuery || '').slice(Math.max(0,position-180),position+180):undefined})); process.exit(1); });
 
 const migrationName = (await readdir(new URL('../../supabase/migrations/', import.meta.url))).find(name => name.endsWith('_leoflow_consultation_paging_v2.sql'));
@@ -356,6 +356,65 @@ await db.query("SELECT set_config('test.authorized','true',false)");
  // Gatilho: peça nova ou editada já entra com a regra corrigida.
  await db.query("UPDATE public.production_pieces SET piece_name='PAINEL EDITAVEL 600X400X15MM' WHERE id=$1",[edPieces[9].id]);
  eq(await storedCategories(edPieces[9].id),['painel_edi','joinery'],'edição da peça usa a regra corrigida');
+}
+
+// Borda curva: painel curvo, canto curvo e painel porta-joias entram na Marcenaria
+// especial mesmo sem Marcenaria no roteiro. Banco = frontend em todos os casos,
+// peças já gravadas são recalculadas e o rollback restaura a função e as categorias.
+{
+ const bcBatch=id(9201),bcLot=id(9202),bcOrder=id(9203),bcImport=id(9204);
+ const bcName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_borda_curva_marcenaria_v1.sql'));
+ const bcMigration=await readFile(new URL('../../supabase/migrations/'+bcName,import.meta.url),'utf8');
+ const bcRollback=await readFile(new URL('../../supabase/rollbacks/'+bcName,import.meta.url),'utf8');
+ await db.query("INSERT INTO public.promob_import_batches(id,general_lot_code,file_name,created_at,test_sector) VALUES($1,'016002','borda-curva.csv',now(),$2)",[bcBatch,sector]);
+ await db.query("INSERT INTO public.production_orders(id,order_number,created_at,test_sector) VALUES($1,'147121',now(),$2)",[bcOrder,sector]);
+ await db.query("INSERT INTO public.production_lots(id,lot_code,production_order_id,pcp_import_batch_id,created_at,test_sector) VALUES($1,'016002.1',$2,$3,now(),$4)",[bcLot,bcOrder,bcBatch,sector]);
+ const bcPieces=CURVED_EDGE_CATEGORY_CASES.map((item,n)=>({id:id(92000+n),traceability_code:'BC'+String(n).padStart(6,'0'),is_active:true,is_replacement:false,
+  route_steps:[],completed_steps:[],lot_id:bcLot,production_order_id:bcOrder,pcp_import_batch_id:bcBatch,test_sector:sector,...item.piece}));
+ for(const row of bcPieces){const keys=Object.keys(row);await db.query('INSERT INTO public.production_pieces('+keys.join(',')+') VALUES('+keys.map((_,i)=>'$'+(i+1)).join(',')+')',Object.values(row));}
+ const bcStored=async pieceId=>value('SELECT categories FROM private.consultation_piece_features_v2 WHERE piece_id=$1',[pieceId]);
+ const bcShot=bcPieces[0].id,bcMarked=bcPieces[14].id;
+ eq(await bcStored(bcShot),[],'regra antiga: painel curvo sem destaque');
+ eq(await bcStored(bcMarked),['joinery'],'regra antiga: só a Marcenaria do roteiro');
+ await db.query("INSERT INTO private.external_packaging_imports(id,batch_id,sector_id,file_name,state,summary,is_active,source_kind,fingerprint) VALUES($1,$2,$3,'borda-curva-oficial.csv','completed','{}',false,'official_csv','bc')",[bcImport,bcBatch,sector]);
+ await db.query("INSERT INTO private.consultation_source_features_v2(import_id,source_row,generation,fingerprint,row_key,body,categories,quantity,state,needs_review,invalid_quantity) VALUES($1,1,0,'bc','bc-1',$2,ARRAY[]::text[],1,'pending',false,false)",
+  [bcImport,{piece_name:'PAINEL PORTA JOIAS 500X330X18X330MM ITAPUA',length:500,width:330,quantity:1,route_steps:['cut','edge','portajoias','separation','packaging']}]);
+ const bcDef=async()=>value("SELECT md5(pg_get_functiondef('private.consultation_features_v2(jsonb)'::regprocedure))");
+ const bcBaseline=await bcDef();
+ const bcAuthority=async()=>Number(await value("SELECT coalesce((SELECT revision FROM private.consultation_resource_revisions_v2 WHERE kind='authority' AND target_id='00000000-0000-0000-0000-000000000000'),0)"));
+ const bcAuthorityBefore=await bcAuthority();
+ await db.exec(bcMigration);
+ const bcFixed=await bcDef();
+ await db.exec(bcMigration); // idempotente
+ eq(await bcDef(),bcFixed,'borda curva: reaplicar não altera a função');
+ eq(await bcAuthority()>bcAuthorityBefore,true,'borda curva: invalida a revisão global da consulta');
+ eq(await bcStored(bcShot),['borda_curva','joinery'],'painel curvo da captura já gravado passa a Marcenaria especial');
+ eq(await bcStored(bcMarked),['borda_curva','joinery'],'peça curva com Marcenaria no roteiro mantém as duas marcas');
+ eq(await value('SELECT categories FROM private.consultation_source_features_v2 WHERE import_id=$1',[bcImport]),['borda_curva','joinery'],'linha do arquivo oficial do porta-joias é recalculada');
+ for(const [n,item] of CURVED_EDGE_CATEGORY_CASES.entries()){
+  eq(await bcStored(bcPieces[n].id),classifyConsultationPiece(item.piece).categories,'borda curva, banco = frontend (gravado): '+item.note);
+  eq(await value('SELECT categories FROM private.consultation_features_v2($1)',[item.piece]),item.categories,'borda curva, banco = caso esperado: '+item.note);
+ }
+ // As categorias que já existiam não mudam com a regra nova. (As travessas Maranelo têm
+ // suíte própria na migração de construção, que esta cadeia de fixture não aplica.)
+ for(const item of CONSULTATION_CATEGORY_CASES.filter(item=>!/^TRAVESSA MARANELL?O/.test(item.piece.piece_name)))
+  eq(await value('SELECT categories FROM private.consultation_features_v2($1)',[item.piece]),classifyConsultationPiece(item.piece).categories,'borda curva não altera: '+item.note);
+ await db.exec('SET ROLE authenticated');
+ const bcSummary=await value("SELECT public.get_order_consultation_summary_v2('general_lot',$1)",[bcBatch]);
+ await db.exec('RESET ROLE');
+ const bcExpected=buildConsultationView({found:true,rows:decorateConsultationPieces(bcPieces)},{population:'original'}).summary;
+ eq(bcSummary.summary_by_population.original.categories,bcExpected.categories,'borda curva: cards do banco = cards do frontend');
+ eq(bcSummary.summary_by_population.original.categories.joinery,12,'12 peças do lote de casos em Marcenaria especial');
+ await db.exec(bcRollback);await db.exec(bcRollback);
+ eq(await bcDef(),bcBaseline,'borda curva: rollback restaura o corpo exato da função');
+ eq(await bcStored(bcShot),[],'borda curva: rollback devolve a peça a sem destaque');
+ eq(await value('SELECT categories FROM private.consultation_source_features_v2 WHERE import_id=$1',[bcImport]),[],'borda curva: rollback devolve a linha do arquivo');
+ await db.exec(bcMigration);
+ eq(await bcDef(),bcFixed,'borda curva: reaplicação após rollback');
+ eq(await bcStored(bcShot),['borda_curva','joinery'],'borda curva: reaplicação recalcula de novo');
+ // Gatilho: peça nova ou renomeada já entra com a regra nova.
+ await db.query("UPDATE public.production_pieces SET piece_name='PAINEL CURVO 2 LADOS 600X300X18MM' WHERE id=$1",[bcPieces[19].id]);
+ eq(await bcStored(bcPieces[19].id),['borda_curva','joinery'],'borda curva: edição da peça usa a regra nova');
 }
 
 const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName,routeName,boundedName,totalsName]};

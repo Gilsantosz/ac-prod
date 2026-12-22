@@ -88,6 +88,7 @@ const productKinds = {
   sorrento: visual('sorrento', DoorOpen, 'blue'),
   pivotante: visual('pivotante', DoorOpen, 'orange'),
   mao_francesa: visual('mao_francesa', TriangleRight, 'amber'),
+  borda_curva: visual('borda_curva', RotateCcw, 'amber'),
   gallardo: visual('gallardo', Layers, 'cyan'),
   maranello: visual('maranello', DoorOpen, 'rose'),
   regua: visual('regua', Ruler, 'amber'),
