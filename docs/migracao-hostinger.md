@@ -155,12 +155,22 @@ pedidos em rodízio; uma função chamada poucas vezes por hora quase sempre ca�
 - **Medição (21/12/2026, produção parada, canal sqlgate):** lista de lotes da consulta 313 ms fria x 8 ms quente; busca de pedido
   por `id` 458 ms x 43 ms; indicadores da Reposição 335 ms x 53 ms. As médias do `pg_stat_statements` (263, 236 e 1.002 ms) eram
   próximas do tempo **frio**. Uma conexão quente ocupa ~27 MB; o servidor usa de 4,4 a 6,4 GB dos 16 GB.
-- **Ajuste:** `PGRST_DB_POOL_MAX_LIFETIME=43200` (12 h) no `compose/docker-compose.leoflow.yml`. O tempo ocioso fica no padrão
-  (30 s): a verificação de saúde do gateway (a cada 5 s) mantém cerca de 5 conexões vivas, e poucas conexões esquentam mais rápido.
-- **Aplicar ou mudar:** `kit update <url> <sha256>` e depois `stack up` (recria só o contêiner `rest`; a API fica alguns segundos
-  fora, faça fora do turno). Para outro valor sem mexer no kit: job com `LF_SET_STK_PGRST_DB_POOL_MAX_LIFETIME=<segundos>` e
-  `LF_CMD=stack up`. Para voltar ao padrão: `1800`.
-- **Conferir:** `select now()-backend_start from pg_stat_activity where application_name like 'PostgREST%'` passa de 30 min.
+- **Ajuste 1 (21/12, manhã):** `PGRST_DB_POOL_MAX_LIFETIME=43200` (12 h) no `compose/docker-compose.leoflow.yml`.
+- **O ajuste 1 sozinho não bastou.** Conferência de 21/12 à noite: as conexões passavam dos 30 min (a vida de 12 h pegou), mas o
+  banco continuou abrindo o mesmo número de sessões por hora e as médias do dia não caíram. A amostragem das conexões a cada 30 s
+  mostrou o motivo: com 4 conexões o pool ficava estável; quando uma rajada o levava a 7 ou mais, o rodízio deixava cada conexão
+  parada mais de 30 s entre dois usos (a sonda do gateway usa uma a cada 5 s) e o `db-pool-max-idletime` (padrão 30 s) fechava a
+  conexão da vez. Resultado: uma conexão nova a cada 5 s, todas frias, enquanto o pool não encolhesse. No horário de trabalho,
+  cada tela aberta dispara pedidos em paralelo, então isso acontecia o dia todo.
+- **Ensaio (PostgREST 14.18 e Postgres locais, sonda a cada 5 s e uma rajada de 9 pedidos):** com ocioso de 30 s, 21 conexões
+  novas em 2 min depois da rajada; com ocioso de 12 h, nenhuma (as 9 ficaram abertas e quentes).
+- **Ajuste 2 (22/12):** `PGRST_DB_POOL_MAX_IDLETIME=43200` (12 h), junto com a vida de 12 h. O pool cresce até o pico de pedidos
+  simultâneos e fica; o teto é `PGRST_DB_POOL` (30 conexões, ~0,8 GB no pior caso; o banco aceita 200 conexões).
+- **Aplicar ou mudar:** `kit update <url> <sha256>` e depois `stack up` (recria só o contêiner `rest`; a API fica cerca de 4 s
+  fora, faça fora do turno). Para outro valor sem mexer no kit: job com `LF_SET_STK_PGRST_DB_POOL_MAX_LIFETIME=<segundos>` ou
+  `LF_SET_STK_PGRST_DB_POOL_MAX_IDLETIME=<segundos>` e `LF_CMD=stack up`. Para voltar aos padrões: `1800` e `30`.
+- **Conferir:** amostrar `select pid, now()-backend_start from pg_stat_activity where application_name like 'PostgREST%'` por alguns
+  minutos, com uso real ou depois de uma rajada: os mesmos `pid` continuam e nenhum novo aparece a cada 5 s.
 
 Observado e **não** alterado: o gateway (Envoy, arquivo do Supabase oficial `volumes/api/envoy/cds.yaml`) testa a saúde do `rest`
 com `GET /` a cada 5 s, e o PostgREST monta o OpenAPI do esquema inteiro a cada teste (215 mil vezes em 12 dias, cerca de 18% do
