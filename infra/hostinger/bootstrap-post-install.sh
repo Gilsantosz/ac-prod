@@ -2,8 +2,8 @@
 # Leo Flow - bootstrap do post-install da Hostinger: baixa infra/hostinger/post-install.sh fixado no commit,
 # confere o sha256 e só então o executa no lugar de /post_install (saída continua em /post_install.log).
 set -Eeuo pipefail
-REV=28ff121e0a626437618bb70d1308fc71e4c3d23c
-SUM=56be93c2506648cc00e6b04c1f287281c99063337a9cf59a4176eea79ff1a594
+REV=884063a4983dcce0082e488409404a46abf213c2
+SUM=993a61ed1a96eeed29281c9cd5f06119aed7ecd791f2faeac920c89b91ab54db
 URL="https://raw.githubusercontent.com/Gilsantosz/ac-prod/$REV/infra/hostinger/post-install.sh"
 TMP=/root/leoflow-post-install.sh.part
 echo "bootstrap $(date -Is): baixando $URL"
