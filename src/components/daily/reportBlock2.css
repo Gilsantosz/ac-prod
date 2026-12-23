@@ -274,15 +274,16 @@
 
 /* ===== Celular: ordem pelo uso, seções recolhidas, ações sempre à mão e toque de 44 px ===== */
 .manual-block2 .manual-section-row th { padding:0; background:transparent; border:0; }
-.manual-block2 .manual-section-row button { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 10px; border:1px solid hsl(var(--border)/.6); border-radius:12px; background:hsl(var(--secondary)/.45); color:hsl(var(--foreground)); text-align:left; cursor:pointer; }
-.manual-block2 .manual-section-row button >span:not(.manual-section-text) { display:grid; place-items:center; flex:0 0 30px; width:30px; height:30px; border-radius:8px; }
-.manual-block2 .manual-section-row button >span:not(.manual-section-text) svg { width:17px; height:17px; }
-.manual-block2 .manual-section-row button >.manual-section-text { display:grid; flex:1; min-width:0; }
-.manual-block2 .manual-section-row button strong { font-size:13px; line-height:1.2; }
-.manual-block2 .manual-section-row button small { font-size:10.5px; color:hsl(var(--muted-foreground)); font-weight:500; }
-.manual-block2 .manual-section-row button >svg:last-child { width:18px; height:18px; flex-shrink:0; transition:transform .15s; }
-.manual-block2 .manual-section-row button >svg:last-child[data-open=true] { transform:rotate(180deg); }
-@media(prefers-reduced-motion:reduce) { .manual-block2 .manual-section-row button >svg:last-child { transition:none; } }
+.manual-block2 .manual-section-row [role=button]:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+.manual-block2 .manual-section-row [role=button] { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 10px; border:1px solid hsl(var(--border)/.6); border-radius:12px; background:hsl(var(--secondary)/.45); color:hsl(var(--foreground)); text-align:left; cursor:pointer; }
+.manual-block2 .manual-section-row [role=button] >span:not(.manual-section-text) { display:grid; place-items:center; flex:0 0 30px; width:30px; height:30px; border-radius:8px; }
+.manual-block2 .manual-section-row [role=button] >span:not(.manual-section-text) svg { width:17px; height:17px; }
+.manual-block2 .manual-section-row [role=button] >.manual-section-text { display:grid; flex:1; min-width:0; }
+.manual-block2 .manual-section-row [role=button] strong { font-size:13px; line-height:1.2; }
+.manual-block2 .manual-section-row [role=button] small { font-size:10.5px; color:hsl(var(--muted-foreground)); font-weight:500; }
+.manual-block2 .manual-section-row [role=button] >svg:last-child { width:18px; height:18px; flex-shrink:0; transition:transform .15s; }
+.manual-block2 .manual-section-row [role=button] >svg:last-child[data-open=true] { transform:rotate(180deg); }
+@media(prefers-reduced-motion:reduce) { .manual-block2 .manual-section-row [role=button] >svg:last-child { transition:none; } }
 @media(max-width:900px) {
  /* Uma coluna só: o que mais se preenche vem primeiro. */
  .manual-block2 .manual-editor-columns { display:flex; flex-direction:column; gap:12px; }
@@ -317,7 +318,7 @@
  .manual-block2 .manual-absence-add >.grid :is(select,input) { min-height:44px; }
  /* Toque de 44 px no que era pequeno. */
  .manual-block2 .manual-card-heading >button { min-height:44px; padding-inline:14px; }
- .manual-block2 .manual-row-settings >summary { padding-block:11px; }
+ .manual-block2 .manual-row-settings >summary { min-height:44px; padding-block:14px; box-sizing:border-box; }
  .manual-block2 .manual-row-settings select { min-height:44px; }
  /* Só o respiro vertical: trocar o display do summary esconderia a setinha de abrir. */
  .manual-block2 :is(.manual-evidence-pattern,.manual-absence-add,.manual-absence-edit,.manual-support-details) >summary { padding-block:13px; }

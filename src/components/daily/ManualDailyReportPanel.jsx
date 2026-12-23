@@ -268,7 +268,10 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   const machineSections = !grouped ? [{ header: null, open: true, rows: machineRows }] : [...new Set(machineRows.map(row => row.section))].map(section => {
     const rows = machineRows.filter(row => row.section === section), filled = rows.filter(rowInformed).length;
     const open = sectionOpen[section] ?? filled > 0;
-    return { open, rows, header: <tr key={'section-' + section} className="manual-section-row"><th colSpan={REPORT_SHIFTS.length + 5}><button type="button" aria-expanded={open} onClick={() => setSectionOpen(old => ({ ...old, [section]: !open }))}><CellIcon cell={section} /><span className="manual-section-text"><strong>{section}</strong><small>{rows.length} {rows.length === 1 ? 'linha' : 'linhas'}{filled ? ` · ${filled} com lançamento` : ''}</small></span><ChevronDown aria-hidden="true" data-open={open} /></button></th></tr> };
+    // Não é <button>: quem só consulta vê o formulário dentro de um fieldset desabilitado, e um
+    // botão ali ficaria travado. Abrir a seção para ler tem de funcionar para todos.
+    const toggle = () => setSectionOpen(old => ({ ...old, [section]: !open }));
+    return { open, rows, header: <tr key={'section-' + section} className="manual-section-row"><th colSpan={REPORT_SHIFTS.length + 5}><div role="button" tabIndex={0} aria-expanded={open} onClick={toggle} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } }}><CellIcon cell={section} /><span className="manual-section-text"><strong>{section}</strong><small>{rows.length} {rows.length === 1 ? 'linha' : 'linhas'}{filled ? ` · ${filled} com lançamento` : ''}</small></span><ChevronDown aria-hidden="true" data-open={open} /></div></th></tr> };
   });
   const cellNames = manualReportCellOptions(cells, [...absentCells, ...(snapshot.data?.people || []).flatMap(p => [p.cell_name, ...(p.cells || [])]), ...report.absences.map(a => a.cell_name)]);
   return <div className="manual-block2 min-w-0">

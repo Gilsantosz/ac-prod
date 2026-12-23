@@ -214,6 +214,11 @@ describe('manual production report interactions',()=>{
    expect(screen.getByLabelText('Homag 1 · Coladeira')).toBeInTheDocument();
    fireEvent.click(screen.getByRole('button',{name:/Seccionadora/}));
    expect(screen.queryByLabelText('Biesse 1 · Seccionadora')).not.toBeInTheDocument();
+   // Teclado: Enter e espaço também abrem e fecham.
+   fireEvent.keyDown(screen.getByRole('button',{name:/Seccionadora/}),{key:'Enter'});
+   expect(screen.getByLabelText('Biesse 1 · Seccionadora')).toBeInTheDocument();
+   fireEvent.keyDown(screen.getByRole('button',{name:/Seccionadora/}),{key:' '});
+   expect(screen.queryByLabelText('Biesse 1 · Seccionadora')).not.toBeInTheDocument();
    // Embalagem não é seção de máquina e segue sempre visível; escolher uma seção no filtro mostra a lista direta.
    expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toBeInTheDocument();
    fireEvent.change(screen.getByLabelText('Seção de produção do relatório'),{target:{value:'Usinagem'}});
