@@ -60,6 +60,8 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   const [conflictReport, setConflictReport] = useState(null);
   const [previousDraft, setPreviousDraft] = useState(null);
   const [withGoals, setWithGoals] = useState(false);
+  // Só muda a mensagem gerada: os lançamentos por máquina continuam salvos como estão.
+  const [cellSummary, setCellSummary] = useState(false);
   const [messageMode, setMessageMode] = useState(() => {
     const mode = storedDraft(draftKey + '/message-format')?.mode;
     return Object.hasOwn(REPORT_MESSAGE_MODES, mode) ? mode : 'day';
@@ -135,7 +137,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   }, [productionRows, goalContext, goalsReady, date]);
   const reportedGroups = useMemo(() => new Set(productionRows.map(e => e.cell + '|' + e.shift + '|' + e.metric_unit)), [productionRows]);
   const goals = (summary?.byCellShift || []).filter(g => reportedGroups.has(g.cell + '|' + g.shift + '|' + g.metric_unit));
-  const textOptions = { cells, sectorName: scope.name, goals, withGoals: withGoals && messageMode !== 'custom', messageMode, shift: report?.shift };
+  const textOptions = { cells, sectorName: scope.name, goals, withGoals: withGoals && messageMode !== 'custom', messageMode, shift: report?.shift, layout: cellSummary && messageMode !== 'custom' ? 'cells' : 'machines' };
   const checkedText = () => { validateDailyReport(report); if (messageMode !== 'custom' && withGoals && !goalsReady) throw new Error('As metas estão indisponíveis. Atualize os dados ou gere sem metas.'); return buildManualReportText(report, textOptions); };
   const generate = () => { try { const value = checkedText(); setPreview(value); setView('preview'); return value; } catch (error) { toast.error(error.message); return null; } };
   const copy = async () => { const value = generate(); if (value == null) return; try { await navigator.clipboard.writeText(value); toast.success('Relatório copiado.'); } catch { toast.info('Selecione o texto do relatório e copie com Ctrl+C.'); } };
@@ -310,6 +312,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={reload} disabled={saving}><RefreshCw className="mr-2 size-4" />Recarregar salvo</Button>
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={generate}><FileText className="mr-2 size-4" />Gerar relatório</Button>
       <label className="inline-flex items-center gap-2 px-2 text-xs"><input type="checkbox" checked={withGoals && messageMode !== 'custom'} disabled={messageMode === 'custom' || (!goalsReady && !withGoals)} onChange={e => { setWithGoals(e.target.checked); setPreview(''); }} />Incluir metas</label>
+      <label className="inline-flex items-center gap-2 px-2 text-xs" title="A mensagem mostra um total por célula e o total do setor, sem a lista de máquinas. Os lançamentos e o documento continuam por máquina."><input type="checkbox" checked={cellSummary && messageMode !== 'custom'} disabled={messageMode === 'custom'} onChange={e => { setCellSummary(e.target.checked); setPreview(''); }} />Resumir por célula e setor</label>
       <ExportReportMenu getReport={() => { if (messageMode !== 'custom' && withGoals && !goalsReady) throw new Error('Atualize as metas ou gere o relatório sem metas.'); return createManualDailyReportExport(validateDailyReport(report), { ...textOptions, generatedBy:user.name }); }} />
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={copy}><Copy className="mr-2 size-4" />Copiar relatório</Button>
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={share}><Share2 className="mr-2 size-4" />Compartilhar</Button>

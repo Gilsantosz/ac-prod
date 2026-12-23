@@ -291,6 +291,16 @@ describe('manual mobile report consolidation and safe recovery',()=>{
   const text=screen.getByLabelText('Prévia do relatório manual').textContent;
   expect(text).toContain('🔄 Turno: 1º\n👤 Supervisor: Nome histórico');expect(text).toContain('🔄 Turno: 2º\n👤 Supervisor: Responsável B');
   expect(text).toContain('Total: 3.368 peças');expect(text).toContain('Total: 586 un');
+  // O resumo por célula e setor muda só a mensagem gerada: os lançamentos continuam por máquina.
+  fireEvent.click(screen.getByRole('checkbox',{name:'Resumir por célula e setor'}));
+  expect(screen.queryByLabelText('Prévia do relatório manual')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  // O documento da prévia segue por máquina; a mensagem para copiar é que vira resumo.
+  const summary=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
+  expect(summary).toContain('PRODUÇÃO POR CÉLULA — DO DIA');expect(summary).toContain('▪️ *Embalagem*\n  1º Turno: 2.279 peças\n  2º Turno: 1.089 peças\n  Total: 3.368 peças');
+  expect(summary).not.toContain('Leo Mob');expect(summary).not.toContain('586 un');
+  fireEvent.click(screen.getByRole('checkbox',{name:'Resumir por célula e setor'}));
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveAttribute('inputmode','numeric');
   expect(screen.getByLabelText('Peças embaladas · Total').closest('table')).toHaveClass('manual-report-entry-table');
  });

@@ -241,6 +241,11 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       }
       continue;
     }
+    // Resumo por célula e setor: são totais, não lançamentos por máquina. Não vira produção.
+    if (/^(?:producao por celula|total do setor)\b/.test(name)) {
+      if (!result.errors.some(item => item.startsWith('Esta mensagem é um resumo'))) result.errors.push('Esta mensagem é um resumo por célula e setor. Para importar, use a mensagem detalhada por máquina.');
+      goalsBlock = true; currentRow = null; currentLabel = ''; continue;
+    }
     if (/^metas\b/.test(name)) { goalsBlock = true; currentRow = null; currentLabel = ''; continue; }
     if (/^relatorio de producao/.test(name)) continue;
     // Metas nunca são importadas: "1º Turno: 40% de 1.400 peças" não é produção.

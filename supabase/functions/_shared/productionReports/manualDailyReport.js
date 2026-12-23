@@ -150,7 +150,7 @@ export function goalBlockLines(goals = [], fmt = value => Number(value).toLocale
   for (const key of [...new Set(entries.map(goal => `${goal.cell}|${goal.metric_unit}`))]) {
     const group = entries.filter(goal => `${goal.cell}|${goal.metric_unit}` === key);
     const repeated = entries.filter(goal => goal.cell === group[0].cell).some(goal => goal.metric_unit !== group[0].metric_unit);
-    lines.push(`▪️ *${group[0].cell}${repeated ? ` (${REPORT_UNITS[group[0].metric_unit]})` : ''}*`);
+    lines.push(`▪️ *${oneLine(group[0].cell)}${repeated ? ` (${REPORT_UNITS[group[0].metric_unit]})` : ''}*`);
     for (const goal of group) lines.push(goal.efficiencyTarget == null
       ? `  ${goal.shift}: meta de ${fmt(goal.target)} ${REPORT_UNITS[goal.metric_unit]}`
       : `  ${goal.shift}: ${fmt(goal.efficiencyTarget)}% de ${fmt(goal.target)} ${REPORT_UNITS[goal.metric_unit]}`);
@@ -201,7 +201,53 @@ export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = va
   }
   return lines;
 }
-export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false } = {}) {
+export const REPORT_LAYOUTS = { machines: 'Por máquina', cells: 'Resumo por célula e setor' };
+const UNIT_TITLES = { meters: 'Metros', sheets: 'Chapas', pieces: 'Peças', covers: 'Capas', units: 'Unidades' };
+// Resumo por célula e setor: soma as linhas de produção de cada célula (os detalhes, como
+// sobras e Leo Mob, não entram) e fecha com o total do setor por unidade de medida.
+// Unidades diferentes nunca são somadas entre si. Quando a mensagem cobre só parte das células,
+// o fecho diz "células selecionadas" em vez de "setor".
+export function cellSummaryLines(rows = [], { cells = [], scope = 'DO DIA', totalTitle = 'TOTAL DO SETOR', fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!['production', 'product'].includes(row.kind)) continue;
+    // O cadastro tem nomes com espaço no fim; "*Furação *" não vira negrito no WhatsApp.
+    const cell = oneLine(row.cell || cells.find(item => item.id === row.cell_id)?.name || row.section);
+    if (!cell) continue;
+    const key = JSON.stringify([cell, row.unit]);
+    const group = groups.get(key) || { cell, unit: row.unit, values: {} };
+    for (const shift of REPORT_SHIFTS) if (Number(row.values?.[shift]) > 0) group.values[shift] = (group.values[shift] || 0) + Number(row.values[shift]);
+    groups.set(key, group);
+  }
+  const list = [...groups.values()].filter(group => Object.keys(group.values).length);
+  if (!list.length) return [];
+  const block = (title, group) => {
+    const shifts = REPORT_SHIFTS.filter(shift => group.values[shift] > 0);
+    const unit = REPORT_UNITS[group.unit];
+    const lines = [`▪️ *${title}*`, ...shifts.map(shift => `  ${shift}: ${fmt(group.values[shift])} ${unit}`)];
+    if (shifts.length > 1) lines.push(`  Total: ${fmt(shifts.reduce((sum, shift) => sum + group.values[shift], 0))} ${unit}`);
+    return lines;
+  };
+  const lines = [`🏭 *PRODUÇÃO POR CÉLULA — ${scope}*`];
+  for (const group of list) {
+    const shared = list.filter(item => item.cell === group.cell).length > 1;
+    lines.push(...block(shared ? `${group.cell} (${REPORT_UNITS[group.unit]})` : group.cell, group));
+  }
+  lines.push('');
+  if (list.length > 1) {
+    const totals = new Map();
+    for (const group of list) {
+      const total = totals.get(group.unit) || { unit: group.unit, values: {} };
+      for (const [shift, value] of Object.entries(group.values)) total.values[shift] = (total.values[shift] || 0) + value;
+      totals.set(group.unit, total);
+    }
+    lines.push(`🧮 *${totalTitle}*`);
+    for (const total of totals.values()) lines.push(...block(UNIT_TITLES[total.unit] || REPORT_UNITS[total.unit], total));
+    lines.push('');
+  }
+  return lines;
+}
+export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false, layout = 'machines', cells = [] } = {}) {
   const report = manualReportDocument(source, { messageMode, shift });
   if (messageMode === 'custom') {
     const message = report.customMessages?.[shift];
@@ -219,7 +265,9 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
   if (sectorName) lines.push(`Setor: ${sectorName}`);
   shifts.forEach(shift => { lines.push(`🔄 Turno: ${shift.replace(/\s*Turno$/, '')}`); if (report.supervisors?.[shift]?.trim()) lines.push(`👤 Supervisor: ${report.supervisors[shift]}`); });
   lines.push('');
-  for (const section of [...new Set(rows.map(row => row.section))]) {
+  if (!Object.hasOwn(REPORT_LAYOUTS, layout)) throw new Error('Confira o formato da mensagem.');
+  if (layout === 'cells') lines.push(...cellSummaryLines(rows, { cells, scope: messageMode === 'shift' ? 'DO TURNO' : 'DO DIA', totalTitle: report.partialScope ? 'TOTAL DAS CÉLULAS SELECIONADAS' : 'TOTAL DO SETOR', fmt }));
+  for (const section of layout === 'cells' ? [] : [...new Set(rows.map(row => row.section))]) {
     const productionScope = messageMode === 'shift' ? 'DO TURNO' : 'DO DIA';
     lines.push(section === 'Embalagem' ? `📦 *EMBALAGEM — PRODUÇÃO ${productionScope}*` : `🔹 *${section.toUpperCase()} — PRODUÇÃO ${productionScope}*`);
     for (const row of rows.filter(item => item.section === section)) {

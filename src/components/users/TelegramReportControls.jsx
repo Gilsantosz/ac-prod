@@ -22,7 +22,7 @@ import { constrainReportPreview } from '@/lib/reportPreviewScope';
 import { Send, Plus, RefreshCw, Loader2 } from 'lucide-react';
 
 const SHIFTS = ['1º Turno','2º Turno','3º Turno'];
-const blank = {name:'',time_local:'07:00',frequency:'daily',period_mode:'last_productive_day',shift_filter:SHIFTS,cell_filter:[],telegram_destination_id:'',recipient_profile_ids:[],recipient_contact_ids:[],recipient_group_ids:[],send_when_empty:false,filter_snapshot:{include_chart:true,include_absence_names:true,shift_window:{start:'06:00',end:'14:00'}}};
+const blank = {name:'',time_local:'07:00',frequency:'daily',period_mode:'last_productive_day',shift_filter:SHIFTS,cell_filter:[],telegram_destination_id:'',recipient_profile_ids:[],recipient_contact_ids:[],recipient_group_ids:[],send_when_empty:false,filter_snapshot:{include_chart:true,include_absence_names:true,layout:'machines',include_goals:false,shift_window:{start:'06:00',end:'14:00'}}};
 const date = value => value ? new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}) : '—';
 
 export default function TelegramReportControls({ historyOnly = false, manualFilters = null, initialGroup = null, onManageContacts, onManageGroups, workspace = false, channelSelector }) {
