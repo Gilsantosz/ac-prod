@@ -1,6 +1,7 @@
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
-/** Lotes com apontamento na data (lote geral, células, turnos e andamento atual), lidos do
+/** Lotes abertos na data ou com leitura nela (lote geral, andamento atual e, quando há, as
+ * células e os turnos com leitura), lidos do
  * banco para o setor selecionado. Nunca derruba o relatório manual: sem a função no banco,
  * sem permissão ou sem rede, devolve a lista vazia com `unavailable` para a tela avisar. */
 export async function fetchManualReportLots({ date, signal, client } = {}) {
@@ -22,4 +23,4 @@ export async function fetchManualReportLots({ date, signal, client } = {}) {
   }
 }
 
-export const LOT_STATUS_LABELS = { in_progress: 'Em produção', completed: 'Concluído', closed: 'Encerrado' };
+export const LOT_STATUS_LABELS = { scheduled: 'Programado', in_progress: 'Em produção', completed: 'Concluído', closed: 'Encerrado' };

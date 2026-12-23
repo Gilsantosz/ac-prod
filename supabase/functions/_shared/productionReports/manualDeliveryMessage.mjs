@@ -59,14 +59,15 @@ function deliveryGoals(snapshot, allowed, shifts) {
   .sort((a,b)=>a.cell.localeCompare(b.cell,'pt-BR') || a.metric_unit.localeCompare(b.metric_unit) || shifts.indexOf(a.shift)-shifts.indexOf(b.shift));
 }
 
-// Lotes do dia dentro do escopo: só os que rodaram em célula e turno autorizados, e só
-// essas células e turnos aparecem. O andamento é o do lote inteiro.
+// Lotes do dia. O lote e o andamento são do setor e sempre entram; das leituras do dia só
+// aparecem as células e os turnos autorizados. Para destinatário escolhido (WhatsApp) o banco
+// já filtrou antes: lote sem leitura só chega para quem recebe todas as células.
 function deliveryLots(list, allowed, shifts) {
  const permitted = new Set(allowed.map(cellKey));
  return (Array.isArray(list) ? list : []).map(lot => ({ code: lot.code, planned: lot.planned, completed: lot.completed, percent: lot.percent,
-  customers: lot.customers, orders: lot.orders, started_on: lot.started_on, completed_on: lot.completed_on, status: lot.status,
+  customers: lot.customers, orders: lot.orders, started_on: lot.started_on, imported_on: lot.imported_on, completed_on: lot.completed_on, status: lot.status,
   cells: (lot.cells || []).filter(item => permitted.has(cellKey(item.cell))).map(item => ({ cell: item.cell, shifts: (item.shifts || []).filter(shift => shifts.includes(shift)) })).filter(item => item.shifts.length),
- })).filter(lot => lot.code && lot.cells.length);
+ })).filter(lot => lot.code);
 }
 
 // Build the authorized recipient document before freezing it. Individual

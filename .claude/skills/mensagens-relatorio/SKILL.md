@@ -80,26 +80,35 @@ com medição pendente vai a meta sem percentual. O bloco é o mesmo `goalBlockL
 
 ## Lotes em operação
 
-O cartão "Lotes em operação" do relatório manual e o bloco `📦 LOTES EM OPERAÇÃO` da mensagem
-vêm do sistema, não de digitação: `private.report_lots_in_operation_v1(setor, data)` devolve os
-lotes gerais com apontamento válido na data (`production_entries.pcp_import_batch_id`), as
-células e os turnos em que rodaram e o andamento atual do lote (`promob_import_batches`).
+O cartão "Lotes em operação" do relatório manual e os blocos `📦 LOTES EM OPERAÇÃO` e
+`⏳ LOTES PROGRAMADOS` da mensagem vêm do sistema, não de digitação.
+`private.report_lots_in_operation_v1(setor, data)` devolve **todo lote aberto na data**
+(importado até o dia e ainda não concluído nem encerrado antes dele) mais os lotes com
+apontamento válido no dia, com o andamento atual (`promob_import_batches`).
 
-- Tela: `public.get_manual_report_lots_v1(data)` via `src/lib/manualReportLots.js`. A consulta é à
-  parte e nunca segura o relatório: falhou, a tela avisa e segue. Nada dos lotes é gravado no
-  relatório salvo.
-- Telegram: `telegram_manual_report_v3` (= v2 + `lots`). WhatsApp e prévia:
-  `report_recipient_manual_source_v3`, que só deixa passar lote, célula e turno autorizados.
-  O servidor tenta v3, depois v2, depois v1 (`missingRpc`).
-- Mensagem: `lotBlockLines` (um lote por tópico; células do dia ou do turno; `Andamento` é o
-  percentual das operações e `Peças concluídas` vai em linha própria; até `MAX_REPORT_LOTS`
-  lotes e a contagem do resto). Fica depois da produção e das metas, antes das ausências.
+- **Por que "aberto" e não "com apontamento":** na operação real o andamento vem do arquivo
+  oficial de faltantes e da confirmação administrativa; a Coleta não gera apontamento com lote
+  há semanas. A regra "lote com apontamento no dia" devolvia lista vazia na produção.
+- `cells` são as leituras do dia (`production_entries.pcp_import_batch_id`) e **podem vir
+  vazias**. `status`: `scheduled` (0%, sem baixa), `in_progress`, `completed`, `closed`.
+  `started_on` é a primeira leitura; sem ela a mensagem usa `imported_on` ("Importado em").
+- Tela: `public.get_manual_report_lots_v1(data)` via `src/lib/manualReportLots.js`. A consulta é
+  à parte e nunca segura o relatório. Nada dos lotes é gravado no relatório salvo. Leitura que a
+  tela faz tem nome `get_…`: os testes de navegador tratam o resto como gravação.
+- Telegram: `telegram_manual_report_v3` (= v2 + `lots`). O lote e o andamento são do setor e
+  entram mesmo em agenda com filtro de células; das leituras só se nomeiam célula e turno do
+  escopo. WhatsApp e prévia: `report_recipient_manual_source_v3`; lote sem leitura só chega para
+  quem recebe todas as células ativas. O servidor tenta v3, depois v2, depois v1.
+- Mensagem: `lotBlockLines`. Lote em andamento, concluído ou encerrado vira tópico (`Andamento`
+  é o percentual das operações; `Peças concluídas` vai em linha própria). Programado vai em
+  lista curta, código e tamanho. Até `MAX_REPORT_LOTS` por bloco e a contagem do resto. Fica
+  depois da produção e das metas, antes das ausências.
 - **Nome de cliente não vai para mensagem**: só a quantidade de clientes e de pedidos. Na tela
   aparece o nome quando o lote tem um cliente só.
-- O texto livre `atrLots` continua existindo como complemento ("Informar outros lotes"), para
-  lote sem apontamento no sistema, e sai na linha `📋 ATR · Lotes em operação: …`.
-- O relatório manual **não** baixa peça em lote: o andamento vem da Coleta e da baixa manual
-  por lote (`/entrada-manual`). As quantidades digitadas por máquina não têm lote.
+- O texto livre `atrLots` continua como complemento ("Informar outros lotes") e sai na linha
+  `📋 ATR · Lotes em operação: …`.
+- O relatório manual **não** baixa peça em lote: as quantidades digitadas por máquina não têm
+  lote.
 
 ## Importador de mensagens
 
