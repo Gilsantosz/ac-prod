@@ -17,7 +17,7 @@ describe('consulta dos lotes em operação do relatório manual', () => {
   it('pede os lotes da data ao banco e devolve a lista do setor selecionado', async () => {
     const api = client({ data: { sector_id: 'lsm', date: '2026-12-20', lots }, error: null });
     await expect(fetchManualReportLots({ date: '2026-12-20', client: api })).resolves.toEqual({ lots, unavailable: false });
-    expect(api.rpc).toHaveBeenCalledWith('manual_report_lots_v1', { p_date: '2026-12-20' });
+    expect(api.rpc).toHaveBeenCalledWith('get_manual_report_lots_v1', { p_date: '2026-12-20' });
   });
 
   it('banco sem a função, sem permissão ou resposta de outro setor ou data: lista vazia, marcada como indisponível', async () => {

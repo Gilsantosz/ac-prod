@@ -9,7 +9,7 @@ export async function fetchManualReportLots({ date, signal, client } = {}) {
   try {
     // O cliente só é carregado na consulta: a tela não passa a depender dele para abrir.
     const api = client || (await import('@/lib/supabaseClient')).supabase;
-    let query = api.rpc('manual_report_lots_v1', { p_date: date });
+    let query = api.rpc('get_manual_report_lots_v1', { p_date: date });
     if (signal) query = query.abortSignal(signal);
     const { data, error } = await query;
     if (error) return { lots: [], unavailable: true };

@@ -48,7 +48,7 @@ END $$;
 REVOKE ALL ON FUNCTION private.report_lots_in_operation_v1(uuid,date) FROM PUBLIC,anon,authenticated;
 
 -- Tela do relatório manual: mesma permissão de leitura do relatório.
-CREATE OR REPLACE FUNCTION public.manual_report_lots_v1(p_date date) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.get_manual_report_lots_v1(p_date date) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE s uuid:=private.ws_requested_sector(); actor uuid:=auth.uid(); profile record; allowed boolean;
 BEGIN
@@ -61,8 +61,8 @@ BEGIN
  IF p_date IS NULL OR p_date<'2000-01-01' OR p_date>'2100-12-31' THEN RAISE EXCEPTION 'MANUAL_REPORT_INVALID'; END IF;
  RETURN jsonb_build_object('sector_id',s,'date',p_date,'lots',private.report_lots_in_operation_v1(s,p_date));
 END $$;
-REVOKE ALL ON FUNCTION public.manual_report_lots_v1(date) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.manual_report_lots_v1(date) TO authenticated;
+REVOKE ALL ON FUNCTION public.get_manual_report_lots_v1(date) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.get_manual_report_lots_v1(date) TO authenticated;
 
 -- Telegram: o que a v2 já devolve (relatório salvo e ausências) mais os lotes do dia.
 -- O nome do cliente não sai do sistema: a mensagem leva só a quantidade de clientes.

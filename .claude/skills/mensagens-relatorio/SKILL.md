@@ -85,7 +85,7 @@ vêm do sistema, não de digitação: `private.report_lots_in_operation_v1(setor
 lotes gerais com apontamento válido na data (`production_entries.pcp_import_batch_id`), as
 células e os turnos em que rodaram e o andamento atual do lote (`promob_import_batches`).
 
-- Tela: `public.manual_report_lots_v1(data)` via `src/lib/manualReportLots.js`. A consulta é à
+- Tela: `public.get_manual_report_lots_v1(data)` via `src/lib/manualReportLots.js`. A consulta é à
   parte e nunca segura o relatório: falhou, a tela avisa e segue. Nada dos lotes é gravado no
   relatório salvo.
 - Telegram: `telegram_manual_report_v3` (= v2 + `lots`). WhatsApp e prévia:
