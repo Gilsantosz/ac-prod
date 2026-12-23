@@ -11,6 +11,9 @@ import { absencePersonName, isManualReportAbsence, manualAbsenceReportLink } fro
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { manualLeaveReturnIssue, saveManualLeaveReturn } from "@/lib/manualLeaveReturnService";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { LazyPeopleRecordEditor as PeopleRecordEditor, LazyPeopleSchedulePeriodDialog as PeopleSchedulePeriodDialog, LazyTimecardPanel as TimecardPanel } from "@/components/people/peopleLazy";
 import { useTimecardImport } from "@/components/people/timecard/useTimecardImport";
@@ -87,6 +90,9 @@ function AbsencePage() {
   const filters = usePeopleFilters();
   const [showHours, setShowHours] = useState(true);
   const [editor, setEditor] = useState(null);
+  // Afastamento lançado pelo relatório manual: o retorno é informado aqui, sem abrir o relatório.
+  const [leaveReturn, setLeaveReturn] = useState(null);
+  const [savingReturn, setSavingReturn] = useState(false);
   const [schedulePeriod, setSchedulePeriod] = useState(false);
   const folderInput = useRef(null);
   const filesInput = useRef(null);
@@ -328,7 +334,7 @@ function AbsencePage() {
                         {
                           key: "actions",
                           label: "Ações",
-                          render: (row) => isManualReportAbsence(row) ? <div className="people-absence-actions"><Link aria-label="Abrir relatório de origem" title="Abrir relatório de origem" to={manualAbsenceReportLink(row)}><Eye aria-hidden="true" /><span className="sr-only">Abrir relatório de origem</span></Link><Popover><PopoverTrigger asChild><button type="button" className="people-absence-info-trigger" aria-label={'Mais informações de '+absencePersonName(data,row)}><MoreHorizontal aria-hidden="true" /></button></PopoverTrigger><PopoverContent align="end" side="top" collisionPadding={12} className="people-absence-info-popover" aria-label={'Informações de '+absencePersonName(data,row)}><p>Relatório manual · Revisão {row.revision}<br />{row.cell_name} · {row.shift}</p></PopoverContent></Popover></div> : (
+                          render: (row) => isManualReportAbsence(row) ? <div className="people-absence-actions"><Link aria-label="Abrir relatório de origem" title="Abrir relatório de origem" to={manualAbsenceReportLink(row)}><Eye aria-hidden="true" /><span className="sr-only">Abrir relatório de origem</span></Link>{manage && row.type === 'afastamento' && row.status !== 'cancelled' && <button type="button" className="people-absence-return" onClick={() => setLeaveReturn({ row, date: row.ended_on || '' })}><Undo2 aria-hidden="true" />{row.ended_on ? 'Alterar retorno' : 'Informar retorno'}</button>}<Popover><PopoverTrigger asChild><button type="button" className="people-absence-info-trigger" aria-label={'Mais informações de '+absencePersonName(data,row)}><MoreHorizontal aria-hidden="true" /></button></PopoverTrigger><PopoverContent align="end" side="top" collisionPadding={12} className="people-absence-info-popover" aria-label={'Informações de '+absencePersonName(data,row)}><p>Relatório manual · Revisão {row.revision}<br />{row.cell_name} · {row.shift}</p></PopoverContent></Popover></div> : (
                             <div className="people-absence-actions">
                               {row.type === 'afastamento' && !row.ends_at && row.status !== 'cancelled' && (
                                 <button type="button" className="people-absence-return" onClick={() => setEditor({ entity: "absence", record: row })}>
@@ -414,6 +420,40 @@ function AbsencePage() {
           </aside>
         </div>
       </>}
+      {leaveReturn && manage && (() => {
+        const { row, date } = leaveReturn;
+        const issue = manualLeaveReturnIssue(row, date);
+        const save = async (value) => {
+          setSavingReturn(true);
+          try {
+            const result = await saveManualLeaveReturn({ row, endedOn: value });
+            toast.success(value ? (result?.changed === false ? 'O retorno já estava com esta data.' : 'Retorno do afastamento salvo.') : 'Data de retorno retirada.');
+            setLeaveReturn(null);
+            await workspace.refetch();
+          } catch (error) { toast.error(error.message); }
+          finally { setSavingReturn(false); }
+        };
+        return (
+          <Dialog open onOpenChange={(open) => { if (!open && !savingReturn) setLeaveReturn(null); }}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Retorno do afastamento</DialogTitle>
+                <DialogDescription>{absencePersonName(data, row)} · afastamento desde {civilDate(row.started_on)}. A data vale para o cadastro, para os próximos relatórios e para as mensagens automáticas.</DialogDescription>
+              </DialogHeader>
+              <label className="grid gap-1 text-sm font-medium">Data de retorno
+                <Input type="date" aria-label="Data de retorno" min={row.started_on} value={date} disabled={savingReturn}
+                  onChange={(event) => setLeaveReturn({ row, date: event.target.value })} aria-invalid={issue ? true : undefined} />
+              </label>
+              {issue && <p role="alert" className="text-sm text-destructive">{issue}</p>}
+              <DialogFooter className="gap-2">
+                {row.ended_on && <Button type="button" variant="ghost" disabled={savingReturn} onClick={() => save('')}>Tirar a data</Button>}
+                <Button type="button" variant="outline" disabled={savingReturn} onClick={() => setLeaveReturn(null)}>Cancelar</Button>
+                <Button type="button" disabled={savingReturn || !date || Boolean(issue)} onClick={() => save(date)}>{savingReturn ? 'Salvando…' : 'Salvar retorno'}</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
       {editor && manage && (
         <PeopleRecordEditor
           key={editor.record?.id || "new"}
