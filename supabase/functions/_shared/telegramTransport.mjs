@@ -25,9 +25,24 @@ export async function telegramCall(token, method, payload, { transport = globalT
     return data.result;
   } finally { clearTimeout(timer); }
 }
-export async function sendTelegramPart(token, destination, text, options = {}) {
-  if (!text || text.length > 4096) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
-  const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
+// O WhatsApp mostra *negrito*; o Telegram mostrava os asteriscos. Em vez de parse_mode (que
+// rejeita a mensagem inteira se um nome tiver caractere reservado), o negrito vai como
+// entidade: o texto segue literal e sem asteriscos. O Telegram aceita até 100 entidades.
+export function telegramTextEntities(source) {
+  const value = String(source ?? ''), entities = [];
+  let text = '', last = 0;
+  for (const match of value.matchAll(/\*(\S(?:[^*\n]*\S)?)\*/g)) {
+    text += value.slice(last, match.index);
+    if (entities.length < 100) entities.push({ type: 'bold', offset: text.length, length: match[1].length });
+    text += match[1];
+    last = match.index + match[0].length;
+  }
+  return { text: text + value.slice(last), entities };
+}
+export async function sendTelegramPart(token, destination, source, options = {}) {
+  if (!source || source.length > 4096) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
+  const { text, entities } = telegramTextEntities(source);
+  const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, ...(entities.length ? { entities } : {}), link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
   if (!Number.isInteger(result.message_id) || String(result.chat?.id) !== String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: true });
   return { messageId: String(result.message_id), chatId: String(result.chat.id), acceptedAt: new Date().toISOString() };
 }

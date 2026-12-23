@@ -50,9 +50,9 @@ test('scoped individual absences include the recorded person and reason only in 
   {cell_id:'cut',cell_name:'Corte',shift:'3º Turno',name:'PRIVATE-OTHER-SHIFT',type:'falta',reason:'PRIVATE-SHIFT-REASON'},
  ];
  const before=structuredClone(source),result=attachManualDeliveryMessage(snapshot,source,cells);
- assert.match(result.manualMessageText,/1 afastamento — Ana Souza · 1º Turno · Acompanhamento familiar · Retorno: 28\/10\/2026/);
- assert.match(result.manualMessageText,/1 falta parcial — Bruno Lima · 1º Turno \(2,5 h\) · Compromisso informado/);
- assert.match(result.manualMessageText,/Total: 2 ocorrências/);
+ // Falta e afastamento em blocos separados; cada pessoa num tópico, um dado por linha.
+ assert.ok(result.manualMessageText.includes('🔴 *ABSENTEÍSMO* — 1 ocorrência\n▪️ *Bruno Lima*\n  Corte · 1º Turno\n  Falta parcial (2,5 h) · Compromisso informado'));
+ assert.ok(result.manualMessageText.includes('🟠 *AFASTAMENTOS* — 1 pessoa\n▪️ *Ana Souza*\n  Corte · 1º Turno\n  Motivo: Acompanhamento familiar\n  Retorno: 28/10/2026'));
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|Ana\nSouza/);
  assert.deepEqual(Object.keys(result.manualDocument.absences[0]).sort(),['cell_name','ended_on','name','reason','shift','started_on','type']);
  assert.deepEqual(source,before);
@@ -74,10 +74,11 @@ test('missing reasons and registered absences stay explicit without inventing a 
   {cell_name:'Corte',shift:'1º Turno',count:2},
  ];
  const result=attachManualDeliveryMessage(snapshot,source,cells);
- assert.match(result.manualMessageText,/1 ausência cadastrada — Pessoa cadastrada · 1º Turno · Motivo não informado/);
- assert.match(result.manualMessageText,/1 falta parcial — Pessoa com falta parcial · 1º Turno · Motivo não informado/);
- assert.match(result.manualMessageText,/2 ocorrências · Detalhes individuais não informados/);
- assert.match(result.manualMessageText,/Total: 4 ocorrências/);
+ assert.ok(result.manualMessageText.includes('🔴 *ABSENTEÍSMO* — 4 ocorrências'));
+ assert.ok(result.manualMessageText.includes('▪️ *Pessoa cadastrada*\n  Corte · 1º Turno\n  Ausência cadastrada · Motivo não informado'));
+ assert.ok(result.manualMessageText.includes('▪️ *Pessoa com falta parcial*\n  Corte · 1º Turno\n  Falta parcial · Motivo não informado'));
+ // Linha sem nome continua agregada: a fonte não trouxe os detalhes individuais.
+ assert.ok(result.manualMessageText.includes('▪️ Corte · 1º Turno: 2 ocorrências'));
  assert.doesNotMatch(result.manualMessageText,/undefined|NaN|\(0 h\)|diagnóstico|atestado/i);
 });
 

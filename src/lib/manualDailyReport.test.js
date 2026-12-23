@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { REPORT_FIELDS, REPORT_SHIFTS, newDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText } from './manualDailyReport';
 import { createManualDailyReportExport } from './manualDailyReportExport';
+import { parseManualProductionSource } from './manualProductionImport';
 const cells = [{id:'corte',name:'Corte'},{id:'bordo',name:'Bordo'},{id:'emb',name:'Embalagem'}];
 const base = () => newDailyReport('2026-10-21',cells);
 describe('validated HTML production report rules', () => {
@@ -12,8 +13,9 @@ describe('validated HTML production report rules', () => {
     const text = buildManualReportText(report);
     expect(text).toContain('📊 *RELATÓRIO DE PRODUÇÃO*\n📅 Data: 21/10/2026\n🔄 Turno: 1º\n👤 Supervisor: Supervisor A');
     expect(text).toContain('📦 *EMBALAGEM — PRODUÇÃO DO DIA*');
-    expect(text).toContain('▪️ Embalagem: 1 afastamento — Pessoa sintética');
-    expect(text).toContain('📋 *Total: 1 ocorrência*\n1 afastamento');
+    // Afastamento não é falta do dia: sai num bloco próprio, uma informação por linha.
+    expect(text).toContain('🟠 *AFASTAMENTOS* — 1 pessoa\n▪️ *Pessoa sintética*\n  Embalagem · 1º Turno\n  Motivo: Afastamento informado\n  Retorno: sem data registrada');
+    expect(text).not.toContain('ABSENTEÍSMO');
   });
   it('keeps all original quantities and products', () => {
     const report = base();
@@ -139,7 +141,8 @@ describe('formatos independentes de mensagem', () => {
     expect(text).toContain('🔄 Turno: 2º\n👤 Supervisor: Responsável B');
     expect(text).toContain('PRODUÇÃO DO TURNO'); expect(text).toContain('Total: 1.089 peças');
     for (const forbidden of ['1º Turno', 'Responsável A', '2.279', '3.368', '586', 'Pessoa A', 'Justificativa A']) expect(text).not.toContain(forbidden);
-    expect(text).toContain('Pessoa B'); expect(text).toContain('📋 *Total: 1 ocorrência*');
+    expect(text).toContain('🔴 *ABSENTEÍSMO* — 1 ocorrência\n▪️ *Pessoa B*\n  Embalagem · 2º Turno\n  Falta · Justificativa B');
+    expect(text).toContain('🎯 *METAS*\n▪️ *Embalagem*\n  2º Turno: meta de 1.200 peças');
     const exported = createManualDailyReportExport(report, options);
     expect(exported.metadata).toMatchObject({ messageMode: 'shift', shift: '2º Turno' });
     expect(exported.tables[0].columns.map(column => column.label)).not.toContain('1º Turno');
@@ -168,5 +171,75 @@ describe('formatos independentes de mensagem', () => {
     report.customMessages['1º Turno'] = '';
     expect(validateDailyReport(report)).toBe(report);
     expect(() => buildManualReportText(report, { messageMode: 'custom' })).toThrow('Digite uma mensagem');
+  });
+});
+
+describe('metas e ausências legíveis no celular', () => {
+  const report = () => {
+    const value = newDailyReport('2026-12-22', cells);
+    value.supervisors = { '1º Turno': 'Supervisor A', '2º Turno': 'Supervisor B' };
+    const row = value.rows.find(item => item.key === 'emb'); row.values = { '1º Turno': '81', '2º Turno': '561' }; row.total = '642';
+    value.absences = [
+      { name: 'Pessoa Falta', type: 'falta', reason: 'Sem justificativa', cell_name: 'Embalagem', shift: '1º Turno', started_on: '2026-12-22', ended_on: '2026-12-23' },
+      { name: 'Pessoa Parcial', type: 'parcial', hours: 2, reason: 'Consulta', cell_name: 'Embalagem', shift: '2º Turno', started_on: '2026-12-22', ended_on: '2026-12-23' },
+      { name: 'Pessoa  Afastada', type: 'afastamento', reason: 'Licença registrada', cell_name: 'Embalagem', shift: '2º Turno', started_on: '2026-11-01', ended_on: '2027-03-15' },
+      { name: 'Pessoa Sem Data', type: 'afastamento', reason: '', cell_name: 'Embalagem', shift: '1º Turno', started_on: '2026-12-01' },
+    ];
+    return value;
+  };
+  const goals = [
+    { cell: 'Embalagem', shift: '1º Turno', target: 1600, metric_unit: 'pieces', efficiencyTarget: 5.0625 },
+    { cell: 'Embalagem', shift: '2º Turno', target: 1400, metric_unit: 'pieces', efficiencyTarget: 40.0714 },
+    { cell: 'Embalagem', shift: '2º Turno', target: 0, metric_unit: 'covers', efficiencyTarget: null },
+  ];
+
+  it('agrupa as metas por célula, um turno por linha curta', () => {
+    const text = buildManualReportText(report(), { withGoals: true, goals });
+    expect(text).toContain('🎯 *METAS*\n▪️ *Embalagem*\n  1º Turno: 5,06% de 1.600 peças\n  2º Turno: 40,07% de 1.400 peças\n');
+    expect(text).not.toContain('Atingimento:');
+    for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(60);
+  });
+
+  it('separa faltas de afastamentos, com uma pessoa por tópico e o retorno só no afastamento', () => {
+    const text = buildManualReportText(report());
+    expect(text).toContain([
+      '🔴 *ABSENTEÍSMO* — 2 ocorrências',
+      '▪️ *Pessoa Falta*', '  Embalagem · 1º Turno', '  Falta · Sem justificativa',
+      '▪️ *Pessoa Parcial*', '  Embalagem · 2º Turno', '  Falta parcial (2 h) · Consulta',
+      '📋 1 falta · 1 falta parcial',
+      '',
+      '🟠 *AFASTAMENTOS* — 2 pessoas',
+      '▪️ *Pessoa Afastada*', '  Embalagem · 2º Turno', '  Motivo: Licença registrada', '  Retorno: 15/03/2027',
+      '▪️ *Pessoa Sem Data*', '  Embalagem · 1º Turno', '  Retorno: sem data registrada',
+    ].join('\n'));
+    // A falta guarda "fim = dia seguinte" no banco; isso não é data de retorno.
+    expect(text).not.toContain('Retorno: 23/12/2026');
+    expect(text.match(/Retorno:/g)).toHaveLength(2);
+  });
+
+  it('mostra só a contagem quando a fonte não traz nomes e mistura sem inventar detalhes', () => {
+    const value = report();
+    value.absences = [{ cell_name: 'Embalagem', shift: '2º Turno', type: 'falta', count: 2 }, value.absences[2]];
+    const text = buildManualReportText(value);
+    expect(text).toContain('🔴 *ABSENTEÍSMO* — 2 ocorrências\n▪️ Embalagem · 2º Turno: 2 ocorrências\n');
+    expect(text).toContain('🟠 *AFASTAMENTOS* — 1 pessoa\n▪️ *Pessoa Afastada*');
+    const summary = buildManualReportText(report(), { absenceSummaryOnly: true });
+    expect(summary).toContain('🔴 *ABSENTEÍSMO* — 4 ocorrências\n▪️ Embalagem · 1º Turno: 2 ocorrências\n▪️ Embalagem · 2º Turno: 2 ocorrências');
+    expect(summary).not.toContain('Pessoa');
+  });
+
+  it('a mensagem nova volta pela importação sem virar produção nem perder ausência', () => {
+    const source = report();
+    const text = buildManualReportText(source, { withGoals: true, goals, sectorName: 'LSM' });
+    const analysis = parseManualProductionSource(text, { rows: newDailyReport('2026-12-22', cells).rows, sectorName: 'LSM' });
+    expect(analysis.errors).toEqual([]);
+    expect(analysis.warnings).toEqual([]);
+    expect(analysis.entries.map(entry => [entry.rowKey, entry.shift, entry.value])).toEqual([['emb', '1º Turno', '81'], ['emb', '2º Turno', '561']]);
+    expect(analysis.absences.map(item => [item.name, item.cell_name, item.type, item.shift, item.reason, item.hours, item.ended_on])).toEqual([
+      ['Pessoa Falta', 'Embalagem', 'falta', '1º Turno', 'Sem justificativa', '', null],
+      ['Pessoa Parcial', 'Embalagem', 'parcial', '2º Turno', 'Consulta', '2', null],
+      ['Pessoa Afastada', 'Embalagem', 'afastamento', '2º Turno', 'Licença registrada', '', '2027-03-15'],
+      ['Pessoa Sem Data', 'Embalagem', 'afastamento', '1º Turno', 'Ocorrência informada no relatório de produção; motivo não informado.', '', null],
+    ]);
   });
 });

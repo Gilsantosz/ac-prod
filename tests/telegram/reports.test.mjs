@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { addDays, localDate, localInstant, nextReportRun, resolveReportPeriod, REPORT_SHIFTS } from '../../supabase/functions/_shared/reportTime.mjs';
 import { fetchReportPages, fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportPeriod } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
-import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport } from '../../supabase/functions/_shared/telegramTransport.mjs';
+import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport, telegramTextEntities } from '../../supabase/functions/_shared/telegramTransport.mjs';
 import { fetchReportDataForType } from '../../supabase/functions/send-scheduled-reports/reportFetcher.ts';
 import { recipientMessagePreview, recipientReportType } from '../../supabase/functions/_shared/productionReports/recipientMessagePreview.mjs';
 
@@ -427,4 +427,23 @@ test('daily-summary message uses the selected shift colours and does not claim m
   assert.match(message,/✂️ Corte · chapas/);assert.match(message,/🏭 Produzido: medição física pendente/);
   assert.match(message,/📈 Atingimento: —/);assert.doesNotMatch(message,/Produzido: 0 chapas|Atingimento: 0%/);
   assert.match(message,/⏸️ Paradas: 3 min/);assert.equal(JSON.stringify(snap),before);
+});
+
+test('negrito do relatório vai ao Telegram como entidade, sem asteriscos nem parse_mode', async () => {
+  const source = '📊 *RELATÓRIO DE PRODUÇÃO*\n▪️ *Peças embaladas*\n  Total: 642 peças\n🟠 *AFASTAMENTOS* — 1 pessoa\n▪️ *Pessoa_Sintética [A]*\n  3 * 4 = 12';
+  const rendered = telegramTextEntities(source);
+  assert.equal(rendered.text, '📊 RELATÓRIO DE PRODUÇÃO\n▪️ Peças embaladas\n  Total: 642 peças\n🟠 AFASTAMENTOS — 1 pessoa\n▪️ Pessoa_Sintética [A]\n  3 * 4 = 12');
+  assert.deepEqual(rendered.entities.map(item => rendered.text.slice(item.offset, item.offset + item.length)), ['RELATÓRIO DE PRODUÇÃO', 'Peças embaladas', 'AFASTAMENTOS', 'Pessoa_Sintética [A]']);
+  assert.ok(rendered.entities.every(item => item.type === 'bold'));
+  // Mais de 100 trechos: o excedente perde o negrito, mas nunca volta a mostrar asteriscos.
+  const many = telegramTextEntities(Array.from({ length: 130 }, (_, n) => `*linha ${n}*`).join('\n'));
+  assert.equal(many.entities.length, 100);
+  assert.doesNotMatch(many.text, /\*/);
+  let payload;
+  await sendTelegramPart('123:TEST_ONLY', { chat_id: '-100123' }, source, { transport: async (_url, options) => { payload = JSON.parse(options.body); return response(200, { ok: true, result: { message_id: 7, chat: { id: -100123 } } }); } });
+  assert.equal(payload.text, rendered.text);
+  assert.deepEqual(payload.entities, rendered.entities);
+  assert.equal(payload.parse_mode, undefined);
+  const plain = telegramTextEntities('Relatório sem destaque');
+  assert.deepEqual(plain, { text: 'Relatório sem destaque', entities: [] });
 });

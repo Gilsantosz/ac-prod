@@ -38,25 +38,10 @@ function deliveryAbsences(source, saved, allowed, shifts, cells) {
  });
 }
 
+// One renderer for every source: named people get their own topic and unnamed
+// rows stay as counts (a source without the individual-details contract).
 function deliveryMessageText(document, options) {
- const absences = document.absences;
- if (!absences.length || absences.every(item => item.name && ['falta', 'parcial', 'afastamento'].includes(item.type) && (item.type !== 'parcial' || item.hours > 0))) {
-  return buildManualReportText(document, { ...options, absenceSummaryOnly: false });
- }
- if (absences.every(item => !item.name)) return buildManualReportText(document, { ...options, absenceSummaryOnly: true });
- // The deployed manual renderer predates type "ausencia". Keep its production
- // format untouched and render this compatible absence section without calling
- // a nonexistent type label or inventing individual details for old aggregates.
- const lines = ['🔴 *ABSENTEÍSMO*'];
- for (const item of absences) {
-  if (!item.name) { lines.push(`▪️ ${item.cell_name} · ${item.shift}: ${item.count} ${item.count === 1 ? 'ocorrência' : 'ocorrências'} · Detalhes individuais não informados`); continue; }
-  const hours = item.type === 'parcial' && item.hours > 0 ? ` (${item.hours.toLocaleString('pt-BR')} h)` : '';
-  const ending = item.ended_on ? ` · Retorno: ${item.ended_on.split('-').reverse().join('/')}` : item.type === 'afastamento' ? ' · Em andamento' : '';
-  lines.push(`▪️ ${item.cell_name}: 1 ${absenceTypes[item.type]} — ${item.name} · ${item.shift}${hours} · ${item.reason}${ending}`);
- }
- const total = absences.reduce((sum, item) => sum + (item.count || 1), 0);
- lines.push(`📋 *Total: ${total} ${total === 1 ? 'ocorrência' : 'ocorrências'}*`);
- return buildManualReportText({ ...document, absences: [] }, { ...options, absenceSummaryOnly: false }) + '\n\n' + lines.join('\n');
+ return buildManualReportText(document, { ...options, absenceSummaryOnly: document.absences.every(item => !item.name) });
 }
 export function recordedProductionQuantity(entry) {
  const unit=String(entry.metric_unit || entry.unit_of_measure || 'pieces').toLowerCase();

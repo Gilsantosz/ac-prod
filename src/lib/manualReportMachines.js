@@ -1,4 +1,5 @@
 import { REPORT_FIELDS, REPORT_UNITS, normalizedName } from '@/lib/manualDailyReport';
+import { getProductionUnitForCell, normalizeProductionUnit } from '@/lib/productionUnitRules';
 
 // Seções do relatório manual que são máquinas de produção. Embalagem registra
 // totais (peças, capas), não máquinas; ATR e Linha Evidência são detalhes.
@@ -47,4 +48,39 @@ export function linkReportMachines(report, cells = [], machines = []) {
     return { ...row, machine_id: machine.id };
   });
   return changed ? { ...report, rows } : report;
+}
+
+/** Unidade da linha de uma máquina. O cadastro guarda "peças/metros/chapas" e o relatório
+ * usa códigos; o banco só aceita a unidade da célula (ou capas), então é ela que vale
+ * quando a máquina foi cadastrada com outra. */
+export function reportUnitForMachine(machine, cellName) {
+  const cellUnit = getProductionUnitForCell(cellName);
+  const unit = machine?.metric_unit ? normalizeProductionUnit(machine.metric_unit, cellUnit) : cellUnit;
+  return unit === 'covers' || unit === cellUnit ? unit : cellUnit;
+}
+
+/** Num relatório novo, cada máquina ativa cadastrada no setor já aparece como linha para
+ * apontar, sem precisar incluí-la à mão todo dia. Vale para as células que apontam por
+ * máquina (Coladeira, Seccionadora, Usinagem) e para as que não têm linha fixa (Furação,
+ * Marcenaria...). Células que apontam por total, como a Embalagem, ficam como estão. */
+export function withRegisteredMachines(report, cells = [], machines = []) {
+  if (!report?.rows) return report;
+  const rows = [...report.rows];
+  for (const machine of [...machines].sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'))) {
+    if (rows.length >= 100) break;
+    if (machine.active === false || !machine.id || !String(machine.name || '').trim()) continue;
+    const cell = cells.find((item) => item.active !== false && machineKey(item.name) === machineKey(machine.cell_name));
+    if (!cell) continue;
+    const fixed = REPORT_FIELDS.filter((field) => field.kind === 'production' && field.cellAliases.some((alias) => normalizedName(alias) === normalizedName(cell.name)));
+    if (fixed.length && !MACHINE_SECTIONS.has(fixed[0].section)) continue;
+    const taken = rows.some((row) => row.machine_id === machine.id
+      || (row.cell_id === cell.id && row.kind === 'production' && machineKey(row.label) === machineKey(machine.name)));
+    if (taken) continue;
+    const section = fixed[0]?.section || cell.name;
+    const row = { key: 'custom-' + machine.id, label: machine.name, section, cellAliases: [], unit: reportUnitForMachine(machine, cell.name),
+      kind: 'production', cell_id: cell.id, machine_id: machine.id, values: {}, total: '' };
+    const last = rows.map((item) => item.section).lastIndexOf(section);
+    rows.splice(last < 0 ? rows.length : last + 1, 0, row);
+  }
+  return rows.length === report.rows.length ? report : { ...report, rows };
 }
