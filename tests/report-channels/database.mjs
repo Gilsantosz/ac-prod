@@ -70,6 +70,50 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS=async(db,{A,B,admin,viewer,scope})=>{
  await scope(B);check(await scalar('SELECT public.telegram_manual_report_v1($1)',[saved.date])===null,'source sector isolated');
  await scope(A,'authenticated',admin);await denied('SELECT public.telegram_manual_report_v1($1)',[saved.date],'permission denied');
  await db.exec('RESET ROLE');
+ // Lista do dia para as mensagens automáticas: relatório salvo + afastamentos em aberto do
+ // cadastro + tipo e retorno da ausência do RH. A v1 continua igual.
+ const v1Before=await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.telegram_manual_report_v1(date)'::regprocedure");
+ await db.exec("CREATE TABLE private.manual_daily_report_absences(id uuid PRIMARY KEY,sector_id uuid NOT NULL,started_on date NOT NULL,ended_on date,body jsonb NOT NULL,revision integer NOT NULL DEFAULT 1);");
+ await db.exec("CREATE TABLE public.hr_absences(id uuid PRIMARY KEY,sector_id uuid NOT NULL,type text NOT NULL,starts_at timestamptz NOT NULL,expected_return_at timestamptz,actual_return_at timestamptz);");
+ const deliveryName=(await import('node:fs/promises')).readdir(new URL('../../supabase/migrations/',import.meta.url)).then(names=>names.find(name=>name.endsWith('_report_delivery_absences_v1.sql')));
+ const deliveryMigration=await read('../../supabase/migrations/'+await deliveryName);
+ await db.exec(deliveryMigration);await db.exec(deliveryMigration);checks++;
+ const leaveA='a0000000-0000-4000-8000-00000000000a',leaveB='a0000000-0000-4000-8000-00000000000b',leaveOld='a0000000-0000-4000-8000-00000000000c',leaveCancelled='a0000000-0000-4000-8000-00000000000d',hrId='b0000000-0000-4000-8000-00000000000a';
+ const leave=(id,name,started,ended,extra={})=>db.query('INSERT INTO private.manual_daily_report_absences(id,sector_id,started_on,ended_on,body) VALUES($1,$2,$3,$4,$5)',[id,A,started,ended,{id,name,cell_name:'Corte LSM',shift:'2º Turno',type:'afastamento',reason:'Licença registrada',...extra}]);
+ await leave(leaveA,'Leave saved',  '2026-10-01','2027-01-10');
+ await leave(leaveB,'Leave open',   '2026-10-20',null);
+ await leave(leaveOld,'PRIVATE_ENDED','2026-09-01','2026-10-25');
+ await leave(leaveCancelled,'PRIVATE_CANCELLED','2026-10-01',null,{cancelled:true});
+ await db.query('INSERT INTO private.manual_daily_report_absences(id,sector_id,started_on,ended_on,body) VALUES($1,$2,$3,$4,$5)',['a0000000-0000-4000-8000-00000000000e',B,'2026-10-01',null,{name:'PRIVATE_OTHER_SECTOR',cell_name:'Corte',shift:'1º Turno',type:'afastamento'}]);
+ await db.query("INSERT INTO public.hr_absences(id,sector_id,type,starts_at,expected_return_at) VALUES($1,$2,'afastamento','2026-10-10T11:00:00Z','2026-11-03T11:00:00Z')",[hrId,A]);
+ const withList={...saved,absences:[...saved.absences,
+  {id:leaveA,name:'Leave saved',cell_name:'Corte LSM',shift:'2º Turno',type:'afastamento',reason:'Old reason',started_on:'2026-10-01',ended_on:null},
+  {id:'hr/x',source:'hr_absence',source_refs:[{id:hrId,revision:1}],name:'HR person',cell_name:'Corte LSM',shift:'1º Turno',type:'ausencia',reason:'',started_on:saved.date,ended_on:null}]};
+ await db.query('UPDATE private.manual_daily_reports SET body=$1 WHERE sector_id=$2 AND productive_date=$3',[withList,A,saved.date]);
+ await scope(A);
+ const detailed=await scalar('SELECT public.telegram_manual_report_v2($1,true)',[saved.date]);
+ check(detailed.absenceDetails===true&&detailed.report.rows[0].total==='5','v2 keeps the saved production projection');
+ check(JSON.stringify(detailed.absences.map(x=>[x.name,x.type,x.shift,x.reason,x.ended_on]))===JSON.stringify([
+  ['PRIVATE_PERSON','falta','1º Turno','PRIVATE_MEDICAL_REASON',null],
+  ['Leave saved','afastamento','2º Turno','Licença registrada','2027-01-10'],
+  ['HR person','afastamento','1º Turno','','2026-11-03'],
+  ['Leave open','afastamento','2º Turno','Licença registrada',null]]),'saved absences, current leave dates, HR type and return, and the open leave missing from the saved report');
+ check(!/PRIVATE_(ENDED|CANCELLED|OTHER_SECTOR|NOTES|MESSAGE)/.test(JSON.stringify(detailed)),'ended, cancelled and foreign-sector leaves, notes and custom messages stay out');
+ check(Object.keys(detailed.absences[0]).sort().join()==='cell_id,cell_name,ended_on,hours,name,reason,shift,started_on,type','only the display fields leave SQL');
+ const counted=await scalar('SELECT public.telegram_manual_report_v2($1,false)',[saved.date]);
+ check(counted.absenceDetails===false&&!/PRIVATE_|Leave|HR person/.test(JSON.stringify(counted))&&counted.absences.reduce((sum,x)=>sum+x.count,0)===4,'without details only counts leave SQL, open leaves included');
+ const otherDay=await scalar('SELECT public.telegram_manual_report_v2($1,true)',['2026-10-26']);
+ check(otherDay.report===null&&otherDay.id===null&&JSON.stringify(otherDay.absences.map(x=>x.name))===JSON.stringify(['Leave open','Leave saved']),'a day without a saved report still brings the open leaves');
+ check(await scalar('SELECT public.telegram_manual_report_v2($1,true)',['2020-01-01'])===null,'nothing saved and no leave: null, as before');
+ await scope(B);check((await scalar('SELECT public.telegram_manual_report_v2($1,true)',[saved.date])).absences.every(x=>x.name==='PRIVATE_OTHER_SECTOR'),'each sector reads only its own leaves');
+ await scope(A,'authenticated',admin);await denied('SELECT public.telegram_manual_report_v2($1,true)',[saved.date],'permission denied');
+ await db.exec('RESET ROLE');
+ check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.telegram_manual_report_v1(date)'::regprocedure")===v1Before,'v1 untouched');
+ await db.exec(await read('../../supabase/rollbacks/'+await deliveryName));await db.exec(await read('../../supabase/rollbacks/'+await deliveryName));
+ check(await scalar("SELECT to_regprocedure('public.telegram_manual_report_v2(date,boolean)') IS NULL AND to_regprocedure('private.report_delivery_absences_v1(uuid,date)') IS NULL"),'rollback removes only the new functions');
+ await db.exec(deliveryMigration);checks++;
+ await db.query('UPDATE private.manual_daily_reports SET body=$1 WHERE sector_id=$2 AND productive_date=$3',[saved,A,saved.date]);
+ await db.exec('DELETE FROM private.manual_daily_report_absences');
  check(!await scalar("SELECT prosrc LIKE '%SET enabled=false%' FROM pg_proc WHERE oid='private.report_external_phone_guard()'::regprocedure"),'contact changes do not pause automation');
  check(!await scalar("SELECT prosrc LIKE '%SET enabled=false%' FROM pg_proc WHERE oid='private.telegram_secret(text,uuid,uuid,boolean)'::regprocedure"),'bot changes do not pause automation');
  // A supervisor can preview the intersection with a broader admin recipient.

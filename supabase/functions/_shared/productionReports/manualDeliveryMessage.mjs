@@ -86,14 +86,21 @@ export function manualDeliveryDocument(snapshot, saved, cells = []) {
   if (total>0) rows.push({key:`canonical-${cell.cell}-${cell.metric_unit}`,section:cell.cell,label:source?`${cell.cell} · demais apontamentos`:cell.cell,kind:'production',unit:cell.metric_unit,values,total:String(total)});
  }
  if ([...deducted.values()].some(value=>value>.001)) throw new Error('REPORT_MANUAL_SOURCE_CHANGED');
- const absences=deliveryAbsences(source,saved,allowed,shifts,cells);
+ // A lista do dia (v2) vem fora do relatório salvo: existe mesmo sem relatório, com os
+ // afastamentos em aberto. A fonte antiga traz as ausências dentro do relatório.
+ const absences=deliveryAbsences(Array.isArray(saved?.absences)&&snapshot.period.mode!=='closed_shift'?{absences:saved.absences}:source,saved,allowed,shifts,cells);
  return {date:snapshot.productiveDate,shift:shifts[0] || REPORT_SHIFTS[0],supervisors:Object.fromEntries(shifts.filter(s=>source?.supervisors?.[s]?.trim()).map(s=>[s,source.supervisors[s]])),rows,absences,
   ...(fullScope && source ? {evidencePattern:source.evidencePattern,atrLots:source.atrLots}:{}),
  };
 }
-export async function fetchManualDeliverySource(client, period) {
+// Banco ainda sem a função nova (migração pendente): a fonte antiga continua valendo.
+export const missingRpc = error => ['PGRST202','42883'].includes(error?.code);
+// Nomes no absenteísmo: ligado por padrão; a agenda pode desligar.
+export const deliveryAbsenceNames = schedule => schedule?.filter_snapshot?.include_absence_names !== false;
+export async function fetchManualDeliverySource(client, period, { details = false } = {}) {
  if (period.mode==='closed_shift') return null;
- const result=await client.rpc('telegram_manual_report_v1',{p_date:period.date});
+ let result=await client.rpc('telegram_manual_report_v2',{p_date:period.date,p_details:details===true});
+ if (result.error && missingRpc(result.error)) result=await client.rpc('telegram_manual_report_v1',{p_date:period.date});
  if (result.error) throw new Error('REPORT_MANUAL_SOURCE_UNAVAILABLE');
  return result.data;
 }
@@ -103,6 +110,6 @@ export function attachManualDeliveryMessage(snapshot, saved, cells) {
  return {...snapshot,messageFormat:MANUAL_DELIVERY_VERSION,manualDocument:document,manualMessageText:text,
   // Freeze cosmetic choices without changing the identity of accepted reports.
   deliveryPresentation:{textFooter:false,photoCaption:false},
-  manualSource:saved?{id:saved.id,revision:saved.revision,updated_at:saved.updated_at}:null,
+  manualSource:saved?.id?{id:saved.id,revision:saved.revision,updated_at:saved.updated_at}:null,
   hasRecordedProduction:document.rows.some(row=>rowTotal(row)>0)};
 }

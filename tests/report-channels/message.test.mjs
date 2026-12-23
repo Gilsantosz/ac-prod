@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attachManualDeliveryMessage} from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
+import {attachManualDeliveryMessage,deliveryAbsenceNames,fetchManualDeliverySource} from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
 import {renderTelegramReport,reportDeliveryParts} from '../../supabase/functions/_shared/telegramTransport.mjs';
 const date='2026-10-25',shifts=['1º Turno','2º Turno'];
 const cells=[{id:'cut',name:'Corte',active:true},{id:'pack',name:'Embalagem',active:true}];
@@ -93,4 +93,45 @@ test('an exact forbidden cell or ambiguous alias cannot expose a name through a 
  const result=attachManualDeliveryMessage(snapshot,source,registry);
  assert.equal(result.manualDocument.absences.length,0);
  assert.doesNotMatch(result.manualMessageText,/PRIVATE|ABSENTEÍSMO/);
+});
+
+test('lista do dia (v2): nomes, afastamento em aberto e retorno, também sem relatório salvo',()=>{
+ const list=[
+  {name:'Pessoa falta',type:'falta',reason:'Sem aviso',cell_id:'cut',cell_name:'Corte',shift:'1º Turno',started_on:date,ended_on:'2026-10-26'},
+  {name:'Pessoa afastada',type:'afastamento',reason:'Licença registrada',cell_id:'cut',cell_name:'Corte',shift:'2º Turno',started_on:'2026-10-01',ended_on:'2027-01-10'},
+  {name:'Sem data',type:'afastamento',reason:'',cell_name:'Corte',shift:'1º Turno',started_on:'2026-10-20',ended_on:null},
+  {name:'PRIVATE-OTHER-CELL',type:'afastamento',reason:'PRIVATE',cell_id:'pack',cell_name:'Embalagem',shift:'1º Turno'},
+ ];
+ // Com relatório salvo: as ausências velhas de dentro do relatório não são usadas quando a lista vem.
+ const withReport=attachManualDeliveryMessage(snapshot,{...structuredClone(saved),absences:list,absenceDetails:true},cells);
+ assert.ok(withReport.manualMessageText.includes('🔴 *ABSENTEÍSMO* — 1 ocorrência\n▪️ *Pessoa falta*\n  Corte · 1º Turno\n  Falta · Sem aviso\n'));
+ assert.ok(withReport.manualMessageText.includes('🟠 *AFASTAMENTOS* — 2 pessoas\n▪️ *Pessoa afastada*\n  Corte · 2º Turno\n  Motivo: Licença registrada\n  Retorno: 10/01/2027\n▪️ *Sem data*\n  Corte · 1º Turno\n  Motivo: Motivo não informado\n  Retorno: sem data registrada'));
+ assert.doesNotMatch(JSON.stringify(withReport),/PRIVATE|Retorno: 26\/10\/2026/);
+ assert.equal(withReport.manualSource.revision,2);
+ // Sem relatório salvo: a produção vem só dos apontamentos e o afastamento aparece do mesmo jeito.
+ const onlyLeaves=attachManualDeliveryMessage(snapshot,{id:null,revision:null,updated_at:null,report:null,absences:list,absenceDetails:true},cells);
+ assert.equal(onlyLeaves.manualSource,null);
+ assert.match(onlyLeaves.manualMessageText,/Pessoa afastada/);assert.doesNotMatch(onlyLeaves.manualMessageText,/demais apontamentos|Supervisor/);
+ // Sem autorização para detalhes (agenda desligou os nomes): só a contagem.
+ const counts=attachManualDeliveryMessage(snapshot,{...structuredClone(saved),absences:[{cell_name:'Corte',shift:'1º Turno',type:'falta',count:1},{cell_name:'Corte',shift:'2º Turno',type:'afastamento',count:1}],absenceDetails:false},cells);
+ assert.ok(counts.manualMessageText.includes('🔴 *ABSENTEÍSMO* — 2 ocorrências\n▪️ Corte · 1º Turno: 1 ocorrência\n▪️ Corte · 2º Turno: 1 ocorrência'));
+ assert.doesNotMatch(counts.manualMessageText,/Pessoa/);
+});
+
+test('fonte do Telegram: pede a v2 com ou sem nomes e volta à v1 se o banco ainda não a tem',async()=>{
+ const period={mode:'previous_day',date};
+ const calls=[];
+ const client=answers=>({rpc:async(name,args)=>{calls.push([name,args]);return answers[name];}});
+ assert.deepEqual(await fetchManualDeliverySource(client({telegram_manual_report_v2:{data:{id:'m',absences:[]}}}),period,{details:true}),{id:'m',absences:[]});
+ assert.deepEqual(calls,[['telegram_manual_report_v2',{p_date:date,p_details:true}]]);
+ calls.length=0;
+ assert.deepEqual(await fetchManualDeliverySource(client({telegram_manual_report_v2:{data:null,error:{code:'PGRST202'}},telegram_manual_report_v1:{data:{id:'old'}}}),period),{id:'old'});
+ assert.deepEqual(calls.map(call=>call[0]),['telegram_manual_report_v2','telegram_manual_report_v1']);
+ assert.equal(calls[0][1].p_details,false);
+ await assert.rejects(fetchManualDeliverySource(client({telegram_manual_report_v2:{data:null,error:{code:'42501'}}}),period),/REPORT_MANUAL_SOURCE_UNAVAILABLE/);
+ calls.length=0;
+ assert.equal(await fetchManualDeliverySource(client({}),{mode:'closed_shift',date}),null);assert.equal(calls.length,0);
+ // Nomes ligados por padrão; só o "não" explícito da agenda desliga.
+ assert.equal(deliveryAbsenceNames({filter_snapshot:{}}),true);assert.equal(deliveryAbsenceNames({}),true);
+ assert.equal(deliveryAbsenceNames({filter_snapshot:{include_absence_names:false}}),false);
 });

@@ -1,3 +1,4 @@
+import { missingRpc } from './productionReports/manualDeliveryMessage.mjs';
 import { fetchCanonicalReportData, buildReportSnapshot } from './productionReports/reportData.mjs';
 import { recipientMessagePreview, recipientReportType } from './productionReports/recipientMessagePreview.mjs';
 import { productionAlertsMessage } from './productionReports/productionAlertsMessage.mjs';
@@ -52,9 +53,11 @@ export async function buildRecipientDeliveryPreview(client: any, {
 
 async function recipientManualSource(client: any, { actor, sector, selection, cells, period }: any) {
   if (period.mode === 'closed_shift') return null;
-  const result = await client.rpc('report_recipient_manual_source_v1', { p_actor: actor, p_sector: sector,
-    p_profile: selection.profileId || null, p_contact: selection.contactId || null,
-    p_date: period.date, p_cells: cells, p_shifts: period.shifts });
+  const args = { p_actor: actor, p_sector: sector, p_profile: selection.profileId || null, p_contact: selection.contactId || null,
+    p_date: period.date, p_cells: cells, p_shifts: period.shifts };
+  // v2: lista do dia, com os afastamentos em aberto do cadastro. v1 enquanto a migração não chega.
+  let result = await client.rpc('report_recipient_manual_source_v2', args);
+  if (result.error && missingRpc(result.error)) result = await client.rpc('report_recipient_manual_source_v1', args);
   if (result.error) {
     const code = /^[A-Z0-9]{3,8}$/.test(result.error.code || '') ? result.error.code : 'UNKNOWN';
     const error = /^[A-Z][A-Z0-9_]{2,80}$/.test(result.error.message || '') ? result.error.message : 'REPORT_MANUAL_SOURCE_UNAVAILABLE';
