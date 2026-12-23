@@ -271,3 +271,66 @@
   .manual-block2 .manual-message-actions >* { width:100%; min-height:44px; }
   .manual-block2 .manual-message-actions >label { grid-column:1/-1; }
 }
+
+/* ===== Celular: ordem pelo uso, seções recolhidas, ações sempre à mão e toque de 44 px ===== */
+.manual-block2 .manual-section-row th { padding:0; background:transparent; border:0; }
+.manual-block2 .manual-section-row [role=button]:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+.manual-block2 .manual-section-row [role=button] { display:flex; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 10px; border:1px solid hsl(var(--border)/.6); border-radius:12px; background:hsl(var(--secondary)/.45); color:hsl(var(--foreground)); text-align:left; cursor:pointer; }
+.manual-block2 .manual-section-row [role=button] >span:not(.manual-section-text) { display:grid; place-items:center; flex:0 0 30px; width:30px; height:30px; border-radius:8px; }
+.manual-block2 .manual-section-row [role=button] >span:not(.manual-section-text) svg { width:17px; height:17px; }
+.manual-block2 .manual-section-row [role=button] >.manual-section-text { display:grid; flex:1; min-width:0; }
+.manual-block2 .manual-section-row [role=button] strong { font-size:13px; line-height:1.2; }
+.manual-block2 .manual-section-row [role=button] small { font-size:10.5px; color:hsl(var(--muted-foreground)); font-weight:500; }
+.manual-block2 .manual-section-row [role=button] >svg:last-child { width:18px; height:18px; flex-shrink:0; transition:transform .15s; }
+.manual-block2 .manual-section-row [role=button] >svg:last-child[data-open=true] { transform:rotate(180deg); }
+@media(prefers-reduced-motion:reduce) { .manual-block2 .manual-section-row [role=button] >svg:last-child { transition:none; } }
+@media(max-width:900px) {
+ /* Uma coluna só: o que mais se preenche vem primeiro. */
+ .manual-block2 .manual-editor-columns { display:flex; flex-direction:column; gap:12px; }
+ .manual-block2 :is(.manual-editor-primary,.manual-editor-secondary) { display:contents; }
+ .manual-block2 .manual-packaging-panel { order:1; }
+ .manual-block2 .manual-production-table { order:2; }
+ .manual-block2 #manual-add-resource { order:3; }
+ .manual-block2 .manual-absence-card { order:4; }
+ .manual-block2 .manual-bottom-cards { order:5; grid-template-columns:minmax(0,1fr); }
+ .manual-block2 .manual-goals-card { order:6; }
+ /* Todos os cartões na largura inteira: metas e "incluir outra célula" ficavam mais estreitos. */
+ .manual-block2 .manual-editor-columns >*,.manual-block2 :is(.manual-editor-primary,.manual-editor-secondary) >* { width:auto; max-width:none; align-self:stretch; justify-self:stretch; }
+}
+@media(max-width:600px) {
+ .manual-block2 .manual-report-entry-table tr.manual-section-row { display:block; padding:0; border:0; border-radius:0; background:transparent; }
+ .manual-block2 .manual-report-entry-table tr.manual-section-row th { display:block; padding:0; font-size:13px; }
+ /* Salvar e Gerar acompanham a rolagem numa barra flutuante. A área de rolagem já termina
+    acima do botão do assistente, então a barra não fica embaixo dele. */
+ .manual-block2 .manual-editor-footer:not([hidden]) { position:sticky; bottom:6px; z-index:20; display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; margin:0; padding:8px; background:hsl(var(--card)); border:1px solid hsl(var(--border)); border-radius:14px; box-shadow:0 8px 22px hsl(220 30% 10%/.16); }
+ .manual-block2 .manual-editor-footer >button { flex:1 1 0; min-width:0; min-height:48px; padding:6px 8px; font-size:11.5px; line-height:1.2; white-space:normal; }
+ .manual-block2 .manual-editor-footer >button svg { flex-shrink:0; margin-right:6px; }
+ .manual-block2 .manual-editor-footer >button:first-child { flex-grow:1.4; }
+ /* "Mais ações" fechado cabe na mesma linha; aberto, ganha a linha de baixo. */
+ .manual-block2 .manual-editor-footer >.manual-reload-details { order:3; flex:0 0 auto; align-self:center; margin:0; }
+ .manual-block2 .manual-editor-footer >.manual-reload-details[open] { flex:1 1 100%; }
+ .manual-block2 .manual-editor-footer >.manual-reload-details >summary { padding:13px 4px; font-size:11px; white-space:nowrap; }
+ /* A setinha do campo de supervisor ficava em cima do texto. */
+ .manual-block2 .supervisor-picker >input { padding-right:36px; text-overflow:ellipsis; }
+ .manual-block2 .supervisor-picker >button { min-width:32px; min-height:32px; display:grid; place-items:center; }
+ /* Campos do absenteísmo um embaixo do outro: rótulo de duas linhas desalinhava o par. */
+ .manual-block2 .manual-absence-add >.grid { grid-template-columns:minmax(0,1fr); }
+ .manual-block2 .manual-absence-add >.grid :is(select,input) { min-height:44px; }
+ /* Toque de 44 px no que era pequeno. */
+ .manual-block2 .manual-card-heading >button { min-height:44px; padding-inline:14px; }
+ .manual-block2 .manual-row-settings >summary { min-height:44px; padding-block:14px; box-sizing:border-box; }
+ .manual-block2 .manual-row-settings select { min-height:44px; }
+ /* Só o respiro vertical: trocar o display do summary esconderia a setinha de abrir. */
+ .manual-block2 :is(.manual-evidence-pattern,.manual-absence-add,.manual-absence-edit,.manual-support-details) >summary { padding-block:13px; }
+ /* Lotes em cartões: a tabela cortava as colunas da direita. */
+ .manual-block2 .manual-lots-table { min-width:0; border-collapse:separate; border-spacing:0; }
+ .manual-block2 .manual-lots-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+ .manual-block2 .manual-lots-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:2px 10px; padding:10px; margin-bottom:8px; border:1px solid hsl(var(--border)/.6); border-radius:12px; background:hsl(var(--secondary)/.25); }
+ .manual-block2 .manual-lots-table tbody :is(th,td) { display:block; height:auto; padding:2px 0; border:0; font-size:12px; }
+ .manual-block2 .manual-lots-table tbody :is(th,td)::before { content:attr(data-label); display:block; font-size:10px; font-weight:600; color:hsl(var(--muted-foreground)); }
+ .manual-block2 .manual-lots-table tbody th { font-size:14px; }
+ .manual-block2 .manual-lots-table tbody td[data-label=Andamento] { grid-column:1/-1; font-weight:600; }
+ .manual-block2 .manual-lots-table tbody td[colspan] { grid-column:1/-1; }
+ .manual-block2 .manual-lots-table tbody td[colspan]::before { content:none; }
+}
+

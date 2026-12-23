@@ -195,6 +195,37 @@ describe('manual production report interactions',()=>{
   await waitFor(()=>expect(screen.getByRole('table',{name:'Lotes em operação na data'})).toHaveTextContent('Não foi possível consultar os lotes agora.'));
   expect(screen.getByRole('button',{name:'Gerar relatório'})).not.toBeDisabled();
  });
+ it('no celular as seções de máquina abrem recolhidas, a que tem lançamento fica aberta, e o toque abre e fecha',async()=>{
+  const original=window.matchMedia;
+  window.matchMedia=query=>({matches:/max-width:\s*600px/.test(query),media:query,addEventListener:()=>{},removeEventListener:()=>{}});
+  try {
+   const base=mocks.command.getMockImplementation();const saved=newDailyReport('2026-10-21',cells);
+   const filled=saved.rows.find(row=>row.key==='s1');filled.values={'1º Turno':'12'};filled.total='12';
+   mocks.command.mockImplementation(async args=>({...await base(args),report:args.report||saved,revision:1}));
+   renderPanel();
+   const cut=await screen.findByRole('button',{name:/Seccionadora/});
+   expect(cut).toHaveAttribute('aria-expanded','true');expect(cut).toHaveTextContent('1 com lançamento');
+   expect(screen.getByLabelText('Biesse 1 · Seccionadora')).toHaveValue(12);
+   const edge=screen.getByRole('button',{name:/Coladeira/});
+   expect(edge).toHaveAttribute('aria-expanded','false');expect(edge).toHaveTextContent(/7 linhas$/);
+   expect(screen.queryByLabelText('Homag 1 · Coladeira')).not.toBeInTheDocument();
+   fireEvent.click(edge);
+   expect(screen.getByRole('button',{name:/Coladeira/})).toHaveAttribute('aria-expanded','true');
+   expect(screen.getByLabelText('Homag 1 · Coladeira')).toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:/Seccionadora/}));
+   expect(screen.queryByLabelText('Biesse 1 · Seccionadora')).not.toBeInTheDocument();
+   // Teclado: Enter e espaço também abrem e fecham.
+   fireEvent.keyDown(screen.getByRole('button',{name:/Seccionadora/}),{key:'Enter'});
+   expect(screen.getByLabelText('Biesse 1 · Seccionadora')).toBeInTheDocument();
+   fireEvent.keyDown(screen.getByRole('button',{name:/Seccionadora/}),{key:' '});
+   expect(screen.queryByLabelText('Biesse 1 · Seccionadora')).not.toBeInTheDocument();
+   // Embalagem não é seção de máquina e segue sempre visível; escolher uma seção no filtro mostra a lista direta.
+   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toBeInTheDocument();
+   fireEvent.change(screen.getByLabelText('Seção de produção do relatório'),{target:{value:'Usinagem'}});
+   expect(screen.queryByRole('button',{name:/Usinagem/})).not.toBeInTheDocument();
+   expect(screen.getByLabelText('Rover A · Usinagem')).toBeInTheDocument();
+  } finally { window.matchMedia=original; }
+ });
  it('shows only informed ATR columns and preserves the historical source text until Save',async()=>{
   const original=mocks.command.getMockImplementation();const saved=newDailyReport('2026-10-21',cells);saved.atrLots='15937 / 15940';
   mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:1}));
