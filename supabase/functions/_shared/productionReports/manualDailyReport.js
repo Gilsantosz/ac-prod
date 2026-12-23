@@ -138,6 +138,69 @@ export function manualReportDocument(report, { messageMode = 'day', shift = repo
     return { ...row, values: informed ? { [shift]: value } : {}, total: informed ? value : '' };
   }), absences: (report.absences || []).filter(absence => absence.shift === shift) };
 }
+const dateBR = value => String(value).split('-').reverse().join('/');
+const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+const ABSENCE_PLURALS = { falta: 'faltas', parcial: 'faltas parciais', afastamento: 'afastamentos', ausencia: 'ausências cadastradas' };
+const countLabel = (count, type) => `${count} ${count === 1 ? ABSENCE_TYPES[type].toLowerCase() : ABSENCE_PLURALS[type]}`;
+// Metas: uma célula por tópico e um turno por linha curta, para não quebrar no celular.
+export function goalBlockLines(goals = [], fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })) {
+  const entries = goals.filter(goal => Number(goal.target) > 0);
+  if (!entries.length) return [];
+  const lines = ['🎯 *METAS*'];
+  for (const key of [...new Set(entries.map(goal => `${goal.cell}|${goal.metric_unit}`))]) {
+    const group = entries.filter(goal => `${goal.cell}|${goal.metric_unit}` === key);
+    const repeated = entries.filter(goal => goal.cell === group[0].cell).some(goal => goal.metric_unit !== group[0].metric_unit);
+    lines.push(`▪️ *${group[0].cell}${repeated ? ` (${REPORT_UNITS[group[0].metric_unit]})` : ''}*`);
+    for (const goal of group) lines.push(goal.efficiencyTarget == null
+      ? `  ${goal.shift}: meta de ${fmt(goal.target)} ${REPORT_UNITS[goal.metric_unit]}`
+      : `  ${goal.shift}: ${fmt(goal.efficiencyTarget)}% de ${fmt(goal.target)} ${REPORT_UNITS[goal.metric_unit]}`);
+  }
+  return [...lines, ''];
+}
+// Absenteísmo e afastamentos ficam em blocos separados, uma pessoa por tópico e um dado por
+// linha. A data de retorno só aparece no afastamento: a falta do dia não tem "retorno".
+// Linha sem nome é um agregado (fonte sem autorização para detalhes individuais).
+export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
+  const valid = absences.filter(absence => Number(absence.count ?? 1) > 0);
+  if (!valid.length) return [];
+  const named = summaryOnly ? [] : valid.filter(absence => oneLine(absence.name));
+  const aggregates = new Map();
+  for (const absence of valid.filter(item => !named.includes(item))) {
+    const key = JSON.stringify([absence.cell_name, absence.shift]);
+    aggregates.set(key, { cell_name: absence.cell_name, shift: absence.shift, count: (aggregates.get(key)?.count || 0) + Number(absence.count ?? 1) });
+  }
+  const lines = [];
+  const person = absence => [`▪️ *${oneLine(absence.name)}*`, `  ${absence.cell_name} · ${absence.shift}`];
+  const dayOff = named.filter(absence => absence.type !== 'afastamento');
+  const counted = [...aggregates.values()];
+  if (dayOff.length || counted.length) {
+    const total = dayOff.length + counted.reduce((sum, item) => sum + item.count, 0);
+    lines.push(`🔴 *ABSENTEÍSMO* — ${total} ${total === 1 ? 'ocorrência' : 'ocorrências'}`);
+    for (const absence of dayOff) {
+      const type = absence.type === 'parcial' ? `Falta parcial${Number(absence.hours) > 0 ? ` (${fmt(absence.hours)} h)` : ''}` : ABSENCE_TYPES[absence.type] || ABSENCE_TYPES.falta;
+      const reason = oneLine(absence.reason);
+      lines.push(...person(absence), `  ${type}${reason ? ` · ${reason}` : ''}`);
+    }
+    for (const item of counted) lines.push(`▪️ ${item.cell_name} · ${item.shift}: ${item.count} ${item.count === 1 ? 'ocorrência' : 'ocorrências'}`);
+    if (dayOff.length) {
+      const breakdown = ['falta', 'parcial', 'ausencia'].map(type => [type, dayOff.filter(absence => absence.type === type).length]).filter(([, count]) => count);
+      if (breakdown.length > 1) lines.push(`📋 ${breakdown.map(([type, count]) => countLabel(count, type)).join(' · ')}`);
+    }
+    lines.push('');
+  }
+  const leaves = named.filter(absence => absence.type === 'afastamento');
+  if (leaves.length) {
+    lines.push(`🟠 *AFASTAMENTOS* — ${leaves.length} ${leaves.length === 1 ? 'pessoa' : 'pessoas'}`);
+    for (const absence of leaves) {
+      const reason = oneLine(absence.reason);
+      lines.push(...person(absence));
+      if (reason) lines.push(`  Motivo: ${reason}`);
+      lines.push(absence.ended_on ? `  Retorno: ${dateBR(absence.ended_on)}` : '  Retorno: sem data registrada');
+    }
+    lines.push('');
+  }
+  return lines;
+}
 export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false } = {}) {
   const report = manualReportDocument(source, { messageMode, shift });
   if (messageMode === 'custom') {
@@ -166,32 +229,8 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
     }
     lines.push('');
   }
-  if (withGoals) {
-    const entries = goals.filter(goal => Number(goal.target)>0 && (messageMode !== 'shift' || goal.shift === shift));
-    if (entries.length) lines.push('🎯 Metas', ...entries.map(goal => `▪️ ${goal.cell} · ${goal.shift} · Meta: ${fmt(goal.target)} ${REPORT_UNITS[goal.metric_unit]} · Atingimento: ${goal.efficiencyTarget == null ? '—' : fmt(goal.efficiencyTarget) + '%'}`), '');
-  }
-  const absences = report.absences || [];
-  if (absences.length && absenceSummaryOnly) {
-    const groups = new Map();
-    for (const absence of absences) {
-      const count = Number(absence.count ?? 1);
-      if (!(count > 0)) continue;
-      const key = JSON.stringify([absence.cell_name, absence.shift]);
-      const item = groups.get(key) || { ...absence, count: 0 };
-      item.count += count; groups.set(key, item);
-    }
-    const groupsList = [...groups.values()];
-    const total = groupsList.reduce((sum,item) => sum + item.count,0);
-    if (groupsList.length) lines.push('🔴 *ABSENTEÍSMO*', ...groupsList.map(item => `▪️ ${item.cell_name} · ${item.shift}: ${item.count} ${item.count === 1 ? 'ocorrência' : 'ocorrências'}`), `📋 *Total: ${total} ${total === 1 ? 'ocorrência' : 'ocorrências'}*`, '');
-  } else if (absences.length) {
-    lines.push('🔴 *ABSENTEÍSMO*', ...absences.map(absence => `▪️ ${absence.cell_name}: 1 ${ABSENCE_TYPES[absence.type].toLowerCase()} — ${absence.name} · ${absence.shift}${absence.type === 'parcial' ? ` (${fmt(absence.hours)} h)` : ''}${absence.reason ? ` · ${absence.reason}` : ''}${isRegisteredReportAbsence(absence) ? ' · Registro de ausência' : ''}${absence.ended_on ? ` · Retorno: ${absence.ended_on.split('-').reverse().join('/')}` : absence.type === 'afastamento' ? ' · Em andamento' : ''}`));
-    lines.push(`📋 *Total: ${absences.length} ${absences.length === 1 ? 'ocorrência' : 'ocorrências'}*`);
-    for (const [type, label] of Object.entries(ABSENCE_TYPES)) {
-      const count = absences.filter(absence => absence.type === type).length;
-      if (count) lines.push(`${count} ${count === 1 ? label.toLowerCase() : { falta: 'faltas', parcial: 'faltas parciais', afastamento: 'afastamentos', ausencia: 'ausências cadastradas' }[type]}`);
-    }
-    lines.push('');
-  }
+  if (withGoals) lines.push(...goalBlockLines(goals.filter(goal => messageMode !== 'shift' || goal.shift === shift), fmt));
+  lines.push(...absenceBlockLines(report.absences || [], { summaryOnly: absenceSummaryOnly, fmt }));
   if (report.evidencePattern?.trim() && report.evidencePattern.trim()!=='0') lines.push(`🟣 Linha Evidência · Padrão: ${report.evidencePattern}`);
   if (report.atrLots?.trim() && report.atrLots.trim()!=='0') lines.push(`📋 ATR · Lotes em operação: ${report.atrLots}`);
   if (report.notes?.trim() && report.notes.trim()!=='0') lines.push(`📝 Observações: ${report.notes}`);

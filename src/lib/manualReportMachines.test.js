@@ -1,6 +1,7 @@
+import { newDailyReport } from '@/lib/manualDailyReport';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-import { manualReportMachineCandidates, machineForReportRow, linkReportMachines } from './manualReportMachines';
+import { manualReportMachineCandidates, machineForReportRow, linkReportMachines, reportUnitForMachine, withRegisteredMachines } from './manualReportMachines';
 import { machineDayGoal } from './machineGoals';
 
 const cells = [{ id: 'bordo', name: 'Bordo' }, { id: 'corte', name: 'Corte' }, { id: 'usi', name: 'Usinagem CNC' }, { id: 'emb', name: 'Embalagem' }];
@@ -46,5 +47,44 @@ describe('observações do relatório como ocorrência', () => {
     const again = withNotesOccurrence(first, 'Texto alterado', cells);
     expect(again.notesOccurrence).toBe(first.notesOccurrence);
     expect(withNotesOccurrence({ notes: '' }, '   ', cells).notesOccurrence).toBeUndefined();
+  });
+});
+
+describe('máquinas cadastradas entram sozinhas no relatório novo', () => {
+  const cells = [{ id: 'bordo', name: 'Bordo', active: true }, { id: 'emb', name: 'Embalagem', active: true }, { id: 'fur', name: 'Furação ', active: true }, { id: 'old', name: 'Corte', active: false }];
+  const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const machines = [
+    { id: id(1), name: 'Homag 1', cell_name: 'Bordo', metric_unit: 'metros', active: true },
+    { id: id(2), name: 'Coladeira Nova', cell_name: 'bordo', metric_unit: 'peças', active: true },
+    { id: id(3), name: 'Furadeira 2', cell_name: 'Furação', metric_unit: 'peças', active: true },
+    { id: id(4), name: 'Seladora', cell_name: 'Embalagem', metric_unit: 'peças', active: true },
+    { id: id(5), name: 'Parada', cell_name: 'Bordo', metric_unit: 'metros', active: false },
+    { id: id(6), name: 'Serra', cell_name: 'Corte', metric_unit: 'chapas', active: true },
+  ];
+
+  it('usa a unidade da célula em código, mesmo com o cadastro em português ou divergente', () => {
+    expect(reportUnitForMachine({ metric_unit: 'metros' }, 'Bordo')).toBe('meters');
+    expect(reportUnitForMachine({ metric_unit: 'peças' }, 'Bordo')).toBe('meters');
+    expect(reportUnitForMachine({ metric_unit: 'peças' }, 'Furação')).toBe('pieces');
+    expect(reportUnitForMachine({ metric_unit: 'capas' }, 'Embalagem')).toBe('covers');
+    expect(reportUnitForMachine(null, 'Corte')).toBe('sheets');
+  });
+
+  it('acrescenta só a máquina ativa que ainda não tem linha, junto das irmãs, e não mexe no que aponta por total', () => {
+    const report = newDailyReport('2026-12-23', cells);
+    const next = withRegisteredMachines(report, cells, machines);
+    const added = next.rows.filter(row => row.key.startsWith('custom-'));
+    expect(added.map(row => [row.label, row.section, row.unit, row.cell_id, row.machine_id])).toEqual([
+      ['Coladeira Nova', 'Coladeira', 'meters', 'bordo', id(2)],
+      ['Furadeira 2', 'Furação ', 'pieces', 'fur', id(3)],
+    ]);
+    // Formato de chave que o banco aceita para linha fora do catálogo.
+    for (const row of added) expect(row.key).toMatch(/^custom-[0-9a-f-]{36}$/);
+    const sections = next.rows.map(row => row.section);
+    expect(sections.indexOf('Coladeira') + sections.filter(item => item === 'Coladeira').length - 1).toBe(next.rows.findIndex(row => row.label === 'Coladeira Nova'));
+    expect(next.rows.some(row => row.label === 'Seladora' || row.label === 'Parada' || row.label === 'Serra')).toBe(false);
+    expect(report.rows.some(row => row.key.startsWith('custom-'))).toBe(false);
+    // Repetir não duplica.
+    expect(withRegisteredMachines(next, cells, machines)).toBe(next);
   });
 });

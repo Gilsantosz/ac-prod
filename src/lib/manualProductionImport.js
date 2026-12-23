@@ -102,7 +102,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
   const totals = [], sections = [...new Set(rows.map(row => row.section))];
   let currentRow = null, currentLabel = '', currentShift = shift, explicitShift = false, section = '', absences = false;
   let itemBlock = false, sectionStart = 0, leroy = false;
-  let absenceBlock = null, absenceGroup = null;
+  let absenceBlock = null, absenceGroup = null, goalsBlock = false, absencePerson = null;
   const finishAbsenceGroup = () => {
     if (!absenceGroup) return;
     const group = absenceGroup;
@@ -117,7 +117,40 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       parseAbsence(`${group.cell}: 1 ${group.type} — ${person.name}${details.length ? ' · ' + details.join(' · ') : ''}`, group.shift, group.shiftExplicit, `${group.index}-${personIndex}`, result);
     }
   };
+  // Formato novo do Leo Flow: o nome num tópico e, nas linhas seguintes, "Célula · Turno",
+  // o tipo com a justificativa (ou "Motivo:") e, no afastamento, "Retorno:".
+  const finishAbsencePerson = () => {
+    if (!absencePerson) return;
+    const person = absencePerson;
+    absencePerson = null;
+    if (!person.cell) { result.errors.push(`Confira o Absenteísmo: ${person.name.slice(0, 200)}`); return; }
+    const parts = [person.name, person.shift + (person.hours ? ` (${person.hours} h)` : ''), person.reason, person.returns].filter(Boolean);
+    parseAbsence(`${person.cell}: 1 ${person.type} — ${parts.join(' · ')}`, currentShift, explicitShift && declaredShifts.size === 1, person.index, result);
+  };
+  const absencePersonLine = (line, index) => {
+    if (!absencePerson) {
+      if (line.includes(':') || !/^\p{L}[\p{L}\p{M}.' -]*$/u.test(line)) return false;
+      absencePerson = { name: line, index, type: absenceBlock.leaves ? 'afastamento' : 'falta', cell: '', shift: '', hours: '', reason: '', returns: '' };
+      return true;
+    }
+    const place = /^(.+?)\s+·\s+(.+)$/.exec(line);
+    if (!absencePerson.cell && place && shiftFor(place[2])) { absencePerson.cell = place[1].trim(); absencePerson.shift = place[2].trim(); return true; }
+    const returns = /^retorno\s*:\s*(.+)$/i.exec(line);
+    if (returns) { absencePerson.returns = /^\d/.test(returns[1]) ? `Retorno: ${returns[1].trim()}` : ''; return true; }
+    const reason = /^motivo\s*:\s*(.*)$/i.exec(line);
+    if (reason) { absencePerson.reason = reason[1].trim(); return true; }
+    const kind = /^(falta parcial|falta|afastamento|aus[eê]ncia cadastrada)\b\s*(?:\(([\d.,]+)\s*h\))?\s*(?:·\s*(.*))?$/i.exec(line);
+    if (kind && absencePerson.cell) {
+      const type = normalizedName(kind[1]);
+      absencePerson.type = type === 'falta parcial' ? 'falta parcial' : type === 'afastamento' ? 'afastamento' : 'falta';
+      absencePerson.hours = kind[2] || '';
+      absencePerson.reason = (kind[3] || '').replace(/\s*·\s*Registro de aus[eê]ncia$/i, '').trim();
+      return true;
+    }
+    return false;
+  };
   const finishAbsences = () => {
+    finishAbsencePerson();
     finishAbsenceGroup();
     if (!absenceBlock) return;
     const count = result.absences.length - absenceBlock.start;
@@ -172,18 +205,22 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     const evidence = /^(?:Linha Evid[eê]ncia\s*[·—–-]\s*)?Padr[aã]o\s*:\s*(.+)$/i.exec(line);
     if (evidence) { finishAbsenceGroup(); result.evidencePattern = evidence[1].trim(); continue; }
     if (/^observa[çc][oõ]es\s*:/i.test(line)) { finishAbsenceGroup(); result.notes = line.replace(/^observa[çc][oõ]es\s*:\s*/i, ''); continue; }
-    if (/^absenteismo\b/.test(name)) { finishAbsences(); absenceBlock = { start: result.absences.length, total: null, empty: false }; absences = true; currentRow = null; currentLabel = ''; continue; }
+    if (/^(?:absenteismo|afastamentos)\b/.test(name) && !/^afastamentos?\s*:/i.test(line)) { finishAbsences(); goalsBlock = false; absenceBlock = { start: result.absences.length, total: null, empty: false, leaves: /^afastamentos/.test(name) }; absences = true; currentRow = null; currentLabel = ''; continue; }
     const nextLeroy = /^seccionadora leroy(?: producao.*)?$/.test(name);
     // A machine number in this heading identifies the line, never production.
     const nextEvidence = /^linha evidencia(?: biesse ?4)?(?: producao.*)?$/.test(name);
     const nextSection = nextEvidence ? 'Linha Evidência' : nextLeroy ? 'Seccionadora' : sections.find(item => name === comparable(item) || name.startsWith(comparable(item) + ' producao'));
-    if (nextSection) { finishAbsences(); section = nextSection; currentRow = null; currentLabel = ''; absences = false; itemBlock = false; sectionStart = result.entries.length; leroy = nextLeroy; continue; }
+    // No bloco de metas o tópico é o nome da célula ("Embalagem"), não uma nova seção de produção.
+    if (goalsBlock && nextSection && !/ producao/.test(name)) continue;
+    if (nextSection) { finishAbsences(); goalsBlock = false; section = nextSection; currentRow = null; currentLabel = ''; absences = false; itemBlock = false; sectionStart = result.entries.length; leroy = nextLeroy; continue; }
     if (absences) {
       // Legacy production messages explicitly emit this line when nobody is
       // absent. It is a zero statement, never a person or a request to clear
       // absences already stored for another shift or an ongoing leave.
       if (/^(?:nenhum(?:a|as|s)?\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+(?:registrad[ao]s?|informad[ao]s?))?|sem\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+de absenteismo)?|0\s+(?:faltas?|ausencias?|ocorrencias?))$/.test(name)) { finishAbsenceGroup(); absenceBlock.empty = true; continue; }
       const total = /^total\s*:\s*(\d+)\s*(?:faltas?|ocorr[eê]ncias?|afastamentos?)\s*$/i.exec(line);
+      if (absencePerson && absencePersonLine(line, index)) continue;
+      finishAbsencePerson();
       if (total) {
         finishAbsenceGroup();
         if (absenceBlock.total != null && absenceBlock.total !== Number(total[1])) result.errors.push('Há totais diferentes no mesmo bloco de Absenteísmo. Confira a mensagem.');
@@ -198,11 +235,16 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
         } else if (/^\d+\s+(?:faltas?|afastamentos?|ocorrencias?)/.test(name)) {
           finishAbsenceGroup(); // Generated breakdown, never another person.
         } else if (absenceGroup) addAbsenceGroupNames(absenceGroup, line, result);
+        else if (/^.+ · .+:\s*\d+\s+ocorr[eê]ncias?$/i.test(line)) continue; // agregado sem nomes: nada a importar
+        else if (absencePersonLine(line, index)) continue;
         else parseAbsence(line, currentShift, explicitShift && declaredShifts.size === 1, index, result);
       }
       continue;
     }
-    if (/^(relatorio de producao|metas)/.test(name)) continue;
+    if (/^metas\b/.test(name)) { goalsBlock = true; currentRow = null; currentLabel = ''; continue; }
+    if (/^relatorio de producao/.test(name)) continue;
+    // Metas nunca são importadas: "1º Turno: 40% de 1.400 peças" não é produção.
+    if (goalsBlock) continue;
 
     const headingCandidates = rowCandidates(line, section, rows);
     if (headingCandidates.length === 1) { currentRow = headingCandidates[0]; currentLabel = currentRow.label; itemBlock = true; continue; }

@@ -13,7 +13,7 @@ import { ABSENCE_TYPES, REPORT_SHIFTS, REPORT_UNITS, REPORT_MESSAGE_MODES, isReg
 import { analyzeGoalProgress, summaryFromGoalProgress } from '@/lib/goalProgress';
 import { getProductionUnitForCell, normalizeProductionUnit } from '@/lib/productionUnitRules';
 import { fetchMachineGoals, machineDayGoal } from '@/lib/machineGoals';
-import { linkReportMachines, machineForReportRow } from '@/lib/manualReportMachines';
+import { linkReportMachines, machineForReportRow, reportUnitForMachine, withRegisteredMachines } from '@/lib/manualReportMachines';
 import { createManualDailyReportExport } from '@/lib/manualDailyReportExport';
 import { mergeDailyReport, mergeDailyReportSnapshot } from '@/lib/manualDailyReportMerge';
 import { filterManualReportPeople, manualReportPersonKey, sameManualReportPerson, manualReportCellOptions, manualReportCellOptionValue } from '@/lib/manualReportPeople';
@@ -88,7 +88,8 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   useEffect(() => {
     if (!snapshot.data || initialized.current) return;
     const data = snapshot.data;
-    let next = hydrateDailyReport(date, data);
+    // Relatório ainda não salvo: as máquinas cadastradas já entram como linhas.
+    let next = data.report ? hydrateDailyReport(date, data) : withRegisteredMachines(hydrateDailyReport(date, data), data.cells || [], data.machines || []);
     baseReport.current = next;
     const draft = storedDraft(draftKey);
     if (draft?.report?.date === date && Object.hasOwn(REPORT_MESSAGE_MODES, draft.messageMode)) setMessageMode(draft.messageMode);
@@ -189,7 +190,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
     try {
       const result = await snapshot.refetch({ throwOnError: true });
       const data = result.data;
-      const next = hydrateDailyReport(date, data);
+      const next = data.report ? hydrateDailyReport(date, data) : withRegisteredMachines(hydrateDailyReport(date, data), data.cells || [], data.machines || []);
       baseReport.current = next; latestDraft.current = null;
       setReport(next); setRevision(data.revision); pending.current = null; setDirty(false); setPreview(''); setConflictReport(null);
       try { localStorage.removeItem(draftKey); } catch { /* noop */ }
@@ -219,7 +220,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
     if (report.rows.length >= 100) { toast.info('O relatório permite até 100 linhas por data.'); return; }
     const cell = cells.find(c => c.id === extraCell);
     const machine = machines.find(m => m.id === extraMachine && sameCell(m.cell_name, cell?.name));
-    if (cell) edit(old => ({ ...old, rows: [...old.rows, { key:'custom-' + reportRequestId(), label:machine?.name || cell.name, section:cell.name, cell_id:cell.id, machine_id:machine?.id || null, unit:machine?.metric_unit || getProductionUnitForCell(cell.name), kind:'production',values:{},total:'' }] }));
+    if (cell) edit(old => ({ ...old, rows: [...old.rows, { key:'custom-' + reportRequestId(), label:machine?.name || cell.name, section:cell.name, cell_id:cell.id, machine_id:machine?.id || null, unit:reportUnitForMachine(machine, cell.name), kind:'production',values:{},total:'' }] }));
   };
   const editGoal = goal => {
     setSelected([]); edit(old => ({ ...old, shift:goal.shift }));
