@@ -118,17 +118,21 @@ test('lista do dia (v2): nomes, afastamento em aberto e retorno, também sem rel
  assert.doesNotMatch(counts.manualMessageText,/Pessoa/);
 });
 
-test('fonte do Telegram: pede a v2 com ou sem nomes e volta à v1 se o banco ainda não a tem',async()=>{
+test('fonte do Telegram: pede a v3 com ou sem nomes e volta à v2 e à v1 se o banco ainda não as tem',async()=>{
  const period={mode:'previous_day',date};
  const calls=[];
  const client=answers=>({rpc:async(name,args)=>{calls.push([name,args]);return answers[name];}});
- assert.deepEqual(await fetchManualDeliverySource(client({telegram_manual_report_v2:{data:{id:'m',absences:[]}}}),period,{details:true}),{id:'m',absences:[]});
- assert.deepEqual(calls,[['telegram_manual_report_v2',{p_date:date,p_details:true}]]);
+ const missing={data:null,error:{code:'PGRST202'}};
+ assert.deepEqual(await fetchManualDeliverySource(client({telegram_manual_report_v3:{data:{id:'m',absences:[],lots:[]}}}),period,{details:true}),{id:'m',absences:[],lots:[]});
+ assert.deepEqual(calls,[['telegram_manual_report_v3',{p_date:date,p_details:true}]]);
  calls.length=0;
- assert.deepEqual(await fetchManualDeliverySource(client({telegram_manual_report_v2:{data:null,error:{code:'PGRST202'}},telegram_manual_report_v1:{data:{id:'old'}}}),period),{id:'old'});
- assert.deepEqual(calls.map(call=>call[0]),['telegram_manual_report_v2','telegram_manual_report_v1']);
+ assert.deepEqual(await fetchManualDeliverySource(client({telegram_manual_report_v3:missing,telegram_manual_report_v2:{data:{id:'m',absences:[]}}}),period,{details:true}),{id:'m',absences:[]});
+ assert.deepEqual(calls,[['telegram_manual_report_v3',{p_date:date,p_details:true}],['telegram_manual_report_v2',{p_date:date,p_details:true}]]);
+ calls.length=0;
+ assert.deepEqual(await fetchManualDeliverySource(client({telegram_manual_report_v3:missing,telegram_manual_report_v2:missing,telegram_manual_report_v1:{data:{id:'old'}}}),period),{id:'old'});
+ assert.deepEqual(calls.map(call=>call[0]),['telegram_manual_report_v3','telegram_manual_report_v2','telegram_manual_report_v1']);
  assert.equal(calls[0][1].p_details,false);
- await assert.rejects(fetchManualDeliverySource(client({telegram_manual_report_v2:{data:null,error:{code:'42501'}}}),period),/REPORT_MANUAL_SOURCE_UNAVAILABLE/);
+ await assert.rejects(fetchManualDeliverySource(client({telegram_manual_report_v3:{data:null,error:{code:'42501'}}}),period),/REPORT_MANUAL_SOURCE_UNAVAILABLE/);
  calls.length=0;
  assert.equal(await fetchManualDeliverySource(client({}),{mode:'closed_shift',date}),null);assert.equal(calls.length,0);
  // Nomes ligados por padrão; só o "não" explícito da agenda desliga.
@@ -145,7 +149,11 @@ test('resumo por célula e setor: totais canônicos por célula e turno, sem má
  assert.match(text,/PRODUÇÃO POR CÉLULA — DO DIA/);
  assert.match(text,/▪️ \*Corte\*\n  1º Turno: 12 chapas\n  2º Turno: 8 chapas\n  Total: 20 chapas/);
  assert.match(text,/▪️ \*Embalagem \(peças\)\*\n  1º Turno: 800 peças\n▪️ \*Embalagem \(capas\)\*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas/);
- assert.match(text,/🧮 \*TOTAL DO SETOR\*\n▪️ \*Chapas\*[^▪]*Total: 20 chapas\n▪️ \*Peças\*\n  1º Turno: 800 peças\n▪️ \*Capas\*/);
+ // Cada unidade veio de uma célula só: o fecho repetiria os tópicos e não aparece.
+ assert.doesNotMatch(text,/TOTAL DO SETOR/);
+ const twoCells=structuredClone(wide);twoCells.summary.matrixByCell.push({cell:'Furação',metric_unit:'pieces',shifts:{'1º Turno':{realized:50},'2º Turno':{realized:25}}});
+ const summed=attachManualDeliveryMessage(twoCells,saved,[...cells,{id:'drill',name:'Furação',active:true}],{layout:'cells'}).manualMessageText;
+ assert.match(summed,/🧮 \*TOTAL DO SETOR\*\n▪️ \*Chapas\*[^▪]*Total: 20 chapas\n▪️ \*Peças\*\n  1º Turno: 850 peças\n  2º Turno: 25 peças\n  Total: 875 peças\n▪️ \*Capas\*/);
  assert.doesNotMatch(text,/Biesse 1|demais apontamentos|Seccionadora|METAS|2º Turno: 0/);
  // Escopo completo mantém os lotes ATR do relatório; rótulos de linha, notas e mensagens livres não entram.
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_(NOTE|CUSTOM|PACKAGING|UNSCOPED)/);
@@ -156,8 +164,10 @@ test('resumo por célula e setor: totais canônicos por célula e turno, sem má
 test('resumo de parte das células não chama o fecho de total do setor; um turno só vira resumo do turno',()=>{
  const some={...wide,filters:{shifts:['2º Turno'],cells:['Corte','Embalagem']}};
  const text=attachManualDeliveryMessage(some,null,[...cells,{id:'edge',name:'Bordo',active:true}],{layout:'cells'}).manualMessageText;
- assert.match(text,/PRODUÇÃO POR CÉLULA — DO TURNO/);assert.match(text,/TOTAL DAS CÉLULAS SELECIONADAS/);
- assert.doesNotMatch(text,/TOTAL DO SETOR|1º Turno|Total: /);
+ assert.match(text,/PRODUÇÃO POR CÉLULA — DO TURNO/);assert.doesNotMatch(text,/TOTAL D|1º Turno|Total: /);
+ const partial=structuredClone(some);partial.summary.matrixByCell.push({cell:'Furação',metric_unit:'covers',shifts:{'2º Turno':{realized:3}}});partial.filters.cells=['Corte','Embalagem','Furação'];
+ const partialText=attachManualDeliveryMessage(partial,null,[...cells,{id:'drill',name:'Furação',active:true},{id:'edge',name:'Bordo',active:true}],{layout:'cells'}).manualMessageText;
+ assert.match(partialText,/TOTAL DAS CÉLULAS SELECIONADAS\*\n▪️ \*Chapas\*\n  2º Turno: 8 chapas\n▪️ \*Capas\*\n  2º Turno: 8 capas/);assert.doesNotMatch(partialText,/TOTAL DO SETOR/);
  // Nome de célula com espaço no fim (existe no cadastro) não quebra o negrito do título.
  const spaced=structuredClone(some);spaced.filters.cells=['Corte ','Embalagem'];spaced.summary.matrixByCell[0].cell='Corte ';spaced.summary.byCellShift.forEach(item=>{if(item.cell==='Corte')item.cell='Corte ';});
  const spacedText=attachManualDeliveryMessage(spaced,null,[{id:'cut',name:'Corte ',active:true},cells[1]],{layout:'cells',goals:true}).manualMessageText;
@@ -184,3 +194,42 @@ test('agenda: formato e metas no texto ficam desligados por padrão e o formato 
  assert.deepEqual(attachManualDeliveryMessage(snapshot,saved,cells,{layout:'machines',goals:false}),attachManualDeliveryMessage(snapshot,saved,cells));
  assert.throws(()=>attachManualDeliveryMessage(snapshot,saved,cells,{layout:'outro'}),/formato da mensagem/);
 });
+// Lotes em operação: vêm do banco junto com o relatório (v3) e entram sozinhos na mensagem.
+const lot=(code,cellsOfLot,extra={})=>({batch_id:'b-'+code,code,cells:cellsOfLot,planned:2800,completed:140,percent:12.5,customers:12,orders:27,started_on:'2026-10-20',completed_on:null,status:'in_progress',customer:'PRIVATE_CUSTOMER',...extra});
+test('lotes em operação: só os que rodaram em célula e turno do escopo, com andamento e sem nome de cliente',()=>{
+ const lots=[lot('90001',[{cell:'Corte',shifts:['1º Turno','2º Turno']},{cell:'Embalagem',shifts:['1º Turno']}]),
+  lot('90002',[{cell:'Embalagem',shifts:['1º Turno']}]),
+  lot('90003',[{cell:'Corte',shifts:['3º Turno']}]),
+  lot('QA7',[{cell:'Corte ',shifts:['2º Turno']}],{planned:24,completed:24,percent:100,customers:1,orders:3,status:'completed',completed_on:'2026-10-25'})];
+ const result=attachManualDeliveryMessage(snapshot,{...saved,lots},cells),text=result.manualMessageText;
+ assert.match(text,/📦 \*LOTES EM OPERAÇÃO\* — 2 lotes\n▪️ \*Lote 90001\*\n  Células no dia: Corte\n  Andamento: 12,5%\n  Peças concluídas: 140 de 2\.800\n  Clientes: 12 · Pedidos: 27\n  Início: 20\/10\/2026\n▪️ \*Lote QA7\*\n  Células no dia: Corte\n  Andamento: 100%\n  Peças concluídas: 24 de 24\n  Clientes: 1 · Pedidos: 3\n  Início: 20\/10\/2026\n  Concluído em 25\/10\/2026\n/);
+ assert.doesNotMatch(text,/90002|90003|Embalagem[^\n]*\n  Andamento/);
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE_CUSTOMER|b-90001/);
+ assert.deepEqual(result.manualDocument.lots.map(item=>[item.code,item.cells]),[['90001',[{cell:'Corte',shifts:['1º Turno','2º Turno']}]],['QA7',[{cell:'Corte ',shifts:['2º Turno']}]]]);
+ // O bloco fica entre a produção/metas e as ausências.
+ assert.ok(text.indexOf('LOTES EM OPERAÇÃO')>text.indexOf('chapas')&&text.indexOf('LOTES EM OPERAÇÃO')<text.indexOf('ABSENTEÍSMO'));
+ assert.ok(renderTelegramReport(result).every(part=>part.text.length<=4096));
+});
+test('lotes em operação: mensagem de um turno, resumo por célula, fonte antiga e fechamento de turno',()=>{
+ const lots=[lot('90001',[{cell:'Corte',shifts:['1º Turno','2º Turno']}]),lot('90004',[{cell:'Corte',shifts:['2º Turno']}])];
+ const oneShift={...snapshot,filters:{shifts:['1º Turno'],cells:['Corte']}};
+ const shiftText=attachManualDeliveryMessage(oneShift,{...saved,lots},cells).manualMessageText;
+ assert.match(shiftText,/📦 \*LOTES EM OPERAÇÃO\* — 1 lote\n▪️ \*Lote 90001\*\n  Células no turno: Corte\n/);assert.doesNotMatch(shiftText,/90004/);
+ const summary=attachManualDeliveryMessage(snapshot,{...saved,lots},cells,{layout:'cells'}).manualMessageText;
+ assert.match(summary,/PRODUÇÃO POR CÉLULA/);assert.match(summary,/LOTES EM OPERAÇÃO\* — 2 lotes/);
+ // Sem relatório salvo, só com os lotes do dia.
+ const only=attachManualDeliveryMessage(snapshot,{id:null,revision:null,updated_at:null,report:null,absences:[],absenceDetails:true,lots},cells);
+ assert.match(only.manualMessageText,/12 chapas/);assert.match(only.manualMessageText,/Lote 90004/);assert.equal(only.manualSource,null);
+ // Banco antigo (sem lotes) e fechamento de turno: nada muda no documento.
+ assert.deepEqual(attachManualDeliveryMessage(snapshot,{...saved,lots:[]},cells),attachManualDeliveryMessage(snapshot,saved,cells));
+ const closed=attachManualDeliveryMessage({...snapshot,period:{mode:'closed_shift'}},{...saved,lots},cells);
+ assert.equal(closed.manualDocument.lots,undefined);assert.doesNotMatch(closed.manualMessageText,/LOTES EM OPERAÇÃO/);
+});
+test('lotes em operação: muitos lotes fecham com a contagem do que ficou de fora; lote sem peças não inventa percentual',()=>{
+ const many=Array.from({length:15},(_,index)=>lot('L'+String(index+1).padStart(2,'0'),[{cell:'Corte',shifts:['1º Turno']}]));
+ many[0]={...many[0],planned:0,completed:0,percent:0,customers:0,orders:0,started_on:null,status:'closed'};
+ const text=attachManualDeliveryMessage(snapshot,{...saved,lots:many},cells).manualMessageText;
+ assert.match(text,/LOTES EM OPERAÇÃO\* — 15 lotes\n▪️ \*Lote L01\*\n  Células no dia: Corte\n  Andamento: sem peças planejadas\n  Encerrado\n▪️ \*Lote L02\*/);
+ assert.match(text,/▪️ \*Lote L12\*[^▪]*… e mais 3 lotes em operação\.\n/);assert.doesNotMatch(text,/Lote L13/);
+});
+

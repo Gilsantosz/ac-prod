@@ -55,8 +55,10 @@ async function recipientManualSource(client: any, { actor, sector, selection, ce
   if (period.mode === 'closed_shift') return null;
   const args = { p_actor: actor, p_sector: sector, p_profile: selection.profileId || null, p_contact: selection.contactId || null,
     p_date: period.date, p_cells: cells, p_shifts: period.shifts };
-  // v2: lista do dia, com os afastamentos em aberto do cadastro. v1 enquanto a migração não chega.
-  let result = await client.rpc('report_recipient_manual_source_v2', args);
+  // v3: v2 mais os lotes em operação no dia. v2: lista do dia, com os afastamentos em aberto
+  // do cadastro. A anterior vale enquanto a migração da mais nova não chega.
+  let result = await client.rpc('report_recipient_manual_source_v3', args);
+  if (result.error && missingRpc(result.error)) result = await client.rpc('report_recipient_manual_source_v2', args);
   if (result.error && missingRpc(result.error)) result = await client.rpc('report_recipient_manual_source_v1', args);
   if (result.error) {
     const code = /^[A-Z0-9]{3,8}$/.test(result.error.code || '') ? result.error.code : 'UNKNOWN';

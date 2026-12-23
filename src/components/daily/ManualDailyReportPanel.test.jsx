@@ -1,10 +1,11 @@
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newDailyReport, REPORT_SHIFTS } from '@/lib/manualDailyReport';
-const mocks=vi.hoisted(()=>({command:vi.fn(),read:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
+const mocks=vi.hoisted(()=>({command:vi.fn(),read:vi.fn(),lots:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
+vi.mock('@/lib/manualReportLots',()=>({fetchManualReportLots:mocks.lots,LOT_STATUS_LABELS:{in_progress:'Em produção',completed:'Concluído',closed:'Encerrado'}}));
 vi.mock('@/lib/manualReportImageText',()=>({readManualReportImage:mocks.read}));
 vi.mock('@/lib/manualDailyReportService',()=>({manualReportCommand:mocks.command,reportRequestId:()=>crypto.randomUUID()}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{}}));
@@ -23,6 +24,7 @@ function renderPanel(Component=Panel) {
 }
 beforeEach(()=>{
  localStorage.clear(); mocks.write=true;
+ mocks.lots.mockReset();mocks.lots.mockResolvedValue({lots:[],unavailable:false});
  mocks.command.mockReset();
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
 });
@@ -158,6 +160,38 @@ describe('manual production report interactions',()=>{
   expect(saved.rows.find(row=>row.key==='emb')).toMatchObject({total:'140',values:{'1º Turno':'80','2º Turno':'60'}});
   expect(saved.supervisors['2º Turno']).toBe('Gil');
   expect(saved.notes).toBe('Observação preservada');
+ });
+ it('mostra os lotes em operação vindos do sistema e leva o andamento para a mensagem, sem digitar',async()=>{
+  mocks.lots.mockResolvedValue({unavailable:false,lots:[
+   {batch_id:'b1',code:'90001',cells:[{cell:'Corte',shifts:['1º Turno','2º Turno']},{cell:'Bordo',shifts:['2º Turno']}],planned:2800,completed:140,percent:12.5,customers:12,orders:27,started_on:'2026-10-15',completed_on:null,status:'in_progress',customer:null},
+   {batch_id:'b2',code:'QA7',cells:[{cell:'Corte',shifts:['1º Turno']}],planned:24,completed:24,percent:100,customers:1,orders:3,started_on:'2026-10-20',completed_on:'2026-10-21',status:'completed',customer:'Cliente Exemplo'}]});
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  await waitFor(()=>expect(within(table).getAllByRole('row')).toHaveLength(3));
+  expect(mocks.lots).toHaveBeenCalledWith(expect.objectContaining({date:'2026-10-21'}));
+  const rows=within(table).getAllByRole('row');
+  expect(within(rows[0]).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Lote','Clientes','Células no dia','Início','Situação','Andamento']);
+  expect(rows[1]).toHaveTextContent('90001');expect(within(rows[1]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['12 clientes','Corte, Bordo','15/10/2026','Em produção','12,5% · 140 de 2.800 peças']);
+  expect(within(rows[2]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Cliente Exemplo','Corte','20/10/2026','Concluído em 21/10/2026','100% · 24 de 24 peças']);
+  // Sem texto digitado, a tabela manual não aparece; o campo livre continua disponível.
+  expect(screen.queryByRole('table',{name:'Lotes informados no ATR'})).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Lotes em operação no ATR')).toHaveValue('');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  const message=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
+  expect(message).toContain('📦 *LOTES EM OPERAÇÃO* — 2 lotes\n▪️ *Lote 90001*\n  Células no dia: Corte, Bordo\n  Andamento: 12,5%\n  Peças concluídas: 140 de 2.800\n  Clientes: 12 · Pedidos: 27\n  Início: 15/10/2026');
+  expect(message).toContain('  Concluído em 21/10/2026');expect(message).not.toContain('Cliente Exemplo');
+  // Os lotes são leitura do sistema: nada deles é gravado no relatório.
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.lots).toBeUndefined();
+ });
+ it('sem lote no dia ou com a consulta indisponível o relatório segue normalmente',async()=>{
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  await waitFor(()=>expect(table).toHaveTextContent('Nenhum lote teve apontamento nesta data.'));
+  cleanup();mocks.lots.mockResolvedValue({lots:[],unavailable:true});
+  renderPanel();
+  await waitFor(()=>expect(screen.getByRole('table',{name:'Lotes em operação na data'})).toHaveTextContent('Não foi possível consultar os lotes agora.'));
+  expect(screen.getByRole('button',{name:'Gerar relatório'})).not.toBeDisabled();
  });
  it('shows only informed ATR columns and preserves the historical source text until Save',async()=>{
   const original=mocks.command.getMockImplementation();const saved=newDailyReport('2026-10-21',cells);saved.atrLots='15937 / 15940';
