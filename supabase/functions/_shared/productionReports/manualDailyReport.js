@@ -201,6 +201,39 @@ export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = va
   }
   return lines;
 }
+export const MAX_REPORT_LOTS = 12;
+const LOT_STATUS = { completed: 'Concluído', closed: 'Encerrado' };
+const lotDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? dateBR(value) : '';
+// As células em que o lote rodou; em mensagem de um turno, só as daquele turno.
+export function reportLots(lots = [], shift = null) {
+  const list = [];
+  for (const lot of Array.isArray(lots) ? lots : []) {
+    const code = oneLine(lot?.code);
+    const cells = [...new Set((lot?.cells || []).filter(item => oneLine(item?.cell) && (!shift || (item.shifts || []).includes(shift))).map(item => oneLine(item.cell)))];
+    if (code && cells.length) list.push({ ...lot, code, cells });
+  }
+  return list;
+}
+// Lotes em operação: vêm dos apontamentos do dia (lote geral, células e turnos) com o andamento
+// atual do lote. Um lote por tópico e um dado por linha. O percentual é o das operações do
+// lote; as peças concluídas vão em linha própria para os dois números não se confundirem.
+export function lotBlockLines(lots = [], { shift = null, fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
+  const list = reportLots(lots, shift);
+  if (!list.length) return [];
+  const lines = [`📦 *LOTES EM OPERAÇÃO* — ${list.length} ${list.length === 1 ? 'lote' : 'lotes'}`];
+  for (const lot of list.slice(0, MAX_REPORT_LOTS)) {
+    lines.push(`▪️ *Lote ${lot.code}*`, `  ${shift ? 'Células no turno' : 'Células no dia'}: ${lot.cells.join(', ')}`);
+    if (Number(lot.planned) > 0) lines.push(`  Andamento: ${fmt(Number(lot.percent) || 0)}%`, `  Peças concluídas: ${fmt(Number(lot.completed) || 0)} de ${fmt(lot.planned)}`);
+    else lines.push('  Andamento: sem peças planejadas');
+    const scope = [Number(lot.customers) > 0 ? `Clientes: ${fmt(lot.customers)}` : '', Number(lot.orders) > 0 ? `Pedidos: ${fmt(lot.orders)}` : ''].filter(Boolean);
+    if (scope.length) lines.push(`  ${scope.join(' · ')}`);
+    if (lotDay(lot.started_on)) lines.push(`  Início: ${lotDay(lot.started_on)}`);
+    if (LOT_STATUS[lot.status]) lines.push(`  ${LOT_STATUS[lot.status]}${lotDay(lot.completed_on) ? ` em ${lotDay(lot.completed_on)}` : ''}`);
+  }
+  const rest = list.length - MAX_REPORT_LOTS;
+  if (rest > 0) lines.push(`… e mais ${rest} ${rest === 1 ? 'lote' : 'lotes'} em operação.`);
+  return [...lines, ''];
+}
 export const REPORT_LAYOUTS = { machines: 'Por máquina', cells: 'Resumo por célula e setor' };
 const UNIT_TITLES = { meters: 'Metros', sheets: 'Chapas', pieces: 'Peças', covers: 'Capas', units: 'Unidades' };
 // Resumo por célula e setor: soma as linhas de produção de cada célula (os detalhes, como
@@ -234,7 +267,8 @@ export function cellSummaryLines(rows = [], { cells = [], scope = 'DO DIA', tota
     lines.push(...block(shared ? `${group.cell} (${REPORT_UNITS[group.unit]})` : group.cell, group));
   }
   lines.push('');
-  if (list.length > 1) {
+  // O fecho só existe quando soma alguma coisa: com uma célula por unidade ele repetiria os tópicos.
+  if (list.some(group => list.some(other => other !== group && other.unit === group.unit))) {
     const totals = new Map();
     for (const group of list) {
       const total = totals.get(group.unit) || { unit: group.unit, values: {} };
@@ -247,7 +281,7 @@ export function cellSummaryLines(rows = [], { cells = [], scope = 'DO DIA', tota
   }
   return lines;
 }
-export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false, layout = 'machines', cells = [] } = {}) {
+export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false, layout = 'machines', cells = [], lots = source.lots } = {}) {
   const report = manualReportDocument(source, { messageMode, shift });
   if (messageMode === 'custom') {
     const message = report.customMessages?.[shift];
@@ -278,6 +312,7 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
     lines.push('');
   }
   if (withGoals) lines.push(...goalBlockLines(goals.filter(goal => messageMode !== 'shift' || goal.shift === shift), fmt));
+  lines.push(...lotBlockLines(lots, { shift: messageMode === 'shift' ? shift : null, fmt }));
   lines.push(...absenceBlockLines(report.absences || [], { summaryOnly: absenceSummaryOnly, fmt }));
   if (report.evidencePattern?.trim() && report.evidencePattern.trim()!=='0') lines.push(`🟣 Linha Evidência · Padrão: ${report.evidencePattern}`);
   if (report.atrLots?.trim() && report.atrLots.trim()!=='0') lines.push(`📋 ATR · Lotes em operação: ${report.atrLots}`);

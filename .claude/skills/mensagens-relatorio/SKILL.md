@@ -64,7 +64,8 @@ mais de um turno, e o fecho `TOTAL DO SETOR` por unidade de medida. Regras do re
   formato por máquina.
 - **Unidades diferentes nunca são somadas.** Célula com duas unidades vira dois tópicos
   (`Embalagem (peças)`, `Embalagem (capas)`).
-- O fecho só aparece com mais de um tópico. Em mensagem que cobre parte das células
+- O fecho só aparece quando alguma unidade soma mais de uma célula (senão repetiria os
+  tópicos); aí ele traz todas as unidades. Em mensagem que cobre parte das células
   (`partialScope` no documento) o título é `TOTAL DAS CÉLULAS SELECIONADAS`.
 - No envio automático o resumo usa só os totais canônicos por célula (`matrixByCell`); as linhas
   do relatório salvo não entram. Cabeçalho, metas, ausências e afastamentos são os mesmos.
@@ -77,13 +78,36 @@ Metas no texto do Telegram: `filter_snapshot.include_goals === true` (desligado 
 `deliveryGoals` lê `summary.byCellShift` e só leva célula e turno com produção e meta comparável;
 com medição pendente vai a meta sem percentual. O bloco é o mesmo `goalBlockLines` do manual.
 
+## Lotes em operação
+
+O cartão "Lotes em operação" do relatório manual e o bloco `📦 LOTES EM OPERAÇÃO` da mensagem
+vêm do sistema, não de digitação: `private.report_lots_in_operation_v1(setor, data)` devolve os
+lotes gerais com apontamento válido na data (`production_entries.pcp_import_batch_id`), as
+células e os turnos em que rodaram e o andamento atual do lote (`promob_import_batches`).
+
+- Tela: `public.get_manual_report_lots_v1(data)` via `src/lib/manualReportLots.js`. A consulta é à
+  parte e nunca segura o relatório: falhou, a tela avisa e segue. Nada dos lotes é gravado no
+  relatório salvo.
+- Telegram: `telegram_manual_report_v3` (= v2 + `lots`). WhatsApp e prévia:
+  `report_recipient_manual_source_v3`, que só deixa passar lote, célula e turno autorizados.
+  O servidor tenta v3, depois v2, depois v1 (`missingRpc`).
+- Mensagem: `lotBlockLines` (um lote por tópico; células do dia ou do turno; `Andamento` é o
+  percentual das operações e `Peças concluídas` vai em linha própria; até `MAX_REPORT_LOTS`
+  lotes e a contagem do resto). Fica depois da produção e das metas, antes das ausências.
+- **Nome de cliente não vai para mensagem**: só a quantidade de clientes e de pedidos. Na tela
+  aparece o nome quando o lote tem um cliente só.
+- O texto livre `atrLots` continua existindo como complemento ("Informar outros lotes"), para
+  lote sem apontamento no sistema, e sai na linha `📋 ATR · Lotes em operação: …`.
+- O relatório manual **não** baixa peça em lote: o andamento vem da Coleta e da baixa manual
+  por lote (`/entrada-manual`). As quantidades digitadas por máquina não têm lote.
+
 ## Importador de mensagens
 
 `src/lib/manualProductionImport.js` lê mensagens coladas, inclusive as geradas aqui. Ao mudar
 o texto: o bloco de metas é ignorado (`goalsBlock`), o formato novo de ausências é lido por
 `absencePersonLine` e o antigo (`Célula: 1 falta — Nome · Turno · motivo`) continua valendo.
 Há teste de ida e volta em `src/lib/manualDailyReport.test.js`.
-O resumo por célula e setor **não é importável** (são totais, não lançamentos): o importador
+O bloco dos lotes em operação é pulado como o das metas. O resumo por célula e setor **não é importável** (são totais, não lançamentos): o importador
 responde com um erro claro em vez de adivinhar a máquina.
 
 ## Máquinas no relatório manual

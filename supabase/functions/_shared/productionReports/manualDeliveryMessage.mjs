@@ -59,6 +59,16 @@ function deliveryGoals(snapshot, allowed, shifts) {
   .sort((a,b)=>a.cell.localeCompare(b.cell,'pt-BR') || a.metric_unit.localeCompare(b.metric_unit) || shifts.indexOf(a.shift)-shifts.indexOf(b.shift));
 }
 
+// Lotes do dia dentro do escopo: só os que rodaram em célula e turno autorizados, e só
+// essas células e turnos aparecem. O andamento é o do lote inteiro.
+function deliveryLots(list, allowed, shifts) {
+ const permitted = new Set(allowed.map(cellKey));
+ return (Array.isArray(list) ? list : []).map(lot => ({ code: lot.code, planned: lot.planned, completed: lot.completed, percent: lot.percent,
+  customers: lot.customers, orders: lot.orders, started_on: lot.started_on, completed_on: lot.completed_on, status: lot.status,
+  cells: (lot.cells || []).filter(item => permitted.has(cellKey(item.cell))).map(item => ({ cell: item.cell, shifts: (item.shifts || []).filter(shift => shifts.includes(shift)) })).filter(item => item.shifts.length),
+ })).filter(lot => lot.code && lot.cells.length);
+}
+
 // Build the authorized recipient document before freezing it. Individual
 // absences require the explicit scoped-source contract; unrelated cells,
 // free notes, custom messages and internal people identifiers are discarded.
@@ -99,10 +109,12 @@ export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = '
  if ([...deducted.values()].some(value=>value>.001)) throw new Error('REPORT_MANUAL_SOURCE_CHANGED');
  // A lista do dia (v2) vem fora do relatório salvo: existe mesmo sem relatório, com os
  // afastamentos em aberto. A fonte antiga traz as ausências dentro do relatório.
+ const lots=snapshot.period.mode==='closed_shift' ? [] : deliveryLots(saved?.lots,allowed,shifts);
  const absences=deliveryAbsences(Array.isArray(saved?.absences)&&snapshot.period.mode!=='closed_shift'?{absences:saved.absences}:source,saved,allowed,shifts,cells);
  return {date:snapshot.productiveDate,shift:shifts[0] || REPORT_SHIFTS[0],supervisors:Object.fromEntries(shifts.filter(s=>source?.supervisors?.[s]?.trim()).map(s=>[s,source.supervisors[s]])),rows,absences,
   ...(fullScope && source ? {evidencePattern:source.evidencePattern,atrLots:source.atrLots}:{}),
   ...(layout==='cells' && !fullScope ? {partialScope:true}:{}),
+  ...(lots.length ? {lots}:{}),
   ...(goals ? {goals:deliveryGoals(snapshot,allowed,shifts)}:{}),
  };
 }
@@ -112,7 +124,9 @@ export const missingRpc = error => ['PGRST202','42883'].includes(error?.code);
 export const deliveryAbsenceNames = schedule => schedule?.filter_snapshot?.include_absence_names !== false;
 export async function fetchManualDeliverySource(client, period, { details = false } = {}) {
  if (period.mode==='closed_shift') return null;
- let result=await client.rpc('telegram_manual_report_v2',{p_date:period.date,p_details:details===true});
+ // v3 = v2 + lotes em operação no dia. Banco ainda sem a mais nova: vale a anterior.
+ let result=await client.rpc('telegram_manual_report_v3',{p_date:period.date,p_details:details===true});
+ if (result.error && missingRpc(result.error)) result=await client.rpc('telegram_manual_report_v2',{p_date:period.date,p_details:details===true});
  if (result.error && missingRpc(result.error)) result=await client.rpc('telegram_manual_report_v1',{p_date:period.date});
  if (result.error) throw new Error('REPORT_MANUAL_SOURCE_UNAVAILABLE');
  return result.data;

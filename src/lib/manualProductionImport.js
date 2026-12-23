@@ -246,7 +246,8 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       if (!result.errors.some(item => item.startsWith('Esta mensagem é um resumo'))) result.errors.push('Esta mensagem é um resumo por célula e setor. Para importar, use a mensagem detalhada por máquina.');
       goalsBlock = true; currentRow = null; currentLabel = ''; continue;
     }
-    if (/^metas\b/.test(name)) { goalsBlock = true; currentRow = null; currentLabel = ''; continue; }
+    // Metas e lotes em operação são leitura do sistema, não lançamento: o bloco é pulado.
+    if (/^(?:metas|lotes em operacao)\b/.test(name)) { goalsBlock = true; currentRow = null; currentLabel = ''; continue; }
     if (/^relatorio de producao/.test(name)) continue;
     // Metas nunca são importadas: "1º Turno: 40% de 1.400 peças" não é produção.
     if (goalsBlock) continue;

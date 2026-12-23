@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { REPORT_FIELDS, REPORT_SHIFTS, newDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText } from './manualDailyReport';
+import { REPORT_FIELDS, REPORT_SHIFTS, newDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText, lotBlockLines, reportLots, MAX_REPORT_LOTS } from './manualDailyReport';
 import { createManualDailyReportExport } from './manualDailyReportExport';
 import { parseManualProductionSource } from './manualProductionImport';
 const cells = [{id:'corte',name:'Corte'},{id:'bordo',name:'Bordo'},{id:'emb',name:'Embalagem'}];
@@ -262,8 +262,13 @@ describe('resumo por célula e setor', () => {
     expect(text).toContain('▪️ *Corte*\n  1º Turno: 42 chapas\n  2º Turno: 38 chapas\n  Total: 80 chapas');
     expect(text).toContain('▪️ *Embalagem (peças)*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças');
     expect(text).toContain('▪️ *Embalagem (capas)*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
-    expect(text).toContain('🧮 *TOTAL DO SETOR*\n▪️ *Metros*\n  1º Turno: 2.000 metros');
-    expect(text).toContain('▪️ *Peças*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças');
+    // Cada unidade veio de uma célula só: o total do setor repetiria os tópicos e não aparece.
+    expect(text).not.toContain('TOTAL DO SETOR');
+    // Duas células na mesma unidade: aí o setor fecha por unidade, com todas as unidades.
+    const both = report(); const cnc = both.rows.find(item => item.key === 'ur'); cnc.cell_id = 'bordo'; cnc.unit = 'pieces'; cnc.values = { '1º Turno': '19' }; cnc.total = '19';
+    const summed = buildManualReportText(both, { sectorName: 'LSM', cells, layout: 'cells' });
+    expect(summed).toContain('🧮 *TOTAL DO SETOR*\n▪️ *Metros*\n  1º Turno: 2.000 metros');
+    expect(summed).toContain('▪️ *Peças*\n  1º Turno: 100 peças\n  2º Turno: 561 peças\n  Total: 661 peças');
     // Máquinas, sobras e Leo Mob são detalhes do formato por máquina.
     for (const detail of ['Homag 1', 'Stefani', 'Biesse 1', 'Sobra', 'Leo Mob', 'Coladeira', 'Seccionadora']) expect(text).not.toContain(detail);
     // Cabeçalho e afastamentos continuam iguais ao formato por máquina.
@@ -297,6 +302,71 @@ describe('resumo por célula e setor', () => {
     const analysis = parseManualProductionSource(text, { rows: newDailyReport('2026-12-22', cells).rows, sectorName: 'LSM' });
     expect(analysis.entries).toEqual([]);
     expect(analysis.errors).toEqual(['Esta mensagem é um resumo por célula e setor. Para importar, use a mensagem detalhada por máquina.']);
+  });
+});
+
+describe('lotes em operação vindos do sistema', () => {
+  const lots = [
+    { batch_id: 'b1', code: ' 90001 ', cells: [{ cell: 'Corte', shifts: ['1º Turno', '2º Turno'] }, { cell: 'Bordo ', shifts: ['2º Turno'] }], planned: 2800, completed: 140, percent: 12.5, customers: 12, orders: 27, started_on: '2026-12-15', completed_on: null, status: 'in_progress', customer: null },
+    { batch_id: 'b2', code: 'QA2013', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 24, completed: 24, percent: 100, customers: 1, orders: 3, started_on: '2026-12-20', completed_on: '2026-12-22', status: 'completed', customer: 'Cliente Exemplo' },
+  ];
+  const report = () => {
+    const value = newDailyReport('2026-12-22', cells);
+    const row = value.rows.find(item => item.key === 'emb'); row.values = { '1º Turno': '81', '2º Turno': '561' }; row.total = '642';
+    value.absences = [{ name: 'Pessoa Falta', type: 'falta', reason: 'Sem justificativa', cell_name: 'Embalagem', shift: '1º Turno', started_on: '2026-12-22', ended_on: '2026-12-23' }];
+    value.atrLots = '15937 / 15940';
+    return value;
+  };
+
+  it('um lote por tópico, com células do dia, andamento, peças, clientes e pedidos, início e conclusão', () => {
+    const text = buildManualReportText(report(), { sectorName: 'LSM', lots });
+    expect(text).toContain([
+      '📦 *LOTES EM OPERAÇÃO* — 2 lotes',
+      '▪️ *Lote 90001*', '  Células no dia: Corte, Bordo', '  Andamento: 12,5%', '  Peças concluídas: 140 de 2.800', '  Clientes: 12 · Pedidos: 27', '  Início: 15/12/2026',
+      '▪️ *Lote QA2013*', '  Células no dia: Corte', '  Andamento: 100%', '  Peças concluídas: 24 de 24', '  Clientes: 1 · Pedidos: 3', '  Início: 20/12/2026', '  Concluído em 22/12/2026',
+    ].join('\n'));
+    // Nome de cliente não vai para a mensagem; a ordem é produção, lotes, ausências, texto livre.
+    expect(text).not.toContain('Cliente Exemplo');
+    expect(text.indexOf('LOTES EM OPERAÇÃO')).toBeGreaterThan(text.indexOf('Peças embaladas'));
+    expect(text.indexOf('LOTES EM OPERAÇÃO')).toBeLessThan(text.indexOf('ABSENTEÍSMO'));
+    expect(text).toContain('📋 ATR · Lotes em operação: 15937 / 15940');
+  });
+
+  it('em mensagem de um turno entram só os lotes e as células daquele turno', () => {
+    const text = buildManualReportText(report(), { sectorName: 'LSM', lots, messageMode: 'shift', shift: '2º Turno' });
+    expect(text).toContain('📦 *LOTES EM OPERAÇÃO* — 1 lote\n▪️ *Lote 90001*\n  Células no turno: Corte, Bordo\n');
+    expect(text).not.toContain('QA2013');
+    expect(reportLots(lots, '3º Turno')).toEqual([]);
+    expect(lotBlockLines(lots, { shift: '3º Turno' })).toEqual([]);
+  });
+
+  it('sem lotes nada muda; dado incompleto não vira linha inventada', () => {
+    expect(buildManualReportText(report(), { sectorName: 'LSM', lots: [] })).toBe(buildManualReportText(report(), { sectorName: 'LSM' }));
+    expect(lotBlockLines(null)).toEqual([]);
+    expect(lotBlockLines([{ code: '', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }] }, { code: 'X1', cells: [] }])).toEqual([]);
+    expect(lotBlockLines([{ code: 'X2', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 0, status: 'closed', started_on: 'ontem' }]))
+      .toEqual(['📦 *LOTES EM OPERAÇÃO* — 1 lote', '▪️ *Lote X2*', '  Células no dia: Corte', '  Andamento: sem peças planejadas', '  Encerrado', '']);
+    const many = Array.from({ length: MAX_REPORT_LOTS + 1 }, (_, index) => ({ code: `L${index}`, cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 10, completed: 1, percent: 10 }));
+    expect(lotBlockLines(many).at(-2)).toBe('… e mais 1 lote em operação.');
+  });
+
+  it('a mensagem com lotes volta pela importação sem virar produção e sem perder o texto livre', () => {
+    const text = buildManualReportText(report(), { sectorName: 'LSM', lots });
+    const analysis = parseManualProductionSource(text, { rows: newDailyReport('2026-12-22', cells).rows, sectorName: 'LSM' });
+    expect(analysis.errors).toEqual([]);
+    expect(analysis.entries.map(entry => [entry.rowKey, entry.shift, entry.value])).toEqual([['emb', '1º Turno', '81'], ['emb', '2º Turno', '561']]);
+    expect(analysis.absences.map(item => item.name)).toEqual(['Pessoa Falta']);
+    expect(analysis.atrLots).toBe('15937 / 15940');
+  });
+
+  it('o documento exportado ganha a tabela dos lotes', () => {
+    const definition = createManualDailyReportExport(report(), { sectorName: 'LSM', generatedBy: 'Supervisor A', lots });
+    const table = definition.tables.find(item => item.id === 'lots');
+    expect(table.rows).toEqual([
+      { code: '90001', cells: 'Corte, Bordo', percent: 12.5, completed: 140, planned: 2800, customers: 12, orders: 27, start: '2026-12-15', status: 'Em produção' },
+      { code: 'QA2013', cells: 'Corte', percent: 100, completed: 24, planned: 24, customers: 1, orders: 3, start: '2026-12-20', status: 'Concluído' },
+    ]);
+    expect(createManualDailyReportExport(report(), { sectorName: 'LSM', generatedBy: 'Supervisor A' }).tables.some(item => item.id === 'lots')).toBe(false);
   });
 });
 
