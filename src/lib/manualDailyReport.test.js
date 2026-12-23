@@ -380,3 +380,39 @@ describe('lotes em operação vindos do sistema', () => {
     expect(createManualDailyReportExport(report(), { sectorName: 'LSM', generatedBy: 'Supervisor A' }).tables.some(item => item.id === 'lots')).toBe(false);
   });
 });
+
+describe('capas fechadas contam na célula Capas Fechadas', () => {
+  const withCovers = [...cells, { id: 'capas', name: 'Capas Fechadas' }];
+  const filled = (list) => {
+    const value = newDailyReport('2026-12-23', list);
+    const set = (key, first, second) => { const row = value.rows.find(item => item.key === key); row.values = { '1º Turno': String(first), '2º Turno': String(second) }; row.total = String(first + second); };
+    set('emb', 81, 561); set('emb_capas', 4, 5);
+    return value;
+  };
+
+  it('a linha aponta para a célula Capas Fechadas quando o setor tem essa célula; senão segue em Embalagem', () => {
+    const row = newDailyReport('2026-12-23', withCovers).rows.find(item => item.key === 'emb_capas');
+    expect(row).toMatchObject({ kind: 'product', unit: 'covers', section: 'Embalagem', cell_id: 'capas' });
+    expect(row).not.toHaveProperty('fallbackAliases');
+    expect(newDailyReport('2026-12-23', cells).rows.find(item => item.key === 'emb_capas').cell_id).toBe('emb');
+    expect(newDailyReport('2026-12-23', []).rows.find(item => item.key === 'emb_capas').cell_id).toBe('');
+    // Nome com espaço ou acento diferente no cadastro continua sendo a mesma célula.
+    expect(newDailyReport('2026-12-23', [{ id: 'x', name: ' capas fechadas ' }]).rows.find(item => item.key === 'emb_capas').cell_id).toBe('x');
+    // As outras linhas da Embalagem não mudam de célula.
+    for (const key of ['emb', 'emb_leomob']) expect(newDailyReport('2026-12-23', withCovers).rows.find(item => item.key === key).cell_id).toBe('emb');
+  });
+
+  it('os apontamentos gerados saem na célula certa e a mensagem por máquina não muda', () => {
+    const entries = reportProductionRows(filled(withCovers), withCovers);
+    expect(entries.filter(entry => entry.metric_unit === 'covers').map(entry => [entry.cell, entry.shift, Number(entry.covers_quantity ?? entry.produced ?? entry.realized_quantity)])).toEqual([['Capas Fechadas', '1º Turno', 4], ['Capas Fechadas', '2º Turno', 5]]);
+    expect(entries.filter(entry => entry.metric_unit === 'pieces').every(entry => entry.cell === 'Embalagem')).toBe(true);
+    expect(buildManualReportText(filled(withCovers), { sectorName: 'LSM', cells: withCovers })).toBe(buildManualReportText(filled(cells), { sectorName: 'LSM', cells }));
+  });
+
+  it('no resumo por célula as capas viram um tópico da célula Capas Fechadas', () => {
+    const text = buildManualReportText(filled(withCovers), { sectorName: 'LSM', cells: withCovers, layout: 'cells' });
+    expect(text).toContain('▪️ *Embalagem*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças\n▪️ *Capas Fechadas*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
+    expect(text).not.toContain('Embalagem (capas)');
+  });
+});
+
