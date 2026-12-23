@@ -176,6 +176,23 @@ Observado e **não** alterado: o gateway (Envoy, arquivo do Supabase oficial `vo
 com `GET /` a cada 5 s, e o PostgREST monta o OpenAPI do esquema inteiro a cada teste (215 mil vezes em 12 dias, cerca de 18% do
 tempo de execução do banco). O limite desse teste é 2 s; três falhas seguidas tiram a API do ar para o gateway.
 
+### 4.7 Registro das chamadas lentas (diagnóstico, desde 23/12/2026)
+
+- **Por quê:** a medição de 22/12 mostrou que a média das consultas é puxada por poucas chamadas de vários segundos
+  (lista de lotes: 6,4 s na primeira chamada depois de horas sem uso, 0,4 s na primeira de cada conexão, 13 ms repetida),
+  mas os contadores do `pg_stat_statements` são acumulados e não dizem **quando** o tempo foi gasto.
+- **O que é:** a migração `20261223020000_perf_statement_samples_v1.sql` cria `private.perf_statement_samples_v1` e a tarefa
+  `leoflow-perf-samples-v1` (pg_cron, a cada 5 minutos), que grava os contadores acumulados das consultas acompanhadas
+  (chamadas, tempo total, blocos lidos do disco, tempo de leitura) e quatro marcadores: `_sessoes`, `_disco`,
+  `_copia_seguranca` (os `COPY ... TO stdout` do backup) e `_pecas_gravadas`. Só lê estatísticas; guarda 14 dias;
+  nenhum perfil do aplicativo lê a tabela.
+- **Como ler:** a diferença entre duas fotos seguidas dá a janela de 5 minutos. Média = Δ`total_ms` / Δ`calls`;
+  parte gasta lendo disco = Δ`read_ms` / Δ`total_ms`. Janela lenta com leitura de disco alta e logo depois de um salto em
+  `_copia_seguranca` aponta para dado fora da memória; janela lenta sem leitura de disco e depois de um salto em
+  `_pecas_gravadas` aponta para recálculo.
+- **Como tirar:** `supabase/rollbacks/20261223020000_perf_statement_samples_v1.sql`. É diagnóstico: tirar quando a causa
+  estiver identificada.
+
 ## 5. Linha do tempo e GO/NO-GO
 
 Janela: sáb 05/12 e dom 06/12/2026 (fábrica parada); a fábrica volta seg 07/12 06:00. Horários BRT; durações estimadas, o ensaio recalibra.
