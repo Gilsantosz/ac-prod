@@ -49,10 +49,20 @@ export function recordedProductionQuantity(entry) {
  return Number.isFinite(Number(value))?Number(value):0;
 }
 
+// Metas no texto: só de célula e turno com produção e com meta comparável. Com medição
+// pendente o percentual não é confiável; aí vai só a meta.
+function deliveryGoals(snapshot, allowed, shifts) {
+ return (snapshot.summary.byCellShift || [])
+  .filter(goal=>allowed.includes(goal.cell) && shifts.includes(goal.shift) && Number(goal.realized)>0 && Number(goal.target)>0 && !goal.missingTargets)
+  .map(goal=>({cell:goal.cell,shift:goal.shift,metric_unit:goal.metric_unit,target:goal.target,
+   efficiencyTarget:goal.measurementPending || !Number.isFinite(goal.efficiencyTarget) ? null : goal.efficiencyTarget}))
+  .sort((a,b)=>a.cell.localeCompare(b.cell,'pt-BR') || a.metric_unit.localeCompare(b.metric_unit) || shifts.indexOf(a.shift)-shifts.indexOf(b.shift));
+}
+
 // Build the authorized recipient document before freezing it. Individual
 // absences require the explicit scoped-source contract; unrelated cells,
 // free notes, custom messages and internal people identifiers are discarded.
-export function manualDeliveryDocument(snapshot, saved, cells = []) {
+export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = 'machines', goals = false } = {}) {
  const shifts = snapshot.filters.shifts;
  const allowed = snapshot.filters.cells.length ? snapshot.filters.cells : cells.filter(c=>c.active!==false).map(c=>c.name);
  const fullScope = cells.filter(c=>c.active!==false).every(c=>allowed.includes(c.name));
@@ -60,7 +70,8 @@ export function manualDeliveryDocument(snapshot, saved, cells = []) {
  const source = snapshot.period.mode==='closed_shift' ? null : saved?.report;
  const rows = [];
  const deducted = new Map();
- for (const original of source?.rows || []) {
+ // Resumo por célula: só os totais canônicos de cada célula; as linhas de máquina ficam de fora.
+ for (const original of layout === 'cells' ? [] : source?.rows || []) {
   const cell = cellFor(original);
   if (cell ? !allowed.includes(cell) : !fullScope) continue;
   const values = Object.fromEntries(shifts.filter(s=>Number(original.values?.[s])>0).map(s=>[s,String(original.values[s])]));
@@ -83,7 +94,7 @@ export function manualDeliveryDocument(snapshot, saved, cells = []) {
    if (remainder>.001) values[shift]=String(remainder);
   }
   const total=Object.values(values).reduce((sum,value)=>sum+Number(value),0);
-  if (total>0) rows.push({key:`canonical-${cell.cell}-${cell.metric_unit}`,section:cell.cell,label:source?`${cell.cell} · demais apontamentos`:cell.cell,kind:'production',unit:cell.metric_unit,values,total:String(total)});
+  if (total>0) rows.push({key:`canonical-${cell.cell}-${cell.metric_unit}`,section:cell.cell,...(layout==='cells'?{cell:cell.cell}:{}),label:source&&layout!=='cells'?`${cell.cell} · demais apontamentos`:cell.cell,kind:'production',unit:cell.metric_unit,values,total:String(total)});
  }
  if ([...deducted.values()].some(value=>value>.001)) throw new Error('REPORT_MANUAL_SOURCE_CHANGED');
  // A lista do dia (v2) vem fora do relatório salvo: existe mesmo sem relatório, com os
@@ -91,6 +102,8 @@ export function manualDeliveryDocument(snapshot, saved, cells = []) {
  const absences=deliveryAbsences(Array.isArray(saved?.absences)&&snapshot.period.mode!=='closed_shift'?{absences:saved.absences}:source,saved,allowed,shifts,cells);
  return {date:snapshot.productiveDate,shift:shifts[0] || REPORT_SHIFTS[0],supervisors:Object.fromEntries(shifts.filter(s=>source?.supervisors?.[s]?.trim()).map(s=>[s,source.supervisors[s]])),rows,absences,
   ...(fullScope && source ? {evidencePattern:source.evidencePattern,atrLots:source.atrLots}:{}),
+  ...(layout==='cells' && !fullScope ? {partialScope:true}:{}),
+  ...(goals ? {goals:deliveryGoals(snapshot,allowed,shifts)}:{}),
  };
 }
 // Banco ainda sem a função nova (migração pendente): a fonte antiga continua valendo.
@@ -104,9 +117,12 @@ export async function fetchManualDeliverySource(client, period, { details = fals
  if (result.error) throw new Error('REPORT_MANUAL_SOURCE_UNAVAILABLE');
  return result.data;
 }
-export function attachManualDeliveryMessage(snapshot, saved, cells) {
- const document=manualDeliveryDocument(snapshot,saved,cells);
- const text=deliveryMessageText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day'});
+// Formato da agenda: por máquina (padrão) ou resumo por célula e setor; metas no texto só se pedido.
+export const deliveryLayout = schedule => schedule?.filter_snapshot?.layout === 'cells' ? 'cells' : 'machines';
+export const deliveryGoalsText = schedule => schedule?.filter_snapshot?.include_goals === true;
+export function attachManualDeliveryMessage(snapshot, saved, cells, { layout = 'machines', goals = false } = {}) {
+ const document=manualDeliveryDocument(snapshot,saved,cells,{layout,goals});
+ const text=deliveryMessageText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',layout,goals:document.goals||[],withGoals:goals===true});
  return {...snapshot,messageFormat:MANUAL_DELIVERY_VERSION,manualDocument:document,manualMessageText:text,
   // Freeze cosmetic choices without changing the identity of accepted reports.
   deliveryPresentation:{textFooter:false,photoCaption:false},

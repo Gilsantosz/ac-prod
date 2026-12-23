@@ -243,3 +243,60 @@ describe('metas e ausências legíveis no celular', () => {
     ]);
   });
 });
+
+describe('resumo por célula e setor', () => {
+  const report = () => {
+    const value = newDailyReport('2026-12-22', cells);
+    value.supervisors = { '1º Turno': 'Supervisor A', '2º Turno': 'Supervisor B' };
+    const set = (key, first, second) => { const row = value.rows.find(item => item.key === key); row.values = { ...(first ? { '1º Turno': String(first) } : {}), ...(second ? { '2º Turno': String(second) } : {}) }; row.total = String((first || 0) + (second || 0)); };
+    set('emb', 81, 561); set('emb_capas', 4, 5); set('emb_leomob', 15, 0);
+    set('c_homag1', 1200, 980); set('c_stefani', 800, 0); set('s1', 42, 38); set('s1_sob', 3, 2);
+    value.absences = [{ name: 'Pessoa Afastada', type: 'afastamento', reason: 'Licença registrada', cell_name: 'Embalagem', shift: '2º Turno', started_on: '2026-11-01', ended_on: '2027-03-15' }];
+    return value;
+  };
+
+  it('soma as máquinas de cada célula por turno e fecha o setor por unidade, sem misturar unidades', () => {
+    const text = buildManualReportText(report(), { sectorName: 'LSM', cells, layout: 'cells' });
+    expect(text).toContain('🏭 *PRODUÇÃO POR CÉLULA — DO DIA*');
+    expect(text).toContain('▪️ *Bordo*\n  1º Turno: 2.000 metros\n  2º Turno: 980 metros\n  Total: 2.980 metros');
+    expect(text).toContain('▪️ *Corte*\n  1º Turno: 42 chapas\n  2º Turno: 38 chapas\n  Total: 80 chapas');
+    expect(text).toContain('▪️ *Embalagem (peças)*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças');
+    expect(text).toContain('▪️ *Embalagem (capas)*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
+    expect(text).toContain('🧮 *TOTAL DO SETOR*\n▪️ *Metros*\n  1º Turno: 2.000 metros');
+    expect(text).toContain('▪️ *Peças*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças');
+    // Máquinas, sobras e Leo Mob são detalhes do formato por máquina.
+    for (const detail of ['Homag 1', 'Stefani', 'Biesse 1', 'Sobra', 'Leo Mob', 'Coladeira', 'Seccionadora']) expect(text).not.toContain(detail);
+    // Cabeçalho e afastamentos continuam iguais ao formato por máquina.
+    expect(text).toContain('👤 Supervisor: Supervisor A');
+    expect(text).toContain('🟠 *AFASTAMENTOS* — 1 pessoa\n▪️ *Pessoa Afastada*\n  Embalagem · 2º Turno\n  Motivo: Licença registrada\n  Retorno: 15/03/2027');
+  });
+
+  it('no formato de um turno mostra só aquele turno, sem linha de total repetida', () => {
+    const text = buildManualReportText(report(), { sectorName: 'LSM', cells, layout: 'cells', messageMode: 'shift', shift: '2º Turno' });
+    expect(text).toContain('🏭 *PRODUÇÃO POR CÉLULA — DO TURNO*');
+    expect(text).toContain('▪️ *Bordo*\n  2º Turno: 980 metros\n▪️ *Corte*');
+    expect(text).not.toContain('1º Turno');
+    expect(text).not.toContain('Total: ');
+  });
+
+  it('com uma célula só não repete o total; as metas entram no mesmo bloco de sempre', () => {
+    const value = newDailyReport('2026-12-22', cells);
+    const row = value.rows.find(item => item.key === 'emb'); row.values = { '1º Turno': '81' }; row.total = '81';
+    const text = buildManualReportText(value, { cells, layout: 'cells', withGoals: true, goals: [{ cell: 'Embalagem', shift: '1º Turno', target: 1600, metric_unit: 'pieces', efficiencyTarget: 5.0625 }] });
+    expect(text).toContain('▪️ *Embalagem*\n  1º Turno: 81 peças\n\n🎯 *METAS*\n▪️ *Embalagem*\n  1º Turno: 5,06% de 1.600 peças');
+    expect(text).not.toContain('TOTAL DO SETOR');
+  });
+
+  it('o formato por máquina não muda e um formato desconhecido é recusado', () => {
+    expect(buildManualReportText(report(), { sectorName: 'LSM', cells, layout: 'machines' })).toBe(buildManualReportText(report(), { sectorName: 'LSM', cells }));
+    expect(() => buildManualReportText(report(), { cells, layout: 'outro' })).toThrow('Confira o formato da mensagem.');
+  });
+
+  it('o resumo não é aceito na importação como se fosse lançamento por máquina', () => {
+    const text = buildManualReportText(report(), { sectorName: 'LSM', cells, layout: 'cells' });
+    const analysis = parseManualProductionSource(text, { rows: newDailyReport('2026-12-22', cells).rows, sectorName: 'LSM' });
+    expect(analysis.entries).toEqual([]);
+    expect(analysis.errors).toEqual(['Esta mensagem é um resumo por célula e setor. Para importar, use a mensagem detalhada por máquina.']);
+  });
+});
+

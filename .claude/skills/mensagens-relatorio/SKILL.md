@@ -54,12 +54,37 @@ a mensagem inteira. O Telegram aceita até 100 entidades por mensagem.
   migrações não**.
 - Período `closed_shift` não lê fonte manual: sai só o total por célula.
 
+## Dois formatos: por máquina e resumo por célula e setor
+
+`buildManualReportText(..., { layout })` aceita `machines` (padrão, uma linha por máquina) e
+`cells` (`cellSummaryLines`): um tópico por célula com um turno por linha, `Total` só quando há
+mais de um turno, e o fecho `TOTAL DO SETOR` por unidade de medida. Regras do resumo:
+
+- Só linhas de produção (`production`, `product`) entram; detalhes (sobras, Leo Mob) ficam no
+  formato por máquina.
+- **Unidades diferentes nunca são somadas.** Célula com duas unidades vira dois tópicos
+  (`Embalagem (peças)`, `Embalagem (capas)`).
+- O fecho só aparece com mais de um tópico. Em mensagem que cobre parte das células
+  (`partialScope` no documento) o título é `TOTAL DAS CÉLULAS SELECIONADAS`.
+- No envio automático o resumo usa só os totais canônicos por célula (`matrixByCell`); as linhas
+  do relatório salvo não entram. Cabeçalho, metas, ausências e afastamentos são os mesmos.
+- Onde liga: caixa "Resumir por célula e setor" no relatório manual (só a mensagem; lançamentos
+  e documento seguem por máquina) e `filter_snapshot.layout = 'cells'` na agenda do Telegram.
+- No WhatsApp automático o consolidado por célula é o tipo de relatório "Produção e metas por
+  célula" (`production_goals`), que já existia.
+
+Metas no texto do Telegram: `filter_snapshot.include_goals === true` (desligado por padrão).
+`deliveryGoals` lê `summary.byCellShift` e só leva célula e turno com produção e meta comparável;
+com medição pendente vai a meta sem percentual. O bloco é o mesmo `goalBlockLines` do manual.
+
 ## Importador de mensagens
 
 `src/lib/manualProductionImport.js` lê mensagens coladas, inclusive as geradas aqui. Ao mudar
 o texto: o bloco de metas é ignorado (`goalsBlock`), o formato novo de ausências é lido por
 `absencePersonLine` e o antigo (`Célula: 1 falta — Nome · Turno · motivo`) continua valendo.
 Há teste de ida e volta em `src/lib/manualDailyReport.test.js`.
+O resumo por célula e setor **não é importável** (são totais, não lançamentos): o importador
+responde com um erro claro em vez de adivinhar a máquina.
 
 ## Máquinas no relatório manual
 

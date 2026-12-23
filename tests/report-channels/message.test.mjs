@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attachManualDeliveryMessage,deliveryAbsenceNames,fetchManualDeliverySource} from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
+import {attachManualDeliveryMessage,deliveryAbsenceNames,deliveryGoalsText,deliveryLayout,fetchManualDeliverySource} from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
 import {renderTelegramReport,reportDeliveryParts} from '../../supabase/functions/_shared/telegramTransport.mjs';
 const date='2026-10-25',shifts=['1º Turno','2º Turno'];
 const cells=[{id:'cut',name:'Corte',active:true},{id:'pack',name:'Embalagem',active:true}];
@@ -134,4 +134,53 @@ test('fonte do Telegram: pede a v2 com ou sem nomes e volta à v1 se o banco ain
  // Nomes ligados por padrão; só o "não" explícito da agenda desliga.
  assert.equal(deliveryAbsenceNames({filter_snapshot:{}}),true);assert.equal(deliveryAbsenceNames({}),true);
  assert.equal(deliveryAbsenceNames({filter_snapshot:{include_absence_names:false}}),false);
+});
+// Resumo por célula e setor: mesmo retrato, sem as linhas de máquina.
+const goal=(cell,shift,unit,realized,target,extra={})=>({cell,shift,metric_unit:unit,realized,target,efficiencyTarget:target?realized/target*100:null,missingTargets:0,measurementPending:0,...extra});
+const wide={...snapshot,filters:{shifts,cells:[]},summary:{
+ matrixByCell:[{cell:'Corte',metric_unit:'sheets',shifts:{'1º Turno':{realized:12},'2º Turno':{realized:8}}},{cell:'Embalagem',metric_unit:'pieces',shifts:{'1º Turno':{realized:800},'2º Turno':{realized:0}}},{cell:'Embalagem',metric_unit:'covers',shifts:{'1º Turno':{realized:4},'2º Turno':{realized:5}}}],
+ byCellShift:[goal('Corte','1º Turno','sheets',12,24),goal('Corte','2º Turno','sheets',8,16,{measurementPending:1}),goal('Embalagem','1º Turno','pieces',800,1600),goal('Embalagem','2º Turno','pieces',0,1600),goal('Embalagem','1º Turno','covers',4,null),goal('Embalagem','2º Turno','covers',5,10,{missingTargets:1})]}};
+test('resumo por célula e setor: totais canônicos por célula e turno, sem máquinas e sem dados fora do escopo',()=>{
+ const result=attachManualDeliveryMessage(wide,saved,cells,{layout:'cells'}),text=result.manualMessageText;
+ assert.match(text,/PRODUÇÃO POR CÉLULA — DO DIA/);
+ assert.match(text,/▪️ \*Corte\*\n  1º Turno: 12 chapas\n  2º Turno: 8 chapas\n  Total: 20 chapas/);
+ assert.match(text,/▪️ \*Embalagem \(peças\)\*\n  1º Turno: 800 peças\n▪️ \*Embalagem \(capas\)\*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas/);
+ assert.match(text,/🧮 \*TOTAL DO SETOR\*\n▪️ \*Chapas\*[^▪]*Total: 20 chapas\n▪️ \*Peças\*\n  1º Turno: 800 peças\n▪️ \*Capas\*/);
+ assert.doesNotMatch(text,/Biesse 1|demais apontamentos|Seccionadora|METAS|2º Turno: 0/);
+ // Escopo completo mantém os lotes ATR do relatório; rótulos de linha, notas e mensagens livres não entram.
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE_(NOTE|CUSTOM|PACKAGING|UNSCOPED)/);
+ assert.equal(result.hasRecordedProduction,true);assert.equal(result.manualSource.revision,2);
+ assert.match(text,/Supervisor: Jader/);assert.match(text,/ABSENTEÍSMO/);
+ assert.ok(renderTelegramReport(result).every(part=>part.text.length<=4096));
+});
+test('resumo de parte das células não chama o fecho de total do setor; um turno só vira resumo do turno',()=>{
+ const some={...wide,filters:{shifts:['2º Turno'],cells:['Corte','Embalagem']}};
+ const text=attachManualDeliveryMessage(some,null,[...cells,{id:'edge',name:'Bordo',active:true}],{layout:'cells'}).manualMessageText;
+ assert.match(text,/PRODUÇÃO POR CÉLULA — DO TURNO/);assert.match(text,/TOTAL DAS CÉLULAS SELECIONADAS/);
+ assert.doesNotMatch(text,/TOTAL DO SETOR|1º Turno|Total: /);
+ // Nome de célula com espaço no fim (existe no cadastro) não quebra o negrito do título.
+ const spaced=structuredClone(some);spaced.filters.cells=['Corte ','Embalagem'];spaced.summary.matrixByCell[0].cell='Corte ';spaced.summary.byCellShift.forEach(item=>{if(item.cell==='Corte')item.cell='Corte ';});
+ const spacedText=attachManualDeliveryMessage(spaced,null,[{id:'cut',name:'Corte ',active:true},cells[1]],{layout:'cells',goals:true}).manualMessageText;
+ assert.match(spacedText,/▪️ \*Corte\*\n  2º Turno: 8 chapas/);assert.match(spacedText,/🎯 \*METAS\*\n▪️ \*Corte\*\n  2º Turno: meta de 16 chapas/);assert.doesNotMatch(spacedText,/Corte \*/);
+ const one=attachManualDeliveryMessage(snapshot,null,cells,{layout:'cells'}).manualMessageText;
+ assert.match(one,/▪️ \*Corte\*\n  1º Turno: 12 chapas/);assert.doesNotMatch(one,/TOTAL D/);
+});
+test('metas no texto: só com produção e meta comparável; medição pendente mostra a meta sem percentual',()=>{
+ const without=attachManualDeliveryMessage(wide,saved,cells,{layout:'cells'});
+ assert.equal(without.manualDocument.goals,undefined);
+ for (const layout of ['cells','machines']) {
+  const source=layout==='cells'?saved:null;
+  const result=attachManualDeliveryMessage(wide,source,cells,{layout,goals:true}),text=result.manualMessageText;
+  assert.match(text,/🎯 \*METAS\*\n▪️ \*Corte\*\n  1º Turno: 50% de 24 chapas\n  2º Turno: meta de 16 chapas\n▪️ \*Embalagem\*\n  1º Turno: 50% de 1\.600 peças/);
+  assert.doesNotMatch(text,/de 10 capas|2º Turno: [^\n]*1\.600/);
+  assert.equal(result.manualDocument.goals.length,3);
+ }
+ const scoped=attachManualDeliveryMessage({...wide,filters:{shifts:['1º Turno'],cells:['Corte']}},null,cells,{goals:true}).manualMessageText;
+ assert.match(scoped,/🎯 \*METAS\*\n▪️ \*Corte\*\n  1º Turno: 50% de 24 chapas$/);assert.doesNotMatch(scoped,/Embalagem|2º Turno/);
+});
+test('agenda: formato e metas no texto ficam desligados por padrão e o formato antigo não muda',()=>{
+ assert.equal(deliveryLayout({}),'machines');assert.equal(deliveryLayout({filter_snapshot:{layout:'cells'}}),'cells');assert.equal(deliveryLayout({filter_snapshot:{layout:'outro'}}),'machines');
+ assert.equal(deliveryGoalsText({}),false);assert.equal(deliveryGoalsText({filter_snapshot:{include_goals:true}}),true);assert.equal(deliveryGoalsText({filter_snapshot:{include_goals:'true'}}),false);
+ assert.deepEqual(attachManualDeliveryMessage(snapshot,saved,cells,{layout:'machines',goals:false}),attachManualDeliveryMessage(snapshot,saved,cells));
+ assert.throws(()=>attachManualDeliveryMessage(snapshot,saved,cells,{layout:'outro'}),/formato da mensagem/);
 });
