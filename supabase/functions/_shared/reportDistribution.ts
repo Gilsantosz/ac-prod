@@ -2,7 +2,7 @@ import { checked, prepareTelegramReport, deliverTelegramRun } from './telegramRe
 import { resolveReportPeriod } from './reportTime.mjs';
 import { fetchCanonicalReportData, resolveProductionReportPeriod } from './productionReports/reportData.mjs';
 import { canonicalReportPeriod, frozenDistributionPeriod } from './reportPeriodFreeze.mjs';
-import { fetchManualDeliverySource } from './productionReports/manualDeliveryMessage.mjs';
+import { deliveryAbsenceNames, fetchManualDeliverySource } from './productionReports/manualDeliveryMessage.mjs';
 
 export async function prepareTelegramBatch(client: any, schedule: any, context: any, options: any = {}) {
  const prior = options.runId ? await checked(client.from('report_schedule_runs').select('*').eq('id', options.runId).eq('schedule_id', schedule.id).single()) : null;
@@ -30,7 +30,7 @@ export async function prepareTelegramBatch(client: any, schedule: any, context: 
   if (parent.distribution_snapshot.test !== true && !canonicalData) {
    canonicalData=await fetchCanonicalReportData(client,period.from,period.to,undefined,period);
   }
-  if (parent.distribution_snapshot.test!==true && manualSource===undefined) manualSource=await fetchManualDeliverySource(client,period);
+  if (parent.distribution_snapshot.test!==true && manualSource===undefined) manualSource=await fetchManualDeliverySource(client,period,{details:deliveryAbsenceNames(personal)});
   const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalPeriod:personalPeriod,canonicalData,manualSource,chartCache});
   // Retain a durable reference to the canonical occurrence; its actual outcome governs the alias.
   if (prepared.run.id!==existing.id && !existing.report_snapshot) await checked(client.from('report_schedule_runs').update({report_snapshot:{duplicateRunId:prepared.run.id}}).eq('id',existing.id).is('report_snapshot',null));

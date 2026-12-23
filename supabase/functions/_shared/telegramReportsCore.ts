@@ -4,7 +4,7 @@ import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
 import { reportDeliveryParts, sendTelegramPart, sendTelegramPhoto, TelegramError } from './telegramTransport.mjs';
 import { renderReportCharts, frozenChartBytes, REPORT_CHART_VERSION } from './reportChart.mjs';
 import { canonicalReportPeriod, assertReportPeriodMatches, CLOSED_SHIFT_CALCULATION_VERSION } from './reportPeriodFreeze.mjs';
-import { attachManualDeliveryMessage, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
+import { attachManualDeliveryMessage, deliveryAbsenceNames, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
 
 export const safeReportError = (error: any) => [error?.message, error?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,80}$/.test(value) && value.includes('_')) || 'REPORT_OPERATION_FAILED';
 export async function checked(query: any) { const { data, error } = await query; if (error) throw error; return data; }
@@ -77,7 +77,7 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   } else {
     const data = canonicalData || await fetchCanonicalReportData(client, period.from, period.to, undefined, period);
     snapshot = { ...buildReportSnapshot(data, period, context, { revision, reportId: run.id }), reason, priorRun };
-    snapshot = attachManualDeliveryMessage(snapshot,manualSource===undefined ? await fetchManualDeliverySource(client,period) : manualSource,data.cells);
+    snapshot = attachManualDeliveryMessage(snapshot,manualSource===undefined ? await fetchManualDeliverySource(client,period,{details:deliveryAbsenceNames(schedule)}) : manualSource,data.cells);
     if (schedule.frequency === 'workdays' && !data.entries.some((entry: any) => isScheduled(period.date, entry.cell, entry.shift, data.calendar, '')) &&
         !data.cells.some((cell: any) => period.shifts.some((shift: string) => (!period.cells.length || period.cells.includes(cell.name)) && isScheduled(period.date, cell.name, shift, data.calendar, '')))) {
       snapshot.skipReason = 'REPORT_NON_WORKDAY';
