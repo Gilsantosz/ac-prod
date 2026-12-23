@@ -204,34 +204,52 @@ export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = va
 export const MAX_REPORT_LOTS = 12;
 const LOT_STATUS = { completed: 'Concluído', closed: 'Encerrado' };
 const lotDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? dateBR(value) : '';
-// As células em que o lote rodou; em mensagem de um turno, só as daquele turno.
+// Lotes do dia, prontos para exibir. O lote é do setor: não some por falta de leitura. As
+// células são as que tiveram leitura no dia (em mensagem de um turno, as daquele turno) e
+// podem faltar, porque o andamento também vem do arquivo de faltantes, sem leitura por peça.
 export function reportLots(lots = [], shift = null) {
   const list = [];
   for (const lot of Array.isArray(lots) ? lots : []) {
     const code = oneLine(lot?.code);
-    const cells = [...new Set((lot?.cells || []).filter(item => oneLine(item?.cell) && (!shift || (item.shifts || []).includes(shift))).map(item => oneLine(item.cell)))];
-    if (code && cells.length) list.push({ ...lot, code, cells });
+    if (!code) continue;
+    const cells = [...new Set((lot.cells || []).filter(item => oneLine(item?.cell) && (!shift || (item.shifts || []).includes(shift))).map(item => oneLine(item.cell)))];
+    list.push({ ...lot, code, cells });
   }
   return list;
 }
-// Lotes em operação: vêm dos apontamentos do dia (lote geral, células e turnos) com o andamento
-// atual do lote. Um lote por tópico e um dado por linha. O percentual é o das operações do
-// lote; as peças concluídas vão em linha própria para os dois números não se confundirem.
+// Lotes em operação: um lote por tópico e um dado por linha. O percentual é o das operações
+// do lote; as peças concluídas vão em linha própria para os dois números não se confundirem.
+// Lote programado (importado, ainda sem baixa) não tem andamento para contar: vai numa lista
+// curta, com o tamanho do lote.
 export function lotBlockLines(lots = [], { shift = null, fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
   const list = reportLots(lots, shift);
   if (!list.length) return [];
-  const lines = [`📦 *LOTES EM OPERAÇÃO* — ${list.length} ${list.length === 1 ? 'lote' : 'lotes'}`];
-  for (const lot of list.slice(0, MAX_REPORT_LOTS)) {
-    lines.push(`▪️ *Lote ${lot.code}*`, `  ${shift ? 'Células no turno' : 'Células no dia'}: ${lot.cells.join(', ')}`);
-    if (Number(lot.planned) > 0) lines.push(`  Andamento: ${fmt(Number(lot.percent) || 0)}%`, `  Peças concluídas: ${fmt(Number(lot.completed) || 0)} de ${fmt(lot.planned)}`);
-    else lines.push('  Andamento: sem peças planejadas');
-    const scope = [Number(lot.customers) > 0 ? `Clientes: ${fmt(lot.customers)}` : '', Number(lot.orders) > 0 ? `Pedidos: ${fmt(lot.orders)}` : ''].filter(Boolean);
-    if (scope.length) lines.push(`  ${scope.join(' · ')}`);
-    if (lotDay(lot.started_on)) lines.push(`  Início: ${lotDay(lot.started_on)}`);
-    if (LOT_STATUS[lot.status]) lines.push(`  ${LOT_STATUS[lot.status]}${lotDay(lot.completed_on) ? ` em ${lotDay(lot.completed_on)}` : ''}`);
+  const count = (items) => `${items.length} ${items.length === 1 ? 'lote' : 'lotes'}`;
+  const more = (items) => { const rest = items.length - MAX_REPORT_LOTS; return rest > 0 ? [`… e mais ${rest} ${rest === 1 ? 'lote' : 'lotes'}.`] : []; };
+  const scheduled = list.filter(lot => lot.status === 'scheduled');
+  const active = list.filter(lot => lot.status !== 'scheduled');
+  const lines = [];
+  if (active.length) {
+    lines.push(`📦 *LOTES EM OPERAÇÃO* — ${count(active)}`);
+    for (const lot of active.slice(0, MAX_REPORT_LOTS)) {
+      lines.push(`▪️ *Lote ${lot.code}*`);
+      if (lot.cells.length) lines.push(`  ${shift ? 'Leitura no turno' : 'Leitura no dia'}: ${lot.cells.join(', ')}`);
+      if (Number(lot.planned) > 0) lines.push(`  Andamento: ${fmt(Number(lot.percent) || 0)}%`, `  Peças concluídas: ${fmt(Number(lot.completed) || 0)} de ${fmt(lot.planned)}`);
+      else lines.push('  Andamento: sem peças planejadas');
+      const scope = [Number(lot.customers) > 0 ? `Clientes: ${fmt(lot.customers)}` : '', Number(lot.orders) > 0 ? `Pedidos: ${fmt(lot.orders)}` : ''].filter(Boolean);
+      if (scope.length) lines.push(`  ${scope.join(' · ')}`);
+      if (lotDay(lot.started_on)) lines.push(`  Início: ${lotDay(lot.started_on)}`);
+      else if (lotDay(lot.imported_on)) lines.push(`  Importado em ${lotDay(lot.imported_on)}`);
+      if (LOT_STATUS[lot.status]) lines.push(`  ${LOT_STATUS[lot.status]}${lotDay(lot.completed_on) ? ` em ${lotDay(lot.completed_on)}` : ''}`);
+    }
+    lines.push(...more(active));
   }
-  const rest = list.length - MAX_REPORT_LOTS;
-  if (rest > 0) lines.push(`… e mais ${rest} ${rest === 1 ? 'lote' : 'lotes'} em operação.`);
+  if (scheduled.length) {
+    if (active.length) lines.push('');
+    lines.push(`⏳ *LOTES PROGRAMADOS* — ${count(scheduled)}`);
+    for (const lot of scheduled.slice(0, MAX_REPORT_LOTS)) lines.push(`  ${lot.code}${Number(lot.planned) > 0 ? ` · ${fmt(lot.planned)} peças` : ''}`);
+    lines.push(...more(scheduled));
+  }
   return [...lines, ''];
 }
 export const REPORT_LAYOUTS = { machines: 'Por máquina', cells: 'Resumo por célula e setor' };

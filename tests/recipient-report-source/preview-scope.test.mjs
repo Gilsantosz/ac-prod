@@ -56,7 +56,7 @@ test('daily preview uses the recipient-scoped absence source and preserves the g
  assert.equal(result.hasProduction, true); assert.equal(result.includeGoals, true);
  assert.match(result.text, /Pessoa permitida/); assert.match(result.text, /Motivo registrado/); assert.match(result.text, /PRODUÇÃO E METAS POR CÉLULA/);
  assert.match(result.text, /🟠 \*AFASTAMENTOS\* — 1 pessoa\n▪️ \*Pessoa afastada\*\n  Corte · 1º Turno\n  Motivo: Licença registrada\n  Retorno: 10\/01\/2027/);
- assert.match(result.text, /📦 \*LOTES EM OPERAÇÃO\* — 1 lote\n▪️ \*Lote L-100\*\n  Células no turno: Corte\n  Andamento: 31,5%\n  Peças concluídas: 50 de 200\n  Clientes: 3 · Pedidos: 7\n  Início: 10\/11\/2026/);
+ assert.match(result.text, /📦 \*LOTES EM OPERAÇÃO\* — 1 lote\n▪️ \*Lote L-100\*\n  Leitura no turno: Corte\n  Andamento: 31,5%\n  Peças concluídas: 50 de 200\n  Clientes: 3 · Pedidos: 7\n  Início: 10\/11\/2026/);
  assert.deepEqual(calls.find(call => call.name === 'report_recipient_manual_source_v3').args, {
   p_actor: 'actor', p_sector: 'sector', p_profile: null, p_contact: 'contact', p_date: '2026-11-16', p_cells: ['Corte'], p_shifts: ['1º Turno'],
  });

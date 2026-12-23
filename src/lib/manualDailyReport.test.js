@@ -307,8 +307,10 @@ describe('resumo por célula e setor', () => {
 
 describe('lotes em operação vindos do sistema', () => {
   const lots = [
-    { batch_id: 'b1', code: ' 90001 ', cells: [{ cell: 'Corte', shifts: ['1º Turno', '2º Turno'] }, { cell: 'Bordo ', shifts: ['2º Turno'] }], planned: 2800, completed: 140, percent: 12.5, customers: 12, orders: 27, started_on: '2026-12-15', completed_on: null, status: 'in_progress', customer: null },
-    { batch_id: 'b2', code: 'QA2013', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 24, completed: 24, percent: 100, customers: 1, orders: 3, started_on: '2026-12-20', completed_on: '2026-12-22', status: 'completed', customer: 'Cliente Exemplo' },
+    { batch_id: 'b1', code: ' 16153 ', cells: [], planned: 1750, completed: 1701, percent: 97.44, customers: 4, orders: 14, started_on: null, imported_on: '2026-12-11', completed_on: null, status: 'in_progress', customer: null },
+    { batch_id: 'b2', code: 'QA2013', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }, { cell: 'Bordo ', shifts: ['2º Turno'] }], planned: 24, completed: 24, percent: 100, customers: 1, orders: 3, started_on: '2026-12-20', imported_on: '2026-12-19', completed_on: '2026-12-22', status: 'closed', customer: 'Cliente Exemplo' },
+    { batch_id: 'b3', code: '16189', cells: [], planned: 2854, completed: 0, percent: 0, customers: 5, orders: 31, started_on: null, imported_on: '2026-12-22', completed_on: null, status: 'scheduled', customer: null },
+    { batch_id: 'b4', code: '16190', cells: [], planned: 0, completed: 0, percent: 0, customers: 0, orders: 0, started_on: null, imported_on: '2026-12-22', completed_on: null, status: 'scheduled', customer: null },
   ];
   const report = () => {
     const value = newDailyReport('2026-12-22', cells);
@@ -318,36 +320,42 @@ describe('lotes em operação vindos do sistema', () => {
     return value;
   };
 
-  it('um lote por tópico, com células do dia, andamento, peças, clientes e pedidos, início e conclusão', () => {
+  it('lote em andamento vira tópico (andamento, peças, clientes e pedidos, entrada, conclusão); programado vai em lista curta', () => {
     const text = buildManualReportText(report(), { sectorName: 'LSM', lots });
     expect(text).toContain([
       '📦 *LOTES EM OPERAÇÃO* — 2 lotes',
-      '▪️ *Lote 90001*', '  Células no dia: Corte, Bordo', '  Andamento: 12,5%', '  Peças concluídas: 140 de 2.800', '  Clientes: 12 · Pedidos: 27', '  Início: 15/12/2026',
-      '▪️ *Lote QA2013*', '  Células no dia: Corte', '  Andamento: 100%', '  Peças concluídas: 24 de 24', '  Clientes: 1 · Pedidos: 3', '  Início: 20/12/2026', '  Concluído em 22/12/2026',
+      '▪️ *Lote 16153*', '  Andamento: 97,44%', '  Peças concluídas: 1.701 de 1.750', '  Clientes: 4 · Pedidos: 14', '  Importado em 11/12/2026',
+      '▪️ *Lote QA2013*', '  Leitura no dia: Corte, Bordo', '  Andamento: 100%', '  Peças concluídas: 24 de 24', '  Clientes: 1 · Pedidos: 3', '  Início: 20/12/2026', '  Encerrado em 22/12/2026',
+      '',
+      '⏳ *LOTES PROGRAMADOS* — 2 lotes', '  16189 · 2.854 peças', '  16190',
+      '',
     ].join('\n'));
     // Nome de cliente não vai para a mensagem; a ordem é produção, lotes, ausências, texto livre.
     expect(text).not.toContain('Cliente Exemplo');
     expect(text.indexOf('LOTES EM OPERAÇÃO')).toBeGreaterThan(text.indexOf('Peças embaladas'));
-    expect(text.indexOf('LOTES EM OPERAÇÃO')).toBeLessThan(text.indexOf('ABSENTEÍSMO'));
+    expect(text.indexOf('LOTES PROGRAMADOS')).toBeLessThan(text.indexOf('ABSENTEÍSMO'));
     expect(text).toContain('📋 ATR · Lotes em operação: 15937 / 15940');
   });
 
-  it('em mensagem de um turno entram só os lotes e as células daquele turno', () => {
+  it('o lote é do setor: em mensagem de um turno ele continua, só com as leituras daquele turno', () => {
     const text = buildManualReportText(report(), { sectorName: 'LSM', lots, messageMode: 'shift', shift: '2º Turno' });
-    expect(text).toContain('📦 *LOTES EM OPERAÇÃO* — 1 lote\n▪️ *Lote 90001*\n  Células no turno: Corte, Bordo\n');
-    expect(text).not.toContain('QA2013');
-    expect(reportLots(lots, '3º Turno')).toEqual([]);
-    expect(lotBlockLines(lots, { shift: '3º Turno' })).toEqual([]);
+    expect(text).toContain('📦 *LOTES EM OPERAÇÃO* — 2 lotes\n▪️ *Lote 16153*\n  Andamento: 97,44%');
+    expect(text).toContain('▪️ *Lote QA2013*\n  Leitura no turno: Bordo\n  Andamento: 100%');
+    expect(reportLots(lots, '3º Turno').map(lot => [lot.code, lot.cells])).toEqual([['16153', []], ['QA2013', []], ['16189', []], ['16190', []]]);
+    expect(lotBlockLines(lots, { shift: '3º Turno' }).join('\n')).not.toContain('Leitura no');
   });
 
-  it('sem lotes nada muda; dado incompleto não vira linha inventada', () => {
+  it('sem lotes nada muda; dado incompleto não vira linha inventada; lista longa fecha com a contagem do resto', () => {
     expect(buildManualReportText(report(), { sectorName: 'LSM', lots: [] })).toBe(buildManualReportText(report(), { sectorName: 'LSM' }));
     expect(lotBlockLines(null)).toEqual([]);
-    expect(lotBlockLines([{ code: '', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }] }, { code: 'X1', cells: [] }])).toEqual([]);
-    expect(lotBlockLines([{ code: 'X2', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 0, status: 'closed', started_on: 'ontem' }]))
-      .toEqual(['📦 *LOTES EM OPERAÇÃO* — 1 lote', '▪️ *Lote X2*', '  Células no dia: Corte', '  Andamento: sem peças planejadas', '  Encerrado', '']);
-    const many = Array.from({ length: MAX_REPORT_LOTS + 1 }, (_, index) => ({ code: `L${index}`, cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 10, completed: 1, percent: 10 }));
-    expect(lotBlockLines(many).at(-2)).toBe('… e mais 1 lote em operação.');
+    expect(lotBlockLines([{ code: '', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }] }, { cells: [] }])).toEqual([]);
+    expect(lotBlockLines([{ code: 'X2', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 0, status: 'closed', started_on: 'ontem', imported_on: null }]))
+      .toEqual(['📦 *LOTES EM OPERAÇÃO* — 1 lote', '▪️ *Lote X2*', '  Leitura no dia: Corte', '  Andamento: sem peças planejadas', '  Encerrado', '']);
+    expect(lotBlockLines([{ code: 'P1', status: 'scheduled', planned: 10 }])).toEqual(['⏳ *LOTES PROGRAMADOS* — 1 lote', '  P1 · 10 peças', '']);
+    const many = Array.from({ length: MAX_REPORT_LOTS + 1 }, (_, index) => ({ code: `L${index}`, cells: [], planned: 10, completed: 1, percent: 10, status: 'in_progress' }));
+    expect(lotBlockLines(many).at(-2)).toBe('… e mais 1 lote.');
+    const waiting = Array.from({ length: MAX_REPORT_LOTS + 3 }, (_, index) => ({ code: `P${index}`, cells: [], planned: 10, status: 'scheduled' }));
+    expect(lotBlockLines(waiting).slice(-2)).toEqual(['… e mais 3 lotes.', '']);
   });
 
   it('a mensagem com lotes volta pela importação sem virar produção e sem perder o texto livre', () => {
@@ -362,11 +370,13 @@ describe('lotes em operação vindos do sistema', () => {
   it('o documento exportado ganha a tabela dos lotes', () => {
     const definition = createManualDailyReportExport(report(), { sectorName: 'LSM', generatedBy: 'Supervisor A', lots });
     const table = definition.tables.find(item => item.id === 'lots');
+    expect(table.columns.map(column => column.label)).toEqual(['Lote', 'Situação', 'Andamento (%)', 'Peças concluídas', 'Peças do lote', 'Clientes', 'Pedidos', 'Entrada', 'Leitura no dia']);
     expect(table.rows).toEqual([
-      { code: '90001', cells: 'Corte, Bordo', percent: 12.5, completed: 140, planned: 2800, customers: 12, orders: 27, start: '2026-12-15', status: 'Em produção' },
-      { code: 'QA2013', cells: 'Corte', percent: 100, completed: 24, planned: 24, customers: 1, orders: 3, start: '2026-12-20', status: 'Concluído' },
+      { code: '16153', cells: '—', percent: 97.44, completed: 1701, planned: 1750, customers: 4, orders: 14, start: '2026-12-11', status: 'Em produção' },
+      { code: 'QA2013', cells: 'Corte, Bordo', percent: 100, completed: 24, planned: 24, customers: 1, orders: 3, start: '2026-12-20', status: 'Encerrado' },
+      { code: '16189', cells: '—', percent: 0, completed: 0, planned: 2854, customers: 5, orders: 31, start: '2026-12-22', status: 'Programado' },
+      { code: '16190', cells: '—', percent: 0, completed: 0, planned: 0, customers: 0, orders: 0, start: '2026-12-22', status: 'Programado' },
     ]);
     expect(createManualDailyReportExport(report(), { sectorName: 'LSM', generatedBy: 'Supervisor A' }).tables.some(item => item.id === 'lots')).toBe(false);
   });
 });
-
