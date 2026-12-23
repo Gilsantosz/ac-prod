@@ -3,7 +3,8 @@ export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 export const REPORT_MESSAGE_MODES = { day: 'Dia consolidado', shift: 'Somente o turno selecionado', custom: 'Nova mensagem digitada' };
 export const ABSENCE_TYPES = { falta: 'Falta', parcial: 'Falta parcial', afastamento: 'Afastamento', ausencia: 'Ausência cadastrada' };
 export const REPORT_UNITS = { meters: 'metros', sheets: 'chapas', pieces: 'peças', covers: 'capas', units: 'un' };
-const group = (section, cellAliases, unit, names) => names.map(([key, label, kind = 'production']) => ({ key, label, section, cellAliases, unit, kind }));
+// fallbackAliases: célula usada só quando o setor não tem nenhuma das cellAliases.
+const group = (section, cellAliases, unit, names, fallbackAliases = []) => names.map(([key, label, kind = 'production']) => ({ key, label, section, cellAliases, unit, kind, ...(fallbackAliases.length ? { fallbackAliases } : {}) }));
 export const REPORT_FIELDS = [
   ...group('Coladeira', ['Bordo', 'Borda', 'Coladeira'], 'meters', [['c_homag1','Homag 1'],['c_homag2','Homag 2'],['c_stefani','Stefani'],['c_nanxing','Nanxing'],['c_biesse5','Biesse 5'],['c_giben','Giben'],['c_scm','SCM']]),
   ...group('Seccionadora', ['Corte', 'Seccionadora'], 'sheets', [['s1','Biesse 1'],['s1_sob','Biesse 1 — Sobra','detail'],['s2','Biesse 2'],['s2_sob','Biesse 2 — Sobra','detail'],['s3','Biesse 3'],['s3_sob','Biesse 3 — Sobra','detail'],['sn','Nesting'],['sn_sob','Nesting — Sobra','detail'],['sl','Biesse 4 — Leroy'],['sl_sob','Biesse 4 — Sobra','detail'],['ev_chapas','Linha Evidência — Chapas','detail']]),
@@ -12,7 +13,9 @@ export const REPORT_FIELDS = [
   ...group('ATR', [], 'pieces', [['atr_sec','Sec. Matic','detail'],['atr_col','Coladeira SCM','detail'],['atr_fur','Furadeira BHX','detail']]),
   ...group('ATR', [], 'covers', [['atr_cap','Quantidade de capas','detail']]),
   ...group('Embalagem', ['Embalagem'], 'pieces', [['emb','Peças embaladas']]),
-  ...group('Embalagem', ['Embalagem'], 'covers', [['emb_capas','Capas fechadas','product']]),
+  // As capas fechadas contam na célula Capas Fechadas. A linha continua no cartão da Embalagem,
+  // onde é digitada; setor sem essa célula segue contando em Embalagem.
+  ...group('Embalagem', ['Capas Fechadas'], 'covers', [['emb_capas','Capas fechadas','product']], ['Embalagem']),
   ...group('Embalagem', ['Embalagem'], 'units', [['emb_leomob','Leo Mob embalado','detail']]),
 ];
 export const normalizedName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -25,9 +28,10 @@ function sameRegisteredPerson(manual, registered) {
   if (manual.operator_id) return !!registered.operator_id && identity(manual.operator_id) === identity(registered.operator_id);
   return normalizedName(manual.name) === normalizedName(registered.name);
 }
+const fieldCell = (aliases = [], cells = []) => cells.find(c => aliases.some(alias => normalizedName(alias) === normalizedName(c.name)));
 export function newDailyReport(date, cells = [], preferences = {}) {
   return { date, shift: REPORT_SHIFTS.includes(preferences.shift) ? preferences.shift : REPORT_SHIFTS[0], supervisors: Object.fromEntries(REPORT_SHIFTS.map(shift => [shift, preferences.supervisors?.[shift] || ''])), customMessages: {}, notes: '', evidencePattern: '', atrLots: '', absences: [],
-    rows: REPORT_FIELDS.map(field => ({ ...field, cell_id: cells.find(c => field.cellAliases.some(alias => normalizedName(alias) === normalizedName(c.name)))?.id || '', values: {}, total: '' })) };
+    rows: REPORT_FIELDS.map(({ fallbackAliases, ...field }) => ({ ...field, cell_id: fieldCell(field.cellAliases, cells)?.id || fieldCell(fallbackAliases, cells)?.id || '', values: {}, total: '' })) };
 }
 export function quantity(value) { return value === '' || value == null ? null : Number(value); }
 export function rowTotal(row) { return row.total !== '' && row.total != null ? Number(row.total) : Object.values(row.values || {}).reduce((sum, value) => sum + (Number(value) || 0), 0); }

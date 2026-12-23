@@ -119,6 +119,15 @@ Há teste de ida e volta em `src/lib/manualDailyReport.test.js`.
 O bloco dos lotes em operação é pulado como o das metas. O resumo por célula e setor **não é importável** (são totais, não lançamentos): o importador
 responde com um erro claro em vez de adivinhar a máquina.
 
+## Célula de cada linha
+
+`REPORT_FIELDS` liga cada linha fixa a uma célula por nome (`cellAliases`); o `cell_id` é
+resolvido ao criar o relatório e é ele que manda no apontamento e no escopo da entrega.
+**Capas fechadas contam na célula "Capas Fechadas"** (decisão do usuário), não em Embalagem: a
+linha continua no cartão da Embalagem, onde é digitada, e usa `fallbackAliases: ['Embalagem']`
+só em setor sem essa célula. `fallbackAliases` não é gravado na linha. Relatório já salvo
+mantém a célula com que foi salvo.
+
 ## Máquinas no relatório manual
 
 `REPORT_FIELDS` é a lista fixa. `withRegisteredMachines` (`src/lib/manualReportMachines.js`)

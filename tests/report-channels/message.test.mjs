@@ -235,3 +235,24 @@ test('lotes em operação: muitos lotes fecham com a contagem do que ficou de fo
  assert.match(text,/LOTES EM OPERAÇÃO\* — 15 lotes\n▪️ \*Lote L01\*\n  Leitura no dia: Corte\n  Andamento: sem peças planejadas\n  Encerrado\n▪️ \*Lote L02\*/);
  assert.match(text,/▪️ \*Lote L12\*[^▪]*… e mais 3 lotes\.\n/);assert.doesNotMatch(text,/Lote L13/);
 });
+// Capas fechadas contam na célula Capas Fechadas: a linha salva aponta para ela pelo ID.
+test('capas fechadas: a linha do relatório entra pela célula Capas Fechadas, no escopo e no resumo',()=>{
+ const withCovers=[...cells,{id:'covers',name:'Capas Fechadas',active:true}];
+ const report={date,supervisors:{'1º Turno':'Jader','2º Turno':''},rows:[
+  {key:'emb',cell_id:'pack',label:'Peças embaladas',section:'Embalagem',kind:'production',unit:'pieces',values:{'1º Turno':'800'},total:'800'},
+  {key:'emb_capas',cell_id:'covers',cellAliases:['Capas Fechadas'],label:'Capas fechadas',section:'Embalagem',kind:'product',unit:'covers',values:{'1º Turno':'4','2º Turno':'5'},total:'9'}]};
+ const canonical=(extra={})=>({...snapshot,filters:{shifts,cells:['Capas Fechadas']},...extra,summary:{matrixByCell:[
+  {cell:'Capas Fechadas',metric_unit:'covers',shifts:{'1º Turno':{realized:4},'2º Turno':{realized:5}}},
+  {cell:'Embalagem',metric_unit:'pieces',shifts:{'1º Turno':{realized:800},'2º Turno':{realized:0}}}]}});
+ // Destinatário só da célula Capas Fechadas: vê as capas e não vê as peças da Embalagem.
+ const scoped=attachManualDeliveryMessage(canonical(),{id:'manual',revision:1,report},withCovers).manualMessageText;
+ assert.match(scoped,/Capas fechadas\*?[^\n]*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas/);
+ assert.doesNotMatch(scoped,/800|Peças embaladas|demais apontamentos/);
+ // Só Embalagem: as capas não aparecem mais.
+ const packing=attachManualDeliveryMessage(canonical({filters:{shifts,cells:['Embalagem']}}),{id:'manual',revision:1,report},withCovers).manualMessageText;
+ assert.match(packing,/800 peças/);assert.doesNotMatch(packing,/capas/i);
+ // Resumo por célula: tópico próprio da célula.
+ const summary=attachManualDeliveryMessage(canonical({filters:{shifts,cells:[]}}),{id:'manual',revision:1,report},withCovers,{layout:'cells'}).manualMessageText;
+ assert.match(summary,/▪️ \*Capas Fechadas\*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas\n▪️ \*Embalagem\*\n  1º Turno: 800 peças/);
+});
+
