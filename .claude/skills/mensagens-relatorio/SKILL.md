@@ -1,0 +1,101 @@
+---
+name: mensagens-relatorio
+description: Como o Leo Flow monta e envia a mensagem do Relatório de Produção (relatório manual, Telegram e WhatsApp), de onde vêm as ausências e os afastamentos, as regras de redação para leitura no celular e o que testar e publicar. Use ao mexer no texto das mensagens automáticas, no bloco de metas ou de absenteísmo, nas opções das agendas de envio ou no importador de mensagens coladas.
+---
+
+# Mensagens do Relatório de Produção
+
+## Um gerador só
+
+O texto nasce em `supabase/functions/_shared/productionReports/manualDailyReport.js`
+(`buildManualReportText`, `goalBlockLines`, `absenceBlockLines`). `src/lib/manualDailyReport.js`
+só reexporta esse arquivo: **uma edição muda o relatório manual, o Telegram e o WhatsApp**.
+
+- Entrega automática: `manualDeliveryMessage.mjs` (`manualDeliveryDocument` recorta por célula
+  e turno autorizados; `attachManualDeliveryMessage` congela o texto no `report_snapshot`).
+- Telegram: `telegramReportsCore.ts`, `reportDistribution.ts`, `telegramTransport.mjs`.
+- WhatsApp e prévia: `recipientDeliveryPreview.ts` e `recipientMessagePreview.mjs`.
+
+## Regras de redação (celular primeiro)
+
+1. Uma informação por linha. Linha com mais de ~36 caracteres quebra no WhatsApp; há teste
+   que limita a 60.
+2. Tópico em negrito (`▪️ *Nome*`), detalhes recuados com dois espaços, sem repetir o rótulo.
+3. Separador `·` só entre dois dados curtos da mesma natureza (`Embalagem · 2º Turno`). Nunca
+   uma fila de quatro dados na mesma linha.
+4. Blocos separados por linha em branco, com a contagem no título:
+   `🔴 *ABSENTEÍSMO* — 2 ocorrências`, `🟠 *AFASTAMENTOS* — 1 pessoa`.
+5. Falta do dia e afastamento são blocos diferentes. Só o afastamento tem `Retorno:`; sem data,
+   `Retorno: sem data registrada`. O "fim" da falta no banco é o dia seguinte e **não** é retorno.
+6. Não inventar dado: sem motivo, `Motivo não informado`; sem nome (fonte sem autorização),
+   só a contagem por célula e turno.
+7. Metas: célula no tópico e um turno por linha (`1º Turno: 40,07% de 1.400 peças`).
+8. Cabeçalho e blocos de produção não mudam sem necessidade: quem recebe já os conhece e o
+   importador depende deles.
+
+## Negrito
+
+O texto usa `*negrito*` (WhatsApp). No Telegram, `telegramTextEntities` tira os asteriscos e
+manda o negrito como entidade. **Não use `parse_mode`**: um nome com `_`, `*` ou `[` derrubaria
+a mensagem inteira. O Telegram aceita até 100 entidades por mensagem.
+
+## De onde vêm as ausências
+
+- Relatório manual (tela): RPC `manual_daily_report_v1` (`leaves` e `registered_absences`).
+- Mensagens automáticas: `private.report_delivery_absences_v1(setor, data)` = ausências do
+  relatório salvo + afastamentos em aberto de `private.manual_daily_report_absences` (com o
+  retorno e o motivo atuais) + tipo e retorno de `public.hr_absences` para a ausência do RH.
+  - Telegram: `telegram_manual_report_v2(data, detalhes)`; nomes só com
+    `filter_snapshot.include_absence_names !== false` na agenda.
+  - WhatsApp e prévia: `report_recipient_manual_source_v2(...)`, que confere célula e turno
+    do destinatário no banco.
+- As funções chamam a v2 e voltam à v1 quando o banco responde `PGRST202` (migração pendente).
+  Mantenha esse cuidado em qualquer RPC nova: **as funções publicam sozinhas à noite, as
+  migrações não**.
+- Período `closed_shift` não lê fonte manual: sai só o total por célula.
+
+## Importador de mensagens
+
+`src/lib/manualProductionImport.js` lê mensagens coladas, inclusive as geradas aqui. Ao mudar
+o texto: o bloco de metas é ignorado (`goalsBlock`), o formato novo de ausências é lido por
+`absencePersonLine` e o antigo (`Célula: 1 falta — Nome · Turno · motivo`) continua valendo.
+Há teste de ida e volta em `src/lib/manualDailyReport.test.js`.
+
+## Máquinas no relatório manual
+
+`REPORT_FIELDS` é a lista fixa. `withRegisteredMachines` (`src/lib/manualReportMachines.js`)
+acrescenta, no relatório novo, as máquinas ativas cadastradas nas células que apontam por
+máquina ou que não têm linha fixa. A unidade da linha é a da célula, em código
+(`reportUnitForMachine`): o cadastro guarda "peças/metros/chapas" e o banco recusa outra coisa.
+
+## Não quebrar os envios
+
+- **Não mude `MANUAL_DELIVERY_VERSION`** nem `REPORT_CHART_VERSION`: entram na chave do envio
+  e fariam períodos já enviados saírem de novo.
+- Opção nova de agenda do Telegram: incluir na lista permitida de `filter_snapshot` em
+  `supabase/functions/telegram-reports/index.ts`, senão ela é descartada ao salvar.
+- Opção nova do WhatsApp: contrato (`whatsappScheduleContract.mjs`), executor, SQL de
+  congelamento e validação do gateway.
+- Nomes de pessoas reais nunca entram em teste, exemplo ou commit: use nomes fictícios.
+
+## O que rodar
+
+```bash
+npx vitest run src/lib/manualDailyReport src/lib/manualProductionImport src/lib/manualReportMachines src/components/daily src/components/users
+```
+
+```bash
+for f in tests/telegram/*.test.mjs tests/report-channels/*.test.mjs tests/whatsapp-schedules/*.test.mjs tests/recipient-report-source/*.test.mjs; do node --test "$f" | grep -E "^# (pass|fail)"; done
+```
+
+```bash
+node tests/report-channels/database.mjs
+```
+
+## Publicação
+
+1. PR, verificações, etiqueta `validado-no-teste`, merge.
+2. O site publica em cerca de 20 minutos. As funções do servidor publicam sozinhas entre
+   22h e 5h (Brasília); fora disso, job `functions sync repo main`.
+3. Migração: aplicar no banco de teste e depois no de produção, e registrar em
+   `supabase_migrations.schema_migrations`.
