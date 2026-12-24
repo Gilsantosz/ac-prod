@@ -32,7 +32,7 @@ function reader({ entries = [], lots = null } = {}) {
   return { calls, from(table) {
     let rows = [...tables[table]];
     const query = { select: () => query, order: (field, options) => { if (field === 'date' && options?.ascending === false) rows.sort((a, b) => b.date.localeCompare(a.date)); return query; }, range: () => query,
-      gte: (field, value) => { rows = rows.filter(row => row[field] >= value); return query; }, lte: (field, value) => { rows = rows.filter(row => row[field] <= value); return query; }, lt: (field, value) => { rows = rows.filter(row => row[field] < value); return query; },
+      gte: (field, value) => { rows = rows.filter(row => row[field] >= value); return query; }, lte: (field, value) => { rows = rows.filter(row => row[field] <= value); return query; }, in: (field, values) => { rows = rows.filter(row => values.includes(row[field])); return query; }, lt: (field, value) => { rows = rows.filter(row => row[field] < value); return query; },
       then: resolve => resolve({ data: rows, error: null }) };
     return query;
   }, async rpc(name, args) {
@@ -51,7 +51,7 @@ test('a prévia ao vivo usa o dia escolhido e recorre ao último dia com produç
   const live = await previewTelegramDraft(reader({ entries: [entry(today)] }), draft, context, { actor: 'gestor' });
   assert.equal(live.example, false); assert.equal(live.productiveDate, today);
   assert.match(live.parts[0].text, /RELATÓRIO DE PRODUÇÃO[\s\S]*40/);
-  const example = await previewTelegramDraft(reader({ entries: [entry('2026-01-02')] }), draft, context, { actor: 'gestor' });
+  const example = await previewTelegramDraft(reader({ entries: [entry('2026-01-02'), { ...entry('2026-01-05'), shift: '1º Turno' }, { ...entry('2026-01-06'), approval_status: 'pending' }] }), draft, context, { actor: 'gestor' });
   assert.deepEqual([example.example, example.productiveDate, example.requestedDate, example.skipReason], [true, '2026-01-02', today, null]);
   const empty = await previewTelegramDraft(reader(), draft, context, { actor: 'gestor' });
   assert.deepEqual([empty.example, empty.skipReason], [false, 'REPORT_EMPTY']);
