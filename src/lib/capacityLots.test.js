@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), release: vi.fn() }));
 vi.mock('@/lib/capacityEngineService', () => ({ capacityLotRpc: mocks.rpc, fetchCapacityRelease: mocks.release }));
 
+import { CUT_PLAN_VERSION } from './cutPlanEngine.mjs';
 import { chosenLots, cutRows, lineGoal, lineSummary, needsPlan, prepareImportedLot, prepareLotPlan, routeKey, saveLotScope, simulateFinish, stageNeeds, unstaffedStages } from './capacityLots';
 
 // 10 peças: todas cortadas (100 chapas para 1.500), 80% com borda, 5% na Marcenaria.
-const lot = { batch_id: 'b1', code: '16191', chosen: true, open: true, pieces: 1000, pending: 1000, planned: true, sheets: 67, cut_version: 1,
+const lot = { batch_id: 'b1', code: '16191', chosen: true, open: true, pieces: 1000, pending: 1000, planned: true, sheets: 67, cut_version: CUT_PLAN_VERSION,
   route_load: { all: 1000, cut: 1000, edge: 800, joinery: 50, separation: 1000, packaging: 1000 } };
 const stage = (stage_code, unit, target, available, per_piece) => ({ stage_code, unit, target, available, nominal: target, per_piece });
 const board = (changes = {}) => ({ by_lot: true, lots: { mode: 'auto', lots: [lot] }, stages: [

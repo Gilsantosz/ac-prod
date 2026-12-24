@@ -114,6 +114,8 @@ function CapacityEnginePage() {
     staleTime: 5000,
     refetchInterval: tab === "painel" ? 60000 : false,
     retry: false,
+    // Só os lotes mudaram: o painel fica na tela até a conta nova chegar. Outro dia, turno ou setor começa do zero.
+    placeholderData: (previous, query) => (query?.queryKey.slice(0, -1).join("|") === ["capacity-engine", "board", ...scopeKey, date, shiftCode].join("|") ? previous : undefined),
   });
 
   const onCells = tab === "celulas";
@@ -128,7 +130,7 @@ function CapacityEnginePage() {
   };
 
   // O relatório só é montado no clique de exportar, com o painel e o calendário já carregados.
-  const canExport = configured && setup.data?.permissions?.view === true && Boolean(board.data);
+  const canExport = configured && setup.data?.permissions?.view === true && Boolean(board.data) && !board.isPlaceholderData;
   const getReport = () => createCapacityEngineReport({
     board: board.data,
     setup: setup.data,

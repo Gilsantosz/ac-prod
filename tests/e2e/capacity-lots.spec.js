@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { block3AdminFixture } from './block3-admin-reference-fixture.js';
 import { LSM } from './pcp-fixture.js';
+import { CUT_PLAN_VERSION } from '../../src/lib/cutPlanEngine.mjs';
 
 // Capacidade pelos lotes do PCP: necessidade por etapa, escolha de lotes e plano de corte. Dados fictícios.
 const uuid = (n) => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const lot = (n, code, pieces, sheets) => ({ batch_id: uuid(n), code, open: true, chosen: true, stale: false, planned: true, pieces, pending: pieces, sheets, cut_version: 1, imported_on: '2026-12-20',
+const lot = (n, code, pieces, sheets) => ({ batch_id: uuid(n), code, open: true, chosen: true, stale: false, planned: true, pieces, pending: pieces, sheets, cut_version: CUT_PLAN_VERSION, imported_on: '2026-12-20',
   route_load: { all: pieces, cut: pieces, edge: pieces * 0.8, drill: pieces * 0.6, machining: pieces * 0.3, joinery: pieces * 0.05, separation: pieces, packaging: pieces } });
 const lots = [lot(1, '90001', 2000, 140), lot(2, '90002', 1000, 60)];
 const STAGES = [['corte', 'chapas', 150, 150, 0.0667], ['colagem', 'metros', 2315, 1100, 1.5], ['furacao', 'pecas', 1000, 1000, 0.6], ['usinagem', 'pecas', 600, 600, 0.3], ['marcenaria', 'pecas', 77.5, 0, 0.05],
@@ -14,7 +15,7 @@ const board = (batches) => ({ date: '2026-12-28', shift_code: 'T1', pieces_per_c
   machines: [{ machine_id: uuid(500), machine_name: 'Seccionadora fictícia', stage_code: 'corte', coverage: 1, scheduled_minutes: 465, rate_per_hour: 20, rate_source: 'meta_turno', available_capacity: 150, nominal_capacity: 150, efficiency: 1 }], lots: { mode: batches ? 'preview' : 'auto', cut_settings: {}, lots: lots.map((l) => ({ ...l, chosen: !batches || batches.includes(l.batch_id) })) } });
 const shifts = ['2026-12-28', '2026-12-29'].flatMap((date) => ['T1', 'T2'].map((shift_code) => ({ date, shift_code, available: { embalagem: 1500 }, full: { embalagem: 1500 } })));
 const plans = lots.map((l) => ({ batch_id: l.batch_id, code: l.code, computed_at: '2026-12-20T12:00:00Z', route_load: l.route_load,
-  cut: { version: 1, materials: [{ material: 'MDF BRANCO TX 2F 2750X1850X15MM', thickness: 15, pieces: l.pieces, sheets: l.sheets, sheet_m2: 5.0875, area_m2: l.sheets * 4, offcut_m2: l.sheets * 0.5, scrap_m2: l.sheets * 0.5875, grain: false, from_offcut: false }] } }));
+  cut: { version: CUT_PLAN_VERSION, materials: [{ material: 'MDF BRANCO TX 2F 2750X1850X15MM', thickness: 15, pieces: l.pieces, sheets: l.sheets, sheet_m2: 5.0875, area_m2: l.sheets * 4, offcut_m2: l.sheets * 0.5, scrap_m2: l.sheets * 0.5875, grain: false, from_offcut: false }] } }));
 const setup = { sector_id: LSM, configured: true, permissions: { view: true, manage: true, approve: true, configure: true }, settings: { pieces_per_cover: 380, default_efficiency: 0.85, revision: 1 },
   shift_templates: ['T1', 'T2'].map((code, i) => ({ id: uuid(700 + i), code, name: `${i + 1}º turno`, starts: i ? '14:15:00' : '06:00:00', ends: i ? '23:00:00' : '14:45:00', breaks: [{ minutes: 45 }], weekdays: [1, 2, 3, 4, 5], active: true, revision: 1 })),
   machine_types: [], machines: [], operators: [], skills: [], staffing: [], proposal: { shift_templates: [], staffing: [] } };

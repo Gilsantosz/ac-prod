@@ -94,7 +94,7 @@ function CutDrawing({ plan, scopeKey, onClose }) {
                 {materials.map((m) => <option key={m.key} value={m.key}>{m.material} · {m.stockOffcut ? "sai de sobra" : `${formatNumber(m.sheets)} ${m.sheets === 1 ? "chapa" : "chapas"}`}</option>)}
               </select>
             </label>
-            <p className="text-sm">{formatNumber(current.pieces)} {current.pieces === 1 ? "peça" : "peças"} · {formatNumber(current.sheets)} {current.sheets === 1 ? "chapa" : "chapas"} · {percent(current.yield)} de aproveitamento · {current.grain ? "respeita o sentido do veio" : "cor lisa, a peça pode girar"}</p>
+            <p className="text-sm">{formatNumber(current.pieces)} {current.pieces === 1 ? "peça" : "peças"} · {formatNumber(current.sheets)} {current.sheets === 1 ? "chapa" : "chapas"} · {percent(current.yield)} de aproveitamento · {current.grain ? "respeita o sentido do veio" : "cor lisa, a peça pode girar"}{current.crossed > 0 ? ` · ${formatNumber(current.crossed)} só ${current.crossed === 1 ? "cabe atravessada" : "cabem atravessadas"}` : ""}{current.oversized > 0 ? ` · ${formatNumber(current.oversized)} maior que a chapa` : ""}</p>
             <ol className="capacity-sheets">
               {current.layouts.slice(0, shown).map((sheet, index) => <li key={index}><SheetDrawing sheet={sheet} format={current.sheet} trim={drawing.data.settings.trim} /><small>Chapa {index + 1} · {percent(sheet.used / (current.sheet.length * current.sheet.width))}</small></li>)}
             </ol>

@@ -78,6 +78,12 @@ describe('motor de plano de corte', () => {
     expect(planMaterial({ material: BRANCO, pieces: [{ length: 1200, width: 900, quantity: 1 }] })).toMatchObject({ sheets: 1, stockOffcut: false });
   });
 
+  it('peça de madeira que só cabe atravessada vai atravessada, em vez de ocupar uma chapa inteira', () => {
+    const plan = planMaterial({ material: FREIJO, pieces: [{ length: 500, width: 2200, quantity: 6 }, { length: 900, width: 500, quantity: 2 }] });
+    expect(plan).toMatchObject({ crossed: 6, oversized: 0, pieces: 8, sheets: 3 });
+    expect(plan.layouts.flatMap((s) => s.placed).filter((p) => p.turned)).toHaveLength(6);
+  });
+
   it('peça sem medida é contada à parte e peça maior que a área útil ocupa a chapa inteira', () => {
     const plan = planMaterial({ material: FREIJO, pieces: [{ length: 0, width: 500, quantity: 2 }, { length: 2750, width: 600, quantity: 1 }, { length: 2000, width: 600, quantity: 2 }] });
     expect(plan).toMatchObject({ unmeasured: 2, oversized: 1, pieces: 3, sheets: 2 });

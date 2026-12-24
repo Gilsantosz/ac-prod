@@ -45,6 +45,7 @@ vi.mock("@/lib/reports/reportEngine", () => ({
   exportReport: vi.fn(async (report, format) => { state.exported.push({ report, format }); return { filename: `capacidade.${format}` }; }),
 }));
 
+import { CUT_PLAN_VERSION } from "@/lib/cutPlanEngine.mjs";
 import CapacityEngine from "./CapacityEngine";
 import LegacyCapacityRedirect from "./LegacyCapacityRedirect";
 
@@ -106,7 +107,7 @@ const sampleBoard = () => ({
 });
 
 // Dois lotes abertos; a Marcenaria recebe 5% das peças e está sem ninguém na escala.
-const lotRow = (id, code, changes = {}) => ({ batch_id: id, code, open: true, chosen: true, stale: false, planned: true, pieces: 1000, pending: 1000, sheets: 70, cut_version: 1, imported_on: "2026-12-10",
+const lotRow = (id, code, changes = {}) => ({ batch_id: id, code, open: true, chosen: true, stale: false, planned: true, pieces: 1000, pending: 1000, sheets: 70, cut_version: CUT_PLAN_VERSION, imported_on: "2026-12-10",
   route_load: { all: 1000, cut: 1000, edge: 800, joinery: 50, packaging: 1000 }, ...changes });
 const lotBoard = (lots = [lotRow("b1", "16191"), lotRow("b2", "16190")]) => ({
   ...sampleBoard(), by_lot: true, bottleneck: "marcenaria", line_capacity: 0, lots: { mode: "auto", cut_settings: {}, lots },
@@ -481,8 +482,16 @@ describe("Capacidade do turno", () => {
     await user.click(within(dialog).getByRole("radio", { name: /Escolher lotes/ }));
     await user.click(within(dialog).getByRole("checkbox", { name: /16190/ }));
     expect(dialog).toHaveTextContent("1 lote · 1.000 peças");
+    let release;
+    fetchCapacityBoard.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(state.board); }));
     await user.click(within(dialog).getByRole("button", { name: "Só simular" }));
+    expect(screen.getByText(/Para passar/)).toBeInTheDocument();
+    expect(screen.queryByText(/Calculando a capacidade/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Exportar/ })).toBeDisabled();
     await waitFor(() => expect(fetchCapacityBoard).toHaveBeenLastCalledWith(expect.objectContaining({ batches: ["b1"], lotsReady: true })));
+    // Trocar os lotes não apaga o painel enquanto a conta nova não chega; trocar o turno começa do zero.
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Exportar/ })).toBeEnabled());
     expect(state.lotCalls.some(([name]) => name === "cap_lot_scope_save_v1")).toBe(false);
     await user.click(await screen.findByRole("button", { name: /Simulação/ }));
     await user.click(screen.getByRole("button", { name: "Usar no setor" }));
@@ -513,7 +522,7 @@ describe("Capacidade do turno", () => {
     renderPage();
     await waitFor(() => expect(state.lotCalls.filter(([name]) => name === "cap_lot_plan_save_v1")).toHaveLength(1));
     const [, saved] = state.lotCalls.find(([name]) => name === "cap_lot_plan_save_v1");
-    expect(saved).toMatchObject({ p_batch: "novo", p_cut: { version: 1, materials: [{ pieces: 10 }] } });
+    expect(saved).toMatchObject({ p_batch: "novo", p_cut: { version: CUT_PLAN_VERSION, materials: [{ pieces: 10 }] } });
     expect(await screen.findByText("70 chapas para 1 lote")).toBeInTheDocument();
     expect(fetchCapacityBoard.mock.calls.length).toBeGreaterThanOrEqual(2);
   });

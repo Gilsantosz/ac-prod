@@ -4,7 +4,7 @@
 //
 // É cálculo de planejamento (quantas chapas o lote pede). O plano que vai para a máquina continua
 // sendo o do Promob; as medidas do PCP já são as de corte.
-export const CUT_PLAN_VERSION = 1;
+export const CUT_PLAN_VERSION = 2;
 
 export const DEFAULT_CUT_SETTINGS = Object.freeze({
   kerf: 4.4,          // espessura da serra (mm)
@@ -81,7 +81,7 @@ function pack(pieces, usable, kerf, rotate, fit, split) {
     }
     const sheet = sheets[best.s];
     const [free] = sheet.free.splice(best.f, 1);
-    sheet.placed.push({ id: piece.id, x: free.x, y: free.y, length: best.l - kerf, width: best.w - kerf, turned: best.turned });
+    sheet.placed.push({ id: piece.id, x: free.x, y: free.y, length: best.l - kerf, width: best.w - kerf, turned: best.turned !== Boolean(piece.crossed) });
     // corte passante: o retângulo livre vira dois, nunca um "L"
     const right = { x: free.x + best.l, y: free.y, l: free.l - best.l, w: split(free, best.l, best.w) ? best.w : free.w };
     const top = { x: free.x, y: free.y + best.w, l: split(free, best.l, best.w) ? free.l : best.l, w: free.w - best.w };
@@ -115,16 +115,21 @@ export function planMaterial({ material = '', pieces = [], settings = {} }) {
   const grain = materialHasGrain(material);
   const usable = { length: sheet.length - 2 * config.trim, width: sheet.width - 2 * config.trim };
   const units = [], unmeasured = [], oversized = [];
+  let crossed = 0;
   for (const row of pieces) {
     const length = Number(row.length), width = Number(row.width), quantity = Math.max(0, Math.trunc(Number(row.quantity ?? 1)));
     if (!(length > 0) || !(width > 0)) { if (quantity) unmeasured.push({ ...row, quantity }); continue; }
-    const fits = (length <= usable.length && width <= usable.width) || (!grain && width <= usable.length && length <= usable.width);
+    const along = length <= usable.length && width <= usable.width, across = width <= usable.length && length <= usable.width;
+    const fits = along || across;
     // Peça maior que a área útil, mas dentro da chapa: ocupa uma chapa inteira sem refilo desse lado.
     if (!fits) { if (quantity) oversized.push({ ...row, quantity, whole: length <= sheet.length && width <= sheet.width }); continue; }
-    for (let i = 0; i < quantity; i += 1) units.push({ id: row.id ?? units.length, length, width });
+    // Com veio, a peça que só cabe atravessada é cortada assim (não há outro jeito) e contada à parte.
+    const turn = grain && !along;
+    if (turn) crossed += quantity;
+    for (let i = 0; i < quantity; i += 1) units.push(turn ? { id: row.id ?? units.length, length: width, width: length, crossed: true } : { id: row.id ?? units.length, length, width });
   }
   const base = { material, grain, sheet: { length: sheet.length, width: sheet.width, known: sheet.known }, pieces: units.length + oversized.reduce((n, r) => n + r.quantity, 0),
-    unmeasured: unmeasured.reduce((n, r) => n + r.quantity, 0), oversized: oversized.reduce((n, r) => n + r.quantity, 0), fromOffcut: cutsFromOffcut(material) };
+    unmeasured: unmeasured.reduce((n, r) => n + r.quantity, 0), oversized: oversized.reduce((n, r) => n + r.quantity, 0), crossed, fromOffcut: cutsFromOffcut(material) };
   const area = units.reduce((sum, p) => sum + p.length * p.width, 0) + oversized.reduce((sum, r) => sum + r.length * r.width * r.quantity, 0);
   const sheetArea = sheet.length * sheet.width;
 
