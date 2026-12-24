@@ -82,6 +82,10 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         success:true,sector:{id:LSM,name:'LSM'},configured:false,tokenVersion:0,capacityConfirmed:false,
         canConfigureBot:false,recipients:[],contacts:[],groups:[],destinations:[],schedules:[],runs:[],
       });
+      // Prévia ao vivo do formulário de envio: só leitura, não salva nem envia.
+      if (name === 'telegram-reports' && args.action === 'preview_draft') return json(route,{
+        success:true,productiveDate:'2026-10-08',example:false,charts:[],skipReason:null,parts:[{index:0,kind:'text',text:'📊 *RELATÓRIO DE PRODUÇÃO*'}],
+      });
       // Leitura da situação do backup anual (Reposição): só conta linhas e procura a cópia no Drive.
       // Sem Drive configurado a página não dispara o backup; a operação 'backup' continua proibida abaixo.
       if (name === 'replacement-history-backup' && args?.operation === 'status') return json(route,{

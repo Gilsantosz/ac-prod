@@ -150,6 +150,13 @@ test('os tipos e as frequências novas são salvos pausados e só com as opçõe
     assert.deepEqual([savedBy(f).report_type, savedBy(f).filter_snapshot.wait_for_production, savedBy(f).days_of_week], ['shift_closure', expected, null]);
   }
 });
+test('retirar os lotes do fechamento é gravado; sem a escolha, nada muda', async () => {
+  for (const [filter_snapshot, expected] of [[{ include_lots: false }, false], [{ include_lots: true }, undefined], [{}, undefined]]) {
+    const f = await fixture({ role: 'admin' });
+    assert.equal((await f.request({ action: 'save_schedule', schedule: { ...draft, cell_filter: [], filter_snapshot } })).status, 200);
+    assert.equal(savedBy(f).filter_snapshot.include_lots, expected);
+  }
+});
 test('dias, data única e tipo inválidos são recusados sem gravar', async () => {
   for (const [change, error] of [
     [{ frequency: 'weekly', days_of_week: [] }, 'REPORT_DAYS_REQUIRED'], [{ frequency: 'weekly', days_of_week: [7] }, 'REPORT_DAYS_REQUIRED'], [{ frequency: 'monthly' }, 'REPORT_CONFIGURATION_INVALID'],

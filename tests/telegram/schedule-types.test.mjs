@@ -72,3 +72,14 @@ test('a prévia dos lotes usa o acesso de quem configura e respeita o setor inte
   assert.match(full.parts[0].text, /Atendimento geral · 40%/);
   await assert.rejects(previewTelegramDraft(reader(), { ...draft, report_type: 'lot_progress' }, context, { actor: 'gestor' }), /REPORT_LOT_FULL_SCOPE_REQUIRED/);
 });
+
+test('o fechamento novo não traz lotes; o envio de antes continua trazendo', async () => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const withLots = () => { const client = reader({ entries: [entry(today)] }), rpc = client.rpc;
+    client.rpc = async (name, args) => name === 'telegram_manual_report_v3' ? { data: { id: null, report: null, absences: [], lots: [{ batch_id: 'b', code: '27001', planned: 10, completed: 4, percent: 40, orders: 1, customers: 1, status: 'in_progress', cells: [] }] }, error: null } : rpc(name, args);
+    return client; };
+  const fresh = await previewTelegramDraft(withLots(), { ...draft, filter_snapshot: { include_lots: false } }, context, { actor: 'gestor' });
+  assert.match(fresh.parts[0].text, /RELATÓRIO DE PRODUÇÃO/); assert.doesNotMatch(fresh.parts.map(part => part.text).join(''), /lote|27001/i);
+  const legacy = await previewTelegramDraft(withLots(), { ...draft, filter_snapshot: {} }, context, { actor: 'gestor' });
+  assert.match(legacy.parts[0].text, /LOTES EM OPERAÇÃO[\s\S]*27001/);
+});

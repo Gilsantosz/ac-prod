@@ -79,6 +79,7 @@ Deno.serve(async request => {
         telegram_destination_id:form.telegram_destination_id || null, time_local:form.time_local, timezone:'America/Sao_Paulo', frequency:form.frequency, days_of_week:form.frequency === 'weekly' ? days : null, period_mode:lots ? 'current_day' : form.period_mode,
         shift_filter:shifts.length ? shifts : ['1º Turno','2º Turno','3º Turno'], cell_filter:cells, send_when_empty:!lots && form.send_when_empty === true, recipient_profile_ids:arrays(form.recipient_profile_ids), recipient_group_ids:arrays(form.recipient_group_ids), extra_emails:[],
         recipient_contact_ids:arrays(form.recipient_contact_ids),filter_snapshot:{shift_window:options.shift_window || null,include_chart:!type && options.include_chart === true,include_absence_names:options.include_absence_names !== false,layout:options.layout === 'cells' ? 'cells' : 'machines',include_goals:options.include_goals === true,
+          ...(!type && options.include_lots === false ? {include_lots:false} : {}),
           ...(lots ? {lots_detail:options.lots_detail === 'full' ? 'full' : 'summary'} : {}),
           // A espera só faz sentido para o próprio dia ou a véspera; nos demais períodos já há produção.
           ...(!lots && options.wait_for_production === true && ['current_day','previous_day'].includes(form.period_mode) ? {wait_for_production:true} : {}),
