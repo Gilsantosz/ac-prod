@@ -55,6 +55,7 @@ import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
 import ManualReportMachineImport from '@/components/cells/ManualReportMachineImport';
 import CellMachinesEditor from '@/components/cells/CellMachinesEditor';
 import MachineDialog, { fmtNumber, machineCapacity } from '@/components/cells/MachineDialog';
+import MachineDeleteDialog from '@/components/cells/MachineDeleteDialog';
 import { fetchMachineGoals } from '@/lib/machineGoals';
 import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
@@ -130,6 +131,7 @@ export default function CellsAndGoals() {
   const [editingMachine, setEditingMachine] = useState(null);
   const [machineDefaultCell, setMachineDefaultCell] = useState('');
   const [machineInitial, setMachineInitial] = useState(null);
+  const [machineToDelete, setMachineToDelete] = useState(null);
 
   // Modais e edição de Meta Diária
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
@@ -300,12 +302,19 @@ export default function CellsAndGoals() {
     mutationFn: guardMutation(deleteWorkstation),
     onSuccess: () => {
       invalidateMachineQueries();
+      invalidateGoalQueries();
+      queryClient.invalidateQueries({ queryKey: ['production-machine-goals'] });
       refetchMachines();
       refetchSummary();
+      closeMachineDelete();
       toast.success('Máquina excluída');
     },
-    onError: (err) => toast.error(`Erro ao excluir máquina: ${err.message}`),
+    // Máquina em uso: o próprio diálogo mostra o motivo e oferece desativar.
+    onError: (err) => { if (err.name !== 'MachineInUseError') toast.error(`Erro ao excluir máquina: ${err.message}`); },
   });
+
+  const openMachineDelete = (machine) => { mutationDeleteMachine.reset(); setMachineToDelete(machine); };
+  const closeMachineDelete = () => setMachineToDelete(null);
 
   const mutationToggleMachineActive = useMutation({
     mutationFn: guardMutation(({ id, active, name, cell_name, station_name, metric_unit }) =>
@@ -738,7 +747,7 @@ export default function CellsAndGoals() {
               )}
             </div>
           ) : cellView === 'list' ? (
-            <CellsCatalogReference cells={filteredCells} machines={machines} machineGoals={machineGoals} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={cell => { if (confirm(`Deseja realmente excluir a célula "${cell.name}"? Isso pode impactar máquinas e metas associadas.`)) mutationDeleteCell.mutate(cell.id); }} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={machine => { if (confirm(`Deseja realmente excluir a máquina "${machine.name}"?`)) mutationDeleteMachine.mutate(machine.id); }} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
+            <CellsCatalogReference cells={filteredCells} machines={machines} machineGoals={machineGoals} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={cell => { if (confirm(`Deseja realmente excluir a célula "${cell.name}"? Isso pode impactar máquinas e metas associadas.`)) mutationDeleteCell.mutate(cell.id); }} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={openMachineDelete} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
           ) : (
             <div className="cells-card-grid">
               {filteredCells.map((c) => {
@@ -877,14 +886,7 @@ export default function CellsAndGoals() {
                               <IconAction disabled={!canEdit}
                                 label={`Excluir máquina ${machine.name} em ${c.name}`}
                                 destructive
-                                onClick={() => {
-                                  if (
-                                    confirm(
-                                      `Deseja realmente excluir a máquina "${machine.name}"?`,
-                                    )
-                                  )
-                                    mutationDeleteMachine.mutate(machine.id);
-                                }}
+                                onClick={() => openMachineDelete(machine)}
                               >
                                 <Trash2 className="size-4" />
                               </IconAction>
@@ -1290,6 +1292,12 @@ export default function CellsAndGoals() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <MachineDeleteDialog machine={canEdit ? machineToDelete : null} onClose={closeMachineDelete}
+        inUse={mutationDeleteMachine.error?.name === 'MachineInUseError' ? mutationDeleteMachine.error.reasons : null}
+        busy={mutationDeleteMachine.isPending || mutationToggleMachineActive.isPending}
+        onDelete={(machine) => mutationDeleteMachine.mutate(machine.id)}
+        onDeactivate={(machine) => mutationToggleMachineActive.mutate({ ...machine, active: false }, { onSuccess: closeMachineDelete })} />
 
       {/* CADASTRO ÚNICO DE MÁQUINA (identificação, capacidade e meta da célula) */}
       <MachineDialog open={machineDialogOpen && canEdit} onOpenChange={(value) => { setMachineDialogOpen(value); if (!value) setEditingMachine(null); }}
