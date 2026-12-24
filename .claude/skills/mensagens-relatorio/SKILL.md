@@ -64,7 +64,12 @@ mais de um turno, e o fecho `TOTAL DO SETOR` por unidade de medida. Regras do re
   formato por máquina.
 - **Unidades diferentes nunca são somadas.** Célula com duas unidades vira dois tópicos
   (`Embalagem (peças)`, `Embalagem (capas)`).
-- O fecho só aparece quando alguma unidade soma mais de uma célula (senão repetiria os
+- **Total de peças = última etapa do fluxo** (decisão do usuário): separação, montagem e
+  embalagem são etapas da mesma peça e somá-las multiplicaria a meta. A regra fica só em
+  `flowTotals.js` e vale para o fecho do resumo, `TOTAIS POR UNIDADE`, e-mail, Resumo Diário,
+  Central e Painel. A linha `Última etapa: Embalagem` diz de onde vem o número. Chapas, metros e
+  capas continuam somando; refugo e parada somam todas as etapas.
+- O fecho só aparece quando alguma unidade tem mais de uma célula (senão repetiria os
   tópicos); aí ele traz todas as unidades. Em mensagem que cobre parte das células
   (`partialScope` no documento) o título é `TOTAL DAS CÉLULAS SELECIONADAS`.
 - No envio automático o resumo usa só os totais canônicos por célula (`matrixByCell`); as linhas

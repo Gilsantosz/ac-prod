@@ -24,7 +24,7 @@ export function handoverPrintHtml(summary) {
       + `${item.percent != null ? bar(item.percent, item.tone) : ''}${item.detail ? `<small>${escape(item.detail)}</small>` : ''}</div>`).join('')}</div>`));
   }
   if (summary.goals.length) {
-    parts.push(section('Metas do turno', summary.goals.map(row => `<div class="row"><div class="line"><b>${escape(row.label)}</b><span>${fmt(row.produced)} de ${fmt(row.target)}</span>`
+    parts.push(section('Metas do turno', summary.goals.map(row => `<div class="row"><div class="line"><b>${escape(row.label)}</b>${row.totalStage ? `<small>última etapa: ${escape(row.totalStage)}</small>` : ''}<span>${fmt(row.produced)} de ${fmt(row.target)}</span>`
       + `<strong style="color:${COLOR[row.tone]}">${pct(row.attainment)}</strong></div>${row.attainment != null ? bar(row.attainment, row.tone) : ''}`
       + `${row.projection != null ? `<small>Projeção do turno: ${pct(row.projection)}</small>` : ''}</div>`).join('')));
   }

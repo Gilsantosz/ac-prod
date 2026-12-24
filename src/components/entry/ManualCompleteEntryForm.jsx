@@ -9,19 +9,13 @@ import { format } from 'date-fns';
 import { useCells } from '@/hooks/useCells';
 import { Loader2, Save, Factory, AlertCircle } from 'lucide-react';
 import ProductionIdentitySection from '@/components/entry/ProductionIdentitySection';
+import { currentShiftName } from '@/lib/shiftClock';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
 const FIELD_CLASS = 'grid gap-2 min-w-0';
 const FIELD_LABEL_CLASS = 'flex min-h-5 items-center gap-1.5 text-xs font-semibold leading-none text-muted-foreground';
 const SELECT_CLASS = 'h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-medium leading-none text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-[#2d9c4a]';
 const INPUT_CLASS = 'h-11 text-sm rounded-xl';
-
-function getCurrentShift() {
-  const h = new Date().getHours();
-  if (h >= 6 && h < 14) return '1º Turno';
-  if (h >= 14 && h < 22) return '2º Turno';
-  return '3º Turno';
-}
 
 function getCurrentHour() {
   return `${String(new Date().getHours()).padStart(2, '0')}:00`;
@@ -41,7 +35,7 @@ export default function ManualCompleteEntryForm({ user = {}, permittedCells = nu
 
   // Estados do formulário
   const [date, setDate] = useState(getTodayStr());
-  const [shift, setShift] = useState(getCurrentShift());
+  const [shift, setShift] = useState(currentShiftName());
   const [cell, setCell] = useState(user?.cell || '');
   const [hour, setHour] = useState(getCurrentHour());
   const [hours, setHours] = useState('');
@@ -79,7 +73,7 @@ export default function ManualCompleteEntryForm({ user = {}, permittedCells = nu
   useEffect(() => {
     const tick = () => {
       if (!dateEdited) setDate(getTodayStr());
-      if (!shiftEdited) setShift(getCurrentShift());
+      if (!shiftEdited) setShift(currentShiftName());
       if (!hourEdited) setHour(getCurrentHour());
     };
     const id = setInterval(tick, 30000);

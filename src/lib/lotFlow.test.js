@@ -149,3 +149,10 @@ describe('buildStageHistory', () => {
     expect(rows[0].days).toEqual([{ date: '2026-12-14', attainment: null }, { date: '2026-12-15', attainment: 80 }]);
   });
 });
+
+describe('ordem das etapas nos cartões', () => {
+  it('a montagem de módulo fica entre a separação e a embalagem; célula fora do fluxo vai para o fim', () => {
+    const cells = ['Almoxarifado', 'Embalagem', 'Montagem de módulo', 'Corte', 'Separação'].map(cell => ({ cell, metric_unit: 'pieces', target: 10, produced: 1 }));
+    expect(buildStageCards({ cells }).map(card => card.cell)).toEqual(['Corte', 'Separação', 'Montagem de módulo', 'Embalagem', 'Almoxarifado']);
+  });
+});

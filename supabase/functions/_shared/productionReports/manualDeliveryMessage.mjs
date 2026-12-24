@@ -140,7 +140,9 @@ export const deliveryGoalsText = schedule => schedule?.filter_snapshot?.include_
 export const deliveryLotsBlock = schedule => schedule?.filter_snapshot?.include_lots !== false;
 export function attachManualDeliveryMessage(snapshot, saved, cells, { layout = 'machines', goals = false, lots = true } = {}) {
  const document=manualDeliveryDocument(snapshot,saved,cells,{layout,goals,lots});
- const text=deliveryMessageText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',layout,goals:document.goals||[],withGoals:goals===true});
+ const text=deliveryMessageText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',layout,
+  // Última etapa do total, dentro das células do destinatário, mesmo no dia em que ela não produziu.
+  flowCells:(snapshot.summary?.finalStageCells||[]).filter(name=>snapshot.filters.cells.length?snapshot.filters.cells.includes(name):cells.some(c=>c.active!==false&&c.name===name)),goals:document.goals||[],withGoals:goals===true});
  return {...snapshot,messageFormat:MANUAL_DELIVERY_VERSION,manualDocument:document,manualMessageText:text,
   // Freeze cosmetic choices without changing the identity of accepted reports.
   deliveryPresentation:{textFooter:false,photoCaption:false},

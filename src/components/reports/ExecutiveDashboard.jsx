@@ -1,6 +1,7 @@
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { Package, Target, Gauge, Clock, CheckCircle2, Info } from 'lucide-react';
 import { formatMetric } from '@/lib/operationalAnalysis';
+import { flowTotalNote } from '@/lib/flowTotals';
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import './referenceReports.css';
@@ -67,6 +68,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true, comp
   const unavailable = linked && analysis.status !== 'ready';
   const hasExternal = analysis.entries?.some(isAuditedCompletionEntry);
   const unit = analysis.units[0];
+  const totalStage = analysis.units.find(row => row.totalStage)?.totalStage;
   const unitLabel = unit?.unitLabel ? unit.unitLabel[0].toUpperCase() + unit.unitLabel.slice(1) : '';
   const periodLabel = periodMode === 'day' ? 'no dia' : 'no período';
   const targetLabel = { sheets: 'Chapas planejadas', pieces: 'Peças planejadas', covers: 'Capas planejadas', meters: 'Metros planejados' }[unit?.key];
@@ -102,7 +104,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true, comp
             const met = field === 'attainment' && value != null && value >= 100;
             return <div key={unit.key}>
               <p className="executive-kpi-value" data-unavailable={waiting || missingMeasurement} data-empty={empty}>{caption}{field === 'attainment' && value != null && <span>%</span>}</p>
-              <p className="report-metric-unit">{unit.unitLabel}{met && ' · Meta alcançada'}</p>
+              <p className="report-metric-unit">{unit.unitLabel}{unit.totalStage && ` · última etapa: ${unit.totalStage}`}{met && ' · Meta alcançada'}</p>
               {field === 'attainment' && value != null && <div role="progressbar" aria-label={`Avanço da meta em ${unit.unitLabel}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, value))} aria-valuetext={`${formatMetric(value)}% da meta`} className="report-metric-progress"><span style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>}
               {field === 'attainment' && value == null && <p className="report-metric-warning">{waiting ? '' : unit.measurementPending ? 'Medição parcial: falta conferir a base completa' : unit.unassignedShiftCount ? 'Baixa sem turno informado: volume exibido, atingimento sem base' : noGoal ? 'Sem meta para comparar' : !unit.count ? 'Aguardando apontamentos' : 'Confira o vínculo com as metas'}</p>}
               {field === 'target' && noGoal && <p className="report-metric-warning report-metric-action">Meta não cadastrada{goalHref && <> · <Link to={goalHref}>Cadastrar meta</Link></>}</p>}
@@ -113,6 +115,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true, comp
         </article>;
       })}
     </div>
+    {totalStage && <p className="mt-2 text-pretty text-xs text-muted-foreground">{flowTotalNote(totalStage)}</p>}
     {showCoverage && <ExecutiveGoalCoverage analysis={analysis} />}
   </section>;
 }

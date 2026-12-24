@@ -13,11 +13,11 @@ describe('máquinas no modal da célula', () => {
     render(<CellMachinesEditor cell={cell} machines={machines} goals={goals} canEdit onNewMachine={onNewMachine} onEditMachine={onEditMachine} />);
     const row = screen.getByRole('listitem', { name: 'Máquina Homag 1' });
     expect(row).toHaveTextContent('Real 120/h · nominal 150/h · meta 100/h metros');
-    expect(screen.getByText(/Soma das metas das máquinas ativas: 1º 800 · 2º 0 · 3º 0 — usada como meta da célula/)).toBeVisible();
+    expect(screen.getByText(/Soma das metas em uso: 1º 800 · 2º 0 · 3º 0 — usada como meta da célula/)).toBeVisible();
     expect(screen.queryByRole('listitem', { name: 'Máquina Biesse 1' })).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: 'Editar máquina Homag 1' }));
     expect(onEditMachine).toHaveBeenCalledWith(machines[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Nova máquina nesta célula' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nova máquina/posto nesta célula' }));
     expect(onNewMachine).toHaveBeenLastCalledWith({ cell: 'Bordo' });
     fireEvent.click(screen.getByRole('button', { name: 'Stefani' }));
     expect(onNewMachine).toHaveBeenLastCalledWith({ cell: 'Bordo', name: 'Stefani', unit: 'metros' });

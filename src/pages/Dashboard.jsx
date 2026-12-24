@@ -23,7 +23,8 @@ import '@/styles/dashboard-modern.css';
 
 import ExecutiveDashboard, { ExecutiveGoalCoverage } from '@/components/reports/ExecutiveDashboard';
 import { aggregateAnalysis } from '@/lib/operationalAnalysis';
-import { buildDashboardGoalAnalysis, aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
+import { buildDashboardGoalAnalysis, aggregateFlowTotals } from '@/lib/dashboardGoalAnalysis';
+import { unitTotalLabel } from '@/lib/flowTotals';
 import '@/components/reports/referenceReports.css';
 import '@/components/dashboard/productivityReference.css';
 import '@/styles/productivity-workspace.css';
@@ -78,6 +79,7 @@ import { getUnitLabel } from '@/lib/productionUnitRules';
 import { useShiftLotFlow } from '@/hooks/useShiftLotFlow';
 import { buildLotFlows, buildShiftSummary, buildStageCards, buildStageHistory, lotAttentionItems } from '@/lib/lotFlow';
 import { shiftClock } from '@/lib/shiftClock';
+import { useShiftWindows } from '@/hooks/useShiftClockSync';
 import { buildAttentionItems } from '@/lib/shiftCenterAttention';
 import { buildMachineStatus } from '@/lib/shiftMachineStatus';
 import { sameName } from '@/lib/shiftCenter';
@@ -363,13 +365,15 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
   const setKioskFilterCell = useCallback((cell) => { setKioskCell(cell); setSelectedUnit(''); }, []);
   const scopeFilters = useMemo(() => ({ ...filters, cell: activeCell, origin }), [filters, activeCell, origin]);
   const machineAnalysis = useMemo(() => buildMachineGoalAnalysis(physicalEntries, machineGoals, {
-    period, calendar, filters: scopeFilters,
-  }), [physicalEntries, machineGoals, period, calendar, scopeFilters]);
+    period, calendar, cells: authorizedCells, filters: scopeFilters,
+  }), [physicalEntries, machineGoals, period, calendar, authorizedCells, scopeFilters]);
   const allUnitAnalysis = useMemo(() => buildDashboardGoalAnalysis(volumeEntries, goals, {
     period, filters: scopeFilters, validCells: validCellNames, calendar, status: analysisStatus, includeInsights: false,
   }), [volumeEntries, goals, calendar, period, scopeFilters, validCellNames, analysisStatus]);
   const chartUnits = useMemo(() => {
-    const priority = (unit) => (unit.key === 'pieces' && unit.externalCount > 0 ? 2 : 0) + Number(unit.count > 0);
+    // Prioridade pela unidade medida em qualquer etapa; o total de peças em si conta só a última.
+    const recorded = (unit, field) => allUnitAnalysis.cells.some((cell) => cell.metric_unit === unit.key && cell[field] > 0);
+    const priority = (unit) => (unit.key === 'pieces' && recorded(unit, 'externalCount') ? 2 : 0) + Number(recorded(unit, 'count'));
     const result = [...allUnitAnalysis.units].sort((a, b) => priority(b) - priority(a)).map((u) => ({ key: u.key, unitLabel: u.unitLabel }));
     return result;
   }, [allUnitAnalysis, selectedUnit]);
@@ -389,7 +393,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
   // No fabricated hourly target: the registry defines whole-shift goals.
   const byHour = useMemo(() => aggregateAnalysis(chartEntries, (e) => e.source === 'manual_daily_report' ? 'Sem hora no relatório' : e.hour)
     .map((r) => ({ ...r, target: null, efficiency: null })), [chartEntries]);
-  const byShift = useMemo(() => aggregateGoalBuckets(analysis.goalBuckets, (e) => e.shift)
+  const byShift = useMemo(() => aggregateFlowTotals(analysis.goalBuckets, (e) => e.shift)
     .map((r) => ({ ...r, efficiency: r.attainment })), [analysis]);
   const byCell = useMemo(() => analysis.cells.map((r) => ({ ...r, key: r.cell, efficiency: r.attainment })), [analysis]);
   const performers = useMemo(() => physicalAnalysisStatus !== 'ready' ? [] : physicalAnalysis.cells
@@ -408,7 +412,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
     filters: { ...scopeFilters, metric_unit: chartUnit?.key },
   }), [historyVolumeEntries, goals, goalContext, historyStatus, period, dayMode, scopeFilters, chartUnit?.key]);
   const weeklyTrend = useMemo(() => {
-    const groups = aggregateGoalBuckets(historyAnalysis.goalBuckets, (b) => b.date);
+    const groups = aggregateFlowTotals(historyAnalysis.goalBuckets, (b) => b.date);
     const week = getDashboardWeekPeriod(filters.date) || getDashboardWeekPeriod(period.to);
     return Array.from({ length: 7 }, (_, i) => {
       const date = format(subDays(new Date(`${week.to}T12:00:00`), 6 - i), 'uuuu-MM-dd');
@@ -440,8 +444,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
   // Entra na mesma vez da antiga tabela de lotes (depois de produção, metas e baixas), sem disputar as fontes lentas do Painel.
   const flow = useShiftLotFlow({ userId, scope, today, enabled: dayMode && lotQuerySchedule.enabled, lots: lotsVisible && isToday, withMachines: kiosk, selectedLot });
   const shiftNames = useMemo(() => [...new Set([...(goalData?.goals || []), ...machineGoals].map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goalData, machineGoals]);
+  const shiftWindows = useShiftWindows();
   const clock = useMemo(() => (isToday ? shiftClock(filters.shift === 'all' ? 'all' : filters.shift, { now: clockNow, availableShifts: shiftNames }) : null),
-    [isToday, filters.shift, clockNow, shiftNames]);
+    [isToday, filters.shift, clockNow, shiftNames, shiftWindows]);
   const lotCodes = useMemo(() => new Map((flow.summary.data?.lots || []).map(lot => [lot.batch_id, lot.code])), [flow.summary.data]);
   // Com "Todos os turnos", cada célula projeta sobre os turnos em que ela tem meta.
   const shiftsByCell = useMemo(() => {
@@ -458,7 +463,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
     if (!isToday || filters.shift !== 'all') return null;
     const shifts = shiftsByCell.get(`${String(cell.cell).trim().toLowerCase()}|${cell.metric_unit}`);
     return shifts?.size ? shiftClock('all', { now: clockNow, availableShifts: [...shifts] }) : null;
-  }, [isToday, filters.shift, shiftsByCell, clockNow]);
+  }, [isToday, filters.shift, shiftsByCell, clockNow, shiftWindows]);
   // Como os cards antigos: com dados lidos, os valores continuam na tela mesmo se uma fonte falhar
   // (a análise suspende só os percentuais e o aviso de nova tentativa aparece acima).
   const stageCards = useMemo(() => (dayMode && dataUpdatedAt > 0 && analysisStatus !== 'loading'
@@ -552,7 +557,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
     const result = [
       { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
     ];
-    if (!dayMode) result.push({ id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart percentLegend grouped={byCell} unitLabel={chartUnit?.unitLabel} /> });
+    if (!dayMode) result.push({ id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart percentLegend grouped={byCell} unitLabel={chartUnit?.unitLabel} unitTotal={analysis.units[0]} /> });
     // No dia, a faixa de lotes e a matriz substituem a tabela de lotes; nos períodos ela continua.
     if (canReadLots && origin === 'all' && !dayMode) result.push({ id: 'generalLotProgress', title: 'Lotes PCP', node: <GeneralLotProgressPanel table operational scopeKey={lotScope} querySchedule={lotQuerySchedule} /> });
 
@@ -571,7 +576,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
     } else {
       result.push(
         { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel variant="reference" title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" title="Comparativo por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" title="Comparativo por turno" subtitle={`Baixas sem turno permanecem identificadas · ${unitTotalLabel(byShift.find((row) => row.totalStage), chartUnit?.unitLabel) || chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
       );
     }
 

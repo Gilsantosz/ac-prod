@@ -14,7 +14,7 @@ const metrics = [
   { label: 'Paradas (min)', Icon: Pause, tone: 'text-orange-600 dark:text-orange-400' },
 ];
 
-export default function SummaryTable({ title, rows = [], keyField = 'cell', keyLabel = 'Célula' }) {
+export default function SummaryTable({ title, rows = [], keyField = 'cell', keyLabel = 'Célula', note = '' }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
   const byShift = keyField === 'shift';
@@ -22,7 +22,7 @@ export default function SummaryTable({ title, rows = [], keyField = 'cell', keyL
   const visible = expanded ? active : active.slice(0, 7);
   const allMet = active.length > 0 && active.every(r => r.comparable && r.entries > 0 && r.realized >= r.target);
   return <Card role="region" aria-labelledby={`${id}-title`} className="min-w-0 overflow-hidden rounded-2xl border-border/60 bg-card shadow-sm backdrop-blur-none transition-none hover:translate-y-0 hover:shadow-sm">
-    <CardHeader className="border-b border-border/40 px-4 py-4 sm:px-5"><DailyTableTitle id={`${id}-title`} type={byShift ? 'shift' : 'cell'}>{title}</DailyTableTitle></CardHeader>
+    <CardHeader className="border-b border-border/40 px-4 py-4 sm:px-5"><DailyTableTitle id={`${id}-title`} type={byShift ? 'shift' : 'cell'}>{title}</DailyTableTitle>{note && <p className="mt-2 text-pretty text-xs text-muted-foreground">{note}</p>}</CardHeader>
     <CardContent className="p-0"><Table tabIndex={0} id={`${id}-table`} aria-label={title} className="text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">
       <TableHeader className="bg-slate-50 dark:bg-zinc-900"><TableRow className="border-border/40 hover:bg-transparent">
         <TableHead scope="col" className="min-w-32 px-3 font-bold text-slate-600 dark:text-slate-300">{keyLabel}</TableHead><TableHead scope="col" className="text-center font-bold text-slate-600 dark:text-slate-300">Unidade</TableHead>

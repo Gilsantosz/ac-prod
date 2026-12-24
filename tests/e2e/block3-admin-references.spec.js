@@ -25,7 +25,7 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
     await mkdir(output, {
       recursive: true
     });
-    for (const [reference, route, heading] of [[2, 'usuarios', phase === 'before' ? 'Controle Operacional & Acessos' : 'Usuários'], [4, 'setores', 'Setores'], [5, 'celulas-metas?date=2026-11-02', 'Células, Máquinas e Metas'], [9, 'pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references', 'Referências de pessoas']]) {
+    for (const [reference, route, heading] of [[2, 'usuarios', phase === 'before' ? 'Controle Operacional & Acessos' : 'Usuários'], [4, 'setores', 'Setores'], [5, 'celulas-metas?date=2026-11-02', phase === 'before' ? 'Células, Máquinas e Metas' : 'Capacidade'], [9, 'pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references', 'Referências de pessoas']]) {
       await page.goto(route);
       await expect(page.getByRole('heading', {
         name: heading,
@@ -123,7 +123,7 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
         name: 'Editar máquina Serra sintética 01 em Corte LSM',
         exact: true
       }).click();
-      await expect(page.getByLabel('Nome da máquina', {
+      await expect(page.getByLabel('Máquina/Posto', {
         exact: true
       })).toHaveValue('Serra sintética 01');
       await page.getByRole('button', {

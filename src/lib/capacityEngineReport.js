@@ -4,7 +4,7 @@
 // além do que a própria tela mostra; ausências individuais (tipo, nota) não saem.
 import { createReportDefinition } from "@/lib/reports/reportDefinition";
 import { getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntime.mjs";
-import { RATE_SOURCES, stageLabel, summarizeBoard } from "@/lib/capacityEngineService";
+import { RATE_SOURCES, stageLabel, summarizeBoard, unitLabel } from "@/lib/capacityEngineService";
 
 const brDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
 const number = (value) => (value == null || value === "" || Number.isNaN(Number(value)) ? null : Number(value));
@@ -27,6 +27,7 @@ const MACHINE_COLUMNS = [
 const STAGE_COLUMNS = [
   { key: "stage", label: "Etapa", type: "text" },
   { key: "machines", label: "Máquinas", type: "integer" },
+  { key: "unit", label: "Unidade", type: "text" },
   { key: "fraction", label: "Peças que passam pela etapa", type: "percentage" },
   { key: "available", label: "Capacidade disponível", type: "number" },
   { key: "nominal", label: "Capacidade com todos presentes", type: "number" },
@@ -88,6 +89,7 @@ export function createCapacityEngineReport({ board, setup, calendar = null, date
   const stageRows = (board.stages ?? []).map((s) => ({
     stage: stageLabel(s.stage_code),
     machines: number(s.machines),
+    unit: unitLabel(s.unit),
     fraction: number(s.fraction ?? 1),
     available: number(s.available),
     nominal: number(s.nominal),

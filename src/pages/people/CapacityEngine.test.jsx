@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const state = vi.hoisted(() => ({
   scope: { id: "s1", generation: 1, accountId: "u1", name: "LSM", cells: [] },
+  user: { id: "u1", role: "admin", active: true, permissions: {} },
   setup: null,
   board: null,
   saved: [],
@@ -17,7 +18,8 @@ const state = vi.hoisted(() => ({
   exported: [],
 }));
 
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", role: "admin", active: true, permissions: {} } }) }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: state.user }) }));
+vi.mock("@/pages/CellsAndGoals", () => ({ default: (props) => <section aria-label="Cadastro de células">{JSON.stringify(props)}</section> }));
 vi.mock("@/lib/sectorWorkspaceRuntime.mjs", async (importOriginal) => ({
   ...(await importOriginal()),
   getWorkspaceContext: () => state.scope,
@@ -103,6 +105,7 @@ const sampleBoard = () => ({
 describe("Capacidade do turno", () => {
   beforeEach(() => {
     state.saved = []; state.commands = []; state.calendarAfter = null; state.machinePanel = []; state.exported = [];
+    state.user = { id: "u1", role: "admin", active: true, permissions: {} };
     state.release = { ready: true, calendarReady: true, version: "20261211_capacity_engine_absences_v3" };
   });
 
@@ -320,7 +323,7 @@ describe("Capacidade do turno", () => {
     expect(state.commands).toHaveLength(0);
   });
 
-  it("página única: título Capacidade, aba Máquinas com o setor atual e a aba no endereço", async () => {
+  it("página única: título Capacidade, aba Produção por máquina com o setor atual e a aba no endereço", async () => {
     state.setup = configuredSetup();
     state.board = sampleBoard();
     const user = userEvent.setup();
@@ -329,7 +332,7 @@ describe("Capacidade do turno", () => {
     expect(await screen.findByText("Gargalo: Colagem de borda")).toBeInTheDocument();
     expect(state.machinePanel).toHaveLength(0); // só monta quando a aba abre
 
-    await user.click(screen.getByRole("tab", { name: /Máquinas/ }));
+    await user.click(screen.getByRole("tab", { name: /Produção por máquina/ }));
     expect(await screen.findByRole("region", { name: "Capacidade por máquina" })).toBeInTheDocument();
     expect(state.machinePanel.at(-1)).toMatchObject({ scopeKey: "s1" });
     expect(screen.getByLabelText("endereço").textContent).toBe("/capacidade-turno?aba=maquinas");
@@ -338,11 +341,46 @@ describe("Capacidade do turno", () => {
     expect(screen.getByLabelText("endereço").textContent).toBe("/capacidade-turno");
   });
 
-  it("motor ainda não pronto: avisa e mantém a aba Máquinas disponível", async () => {
+  it("Células, máquinas e metas é uma aba: abre pelo endereço, com o recorte do link, e limpa o recorte ao sair", async () => {
+    state.setup = configuredSetup();
+    state.board = sampleBoard();
+    const user = userEvent.setup();
+    renderPage("/capacidade-turno?aba=celulas&tab=goals&cell=Corte&shift=1%C2%BA+Turno");
+    expect(await screen.findByRole("region", { name: "Cadastro de células" })).toHaveTextContent('{"embedded":true}');
+    expect(screen.getByRole("tab", { name: "Células, máquinas e metas" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: /Painel do turno/ }));
+    expect(screen.getByLabelText("endereço").textContent).toBe("/capacidade-turno");
+    await user.click(screen.getByRole("tab", { name: "Células, máquinas e metas" }));
+    expect(screen.getByLabelText("endereço").textContent).toBe("/capacidade-turno?aba=celulas");
+  });
+
+  it("a aba de células abre mesmo com o motor indisponível e some para quem não vê células", async () => {
+    state.release = { ready: false, calendarReady: false, version: null };
+    const { unmount } = renderPage("/capacidade-turno?aba=celulas");
+    expect(await screen.findByRole("region", { name: "Cadastro de células" })).toBeInTheDocument();
+    unmount();
+    state.user = { id: "u2", role: "viewer", active: true, permissions: { view_people_capacity: true, view_cells: false, manage_cells: false } };
+    renderPage("/capacidade-turno?aba=celulas");
+    expect(await screen.findByRole("region", { name: "Capacidade por máquina" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Células, máquinas e metas" })).not.toBeInTheDocument();
+  });
+
+  it("etapa em chapas ou metros aparece com a unidade e fora da conta da linha", async () => {
+    state.setup = configuredSetup();
+    const board = sampleBoard();
+    board.stages[0] = { ...board.stages[0], unit: "chapas", available: 127, nominal: 127, comparable: false };
+    state.board = board;
+    renderPage();
+    const corte = await screen.findByRole("article", { name: "Corte" });
+    expect(corte).toHaveTextContent("127chapas no turno");
+    expect(corte).toHaveTextContent("em chapas, fora da conta da linha");
+  });
+
+  it("motor ainda não pronto: avisa e mantém a aba Produção por máquina disponível", async () => {
     state.release = { ready: false, calendarReady: false, version: null };
     renderPage("/capacidade-turno?aba=painel");
     expect(await screen.findByText("Em preparação")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Máquinas/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Produção por máquina/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: /Painel do turno/ })).toBeDisabled();
     expect(screen.queryByRole("tab", { name: /Configurar/ })).not.toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Capacidade por máquina" })).toBeInTheDocument();
@@ -394,7 +432,7 @@ describe("Capacidade do turno", () => {
   });
 
   it.each([
-    ["/capacidade-pessoas?tab=machines&sector=s1&from=2026-12-01", "/capacidade-turno?aba=maquinas&sector=s1", /Máquinas/],
+    ["/capacidade-pessoas?tab=machines&sector=s1&from=2026-12-01", "/capacidade-turno?aba=maquinas&sector=s1", /Produção por máquina/],
     ["/capacidade-pessoas?tab=models", "/capacidade-turno?aba=configurar", /Configurar/],
     ["/capacidade-pessoas?tab=coverage&editor=allocation", "/capacidade-turno?aba=configurar", /Configurar/],
     ["/capacidade-pessoas?tab=coverage&cell=Corte", "/capacidade-turno", /Painel do turno/],

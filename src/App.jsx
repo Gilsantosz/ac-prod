@@ -24,6 +24,7 @@ import KioskLayout from '@/components/layout/KioskLayout';
 import { SectorWorkspaceProvider, SectorWorkspaceRoute } from '@/components/sectors/SectorWorkspace';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 import LegacyCapacityRedirect from '@/pages/people/LegacyCapacityRedirect';
+import { cellsCatalogUrl } from '@/lib/capacityEngineNavigation';
 
 
 // Route components are stable module-level declarations. Large page/report
@@ -84,6 +85,13 @@ const toastOffset = base => Object.fromEntries(['top', 'right', 'bottom', 'left'
   .map(side => [side, `calc(${base}px + env(safe-area-inset-${side}, 0px))`]));
 const TOAST_OFFSET = toastOffset(24);
 const TOAST_MOBILE_OFFSET = toastOffset(16);
+
+// Células, máquinas e metas é uma aba da Capacidade. Quem tem só a permissão de células continua com a página própria.
+const CellsCatalogRoute = () => {
+  const { user } = useAuth();
+  const { search } = useLocation();
+  return canUserViewRoute(user, '/capacidade-turno') ? <Navigate to={cellsCatalogUrl(search)} replace /> : <CellsAndGoals />;
+};
 
 const AcProdRedirect = () => {
   const location = useLocation();
@@ -169,7 +177,7 @@ const AuthenticatedApp = () => {
           <Route path="/analise-paradas" element={<Navigate to="/ocorrencias" replace />} />
           <Route path="/analise-tendencia" element={<Navigate to="/relatorios?tab=trend" replace />} />
           <Route path="/automacoes" element={<SettingsTabRedirect tab="alerts" />} />
-          <Route path="/celulas-metas" element={<CellsAndGoals />} />
+          <Route path="/celulas-metas" element={<CellsCatalogRoute />} />
           <Route path="/setores" element={<Sectors />} />
           <Route path="/gamificacao" element={<Gamification />} />
           <Route path="/operadores" element={<Operators />} />

@@ -181,19 +181,20 @@ describe('conclusões oficiais de CSV em volumes e metas', () => {
     const a = analyze([csv({ date: saturday })], [goal()], { ...opts, period: { from: saturday, to: saturday } });
     expect(meters(a)).toMatchObject({ target: null, attainment: null, unassignedShiftCount: 1 });
   });
-  it('peças do Bordo, cuja meta é em metros B1, aparecem no volume e ficam fora do atingimento em peças', () => {
+  it('peças do Bordo, cuja meta é em metros B1, aparecem na célula e ficam fora do total e do atingimento em peças', () => {
     const embalagem = goal({ id: 'goal-emb', cell_name: 'Embalagem', metric_unit: 'pieces', target: 1000 });
     const a = analyze([csv({ metric_unit: 'meters', edge_meters: 400, produced: 400 }), csv({ id: 'p1', metric_unit: 'pieces', produced: 384, pieces_quantity: 384 }),
       csv({ id: 'p2', cell: 'Embalagem', metric_unit: 'pieces', produced: 411, pieces_quantity: 411 })], [goal(), embalagem], opts);
     const pieces = a.units.find((u) => u.key === 'pieces');
-    expect(pieces).toMatchObject({ produced: 795, comparableProduced: 411, target: 1000 });
+    expect(pieces).toMatchObject({ produced: 411, target: 1000, totalStage: 'Embalagem' });
+    expect(a.cells.find((c) => c.cell === 'Bordo' && c.metric_unit === 'pieces')).toMatchObject({ produced: 384 });
     expect(pieces.attainment).toBeCloseTo(41.1, 6);
     expect(meters(a)).toMatchObject({ produced: 400, target: 3000, attainment: 400 / 3000 * 100 });
     expect(a.goalBuckets.find((bucket) => bucket.cell === 'Bordo' && bucket.metric_unit === 'pieces')).toMatchObject({ status: 'other_unit_goal' });
   });
   it('mantém sem base uma célula com produção e nenhuma meta em nenhuma unidade', () => {
     const embalagem = goal({ id: 'goal-emb', cell_name: 'Embalagem', metric_unit: 'pieces', target: 1000 });
-    const a = analyze([csv({ cell: 'Embalagem', metric_unit: 'pieces', produced: 411 }), csv({ id: 'f', cell: 'Furação', metric_unit: 'pieces', produced: 213 })], [embalagem], opts);
+    const a = analyze([csv({ cell: 'Embalagem', metric_unit: 'pieces', produced: 411 }), csv({ id: 'f', cell: 'Embalagem 2', metric_unit: 'pieces', produced: 213 })], [embalagem], { ...opts, validCells: undefined });
     expect(a.units.find((u) => u.key === 'pieces')).toMatchObject({ target: 1000, attainment: null });
   });
   it('mantém os filtros por turno sem distribuir CSV entre turnos conhecidos', () => {

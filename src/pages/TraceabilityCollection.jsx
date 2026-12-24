@@ -71,19 +71,12 @@ import {
 import { applyCollectionTerminalResultToCache, collectionSnapshotIsBehindDecision, collectionSnapshotMatchesPendingLot, preserveCollectionSnapshotIdentity } from '@/lib/collectionLocalProjection';
 import { resolveCollectionSnapshotAfterLocalUpdates, scheduleCollectionCounterReconciliation } from '@/hooks/collectionCounterReconciliation';
 import { useCollectionLotKpiReconciliation } from '@/hooks/useCollectionLotKpiReconciliation';
-import { officialShiftTimes } from '@/lib/shiftClock';
+import { currentShiftName, officialShiftTimes } from '@/lib/shiftClock';
 import '@/styles/operations-workspace.css';
 
 const COLLECTION_STATUS_TOAST_ID = 'collection-live-status';
 const COLLECTION_SAFETY_RECONCILIATION_MIN_MS = 60_000;
 const COLLECTION_SAFETY_RECONCILIATION_JITTER_MS = 30_000;
-
-function currentShift() {
-  const hour = new Date().getHours();
-  if (hour >= 6 && hour < 14) return '1º Turno';
-  if (hour >= 14 && hour < 22) return '2º Turno';
-  return '3º Turno';
-}
 
 function getShiftRange(shift, reference = new Date(), startTime = null, endTime = null) {
   // Sem horário no cadastro do operador, vale a jornada oficial do turno.
@@ -338,7 +331,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     || null
   ), [displayCells, cellName]);
 
-  const [shift, setShift] = useState(() => opSession?.shift || currentShift());
+  const [shift, setShift] = useState(() => opSession?.shift || currentShiftName());
   const [machine, setMachine] = useState(() => confirmedContext
     ? { id: confirmedContext.machineId, name: confirmedContext.machineName }
     : null);

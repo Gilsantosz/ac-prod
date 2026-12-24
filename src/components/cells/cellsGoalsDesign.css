@@ -524,3 +524,7 @@
   --primary: 221 83% 53%;
   --primary-foreground: 0 0% 100%;
 }
+
+/* Aba "Células, máquinas e metas" dentro da Capacidade: sem cabeçalho nem margens de página. */
+.cells-goals-page.b3-cells-reference.cells-goals-embedded { padding: 0; }
+.cells-goals-embedded .b3-cells-header-controls { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; width: 100%; }

@@ -1,12 +1,14 @@
-import { useRef, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Activity, AlertTriangle, ArrowRight, CalendarDays, Factory, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, Boxes, CalendarDays, Factory, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
 import VisualIcon from "@/components/ui/VisualIcon";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/AuthContext";
+import { canUserViewRoute } from "@/config/appRoutes";
+import { refreshCapacityConsumers } from "@/lib/capacityLinkRefresh";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { Notice, PeoplePageShell, PeopleScope } from "@/components/people/PeopleShared";
 import CapacitySetupWizard from "@/components/people/capacity/CapacitySetupWizard";
@@ -28,7 +30,12 @@ import {
   stageLabel,
   summarizeBoard,
   todayIso,
+  unitLabel,
 } from "@/lib/capacityEngineService";
+
+const CellsAndGoals = lazy(() => import("@/pages/CellsAndGoals"));
+// Recorte que a aba Células, máquinas e metas guarda no endereço; não vale nas outras abas.
+const CELLS_TAB_PARAMS = ["tab", "cell", "unit", "shift", "date"];
 
 const ACCESS_DENIED = /CAP_ACCESS_DENIED|HR_ACCESS_DENIED|WORKSPACE_ACCESS_DENIED|permissão|acesso/i;
 
@@ -77,13 +84,16 @@ function CapacityEnginePage() {
   const calendarReady = release.data?.calendarReady === true;
 
   // A aba fica no endereço (?aba=) para links de outras telas e para o voltar do navegador.
-  const available = { painel: configured, ausencias: calendarReady && Boolean(setup.data), maquinas: true, configurar: Boolean(setup.data) };
+  // Células, máquinas e metas tem permissão própria e abre mesmo sem o motor configurado.
+  const canViewCells = canUserViewRoute(user, "/celulas-metas");
+  const available = { painel: configured, celulas: canViewCells, ausencias: calendarReady && Boolean(setup.data), maquinas: true, configurar: Boolean(setup.data) };
   const requestedTab = capacityTabFromSearch(searchParams);
   const tab = requestedTab && available[requestedTab] ? requestedTab : !setup.data ? "maquinas" : configured ? "painel" : "configurar";
   const setTab = (value) => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     if (value === "painel") next.delete("aba");
     else next.set("aba", value);
+    if (value === "celulas" || tab === "celulas") CELLS_TAB_PARAMS.forEach((key) => next.delete(key));
     return next;
   }, { replace: true });
 
@@ -96,13 +106,14 @@ function CapacityEnginePage() {
     retry: false,
   });
 
+  const onCells = tab === "celulas";
   const workspace = {
     data: setup.data ? { ...setup.data, updated_at: setup.dataUpdatedAt ? new Date(setup.dataUpdatedAt).toISOString() : null } : null,
-    error: release.error || setup.error,
-    isLoading: release.isLoading || (release.data?.ready && setup.isLoading),
+    error: onCells ? null : release.error || setup.error,
+    isLoading: !onCells && (release.isLoading || (release.data?.ready && setup.isLoading)),
     isFetching: release.isFetching || setup.isFetching || board.isFetching,
     isSaving: false,
-    refetch: () => queryClient.invalidateQueries({ queryKey: ["capacity-engine"] }),
+    refetch: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["capacity-engine"] }), refreshCapacityConsumers(queryClient)]),
     user,
   };
 
@@ -120,7 +131,7 @@ function CapacityEnginePage() {
   return (
     <PeoplePageShell
       title="Capacidade"
-      description="Quantas peças e capas a linha faz no turno, onde está o gargalo, quanto cada ausência custa e o que cada máquina produziu."
+      description="Turnos, células, máquinas e metas num cadastro só, e o que a linha faz com eles: peças do turno, gargalo e ausências."
       icon={Gauge}
       workspace={workspace}
       actions={
@@ -134,12 +145,13 @@ function CapacityEnginePage() {
       {engineMissing && (
         <Notice warning title="Em preparação" text="O motor de capacidade ainda não está pronto neste banco. A produção por máquina já pode ser consultada na aba Máquinas." />
       )}
-      {(setup.data || engineMissing) && (
+      {(setup.data || engineMissing || onCells) && (
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger value="painel" disabled={!configured}><Gauge className="mr-1 size-4" />Painel do turno</TabsTrigger>
+            {canViewCells && <TabsTrigger value="celulas"><Boxes className="mr-1 size-4" />Células, máquinas e metas</TabsTrigger>}
             {available.ausencias && <TabsTrigger value="ausencias"><CalendarDays className="mr-1 size-4" />Calendário de ausências</TabsTrigger>}
-            <TabsTrigger value="maquinas"><Factory className="mr-1 size-4" />Máquinas</TabsTrigger>
+            <TabsTrigger value="maquinas"><Factory className="mr-1 size-4" />Produção por máquina</TabsTrigger>
             {available.configurar && <TabsTrigger value="configurar"><Settings2 className="mr-1 size-4" />Configurar</TabsTrigger>}
           </TabsList>
           {setup.data && !configured && tab === "configurar" && (
@@ -163,6 +175,13 @@ function CapacityEnginePage() {
               />
             )}
           </TabsContent>
+          {canViewCells && (
+            <TabsContent value="celulas">
+              <Suspense fallback={<p role="status" className="p-4 text-sm text-muted-foreground">Carregando células, máquinas e metas…</p>}>
+                <CellsAndGoals embedded />
+              </Suspense>
+            </TabsContent>
+          )}
           {available.ausencias && (
             <TabsContent value="ausencias">
               <AbsenceCalendar state={setup.data} scopeKey={scopeKey} />
@@ -178,6 +197,7 @@ function CapacityEnginePage() {
                 state={setup.data}
                 onSaved={async () => {
                   await setup.refetch();
+                  void refreshCapacityConsumers(queryClient);
                   setTab("painel");
                 }}
               />
@@ -224,7 +244,7 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
           </dl>
 
           {missingRate.length > 0 && (
-            <Notice warning title="Máquinas sem taxa" text={`${missingRate.map((m) => m.machine_name).join(", ")}: sem meta do turno nem taxa no tipo. Elas contam como zero; informe a taxa no assistente ou cadastre a meta do turno.`} />
+            <Notice warning title="Máquinas sem taxa" text={`${missingRate.map((m) => m.machine_name).join(", ")}: sem meta vigente nem taxa no tipo. Contam como zero; informe a meta na aba Células, máquinas e metas.`} />
           )}
 
           <section aria-label="Etapas do roteiro" className="capacity-stages">
@@ -241,13 +261,14 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
                     <h3>{label}</h3>
                     {isBottleneck && <span className="capacity-stage-badge"><Activity aria-hidden="true" />gargalo</span>}
                   </div>
-                  <p className="capacity-stage-value"><strong>{formatNumber(stage.available)}</strong><span>disponíveis no turno</span></p>
+                  <p className="capacity-stage-value"><strong>{formatNumber(stage.available)}</strong><span>{stage.unit && stage.unit !== "pecas" ? `${unitLabel(stage.unit)} no turno` : "disponíveis no turno"}</span></p>
                   <div className="capacity-stage-bar" title={`${formatNumber(share * 100)}% do possível com todos presentes`}>
                     <span style={{ width: `${share * 100}%`, "--bar": bar }} />
                   </div>
                   <p className="capacity-stage-meta">
                     de {formatNumber(stage.nominal)} possíveis · {stage.machines} máquina(s){Number(stage.fraction) < 1 ? ` · ${formatNumber(Number(stage.fraction) * 100)}% das peças` : ""}
                     {stage.target != null ? ` · meta ${formatNumber(stage.target)}` : ""}
+                    {stage.comparable === false && ` · em ${unitLabel(stage.unit)}, fora da conta da linha`}
                   </p>
                 </article>
               );
@@ -262,7 +283,7 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
             <table className="w-full text-sm">
               <caption className="sr-only">Máquinas do turno</caption>
               <thead className="bg-muted/40 text-left text-muted-foreground">
-                <tr><th className="p-2">Máquina</th><th className="p-2">Etapa</th><th className="p-2">Cobertura</th><th className="p-2">Taxa (/h)</th><th className="p-2">Disponível</th><th className="p-2">Possível</th></tr>
+                <tr><th className="p-2">Máquina/Posto</th><th className="p-2">Etapa</th><th className="p-2">Cobertura</th><th className="p-2">Taxa (/h)</th><th className="p-2">Disponível</th><th className="p-2">Possível</th></tr>
               </thead>
               <tbody>
                 {machines.map((m) => (

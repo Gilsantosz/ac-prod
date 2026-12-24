@@ -79,7 +79,7 @@ export function goalTone(row, clock) {
 export function buildHandoverSummary({ sectorName = 'Setor', date, clock, units = [], pace = [], attention = [], route = null, replacements = null, alerts = null, lots = null, unchecked = [], generatedAt = new Date() }) {
   const goals = units.filter(row => row.target != null).map(row => ({
     key: row.key ?? row.label, label: row.label, produced: num(row.produced), target: num(row.target), attainment: row.attainment ?? null,
-    projection: row.projection?.attainment ?? null, tone: goalTone(row, clock),
+    projection: row.projection?.attainment ?? null, tone: goalTone(row, clock), ...(row.totalStage ? { totalStage: row.totalStage } : {}),
   }));
   const openLots = (lots || []).filter(lot => lot.loaded).map(lot => ({
     id: lot.id ?? lot.code, code: lot.code, pieces: num(lot.pieces),
@@ -141,7 +141,7 @@ export function formatHandoverText(summary, { whatsapp = false } = {}) {
   if (summary.unchecked.length) lines.push('', `${whatsapp ? '⚠️ ' : ''}${bold('NÃO CONFERIDO AGORA:')} ${summary.unchecked.join(', ')}. Confira antes de assumir.`);
   if (summary.goals.length) {
     lines.push('', title('🎯', 'METAS'));
-    for (const row of summary.goals) lines.push(`${bullet(row.tone)}${row.label}: ${fmt(row.produced)} de ${fmt(row.target)}${row.attainment != null ? ` (${fmt(row.attainment)}%)` : ''}${row.projection != null ? ` · projeção ${fmt(row.projection)}%` : ''}`);
+    for (const row of summary.goals) lines.push(`${bullet(row.tone)}${row.label}${row.totalStage ? ` (última etapa: ${row.totalStage})` : ''}: ${fmt(row.produced)} de ${fmt(row.target)}${row.attainment != null ? ` (${fmt(row.attainment)}%)` : ''}${row.projection != null ? ` · projeção ${fmt(row.projection)}%` : ''}`);
   }
   if (summary.lots.length) {
     lines.push('', title('📦', 'LOTES'));

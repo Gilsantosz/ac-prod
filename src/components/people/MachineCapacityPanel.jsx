@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchDashboardProductionEntries } from '@/lib/dashboardData';
 import { ANNUAL_FILTER_DISABLED } from '@/lib/dashboardPeriod';
 import { buildMachineGoalAnalysis, fetchMachineGoals } from '@/lib/machineGoals';
-import { getWorkstations } from '@/lib/cellsGoalsService';
+import { getCells, getWorkstations } from '@/lib/cellsGoalsService';
 import { formatMetric } from '@/lib/operationalAnalysis';
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
@@ -21,12 +21,12 @@ export default function MachineCapacityPanel({ cellNames, scopeKey }) {
   const range = { mode: 'range', valid: true, from, to };
   const data = useQuery({ queryKey: ['machine-capacity', scopeKey, from, to, cellNames], staleTime: 60_000, retry: false,
     queryFn: async ({ signal }) => {
-      const [entries, goals, machines] = await Promise.all([
+      const [entries, goals, machines, cells] = await Promise.all([
         fetchDashboardProductionEntries(to, ANNUAL_FILTER_DISABLED, { cellNames, period: range, signal }),
-        fetchMachineGoals({ endDate: plus(to), cellNames, signal }), getWorkstations()]);
-      return { entries, goals, machines };
+        fetchMachineGoals({ endDate: plus(to), cellNames, signal }), getWorkstations(), getCells()]);
+      return { entries, goals, machines, cells };
     } });
-  const rows = useMemo(() => data.data ? buildMachineGoalAnalysis(data.data.entries, data.data.goals, { period: range, machines: data.data.machines }) : [], [data.data, from, to]);
+  const rows = useMemo(() => data.data ? buildMachineGoalAnalysis(data.data.entries, data.data.goals, { period: range, machines: data.data.machines, cells: data.data.cells }) : [], [data.data, from, to]);
   const active = rows.filter((row) => row.status === 'active');
   return <section className="people-panel" aria-label="Capacidade por máquina">
     <header className="people-panel-heading"><div><h2>Capacidade real por máquina</h2>
@@ -35,7 +35,7 @@ export default function MachineCapacityPanel({ cellNames, scopeKey }) {
     </header>
     {data.isLoading ? <p className="text-sm text-muted-foreground">Carregando máquinas…</p>
       : data.isError ? <p role="alert" className="text-sm text-destructive">Não foi possível consultar a capacidade por máquina.</p>
-      : !rows.length ? <p className="text-sm text-muted-foreground">Nenhuma máquina com meta e capacidade cadastradas. Defina em Células e Máquinas → Metas Produtivas → Metas por máquina.</p>
+      : !rows.length ? <p className="text-sm text-muted-foreground">Nenhuma máquina com meta e capacidade cadastradas. Informe em Células, máquinas e metas → Editar máquina.</p>
       : <>
         <p className="text-sm">{active.length} de {rows.length} máquinas com produção no período.</p>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="text-xs text-muted-foreground">

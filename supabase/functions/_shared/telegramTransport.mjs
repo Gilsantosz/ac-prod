@@ -111,7 +111,7 @@ export function renderTelegramReport(snapshot) {
   const lines = ['📊 Leo Flow · Leo Madeiras', '📋 RESUMO DIÁRIO', `🏢 Setor: ${label(snapshot.sector.name)}`, `📅 ${snapshot.period.mode === 'last_productive_day' ? 'Último dia produtivo' : 'Data produtiva'}: ${snapshot.productiveDate.split('-').reverse().join('/')}`, `🕒 Turnos: ${snapshot.filters.shifts.map(shift=>`${({'1º Turno':'🟨','2º Turno':'🟦','3º Turno':'🟪'})[shift] || '🕒'} ${label(shift)}`).join(' · ')}`, '', '🏭 RESUMO POR CÉLULA', ''];
   for (const row of snapshot.summary.byCell) lines.push(`${cellIcon(row.cell)} ${label(row.cell)} · ${label(row.unitLabel)}`, ...comparisonLines(row), '');
   lines.push('🧮 TOTAIS POR UNIDADE', '');
-  for (const row of snapshot.summary.totalsByUnit) lines.push(`📦 ${label(row.unitLabel)}`, ...comparisonLines(row), '');
+  for (const row of snapshot.summary.totalsByUnit) lines.push(`📦 ${label(row.unitLabel)}`, ...(row.totalStage ? [`🏁 Última etapa: ${label(row.totalStage)}`] : []), ...comparisonLines(row), '');
   if (!snapshot.coverage.eligibleRows) lines.push('⚠️ Nenhum apontamento válido neste período.');
   lines.push(...snapshot.observations.map(value => `⚠️ ${value}`), '', `🗓️ Gerado: ${new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })} | Revisão ${snapshot.revision}`, `Abrir no LeoFlow (login necessário): https://leoflow.net/resumo-diario?${params}`);
   const parts = []; let current = '';

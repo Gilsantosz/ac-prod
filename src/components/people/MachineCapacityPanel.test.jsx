@@ -11,7 +11,7 @@ const day = (() => {
 })();
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: async () => [
   { id: 'e1', date: day, cell: 'Bordo', shift: '1º Turno', metric_unit: 'meters', produced: 600, edge_meters: 600, target: 0, scrap: 0, downtime: 0, machine_id: 'h1' }] }));
-vi.mock('@/lib/cellsGoalsService', () => ({ getWorkstations: async () => [{ id: 'h1', name: 'Homag 1', cell_name: 'Bordo' }, { id: 'n1', name: 'Nanxing', cell_name: 'Bordo' }] }));
+vi.mock('@/lib/cellsGoalsService', () => ({ getCells: async () => [{ id: 'c', name: 'Bordo', shift_hours: { shift1: 7.75, shift2: 7.75, shift3: 0, source: 'capacidade' } }], getWorkstations: async () => [{ id: 'h1', name: 'Homag 1', cell_name: 'Bordo' }, { id: 'n1', name: 'Nanxing', cell_name: 'Bordo' }] }));
 vi.mock('@/lib/machineGoals', async (importOriginal) => ({ ...await importOriginal(), fetchMachineGoals: async () => [
   { id: 'g1', date: '2026-01-01', shift: '1º Turno', machine_id: 'h1', cell_name: 'Bordo', metric_unit: 'meters', target: 1000, capacity: 1200, nominal_capacity: 1500 },
   { id: 'g2', date: '2026-01-01', shift: '1º Turno', machine_id: 'n1', cell_name: 'Bordo', metric_unit: 'meters', target: 800, capacity: 900, nominal_capacity: 1000 }] }));

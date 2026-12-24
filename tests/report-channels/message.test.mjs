@@ -153,7 +153,9 @@ test('resumo por célula e setor: totais canônicos por célula e turno, sem má
  assert.doesNotMatch(text,/TOTAL DO SETOR/);
  const twoCells=structuredClone(wide);twoCells.summary.matrixByCell.push({cell:'Furação',metric_unit:'pieces',shifts:{'1º Turno':{realized:50},'2º Turno':{realized:25}}});
  const summed=attachManualDeliveryMessage(twoCells,saved,[...cells,{id:'drill',name:'Furação',active:true}],{layout:'cells'}).manualMessageText;
- assert.match(summed,/🧮 \*TOTAL DO SETOR\*\n▪️ \*Chapas\*[^▪]*Total: 20 chapas\n▪️ \*Peças\*\n  1º Turno: 850 peças\n  2º Turno: 25 peças\n  Total: 875 peças\n▪️ \*Capas\*/);
+ assert.match(summed,/🧮 \*TOTAL DO SETOR\*\n▪️ \*Chapas\*[^▪]*Total: 20 chapas\n▪️ \*Peças\*\n  Última etapa: Embalagem\n  1º Turno: 800 peças\n▪️ \*Capas\*/);
+ // A peça furada é a mesma que é embalada: a Furação aparece no tópico dela e não soma no fecho.
+ assert.match(summed,/▪️ \*Furação\*\n  1º Turno: 50 peças/);assert.doesNotMatch(summed,/850|875/);
  assert.doesNotMatch(text,/Biesse 1|demais apontamentos|Seccionadora|METAS|2º Turno: 0/);
  // Escopo completo mantém os lotes ATR do relatório; rótulos de linha, notas e mensagens livres não entram.
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_(NOTE|CUSTOM|PACKAGING|UNSCOPED)/);

@@ -1,4 +1,4 @@
-import { aggregateGoalBuckets, buildDashboardGoalAnalysis } from '@/lib/dashboardGoalAnalysis';
+import { aggregateFlowTotals, aggregateGoalBuckets, buildDashboardGoalAnalysis } from '@/lib/dashboardGoalAnalysis';
 import { nextCalendarDate } from '@/lib/dashboardPeriod';
 import { withMachineGoalFallback } from '@/lib/machineGoals';
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
@@ -21,13 +21,16 @@ export function buildShiftCenterGoalAnalysis(entries, context, options) {
   for (let date = period.from; date <= period.to; date = nextCalendarDate(date)) referenceCalendar.push({ date, is_workday: true });
   const reference = buildDashboardGoalAnalysis(entries, goals, { ...common, calendar: referenceCalendar });
   const selected = rows => rows.filter(row => !displayCell || key(row.cell) === key(displayCell));
-  const units = aggregateGoalBuckets(selected(analysis.goalBuckets), row => row.metric_unit);
-  const registered = aggregateGoalBuckets(selected(reference.goalBuckets), row => row.metric_unit);
+  // Todas as células: em peças vale a última etapa do fluxo. Uma célula escolhida mostra o número dela.
+  const totals = displayCell ? aggregateGoalBuckets : aggregateFlowTotals;
+  const units = totals(selected(analysis.goalBuckets), row => row.metric_unit);
+  const registered = totals(selected(reference.goalBuckets), row => row.metric_unit);
   return { ...analysis, displayUnits: UNITS.map(([unit, label]) => {
     const row = units.find(item => item.metric_unit === unit);
     const configured = registered.find(item => item.metric_unit === unit);
     return { unit, label, target: row?.target ?? null, registeredTarget: configured?.target ?? null,
       produced: row?.produced ?? 0, attainment: row?.attainment ?? null,
-      outsideCalendar: row?.target == null && configured?.target != null };
+      outsideCalendar: row?.target == null && configured?.target != null,
+      ...(row?.totalStage || configured?.totalStage ? { totalStage: row?.totalStage || configured.totalStage } : {}) };
   }) };
 }

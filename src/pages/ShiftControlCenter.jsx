@@ -29,6 +29,7 @@ import { fetchMesAlerts } from '@/lib/mesAlertsDashboard';
 import { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
 import { alertServerSearch, applyShiftFilters, buildCellBoard, buildDataHealth, groupAlertsByCause, sameName, shiftPeriod } from '@/lib/shiftCenter';
 import { currentShiftName, defaultShiftFor, shiftClock } from '@/lib/shiftClock';
+import { useShiftWindows } from '@/hooks/useShiftClockSync';
 import { buildCellPace, unitProjection } from '@/lib/shiftCenterPace';
 import { buildAttentionItems, buildHandoverSummary } from '@/lib/shiftCenterAttention';
 import { buildMachineStatus } from '@/lib/shiftMachineStatus';
@@ -151,7 +152,9 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const shifts = useMemo(() => [...new Set([...(goals.data?.goals || []), ...(goals.data?.machineGoals || [])].map(goal => String(goal.shift || '').trim()).filter(Boolean))].sort(), [goals.data]);
   // Hoje a Central abre no turno do relógio (quando ele tem meta e já começou); o usuário pode trocar.
   const shift = shiftChoice ?? (ranged || !goals.data ? 'all' : defaultShiftFor(shifts, now));
-  const clock = useMemo(() => (ranged ? null : shiftClock(shift, { now, availableShifts: shifts })), [ranged, shift, now, shifts]);
+  // O relógio segue o horário dos turnos da Capacidade e se refaz quando ele muda.
+  const shiftWindows = useShiftWindows();
+  const clock = useMemo(() => (ranged ? null : shiftClock(shift, { now, availableShifts: shifts })), [ranged, shift, now, shifts, shiftWindows]);
   const analysisStatus = production.isError || goals.isError || external.isError || cellConfiguration.error ? 'error'
     : production.data && goals.data && external.data && cellConfiguration.data && cellConfiguration.isFetched ? 'ready' : 'loading';
   const analysis = useMemo(() => {
@@ -194,7 +197,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
       map.get(id).add(String(bucket.shift).trim());
     }
     return cell => { const shifts = map.get(`${String(cell.cell).trim().toLowerCase()}|${cell.metric_unit}`); return shifts?.size ? shiftClock('all', { now, availableShifts: [...shifts] }) : null; };
-  }, [ranged, shift, analysis.goalBuckets, now]);
+  }, [ranged, shift, analysis.goalBuckets, now, shiftWindows]);
   const stageCards = useMemo(() => (analysisStatus === 'ready' && !ranged ? buildStageCards({ cells: analysis.cells.filter(cell => !filters.cell || sameName(cell.cell, filters.cell)),
     entries: analysis.entries, clock, clockFor, lotCodes, now: now.getTime() }) : EMPTY), [analysisStatus, ranged, analysis, filters.cell, clock, clockFor, lotCodes, now]);
   // Células produtivas = as que têm meta ou produção hoje (ADM, almoxarifado etc. não entram na cobrança de bipagem).

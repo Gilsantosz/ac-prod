@@ -334,8 +334,8 @@ test('filtros combinados, detalhes e cadastro/edição de posto mantêm dados re
   await page.getByRole('button', { name: 'Atualizar célula' }).click();
   await expect(page.getByTestId('cell-card')).toContainText('2º · 7,5h');
   await page.getByRole('button', { name: 'Adicionar máquina em Bordo' }).click();
-  await page.getByLabel('Nome da máquina').fill('Posto de teste');
-  await page.getByRole('button', { name: 'Cadastrar máquina' }).click();
+  await page.getByLabel('Máquina/Posto', { exact: true }).fill('Posto de teste');
+  await page.getByRole('button', { name: 'Cadastrar', exact: true }).click();
   await expect(page.getByTestId('cell-card')).toContainText('Posto de teste');
   await page
     .getByRole('switch', {
@@ -355,8 +355,8 @@ test('filtros combinados, detalhes e cadastro/edição de posto mantêm dados re
   await page
     .getByRole('button', { name: 'Editar máquina Posto de teste em Bordo' })
     .click();
-  await page.getByLabel('Código do posto').fill('03');
-  await page.getByRole('button', { name: 'Salvar máquina' }).click();
+  await page.getByLabel('Código da máquina ou do posto').fill('03');
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByTestId('cell-card')).toContainText('03 · peças');
   await page
     .getByRole('switch', { name: 'Célula Bordo ativa', exact: true })
@@ -524,7 +524,7 @@ for (const width of [390, 1586])
     await fixture(page);
     for (const tab of ['Células e Máquinas', 'Metas Produtivas', 'Vínculos']) {
       await page.getByRole('tab', { name: tab, exact: true }).click();
-      await expect(page.getByRole('tabpanel')).toBeVisible();
+      await expect(page.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

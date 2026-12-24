@@ -11,16 +11,9 @@ import { format } from 'date-fns';
 import { useCells } from '@/hooks/useCells';
 import { useAuth } from '@/lib/AuthContext';
 import ProductionIdentitySection from '@/components/entry/ProductionIdentitySection';
+import { currentShiftName } from '@/lib/shiftClock';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
-
-// Deduz o turno a partir do horário atual do sistema
-function getCurrentShift() {
-  const h = new Date().getHours();
-  if (h >= 6 && h < 14) return '1º Turno';
-  if (h >= 14 && h < 22) return '2º Turno';
-  return '3º Turno';
-}
 
 // Retorna a hora atual no formato HH:00
 function getCurrentHour() {
@@ -35,7 +28,7 @@ function getTodayStr() {
 function buildInitialState(user) {
   return {
     date: getTodayStr(),
-    shift: getCurrentShift(),
+    shift: currentShiftName(),
     cell: user?.cell || '',
     hour: getCurrentHour(),
     hours: '',
@@ -103,7 +96,7 @@ export default function ProductionForm({ onSubmit, saving }) {
         ...prev,
         // Só atualiza se o usuário não editou manualmente estes campos
         date: prev._dateEdited ? prev.date : getTodayStr(),
-        shift: prev._shiftEdited ? prev.shift : getCurrentShift(),
+        shift: prev._shiftEdited ? prev.shift : currentShiftName(),
         hour: prev._hourEdited ? prev.hour : getCurrentHour(),
       }));
     };
@@ -189,7 +182,7 @@ export default function ProductionForm({ onSubmit, saving }) {
     setData((prev) => ({
       ...buildInitialState(user),
       date: getTodayStr(),
-      shift: getCurrentShift(),
+      shift: currentShiftName(),
       cell: prev.cell,
       hours: prev.hours,
       target: prev.target,

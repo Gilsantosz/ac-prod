@@ -14,6 +14,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useCells } from '@/hooks/useCells';
 import { useGoalProgressData } from '@/hooks/useGoalProgressData';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '@/lib/goalProgress';
+import { flowTotalNote } from '@/lib/flowTotals';
 import { fetchDailySummaryYearBounds } from '@/lib/dailySummaryData';
 import { ANNUAL_FILTER_DISABLED, getDailySummaryPeriod } from '@/lib/dailySummaryPeriod';
 import { buildDashboardYearOptions } from '@/lib/dashboardPeriod';
@@ -64,7 +65,7 @@ export default function DailySummary() {
   const analysis = useMemo(() => ({ ...full, goalBuckets: full.goalBuckets.filter(b => b.date >= fromDate) }), [full, fromDate]);
   const summary = useMemo(() => summaryFromGoalProgress(analysis, { activeCells: summaryCells, shifts: selectedShifts }), [analysis, summaryCells, selectedShifts]);
   const indicatorUnit = summary.totalsByUnit.find(r => r.metric_unit === selectedUnit)?.metric_unit
-    || summary.totalsByUnit.find(r => r.entries > 0)?.metric_unit || summary.totalsByUnit[0]?.metric_unit || 'pieces';
+    || summary.totalsByUnit.find(r => summary.byCell.some(c => c.metric_unit === r.metric_unit && c.entries > 0))?.metric_unit || summary.totalsByUnit[0]?.metric_unit || 'pieces';
   const evolution = useMemo(() => {
     const items = annual ? MONTHS.map((label, i) => ({ label, prefix: `${year}-${String(i + 1).padStart(2, '0')}` }))
       : Array.from({ length: 7 }, (_, i) => { const day = daysBefore(date, 6 - i); return { label: day.slice(5).split('-').reverse().join('/'), prefix: day }; });
@@ -118,7 +119,7 @@ export default function DailySummary() {
       <details className="report-support-context"><summary>Base de cálculo, cobertura da equipe e unidades</summary><PeopleCoverageSummary from={fromDate} to={toDate} cells={selectedCells} shifts={selectedShifts} /><div className="p-3 text-xs leading-relaxed text-muted-foreground">A meta é contada uma vez por data/célula/turno/unidade e respeita sua vigência e o calendário de trabalho. Atualizar a meta recalcula a produção já registrada, sem alterá-la. Peças sem medição física não são convertidas em metros ou chapas. “—” indica ausência de base comparável.</div></details>
       <DailySummaryCharts summary={summary} selectedUnit={indicatorUnit} entries={entries} evolutionData={evolution} attainmentLabel={annual ? `Ano ${year}` : 'Dia selecionado'} />
       <DailyProductionMatrix rows={summary.matrixByCell} shifts={summary.shifts} />
-      <div className="grid gap-5 lg:grid-cols-2"><SummaryTable title="Resumo por célula" rows={summary.byCell} keyField="cell" keyLabel="Célula" /><SummaryTable title="Resumo por turno" rows={summary.byShift} keyField="shift" keyLabel="Turno" /></div>
+      <div className="grid gap-5 lg:grid-cols-2"><SummaryTable title="Resumo por célula" rows={summary.byCell} keyField="cell" keyLabel="Célula" /><SummaryTable title="Resumo por turno" rows={summary.byShift} keyField="shift" keyLabel="Turno" note={flowTotalNote(summary.totalsByUnit.find(r => r.totalStage)?.totalStage)} /></div>
       <div className="flex flex-wrap items-center justify-end gap-3"><ExportDailyButton date={date} period={reportPeriod} shift={selectedShifts} cell={selectedCells} summary={summary} cells={activeCells} generatedBy={user?.name || ''} disabled={data.isFetching} />{!annual && origin === 'all' && <CloseShiftButton date={date} shift={selectedShifts} cell={selectedCells} disabled={data.isFetching} />}</div>
     </>}
   </div>;

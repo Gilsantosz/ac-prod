@@ -59,7 +59,8 @@ const KNOWN_STAGES = [
   { match: /fura/, stage_code: "furacao", stage_order: 3, name: "Furação" },
   { match: /usinag|cnc/, stage_code: "usinagem", stage_order: 4, name: "Usinagem CNC" },
   { match: /separa/, stage_code: "separacao", stage_order: 5, name: "Separação" },
-  { match: /embala/, stage_code: "embalagem", stage_order: 6, name: "Embalagem" },
+  { match: /^montagem/, stage_code: "montagem_de_modulo", stage_order: 6, name: "Montagem de módulo" },
+  { match: /embala/, stage_code: "embalagem", stage_order: 7, name: "Embalagem" },
 ];
 
 export function normalizeKey(text) {
@@ -543,9 +544,11 @@ export function formatNumber(value, digits = 0) {
 }
 
 // ---------------------------------------------------------------- painel do turno
-export const STAGE_LABELS = Object.freeze({ corte: "Corte", colagem: "Colagem de borda", furacao: "Furação", usinagem: "Usinagem", separacao: "Separação", embalagem: "Embalagem" });
+export const STAGE_LABELS = Object.freeze({ corte: "Corte", colagem: "Colagem de borda", furacao: "Furação", usinagem: "Usinagem", separacao: "Separação", montagem_de_modulo: "Montagem de módulo", embalagem: "Embalagem" });
 export const RATE_SOURCES = Object.freeze({ meta_turno: "meta da máquina", meta_celula: "meta da célula", maquina: "taxa da máquina", tipo: "taxa do tipo", sem_taxa: "sem taxa" });
-export const stageLabel = (code) => STAGE_LABELS[code] ?? code;
+// Etapa criada a partir de uma célula (montagem_de_modulo) aparece como texto comum.
+export const stageLabel = (code) => STAGE_LABELS[code] ?? String(code ?? "").replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
+export const unitLabel = (unit) => UNITS.find((u) => u.value === unit)?.label ?? "peças";
 
 /**
  * Leitura do painel (cap_board_v1) usada na tela e no relatório: a linha com todos
@@ -555,8 +558,10 @@ export const stageLabel = (code) => STAGE_LABELS[code] ?? code;
 export function summarizeBoard(board) {
   const machines = board?.machines ?? [];
   const lineCapacity = board?.line_capacity == null ? null : Number(board.line_capacity);
-  const nominalLine = board?.stages?.length
-    ? Math.min(...board.stages.map((s) => Number(s.nominal) / Number(s.fraction || 1)))
+  // Só etapas na unidade da linha: chapas e metros não se comparam com peças.
+  const comparable = (board?.stages ?? []).filter((s) => s.comparable !== false);
+  const nominalLine = comparable.length
+    ? Math.min(...comparable.map((s) => Number(s.nominal) / Number(s.fraction || 1)))
     : null;
   const loss = lineCapacity != null && nominalLine != null ? Math.max(0, nominalLine - lineCapacity) : null;
   return {

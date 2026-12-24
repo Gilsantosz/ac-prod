@@ -130,3 +130,9 @@ INSERT INTO public.hr_allocations(id, sector_id, employee_id, employment_id, cel
   ('a1000000-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', 'd0000000-0000-0000-0000-00000000000a',
     'd1000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-000000000001', 'Corte', '1', NULL,
     (now() AT TIME ZONE 'America/Sao_Paulo')::date - 20, NULL);
+
+-- Etapa 5: horas da célula, capacidades da meta por máquina e a revisão única por data, turno, máquina e unidade.
+ALTER TABLE public.cells ADD COLUMN shift_hours jsonb DEFAULT '{"shift1":8,"shift2":8,"shift3":8}';
+ALTER TABLE public.production_machine_goals ADD COLUMN capacity numeric CHECK (capacity IS NULL OR capacity > 0),
+  ADD COLUMN nominal_capacity numeric CHECK (nominal_capacity IS NULL OR nominal_capacity > 0),
+  ADD CONSTRAINT production_machine_goals_revision_key UNIQUE (date, shift, machine_id, metric_unit);

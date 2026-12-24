@@ -2,6 +2,7 @@ import { buildOperationalAnalysis, formatMetric, ratio, hasUnreportedProductionF
 import { getProductionMetricRule, getUnitLabel, normalizeProductionUnit, normalizeRuleText } from './productionUnitRules.js';
 import { isValidProductionEntry, isAuditedCompletionEntry } from './productionMetrics.js';
 import { buildGoalTimelines, effectiveGoalAt } from './productionGoalTimeline.js';
+import { countsInUnitTotal, finalPiecesStage, flowTotalNote } from './flowTotals.js';
 
 const n = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
 const text = (value) => normalizeRuleText(value).replace(/\s+/g, ' ');
@@ -105,12 +106,31 @@ export function aggregateGoalBuckets(buckets, keyFor) {
   }));
 }
 
+/** Totais que juntam células (por unidade, turno, dia ou mês). Em peças conta só a última etapa
+ * do fluxo; refugo e parada continuam somando todas, porque acontecem em cada uma. */
+export function aggregateFlowTotals(buckets, keyFor) {
+  const groups = aggregateGoalBuckets(buckets, keyFor);
+  if (!buckets.some((b) => b.inTotal === false)) return groups;
+  const stage = buckets.find((b) => b.inTotal === false).totalStage;
+  const counted = new Map(aggregateGoalBuckets(buckets.filter((b) => b.inTotal !== false), keyFor).map((g) => [g.key, g]));
+  const partial = new Set(buckets.filter((b) => b.inTotal === false).map(keyFor));
+  return groups.map((g) => {
+    if (!partial.has(g.key)) return g;
+    // Turno ou dia em que só as etapas anteriores aparecem: nada saiu da última.
+    const row = counted.get(g.key) || { ...g, produced: 0, comparableProduced: 0, target: null, count: 0, buckets: 0, missingTargets: 0,
+      matchedGoals: 0, inheritedGoals: 0, noProduction: 0, measurementPending: 0, knownTargets: 0, externalProduced: 0, externalCount: 0,
+      unassignedShiftCount: 0, nonWorkday: 0, attainment: null, gap: null };
+    return { ...row, scrap: g.scrap, downtime: g.downtime, unreportedFactCount: g.unreportedFactCount, totalStage: stage,
+      scrapRate: g.externalCount || g.unreportedFactCount ? null : ratio(g.scrap, row.produced + g.scrap) };
+  });
+}
+
 /** Resolve the latest revision per date/sector/cell/shift FIRST, then match its
  * unit to measured production. A change of unit retires the previous unit plan
  * from that effective date; it never converts or rewrites a production entry.
  */
 export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}) {
-  const { period, filters = {}, validCells, calendar = [], status = 'ready' } = options;
+  const { period, filters = {}, validCells, stageGoals = goals, calendar = [], status = 'ready' } = options;
   const dates = dateRange(period);
   const resolveCell = cellResolver(validCells);
   const inScope = (row) => resolveCell(row.cell || row.cell_name)
@@ -207,7 +227,18 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   }
   const rows = [...buckets.values()].map(bucket => bucket.unreportedFactCount
     ? { ...bucket, scrap: null, downtime: null } : bucket);
-  const units = aggregateGoalBuckets(rows, (b) => b.metric_unit);
+  // A última etapa é a do recorte inteiro (metas, apontamentos e células), não a de cada dia ou
+  // turno: assim a soma dos dias fecha com o mês e a dos turnos com o dia.
+  // Por isso a meta de qualquer turno identifica a etapa, mesmo com um turno só no filtro.
+  const plannedUnitByCell = new Map();
+  for (const goal of [...stageGoals].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+    if (goal.date <= period.to && inScope({ ...goal, shift: filters.shift })) {
+      plannedUnitByCell.set(resolveCell(goal.cell_name || goal.cell), normalizeProductionUnit(goal.metric_unit, null));
+    }
+  }
+  const finalStage = finalPiecesStage(rows, [...plannedUnitByCell].filter(([, unit]) => unit === 'pieces').map(([cell]) => cell));
+  if (finalStage) for (const row of rows) if (!countsInUnitTotal(row, finalStage)) Object.assign(row, { inTotal: false, totalStage: finalStage.label });
+  const units = aggregateFlowTotals(rows, (b) => b.metric_unit);
   const cells = aggregateGoalBuckets(rows, (b) => JSON.stringify([sector(b), b.cell, b.metric_unit]));
   const insights = [];
   const add = (id, level, title, evidence, action) => { if (includeInsights) insights.push({ id, level, title, evidence, action }); };
@@ -255,6 +286,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     'Cada meta é contada uma vez por dia/célula/turno/unidade. Metas nunca são multiplicadas pela quantidade de leituras ou máquinas. O detalhamento de lançamentos preserva a meta histórica da escrita.',
     'Calendário cadastrado sobrepõe o padrão seg–sex. Metas em dias sem apontamento continuam visíveis. Períodos incompletos mostram avanço sobre a meta integral, não ritmo horário.',
     'Peças, metros, chapas e capas não são somados nem convertidos entre si. Baixas por peças sem medição de metros/chapas são sinalizadas; registros originais não são alterados.',
+    ...(finalStage?.leavesOut ? [flowTotalNote(finalStage.label)] : []),
     'Atingimento = volume medido / metas compatíveis. Sem base completa ou com falha de consulta, não é calculado. Não é OEE e não é previsão de demanda.',
     ...(selected.some((entry) => isAuditedCompletionEntry(entry)) ? [
       'Conclusões por CSV oficial e encerramento administrativo usam a data e a hora da confirmação, não o momento físico da fabricação. Não informam operador, turno, parada ou refugo; não participam do OEE nem dos alertas de produtividade.',
@@ -265,6 +297,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     ...base.methodology.filter((t) => t.startsWith('Fonte:') || t.startsWith('Refugo =')),
   ];
   return { ...base, entries: selected, units, cells, goalBuckets: rows, period, status, insights, methodology,
+    finalStageCells: finalStage?.cells || [],
     missingTargets: rows.filter((b) => b.count > 0 && !(b.target > 0) && !b.dayGoal && !b.otherUnitGoal).length,
     goalCoverage: { groups: rows.length, linked: rows.filter((b) => b.target > 0 && !b.measurementPending && !b.unavailable).length,
       inherited: rows.filter((b) => b.is_inherited).length, pendingMeasurements: mismatches.length },

@@ -833,7 +833,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await captureDesign(page, 'control-capacity');
     // A produção por máquina (metas e apontamentos) só é consultada quando a aba Máquinas abre.
     const beforeMachines=state.requests.length;
-    await page.getByRole('tab',{name:'Máquinas',exact:true}).click();
+    await page.getByRole('tab',{name:'Produção por máquina',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Capacidade real por máquina',exact:true})).toBeVisible();
     await expect(page).toHaveURL(/aba=maquinas/);
     expect(hrReads({requests:state.requests.slice(beforeMachines)})).toHaveLength(0);

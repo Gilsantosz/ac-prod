@@ -1,7 +1,8 @@
 import { productionEntryOriginLabel, productionOriginLabel } from '@/lib/productionOrigin';
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
-import { buildDashboardGoalAnalysis, aggregateGoalBuckets, goalStatusLabel } from '@/lib/dashboardGoalAnalysis';
+import { buildDashboardGoalAnalysis, aggregateFlowTotals, goalStatusLabel } from '@/lib/dashboardGoalAnalysis';
 import { getUnitLabel } from '@/lib/productionUnitRules';
+import { unitTotalLabel } from '@/lib/flowTotals';
 import { buildOperationalAnalysis, aggregateAnalysis, ratio, hasUnreportedProductionFacts } from '@/lib/operationalAnalysis';
 import { createReportDefinition } from '@/lib/reports/reportDefinition';
 import { buildMetricComparison } from '@/lib/reports/reportPeriodComparison';
@@ -44,7 +45,7 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
     ]) {
       const key = `${metric}-${unit.key}`;
       const divisor = format === 'percentage' ? 100 : 1;
-      summary.push({ key, label: `${label} · ${unit.unitLabel}`, value: unit[metric] == null || (metric === 'produced' && unit.measurementPending && !unit.count) ? null : unit[metric] / divisor,
+      summary.push({ key, label: `${label} · ${unitTotalLabel(unit)}`, value: unit[metric] == null || (metric === 'produced' && unit.measurementPending && !unit.count) ? null : unit[metric] / divisor,
         previous: prev?.[metric] == null ? null : prev[metric] / divisor, format, lowerIsBetter });
       if (prev && unit[metric] != null && prev[metric] != null) comparisons.push(buildMetricComparison({ key, label,
         current: unit[metric], previous: prev[metric], mode, lowerIsBetter }));
@@ -58,11 +59,11 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
     source_label: entry.source === 'admin_production_confirmation' ? 'Encerramento administrativo (hora da confirmação)' : entry.source === 'official_missing_csv' ? 'Conclusão por CSV oficial (hora da conciliação)' : productionEntryOriginLabel(entry),
     ...(isAuditedCompletionEntry(entry) ? { scrap: null, downtime: null } : {}),
     attainment: ratio(entry.produced, entry.target), scrapRate: hasUnreportedProductionFacts(entry) ? null : ratio(entry.scrap, entry.produced + entry.scrap), gap: entry.target > 0 ? Math.max(0, entry.target - entry.produced) : null }));
-  const monthlyRows = units.flatMap((unit) => (analysis.goalBuckets ? aggregateGoalBuckets(analysis.goalBuckets.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)) : aggregateAnalysis(entries.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)))
-    .map((r) => ({ ...r, label: r.key.split('-').reverse().join('/') })).sort((a, b) => a.key.localeCompare(b.key)));
+  const monthlyRows = units.flatMap((unit) => (analysis.goalBuckets ? aggregateFlowTotals(analysis.goalBuckets.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)) : aggregateAnalysis(entries.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)))
+    .map((r) => ({ ...r, unitLabel: unitTotalLabel(r), label: r.key.split('-').reverse().join('/') })).sort((a, b) => a.key.localeCompare(b.key)));
   const charts = units.map((unit) => {
     const rows = monthlyRows.filter((r) => r.metric_unit === unit.key);
-    return { id: `volume-${unit.key}`, title: `Produzido × meta · ${unit.unitLabel}`, type: 'bar', unit: ` ${unit.unitLabel}`,
+    return { id: `volume-${unit.key}`, title: `Produzido × meta · ${unitTotalLabel(unit)}`, type: 'bar', unit: ` ${unit.unitLabel}`,
       categories: rows.map((r) => r.label), series: [
         { name: 'Produzido', color: '#15803d', values: rows.map((r) => r.measurementPending && !r.count ? null : r.produced) },
         { name: 'Meta', color: '#94a3b8', values: rows.map((r) => r.target) },
