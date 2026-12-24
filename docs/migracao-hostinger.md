@@ -201,7 +201,7 @@ tempo de execução do banco). O limite desse teste é 2 s; três falhas seguida
   O `free -m` do servidor mostra a memória compartilhada igual antes e depois (4.199 MB), ou seja, não é o swap do servidor:
   o atraso vem de baixo, da memória da máquina virtual. Uma tabela relida a cada 5 minutos não esfria.
 - **O que é:** a migração `20261224030000_keep_pages_in_use_v1.sql` instala a extensão `pgstattuple`, cria o procedimento
-  `private.keep_pages_in_use_v1(teto_total_mb, teto_por_relação_mb, usos_mínimos)` e a tarefa `leoflow-keep-pages-in-use-v1`
+  `private.keep_pages_in_use_v1(teto_total_mb, teto_por_relação_mb, usos_mínimos, segundos_máximos)` e a tarefa `leoflow-keep-pages-in-use-v1`
   (pg_cron, minutos 2, 7, 12...). A cada rodada ele relê as tabelas e os índices btree mais usados de `public` e `private`
   (pelas estatísticas de uso do banco), até 1.500 MB no total e 160 MB por relação. Só leitura; cada relação na sua própria
   transação, com trava de leitura comum, pulada se não conseguir a trava em 1 s. Blocos que não estão em `shared_buffers`

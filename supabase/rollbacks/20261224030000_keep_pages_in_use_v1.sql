@@ -10,6 +10,6 @@ BEGIN
     PERFORM cron.unschedule('leoflow-keep-pages-in-use-v1');
   END IF;
 END $agenda$;
-DROP PROCEDURE IF EXISTS private.keep_pages_in_use_v1(integer, integer, bigint);
+DROP PROCEDURE IF EXISTS private.keep_pages_in_use_v1(integer, integer, bigint, integer);
 DROP TABLE IF EXISTS private.keep_in_use_runs_v1;
 COMMIT;

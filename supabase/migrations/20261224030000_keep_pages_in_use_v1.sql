@@ -13,7 +13,8 @@
 -- teto de tamanho. Usa pgstattuple/pgstatindex, que passam por todas as páginas sem
 -- trazer para a memória do banco o que não estava nela. Só leitura: não muda dado,
 -- consulta nem permissão. Cada relação é lida na sua própria transação, com trava de
--- leitura comum, e é pulada se não conseguir a trava em 1 s.
+-- leitura comum, e é pulada se não conseguir a trava em 1 s. A rodada para sozinha
+-- depois de 40 s (por exemplo, logo depois de um reinício do banco) e a seguinte continua.
 -- private.keep_in_use_runs_v1 guarda 14 dias de rodadas (quantas relações, páginas,
 -- duração e a relação mais lenta): rodada lenta indica que algo esfriou.
 -- É um paliativo; a causa está abaixo do banco. Nenhum perfil do aplicativo lê a tabela.
@@ -39,11 +40,14 @@ COMMENT ON TABLE private.keep_in_use_runs_v1 IS
   'Rodadas da tarefa que mantém em uso as páginas lidas pelas telas (private.keep_pages_in_use_v1). Diagnóstico; 14 dias.';
 
 -- Sem cláusula SET: um procedimento com SET não pode confirmar a transação entre as
--- relações. Por isso todo nome vai qualificado pelo esquema.
+-- relações. Por isso todo nome vai qualificado pelo esquema. Pelo mesmo motivo a tarefa
+-- agendada tem de ser um comando só (CALL): junto de outro comando, o pg_cron roda os
+-- dois numa transação e o COMMIT daqui falha com "invalid transaction termination".
 CREATE OR REPLACE PROCEDURE private.keep_pages_in_use_v1(
   p_budget_mb integer DEFAULT 1500,
   p_max_relation_mb integer DEFAULT 160,
-  p_min_uses bigint DEFAULT 500
+  p_min_uses bigint DEFAULT 500,
+  p_max_seconds integer DEFAULT 40
 )
 LANGUAGE plpgsql AS $fn$
 DECLARE
@@ -52,6 +56,7 @@ DECLARE
   inicio timestamptz := pg_catalog.clock_timestamp();
   saldo bigint := greatest(coalesce(p_budget_mb, 0), 0)::bigint * 1048576;
   teto bigint := greatest(coalesce(p_max_relation_mb, 0), 0)::bigint * 1048576;
+  limite interval := pg_catalog.make_interval(secs => greatest(coalesce(p_max_seconds, 0), 1));
   bloco bigint := pg_catalog.current_setting('block_size')::bigint;
   relacoes integer := 0; paginas bigint := 0; puladas integer := 0;
   pior text; pior_ms numeric := 0; lida boolean;
@@ -83,6 +88,7 @@ BEGIN
   WHERE q.usos >= coalesce(p_min_uses, 0) AND q.bytes > 0 AND q.bytes <= teto;
 
   FOR i IN 1 .. coalesce(pg_catalog.array_length(alvos, 1), 0) LOOP
+    EXIT WHEN pg_catalog.clock_timestamp() - inicio > limite;
     CONTINUE WHEN tamanhos[i] > saldo;
     t0 := pg_catalog.clock_timestamp();
     lida := false;
@@ -115,14 +121,13 @@ BEGIN
   ON CONFLICT (ran_at) DO NOTHING;
   DELETE FROM private.keep_in_use_runs_v1 WHERE ran_at < pg_catalog.now() - interval '14 days';
 END $fn$;
-REVOKE ALL ON PROCEDURE private.keep_pages_in_use_v1(integer, integer, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON PROCEDURE private.keep_pages_in_use_v1(integer, integer, bigint, integer) FROM PUBLIC, anon, authenticated;
 
 DO $agenda$
 BEGIN
   IF pg_catalog.to_regnamespace('cron') IS NOT NULL THEN
     -- Minutos 2, 7, 12...: fora do minuto cheio em que o registro das chamadas lentas grava.
-    PERFORM cron.schedule('leoflow-keep-pages-in-use-v1', '2-59/5 * * * *',
-      $cmd$SET statement_timeout='45s'; CALL private.keep_pages_in_use_v1()$cmd$);
+    PERFORM cron.schedule('leoflow-keep-pages-in-use-v1', '2-59/5 * * * *', 'CALL private.keep_pages_in_use_v1()');
   END IF;
 END $agenda$;
 COMMIT;
