@@ -1,6 +1,6 @@
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newDailyReport, REPORT_SHIFTS } from '@/lib/manualDailyReport';
@@ -540,5 +540,42 @@ describe('máquinas cadastradas no relatório manual',()=>{
   fireEvent.change(machine,{target:{value:'nanshing'}});
   fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
   expect(await screen.findAllByText('Nanshing')).not.toHaveLength(0);
+ });
+ it('remove da Embalagem a máquina incluída, com desfazer, e salva sem ela',async()=>{
+  const original=mocks.command.getMockImplementation();
+  mocks.command.mockImplementation(async args=>({...await original(args),machines:[{id:'mod',name:'Montagem de modulo',cell_name:'Embalagem',metric_unit:'pieces'}]}));
+  renderPanel();
+  fireEvent.change(await screen.findByLabelText('Outra célula para apontamento manual'),{target:{value:'emb'}});
+  fireEvent.change(screen.getByLabelText('Máquina para apontamento manual'),{target:{value:'mod'}});
+  fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
+  // As linhas fixas do relatório não têm o botão; só a que foi incluída.
+  expect(screen.getAllByRole('button',{name:/do relatório$/}).map(button=>button.getAttribute('aria-label'))).toEqual(['Remover Montagem de modulo · Embalagem do relatório']);
+  fireEvent.change(screen.getByLabelText('Montagem de modulo · 1º Turno'),{target:{value:'120'}});
+  const remove=()=>fireEvent.click(screen.getByRole('button',{name:'Remover Montagem de modulo · Embalagem do relatório'}));
+  remove();
+  expect(screen.queryByLabelText('Montagem de modulo · 1º Turno')).not.toBeInTheDocument();
+  const [message,options]=mocks.toast.info.mock.calls.at(-1);
+  expect(message).toBe('Montagem de modulo saiu do relatório.');
+  expect(options.description).toContain('Tinha 120 peças');
+  act(()=>options.action.onClick());
+  expect(screen.getByLabelText('Montagem de modulo · 1º Turno')).toHaveValue(120);
+  act(()=>options.action.onClick()); // Desfazer duas vezes não duplica a linha.
+  expect(screen.getAllByLabelText('Montagem de modulo · 1º Turno')).toHaveLength(1);
+  remove();
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  const saved=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
+  expect(saved.rows.some(row=>row.label==='Montagem de modulo')).toBe(false);
+  expect(saved.rows.some(row=>row.key==='emb')).toBe(true);
+ });
+ it('quem só consulta não vê o botão de remover',async()=>{
+  mocks.write=false;
+  const report=newDailyReport('2026-10-21',cells);
+  report.rows.push({key:'custom-11111111-1111-4111-8111-111111111111',label:'Montagem de modulo',section:'Embalagem',unit:'pieces',kind:'production',cell_id:'emb',machine_id:null,values:{},total:''});
+  const original=mocks.command.getMockImplementation();
+  mocks.command.mockImplementation(async args=>({...await original(args),report,revision:1}));
+  renderPanel();
+  expect(await screen.findByLabelText('Montagem de modulo · 1º Turno')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/do relatório$/})).not.toBeInTheDocument();
  });
 });
