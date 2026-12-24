@@ -18,7 +18,7 @@ const errors = {
   REPORT_NO_PRODUCTION: 'Nenhuma produção válida no período escolhido. A mensagem não foi enviada.',
   REPORT_NO_ALERTS: 'Nenhum alerta produtivo encontrado neste período. A mensagem não foi enviada.',
   REPORT_NO_LOT_PROGRESS: 'Nenhum lote com peças contabilizáveis disponível neste setor. A mensagem não foi enviada.',
-  REPORT_LOT_FULL_SCOPE_REQUIRED: 'O COMETA exige todas as células do setor e um destinatário autorizado a recebê-las. Confira o agendamento e as permissões.',
+  REPORT_LOT_FULL_SCOPE_REQUIRED: 'O andamento dos lotes exige todas as células do setor e um destinatário autorizado a recebê-las. Confira o agendamento e as permissões.',
   REPORT_LOT_REPORT_TOO_LARGE: 'A base de lotes excedeu o limite deste relatório. Nenhum total parcial foi enviado.',
   REPORT_LOT_SOURCE_INCOMPLETE: 'Não foi possível conferir toda a base de peças e pedidos. A mensagem não foi enviada.',
   REPORT_MESSAGE_TOO_LONG: 'A listagem completa de lotes, pedidos e cargas excedeu o tamanho permitido. Nenhum pedido foi omitido e a mensagem não foi enviada.',

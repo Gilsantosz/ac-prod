@@ -76,6 +76,10 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
       }
     }
     if(body.action==='save_schedule') {const existing=state.telegramSchedules.find(s=>s.id===body.id);if(existing){const enabled=existing.enabled;Object.assign(existing,body.schedule,{enabled});result={success:true,id:existing.id};}else{state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });result={success:true,id:'new-fixture'};}}
+    if(body.action==='preview_draft') {
+      const lots=body.schedule.report_type==='lot_progress';
+      result={success:true,productiveDate:'2026-10-08',requestedDate:'2026-10-09',example:!lots,charts:[],skipReason:null,parts:[{index:0,kind:'text',text:lots?'☄️ *Andamento dos lotes*\nLSM · posição de 09/10 às 10:00\n\n📦 *Lote 27001 · faltam 49*\n📋 Pedido 810001 · 🚚 Carga 920001: 49':'📊 *RELATÓRIO DE PRODUÇÃO*\nSetor: LSM\n▪️ *Peças embaladas*\n  2º Turno: 561 peças',...(lots?{button:'lots'}:{})}]};
+    }
     if(body.action==='preview_message') result={success:true,text:'📊 RELATÓRIO DE PRODUÇÃO\nSupervisor: Gestor sintético\nCorte LSM: 12 chapas',hasProduction:true};
     if(body.action==='delete_contact') {
       const recipient=body.contactId?state.reportExternalContacts.find(c=>c.id===body.contactId):state.reportContacts.find(c=>c.id===body.profileId);
@@ -410,11 +414,11 @@ test('configured screens keep schedules paused and show the chosen group before 
   await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
   await page.getByLabel('Nome do agendamento Telegram').fill('Resumo sintético novo');
-  await page.getByText('Personalizar relatório',{exact:true}).click();
+  await page.getByText('Mais opções',{exact:true}).click();
   await page.getByLabel('Destino do relatório Telegram').selectOption('dest-fixture');
-  await page.getByRole('button',{name:'Salvar envio',exact:true}).click();
+  await page.getByRole('button',{name:'Salvar envio pausado',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Resumo sintético novo'})).toBeVisible();
-  expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule.time_local).toBe('07:00');
+  expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule).toMatchObject({time_local:'23:15',frequency:'weekly',days_of_week:[1,2,3,4,5,6],period_mode:'current_day',filter_snapshot:{wait_for_production:true}});
   expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
 });
 
@@ -436,6 +440,37 @@ for(const width of [390,1280]) test(`saved report preserves quantities and opens
  await expect(page.getByLabel('Ano do resumo')).toHaveText('Visualização diária');
  expect(new URL(page.url()).searchParams.has('report')).toBe(false);
 });
+for(const width of [390,1440]) test(`os três tipos de relatório mudam a prévia e salvam pausados em ${width}px`,async({page},testInfo)=>{
+ const state=await setup(page,{ready:true});await telegramTab(page);await page.setViewportSize({width,height:1000});
+ await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
+ const form=page.getByRole('region',{name:'Novo envio Telegram',exact:true});
+ const chat=page.getByRole('region',{name:'Mensagem no Telegram',exact:true});
+ await expect(chat).toContainText('Peças embaladas');
+ await expect(page.getByText('Ainda sem produção em 09/10. Exemplo com dados reais de 08/10.',{exact:true})).toBeVisible();
+ await page.screenshot({path:testInfo.outputPath(`telegram-fechamento-${width}.png`),fullPage:true});
+ await form.getByRole('radio',{name:/Andamento dos lotes/}).check();
+ await expect(form.getByLabel('Nome do agendamento Telegram')).toHaveValue('Andamento dos lotes');
+ await expect(chat).toContainText('Lote 27001 · faltam 49');
+ await expect(chat.getByRole('link',{name:'Abrir lotes no LeoFlow'})).toBeVisible();
+ await form.getByRole('button',{name:'Sábado',exact:true}).click();
+ await form.getByLabel('Horário de Brasília',{exact:true}).fill('14:50');
+ await expect(page.getByText('Andamento dos lotes, de segunda a sexta às 14:50.',{exact:true})).toBeVisible();
+ await form.getByRole('tab',{name:/^Contatos/}).click();
+ await form.getByLabel('Gestor de teste · Aguardando confirmação').check();
+ await page.screenshot({path:testInfo.outputPath(`telegram-lotes-${width}.png`),fullPage:true});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
+ await form.getByRole('button',{name:'Salvar envio pausado',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Andamento dos lotes',exact:true})).toBeVisible();
+ expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule).toMatchObject({report_type:'lot_progress',frequency:'weekly',days_of_week:[1,2,3,4,5],time_local:'14:50',filter_snapshot:{lots_detail:'summary'},recipient_profile_ids:['member-fixture']});
+ expect(state.telegramSchedules.at(-1).enabled).toBe(false);
+ // Uma agenda de antes abre para edição sem ganhar opções novas.
+ await page.locator('div').filter({has:page.getByRole('heading',{name:'Resumo LSM',exact:true})}).getByRole('button',{name:'Editar envio',exact:true}).first().click();
+ const edit=page.getByRole('region',{name:'Editar envio Telegram',exact:true});
+ await expect(edit.getByLabel('Frequência do Telegram')).toHaveValue('daily');
+ await expect(edit.getByRole('checkbox',{name:/Esperar o lançamento/})).not.toBeChecked();
+ await edit.getByRole('button',{name:'Cancelar',exact:true}).click();
+ expect(state.telegramActions.some(a=>['send','toggle_schedule','preview'].includes(a.action))).toBe(false);
+});
 test('sector change removes the draft and data from the previous workspace', async({page})=>{
   await setup(page); await telegramTab(page);
   await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
@@ -445,7 +480,7 @@ test('sector change removes the draft and data from the previous workspace', asy
   await page.getByRole('tab',{name:'Telegram',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Telegram · CS/})).toBeVisible();
   await expect(page.getByText('Grupo LSM',{exact:true})).toHaveCount(0);
-  await expect(page.getByRole('region',{name:'Novo envio Telegram',exact:true}).getByLabel('Nome do agendamento Telegram')).toHaveValue('');
+  await expect(page.getByRole('region',{name:'Novo envio Telegram',exact:true}).getByLabel('Nome do agendamento Telegram')).toHaveValue('Fechamento do 2º turno');
 });
 test('light and dark mobile views retain readable controls without horizontal overflow', async({page})=>{
   await setup(page); await telegramTab(page);
@@ -489,7 +524,7 @@ test('administrative center saves contact and internal distribution instead of a
  await page.getByLabel('Gestor de teste · Aguardando confirmação').check();
  await page.getByRole('region',{name:'Novo envio Telegram',exact:true}).getByRole('tab',{name:/^Grupos/}).click();
  await page.getByLabel('Distribuição LeoFlow',{exact:true}).check();
- await page.getByRole('button',{name:'Salvar envio',exact:true}).click();
+ await page.getByRole('button',{name:'Salvar envio pausado',exact:true}).click();
  await expect.poll(()=>state.telegramActions.filter(a=>a.action==='save_schedule').length).toBe(1);
  expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule).toMatchObject({telegram_destination_id:'',recipient_profile_ids:['member-fixture'],recipient_group_ids:['group-fixture']});
  await page.goto('usuarios');
@@ -533,13 +568,13 @@ for(const width of [390,1280]) test(`creates a group of registered numbers insid
  await expect(form.getByText(/2 contato\(s\) selecionado\(s\)/)).toBeVisible();
  expect(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
  await page.screenshot({path:`tmp/report-flow-group-send-${width}.png`,fullPage:true});
- await form.getByRole('button',{name:'Salvar envio',exact:true}).click();
+ await form.getByRole('button',{name:'Salvar envio pausado',exact:true}).click();
  await expect.poll(()=>state.telegramActions.filter(a=>a.action==='save_schedule').length).toBe(1);
  await expect(page.getByRole('heading',{name:'Equipe produtiva',exact:true})).toBeVisible();
  const group=state.telegramActions.find(a=>a.action==='save_group');
  expect(group.members).toEqual([{profile_id:'member-fixture'},{profile_id:'member-two'}]);
  const saved=state.telegramActions.find(a=>a.action==='save_schedule').schedule;
- expect(saved).toMatchObject({name:'Equipe produtiva',time_local:'08:15',recipient_group_ids:['created-group-fixture'],recipient_profile_ids:[],period_mode:'last_productive_day',filter_snapshot:{include_chart:true}});
+ expect(saved).toMatchObject({name:'Equipe produtiva',time_local:'08:15',recipient_group_ids:['created-group-fixture'],recipient_profile_ids:[],period_mode:'current_day',filter_snapshot:{include_chart:true}});
  expect(state.telegramSchedules.at(-1).enabled).toBe(false);
  expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
 });
@@ -694,7 +729,7 @@ for(const kind of ['individual','group'])test(`new external phone is registered 
   await expect(send.getByRole('checkbox',{name:'Contato externo sintético · Aguardando confirmação'})).toBeChecked();
  }
  await expect(send.getByLabel('Horário de Brasília',{exact:true})).toHaveValue('15:24');
- await send.getByRole('button',{name:'Salvar envio',exact:true}).click();
+ await send.getByRole('button',{name:'Salvar envio pausado',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Envio para contato externo',exact:true})).toBeVisible();
  const schedule=state.telegramActions.find(a=>a.action==='save_schedule').schedule;
  expect(schedule.time_local).toBe('15:24');expect(schedule.recipient_profile_ids).toEqual([]);

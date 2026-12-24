@@ -1,10 +1,10 @@
-import { resolveReportPeriod, nextReportRun } from './reportTime.mjs';
-import { fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportPeriod } from './productionReports/reportData.mjs';
-import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
+import { resolveReportPeriod, nextScheduleRun, localDate } from './reportTime.mjs';
+import { fetchCanonicalReportData, resolveProductionReportPeriod } from './productionReports/reportData.mjs';
 import { reportDeliveryParts, sendTelegramPart, sendTelegramPhoto, TelegramError } from './telegramTransport.mjs';
-import { renderReportCharts, frozenChartBytes, REPORT_CHART_VERSION } from './reportChart.mjs';
+import { frozenChartBytes, REPORT_CHART_VERSION } from './reportChart.mjs';
 import { canonicalReportPeriod, assertReportPeriodMatches, CLOSED_SHIFT_CALCULATION_VERSION } from './reportPeriodFreeze.mjs';
-import { attachManualDeliveryMessage, deliveryAbsenceNames, deliveryGoalsText, deliveryLayout, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
+import { deliveryAbsenceNames, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
+import { isClosingReport, isLotReport, lotTypeContent, lotTypeSnapshot, nonWorkday, productionTypeSnapshot } from './telegramReportTypes.ts';
 
 export const safeReportError = (error: any) => [error?.message, error?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,80}$/.test(value) && value.includes('_')) || 'REPORT_OPERATION_FAILED';
 export async function checked(query: any) { const { data, error } = await query; if (error) throw error; return data; }
@@ -27,7 +27,7 @@ async function digest(value: any) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 const targetSnapshot = (destination: any) => ({ id: destination.id, name: destination.name, chat_id: destination.chat_id, thread_id: destination.thread_id, token_version: destination.token_version });
-export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null, chartCache = null, canonicalPeriod = null, manualSource = undefined }: any = {}) {
+export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null, chartCache = null, lotCache = null, canonicalPeriod = null, manualSource = undefined }: any = {}) {
   if (schedule.channel !== 'telegram') throw new Error('REPORT_CHANNEL_INVALID');
   const { destination } = await authorizedDestination(client, schedule, { test });
   const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
@@ -41,11 +41,16 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   // Historical frozen snapshots retain their original identity.
   const scheduledOccurrence = frozenSnapshot ? frozenSnapshot.scheduledOccurrence : frozenRun?.trigger_source === 'scheduled'
     ? { scheduleId: schedule.id, scheduledFor: new Date(frozenRun.scheduled_for).toISOString() } : null;
+  // O andamento dos lotes é uma posição na hora, não um período: cada prévia manual vale pelo
+  // próprio conteúdo. No envio automático quem identifica é o horário agendado.
+  const lots = !test && isLotReport(schedule);
+  const lotContent: any = lots && !frozenSnapshot ? await lotTypeContent(client, schedule, context, { actor, destination, cells: period.cells, cache: lotCache }) : null;
+  const position = !lots || scheduledOccurrence ? null : frozenSnapshot ? frozenSnapshot.position : await digest(lotContent.position);
   // New previews use the validated format. Explicit recovery keeps a frozen
   // occurrence's format and may use its old key only after recomputing every
   // original identity field, so destination/scope changes still fail closed.
-  const identity = { ...(scheduledOccurrence ? {scheduledOccurrence} : {}), ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
-  const chartIdentity = !test && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {};
+  const identity = { ...(scheduledOccurrence ? {scheduledOccurrence} : {}), ...(position ? {position} : {}), ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
+  const chartIdentity = !test && isClosingReport(schedule) && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {};
   const normalized = { ...(!test ? {messageFormat:frozenSnapshot?.messageFormat || MANUAL_DELIVERY_VERSION} : {}), ...identity };
   let businessKey = await digest({...normalized,...chartIdentity});
   if (frozenSnapshot && !test && frozenRun.telegram_business_key === await digest({...identity,...chartIdentity})) businessKey = frozenRun.telegram_business_key;
@@ -74,23 +79,14 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   if (test) {
     snapshot = { reportId: run.id, revision, sector: { id: context.id, name: context.name }, period, productiveDate: period.date, timezone: period.timezone, filters: { cells: period.cells, shifts: period.shifts }, test: true, generatedAt: new Date().toISOString(), coverage: { complete: true }, reason, priorRun };
     parts = [{ index: 0, text: `TESTE LeoFlow — integração Telegram\nSetor: ${context.name}\nDestino escolhido: ${destination.name}\nEsta mensagem confirma a publicação do bot. Nenhum dado de produção foi enviado.\nhttps://leoflow.net`, state: 'pending', attempts: 0 }];
+  } else if (lots) {
+    snapshot = { ...lotTypeSnapshot(lotContent, context, period, { revision, reportId: run.id, position }), reason, priorRun };
+    if (!snapshot.skipReason && schedule.frequency === 'workdays' && nonWorkday(schedule, canonicalData || await fetchCanonicalReportData(client, period.from, period.to, undefined, period), period)) snapshot.skipReason = 'REPORT_NON_WORKDAY';
+    parts = reportDeliveryParts(snapshot);
   } else {
     const data = canonicalData || await fetchCanonicalReportData(client, period.from, period.to, undefined, period);
-    snapshot = { ...buildReportSnapshot(data, period, context, { revision, reportId: run.id }), reason, priorRun };
-    snapshot = attachManualDeliveryMessage(snapshot,manualSource===undefined ? await fetchManualDeliverySource(client,period,{details:deliveryAbsenceNames(schedule)}) : manualSource,data.cells,{layout:deliveryLayout(schedule),goals:deliveryGoalsText(schedule)});
-    if (schedule.frequency === 'workdays' && !data.entries.some((entry: any) => isScheduled(period.date, entry.cell, entry.shift, data.calendar, '')) &&
-        !data.cells.some((cell: any) => period.shifts.some((shift: string) => (!period.cells.length || period.cells.includes(cell.name)) && isScheduled(period.date, cell.name, shift, data.calendar, '')))) {
-      snapshot.skipReason = 'REPORT_NON_WORKDAY';
-    } else if (!snapshot.coverage.eligibleRows && !snapshot.hasRecordedProduction && schedule.send_when_empty !== true) snapshot.skipReason = 'REPORT_EMPTY';
-    if (!snapshot.skipReason && schedule.filter_snapshot?.include_chart === true) {
-      // Reuse the PNG only for identical canonical data and authorized scope.
-      const chartKey=JSON.stringify([snapshot.sector,snapshot.productiveDate,snapshot.filters,snapshot.summary,snapshot.revision]);
-      if (!chartCache?.has(chartKey)) {
-        const rendered=await renderReportCharts(snapshot);
-        if (chartCache) chartCache.set(chartKey,rendered);
-        snapshot.charts=rendered;
-      } else snapshot.charts=chartCache.get(chartKey);
-    }
+    const manual = !isClosingReport(schedule) ? null : manualSource === undefined ? await fetchManualDeliverySource(client, period, { details: deliveryAbsenceNames(schedule) }) : manualSource;
+    snapshot = { ...await productionTypeSnapshot(schedule, context, period, { data, manualSource: manual, revision, reportId: run.id, chartCache }), reason, priorRun };
     parts = reportDeliveryParts(snapshot);
   }
   if (scheduledOccurrence) snapshot.scheduledOccurrence = scheduledOccurrence;
@@ -147,7 +143,7 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
     const caption = part.caption ?? (run.report_snapshot.deliveryPresentation?.photoCaption===false ? '' : chart?.caption);
     await checked(client.rpc('update_telegram_report_part_v1', { p_run: runId, p_lock: lock, p_index: part.index, p_state: 'inflight' }));
     let accepted;
-    try { accepted = image ? await sendTelegramPhoto(config.token, delivery.destination_snapshot, image, caption, {transport}) : await sendTelegramPart(config.token, delivery.destination_snapshot, part.text, { transport }); }
+    try { accepted = image ? await sendTelegramPhoto(config.token, delivery.destination_snapshot, image, caption, {transport}) : await sendTelegramPart(config.token, delivery.destination_snapshot, part.text, { transport, button: part.button }); }
     catch (error) {
       const err = error as TelegramError;
       status = err.uncertain ? 'uncertain' : err.retryAfter && part.attempts < 2 ? 'retry_wait' : 'failed';
@@ -166,13 +162,25 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
     return blockTelegramRun(client, runId, error, { lock });
   }
 }
+// Agenda que relata o próprio dia (ou a véspera): a nova tentativa não pode atravessar a
+// meia-noite, senão passaria a relatar outro dia. Volta um segundo depois do horário original.
+const RETRY_LIMIT = 6;
 export async function finishTelegramSchedule(client: any, schedule: any, result: any) {
   const now = new Date().toISOString();
-  const retryable=['REPORT_QUERY_INCOMPLETE','REPORT_MANUAL_SOURCE_UNAVAILABLE','REPORT_MANUAL_SOURCE_CHANGED'].includes(result.error) && result.status!=='uncertain';
-  const regular=nextReportRun(schedule.frequency,schedule.time_local,{timezone:schedule.timezone,calendarAware:true});
-  const retryAt=new Date(Date.now()+Math.min(60,10*2**Math.min(schedule.consecutive_failures || 0,3))*60000);
-  await checked(client.from('report_schedules').update({ next_run_at: (retryable && retryAt<regular ? retryAt : regular).toISOString(), last_attempt_at: now,
-    ...(result.status === 'sent' ? { last_sent_at: now, last_success_at: now, last_error: null, consecutive_failures: 0 } : { last_error: result.error || null, ...(retryable || result.status === 'failed' || result.status === 'uncertain' ? { last_failure_at: now, consecutive_failures: (schedule.consecutive_failures || 0) + 1 } : {}) }) }).eq('id', schedule.id));
+  const attempts = schedule.consecutive_failures || 0;
+  const once = schedule.frequency === 'once';
+  const retryable=['REPORT_QUERY_INCOMPLETE','REPORT_MANUAL_SOURCE_UNAVAILABLE','REPORT_MANUAL_SOURCE_CHANGED'].includes(result.error) && result.status!=='uncertain' && !(once && attempts>=RETRY_LIMIT);
+  const regular=once ? null : nextScheduleRun(schedule);
+  let retryAt=new Date(Date.now()+Math.min(60,10*2**Math.min(attempts,3))*60000);
+  if (retryable && schedule.next_run_at && (once || ['current_day','previous_day'].includes(schedule.period_mode)) && localDate(retryAt)!==localDate(schedule.next_run_at)) {
+    retryAt=attempts<RETRY_LIMIT ? new Date(Date.parse(schedule.next_run_at)+1000) : regular || retryAt;
+  }
+  // Envio único: termina desativado quando há resultado final. Enquanto o Telegram pede espera,
+  // a agenda segue ativa para a retomada; a reserva seguinte a encerra.
+  const next = retryable && (!regular || retryAt<regular) ? { next_run_at: retryAt.toISOString() }
+    : regular ? { next_run_at: regular.toISOString() } : ['processing','queued','retry_wait'].includes(result.status) ? {} : { enabled: false };
+  await checked(client.from('report_schedules').update({ ...next, last_attempt_at: now,
+    ...(result.status === 'sent' ? { last_sent_at: now, last_success_at: now, last_error: null, consecutive_failures: 0 } : { last_error: result.error || null, ...(retryable || result.status === 'failed' || result.status === 'uncertain' ? { last_failure_at: now, consecutive_failures: attempts + 1 } : {}) }) }).eq('id', schedule.id));
 }
 
 export async function blockTelegramRun(client: any, runId: string, error: any, { lock = null }: any = {}) {

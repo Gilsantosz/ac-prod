@@ -39,10 +39,12 @@ export function telegramTextEntities(source) {
   }
   return { text: text + value.slice(last), entities };
 }
+// Botões de link permitidos. A mensagem guarda só o nome; o endereço nunca vem do banco.
+const messageButtons = { lots: { text: 'Abrir lotes no LeoFlow', url: 'https://leoflow.net/consulta-pedidos' } };
 export async function sendTelegramPart(token, destination, source, options = {}) {
   if (!source || source.length > 4096) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
   const { text, entities } = telegramTextEntities(source);
-  const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, ...(entities.length ? { entities } : {}), link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
+  const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, ...(entities.length ? { entities } : {}), ...(Object.hasOwn(messageButtons, options.button || '') ? { reply_markup: { inline_keyboard: [[messageButtons[options.button]]] } } : {}), link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
   if (!Number.isInteger(result.message_id) || String(result.chat?.id) !== String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: true });
   return { messageId: String(result.message_id), chatId: String(result.chat.id), acceptedAt: new Date().toISOString() };
 }
@@ -101,7 +103,7 @@ export function renderTelegramReport(snapshot) {
       text+=(text?'\n':'')+line;
     }
     if (text) parts.push(text);
-    return parts.map((text,index)=>({index,text,state:'pending',attempts:0}));
+    return parts.map((text,index)=>({index,text,...(snapshot.messageButton && index===parts.length-1?{button:snapshot.messageButton}:{}),state:'pending',attempts:0}));
   }
   const params = new URLSearchParams({ date: snapshot.productiveDate, sector: snapshot.sector.id, report: snapshot.reportId || '' });
   for (const shift of snapshot.filters.shifts) params.append('shift', shift);

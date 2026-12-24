@@ -45,6 +45,18 @@ export function nextReportRun(frequency, time, { timezone = REPORT_TIMEZONE, aft
   }
   throw new Error('REPORT_NEXT_RUN_UNAVAILABLE');
 }
+// Próximo horário de uma agenda salva: dias escolhidos (weekly) e envio único (once), cuja data
+// fica em filter_snapshot.run_date. O calendário produtivo é conferido na hora do envio.
+export function nextScheduleRun(schedule, { after = new Date() } = {}) {
+  const timezone = schedule.timezone || REPORT_TIMEZONE;
+  if (schedule.frequency === 'once') {
+    const instant = localInstant(String(schedule.filter_snapshot?.run_date || ''), schedule.time_local, timezone);
+    if (+instant <= +new Date(after)) throw new Error('REPORT_RUN_DATE_PAST');
+    return instant;
+  }
+  if (schedule.frequency === 'weekly' && !schedule.days_of_week?.length) throw new Error('REPORT_CONFIGURATION_INVALID');
+  return nextReportRun(schedule.frequency, schedule.time_local, { timezone, after, calendarAware: true, ...(schedule.frequency === 'weekly' ? { daysOfWeek: schedule.days_of_week } : {}) });
+}
 export function resolveReportPeriod(schedule, reference = new Date(), override = {}) {
   const timezone = schedule.timezone || REPORT_TIMEZONE;
   if (timezone !== REPORT_TIMEZONE) throw new Error('REPORT_TIMEZONE_INVALID');

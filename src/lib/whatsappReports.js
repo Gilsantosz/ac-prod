@@ -7,7 +7,7 @@ export const whatsappReportTypes = [
   { value: 'daily_production', label: 'Resumo diário de produção', description: 'Produção por item e turno, supervisores e ausências com nome e motivo registrado.' },
   { value: 'production_goals', label: 'Produção e metas por célula', description: 'Produzido, meta e atingimento por célula, com totais separados por unidade.' },
   { value: 'production_alerts', label: 'Alertas produtivos', description: 'Refugo, paradas e metas sem medição, conforme os dados reais das células autorizadas.' },
-  { value: 'lot_progress', label: 'Andamento dos lotes', description: 'COMETA: peças concluídas por lote, pedidos e cargas. Requer acesso a todas as células do setor.' },
+  { value: 'lot_progress', label: 'Andamento dos lotes', description: 'Peças concluídas por lote, pedido e carga. Requer acesso a todas as células do setor.' },
   { value: 'system_alerts', label: 'Alertas do sistema em tempo real', realtime: true, description: 'Alertas novos a cada 15 minutos, só dos tipos e severidades escolhidos. Sem alerta novo, nada é enviado.' },
   { value: 'item_tracking', label: 'Acompanhar lote, pedido ou peça', realtime: true, description: 'Avisa a cada etapa produzida, com barra de progresso por etapa. Verificado a cada 15 minutos; só envia quando algo avança.' },
 ];
@@ -39,9 +39,9 @@ const errors = {
   REPORT_DAILY_LIMIT: 'O limite operacional de 500 relatórios em 24 horas foi atingido. Confira os envios antes de ampliar esse limite.',
   REPORT_TEXT_TOO_LARGE: 'O relatório completo excedeu o tamanho permitido para uma mensagem. Nenhum conteúdo foi cortado ou enviado.',
   REPORT_MESSAGE_TOO_LONG: 'A listagem completa de lotes, pedidos e cargas excedeu o tamanho permitido. Nenhum pedido foi omitido e a mensagem não foi enviada.',
-  REPORT_LOT_FULL_SCOPE_REQUIRED: 'O COMETA reúne o andamento completo do setor. Selecione todas as células e um destinatário autorizado a recebê-las.',
+  REPORT_LOT_FULL_SCOPE_REQUIRED: 'O andamento dos lotes reúne o setor inteiro. Selecione todas as células e um destinatário autorizado a recebê-las.',
   REPORT_LOT_REPORT_TOO_LARGE: 'A base de lotes excedeu o limite deste relatório. Nenhum total parcial foi apresentado.',
-  REPORT_LOT_SOURCE_INCOMPLETE: 'Não foi possível conferir toda a base de peças e pedidos. Atualize os dados antes de gerar o COMETA.',
+  REPORT_LOT_SOURCE_INCOMPLETE: 'Não foi possível conferir toda a base de peças e pedidos. Atualize os dados antes de gerar o andamento dos lotes.',
   IDEMPOTENCY_CONFLICT: 'Esta solicitação já foi usada em outra prévia. Atualize a prévia para continuar.',
 };
 
