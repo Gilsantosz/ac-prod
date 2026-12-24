@@ -74,6 +74,12 @@ DO $$ DECLARE f jsonb; l record; b jsonb; full_line jsonb; BEGIN
   ASSERT l.bottleneck IS DISTINCT FROM 'marcenaria', 'gargalo: ' || l.bottleneck;
   ASSERT (pg_temp.stage(3, 'corte')->>'comparable')::boolean AND (pg_temp.stage(3, 'corte')->>'line_equivalent')::numeric = round((pg_temp.stage(3, 'corte')->>'available')::numeric / 0.2, 1), 'chapas lidas em peças';
   ASSERT (pg_temp.stage(3, 'marcenaria')->>'target')::numeric = 77.5, 'meta da Marcenaria intacta: ' || pg_temp.stage(3, 'marcenaria')::text;
+  -- célula que o roteiro não identifica e metros que não são de borda: sem necessidade inventada
+  INSERT INTO public.cap_machine_types(sector_id, name, stage_code, stage_order, unit) VALUES
+    ('33333333-3333-3333-3333-333333333333', 'Expedição', 'expedicao', 20, 'pecas'), ('33333333-3333-3333-3333-333333333333', 'Usinagem em metros', 'usinagem', 21, 'metros');
+  f := private.cap_lot_fractions('33333333-3333-3333-3333-333333333333');
+  ASSERT NOT f ? 'expedicao' AND NOT f ? 'usinagem' AND f ? 'montagem_de_modulo', 'etapa sem dado fica de fora: ' || f::text;
+  DELETE FROM public.cap_machine_types WHERE sector_id = '33333333-3333-3333-3333-333333333333' AND stage_order IN (20, 21);
   -- sem nenhuma peça na etapa, ela não limita
   f := private.cap_lot_fractions('33333333-3333-3333-3333-333333333333', ARRAY['f1000000-0000-0000-0000-000000000002']::uuid[]);
   SELECT s INTO b FROM private.cap_line('33333333-3333-3333-3333-333333333333', pg_temp.day(3), pg_temp.day(3), '[]', f) x, jsonb_array_elements(x.stages) s

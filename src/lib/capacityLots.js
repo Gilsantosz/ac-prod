@@ -9,7 +9,7 @@ import { capacityLotRpc, fetchCapacityRelease } from '@/lib/capacityEngineServic
 const num = (value) => (value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
 // Etapa → operação do roteiro (mesma tabela de private.cap_route_key).
 const ROUTE_KEYS = { corte: 'cut', colagem: 'edge', furacao: 'drill', usinagem: 'machining', marcenaria: 'joinery', separacao: 'separation', embalagem: 'packaging' };
-export const routeKey = (stageCode) => ROUTE_KEYS[stageCode] ?? 'all';
+export const routeKey = (stageCode) => ROUTE_KEYS[stageCode] ?? (/^montagem/.test(stageCode ?? '') ? 'all' : 'other');
 
 export const chosenLots = (board) => (board?.lots?.lots ?? []).filter((lot) => lot.chosen);
 export const openLots = (board) => (board?.lots?.lots ?? []).filter((lot) => lot.open);

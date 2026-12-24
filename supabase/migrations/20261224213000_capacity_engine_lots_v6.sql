@@ -33,11 +33,13 @@ ALTER TABLE public.cap_lot_plans ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.cap_lot_plans FROM PUBLIC;
 
 -- ------------------------------------------------------------------ 1. lotes e roteiro
--- Operação do roteiro atendida por cada etapa. Etapa que não existe no roteiro (Montagem de módulo) recebe todas as peças.
+-- Operação do roteiro atendida por cada etapa. A Montagem de módulo não existe no roteiro e
+-- recebe todas as peças. Célula que o roteiro não identifica ('other') fica sem necessidade calculada e não limita a linha.
 CREATE FUNCTION private.cap_route_key(p_stage text)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $function$
   SELECT CASE p_stage WHEN 'corte' THEN 'cut' WHEN 'colagem' THEN 'edge' WHEN 'furacao' THEN 'drill' WHEN 'usinagem' THEN 'machining'
-    WHEN 'marcenaria' THEN 'joinery' WHEN 'separacao' THEN 'separation' WHEN 'embalagem' THEN 'packaging' ELSE 'all' END;
+    WHEN 'marcenaria' THEN 'joinery' WHEN 'separacao' THEN 'separation' WHEN 'embalagem' THEN 'packaging'
+    ELSE CASE WHEN p_stage LIKE 'montagem%' THEN 'all' ELSE 'other' END END;
 $function$;
 
 -- Usinagem CNC faz canal, cavas e perfis. Peça com cava (Maranello, Sorrento) segue para a Marcenaria colar a fita na cava.
@@ -97,7 +99,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $function$
 $function$;
 
 -- Quanto cada etapa trabalha por peça embalada, na unidade dela (peças, metros ou chapas), nos lotes da conta. Lote com mais
--- peças pendentes pesa mais. Etapa sem dado (chapas antes do plano de corte) fica de fora; sem lotes, devolve {}.
+-- peças pendentes pesa mais. Etapa sem dado (chapas antes do plano de corte, metros que não
+-- são de borda, célula fora do roteiro) fica de fora; sem lotes, devolve {}.
 CREATE FUNCTION private.cap_lot_fractions(p_sector uuid, p_batches uuid[] DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $function$
   WITH lot AS (
@@ -110,8 +113,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog 
   )
   SELECT coalesce(jsonb_object_agg(q.stage_code, q.per_piece) FILTER (WHERE q.per_piece IS NOT NULL), '{}'::jsonb) FROM (
     SELECT v.stage_code, round(sum(v.weight * v.per_piece) / nullif(sum(v.weight) FILTER (WHERE v.per_piece IS NOT NULL), 0), 6) AS per_piece
-    FROM (SELECT s.stage_code, l.weight, CASE s.unit WHEN 'chapas' THEN l.sheets
-        WHEN 'metros' THEN CASE WHEN (l.load->>'edge_m')::numeric > 0 OR (l.load->>'edge')::numeric = 0 THEN (l.load->>'edge_m')::numeric END
+    FROM (SELECT s.stage_code, l.weight, CASE s.unit WHEN 'chapas' THEN CASE WHEN s.key = 'cut' THEN l.sheets END
+        WHEN 'metros' THEN CASE WHEN s.key = 'edge' AND ((l.load->>'edge_m')::numeric > 0 OR (l.load->>'edge')::numeric = 0) THEN (l.load->>'edge_m')::numeric END
         ELSE (l.load->>s.key)::numeric END / l.pieces AS per_piece
       FROM stage s CROSS JOIN lot l) v GROUP BY 1) q;
 $function$;
@@ -350,7 +353,8 @@ BEGIN
   FROM (SELECT st.stage_code, st.unit, st.stage_order, sum((l.load->>k.key)::numeric) AS req, sum((l.miss->>k.key)::numeric) AS miss,
       round(sum(u.total), 1) AS req_units, round(sum(u.total * coalesce((l.miss->>k.key)::numeric / nullif((l.load->>k.key)::numeric, 0), 0)), 1) AS miss_units
     FROM stage st CROSS JOIN lot l CROSS JOIN LATERAL (SELECT private.cap_route_key(st.stage_code) AS key) k
-    CROSS JOIN LATERAL (SELECT CASE st.unit WHEN 'metros' THEN (l.load->>'edge_m')::numeric WHEN 'chapas' THEN l.sheets ELSE (l.load->>k.key)::numeric END AS total) u
+    CROSS JOIN LATERAL (SELECT CASE st.unit WHEN 'metros' THEN CASE WHEN k.key = 'edge' THEN (l.load->>'edge_m')::numeric END
+        WHEN 'chapas' THEN CASE WHEN k.key = 'cut' THEN l.sheets END ELSE (l.load->>k.key)::numeric END AS total) u
     GROUP BY 1, 2, 3) q;
   RETURN jsonb_build_object('from', p_from, 'days', p_days, 'stages', coalesce(pending, '[]'::jsonb),
     'shifts', CASE WHEN pending IS NULL THEN '[]'::jsonb ELSE coalesce((SELECT jsonb_agg(jsonb_build_object('date', l.work_date, 'shift_code', l.shift_code,

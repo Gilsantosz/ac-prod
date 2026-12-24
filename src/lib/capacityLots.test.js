@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), release: vi.fn() }));
 vi.mock('@/lib/capacityEngineService', () => ({ capacityLotRpc: mocks.rpc, fetchCapacityRelease: mocks.release }));
 
-import { chosenLots, cutRows, lineGoal, lineSummary, needsPlan, prepareImportedLot, prepareLotPlan, saveLotScope, simulateFinish, stageNeeds, unstaffedStages } from './capacityLots';
+import { chosenLots, cutRows, lineGoal, lineSummary, needsPlan, prepareImportedLot, prepareLotPlan, routeKey, saveLotScope, simulateFinish, stageNeeds, unstaffedStages } from './capacityLots';
 
 // 10 peças: todas cortadas (100 chapas para 1.500), 80% com borda, 5% na Marcenaria.
 const lot = { batch_id: 'b1', code: '16191', chosen: true, open: true, pieces: 1000, pending: 1000, planned: true, sheets: 67, cut_version: 1,
@@ -42,6 +42,10 @@ describe('necessidade por etapa', () => {
     expect(of('corte', value).state).toBe('unknown');
     expect(of('usinagem', value)).toMatchObject({ need: 0, state: 'none' });
     expect(lineSummary(value)).toMatchObject({ byGoals: 1500, unstaffed: [], tight: null });
+  });
+
+  it('Montagem recebe todas as peças; célula fora do roteiro não ganha necessidade', () => {
+    expect([routeKey('montagem_de_modulo'), routeKey('corte'), routeKey('expedicao')]).toEqual(['all', 'cut', 'other']);
   });
 
   it('lote com mais peças pendentes pesa mais na conta', () => {
