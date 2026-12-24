@@ -30,6 +30,8 @@ const registeredCellFilter = (requested: string[], permitted: { name: string }[]
   }))].sort();
 };
 const origins = new Set(['https://leoflow.net','https://www.leoflow.net','https://gilsantosz.github.io','https://ac-prod2.gilsantos-pereira.workers.dev','http://localhost:5173','http://127.0.0.1:5173']);
+// O site de teste só é aceito pela função publicada no banco de teste; na produção, continua recusado.
+if ((Deno.env.get('SUPABASE_URL') || '').includes('smnsihksrhzbkhcbdjfu')) origins.add('https://teste.leoflow.net');
 
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
