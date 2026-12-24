@@ -193,6 +193,26 @@ tempo de execução do banco). O limite desse teste é 2 s; três falhas seguida
 - **Como tirar:** `supabase/rollbacks/20261223020000_perf_statement_samples_v1.sql`. É diagnóstico: tirar quando a causa
   estiver identificada.
 
+### 4.8 Manter em uso as páginas que as telas leem (desde 24/12/2026)
+
+- **Por quê:** a leitura do registro da seção 4.7 em 23/12 mostrou que as chamadas de vários segundos são sempre o primeiro
+  uso depois de 40 minutos ou mais sem uso. Páginas que já estão em `shared_buffers`, sem nenhuma leitura de disco, levam de
+  20 a 70 vezes mais na primeira leitura depois de um período paradas (registro de auditoria, 208 MB: 2.229 ms contra 31 ms).
+  O `free -m` do servidor mostra a memória compartilhada igual antes e depois (4.199 MB), ou seja, não é o swap do servidor:
+  o atraso vem de baixo, da memória da máquina virtual. Uma tabela relida a cada 5 minutos não esfria.
+- **O que é:** a migração `20261224030000_keep_pages_in_use_v1.sql` instala a extensão `pgstattuple`, cria o procedimento
+  `private.keep_pages_in_use_v1(teto_total_mb, teto_por_relação_mb, usos_mínimos)` e a tarefa `leoflow-keep-pages-in-use-v1`
+  (pg_cron, minutos 2, 7, 12...). A cada rodada ele relê as tabelas e os índices btree mais usados de `public` e `private`
+  (pelas estatísticas de uso do banco), até 1.500 MB no total e 160 MB por relação. Só leitura; cada relação na sua própria
+  transação, com trava de leitura comum, pulada se não conseguir a trava em 1 s. Blocos que não estão em `shared_buffers`
+  são lidos por um anel próprio e não expulsam nada de lá.
+- **Como acompanhar:** `private.keep_in_use_runs_v1` guarda 14 dias de rodadas (relações, páginas, duração, relação mais
+  lenta). Rodada normal leva cerca de 1 s; rodada de vários segundos indica que algo esfriou (depois de reinício do banco,
+  por exemplo). O efeito nas telas aparece no registro da seção 4.7: as janelas lentas de primeiro uso devem sumir.
+- **Limite:** é um paliativo. Não cobre tabelas maiores que 160 MB (os registros que só crescem) nem a memória dos outros
+  serviços da pilha. A correção de verdade é memória garantida para a máquina virtual, que depende da hospedagem.
+- **Como tirar:** `supabase/rollbacks/20261224030000_keep_pages_in_use_v1.sql` (a extensão fica instalada).
+
 ## 5. Linha do tempo e GO/NO-GO
 
 Janela: sáb 05/12 e dom 06/12/2026 (fábrica parada); a fábrica volta seg 07/12 06:00. Horários BRT; durações estimadas, o ensaio recalibra.
