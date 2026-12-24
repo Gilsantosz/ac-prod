@@ -100,7 +100,7 @@ test('lot summary shows only what is missing, oldest lot first, with loads and o
   data.lots.push({ batch_id: 'batch-c', general_lot_code: '27003', planned: 10, completed: 9 }, { batch_id: 'batch-d', general_lot_code: '27004', planned: 1200, completed: 0 });
   data.orders.push({ batch_id: 'batch-c', order_number: '810004', load_code: '920002', planned: 10, completed: 9 }, { batch_id: 'batch-d', order_number: '810005', load_code: '920003', planned: 1200, completed: 0 });
   data.totals = { planned: 2210, completed: 566, lot_count: 4, order_count: 5, load_count: 3 };
-  const dates = [{ batch_id: 'batch-b', started_on: null, imported_on: '2026-11-15' }, { batch_id: 'batch-c', started_on: '2026-11-04', imported_on: '2026-11-01' }];
+  const dates = [{ batch_id: 'batch-b', started_on: null, imported_on: '2026-11-15' }, { batch_id: 'batch-c', started_on: '2026-11-04', imported_on: '2026-11-01' }, { batch_id: 'batch-d', imported_on: '2026-11-16', status: 'scheduled' }];
   const { text, hasProduction } = formatLotSummaryMessage(data, { ...summaryOptions, dates });
   assert.equal(hasProduction, true);
   assert.equal(text, [
@@ -135,7 +135,10 @@ test('lot summary stays honest at the edges and rejects inconsistent sources', (
   assert.match(formatLotSummaryMessage(emptyFixture(), summaryOptions).text, /Nenhum lote com peças disponível/);
   assert.equal(formatLotSummaryMessage(emptyFixture(), summaryOptions).hasProduction, false);
   const idle = fixture(); idle.lots.forEach(row => { row.completed = 0; }); idle.orders.forEach(row => { row.completed = 0; }); idle.totals.completed = 0;
-  assert.match(formatLotSummaryMessage(idle, summaryOptions).text, /Nenhum lote em andamento[\s\S]*1\.000 peças: 27001 e 27002/);
+  assert.match(formatLotSummaryMessage(idle, summaryOptions).text, /Nenhum lote em andamento[\s\S]*Sem peça pronta · 2 lotes\*\n1\.000 peças: 27001 e 27002[\s\S]*0 em andamento · 1 sem peça pronta/);
+  const mixed = formatLotSummaryMessage(idle, { ...summaryOptions, dates: [{ batch_id: 'batch-a', status: 'in_progress' }, { batch_id: 'batch-b', status: 'scheduled' }] }).text;
+  assert.match(mixed, /🔧 \*Iniciados, sem peça pronta · 1 lote\*\n114 peças: 27001\n\n⏳ \*Não iniciados · 1 lote\*\n886 peças: 27002/u);
+  assert.match(mixed, /0 prontas · 0 em andamento · 1 sem peça pronta/);
   const done = fixture(); done.lots.forEach(row => { row.completed = row.planned; }); done.orders.forEach(row => { row.completed = row.planned; }); done.totals.completed = 1000;
   assert.match(formatLotSummaryMessage(done, summaryOptions).text, /Todos os lotes estão concluídos/);
   const almost = fixture(); almost.lots = [{ batch_id: 'batch-b', general_lot_code: '27002', planned: 1000, completed: 999 }];

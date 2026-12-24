@@ -162,6 +162,10 @@ export function formatLotSummaryMessage(snapshot, { dates = [], reference = new 
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(reference)).map(part => [part.type, part.value]));
   const today = `${clock.year}-${clock.month}-${clock.day}`;
   const known = new Map((Array.isArray(dates) ? dates : []).filter(object).map(lot => [lot.batch_id, summaryDate(lot.started_on) || summaryDate(lot.imported_on)]));
+  // Zero peças prontas não quer dizer lote parado: corte e borda podem já ter rodado. Só é "não
+  // iniciado" o lote que o sistema marca como programado; sem essa informação, diz só o que sabe.
+  const states = new Map((Array.isArray(dates) ? dates : []).filter(object).map(lot => [lot.batch_id, lot.status]));
+  const waiting = row => states.get(row.batch_id) === 'scheduled', running = row => states.get(row.batch_id) === 'in_progress';
   const loadOf = new Map(snapshot.orders.map(row => [orderKey(row), row.load_code]));
   const open = value.lots.filter(started).map(lot => ({ ...lot, date: known.get(lot.batch_id) || null }))
     .sort((left, right) => compare(left.date || '9999', right.date || '9999') || compare(left.code, right.code) || compare(left.batch_id, right.batch_id));
@@ -185,12 +189,17 @@ export function formatLotSummaryMessage(snapshot, { dates = [], reference = new 
       }), ...(orders.length > SUMMARY_ORDERS ? [`+ ${plural(orders.length - SUMMARY_ORDERS, 'pedido', 'pedidos')}`] : [])];
   };
   const tail = [];
-  if (idle.length) tail.push('', `⏳ *Não iniciados · ${plural(idle.length, 'lote', 'lotes')}*`, `${plural(sum(idle, 'planned'), 'peça', 'peças')}: ${listed(idle)}`);
+  for (const [title, lots] of [['🔧 *Iniciados, sem peça pronta', idle.filter(running)], ['⏳ *Não iniciados', idle.filter(waiting)], ['⏳ *Sem peça pronta', idle.filter(lot => !running(lot) && !waiting(lot))]]) {
+    if (lots.length) tail.push('', `${title} · ${plural(lots.length, 'lote', 'lotes')}*`, `${plural(sum(lots, 'planned'), 'peça', 'peças')}: ${listed(lots)}`);
+  }
   if (done.length) tail.push('', `✅ *Concluídos · ${plural(done.length, 'lote', 'lotes')}*`, `${plural(sum(done, 'planned'), 'peça', 'peças')}: ${listed(done)}`);
   if (value.loads.length) {
     const ready = value.loads.filter(load => load.planned && load.completed === load.planned).length, going = value.loads.filter(started).length;
+    const untouched = value.loads.filter(load => !load.completed && load.orders.every(waiting)).length, unfinished = value.loads.length - ready - going - untouched;
     tail.push('', `🚚 *${plural(value.loads.length, 'carga', 'cargas')}*`,
-      `${number(ready)} ${ready === 1 ? 'pronta' : 'prontas'} · ${number(going)} em andamento · ${plural(value.loads.length - ready - going, 'não iniciada', 'não iniciadas')}`);
+      `${number(ready)} ${ready === 1 ? 'pronta' : 'prontas'} · ${number(going)} em andamento`, [untouched || !unfinished ? plural(untouched, 'não iniciada', 'não iniciadas') : '', unfinished ? `${number(unfinished)} sem peça pronta` : ''].filter(Boolean).join(' · '));
+    // Cabe na mesma linha quando só há um dos dois casos, que é o normal.
+    if (!(untouched && unfinished)) tail.splice(-2, 2, tail.slice(-2).join(' · '));
   }
   if (value.unassigned.length) tail.push(...(value.loads.length ? [] : ['']), `${plural(value.unassigned.length, 'pedido', 'pedidos')} sem carga cadastrada`);
   if (blank.length) tail.push('', `${plural(blank.length, 'lote', 'lotes')} sem peças planejadas: ${listed(blank)}`);
