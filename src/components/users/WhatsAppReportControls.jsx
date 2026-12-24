@@ -67,7 +67,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
   const activeTypes = mode === 'now' ? reportTypes.filter(value => !isRealtimeReportType(value)) : reportTypes;
   const reportType = preview?.reportType || activeTypes[0] || 'daily_production';
   const typeLabel = value => whatsappReportTypes.find(item => item.value === value)?.label || 'Relatório';
-  // COMETA e acompanhamento percorrem o roteiro inteiro: sempre todas as células do setor.
+  // Andamento dos lotes e acompanhamento percorrem o roteiro inteiro: sempre todas as células do setor.
   const FULL_SCOPE = ['lot_progress', 'item_tracking'];
   // O banco guarda alguns nomes com espaço extra (ex.: "Furação "): envia o nome original.
   const sourceCell = name => activeCells.find(cell => cell.name === name)?.sourceName || name;

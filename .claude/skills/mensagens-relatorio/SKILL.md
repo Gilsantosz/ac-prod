@@ -110,6 +110,35 @@ apontamento válido no dia, com o andamento atual (`promob_import_batches`).
 - O relatório manual **não** baixa peça em lote: as quantidades digitadas por máquina não têm
   lote.
 
+## Tipos de relatório do Telegram
+
+`report_schedules.report_type` da agenda decide o conteúdo (`_shared/telegramReportTypes.ts`):
+
+- `daily_production` / `shift_closure`: fechamento de produção, como descrito acima.
+- `lot_progress`: andamento dos lotes. `filter_snapshot.lots_detail` = `summary` (padrão,
+  `formatLotSummaryMessage`: o que falta para fechar cada lote, do mais antigo para o mais novo,
+  até 5 pedidos por lote e "+ N pedidos", sempre em uma mensagem) ou `full`
+  (`formatCometaProgressMessage`, o mesmo texto do WhatsApp). É uma posição na hora: não tem
+  período nem turno, e a consulta roda uma vez por distribuição. Quem não tem todas as células
+  do setor é ignorado (`REPORT_LOT_FULL_SCOPE_REQUIRED`) sem travar os outros destinatários.
+- `production_alerts`: refugo, paradas e metas (`productionAlertsMessage`). Sem nada a apontar,
+  não envia (`REPORT_NO_ALERTS`).
+
+O ícone é ☄️, mas o nome do relatório é **"Andamento dos lotes"**: não use "COMETA" em texto
+que alguém lê. Carga leva 🚚 e pedido leva 📋.
+
+- Frequências: `daily`, `workdays`, `weekly` (`days_of_week`, 0 = domingo) e `once`
+  (`filter_snapshot.run_date`; a agenda se desativa depois do resultado final). O próximo horário
+  sai de `nextScheduleRun` no servidor e de `private.telegram_next_run_v1` no banco: mude os dois.
+- Espera pelo lançamento: `filter_snapshot.wait_for_production`, só para o próprio dia ou a
+  véspera. `claim_due_report_schedules` não reserva a agenda enquanto
+  `private.telegram_waiting_production_v1` disser que falta produção (até 20 horas); o horário
+  original continua valendo, então a data relatada não muda depois da meia-noite.
+- Botão de link: a mensagem guarda só o nome (`messageButton`); o endereço fica em
+  `telegramTransport.mjs`.
+- Prévia ao vivo da tela: ação `preview_draft` (`telegramDraftPreview.ts`). Só lê: não salva, não
+  cria execução e não envia.
+
 ## Importador de mensagens
 
 `src/lib/manualProductionImport.js` lê mensagens coladas, inclusive as geradas aqui. Ao mudar
@@ -156,7 +185,7 @@ for f in tests/telegram/*.test.mjs tests/report-channels/*.test.mjs tests/whatsa
 ```
 
 ```bash
-node tests/report-channels/database.mjs
+node tests/report-channels/database.mjs && node tests/telegram/schedule-types-database.mjs
 ```
 
 ## Publicação

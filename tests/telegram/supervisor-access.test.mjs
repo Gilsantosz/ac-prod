@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Script, createContext } from 'node:vm';
 import ts from 'typescript';
-import { nextReportRun, resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
+import { nextScheduleRun, resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
 import { buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { constrainReportPreview } from '../../supabase/functions/_shared/reportPreviewScope.mjs';
 
@@ -13,7 +13,7 @@ const source = await readFile(new URL('../../supabase/functions/telegram-reports
 const script = ts.transpileModule(source.replace(/^import .*;\n/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
 async function fixture({ cells = ['Corte'], rpcError = null, schedules = [], role = 'supervisor', registeredCells = ['Corte'] } = {}) {
   let handler;
-  const writes = [], rpcCalls = [], batches = [];
+  const writes = [], rpcCalls = [], batches = [], drafts = [];
   const profile = { id: 'supervisor', role, active: true, permissions: { send_reports: true }, managed_cells: ['Corte'] };
   const destination = { id: 'verified', name: 'Recipient', profile_id: 'admin-recipient', link_verified_at: '2026-10-25' };
   const rows = { profiles: [profile], sectors: [{ id: 'sector', name: 'LSM', active: true }], cells: registeredCells.map(name => ({ name })), telegram_destinations: [destination], report_schedules: [...schedules], report_schedule_runs: [], email_recipient_groups: [], report_contacts: [] };
@@ -39,13 +39,14 @@ async function fixture({ cells = ['Corte'], rpcError = null, schedules = [], rol
     createWorkspaceClient: () => client, requestSectorId: () => 'sector',
     checked: async query => { const result = await query; if (result.error) throw result.error; return result.data; },
     safeReportError: error => error.message,
-    nextReportRun, resolveReportPeriod, constrainReportPreview,
+    nextScheduleRun, resolveReportPeriod, constrainReportPreview,
+    previewTelegramDraft: async (_client, schedule, _sector, options) => { drafts.push({ schedule, options }); return { parts: [] }; },
     telegramConfiguration: async () => ({ token: 'synthetic', tokenVersion: 1, capacityConfirmed: true }),
     prepareTelegramBatch: async (_client, schedule, _sector, options) => { batches.push({ schedule, options }); return { parent: { id: 'parent' }, runs:[{id:'child'}] }; },
     deliverTelegramBatch: async () => ({ success: true }),
   });
   new Script(script).runInContext(context);
-  return { writes, rpcCalls, batches, request: async body => handler(new Request('https://synthetic.invalid', { method: 'POST', headers: { Authorization: 'Bearer synthetic', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })) };
+  return { writes, rpcCalls, batches, drafts, request: async body => handler(new Request('https://synthetic.invalid', { method: 'POST', headers: { Authorization: 'Bearer synthetic', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })) };
 }
 test('supervisor sees only safe automation status for sector-wide schedules; reports stay protected', async () => {
   const broad = { id: 'broad', channel: 'telegram', enabled: true, cell_filter: [], name: 'PRIVATE AUDIENCE', recipient_profile_ids: ['secret-recipient'], filter_snapshot: { private: true }, next_run_at: '2026-10-26T21:46:00Z' };
@@ -127,4 +128,56 @@ test('no selection inherits the schedule; disjoint or malformed selections never
     if(valid)assert.deepEqual(JSON.parse(JSON.stringify(f.batches[0].options.override)),{date:'2026-10-23',shifts:['2º Turno'],cells:narrowSchedule.cell_filter});
     assert.equal(f.writes.filter(w=>w.table==='report_schedules').length,0);
   }
+});
+
+const plain = value => JSON.parse(JSON.stringify(value));
+const savedBy = f => plain(f.writes.find(write => write.table === 'report_schedules').payload);
+test('os tipos e as frequências novas são salvos pausados e só com as opções conhecidas', async () => {
+  const admin = await fixture({ role: 'admin' });
+  const lots = await admin.request({ action: 'save_schedule', schedule: { ...draft, report_type: 'lot_progress', cell_filter: ['Corte'], shift_filter: ['2º Turno'], period_mode: 'previous_day', send_when_empty: true, frequency: 'weekly', days_of_week: [6, 1, 1],
+    filter_snapshot: { lots_detail: 'full', include_chart: true, wait_for_production: true, contact_test: true, qualquer: 'coisa' } } });
+  assert.equal(lots.status, 200);
+  const saved = savedBy(admin);
+  assert.deepEqual([saved.report_type, saved.report_types, saved.enabled, saved.days_of_week, saved.cell_filter, saved.shift_filter.length, saved.period_mode, saved.send_when_empty], ['lot_progress', ['lot_progress'], false, [1, 6], [], 3, 'current_day', false]);
+  assert.deepEqual([saved.filter_snapshot.lots_detail, saved.filter_snapshot.include_chart, 'wait_for_production' in saved.filter_snapshot, 'contact_test' in saved.filter_snapshot, 'qualquer' in saved.filter_snapshot], ['full', false, false, false, false]);
+  for (const [change, expected] of [
+    [{ period_mode: 'current_day', filter_snapshot: { wait_for_production: true } }, true],
+    [{ period_mode: 'last_productive_day', filter_snapshot: { wait_for_production: true } }, undefined],
+    [{ period_mode: 'current_day', filter_snapshot: {} }, undefined],
+  ]) {
+    const f = await fixture({ role: 'admin' });
+    assert.equal((await f.request({ action: 'save_schedule', schedule: { ...draft, cell_filter: [], report_type: 'closing', shift_filter: ['2º Turno'], ...change } })).status, 200);
+    assert.deepEqual([savedBy(f).report_type, savedBy(f).filter_snapshot.wait_for_production, savedBy(f).days_of_week], ['shift_closure', expected, null]);
+  }
+});
+test('dias, data única e tipo inválidos são recusados sem gravar', async () => {
+  for (const [change, error] of [
+    [{ frequency: 'weekly', days_of_week: [] }, 'REPORT_DAYS_REQUIRED'], [{ frequency: 'weekly', days_of_week: [7] }, 'REPORT_DAYS_REQUIRED'], [{ frequency: 'monthly' }, 'REPORT_CONFIGURATION_INVALID'],
+    [{ frequency: 'once' }, 'REPORT_RUN_DATE_REQUIRED'], [{ frequency: 'once', filter_snapshot: { run_date: '2020-01-02' } }, 'REPORT_RUN_DATE_PAST'],
+  ]) {
+    const f = await fixture({ role: 'admin' });
+    const result = await f.request({ action: 'save_schedule', schedule: { ...draft, cell_filter: [], ...change } });
+    assert.equal((await result.json()).error, error); assert.equal(f.writes.length, 0);
+  }
+  const f = await fixture({ role: 'admin' });
+  assert.equal((await f.request({ action: 'save_schedule', schedule: { ...draft, cell_filter: [], report_type: 'executive_summary' } })).status, 200);
+  assert.equal(savedBy(f).report_type, 'daily_production');
+});
+test('a prévia ao vivo respeita as células de quem configura e não grava nada', async () => {
+  const f = await fixture({ registeredCells: ['Corte', 'Bordo'] });
+  assert.equal((await f.request({ action: 'preview_draft', schedule: { ...draft, name: '', time_local: '00:00', cell_filter: ['Corte'] } })).status, 200);
+  assert.deepEqual([plain(f.drafts[0].schedule.cell_filter), f.drafts[0].options.actor], [['Corte'], 'supervisor']);
+  for (const schedule of [{ ...draft, cell_filter: ['Bordo'] }, { ...draft, cell_filter: [] }]) assert.equal((await (await f.request({ action: 'preview_draft', schedule })).json()).error, 'REPORT_CELL_DENIED');
+  assert.equal((await (await f.request({ action: 'preview_draft', schedule: { report_type: 'lot_progress' } })).json()).error, 'REPORT_LOT_FULL_SCOPE_REQUIRED');
+  assert.deepEqual([f.drafts.length, f.writes.length, f.batches.length], [1, 0, 0]);
+});
+test('um envio único vencido pode ser pausado, mas não ativado', async () => {
+  const once = { id: 'once', channel: 'telegram', enabled: true, cell_filter: [], frequency: 'once', time_local: '07:00', filter_snapshot: { run_date: '2020-01-02' } };
+  const f = await fixture({ role: 'admin', schedules: [once, { id: 'weekly', channel: 'telegram', enabled: false, cell_filter: [], frequency: 'weekly', days_of_week: [0], time_local: '07:00' }] });
+  assert.equal((await (await f.request({ action: 'toggle_schedule', scheduleId: 'once', enabled: true })).json()).error, 'REPORT_RUN_DATE_PAST');
+  assert.equal(f.writes.length, 0);
+  assert.equal((await f.request({ action: 'toggle_schedule', scheduleId: 'once', enabled: false })).status, 200);
+  assert.deepEqual([savedBy(f).enabled, 'next_run_at' in savedBy(f)], [false, false]);
+  assert.equal((await f.request({ action: 'toggle_schedule', scheduleId: 'weekly', enabled: true })).status, 200);
+  assert.equal(new Date(new Date(f.writes.filter(write => write.table === 'report_schedules').at(-1).payload.next_run_at).getTime() - 10800000).getUTCDay(), 0);
 });
