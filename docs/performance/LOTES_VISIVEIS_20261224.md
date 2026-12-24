@@ -1,7 +1,7 @@
 # Lotes visíveis por perfil: mesma regra, menos trabalho por pedido (24/12/2026)
 
-Migração `20261224060000_readable_lots_fast_rule_v2.sql`. Situação em 24/12/2026: aplicada no banco de teste;
-**não aplicada na produção** (aguarda aprovação).
+Migração `20261224060000_readable_lots_fast_rule_v2.sql`. Situação: aplicada no banco de teste e, com a aprovação do
+responsável, **na produção em 24/12/2026 às 10:24**.
 
 ## O problema
 
@@ -57,9 +57,24 @@ válido e serve de comparação.
 | 938 lotes, 800 concluídos pela embalagem externa, 61.600 peças concluídas | 540 ms | 176 ms |
 
 As duas últimas linhas usam dados criados e desfeitos na mesma transação. O ganho vem dos lotes concluídos pela
-embalagem externa, que o banco de teste não tem; com os dados reais de lá as duas regras empatam. Para a
-produção, pela proporção medida, a expectativa é de cerca de 0,3 s para cerca de 0,1 s por pedido. Esse número só
-se confirma medindo com os dados reais.
+embalagem externa, que o banco de teste não tem; com os dados reais de lá as duas regras empatam.
+
+## Resultado na produção (24/12/2026)
+
+1.264 lotes, 106.927 peças, 97.607 concluídas e embaladas; 7 perfis ativos em 2 setores. Comparação da regra original,
+da nova e da função pública, no ensaio descartado e de novo depois de aplicada: 14 pares, 14 iguais nas duas vezes.
+
+| Perfil (LSM) | Lotes visíveis | Original | Nova |
+|---|---|---|---|
+| Administrador | 1.264 | 1,4 a 1,7 ms | 1,5 a 1,6 ms |
+| Gestor da qualidade (3) | 1.264 | 314 a 324 ms | 103 a 107 ms |
+| Supervisor (2) | 1.264 | 308 a 339 ms | 102 a 104 ms |
+
+Medianas da segunda chamada na mesma conexão. **Em aberto:** logo depois, duas medidas simultâneas da lista de lotes,
+cada uma em conexão nova, deram 496 ms (com a regra original eram 332 a 377 ms), com 63.529 páginas em vez de 109.600.
+As outras etapas dessas medidas também saíram mais lentas, o que sugere servidor ocupado. No banco de teste, com volume
+sintético, a primeira chamada em conexão nova levou 176 ms com a regra nova e 308 ms com a original. Falta repetir a
+medida na produção, uma de cada vez e alternando as duas regras.
 
 ## Comparar em qualquer banco
 
@@ -74,13 +89,13 @@ select array(select x from private.current_profile_readable_lot_ids_reference_v1
      = array(select x from private.current_profile_readable_lot_ids_uncached_v1() x order by 1) as iguais;
 ```
 
-## Aplicação na produção (quando aprovada)
+## Como foi aplicada na produção
 
-1. Criar o índice fora de transação, para não travar gravações em peças:
+1. Índice criado fora de transação, para não travar gravações em peças (1 s, 10 MB):
    `CREATE INDEX CONCURRENTLY IF NOT EXISTS production_pieces_completed_route_types_v1 ON public.production_pieces USING btree (route_steps) WHERE is_active IS TRUE AND status='completed' AND packaging_status='packed';`
-2. Ensaio descartado: aplicar a migração, comparar a regra original e a nova para todos os perfis ativos em todos
-   os setores, medir, e desfazer a transação. Qualquer diferença cancela.
-3. Aplicar a migração e repetir a comparação com as funções instaladas.
+2. Ensaio descartado: migração aplicada, regra original e nova comparadas para todos os perfis ativos em todos os
+   setores, tempos medidos, transação desfeita.
+3. Migração aplicada e comparação repetida com as funções instaladas.
 
 ## Como desfazer
 
