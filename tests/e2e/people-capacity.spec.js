@@ -916,7 +916,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       [`capacidade-pessoas${params}&tab=models&sector=${LSM}`,`/capacidade-turno?aba=configurar&sector=${LSM}`,'Configurar'],
       [`capacidade-pessoas${params}&tab=scenarios`,'/capacidade-turno?aba=configurar','Configurar'],
       [`capacidade-pessoas${params}&tab=coverage&editor=allocation`,'/capacidade-turno?aba=configurar','Configurar'],
-      [`capacidade-pessoas${params}&tab=machines`,'/capacidade-turno?aba=maquinas','Máquinas'],
+      [`capacidade-pessoas${params}&tab=machines`,'/capacidade-turno?aba=maquinas','Produção por máquina'],
       [`capacidade-pessoas${params}&tab=coverage`,'/capacidade-turno','Painel do turno'],
     ]){
       await page.goto(legacy);
