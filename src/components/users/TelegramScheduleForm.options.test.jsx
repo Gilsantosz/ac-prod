@@ -37,12 +37,15 @@ describe('opções da mensagem no envio automático do Telegram', () => {
 
   it('uma agenda antiga, sem as opções novas, abre no formato por máquina e sem metas', () => {
     const seen = { current: null };
-    const legacy = { ...initial, filter_snapshot: { include_chart: true } };
+    const legacy = { ...initial, id: 'antiga', filter_snapshot: { include_chart: true } };
     function Old() { const [draft, setDraft] = useState(legacy); seen.current = draft; return <TelegramScheduleForm draft={draft} setDraft={setDraft} data={{ groups: [], destinations: [] }} activeCells={[]} members={[]} membersKnown={false} busy={false} action="" onSave={() => {}} onCancel={() => {}} error="" />; }
     render(<Old />);
     expect(screen.getByRole('checkbox', { name: /Resumir por célula, sem listar cada item/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Incluir as metas no texto/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Mostrar o nome de quem faltou/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Incluir os lotes em operação/ }));
+    expect(seen.current.filter_snapshot).toEqual({ include_chart: true, include_lots: false });
+    expect(screen.getByRole('checkbox', { name: /Incluir os lotes em operação/ })).not.toBeChecked();
     expect(screen.queryByRole('checkbox', { name: /Esperar o lançamento/ })).toBeNull();
     fireEvent.change(screen.getByLabelText('Período do Telegram'), { target: { value: 'current_day' } });
     expect(screen.getByRole('checkbox', { name: /Esperar o lançamento/ })).not.toBeChecked();
@@ -63,6 +66,8 @@ describe('tipos de relatório, dias e envio único do Telegram', () => {
     expect(screen.getByRole('checkbox', { name: /Mostrar o nome de quem faltou/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Esperar o lançamento da produção/ })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Domingo' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('checkbox', { name: /lotes em operação/ })).toBeNull();
+    expect(seen.current.filter_snapshot.include_lots).toBe(false);
     save();
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(seen.current).toMatchObject({ frequency: 'weekly', days_of_week: [1, 2, 3, 4, 5, 6], period_mode: 'current_day', shift_filter: ['2º Turno'] });

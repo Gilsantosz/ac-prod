@@ -15,7 +15,7 @@ export const telegramReportKind = schedule => ['lot_progress', 'production_alert
 export const newTelegramDraft = () => ({
   name: '', report_type: 'closing', time_local: '23:15', frequency: 'weekly', days_of_week: [1, 2, 3, 4, 5, 6], period_mode: 'current_day', shift_filter: ['2º Turno'], cell_filter: [],
   telegram_destination_id: '', recipient_profile_ids: [], recipient_contact_ids: [], recipient_group_ids: [], send_when_empty: false,
-  filter_snapshot: { include_chart: true, include_goals: true, include_absence_names: false, layout: 'machines', lots_detail: 'summary', wait_for_production: true, shift_window: { start: '06:00', end: '14:00' } },
+  filter_snapshot: { include_chart: true, include_goals: true, include_absence_names: false, layout: 'machines', include_lots: false, lots_detail: 'summary', wait_for_production: true, shift_window: { start: '06:00', end: '14:00' } },
 });
 
 const joined = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} e ${list.at(-1)}` : list[0] || '';
@@ -77,5 +77,5 @@ export function telegramPreviewDraft(draft) {
   const kind = telegramReportKind(draft), options = draft.filter_snapshot || {};
   if (kind === 'lot_progress') return { report_type: kind, frequency: 'daily', time_local: '00:00', filter_snapshot: { lots_detail: options.lots_detail === 'full' ? 'full' : 'summary' } };
   return { report_type: kind, frequency: 'daily', time_local: '00:00', period_mode: draft.period_mode, shift_filter: draft.shift_filter || [], cell_filter: draft.cell_filter || [],
-    filter_snapshot: kind === 'production_alerts' ? { shift_window: options.shift_window } : { shift_window: options.shift_window, include_chart: options.include_chart === true, include_goals: options.include_goals === true, include_absence_names: options.include_absence_names !== false, layout: options.layout === 'cells' ? 'cells' : 'machines' } };
+    filter_snapshot: kind === 'production_alerts' ? { shift_window: options.shift_window } : { shift_window: options.shift_window, include_chart: options.include_chart === true, include_goals: options.include_goals === true, include_absence_names: options.include_absence_names !== false, layout: options.layout === 'cells' ? 'cells' : 'machines', include_lots: options.include_lots !== false } };
 }

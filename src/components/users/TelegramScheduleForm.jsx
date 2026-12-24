@@ -16,6 +16,8 @@ import '@/styles/telegram-schedules.css';
 const selectClass='h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground';
 export default function TelegramScheduleForm({draft,setDraft,data,activeCells,members,membersKnown,busy,action,onSave,onCancel,error}) {
   const [groupOpen,setGroupOpen]=useState(false), [contactsOpen,setContactsOpen]=useState(false), [validation,setValidation]=useState('');
+  // O bloco de lotes só existe em envios antigos; nos novos, lotes têm relatório próprio.
+  const [hadLots]=useState(Boolean(draft.id) && draft.filter_snapshot?.include_lots!==false);
   const set=(field,value)=>setDraft(current=>({...current,[field]:value}));
   const option=(field,value)=>setDraft(current=>({...current,filter_snapshot:{...current.filter_snapshot,[field]:value}}));
   const options=draft.filter_snapshot || {}, kind=telegramReportKind(draft), lots=kind==='lot_progress';
@@ -42,6 +44,7 @@ export default function TelegramScheduleForm({draft,setDraft,data,activeCells,me
           <label className="telegram-option"><Checkbox checked={options.include_goals===true} onCheckedChange={checked=>option('include_goals',checked===true)}/><span>Incluir as metas no texto</span></label>
           <label className="telegram-option"><Checkbox checked={options.layout==='cells'} onCheckedChange={checked=>option('layout',checked===true?'cells':'machines')}/><span>Resumir por célula, sem listar cada item</span></label>
           <label className="telegram-option"><Checkbox checked={options.include_absence_names!==false} onCheckedChange={checked=>option('include_absence_names',checked===true)}/><span>Mostrar o nome de quem faltou ou está afastado<small>Desmarcado, vai só a quantidade por célula.</small></span></label>
+          {hadLots && <label className="telegram-option"><Checkbox checked={options.include_lots!==false} onCheckedChange={checked=>option('include_lots',checked===true)}/><span>Incluir os lotes em operação<small>Este envio já trazia os lotes. Desmarque para enviar só o fechamento.</small></span></label>}
         </div>}
         {lots && <div className="telegram-options" role="radiogroup" aria-label="Detalhe dos lotes">
           <label className="telegram-option"><input type="radio" name="telegram-lots-detail" checked={options.lots_detail!=='full'} onChange={()=>option('lots_detail','summary')}/><span>Resumo: o que falta para fechar cada lote<small>Pedidos e cargas com peças pendentes, em 1 mensagem.</small></span></label>
