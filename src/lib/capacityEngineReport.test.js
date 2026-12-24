@@ -27,7 +27,7 @@ const setup = () => ({
 const board = () => ({
   date: "2026-12-14", shift_code: "T1", pieces_per_cover: 380, line_capacity: 1875, line_covers: 4.93, bottleneck: "colagem",
   stages: [
-    { stage_code: "corte", available: 3000, nominal: 3000, machines: 1, fraction: 1, target: 2800 },
+    { stage_code: "corte", available: 3000, nominal: 3000, machines: 1, fraction: 1, target: 2800, unit: "chapas", comparable: false },
     { stage_code: "colagem", available: 1875, nominal: 2500, machines: 2, fraction: 1, target: null },
   ],
   machines: [
@@ -67,8 +67,8 @@ describe("relatório da página Capacidade", () => {
     ]);
     expect(stages).toMatchObject({ id: "stages", sheet: "analysis" });
     expect(stages.rows).toEqual([
-      { stage: "Corte", machines: 1, fraction: 1, available: 3000, nominal: 3000, target: 2800, bottleneck: "Não" },
-      { stage: "Colagem de borda", machines: 2, fraction: 1, available: 1875, nominal: 2500, target: null, bottleneck: "Sim" },
+      { stage: "Corte", machines: 1, unit: "chapas", fraction: 1, available: 3000, nominal: 3000, target: 2800, bottleneck: "Não" },
+      { stage: "Colagem de borda", machines: 2, unit: "peças", fraction: 1, available: 1875, nominal: 2500, target: null, bottleneck: "Sim" },
     ]);
     expect(report.tables).toHaveLength(2);
     expect(report.filters.Calendário).toMatch(/Não incluído/);

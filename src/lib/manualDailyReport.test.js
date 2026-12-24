@@ -268,7 +268,13 @@ describe('resumo por célula e setor', () => {
     const both = report(); const cnc = both.rows.find(item => item.key === 'ur'); cnc.cell_id = 'bordo'; cnc.unit = 'pieces'; cnc.values = { '1º Turno': '19' }; cnc.total = '19';
     const summed = buildManualReportText(both, { sectorName: 'LSM', cells, layout: 'cells' });
     expect(summed).toContain('🧮 *TOTAL DO SETOR*\n▪️ *Metros*\n  1º Turno: 2.000 metros');
-    expect(summed).toContain('▪️ *Peças*\n  1º Turno: 100 peças\n  2º Turno: 561 peças\n  Total: 661 peças');
+    // Embalagem é a última etapa: a peça usinada (aqui na célula Bordo) é a mesma que é embalada e não soma de novo.
+    expect(summed).toContain('▪️ *Peças*\n  Última etapa: Embalagem\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças');
+    expect(summed).not.toContain('661');
+    // Dia em que só as etapas anteriores produziram: a última etapa continua sendo a Embalagem.
+    const early = report(); for (const key of ['emb']) { const row = early.rows.find(item => item.key === key); row.values = {}; row.total = ''; }
+    for (const [key, cell] of [['ur', 'Usinagem CNC'], ['ub', 'Furação']]) { const row = early.rows.find(item => item.key === key); row.cell = cell; row.unit = 'pieces'; row.values = { '1º Turno': '50' }; row.total = '50'; }
+    expect(buildManualReportText(early, { cells, layout: 'cells', flowCells: ['Embalagem'] })).toContain('▪️ *Peças*\n  Última etapa: Embalagem\n  Sem apontamento');
     // Máquinas, sobras e Leo Mob são detalhes do formato por máquina.
     for (const detail of ['Homag 1', 'Stefani', 'Biesse 1', 'Sobra', 'Leo Mob', 'Coladeira', 'Seccionadora']) expect(text).not.toContain(detail);
     // Cabeçalho e afastamentos continuam iguais ao formato por máquina.

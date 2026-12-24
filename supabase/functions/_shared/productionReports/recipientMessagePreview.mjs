@@ -1,4 +1,5 @@
 import { attachManualDeliveryMessage } from './manualDeliveryMessage.mjs';
+import { countsInUnitTotal, finalPiecesStage } from './flowTotals.js';
 
 export const RECIPIENT_REPORT_TYPES = ['daily_production', 'production_goals', 'production_alerts', 'lot_progress'];
 
@@ -29,13 +30,22 @@ export function productionGoalsPreview(snapshot, cells = []) {
     const list = groups.get(row.metricUnit) || [];
     list.push(row); groups.set(row.metricUnit, list);
   }
-  // Totals cover exactly the visible positive rows. Different measurement
-  // units never contribute to a single quantity or attainment percentage.
-  const totalsByUnit = [...groups].map(([metricUnit, items]) => {
+  // Totals cover the visible positive rows. Different measurement units never
+  // contribute to a single quantity or attainment percentage, and pieces count
+  // only the last stage of the flow: the same piece goes through every stage.
+  const stage = finalPiecesStage(rows.map(row => ({ cell: row.cell, metric_unit: row.metricUnit })), (snapshot.summary.finalStageCells || []).filter(cell => allowed.has(cell)));
+  const totalsByUnit = [...groups].map(([metricUnit, all]) => {
+    const items = all.filter(row => countsInUnitTotal({ cell: row.cell, metric_unit: metricUnit }, stage));
+    const totalStage = items.length < all.length ? { totalStage: stage.label } : {};
+    // Só as etapas anteriores produziram: não há total a informar, e zero não é o mesmo que sem apontamento.
+    if (!items.length) {
+      const planned = (snapshot.summary.byCell || []).filter(row => row.metric_unit === metricUnit && allowed.has(row.cell) && stage.has(row.cell) && number(row.target) > 0);
+      return { metricUnit, unitLabel: all[0].unitLabel, produced: null, target: planned.length ? planned.reduce((sum, row) => sum + row.target, 0) : null, attainment: null, ...totalStage };
+    }
     const produced = items.reduce((sum, row) => sum + row.produced, 0);
     const target = items.every(row => row.target !== null) ? items.reduce((sum, row) => sum + row.target, 0) : null;
     return { metricUnit, unitLabel: items[0].unitLabel, produced, target,
-      attainment: target > 0 && items.every(row => row.attainment !== null) ? produced / target * 100 : null };
+      attainment: target > 0 && items.every(row => row.attainment !== null) ? produced / target * 100 : null, ...totalStage };
   }).sort((a, b) => a.metricUnit.localeCompare(b.metricUnit));
   return { title: 'Produção e metas por célula', rows, totalsByUnit };
 }
@@ -53,7 +63,7 @@ export function recipientMessagePreview(snapshot, saved, cells, selectedType, { 
   if (reportType !== 'production_goals') throw new Error('REPORT_TYPE_UNAVAILABLE');
   const previewSummary = productionGoalsPreview(snapshot, cells);
   const details = row => [
-    `Produzido: ${format(row.produced)} ${row.unitLabel}`,
+    `Produzido: ${row.produced === null ? 'sem apontamento' : `${format(row.produced)} ${row.unitLabel}`}`,
     `Meta: ${row.target === null ? '—' : `${format(row.target)} ${row.unitLabel}`}`,
     `Atingimento: ${row.attainment === null ? '—' : `${format(row.attainment)}%`}`,
   ];
@@ -62,7 +72,7 @@ export function recipientMessagePreview(snapshot, saved, cells, selectedType, { 
   for (const row of previewSummary.rows) lines.push(`🔹 *${row.cell} · ${row.unitLabel}*`, ...details(row), '');
   if (previewSummary.rows.length) {
     lines.push('🧮 *TOTAIS POR UNIDADE*');
-    for (const row of previewSummary.totalsByUnit) lines.push(`*${row.unitLabel}*`, ...details(row), '');
+    for (const row of previewSummary.totalsByUnit) lines.push(`*${row.unitLabel}*`, ...(row.totalStage ? [`Última etapa: ${row.totalStage}`] : []), ...details(row), '');
     if (previewSummary.rows.some(row => row.target === null || row.attainment === null)) lines.push('— indica meta comparável ou medição indisponível.');
   } else lines.push('Nenhuma quantidade positiva de produção foi registrada neste recorte.');
   return { reportType, text: lines.join('\n').trim(), hasProduction: previewSummary.rows.length > 0, source: null, previewSummary };

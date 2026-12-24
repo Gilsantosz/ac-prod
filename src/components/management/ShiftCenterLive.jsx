@@ -199,6 +199,7 @@ export function HandoverSummary({ summary }) {
           <div className="lf-handover-bar-head"><strong>{row.label}</strong><span>{fmt(row.produced)} de {fmt(row.target)}</span><b className="lf-handover-pct">{pct(row.attainment)}</b></div>
           {row.attainment != null ? <FlowBar value={row.attainment} tone={row.tone} label={`${row.label}: ${pct(row.attainment)} da meta`} />
             : <small className="lf-handover-note"><Info aria-hidden="true" />Atingimento ainda não calculado.</small>}
+          {row.totalStage && <small className="lf-handover-note"><Info aria-hidden="true" />Última etapa: {row.totalStage}. As etapas anteriores não somam.</small>}
           {row.projection != null && <small className="lf-handover-note"><TrendingUp aria-hidden="true" />Projeção do turno: <b>{pct(row.projection)}</b></small>}
         </li>)}
       </ul>

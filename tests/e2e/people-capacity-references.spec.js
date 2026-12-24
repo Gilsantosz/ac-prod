@@ -57,7 +57,7 @@ for(const config of [{width:1440,height:1000,theme:'light'},{width:1440,height:1
     }
     if(phase!=='before' && !referenceOnly){
       // Produção real por máquina e configuração ficam em abas da mesma página.
-      await page.getByRole('tab',{name:'Máquinas',exact:true}).click();
+      await page.getByRole('tab',{name:'Produção por máquina',exact:true}).click();
       await expect(page).toHaveURL(/aba=maquinas/);
       await expect(page.getByRole('heading',{name:'Capacidade real por máquina',exact:true})).toBeVisible();
       await page.getByRole('tab',{name:'Configurar',exact:true}).click();

@@ -833,7 +833,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await captureDesign(page, 'control-capacity');
     // A produção por máquina (metas e apontamentos) só é consultada quando a aba Máquinas abre.
     const beforeMachines=state.requests.length;
-    await page.getByRole('tab',{name:'Máquinas',exact:true}).click();
+    await page.getByRole('tab',{name:'Produção por máquina',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Capacidade real por máquina',exact:true})).toBeVisible();
     await expect(page).toHaveURL(/aba=maquinas/);
     expect(hrReads({requests:state.requests.slice(beforeMachines)})).toHaveLength(0);
@@ -916,7 +916,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       [`capacidade-pessoas${params}&tab=models&sector=${LSM}`,`/capacidade-turno?aba=configurar&sector=${LSM}`,'Configurar'],
       [`capacidade-pessoas${params}&tab=scenarios`,'/capacidade-turno?aba=configurar','Configurar'],
       [`capacidade-pessoas${params}&tab=coverage&editor=allocation`,'/capacidade-turno?aba=configurar','Configurar'],
-      [`capacidade-pessoas${params}&tab=machines`,'/capacidade-turno?aba=maquinas','Máquinas'],
+      [`capacidade-pessoas${params}&tab=machines`,'/capacidade-turno?aba=maquinas','Produção por máquina'],
       [`capacidade-pessoas${params}&tab=coverage`,'/capacidade-turno','Painel do turno'],
     ]){
       await page.goto(legacy);

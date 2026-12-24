@@ -100,8 +100,10 @@ describe('Central do Turno', () => {
     expect(screen.getByRole('list', { name: 'Pendências de dados' })).toHaveTextContent('Nenhuma parada registrada hoje');
     expect(screen.getByRole('list', { name: 'Pendências de dados' })).toHaveTextContent('2 de 3 células sem bipagem hoje');
     // Passagem de turno com metas e lotes.
-    await waitFor(() => expect(handoverBar('Peças: 83,3% da meta')).toBeInTheDocument());
-    expect(within(handover()).getByRole('region', { name: 'Metas do turno' })).toHaveTextContent('Peças250 de 300');
+    // Corte, borda e usinagem são etapas da mesma peça: o total é o da última, não a soma (250 de 300).
+    await waitFor(() => expect(handoverBar('Peças: 90% da meta')).toBeInTheDocument());
+    expect(within(handover()).getByRole('region', { name: 'Metas do turno' })).toHaveTextContent('Peças90 de 100');
+    expect(within(handover()).getByRole('region', { name: 'Metas do turno' })).toHaveTextContent('Última etapa: Usinagem');
     const handoverLots = within(handover()).getByRole('region', { name: 'Lotes abertos' });
     expect(handoverLots).toHaveTextContent('Lote 16002');
     expect(handoverLots).toHaveTextContent('0%pronto para separar · 0 de 2.964 pç');
@@ -109,7 +111,7 @@ describe('Central do Turno', () => {
     // O texto enviado continua o mesmo resumo, com títulos em negrito para o WhatsApp.
     const whatsapp = decodeURIComponent(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href').split('?text=')[1]);
     expect(whatsapp).toContain('🎯 *METAS*');
-    expect(whatsapp).toContain('Peças: 250 de 300 (83,3%)');
+    expect(whatsapp).toContain('Peças (última etapa: Usinagem): 90 de 100 (90%)');
     expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'], period: expect.objectContaining({ from: today, to: today }) }));
     expect(fetchLotOrdersForBatches).toHaveBeenCalledWith(['b1', 'b2'], expect.anything());
     expect(useSectors).not.toHaveBeenCalled();
@@ -198,7 +200,7 @@ describe('Central do Turno', () => {
 
   it('não apresenta o resultado de hoje como se já fosse do novo período', async () => {
     renderWithProviders(<ShiftControlCenter />);
-    await waitFor(() => expect(handoverBar('Peças: 83,3% da meta')).toBeInTheDocument());
+    await waitFor(() => expect(handoverBar('Peças: 90% da meta')).toBeInTheDocument());
     const gate = pending();
     fetchDashboardProductionEntries.mockReturnValueOnce(gate.promise);
     fireEvent.change(screen.getByLabelText('Período'), { target: { value: '7d' } });

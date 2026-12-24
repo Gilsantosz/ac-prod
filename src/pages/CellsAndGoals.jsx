@@ -56,7 +56,7 @@ import ManualReportMachineImport from '@/components/cells/ManualReportMachineImp
 import CellMachinesEditor from '@/components/cells/CellMachinesEditor';
 import MachineDialog, { fmtNumber, machineCapacity } from '@/components/cells/MachineDialog';
 import MachineDeleteDialog from '@/components/cells/MachineDeleteDialog';
-import { fetchMachineGoals } from '@/lib/machineGoals';
+import { fetchMachineGoals, hoursFromCapacity } from '@/lib/machineGoals';
 import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
 import MachineGoalEditor from '@/components/daily/MachineGoalEditor';
@@ -89,6 +89,7 @@ import {
   normalizeProductionUnit,
 } from '@/lib/productionUnitRules';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
+import { stageRankForCell } from '@/lib/shiftCenter';
 import { invalidatePeopleQueries } from '@/lib/peopleRefresh';
 
 const todayStr = () =>
@@ -107,7 +108,8 @@ const initials = (value) =>
     .join('')
     .toUpperCase();
 
-export default function CellsAndGoals() {
+/** Aba da Capacidade (`embedded`) ou página própria de quem só tem a permissão de células. */
+export default function CellsAndGoals({ embedded = false }) {
   const { canEdit, guardMutation } = usePageAccess('/celulas-metas');
   const queryClient = useQueryClient();
   const [searchParams,setSearchParams]=useSearchParams();
@@ -225,9 +227,13 @@ export default function CellsAndGoals() {
     },
   });
 
+  // O painel, o calendário e o assistente da Capacidade leem estas células, máquinas e metas.
+  const invalidateCapacity = () => queryClient.invalidateQueries({ queryKey: ['capacity-engine'] });
+
   const invalidateCellQueries = () => {
     queryClient.invalidateQueries({ queryKey: ['cells-admin-list'] });
     queryClient.invalidateQueries({ queryKey: ['cells'] });
+    invalidateCapacity();
     void invalidatePeopleQueries(queryClient, { cancel: true });
   };
 
@@ -235,10 +241,12 @@ export default function CellsAndGoals() {
     queryClient.invalidateQueries({ queryKey: ['machines-admin-list'] });
     queryClient.invalidateQueries({ queryKey: ['production-machines-admin'] });
     queryClient.invalidateQueries({ queryKey: ['production-machines'] });
+    invalidateCapacity();
     void invalidatePeopleQueries(queryClient, { cancel: true });
   };
 
   const invalidateGoalQueries = () => {
+    invalidateCapacity();
     queryClient.invalidateQueries({ queryKey: ['people-goal-context'] });
     queryClient.invalidateQueries({ queryKey: ['people-dashboard-sources', 'production'] });
     queryClient.invalidateQueries({ queryKey: ['people-workspace'] });
@@ -525,7 +533,8 @@ export default function CellsAndGoals() {
         (cellStatusFilter === 'inactive' && c.active === false);
 
       return matchesCellSearch && matchesMachineSearch && matchesStatus;
-    });
+      // Na ordem em que a peça passa; o que não é etapa do fluxo vem depois, na ordem do cadastro (por nome).
+    }).sort((a, b) => stageRankForCell(a.name) - stageRankForCell(b.name));
   }, [cells, machines, cellSearch, machineSearch, cellStatusFilter, selectedCell]);
 
   const orphanMachines = useMemo(() => {
@@ -588,16 +597,16 @@ export default function CellsAndGoals() {
   );
 
   return (
-    <div className="cells-goals-page people-admin-cells b3-cells-reference">
+    <div className={cn('cells-goals-page people-admin-cells b3-cells-reference', embedded && 'cells-goals-embedded')}>
       <header className="cells-page-header">
-        <div className="flex min-w-0 items-center gap-4">
+        {!embedded && <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">
             <Cog aria-hidden="true" className="size-8" />
           </span>
           <div className="min-w-0">
             <p className="b3-eyebrow">Produção</p><h1>Células, Máquinas e Metas</h1>
           </div>
-        </div>
+        </div>}
         <div className="b3-cells-header-controls"><div className="b3-cells-date-filters"><span className="b3-period-label">Dia</span><span className="b3-cells-native-date"><input aria-label="Data dos cadastros e metas" type="date" value={date} onChange={event => event.target.value && setDate(event.target.value)} /><span aria-hidden="true">{date.split('-').reverse().join('/')}</span></span><select aria-label="Filtrar cadastros por turno" value={selectedShift} onChange={event => setCatalogFilter('shift', event.target.value)}><option value="all">Todos os turnos</option>{SHIFTS.map(shift => <option key={shift} value={shift}>{shift}</option>)}</select><select aria-label="Filtrar cadastros por célula" value={selectedCell} onChange={event => setCatalogFilter('cell', event.target.value)}><option value="all">Todas as células</option>{cells.map(cell => <option key={cell.id} value={cell.id}>{cell.name}</option>)}</select></div><div className="cells-header-actions">
           <Button
             variant="outline"
@@ -605,7 +614,7 @@ export default function CellsAndGoals() {
             disabled={!canEdit || activeCells.length === 0}
             className="cells-outline-button"
           >
-            <Plus className="size-5" /> Nova máquina
+            <Plus className="size-5" /> Nova máquina/posto
           </Button>
           <Button
             onClick={() => {
@@ -628,7 +637,7 @@ export default function CellsAndGoals() {
         {[
           ['Total de células', 'totalCells', Boxes, 'blue'],
           ['Células ativas', 'activeCells', CheckCircle2, 'green'],
-          ['Máquinas', 'totalMachines', Factory, 'slate'],
+          ['Máquinas e postos', 'totalMachines', Factory, 'slate'],
           [
             date === todayStr() ? 'Metas no dia' : 'Metas na data',
             'activeGoals',
@@ -814,7 +823,7 @@ export default function CellsAndGoals() {
                               key={shift}
                               aria-label={`${shift}: ${fmt(c[`hoursShift${i + 1}`] ?? 8)} horas`}
                             >
-                              {i + 1}º · {fmt(c[`hoursShift${i + 1}`] ?? 8)}h
+                              {i + 1}º · {hoursFromCapacity(c) && !c[`hoursShift${i + 1}`] ? 'inativo' : `${fmt(c[`hoursShift${i + 1}`] ?? 8)}h`}
                             </span>
                           ))}
                         </div>
@@ -824,7 +833,7 @@ export default function CellsAndGoals() {
                       <div className="cells-machine-heading">
                         <span>
                           <Factory className="size-5" aria-hidden="true" />{' '}
-                          Máquinas
+                          Máquinas e postos
                         </span>
                         <Button
                           variant="ghost"
@@ -832,7 +841,7 @@ export default function CellsAndGoals() {
                           onClick={() => openNewMachineDialog(c.name)}
                           aria-label={`Adicionar máquina em ${c.name}`}
                         >
-                          <Plus className="size-4" /> Máquina
+                          <Plus className="size-4" /> Máquina/Posto
                         </Button>
                       </div>
                       <div className="cells-machine-rows">
@@ -841,8 +850,8 @@ export default function CellsAndGoals() {
                             <Factory className="size-7" />
                             <p>
                               {allMachines.length
-                                ? 'Nenhuma máquina corresponde à busca'
-                                : 'Nenhuma máquina nesta célula'}
+                                ? 'Nenhuma máquina ou posto corresponde à busca'
+                                : 'Nenhuma máquina ou posto nesta célula'}
                             </p>
                           </div>
                         ) : (
@@ -1224,7 +1233,7 @@ export default function CellsAndGoals() {
                   <div key={shift}>
                     <ShiftLabel shift={shift} />
                     <span className="ml-2">
-                      {fmt(detailCell[`hoursShift${i + 1}`])}h
+                      {hoursFromCapacity(detailCell) && !detailCell[`hoursShift${i + 1}`] ? 'inativo' : `${fmt(detailCell[`hoursShift${i + 1}`])}h`}
                     </span>
                   </div>
                 ))}
@@ -1281,6 +1290,7 @@ export default function CellsAndGoals() {
               onSubmit={handleCellSubmit}
               saving={cellSaving}
               editing={editingCell}
+              capacityCell={cells.find(hoursFromCapacity) || null}
               onCancel={() => {
                 setEditingCell(null);
                 setCellDialogOpen(false);
@@ -1301,7 +1311,7 @@ export default function CellsAndGoals() {
 
       {/* CADASTRO ÚNICO DE MÁQUINA (identificação, capacidade e meta da célula) */}
       <MachineDialog open={machineDialogOpen && canEdit} onOpenChange={(value) => { setMachineDialogOpen(value); if (!value) setEditingMachine(null); }}
-        machine={editingMachine} defaultCell={machineDefaultCell} initial={machineInitial} cells={activeCells} machines={machines} goals={machineGoals} canEdit={canEdit}
+        machine={editingMachine} defaultCell={machineDefaultCell} initial={machineInitial} cells={activeCells} machines={machines} goals={machineGoals} cellGoals={effectiveGoals} canEdit={canEdit}
         createMachine={guardMutation(createWorkstation)} updateMachine={guardMutation(updateWorkstation)} updateCellMode={guardMutation(updateCell)}
         onSaved={refreshAfterMachine} />
 

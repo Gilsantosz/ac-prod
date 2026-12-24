@@ -7,7 +7,7 @@ import { ratio } from '@/lib/operationalAnalysis';
 // das metas da célula. Nunca gravadas em production_daily_goals, para que as telas
 // que leem a meta da célula não a contem duas vezes.
 const PAGE_SIZE = 1000;
-const SELECT = 'id,date,shift,machine_id,cell_name,metric_unit,target,capacity,nominal_capacity,updated_at,machine:production_machines(name,active)';
+const SELECT = 'id,date,shift,machine_id,cell_name,metric_unit,target,capacity,nominal_capacity,target_basis,updated_at,machine:production_machines(name,active)';
 const text = (value) => String(value ?? '').trim().replace(/\s+/g, ' ');
 const key = (value) => text(value).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -32,12 +32,23 @@ export async function fetchMachineGoals({ endDate, cellNames, signal, assertScop
 
 const optionalPositive = (value) => value === '' || value == null ? null : Number(value);
 
-/** capacity = capacidade real esperada no turno; nominal_capacity = capacidade de catálogo. */
-export async function saveMachineGoal({ date, shift, machine_id, metric_unit, target, capacity, nominal_capacity }) {
+/** Horas do turno na célula: number, ou null quando não há cadastro. Vêm da Capacidade (cells.shift_hours);
+ * turno desligado lá vale 0. */
+export function cellShiftHours(cell, shift) {
+  const index = /^\s*([123])/.exec(String(shift ?? ''))?.[1];
+  const value = index && cell ? (cell.shift_hours ? cell.shift_hours[`shift${index}`] : cell[`hoursShift${index}`]) : null;
+  return value == null || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+/** As horas desta célula são mantidas pela Capacidade (só leitura no cadastro da célula). */
+export const hoursFromCapacity = (cell) => cell?.shift_hours?.source === 'capacidade';
+
+/** capacity = capacidade real esperada no turno; nominal_capacity = capacidade de catálogo.
+ * target_basis: 'hour' = meta por hora, acompanha as horas do turno; 'shift' = meta fixa do turno. */
+export async function saveMachineGoal({ date, shift, machine_id, metric_unit, target, capacity, nominal_capacity, target_basis = 'shift' }) {
   const unit = normalizeProductionUnit(metric_unit);
   const { data, error } = await supabase.from('production_machine_goals')
     .upsert({ date, shift, machine_id, cell_name: '-', metric_unit: unit, target: Number(target),
-      capacity: optionalPositive(capacity), nominal_capacity: optionalPositive(nominal_capacity) },
+      capacity: optionalPositive(capacity), nominal_capacity: optionalPositive(nominal_capacity), target_basis: target_basis === 'hour' ? 'hour' : 'shift' },
     { onConflict: 'date,shift,machine_id,metric_unit' })
     .select(SELECT).single();
   if (error) throw error;
@@ -70,6 +81,8 @@ const datesBetween = (from, toExclusive) => {
 /** Célula sem meta própria no turno passa a usar a soma das metas das suas máquinas
  * (mesma unidade). Meta da célula, quando existe, continua valendo. */
 //
+// Turno desligado na Capacidade (0 h) não ganha meta pela soma das máquinas, a não ser que alguém tenha
+// produzido nele no período. A meta própria da célula é cadastro: vale como está, igual aos relatórios.
 // Células no modo 'machines' (cells.goal_mode) ignoram a meta própria: a meta do
 // turno é a soma das máquinas que tiveram produção apontada nele. Máquina sem
 // produção no turno fica inativa e não entra na meta da célula.
@@ -80,12 +93,17 @@ export function withMachineGoalFallback(cellGoals = [], machineGoals = [], range
   const byMachines = new Set(cells.filter((cell) => cell?.goal_mode === 'machines' && withMachineGoals.has(key(cell.name))).map((cell) => key(cell.name)));
   const ownGoals = byMachines.size ? cellGoals.filter((goal) => !byMachines.has(key(goal.cell_name || goal.cell))) : cellGoals;
   if (!machineGoals.length || !range?.startDate || !range?.endDate) return ownGoals;
-  const producing = new Set(normalizeDashboardProduction(entries).filter((entry) => entry.machine_id && Number(entry.produced) > 0)
+  const production = normalizeDashboardProduction(entries).filter((entry) => Number(entry.produced) > 0);
+  const worked = new Set(production.map((entry) => JSON.stringify([key(entry.cell), text(entry.shift)])));
+  const byName = new Map(cells.map((cell) => [key(cell.name), cell]));
+  const idle = (cellName, shift) => cellShiftHours(byName.get(key(cellName)), shift) === 0 && !worked.has(JSON.stringify([key(cellName), text(shift)]));
+  const producing = new Set(production.filter((entry) => entry.machine_id)
     .map((entry) => JSON.stringify([entry.machine_id, entry.date, text(entry.shift)])));
   const synthetic = [];
   for (const date of datesBetween(range.startDate, range.endDate)) {
     const groups = new Map();
     for (const goal of effectiveMachineGoals(machineGoals, date)) {
+      if (idle(goal.cell_name, goal.shift)) continue;
       if (byMachines.has(key(goal.cell_name)) && !producing.has(JSON.stringify([goal.machine_id, date, text(goal.shift)]))) continue;
       const id = JSON.stringify([key(goal.cell_name), text(goal.shift), goal.metric_unit]);
       const group = groups.get(id) || { cell_name: text(goal.cell_name), shift: text(goal.shift), metric_unit: goal.metric_unit, target: 0, capacity: 0, machines: 0 };
@@ -105,15 +123,19 @@ export function withMachineGoalFallback(cellGoals = [], machineGoals = [], range
 
 /** Atingimento por máquina: lançamentos com a máquina informada × meta vigente da
  * máquina no turno, em dias úteis do calendário. Baixas sem máquina não entram. */
-export function buildMachineGoalAnalysis(entries = [], machineGoals = [], { period, calendar = [], machines = [], filters = {} } = {}) {
+export function buildMachineGoalAnalysis(entries = [], machineGoals = [], { period, calendar = [], machines = [], cells = [], filters = {} } = {}) {
   if (!period?.from || !period?.to || !machineGoals.length) return [];
   const names = new Map(machines.map((machine) => [machine.id, machine.name]));
+  const byName = new Map(cells.map((cell) => [key(cell.name), cell]));
   const rows = new Map();
   const production = normalizeDashboardProduction(entries).filter((entry) => entry.machine_id && entry.date >= period.from && entry.date <= period.to);
   for (const date of datesBetween(period.from, nextDay(period.to))) {
     for (const goal of effectiveMachineGoals(machineGoals, date)) {
       if (filters.shift && filters.shift !== 'all' && text(goal.shift) !== text(filters.shift)) continue;
       if (filters.cell && filters.cell !== 'all' && key(goal.cell_name) !== key(filters.cell)) continue;
+      // Turno desligado na Capacidade só entra se a máquina produziu nele.
+      if (cellShiftHours(byName.get(key(goal.cell_name)), goal.shift) === 0
+        && !production.some((entry) => entry.machine_id === goal.machine_id && text(entry.shift) === text(goal.shift) && Number(entry.produced) > 0)) continue;
       const id = JSON.stringify([goal.machine_id, goal.metric_unit]);
       const row = rows.get(id) || { machine_id: goal.machine_id, machine_name: names.get(goal.machine_id) || goal.machine?.name || 'Máquina', cell: text(goal.cell_name),
         metric_unit: goal.metric_unit, unitLabel: getUnitLabel(goal.metric_unit), produced: 0, target: 0, capacity: 0, nominal_capacity: 0, shifts: 0 };

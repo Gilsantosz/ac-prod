@@ -1,3 +1,4 @@
+import { unitTotalLabel } from '@/lib/flowTotals';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Send, RefreshCw, FileText, UserPlus, Users, Clock3, CheckCircle2, Info, CalendarClock } from 'lucide-react';
 import { toast } from 'sonner';
@@ -328,7 +329,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
             <p className="report-document-recipient">Destinatário: <strong>{preview.name}</strong></p>
             {previewSummary ? <>
               <div className="report-preview-table-wrap"><table className="report-preview-table"><caption className="sr-only">Produção e metas autorizadas para {preview.name}</caption><thead><tr><th scope="col">Célula</th><th scope="col">Produzido</th><th scope="col">Meta</th><th scope="col">Atingimento</th></tr></thead><tbody>{previewSummary.rows.map(row => <tr key={row.cell + ':' + row.metricUnit}><th scope="row">{row.cell}<small>{row.unitLabel}</small></th><td>{number(row.produced)}</td><td>{number(row.target)}</td><td>{percent(row.attainment)}</td></tr>)}</tbody></table></div>
-              {previewSummary.totalsByUnit.map(total => <div className="report-preview-totals" key={total.metricUnit}><div><span>Total · {total.unitLabel}</span><strong>{number(total.produced)}</strong></div><div><span>Meta</span><strong>{number(total.target)}</strong></div><div><span>Atingimento</span><strong>{percent(total.attainment)}</strong></div></div>)}
+              {previewSummary.totalsByUnit.map(total => <div className="report-preview-totals" key={total.metricUnit}><div><span>Total · {unitTotalLabel(total)}</span><strong>{number(total.produced)}</strong></div><div><span>Meta</span><strong>{number(total.target)}</strong></div><div><span>Atingimento</span><strong>{percent(total.attainment)}</strong></div></div>)}
               <details className="report-message-detail"><summary>Conferir mensagem completa</summary><pre className="report-message-text">{preview.text}</pre></details>
             </> : <pre className="report-message-text">{preview.text}</pre>}
             {!preview.hasProduction && <p role="status" className="report-empty-note">{preview.emptyReason || (currentLots ? 'Nenhum lote com andamento disponível nas células autorizadas.' : reportType === 'production_alerts' ? 'Nenhum alerta produtivo encontrado neste recorte. Escolha outra data ou confira os apontamentos.' : `Nenhuma quantidade positiva de produção foi registrada em ${reportDate} para este destinatário e turno. Escolha outra data produtiva ou confira os apontamentos.`)} Nenhuma mensagem foi enviada.</p>}

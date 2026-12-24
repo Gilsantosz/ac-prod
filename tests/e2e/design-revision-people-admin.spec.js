@@ -22,9 +22,9 @@ const pages = [
   ['users-accounts', 'usuarios', usersHeading],
   ['users-scopes', 'usuarios?tab=scopes', usersHeading],
   ['sectors', 'setores', 'Setores'],
-  ['cells', 'celulas-metas?tab=cells', 'Células, Máquinas e Metas'],
-  ['cells-goals', 'celulas-metas?tab=goals', 'Células, Máquinas e Metas'],
-  ['cells-links', 'celulas-metas?tab=links', 'Células, Máquinas e Metas'],
+  ['cells', 'celulas-metas?tab=cells', 'Capacidade'],
+  ['cells-goals', 'celulas-metas?tab=goals', 'Capacidade'],
+  ['cells-links', 'celulas-metas?tab=links', 'Capacidade'],
 ];
 for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 390, height: 844, theme: 'dark' }]) {
   test(`people and admin composition ${config.width} ${config.theme}`, async ({ page }) => {

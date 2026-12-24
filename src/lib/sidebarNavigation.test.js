@@ -11,7 +11,7 @@ const pages = {
   consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote'],
   management: ['/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-turno'],
-  admin: ['/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes'],
+  admin: ['/setores', '/usuarios', '/envio-relatorios', '/configuracoes'],
 };
 const allItems = groups => groups.flatMap(group => group.items);
 
@@ -25,17 +25,28 @@ describe('organização e busca do menu lateral', () => {
     expect(groups.find(group => group.key === 'consultation').items.map(item => item.sidebarLabel)).toEqual([
       'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote',
     ]);
-    expect(groups.find(group => group.key === 'admin').items.find(item => item.path === '/celulas-metas').sidebarLabel).toBe('Células, máquinas e metas');
+    expect(groups.find(group => group.key === 'people').items.find(item => item.path === '/capacidade-turno').sidebarLabel).toBe('Capacidade e metas');
     expect(groups.find(group => group.key === 'management').items[0].sidebarLabel).toBe('Central do turno');
   });
 
   it('pesquisa sem acentos e combina palavras, rótulos completos, grupos e aliases', () => {
-    expect(allItems(buildSidebarGroups(admin, 'celulas maquinas metas')).map(item => item.path)).toEqual(['/celulas-metas']);
+    expect(allItems(buildSidebarGroups(admin, 'celulas maquinas metas')).map(item => item.path)).toEqual(['/capacidade-turno']);
     expect(allItems(buildSidebarGroups(admin, 'CONSULTAS')).map(item => item.path)).toEqual(pages.consultation);
     expect(allItems(buildSidebarGroups(admin, 'consulta lotes pedidos')).map(item => item.path)).toEqual(['/consulta-pedidos']);
     expect(allItems(buildSidebarGroups(admin, '/coleta-rastreabilidade')).map(item => item.path)).toContain('/coleta');
     expect(buildSidebarGroups(admin, 'nenhuma pagina com este nome')).toEqual([]);
     expect(buildSidebarGroups(admin, '  ')).toEqual(buildSidebarGroups(admin));
+  });
+
+  it('células e metas fica dentro da Capacidade; quem só tem a permissão de células continua com a página própria', () => {
+    const cellsOnly = { id: 'c1', role: 'viewer', permissions: { view_cells: true, view_people_capacity: false, view_dashboards: false } };
+    const both = { id: 'c2', role: 'viewer', permissions: { view_cells: true, view_people_capacity: true } };
+    const paths = user => allItems(buildSidebarGroups(user)).map(item => item.path);
+    expect(paths(cellsOnly)).toContain('/celulas-metas');
+    expect(paths(cellsOnly)).not.toContain('/capacidade-turno');
+    expect(paths(both)).toContain('/capacidade-turno');
+    expect(paths(both)).not.toContain('/celulas-metas');
+    expect(activeSidebarPath('/celulas-metas')).toBe('/capacidade-turno');
   });
 
   it('aplica a autorização antes de pesquisar e nunca revela uma página negada', () => {

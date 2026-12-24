@@ -13,6 +13,7 @@ import { getEventsByStatus } from '@/lib/collectionEventQueue';
 import { getQueue } from '@/lib/offlineQueue';
 import { clearOperatorSession } from '@/lib/operatorSessionService';
 import { useProductionRealtimeSync } from '@/hooks/useProductionRealtimeSync';
+import { useShiftClockSync } from '@/hooks/useShiftClockSync';
 import { shouldEnableGlobalProductionRealtime } from '@/lib/realtimeRoutePolicy';
 import SectorSelectionScreen from './SectorSelectionScreen';
 import { settingsWorkspaceSearch } from '@/lib/settingsNavigation.mjs';
@@ -234,6 +235,7 @@ function DefaultSectorToggle({ state }) {
 }
 function ScopedRealtime() {
   const location = useLocation();
+  useShiftClockSync();
   usePeopleDataSync({ realtimeEnabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
   useProductionRealtimeSync({ enabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
   return null;

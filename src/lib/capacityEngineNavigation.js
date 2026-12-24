@@ -2,7 +2,7 @@
 // "Capacidade e cobertura" (/capacidade-pessoas). Sem dependências: o App importa
 // isto direto para redirecionar sem baixar a página.
 export const CAPACITY_PATH = "/capacidade-turno";
-export const CAPACITY_TABS = Object.freeze(["painel", "ausencias", "maquinas", "configurar"]);
+export const CAPACITY_TABS = Object.freeze(["painel", "celulas", "ausencias", "maquinas", "configurar"]);
 
 const CIVIL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (value) => {
@@ -34,6 +34,16 @@ export function legacyCapacityUrl(search = "") {
     : ["models", "scenarios", "industrial"].includes(tab) || params.get("editor") ? "configurar"
       : "painel";
   return capacityUrl({ aba, sector: params.get("sector") || "" });
+}
+
+/**
+ * A antiga página "Células, máquinas e metas" (/celulas-metas) é a aba "celulas" da Capacidade.
+ * O recorte do link (data, célula, turno, unidade e a subaba) segue junto.
+ */
+export function cellsCatalogUrl(search = "") {
+  const params = new URLSearchParams(search);
+  params.set("aba", "celulas");
+  return `${CAPACITY_PATH}?${params}`;
 }
 
 /** Aba pedida no endereço (?aba=), ou null quando não há uma válida. */

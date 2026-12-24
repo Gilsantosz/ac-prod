@@ -14,7 +14,7 @@
 //
 // Unidades nunca são somadas entre si: o lote é acompanhado em peças; cada etapa
 // mostra a própria unidade (Corte em chapas, Bordo em metros, demais em peças).
-import { ROUTE_STAGES, sameName, stageCodeForCell } from '@/lib/shiftCenter';
+import { ROUTE_STAGES, sameName, stageCodeForCell, stageRankForCell } from '@/lib/shiftCenter';
 import { paceFor, PACE_STATUS } from '@/lib/shiftCenterPace';
 import { formatHours } from '@/lib/shiftClock';
 
@@ -236,7 +236,7 @@ export function buildStageCards({ cells = [], entries = [], clock = null, clockF
       byLot: [...byLot.values()].sort((a, b) => b.value - a.value),
       nowLot: latest && now - latest.time <= FLOW_ACTIVE_MINUTES * 60_000 ? lotCodes.get(latest.batch) || null : null,
     };
-  }).sort((a, b) => (a.stageCode == null ? 99 : STAGE_INDEX[a.stageCode]) - (b.stageCode == null ? 99 : STAGE_INDEX[b.stageCode])
+  }).sort((a, b) => stageRankForCell(a.cell) - stageRankForCell(b.cell)
     || String(a.cell).localeCompare(String(b.cell), 'pt-BR'));
 }
 
@@ -265,7 +265,7 @@ export function buildStageHistory(goalBuckets = [], { dates = [] } = {}) {
     const day = row.days.get(date);
     return { date, attainment: day && day.target > 0 ? Math.round((day.produced / day.target) * 100) : null };
   }) })).filter(row => row.days.some(day => day.attainment != null))
-    .sort((a, b) => (a.stageCode == null ? 99 : STAGE_INDEX[a.stageCode]) - (b.stageCode == null ? 99 : STAGE_INDEX[b.stageCode]) || a.cell.localeCompare(b.cell, 'pt-BR'));
+    .sort((a, b) => stageRankForCell(a.cell) - stageRankForCell(b.cell) || a.cell.localeCompare(b.cell, 'pt-BR'));
 }
 
 const lotHref = lot => `/?lote=${encodeURIComponent(lot.id)}#roteiro-lote`;

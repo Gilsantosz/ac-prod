@@ -3,6 +3,7 @@ import { getDeviceId } from '@/lib/operatorSessionService';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { CLOSED_REPLACEMENT_STATUSES } from '@/lib/replacementStatus.mjs';
 import { replacementClosedPeriodFilter } from '@/lib/replacementPeriod.mjs';
+import { currentShiftName, shiftWindows } from '@/lib/shiftClock';
 
 export const REPLACEMENT_EVENT_KIND = 'replacement_stage';
 
@@ -194,14 +195,10 @@ export async function getReplacementReportOrder(order) {
 }
 
 export function calculateReplacementAdminSummary(orders, now = new Date()) {
-  const shiftHour = now.getHours();
+  // Início do turno atual pelo horário da Capacidade; antes dele, o turno começou ontem.
   const shiftStart = new Date(now);
-  if (shiftHour >= 6 && shiftHour < 14) shiftStart.setHours(6, 0, 0, 0);
-  else if (shiftHour >= 14 && shiftHour < 22) shiftStart.setHours(14, 0, 0, 0);
-  else {
-    if (shiftHour < 6) shiftStart.setDate(shiftStart.getDate() - 1);
-    shiftStart.setHours(22, 0, 0, 0);
-  }
+  shiftStart.setHours(0, Math.round(shiftWindows()[currentShiftName(now)].start * 60), 0, 0);
+  if (shiftStart > now) shiftStart.setDate(shiftStart.getDate() - 1);
 
   return (orders || []).reduce((summary, order) => {
     const createdAt = new Date(order.created_at || 0);

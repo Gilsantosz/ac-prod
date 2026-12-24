@@ -31,13 +31,14 @@ const freshState = {
 
 describe("motor de capacidade: proposta do assistente", () => {
   it("propõe um tipo por célula, na ordem do roteiro", () => {
-    const types = proposeMachineTypes([...freshState.machines, M("m5", "Projepack", "Embalagem"), M("m6", "X", "Célula Nova")]);
+    const types = proposeMachineTypes([...freshState.machines, M("m5", "Projepack", "Embalagem"), M("m6", "X", "Célula Nova"), M("m7", "Mesa", "Montagem de módulo")]);
     expect(types.map((t) => [t.name, t.stage_code, t.stage_order])).toEqual([
       ["Corte", "corte", 1],
       ["Coladeira de borda", "colagem", 2],
       ["Furação", "furacao", 3],
       ["Usinagem CNC", "usinagem", 4],
-      ["Embalagem", "embalagem", 6],
+      ["Montagem de módulo", "montagem_de_modulo", 6],
+      ["Embalagem", "embalagem", 7],
       ["Célula Nova", "celula_nova", 15],
     ]);
     expect(types.find((t) => t.stage_code === "usinagem").unit).toBe("metros");

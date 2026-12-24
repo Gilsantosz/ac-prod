@@ -1,6 +1,6 @@
 import {
   BadgeCheck, BarChart3, CalendarClock, CalendarDays, CheckCircle2, ClipboardList,
-  Factory, FileText, Flag, Layers, LineChart, Package, Ruler, Scissors, Settings,
+  Boxes, Factory, FileText, Flag, Layers, LineChart, Package, Ruler, Scissors, Settings,
   Shuffle, TreePine, Truck, Drill, UsersRound, Target, Warehouse, Building2,
   Clock3, CalendarRange, CalendarX2, FileBadge, FileSpreadsheet, GitBranch,
   CircleDollarSign, Scale, Pencil, Trash2, Umbrella, DoorOpen, TriangleRight, MoveHorizontal, RectangleHorizontal,
@@ -26,6 +26,7 @@ const cellRules = [
   [/exped|logistic|shipping/, visual('shipping', Truck)],
   [/furac|furo|drill/, visual('drilling', Drill, 'cyan')],
   [/marcen|joinery/, visual('joinery', TreePine, 'green')],
+  [/montag/, visual('assembly', Boxes, 'cyan')],
   [/separ/, visual('separation', Shuffle, 'orange')],
   [/usin|cnc/, visual('machining', Settings, 'slate')],
   [/almox|estoque|armazem|warehouse/, visual('warehouse', Warehouse, 'amber')],

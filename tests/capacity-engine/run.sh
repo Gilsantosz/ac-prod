@@ -13,6 +13,8 @@ migration3="$root/supabase/migrations/20261211200000_capacity_engine_absences_v3
 rollback3="$root/supabase/rollbacks/20261211200000_capacity_engine_absences_v3.sql"
 migration4="$root/supabase/migrations/20261212160000_capacity_engine_single_page_v4.sql"
 rollback4="$root/supabase/rollbacks/20261212160000_capacity_engine_single_page_v4.sql"
+migration5="$root/supabase/migrations/20261224070000_capacity_engine_single_source_v5.sql"
+rollback5="$root/supabase/rollbacks/20261224070000_capacity_engine_single_source_v5.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
 if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
   [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
@@ -60,6 +62,17 @@ run -1 -f "$rollback4"
   || { echo "a reversão da etapa 4 não devolveu as alocações antigas" >&2; run -c "TABLE public.hr_allocations" >&2; exit 1; }
 run -1 -f "$migration4"
 [[ "$(run -tAc "SELECT count(*) FROM private.cap_staffing_allocations")" -ge 1 ]]
+run -f "$here/seed-v5.sql"
+run -1 -f "$migration5"
+run -f "$here/assertions-v5.sql"
+# Reversão da etapa 5: sem gatilhos nem marca nas células; horas e metas gravadas ficam; meta só no dia exato de novo.
+run -1 -f "$rollback5"
+[[ "$(run -tAc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('cap_shift_hours_push','cap_cell_hours_guard','cap_cell_hours_link','cap_link_machine')")$(run -tAc "SELECT count(*) FROM public.cells WHERE shift_hours ?| ARRAY['source','base']")" == "00" ]] \
+  || { echo "a reversão da etapa 5 deixou gatilhos ou marcas" >&2; exit 1; }
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261212_capacity_engine_single_page_v4" ]]
+run -1 -f "$migration5"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
+run -1 -f "$rollback5"
 run -1 -f "$rollback4"
 run -1 -f "$rollback3"
 run -1 -f "$rollback2"
@@ -71,6 +84,7 @@ run -1 -f "$migration"
 run -1 -f "$migration2"
 run -1 -f "$migration3"
 run -1 -f "$migration4"
-[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261212_capacity_engine_single_page_v4" ]]
+run -1 -f "$migration5"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261224_capacity_engine_single_source_v5" ]]
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
 echo "capacity-engine: migração, verificações e reversão ok"

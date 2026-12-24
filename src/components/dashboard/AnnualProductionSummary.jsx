@@ -17,7 +17,7 @@ import { CalendarRange, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { buildAnnualProductionSummary } from '@/lib/dashboardPeriod';
-import { aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
+import { aggregateFlowTotals } from '@/lib/dashboardGoalAnalysis';
 import { aggregateAnalysis, normalizeAnalysisEntries } from '@/lib/operationalAnalysis';
 
 export default function AnnualProductionSummary({ entries = [], analysis, year, chartRef, unitLabel = '', loading = false }) {
@@ -27,8 +27,9 @@ export default function AnnualProductionSummary({ entries = [], analysis, year, 
     [entries, year],
   );
   const { totals } = summary;
+  const totalStage = analysis?.units?.find((unit) => unit.totalStage)?.totalStage;
   const months = useMemo(() => {
-    const groups = analysis ? aggregateGoalBuckets(analysis.goalBuckets, (e) => Number(e.date.slice(5, 7)) - 1) : aggregateAnalysis(normalizeAnalysisEntries(entries), (e) => Number(e.date.slice(5, 7)) - 1);
+    const groups = analysis ? aggregateFlowTotals(analysis.goalBuckets, (e) => Number(e.date.slice(5, 7)) - 1) : aggregateAnalysis(normalizeAnalysisEntries(entries), (e) => Number(e.date.slice(5, 7)) - 1);
     return summary.months.map((month) => {
       const group = groups.find((g) => g.key === month.index);
       return { ...month, produced: analysis && group?.measurementPending && !group?.count ? null : group?.produced ?? null, target: group?.target ?? null, attainment: group?.attainment ?? null };
@@ -51,7 +52,7 @@ export default function AnnualProductionSummary({ entries = [], analysis, year, 
             </div>
             <div>
               <h3 className="font-semibold">Resumo Anual de Produção — {year}</h3>
-              <p className="text-sm text-muted-foreground">{unitLabel} · produzido e meta por mês · atingimento no eixo direito</p>
+              <p className="text-sm text-muted-foreground">{unitLabel}{totalStage && ` · última etapa: ${totalStage}`} · produzido e meta por mês · atingimento no eixo direito</p>
             </div>
           </div>
           <Badge variant="secondary" className="w-fit">12 meses</Badge>

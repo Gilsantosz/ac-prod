@@ -1,3 +1,4 @@
+import { unitTotalLabel } from '@/lib/flowTotals';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Target,
@@ -64,9 +65,16 @@ export default function GoalRanking({ month }) {
       ),
     [analysis, cell, unit],
   );
-  const known = rows.length > 0 && rows.every((r) => r.comparable);
-  const target = rows.reduce((total, row) => total + (row.target || 0), 0);
-  const realized = rows.reduce((total, row) => total + row.realized, 0);
+  // Todas as células: em peças o total é o da última etapa; a mesma peça passa por todas.
+  const total = cell === 'all' ? units.find((u) => u.key === unit) : null;
+  const totalStage = total?.totalStage;
+  const counted = totalStage
+    ? rows.filter((r) => analysis.goalBuckets.some((b) => b.cell === r.cell && b.metric_unit === unit && b.inTotal !== false))
+    : rows;
+  const known = counted.length > 0 && counted.every((r) => r.comparable);
+  const target = counted.reduce((sum, row) => sum + (row.target || 0), 0);
+  const realized = counted.reduce((sum, row) => sum + row.realized, 0);
+  const unitCaption = unitTotalLabel({ totalStage, unitLabel: units.find((u) => u.key === unit)?.unitLabel || 'peças' });
   const refresh = () => data.refresh().catch(() => {});
   return (
     <section
@@ -160,23 +168,23 @@ export default function GoalRanking({ month }) {
             {[
               [
                 'Meta vigente do mês',
-                rows.some((r) => r.hasGoal) ? fmt(target) : '—',
+                counted.some((r) => r.hasGoal) ? fmt(target) : '—',
                 Target,
-                units.find((u) => u.key === unit)?.unitLabel || 'peças',
+                unitCaption,
               ],
               [
                 'Produção registrada',
                 fmt(realized),
                 BarChart3,
-                units.find((u) => u.key === unit)?.unitLabel || 'peças',
+                unitCaption,
               ],
               [
                 'Atingimento da meta',
-                known && target > 0 && rows.some((r) => r.entries > 0)
+                known && target > 0 && counted.some((r) => r.entries > 0)
                   ? `${fmt((realized / target) * 100)}%`
                   : '—',
                 Percent,
-                known && rows.some((r) => r.entries > 0)
+                known && counted.some((r) => r.entries > 0)
                   ? 'Meta × produzido'
                   : 'Sem base comparável',
               ],

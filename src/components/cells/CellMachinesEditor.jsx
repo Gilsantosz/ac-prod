@@ -16,11 +16,11 @@ export default function CellMachinesEditor({ cell, machines = [], goals = [], ca
     .reduce((sum, machine) => sum + (machineCapacity(machine, cell, goals).shifts.find((item) => item.shift === shift)?.target || 0), 0));
   return <section className="space-y-3 border-t pt-4" aria-label={`Máquinas de ${cell.name}`}>
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h3 className="flex items-center gap-2 text-sm font-semibold"><Factory className="size-4" aria-hidden="true" />Máquinas desta célula ({own.length})</h3>
-        <p className="text-xs text-muted-foreground">Soma das metas das máquinas ativas: {MACHINE_SHIFTS.map(([shift], index) => `${shift.replace(' Turno', '')} ${fmtNumber(totals[index])}`).join(' · ')}{cell.goal_mode === 'machines' ? ' — usada como meta da célula.' : '.'}</p></div>
-      {canEdit && <Button type="button" size="sm" onClick={() => onNewMachine({ cell: cell.name })}><Plus className="size-3.5" aria-hidden="true" />Nova máquina nesta célula</Button>}
+      <div><h3 className="flex items-center gap-2 text-sm font-semibold"><Factory className="size-4" aria-hidden="true" />Máquinas e postos desta célula ({own.length})</h3>
+        <p className="text-xs text-muted-foreground">Soma das metas em uso: {MACHINE_SHIFTS.map(([shift], index) => `${shift.replace(' Turno', '')} ${fmtNumber(totals[index])}`).join(' · ')}{cell.goal_mode === 'machines' ? ' — usada como meta da célula.' : '.'}</p></div>
+      {canEdit && <Button type="button" size="sm" onClick={() => onNewMachine({ cell: cell.name })}><Plus className="size-3.5" aria-hidden="true" />Nova máquina/posto nesta célula</Button>}
     </div>
-    {!own.length ? <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Nenhuma máquina nesta célula. Use “Nova máquina nesta célula” para cadastrar e informar a capacidade.</p>
+    {!own.length ? <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Nenhuma máquina ou posto nesta célula. Use “Nova máquina/posto nesta célula” para cadastrar e informar a capacidade.</p>
       : <ul className="divide-y rounded-lg border">{own.map((machine) => {
         const cap = machineCapacity(machine, cell, goals);
         const unit = getUnitLabel(normalizeProductionUnit(machine.metric_unit));

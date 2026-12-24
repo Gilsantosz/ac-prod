@@ -25,7 +25,7 @@ describe('Células, postos e metas em modo de consulta',()=>{
   await user.click(await screen.findByLabelText('Ações da célula Corte'));
   const active=screen.getByRole('switch',{name:'Célula Corte ativa'});
   expect(active).toBeDisabled();expect(screen.getByRole('button',{name:'Nova Célula'})).toBeDisabled();
-  expect(screen.getByRole('button',{name:'Nova máquina'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Nova máquina/posto'})).toBeDisabled();
   expect(screen.getByRole('button',{name:'Editar célula Corte'})).toBeDisabled();
   expect(screen.getByRole('button',{name:'Excluir célula Corte'})).toBeDisabled();
   expect(screen.getByRole('switch',{name:'Máquina Serra ativa em Corte'})).toBeDisabled();

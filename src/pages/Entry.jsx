@@ -36,13 +36,7 @@ import { Button } from '@/components/ui/button';
 import { processManualProductionEntry } from '@/lib/productionEntryService';
 import { format, subDays, parseISO } from 'date-fns';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
-
-function getCurrentShift() {
-  const h = new Date().getHours();
-  if (h >= 6 && h < 14) return '1º Turno';
-  if (h >= 14 && h < 22) return '2º Turno';
-  return '3º Turno';
-}
+import { currentShiftName } from '@/lib/shiftClock';
 
 function getCurrentHour() {
   return `${String(new Date().getHours()).padStart(2, '0')}:00`;
@@ -121,7 +115,7 @@ function EntryWorkspace({ directCollection }) {
   // Contexto ativo (selecionado no form) para o Resumo
   const [activeContext, setActiveContext] = useState({
     cell: user?.cell || '',
-    shift: getCurrentShift(),
+    shift: currentShiftName(),
     date: getTodayStr(),
     hour: getCurrentHour()
   });
@@ -375,7 +369,7 @@ function EntryWorkspace({ directCollection }) {
 
   const validMatchingActiveEntries = matchingActiveEntries.filter(e => e.approval_status === 'valid' || !e.approval_status);
   const startDate = historyFilter.period==='week' ? format(subDays(parseISO(historyFilter.date),6),'yyyy-MM-dd') : historyFilter.date;
-  const filteredShift = historyFilter.shift === 'current' ? getCurrentShift() : historyFilter.shift;
+  const filteredShift = historyFilter.shift === 'current' ? currentShiftName() : historyFilter.shift;
   const contextRecentEntries = entries.filter(entry => entry.date>=startDate && entry.date<=historyFilter.date
     && (!historyFilter.cell || entry.cell===historyFilter.cell) && (!filteredShift || entry.shift===filteredShift));
   const contextCell = operatorSession?.selected_cell_name || user?.cell;

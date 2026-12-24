@@ -36,7 +36,7 @@ import OperatorPicker from "./OperatorPicker";
 const STEPS = [
   { key: "turnos", label: "Turnos" },
   { key: "tipos", label: "Tipos de máquina" },
-  { key: "maquinas", label: "Máquinas" },
+  { key: "maquinas", label: "Máquinas e postos" },
   { key: "habilidades", label: "Habilidades" },
   { key: "escala", label: "Escala padrão" },
   { key: "resumo", label: "Conferir e salvar" },
@@ -203,7 +203,8 @@ function ShiftsStep({ draft, update }) {
     <div>
       <StepIntro title="Turnos">
         Início, fim, refeição e DS/DQ de cada turno. Refeição e DS/DQ saem do tempo produtivo; na jornada do colaborador só a
-        refeição vira intervalo. O horário veio do cadastro dos operadores; confira antes de seguir.
+        refeição vira intervalo. Este é o horário de todo o sistema: ao salvar, as células, as metas por hora das máquinas, o Painel,
+        a Central e os apontamentos passam a usar estas horas. Turno desligado fica fora de todos eles.
       </StepIntro>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -303,13 +304,13 @@ function TypesStep({ draft, update, usedTypeKeys }) {
 function MachinesStep({ draft, update }) {
   return (
     <div>
-      <StepIntro title="Máquinas">
-        Marque as máquinas que entram no cálculo. Cada uma herda taxa e pessoas do tipo; só preencha o que for diferente.
+      <StepIntro title="Máquinas e postos">
+        O cadastro fica na aba Células, máquinas e metas; o que é cadastrado lá entra aqui sozinho. Marque quem entra no cálculo. Cada uma herda taxa e pessoas do tipo; só preencha o que for diferente.
       </StepIntro>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-muted-foreground">
-            <tr><th className="p-2">No cálculo</th><th className="p-2">Máquina</th><th className="p-2">Célula</th><th className="p-2">Tipo</th><th className="p-2">Taxa própria (/h)</th><th className="p-2">Pessoas</th></tr>
+            <tr><th className="p-2">No cálculo</th><th className="p-2">Máquina/Posto</th><th className="p-2">Célula</th><th className="p-2">Tipo</th><th className="p-2">Taxa própria (/h)</th><th className="p-2">Pessoas</th></tr>
           </thead>
           <tbody>
             {draft.machines.map((machine, index) => {

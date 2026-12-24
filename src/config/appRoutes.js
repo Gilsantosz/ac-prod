@@ -37,7 +37,7 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-turno',
   ]),
   admin: Object.freeze([
-    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
+    '/setores', '/usuarios', '/envio-relatorios', '/configuracoes',
   ]),
 });
 
@@ -46,6 +46,8 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
 // reachable route for users who can only open the replacement.
 export const SIDEBAR_ROUTE_FALLBACKS = Object.freeze({
   '/qualidade': '/qualidade/controle-estatistico',
+  // Células, máquinas e metas é uma aba da Capacidade; quem não vê a Capacidade continua com a página própria.
+  '/capacidade-turno': '/celulas-metas',
 });
 
 export const STANDBY_PAGE_PATHS = Object.freeze(['/baixa-manual', '/embalagem', '/expedicao']);
@@ -443,7 +445,7 @@ export const appRoutes = [
     ['/calendario-pessoas', 'Calendário de pessoas', 'Disponibilidade e cobertura nos doze meses', CalendarDays],
     ['/ausencias', 'Ausências', 'Faltas, ausências parciais e afastamentos', UserRoundCheck],
     // A antiga "Capacidade e cobertura" (/capacidade-pessoas) redireciona para esta página.
-    ['/capacidade-turno', 'Capacidade', 'Painel do turno, ausências, máquinas e configuração', Gauge, { aliases: ['/capacidade-pessoas'] }],
+    ['/capacidade-turno', 'Capacidade', 'Painel do turno, células, máquinas e postos, metas, ausências e turnos', Gauge, { aliases: ['/capacidade-pessoas'], sidebarLabel: 'Capacidade e metas' }],
   ].map(([path, label, description, icon, extra]) => ({
     path, label, description, icon, group: 'people', permission: 'view_people_capacity',
     showInSidebar: true, showInDashboardHub: true, ...extra,
@@ -468,8 +470,11 @@ export const appRoutes = [
     icon: Boxes,
     group: 'admin',
     permission: 'manage_cells',
-    showInSidebar: true,
-    showInDashboardHub: true,
+    // Aba da Capacidade (SIDEBAR_ROUTE_FALLBACKS); a permissão própria continua na matriz de acesso.
+    showInSidebar: false,
+    showInAccessMatrix: true,
+    sidebarParent: '/capacidade-turno',
+    showInDashboardHub: false,
     aliases: ['/celulas', '/metas', '/celulas-e-metas', '/cells-goals']
   },
   {

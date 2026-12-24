@@ -1,4 +1,5 @@
 // Central do Turno: leitura e regras puras de consolidação para supervisores.
+import { flowStageRank } from '@/lib/flowTotals';
 import { supabase } from '@/lib/supabaseClient';
 import { alertKind } from '@/lib/mesAlertsDashboard';
 
@@ -155,6 +156,10 @@ const sameText = (a, b) => plain(a) === plain(b);
 
 /** Etapa do roteiro correspondente a uma célula (Borda/Bordo, Usinagem/Usinagem CNC…); null quando a célula não é etapa do roteiro. */
 export const stageCodeForCell = cell => STAGE_ALIASES[plain(cell)] || null;
+
+/** Posição da célula no fluxo, para listar as etapas na ordem da peça. A montagem de módulo não é etapa do
+ * roteiro do PCP, mas acontece entre a separação e a embalagem; o que não se reconhece vai para o fim. */
+export const stageRankForCell = flowStageRank;
 
 /** Roteiro de um lote geral: etapas do lote e de cada pedido. Leitura invoker, isolada por setor. */
 export async function fetchLotRouteMetrics(batchId, { signal } = {}) {

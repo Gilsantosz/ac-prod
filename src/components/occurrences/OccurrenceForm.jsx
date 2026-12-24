@@ -10,6 +10,7 @@ import { format } from 'date-fns';
 import { useCells } from '@/hooks/useCells';
 import { useAuth } from '@/lib/AuthContext';
 import { toTotalMinutes } from '@/lib/durationFormat';
+import { currentShiftName } from '@/lib/shiftClock';
 
 const REASONS = [
   'Falta de Material',
@@ -22,14 +23,6 @@ const REASONS = [
   'Outros',
 ];
 
-// Deduz o turno com base no relógio do sistema
-function getCurrentShift() {
-  const h = new Date().getHours();
-  if (h >= 6 && h < 14) return '1º Turno';
-  if (h >= 14 && h < 22) return '2º Turno';
-  return '3º Turno';
-}
-
 // Horas e minutos são campos só do formulário: a tabela `occurrences` guarda o total em `downtime`.
 export function buildOccurrencePayload(data) {
   const { downtimeHours, downtimeMinutes, ...fields } = data;
@@ -39,7 +32,7 @@ export function buildOccurrencePayload(data) {
 function buildInitialState(user) {
   return {
     date: format(new Date(), 'yyyy-MM-dd'),
-    shift: getCurrentShift(),
+    shift: currentShiftName(),
     cell: user?.cell || '',
     reason: 'Falta de Material',
     downtimeHours: '',
@@ -69,7 +62,7 @@ export default function OccurrenceForm({ onSubmit, saving }) {
       setData((prev) => ({
         ...prev,
         date: prev._dateEdited ? prev.date : format(new Date(), 'yyyy-MM-dd'),
-        shift: prev._shiftEdited ? prev.shift : getCurrentShift(),
+        shift: prev._shiftEdited ? prev.shift : currentShiftName(),
       }));
     };
     const id = setInterval(tick, 30_000);
@@ -87,7 +80,7 @@ export default function OccurrenceForm({ onSubmit, saving }) {
     setData((prev) => ({
       ...buildInitialState(user),
       date: format(new Date(), 'yyyy-MM-dd'),
-      shift: getCurrentShift(),
+      shift: currentShiftName(),
       cell: prev.cell,
     }));
   };

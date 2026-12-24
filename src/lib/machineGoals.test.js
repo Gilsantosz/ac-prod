@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-import { buildMachineGoalAnalysis, effectiveMachineGoals, withMachineGoalFallback } from './machineGoals';
+import { buildMachineGoalAnalysis, cellShiftHours, effectiveMachineGoals, hoursFromCapacity, withMachineGoalFallback } from './machineGoals';
 import { buildDashboardGoalAnalysis } from './dashboardGoalAnalysis';
 
 const homag = 'm-homag', nanxing = 'm-nanxing';
@@ -61,5 +61,24 @@ describe('metas por máquina', () => {
     const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
     expect(withMachineGoalFallback(cellGoals, [], range, { cells: [{ name: 'Bordo', goal_mode: 'machines' }] })).toEqual(cellGoals);
     expect(withMachineGoalFallback(cellGoals, [mgoal({ cell_name: 'Corte', machine_id: 'c1' })], range, { cells: [{ name: 'Bordo', goal_mode: 'machines' }] }).some((goal) => goal.id === 'bordo')).toBe(true);
+  });
+  it('turno desligado na Capacidade não ganha meta pela soma das máquinas, a não ser que tenha produção', () => {
+    const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
+    const cells = [{ name: 'Bordo', shift_hours: { source: 'capacidade', shift1: 7.75, shift2: 7.75, shift3: 0 } }];
+    const machineGoals = [mgoal({ target: 1000 }), mgoal({ shift: '3º Turno', target: 1284 }), mgoal({ machine_id: nanxing, shift: '3º Turno', target: 1284 })];
+    const shifts = (options) => withMachineGoalFallback([], machineGoals, range, { cells, ...options }).map((goal) => [goal.shift, goal.target]);
+    expect(shifts()).toEqual([['1º Turno', 1000]]);
+    expect(shifts({ entries: [entry({ shift: '3º Turno' })] })).toEqual([['1º Turno', 1000], ['3º Turno', 2568]]);
+    expect(withMachineGoalFallback([], machineGoals, range).map((goal) => goal.shift)).toEqual(['1º Turno', '3º Turno']);
+    const [row] = buildMachineGoalAnalysis([entry()], machineGoals, { period, cells });
+    expect(row).toMatchObject({ target: 1000, shifts: 1 });
+  });
+  it('lê as horas da célula nos dois formatos e sabe quando vêm da Capacidade', () => {
+    expect(cellShiftHours({ shift_hours: { shift1: 7.75, shift3: 0 } }, '1º Turno')).toBe(7.75);
+    expect(cellShiftHours({ shift_hours: { shift1: 7.75, shift3: 0 } }, '3º Turno')).toBe(0);
+    expect(cellShiftHours({ shift_hours: { shift1: 7.75 } }, '2º Turno')).toBeNull();
+    expect(cellShiftHours({ hoursShift2: 7.3 }, '2º Turno')).toBe(7.3);
+    expect(cellShiftHours(undefined, '1º Turno')).toBeNull();
+    expect([hoursFromCapacity({ shift_hours: { source: 'capacidade' } }), hoursFromCapacity({ shift_hours: { shift1: 8 } })]).toEqual([true, false]);
   });
 });

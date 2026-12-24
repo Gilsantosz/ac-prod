@@ -1,4 +1,6 @@
 // Fields ported from the validated LSM production HTML; no vacation application is embedded.
+import { countsInUnitTotal, finalPiecesStage } from './flowTotals.js';
+
 export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 export const REPORT_MESSAGE_MODES = { day: 'Dia consolidado', shift: 'Somente o turno selecionado', custom: 'Nova mensagem digitada' };
 export const ABSENCE_TYPES = { falta: 'Falta', parcial: 'Falta parcial', afastamento: 'Afastamento', ausencia: 'Ausência cadastrada' };
@@ -262,7 +264,7 @@ const UNIT_TITLES = { meters: 'Metros', sheets: 'Chapas', pieces: 'Peças', cove
 // sobras e Leo Mob, não entram) e fecha com o total do setor por unidade de medida.
 // Unidades diferentes nunca são somadas entre si. Quando a mensagem cobre só parte das células,
 // o fecho diz "células selecionadas" em vez de "setor".
-export function cellSummaryLines(rows = [], { cells = [], scope = 'DO DIA', totalTitle = 'TOTAL DO SETOR', fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
+export function cellSummaryLines(rows = [], { cells = [], flowCells = [], scope = 'DO DIA', totalTitle = 'TOTAL DO SETOR', fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
   const groups = new Map();
   for (const row of rows) {
     if (!['production', 'product'].includes(row.kind)) continue;
@@ -289,21 +291,27 @@ export function cellSummaryLines(rows = [], { cells = [], scope = 'DO DIA', tota
     lines.push(...block(shared ? `${group.cell} (${REPORT_UNITS[group.unit]})` : group.cell, group));
   }
   lines.push('');
-  // O fecho só existe quando soma alguma coisa: com uma célula por unidade ele repetiria os tópicos.
+  // O fecho só existe quando a unidade tem mais de uma célula: senão ele repetiria os tópicos.
+  // Em peças ele é o que saiu da última etapa do fluxo; a mesma peça passa por todas (flowTotals.js).
   if (list.some(group => list.some(other => other !== group && other.unit === group.unit))) {
+    const stage = finalPiecesStage(list.map(group => ({ cell: group.cell, metric_unit: group.unit })), flowCells);
     const totals = new Map();
     for (const group of list) {
       const total = totals.get(group.unit) || { unit: group.unit, values: {} };
-      for (const [shift, value] of Object.entries(group.values)) total.values[shift] = (total.values[shift] || 0) + value;
       totals.set(group.unit, total);
+      if (!countsInUnitTotal({ cell: group.cell, metric_unit: group.unit }, stage)) { total.stage = stage.label; continue; }
+      for (const [shift, value] of Object.entries(group.values)) total.values[shift] = (total.values[shift] || 0) + value;
     }
     lines.push(`🧮 *${totalTitle}*`);
-    for (const total of totals.values()) lines.push(...block(UNIT_TITLES[total.unit] || REPORT_UNITS[total.unit], total));
+    for (const total of totals.values()) {
+      const [title, ...details] = block(UNIT_TITLES[total.unit] || REPORT_UNITS[total.unit], total);
+      lines.push(title, ...(total.stage ? [`  Última etapa: ${total.stage}`] : []), ...(details.length ? details : ['  Sem apontamento']));
+    }
     lines.push('');
   }
   return lines;
 }
-export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false, layout = 'machines', cells = [], lots = source.lots } = {}) {
+export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false, layout = 'machines', cells = [], flowCells = [], lots = source.lots } = {}) {
   const report = manualReportDocument(source, { messageMode, shift });
   if (messageMode === 'custom') {
     const message = report.customMessages?.[shift];
@@ -322,7 +330,7 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
   shifts.forEach(shift => { lines.push(`🔄 Turno: ${shift.replace(/\s*Turno$/, '')}`); if (report.supervisors?.[shift]?.trim()) lines.push(`👤 Supervisor: ${report.supervisors[shift]}`); });
   lines.push('');
   if (!Object.hasOwn(REPORT_LAYOUTS, layout)) throw new Error('Confira o formato da mensagem.');
-  if (layout === 'cells') lines.push(...cellSummaryLines(rows, { cells, scope: messageMode === 'shift' ? 'DO TURNO' : 'DO DIA', totalTitle: report.partialScope ? 'TOTAL DAS CÉLULAS SELECIONADAS' : 'TOTAL DO SETOR', fmt }));
+  if (layout === 'cells') lines.push(...cellSummaryLines(rows, { cells, flowCells, scope: messageMode === 'shift' ? 'DO TURNO' : 'DO DIA', totalTitle: report.partialScope ? 'TOTAL DAS CÉLULAS SELECIONADAS' : 'TOTAL DO SETOR', fmt }));
   for (const section of layout === 'cells' ? [] : [...new Set(rows.map(row => row.section))]) {
     const productionScope = messageMode === 'shift' ? 'DO TURNO' : 'DO DIA';
     lines.push(section === 'Embalagem' ? `📦 *EMBALAGEM — PRODUÇÃO ${productionScope}*` : `🔹 *${section.toUpperCase()} — PRODUÇÃO ${productionScope}*`);
