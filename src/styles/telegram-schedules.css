@@ -27,4 +27,4 @@
 @media (prefers-reduced-motion: reduce) { .telegram-chat { transition: none; } }
 .report-inline-form form legend.font-semibold { font-size: 13px; }
 .telegram-option > button[role="checkbox"] { margin-top: 3px; }
-@media (min-width: 1251px) { .reference-report-preview:has(.telegram-draft-preview) { position: sticky; top: 16px; } }
+@media (min-width: 1251px) { .reference-report-preview:has(.telegram-draft-preview) { position: sticky; top: 16px; max-height: calc(100vh - 104px); overflow-y: auto; } }
