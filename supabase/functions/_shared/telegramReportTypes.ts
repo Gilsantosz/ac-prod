@@ -1,7 +1,7 @@
 import { buildReportSnapshot } from './productionReports/reportData.mjs';
 import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
 import { renderReportCharts } from './reportChart.mjs';
-import { attachManualDeliveryMessage, deliveryGoalsText, deliveryLayout, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
+import { attachManualDeliveryMessage, deliveryGoalsText, deliveryLayout, deliveryLotsBlock, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
 import { productionAlertsMessage } from './productionReports/productionAlertsMessage.mjs';
 import { fetchLotProgressSnapshot, formatCometaProgressMessage, formatLotSummaryMessage } from './productionReports/lotProgressMessage.mjs';
 import { localDate, localParts, REPORT_SHIFTS } from './reportTime.mjs';
@@ -30,7 +30,7 @@ export async function productionTypeSnapshot(schedule: any, context: any, period
     else if (!message.hasProduction && schedule.send_when_empty !== true) snapshot.skipReason = snapshot.coverage.eligibleRows ? 'REPORT_NO_ALERTS' : 'REPORT_EMPTY';
     return snapshot;
   }
-  snapshot = attachManualDeliveryMessage(snapshot, manualSource, data.cells, { layout: deliveryLayout(schedule), goals: deliveryGoalsText(schedule) });
+  snapshot = attachManualDeliveryMessage(snapshot, manualSource, data.cells, { layout: deliveryLayout(schedule), goals: deliveryGoalsText(schedule), lots: deliveryLotsBlock(schedule) });
   if (nonWorkday(schedule, data, period)) snapshot.skipReason = 'REPORT_NON_WORKDAY';
   else if (!snapshot.coverage.eligibleRows && !snapshot.hasRecordedProduction && schedule.send_when_empty !== true) snapshot.skipReason = 'REPORT_EMPTY';
   if (!snapshot.skipReason && schedule.filter_snapshot?.include_chart === true) {

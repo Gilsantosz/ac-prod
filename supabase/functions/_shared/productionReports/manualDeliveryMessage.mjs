@@ -73,7 +73,7 @@ function deliveryLots(list, allowed, shifts) {
 // Build the authorized recipient document before freezing it. Individual
 // absences require the explicit scoped-source contract; unrelated cells,
 // free notes, custom messages and internal people identifiers are discarded.
-export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = 'machines', goals = false } = {}) {
+export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = 'machines', goals = false, lots: withLots = true } = {}) {
  const shifts = snapshot.filters.shifts;
  const allowed = snapshot.filters.cells.length ? snapshot.filters.cells : cells.filter(c=>c.active!==false).map(c=>c.name);
  const fullScope = cells.filter(c=>c.active!==false).every(c=>allowed.includes(c.name));
@@ -110,7 +110,7 @@ export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = '
  if ([...deducted.values()].some(value=>value>.001)) throw new Error('REPORT_MANUAL_SOURCE_CHANGED');
  // A lista do dia (v2) vem fora do relatório salvo: existe mesmo sem relatório, com os
  // afastamentos em aberto. A fonte antiga traz as ausências dentro do relatório.
- const lots=snapshot.period.mode==='closed_shift' ? [] : deliveryLots(saved?.lots,allowed,shifts);
+ const lots=!withLots || snapshot.period.mode==='closed_shift' ? [] : deliveryLots(saved?.lots,allowed,shifts);
  const absences=deliveryAbsences(Array.isArray(saved?.absences)&&snapshot.period.mode!=='closed_shift'?{absences:saved.absences}:source,saved,allowed,shifts,cells);
  return {date:snapshot.productiveDate,shift:shifts[0] || REPORT_SHIFTS[0],supervisors:Object.fromEntries(shifts.filter(s=>source?.supervisors?.[s]?.trim()).map(s=>[s,source.supervisors[s]])),rows,absences,
   ...(fullScope && source ? {evidencePattern:source.evidencePattern,atrLots:source.atrLots}:{}),
@@ -135,8 +135,11 @@ export async function fetchManualDeliverySource(client, period, { details = fals
 // Formato da agenda: por máquina (padrão) ou resumo por célula e setor; metas no texto só se pedido.
 export const deliveryLayout = schedule => schedule?.filter_snapshot?.layout === 'cells' ? 'cells' : 'machines';
 export const deliveryGoalsText = schedule => schedule?.filter_snapshot?.include_goals === true;
-export function attachManualDeliveryMessage(snapshot, saved, cells, { layout = 'machines', goals = false } = {}) {
- const document=manualDeliveryDocument(snapshot,saved,cells,{layout,goals});
+// Lotes em operação dentro do fechamento: os envios de antes de 24/12/2026 trazem o bloco; os
+// criados na tela nova gravam include_lots=false, porque lotes têm um relatório próprio.
+export const deliveryLotsBlock = schedule => schedule?.filter_snapshot?.include_lots !== false;
+export function attachManualDeliveryMessage(snapshot, saved, cells, { layout = 'machines', goals = false, lots = true } = {}) {
+ const document=manualDeliveryDocument(snapshot,saved,cells,{layout,goals,lots});
  const text=deliveryMessageText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',layout,goals:document.goals||[],withGoals:goals===true});
  return {...snapshot,messageFormat:MANUAL_DELIVERY_VERSION,manualDocument:document,manualMessageText:text,
   // Freeze cosmetic choices without changing the identity of accepted reports.

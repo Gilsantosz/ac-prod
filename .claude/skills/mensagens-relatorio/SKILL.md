@@ -115,6 +115,8 @@ apontamento válido no dia, com o andamento atual (`promob_import_batches`).
 `report_schedules.report_type` da agenda decide o conteúdo (`_shared/telegramReportTypes.ts`):
 
 - `daily_production` / `shift_closure`: fechamento de produção, como descrito acima.
+  Envio criado na tela nova grava `filter_snapshot.include_lots = false` e **não traz o bloco dos
+  lotes** (decisão do usuário: lotes têm relatório próprio). Sem a chave, o envio antigo continua trazendo.
 - `lot_progress`: andamento dos lotes. `filter_snapshot.lots_detail` = `summary` (padrão,
   `formatLotSummaryMessage`: o que falta para fechar cada lote, do mais antigo para o mais novo,
   até 5 pedidos por lote e "+ N pedidos", sempre em uma mensagem) ou `full`
