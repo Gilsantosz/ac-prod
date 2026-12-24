@@ -129,6 +129,18 @@ describe('Runner recuperável de importação PCP', () => {
     expect(mocks.finish).toHaveBeenCalledOnce();
   });
 
+  it('avisa a Capacidade só depois de confirmar o lote e liberar a escrita, e nunca falha por causa dela', async () => {
+    const onLotsReady = vi.fn(() => { expect(mocks.finish).toHaveBeenCalled(); throw new Error('Capacidade fora do ar'); });
+    await expect(job(item(20), { onLotsReady })).resolves.toBeUndefined();
+    await flushMicrotasks();
+    expect(onLotsReady).toHaveBeenCalledWith(['batch-a']);
+    mocks.rpc.mockImplementation(async (name, args) => (name === 'commit_pcp_import' ? { data: null, error: { code: '23514', message: 'recusado' } } : defaultRpc(name, args)));
+    const refused = vi.fn();
+    await expect(job(item(20), { onLotsReady: refused })).rejects.toBeTruthy();
+    await flushMicrotasks();
+    expect(refused).not.toHaveBeenCalled();
+  });
+
   it('retoma somente do último offset confirmado usando o mesmo lote e as mesmas identidades de linha', async () => {
     const target = item(120, true);
 

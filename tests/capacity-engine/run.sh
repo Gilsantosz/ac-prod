@@ -15,6 +15,8 @@ migration4="$root/supabase/migrations/20261212160000_capacity_engine_single_page
 rollback4="$root/supabase/rollbacks/20261212160000_capacity_engine_single_page_v4.sql"
 migration5="$root/supabase/migrations/20261224070000_capacity_engine_single_source_v5.sql"
 rollback5="$root/supabase/rollbacks/20261224070000_capacity_engine_single_source_v5.sql"
+migration6="$root/supabase/migrations/20261224213000_capacity_engine_lots_v6.sql"
+rollback6="$root/supabase/rollbacks/20261224213000_capacity_engine_lots_v6.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
 if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
   [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
@@ -65,6 +67,17 @@ run -1 -f "$migration4"
 run -f "$here/seed-v5.sql"
 run -1 -f "$migration5"
 run -f "$here/assertions-v5.sql"
+run -f "$here/seed-v6.sql"
+run -1 -f "$migration6"
+run -f "$here/assertions-v6.sql"
+# Reversão da etapa 6: sem funções, tabela nem campos dos lotes, e a migração reaplica.
+run -1 -f "$rollback6"
+[[ "$(run -tAc "SELECT count(*) FROM pg_attribute WHERE attrelid = 'public.cap_settings'::regclass AND attname IN ('lot_mode','lot_batches','cut_settings') AND NOT attisdropped")$(run -tAc "SELECT count(*) FROM pg_proc WHERE proname LIKE 'cap\_lot\_%' OR proname IN ('cap_board_v2','cap_board_suggestions_v1','cap_route_key','cap_carry_skills','cap_stage_type')")$(run -tAc "SELECT count(*) FROM pg_class WHERE relname = 'cap_lot_plans'")" == "000" ]] \
+  || { echo "a reversão da etapa 6 deixou sobras" >&2; exit 1; }
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261224_capacity_engine_single_source_v5" ]]
+run -1 -f "$migration6"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
+run -1 -f "$rollback6"
 # Reversão da etapa 5: sem gatilhos nem marca nas células; horas e metas gravadas ficam; meta só no dia exato de novo.
 run -1 -f "$rollback5"
 [[ "$(run -tAc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('cap_shift_hours_push','cap_cell_hours_guard','cap_cell_hours_link','cap_link_machine')")$(run -tAc "SELECT count(*) FROM public.cells WHERE shift_hours ?| ARRAY['source','base']")" == "00" ]] \
@@ -85,6 +98,7 @@ run -1 -f "$migration2"
 run -1 -f "$migration3"
 run -1 -f "$migration4"
 run -1 -f "$migration5"
-[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261224_capacity_engine_single_source_v5" ]]
+run -1 -f "$migration6"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261224_capacity_engine_lots_v6" ]]
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
 echo "capacity-engine: migração, verificações e reversão ok"

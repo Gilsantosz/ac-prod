@@ -11,6 +11,8 @@ export const CAPACITY_RELEASE_MIGRATION = 20261211160000;
 // Calendário de ausências precisa da etapa 3 (cópia das ausências antigas e linha do dia com meta).
 export const CAPACITY_CALENDAR_VERSION = "20261211_capacity_engine_absences_v3";
 export const CAPACITY_CALENDAR_MIGRATION = 20261211200000;
+// Capacidade calculada pelos lotes do PCP (etapa 6).
+export const CAPACITY_LOTS_MIGRATION = 20261224213000;
 export const SHIFT_CODES = ["T1", "T2", "T3"];
 export const UNITS = [
   { value: "pecas", label: "peças" },
@@ -58,9 +60,10 @@ const KNOWN_STAGES = [
   { match: /bordo|borda|colad|colagem/, stage_code: "colagem", stage_order: 2, name: "Coladeira de borda" },
   { match: /fura/, stage_code: "furacao", stage_order: 3, name: "Furação" },
   { match: /usinag|cnc/, stage_code: "usinagem", stage_order: 4, name: "Usinagem CNC" },
-  { match: /separa/, stage_code: "separacao", stage_order: 5, name: "Separação" },
-  { match: /^montagem/, stage_code: "montagem_de_modulo", stage_order: 6, name: "Montagem de módulo" },
-  { match: /embala/, stage_code: "embalagem", stage_order: 7, name: "Embalagem" },
+  { match: /^marcenaria/, stage_code: "marcenaria", stage_order: 5, name: "Marcenaria" },
+  { match: /separa/, stage_code: "separacao", stage_order: 6, name: "Separação" },
+  { match: /^montagem/, stage_code: "montagem_de_modulo", stage_order: 7, name: "Montagem de módulo" },
+  { match: /embala/, stage_code: "embalagem", stage_order: 8, name: "Embalagem" },
 ];
 
 export function normalizeKey(text) {
@@ -423,6 +426,8 @@ const ERROR_MESSAGES = {
   CAP_NOT_FOUND: "O cadastro não foi encontrado. Atualize a página.",
   CAP_INVALID_COMMAND: "Os dados enviados estão incompletos. Confira e tente de novo.",
   CAP_INVALID_RANGE: "Escolha um intervalo de até dois meses.",
+  CAP_LOTS_REQUIRED: "Escolha ao menos um lote aberto, ou use o modo automático.",
+  CAP_CUT_MISMATCH: "As peças do lote mudaram durante o cálculo do plano de corte. Ele será refeito na próxima abertura.",
   CAP_NOTHING_TO_SAVE: "Não há alterações para salvar.",
   SECTOR_CONTEXT_CHANGED: "O setor mudou. A operação anterior foi descartada.",
 };
@@ -481,7 +486,7 @@ export async function fetchCapacityRelease({ client = supabase, signal } = {}) {
   // Compara pelo número da migração (AAAAMMDDhhmmss): o nome da versão não segue ordem alfabética.
   const migration = Number(data?.migration_version ?? 0);
   const ready = Boolean(data?.schema_ready) && migration >= CAPACITY_RELEASE_MIGRATION;
-  return { ready, calendarReady: ready && migration >= CAPACITY_CALENDAR_MIGRATION, version: data?.release_version ?? null };
+  return { ready, calendarReady: ready && migration >= CAPACITY_CALENDAR_MIGRATION, lotsReady: ready && migration >= CAPACITY_LOTS_MIGRATION, version: data?.release_version ?? null };
 }
 
 export async function fetchCapacitySetupState({ client = supabase, signal } = {}) {
@@ -493,9 +498,11 @@ export async function fetchCapacitySetupState({ client = supabase, signal } = {}
   return { ...data, workspace: { id: captured.id, generation: captured.generation } };
 }
 
-export async function fetchCapacityBoard({ date, shiftCode, client = supabase, signal }) {
+/** Painel do turno. Com lotsReady, a conta sai dos lotes do setor; batches só simula outra escolha, sem gravar. */
+export async function fetchCapacityBoard({ date, shiftCode, batches = null, lotsReady = false, client = supabase, signal }) {
   const captured = captureContext();
-  const { data, error } = await capacityRpc(client, "cap_board_v1", { p_date: date, p_shift_code: shiftCode }, signal);
+  const params = { p_date: date, p_shift_code: shiftCode };
+  const { data, error } = await capacityRpc(client, lotsReady ? "cap_board_v2" : "cap_board_v1", lotsReady ? { ...params, p_batches: batches } : params, signal);
   assertSameContext(captured, signal);
   if (error) raise(error);
   return data;
@@ -504,6 +511,15 @@ export async function fetchCapacityBoard({ date, shiftCode, client = supabase, s
 export async function fetchCapacityCalendar({ from, to, client = supabase, signal }) {
   const captured = captureContext();
   const { data, error } = await capacityRpc(client, "cap_calendar_v1", { p_from: from, p_to: to }, signal);
+  assertSameContext(captured, signal);
+  if (error) raise(error);
+  return data;
+}
+
+/** Leituras e gravações da Capacidade por lote: conferem o setor antes e depois, como as demais. */
+export async function capacityLotRpc(name, params, { client = supabase, signal } = {}) {
+  const captured = captureContext();
+  const { data, error } = await capacityRpc(client, name, params, signal);
   assertSameContext(captured, signal);
   if (error) raise(error);
   return data;
