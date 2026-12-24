@@ -119,7 +119,9 @@ describe("Capacidade do turno", () => {
     expect(within(biesse).getAllByRole("listitem")[0]).toHaveTextContent("Ana");
     const homag = screen.getByText("Homag").closest("div");
     expect(within(homag).getByText("Sem operador neste turno")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Adicionar operador em Homag (Bordo)"), "o2");
+    await user.click(screen.getByLabelText("Adicionar operadores em Homag (Bordo)"));
+    await user.click(screen.getByRole("checkbox", { name: /^Bruno/ }));
+    await user.click(screen.getByRole("button", { name: "Adicionar" }));
     expect(within(homag).getAllByRole("listitem")[0]).toHaveTextContent("Bruno");
 
     await user.click(screen.getByRole("button", { name: /Conferir e salvar/ }));
@@ -129,6 +131,41 @@ describe("Capacidade do turno", () => {
     const items = state.saved[0];
     expect(items.filter((i) => i.entity === "machine")).toHaveLength(2);
     expect(items.filter((i) => i.entity === "staffing").map((i) => i.payload.operator_id).sort()).toEqual(["o1", "o2"]);
+  });
+
+  it("escala: marca vários operadores de uma vez, com busca, e muda quem estava em outra máquina", async () => {
+    state.setup = { ...baseSetup, operators: [...baseSetup.operators, { id: "o3", name: "Célia", shift_code: "T1", registration: "3003" }, { id: "o4", name: "Davi", shift_code: "T2" }] };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Configure a capacidade");
+    await user.click(screen.getByRole("button", { name: /Escala padrão/ }));
+    const homag = screen.getByText("Homag").closest("div");
+    const trigger = screen.getByLabelText("Adicionar operadores em Homag (Bordo)");
+    await user.click(trigger);
+    expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /^Ana/ }));
+    await user.click(screen.getByRole("checkbox", { name: /^Davi/ }));
+    // A busca filtra a lista sem perder o que já foi marcado.
+    await user.type(screen.getByLabelText("Buscar operador"), "celia");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    await user.click(screen.getByRole("checkbox", { name: /^Célia/ }));
+    // Fechar sem adicionar não muda a escala e guarda a seleção.
+    await user.keyboard("{Escape}");
+    expect(within(homag).getByText("Sem operador neste turno")).toBeInTheDocument();
+    expect(trigger).toHaveTextContent("3 selecionados, falta adicionar");
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: "Adicionar 3" }));
+    expect(within(homag).getAllByRole("listitem").map((item) => item.querySelector("span").textContent)).toEqual(["Ana", "Davi", "Célia"]);
+    expect(within(screen.getByText("Biesse 1").closest("div")).getByText("Sem operador neste turno")).toBeInTheDocument();
+    // Quem já está na máquina deixa de ser opção.
+    await user.click(trigger);
+    expect(screen.getAllByRole("checkbox").map((o) => o.closest("label").textContent)).toEqual(["Bruno"]);
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: /Salvar configuração/ }));
+    await waitFor(() => expect(state.saved).toHaveLength(1));
+    expect(state.saved[0].filter((i) => i.entity === "staffing").map((i) => [i.payload.operator_id, i.payload.machine_id, i.payload.shift_code]))
+      .toEqual([["o1", "m2", "T1"], ["o4", "m2", "T1"], ["o3", "m2", "T1"]]);
   });
 
   it("configurado, mostra linha do turno, gargalo, perda e sugestões", async () => {
@@ -209,9 +246,10 @@ describe("Capacidade do turno", () => {
     await user.selectOptions(screen.getByLabelText("Filtrar máquinas por situação"), "sem_operador");
     expect(screen.getByText(/^Mostrando \d+ de/)).toHaveTextContent("Mostrando 1 de 2 máquinas");
     expect(screen.queryByText("Biesse 1")).not.toBeInTheDocument();
-    const add = screen.getByLabelText("Adicionar operador em Homag (Bordo)");
-    // Quem já tem nível na etapa vem primeiro; Ana já está escalada no turno e aparece como "mover".
-    expect(within(add).getAllByRole("option").map((o) => o.textContent)).toEqual(["Adicionar operador…", "Ana (mover)", "Bruno"]);
+    await user.click(screen.getByLabelText("Adicionar operadores em Homag (Bordo)"));
+    // Quem já tem nível na etapa vem primeiro; Ana já está escalada no turno e mostra de onde sai.
+    expect(screen.getAllByRole("checkbox").map((o) => o.closest("label").textContent)).toEqual(["Anasai de Biesse 1", "Bruno"]);
+    await user.keyboard("{Escape}");
     // Voltar à matriz mantém o filtro escolhido lá.
     await user.click(screen.getByRole("button", { name: /Habilidades/ }));
     expect(screen.getByLabelText("Filtrar operadores por situação")).toHaveValue("fora_escala");

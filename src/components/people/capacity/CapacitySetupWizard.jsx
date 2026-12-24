@@ -27,11 +27,11 @@ import {
   filterOperators,
   hasActiveFilters,
   operatorCells,
-  rankOperatorsForMachine,
   shiftLabel,
   shiftOptions,
 } from "@/lib/capacityEngineFilters";
 import CollectionNoticeSettings from "./CollectionNoticeSettings";
+import OperatorPicker from "./OperatorPicker";
 
 const STEPS = [
   { key: "turnos", label: "Turnos" },
@@ -411,17 +411,27 @@ function SkillsStep({ draft, update, operators, types, machines, filters, setFil
   );
 }
 
+/** Põe os operadores na máquina no turno; quem já estava em outra máquina do turno muda para esta. */
+function assignOperators(draft, { operatorIds, machineId, shift }) {
+  for (const operatorId of operatorIds) {
+    draft.staffing = draft.staffing.filter((s) => !(s.shift_code === shift && s.operator_id === operatorId && !s.id));
+    const saved = draft.staffing.find((s) => s.shift_code === shift && s.operator_id === operatorId && s.id);
+    if (saved) { saved.machine_id = machineId; saved.dirty = true; }
+    else draft.staffing.push({ key: `n:${newId()}`, id: null, operator_id: operatorId, machine_id: machineId, shift_code: shift, fraction: 1, source: null, revision: 0 });
+  }
+  return draft;
+}
+
 function StaffingStep({ draft, update, operators, machines, operatorName, filters, setFilters }) {
   const shifts = draft.shifts.filter((s) => s.active).map((s) => s.code);
   const shift = shifts.includes(filters.shift) ? filters.shift : shifts[0] ?? "T1";
   const rows = draft.staffing.map((row, index) => ({ row, index })).filter(({ row }) => row.shift_code === shift);
-  const staffedOperators = new Set(rows.map(({ row }) => row.operator_id));
+  // Máquina de cada operador neste turno: escolher quem já está em outra máquina muda a pessoa de lugar.
+  const machineOf = useMemo(() => {
+    const byId = new Map(draft.machines.map((m) => [m.machine_id, m]));
+    return new Map(draft.staffing.filter((s) => s.shift_code === shift && byId.has(s.machine_id)).map((s) => [s.operator_id, byId.get(s.machine_id)]));
+  }, [draft, shift]);
   const shown = filterMachines(machines, { filters, draft, shift, operatorName });
-  const option = ({ operator, level }) => (
-    <option key={operator.id} value={operator.id}>
-      {operator.name}{level ? ` · nível ${level}` : ""}{staffedOperators.has(operator.id) ? " (mover)" : ""}
-    </option>
-  );
   return (
     <div>
       <StepIntro title="Escala padrão">
@@ -435,8 +445,6 @@ function StaffingStep({ draft, update, operators, machines, operatorName, filter
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((machine) => {
           const here = rows.filter(({ row }) => row.machine_id === machine.machine_id);
-          const ranked = rankOperatorsForMachine(operators, { draft, machine, shift });
-          const others = ranked.filter((r) => !r.sameShift);
           return (
             <div key={machine.machine_id} className={`rounded-md border p-3 ${here.length ? "border-border" : "border-destructive/60 bg-destructive/5"}`}>
               <p className="font-medium">{machine.name} <span className="text-xs text-muted-foreground">{machine.cell_name}</span></p>
@@ -450,22 +458,8 @@ function StaffingStep({ draft, update, operators, machines, operatorName, filter
                 ))}
                 {!here.length && <li className="text-sm text-destructive">Sem operador neste turno</li>}
               </ul>
-              <select aria-label={`Adicionar operador em ${machine.name} (${machine.cell_name})`} className={`${field} mt-2 w-full`} value=""
-                onChange={(e) => {
-                  const operatorId = e.target.value;
-                  if (!operatorId) return;
-                  update((d) => {
-                    d.staffing = d.staffing.filter((s) => !(s.shift_code === shift && s.operator_id === operatorId && !s.id));
-                    const saved = d.staffing.find((s) => s.shift_code === shift && s.operator_id === operatorId && s.id);
-                    if (saved) { saved.machine_id = machine.machine_id; saved.dirty = true; }
-                    else d.staffing.push({ key: `n:${newId()}`, id: null, operator_id: operatorId, machine_id: machine.machine_id, shift_code: shift, fraction: 1, source: null, revision: 0 });
-                    return d;
-                  });
-                }}>
-                <option value="">Adicionar operador…</option>
-                <optgroup label={`Do ${shiftLabel(shift)}, por nível nesta máquina`}>{ranked.filter((r) => r.sameShift).map(option)}</optgroup>
-                {others.length > 0 && <optgroup label="Outros turnos">{others.map(option)}</optgroup>}
-              </select>
+              <OperatorPicker key={shift} operators={operators} draft={draft} machine={machine} shift={shift} machineOf={machineOf}
+                onAdd={(operatorIds) => update((d) => assignOperators(d, { operatorIds, machineId: machine.machine_id, shift }))} />
             </div>
           );
         })}

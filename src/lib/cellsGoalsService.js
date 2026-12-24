@@ -268,12 +268,37 @@ export async function deactivateWorkstation(id) {
   return data;
 }
 
+// O banco recusa (23503) a exclusão de máquina com histórico; os motivos vêm em `details`.
+export class MachineInUseError extends Error {
+  constructor(reasons = []) {
+    super('Esta máquina tem registros vinculados no LeoFlow. Desative a máquina em vez de excluir.');
+    this.name = 'MachineInUseError';
+    this.reasons = reasons;
+  }
+}
+
+function machineInUseReasons(error) {
+  if (error?.hint !== 'MACHINE_IN_USE') return [];
+  try {
+    const reasons = JSON.parse(error.details);
+    return Array.isArray(reasons) ? reasons : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function deleteWorkstation(id) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('production_machines')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .select('id');
+  if (error?.code === '23503') throw new MachineInUseError(machineInUseReasons(error));
   if (error) throw error;
+  // Nenhuma linha devolvida: a regra de acesso barrou a exclusão sem avisar.
+  if (!data?.length) {
+    throw new Error('Sem permissão para excluir esta máquina. Verifique seu perfil de acesso (admin ou gerente).');
+  }
   return true;
 }
 
