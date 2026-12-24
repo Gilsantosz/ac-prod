@@ -184,6 +184,12 @@
 .manual-row-title svg { width:14px; height:14px; }
 .manual-row-settings { font-size:9px; line-height:1; margin-top:3px; color:hsl(var(--muted-foreground)); }
 .manual-row-settings >summary { cursor:pointer; font-weight:400; font-size:8px; }
+/* Remover linha incluída: à vista ao lado do nome, na tabela de máquinas e na Embalagem. */
+.manual-block2 .manual-packaging-title { display:flex!important; align-items:center; gap:6px; color:inherit!important; font-size:inherit!important; }
+.manual-block2 .manual-row-remove { display:grid; flex:none; place-items:center; width:24px; height:24px; margin:-2px 0 -2px auto; border-radius:6px; color:hsl(var(--muted-foreground)); }
+.manual-block2 .manual-row-remove svg { width:14px; height:14px; }
+.manual-block2 .manual-row-remove:hover:not(:disabled) { background:hsl(var(--destructive)/.1); color:hsl(var(--destructive)); }
+.manual-block2 .manual-row-remove:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:1px; }
 /* Área de toque de 24 px (WCAG 2.5.8) sem mudar o desenho: o preenchimento cresce e a margem negativa o devolve. */
 .manual-row-settings >summary { padding-block:8px; margin-block:-8px; }
 .manual-block2 .manual-row-settings select { font-size:10px; padding:5px 2px; }
@@ -320,6 +326,8 @@
  .manual-block2 .manual-card-heading >button { min-height:44px; padding-inline:14px; }
  .manual-block2 .manual-row-settings >summary { min-height:44px; padding-block:14px; box-sizing:border-box; }
  .manual-block2 .manual-row-settings select { min-height:44px; }
+ .manual-block2 .manual-row-remove { width:44px; height:44px; margin-block:-10px; }
+ .manual-block2 .manual-row-remove svg { width:18px; height:18px; }
  /* Só o respiro vertical: trocar o display do summary esconderia a setinha de abrir. */
  .manual-block2 :is(.manual-evidence-pattern,.manual-absence-add,.manual-absence-edit,.manual-support-details) >summary { padding-block:13px; }
  /* Lotes em cartões: a tabela cortava as colunas da direita. */
