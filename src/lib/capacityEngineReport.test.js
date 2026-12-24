@@ -74,6 +74,18 @@ describe("relatório da página Capacidade", () => {
     expect(report.filters.Calendário).toMatch(/Não incluído/);
   });
 
+  it("com lotes do PCP, leva o necessário, as peças da etapa e a ocupação da meta, sem mudar a meta", () => {
+    const report = make({ board: { ...board(), by_lot: true, lots: { mode: "auto", lots: [{ batch_id: "b1", code: "16191", chosen: true, pending: 100, route_load: { all: 100, cut: 100, edge: 80, packaging: 100 } }] },
+      stages: [{ stage_code: "corte", available: 100, nominal: 150, machines: 1, target: 150, unit: "chapas", per_piece: 0.08 },
+        { stage_code: "colagem", available: 2000, nominal: 2315, machines: 2, target: 2315, unit: "metros", per_piece: 1.5 },
+        { stage_code: "embalagem", available: 1500, nominal: 1500, machines: 1, target: 1500, unit: "pecas", per_piece: 1 }] } });
+    const stages = report.tables.find((t) => t.id === "stages");
+    expect(stages.columns.map((c) => c.key)).toEqual(["stage", "machines", "unit", "need", "need_pieces", "load", "available", "nominal", "target", "bottleneck"]);
+    expect(stages.rows[0]).toMatchObject({ need: 120, need_pieces: 1500, load: 0.8, target: 150 });
+    expect(stages.rows[1]).toMatchObject({ need: 2250, need_pieces: 1200, target: 2315 });
+    expect(report.filters["Lotes no cálculo"]).toBe("16191");
+  });
+
   it("com o calendário aberto, inclui linha prevista × meta por dia sem detalhes das ausências", () => {
     const report = make({ calendar: calendar() });
     const table = report.tables.find((t) => t.id === "calendar");

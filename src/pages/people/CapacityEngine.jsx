@@ -14,6 +14,11 @@ import { Notice, PeoplePageShell, PeopleScope } from "@/components/people/People
 import CapacitySetupWizard from "@/components/people/capacity/CapacitySetupWizard";
 import AbsenceCalendar from "@/components/people/capacity/AbsenceCalendar";
 import "@/components/people/capacity/capacityEngine.css";
+import LotScopePicker from "@/components/people/capacity/LotScopePicker";
+import StageNeedCards from "@/components/people/capacity/StageNeedCards";
+import LotCutPlan from "@/components/people/capacity/LotCutPlan";
+import { useLotPreparation } from "@/hooks/useLotPreparation";
+import { chosenLots, fetchBoardSuggestions, fetchLotForecast, lineSummary, simulateFinish, unstaffedStages } from "@/lib/capacityLots";
 import MachineCapacityPanel from "@/components/people/MachineCapacityPanel";
 import ExportReportMenu from "@/components/reports/ExportReportMenu";
 import { createCapacityEngineReport } from "@/lib/capacityEngineReport";
@@ -97,11 +102,16 @@ function CapacityEnginePage() {
     return next;
   }, { replace: true });
 
+  // Lotes simulados nesta tela; null usa a escolha salva do setor.
+  const [batches, setBatches] = useState(null);
+  const lotsReady = release.data?.lotsReady === true;
+  const lotKey = batches ? [...batches].sort().join() : "setor";
   const board = useQuery({
-    queryKey: ["capacity-engine", "board", ...scopeKey, date, shiftCode],
-    queryFn: ({ signal }) => fetchCapacityBoard({ date, shiftCode, signal }),
+    queryKey: ["capacity-engine", "board", ...scopeKey, date, shiftCode, lotKey],
+    queryFn: ({ signal }) => fetchCapacityBoard({ date, shiftCode, batches, lotsReady, signal }),
     enabled: configured,
-    staleTime: 30000,
+    // Ausência, férias, escala ou meta gravada em outra tela aparece ao voltar para cá.
+    staleTime: 5000,
     refetchInterval: tab === "painel" ? 60000 : false,
     retry: false,
   });
@@ -171,7 +181,9 @@ function CapacityEnginePage() {
                 shifts={shifts}
                 canManage={setup.data.permissions?.manage === true}
                 workspace={setup.data.workspace}
-                onApplied={() => board.refetch()}
+                onApplied={() => queryClient.invalidateQueries({ queryKey: ["capacity-engine"] })}
+                scopeKey={scopeKey}
+                lots={lotsReady ? { batches, setBatches, lotKey } : null}
               />
             )}
           </TabsContent>
@@ -209,9 +221,53 @@ function CapacityEnginePage() {
   );
 }
 
-function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, canManage, workspace, onApplied }) {
+// Prazo, remanejamentos e preparo dos lotes vêm depois dos números do turno, em consultas próprias.
+function useBoardByLot({ board, lots, scopeKey, date, shiftCode }) {
+  const queryClient = useQueryClient();
+  const progress = useLotPreparation({
+    board: board.data,
+    scopeId: scopeKey.join("|"),
+    enabled: Boolean(lots),
+    onPrepared: () => queryClient.invalidateQueries({ queryKey: ["capacity-engine"] }),
+  });
+  const forecast = useQuery({
+    queryKey: ["capacity-engine", "forecast", ...scopeKey, date, lots?.lotKey],
+    queryFn: ({ signal }) => fetchLotForecast({ from: date, batches: lots.batches, signal }),
+    enabled: Boolean(lots) && board.data?.by_lot === true,
+    staleTime: 60000,
+  });
+  const suggestions = useQuery({
+    queryKey: ["capacity-engine", "suggestions", ...scopeKey, date, shiftCode, lots?.lotKey],
+    queryFn: ({ signal }) => fetchBoardSuggestions({ date, shiftCode, batches: lots.batches, signal }),
+    enabled: Boolean(lots) && Boolean(board.data?.bottleneck),
+    staleTime: 60000,
+  });
+  return { progress, forecast, suggestions: (lots ? suggestions.data : board.data?.suggestions) ?? [] };
+}
+
+const dayMonth = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const finishText = (finish) => (finish === "done" ? "concluído" : `${dayMonth(finish.date)}, ${finish.shift_code[1]}º turno`);
+
+// Prazo com a escala cadastrada e, quando ele não fecha, o que aconteceria com a equipe completa.
+function forecastMetric(query) {
+  if (!query.data) return { value: "…", unit: "", caption: query.error ? "Não foi possível calcular o prazo." : "Calculando", tone: "neutral" };
+  const real = simulateFinish(query.data), full = simulateFinish(query.data, "full");
+  const missing = unstaffedStages(query.data).map(stageLabel);
+  const complete = full.done ? `Com a equipe completa: ${finishText(full.finish)}.` : `Com a equipe completa: mais de ${query.data.days} dias.`;
+  if (real.done) return { value: real.finish === "done" ? "Pronto" : dayMonth(real.finish.date), unit: real.finish === "done" ? "" : `${real.finish.shift_code[1]}º turno`,
+    caption: full.done && finishText(full.finish) === finishText(real.finish) ? "Com a escala cadastrada." : complete, tone: "ok" };
+  return { value: "Sem prazo", unit: "", caption: `${missing.length ? `Sem ninguém na escala: ${missing.join(", ")}.` : `Não termina em ${query.data.days} dias com a escala cadastrada.`} ${complete}`, tone: "warning" };
+}
+
+function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, canManage, workspace, onApplied, scopeKey, lots }) {
   const data = board.data;
   const { machines, uncovered, missingRate, lineCapacity, loss, piecesPerCover } = summarizeBoard(data);
+  const { progress, forecast, suggestions } = useBoardByLot({ board, lots, scopeKey, date, shiftCode });
+  const byLot = data?.by_lot === true;
+  const line = byLot ? lineSummary(data) : null;
+  const goal = line?.goal;
+  const codes = chosenLots(data).map((lot) => lot.code);
+  const deadline = byLot ? forecastMetric(forecast) : null;
 
   return (
     <div className="space-y-4 pb-24">
@@ -225,6 +281,7 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
             <Button key={code} size="sm" variant={code === shiftCode ? "default" : "outline"} onClick={() => setShiftCode(code)}>{code}</Button>
           ))}
         </div>
+        {lots && data?.lots && <LotScopePicker board={data} preview={lots.batches} onPreview={lots.setBatches} canManage={canManage} onSaved={onApplied} progress={progress} />}
         {board.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Atualizando" />}
       </div>
 
@@ -236,10 +293,15 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
         <Notice title="Sem turno neste dia" text={`Não há ${shiftCode} programado em ${new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR")} (fim de semana, feriado ou turno fora dos dias configurados).`} />
       ) : (
         <>
-          <dl className="capacity-metrics">
-            <Metric label="Linha do turno" visual={{ category: "management", kind: "pieces" }} value={formatNumber(lineCapacity)} unit="peças" caption={data.bottleneck ? `Gargalo: ${stageLabel(data.bottleneck)}` : "Sem gargalo calculado"} />
+          {byLot && goal != null && (
+            <p className="capacity-goal-line">Para passar <strong>{formatNumber(goal)} peças</strong> na Embalagem neste turno com {codes.length === 1 ? `o lote ${codes[0]}` : codes.length <= 6 ? `os lotes ${codes.slice(0, -1).join(", ")} e ${codes.at(-1)}` : `${codes.length} lotes`}. <span>As metas são as cadastradas.</span></p>
+          )}
+          <dl className="capacity-metrics" data-count={deadline ? 5 : 4}>
+            {byLot ? <LineMetrics line={line} lineCapacity={lineCapacity} bottleneck={data.bottleneck} />
+              : <Metric label="Linha do turno" visual={{ category: "management", kind: "pieces" }} value={formatNumber(lineCapacity)} unit="peças" caption={data.bottleneck ? `Gargalo: ${stageLabel(data.bottleneck)}` : "Sem gargalo calculado"} />}
+            {deadline && <Metric label="Prazo dos lotes" visual={{ kind: "calendar" }} {...deadline} />}
             <Metric label="Capas previstas" visual={{ category: "cell", name: "capas" }} value={formatNumber(data.line_covers, 1)} unit="capas" caption={`${formatNumber(data.pieces_per_cover)} peças por capa`} />
-            <Metric label="Perda por ausências" visual={{ kind: "absence" }} value={formatNumber(loss)} unit="peças" caption={loss ? `${formatNumber(loss / piecesPerCover, 1)} capa(s) a menos que com todos presentes` : "Turno completo"} tone={loss ? "warning" : "ok"} />
+            {!byLot && <Metric label="Perda por ausências" visual={{ kind: "absence" }} value={formatNumber(loss)} unit="peças" caption={loss ? `${formatNumber(loss / piecesPerCover, 1)} capa(s) a menos que com todos presentes` : "Turno completo"} tone={loss ? "warning" : "ok"} />}
             <Metric label="Máquinas descobertas" visual={{ category: "management", kind: "coverage" }} value={uncovered.length} unit={`de ${machines.length}`} caption={uncovered.length ? uncovered.slice(0, 3).map((m) => m.machine_name).join(", ") : "Todas com operador"} tone={uncovered.length ? "warning" : "ok"} />
           </dl>
 
@@ -247,36 +309,11 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
             <Notice warning title="Máquinas sem taxa" text={`${missingRate.map((m) => m.machine_name).join(", ")}: sem meta vigente nem taxa no tipo. Contam como zero; informe a meta na aba Células, máquinas e metas.`} />
           )}
 
-          <section aria-label="Etapas do roteiro" className="capacity-stages">
-            {data.stages.map((stage) => {
-              const isBottleneck = stage.stage_code === data.bottleneck;
-              const label = stageLabel(stage.stage_code);
-              const nominal = Number(stage.nominal);
-              const share = nominal > 0 && stage.available != null ? Math.max(0, Math.min(1, Number(stage.available) / nominal)) : 0;
-              const bar = isBottleneck ? "#ef4156" : share < 0.9 ? "#f19100" : "#00ab71";
-              return (
-                <article key={stage.stage_code} data-bottleneck={isBottleneck} className="capacity-stage" aria-label={`${label}${isBottleneck ? ", gargalo da linha" : ""}`}>
-                  <div className="capacity-stage-head">
-                    <VisualIcon category="cell" name={label} className="size-10 rounded-xl" />
-                    <h3>{label}</h3>
-                    {isBottleneck && <span className="capacity-stage-badge"><Activity aria-hidden="true" />gargalo</span>}
-                  </div>
-                  <p className="capacity-stage-value"><strong>{formatNumber(stage.available)}</strong><span>{stage.unit && stage.unit !== "pecas" ? `${unitLabel(stage.unit)} no turno` : "disponíveis no turno"}</span></p>
-                  <div className="capacity-stage-bar" title={`${formatNumber(share * 100)}% do possível com todos presentes`}>
-                    <span style={{ width: `${share * 100}%`, "--bar": bar }} />
-                  </div>
-                  <p className="capacity-stage-meta">
-                    de {formatNumber(stage.nominal)} possíveis · {stage.machines} máquina(s){Number(stage.fraction) < 1 ? ` · ${formatNumber(Number(stage.fraction) * 100)}% das peças` : ""}
-                    {stage.target != null ? ` · meta ${formatNumber(stage.target)}` : ""}
-                    {stage.comparable === false && ` · em ${unitLabel(stage.unit)}, fora da conta da linha`}
-                  </p>
-                </article>
-              );
-            })}
-          </section>
+          {byLot ? <StageNeedCards board={data} preparing={Boolean(progress)} /> : <StageCards data={data} />}
+          {lots && <LotCutPlan board={data} scopeKey={scopeKey} batches={lots.batches} />}
 
-          {data.suggestions?.length > 0 && (
-            <Suggestions suggestions={data.suggestions} canManage={canManage} workspace={workspace} onApplied={onApplied} date={date} shiftCode={shiftCode} />
+          {suggestions.length > 0 && (
+            <Suggestions suggestions={suggestions} canManage={canManage} workspace={workspace} onApplied={onApplied} date={date} shiftCode={shiftCode} />
           )}
 
           <div className="overflow-x-auto rounded-lg border border-border">
@@ -300,11 +337,60 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
             </table>
           </div>
           <p className="text-xs text-muted-foreground">
-            Eficiência {formatNumber(Number(machines[0]?.efficiency ?? 0.85) * 100)}% estimada (o histórico de coletas passa a ser usado na etapa 4). A linha é a etapa mais fraca: melhorar uma etapa que não é gargalo não aumenta a produção.
+            {lots ? "Com a equipe completa, cada posto entrega a meta cadastrada." : `Eficiência ${formatNumber(Number(machines[0]?.efficiency ?? 0.85) * 100)}% estimada.`} A linha é a etapa mais fraca: melhorar uma etapa que não é gargalo não aumenta a produção.
           </p>
         </>
       )}
     </div>
+  );
+}
+
+// Sem lotes no cálculo: a etapa mais fraca em peças, como antes.
+function StageCards({ data }) {
+  return (
+    <section aria-label="Etapas do roteiro" className="capacity-stages">
+      {data.stages.map((stage) => {
+        const isBottleneck = stage.stage_code === data.bottleneck;
+        const label = stageLabel(stage.stage_code);
+        const nominal = Number(stage.nominal);
+        const share = nominal > 0 && stage.available != null ? Math.max(0, Math.min(1, Number(stage.available) / nominal)) : 0;
+        const bar = isBottleneck ? "#ef4156" : share < 0.9 ? "#f19100" : "#00ab71";
+        return (
+          <article key={stage.stage_code} data-bottleneck={isBottleneck} className="capacity-stage" aria-label={`${label}${isBottleneck ? ", gargalo da linha" : ""}`}>
+            <div className="capacity-stage-head">
+              <VisualIcon category="cell" name={label} className="size-10 rounded-xl" />
+              <h3>{label}</h3>
+              {isBottleneck && <span className="capacity-stage-badge"><Activity aria-hidden="true" />gargalo</span>}
+            </div>
+            <p className="capacity-stage-value"><strong>{formatNumber(stage.available)}</strong><span>{stage.unit && stage.unit !== "pecas" ? `${unitLabel(stage.unit)} no turno` : "disponíveis no turno"}</span></p>
+            <div className="capacity-stage-bar" title={`${formatNumber(share * 100)}% do possível com todos presentes`}>
+              <span style={{ width: `${share * 100}%`, "--bar": bar }} />
+            </div>
+            <p className="capacity-stage-meta">
+              de {formatNumber(stage.nominal)} possíveis · {stage.machines} máquina(s){Number(stage.fraction) < 1 ? ` · ${formatNumber(Number(stage.fraction) * 100)}% das peças` : ""}
+              {stage.target != null ? ` · meta ${formatNumber(stage.target)}` : ""}
+              {stage.comparable === false && ` · em ${unitLabel(stage.unit)}, fora da conta da linha`}
+            </p>
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+const stageNames = (codes) => codes.map(stageLabel).join(", ").replace(/, ([^,]*)$/, " e $1");
+
+// Duas perguntas diferentes: a meta cadastrada passa estes lotes? E a equipe de hoje?
+function LineMetrics({ line, lineCapacity, bottleneck }) {
+  const { goal, byGoals, tight, short, unstaffed } = line;
+  const covered = byGoals != null && goal != null && byGoals >= goal * 0.995;
+  return (
+    <>
+      <Metric label="Linha pelas metas" visual={{ category: "management", kind: "pieces" }} value={formatNumber(byGoals)} unit="peças" tone={covered ? "ok" : "warning"}
+        caption={covered ? (tight ? `Mais apertada: ${stageLabel(tight.stage_code)}, ${formatNumber(tight.load * 100)}% da meta.` : "As metas cobrem os lotes.") : short.length ? `Meta menor que o necessário: ${stageNames(short)}.` : "Aguardando os dados dos lotes."} />
+      <Metric label="Linha com a escala" visual={{ category: "management", kind: "pieces" }} value={formatNumber(lineCapacity)} unit="peças" tone={lineCapacity != null && goal != null && lineCapacity >= goal * 0.995 ? "ok" : "warning"}
+        caption={unstaffed.length ? `Ninguém na escala: ${stageNames(unstaffed)}.` : bottleneck ? `Gargalo: ${stageLabel(bottleneck)}.` : "Sem gargalo calculado."} />
+    </>
   );
 }
 

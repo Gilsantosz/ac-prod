@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   release: { ready: true, calendarReady: true, version: "20261211_capacity_engine_absences_v3" },
   machinePanel: [],
   exported: [],
+  lotCalls: [],
+  lotReply: {},
 }));
 
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: state.user }) }));
@@ -31,6 +33,7 @@ vi.mock("@/lib/capacityEngineService", async (importOriginal) => ({
   executeCapacityCommand: vi.fn(async (args) => { state.commands.push(args); state.calendar = state.calendarAfter ?? state.calendar; return { record: {} }; }),
   fetchCapacitySetupState: vi.fn(async () => state.setup),
   fetchCapacityBoard: vi.fn(async () => state.board),
+  capacityLotRpc: vi.fn(async (name, params) => { state.lotCalls.push([name, params]); return typeof state.lotReply[name] === "function" ? state.lotReply[name](params) : state.lotReply[name] ?? null; }),
   saveCapacitySetup: vi.fn(async ({ items }) => { state.saved.push(items); return { count: items.length, results: [] }; }),
 }));
 
@@ -102,9 +105,20 @@ const sampleBoard = () => ({
   suggestions: [],
 });
 
+// Dois lotes abertos; a Marcenaria recebe 5% das peças e está sem ninguém na escala.
+const lotRow = (id, code, changes = {}) => ({ batch_id: id, code, open: true, chosen: true, stale: false, planned: true, pieces: 1000, pending: 1000, sheets: 70, cut_version: 1, imported_on: "2026-12-10",
+  route_load: { all: 1000, cut: 1000, edge: 800, joinery: 50, packaging: 1000 }, ...changes });
+const lotBoard = (lots = [lotRow("b1", "16191"), lotRow("b2", "16190")]) => ({
+  ...sampleBoard(), by_lot: true, bottleneck: "marcenaria", line_capacity: 0, lots: { mode: "auto", cut_settings: {}, lots },
+  stages: [["corte", "chapas", 150, 150, 0.07], ["colagem", "metros", 2315, 2315, 1.52], ["marcenaria", "pecas", 77.5, 0, 0.05], ["embalagem", "pecas", 1500, 1500, 1]]
+    .map(([stage_code, unit, target, available, per_piece]) => ({ stage_code, unit, target, available, nominal: target, per_piece, fraction: per_piece, machines: 1, comparable: true })),
+});
+const lotRelease = { ready: true, calendarReady: true, lotsReady: true, version: "20261224_capacity_engine_lots_v6" };
+const metric = (label) => screen.getByText(label, { selector: "dt" }).parentElement;
+
 describe("Capacidade do turno", () => {
   beforeEach(() => {
-    state.saved = []; state.commands = []; state.calendarAfter = null; state.machinePanel = []; state.exported = [];
+    state.saved = []; state.commands = []; state.calendarAfter = null; state.machinePanel = []; state.exported = []; state.lotCalls = []; state.lotReply = {};
     state.user = { id: "u1", role: "admin", active: true, permissions: {} };
     state.release = { ready: true, calendarReady: true, version: "20261211_capacity_engine_absences_v3" };
   });
@@ -429,6 +443,79 @@ describe("Capacidade do turno", () => {
     await waitFor(() => expect(state.exported).toHaveLength(1));
     const calendar = state.exported[0].report.tables.find((table) => table.id === "calendar");
     expect(calendar.rows).toEqual([expect.objectContaining({ date: iso, line: 1875, target_line: 2000, gap: -125, loss: 625 })]);
+  });
+
+  it("com lotes do PCP, mostra o que cada etapa precisa para a meta da Embalagem, a meta cadastrada e quem está sem escala", async () => {
+    state.release = lotRelease;
+    state.setup = configuredSetup();
+    state.board = lotBoard();
+    state.lotReply = { cap_lot_forecast_v1: { days: 14, stages: [{ stage_code: "embalagem", required: 2000, pending: 2000 }],
+      shifts: [{ date: "2026-12-14", shift_code: "T1", available: { embalagem: 0 }, full: { embalagem: 1500 } }, { date: "2026-12-14", shift_code: "T2", available: { embalagem: 0 }, full: { embalagem: 1500 } }] } };
+    renderPage();
+    expect(await screen.findByText(/Para passar/)).toHaveTextContent("Para passar 1.500 peças na Embalagem neste turno com os lotes 16191 e 16190. As metas são as cadastradas.");
+    expect(metric("Linha pelas metas")).toHaveTextContent("1.500 peças");
+    expect(metric("Linha pelas metas")).toHaveTextContent("Mais apertada: Colagem de borda, 98% da meta.");
+    expect(metric("Linha com a escala")).toHaveTextContent("Ninguém na escala: Marcenaria.");
+    await waitFor(() => expect(metric("Prazo dos lotes")).toHaveTextContent("Sem prazo"));
+    expect(metric("Prazo dos lotes")).toHaveTextContent("Sem ninguém na escala: Embalagem. Com a equipe completa: 14/12, 2º turno.");
+    const corte = screen.getByRole("article", { name: "Corte" }), marcenaria = screen.getByRole("article", { name: "Marcenaria" });
+    expect(corte).toHaveTextContent("70%da meta ocupada");
+    expect(corte).toHaveTextContent("Necessário105 chapas1.500 peças");
+    expect(marcenaria).toHaveTextContent("Meta77,5 peças");
+    expect(marcenaria).toHaveTextContent("sem escala");
+    expect(marcenaria).toHaveTextContent("Ninguém na escala deste turno.");
+    // O painel não espera nem mistura as consultas de prazo e remanejamento, e a tela não grava nada ao abrir.
+    expect(state.lotCalls.map(([name]) => name).sort()).toEqual(["cap_board_suggestions_v1", "cap_lot_forecast_v1"]);
+  });
+
+  it("escolhe um lote só para simular ou grava a escolha do setor", async () => {
+    const { fetchCapacityBoard } = await import("@/lib/capacityEngineService");
+    state.release = lotRelease;
+    state.setup = configuredSetup();
+    state.board = lotBoard();
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: /Automático · 2 lotes · 2\.000 peças/ }));
+    const dialog = screen.getByRole("dialog", { name: "Lotes no cálculo" });
+    expect(within(dialog).getByRole("checkbox", { name: /16190/ })).toBeDisabled();
+    await user.click(within(dialog).getByRole("radio", { name: /Escolher lotes/ }));
+    await user.click(within(dialog).getByRole("checkbox", { name: /16190/ }));
+    expect(dialog).toHaveTextContent("1 lote · 1.000 peças");
+    await user.click(within(dialog).getByRole("button", { name: "Só simular" }));
+    await waitFor(() => expect(fetchCapacityBoard).toHaveBeenLastCalledWith(expect.objectContaining({ batches: ["b1"], lotsReady: true })));
+    expect(state.lotCalls.some(([name]) => name === "cap_lot_scope_save_v1")).toBe(false);
+    await user.click(await screen.findByRole("button", { name: /Simulação/ }));
+    await user.click(screen.getByRole("button", { name: "Usar no setor" }));
+    await waitFor(() => expect(state.lotCalls).toContainEqual(["cap_lot_scope_save_v1", { p_mode: "manual", p_batches: ["b1"], p_cut: null }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(fetchCapacityBoard).toHaveBeenLastCalledWith(expect.objectContaining({ batches: null })));
+  });
+
+  it("quem só consulta pode simular, mas não troca os lotes do setor", async () => {
+    state.release = lotRelease;
+    state.setup = { ...configuredSetup(), permissions: { view: true, manage: false, approve: false, configure: false } };
+    state.board = lotBoard();
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: /Automático/ }));
+    expect(screen.getByRole("button", { name: "Só simular" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Usar no setor" })).not.toBeInTheDocument();
+  });
+
+  it("lote sem plano de corte é preparado uma vez, em segundo plano, e o painel se atualiza", async () => {
+    const { fetchCapacityBoard } = await import("@/lib/capacityEngineService");
+    state.release = lotRelease;
+    state.setup = configuredSetup();
+    state.board = lotBoard([lotRow("novo", "16192", { planned: false, sheets: null, route_load: null })]);
+    state.lotReply = { cap_lot_pieces_v1: { cut_settings: {}, materials: [{ material: "MDF BRANCO TX 2F 2750X1850X15MM", thickness: 15, pieces: [[1200, 600, 10]] }] },
+      cap_lot_plan_save_v1: () => { state.board = lotBoard([lotRow("novo", "16192")]); return {}; } };
+    fetchCapacityBoard.mockClear();
+    renderPage();
+    await waitFor(() => expect(state.lotCalls.filter(([name]) => name === "cap_lot_plan_save_v1")).toHaveLength(1));
+    const [, saved] = state.lotCalls.find(([name]) => name === "cap_lot_plan_save_v1");
+    expect(saved).toMatchObject({ p_batch: "novo", p_cut: { version: 1, materials: [{ pieces: 10 }] } });
+    expect(await screen.findByText("70 chapas para 1 lote")).toBeInTheDocument();
+    expect(fetchCapacityBoard.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it.each([

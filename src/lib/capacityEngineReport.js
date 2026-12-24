@@ -4,6 +4,7 @@
 // além do que a própria tela mostra; ausências individuais (tipo, nota) não saem.
 import { createReportDefinition } from "@/lib/reports/reportDefinition";
 import { getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntime.mjs";
+import { chosenLots, stageNeeds } from "@/lib/capacityLots";
 import { RATE_SOURCES, stageLabel, summarizeBoard, unitLabel } from "@/lib/capacityEngineService";
 
 const brDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
@@ -33,6 +34,12 @@ const STAGE_COLUMNS = [
   { key: "nominal", label: "Capacidade com todos presentes", type: "number" },
   { key: "target", label: "Meta da etapa", type: "number" },
   { key: "bottleneck", label: "Gargalo", type: "text" },
+];
+// Só quando a conta sai dos lotes do PCP.
+const NEED_COLUMNS = [
+  { key: "need", label: "Necessário para os lotes", type: "number" },
+  { key: "need_pieces", label: "Peças que passam pela etapa", type: "integer" },
+  { key: "load", label: "Necessário ÷ meta", type: "percentage" },
 ];
 const CALENDAR_COLUMNS = [
   { key: "date", label: "Dia", type: "date" },
@@ -86,11 +93,13 @@ export function createCapacityEngineReport({ board, setup, calendar = null, date
       bottleneck: board.bottleneck && m.stage_code === board.bottleneck ? "Sim" : "Não",
     };
   });
-  const stageRows = (board.stages ?? []).map((s) => ({
+  const byLot = board.by_lot === true;
+  const lots = byLot ? chosenLots(board).map((lot) => lot.code) : [];
+  const stageRows = stageNeeds(board).map((s) => ({
     stage: stageLabel(s.stage_code),
     machines: number(s.machines),
     unit: unitLabel(s.unit),
-    fraction: number(s.fraction ?? 1),
+    ...(byLot ? { need: s.need, need_pieces: s.needPieces == null ? null : Math.round(s.needPieces), load: s.load } : { fraction: number(s.fraction ?? 1) }),
     available: number(s.available),
     nominal: number(s.nominal),
     target: number(s.target),
@@ -115,7 +124,7 @@ export function createCapacityEngineReport({ board, setup, calendar = null, date
 
   const tables = [
     { id: "machines", title: "Máquinas do turno", sheet: "data", primary: true, columns: MACHINE_COLUMNS.map((c) => ({ ...c })), rows: machineRows },
-    { id: "stages", title: "Etapas do roteiro", sheet: "analysis", columns: STAGE_COLUMNS.map((c) => ({ ...c })), rows: stageRows },
+    { id: "stages", title: "Etapas do roteiro", sheet: "analysis", columns: STAGE_COLUMNS.flatMap((c) => (byLot && c.key === "fraction" ? NEED_COLUMNS : [c])).map((c) => ({ ...c })), rows: stageRows },
   ];
   if (days)
     tables.push({
@@ -137,6 +146,7 @@ export function createCapacityEngineReport({ board, setup, calendar = null, date
       Setor: current.name || captured.id,
       Dia: brDate(day),
       Turno: shift,
+      ...(byLot ? { "Lotes no cálculo": lots.join(", ") } : {}),
       Gargalo: board.bottleneck ? stageLabel(board.bottleneck) : "Sem gargalo calculado",
       Calendário: days ? `${brDate(calendar.from)} a ${brDate(calendar.to)}` : "Não incluído (abra a aba Calendário de ausências)",
     },
@@ -152,6 +162,7 @@ export function createCapacityEngineReport({ board, setup, calendar = null, date
       source: days ? "cap_board_v1 + cap_setup_state_v1 + cap_calendar_v1" : "cap_board_v1 + cap_setup_state_v1",
       methodology: [
         "A linha do turno é a etapa mais fraca do roteiro: melhorar uma etapa que não é gargalo não aumenta a produção.",
+        ...(byLot ? ["Necessário = o que a etapa precisa entregar para a meta da Embalagem passar, pelo roteiro das peças dos lotes. A meta cadastrada não muda."] : []),
         "Perda por ausências = linha com todos presentes − linha prevista com as ausências lançadas.",
         "Operador escalado segue a escala do assistente para o dia e o turno; a ausência aparece na cobertura da máquina.",
         "O calendário traz só a linha e a meta por dia e turno, sem o tipo ou o motivo das ausências.",

@@ -37,8 +37,8 @@ describe("motor de capacidade: proposta do assistente", () => {
       ["Coladeira de borda", "colagem", 2],
       ["Furação", "furacao", 3],
       ["Usinagem CNC", "usinagem", 4],
-      ["Montagem de módulo", "montagem_de_modulo", 6],
-      ["Embalagem", "embalagem", 7],
+      ["Montagem de módulo", "montagem_de_modulo", 7],
+      ["Embalagem", "embalagem", 8],
       ["Célula Nova", "celula_nova", 15],
     ]);
     expect(types.find((t) => t.stage_code === "usinagem").unit).toBe("metros");
