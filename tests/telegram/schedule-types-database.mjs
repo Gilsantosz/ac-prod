@@ -30,7 +30,7 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS = async (db, { A, B, admin, viewer, sco
   await db.exec('SET session_replication_role=replica; UPDATE public.report_schedules SET enabled=false; RESET session_replication_role;');
   const claimBody = () => one("SELECT pg_get_functiondef('public.claim_due_report_schedules(text,interval)'::regprocedure) AS body");
   const before = (await claimBody()).body;
-  const migration = await read('../../supabase/migrations/20261224010000_telegram_schedule_types_v1.sql');
+  const migration = await read('../../supabase/migrations/20261224020000_telegram_schedule_types_v1.sql');
   await db.exec(migration);
   await assert.rejects(() => db.exec(migration)); checks++;
   await db.exec('ROLLBACK');
@@ -174,7 +174,7 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS = async (db, { A, B, admin, viewer, sco
 
   // Volta atrás: a reserva de agendas fica idêntica à anterior e as agendas novas, pausadas.
   await db.exec('RESET ROLE');
-  const rollback = await read('../../supabase/rollbacks/20261224010000_telegram_schedule_types_v1.sql');
+  const rollback = await read('../../supabase/rollbacks/20261224020000_telegram_schedule_types_v1.sql');
   await db.exec(rollback);
   eq((await claimBody()).body, before);
   eq((await one("SELECT count(*)::int AS n FROM public.report_schedules WHERE channel='telegram' AND (enabled OR frequency IN('weekly','once') OR report_type IN('lot_progress','production_alerts'))")).n, 0);
