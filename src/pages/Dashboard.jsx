@@ -74,6 +74,7 @@ import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternal
 import { buildMachineGoalAnalysis, withMachineGoalFallback } from '@/lib/machineGoals';
 import { oeeModel } from '@/lib/oeeMetrics';
 import { fetchOeeFacts } from '@/lib/oeeFacts';
+import { stopMinutes } from '@/lib/oeeEngine';
 import MachineGoalPanel from '@/components/dashboard/MachineGoalPanel';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, dashboardExternalCompletionRefreshOptions, dashboardExternalCompletionRanges } from '@/lib/dashboardExternalCompletionQuery';
 import { REPORT_TIME_ZONE } from '@/lib/reports/reportDataUtils';
@@ -493,8 +494,11 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
   const dayDowntime = useMemo(() => {
     if (isToday && flow.summary.data?.downtime) return flow.summary.data.downtime;
     const rows = physicalEntries.filter(entry => entry.date === filters.date && Number(entry.downtime) > 0);
-    return { occurrences: 0, occurrence_minutes: 0, entries_with_downtime: rows.length, entry_minutes: rows.reduce((sum, entry) => sum + Number(entry.downtime), 0) };
-  }, [isToday, flow.summary.data, physicalEntries, filters.date]);
+    // Dia encerrado: as paradas da Coleta e de Ocorrências, as mesmas que entram no OEE.
+    const stops = (oeeFacts?.stops || []).filter(stop => stop.date === filters.date && stopMinutes(stop) > 0
+      && (filters.shift === 'all' || stop.shift === filters.shift) && (filters.cell === 'all' || String(stop.cell || '').trim() === filters.cell.trim()));
+    return { occurrences: stops.length, occurrence_minutes: Math.round(stops.reduce((sum, stop) => sum + stopMinutes(stop), 0)), entries_with_downtime: rows.length, entry_minutes: rows.reduce((sum, entry) => sum + Number(entry.downtime), 0) };
+  }, [isToday, flow.summary.data, physicalEntries, oeeFacts, filters.date, filters.shift, filters.cell]);
   const shiftSummary = useMemo(() => buildShiftSummary({ cards: stageCards, flows, stalled: lotsVisible && isToday ? flow.stalled : null, downtime: dayDowntime }),
     [stageCards, flows, lotsVisible, isToday, flow.stalled, dayDowntime]);
   const severityOf = card => ({ off_track: 0, missed: 0, at_risk: 1 }[card.status] ?? 2);

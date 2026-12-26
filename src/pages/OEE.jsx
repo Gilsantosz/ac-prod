@@ -1,6 +1,6 @@
 import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
 import { productionOriginLabel } from '@/lib/productionOrigin';
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -40,7 +40,6 @@ export default function OEE() {
   const { getCell, activeCells, isLoading: cellsLoading, error: cellsError } = useCells();
   const sourceCell = getCell(filters.cell)?.sourceName || filters.cell;
   const lastProduction = useQuery({ queryKey: ['oee-last-production', user?.id, sectorKey, sourceCell], queryFn: () => fetchDashboardYearBounds(sourceCell === 'all' ? {} : { cellNames: [sourceCell, filters.cell] }), staleTime: 60000, enabled: Boolean(user?.id) });
-  const chartsRef = useRef(null);
   const period = useMemo(() => ({ from: filters.span === 'week' ? daysBefore(filters.date, 6) : filters.date, to: filters.date }), [filters.date, filters.span]);
 
   const { data: productionSnapshot, error: productionError, isPending, refetch: productionRefetch } = useQuery({
@@ -101,7 +100,7 @@ export default function OEE() {
             <div role="group" aria-label="Período do OEE" className="oee-span">{[['day', 'Dia'], ['week', '7 dias']].map(([value, label]) => <button key={value} type="button" aria-pressed={filters.span === value} onClick={() => setFilters((current) => ({ ...current, span: value }))}>{label}</button>)}</div>
             <div className="w-full sm:w-auto shrink-0 flex gap-2">
               <Button variant="outline" disabled={isPending} onClick={refresh}> <RefreshCw className={`h-4 w-4 mr-2 ${facts.isFetching ? 'animate-spin' : ''}`} />Atualizar OEE</Button>
-              <OeeReportButton overall={model?.overall} byCell={model?.cells || []} occurrences={stopsInScope} meta={reportMeta} filters={filters} chartsRef={chartsRef} generatedBy={user?.name || user?.email || ''} disabled={waiting || Boolean(failed) || !model.overall.available} />
+              <OeeReportButton model={model} occurrences={stopsInScope} meta={reportMeta} filters={filters} period={period} generatedBy={user?.name || user?.email || ''} disabled={waiting || Boolean(failed) || !model.overall.available} />
             </div>
           </div>
         }
@@ -122,7 +121,7 @@ export default function OEE() {
               {lastProduction.data?.newestDate && lastProduction.data.newestDate !== filters.date && <Button onClick={() => setFilters(f => ({ ...f, date: lastProduction.data.newestDate }))}>Ver o último dia com produção: {br(lastProduction.data.newestDate)}</Button>}
             </div>
           ) : (
-            <div ref={chartsRef} className="oee-grid">
+            <div className="oee-grid">
               <OeeHero overall={model.overall} openStops={model.openStops} restDay={model.overall.totalGroups === 0 && model.groups.length > 0 && model.groups.every((group) => ['non_workday', 'unplanned'].includes(group.status))} scope={`${periodLabel} · ${filters.shift === 'all' ? 'todos os turnos' : filters.shift} · ${filters.cell === 'all' ? 'todas as células' : filters.cell}`} />
               {model.unavailable.length > 0 && <p role="alert" className="oee-card" data-wide="true">Não foi possível ler {model.unavailable.map((name) => FACT_LABELS[name]).join(', ')}. O OEE abaixo saiu sem esses registros.</p>}
               <OeeLossCascade overall={model.overall} />

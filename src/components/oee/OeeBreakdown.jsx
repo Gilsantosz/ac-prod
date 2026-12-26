@@ -77,7 +77,7 @@ export function OeeTrend({ days }) {
   if (days.length < 2) return null;
   return (
     <section className="oee-card" aria-label="Evolução do OEE">
-      <header><h3>Evolução</h3><p>OEE de cada dia. A linha tracejada é a referência de 85%.</p></header>
+      <header><h3>Evolução</h3><p>OEE de cada dia. O traço cinza é a referência de 85%.</p></header>
       <ol className="oee-trend">{days.map((day) => <li key={day.date} data-status={oeeStatus(day.oee).key}><span aria-hidden="true"><i style={{ height: `${Math.min(100, day.oee ?? 0)}%` }} /></span><strong>{pct(day.oee)}</strong><small>{day.date.slice(8, 10)}/{day.date.slice(5, 7)}</small></li>)}</ol>
     </section>
   );

@@ -1,0 +1,54 @@
+/* Leitura e toque nas páginas de Capacidade e Pessoas.
+   Nenhum texto abaixo de 11,5 px e, no celular, nenhum alvo de toque abaixo de 40 px. */
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .people-reference-page {
+  .people-page-meta, .people-page-meta strong, .people-kpi small, .people-kpi-label, .people-filters label, .people-panel-heading p, .people-panel-heading h3 small,
+  .people-panel-heading > a, .people-panel > footer > span, .people-reference-summary-card > :is(header a, footer span), .people-reference-summary-card > header > a, .people-reference-summary-card > footer > span,
+  .people-reference-summary-values a span, .people-chart-modes button, .people-bar-label span, .people-bar-row > strong, .people-capacity-reference-filters label,
+  .people-capacity-period > div > span, .people-reference-period-shortcuts button, .people-reference-date-field > span, .people-reference-period label, .people-reference-period > summary > span,
+  .people-status-legend a :is(span, strong), .people-vacation-actions button, .people-vacation-guidance > :is(p, summary), .people-vacation-coverage-pending, .people-vacation-disclosure-title small,
+  .people-secondary-section > summary, .people-absence-type-filter button, .people-absence-type-filter button span, .people-absence-legend li, .people-absence-footnote, .people-absence-footnote strong,
+  .people-absence-method > summary, .people-absence-person-meta, .people-absence-type, .people-notice-more, .people-absence-kpi small { font-size: 12px; }
+  .people-reference-eyebrow, .people-decision-badge, .people-registry-review, .people-decision-hint, .people-decision-footer span, .people-decision-source-caption span, .people-reference-context,
+  .people-reference-status-origins :is(p, a, summary), .people-reference-status-origins a > b, .people-chart-links a, .people-chart-links a > b, .people-status-legend a small, .people-donut-total span,
+  .people-month-grid > span, .people-day > span, .people-absence-weekday, .people-absence-day-marks b, .people-absence-badge, .recharts-legend-item-text { font-size: 11.5px; }
+  .people-decision-card h3, .people-registry-content > h3 { font-size: 13px; line-height: 1.35; }
+  .people-tabs button { font-size: 13px; }
+  .people-page-meta { line-height: 1.5; }
+  .people-reference-status-origins a { display: inline-flex; align-items: center; min-height: 24px; }
+  table th { font-size: 11.5px; } table td { font-size: 12px; }
+  .lf-reference-description { font-size: 13px; }
+  .lf-reference-actions button { font-size: 12.5px; }
+  .people-absence-kpi-head { flex-wrap: wrap; }
+}
+.leoflow-workspace.leoflow-workspace.leoflow-workspace :is(.cells-goals-page, .cells-goals-embedded, .people-reference-page) {
+  :is(thead th, tbody td, .b3-machine-state, .b3-unavailable-goal, .b3-cell-goal-pending, .b3-state, .b3-cell-hours, .b3-cells-native-date > span, .b3-period-label, .b3-reference-pager :is(label, span, button)) { font-size: 12px; }
+  .b3-row-menu button { font-size: 13px; }
+  :is(.lf4-op-metric p, .lf4-op-metric small, .people-v3-eyebrow, .lf4-turn-badge, .operator-list-shift span) { font-size: 12px; }
+}
+
+/* Capacidade e Calendário encostavam no menu lateral: mesma margem das outras páginas do módulo. */
+.leoflow-workspace.leoflow-workspace .people-page:not(.people-capacity-reference, .people-vacation-reference, .people-absences-reference) { padding-inline: clamp(8px, 1.2vw, 18px); }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .leoflow-workspace.leoflow-workspace.leoflow-workspace :is(.people-reference-page, .cells-goals-page, .people-module-nav-host) {
+    .people-workspace-bar .people-module-nav a, .people-workspace-bar .people-quick-actions a, .lf-reference-actions button, .cells-header-actions button, [role="tablist"] > button,
+    .people-tabs button, .people-panel-heading > a, .people-panel-heading button, .people-panel footer button, .people-chart-modes button, .people-deadline-check button, .people-reference-period-shortcuts button,
+    .people-absence-type-filter button, .people-absence-actions button, .people-vacation-actions button, .operator-list-actions button, .operators-pagination button, .operator-view-switch button,
+    .b3-pager-controls button, .capacity-legend button, td > div > button[aria-pressed], .people-secondary-section > summary, .people-month-grid > button { min-height: 40px; }
+    .operator-list-actions button, .people-vacation-action-menu { min-width: 40px; }
+    select, input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]) { min-height: 40px; }
+    /* Conteúdo pequeno por desenho (caixa, chave, link): a área de toque cresce sem mexer no visual. */
+    input:is([type="checkbox"], [type="radio"]) { width: 20px; height: 20px; }
+    .b3-cell-actions > button, .people-profile-link, .people-notice-more, .people-hours-switch, button[role="switch"], .people-reference-summary-card > header > a, .people-decision-section-title > a, .people-absence-setup > a,
+    .people-status-legend a, td > button { position: relative; }
+    :is(.b3-cell-actions > button, .people-profile-link, .people-notice-more, .people-hours-switch, button[role="switch"], .people-reference-summary-card > header > a, .people-decision-section-title > a, .people-absence-setup > a, td > button)::after { content: ""; position: absolute; inset: -11px -8px; }
+    .people-status-legend a { padding-block: 8px; }
+    .people-chart-links { gap: 8px; }
+    .people-chart-links a, .people-reference-status-origins a { min-height: 32px; display: inline-flex; align-items: center; padding-inline: 6px; }
+  }
+  /* A barra do módulo rola na horizontal: a borda esmaecida mostra que há mais páginas. */
+  .leoflow-workspace.leoflow-workspace .people-workspace-bar .people-module-nav { --left: 0px; --right: 0px; scroll-snap-type: x proximity; mask-image: linear-gradient(to right, transparent 0, #000 var(--left), #000 calc(100% - var(--right)), transparent 100%); }
+  .leoflow-workspace.leoflow-workspace .people-workspace-bar .people-module-nav[data-more~="start"] { --left: 26px; }
+  .leoflow-workspace.leoflow-workspace .people-workspace-bar .people-module-nav[data-more~="end"] { --right: 34px; }
+  .leoflow-workspace.leoflow-workspace .people-workspace-bar .people-module-nav a { scroll-snap-align: center; }
+}
