@@ -70,7 +70,6 @@ describe('o que a peça é, pela descrição e pela rota do PCP', () => {
   it('chapa da pivotante: a medida acabada vem do nome, F e G trazem a sobra de corte', () => {
     const sheet = identifyPiece({ name: 'CHAPA PIVOTANTE 6MM 2077X874X6X874MM PADRAO', route: 'CORTAR-PORTA PIVOTANTE', dimensions: [2097, 894, 6] });
     expect(sheet.finished).toEqual({ dimensions: [2077, 874], trim: [10, 10] });
-    expect(sheet.pending).toContain('posição do pivô');
   });
 
   it('separa as etapas da rota sem contar "USINAGEM" duas vezes', () => {
