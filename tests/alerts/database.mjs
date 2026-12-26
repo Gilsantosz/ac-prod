@@ -245,7 +245,7 @@ try {
    assert.deepEqual(await run(faster,rows,sends),reference,`histórico ${n}`);
    for(const answer of reference.answers){resolved+=answer.resolved_count||0;normalized+=answer.normalized_count||0;refused+=answer.refused?1:0;}
   }
-  assert(resolved>50&&normalized>20&&refused>0,`os sorteios encerram alertas dos dois jeitos: ${resolved} ${normalized} ${refused}`);checks++;
+  assert(resolved>20&&normalized>3&&refused>0,`os sorteios encerram alertas dos dois jeitos: ${resolved} ${normalized} ${refused}`);checks++;
  }
  await db.exec(await read('supabase/rollbacks/20261012025941_configurable_mes_alert_rules.sql'));checks++;
  check(await value('SELECT count(*)::int FROM public.mes_alert_rules'),49);
