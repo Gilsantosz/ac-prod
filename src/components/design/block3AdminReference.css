@@ -1,3 +1,5 @@
+/* As cores valem também quando a lista de referências abre dentro de Pessoas > Configurações, fora da página própria: sem isto os botões Novo ficavam brancos no branco. */
+.b3-people-reference{--b3-line:hsl(var(--border)/.75);--b3-muted:hsl(var(--muted-foreground));--b3-blue:#0864ff;--b3-surface:hsl(var(--card));}
 .b3-users-reference,.b3-sectors-reference,.b3-cells-reference,.b3-people-reference-page{--b3-line:hsl(var(--border)/.75);--b3-muted:hsl(var(--muted-foreground));--b3-blue:#0864ff;--b3-surface:hsl(var(--card));min-width:0;width:100%;max-width:1680px;margin-inline:auto;padding:20px;background:linear-gradient(135deg,hsl(var(--background)),hsl(var(--secondary)/.35));color:hsl(var(--foreground));}
 .b3-users-reference,.b3-sectors-reference{gap:10px;}
 .b3-users-reference .lf-reference-header,.b3-sectors-reference .lf-reference-header{border:0;background:transparent;padding:0;box-shadow:none;min-height:70px;margin-bottom:0;}
@@ -160,3 +162,6 @@
 .b3-cells-reference .b3-cell-machine-expansion header{padding:10px 12px;font-size:13px;font-weight:600;color:hsl(var(--foreground));}.b3-cells-reference .b3-cell-machine-expansion header button{height:34px;padding-inline:12px;font-size:12.5px;}
 .b3-cells-reference .b3-nested-machines td{font-size:13px;}.b3-cells-reference .b3-nested-machines th{font-size:12px;}.b3-cells-reference .b3-nested-machines tbody tr:hover td{background:hsl(var(--primary) / 4%);}
 .b3-cells-reference .b3-cells-catalog-filters input,.b3-cells-reference .b3-cells-catalog-filters>span{font-size:13px;}.b3-cells-reference .cells-kpi-card p,.b3-cells-reference .b3-kpi-caption,.b3-cells-reference .cells-tab{font-size:13px;}
+/* Leitura e toque nas referências de pessoas (estavam em 10 e 11 px, com botões de 30 px). */
+.b3-people-reference .b3-reference-table{font-size:13px;}.b3-people-reference .b3-reference-tabs button{font-size:13px;}.b3-people-reference .b3-reference-panel>header p{font-size:13px;}.b3-people-reference .b3-reference-information{font-size:13px;}
+.b3-people-reference .b3-reference-panel-compact h2{font-size:15px;}.b3-people-reference .b3-reference-panel-compact>header p,.b3-people-reference .b3-reference-panel-compact .b3-reference-table,.b3-people-reference .b3-reference-panel-compact .b3-reference-pager{font-size:12.5px;}.b3-people-reference .b3-reference-panel>header>button,.b3-people-reference .b3-reference-panel-compact>header>button{height:38px;font-size:13px;padding-inline:14px;}

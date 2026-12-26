@@ -104,7 +104,12 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
   });
   const active = MACHINE_SHIFTS.map((_, index) => hoursOf(cell, index) > 0);
   // Mesmo nome na mesma célula (maiúscula, acento e espaço não contam): avisa antes de gravar e leva ao cadastro que existe.
-  const teamSize = team ? workstationTeam(team.operators, machine?.id || createdId.current).filter(({ operator }) => !teamChange.remove.includes(operator.id)).length + teamChange.add.length : 0;
+  const staying = team ? workstationTeam(team.operators, machine?.id || createdId.current).filter(({ operator }) => !teamChange.remove.includes(operator.id) && !teamChange.add.some((item) => item.id === operator.id)) : [];
+  const teamSize = staying.length + (form.active ? teamChange.add.length : 0);
+  // Posto que muda de célula leva a equipe: sem isso, a coleta da célula nova recusava quem trabalha nele.
+  const moving = Boolean(machine) && Boolean(cell) && cellKey(machine.cell_name) !== cellKey(form.cell);
+  // O banco só liga pessoas a posto em uso; fora de uso, a equipe fica como está até ele voltar.
+  const teamPlan = !form.active ? NO_TEAM_CHANGE : moving ? { ...teamChange, add: [...staying.map(({ operator, principal }) => ({ id: operator.id, principal })), ...teamChange.add] } : teamChange;
   const twin = cell && form.name.trim() ? findSameWorkstation(machines, { name: form.name, cell_name: cell.name }, [machine?.id, createdId.current]) || problem?.existing || null : null;
   const visible = (values) => values.map((value, index) => active[index] ? value : null);
   const preview = { target: visible(shiftValues('target', 'target', (index) => hoursOf(cell, index))), real: visible(shiftValues('real', 'capacity', (index) => hoursOf(cell, index))),
@@ -164,11 +169,12 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
         }
       }
       if (useMachines !== (cell.goal_mode === 'machines')) await updateCellMode(cell.id, { goal_mode: useMachines ? 'machines' : 'cell' });
-      const teamChanged = teamChange.add.length + teamChange.remove.length;
-      const result = teamChanged && id ? await saveTeam({ operators: team.operators, cellId: cell.id, machineId: id, ...teamChange }) : { saved: [], failed: [] };
+      const teamChanged = teamPlan.add.length + teamPlan.remove.length;
+      const result = teamChanged && id ? await saveTeam({ operators: team.operators, cellId: cell.id, machineId: id, ...teamPlan,
+        cellOfMachine: Object.fromEntries(machines.map((item) => [item.id, cells.find((owner) => cellKey(owner.name) === cellKey(item.cell_name))?.id])) }) : { saved: [], failed: [] };
       if (result.failed.length) {
         const waiting = new Set(result.failed.map(({ operator }) => operator.id));
-        setTeamChange({ add: teamChange.add.filter((item) => waiting.has(item.id)), remove: teamChange.remove.filter((item) => waiting.has(item)) });
+        setTeamChange({ add: teamPlan.add.filter((item) => waiting.has(item.id)), remove: teamPlan.remove.filter((item) => waiting.has(item)) });
         setProblem({ message: `${name} foi salva, mas a equipe ficou incompleta. ${result.failed.map(({ operator, message }) => `${operator.name}: ${message}`).join(' ')}` });
         await onSaved?.({ team: result.saved.length > 0 });
         return;
@@ -210,9 +216,9 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
           {twin && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-100">
             <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1"><strong>{twin.name}</strong> já está cadastrada em {cell.name}{twin.active === false ? ', fora de uso' : ''}.</span>
-            {onEditExisting && <Button type="button" size="sm" variant="outline" onClick={() => onEditExisting(machines.find((item) => item.id === twin.id) || twin)}>{twin.active === false ? 'Abrir e pôr em uso' : 'Abrir este cadastro'}</Button>}
+            {onEditExisting && <Button type="button" size="sm" variant="outline" onClick={() => onEditExisting(machines.find((item) => item.id === twin.id) || twin, { activate: twin.active === false })}>{twin.active === false ? 'Abrir e pôr em uso' : 'Abrir este cadastro'}</Button>}
           </div>}
-          {machine && cellKey(machine.cell_name) !== cellKey(form.cell) && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">{machine.name} sai de {machine.cell_name} e vai para {form.cell}. As metas acompanham, e na Capacidade passa a contar na etapa da nova célula.</p>}
+          {moving && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">{machine.name} sai de {machine.cell_name} e vai para {form.cell}. As metas acompanham, e na Capacidade passa a contar na etapa da nova célula.{form.active && staying.length > 0 && ` A equipe (${staying.length} ${staying.length === 1 ? 'pessoa' : 'pessoas'}) vai junto e continua liberada em ${machine.cell_name}.`}{!team && ' Peça a quem cuida dos colaboradores para liberar a equipe na nova célula.'}</p>}
           <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"><span><strong className="block text-xs">Em uso</strong><span className="text-xs text-muted-foreground">Fora de uso, não aparece na coleta, não soma na meta e sai do cálculo da Capacidade.</span></span>
             <Switch aria-label="Em uso" checked={form.active} onCheckedChange={(value) => setForm((current) => ({ ...current, active: value }))} /></label>
         </fieldset>
@@ -252,7 +258,8 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
           {!useMachines && othersCount > 0 && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">Na sequência, lance a produção da célula só no último posto. Se cada etapa precisa do próprio apontamento, use uma célula por etapa: a mesma peça lançada em três postos da mesma célula conta três vezes.</p>}
         </fieldset>}
 
-        {team && cell && <fieldset className="machine-section" disabled={!canEdit || saving}>
+        {team && cell && !form.active && <p className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">Posto fora de uso: ligue “Em uso” para montar a equipe dele.</p>}
+        {team && cell && form.active && <fieldset className="machine-section" disabled={!canEdit || saving}>
           <legend><b className="machine-step" aria-hidden="true">4</b><Users className="size-4" aria-hidden="true" />Equipe do posto<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
           <p className="text-xs text-muted-foreground">Quem entra aqui já fica liberado na coleta desta célula e na escala da Capacidade, no turno do cadastro dele.</p>
           <WorkstationTeamField operators={team.operators} loading={team.loading} error={team.error} machineId={machine?.id || createdId.current} machineName={form.name.trim()} value={teamChange} onChange={setTeamChange} disabled={!canEdit || saving} />

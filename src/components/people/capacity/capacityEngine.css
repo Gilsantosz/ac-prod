@@ -307,3 +307,15 @@
   .capacity-metric-value { font-size:22px; }
   .capacity-metric-caption { font-size:11px; }
 }
+
+/* Calendário de ausências: tocar num dia abre os tipos, sem depender do teclado. */
+.absence-picker { position:sticky; bottom:12px; z-index:20; display:grid; gap:12px; padding:14px 16px 16px; border:1px solid hsl(var(--primary) / 35%); border-radius:18px; background:hsl(var(--card)); box-shadow:0 18px 44px -18px rgb(15 40 90 / 45%); }
+.absence-picker header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.absence-picker header p { display:grid; gap:2px; margin:0; font-size:14.5px; }
+.absence-picker header span { font-size:13px; color:hsl(var(--muted-foreground)); }
+.absence-picker > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:8px; }
+.absence-picker > div button { display:flex; align-items:center; gap:10px; min-height:46px; padding:6px 12px 6px 8px; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--background)); font-size:14px; font-weight:600; text-align:left; transition:border-color .15s, background .15s; }
+.absence-picker > div button:hover { border-color:hsl(var(--primary)); background:hsl(var(--primary) / 6%); }
+.absence-picker > div button:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:2px; }
+.absence-picker > div button > span { display:grid; place-items:center; width:30px; height:30px; flex-shrink:0; border-radius:9px; font-size:13px; font-weight:800; color:#0b1220; }
+@media (max-width:640px) { .absence-picker > div { grid-template-columns:1fr 1fr; } .absence-picker { bottom:76px; } }

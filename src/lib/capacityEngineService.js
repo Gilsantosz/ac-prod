@@ -416,6 +416,7 @@ const ERROR_MESSAGES = {
   CAP_ACCESS_DENIED: "Seu perfil não tem permissão para esta ação de capacidade neste setor.",
   HR_ACCESS_DENIED: "Seu perfil não tem acesso a capacidade neste setor.",
   CAP_SECTOR_REQUIRED: "Selecione um setor para consultar a capacidade.",
+  CAP_ALREADY_MOVED: "Esta pessoa já foi remanejada para este posto neste dia e turno. Atualize o painel para ver a escala nova.",
   CAP_STALE_REVISION: "Outra pessoa alterou este cadastro enquanto você editava. Atualize e confira antes de salvar de novo.",
   CAP_IDEMPOTENCY_CONFLICT: "Este envio já foi usado com outros dados. Atualize a página e salve novamente.",
   CAP_MACHINE_OUTSIDE_SECTOR: "A máquina escolhida não pertence às células deste setor.",

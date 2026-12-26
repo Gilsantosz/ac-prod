@@ -196,6 +196,7 @@ export async function deleteCell(id) {
     .delete()
     .eq('id', id)
     .select('id');
+  if (error?.code === '23503') throw new CellInUseError(inUseReasons(error, 'CELL_IN_USE'));
   if (error) throw error;
   // Se nenhuma linha foi retornada, o RLS bloqueou silenciosamente a exclusão
   if (!data || data.length === 0) {
@@ -300,8 +301,17 @@ export class MachineInUseError extends Error {
   }
 }
 
-function machineInUseReasons(error) {
-  if (error?.hint !== 'MACHINE_IN_USE') return [];
+/** Célula com máquinas, produção ou pessoas: a tela mostra os motivos e oferece desativar. */
+export class CellInUseError extends Error {
+  constructor(reasons = []) {
+    super('Esta célula está em uso no LeoFlow. Desative a célula em vez de excluir.');
+    this.name = 'CellInUseError';
+    this.reasons = reasons;
+  }
+}
+
+function inUseReasons(error, hint) {
+  if (error?.hint !== hint) return [];
   try {
     const reasons = JSON.parse(error.details);
     return Array.isArray(reasons) ? reasons : [];
@@ -316,7 +326,7 @@ export async function deleteWorkstation(id) {
     .delete()
     .eq('id', id)
     .select('id');
-  if (error?.code === '23503') throw new MachineInUseError(machineInUseReasons(error));
+  if (error?.code === '23503') throw new MachineInUseError(inUseReasons(error, 'MACHINE_IN_USE'));
   if (error) throw error;
   // Nenhuma linha devolvida: a regra de acesso barrou a exclusão sem avisar.
   if (!data?.length) {

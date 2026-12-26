@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Plus, Save, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -304,6 +305,7 @@ function PeopleCalendarEditor({ record, workspace, onClose }) {
                 },
                 expectedRevision: record?.revision,
               });
+              toast.success(`Calendário ${name.trim()} salvo com ${days.length} ${days.length === 1 ? "dia" : "dias"}.`);
               onClose();
             } catch (failure) {
               setError(

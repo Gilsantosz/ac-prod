@@ -154,7 +154,7 @@ describe('cadastro único de máquina', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Homag 1 já está cadastrada em Bordo, fora de uso.');
       expect(screen.getByRole('button', { name: 'Cadastrar' })).toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: 'Abrir e pôr em uso' }));
-      expect(onEditExisting).toHaveBeenCalledWith(off);
+      expect(onEditExisting).toHaveBeenCalledWith(off, { activate: true });
       expect(mocks.create).not.toHaveBeenCalled();
     });
 
@@ -169,6 +169,27 @@ describe('cadastro único de máquina', () => {
       expect(mocks.goal).not.toHaveBeenCalled();
       expect(mocks.toast.success).toHaveBeenCalledWith('Conferência cadastrada em Bordo. Equipe: 1 pessoa.');
       expect(onSaved).toHaveBeenCalledWith({ team: true, cell: 'bordo' });
+    });
+
+    it('mudar o posto de célula leva a equipe dele', async () => {
+      const saveTeam = vi.fn(async () => ({ saved: [], failed: [] })), other = { ...packaging, id: 'sep', name: 'Separação', sourceName: 'Separação' };
+      const members = [{ ...operators[0], primary_machine_id: 'p2', primary_cell_id: 'emb' }, { ...operators[1], machine_assignments: [{ machine_id: 'p2', active: true }] }];
+      embalagem({ cells: [packaging, other], team: { operators: members }, saveTeam });
+      fireEvent.change(screen.getByLabelText('Célula da máquina'), { target: { value: 'Separação' } });
+      expect(screen.getByText(/A equipe \(2 pessoas\) vai junto/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+      await waitFor(() => expect(saveTeam).toHaveBeenCalledWith(expect.objectContaining({ cellId: 'sep', machineId: 'p2', add: [{ id: 'a', principal: true }, { id: 'b', principal: false }] })));
+    });
+
+    it('posto fora de uso é salvo sem mexer na equipe', async () => {
+      const saveTeam = vi.fn(), member = { ...operators[0], primary_machine_id: 'p2', primary_cell_id: 'emb' };
+      embalagem({ cells: [packaging, { ...packaging, id: 'sep', name: 'Separação', sourceName: 'Separação' }], team: { operators: [member] }, saveTeam });
+      fireEvent.click(screen.getByRole('switch', { name: 'Em uso' }));
+      fireEvent.change(screen.getByLabelText('Célula da máquina'), { target: { value: 'Separação' } });
+      expect(screen.getByText(/ligue “Em uso” para montar a equipe/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('p2', expect.objectContaining({ active: false })));
+      expect(saveTeam).not.toHaveBeenCalled();
     });
 
     it('se parte da equipe falhar, o posto fica salvo, a janela explica e salvar de novo não duplica', async () => {

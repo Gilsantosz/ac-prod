@@ -28,4 +28,10 @@ describe('equipe do posto', () => {
     expect(saved.map((item) => item.id)).toEqual(['c', 'a']);
     expect(failed).toEqual([expect.objectContaining({ operator: expect.objectContaining({ id: 'b' }), message: expect.stringMatching(/Outra pessoa alterou/) })]);
   });
+  it('quem está ligado a uma máquina desativada ou que mudou de célula consegue entrar no posto novo', async () => {
+    const save = vi.fn(async () => ({}));
+    const stuck = person('a', { primary_machine_id: 'm2', machine_assignments: [{ machine_id: 'm2', active: true, production_machines: { name: 'Serra', active: false } }, { machine_id: 'm3', active: true, production_machines: { name: 'Prensa', active: true } }] });
+    await saveWorkstationTeam({ operators: [stuck], cellId: 'c1', machineId: 'm9', add: [{ id: 'a', principal: false }], cellOfMachine: { m3: 'c7' }, save });
+    expect(save).toHaveBeenCalledWith('a', expect.objectContaining({ primary_machine_id: null, machine_ids: ['m3', 'm9'], cell_ids: ['c1', 'c7'] }));
+  });
 });
