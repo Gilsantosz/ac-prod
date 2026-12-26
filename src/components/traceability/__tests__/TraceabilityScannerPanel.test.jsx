@@ -178,7 +178,7 @@ describe('TraceabilityScannerPanel', () => {
     const { onRead } = renderPanel({ mode: 'manual' });
 
     await user.type(screen.getByLabelText('Identificação produtiva'), '09950001');
-    await user.click(screen.getByText('Confirmo que conferi os 8 dígitos informados.'));
+    await user.click(screen.getByText('Confirmo que conferi o código informado.'));
     await user.click(screen.getByRole('button', { name: 'Confirmar baixa manual' }));
 
     await waitFor(() => expect(onRead).toHaveBeenCalledOnce());
@@ -188,5 +188,91 @@ describe('TraceabilityScannerPanel', () => {
       confirmed: true,
       expectedCodeLength: 8,
     }));
+  });
+
+  describe('código MARCENARIA- de peça sem etiqueta física', () => {
+    const joinery = 'MARCENARIA-16033-147418-TAMP18-00002704';
+
+    function scanBurst(input, code, stepMs = 4) {
+      let clock = 1000;
+      const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      for (let index = 1; index <= code.length; index += 1) {
+        clock += stepMs;
+        fireEvent.change(input, { target: { value: code.slice(0, index) } });
+      }
+      return now;
+    }
+
+    it('registra o código inteiro quando a rajada do leitor termina, sem Enter', async () => {
+      const { onRead } = renderPanel();
+      const input = screen.getByLabelText('Identificação produtiva');
+
+      const now = scanBurst(input, joinery);
+      expect(input).toHaveValue(joinery);
+      expect(onRead).not.toHaveBeenCalled();
+      expect(screen.queryByText(/excedeu o limite/i)).not.toBeInTheDocument();
+      now.mockRestore();
+
+      await waitFor(() => expect(onRead).toHaveBeenCalledOnce());
+      expect(onRead.mock.calls[0][0]).toMatchObject({
+        rawValue: joinery,
+        readerType: 'keyboard_barcode',
+        exactDigitCapture: false,
+        expectedCodeLength: null,
+      });
+      await waitFor(() => expect(input).toHaveValue(''));
+    });
+
+    it('registra na hora quando o leitor envia Enter e não duplica depois', async () => {
+      const user = userEvent.setup();
+      const { onRead } = renderPanel();
+      const input = screen.getByLabelText('Identificação produtiva');
+
+      await user.type(input, `${joinery.toLowerCase()}{Enter}`);
+
+      await waitFor(() => expect(onRead).toHaveBeenCalledOnce());
+      expect(onRead.mock.calls[0][0].rawValue).toBe(joinery);
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+      expect(onRead).toHaveBeenCalledOnce();
+    });
+
+    it('digitação lenta no modo scanner não registra sozinha: pede Enter', async () => {
+      const { onRead } = renderPanel();
+      const input = screen.getByLabelText('Identificação produtiva');
+
+      const now = scanBurst(input, 'MARCENARIA-16033-147418-TAMP18', 150);
+      now.mockRestore();
+
+      expect(await screen.findByText(/pressione Enter/i)).toBeInTheDocument();
+      expect(onRead).not.toHaveBeenCalled();
+      fireEvent.submit(input.closest('form'));
+      await waitFor(() => expect(onRead).toHaveBeenCalledOnce());
+      expect(onRead.mock.calls[0][0].rawValue).toBe('MARCENARIA-16033-147418-TAMP18');
+    });
+
+    it('não registra código gerado incompleto', async () => {
+      const { onRead } = renderPanel();
+      const input = screen.getByLabelText('Identificação produtiva');
+
+      scanBurst(input, 'MARCENARIA-16033-147418').mockRestore();
+      fireEvent.submit(input.closest('form'));
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+      expect(onRead).not.toHaveBeenCalled();
+    });
+
+    it('aceita o código na baixa manual com confirmação', async () => {
+      const user = userEvent.setup();
+      const { onRead } = renderPanel({ mode: 'manual' });
+      const input = screen.getByLabelText('Identificação produtiva');
+
+      expect(input).toHaveAttribute('inputmode', 'text');
+      expect(input).not.toHaveAttribute('pattern');
+      await user.type(input, joinery);
+      await user.click(screen.getByText('Confirmo que conferi o código informado.'));
+      await user.click(screen.getByRole('button', { name: 'Confirmar baixa manual' }));
+
+      await waitFor(() => expect(onRead).toHaveBeenCalledOnce());
+      expect(onRead).toHaveBeenCalledWith(expect.objectContaining({ rawValue: joinery, readerType: 'manual', confirmed: true }));
+    });
   });
 });
