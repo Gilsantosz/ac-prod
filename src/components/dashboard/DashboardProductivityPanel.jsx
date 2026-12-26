@@ -7,10 +7,11 @@ import { normalizeRuleText } from '@/lib/productionUnitRules';
 
 const percentage = (value) => value == null ? '—' : `${formatMetric(value)}%`;
 
-export default function DashboardProductivityPanel({ analysis, cells: registeredCells = [], status, productivity, kiosk = false, qualityRecords = [], qualityStatus = 'unavailable' }) {
+export default function DashboardProductivityPanel({ analysis, cells: registeredCells = [], status, productivity, oee = null, kiosk = false, qualityRecords = [], qualityStatus = 'unavailable' }) {
   const model = useMemo(() => productivity || buildDashboardProductivity(analysis, { cells: registeredCells, status }), [productivity, analysis, registeredCells, status]);
   const nonconformities = useMemo(() => summarizeDashboardNonconformities(qualityRecords, qualityStatus), [qualityRecords, qualityStatus]);
-  const { overall = {}, methodology = [] } = model;
+  // O mesmo OEE da página OEE quando os registros de paradas, reprovas e máquinas já chegaram.
+  const overall = oee?.overall || model.overall || {}, methodology = oee?.methodology || model.methodology || [];
   const cells = useMemo(() => {
     const cellName = (value) => normalizeRuleText(value).replace(/\s+/g, ' ');
     const rows = (model.cells || []).map((cell) => ({ ...cell, nc: nonconformities.cells.find((nc) => nc.key === cellName(cell.cell)) }));
@@ -31,7 +32,7 @@ export default function DashboardProductivityPanel({ analysis, cells: registered
         <div className="rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/10 via-transparent to-emerald-500/10 p-5">
           <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">OEE produtivo</p>
           <p className={`${kiosk ? 'text-6xl' : 'text-5xl'} mt-3 font-semibold tabular-nums tracking-tight text-foreground`}>{percentage(overall.oee)}</p>
-          <p className="mt-2 text-xs text-muted-foreground">{overall.comparableGroups || 0} de {overall.totalGroups || 0} turnos com base completa</p>
+          <p className="mt-2 text-xs text-muted-foreground">{overall.comparableGroups || 0} de {overall.totalGroups || 0} turnos {oee ? `de célula na conta${overall.estimated ? ' · estimado' : ''}` : 'com base completa'}</p>
           {!overall.available && <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">{overall.reasons?.[0] || 'Sem base de produção para o recorte selecionado.'}</p>}
           <dl className="mt-5 space-y-3">
             {factors.map(([label, value]) => <div key={label} className="flex items-center justify-between gap-3 text-sm">

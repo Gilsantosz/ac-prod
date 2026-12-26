@@ -62,7 +62,7 @@ describe("relatório da página Capacidade", () => {
     expect(machines.columns.filter((c) => c.pdf).length).toBeLessThanOrEqual(10);
     expect(machines.rows).toEqual([
       expect.objectContaining({ machine: "Biesse 1", stage: "Corte", operators: "Ana", coverage: 1, available: 3000, nominal: 3000, loss: 0, bottleneck: "Não", rate_source: "taxa do tipo" }),
-      expect.objectContaining({ machine: "Homag", stage: "Colagem de borda", operators: "Bruno", coverage: 0, available: 0, nominal: 625, loss: 625, bottleneck: "Sim", rate_source: "sem taxa" }),
+      expect.objectContaining({ machine: "Homag", stage: "Colagem de borda", operators: "Bruno", coverage: 0, available: 0, nominal: 625, loss: 625, bottleneck: "Sim", rate_source: "sem meta" }),
       expect.objectContaining({ machine: "Homag 2", operators: "Sem operador na escala", coverage: 1, loss: 0, bottleneck: "Sim" }),
     ]);
     expect(stages).toMatchObject({ id: "stages", sheet: "analysis" });

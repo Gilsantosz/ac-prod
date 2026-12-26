@@ -4,6 +4,7 @@
 // o que já existe e o que precisa de correção, e o diálogo envia linha a linha.
 import { generateOperatorLogin } from '@/lib/peopleOperatorLink';
 import { officialShiftTimes } from '@/lib/shiftClock';
+import { decodeCsv } from '@/lib/csvText';
 
 export const IMPORT_LIMIT = 500;
 export const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
@@ -78,7 +79,8 @@ const fileBuffer = (file) => (typeof file.arrayBuffer === 'function' ? file.arra
 export async function readOperatorWorkbook(file, { loadSpreadsheet = () => import('xlsx') } = {}) {
   const XLSX = await loadSpreadsheet();
   const buffer = await fileBuffer(file);
-  const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+  // CSV lido como texto: mantém os acentos do cabeçalho e o zero à esquerda da matrícula.
+  const workbook = /\.csv$/i.test(file.name || '') ? XLSX.read(decodeCsv(buffer), { type: 'string', raw: true }) : XLSX.read(buffer, { type: 'array', cellDates: true });
   let headerOnly = false;
   for (const name of workbook.SheetNames) {
     const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, raw: true, defval: '' });

@@ -1,7 +1,9 @@
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
   Copy,
+  FileDown,
   Save,
   Upload,
   CheckCircle2,
@@ -10,10 +12,10 @@ import {
   Target,
   Info,
 } from 'lucide-react';
-import {
-  readGoalSpreadsheet,
-  importedGoalDate,
-} from '@/lib/goalSpreadsheetImport';
+import { goalSheetTemplate, goalsFromSheet, plain, readGoalSpreadsheet } from '@/lib/goalSpreadsheetImport';
+import { brNumber, withoutThousands } from '@/lib/brNumber';
+import { downloadBlob } from '@/lib/reportBranding';
+import GoalSheetCheck from '@/components/daily/GoalSheetCheck';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -48,20 +50,7 @@ const UNITS = [
   PRODUCTION_UNITS.COVERS,
 ];
 const clean = (value) => String(value ?? '').trim();
-const number = (value) =>
-  Math.max(0, Number(String(value ?? '').replace(',', '.')) || 0);
-function normalizeColumn(value) {
-  return clean(value)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
-function pick(row, aliases) {
-  const entry = Object.entries(row).find(([key]) =>
-    aliases.includes(normalizeColumn(key)),
-  );
-  return entry ? entry[1] : '';
-}
+const number = (value) => Math.max(0, brNumber(value) ?? 0);
 
 export default function DailyGoalEditor({
   date,
@@ -88,6 +77,7 @@ export default function DailyGoalEditor({
   const [loadError, setLoadError] = useState(null);
   const [existingGoalId, setExistingGoalId] = useState(null);
   const [inheritedGoalDate, setInheritedGoalDate] = useState(null);
+  const [sheet, setSheet] = useState(null);
   const canEditGoals = !isOperatorLoggedIn && (!Object.hasOwn(user?.permissions || {}, 'view_cells') || user.permissions.view_cells === true)
     && hasUserPermission(user, 'manage_cells', 'manage_goals');
   const selectedUnit = unit || inferred.unit;
@@ -148,7 +138,7 @@ export default function DailyGoalEditor({
       const data = rows.find(
         (r) =>
           getCanonicalCellKey(r.cell_name || r.area_name) === canonicalTarget &&
-          normalizeColumn(r.shift) === normalizeColumn(shift),
+          plain(r.shift) === plain(shift),
       );
       if (data) {
         const isExactDate = data.date === date;
@@ -182,6 +172,11 @@ export default function DailyGoalEditor({
     const finalCell = clean(cellName);
     if (!finalCell) {
       toast.error('Selecione uma célula para salvar a meta.');
+      return;
+    }
+    // Campo vazio gravava meta zero sem avisar e a célula passava a constar como "com meta".
+    if (clean(target) === '' || !(number(target) > 0)) {
+      toast.error('Informe a meta da célula, maior que zero. Para tirar uma meta, use Excluir na lista de metas vigentes.');
       return;
     }
     setSaving(true);
@@ -232,7 +227,7 @@ export default function DailyGoalEditor({
       toast.error(
         /row-level security policy|permission denied/i.test(error.message || '')
           ? 'Acesso Restrito: Seu perfil de usuário não possui permissão no banco de dados para alterar metas.'
-          : `Não foi possível salvar a meta: ${error.message}`,
+          : `Não foi possível salvar a meta: ${friendlyErrorMessage(error)}`,
       );
     } finally {
       setSaving(false);
@@ -272,11 +267,29 @@ export default function DailyGoalEditor({
       await onSaved?.();
       await loadExistingGoal();
     } catch (error) {
-      toast.error(`Falha ao duplicar metas: ${error.message}`);
+      toast.error(`Não foi possível duplicar as metas: ${friendlyErrorMessage(error)}`);
     } finally {
       setSaving(false);
     }
   };
+
+  const saveSheetGoals = async (goals) => {
+    const { error } = await supabase
+      .from('production_daily_goals')
+      .upsert(goals, { onConflict: 'date,shift,cell_name,metric_unit' });
+    if (error) throw error;
+    setSheet(null);
+    toast.success(goals.length === 1 ? '1 meta importada.' : `${goals.length} metas importadas.`);
+    await onSaved?.();
+    await loadExistingGoal();
+  };
+  const importValidGoals = async () => {
+    setSaving(true);
+    try { await saveSheetGoals(sheet.goals); }
+    catch (error) { toast.error(`Não foi possível importar as metas: ${friendlyErrorMessage(error)}`); }
+    finally { setSaving(false); }
+  };
+  const downloadTemplate = () => downloadBlob(new Blob([goalSheetTemplate({ cells: activeCells, date })], { type: 'text/csv;charset=utf-8' }), `modelo-de-metas-${date}.csv`);
 
   const importGoals = async (event) => {
     if (!canEditGoals || loadingGoal || loadError) return;
@@ -284,49 +297,19 @@ export default function DailyGoalEditor({
     event.target.value = '';
     if (!file) return;
     setSaving(true);
+    setSheet(null);
     try {
       const { rows, date1904 } = await readGoalSpreadsheet(file);
-      const payload = rows
-        .map((row) => {
-          const cell = clean(
-            pick(row, ['celula', 'célula', 'area', 'área', 'cell']),
-          );
-          const metricUnit = normalizeProductionUnit(
-            pick(row, ['unidade', 'unit', 'metric_unit']) ||
-              getProductionMetricRule({ cell }).unit,
-          );
-          const metricRule = getProductionMetricRule({
-            cell,
-            metric_unit: metricUnit,
-          });
-          return {
-            date: importedGoalDate(pick(row, ['data', 'date']), date, {
-              date1904,
-            }),
-            shift: clean(pick(row, ['turno', 'shift'])) || shift,
-            cell_name: cell,
-            area_name: clean(pick(row, ['area', 'área'])) || cell,
-            metric_unit: metricUnit,
-            metric_unit_label: getUnitLabel(metricUnit),
-            metric_name: metricRule.metricName,
-            capacity: number(pick(row, ['capacidade', 'capac', 'capacity'])),
-            target: number(pick(row, ['meta', 'target'])),
-          };
-        })
-        .filter((row) => row.cell_name);
-      if (!payload.length) {
-        toast.error('Não encontrei linhas de metas na planilha.');
+      const checked = goalsFromSheet(rows, { cells: activeCells, date, shift, date1904 });
+      if (!checked.goals.length && !checked.problems.length) {
+        toast.error('Não encontrei linhas de metas na planilha.', { description: 'Baixe o modelo: ele já vem com as células e os turnos deste setor.' });
         return;
       }
-      const { error } = await supabase
-        .from('production_daily_goals')
-        .upsert(payload, { onConflict: 'date,shift,cell_name,metric_unit' });
-      if (error) throw error;
-      toast.success(`${payload.length} meta(s) importada(s).`);
-      await onSaved?.();
-      await loadExistingGoal();
+      // Com qualquer linha errada, nada é gravado antes de a pessoa ver o que está errado.
+      if (checked.problems.length) return setSheet({ ...checked, file: file.name });
+      await saveSheetGoals(checked.goals);
     } catch (error) {
-      toast.error(`Falha ao importar metas: ${error.message}`);
+      toast.error(`Não foi possível importar as metas: ${friendlyErrorMessage(error)}`);
     } finally {
       setSaving(false);
     }
@@ -489,7 +472,7 @@ export default function DailyGoalEditor({
             aria-label="Capacidade da meta"
             disabled={fieldsDisabled}
             value={capacity}
-            onChange={(event) => setCapacity(event.target.value)}
+            onChange={(event) => setCapacity(withoutThousands(event.target.value))}
             placeholder="0"
             className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
           />
@@ -503,7 +486,7 @@ export default function DailyGoalEditor({
             data-goal-target="true"
             disabled={fieldsDisabled}
             value={target}
-            onChange={(event) => setTarget(event.target.value)}
+            onChange={(event) => setTarget(withoutThousands(event.target.value))}
             placeholder="0"
             className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
           />
@@ -550,6 +533,15 @@ export default function DailyGoalEditor({
           >
             <Upload className="w-4 h-4" /> Importar planilha
           </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={downloadTemplate}
+            disabled={!activeCells.length}
+            className="gap-2 rounded-xl h-10 text-xs font-semibold text-primary"
+          >
+            <FileDown className="w-4 h-4" /> Baixar modelo
+          </Button>
           <input
             ref={fileRef}
             type="file"
@@ -559,6 +551,7 @@ export default function DailyGoalEditor({
             disabled={fieldsDisabled}
           />
         </div>
+        {sheet ? <GoalSheetCheck sheet={sheet} saving={saving} onImport={importValidGoals} onChooseAnother={() => fileRef.current?.click()} onClose={() => setSheet(null)} /> : null}
       </CardContent>
     </Card>
   );

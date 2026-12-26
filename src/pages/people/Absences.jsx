@@ -236,7 +236,9 @@ function AbsencePage() {
       ) : <>
         {operatorOutsideTeam && (
           <Notice warning title="Essa pessoa não está na equipe que você acompanha aqui">
-            <p>A Capacidade mostra todo o setor, mas em Ausências você registra só os colaboradores da sua equipe. Peça o registro ao gestor da equipe dessa pessoa ou a um administrador.</p>
+            {permissions.manage_hr_records === true
+              ? <p>Falta o cadastro de colaborador (matrícula e empresa) deste operador neste setor. <Link className="people-absence-link" to="/operadores">Completar em Operadores</Link> e registre a ausência de novo.</p>
+              : <p>A Capacidade mostra todo o setor, mas em Ausências você registra só os colaboradores da sua equipe. Peça o registro ao gestor da equipe dessa pessoa ou a um administrador.</p>}
             <button type="button" className="people-absence-link" onClick={() => filters.setFilters({ operator: '' })}>Ver todas as ausências da equipe</button>
           </Notice>
         )}

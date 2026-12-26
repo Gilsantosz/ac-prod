@@ -528,3 +528,17 @@
 /* Aba "Células, máquinas e metas" dentro da Capacidade: sem cabeçalho nem margens de página. */
 .cells-goals-page.b3-cells-reference.cells-goals-embedded { padding: 0; }
 .cells-goals-embedded .b3-cells-header-controls { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; width: 100%; }
+
+/* Cadastro de máquina/posto: seções numeradas e resumo do que vai ser salvo sempre à vista. */
+/* Coluna que pode encolher e nome que quebra: posto com nome comprido não empurra os campos para fora da janela no celular. */
+.machine-form { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.machine-form :is(p,strong,small) { overflow-wrap:anywhere; }
+.machine-section { min-width:0; display:grid; gap:12px; margin:0; padding:16px; border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); }
+.machine-section > legend { float:left; display:flex; align-items:center; gap:8px; width:100%; padding:0; font-size:14.5px; font-weight:700; letter-spacing:-.01em; }
+.machine-section > legend > svg { color:hsl(var(--muted-foreground)); }
+.machine-step { display:grid; place-items:center; width:24px; height:24px; border-radius:999px; font-size:12.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,#2271ff,#0b3fb0); }
+.machine-section:focus-within { border-color:hsl(217 100% 48% / 45%); box-shadow:0 0 0 3px hsl(217 100% 48% / 9%); }
+.machine-footer { position:sticky; bottom:-24px; z-index:2; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; margin:0 -24px -24px; padding:14px 24px; border-top:1px solid hsl(var(--border)); background:hsl(var(--background)); }
+.machine-footer p { flex:1 1 240px; margin:0; font-size:13px; line-height:1.4; color:hsl(var(--muted-foreground)); }
+.machine-footer p strong { color:hsl(var(--foreground)); }
+@media (max-width:640px) { .machine-section { padding:13px 12px; } .machine-form .machine-section table :is(th,td) { padding:.6rem .35rem; } .machine-footer button { flex:1; min-height:44px; } }

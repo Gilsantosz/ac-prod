@@ -3,6 +3,7 @@ import { Factory } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 import { manualReportMachineCandidates } from '@/lib/manualReportMachines';
 
 /** Traz para o cadastro as máquinas que já aparecem no relatório manual, cada uma
@@ -22,7 +23,7 @@ export default function ManualReportMachineImport({ cells, machines, canEdit, cr
     let created = 0;
     for (const item of missing.filter((candidate) => chosen.has(candidate.key))) {
       try { await createMachine({ name: item.name, cell_name: item.cell_name, metric_unit: item.metric_unit, active: true }); created++; }
-      catch (error) { failed.push(`${item.name}: ${error?.message || 'erro'}`); }
+      catch (error) { failed.push(`${item.name}: ${friendlyErrorMessage(error)}`); }
     }
     setSaving(false); setSelected(null);
     if (created) toast.success(`${created} ${created === 1 ? 'máquina cadastrada' : 'máquinas cadastradas'}. Use “Informar capacidade” em cada uma.`);

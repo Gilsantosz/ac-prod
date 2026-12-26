@@ -38,6 +38,13 @@ describe('leitura da planilha', () => {
     expect(parseClock(parsed.rows[0].start)).toBe('06:00');
   });
 
+  it.each([['Google Planilhas (UTF-8 sem marca)', (text) => new TextEncoder().encode(text)], ['Excel em português (Windows-1252)', (text) => Uint8Array.from([...text].map((c) => c.charCodeAt(0)))]])('lê o CSV do %s com acentos e zero à esquerda', async (_, encode) => {
+    const bytes = encode('Nome;Matrícula;Célula;Turno;Entrada\nJoão Conceição;00123;Furação;1;06:00\n');
+    const parsed = await readOperatorWorkbook({ name: 'equipe.CSV', arrayBuffer: async () => bytes }, { loadSpreadsheet: async () => XLSX });
+    expect(parsed.error).toBeUndefined();
+    expect(parsed.rows).toEqual([{ line: 2, name: 'João Conceição', corporate_id: '00123', cell: 'Furação', shift: '1', start: '06:00' }]);
+  });
+
   it('entende turno, horário e matrícula escritos de vários jeitos', () => {
     expect(['1º Turno', '1° turno', 'T2', '2', 'Turno 3', 'segundo', '2o turno'].map(parseShift)).toEqual(['1º Turno', '1º Turno', '2º Turno', '2º Turno', '3º Turno', '2º Turno', '2º Turno']);
     expect(parseShift('comercial')).toBeNull();

@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { fetchProductionEntriesRange } from '@/lib/dailySummaryData';
-import { analyzeGoalProgress, fetchGoalProgressContext } from '@/lib/goalProgress';
+import { analyzeGoalProgress } from '@/lib/goalProgress';
+import { applyMachineGoals, fetchMachineAwareGoals } from '@/lib/machineGoalContext';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { profileAuthorizationRevision } from '@/lib/profileAuthorizationRevision';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
@@ -129,7 +130,7 @@ export async function fetchPeopleDashboardProduction(options = {}) {
     const [entries, context] = await Promise.all([
       (options.readProduction || fetchProductionEntriesRange)(options.from, options.to,
         { signal, columns: PEOPLE_DASHBOARD_PRODUCTION_COLUMNS }),
-      (options.readGoals || fetchGoalProgressContext)(options.from, options.to, signal),
+      (options.readGoals || fetchMachineAwareGoals)(options.from, options.to, signal),
     ]);
     guard();
     array(entries); array(context?.goals); array(context?.calendar);
@@ -138,7 +139,7 @@ export async function fetchPeopleDashboardProduction(options = {}) {
       throw failure('DASHBOARD_SECTOR_MISMATCH', 'Fonte de outro setor.');
     // RLS enforces readable cells. The validated workspace adds the selected
     // sector boundary; no inferred or cross-sector cell is included.
-    const analysis = analyzeGoalProgress(entries, context, {
+    const analysis = analyzeGoalProgress(entries, applyMachineGoals(context, entries, options), {
       period: { from: options.from, to: options.to },
       cellNames: scope.cells || [], includeInsights: false,
     });

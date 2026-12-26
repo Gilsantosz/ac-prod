@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { withoutThousands } from '@/lib/brNumber';
 import { Check, ChevronLeft, ChevronRight, Loader2, Save, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,13 +52,14 @@ const SOURCE_LABELS = {
   operators: "máquina principal",
 };
 
-export default function CapacitySetupWizard({ state, onSaved }) {
+/** initialStep e initialShift: outras telas abrem o assistente no passo e no turno em que está o problema. */
+export default function CapacitySetupWizard({ state, onSaved, initialStep, initialShift }) {
   const [draft, setDraft] = useState(() => buildSetupDraft(state));
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => Math.max(0, STEPS.findIndex((item) => item.key === initialStep)));
   const [saving, setSaving] = useState(false);
   // Os filtros ficam no assistente: voltar a um passo mantém o recorte escolhido.
   const [skillFilters, setSkillFilters] = useState(EMPTY_FILTERS);
-  const [staffFilters, setStaffFilters] = useState(() => ({ ...EMPTY_FILTERS, shift: draft.shifts.find((s) => s.active)?.code ?? "T1" }));
+  const [staffFilters, setStaffFilters] = useState(() => ({ ...EMPTY_FILTERS, shift: (draft.shifts.find((s) => s.active && s.code === initialShift) ?? draft.shifts.find((s) => s.active))?.code ?? "T1" }));
   const request = useRef({ fingerprint: null, id: null });
   const operators = state.operators ?? [];
   const operatorName = useMemo(() => new Map(operators.map((o) => [o.id, o.name])), [operators]);
@@ -286,7 +288,7 @@ function TypesStep({ draft, update, usedTypeKeys }) {
                     {UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
                   </select>
                 </td>
-                <td className="p-2"><input aria-label={`Taxa de ${type.name}`} type="number" min="0" step="any" placeholder="pela meta" className={`${field} w-28`} value={type.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.types[index].rate_per_hour = e.target.value; return d; })} /></td>
+                <td className="p-2"><input aria-label={`Taxa de ${type.name}`} type="number" min="0" step="any" placeholder="pela meta" className={`${field} w-28`} value={type.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.types[index].rate_per_hour = withoutThousands(e.target.value); return d; })} /></td>
                 <td className="p-2"><input aria-label={`Pessoas por máquina em ${type.name}`} type="number" min="1" max="20" className={`${field} w-16`} value={type.crew_required} onChange={(e) => update((d) => { d.types[index].crew_required = e.target.value; return d; })} /></td>
                 <td className="p-2 tabular-nums text-muted-foreground">{draft.machines.filter((m) => m.included && m.type_key === type.key).length}{!usedTypeKeys.has(type.key) && " (sem uso)"}</td>
               </tr>
@@ -326,7 +328,7 @@ function MachinesStep({ draft, update }) {
                       {draft.types.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
                     </select>
                   </td>
-                  <td className="p-2"><input aria-label={`Taxa de ${machine.name}`} type="number" min="0" step="any" placeholder={type?.rate_per_hour ? String(type.rate_per_hour) : "do tipo"} className={`${field} w-24`} value={machine.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.machines[index].rate_per_hour = e.target.value; return d; })} /></td>
+                  <td className="p-2"><input aria-label={`Taxa de ${machine.name}`} type="number" min="0" step="any" placeholder={type?.rate_per_hour ? String(type.rate_per_hour) : "do tipo"} className={`${field} w-24`} value={machine.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.machines[index].rate_per_hour = withoutThousands(e.target.value); return d; })} /></td>
                   <td className="p-2"><input aria-label={`Pessoas em ${machine.name}`} type="number" min="1" max="20" placeholder={String(type?.crew_required ?? 1)} className={`${field} w-16`} value={machine.crew_required ?? ""} onChange={(e) => update((d) => { d.machines[index].crew_required = e.target.value; return d; })} /></td>
                 </tr>
               );

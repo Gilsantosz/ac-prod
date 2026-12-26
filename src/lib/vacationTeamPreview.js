@@ -5,6 +5,11 @@ const DAY = 86400000;
 const civil = value => Date.parse(`${value}T12:00:00Z`);
 const iso = time => new Date(time).toISOString().slice(0, 10);
 
+/** Férias da própria pessoa que já ocupam algum desses dias; canceladas e recusadas não contam. */
+export const ownVacationOverlap = (data = {}, { employeeId, start, end, excludeId = null } = {}) => !employeeId || !start || !end ? null
+  : (data?.vacations || []).filter(row => row.id !== excludeId && row.employee_id === employeeId && ACTIVE(row.status) && row.start_date <= end && row.end_date >= start)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))[0] || null;
+
 /**
  * Preview of a vacation on the person's team (same cell and shift): who else is out on the
  * chosen dates and the lowest share of the team available. Planned, reserved and approved
