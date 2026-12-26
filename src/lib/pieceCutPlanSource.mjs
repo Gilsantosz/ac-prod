@@ -31,10 +31,16 @@ export function boardSizeFromMaterial(material) {
   return [length, width, thickness].every(n => Number.isFinite(n) && n > 0) ? { length, width, thickness } : null;
 }
 
+// O PCP abrevia (e às vezes erra) o nome da cor: "NOG CAIENA", "CARV DIAN", "BCO DIAMANTE", "NOGUEIRA BOURBOUN".
+const ABBREVIATIONS = [[/\bNOG\b/g, 'NOGUEIRA'], [/\bCARV\b/g, 'CARVALHO'], [/\bCZA\b/g, 'CINZA'], [/\bPTO\b/g, 'PRETO'], [/\bNATU\b/g, 'NATURAL'], [/\bBOURBOUN\b/g, 'BOURBON'], [/\b(?:BCO|BR|BANCO|BARNCO|BRACO)\b(?= (?:ARTICO|DIAMANTE|TX))/g, 'BRANCO']];
+/** Nome por extenso da cor da frente. "GIANDUIA PURO/BCO" é Gianduia na frente e branco no verso. */
+const spelledOut = value => ABBREVIATIONS.reduce((out, [from, to]) => out.replace(from, to), value.replace(/\s*\/\s*B(?:CO|RANCO)\b.*$/, '')).replace(/\s+/g, ' ');
+
 /** Finish qualifiers stay in the identity: 2F, ULTRA, EW and RU are not merged away. */
 export function materialPattern(material) {
-  const value = text(material);
-  if (!value) return null;
+  const original = text(material);
+  if (!original) return null;
+  const value = spelledOut(original);
   const catalog = DURATEX_PATTERNS.find(item => new RegExp(`(?:^|\\s)${item.key}(?:\\s|$)`).test(value));
   const palette = catalog ? null : PATTERN_PALETTE.find(item => item.match.test(value));
   const qualifiers = ['2F', 'ULTRA', 'EW', 'RU', 'SUAVE', 'SENSE', 'VELLUTO', 'TRAMA', 'ESSENCIAL', 'DESIGN'].filter(word => new RegExp(`\\b${word}\\b`).test(value));
@@ -44,7 +50,7 @@ export function materialPattern(material) {
     key: catalog ? catalog.key.toLowerCase().replace(/\s+/g, '-') : palette?.key || null,
     name: catalog?.name || palette?.name || null,
     description: String(material).trim(),
-    identity: value.replace(/\d{3,5}(?:[.,]\d+)?\s*X\s*\d{3,5}(?:[.,]\d+)?\s*X\s*\d{1,3}(?:[.,]\d+)?\s*MM/g, '').replace(/\s+/g, ' ').trim(),
+    identity: original.replace(/\d{3,5}(?:[.,]\d+)?\s*X\s*\d{3,5}(?:[.,]\d+)?\s*X\s*\d{1,3}(?:[.,]\d+)?\s*MM/g, '').replace(/\s+/g, ' ').trim(),
     qualifiers,
     surface: wood ? 'wood' : 'plain',
     colors,
