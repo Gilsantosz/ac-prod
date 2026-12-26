@@ -375,7 +375,7 @@ export default function ReplacementPage() {
               <option value="all">Todas</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option>
             </select>
           </label>
-          {activeTab === 'completed' && <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-[2fr_3fr] xl:col-span-1 xl:grid-cols-2">
+          {activeTab === 'completed' && <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-[2fr_3fr] xl:col-span-1">
             <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Ano<select aria-label="Ano do histórico" value={historyYear} onChange={event => { setHistoryYear(Number(event.target.value)); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">{Array.from({ length: 6 }, (_, index) => currentYear - index).map(year => <option key={year} value={year}>{year}</option>)}</select></label>
             <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Mês da produção<select aria-label="Mês da produção" value={historyMonth} onChange={event => { setHistoryMonth(event.target.value); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground"><option value="all">Todos os meses</option>{REPLACEMENT_MONTHS.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}</select></label>
           </div>}

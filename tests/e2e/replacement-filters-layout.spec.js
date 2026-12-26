@@ -22,6 +22,7 @@ for (const { name, width, height, touch, activeRows, historyRows } of [
   { name: 'tablet pequeno', width: 640, height: 960, touch: true, activeRows: 1, historyRows: 1 },
   { name: 'tablet', width: 768, height: 1024, touch: true, activeRows: 1, historyRows: 1 },
   { name: 'tablet deitado', width: 1024, height: 768, touch: true, activeRows: 1, historyRows: 1 },
+  { name: 'computador pequeno', width: 1280, height: 720, touch: false, activeRows: 1, historyRows: 1 },
   { name: 'computador', width: 1440, height: 900, touch: false, activeRows: 1, historyRows: 1 },
 ]) {
   test.describe(name, () => {
