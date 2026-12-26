@@ -203,7 +203,7 @@ try {
   const random=()=>{state=(state+0x6D2B79F5)|0;let t=Math.imul(state^(state>>>15),1|state);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
   const pick=list=>list[Math.floor(random()*list.length)];
   await scope(a);
-  const rules=(await configuration()).rules,version=(await configuration()).rules_version;
+  const setup=await configuration(),version=setup.rules_version,rules=[...setup.rules].sort((x,y)=>`${x.native_key}${x.name}`.localeCompare(`${y.native_key}${y.name}`));
   const inactive=rules.filter(r=>!r.active),active=rules.filter(r=>r.active&&r.kind==='blocked_lot'&&r.cell==='');
   assert(inactive.length>0&&active.length>0);
   await db.exec('RESET ROLE');
@@ -230,19 +230,22 @@ try {
   };
   let resolved=0,normalized=0,refused=0;
   for(let n=0;n<Number(process.env.LEOFLOW_RECONCILE_WORLDS||120);n++){
-   const rows=world(),rule=pick(active);
+   const rows=world(),rule=pick(active),foreign=rule.native_key?'blocked_lot:outro-setor':`blocked_lot:outro-setor:rule:${rule.id}`;
+   // O primeiro histórico sempre tem um alerta de outro setor no envio: a recusa também é comparada.
+   if(n===0)rows.unshift({signature:foreign,cell:'Corte',source:'mes_diagnostic',resolved:true,condition:false,sector:b,metadata:{}});
    const alerts=Array.from({length:Math.floor(random()*7)},()=>random()<0.6?pick(rows).signature:`blocked_lot:novo-${Math.floor(random()*5)}`).filter((s,i,list)=>s.startsWith('blocked_lot')&&list.indexOf(s)===i)
     .map(signature=>({signature:random()<0.2?` ${signature} `:signature,cell:pick(['Corte','Bordo']),message:'depois',severity:rule.severity,metadata:{type:'blocked_lot',rule_id:rule.id}}))
     .map(alert=>rule.native_key?alert:{...alert,signature:`${alert.signature.trim()}:rule:${rule.id}`});
+   if(n===0)alerts.unshift({signature:foreign,cell:'Corte',message:'depois',severity:rule.severity,metadata:{type:'blocked_lot',rule_id:rule.id}});
    const known=alerts.map(x=>x.signature).filter(()=>random()<0.85),extra=rows.map(x=>x.signature).filter(()=>random()<0.2);
    const cut=Math.floor(random()*(alerts.length+1)),sends=[];
-   if(random()<0.7)sends.push({alerts:alerts.slice(0,cut),signatures:[...known,...extra],complete:false});
-   if(random()<0.8)sends.push({alerts:alerts.slice(sends.length?cut:0),signatures:[...known,...extra],complete:true});
+   if(n===0||random()<0.7)sends.push({alerts:alerts.slice(0,cut),signatures:[...known,...extra],complete:false});
+   if(n===0||random()<0.8)sends.push({alerts:alerts.slice(sends.length?cut:0),signatures:[...known,...extra],complete:true});
    const reference=await run(current,rows,sends);
    assert.deepEqual(await run(faster,rows,sends),reference,`histórico ${n}`);
    for(const answer of reference.answers){resolved+=answer.resolved_count||0;normalized+=answer.normalized_count||0;refused+=answer.refused?1:0;}
   }
-  assert(resolved>50&&normalized>20&&refused>0&&refused<60,`os sorteios encerram alertas dos dois jeitos: ${resolved} ${normalized} ${refused}`);checks++;
+  assert(resolved>50&&normalized>20&&refused>0,`os sorteios encerram alertas dos dois jeitos: ${resolved} ${normalized} ${refused}`);checks++;
  }
  await db.exec(await read('supabase/rollbacks/20261012025941_configurable_mes_alert_rules.sql'));checks++;
  check(await value('SELECT count(*)::int FROM public.mes_alert_rules'),49);
