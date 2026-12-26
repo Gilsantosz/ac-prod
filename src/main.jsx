@@ -4,6 +4,11 @@ import ReactDOM from 'react-dom/client'
 import App from '@/App.jsx'
 import '@/index.css'
 import ThemeRoot from '@/components/layout/ThemeRoot'
+import { toast } from 'sonner'
+import { installFriendlyToasts } from '@/lib/friendlyErrors'
+
+// Nenhum aviso de erro sai com o texto em inglês do banco.
+installFriendlyToasts(toast)
 
 // Patches de segurança globais para evitar que erros de desalocação e inserção de bibliotecas de terceiros (Recharts, Drag&Drop) travem o React
 if (typeof window !== 'undefined' && window.Node && window.Node.prototype) {

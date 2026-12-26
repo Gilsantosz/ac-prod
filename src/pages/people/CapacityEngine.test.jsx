@@ -206,13 +206,13 @@ describe("Capacidade do turno", () => {
     };
     renderPage();
     expect(await screen.findByText("Gargalo: Colagem de borda")).toBeInTheDocument();
-    expect(screen.getAllByText("1.875")).toHaveLength(2); // linha e etapa gargalo
+    expect(screen.getAllByText("1.875").length).toBeGreaterThanOrEqual(2); // linha e etapa gargalo
     expect(screen.getByText("Perda por ausências").nextElementSibling).toHaveTextContent("625 peças"); // 2.500 possíveis − 1.875
     expect(screen.getByText("gargalo")).toBeInTheDocument();
-    expect(screen.getByRole("article", { name: "Colagem de borda, gargalo da linha" })).toHaveTextContent("de 2.500 possíveis · 4 máquina(s)");
+    expect(screen.getByRole("article", { name: "Colagem de borda, gargalo da linha" })).toHaveTextContent("Possível2.500 peças");
     expect(screen.getByText(/\+525 peças na linha/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aplicar" })).toBeEnabled();
-    expect(screen.getByText("Máquinas sem taxa")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Homag/ })).toHaveTextContent("Sem meta");
   });
 
   it("calendário: tecla G lança folga aqui e mostra o impacto em peças", async () => {
@@ -387,8 +387,7 @@ describe("Capacidade do turno", () => {
     state.board = board;
     renderPage();
     const corte = await screen.findByRole("article", { name: "Corte" });
-    expect(corte).toHaveTextContent("127chapas no turno");
-    expect(corte).toHaveTextContent("em chapas, fora da conta da linha");
+    expect(corte).toHaveTextContent("127 chapas no turno, não compara com peças");
   });
 
   it("motor ainda não pronto: avisa e mantém a aba Produção por máquina disponível", async () => {

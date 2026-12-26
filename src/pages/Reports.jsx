@@ -11,7 +11,9 @@ import { resolveDashboardPeriod } from '@/lib/dashboardPeriod';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { fetchDashboardYearBounds } from '@/lib/dashboardData';
 import { useCells } from '@/hooks/useCells';
-import { seriesByCell } from '@/lib/trendMetrics';
+import { oeeLookup, seriesByCell } from '@/lib/trendMetrics';
+import { oeeModel } from '@/lib/oeeMetrics';
+import { fetchOeeFacts } from '@/lib/oeeFacts';
 import { useAuth } from '@/lib/AuthContext';
 import { fetchProductionReportSnapshot } from '@/lib/reports/productionReportData';
 import { createProductionAnalysisReport } from '@/lib/reports/productionAnalysisReport';
@@ -83,10 +85,22 @@ export default function Reports() {
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
+  // Paradas, reprovas e capacidade das máquinas do mês: a tendência usa a mesma conta da página OEE.
+  const oeeFacts = useQuery({
+    queryKey: ['report', 'oee-facts', user?.id, user?.permission_version, sectorKey, trendPeriod.from, trendPeriod.to],
+    queryFn: ({ signal }) => fetchOeeFacts({ from: trendPeriod.from, to: trendPeriod.to, signal }),
+    enabled: activeTab === 'trend' && trendPeriod.valid, staleTime: 5 * 60 * 1000, retry: 1,
+  });
+  const oeeOn = useMemo(() => {
+    if (!trendQuery.data || !oeeFacts.data) return oeeLookup(null);
+    const shown = activeCells.filter((row) => cell === 'all' || row.name === cell);
+    return oeeLookup(oeeModel(trendQuery.data.entries || [], shown, { ...trendQuery.data.goalContext, facts: oeeFacts.data, period: { from: trendPeriod.from, to: trendPeriod.to },
+      cellNames: shown.map((row) => row.name), shifts: shift === 'all' ? undefined : [shift] }));
+  }, [trendQuery.data, oeeFacts.data, activeCells, cell, shift, trendPeriod.from, trendPeriod.to]);
   const trendUnits = useMemo(() => productionUnitOptions(trendQuery.data?.entries || [], selectedUnit), [trendQuery.data, selectedUnit]);
   const trendUnit = selectedUnit || trendUnits[0]?.key;
   const monthEntries = useMemo(() => normalizeAnalysisEntries(filterProductionUnit(trendQuery.data?.entries || [], trendUnit)), [trendQuery.data, trendUnit]);
-  const byCellTrend = useMemo(() => seriesByCell(monthEntries, month, getCell, { ...trendQuery.data?.goalContext, shifts: shift === 'all' ? undefined : [shift] }), [monthEntries, month, getCell, trendQuery.data, shift]);
+  const byCellTrend = useMemo(() => seriesByCell(monthEntries, month, getCell, { ...trendQuery.data?.goalContext, oeeOn, shifts: shift === 'all' ? undefined : [shift] }), [monthEntries, month, getCell, trendQuery.data, shift, oeeOn]);
   const trendCells = useMemo(() => byCellTrend.map((c) => c.cell), [byCellTrend]);
 
   const buildTrendPivot = (key) => {
