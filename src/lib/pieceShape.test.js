@@ -187,15 +187,15 @@ describe('Paileo e Paileo Edit', () => {
   it.each([['PAILEO USINADO-RIPADO 2640X450X15MM ITAPUA', [2640, 450, 15], 'CORTAR-BORDEAR-RASGO PAILEO'], ['PAINEL PAILEO EDIT 450X740X15 740X450X15X450MM ITAPUA', [740, 450, 15], 'CORTAR-BORDEAR-USINAGEM-PAILEO EDIT']])('%s', (name, dims, route) => {
     const { geometry, issues } = build(name, dims, route), shape = shapeOf(name, dims, route);
     expect(issues).toEqual([]);
-    // 10 canais de 30 × 5 mm no comprimento todo, um a cada 45 mm: 450 mm fecham certo.
-    expect(dims[0] * 450 * 15 - volume(geometry)).toBeCloseTo(10 * 30 * 5 * dims[0], -1);
-    expect(shape.layers[1]).toMatchObject({ thickness: 25, z0: 10, always: true }); expect(shape.layers[1].strips).toHaveLength(10);
+    // 10 canais de 25 × 5 mm no comprimento todo, um a cada 45 mm: 450 mm fecham certo.
+    expect(dims[0] * 450 * 15 - volume(geometry)).toBeCloseTo(10 * 25 * 5 * dims[0], -1);
+    expect(shape.layers[1]).toMatchObject({ thickness: 30, z0: 10, strip: 25, always: true }); expect(shape.layers[1].strips).toHaveLength(10);
     expect([shape.layers[1].strips[0], shape.layers[1].strips[9]]).toEqual([22.5, 427.5]);
     const bars = slabGeometryFor(shape.layers[1], dims); bars.computeBoundingBox();
-    expect(bars.boundingBox.max.y - bars.boundingBox.min.y).toBeCloseTo(435, 3); expect(volume(bars)).toBeCloseTo(10 * 30 * 25 * dims[0], -2);
-    // Fundo de 5 mm confirmado para o Paileo; o Edit segue a mesma medida até alguém conferir.
-    expect(shape.facts.find(([name]) => name === 'Canais')[1]).toMatch(/10 canais de 5 mm de fundo/);
-    expect(/medida do canal/.test(shape.pending.join(' '))).toBe(/EDIT/.test(name)); expect(shape.pending.join(' ')).toMatch(/lado da régua/);
+    expect(bars.boundingBox.max.y - bars.boundingBox.min.y).toBeCloseTo(430, 3); expect(volume(bars)).toBeCloseTo(10 * 25 * 30 * dims[0], -2);
+    // Canal de 5 mm e régua em pé confirmados para o Paileo; o Edit segue a mesma medida até alguém conferir.
+    expect(shape.facts.find(([name]) => name === 'Canais')[1]).toMatch(/10 canais de 25 × 5 mm/);
+    expect(shape.pending).toEqual(/EDIT/.test(name) ? [expect.stringMatching(/medida do canal e das réguas do Edit/)] : []);
   });
 
   it('o canal lido do desenho vale mais que o desenhado pela regra', () => {
@@ -206,7 +206,7 @@ describe('Paileo e Paileo Edit', () => {
     const drawn = buildPieceTechnicalGeometry(piece(name, dims, ''), document), ruled = buildPieceTechnicalGeometry(piece(name, dims, ''), undefined);
     // O canal do desenho ocupa o lugar dos dois vizinhos; os outros oito continuam.
     expect(drawn.appliedOperationIds).toEqual(['r1']); expect(drawn.geometry.userData.shapeIds).toHaveLength(8);
-    expect(740 * 450 * 15 - volume(drawn.geometry)).toBeCloseTo(640 * 20 * 7 + 8 * 30 * 5 * 740, -1);
+    expect(740 * 450 * 15 - volume(drawn.geometry)).toBeCloseTo(640 * 20 * 7 + 8 * 25 * 5 * 740, -1);
     expect(ruled.geometry.userData.shapeIds).toHaveLength(10);
   });
 

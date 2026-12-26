@@ -22,9 +22,10 @@ const finite = n => typeof n === 'number' && Number.isFinite(n);
 const near = (a, b) => Math.abs(a - b) <= .5;
 const mm = n => String(Math.round(n * 10) / 10).replace('.', ',');
 
-export const PIECE_SHAPE_VERSION = 'forma-2';
+export const PIECE_SHAPE_VERSION = 'forma-3';
 export const TREVISO_FRAME_MM = 65, GALLARDO_FRAME_MM = 55, GALLARDO_FRAME_CUT_MM = 65;
-export const PAILEO_PITCH_MM = 45, PAILEO_STRIP_MM = 30, PAILEO_STRIP_THICKNESS_MM = 25, PAILEO_CHANNEL_DEPTH_MM = 5, HALF_CAVA_END_RADIUS_MM = 6;
+// Paileo confirmado pela produção em 26/12/2026: canal de 5 mm e régua em pé, com 25 mm de frente e 30 mm de altura.
+export const PAILEO_PITCH_MM = 45, PAILEO_STRIP_MM = 25, PAILEO_STRIP_HEIGHT_MM = 30, PAILEO_CHANNEL_DEPTH_MM = 5, HALF_CAVA_END_RADIUS_MM = 6;
 const LIP_MM = 5.5, CAVA_FACE_MM = 30, CAVA_SLOPE = .64, WINDOW_RADIUS_MM = 5, STRIP_WIDTH_MM = 100;
 
 /** Seções medidas. Cada uma devolve o polígono RETIRADO: [mm para dentro da borda, mm a partir da face]. */
@@ -128,11 +129,10 @@ export function pieceShape(described, dimensions) {
   if (identity.product === 'ripado' || identity.product === 'paileo-edit') {
     const channels = paileoChannels(dimensions);
     if (channels) {
-      const strips = `${channels.count} réguas de ${PAILEO_STRIP_MM} × ${PAILEO_STRIP_THICKNESS_MM} mm`;
+      const strips = `${channels.count} réguas em pé, ${PAILEO_STRIP_MM} mm de frente × ${PAILEO_STRIP_HEIGHT_MM} mm de altura`;
       shape.grooves = channels.grooves;
-      shape.layers = [layer(`Chapa de ${mm(thickness)} mm com ${channels.count} canais`, thickness, 0, { self: true }), layer(strips, PAILEO_STRIP_THICKNESS_MM, thickness - channels.depth, { strips: channels.centers, strip: PAILEO_STRIP_MM, always: true })];
-      shape.facts.push(['Canais', `${channels.count} canais de ${channels.depth} mm de fundo no comprimento, um a cada ${PAILEO_PITCH_MM} mm, com uma régua dentro de cada um · ${COMPOSED}`]);
-      shape.pending.push('lado da régua que fica para fora (desenhada com 30 mm de frente)');
+      shape.layers = [layer(`Chapa de ${mm(thickness)} mm com ${channels.count} canais`, thickness, 0, { self: true }), layer(strips, PAILEO_STRIP_HEIGHT_MM, thickness - channels.depth, { strips: channels.centers, strip: PAILEO_STRIP_MM, always: true })];
+      shape.facts.push(['Canais', `${channels.count} canais de ${PAILEO_STRIP_MM} × ${channels.depth} mm no comprimento, um a cada ${PAILEO_PITCH_MM} mm, com uma régua em pé dentro de cada um · ${COMPOSED}`]);
       if (identity.product === 'paileo-edit') shape.pending.push('medida do canal e das réguas do Edit (não vêm no PCP: desenhados iguais aos do Paileo)');
       if (!channels.exact) shape.pending.push('posição do primeiro canal');
     }

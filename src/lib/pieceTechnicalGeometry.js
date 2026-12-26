@@ -4,7 +4,7 @@ import { normalizeTechnicalDocument, technicalFaceFrame, technicalFacePoint, tec
 import { sampleProfileSegments } from './pieceProfilePath.mjs';
 import { planLayeredCarve } from './pieceLayeredCarve';
 import { describePiece } from './pieceIdentity.mjs';
-import { pieceShape } from './pieceShape.mjs';
+import { PAILEO_PITCH_MM, pieceShape } from './pieceShape.mjs';
 import { curvedEdges } from './pieceCurve.mjs';
 
 // A bounded, local BSP boolean. It subtracts confirmed final solids; it does not
@@ -166,8 +166,11 @@ function windowsDrawn(box, cavities) {
   const inside = cavities.filter(({ op }) => op.type === 'pocket' && op.through).map(item => ({ ...item, over: overlap(box, item.box) })).filter(({ over }) => over[0] > 0 && over[1] > 0);
   return inside.reduce((sum, { over }) => sum + over[0] * over[1], 0) >= (box[2] - box[0]) * (box[3] - box[1]) / 4 ? inside : [];
 }
-/** Canal do desenho: corre pelo menos metade do comprimento e passa pela mesma faixa. */
-const channelDrawn = (box, cavities, length) => cavities.some(item => { const [along, across] = overlap(box, item.box); return !item.op.through && along >= length / 2 && across > 0; });
+/** Canal do desenho: corre pelo menos metade do comprimento e ocupa a mesma faixa, ou o vão ao lado dela. */
+const channelDrawn = (box, cavities, length) => cavities.some(item => {
+  const [along, across] = overlap(box, item.box), apart = Math.abs(box[1] + box[3] - item.box[1] - item.box[3]) / 2;
+  return !item.op.through && along >= length / 2 && (across > 0 || apart <= PAILEO_PITCH_MM / 2);
+});
 function cutterGeometry(op, dimensions) {
   const frame = technicalFaceFrame(op.face, dimensions), normal = new THREE.Vector3(...frame.normal);
   const extra = Math.min(0.01, dimensions[2] / 1000);
