@@ -306,8 +306,9 @@ export function identityReferences({ identity, placement, alignment }, dimension
     out.push({ key: 'trim', kind: 'outline', tone: 'trim', label: 'Medida acabada, depois do esquadro', points: [[-x, -y, lift], [x, -y, lift], [x, y, lift], [-x, y, lift]], anchor: [-x * .55, -y, lift] });
   }
   if (shape?.pivot) {
-    const { face, inset } = shape.pivot, [reachX, trimX] = [half[0], shape.trim?.[0] || 0], at = along => point(face, along, inset, z + .4);
-    out.push({ key: 'pivot', kind: 'line', tone: 'hinge', label: 'Eixo do pivô (confira o lado)', points: [at(trimX - reachX), at(reachX - trimX)], anchor: at(-reachX * .5) });
+    // Um eixo de cada lado: só um deles vale, conforme a abertura da porta.
+    const { faces, inset } = shape.pivot, span = half[0] - (shape.trim?.[0] || 0);
+    faces.forEach((face, index) => { const at = along => point(face, along, inset, z + .4); out.push({ key: `pivot-${index + 1}`, kind: 'line', tone: 'hinge', dashed: true, label: 'Pivô possível', points: [at(-span), at(span)], anchor: at(span * (index ? -.7 : .7)) }); });
   }
   if (placement?.hingeFace) {
     const { face } = placement.hingeFace, span = half[1 - edge(face).axis];

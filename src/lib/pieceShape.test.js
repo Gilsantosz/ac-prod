@@ -184,10 +184,11 @@ describe('camadas', () => {
 });
 
 describe('porta pivotante', () => {
-  it.each([['PIVOTANTE 2147X30X719MM 2147X719X30X719MM ITAPUA', [2147, 719, 30], 259.5, 1073.5], ['CHAPA PIVOTANTE 6MM 2111X740X6X740MM PADRAO', [2131, 760, 6], 270, 1055.5]])('eixo do pivô a 100 mm da lateral da porta pronta: %s', (name, dims, across, reach) => {
-    const described = describePiece(piece(name, dims, ''), dims, []), shape = pieceShape(described, dims), pivot = identityReferences(described, dims, { shape }).find(item => item.key === 'pivot');
-    expect(pivot.points.map(point => point.slice(0, 2))).toEqual([[-reach, -across], [reach, -across]]);
-    expect(Object.fromEntries(identityFacts(described, shape))).toMatchObject({ Pivô: 'a 100 mm da lateral, em cima e embaixo', 'Falta conferir': expect.stringMatching(/de que lado fica o pivô/) });
+  it.each([['PIVOTANTE 2147X30X719MM 2147X719X30X719MM ITAPUA', [2147, 719, 30], 259.5, 1073.5], ['CHAPA PIVOTANTE 6MM 2111X740X6X740MM PADRAO', [2131, 760, 6], 270, 1055.5]])('o pivô fica a 100 mm de uma das laterais da porta pronta: %s', (name, dims, across, reach) => {
+    const described = describePiece(piece(name, dims, ''), dims, []), shape = pieceShape(described, dims), pivots = identityReferences(described, dims, { shape }).filter(item => item.key.startsWith('pivot'));
+    // O lado depende da abertura, que o PCP não traz: os dois possíveis, tracejados.
+    expect(pivots.map(item => [item.dashed, ...item.points.map(point => point.slice(0, 2))])).toEqual([[true, [-reach, -across], [reach, -across]], [true, [-reach, across], [reach, across]]]);
+    expect(Object.fromEntries(identityFacts(described, shape))).toMatchObject({ Pivô: expect.stringMatching(/^a 100 mm da lateral, em cima e embaixo/), 'Falta conferir': expect.stringMatching(/lado em que esta porta abre/) });
   });
   it('a Sequenziato não ganha pivô', () => expect(shapeOf('SEQUENZIATO 2425X30X817.5MM', [2425, 817.5, 30]).pivot).toBeNull());
 });

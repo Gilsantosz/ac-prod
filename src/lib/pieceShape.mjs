@@ -16,7 +16,8 @@
  * - Mão-amiga (explicação da fábrica): um dos lados longos leva corte de 45°, na espessura toda, para travar na parede.
  * - Maranello: o chanfro fica atrás da porta, onde os dedos puxam (produção, 26/12/2026). O PCP confirma: com furação,
  *   a porta "topo" tem só o programa A em 957 de 974 linhas, logo o chanfro sai pela mesma face dos canecos.
- * - Pivotante: pivô a 100 mm da lateral, em cima e embaixo (produção, 26/12/2026). O PCP não diz de que lado.
+ * - Pivotante: pivô a 100 mm da lateral, em cima e embaixo (produção, 26/12/2026). O lado muda com a abertura da
+ *   porta e não vem no PCP (nenhuma coluna das 38 portas traz direita ou esquerda): o 3D marca os dois possíveis.
  * - Tiras do engrossurado: não vêm no PCP. 100 mm é medida de mercado (guias de marcenaria usam de 70 a 100 mm).
  * - Vídeos da fábrica: seção da cava Sorrento e da Maranello, medida em dois quadros de cada uma com a
  *   espessura de 18 mm como escala (±2 mm); quadro da porta de palha, com o passo da trama como escala; "chapa de 15 prensada com a de 6".
@@ -25,7 +26,7 @@ const finite = n => typeof n === 'number' && Number.isFinite(n);
 const near = (a, b) => Math.abs(a - b) <= .5;
 const mm = n => String(Math.round(n * 10) / 10).replace('.', ',');
 
-export const PIECE_SHAPE_VERSION = 'forma-4';
+export const PIECE_SHAPE_VERSION = 'forma-5';
 export const TREVISO_FRAME_MM = 65, GALLARDO_FRAME_MM = 55, GALLARDO_FRAME_CUT_MM = 65;
 // Paileo confirmado pela produção em 26/12/2026: canal de 5 mm e régua em pé, com 25 mm de frente e 30 mm de altura.
 export const PAILEO_PITCH_MM = 45, PAILEO_STRIP_MM = 25, PAILEO_STRIP_HEIGHT_MM = 30, PAILEO_CHANNEL_DEPTH_MM = 5, HALF_CAVA_END_RADIUS_MM = 6;
@@ -152,8 +153,8 @@ export function pieceShape(described, dimensions) {
   if (identity.finished) shape.trim = identity.finished.trim;
   if ((identity.product === 'porta-pivotante' || identity.product === 'chapa-pivotante') && width > 3 * PIVOT_INSET_MM) {
     // Medido da porta pronta: na chapa ainda por prensar soma a sobra de corte.
-    shape.pivot = { inset: PIVOT_INSET_MM + (shape.trim?.[1] || 0), face: 'Y-' };
-    shape.facts.push(['Pivô', `a ${PIVOT_INSET_MM} mm da lateral, em cima e embaixo`]); shape.pending.push('de que lado fica o pivô (o PCP não traz direita nem esquerda)');
+    shape.pivot = { inset: PIVOT_INSET_MM + (shape.trim?.[1] || 0), faces: ['Y-', 'Y+'] };
+    shape.facts.push(['Pivô', `a ${PIVOT_INSET_MM} mm da lateral, em cima e embaixo; o lado depende de como a porta abre`]); shape.pending.push('lado em que esta porta abre, para saber o lado do pivô (não vem no PCP)');
   }
   return shape.cuts.length || shape.windows.length || shape.layers || shape.trim || shape.facts.length ? shape : null;
 }
