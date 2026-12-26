@@ -185,6 +185,7 @@ describe('Ausências: cartão de ponto', () => {
     confirm = await screen.findByRole('alertdialog', { name: 'Substituir a carga atual do setor?' });
     await user.click(within(confirm).getByRole('button', { name: 'Substituir' }));
     expect(await screen.findByRole('heading', { name: 'Banco de horas · até 15/12/2026' })).toBeInTheDocument();
+    expect(screen.queryByText(/A carga nova não foi salva/)).not.toBeInTheDocument();
     expect(store.imports.map(row => [row.kind, row.status])).toEqual([['banco', 'current'], ['cartao', 'archived']]);
     const loads = screen.getByLabelText('Carga salva para consultar');
     expect(within(loads).getAllByRole('option').map(option => option.textContent)).toEqual([

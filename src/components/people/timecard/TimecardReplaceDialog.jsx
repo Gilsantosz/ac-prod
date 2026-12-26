@@ -33,7 +33,8 @@ export default function TimecardReplaceDialog({ loss, periodLabel, personLabel, 
         </ul>
         <AlertDialogFooter>
           <AlertDialogCancel>Manter a carga atual</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>Substituir</AlertDialogAction>
+          {/* Sem o preventDefault, o clique também fecharia a janela por onOpenChange, que é o cancelamento. */}
+          <AlertDialogAction onClick={(event) => { event.preventDefault(); onConfirm(); }}>Substituir</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
