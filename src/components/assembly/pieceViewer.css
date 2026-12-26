@@ -16,14 +16,13 @@
 .pv-canvas{position:absolute;inset:0;min-width:0}
 .pv-canvas canvas{display:block;width:100%;height:100%;max-width:100%}
 
-.pv-vbar,.pv-tools{position:absolute;display:flex;gap:2px;padding:3px;background:var(--pv-panel);border:1px solid var(--pv-line);border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);max-width:calc(100% - 24px);overflow-x:auto;z-index:2}
-.pv-vbar{top:12px;left:12px}
-.pv-tools{top:12px;right:12px}
+/* As duas barras dividem a mesma faixa e quebram a linha quando não cabem: nunca uma sobre a outra. */
+.pv-bars{position:absolute;inset:12px 12px auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;pointer-events:none;z-index:2}
+.pv-vbar,.pv-tools{pointer-events:auto;display:flex;gap:2px;padding:3px;background:var(--pv-panel);border:1px solid var(--pv-line);border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);max-width:100%;overflow-x:auto}
 .pv-vbar button,.pv-tools button{border:0;background:transparent;border-radius:7px;padding:6px 10px;min-height:34px;font-weight:500;white-space:nowrap}
 .pv-vbar button:hover,.pv-tools button:hover{background:var(--pv-chip)}
 .pv-vbar button[aria-pressed="true"]{background:var(--pv-chip);box-shadow:inset 0 0 0 1px var(--pv-accent)}
 .pv-tools button[aria-pressed="true"]{background:var(--pv-accent);color:var(--pv-accent-ink)}
-@container pvview (max-width:779px){.pv-tools{top:58px;left:12px;right:auto}}
 
 .pv-legend{position:absolute;left:12px;bottom:12px;display:flex;gap:6px 14px;flex-wrap:wrap;padding:6px 10px;background:var(--pv-panel);border:1px solid var(--pv-line);border-radius:10px;font-size:12px;max-width:calc(100% - 24px);z-index:2}
 .pv-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
@@ -31,6 +30,8 @@
 @container pvview (max-width:779px){.pv-hint{display:none}}
 .pv-dims{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .pv-dim{position:absolute;left:0;top:0;font:500 11px var(--pv-mono);background:var(--pv-panel);border:1px solid var(--pv-line);padding:1px 6px;border-radius:5px;white-space:nowrap;display:none}
+.pv-ref{border-width:1.5px;font-family:inherit;font-size:11.5px;font-weight:600}
+.pv-ref.handle{border-color:#7c3aed}.pv-ref.hinge{border-color:#0369a1}.pv-ref.alignment{border-color:#be123c}.pv-ref.grain{border-color:#92400e}
 .pv-msg{position:absolute;inset:auto 12px 56px 12px;margin:0;padding:10px 12px;border-radius:8px;background:var(--pv-panel);border:1px solid var(--pv-pending);font-size:13px;z-index:3}
 
 .pv-side{background:var(--pv-panel);border-top:1px solid var(--pv-line);min-width:0;padding:14px 14px 24px;display:flex;flex-direction:column;gap:18px}

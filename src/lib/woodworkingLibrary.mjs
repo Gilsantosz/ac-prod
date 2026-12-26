@@ -11,8 +11,12 @@
  */
 import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument, RENDER_OPERATION_LIMIT, technicalFaceFrame } from './pieceTechnicalModel.mjs';
+import { normalizeDescription } from './pieceDescriptionText.mjs';
+import { identifyFromPiece, placeIdentity } from './pieceIdentity.mjs';
 
-export const WOODWORKING_LIBRARY_VERSION = 'marcenaria-2';
+export { normalizeDescription };
+
+export const WOODWORKING_LIBRARY_VERSION = 'marcenaria-3';
 export const WOODWORKING_SOURCE_KIND = 'woodworking_library';
 const MAX_OPERATIONS = RENDER_OPERATION_LIMIT;
 const finite = n => typeof n === 'number' && Number.isFinite(n);
@@ -23,7 +27,7 @@ const mmText = n => String(tenth(n)).replace('.', ',');
 
 /** Abreviações do Promob/PCP → termo da biblioteca. */
 export const WOODWORKING_TERMS = {
-  FURO: ['FUR', 'FURO', 'FUROS', 'FURADO', 'FURADA', 'FURADOS', 'FURADAS'],
+  FURO: ['FUR', 'FURA', 'FURO', 'FUROS', 'FURADO', 'FURADA', 'FURADOS', 'FURADAS'],
   FURACAO: ['FURACAO', 'FURACOES', 'FURAC'],
   DOBRADICA: ['DOBR', 'DOBRAD', 'DOBRADICA', 'DOBRADICAS'],
   PUXADOR: ['PUX', 'PUXAD', 'PUXADOR', 'PUXADORES'],
@@ -43,17 +47,10 @@ const LOOKUP = new Map(Object.entries(WOODWORKING_TERMS).flatMap(([term, words])
 const LINKS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'PARA', 'P']);
 const GENERIC = new Set(['FURO', 'FURACAO']);
 
-/** Texto em maiúsculas, sem acentos, com S/ → SEM, C/ → COM e Ø → DIAMETRO. */
-export function normalizeDescription(text) {
-  return String(text ?? '').replace(/[Øø⌀]/g, ' DIAMETRO ').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
-    .replace(/\b([SCP])\s*\/\s*/g, (_, letter) => ({ S: 'SEM ', C: 'COM ', P: 'PARA ' })[letter])
-    .replace(/PEG\s*-?\s*BOARD/g, 'PEGBOARD').replace(/PASSA\s*-?\s*FIOS?/g, 'PASSAFIO').replace(/SIST(?:EMA)?\.?\s*32/g, 'SISTEMA32')
-    .replace(/(\d),(\d)/g, '$1.$2').replace(/[^A-Z0-9.]+/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
 /** Termos citados e negados ("SEM FURO DE DOBRADIÇA" nega só a dobradiça; "SEM FURO" nega toda a furação). */
 export function readDescription(text) {
-  const normalized = normalizeDescription(text), tokens = normalized ? normalized.split(' ') : [];
+  // "PORTA CEGA" é porta fixa, não furo cego.
+  const normalized = normalizeDescription(text), tokens = normalized ? normalized.replace(/\b(PORTAS?|PTAS?) CEGAS?\b/g, '$1').split(' ') : [];
   const terms = new Set(), negated = new Set(), skip = new Set();
   for (let i = 0; i < tokens.length; i++) {
     if (skip.has(i)) continue;
@@ -105,7 +102,9 @@ function holeCandidates(piece, dims) {
     if (mark.type === 'hole' && finite(mark.x) && finite(mark.y)) {
       const edge = Boolean(mark.edge_mark) || ['X-', 'X+', 'Y-', 'Y+'].includes(mark.face);
       const kind = edge ? 'edge' : mark.source?.kind === 'raster_circle' ? 'ring' : 'dot';
-      return [{ mark, kind, face: edge ? mark.face : 'A', x: mark.x, y: mark.y, size: kind === 'ring' ? measured : null,
+      const drawn = kind === 'dot' && finite(mark.drawn?.diameter) ? mark.drawn : null;
+      return [{ mark, kind, face: edge ? mark.face : 'A', x: mark.x, y: mark.y, size: kind === 'ring' ? measured : drawn?.diameter ?? null, tolerance: drawn?.tolerance ?? null,
+        edgeMark: edge && scaled && finite(mark.edge_mark?.reach_mm) ? { extent: mark.edge_mark.extent_mm - stroke * Math.max(...scale), reach: mark.edge_mark.reach_mm, pixel: Math.max(...scale) } : null,
         edgeDistance: edge ? null : Math.min(mark.x, dims[0] - mark.x, mark.y, dims[1] - mark.y) }];
     }
     // Canal: as duas linhas são as bordas dele; a largura é a distância entre os eixos das linhas.
@@ -126,6 +125,17 @@ function drillDiameter(size) {
   if (!(size > 0)) return null;
   const nearest = DRILLS.reduce((best, d) => Math.abs(d - size) < Math.abs(best - size) ? d : best);
   return Math.abs(nearest - size) <= Math.max(1, size * 0.12) ? nearest : Math.round(size);
+}
+
+/**
+ * Broca de um ponto cheio, medida tirando a caneta do desenho. Só vale quando uma única broca de
+ * furação cabe na margem do pixel: em peça comprida Ø5 e Ø8 viram o mesmo ponto e a resposta é null.
+ */
+const DOT_DRILLS = [3, 5, 8, 10, 12, 15, 20, 25, 35];
+function dotDiameter(size, tolerance) {
+  if (!(size > 0) || !(tolerance > 0)) return null;
+  const fits = DOT_DRILLS.filter(d => Math.abs(d - size) <= Math.max(.6, tolerance));
+  return fits.length === 1 ? fits[0] : null;
 }
 
 /** Canal até a borda passa 1 mm para fora da face (sobrecurso), como a serra ou a fresa sai da peça. */
@@ -205,10 +215,28 @@ function lines32(candidates, minimum) {
 
 const WITH = (reading, term) => reading.terms.has(term);
 /**
+ * Caneco em desenho de porta alta: a caneta fecha o miolo e o círculo de Ø35 vira um ponto cheio.
+ * Vale quando o diâmetro sem a caneta dá Ø35 na margem do pixel e o centro está na distância de caneco.
+ */
+const filledCup = c => c.kind === 'dot' && c.size > 20 && Math.abs(c.size - 35) <= Math.max(3, (c.tolerance || 0) * 1.5)
+  && c.edgeDistance >= 15 - (c.tolerance || 0) && c.edgeDistance <= 30 + (c.tolerance || 0);
+/**
  * Círculo de caneco: Ø25 a Ø45 desenhado em escala, até 60 mm da borda. Em desenho pequeno o símbolo
  * encolhe (o miolo do caneco sai com uns Ø20): na distância de caneco da borda (15 a 30 mm) ele vale.
  */
-const hingeCup = c => c.kind === 'ring' && c.size <= 45 && ((c.size >= 25 && c.edgeDistance <= 60) || (c.size >= 18 && c.edgeDistance >= 15 && c.edgeDistance <= 30));
+const hingeCup = c => filledCup(c) || c.kind === 'ring' && c.size <= 45 && ((c.size >= 25 && c.edgeDistance <= 60) || (c.size >= 18 && c.edgeDistance >= 15 && c.edgeDistance <= 30));
+/**
+ * Caneco em porta acima de uns 2.000 mm: a caneta emenda o círculo na linha da borda e ele aparece só
+ * como marca na borda. Entra uns 39 mm na peça (centro a 21,5 + raio 17,5); a cavilha de topo entra uns 12.
+ * Só vale na borda em que a peça leva dobradiça. Devolve a distância do centro até a borda.
+ */
+const CUP_CENTRE_MM = 21.5;
+function edgeCupCentre(c, hinges) {
+  if (c.kind !== 'edge' || !c.edgeMark || !hinges?.drilled || c.face[0] !== (hinges.along === 'F' ? 'Y' : 'X')) return null;
+  const { extent, reach, pixel } = c.edgeMark, centre = reach - 17.5;
+  if (Math.abs(extent - 35) > 4 + pixel * 2 || centre < 15 - pixel || centre > 30 + pixel) return null;
+  return Math.abs(centre - CUP_CENTRE_MM) <= Math.max(2, pixel) ? CUP_CENTRE_MM : centre;
+}
 /**
  * Partes do próprio símbolo da dobradiça: as orelhas (círculos pequenos ao lado do caneco, mais perto da
  * borda) e o encosto do símbolo na fita, que o leitor vê como meia-lua de topo na mesma posição.
@@ -229,12 +257,33 @@ export const WOODWORKING_MODELS = [
   {
     id: 'dobradica', label: 'Dobradiça de caneco',
     reference: 'Caneco Ø35 mm, cego, cerca de 12 mm de profundidade (catálogos de dobradiças de caneco). As orelhas e o encosto do símbolo na fita fazem parte do desenho do caneco.',
-    pick({ reading, dims, free }) {
-      if (reading.negated.has('DOBRADICA') || !(WITH(reading, 'DOBRADICA') || WITH(reading, 'PORTA'))) return [];
+    pick({ reading, dims, free, identity }) {
+      // "S/ DOB C/ FURA" vem sem a ferragem, mas com a furação; basculante também leva caneco.
+      const drilledWithout = reading.negated.has('DOBRADICA') && identity?.hinges?.drilled && !identity.hinges.hardware;
+      if ((reading.negated.has('DOBRADICA') && !drilledWithout) || !(WITH(reading, 'DOBRADICA') || WITH(reading, 'PORTA') || identity?.hinges?.drilled)) return [];
       const depth = blindDepth(12, dims[2]);
       if (!depth) return [];
-      return free.filter(hingeCup)
+      const sure = free.filter(hingeCup), asked = identity?.hinges?.drilled ? identity.hinges.count : 0;
+      // Dobradiças ficam em linha: o miolo encolhido de um caneco vale quando está na linha dos que já
+      // foram reconhecidos e o total fecha com a quantidade pedida na descrição.
+      if (sure.length && sure.length < asked) {
+        const across = identity.hinges.along === 'F' ? 'y' : 'x', line = sure[0][across];
+        const inLine = free.filter(c => c.kind !== 'edge' && !sure.includes(c) && Math.abs(c[across] - line) <= 3 && sure[0].kind === c.kind);
+        if (sure.length + inLine.length === asked) sure.push(...inLine);
+      }
+      const circles = sure
         .map(c => ({ candidate: c, diameter: 35, depth, through: false, defaults: ['Ø35', `profundidade ${mmText(depth)}`], absorbs: hingeSymbolParts(c, free, dims) }));
+      const absorbed = new Set(circles.flatMap(item => [item.candidate, ...item.absorbs]));
+      const merged = free.filter(c => !absorbed.has(c)).flatMap(c => {
+        const centre = edgeCupCentre(c, identity?.hinges);
+        if (centre === null) return [];
+        const across = c.face[1] === '-' ? centre : (c.face[0] === 'Y' ? dims[1] : dims[0]) - centre;
+        return [{ candidate: c, face: 'A', x: c.face[0] === 'Y' ? c.x : across, y: c.face[0] === 'Y' ? across : c.x, diameter: 35, depth, through: false,
+          defaults: ['Ø35', `profundidade ${mmText(depth)}`, `centro a ${mmText(centre)} da borda`] }];
+      });
+      // O miolo branco do mesmo caneco às vezes aparece também como círculo solto: é uma dobradiça só.
+      for (const item of merged) item.absorbs = free.filter(c => c !== item.candidate && c.kind !== 'edge' && !absorbed.has(c) && Math.hypot(c.x - item.x, c.y - item.y) <= 17.5);
+      return [...circles, ...merged];
     },
   },
   {
@@ -330,7 +379,7 @@ export const WOODWORKING_MODELS = [
   {
     id: 'desenho', label: 'Furação do desenho',
     reference: 'Sem modelo na descrição, a peça segue o desenho: furo, canal e recorte na posição e no tamanho desenhados. '
-      + 'Círculo vale como desenhado (em escala); ponto é símbolo: Ø8. Furo cego de 12 mm, passante em chapa até 10 mm ou a partir de Ø40; '
+      + 'Círculo vale como desenhado (em escala); no ponto cheio, o diâmetro é o tamanho do ponto menos a caneta (Ø8 quando a escala não separa as brocas). Furo cego de 12 mm, passante em chapa até 10 mm ou a partir de Ø40; '
       + 'furo de topo Ø8 × 20 mm; canal de 8 mm de profundidade; contorno fechado é recorte passante (fino e comprido, rebaixo de 8 mm).',
     pick({ reading, dims, free }) {
       const blind = blindDepth(reading.depth ?? 12, dims[2]), groove = blindDepth(8, dims[2]);
@@ -339,16 +388,15 @@ export const WOODWORKING_MODELS = [
         // "Sem dobradiça" vale mais que o desenho: o círculo de caneco fica pendente para conferência.
         if (c.kind === 'ring' && reading.negated.has('DOBRADICA') && hingeCup(c)) return [];
         if (isFaceHole(c)) {
-          // O círculo está em escala; o ponto é símbolo (o tamanho dele não acompanha a escala da peça).
-          const drawn = c.kind === 'ring' ? drillDiameter(c.size) : null, diameter = reading.diameter ?? drawn ?? 8;
+          const drawn = c.kind === 'ring' ? drillDiameter(c.size) : dotDiameter(c.size, c.tolerance), diameter = reading.diameter ?? drawn ?? 8;
           const through = dims[2] <= 10 || diameter >= 40 || !blind;
-          const defaults = [...(reading.diameter ? [] : [drawn ? `Ø${mmText(diameter)} pelo círculo do desenho` : 'Ø8 (o ponto do desenho é símbolo)']), through ? 'passante' : `profundidade ${mmText(blind)}`];
+          const defaults = [...(reading.diameter ? [] : [drawn ? `Ø${mmText(diameter)} pelo ${c.kind === 'ring' ? 'círculo' : 'ponto'} do desenho` : 'Ø8 (o ponto do desenho é símbolo)']), through ? 'passante' : `profundidade ${mmText(blind)}`];
           return [{ candidate: c, diameter, depth: through ? null : blind, through, defaults }];
         }
         if (c.kind === 'slot' && groove) {
           const { path, overrun } = slotThrough(c.path, dims, c.stroke + 2);
           return [{ candidate: c, path, width: tenth(c.width), depth: groove, through: false, end_style: overrun ? 'square' : 'round', overrun,
-            defaults: [`profundidade ${mmText(groove)}`, ...(overrun ? [] : ['ponta redonda'])] }];
+            defaults: [`profundidade ${mmText(groove)}`, ...(c.mark.assumed_width_mm ? [`largura ${mmText(c.mark.assumed_width_mm)} (o canal encosta na borda do desenho)`] : []), ...(overrun ? [] : ['ponta redonda'])] }];
         }
         if (c.kind === 'pocket') {
           // Seta, letra ou desenho irregular não é recorte: só contorno quase retangular ou redondo.
@@ -372,7 +420,7 @@ export const WOODWORKING_MODELS = [
 
 /** Furo da biblioteca no formato do documento técnico (todas as chaves "conferidas" pela biblioteca, nunca pelo revisor). */
 function libraryOperation(model, item, dims) {
-  const { candidate } = item, face = candidate.kind === 'edge' ? candidate.face : 'A', frame = technicalFaceFrame(face, dims);
+  const { candidate } = item, face = item.face || (candidate.kind === 'edge' ? candidate.face : 'A'), frame = technicalFaceFrame(face, dims);
   const source = { name: 'Biblioteca da marcenaria', kind: WOODWORKING_SOURCE_KIND, version: WOODWORKING_LIBRARY_VERSION, model: model.id, label: model.label,
     annotation_id: candidate.mark.id, defaults: item.defaults || [], reference: model.reference };
   if (candidate.kind === 'slot' || candidate.kind === 'pocket') {
@@ -403,6 +451,7 @@ export function readPieceWithLibrary(piece, dimensions = pieceBoxDimensions(piec
     diameter: reading.diameter, depth: reading.depth, models: [], operations: [], notes: [], pending: 0 };
   if (!Array.isArray(dimensions) || dimensions.length !== 3 || !dimensions.every(n => finite(n) && n > 0)) return result;
   let free = holeCandidates(piece, dimensions);
+  const identity = result.identity = identifyFromPiece(piece, dimensions);
   const named = [...reading.terms].filter(term => !GENERIC.has(term)).map(term => TERM_NAMES[term]);
   const denied = [...reading.negated].map(term => `sem ${TERM_NAMES[term]}`);
   if (named.length || denied.length) result.notes.push(`Descrição lida pela biblioteca da marcenaria: ${[...named, ...denied].join(', ')}.`);
@@ -413,7 +462,7 @@ export function readPieceWithLibrary(piece, dimensions = pieceBoxDimensions(piec
   }
   for (const model of WOODWORKING_MODELS) {
     if (!free.length || result.operations.length >= MAX_OPERATIONS) break;
-    const picked = model.pick({ reading, dims: dimensions, free });
+    const picked = model.pick({ reading, dims: dimensions, free, identity });
     const operations = [], claimed = new Set();
     for (const item of picked) {
       if (claimed.has(item.candidate) || result.operations.length + operations.length >= MAX_OPERATIONS) continue;
@@ -439,7 +488,11 @@ export function readPieceWithLibrary(piece, dimensions = pieceBoxDimensions(piec
     const grid = picked.grid?.x.step || picked.grid?.y.step ? ` em grade de ${[picked.grid.x.step, picked.grid.y.step].filter(Boolean).map(mmText).join(' × ')} mm${picked.grid.x.centered && picked.grid.y.centered ? ' centralizada' : ''}` : '';
     result.notes.push(`${model.label}: ${operations.length} ${kind} ${diameters.map(d => `Ø${mmText(d)}`).join('/')} mm${first.through ? '' : ` com ${mmText(first.depth)} mm de profundidade`}${grid}.${check}`);
   }
-  if (reading.negated.has('DOBRADICA')) result.notes.push('Sem dobradiça: nenhum furo de caneco aplicado.');
+  const cups = result.operations.filter(op => op.source.model === 'dobradica');
+  result.placement = placeIdentity(identity, { cups, handleFace: piece?.drawing_reconstruction?.handle_face || null, dimensions });
+  if (result.placement?.cups && !result.placement.cups.match) result.notes.push(`O item pede ${identity.hinges.count} dobradiça(s) e o desenho mostra ${cups.length} caneco(s): confira.`);
+  result.notes.push(...identity.notes);
+  if (reading.negated.has('DOBRADICA') && !cups.length) result.notes.push('Sem dobradiça: nenhum furo de caneco aplicado.');
   if (reading.terms.has('ESPECIAL')) result.notes.push('Furação especial na descrição: confira o desenho com o programa da máquina.');
   result.pending = free.length;
   if (result.operations.length) {
@@ -474,7 +527,7 @@ function buildLibraryDocument(piece, source) {
   const dimensions = normalizeTechnicalDocument(piece, original).dimensions;
   if (!dimensions) return source;
   const reading = readPieceWithLibrary(piece, dimensions);
-  const library = { version: reading.version, text: reading.text, terms: reading.terms, negated: reading.negated, models: reading.models, notes: reading.notes, pending: reading.pending };
+  const library = { version: reading.version, text: reading.text, terms: reading.terms, negated: reading.negated, models: reading.models, notes: reading.notes, pending: reading.pending, identity: reading.identity, placement: reading.placement };
   if (!reading.operations.length) return reading.notes.length ? { ...original, library } : source;
   return { ...original, state: 'validated', validation: { ...original.validation, validated: true },
     frame: { ...frame, confirmed: true, units: 'mm', source: frame.source || LIBRARY_FRAME_SOURCE },

@@ -1,8 +1,11 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextScheduleRun } from '../../supabase/functions/_shared/reportTime.mjs';
 import { renderTelegramReport, sendTelegramPart } from '../../supabase/functions/_shared/telegramTransport.mjs';
 import { previewTelegramDraft } from '../../supabase/functions/_shared/telegramDraftPreview.ts';
+
+// Quarta-feira ao meio-dia em Brasília: sábado e domingo não têm meta, e estes testes conferem o atingimento de "hoje".
+mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T15:00:00Z') });
 
 test('dias escolhidos e envio único usam o horário de Brasília', () => {
   const after = new Date('2026-12-26T23:30:00-03:00');
