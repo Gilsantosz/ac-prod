@@ -1,4 +1,5 @@
 import { analyzeDiagram } from './pcpDiagram.mjs';
+import { drawingAlignmentArrow, drawnHoleDiameter } from './pieceDrawingSymbols.mjs';
 import { reconstructContour, rectangularDrawingFrame, internalDrawingProfiles, pixelToPiece, pieceToPixel, DRAWING_RECONSTRUCTION_VERSION } from './pieceDrawingContour.mjs';
 
 // Holes drawn on the Promob drawing (filled dots inside the piece outline), placed on face A
@@ -490,8 +491,67 @@ function pcpDimensionConflicts(rawCells, dims) {
 }
 
 /** The same calibrated perimeter/marks feed 3D, the original overlay and technical review. */
+/** Traço comprido com um furo ou letra colado nele: fica só com as fileiras em que a tinta vai de ponta a ponta. */
+function straightCore({ width, mask }, blob, stroke) {
+  const horizontal = blob.w >= blob.h, long = horizontal ? blob.w : blob.h, across = horizontal ? blob.h : blob.w;
+  if (across <= stroke * 1.5 || long <= across * 6) return blob;
+  const inked = Array.from({ length: across }, (_, i) => { let ink = 0; for (let a = 0; a < long; a++) ink += mask[horizontal ? (blob.y + i) * width + blob.x + a : (blob.y + a) * width + blob.x + i] ? 1 : 0; return ink >= long * .9; });
+  const first = inked.indexOf(true), last = inked.lastIndexOf(true);
+  if (first < 0 || last - first === across - 1 || inked.slice(first, last + 1).includes(false)) return blob;
+  return { ...blob, ...(horizontal ? { y: blob.y + first, h: last - first + 1 } : { x: blob.x + first, w: last - first + 1 }), source: blob };
+}
+
+/** Mais largo que isto, o traço já é um rasgo com as duas linhas emendadas pela caneta. */
+const mergedGroove = (across, stroke) => across > stroke * 1.15 + 1 && across <= stroke * 2.2;
+/**
+ * Linhas que vão de borda a borda e encostam no contorno: a tinta emenda com ele e elas não viram um
+ * traço solto. Sem isto o branco entre a borda e a linha passava por rebaixo no lugar do rasgo.
+ */
+function touchingLines({ width, mask }, region, stroke, known) {
+  const half = stroke / 2 + 1, out = [];
+  for (const horizontal of [true, false]) {
+    const [a0, aSize, b0, bSize] = horizontal ? [region.x, region.width, region.y, region.height] : [region.y, region.height, region.x, region.width];
+    const from = Math.ceil(a0 + half), to = Math.floor(a0 + aSize - half), first = Math.ceil(b0 + half), last = Math.floor(b0 + bSize - half);
+    if (to - from < stroke * 4) continue;
+    const inked = b => { let ink = 0; for (let a = from; a <= to; a++) ink += mask[horizontal ? b * width + a : a * width + b] ? 1 : 0; return ink >= (to - from + 1) * .97; };
+    for (let b = first; b <= last; b++) {
+      if (!inked(b)) continue;
+      const start = b; while (b < last && inked(b + 1)) b++;
+      const across = b - start + 1, blob = horizontal ? { x: from, y: start, w: to - from + 1, h: across } : { x: start, y: from, w: across, h: to - from + 1 };
+      if (start === first || b === last || across < stroke * .6 || across > stroke * 2.2) continue;
+      if (!known.some(k => k.x < blob.x + blob.w && blob.x < k.x + k.w && k.y < blob.y + blob.h && blob.y < k.y + k.h)) out.push(blob);
+    }
+  }
+  return out;
+}
+
+/** Fundo de 6 mm encaixa em canal de 6,5 mm: largura usada quando a caneta emenda o canal com a borda. */
+const GROOVE_WIDTH_MM = 6.5;
+/**
+ * Canal colado na borda em desenho pequeno: as duas linhas dele somem dentro do contorno, que fica mais
+ * grosso de um lado só. O contorno volta à grossura dos outros lados (senão a peça encolhe e os furos saem
+ * do lugar) e o fim da tinta vira a linha de dentro do canal. Só vale quando a rota do PCP manda abrir canal.
+ */
+function splitGrooveBorder(frame) {
+  if (!frame || frame.cropped) return { frame, groove: null };
+  const sides = ['top', 'bottom', 'left', 'right'].map(side => ({ side, band: frame[side], across: frame[side][1] - frame[side][0] + 1 })).sort((a, b) => b.across - a.across);
+  const [widest, second, usual] = sides;
+  if (widest.across < usual.across + 2 || second.across > usual.across + 1) return { frame, groove: null };
+  const low = widest.side === 'top' || widest.side === 'left', [from, to] = widest.band, band = low ? [from, from + usual.across - 1] : [to - usual.across + 1, to];
+  const fixed = { ...frame, [widest.side]: band }, { left, right, top, bottom } = fixed;
+  delete fixed.thick_side; delete fixed.thin_stroke;
+  Object.assign(fixed, { x: (left[0] + left[1]) / 2, y: (top[0] + top[1]) / 2, width: (right[0] + right[1] - left[0] - left[1]) / 2, height: (bottom[0] + bottom[1] - top[0] - top[1]) / 2 });
+  return { frame: fixed, groove: { horizontal: widest.side === 'top' || widest.side === 'bottom', low, end: low ? to : from, band: widest.band } };
+}
+function hiddenGroove({ horizontal, low, end }, region, stroke, mmPerPixel) {
+  const across = GROOVE_WIDTH_MM / mmPerPixel[horizontal ? 1 : 0] + stroke, start = low ? end + 1 - across : end;
+  const blob = horizontal ? { x: region.x, y: start, w: region.width, h: across } : { x: start, y: region.y, w: across, h: region.height };
+  return { horizontal, at: start + across / 2, paired: true, assumedWidth: GROOVE_WIDTH_MM, blob };
+}
+
 export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
-  const dims = dimensions?.map(Number), rectangularFrame = rectangularDrawingFrame(image);
+  const dims = dimensions?.map(Number), drawnFrame = rectangularDrawingFrame(image), grooved = /\bCANAL\b/.test(String(rawCells?.[26] || ''));
+  const { frame: rectangularFrame, groove } = grooved ? splitGrooveBorder(drawnFrame) : { frame: drawnFrame, groove: null };
   const result = reconstructContour(image, dims, { ...options, rectangularFrame });
   const { calibration, profile } = result;
   const base = { version: DRAWING_HOLES_VERSION, ...result, holes: [], annotations: [], operations: [], edge_sides: [],
@@ -510,7 +570,8 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   const frame = { x: Math.max(0, Math.floor(r.x - stroke / 2)), y: Math.max(0, Math.floor(r.y - stroke / 2)),
     w: Math.ceil(r.width + stroke), h: Math.ceil(r.height + stroke) };
   frame.w = Math.min(frame.w, image.width - frame.x); frame.h = Math.min(frame.h, image.height - frame.y);
-  const blobs = interiorBlobs(image, frame, rectangularFrame);
+  // O resto da borda engrossada é o canal, não um traço solto.
+  const blobs = interiorBlobs(image, frame, rectangularFrame).filter(blob => !groove || (groove.horizontal ? blob.y > groove.band[1] || blob.y + blob.h - 1 < groove.band[0] : blob.x > groove.band[1] || blob.x + blob.w - 1 < groove.band[0]));
   const rejected = [];
   const dots = blobs.flatMap(blob => {
     if (isFilledDot(image, blob, frame)) return [blob];
@@ -544,38 +605,43 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   const holes = [...dots, ...discs].sort((a, b) => a.cx - b.cx || a.cy - b.cy).flatMap((blob, index) => {
     const [x, y] = pixelToPiece([blob.cx, blob.cy], calibration);
     if (!pointInside([x, y], profile.path)) return [];
-    return [{ id: `desenho-furo-${index + 1}`, type: 'hole', face: options.face || null, display_face: options.face || 'A', x, y,
+    // O diâmetro desenhado é evidência, não medida conferida: `diameter` continua pendente.
+    const drawn = blob.ring || blob.clipped || blob.grid || blob.covered ? null : drawnHoleDiameter(image, blob, { stroke, mmPerPixel: calibration.mm_per_pixel });
+    return [{ id: `desenho-furo-${index + 1}`, type: 'hole', face: options.face || null, display_face: options.face || 'A', x, y, ...(drawn ? { drawn } : {}),
       diameter: null, depth: null, through: null, estimated: true, state: 'pending',
       source: source(blob, blob.ring ? 'raster_circle' : blob.clipped ? 'raster_clipped_center' : blob.grid ? 'raster_grid_center' : blob.covered ? 'raster_covered_center' : 'raster_center'),
       pending_parameters: ['face', 'diameter', 'depth', 'through'], confirmed: {} }];
   });
   // Thin straight traces can be grooves, folds, dimensions or direction marks. Keep
   // their geometry as evidence; only a section/depth from a reference makes a cut.
-  const lineCandidates = blobs.filter(b => (b.w >= Math.max(12, stroke * 4) && b.h <= stroke * 1.5 && b.w > b.h * 6)
-    || (b.h >= Math.max(12, stroke * 4) && b.w <= stroke * 1.5 && b.h > b.w * 6));
-  const lines = [];
-  for (const blob of lineCandidates) {
-    const horizontal = blob.w >= blob.h;
-    const pair = lines.find(line => line.horizontal === horizontal
-      && Math.abs((horizontal ? line.blob.y + line.blob.h / 2 : line.blob.x + line.blob.w / 2) - (horizontal ? blob.y + blob.h / 2 : blob.x + blob.w / 2)) <= stroke * 4
-      && Math.abs(horizontal ? line.blob.x - blob.x : line.blob.y - blob.y) <= stroke * 2);
-    if (pair) {
-      const x = Math.min(pair.blob.x, blob.x), y = Math.min(pair.blob.y, blob.y);
-      pair.blob = { x, y, w: Math.max(pair.blob.x + pair.blob.w, blob.x + blob.w) - x, h: Math.max(pair.blob.y + pair.blob.h, blob.y + blob.h) - y };
-      pair.paired = true;
-    } else lines.push({ blob: { ...blob }, horizontal, paired: false });
+  const lineCandidates = blobs.map(blob => straightCore(image, blob, stroke)).filter(b => (b.w >= Math.max(12, stroke * 4) && b.h <= stroke * 2.2 && b.w > b.h * 6)
+    || (b.h >= Math.max(12, stroke * 4) && b.w <= stroke * 2.2 && b.h > b.w * 6));
+  const traces = [...lineCandidates, ...(profile.path.length === 4 ? touchingLines(image, r, stroke, lineCandidates) : [])];
+  let lines = traces.map(blob => { const horizontal = blob.w >= blob.h, across = horizontal ? blob.h : blob.w; return { blob: { ...blob }, horizontal, at: (horizontal ? blob.y : blob.x) + across / 2, paired: mergedGroove(across, stroke) }; });
+  // Rasgo = duas linhas vizinhas: junta primeiro o par mais próximo, e cada linha entra num par só.
+  const widest = horizontal => Math.min(stroke * 4, 40 / calibration.mm_per_pixel[horizontal ? 1 : 0]);
+  const pairs = lines.flatMap((one, i) => lines.slice(i + 1).map(two => ({ one, two, gap: Math.abs(one.at - two.at) })))
+    .filter(({ one, two, gap }) => !one.paired && !two.paired && one.horizontal === two.horizontal && gap <= widest(one.horizontal)
+      && Math.abs(one.horizontal ? one.blob.x - two.blob.x : one.blob.y - two.blob.y) <= stroke * 2).sort((x, y) => x.gap - y.gap);
+  for (const { one, two } of pairs) {
+    if (one.paired || two.paired) continue;
+    const x = Math.min(one.blob.x, two.blob.x), y = Math.min(one.blob.y, two.blob.y);
+    one.blob = { x, y, w: Math.max(one.blob.x + one.blob.w, two.blob.x + two.blob.w) - x, h: Math.max(one.blob.y + one.blob.h, two.blob.y + two.blob.h) - y };
+    one.paired = two.paired = true; two.used = true;
   }
-  const marks = lines.flatMap(({ blob, horizontal, paired }, index) => {
+  lines = lines.filter(line => !line.used);
+  if (groove && !lines.some(line => line.paired)) lines.push(hiddenGroove(groove, r, stroke, calibration.mm_per_pixel));
+  const marks = lines.flatMap(({ blob, horizontal, paired, assumedWidth }, index) => {
     const center = [blob.x + (blob.w - 1) / 2, blob.y + (blob.h - 1) / 2];
     const [x, y] = pixelToPiece(center, calibration);
     if (!pointInside([x, y], profile.path)) return [];
     const path = (horizontal ? [[blob.x, center[1]], [blob.x + blob.w - 1, center[1]]] : [[center[0], blob.y], [center[0], blob.y + blob.h - 1]]).map(p => pixelToPiece(p, calibration));
     return [{ id: `desenho-traco-${index + 1}`, type: paired ? 'slot' : 'linear_mark', face: options.face || null, display_face: options.face || 'A',
-      x, y, path, width: null, depth: null, through: null, end_style: null, estimated: true, state: 'pending',
+      x, y, path, width: null, ...(assumedWidth ? { assumed_width_mm: assumedWidth } : {}), depth: null, through: null, end_style: null, estimated: true, state: 'pending',
       pending_parameters: paired ? ['face', 'width', 'depth', 'through', 'end_style'] : ['interpretation', 'face', 'section', 'depth'],
       source: source(blob, paired ? 'raster_parallel_lines' : 'raster_line'), confirmed: {} }];
   });
-  for (const blob of blobs.filter(blob => !lineCandidates.includes(blob))) {
+  for (const blob of blobs.filter(blob => !lineCandidates.some(line => line === blob || line.source === blob))) {
     const pixelPath=diagonalTrace(image,blob,stroke);if(!pixelPath)continue;
     const path=pixelPath.map(p=>pixelToPiece(p,calibration)),x=(path[0][0]+path[1][0])/2,y=(path[0][1]+path[1][1])/2;
     if(!pointInside([x,y],profile.path))continue;
@@ -585,7 +651,11 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   }
   const profiles = internalDrawingProfiles(image, r, stroke).filter(blob => !marks.some(mark => {
     const region = mark.source.pixel_region;
-    return blob.x >= region.x - stroke && blob.y >= region.y - stroke && blob.x + blob.w <= region.x + region.width + stroke && blob.y + blob.h <= region.y + region.height + stroke;
+    if (blob.x >= region.x - stroke && blob.y >= region.y - stroke && blob.x + blob.w <= region.x + region.width + stroke && blob.y + blob.h <= region.y + region.height + stroke) return true;
+    // O branco que sobra ao lado de um rasgo de borda a borda é a própria chapa, não um rebaixo.
+    const across = region.width >= region.height, spans = across ? blob.x <= r.x + stroke && blob.x + blob.w >= r.x + r.width - stroke : blob.y <= r.y + stroke && blob.y + blob.h >= r.y + r.height - stroke;
+    const beside = across ? Math.min(Math.abs(blob.y + blob.h - region.y), Math.abs(region.y + region.height - blob.y)) : Math.min(Math.abs(blob.x + blob.w - region.x), Math.abs(region.x + region.width - blob.x));
+    return mark.type === 'slot' && spans && beside <= stroke / 2;
   })).map((blob, index) => {
     const [x,y] = pixelToPiece([blob.x + blob.w / 2, blob.y + blob.h / 2], calibration);
     return { id: `desenho-perfil-${index + 1}`, type: 'pocket', face: options.face || null, display_face: options.face || 'A', x, y,
@@ -609,12 +679,19 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
       source: source({ x: Math.round(px - half), y: Math.round(py - half), w: half * 2, h: half * 2 }, 'raster_edge_mark'),
       pending_parameters: ['diameter', 'depth', 'through'], confirmed: {} };
   });
+  // Seta "A": borda que encosta no ponto zero da máquina (lado da imagem → borda da peça).
+  const arrow = drawingAlignmentArrow(image, r, stroke);
+  const alignment = arrow ? { face: drawingEdgeFaces([arrow.side], calibration.horizontal_axis, calibration.rotation_degrees)[0] || null, side: arrow.side,
+    at: pixelToPiece(arrow.side === 'top' || arrow.side === 'bottom' ? [arrow.at, r.y] : [r.x, arrow.at], calibration), state: 'source',
+    source: { ...options.source, kind: 'drawing_alignment_arrow', name: 'Seta da face de alinhamento do desenho do PCP', pixel_region: arrow.region } } : null;
   const edge = analyzeDiagram(image, Array.isArray(rawCells) ? [{ raw_cells: rawCells }] : []);
   const conflicts = pcpDimensionConflicts(rawCells, dims);
   calibration.dimension_conflicts = conflicts;
   // A conflicting occurrence cannot borrow another set of scales silently.
   if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
-  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain,
+  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain, alignment,
+    // Borda do perfil puxador: o lado que o Promob desenha com o traço grosso.
+    handle_face: result.profile_side ? drawingEdgeFaces([result.profile_side.side], calibration.horizontal_axis, calibration.rotation_degrees)[0] || null : null,
     edge_sides: edge.sides || [], uncertainty_mm: calibration.uncertainty.localization_mm,
     reason: [result.profile_side ? 'Lado do perfil puxador desenhado sem a faixa do perfil: peça completada pelas medidas do PCP nesse lado; furos medidos a partir do lado oposto.' : '',
       holes.length || edgeHoles.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.'].filter(Boolean).join(' ') };

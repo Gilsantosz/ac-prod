@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { usePageAccess } from '@/hooks/usePageAccess';
@@ -6,6 +6,8 @@ import { assemblyWorkspace } from '@/lib/pieceAssemblyService';
 import { pieceBoxDimensions } from '@/lib/pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument } from '@/lib/pieceTechnicalModel.mjs';
 import { withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
+import { describePiece, identityFacts } from '@/lib/pieceIdentity.mjs';
+import { pieceShape } from '@/lib/pieceShape.mjs';
 import { technicalWorkspace, loadPieceDrawingReferences } from '@/lib/pieceTechnicalService';
 import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
 import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
@@ -48,18 +50,23 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   const dimensionsText = pieceBoxDimensions(current.piece).join(' × ');
   const marks = current.piece.drawing_reconstruction?.annotations?.length || 0;
   // Furos que a biblioteca da marcenaria explicou pela descrição da peça (só na tela, a conferir).
-  const library = withWoodworkingLibrary(current.piece, documents[current.piece.id] || current.piece.technical || current.technical)?.library;
+  const libraryDocument = withWoodworkingLibrary(current.piece, documents[current.piece.id] || current.piece.technical || current.technical), library = libraryDocument?.library;
   const libraryHoles = library?.models?.reduce((sum, model) => sum + model.count, 0) || 0;
-  const chips = [grainLabel(technical.grain), marks > 0 && `${marks} marca(s) de furo no desenho`, libraryHoles > 0 && `${libraryHoles} furo(s) pela biblioteca`, technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} pendente(s) de conferência`].filter(Boolean);
+  // Canal, rebaixo e recorte também são modelos da biblioteca, mas não contam como furo.
+  const libraryDrills = libraryHoles && (libraryDocument.operations || []).filter(op => op.type === 'hole').length;
+  const described = describePiece(current.piece, pieceBoxDimensions(current.piece), libraryDocument?.operations || technical.operations);
+  const facts = identityFacts(described, pieceShape(described, pieceBoxDimensions(current.piece)));
+  const chips = [grainLabel(technical.grain), marks > 0 && `${marks} marca(s) de furo no desenho`, libraryDrills > 0 && `${libraryDrills} furo(s) pela biblioteca`, libraryHoles > libraryDrills && `${libraryHoles - libraryDrills} rasgo(s) ou recorte(s) pela biblioteca`, technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} pendente(s) de conferência`].filter(Boolean);
   // Ficha da peça: primeira seção do painel lateral do 3D (mesmo desenho do protótipo aprovado).
   const sidebarTop = <section>
     <h2>Peça</h2>
     <p className="pv-name">{current.piece.piece_name || 'Peça'}</p>
     <p className="pv-code">{physicalTraceabilityCode(current.piece) || 'Sem código físico'}</p>
     <dl className="pv-facts">
+      {facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
       <dt>Medidas</dt><dd>{dimensionsText} mm</dd>
       <dt>Material</dt><dd>{current.piece.material || 'Material não informado'}</dd>
-      <dt>Origem</dt><dd>{libraryHoles > 0 ? `Contorno calibrado pelo desenho; ${libraryHoles} furo(s) pela biblioteca da marcenaria (${library.models.map(model => model.label).join(', ')}), a conferir.` : technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : current.piece.drawing_reconstruction?.profile ? 'Contorno calibrado pelo desenho · aproximação visual.' : 'Geometria simplificada pelas medidas.'}{technical.pendingOperations.length > 0 && ` ${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</dd>
+      <dt>Origem</dt><dd>{libraryHoles > 0 ? `Contorno calibrado pelo desenho; ${libraryHoles} usinagem(ns) pela biblioteca da marcenaria (${library.models.map(model => model.label).join(', ')}), a conferir.` : technical.geometryState === 'validated' ? `${technical.operations.length} operação(ões) conferida(s) na geometria.` : current.piece.drawing_reconstruction?.profile ? 'Contorno calibrado pelo desenho · aproximação visual.' : 'Geometria simplificada pelas medidas.'}{technical.pendingOperations.length > 0 && ` ${technical.pendingOperations.length} operação(ões) pendente(s) de conferência.`}</dd>
     </dl>
     {chips.length > 0 && <div className="pv-chips">{chips.map(chip => <span key={chip} className="pv-chip">{chip}</span>)}</div>}
     {showModule && <p className="pv-say">{current.location}</p>}

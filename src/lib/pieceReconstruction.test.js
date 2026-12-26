@@ -8,7 +8,7 @@ import { pieceToPixel, pixelToPiece, detectFrameEdgeMarks, rectangularDrawingFra
 import { buildPieceTechnicalGeometry } from './pieceTechnicalGeometry';
 import { cases, rasterCase, reference } from '../../tests/fixtures/piece-reconstruction/cases.mjs';
 const ray = (geometry, dimensions, x,y) => {
- const materials=Array.from({length:7},()=>new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));const mesh=new THREE.Mesh(geometry,materials);mesh.updateMatrixWorld(true);
+ const materials=Array.from({length:9},()=>new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));const mesh=new THREE.Mesh(geometry,materials);mesh.updateMatrixWorld(true);
  const hit=new THREE.Raycaster(new THREE.Vector3(x-dimensions[0]/2,y-dimensions[1]/2,100),new THREE.Vector3(0,0,-1)).intersectObject(mesh)[0];materials.forEach(m=>m.dispose());return hit?.point.z;
 };
 const pieceFor = (dimensions,drawing) => ({length:dimensions[0],width:dimensions[1],thickness:dimensions[2],drawing_reconstruction:drawing});

@@ -1,4 +1,4 @@
-// Regras puras do visualizador 3D da peça (vistas, camadas do tamburato, estado das usinagens,
+// Regras puras do visualizador 3D da peça (vistas, estado das usinagens,
 // câmera). Ficam fora do componente para serem testadas sem WebGL.
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 
@@ -12,23 +12,21 @@ export const SCENE_VIEWS = [
   ['X-', 'Esq.', 'Topo esquerdo'],
   ['X+', 'Dir.', 'Topo direito'],
 ];
+/**
+ * Porta, frente e painel ripado ficam em pé, como no móvel: o comprimento (F, eixo X) é a altura.
+ * Os nomes acompanham o que se vê: o topo passa a ser X+ e, olhando a face A, Y+ fica à esquerda.
+ */
+const STANDING_NAMES = { 'Y+': ['Esq.', 'Topo esquerdo'], 'Y-': ['Dir.', 'Topo direito'], 'X-': ['Base', 'Topo inferior (base)'], 'X+': ['Topo', 'Topo superior'] };
+const STANDING_ORDER = ['perspective', 'A', 'B', 'X+', 'X-', 'Y+', 'Y-'];
+export const sceneViews = standing => standing ? STANDING_ORDER.map(key => STANDING_NAMES[key] ? [key, ...STANDING_NAMES[key]] : SCENE_VIEWS.find(view => view[0] === key)) : SCENE_VIEWS;
+export const edgeName = (side, standing) => sceneViews(standing).find(view => view[0] === side)?.[2].replace(' (base)', '').toLowerCase() || side;
+/** Direção da câmera 3D: mostra o lado cortado, de cima e um pouco de lado. */
+export const perspectiveDirection = (standing, fromBack) => standing ? [.62, fromBack ? .85 : -.85, fromBack ? -1.05 : 1.05] : [.85, .62, fromBack ? -1.05 : 1.05];
+
 const DIRECTIONS = { perspective: [1, .65, 1], A: [0, 0, 1], B: [0, 0, -1], 'Y+': [0, 1, .0001], 'Y-': [0, -1, .0001], 'X-': [-1, 0, 0], 'X+': [1, 0, 0] };
 /** O terceiro valor de Y± evita o alinhamento exato com o "up" da câmera. */
 export const viewDirection = name => (DIRECTIONS[name] || DIRECTIONS.perspective).slice();
 export const isFaceView = name => name !== 'perspective' && Object.hasOwn(DIRECTIONS, name);
-
-/**
- * Tamburato acabado: chapa de 6 mm + miolo de 30 mm + chapa de 6 mm = 42 mm.
- * Confirmado no banco: os 229 registros TAMBURATO têm 42 mm e as CHAPA TAMBURATO 6 mm são
- * registros à parte. A PIVOTANTE cadastrada tem 30 mm (só o miolo), por isso não entra aqui.
- */
-export const SANDWICH_SKIN_MM = 6;
-export function sandwichLayers(piece, dimensions) {
-  const name = String(piece?.piece_name || piece?.name || '');
-  const thickness = dimensions?.[2];
-  if (!/tambur/i.test(name) || /chapa/i.test(name) || !finite(thickness) || Math.abs(thickness - 42) > .5) return null;
-  return { skin: SANDWICH_SKIN_MM, core: thickness - 2 * SANDWICH_SKIN_MM, thickness };
-}
 
 /** Chave estável para ligar a linha da tabela à marca no 3D. */
 export function operationKey(op, index = 0) {
@@ -59,6 +57,16 @@ export function clipPlanes(distance) {
   return { near: Math.max(.4, d / 250), far: Math.max(d * 40, 5000) };
 }
 
+/**
+ * Área livre do quadro: a peça fica entre as barras (em cima) e a legenda (embaixo), nunca atrás delas.
+ * @returns {{scale:number,shift:number}} quanto aumentar a meia-altura e quantos pixels descer o centro.
+ */
+export function clearArea(height, top = 0, bottom = 0) {
+  if (!(height > 0)) return { scale: 1, shift: 0 };
+  const free = Math.max(height * .45, height - top - bottom);
+  return { scale: height / free, shift: top + bottom > height * .55 ? 0 : (top - bottom) / 2 };
+}
+
 /** Distância da câmera para enquadrar uma caixa projetada (meias-medidas em tela). */
 export function fitDistance({ halfWidth, halfHeight, halfDepth = 0, aspect = 1, fovDegrees = 40, margin = 1.12 }) {
   const tangent = Math.tan(fovDegrees * Math.PI / 360);
@@ -67,12 +75,6 @@ export function fitDistance({ halfWidth, halfHeight, halfDepth = 0, aspect = 1, 
 
 /** Afastamento entre camadas na vista explodida da peça. */
 export const layerSpread = dimensions => Math.max(40, Math.max(dimensions[0], dimensions[1]) * .08);
-
-/** Posição (z) das três camadas do tamburato: verso, miolo, frente. `explode` vai de 0 a 1. */
-export function layerPositions(dimensions, explode = 0) {
-  const spread = layerSpread(dimensions) * Math.max(0, Math.min(1, explode)), edge = dimensions[2] / 2 - SANDWICH_SKIN_MM / 2;
-  return [-edge - spread, 0, edge + spread];
-}
 
 /**
  * Linhas e posições das cotas (comprimento, largura e espessura) no referencial da peça,

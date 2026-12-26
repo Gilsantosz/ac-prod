@@ -1,18 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clipPlanes, dimensionGeometry, fitDistance, interpretMachiningText, isFaceView, isFacing, layerPositions, layerSpread, operationKey, operationTone, sandwichLayers, SCENE_VIEWS, viewDirection } from './pieceSceneModel.mjs';
-
-describe('camadas do tamburato', () => {
-  it('divide o tamburato de 42 mm em chapa, miolo e chapa', () => {
-    expect(sandwichLayers({ piece_name: 'TAMBURATO 1195X42X650' }, [1195, 650, 42])).toEqual({ skin: 6, core: 30, thickness: 42 });
-  });
-  it('não divide a chapa de 6 mm, a pivotante de 30 mm nem peças comuns', () => {
-    expect(sandwichLayers({ piece_name: 'CHAPA TAMBURATO 6MM' }, [1215, 670, 6])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'PIVOTANTE 2077X30X874' }, [2077, 874, 30])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'LATERAL ESQ' }, [730, 460, 15])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'TAMBURATO' }, [1195, 650, 36])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'TAMBURATO' }, null)).toBeNull();
-  });
-});
+import { standsUp } from './pieceIdentity.mjs';
+import { clipPlanes, dimensionGeometry, fitDistance, interpretMachiningText, isFaceView, isFacing, layerSpread, operationKey, operationTone, SCENE_VIEWS, edgeName, perspectiveDirection, sceneViews, clearArea, viewDirection } from './pieceSceneModel.mjs';
 
 describe('usinagens', () => {
   it('só afirma passante ou cego quando a operação foi conferida', () => {
@@ -58,15 +46,7 @@ describe('câmera', () => {
   });
 });
 
-describe('cotas e camadas do visualizador', () => {
-  it('posiciona verso, miolo e frente e afasta só quando explode', () => {
-    expect(layerPositions([1195, 650, 42], 0)).toEqual([-18, 0, 18]);
-    const [back, core, front] = layerPositions([1195, 650, 42], 1);
-    expect(core).toBe(0);
-    expect(front).toBeCloseTo(18 + layerSpread([1195, 650, 42]), 6);
-    expect(back).toBeCloseTo(-front, 6);
-    expect(layerPositions([1195, 650, 42], 5)[2]).toBe(front);
-  });
+describe('cotas do visualizador', () => {
   it('desenha as três cotas na face A, no referencial da peça', () => {
     const { segments, labels, offset } = dimensionGeometry([350, 152, 15]);
     expect(segments).toHaveLength(13);
@@ -104,4 +84,24 @@ describe('texto de usinagem (simulação)', () => {
     expect(interpretMachiningText('olá', marks).hit).toBe(0);
     expect(interpretMachiningText('todos cegos', marks).patches.m1).toEqual({ through: false });
   });
+});
+
+describe('porta e frente em pé', () => {
+  it('o topo é a ponta do comprimento (F) e as vistas seguem o que se vê', () => {
+    expect(sceneViews(false)).toBe(SCENE_VIEWS);
+    expect(sceneViews(true).map(([key, label]) => `${label}=${key}`)).toEqual(['3D=perspective', 'Face A=A', 'Face B=B', 'Topo=X+', 'Base=X-', 'Esq.=Y+', 'Dir.=Y-']);
+    expect([edgeName('X+', true), edgeName('X+', false), edgeName('X-', true), edgeName('Y+', true)]).toEqual(['topo superior', 'topo direito', 'topo inferior', 'topo esquerdo']);
+  });
+  it('só porta, frente e painel ripado ficam em pé; a câmera olha de cima, do lado do corte', () => {
+    expect([{ front: true, product: 'porta-giro' }, { product: 'ripado' }, { product: 'paileo-edit' }, { front: false, product: 'lateral' }, null].map(standsUp)).toEqual([true, true, true, false, false]);
+    for (const back of [true, false]) { const [x, , z] = perspectiveDirection(true, back); expect(x).toBeGreaterThan(0); expect(Math.sign(z)).toBe(back ? -1 : 1); }
+  });
+});
+
+it('a peça cabe entre as barras e a legenda', () => {
+  expect(clearArea(500)).toEqual({ scale: 1, shift: 0 });
+  expect(clearArea(500, 110, 40)).toEqual({ scale: 500 / 350, shift: 35 });
+  // Quadro baixo demais: não encolhe a peça até sumir.
+  expect(clearArea(200, 110, 60)).toEqual({ scale: 200 / 90, shift: 0 });
+  expect(clearArea(0, 10, 10)).toEqual({ scale: 1, shift: 0 });
 });
