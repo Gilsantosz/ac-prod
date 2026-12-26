@@ -4,6 +4,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { analyzeDay, buildTimecardPeriods } from './timecardAnalysis.js';
+import { fold } from './timecardParser.js';
 
 export const TIMECARD_KIND_LABELS = Object.freeze({ cartao: 'Cartão de ponto', banco: 'Banco de horas', misto: 'Cartão e banco de horas' });
 
@@ -46,6 +47,30 @@ function periodRange(cards) {
   const from = cards.map(card => card.period?.from).filter(Boolean).sort()[0] || null;
   const to = cards.map(card => card.period?.to).filter(Boolean).sort().at(-1) || null;
   return { from, to };
+}
+
+const personKey = card => String(card.employee?.code || '').replace(/\D/g, '').replace(/^0+/, '') || fold(card.employee?.name);
+const isBank = card => card.kind === 'bank';
+
+/**
+ * O que se perde ao trocar a carga atual pela nova (a anterior vai para o histórico sem as marcações diárias).
+ * Retorna null quando a nova cobre as mesmas pessoas, traz as marcações e não é de um período mais antigo.
+ */
+export function replacementLoss(current, next) {
+  if (!current?.length) return null;
+  const incoming = new Set(next.map(personKey));
+  const missing = current.filter(card => !incoming.has(personKey(card)))
+    .map(card => ({ code: card.employee?.code || '', name: card.employee?.name || '' }));
+  const losesDays = current.some(card => !isBank(card)) && next.every(isBank);
+  const before = periodRange(current);
+  const after = periodRange(next);
+  const older = !!before.to && !!after.to && after.to < before.to;
+  if (!missing.length && !losesDays && !older) return null;
+  return {
+    missing, losesDays, older,
+    current: { people: new Set(current.map(personKey)).size, period: before, hasDays: current.some(card => !isBank(card)) },
+    next: { people: incoming.size, period: after },
+  };
 }
 
 function assertSector() {
