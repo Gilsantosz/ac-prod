@@ -6,7 +6,7 @@ import Absences from './Absences';
 import TimecardPanel from '@/components/people/timecard/TimecardPanel';
 import { FULL_DAY, timecardPageItems } from '@/test/fixtures/timecardPage';
 
-const state = vi.hoisted(() => ({ reads: 0, commands: [], refetches: 0, data: null, bankOnly: false }));
+const state = vi.hoisted(() => ({ reads: 0, commands: [], refetches: 0, data: null, bankOnly: false, mismatch: false }));
 vi.mock('@/hooks/usePeopleWorkspace', () => ({ usePeopleWorkspace: () => ({ data: state.data, refetch: () => { state.refetches += 1; }, scope: { id: 'LSM', generation: 1 }, user: { id: 'manager', role: 'admin', full_name: 'Gestora' } }) }));
 vi.mock('@/lib/peopleWorkspaceService', () => ({
   executePeopleCommand: async (request) => {
@@ -17,7 +17,8 @@ vi.mock('@/lib/peopleWorkspaceService', () => ({
 }));
 // Banco simulado das cargas salvas: a nova vira a atual e a anterior vai para o histórico.
 const store = vi.hoisted(() => ({ imports: [], updates: [] }));
-vi.mock('@/lib/timecard/timecardStore', () => ({
+vi.mock('@/lib/timecard/timecardStore', async (importOriginal) => ({
+  replacementLoss: (await importOriginal()).replacementLoss,
   TIMECARD_KIND_LABELS: { cartao: 'Cartão de ponto', banco: 'Banco de horas', misto: 'Cartão e banco de horas' },
   saveTimecardImport: async (result) => {
     store.imports.forEach(row => { if (row.status === 'current') Object.assign(row, { status: 'archived', archived_at: '2026-12-17T13:00:00.000Z' }); });
@@ -41,7 +42,7 @@ vi.mock('@/lib/timecard/timecardStore', () => ({
     launched: selected.state.launched || {}, links: selected.state.links || {}, settings: selected.state.settings || {}, importId: selected.id, status: selected.status,
     archivedAt: selected.archived_at || null, savedAt: selected.created_at, stored: true } : null),
 }));
-vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'LSM', name: 'LSM', generation: 1, cells: [] }) }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', async (importOriginal) => ({ ...(await importOriginal()), getWorkspaceContext: () => ({ id: 'LSM', name: 'LSM', generation: 1, cells: [] }) }));
 vi.mock('@/components/people/peopleLazy', () => ({
   LazyPeopleRecordEditor: () => null,
   LazyTimecardPanel: (props) => <TimecardPanel {...props} />,
@@ -62,7 +63,7 @@ vi.mock('@/lib/timecard/timecardPdfReader', () => ({
     const maria = parseTimecardPage(timecardPageItems({ rows: [
       { dt: '15', weekday: 'DOM', code: '9997', marks: 'Feriado' },
       { dt: '16', weekday: 'SEG', code: '0241', marks: '16:15 19:42 20:13 22:30', values: { worked: '05:14', night: '00:30', bank_debit: '01:46' } },
-    ], totals: totals('005:58-', '000:00', '001:46') }), { pageNumber: 1 });
+    ], totals: totals('005:58-', '000:00', state.mismatch ? '002:46' : '001:46') }), { pageNumber: 1 });
     const joao = parseTimecardPage(timecardPageItems({ code: '900002', name: 'JOAO TESTE SOUZA', rows: [
       { dt: '15', weekday: 'DOM', code: '9997', marks: 'Feriado' },
       { dt: '16', weekday: 'SEG', code: '0241', marks: 'Debito Banco Horas', values: { bank_debit: '07:30' } },
@@ -80,7 +81,7 @@ const mount = (path = '/ausencias?from=2026-12-01&to=2026-12-31') => render(<Mem
 const pdf = name => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 
 beforeEach(() => {
-  Object.assign(state, { reads: 0, commands: [], refetches: 0, bankOnly: false });
+  Object.assign(state, { reads: 0, commands: [], refetches: 0, bankOnly: false, mismatch: false });
   Object.assign(store, { imports: [], updates: [] });
   state.data = { sector_id: 'LSM', from: '2026-12-01', to: '2026-12-31', config: { pilot_enabled: true }, permissions: { manage_hr_records: true },
     employees: [{ id: 'maria', name: 'Maria Exemplo da Silva', corporate_id: '0900001', active: true }, { id: 'joao', name: 'João Souza', corporate_id: null, active: true }],
@@ -113,6 +114,7 @@ describe('Ausências: cartão de ponto', () => {
     expect(screen.getByText('Banco positivo', { selector: '.people-kpi-label' }).closest('.people-kpi')).toHaveTextContent('+17:30 h · +2,3 dia(s)');
     expect(screen.getByText('Ausências de dia inteiro', { selector: '.people-kpi-label' }).closest('.people-kpi').querySelector('strong')).toHaveTextContent('1');
     expect(screen.getByText('1 arquivo(s) não lido(s) ou para conferir')).toBeInTheDocument();
+    expect(screen.queryByText(/com aviso de leitura/)).not.toBeInTheDocument();
 
     const bank = screen.getByRole('heading', { name: 'Banco de horas' }).closest('section');
     const rows = within(bank).getAllByRole('row').slice(1);
@@ -140,6 +142,18 @@ describe('Ausências: cartão de ponto', () => {
     expect(dialog).toHaveTextContent('16:15 19:42 20:13 22:30');
   });
 
+  it('mostra na tela principal quem tem aviso de leitura e abre o cartão pelo aviso', async () => {
+    const user = userEvent.setup();
+    state.mismatch = true;
+    mount();
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
+    const warnings = (await screen.findByText(/^1 cartão\(ões\) com aviso de leitura/)).closest('details');
+    expect(warnings).toHaveAttribute('open');
+    expect(warnings).toHaveTextContent('Maria Exemplo da Silva · A soma dos débitos do banco nos dias não bate com o total do rodapé.');
+    await user.click(within(warnings).getByRole('button', { name: 'Maria Exemplo da Silva' }));
+    expect(await screen.findByRole('dialog', { name: 'Maria Exemplo da Silva' })).toBeInTheDocument();
+  });
+
   it('salva a carga no sistema, reabre ao voltar e guarda a anterior no histórico com filtro', async () => {
     const user = userEvent.setup();
     const first = mount('/ausencias?vista=ponto');
@@ -158,6 +172,18 @@ describe('Ausências: cartão de ponto', () => {
     // Carga nova: vira a atual e a anterior vai para o histórico.
     state.bankOnly = true;
     fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('banco.pdf')] } });
+    let confirm = await screen.findByRole('alertdialog', { name: 'Substituir a carga atual do setor?' });
+    expect(confirm).toHaveTextContent('2 colaborador(es) da carga atual não estão na nova: Maria Exemplo da Silva, Joao Teste Souza.');
+    expect(confirm).toHaveTextContent('A nova é só de banco de horas');
+    expect(store.imports).toHaveLength(1);
+    // Sem confirmar, nada muda.
+    await user.click(within(confirm).getByRole('button', { name: 'Manter a carga atual' }));
+    expect(await screen.findByText(/A carga nova não foi salva/)).toBeInTheDocument();
+    expect(store.imports.map(row => [row.kind, row.status])).toEqual([['cartao', 'current']]);
+    expect(screen.getByRole('heading', { name: 'Cartão de ponto · 15/11/2026 a 15/12/2026' })).toBeInTheDocument();
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('banco.pdf')] } });
+    confirm = await screen.findByRole('alertdialog', { name: 'Substituir a carga atual do setor?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Substituir' }));
     expect(await screen.findByRole('heading', { name: 'Banco de horas · até 15/12/2026' })).toBeInTheDocument();
     expect(store.imports.map(row => [row.kind, row.status])).toEqual([['banco', 'current'], ['cartao', 'archived']]);
     const loads = screen.getByLabelText('Carga salva para consultar');
