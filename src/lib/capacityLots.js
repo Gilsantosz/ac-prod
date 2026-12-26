@@ -42,6 +42,7 @@ export function stageNeeds(board) {
     const need = board?.by_lot && goal != null && perPiece != null ? goal * perPiece : null;
     const part = board?.by_lot ? share(routeKey(stage.stage_code)) : null;
     const state = need == null ? 'unknown' : need === 0 ? 'none'
+      : target == null && available == null ? 'no_rate'             // falta a meta na unidade da etapa, não gente
       : target != null && target < need * 0.995 ? 'goal_short'      // a própria meta não cobre os lotes
         : available < need * 0.995 ? 'staff_short'                  // a meta cobre, falta gente
           : 'ok';
@@ -88,10 +89,14 @@ export function simulateFinish(forecast, field = 'available') {
   return { finish: last, done, stages: stages.map((stage, index) => ({ stage_code: stage.stage_code, finish: finish[index], progress: progress[index] })) };
 }
 
+const pendingWithout = (forecast, field) => (forecast?.stages ?? []).filter((stage) => num(stage.pending) > 0
+  && !(forecast.shifts ?? []).some((shift) => num(shift[field]?.[stage.stage_code]) > 0)).map((stage) => stage.stage_code);
+/** Etapas dos lotes que nem com a equipe completa produzem: falta a meta cadastrada. */
+export const stagesWithoutGoal = (forecast) => pendingWithout(forecast, 'full');
 /** Etapas dos lotes que não têm ninguém na escala em nenhum turno do período. */
 export function unstaffedStages(forecast) {
-  return (forecast?.stages ?? []).filter((stage) => num(stage.pending) > 0
-    && !(forecast.shifts ?? []).some((shift) => num(shift.available?.[stage.stage_code]) > 0)).map((stage) => stage.stage_code);
+  const noGoal = new Set(stagesWithoutGoal(forecast));
+  return pendingWithout(forecast, 'available').filter((code) => !noGoal.has(code));
 }
 
 export const fetchLotForecast = ({ from, days = 14, batches = null, signal }) => capacityLotRpc('cap_lot_forecast_v1', { p_from: from, p_days: days, p_batches: batches }, { signal });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vacationTeamPreview } from './vacationTeamPreview';
+import { ownVacationOverlap, vacationTeamPreview } from './vacationTeamPreview';
 
 const person = (id, cell = 'Corte', shift = '1º Turno') => ({ id, name: `Pessoa ${id}`, active: true, source_details: { cell_name: cell, shift } });
 const data = {
@@ -26,5 +26,11 @@ describe('prévia das férias na equipe', () => {
     expect(preview.colleagues).toEqual([]);
     expect(preview.worst.available).toBe(3);
     expect(preview.level).toBe('ok');
+  });
+  it('acha as férias que a própria pessoa já tem nas datas, menos a que está sendo editada e as canceladas', () => {
+    expect(ownVacationOverlap(data, { employeeId: 'b', start: '2026-12-20', end: '2026-12-30' })?.id).toBe('v1');
+    expect(ownVacationOverlap(data, { employeeId: 'b', start: '2026-12-21', end: '2026-12-30' })).toBeNull();
+    expect(ownVacationOverlap(data, { employeeId: 'b', start: '2026-12-06', end: '2026-12-12', excludeId: 'v1' })).toBeNull();
+    expect(ownVacationOverlap(data, { employeeId: 'd', start: '2026-12-06', end: '2026-12-12' })).toBeNull();
   });
 });

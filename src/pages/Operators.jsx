@@ -60,6 +60,7 @@ import { usePageAccess } from '@/hooks/usePageAccess';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleOperator } from '@/lib/selectedSectorPresentation';
 import { fetchProductionMachines } from '@/lib/traceabilityService';
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 import { officialShiftTimes } from '@/lib/shiftClock';
 import {
   fetchOperators,
@@ -70,6 +71,7 @@ import {
   unlockOperator,
   fetchAccessAttempts,
 } from '@/lib/operatorAdminService';
+import { linkedCellIds, linkedMachineIds, linkedPrimaryMachineId, retiredMachines, withMachineCells } from '@/lib/operatorLinks';
 
 const OperatorImportDialog = lazy(() => import('@/components/operators/OperatorImportDialog'));
 
@@ -133,7 +135,8 @@ export default function Operators() {
   });
   const loadingData = loadingOperators || loadingMachines || !cellsFetched;
   const dataError = operatorsError || machinesError || cellsError;
-  const invalidateOperators = () => { void refreshPeopleAfterSave(queryClient); };
+  // O posto principal vai para a escala: a Capacidade relê junto.
+  const invalidateOperators = () => { void refreshPeopleAfterSave(queryClient); void queryClient.invalidateQueries({ queryKey: ['capacity-engine'] }); };
 
   // Mutações
   const createMut = useMutation({
@@ -143,7 +146,7 @@ export default function Operators() {
       toast.success('Operador cadastrado com sucesso!');
       setFormModalOpen(false);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao cadastrar operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao cadastrar operador')),
   });
 
   const updateMut = useMutation({
@@ -153,7 +156,7 @@ export default function Operators() {
       toast.success('Operador atualizado com sucesso!');
       setFormModalOpen(false);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao atualizar operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao atualizar operador')),
   });
 
   const toggleStatusMut = useMutation({
@@ -162,7 +165,7 @@ export default function Operators() {
       invalidateOperators();
       toast.success('Status do operador atualizado!');
     },
-    onError: (err) => toast.error(err.message || 'Erro ao alterar status'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao alterar status')),
   });
 
   const unlockMut = useMutation({
@@ -172,7 +175,7 @@ export default function Operators() {
       toast.success('Operador desbloqueado com sucesso!');
     },
     onError: (err) =>
-      toast.error(err.message || 'Erro ao desbloquear operador'),
+      toast.error(friendlyErrorMessage(err, 'Erro ao desbloquear operador')),
   });
 
   const deleteMut = useMutation({
@@ -185,7 +188,7 @@ export default function Operators() {
       );
       setOperatorToDelete(null);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao excluir operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao excluir operador')),
   });
   // Filtragem de operadores local
   const filteredOperators = operators.filter((op) => {
@@ -252,22 +255,17 @@ export default function Operators() {
     setFormModalOpen(true);
   };
 
+  const cellOfMachine = Object.fromEntries(allMachines.map((machine) => [machine.id, machine.cell_id]));
   const handleToggleActive = (op) => {
     toggleStatusMut.mutate({
       id: op.id,
       data: {
         ...op,
         active: op.active === false,
-        cell_ids:
-          op.cell_assignments
-            ?.filter((ca) => ca.active)
-            .map((ca) => ca.cell_id) || [],
-        machine_ids:
-          op.machine_assignments
-            ?.filter((ma) => ma.active)
-            .map((ma) => ma.machine_id) || [],
+        cell_ids: withMachineCells(linkedCellIds(op), linkedMachineIds(op), cellOfMachine),
+        machine_ids: linkedMachineIds(op),
         primary_cell_id: op.primary_cell_id,
-        primary_machine_id: op.primary_machine_id,
+        primary_machine_id: linkedPrimaryMachineId(op),
       },
     });
   };
@@ -812,21 +810,16 @@ export function OperatorFormModal({
     operator?.primary_cell_id || '',
   );
   const [primaryMachineId, setPrimaryMachineId] = useState(
-    operator?.primary_machine_id || '',
+    linkedPrimaryMachineId(operator) || '',
   );
+  const retired = retiredMachines(operator);
 
   // Vínculos Autorizados
   const [cellIds, setCellIds] = useState(
-    () =>
-      operator?.cell_assignments
-        ?.filter((ca) => ca.active)
-        .map((ca) => ca.cell_id) || [],
+    () => linkedCellIds(operator),
   );
   const [machineIds, setMachineIds] = useState(
-    () =>
-      operator?.machine_assignments
-        ?.filter((ma) => ma.active)
-        .map((ma) => ma.machine_id) || [],
+    () => linkedMachineIds(operator),
   );
 
   useEffect(() => {
@@ -944,7 +937,7 @@ export function OperatorFormModal({
       shift_end_time: `${shiftEndTime || officialShiftTimes(shift)?.end || '14:45'}:00`,
       primary_cell_id: primaryCellId || null,
       primary_machine_id: primaryMachineId || null,
-      cell_ids: cellIds,
+      cell_ids: withMachineCells(cellIds, machineIds, Object.fromEntries(allMachines.map((machine) => [machine.id, machine.cell_id]))),
       machine_ids: machineIds,
       replacement_enabled: replacementEnabled,
       active: operator ? operator.active : true,
@@ -1128,6 +1121,7 @@ export function OperatorFormModal({
 
           </section>
           <section className="operator-editor-section operator-editor-permissions"><h4>Acesso e postos autorizados</h4><p className="operator-editor-hint">Confira onde o operador pode atuar antes de salvar.</p>
+          {retired.length > 0 && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-100">{retired.map((machine) => machine.name).join(', ')} {retired.length === 1 ? 'está' : 'estão'} fora de uso. Ao salvar, {retired.length === 1 ? 'sai' : 'saem'} dos postos desta pessoa.</p>}
           {/* Permissões de Postos: Células e Máquinas Autorizadas */}
           <div className="space-y-4">
             <div>

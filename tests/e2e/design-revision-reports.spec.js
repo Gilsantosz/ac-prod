@@ -121,7 +121,7 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`report comp
   await page.goto('quiosque'); await capture('tv');
   await page.goto('relatorios'); await expect(page.getByText('Desempenho por unidade', { exact: true })).toBeVisible(); await capture('reports-production');
   await page.getByRole('tab', { name: 'Tendência', exact: true }).click(); await expect(page.getByText('Produção diária (peças)', { exact: true })).toBeVisible(); await capture('reports-trend');
-  await page.goto('oee'); await expect(page.getByText('OEE Global', { exact: true })).toBeVisible(); await capture('oee');
+  await page.goto('oee'); await expect(page.getByRole('region', { name: 'OEE do recorte', exact: true })).toBeVisible(); await capture('oee');
   await page.goto(`resumo-diario?date=${DATE}`); await expect(page.locator('[data-kpi="Atingimento"]')).toBeVisible(); await capture('daily-summary');
   await page.getByRole('button', { name: 'Relatar produção manual', exact: true }).click();
   await expect(page.getByLabel('Supervisor do relatório manual', { exact: true })).toBeVisible();

@@ -1125,7 +1125,11 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(metric("Linha do turno")).toContainText("Gargalo: Colagem de borda");
     await expect(metric("Perda por ausências")).toContainText("625");
     await expect(metric("Máquinas descobertas")).toContainText("1 de 2");
-    await expect(page.getByRole("table", { name: "Máquinas do turno" }).getByRole("row")).toHaveCount(3);
+    // O painel abre só com o que pede atenção; "Todas" mostra as duas máquinas do turno.
+    const machineRows = page.getByRole("table", { name: "Máquinas do turno" }).getByRole("row");
+    await expect(machineRows).toHaveCount(2);
+    await page.getByRole("group", { name: "Quais máquinas mostrar" }).getByRole("button", { name: /Todas/ }).click();
+    await expect(machineRows).toHaveCount(3);
     await captureDesign(page, "capacity");
     for (const [label, extension] of [["PDF — Relatório", "pdf"], ["Excel — Relatório editável", "xlsx"], ["CSV — Dados brutos", "csv"]]) {
       await page.getByRole("button", { name: /Exportar/ }).click();

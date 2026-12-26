@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { capacityUrl } from "@/lib/capacityEngineNavigation";
 import { toast } from "sonner";
 import { CalendarRange, ChevronLeft, ChevronRight, ExternalLink, Loader2, X } from "lucide-react";
 import "./capacityEngine.css";
@@ -95,6 +96,7 @@ export default function AbsenceCalendar({ state, scopeKey }) {
   const [draft, setDraft] = useState(null);
   const [detail, setDetail] = useState(null);
   const [routing, setRouting] = useState(null); // { kind, operatorId, date }: tipo que se registra na tela de origem
+  const [picking, setPicking] = useState(null);
   const [saving, setSaving] = useState(false);
   // Tipos marcados na legenda: com algum marcado, só aparecem as pessoas e as marcas desses tipos.
   const [kinds, setKinds] = useState(() => new Set());
@@ -148,6 +150,7 @@ export default function AbsenceCalendar({ state, scopeKey }) {
     if (!canManage) return;
     const meta = ABSENCE_BY_KIND[kind];
     setDetail(null);
+    setPicking(null);
     if (sourceOfKind(kind)) {
       setDraft(null);
       setRouting({ kind, operatorId, date });
@@ -249,7 +252,7 @@ export default function AbsenceCalendar({ state, scopeKey }) {
       <p className="text-xs text-muted-foreground">
         Toque nos tipos da legenda para ver só essas ausências; dá para marcar vários de uma vez.
         {" Faltas, atrasos, atestados e afastamentos vêm dos apontamentos de absenteísmo (Ausências e relatório diário); férias vêm do Planejamento de férias, e as que aguardam aprovação ficam tracejadas."}
-        {canManage && " Clique num dia e tecle a letra do tipo: F, A, P, S, T e X abrem o registro em Ausências, V abre o Planejamento de férias, já com a pessoa e o dia; G (folga) e R (treinamento) são lançados aqui."}
+        {canManage && " Toque num dia para escolher o tipo, ou tecle a letra dele: F, A, P, S, T e X abrem o registro em Ausências, V abre o Planejamento de férias, já com a pessoa e o dia; G (folga) e R (treinamento) são lançados aqui."}
       </p>
 
       {calendar.error ? (
@@ -272,8 +275,10 @@ export default function AbsenceCalendar({ state, scopeKey }) {
                   const short = goal > 0 && t.line < goal * 0.95;
                   return (
                     <td key={d} className={`p-1 text-center text-xs tabular-nums ${short ? "bg-destructive/10 font-semibold text-destructive" : ""}`} title={`Linha ${formatNumber(t.line)} de ${formatNumber(goal)} ${t.hasTarget ? "(meta)" : "(todos presentes)"}`}>
-                      {formatNumber(t.line)}
-                      <span className="block font-normal text-muted-foreground">/ {formatNumber(goal)}</span>
+                      <Link className="block min-h-9 rounded-md px-1 py-0.5 hover:bg-primary/10 focus-visible:outline focus-visible:outline-2" to={capacityUrl({ date: d })} aria-label={`${dayLabel(d)}: linha ${formatNumber(t.line)} de ${formatNumber(goal)}. Abrir o painel do dia`}>
+                        {t.line ? formatNumber(t.line) : "Parada"}
+                        <span className="block font-normal text-muted-foreground">/ {formatNumber(goal)}</span>
+                      </Link>
                     </td>
                   );
                 })}
@@ -300,9 +305,9 @@ export default function AbsenceCalendar({ state, scopeKey }) {
                             aria-label={`${op.name}, ${dayLabel(d)}${list.length ? `: ${list.map((a) => ABSENCE_BY_KIND[a.kind]?.label ?? "ausência").join(", ")}` : ""}`}
                             aria-selected={isSel}
                             onFocus={() => setSelected({ operatorId: op.id, date: d })}
-                            onClick={() => { setSelected({ operatorId: op.id, date: d }); if (list.length) { setDraft(null); setRouting(null); setDetail(list[0]); } }}
+                            onClick={() => { setSelected({ operatorId: op.id, date: d }); setDraft(null); setRouting(null); setDetail(list[0] ?? null); setPicking(!list.length && canManage ? { operatorId: op.id, date: d } : null); }}
                             onKeyDown={(e) => onCellKey(e, op.id, d)}
-                            className={`flex h-8 min-w-[3.25rem] items-center justify-center gap-0.5 rounded outline-none ${isSel ? "ring-2 ring-primary" : "focus-visible:ring-2 focus-visible:ring-primary"} ${list.length ? "cursor-pointer" : ""}`}
+                            className={`flex h-8 min-w-[3.25rem] items-center justify-center gap-0.5 rounded outline-none ${isSel ? "ring-2 ring-primary" : "focus-visible:ring-2 focus-visible:ring-primary"} ${list.length || canManage ? "cursor-pointer hover:bg-primary/10" : ""}`}
                           >
                             {list.map((a) => {
                               const meta = ABSENCE_BY_KIND[a.kind];
@@ -323,6 +328,19 @@ export default function AbsenceCalendar({ state, scopeKey }) {
             ))}
           </table>
         </div>
+      )}
+
+      {picking && (
+        <section aria-label="Escolher o tipo de ausência" className="absence-picker">
+          <header>
+            <p><strong>{operatorsById.get(picking.operatorId)?.name ?? "Pessoa"}</strong><span>{dayLabel(picking.date)} · o que aconteceu?</span></p>
+            <Button size="icon" variant="ghost" aria-label="Fechar" onClick={() => setPicking(null)}><X className="size-4" /></Button>
+          </header>
+          <div>{ABSENCE_KINDS.map((k) => (
+            <button key={k.kind} type="button" onClick={() => startDraft(k.kind, picking.operatorId, picking.date)}>
+              <span aria-hidden="true" className={k.color}>{k.key}</span>{k.label}
+            </button>))}</div>
+        </section>
       )}
 
       {routing && (() => {

@@ -1,4 +1,5 @@
 import { Activity, BarChart3, Gauge, Layers, ShieldAlert } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { canUserViewRoute } from '@/config/appRoutes';
 import '@/styles/quality-reference-v3.css';
@@ -12,12 +13,17 @@ const qualitySections = [
 const oeeSection = { id: 'oee', to: '/qualidade/controle-estatistico/oee', label: 'OEE', icon: Gauge };
 
 export default function QualitySectionNavigation({ user, active, openNonconformities }) {
-  const { pathname } = useLocation();
+  const { pathname } = useLocation(), nav = useRef(null);
+  // No celular a barra rola para o lado: a área aberta sempre aparece.
+  useEffect(() => {
+    const bar = nav.current, open = bar?.querySelector('[aria-current="page"]');
+    if (open) bar.scrollLeft = open.offsetLeft - (bar.clientWidth - open.offsetWidth) / 2;
+  }, [active]);
   if (!canUserViewRoute(user, '/qualidade')) return null;
   const sections = canUserViewRoute(user, '/oee') ? [...qualitySections, oeeSection] : qualitySections;
 
   return (
-    <nav className="reference-quality-tabs" aria-label="Áreas da qualidade">
+    <nav ref={nav} className="reference-quality-tabs" aria-label="Áreas da qualidade">
       {sections.map(({ id, to, label, icon: Icon }) => {
         const current = id === active;
         // Quality's own tabs share the page and its selected filters.

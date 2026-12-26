@@ -17,6 +17,8 @@ migration5="$root/supabase/migrations/20261224070000_capacity_engine_single_sour
 rollback5="$root/supabase/rollbacks/20261224070000_capacity_engine_single_source_v5.sql"
 migration6="$root/supabase/migrations/20261224213000_capacity_engine_lots_v6.sql"
 rollback6="$root/supabase/rollbacks/20261224213000_capacity_engine_lots_v6.sql"
+migration7="$root/supabase/migrations/20261226120000_capacity_shift_plan_v7.sql"
+rollback7="$root/supabase/rollbacks/20261226120000_capacity_shift_plan_v7.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
 if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
   [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
@@ -70,6 +72,16 @@ run -f "$here/assertions-v5.sql"
 run -f "$here/seed-v6.sql"
 run -1 -f "$migration6"
 run -f "$here/assertions-v6.sql"
+run -1 -f "$migration7"
+run -f "$here/assertions-v7.sql"
+# Reversão da etapa 7: cálculo da etapa 6, sem os dados do plano nem as conferências, e a migração reaplica.
+run -1 -f "$rollback7"
+[[ "$(run -tAc "SELECT count(*) FROM pg_proc WHERE proname IN ('cap_shift_plan_v1','cap_reallocation_guard','production_machine_key_v1','production_machine_name_guard_v1')")$(run -tAc "SELECT count(*) FROM pg_trigger WHERE tgname IN ('cap_reallocation_guard','production_machine_name_guard_v1')")" == "00" ]] \
+  || { echo "a reversão da etapa 7 deixou sobras" >&2; exit 1; }
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261224_capacity_engine_lots_v6" ]]
+run -1 -f "$migration7"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
+run -1 -f "$rollback7"
 # Reversão da etapa 6: sem funções, tabela nem campos dos lotes, e a migração reaplica.
 run -1 -f "$rollback6"
 [[ "$(run -tAc "SELECT count(*) FROM pg_attribute WHERE attrelid = 'public.cap_settings'::regclass AND attname IN ('lot_mode','lot_batches','cut_settings') AND NOT attisdropped")$(run -tAc "SELECT count(*) FROM pg_proc WHERE proname LIKE 'cap\_lot\_%' OR proname IN ('cap_board_v2','cap_board_suggestions_v1','cap_route_key','cap_carry_skills','cap_stage_type')")$(run -tAc "SELECT count(*) FROM pg_class WHERE relname = 'cap_lot_plans'")" == "000" ]] \
@@ -99,6 +111,7 @@ run -1 -f "$migration3"
 run -1 -f "$migration4"
 run -1 -f "$migration5"
 run -1 -f "$migration6"
-[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261224_capacity_engine_lots_v6" ]]
+run -1 -f "$migration7"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261226_capacity_shift_plan_v7" ]]
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
 echo "capacity-engine: migração, verificações e reversão ok"

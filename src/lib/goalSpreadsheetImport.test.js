@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { importedGoalDate, readGoalSpreadsheet } from './goalSpreadsheetImport';
+import { goalSheetTemplate, goalsFromSheet, importedGoalDate, readGoalSpreadsheet } from './goalSpreadsheetImport';
 
 const file = (name, bytes) => ({
   name,
@@ -60,5 +60,31 @@ describe('importação de metas em português', () => {
     expect(() => importedGoalDate('46306', '2026-10-11')).toThrow(
       'Informe a data',
     );
+  });
+});
+
+describe('conferência da planilha de metas, linha a linha', () => {
+  const cells = [{ name: 'Corte' }, { name: 'Bordo' }, { name: 'Furação ' }, { name: 'Usinagem CNC' }], base = { cells, date: '2026-12-28', shift: '1º Turno' };
+  const check = (...rows) => goalsFromSheet(rows, base);
+  it('lê milhar, turno curto e nome sem acento, e grava com o nome do cadastro', () => {
+    const { goals, problems } = check({ Célula: 'corte', Turno: 1, Meta: '1.650', Capacidade: '2.000' }, { Célula: 'FURACAO', Turno: '2', Meta: 1200 }, { Célula: 'Usinagem', Turno: 'T1', Meta: '1.400,5' });
+    expect(problems).toEqual([]);
+    expect(goals.map((g) => [g.cell_name, g.shift, g.metric_unit, g.target, g.capacity, g.date])).toEqual([
+      ['Corte', '1º Turno', 'sheets', 1650, 2000, '2026-12-28'], ['Furação ', '2º Turno', 'pieces', 1200, 0, '2026-12-28'], ['Usinagem CNC', '1º Turno', 'pieces', 1400.5, 0, '2026-12-28']]);
+  });
+  it('diz a linha e o motivo, sem gravar meta zero nem inventar célula ou turno', () => {
+    const { goals, problems } = check({ Célula: 'Cortte', Meta: 900 }, { Célula: 'Bordo', Meta: '' }, { Célula: 'Bordo', Turno: '4º Turno', Meta: 10 }, { Célula: 'Bordo', Meta: 'mil' }, { Célula: 'Bordo', Meta: 10, Data: '31/02/2026' }, { Célula: 'Bordo', Meta: 10, Unidade: 'caixas' }, { Meta: 10 });
+    expect(goals).toEqual([]);
+    expect(problems.map((p) => p.line)).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    expect(problems.map((p) => p.text).join(' | ')).toMatch(/"Cortte" não existe neste setor\. Você quis dizer Corte\?.*meta de Bordo está em branco.*turno "4º Turno" não existe.*"mil" não é um número.*Data inválida.*unidade "caixas" não existe.*Falta o nome/);
+  });
+  it('linha repetida igual conta uma vez; com outra meta, avisa', () => {
+    expect(check({ Célula: 'Bordo', Meta: 10 }, { Célula: 'bordo', Meta: 10 })).toMatchObject({ goals: [{ target: 10 }], problems: [] });
+    expect(check({ Célula: 'Bordo', Meta: 10 }, { Célula: 'bordo', Meta: 12 }).problems).toEqual([{ line: 3, text: 'Repete a linha 2 (Bordo, 1º Turno) com outra meta. Deixe só uma.' }]);
+  });
+  it('o modelo volta pela mesma leitura e só pede as metas', async () => {
+    const { rows } = await readGoalSpreadsheet(file('modelo.csv', new TextEncoder().encode(goalSheetTemplate(base))));
+    expect(rows).toHaveLength(8);
+    expect(goalsFromSheet(rows.map((row) => ({ ...row, Meta: '1.000' })), base)).toMatchObject({ problems: [], goals: Array(8).fill({ target: 1000 }) });
   });
 });
