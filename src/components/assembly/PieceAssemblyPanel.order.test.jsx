@@ -53,11 +53,26 @@ describe('módulo montado na tela da peça', () => {
   });
 
   it('prateleira comum não oferece Produto montado; sem caixa, explica em vez de inventar', async () => {
-    const [lonely, row] = make(9, 90, 'PRATELEIRA MOVEL 600X300X15', [600, 300, 15]); mocks.rows = [row]; mocks.order.mockImplementation(async () => reply([[lonely, row]]));
+    const [lonely, row] = make(9, 90, 'PRATELEIRA MOVEL 600X300X15', [600, 300, 15]); mocks.rows = [row]; mocks.order.mockImplementation(async () => reply([...all.slice(2), [lonely, row]]));
     const user = userEvent.setup(); mount(lonely);
     await user.click(await screen.findByRole('button', { name: 'Módulo montado' }));
     expect(await screen.findByText(/não tem uma caixa/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Produto montado' })).toBeNull();
+    expect(last().parts).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Ambiente' }));
+    expect(await screen.findByText(/1 módulo deste pedido/)).toBeTruthy();
+    expect(last().parts.map(part => part.piece.id)).toContain('p9');
+  });
+
+  it('pedido sem nenhum móvel: avisa no módulo e no ambiente, sem "0 módulos"', async () => {
+    const [door, row] = make(9, 90, 'PAINEL PTA 736X630X18', [736, 630, 18]), side = make(10, 91, 'LATERAL DIREITA 634X463X15', [634, 463, 15]), base = make(11, 92, 'BASE INFERIOR 739X463X15', [739, 463, 15]);
+    mocks.rows = [row]; mocks.order.mockImplementation(async () => reply([[door, row], side, base]));
+    const user = userEvent.setup(); mount(door);
+    await user.click(await screen.findByRole('button', { name: 'Módulo montado' }));
+    expect(await screen.findByText(/Nenhum móvel foi reconhecido neste pedido/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ambiente' }));
+    expect(screen.getByText(/Nenhum móvel foi reconhecido neste pedido/)).toBeTruthy();
+    expect(screen.queryByText(/0 módulos/)).toBeNull();
     expect(last().parts).toHaveLength(1);
   });
 
