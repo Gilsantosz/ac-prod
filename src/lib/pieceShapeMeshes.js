@@ -5,6 +5,11 @@ const outline = points => { const shape = new THREE.Shape(); shape.moveTo(...poi
 
 /** Chapa de uma camada, centrada na origem; `frame` abre a janela da moldura ou deixa só as tiras da volta. */
 export function slabGeometryFor(layer, dimensions) {
+  if (layer.strips) {
+    // Réguas dentro dos canais: uma barra por canal, no comprimento da chapa.
+    const half = layer.strip / 2, bars = layer.strips.map(y => outline([[0, y - half], [dimensions[0], y - half], [dimensions[0], y + half], [0, y + half]]));
+    return new THREE.ExtrudeGeometry(bars, { depth: layer.thickness, bevelEnabled: false, steps: 1 }).translate(-dimensions[0] / 2, -dimensions[1] / 2, -layer.thickness / 2);
+  }
   const size = layer.size || [dimensions[0], dimensions[1]], shape = outline([[0, 0], [size[0], 0], size, [0, size[1]]]);
   const path = layer.frame ? windowPath(size, layer.frame, 1) : null;
   if (path) shape.holes.push(new THREE.Path(path.map(point => new THREE.Vector2(...point))));

@@ -1,6 +1,7 @@
 // Raster coordinates refer to pixel centres; canonical XY is mm, origin lower-left of A.
 // Geometry is a visual reconstruction. Stroke width bounds localization, not shop tolerance.
-export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-5';
+import { borderSamples, fitContourArcs } from './pieceContourArcs.mjs';
+export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-6';
 const positive = n => Number.isFinite(n) && n > 0;
 const area = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2;
 
@@ -468,7 +469,7 @@ function calibratedContour(image, dimensions, options, { outline, region, fit, s
   const path = squareContourCorners(separated, { pixel: Math.max(...mmPerPixel), inset: Math.floor(stroke / 2) });
   const edgeMarks = mergeEdgeMarks(frameEdgeMarks(image, options.rectangularFrame, calibration, stroke), tracedMarks);
   return { calibration, edge_marks: edgeMarks, profile: { id: 'drawing-outline', type: 'profile', purpose: 'final_outline', face: 'A', path,
-    segments: fitContourSegments(path, Math.max(...mmPerPixel) * .8), estimated: true, source: { ...options.source, kind: 'raster_outline', pixel_region: region,
+    segments: fitContourArcs(path, borderSamples(outline.map(p => pixelToPiece(p, calibration)), path, Math.max(...mmPerPixel)), Math.max(...mmPerPixel), points => fitContourSegments(points, Math.max(...mmPerPixel) * .8)), estimated: true, source: { ...options.source, kind: 'raster_outline', pixel_region: region,
       original_pixel_region: { ...region, x: region.x + (options.source?.vector_origin?.[0] || 0), y: region.y + (options.source?.vector_origin?.[1] || 0) },
       parser_version: DRAWING_RECONSTRUCTION_VERSION, uncertainty: calibration.uncertainty } }, stroke_pixels: stroke, ...extra };
 }

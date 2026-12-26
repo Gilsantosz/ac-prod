@@ -149,7 +149,7 @@ describe('porta alta desenhada em escala pequena', () => {
     expect(described.placement).toMatchObject({ hingeFace: { face: 'Y-' }, handleFace: { face: 'Y+', proof: 'dobradiças do desenho' } });
     const facts = Object.fromEntries(identityFacts(described));
     expect(facts.Tipo).toMatch(/Porta de giro · mão esquerda/);
-    expect(facts.Puxador).toMatch(/borda superior/);
+    expect(facts.Puxador).toMatch(/lateral esquerda da face A/);
     expect(facts['Falta conferir']).toBeUndefined();
     const references = identityReferences(described, dims, { grain: { axis: 'F' } });
     expect(references.map(item => item.key)).toEqual(['handle', 'hinge', 'grain']);

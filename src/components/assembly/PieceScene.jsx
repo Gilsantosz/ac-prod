@@ -3,18 +3,18 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { explodedPosition } from '@/lib/pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument, technicalAppearance, technicalFaceFrame, technicalFacePoint, technicalModelSignature, technicalTextureMapping } from '@/lib/pieceTechnicalModel.mjs';
-import { SCENE_VIEWS, TONE_COLORS, clipPlanes, dimensionGeometry, fitDistance, interpretMachiningText, isFacing, layerSpread, operationKey, operationTone } from '@/lib/pieceSceneModel.mjs';
+import { TONE_COLORS, clipPlanes, dimensionGeometry, edgeName, fitDistance, perspectiveDirection, sceneViews, clearArea, interpretMachiningText, isFacing, layerSpread, operationKey, operationTone } from '@/lib/pieceSceneModel.mjs';
 import { preparePieceMesh } from '@/lib/pieceReconstructionClient';
 import PieceDrawingComparison from './PieceDrawingComparison';
 import { generateSurfaceTexture, generatedTextureMapping } from '@/lib/pieceSurfaceTexture.mjs';
 import { isLibraryOperation, withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
-import { describePiece, identityReferences } from '@/lib/pieceIdentity.mjs';
+import { describePiece, identityReferences, standsUp } from '@/lib/pieceIdentity.mjs';
 import { buildReferenceMarks } from '@/lib/pieceReferenceMarks';
 import { pieceShape, shapeLayerPositions } from '@/lib/pieceShape.mjs';
 import { buildInfill, slabGeometryFor } from '@/lib/pieceShapeMeshes';
 import { pieceOutline } from '@/lib/pieceOutline';
 import './pieceViewer.css';
-const faces=['X+','X-','Y+','Y-','A','B','core','handle'];
+const faces=['X+','X-','Y+','Y-','A','B','core','handle','curve'];
 const directions={A:[0,0,1],B:[0,0,-1],'X+':[1,0,0],'X-':[-1,0,0],'Y+':[0,1,0],'Y-':[0,-1,0]};
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 // Marca de centro redonda, como o furo no desenho (o ponto padrão do WebGL é quadrado).
@@ -74,7 +74,6 @@ function operationVisual(op,dimensions,resources,validated=true){
 const OP_LABEL={hole:'Furo',slot:'Rasgo',pocket:'Rebaixo',profile:'Contorno'};
 // Unbanded MDF edge (raw core) when the drawing states which sides carry tape.
 const RAW_EDGE_COLOR='#c8b089';
-const EDGE_NAME={'Y+':'topo superior','Y-':'topo inferior','X-':'topo esquerdo','X+':'topo direito'};
 const PENDING_NAME={face:'face',diameter:'diâmetro',width:'largura',depth:'profundidade',through:'cego/passante',end_style:'extremidades',interpretation:'interpretação',section:'seção',path:'trajeto'};
 // Folga ao enquadrar: as barras sobre a imagem não podem cobrir a peça.
 const FRAME_MARGIN=1.1;
@@ -98,6 +97,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   const described=useMemo(()=>selectedDocument?.dimensions&&selectedPart?describePiece(selectedPart.piece,selectedDocument.dimensions,selectedDocument.operations):null,[selectedDocument,selectedPart?.piece]);
   // Forma do produto: corte da cava ou do chanfro, janela e camadas (tamburato, pivotante, engrossurado, Gallardo).
   const shape=useMemo(()=>described?pieceShape(described,selectedDocument.dimensions):null,[described,selectedDocument]),shapeRef=useRef(shape);shapeRef.current=shape;
+  // Porta, frente e painel ripado abrem em pé; em conjunto montado vale a posição de cada peça.
+  const standing=parts.length===1&&standsUp(described?.identity);
   const selectedLayers=shape?.layers||null,shapeKey=JSON.stringify(shape);
   const layersAvailable=Boolean(selectedLayers)&&!(selectedPart.piece.drawing_reconstruction?.profile?.path?.length>4)&&parts.length===1;
   // O que a peça é (descrição, rota e desenho) vira referência sobre o 3D: puxador ou cava, dobradiças, face de alinhamento e veio.
@@ -154,7 +155,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     renderer.setClearColor(0x000000,0);renderer.outputColorSpace=THREE.SRGBColorSpace;
     renderer.domElement.setAttribute('aria-label','Modelo 3D. Arraste para girar e use dois dedos para aproximar.');renderer.domElement.style.cursor='grab';host.appendChild(renderer.domElement);
     const scene=new THREE.Scene(),perspective=new THREE.PerspectiveCamera(38,1,.01,1000000),orthographic=new THREE.OrthographicCamera(-1000,1000,1000,-1000,.01,1000000);
-    const camera=effectiveProjection==='perspective'?perspective:orthographic,controls=new OrbitControls(camera,renderer.domElement);
+    const camera=effectiveProjection==='perspective'?perspective:orthographic,upright=standing?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0);camera.up.copy(upright);const controls=new OrbitControls(camera,renderer.domElement);
     controls.enableDamping=false;controls.enableRotate=effectiveProjection==='perspective';controls.screenSpacePanning=true;
     const markItems=[],activeTargets=[],alone=parts.length===1||isolated;
     let dimsGroup=null,dimAnchors=null,refsGroup=null,refAnchors=[],dimOffset=0,chosenMesh=null,slabs=null;const slabMeshes=[],chosenMaterials=[],bandMaterials=[];
@@ -173,8 +174,10 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         element.style.display=on&&v.z<1?'block':'none';element.style.transform=`translate(${(v.x+1)/2*size.width}px,${(1-v.y)/2*size.height}px) translate(-50%,-50%)`;});
     };
     const render=()=>{if(disposed||document.hidden||renderer.getContext().isContextLost())return;fitClip();updateMarks();updateDimensions();renderer.render(scene,camera);};controls.addEventListener('change',render);
-    scene.add(new THREE.HemisphereLight(0xffffff,0x8a94a0,2.2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(600,900,1400);scene.add(light);
-    const fillLight=new THREE.DirectionalLight(0xffffff,1.2);fillLight.position.set(-900,-300,-1200);scene.add(fillLight);
+    // A luz vem de cima e da direita de quem olha: com a peça em pé, ela gira junto.
+    const lit=(right,up,near)=>standing?[up,-right,near]:[right,up,near];
+    const sky=new THREE.HemisphereLight(0xffffff,0x8a94a0,2.2);sky.position.copy(upright);scene.add(sky);const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(...lit(600,900,1400));scene.add(light);
+    const fillLight=new THREE.DirectionalLight(0xffffff,1.2);fillLight.position.set(...lit(-900,-300,-1200));scene.add(fillLight);
     const group=new THREE.Group();scene.add(group);
     const meshes=[],markerObjects=[],geometries=new Map(),resources=[],textures=new Set(),generatedTextures=new Map(),sceneNotices=[];
     const centers=parts.map(part=>part.position||[0,0,0]),center=[0,1,2].map(axis=>centers.reduce((sum,p)=>sum+p[axis],0)/Math.max(centers.length,1));
@@ -217,7 +220,9 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         const isEdge=!['A','B','core','handle'].includes(face);
         // Edge bands marked on the Promob drawing (B1…) say exactly which sides are banded.
         const drawnEdges=!edge&&isEdge&&Array.isArray(part.piece.drawing_edges)&&part.piece.drawing_edges.length?part.piece.drawing_edges:null,drawnBand=drawnEdges?.includes(face);
-        const color=face==='core'?RAW_EDGE_COLOR:/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'||face==='handle'?faceAppearance.baseColor:drawnEdges?(drawnBand?faceAppearance.baseColor:RAW_EDGE_COLOR):appearance.coreColor;
+        // A curva leva a mesma fita das bordas retas; quem aplica é a marcenaria.
+        const curveBanded=face==='curve'&&(appearance.edgeBanded||part.piece.drawing_edges?.length>0);
+        const color=face==='core'?RAW_EDGE_COLOR:curveBanded?faceAppearance.baseColor:/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'||face==='handle'?faceAppearance.baseColor:drawnEdges?(drawnBand?faceAppearance.baseColor:RAW_EDGE_COLOR):appearance.coreColor;
         const seeThrough=transparent&&!chosen;
         const material=new THREE.MeshStandardMaterial({color,roughness:faceAppearance.roughness,metalness:0,transparent:seeThrough,opacity:seeThrough?.13:1,depthWrite:!seeThrough});resources.push(material);
         if(chosen){chosenMaterials.push({material,transparent:seeThrough,opacity:seeThrough?.13:1,depthWrite:!seeThrough});if(isEdge)bandMaterials.push({material,band:color});}
@@ -294,7 +299,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
             activeTargets.push({ key: operationKey(op), mesh, point: points[0], normal, size: 12, set: on => { material.color.set(on ? TONE_COLORS.active : TONE_COLORS.pending); material.size = on ? 11 : 6; } });
           } else {track(marker, mesh, null, null);activeTargets.push({ key: operationKey(op), mesh, point: points[0], normal, size: 40, set: on => material.color.set(on ? TONE_COLORS.active : TONE_COLORS.pending) });}
         }
-        if(!doc.edges.length&&part.piece.drawing_edges?.length)sceneNotices.push(`Fita de borda lida do desenho Promob (B1): ${part.piece.drawing_edges.map(side=>EDGE_NAME[side]).join(', ')}. Os demais topos ficam na cor do miolo.`);
+        if(!doc.edges.length&&part.piece.drawing_edges?.length)sceneNotices.push(`Fita de borda lida do desenho Promob (B1): ${part.piece.drawing_edges.map(side=>edgeName(side,standing)).join(', ')}.${result.geometry.groups.some(group=>group.materialIndex===faces.indexOf('curve'))?' A curva também leva fita, feita na marcenaria.':''} Os demais topos ficam na cor do miolo.`);
         if(fromDrawing.length)sceneNotices.push(`${fromDrawing.length} marca(s) do original. Localização visual ±${mm(part.piece.drawing_holes?.uncertainty_mm)} mm; face, diâmetro/largura e profundidade pendentes. Centros e trajetos não representam cavidades.`);
         if(simulated)sceneNotices.push(`${simulated} marca(s) com parâmetros simulados pelo texto: só prévia nesta tela, sem gravar e sem escavar a peça.`);
         if(parts.length===1||isolated){
@@ -330,7 +335,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     const applyView=()=>{
       const view=viewRef.current,layered=Boolean(slabs)&&(view.explode>0||view.solo!==null||view.layerOff.length>0),self=slabMeshes.indexOf(chosenMesh);
       if(chosenMesh)chosenMesh.visible=view.panelOn&&(!layered||(self>=0&&(view.solo!==null?view.solo===self:!view.layerOff.includes(self))));
-      if(slabs){slabs.visible=layered&&view.panelOn;const positions=shapeLayerPositions(selectedLayers,layerSpread(sceneInputs.current.selectedDocument.dimensions),view.explode/100);slabMeshes.forEach((slab,index)=>{if(index===self)return;slab.position.z=positions[index];slab.visible=view.solo!==null?view.solo===index:!view.layerOff.includes(index);});}
+      if(slabs){slabs.visible=(layered||selectedLayers.some(item=>item.always))&&view.panelOn;const positions=shapeLayerPositions(selectedLayers,layerSpread(sceneInputs.current.selectedDocument.dimensions),view.explode/100);slabMeshes.forEach((slab,index)=>{if(index===self)return;slab.position.z=positions[index];slab.visible=view.solo!==null?view.solo===index:!view.layerOff.includes(index)&&(layered||Boolean(selectedLayers[index].always));});}
       if(dimsGroup)dimsGroup.visible=view.dims&&view.panelOn;
       if(refsGroup)refsGroup.visible=view.refs&&view.panelOn;
       const see=Math.min(1-view.opacity/100,view.xray?.3:1);
@@ -343,14 +348,16 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       const box=new THREE.Box3();for(const mesh of (focus||isolated||faceView)&&chosen?[chosen]:meshes){mesh.updateWorldMatrix(true,false);box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));}if(box.isEmpty())return;
       if(slabs)box.union(new THREE.Box3().setFromObject(slabs));
       if(viewRef.current.dims&&chosen&&dimOffset)box.expandByVector(new THREE.Vector3(dimOffset*1.3,dimOffset*1.3,dimOffset*.5));
-      const size=box.getSize(new THREE.Vector3()),middle=box.getCenter(new THREE.Vector3()),aspect=host.clientWidth/Math.max(host.clientHeight,1),direction=new THREE.Vector3(...(directions[effectiveProjection]||[.85,.62,shapeRef.current?.cuts.some(cut=>cut.side==='B')?-1.05:1.05])).normalize();
-      const up=Math.abs(direction.y)>.95?new THREE.Vector3(0,0,-1):new THREE.Vector3(0,1,0);
+      const size=box.getSize(new THREE.Vector3()),middle=box.getCenter(new THREE.Vector3()),aspect=host.clientWidth/Math.max(host.clientHeight,1),direction=new THREE.Vector3(...(directions[effectiveProjection]||perspectiveDirection(standing,shapeRef.current?.cuts.some(cut=>cut.side==='B')))).normalize();
+      const up=Math.abs(direction.dot(upright))>.95?new THREE.Vector3(0,0,-1):upright.clone();
       if(faceView&&chosen){const rotation=chosen.getWorldQuaternion(new THREE.Quaternion());direction.applyQuaternion(rotation);up.applyQuaternion(rotation);}
+      const box2=host.getBoundingClientRect(),within=(name,side)=>{const bar=stage.current?.querySelector(name)?.getBoundingClientRect();return bar?.height?Math.max(0,side==='top'?bar.bottom-box2.top:box2.bottom-bar.top):0;},free=clearArea(box2.height,within('.pv-bars','top'),within('.pv-legend','bottom'));
       const right=new THREE.Vector3().crossVectors(up,direction).normalize(),realUp=new THREE.Vector3().crossVectors(direction,right).normalize();
-      const halfWidth=(Math.abs(right.x)*size.x+Math.abs(right.y)*size.y+Math.abs(right.z)*size.z)/2,halfHeight=(Math.abs(realUp.x)*size.x+Math.abs(realUp.y)*size.y+Math.abs(realUp.z)*size.z)/2,halfDepth=(Math.abs(direction.x)*size.x+Math.abs(direction.y)*size.y+Math.abs(direction.z)*size.z)/2;
+      const halfWidth=(Math.abs(right.x)*size.x+Math.abs(right.y)*size.y+Math.abs(right.z)*size.z)/2,halfHeight=free.scale*(Math.abs(realUp.x)*size.x+Math.abs(realUp.y)*size.y+Math.abs(realUp.z)*size.z)/2,halfDepth=(Math.abs(direction.x)*size.x+Math.abs(direction.y)*size.y+Math.abs(direction.z)*size.z)/2;
       const distance=fitDistance({halfWidth,halfHeight,halfDepth,aspect,fovDegrees:38,margin:FRAME_MARGIN});
       camera.up.copy(up);camera.position.copy(middle).addScaledVector(direction,distance);controls.target.copy(middle);controls.minDistance=.1;controls.maxDistance=distance*20;Object.assign(camera,clipPlanes(distance));
       if(camera.isOrthographicCamera){const extent=Math.max(halfHeight,halfWidth/aspect,1)*FRAME_MARGIN;camera.left=-extent*aspect;camera.right=extent*aspect;camera.top=extent;camera.bottom=-extent;camera.zoom=1;}else camera.aspect=aspect;
+      camera.setViewOffset(host.clientWidth||1,host.clientHeight||1,0,-free.shift,host.clientWidth||1,host.clientHeight||1);
       camera.updateProjectionMatrix();controls.update();render();
     }
     // Ao escolher uma operação a câmera se aproxima dela (como no protótipo aprovado).
@@ -363,7 +370,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       const world=item.mesh.localToWorld(new THREE.Vector3(...item.point)),normal=new THREE.Vector3(...item.normal).transformDirection(item.mesh.matrixWorld).normalize();
       const from=camera.position.clone(),fromTarget=controls.target.clone(),state={start:performance.now(),ms:450,from,fromTarget,toTarget:world,fromZoom:camera.zoom,toZoom:camera.zoom};
       if(camera.isOrthographicCamera){const base=(camera.top-camera.bottom)/2;state.to=from.clone().add(world.clone().sub(fromTarget));state.toZoom=Math.max(1,Math.min(80,base/Math.max(item.size*5,60)));}
-      else{if(Math.abs(normal.y)>.95)camera.up.set(0,0,-1);else camera.up.set(0,1,0);state.to=world.clone().addScaledVector(normal,Math.max(170,item.size*9));}
+      else{if(Math.abs(normal.dot(upright))>.95)camera.up.set(0,0,-1);else camera.up.copy(upright);state.to=world.clone().addScaledVector(normal,Math.max(170,item.size*9));}
       tweenState=state;if(!tween)tween=requestAnimationFrame(stepTween);
     };
     const resize=new ResizeObserver(()=>{renderer.setSize(host.clientWidth,host.clientHeight);frame(false);});resize.observe(host);
@@ -390,7 +397,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     if(pendingFocus.current){const key=pendingFocus.current;pendingFocus.current=null;focus(key);}
     return()=>{disposed=true;api.current=null;if(tween)cancelAnimationFrame(tween);resize.disconnect();controls.removeEventListener('change',render);controls.dispose();renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('pointermove',hover);renderer.domElement.removeEventListener('webglcontextlost',lost);document.removeEventListener('visibilitychange',render);resources.forEach(resource=>resource.dispose());geometries.forEach(result=>result.geometry?.dispose());textures.forEach(texture=>texture.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();};
     // A conclusão da leitura por OCR e as chaves de exibição não refazem a cena nem a câmera.
-  },[sceneKey,selectedId,isolated,transparent,separation,effectiveProjection,prepared,meshKey,layersAvailable,shapeKey,overrideKey,referenceKey]);
+  },[sceneKey,selectedId,isolated,transparent,separation,effectiveProjection,prepared,meshKey,layersAvailable,shapeKey,overrideKey,referenceKey,standing]);
   useEffect(()=>{api.current?.setActive(activeKey);},[activeKey]);
   useEffect(()=>{api.current?.apply();},[show,opacityPct,explodePct,layerOff,solo,panelOn]);
   useEffect(()=>()=>cancelAnimationFrame(explodeAnimation.current),[]);
@@ -448,8 +455,9 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       <section ref={stage} data-stage aria-label="Câmera 3D" className="pv-view">
         <div ref={container} data-scene-host className="pv-canvas" />
         <div className="pv-dims" aria-hidden="true">{dimensionTexts.map((label,index)=><span key={index} ref={element=>{dimEls.current[index]=element;}} className="pv-dim">{label}</span>)}{(parts.length===1||isolated)&&references.map((item,index)=><span key={item.key} ref={element=>{refEls.current[index]=element;}} className={`pv-dim pv-ref ${item.tone}`}>{item.label}</span>)}</div>
+        <div className="pv-bars">
         <div className="pv-vbar" role="toolbar" aria-label="Vistas">
-          {SCENE_VIEWS.map(([value,label,name])=><button key={value} type="button" title={name} aria-label={value==='perspective'?name:undefined} aria-pressed={effectiveProjection===value} onClick={()=>setProjection(value)}>{label}</button>)}
+          {sceneViews(standing).map(([value,label,name])=><button key={value} type="button" title={name} aria-label={value==='perspective'?name:undefined} aria-pressed={effectiveProjection===value} onClick={()=>setProjection(value)}>{label}</button>)}
         </div>
         <div className="pv-tools" role="toolbar" aria-label="Exibição">
           <button type="button" onClick={()=>{if(projection!=='perspective')setProjection('perspective');else api.current?.frame(false);}}>Ajustar</button>
@@ -460,6 +468,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
           <button type="button" aria-pressed={show.band} onClick={()=>toggle('band')}>Fita</button>
           <button type="button" aria-pressed={show.xray} onClick={()=>toggle('xray')}>Raio-X</button>
           <button type="button" aria-pressed={fullscreen} onClick={toggleFullscreen}>{fullscreen?'Sair da tela cheia':'Tela cheia'}</button>
+        </div>
         </div>
         <div className="pv-legend" aria-label="Legenda">
           <span><i style={{background:'var(--pv-through)'}}/>Passante</span><span><i style={{background:'var(--pv-blind)'}}/>Cego</span><span><i style={{background:'var(--pv-pending)'}}/>Pendente de conferência</span>

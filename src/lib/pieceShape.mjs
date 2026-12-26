@@ -9,6 +9,12 @@
  *   pares 15 + 6 mm; GALLARDO com travessas de 135 mm (duas de 65 e o corte da serra) e vão = corte - 130.
  *   Chapas que ainda vão ser prensadas saem do corte com 10 mm de sobra em cada lado: por isso o quadro
  *   da Gallardo é cortado com 65 mm e fica com 55 mm na porta pronta.
+ * - Paileo: no PCP cada chapa de 450 mm é seguida de 10 réguas de 30 × 25 mm (31 de 31 chapas), logo um
+ *   canal a cada 45 mm. O Paileo Edit é a mesma chapa de 450 com o comprimento sob medida. A profundidade
+ *   do canal e o lado da régua que fica para fora ainda não têm prova: saem como pendência.
+ * - Foto das portas prontas: a cava inteira corre a borda de cima toda; a meia cava parte da abertura e
+ *   acaba na metade da largura (51 % pela perspectiva), com o canto da fresa arredondado.
+ * - Mão-amiga (explicação da fábrica): um dos lados longos leva corte de 45° para travar na parede.
  * - Vídeos da fábrica: seção da cava Sorrento e da Maranello, medida em dois quadros de cada uma com a
  *   espessura de 18 mm como escala (±2 mm); quadro da porta de palha, com o passo da trama como escala; "chapa de 15 prensada com a de 6".
  */
@@ -16,8 +22,9 @@ const finite = n => typeof n === 'number' && Number.isFinite(n);
 const near = (a, b) => Math.abs(a - b) <= .5;
 const mm = n => String(Math.round(n * 10) / 10).replace('.', ',');
 
-export const PIECE_SHAPE_VERSION = 'forma-1';
+export const PIECE_SHAPE_VERSION = 'forma-2';
 export const TREVISO_FRAME_MM = 65, GALLARDO_FRAME_MM = 55, GALLARDO_FRAME_CUT_MM = 65;
+export const PAILEO_PITCH_MM = 45, PAILEO_STRIP_MM = 30, PAILEO_STRIP_THICKNESS_MM = 25, PAILEO_CHANNEL_DEPTH_MM = 5, HALF_CAVA_END_RADIUS_MM = 6;
 const LIP_MM = 5.5, CAVA_FACE_MM = 30, CAVA_SLOPE = .64, WINDOW_RADIUS_MM = 5, STRIP_WIDTH_MM = 100;
 
 /** Seções medidas. Cada uma devolve o polígono RETIRADO: [mm para dentro da borda, mm a partir da face]. */
@@ -27,6 +34,15 @@ const SECTIONS = {
   // Chanfro de 45° em toda a borda, sobrando um topo reto do lado oposto.
   chanfro: thickness => { const drop = thickness - LIP_MM; return { kind: 'chanfro', polygon: [[-1, -1], [drop + 1, -1], [-1, drop + 1]], width: drop, depth: drop, label: `chanfro de 45° com ${mm(drop)} mm, topo reto de ${mm(LIP_MM)} mm` }; },
 };
+
+/** Canais da chapa Paileo: iguais e centrados, do começo ao fim do comprimento. */
+export function paileoChannels([length, width, thickness]) {
+  const count = Math.floor(width / PAILEO_PITCH_MM + 1e-6);
+  if (count < 1 || thickness <= PAILEO_CHANNEL_DEPTH_MM + 2) return null;
+  const first = (width - (count - 1) * PAILEO_PITCH_MM) / 2, centers = Array.from({ length: count }, (_, i) => first + i * PAILEO_PITCH_MM), half = PAILEO_STRIP_MM / 2;
+  return { count, centers, exact: near(count * PAILEO_PITCH_MM, width), depth: PAILEO_CHANNEL_DEPTH_MM,
+    grooves: centers.map((y, i) => ({ id: `forma-canal-${i + 1}`, path: [[-1, y - half], [length + 1, y - half], [length + 1, y + half], [-1, y + half]], depth: PAILEO_CHANNEL_DEPTH_MM })) };
+}
 
 /** Janela retangular com cantos da fresa, a `frame` mm de cada borda. */
 export function windowPath([length, width], frame, radius = WINDOW_RADIUS_MM) {
@@ -74,13 +90,20 @@ function layersFor(identity, [length, width, thickness], text) {
 export function pieceShape(described, dimensions) {
   const identity = described?.identity;
   if (!identity || !Array.isArray(dimensions) || dimensions.length !== 3 || !dimensions.every(n => finite(n) && n > 0)) return null;
-  const [length, width, thickness] = dimensions, shape = { version: PIECE_SHAPE_VERSION, cuts: [], windows: [], layers: null, infill: null, trim: null, front: described.placement?.front?.side || 'A', facts: [], pending: [] };
+  const [length, width, thickness] = dimensions, shape = { version: PIECE_SHAPE_VERSION, cuts: [], windows: [], grooves: [], layers: null, infill: null, trim: null, front: described.placement?.front?.side || 'A', facts: [], pending: [] };
   const handle = identity.handle, placed = described.placement?.handleFace, section = handle && !handle.none && handle.section ? SECTIONS[handle.section]?.(thickness) : null;
   if (section && thickness >= 12) {
     const along = placed?.face ? placed.face[0] === 'X' ? width : length : null, run = along && handle.length ? Math.min(handle.length, along) : along;
-    if (along && run) shape.cuts.push({ id: `forma-${section.kind}`, kind: section.kind, face: placed.face, side: shape.front, polygon: section.polygon, span: [(along - run) / 2, (along + run) / 2], full: run === along, width: section.width, color: handle.color });
+    // Meia cava: da borda por onde a porta abre até a metade.
+    const opening = handle.half && placed ? described.placement.openingFace?.face : null, start = opening && opening[0] !== placed.face[0] ? opening[1] : null;
+    const span = !along ? null : handle.half ? (start === '-' ? [0, along / 2] : [along / 2, along]) : [(along - run) / 2, (along + run) / 2];
+    if (span && run) shape.cuts.push({ id: `forma-${section.kind}`, kind: section.kind, face: placed.face, side: shape.front, polygon: section.polygon, span, ...(handle.half ? { round: HALF_CAVA_END_RADIUS_MM } : {}), width: section.width, color: handle.color });
+    if (handle.half) {
+      if (along) shape.facts.push(['Meia cava', `${mm(along / 2)} mm de ${mm(along)} mm, da abertura até o meio, com o fim arredondado · foto da porta pronta`]);
+      if (along && !start) shape.pending.push(identity.product === 'porta-giro' ? 'lado em que a meia cava começa (precisa das dobradiças do desenho)' : 'lado em que a meia cava começa (o PCP tem a peça direita e a esquerda)');
+    }
     shape.facts.push([section.kind === 'cava' ? 'Corte da cava' : 'Corte do puxador', `${section.label} · medido no ${VIDEO}, ±2 mm`]);
-    if (run && run < along) shape.pending.push('altura em que a cava começa');
+    if (handle.length && run && run < along) shape.pending.push('altura em que a cava começa');
     if (!placed) shape.pending.push('borda do puxador (precisa do desenho)');
     else if (described.placement?.front?.proof === 'estimado') shape.pending.push(`face do corte (${section.kind === 'cava' ? 'cava' : 'chanfro'} na frente, como no vídeo)`);
   }
@@ -95,6 +118,27 @@ export function pieceShape(described, dimensions) {
       shape.pending.push(treviso ? `largura do quadro (${frame} mm medidos no vídeo, ±3 mm)` : `largura do quadro (${frame} mm vêm da Gallardo no PCP e conferem com o vídeo)`);
     } else shape.pending.push(`largura do quadro (peça pequena demais para ${frame} mm)`);
   }
+  if (identity.product === 'mao-amiga') {
+    // Corte de 45° em toda a espessura, ao longo do lado comprido: sai cru da máquina, sem fita.
+    const face = width >= length ? 'X+' : 'Y+', along = Math.max(length, width);
+    shape.cuts.push({ id: 'forma-trava', kind: 'trava', face, side: 'A', polygon: [[-1, -1], [thickness + 1, -1], [-1, thickness + 1]], span: [0, along], width: thickness, color: null, raw: true });
+    shape.facts.push(['Trava', `corte de 45° em um lado de ${mm(along)} mm: a peça da parede e a do móvel encaixam uma na outra`]);
+    shape.pending.push('se o corte de 45° pega a espessura toda ou deixa um topo reto');
+  }
+  if (identity.product === 'ripado' || identity.product === 'paileo-edit') {
+    const channels = paileoChannels(dimensions);
+    if (channels) {
+      const strips = `${channels.count} réguas de ${PAILEO_STRIP_MM} × ${PAILEO_STRIP_THICKNESS_MM} mm`;
+      shape.grooves = channels.grooves;
+      shape.layers = [layer(`Chapa de ${mm(thickness)} mm com ${channels.count} canais`, thickness, 0, { self: true }), layer(strips, PAILEO_STRIP_THICKNESS_MM, thickness - channels.depth, { strips: channels.centers, strip: PAILEO_STRIP_MM, always: true })];
+      shape.facts.push(['Canais', `${channels.count} canais no comprimento, um a cada ${PAILEO_PITCH_MM} mm, com uma régua dentro de cada um · ${COMPOSED}`]);
+      shape.pending.push(`profundidade do canal (desenhada com ${channels.depth} mm)`, 'lado da régua que fica para fora (desenhada com 30 mm de frente)');
+      if (identity.product === 'paileo-edit') shape.pending.push('medida das réguas do Edit (não vêm no PCP: desenhadas iguais às do Paileo)');
+      if (!channels.exact) shape.pending.push('posição do primeiro canal');
+    }
+  }
+  if (identity.product === 'regua-paileo') shape.facts.push(['Encaixe', 'entra em um dos canais do painel Paileo: são 10 réguas por chapa de 450 mm']);
+  if (identity.curved && identity.banded !== false) shape.facts.push(['Curva', `${identity.radii?.length ? `raio de cerca de ${identity.radii.join(' e ')} mm no desenho · ` : ''}leva fita na curva também · peça especial: passa pela marcenaria para fitar`]);
   const composed = layersFor(identity, dimensions, identity.text || '');
   if (composed) {
     shape.layers = composed.layers; shape.pending.push(...(composed.pending || []));
@@ -106,7 +150,7 @@ export function pieceShape(described, dimensions) {
 }
 
 /** Só o que muda a malha: entra na chave do cache do 3D. */
-export const shapeMeshKey = shape => shape ? { cuts: shape.cuts.map(({ color, ...cut }) => cut), windows: shape.windows } : null;
+export const shapeMeshKey = shape => shape ? { cuts: shape.cuts.map(({ color, ...cut }) => cut), windows: shape.windows, grooves: shape.grooves } : null;
 
 /**
  * Posição (z do centro) de cada camada no referencial da peça. Com `self`, a peça da etiqueta fica

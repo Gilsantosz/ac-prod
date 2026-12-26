@@ -12,6 +12,17 @@ export const SCENE_VIEWS = [
   ['X-', 'Esq.', 'Topo esquerdo'],
   ['X+', 'Dir.', 'Topo direito'],
 ];
+/**
+ * Porta, frente e painel ripado ficam em pé, como no móvel: o comprimento (F, eixo X) é a altura.
+ * Os nomes acompanham o que se vê: o topo passa a ser X+ e, olhando a face A, Y+ fica à esquerda.
+ */
+const STANDING_NAMES = { 'Y+': ['Esq.', 'Topo esquerdo'], 'Y-': ['Dir.', 'Topo direito'], 'X-': ['Base', 'Topo inferior (base)'], 'X+': ['Topo', 'Topo superior'] };
+const STANDING_ORDER = ['perspective', 'A', 'B', 'X+', 'X-', 'Y+', 'Y-'];
+export const sceneViews = standing => standing ? STANDING_ORDER.map(key => STANDING_NAMES[key] ? [key, ...STANDING_NAMES[key]] : SCENE_VIEWS.find(view => view[0] === key)) : SCENE_VIEWS;
+export const edgeName = (side, standing) => sceneViews(standing).find(view => view[0] === side)?.[2].replace(' (base)', '').toLowerCase() || side;
+/** Direção da câmera 3D: mostra o lado cortado, de cima e um pouco de lado. */
+export const perspectiveDirection = (standing, fromBack) => standing ? [.62, fromBack ? .85 : -.85, fromBack ? -1.05 : 1.05] : [.85, .62, fromBack ? -1.05 : 1.05];
+
 const DIRECTIONS = { perspective: [1, .65, 1], A: [0, 0, 1], B: [0, 0, -1], 'Y+': [0, 1, .0001], 'Y-': [0, -1, .0001], 'X-': [-1, 0, 0], 'X+': [1, 0, 0] };
 /** O terceiro valor de Y± evita o alinhamento exato com o "up" da câmera. */
 export const viewDirection = name => (DIRECTIONS[name] || DIRECTIONS.perspective).slice();
@@ -44,6 +55,16 @@ export function isFacing(normal, point, camera) {
 export function clipPlanes(distance) {
   const d = finite(distance) && distance > 0 ? distance : 1;
   return { near: Math.max(.4, d / 250), far: Math.max(d * 40, 5000) };
+}
+
+/**
+ * Área livre do quadro: a peça fica entre as barras (em cima) e a legenda (embaixo), nunca atrás delas.
+ * @returns {{scale:number,shift:number}} quanto aumentar a meia-altura e quantos pixels descer o centro.
+ */
+export function clearArea(height, top = 0, bottom = 0) {
+  if (!(height > 0)) return { scale: 1, shift: 0 };
+  const free = Math.max(height * .45, height - top - bottom);
+  return { scale: height / free, shift: top + bottom > height * .55 ? 0 : (top - bottom) / 2 };
 }
 
 /** Distância da câmera para enquadrar uma caixa projetada (meias-medidas em tela). */

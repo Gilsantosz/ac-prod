@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildPieceTechnicalGeometry, HANDLE_MATERIAL } from './pieceTechnicalGeometry.js';
+import { Vector3 } from 'three';
+import { buildPieceTechnicalGeometry, CURVE_MATERIAL, HANDLE_MATERIAL } from './pieceTechnicalGeometry.js';
+import { curvedEdges, hasCurvedProfile } from './pieceCurve.mjs';
+import { pieceOutline } from './pieceOutline';
 import { describePiece, identityFacts, identityReferences } from './pieceIdentity.mjs';
 import { pieceShape, shapeLayerPositions } from './pieceShape.mjs';
 import { slabGeometryFor } from './pieceShapeMeshes';
@@ -37,22 +40,49 @@ describe('corte da cava e do chanfro', () => {
   });
 
   it('o corte abre na face oposta aos canecos: a frente da porta', () => {
-    expect(shapeOf('PTA INF DIR 2D SORRENTO LINEAR BRANCO', [742, 446, 18], 'CORTAR-BORDEAR-FURAR-SORRENTO', cups('A')).cuts[0]).toMatchObject({ face: 'Y+', side: 'B' });
+    expect(shapeOf('PTA DORM DIR 2D SORRENTO LINEAR BRANCO', [742, 446, 18], 'CORTAR-BORDEAR-FURAR-SORRENTO', cups('A')).cuts[0]).toMatchObject({ face: 'Y+', side: 'B' });
     const guess = shapeOf('FR DE GAV SORRENTO LINEAR BRANCO', [180, 900, 18], 'CORTAR-BORDEAR-SORRENTO');
     expect(guess.cuts[0].side).toBe('A'); expect(guess.pending.join(' ')).toMatch(/face do corte/);
   });
 
   it('Sorrento 1100 corta só 1.100 mm e avisa que a altura não está provada', () => {
     const shape = shapeOf('PTA DORM ESQ 5D SORRENTO 1100 PAU FERRO', [2416, 496, 18], 'CORTAR-BORDEAR-FURAR-SORRENTO', cups('A'));
-    expect(shape.cuts[0]).toMatchObject({ span: [658, 1758], full: false }); expect(shape.pending.join(' ')).toMatch(/altura em que a cava começa/);
+    expect(shape.cuts[0]).toMatchObject({ span: [658, 1758] }); expect(shape.pending.join(' ')).toMatch(/altura em que a cava começa/);
   });
 
-  it('meia cava e F458 seguem só marcadas: a seção delas não foi medida', () => {
-    for (const name of ['FR DE GAV SORRENTO MEIA CAVA NOCE', 'DORM S/ DOB S/ FURA ESQ 5D SORRENTO F458 LINEAR ASTI']) {
-      const described = describePiece(piece(name, [370, 900, 18], ''), [370, 900, 18], []);
-      expect(pieceShape(described, [370, 900, 18])?.cuts || []).toEqual([]);
-      expect(described.identity.pending.join(' ')).toMatch(/corte \(perfil\) da cava/);
-    }
+  it('F458 segue só marcada: o formato dela ainda não foi explicado', () => {
+    const dims = [2106, 820, 18], described = describePiece(piece('DORM S/ DOB S/ FURA ESQ 5D SORRENTO F458 LINEAR ASTI', dims, ''), dims, []);
+    expect(pieceShape(described, dims)?.cuts || []).toEqual([]);
+    expect(described.identity.pending.join(' ')).toMatch(/corte \(perfil\) da cava/);
+  });
+
+  // Foto das portas prontas: porta de baixo abre por cima; a de cima, por baixo; a alta, pela lateral.
+  it.each([['PTA INF DIR 2D SORRENTO LINEAR AZUL', [716, 346.5, 18], 'X+'], ['PTA INF DIR 2D SORRENTO LINEAR NAZCA', [296, 661.5, 18], 'X+'], ['PTA SUP ESQ 2D SORRENTO LINEAR CINZA', [696, 311.5, 18], 'X-'], ['PTA DORM DIR 5D SORRENTO LINEAR CINZA', [2416, 496, 18], 'Y+']])('cava inteira: %s', (name, dims, face) => {
+    const [cut] = shapeOf(name, dims, 'CORTAR-BORDEAR-FURAR-SORRENTO', cups('A')).cuts;
+    expect(cut).toMatchObject({ face, side: 'B', span: [0, face[0] === 'X' ? dims[1] : dims[0]] });
+  });
+
+  it('meia cava: metade da largura, do lado oposto às dobradiças', () => {
+    const name = 'PTA INF DIR 2D SORRENTO MEIA CAVA AURORA TRAMA', dims = [656, 346.5, 18], route = 'CORTAR-BORDEAR-FURAR-SORRENTO';
+    expect(shapeOf(name, dims, route, cups('A')).cuts[0]).toMatchObject({ face: 'X+', side: 'B', span: [173.25, 346.5] });
+    const right = shapeOf(name, dims, route, cups('A', 346.5 - 21.5));
+    expect(right.cuts[0].span).toEqual([0, 173.25]); expect(right.pending.join(' ')).not.toMatch(/lado em que a meia cava/);
+    expect(shapeOf(name, dims, route).pending.join(' ')).toMatch(/precisa das dobradiças do desenho/);
+    expect(shapeOf('PTA SUP DIR 2D SORRENTO MEIA CAVA CINZA', [596, 296, 18], route, cups('A')).cuts[0].face).toBe('X-');
+    expect(shapeOf('FR DE GAV SORRENTO MEIA CAVA ITAPUA', [171.5, 456, 18], 'CORTAR-BORDEAR-SORRENTO').pending.join(' ')).toMatch(/peça direita e a esquerda/);
+  });
+
+  it('a ficha chama a borda pelo que se vê na porta em pé', () => {
+    const dims = [656, 346.5, 18], described = describePiece(piece('PTA INF DIR 2D SORRENTO MEIA CAVA AURORA TRAMA', dims, 'CORTAR-BORDEAR-FURAR-SORRENTO'), dims, cups('A')), facts = Object.fromEntries(identityFacts(described, pieceShape(described, dims)));
+    expect(facts.Cava).toMatch(/borda de cima \(X\+\) · pela posição da porta/); expect(facts.Dobradiças).toMatch(/lateral direita da face A/);
+    expect(identityReferences(described, dims, { shape: pieceShape(described, dims) })[0]).toMatchObject({ label: 'Meia cava', dashed: false });
+  });
+
+  it('meia cava: o sólido perde metade do corte, com o canto da fresa arredondado', () => {
+    const dims = [356, 696, 18], { geometry, issues } = build('FR DE GAV SORRENTO MEIA CAVA VERDE FLORESTA', dims, 'CORTAR-BORDEAR-SORRENTO');
+    expect(issues).toEqual([]);
+    const removed = 356 * 696 * 18 - volume(geometry), straight = (30 + 38) / 2 * 12.5 * 348, corner = (1 - Math.PI / 4) * 36 * 12.5;
+    expect(removed).toBeLessThan(straight - corner * .8); expect(removed).toBeGreaterThan(straight - corner * 1.4);
   });
 
   it('sem saber a borda não corta: porta com puxador na lateral e sem desenho', () => {
@@ -120,5 +150,74 @@ describe('camadas', () => {
   it('as tiras do engrossurado são desenhadas só na volta', () => {
     const [strips, top] = shapeOf('TAMPO SUP ENGROSSURADO', [1475, 560, 36]).layers;
     expect(volume(slabGeometryFor(strips, [1475, 560, 36]))).toBeLessThan(volume(slabGeometryFor(top, [1475, 560, 36])) * .7);
+  });
+});
+
+describe('mão-amiga', () => {
+  it.each([18, 25])('corte de 45° em um lado longo, em %i mm', thickness => {
+    const dims = [100, 1350, thickness], name = `MAO AMIGA 100X1350X${thickness}X1350MM QUALQUER COR`, { geometry, issues } = build(name, dims, 'CORTAR-MARANELLO');
+    expect(issues).toEqual([]);
+    expect(100 * 1350 * thickness - volume(geometry)).toBeCloseTo(thickness ** 2 / 2 * 1350, -1);
+    // Sai cru da máquina: nada de fita no corte.
+    expect(geometry.groups.some(group => group.materialIndex === HANDLE_MATERIAL)).toBe(false);
+    expect(Object.fromEntries(identityFacts(describePiece(piece(name, dims, 'CORTAR-MARANELLO'), dims, []), shapeOf(name, dims))).Trava).toMatch(/45° em um lado de 1350 mm/);
+  });
+});
+
+describe('Paileo e Paileo Edit', () => {
+  it.each([['PAILEO USINADO-RIPADO 2640X450X15MM ITAPUA', [2640, 450, 15], 'CORTAR-BORDEAR-RASGO PAILEO'], ['PAINEL PAILEO EDIT 450X740X15 740X450X15X450MM ITAPUA', [740, 450, 15], 'CORTAR-BORDEAR-USINAGEM-PAILEO EDIT']])('%s', (name, dims, route) => {
+    const { geometry, issues } = build(name, dims, route), shape = shapeOf(name, dims, route);
+    expect(issues).toEqual([]);
+    // 10 canais de 30 × 5 mm no comprimento todo, um a cada 45 mm: 450 mm fecham certo.
+    expect(dims[0] * 450 * 15 - volume(geometry)).toBeCloseTo(10 * 30 * 5 * dims[0], -1);
+    expect(shape.layers[1]).toMatchObject({ thickness: 25, z0: 10, always: true }); expect(shape.layers[1].strips).toHaveLength(10);
+    expect([shape.layers[1].strips[0], shape.layers[1].strips[9]]).toEqual([22.5, 427.5]);
+    const bars = slabGeometryFor(shape.layers[1], dims); bars.computeBoundingBox();
+    expect(bars.boundingBox.max.y - bars.boundingBox.min.y).toBeCloseTo(435, 3); expect(volume(bars)).toBeCloseTo(10 * 30 * 25 * dims[0], -2);
+    expect(shape.pending.join(' ')).toMatch(/profundidade do canal/);
+  });
+
+  it('o canal lido do desenho vale mais que o desenhado pela regra', () => {
+    const dims = [740, 450, 15], name = 'PAINEL PAILEO EDIT 450X740X15 740X450X15X450MM ITAPUA';
+    const known = { face: true, path: true, width: true, depth: true, through: true, end_style: true };
+    const own = { id: 'r1', type: 'slot', face: 'A', path: [[50, 225], [690, 225]], width: 20, depth: 7, through: false, end_style: 'square', state: 'validated', source: 'desenho', confirmed: known };
+    const document = { schema_version: 1, state: 'validated', validation: { validated: true }, frame: { confirmed: true, source: 'desenho' }, operations: [own] };
+    const drawn = buildPieceTechnicalGeometry(piece(name, dims, ''), document), ruled = buildPieceTechnicalGeometry(piece(name, dims, ''), undefined);
+    expect(drawn.appliedOperationIds).toEqual(['r1']); expect(drawn.geometry.userData.shapeIds).toEqual([]);
+    expect(740 * 450 * 15 - volume(drawn.geometry)).toBeCloseTo(640 * 20 * 7, -1);
+    expect(ruled.geometry.userData.shapeIds).toHaveLength(10);
+  });
+
+  it('a régua é uma peça própria, não um painel', () => {
+    const described = describePiece(piece('REGUA PAILEO-RIPADO 2640X30X25MM ITAPUA', [2640, 30, 25], 'CORTAR-BORDEAR'), [2640, 30, 25], []);
+    expect(described.identity.product).toBe('regua-paileo'); expect(pieceShape(described, [2640, 30, 25]).facts[0][1]).toMatch(/10 réguas/);
+  });
+});
+
+describe('curva com fita', () => {
+  const R = 150, dims = [900, 400, 25];
+  const arc = Array.from({ length: 13 }, (_, i) => [900 - R + R * Math.sin(i / 12 * Math.PI / 2), 400 - R + R * Math.cos(i / 12 * Math.PI / 2)]).reverse();
+  const drawing = { calibration: { status: 'candidate' }, dimensions_mm: dims, uncertainty_mm: 1, profile: { id: 'contorno', path: [[0, 0], [900, 0], ...arc, [0, 400]] } };
+  it('o topo curvo vira fita, sem emenda desenhada entre as facetas', () => {
+    const { geometry } = build('PAINEL CURVO 900X400X25', dims, 'CORTAR-BORDEAR-USI ESPECIAL', { drawing_reconstruction: drawing });
+    const band = geometry.groups.find(group => group.materialIndex === CURVE_MATERIAL), p = geometry.attributes.position, normal = geometry.attributes.normal;
+    let area = 0;
+    for (let i = band.start; i < band.start + band.count; i += 3) { const [a, b, c] = [0, 1, 2].map(k => new Vector3().fromBufferAttribute(p, i + k)); area += b.sub(a).cross(c.sub(a)).length() / 2; }
+    expect(area / (Math.PI / 2 * R * 25)).toBeCloseTo(1, 2);
+    // Luz lisa: a normal de cada vértice aponta para fora do centro da curva.
+    for (let i = band.start; i < band.start + band.count; i++) { const x = p.getX(i) + 450 - (900 - R), y = p.getY(i) + 200 - (400 - R); expect((normal.getX(i) * x + normal.getY(i) * y) / Math.hypot(x, y)).toBeGreaterThan(.998); }
+    const lines = pieceOutline(geometry).attributes.position, upright = new Set();
+    for (let i = 0; i < lines.count; i += 2) if (Math.abs(lines.getZ(i) - lines.getZ(i + 1)) > 1) upright.add(`${Math.round(lines.getX(i))},${Math.round(lines.getY(i))}`);
+    expect(upright.size).toBeLessThanOrEqual(5);
+  });
+
+  it.each([['CN- TAMPO ARR 1L DIREITA 1417X515X15', 'CORTAR-BORDEAR', true], ['CN- CURVO BASE ARREDONDADA 1 LADO V2', 'CORTAR-BORDEAR-FURAR', true], ['PAINEL CURVO 2 LADOS', 'CORTAR-BORDEAR-USI ESPECIAL', true], ['CN- CURVO TRAVESSA VERTICAL 03', 'CORTAR-BORDEAR-FURAR', false], ['LATERAL ESQ', 'CORTAR-BORDEAR', false], ['TAMPO CURVO', 'CORTAR', false]])('%s avisa da marcenaria: %#', (name, route, expected) => {
+    const facts = shapeOf(name, [900, 400, 18], route)?.facts || [];
+    expect(facts.some(([key, value]) => key === 'Curva' && /marcenaria/.test(value))).toBe(expected);
+  });
+
+  it('polígono de cantos vivos não é curva', () => {
+    expect(curvedEdges([[0, 0], [900, 0], [900, 300], [800, 400], [0, 400]])).toEqual([]);
+    expect(hasCurvedProfile({ segments: [{ type: 'line' }, { type: 'arc', radius: 4 }] })).toBe(false); expect(hasCurvedProfile({ segments: [{ type: 'arc', radius: 60 }] })).toBe(true);
   });
 });
