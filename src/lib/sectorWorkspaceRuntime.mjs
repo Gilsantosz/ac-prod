@@ -1,6 +1,10 @@
 /** Per-tab scope. The server revalidates every request; this is also a stale-result barrier. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const WORKSPACE_HEADER_PREFIX = 'acprod-workspace/1/';
+/** Comparar setores: só estas consultas podem pedir outro setor, e o banco confere a permissão de quem pede.
+ * O cabeçalho é interno: vira o marcador do setor e não sai do navegador. Gravação nunca muda de setor. */
+export const READ_SECTOR_HEADER = 'x-leoflow-read-sector';
+const OTHER_SECTOR_READS = new Set(['cap_setup_state_v1', 'cap_board_v1', 'cap_board_v2', 'cap_calendar_v1', 'cap_simulate_v1']);
 export const CONTROL_RPCS = new Set(['list_sectors_v1', 'get_sector_access_status_v1',
   'get_active_sector_context_v1', 'get_profile_sector_access_v1', 'set_profile_sector_access_v1',
   'get_sector_options_v1', 'save_sector_v1', 'activate_sector_access_v1', 'logout_operator_session',
@@ -44,6 +48,12 @@ export function createSectorRuntime() {
       new Headers(init.headers).forEach((value, key) => headers.set(key, value));
       const ownProfile = url.pathname.endsWith('/profiles') && url.searchParams.get('id') === `eq.${captured.context?.accountId}`;
       if (captured.context && !CONTROL_RPCS.has(rpc) && !ownProfile) headers.set('x-client-info', `${WORKSPACE_HEADER_PREFIX}${captured.context.id}`);
+      const otherSector = headers.get(READ_SECTOR_HEADER);
+      headers.delete(READ_SECTOR_HEADER);
+      if (otherSector) {
+        if (!OTHER_SECTOR_READS.has(rpc) || !UUID.test(otherSector)) throw workspaceError('Esta operação só pode ser feita no setor aberto.');
+        headers.set('x-client-info', `${WORKSPACE_HEADER_PREFIX}${otherSector}`);
+      }
       const method = String(init.method || (typeof input !== 'string' && input.method) || 'GET').toUpperCase();
       let savedLabelsRead = false;
       if (rpc === 'saved_piece_labels_v1' && typeof init.body === 'string') {

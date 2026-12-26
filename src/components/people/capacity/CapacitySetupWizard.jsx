@@ -51,13 +51,14 @@ const SOURCE_LABELS = {
   operators: "máquina principal",
 };
 
-export default function CapacitySetupWizard({ state, onSaved }) {
+/** initialStep e initialShift: outras telas abrem o assistente no passo e no turno em que está o problema. */
+export default function CapacitySetupWizard({ state, onSaved, initialStep, initialShift }) {
   const [draft, setDraft] = useState(() => buildSetupDraft(state));
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => Math.max(0, STEPS.findIndex((item) => item.key === initialStep)));
   const [saving, setSaving] = useState(false);
   // Os filtros ficam no assistente: voltar a um passo mantém o recorte escolhido.
   const [skillFilters, setSkillFilters] = useState(EMPTY_FILTERS);
-  const [staffFilters, setStaffFilters] = useState(() => ({ ...EMPTY_FILTERS, shift: draft.shifts.find((s) => s.active)?.code ?? "T1" }));
+  const [staffFilters, setStaffFilters] = useState(() => ({ ...EMPTY_FILTERS, shift: (draft.shifts.find((s) => s.active && s.code === initialShift) ?? draft.shifts.find((s) => s.active))?.code ?? "T1" }));
   const request = useRef({ fingerprint: null, id: null });
   const operators = state.operators ?? [];
   const operatorName = useMemo(() => new Map(operators.map((o) => [o.id, o.name])), [operators]);

@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
@@ -184,6 +185,11 @@ export default function DailyGoalEditor({
       toast.error('Selecione uma célula para salvar a meta.');
       return;
     }
+    // Campo vazio gravava meta zero sem avisar e a célula passava a constar como "com meta".
+    if (clean(target) === '' || !(number(target) > 0)) {
+      toast.error('Informe a meta da célula, maior que zero. Para tirar uma meta, use Excluir na lista de metas vigentes.');
+      return;
+    }
     setSaving(true);
     try {
       const metricUnit = normalizeProductionUnit(selectedUnit);
@@ -232,7 +238,7 @@ export default function DailyGoalEditor({
       toast.error(
         /row-level security policy|permission denied/i.test(error.message || '')
           ? 'Acesso Restrito: Seu perfil de usuário não possui permissão no banco de dados para alterar metas.'
-          : `Não foi possível salvar a meta: ${error.message}`,
+          : `Não foi possível salvar a meta: ${friendlyErrorMessage(error)}`,
       );
     } finally {
       setSaving(false);

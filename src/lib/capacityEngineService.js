@@ -3,7 +3,7 @@
 import { normalizeCollectionNotice } from "@/lib/collectionNotices";
 import { peopleCommandRequest } from "./peopleCommandTransport";
 import { supabase } from "@/lib/supabaseClient";
-import { getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntime.mjs";
+import { READ_SECTOR_HEADER, getWorkspaceContext, workspaceError } from "@/lib/sectorWorkspaceRuntime.mjs";
 
 export const CAPACITY_QUERY_TIMEOUT_MS = 20000;
 export const CAPACITY_RELEASE_VERSION = "20261211_capacity_engine_setup_state_v2";
@@ -13,6 +13,8 @@ export const CAPACITY_CALENDAR_VERSION = "20261211_capacity_engine_absences_v3";
 export const CAPACITY_CALENDAR_MIGRATION = 20261211200000;
 // Capacidade calculada pelos lotes do PCP (etapa 6).
 export const CAPACITY_LOTS_MIGRATION = 20261224213000;
+/** Plano automático do turno: escala, ausentes e trocas do dia numa leitura só. */
+export const CAPACITY_PLAN_MIGRATION = 20261226120000;
 export const SHIFT_CODES = ["T1", "T2", "T3"];
 export const UNITS = [
   { value: "pecas", label: "peças" },
@@ -453,14 +455,15 @@ function assertSameContext(captured, signal) {
   if (signal?.aborted) throw new DOMException("A consulta foi cancelada.", "AbortError");
 }
 
-async function capacityRpc(client, name, params, signal) {
+async function capacityRpc(client, name, params, signal, sector = null) {
   const controller = new AbortController();
   const abort = () => controller.abort(signal?.reason);
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
   let timer;
   try {
-    const query = client.rpc(name, params);
+    const request = client.rpc(name, params);
+    const query = sector ? request.setHeader(READ_SECTOR_HEADER, sector) : request;
     return await Promise.race([
       query.abortSignal ? query.abortSignal(controller.signal) : query,
       new Promise((_, reject) => {
@@ -486,7 +489,7 @@ export async function fetchCapacityRelease({ client = supabase, signal } = {}) {
   // Compara pelo número da migração (AAAAMMDDhhmmss): o nome da versão não segue ordem alfabética.
   const migration = Number(data?.migration_version ?? 0);
   const ready = Boolean(data?.schema_ready) && migration >= CAPACITY_RELEASE_MIGRATION;
-  return { ready, calendarReady: ready && migration >= CAPACITY_CALENDAR_MIGRATION, lotsReady: ready && migration >= CAPACITY_LOTS_MIGRATION, version: data?.release_version ?? null };
+  return { ready, calendarReady: ready && migration >= CAPACITY_CALENDAR_MIGRATION, lotsReady: ready && migration >= CAPACITY_LOTS_MIGRATION, planReady: ready && migration >= CAPACITY_PLAN_MIGRATION, version: data?.release_version ?? null };
 }
 
 export async function fetchCapacitySetupState({ client = supabase, signal } = {}) {
@@ -511,6 +514,15 @@ export async function fetchCapacityBoard({ date, shiftCode, batches = null, lots
 export async function fetchCapacityCalendar({ from, to, client = supabase, signal }) {
   const captured = captureContext();
   const { data, error } = await capacityRpc(client, "cap_calendar_v1", { p_from: from, p_to: to }, signal);
+  assertSameContext(captured, signal);
+  if (error) raise(error);
+  return data;
+}
+
+/** Leitura da Capacidade de outro setor a que a pessoa tem acesso, sem trocar o setor aberto. */
+export async function readOtherSector({ sector, name, params = {}, client = supabase, signal }) {
+  const captured = captureContext();
+  const { data, error } = await capacityRpc(client, name, params, signal, sector === captured.id ? null : sector);
   assertSameContext(captured, signal);
   if (error) raise(error);
   return data;
@@ -561,7 +573,7 @@ export function formatNumber(value, digits = 0) {
 
 // ---------------------------------------------------------------- painel do turno
 export const STAGE_LABELS = Object.freeze({ corte: "Corte", colagem: "Colagem de borda", furacao: "Furação", usinagem: "Usinagem", separacao: "Separação", montagem_de_modulo: "Montagem de módulo", embalagem: "Embalagem" });
-export const RATE_SOURCES = Object.freeze({ meta_turno: "meta da máquina", meta_celula: "meta da célula", maquina: "taxa da máquina", tipo: "taxa do tipo", sem_taxa: "sem taxa" });
+export const RATE_SOURCES = Object.freeze({ meta_turno: "meta da máquina", meta_celula: "meta da célula", maquina: "taxa da máquina", tipo: "taxa do tipo", sem_taxa: "sem meta", sem_equipe: "posto sem meta e sem equipe" });
 // Etapa criada a partir de uma célula (montagem_de_modulo) aparece como texto comum.
 export const stageLabel = (code) => STAGE_LABELS[code] ?? String(code ?? "").replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 export const unitLabel = (unit) => UNITS.find((u) => u.value === unit)?.label ?? "peças";
@@ -575,7 +587,7 @@ export function summarizeBoard(board) {
   const machines = board?.machines ?? [];
   const lineCapacity = board?.line_capacity == null ? null : Number(board.line_capacity);
   // Só etapas na unidade da linha: chapas e metros não se comparam com peças.
-  const comparable = (board?.stages ?? []).filter((s) => s.comparable !== false);
+  const comparable = (board?.stages ?? []).filter((s) => s.comparable !== false && s.nominal != null);
   const nominalLine = comparable.length
     ? Math.min(...comparable.map((s) => Number(s.nominal) / Number(s.fraction || 1)))
     : null;
@@ -586,7 +598,9 @@ export function summarizeBoard(board) {
     nominalLine,
     loss,
     piecesPerCover: Number(board?.pieces_per_cover || 380),
-    uncovered: machines.filter((m) => Number(m.scheduled_minutes) > 0 && Number(m.coverage) < 1),
+    // Posto novo, sem meta e sem equipe, ainda não faz parte do turno: não conta como máquina parada.
+    staffed: machines.filter((m) => m.rate_source !== "sem_equipe"),
+    uncovered: machines.filter((m) => Number(m.scheduled_minutes) > 0 && Number(m.coverage) < 1 && m.rate_source !== "sem_equipe"),
     missingRate: machines.filter((m) => m.rate_source === "sem_taxa"),
   };
 }

@@ -54,7 +54,7 @@ export function createOeeReportDefinition({ overall, byCell = [], occurrences = 
           { key: 'performance', label: 'Performance', type: 'percentage', width: 15 },
           { key: 'quality', label: 'Qualidade', type: 'percentage', width: 14 },
           { key: 'produced', label: 'Produzido', type: 'number', width: 14 },
-          { key: 'target', label: 'Meta', type: 'number', width: 14 },
+          { key: 'target', label: 'Capacidade nominal', type: 'number', width: 18 },
           { key: 'scrap', label: 'Refugo', type: 'number', width: 12 },
           { key: 'downtimeMin', label: 'Parada (min)', type: 'duration', width: 15 },
           { key: 'worstFactor', label: 'Pior fator', type: 'text', width: 18 },

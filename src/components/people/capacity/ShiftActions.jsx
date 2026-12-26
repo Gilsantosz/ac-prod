@@ -1,0 +1,144 @@
+import { useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { ArrowRight, CheckCircle2, Loader2, Sparkles, Target, Undo2, UserPlus, UserRoundCheck } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import VisualIcon from "@/components/ui/VisualIcon";
+import { cellsCatalogUrl } from "@/lib/capacityEngineNavigation";
+import { capacityLotRpc, executeCapacityCommand, formatNumber, newId, stageLabel, unitLabel } from "@/lib/capacityEngineService";
+import { lineActions } from "@/lib/capacityImpact";
+import { levelFor, lineBalance, missingPeople, simulateShift, simulationBase, simulationEvents, suggestChanges } from "@/lib/capacitySimulation";
+
+const people = (count) => `${count} ${count === 1 ? "pessoa" : "pessoas"}`;
+const pieces = (value) => `${formatNumber(value)} ${Math.round(value) === 1 ? "peça" : "peças"}`;
+
+/** Endereços que levam direto ao lugar de resolver. */
+export const staffingUrl = (shift) => `/capacidade-turno?aba=configurar&passo=escala&shift=${shift}`;
+export function goalUrl(stageCode, setup, date) {
+  const type = new Set((setup?.machine_types ?? []).filter((item) => item.stage_code === stageCode).map((item) => item.id));
+  const cell = (setup?.machines ?? []).find((machine) => type.has(machine.machine_type_id))?.cell_name;
+  return cellsCatalogUrl(new URLSearchParams({ tab: "goals", ...(cell ? { cell } : {}), ...(date ? { date } : {}) }).toString());
+}
+
+const CAUSE = {
+  unstaffed: (stage) => `${stage.posts === 1 ? "O posto está" : `Os ${stage.posts} postos estão`} sem ninguém no turno.`,
+  staff: (stage) => `${stage.covered} de ${stage.posts} postos com gente.`,
+  goal: (stage) => `A equipe está completa, mas a meta cadastrada passa só ${pieces(stage.possible)}.`,
+};
+
+/** O que segura a linha, do pior para o menos pior, com o efeito de resolver e o caminho para resolver. */
+export function LineHolders({ flow, setup, date, shiftCode, canManage }) {
+  const { actions, noRate, reached, people: missing } = lineActions(flow);
+  if (!actions.length && !noRate.length) return (
+    <section className="shift-card shift-clear" aria-label="O que segura a linha"><CheckCircle2 className="size-8" aria-hidden="true" /><div><h3>Nada segura a linha neste turno</h3><p>Todas as etapas passam a meta com a meta cadastrada e a escala de hoje.</p></div></section>);
+  return (
+    <section className="shift-card" aria-label="O que segura a linha">
+      <header><div><h3>O que segura a linha e o que fazer</h3><p>Resolva de cima para baixo: enquanto houver uma etapa mais fraca, melhorar as outras não aumenta a produção.</p></div></header>
+      {actions.length > 0 && reached > (flow.line ?? 0) + 0.5 && <p className="shift-impact"><span><small>Hoje</small><strong>{formatNumber(flow.line)}</strong></span><ArrowRight className="size-5" aria-hidden="true" /><span data-kind="after"><small>Resolvendo tudo</small><strong>{formatNumber(reached)}</strong></span>
+        <span className="shift-impact-text">{missing ? `${people(missing)} nos lugares certos${actions.some((stage) => stage.reason === "goal") ? " e a meta revista" : ""}` : "Com a meta revista"} {missing === 1 || !missing ? "rende" : "rendem"} <b>{pieces(reached - (flow.line ?? 0))}</b> a mais no turno ({formatNumber((reached - (flow.line ?? 0)) / flow.perCover, 1)} capas).</span></p>}
+      <ol className="shift-holders">
+        {actions.map((stage, index) => (
+          <li key={stage.stage_code} data-reason={stage.reason}>
+            <span className="shift-rank" aria-hidden="true">{index + 1}</span>
+            <VisualIcon category="cell" name={stageLabel(stage.stage_code)} className="size-10 rounded-xl" />
+            <div className="shift-holder-text"><strong>{stageLabel(stage.stage_code)}<small>passa {pieces(stage.pieces)}{flow.goal ? ` de ${formatNumber(flow.goal)}` : ""}</small></strong>
+              <p>{CAUSE[stage.reason](stage)}{stage.reason !== "goal" && stage.goalShort ? ` A meta também é menor que o necessário: ${pieces(stage.possible)}.` : ""}</p>
+              <span className="shift-holder-bar" aria-hidden="true"><i style={{ width: `${Math.min(1, stage.pieces / (flow.goal || stage.possible || 1)) * 100}%` }} /><b style={{ width: `${Math.max(0, Math.min(1, (stage.possible ?? 0) / (flow.goal || stage.possible || 1)) - Math.min(1, stage.pieces / (flow.goal || stage.possible || 1))) * 100}%` }} /></span></div>
+            <div className="shift-holder-gain">{stage.gain > 0.5 ? <><small>{index ? "com as anteriores, a linha vai a" : "resolvendo, a linha vai a"}</small><strong>{pieces(stage.lineIfFixed)}</strong></> : <small>Sozinha ainda não libera a linha: resolva junto com a próxima.</small>}</div>
+            <Button asChild size="sm" variant={index ? "outline" : "default"}>{stage.reason === "goal" ? <Link to={goalUrl(stage.stage_code, setup, date)}><Target className="size-4" aria-hidden="true" />Rever a meta</Link>
+              : <Link to={staffingUrl(shiftCode)}><UserPlus className="size-4" aria-hidden="true" />{canManage ? `Escalar ${people(stage.missingPeople)}` : "Ver a escala"}</Link>}</Button>
+          </li>))}
+        {noRate.map((stage) => (
+          <li key={stage.stage_code} data-reason="no_rate">
+            <span className="shift-rank" aria-hidden="true">?</span><VisualIcon category="cell" name={stageLabel(stage.stage_code)} className="size-10 rounded-xl" />
+            <div className="shift-holder-text"><strong>{stageLabel(stage.stage_code)}<small>fora da conta</small></strong><p>{stage.covered ? `${stage.covered} de ${stage.posts} postos com gente, mas ` : ""}falta a meta em {unitLabel(stage.unit)}. Sem ela não dá para saber se a etapa segura a linha.</p></div>
+            <div className="shift-holder-gain" />
+            <Button asChild size="sm" variant="outline"><Link to={goalUrl(stage.stage_code, setup, date)}><Target className="size-4" aria-hidden="true" />Informar a meta</Link></Button>
+          </li>))}
+      </ol>
+    </section>
+  );
+}
+
+/** Trocas entre as pessoas do turno, conferidas no banco antes de aplicar e com desfazer. */
+export function AutomaticPlan({ board, setup, scopeKey, sector, canManage, workspace, onApplied }) {
+  const { date, shift_code: shift } = board;
+  const context = useQuery({
+    queryKey: ["capacity-engine", "shift-plan", ...scopeKey, date, shift],
+    queryFn: ({ signal }) => capacityLotRpc("cap_shift_plan_v1", { p_date: date, p_shift_code: shift }, { signal }),
+    staleTime: 15000, retry: false,
+  });
+  const base = useMemo(() => {
+    if (!context.data) return null;
+    const moved = new Set(context.data.moves.map((move) => move.operator_id));
+    const staffing = context.data.staffing.map((row) => ({ ...row, shift_code: shift, valid_from: date }));
+    const value = simulationBase({ board, setup: { ...setup, staffing }, absent: new Set(context.data.absent) });
+    // Quem já foi remanejado hoje não muda de novo.
+    return { ...value, people: value.people.map((person) => (moved.has(person.id) ? { ...person, split: true } : person)) };
+  }, [context.data, board, setup, date, shift]);
+  const changes = useMemo(() => (base ? suggestChanges(base) : []), [base]);
+  const [skipped, setSkipped] = useState(() => new Set());
+  const [busy, setBusy] = useState(null);
+  const requests = useRef(new Map());
+  const chosen = changes.filter((change) => !skipped.has(`${change.person}|${change.to}`));
+  const events = base ? simulationEvents(base, chosen) : [];
+  const result = useQuery({
+    queryKey: ["capacity-engine", "simulation", ...scopeKey, sector.id, date, shift, JSON.stringify(base?.fractions ?? {}), JSON.stringify(events)],
+    queryFn: ({ signal }) => simulateShift({ sector: sector.id, base, changes: chosen, signal }), enabled: chosen.length > 0, staleTime: 30000, retry: false,
+  });
+  if (context.isLoading) return <section className="shift-card shift-plan" aria-label="Plano automático do turno"><p role="status" className="text-sm text-muted-foreground"><Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden="true" />Montando o plano com as pessoas do turno…</p></section>;
+  if (context.error || !base) return <section className="shift-card shift-plan" aria-label="Plano automático do turno"><p role="alert" className="text-sm text-destructive">Não foi possível montar o plano. {context.error?.message}</p></section>;
+
+  const machine = new Map(base.machines.map((item) => [item.id, item])), person = new Map(base.people.map((item) => [item.id, item]));
+  const before = lineBalance(board.stages, base.goal), after = chosen.length && result.data ? lineBalance(result.data.after.stages, base.goal) : null;
+  const gain = after ? Math.max(0, after.line - before.line) : 0, needs = missingPeople(base, chosen), missing = needs.reduce((sum, need) => sum + need.people, 0);
+  const moves = context.data.moves;
+
+  async function run(change, minutes) {
+    const key = `${date}|${shift}|${change.person}|${change.to}`;
+    if (!requests.current.has(key)) requests.current.set(key, newId());
+    const reply = await executeCapacityCommand({ entity: "reallocation", requestId: requests.current.get(key), workspace,
+      payload: { work_date: date, shift_code: shift, operator_id: change.person, from_machine_id: change.from, to_machine_id: change.to, minutes } });
+    requests.current.delete(key);
+    return reply;
+  }
+  async function apply() {
+    setBusy("apply");
+    let done = 0;
+    try {
+      for (const [index, change] of chosen.entries()) { await run(change, events[index].minutes); done += 1; }
+      toast.success(`${done} ${done === 1 ? "troca aplicada" : "trocas aplicadas"} neste turno. A escala padrão não mudou.`);
+    } catch (error) { toast.error(done ? `${done} de ${chosen.length} trocas aplicadas. A próxima falhou: ${error.message}` : error.message); }
+    finally { setBusy(null); onApplied?.(); }
+  }
+  async function undo(list) {
+    setBusy("undo");
+    try {
+      for (const move of list) await executeCapacityCommand({ entity: "reallocation", operation: "delete", requestId: newId(), workspace, expectedRevision: move.revision, payload: { id: move.id, to_machine_id: move.to_machine_id } });
+      toast.success(list.length === 1 ? `${list[0].operator_name} voltou para o posto da escala.` : "Trocas do turno desfeitas.");
+    } catch (error) { toast.error(error.message); } finally { setBusy(null); onApplied?.(); }
+  }
+  const toggle = (change) => setSkipped((current) => { const next = new Set(current), key = `${change.person}|${change.to}`; if (!next.delete(key)) next.add(key); return next; });
+
+  return (
+    <section className="shift-card shift-plan" aria-label="Plano automático do turno">
+      <header><span className="shift-plan-badge"><Sparkles className="size-4" aria-hidden="true" /></span><div><h3>Plano automático do turno</h3><p>Usa só quem está no turno, tem nível para o posto e não abre outro buraco.</p></div></header>
+      {changes.length > 0 ? <>
+        <p className="shift-plan-result" aria-live="polite">{after ? <><span><small>Linha</small><s>{formatNumber(before.line)}</s><ArrowRight className="size-4" aria-label="passa para" /><strong>{formatNumber(after.line)}</strong> peças</span>
+          <span><small>Equilíbrio</small><s>{formatNumber((before.index ?? 0) * 100)}%</s><ArrowRight className="size-4" aria-label="passa para" /><strong>{formatNumber((after.index ?? 0) * 100)}%</strong></span></>
+          : result.error ? <span role="alert">{result.error.message}</span> : chosen.length ? <span><Loader2 className="size-4 animate-spin" aria-label="Conferindo no banco" />Conferindo o efeito…</span> : <span>Marque ao menos uma troca.</span>}</p>
+        <ul className="shift-plan-moves">{changes.map((change) => { const level = levelFor(base, change.person, machine.get(change.to)); return (
+          <li key={`${change.person}|${change.to}`}><label><input type="checkbox" checked={!skipped.has(`${change.person}|${change.to}`)} disabled={!canManage || busy !== null} onChange={() => toggle(change)} />
+            <span><strong>{person.get(change.person)?.name}</strong><small>{change.from ? machine.get(change.from)?.name : "sem posto hoje"} <ArrowRight className="inline size-3" aria-label="para" /> <b>{machine.get(change.to)?.name}</b></small></span>
+            <em data-level={level}>nível {level}{level < 3 ? ", com apoio" : ""}</em></label></li>); })}</ul>
+        {after && gain < 0.5 && <p className="shift-plan-note">Estas trocas equilibram as etapas, mas a linha só sobe quando entrar gente em {needs.map((need) => stageLabel(need.stage_code)).join(", ")}.</p>}
+        {canManage && <Button type="button" className="w-full" disabled={!chosen.length || busy !== null || !after} onClick={apply}>{busy === "apply" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <UserRoundCheck className="size-4" aria-hidden="true" />}Aplicar {chosen.length === 1 ? "a troca" : `as ${chosen.length} trocas`} só neste turno</Button>}
+      </> : <p className="shift-plan-note" data-empty="true">{missing ? "Nenhuma troca entre as pessoas do turno aumenta a linha sem parar outra etapa." : "A escala de hoje já é a melhor com as pessoas do turno."}</p>}
+      {missing > 0 && <div className="shift-plan-missing"><strong>{missing === 1 ? "Falta" : "Faltam"} {people(missing)} para bater a meta</strong><ul>{needs.map((need) => <li key={need.stage_code}><VisualIcon category="cell" name={stageLabel(need.stage_code)} className="size-6 rounded-md" />{stageLabel(need.stage_code)}<b>{need.people}</b></li>)}</ul></div>}
+      {moves.length > 0 && <div className="shift-plan-done"><header><strong>Remanejados neste turno</strong>{canManage && moves.length > 1 && <button type="button" disabled={busy !== null} onClick={() => undo(moves)}>Desfazer todas</button>}</header>
+        <ul>{moves.map((move) => <li key={move.id}><span><strong>{move.operator_name}</strong><small>{move.from_machine_name ?? "sem posto"} <ArrowRight className="inline size-3" aria-label="para" /> {move.to_machine_name}</small></span>
+          {canManage && <Button type="button" size="sm" variant="ghost" disabled={busy !== null} aria-label={`Desfazer a troca de ${move.operator_name}`} onClick={() => undo([move])}><Undo2 className="size-4" aria-hidden="true" />Desfazer</Button>}</li>)}</ul></div>}
+    </section>
+  );
+}

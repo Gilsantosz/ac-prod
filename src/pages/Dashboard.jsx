@@ -72,6 +72,8 @@ import {
 } from '@/lib/dashboardData';
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
 import { buildMachineGoalAnalysis, withMachineGoalFallback } from '@/lib/machineGoals';
+import { oeeModel } from '@/lib/oeeMetrics';
+import { fetchOeeFacts } from '@/lib/oeeFacts';
 import MachineGoalPanel from '@/components/dashboard/MachineGoalPanel';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, dashboardExternalCompletionRefreshOptions, dashboardExternalCompletionRanges } from '@/lib/dashboardExternalCompletionQuery';
 import { REPORT_TIME_ZONE } from '@/lib/reports/reportDataUtils';
@@ -389,6 +391,20 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
   const physicalAnalysis = useMemo(() => buildDashboardGoalAnalysis(physicalEntries, goals, {
     ...goalContext, status: physicalAnalysisStatus, period, filters: { ...scopeFilters, metric_unit: chartUnit?.key },
   }), [physicalEntries, goals, goalContext, physicalAnalysisStatus, period, scopeFilters, chartUnit?.key]);
+  // OEE igual ao da página OEE: todas as unidades e os registros de paradas, reprovas e máquinas. Em períodos
+  // longos vale a leitura antiga, para não carregar um ano de registros no Painel.
+  const oeeReady = selectedPeriod.valid && mainFetched && (new Date(period.to) - new Date(period.from)) / 86400000 <= 31;
+  const { data: oeeFacts } = useQuery({
+    queryKey: ['report', 'oee-facts', userId, scope.id, period.from, period.to],
+    queryFn: ({ signal }) => fetchOeeFacts({ from: period.from, to: period.to, signal }),
+    enabled: oeeReady, staleTime: 60_000, retry: false,
+  });
+  const oee = useMemo(() => {
+    if (!oeeReady || !oeeFacts || physicalAnalysisStatus !== 'ready' || oeeFacts.unavailable.length) return null;
+    const only = scopeFilters?.cell && scopeFilters.cell !== 'all' ? [scopeFilters.cell] : validCellNames;
+    return oeeModel(physicalEntries, authorizedCells, { goals: goalData?.goals || [], calendar, facts: oeeFacts, period, cellNames: only,
+      shifts: scopeFilters?.shift && scopeFilters.shift !== 'all' ? [scopeFilters.shift] : undefined });
+  }, [oeeReady, oeeFacts, physicalAnalysisStatus, physicalEntries, authorizedCells, goalData, calendar, period, scopeFilters, validCellNames]);
   const chartEntries = analysis.entries;
   // No fabricated hourly target: the registry defines whole-shift goals.
   const byHour = useMemo(() => aggregateAnalysis(chartEntries, (e) => e.source === 'manual_daily_report' ? 'Sem hora no relatório' : e.hour)
@@ -555,7 +571,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
 
   const panels = useMemo(() => {
     const result = [
-      { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
+      { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel oee={oee} analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
     ];
     if (!dayMode) result.push({ id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart percentLegend grouped={byCell} unitLabel={chartUnit?.unitLabel} unitTotal={analysis.units[0]} /> });
     // No dia, a faixa de lotes e a matriz substituem a tabela de lotes; nos períodos ela continua.
@@ -590,7 +606,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, s
     });
 
     return result;
-  }, [historyStatus, annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, weeklyTrend, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, origin, canReadLots, lotScope, scopedQualityRecords, qualityStatus, lotQuerySchedule, lotsVisible, isToday, flows, selectedFlow?.id, openLot, stageCard, stageHourly, stageHistory, todayProjection]);
+  }, [historyStatus, annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, weeklyTrend, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, oee, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, origin, canReadLots, lotScope, scopedQualityRecords, qualityStatus, lotQuerySchedule, lotsVisible, isToday, flows, selectedFlow?.id, openLot, stageCard, stageHourly, stageHistory, todayProjection]);
 
   const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
   const hasFlowTvPages = Boolean(flowTvPages);

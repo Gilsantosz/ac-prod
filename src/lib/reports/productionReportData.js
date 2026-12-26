@@ -15,7 +15,7 @@ const PRODUCTION_REPORT_COLUMNS = [
 const GOAL_ANALYSIS_COLUMNS = [
   PRODUCTION_REPORT_COLUMNS, 'id', 'lot_id', 'client_event_id',
   'pieces_quantity', 'sheet_count', 'edge_meters', 'covers_quantity',
-  'realized_quantity', 'planned_capacity', 'planned_target', 'operation_name',
+  'realized_quantity', 'planned_capacity', 'planned_target', 'operation_name,machine_id,machine_name',
 ].join(',');
 
 export function normalizeProductionReportEntry(row = {}) {

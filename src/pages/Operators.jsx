@@ -60,6 +60,7 @@ import { usePageAccess } from '@/hooks/usePageAccess';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleOperator } from '@/lib/selectedSectorPresentation';
 import { fetchProductionMachines } from '@/lib/traceabilityService';
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 import { officialShiftTimes } from '@/lib/shiftClock';
 import {
   fetchOperators,
@@ -133,7 +134,8 @@ export default function Operators() {
   });
   const loadingData = loadingOperators || loadingMachines || !cellsFetched;
   const dataError = operatorsError || machinesError || cellsError;
-  const invalidateOperators = () => { void refreshPeopleAfterSave(queryClient); };
+  // O posto principal vai para a escala: a Capacidade relê junto.
+  const invalidateOperators = () => { void refreshPeopleAfterSave(queryClient); void queryClient.invalidateQueries({ queryKey: ['capacity-engine'] }); };
 
   // Mutações
   const createMut = useMutation({
@@ -143,7 +145,7 @@ export default function Operators() {
       toast.success('Operador cadastrado com sucesso!');
       setFormModalOpen(false);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao cadastrar operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao cadastrar operador')),
   });
 
   const updateMut = useMutation({
@@ -153,7 +155,7 @@ export default function Operators() {
       toast.success('Operador atualizado com sucesso!');
       setFormModalOpen(false);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao atualizar operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao atualizar operador')),
   });
 
   const toggleStatusMut = useMutation({
@@ -162,7 +164,7 @@ export default function Operators() {
       invalidateOperators();
       toast.success('Status do operador atualizado!');
     },
-    onError: (err) => toast.error(err.message || 'Erro ao alterar status'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao alterar status')),
   });
 
   const unlockMut = useMutation({
@@ -172,7 +174,7 @@ export default function Operators() {
       toast.success('Operador desbloqueado com sucesso!');
     },
     onError: (err) =>
-      toast.error(err.message || 'Erro ao desbloquear operador'),
+      toast.error(friendlyErrorMessage(err, 'Erro ao desbloquear operador')),
   });
 
   const deleteMut = useMutation({
@@ -185,7 +187,7 @@ export default function Operators() {
       );
       setOperatorToDelete(null);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao excluir operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao excluir operador')),
   });
   // Filtragem de operadores local
   const filteredOperators = operators.filter((op) => {

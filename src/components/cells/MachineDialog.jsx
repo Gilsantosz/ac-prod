@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Factory, Gauge, Target } from 'lucide-react';
+import { AlertTriangle, Factory, Gauge, Target, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { createWorkstation, updateCell, updateWorkstation } from '@/lib/cellsGoalsService';
+import { createWorkstation, findSameWorkstation, updateCell, updateWorkstation } from '@/lib/cellsGoalsService';
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
+import { saveWorkstationTeam } from '@/lib/workstationTeam';
+import WorkstationTeamField from './WorkstationTeamField';
 import { Link } from 'react-router-dom';
 import { effectiveMachineGoals, hoursFromCapacity, saveMachineGoal } from '@/lib/machineGoals';
 import { capacityUrl } from '@/lib/capacityEngineNavigation';
@@ -33,6 +36,7 @@ export function machineCapacity(machine, cell, goals = [], date = today()) {
   return { shifts, perHour: { target: hourly('target'), capacity: hourly('capacity'), nominal: hourly('nominal') }, configured: current.length > 0 };
 }
 
+const NO_TEAM_CHANGE = Object.freeze({ add: [], remove: [] });
 const blank = (cellName) => ({ cell: cellName || '', name: '', unit: 'peças', station: '', active: true, nominal: '', real: '', target: '' });
 
 /** Metas próprias vigentes da célula por turno, na unidade pedida (null sem meta). */
@@ -50,7 +54,7 @@ const shiftList = (values) => MACHINE_SHIFTS.map(([shift], index) => values[inde
  * (que vêm da Capacidade), e o modo de somar na meta da célula. Usado pelo topo da
  * página, pela célula e pelo modal. */
 export default function MachineDialog({ open, onOpenChange, machine = null, defaultCell = '', initial = null, cells = [], machines = [], goals = [], cellGoals = [], canEdit = false, onSaved,
-  createMachine = createWorkstation, updateMachine = updateWorkstation, updateCellMode = updateCell, saveGoal = saveMachineGoal }) {
+  onEditExisting, team = null, createMachine = createWorkstation, updateMachine = updateWorkstation, updateCellMode = updateCell, saveGoal = saveMachineGoal, saveTeam = saveWorkstationTeam }) {
   const [form, setForm] = useState(() => blank(defaultCell));
   const [useMachines, setUseMachines] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -58,6 +62,8 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
   const [loaded, setLoaded] = useState(null);
   // Meta lançada por turno (a mesma da célula): não vira valor por hora arredondado.
   const [fixedTargets, setFixedTargets] = useState(null);
+  const [problem, setProblem] = useState(null);
+  const [teamChange, setTeamChange] = useState(NO_TEAM_CHANGE);
   // Máquina já criada numa tentativa anterior que falhou depois (meta ou modo da célula).
   const createdId = useRef(null);
   const cell = cells.find((item) => cellKey(item.name) === cellKey(form.cell));
@@ -65,6 +71,8 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     if (!open) return;
     createdId.current = null;
     setFixedTargets(null);
+    setProblem(null);
+    setTeamChange(NO_TEAM_CHANGE);
     if (machine) {
       const owner = cells.find((item) => cellKey(item.name) === cellKey(machine.cell_name));
       const { perHour } = machineCapacity(machine, owner, goals);
@@ -76,7 +84,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     // Só ao abrir: edições do formulário não devem ser sobrescritas por recargas.
   }, [open, machine?.id]);
   useEffect(() => { setUseMachines(cell?.goal_mode === 'machines'); }, [cell?.id, cell?.goal_mode, open]);
-  const change = (key) => (event) => { if (key === 'target') setFixedTargets(null); setForm((value) => ({ ...value, [key]: event.target.value })); };
+  const change = (key) => (event) => { if (key === 'target') setFixedTargets(null); if (key === 'name' || key === 'cell') setProblem(null); setForm((value) => ({ ...value, [key]: event.target.value })); };
   const unit = normalizeProductionUnit(form.unit, 'pieces');
   const hoursOf = (owner, index) => Number(owner?.[MACHINE_SHIFTS[index][1]]) || 0;
   // Turno desligado: a meta por hora continua guardada na régua dele, para quando voltar a rodar.
@@ -95,6 +103,8 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     return form[key] === '' || !(hours > 0) ? null : round(Number(form[key]) * hours);
   });
   const active = MACHINE_SHIFTS.map((_, index) => hoursOf(cell, index) > 0);
+  // Mesmo nome na mesma célula (maiúscula, acento e espaço não contam): avisa antes de gravar e leva ao cadastro que existe.
+  const twin = cell && form.name.trim() ? findSameWorkstation(machines, { name: form.name, cell_name: cell.name }, [machine?.id, createdId.current]) || problem?.existing || null : null;
   const visible = (values) => values.map((value, index) => active[index] ? value : null);
   const preview = { target: visible(shiftValues('target', 'target', (index) => hoursOf(cell, index))), real: visible(shiftValues('real', 'capacity', (index) => hoursOf(cell, index))),
     nominal: visible(shiftValues('nominal', 'nominal', (index) => hoursOf(cell, index))) };
@@ -127,6 +137,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     if (!canEdit) return;
     const name = form.name.trim();
     if (!cell || !name) return toast.error('Escolha a célula e informe a máquina ou o posto.');
+    if (twin) return toast.error(`${twin.name} já está cadastrada em ${cell.name}. Abra esse cadastro ou use outro nome.`);
     const numbers = { nominal: Number(form.nominal), real: Number(form.real), target: Number(form.target) };
     const anyCapacity = [form.nominal, form.real, form.target].some((value) => value !== '');
     if (anyCapacity && form.target === '') return toast.error('Informe a meta por hora (pode ser igual à capacidade real).');
@@ -152,11 +163,26 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
         }
       }
       if (useMachines !== (cell.goal_mode === 'machines')) await updateCellMode(cell.id, { goal_mode: useMachines ? 'machines' : 'cell' });
-      toast.success(machine ? `${name} atualizada.` : `${name} cadastrada em ${cell.name}.`);
+      const teamChanged = teamChange.add.length + teamChange.remove.length;
+      const result = teamChanged && id ? await saveTeam({ operators: team.operators, cellId: cell.id, machineId: id, ...teamChange }) : { saved: [], failed: [] };
+      if (result.failed.length) {
+        const waiting = new Set(result.failed.map(({ operator }) => operator.id));
+        setTeamChange({ add: teamChange.add.filter((item) => waiting.has(item.id)), remove: teamChange.remove.filter((item) => waiting.has(item)) });
+        setProblem({ message: `${name} foi salva, mas a equipe ficou incompleta. ${result.failed.map(({ operator, message }) => `${operator.name}: ${message}`).join(' ')}` });
+        await onSaved?.({ team: result.saved.length > 0 });
+        return;
+      }
+      const entered = teamChange.add.length ? ` Equipe: ${teamChange.add.length} ${teamChange.add.length === 1 ? 'pessoa' : 'pessoas'}.` : '';
+      toast.success(`${machine ? `${name} atualizada.` : `${name} cadastrada em ${cell.name}.`}${entered}`);
       onOpenChange(false);
-      await onSaved?.();
+      await onSaved?.({ team: teamChanged > 0 });
     } catch (error) {
-      toast.error(error?.message || 'Não foi possível salvar a máquina.');
+      const message = friendlyErrorMessage(error, 'Não foi possível salvar a máquina.');
+      const created = !machine && createdId.current;
+      setProblem({ message: created ? `${name} já foi cadastrada, mas faltou completar: ${message} Confira e use Cadastrar de novo; não vai duplicar.` : message, existing: error?.existing || null });
+      toast.error(message);
+      // A máquina que já entrou aparece na lista mesmo se a pessoa fechar a janela agora.
+      if (created) await onSaved?.({});
     } finally { setSaving(false); }
   }
 
@@ -180,13 +206,19 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
             <label className="space-y-1 text-xs font-semibold">Código (opcional)
               <Input aria-label="Código da máquina ou do posto" value={form.station} onChange={change('station')} maxLength={40} placeholder="Ex.: 01" /></label>
           </div>
+          {twin && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-100">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1"><strong>{twin.name}</strong> já está cadastrada em {cell.name}{twin.active === false ? ', fora de uso' : ''}.</span>
+            {onEditExisting && <Button type="button" size="sm" variant="outline" onClick={() => onEditExisting(machines.find((item) => item.id === twin.id) || twin)}>{twin.active === false ? 'Abrir e pôr em uso' : 'Abrir este cadastro'}</Button>}
+          </div>}
           {machine && cellKey(machine.cell_name) !== cellKey(form.cell) && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">{machine.name} sai de {machine.cell_name} e vai para {form.cell}. As metas acompanham, e na Capacidade passa a contar na etapa da nova célula.</p>}
           <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"><span><strong className="block text-xs">Em uso</strong><span className="text-xs text-muted-foreground">Fora de uso, não aparece na coleta, não soma na meta e sai do cálculo da Capacidade.</span></span>
             <Switch aria-label="Em uso" checked={form.active} onCheckedChange={(value) => setForm((current) => ({ ...current, active: value }))} /></label>
         </fieldset>
 
         <fieldset className="min-w-0 space-y-3" disabled={!canEdit || saving}>
-          <legend className="flex items-center gap-2 text-sm font-semibold"><Gauge className="size-4" aria-hidden="true" />2. Capacidade produtiva por hora ({getUnitLabel(unit)})</legend>
+          <legend className="flex items-center gap-2 text-sm font-semibold"><Gauge className="size-4" aria-hidden="true" />2. Capacidade produtiva por hora ({getUnitLabel(unit)})<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
+          {!machine && form.nominal === '' && form.real === '' && form.target === '' && <p className="rounded-lg bg-muted/60 p-2 text-xs text-muted-foreground">Posto sem meta própria? Deixe em branco. {hasOwnGoal ? <>Vale a meta da célula {cell.name} ({shiftList(ownGoals)} {getUnitLabel(unit)}), e o posto só entra na conta da capacidade quando tiver alguém na equipe.</> : 'Ele fica cadastrado para a coleta e a escala, e a meta pode ser informada depois.'}</p>}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs font-semibold">Capacidade nominal/h<Input aria-label="Capacidade nominal por hora" type="number" min="0" step="any" value={form.nominal} onChange={change('nominal')} placeholder="Catálogo do fabricante" /></label>
             <label className="space-y-1 text-xs font-semibold">Capacidade real/h<Input aria-label="Capacidade real por hora" type="number" min="0" step="any" value={form.real} onChange={change('real')} placeholder="O que entrega na prática" /></label>
@@ -219,9 +251,16 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
           {!useMachines && othersCount > 0 && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">Na sequência, lance a produção da célula só no último posto. Se cada etapa precisa do próprio apontamento, use uma célula por etapa: a mesma peça lançada em três postos da mesma célula conta três vezes.</p>}
         </fieldset>}
 
+        {team && cell && <fieldset className="min-w-0 space-y-2 rounded-lg border p-3" disabled={!canEdit || saving}>
+          <legend className="flex items-center gap-2 px-1 text-sm font-semibold"><Users className="size-4" aria-hidden="true" />4. Equipe do posto<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
+          <p className="text-xs text-muted-foreground">Quem entra aqui já fica liberado na coleta desta célula e na escala da Capacidade, no turno do cadastro dele.</p>
+          <WorkstationTeamField operators={team.operators} loading={team.loading} error={team.error} machineId={machine?.id || createdId.current} machineName={form.name.trim()} value={teamChange} onChange={setTeamChange} disabled={!canEdit || saving} />
+        </fieldset>}
+
+        {problem?.message && !twin && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{problem.message}</p>}
         <div className="flex justify-end gap-2 border-t pt-4">
           <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancelar</Button>
-          {canEdit && <Button type="submit" disabled={saving}>{saving ? 'Salvando…' : machine ? 'Salvar' : 'Cadastrar'}</Button>}
+          {canEdit && <Button type="submit" disabled={saving || Boolean(twin)}>{saving ? 'Salvando…' : machine ? 'Salvar' : 'Cadastrar'}</Button>}
         </div>
       </form>
     </DialogContent>

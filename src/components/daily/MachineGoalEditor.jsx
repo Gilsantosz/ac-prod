@@ -1,3 +1,4 @@
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -50,13 +51,13 @@ export default function MachineGoalEditor({ canEdit = false }) {
       setForm((value) => ({ ...value, target: '', capacity: '', nominal_capacity: '' }));
       await refresh();
     } catch (error) {
-      toast.error(error?.message || 'Não foi possível salvar a meta da máquina.');
+      toast.error(friendlyErrorMessage(error, 'Não foi possível salvar a meta da máquina.'));
     } finally { setSaving(false); }
   };
   const remove = async (goal) => {
     if (!canEdit) return;
     try { await deleteMachineGoal(goal.id); toast.success('Revisão removida.'); await refresh(); }
-    catch (error) { toast.error(error?.message || 'Não foi possível remover a meta.'); }
+    catch (error) { toast.error(friendlyErrorMessage(error, 'Não foi possível remover a meta.')); }
   };
 
   return <Card className="space-y-4 p-4 sm:p-5" aria-label="Metas por máquina">
