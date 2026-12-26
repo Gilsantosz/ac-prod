@@ -154,6 +154,20 @@ function cavityProfile(op) {
   const a = op.angle * Math.PI / 180;
   return closedShape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [op.x + Math.cos(a) * x * op.length / 2 - Math.sin(a) * y * op.width / 2, op.y + Math.sin(a) * x * op.length / 2 + Math.cos(a) * y * op.width / 2]));
 }
+const pathBounds = path => [Math.min(...path.map(p => p[0])), Math.min(...path.map(p => p[1])), Math.max(...path.map(p => p[0])), Math.max(...path.map(p => p[1]))];
+const overlap = (a, b) => [Math.min(a[2], b[2]) - Math.max(a[0], b[0]), Math.min(a[3], b[3]) - Math.max(a[1], b[1])];
+/** Retângulo que a cavidade ocupa na chapa; as faces A e B usam os mesmos eixos. */
+function cavityBounds(op) {
+  if (op.face !== 'A' && op.face !== 'B') return null;
+  try { return pathBounds(cavityProfile(op).getPoints(24).map(p => [p.x, p.y])); } catch { return null; }
+}
+/** Recortes passantes do desenho que são a janela do produto: juntos abrem pelo menos um quarto dela. */
+function windowsDrawn(box, cavities) {
+  const inside = cavities.filter(({ op }) => op.type === 'pocket' && op.through).map(item => ({ ...item, over: overlap(box, item.box) })).filter(({ over }) => over[0] > 0 && over[1] > 0);
+  return inside.reduce((sum, { over }) => sum + over[0] * over[1], 0) >= (box[2] - box[0]) * (box[3] - box[1]) / 4 ? inside : [];
+}
+/** Canal do desenho: corre pelo menos metade do comprimento e passa pela mesma faixa. */
+const channelDrawn = (box, cavities, length) => cavities.some(item => { const [along, across] = overlap(box, item.box); return !item.op.through && along >= length / 2 && across > 0; });
 function cutterGeometry(op, dimensions) {
   const frame = technicalFaceFrame(op.face, dimensions), normal = new THREE.Vector3(...frame.normal);
   const extra = Math.min(0.01, dimensions[2] / 1000);
@@ -257,11 +271,13 @@ export function buildPieceTechnicalGeometry(piece, input) {
     outline = curvePoints && !technicalPolygonIssues(curvePoints, 2048).length ? curvePoints : profile.path;
   }
   // Forma do produto: janela (Treviso, moldura Gallardo) entra como recorte; cava e chanfro, como corte de borda.
-  const shape = pieceShape(describePiece(piece, dimensions, document.operations), dimensions), shapeWindows = (shape?.windows || [])
-    .filter(() => !document.operations.some(op => op.type === 'pocket' && op.through))
-    .map(item => ({ id: item.id, type: 'pocket', face: 'A', path: item.path, depth: dimensions[2], through: true }));
-  // Canais do Paileo: só quando o desenho ainda não trouxe os dele.
-  const shapeGrooves = document.operations.some(op => op.type === 'slot' || op.type === 'pocket') ? [] : (shape?.grooves || []).map(item => ({ id: item.id, type: 'pocket', face: 'A', path: item.path, depth: item.depth, through: false }));
+  const shape = pieceShape(describePiece(piece, dimensions, document.operations), dimensions);
+  // O que o desenho já trouxe não é desenhado de novo pela regra; recorte de outra coisa não apaga a janela nem os canais.
+  const cavities = document.operations.filter(op => op.type === 'pocket' || op.type === 'slot').map(op => ({ op, box: cavityBounds(op) })).filter(item => item.box);
+  const inferredWindows = (shape?.windows || []).map(item => ({ item, box: pathBounds(item.path), drawn: windowsDrawn(pathBounds(item.path), cavities) }));
+  const shapeWindows = inferredWindows.filter(({ drawn }) => !drawn.length).map(({ item }) => ({ id: item.id, type: 'pocket', face: 'A', path: item.path, depth: dimensions[2], through: true }));
+  const shapeGrooves = (shape?.grooves || []).filter(item => !channelDrawn(pathBounds(item.path), cavities, dimensions[0]))
+    .map(item => ({ id: item.id, type: 'pocket', face: 'A', path: item.path, depth: item.depth, through: false }));
   const shapeOps = [...shapeWindows, ...shapeGrooves];
   const cavityOps = [...document.operations.filter(op => op.type !== 'profile'), ...shapeOps], applied = new Set();
   let polygons = null, volume = 0, pending = cavityOps;
@@ -315,6 +331,7 @@ export function buildPieceTechnicalGeometry(piece, input) {
   }
   const appliedOperationIds = [...(profile ? [profile.id] : []), ...cavityOps.filter(op => applied.has(op.id) && !shapeOps.includes(op)).map(op => op.id)];
   const geometry = geometryFromPolygons(radius ? polygons : bandCurves(polygons, outline, dimensions), dimensions);
-  geometry.userData = { appliedOperationIds, shapeIds: [...shapeApplied, ...shapeOps.filter(op => applied.has(op.id)).map(op => op.id)], profileSource, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
+  const windowRects = inferredWindows.flatMap(({ item, box, drawn }) => drawn.length ? drawn.filter(({ op }) => applied.has(op.id)).map(entry => entry.box) : applied.has(item.id) ? [box] : []);
+  geometry.userData = { appliedOperationIds, windowRects, shapeIds: [...shapeApplied, ...shapeOps.filter(op => applied.has(op.id)).map(op => op.id)], profileSource, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
   return { geometry, document, issues, appliedOperationIds, profileSource };
 }

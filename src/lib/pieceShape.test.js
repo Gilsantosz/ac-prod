@@ -96,7 +96,20 @@ describe('corte da cava e do chanfro', () => {
   });
 });
 
+// Recorte passante confirmado, como o que vem do desenho.
+const cutout = path => ({ schema_version: 1, state: 'validated', validation: { validated: true }, frame: { confirmed: true, source: 'desenho' }, operations: [{ id: 'p1', type: 'pocket', face: 'A', path, depth: 18, through: true, state: 'validated', source: 'desenho', confirmed: { face: true, path: true, width: true, depth: true, through: true, end_style: true } }] });
+
 describe('portas com quadro e janela', () => {
+  it('um recorte de outra coisa não apaga a janela; a janela do desenho substitui a da regra e recebe a palha', () => {
+    const treviso = piece('PORTA TREVISO PALHA NATURAL 496X996X18X996MM ITAPUA', [496, 996, 18], 'CORTAR-BORDEAR-USINAGEM');
+    const other = buildPieceTechnicalGeometry(treviso, cutout([[10, 10], [40, 10], [40, 40], [10, 40]]));
+    expect(other.appliedOperationIds).toEqual(['p1']); expect(other.geometry.userData.shapeIds).toEqual(['forma-janela']);
+    expect(other.geometry.userData.windowRects).toEqual([[65, 65, 431, 931]]);
+    const own = buildPieceTechnicalGeometry(treviso, cutout([[80, 80], [416, 80], [416, 916], [80, 916]]));
+    expect(own.appliedOperationIds).toEqual(['p1']); expect(own.geometry.userData.shapeIds).toEqual([]);
+    expect(own.geometry.userData.windowRects).toEqual([[80, 80, 416, 916]]);
+  });
+
   it('Treviso: janela vazada com quadro de 65 mm e palha', () => {
     const dims = [496, 996, 18], { geometry } = build('PORTA TREVISO PALHA NATURAL 496X996X18X996MM ITAPUA', dims, 'CORTAR-BORDEAR-USINAGEM');
     expect(geometry.userData.shapeIds).toEqual(['forma-janela']); expect(geometry.userData.appliedOperationIds).toEqual([]);
@@ -183,9 +196,15 @@ describe('Paileo e Paileo Edit', () => {
     const own = { id: 'r1', type: 'slot', face: 'A', path: [[50, 225], [690, 225]], width: 20, depth: 7, through: false, end_style: 'square', state: 'validated', source: 'desenho', confirmed: known };
     const document = { schema_version: 1, state: 'validated', validation: { validated: true }, frame: { confirmed: true, source: 'desenho' }, operations: [own] };
     const drawn = buildPieceTechnicalGeometry(piece(name, dims, ''), document), ruled = buildPieceTechnicalGeometry(piece(name, dims, ''), undefined);
-    expect(drawn.appliedOperationIds).toEqual(['r1']); expect(drawn.geometry.userData.shapeIds).toEqual([]);
-    expect(740 * 450 * 15 - volume(drawn.geometry)).toBeCloseTo(640 * 20 * 7, -1);
+    // O canal do desenho ocupa o lugar dos dois vizinhos; os outros oito continuam.
+    expect(drawn.appliedOperationIds).toEqual(['r1']); expect(drawn.geometry.userData.shapeIds).toHaveLength(8);
+    expect(740 * 450 * 15 - volume(drawn.geometry)).toBeCloseTo(640 * 20 * 7 + 8 * 30 * 5 * 740, -1);
     expect(ruled.geometry.userData.shapeIds).toHaveLength(10);
+  });
+
+  it('um recorte de outra coisa não apaga os canais', () => {
+    const { geometry, issues, appliedOperationIds } = buildPieceTechnicalGeometry(piece('PAINEL PAILEO EDIT 450X740X15 740X450X15X450MM ITAPUA', [740, 450, 15], ''), cutout([[300, 50], [360, 50], [360, 110], [300, 110]]));
+    expect(issues).toEqual([]); expect(appliedOperationIds).toEqual(['p1']); expect(geometry.userData.shapeIds).toHaveLength(10);
   });
 
   it('a régua é uma peça própria, não um painel', () => {

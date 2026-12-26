@@ -308,7 +308,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         }
         chosenMesh=mesh;
         // Janela com palha, tecido ou vidro: o que preenche o vão, atrás do quadro.
-        if(shapeRef.current?.infill&&(result.geometry.userData.shapeIds||[]).includes('forma-janela'))mesh.add(buildInfill(shapeRef.current.infill,dimensions,resources,textures));
+        if(shapeRef.current?.infill)(result.geometry.userData.windowRects||[]).forEach(rect=>mesh.add(buildInfill({...shapeRef.current.infill,rect},dimensions,resources,textures)));
         // Camadas do produto: só aparecem ao explodir, isolar ou desligar uma. A camada da própria etiqueta (self) é a peça já desenhada.
         if(layersAvailable&&selectedLayers){
           slabs=new THREE.Group();slabs.visible=false;
