@@ -88,7 +88,9 @@ export function cutPlanAttributes(piece, row) {
   else grain = { state: 'unknown', mode: 'unknown', angle: null, axis: null, source, reason: 'Coluna S vazia ou com valor não reconhecido.' };
   // Column AA is the production route; BORDEAR states that edge banding is applied (sides not stated).
   const edgeBanded = /\bBORDEAR\b/i.test(String(cells[26] ?? ''));
-  return { material, pattern, grain, edgeBanded, csvDimensions: sameAxes ? csvDimensions : null, programs: { a: String(cells[15] || '').trim() || null, b: String(cells[16] || '').trim() || null } };
+  return { material, pattern, grain, edgeBanded, csvDimensions: sameAxes ? csvDimensions : null, programs: { a: String(cells[15] || '').trim() || null, b: String(cells[16] || '').trim() || null },
+    // Descrição do item (L), rota (AA) e cor da cava (V): dizem o que a peça é (pieceIdentity.mjs).
+    description: String(cells[11] ?? '').trim() || null, route: String(cells[26] ?? '').trim() || null, cava_color: String(cells[21] ?? '').trim() || null };
 }
 
 export function grainLabel(grain) {

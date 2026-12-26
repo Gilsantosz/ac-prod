@@ -31,6 +31,8 @@
 @container pvview (max-width:779px){.pv-hint{display:none}}
 .pv-dims{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .pv-dim{position:absolute;left:0;top:0;font:500 11px var(--pv-mono);background:var(--pv-panel);border:1px solid var(--pv-line);padding:1px 6px;border-radius:5px;white-space:nowrap;display:none}
+.pv-ref{border-width:1.5px;font-family:inherit;font-size:11.5px;font-weight:600}
+.pv-ref.handle{border-color:#7c3aed}.pv-ref.hinge{border-color:#0369a1}.pv-ref.alignment{border-color:#be123c}.pv-ref.grain{border-color:#92400e}
 .pv-msg{position:absolute;inset:auto 12px 56px 12px;margin:0;padding:10px 12px;border-radius:8px;background:var(--pv-panel);border:1px solid var(--pv-pending);font-size:13px;z-index:3}
 
 .pv-side{background:var(--pv-panel);border-top:1px solid var(--pv-line);min-width:0;padding:14px 14px 24px;display:flex;flex-direction:column;gap:18px}

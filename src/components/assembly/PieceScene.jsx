@@ -8,6 +8,8 @@ import { preparePieceMesh } from '@/lib/pieceReconstructionClient';
 import PieceDrawingComparison from './PieceDrawingComparison';
 import { generateSurfaceTexture, generatedTextureMapping } from '@/lib/pieceSurfaceTexture.mjs';
 import { isLibraryOperation, withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
+import { describePiece, identityReferences } from '@/lib/pieceIdentity.mjs';
+import { buildReferenceMarks } from '@/lib/pieceReferenceMarks';
 import './pieceViewer.css';
 const faces=['X+','X-','Y+','Y-','A','B','core'];
 const directions={A:[0,0,1],B:[0,0,-1],'X+':[1,0,0],'X-':[-1,0,0],'Y+':[0,1,0],'Y-':[0,-1,0]};
@@ -84,14 +86,18 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   const container=useRef(null),shell=useRef(null),stage=useRef(null),side=useRef(null),api=useRef(null),selection=useRef(onSelect),operationSelection=useRef(onOperationSelect),ids=useId();
   selection.current=onSelect;operationSelection.current=onOperationSelect;
   const [error,setError]=useState(''),[projection,setProjection]=useState('perspective'),[notices,setNotices]=useState([]),[activeKey,setActiveKey]=useState(null);
-  const [show,setShow]=useState({dims:true,marks:true,band:true,xray:false}),[opacityPct,setOpacityPct]=useState(0),[explodePct,setExplodePct]=useState(0),[layerOn,setLayerOn]=useState([true,true,true]),[solo,setSolo]=useState(null),[panelOn,setPanelOn]=useState(true);
+  const [show,setShow]=useState({dims:true,marks:true,refs:true,band:true,xray:false}),[opacityPct,setOpacityPct]=useState(0),[explodePct,setExplodePct]=useState(0),[layerOn,setLayerOn]=useState([true,true,true]),[solo,setSolo]=useState(null),[panelOn,setPanelOn]=useState(true);
   const [overrides,setOverrides]=useState({}),[text,setText]=useState(''),[textOut,setTextOut]=useState(null);
-  const activeRef=useRef(null),dimEls=useRef([]),explodeAnimation=useRef(0),pendingFocus=useRef(null),[fullscreen,setFullscreen]=useState(false);activeRef.current=activeKey;
+  const activeRef=useRef(null),dimEls=useRef([]),refEls=useRef([]),explodeAnimation=useRef(0),pendingFocus=useRef(null),[fullscreen,setFullscreen]=useState(false);activeRef.current=activeKey;
   const selectedPart=parts.find(part=>part.piece.id===selectedId)||parts[0];
   const selectedSource=sourceFor(selectedPart,technicalByPiece);
   const selectedDocument=useMemo(()=>selectedPart?normalizeTechnicalDocument(selectedPart.piece,selectedSource):null,[selectedPart?.piece,selectedSource]);
   const selectedLayers=selectedDocument?.dimensions&&selectedPart?sandwichLayers(selectedPart.piece,selectedDocument.dimensions):null;
   const layersAvailable=Boolean(selectedLayers)&&!(selectedPart.piece.drawing_reconstruction?.profile?.path?.length>4)&&parts.length===1;
+  // O que a peça é (descrição, rota e desenho) vira referência sobre o 3D: puxador ou cava, dobradiças, face de alinhamento e veio.
+  const references=useMemo(()=>selectedDocument?.dimensions&&selectedPart?identityReferences(describePiece(selectedPart.piece,selectedDocument.dimensions,selectedDocument.operations),selectedDocument.dimensions,
+    {grain:selectedDocument.grain,handleWidth:selectedPart.piece.drawing_reconstruction?.profile_side?.gap_mm}):[],[selectedDocument,selectedPart?.piece]);
+  const referenceKey=JSON.stringify(references),referencesRef=useRef(references);referencesRef.current=references;
   const overrideKey=JSON.stringify(overrides),overridesRef=useRef(overrides);overridesRef.current=overrides;
   // Estado de exibição lido pela cena sem refazê-la: ligar cotas, marcas, fita ou raio-X não reconstrói a malha.
   const viewRef=useRef(null);viewRef.current={...show,opacity:opacityPct,explode:explodePct,layerOn,solo,panelOn};
@@ -145,7 +151,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     const camera=effectiveProjection==='perspective'?perspective:orthographic,controls=new OrbitControls(camera,renderer.domElement);
     controls.enableDamping=false;controls.enableRotate=effectiveProjection==='perspective';controls.screenSpacePanning=true;
     const markItems=[],activeTargets=[],alone=parts.length===1||isolated;
-    let dimsGroup=null,dimAnchors=null,dimOffset=0,chosenMesh=null,slabs=null;const slabMeshes=[],chosenMaterials=[],bandMaterials=[];
+    let dimsGroup=null,dimAnchors=null,refsGroup=null,refAnchors=[],dimOffset=0,chosenMesh=null,slabs=null;const slabMeshes=[],chosenMaterials=[],bandMaterials=[];
     // Planos de corte proporcionais à distância: sem cintilação nem partes cortadas ao aproximar ou afastar.
     const fitClip=()=>{const {near,far}=clipPlanes(camera.position.distanceTo(controls.target));if(camera.near!==near||camera.far!==far){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}};
     // A marca só aparece quando a face dela está virada para a câmera (não "atravessa" a peça); no raio-X aparece sempre.
@@ -155,6 +161,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     const updateDimensions=()=>{
       const labels=dimEls.current;if(!dimAnchors)return;
       const size=host.getBoundingClientRect(),on=viewRef.current.dims;
+      refAnchors.forEach((point,index)=>{const element=refEls.current[index];if(!element)return;const v=point.clone().project(camera);
+        element.style.display=viewRef.current.refs&&viewRef.current.panelOn&&v.z<1?'block':'none';element.style.transform=`translate(${(v.x+1)/2*size.width}px,${(1-v.y)/2*size.height}px) translate(-50%,-50%)`;});
       dimAnchors.forEach((point,index)=>{const element=labels[index];if(!element)return;const v=point.clone().project(camera);
         element.style.display=on&&v.z<1?'block':'none';element.style.transform=`translate(${(v.x+1)/2*size.width}px,${(1-v.y)/2*size.height}px) translate(-50%,-50%)`;});
     };
@@ -302,6 +310,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         const layout=dimensionGeometry(dimensions),dimGeometry=new THREE.BufferGeometry().setFromPoints(layout.segments.flat().map(point=>new THREE.Vector3(...point))),dimMaterial=new THREE.LineBasicMaterial({color:0x64748b});
         dimsGroup=new THREE.Group();dimsGroup.add(new THREE.LineSegments(dimGeometry,dimMaterial));dimsGroup.position.copy(mesh.position);dimsGroup.rotation.copy(mesh.rotation);group.add(dimsGroup);dimsGroup.updateMatrixWorld(true);
         dimAnchors=layout.labels.map(point=>dimsGroup.localToWorld(new THREE.Vector3(...point)));dimOffset=layout.offset;resources.push(dimGeometry,dimMaterial);
+        if(alone){refsGroup=buildReferenceMarks(referencesRef.current,resources);refsGroup.position.copy(mesh.position);refsGroup.rotation.copy(mesh.rotation);group.add(refsGroup);refsGroup.updateMatrixWorld(true);
+          refAnchors=referencesRef.current.map(item=>refsGroup.localToWorld(new THREE.Vector3(...item.anchor)));}
       }
       group.add(mesh);meshes.push(mesh);
     });
@@ -311,6 +321,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       if(chosenMesh)chosenMesh.visible=view.panelOn&&!layered;
       if(slabs){slabs.visible=layered&&view.panelOn;const positions=layerPositions(sceneInputs.current.selectedDocument.dimensions,view.explode/100);slabMeshes.forEach((slab,index)=>{slab.position.z=positions[index];slab.visible=view.solo!==null?view.solo===index:view.layerOn[index];});}
       if(dimsGroup)dimsGroup.visible=view.dims&&view.panelOn;
+      if(refsGroup)refsGroup.visible=view.refs&&view.panelOn;
       const see=Math.min(1-view.opacity/100,view.xray?.3:1);
       for(const item of chosenMaterials){const material=item.material;material.transparent=item.transparent||see<.999;material.opacity=Math.min(item.opacity,see);material.depthWrite=item.depthWrite&&see>=.999;material.needsUpdate=true;}
       for(const item of bandMaterials){item.material.color.set(view.band?item.band:RAW_EDGE_COLOR);}
@@ -368,7 +379,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     if(pendingFocus.current){const key=pendingFocus.current;pendingFocus.current=null;focus(key);}
     return()=>{disposed=true;api.current=null;if(tween)cancelAnimationFrame(tween);resize.disconnect();controls.removeEventListener('change',render);controls.dispose();renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('pointermove',hover);renderer.domElement.removeEventListener('webglcontextlost',lost);document.removeEventListener('visibilitychange',render);resources.forEach(resource=>resource.dispose());geometries.forEach(result=>result.geometry?.dispose());textures.forEach(texture=>texture.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();};
     // A conclusão da leitura por OCR e as chaves de exibição não refazem a cena nem a câmera.
-  },[sceneKey,selectedId,isolated,transparent,separation,effectiveProjection,prepared,meshKey,layersAvailable,overrideKey]);
+  },[sceneKey,selectedId,isolated,transparent,separation,effectiveProjection,prepared,meshKey,layersAvailable,overrideKey,referenceKey]);
   useEffect(()=>{api.current?.setActive(activeKey);},[activeKey]);
   useEffect(()=>{api.current?.apply();},[show,opacityPct,explodePct,layerOn,solo,panelOn]);
   useEffect(()=>()=>cancelAnimationFrame(explodeAnimation.current),[]);
@@ -425,7 +436,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     <div className="pv-main">
       <section ref={stage} data-stage aria-label="Câmera 3D" className="pv-view">
         <div ref={container} data-scene-host className="pv-canvas" />
-        <div className="pv-dims" aria-hidden="true">{dimensionTexts.map((label,index)=><span key={index} ref={element=>{dimEls.current[index]=element;}} className="pv-dim">{label}</span>)}</div>
+        <div className="pv-dims" aria-hidden="true">{dimensionTexts.map((label,index)=><span key={index} ref={element=>{dimEls.current[index]=element;}} className="pv-dim">{label}</span>)}{(parts.length===1||isolated)&&references.map((item,index)=><span key={item.key} ref={element=>{refEls.current[index]=element;}} className={`pv-dim pv-ref ${item.tone}`}>{item.label}</span>)}</div>
         <div className="pv-vbar" role="toolbar" aria-label="Vistas">
           {SCENE_VIEWS.map(([value,label,name])=><button key={value} type="button" title={name} aria-label={value==='perspective'?name:undefined} aria-pressed={effectiveProjection===value} onClick={()=>setProjection(value)}>{label}</button>)}
         </div>
@@ -434,6 +445,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
           {layersAvailable&&<button type="button" aria-pressed={explodePct>=50} onClick={()=>explodeTo(explodePct>=50?0:100)}>Explodir</button>}
           <button type="button" aria-pressed={show.dims} onClick={()=>toggle('dims')}>Cotas</button>
           <button type="button" aria-pressed={show.marks} onClick={()=>toggle('marks')}>Marcas</button>
+          {references.length>0&&<button type="button" aria-pressed={show.refs} onClick={()=>toggle('refs')}>Referências</button>}
           <button type="button" aria-pressed={show.band} onClick={()=>toggle('band')}>Fita</button>
           <button type="button" aria-pressed={show.xray} onClick={()=>toggle('xray')}>Raio-X</button>
           <button type="button" aria-pressed={fullscreen} onClick={toggleFullscreen}>{fullscreen?'Sair da tela cheia':'Tela cheia'}</button>

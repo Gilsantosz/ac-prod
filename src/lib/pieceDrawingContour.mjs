@@ -1,6 +1,6 @@
 // Raster coordinates refer to pixel centres; canonical XY is mm, origin lower-left of A.
 // Geometry is a visual reconstruction. Stroke width bounds localization, not shop tolerance.
-export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-4';
+export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-5';
 const positive = n => Number.isFinite(n) && n > 0;
 const area = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2;
 
@@ -55,6 +55,17 @@ function filledInterior(mask, width, height) {
   return Uint8Array.from(outside, (out, i) => mask[i] || !out ? 1 : 0);
 }
 
+/**
+ * Peça estreita com caneta grossa: a linha passa de 8% do lado curto e a contagem acima a descarta
+ * (sobravam só pedaços de curva). A moldura retangular já foi medida: vale a grossura das faixas dela.
+ */
+function outlineStrokeWidth(image, region, frame) {
+  const counted = strokeWidth(image, region);
+  if (!frame) return counted;
+  const bands = [frame.left, frame.right, frame.top, frame.bottom].map(([from, to]) => to - from + 1).sort((a, b) => a - b);
+  const band = Math.round(frame.thin_stroke ?? (bands[1] + bands[2]) / 2);
+  return band > Math.max(3, Math.min(region.width, region.height) * .08) && band <= 20 ? band : counted;
+}
 function strokeWidth(image, region) {
   const { mask, width } = image, counts = new Map(), limit = Math.max(3, Math.min(20, Math.min(region.width, region.height) * .08));
   for (let y = region.y; y < region.y + region.height; y++) {
@@ -271,7 +282,8 @@ export function detectFrameEdgeMarks(image, frame, stroke = 3) {
   };
   const result = [];
   for (const { side, from, to, length, reach, at, point } of sides) {
-    const maxDepth = Math.max(4, Math.min(length, reach) * .12), maxWidth = Math.max(8, length * .12), minDepth = Math.max(2, Math.round(stroke * .35));
+    // Em porta alta e estreita o caneco emendado na fita entra mais que 12% da largura (caneta grossa, escala pequena).
+    const maxDepth = Math.max(4, Math.min(length, reach) * .12, Math.min(reach * .2, stroke * 1.8)), maxWidth = Math.max(8, length * .12), minDepth = Math.max(2, Math.round(stroke * .35));
     const depth = new Int32Array(Math.max(0, to - from + 1));
     for (let t = from; t <= to; t++) { let d = 0; while (d <= maxDepth + 1 && at(t, d)) d++; depth[t - from] = d; }
     for (let i = 0; i < depth.length; i++) {
@@ -484,7 +496,7 @@ export function reconstructContour(image, dimensions, options = {}) {
     .filter(c => blanks.some(b => b.pixels.length > 64 && b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height))
     .sort((a, b) => b.pixels.length - a.pixels.length);
   if (!candidates.length) return solidBar() || { calibration: unavailable('Contorno físico fechado não identificado; confira a região do desenho.') };
-  const candidate = candidates[0], stroke = strokeWidth(image, candidate);
+  const candidate = candidates[0], stroke = outlineStrokeWidth(image, candidate, options.rectangularFrame);
   const solid = new Uint8Array(mask.length); for (const p of candidate.pixels) solid[p] = 1;
   let outline = boundary(insetMask(solid, width, height, Math.floor(stroke / 2)), width, height);
   if (!outline?.length) return { calibration: unavailable('Perímetro acima do limite visual.') };

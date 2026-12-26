@@ -1,4 +1,5 @@
 import { analyzeDiagram } from './pcpDiagram.mjs';
+import { drawingAlignmentArrow, drawnHoleDiameter } from './pieceDrawingSymbols.mjs';
 import { reconstructContour, rectangularDrawingFrame, internalDrawingProfiles, pixelToPiece, pieceToPixel, DRAWING_RECONSTRUCTION_VERSION } from './pieceDrawingContour.mjs';
 
 // Holes drawn on the Promob drawing (filled dots inside the piece outline), placed on face A
@@ -544,7 +545,9 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   const holes = [...dots, ...discs].sort((a, b) => a.cx - b.cx || a.cy - b.cy).flatMap((blob, index) => {
     const [x, y] = pixelToPiece([blob.cx, blob.cy], calibration);
     if (!pointInside([x, y], profile.path)) return [];
-    return [{ id: `desenho-furo-${index + 1}`, type: 'hole', face: options.face || null, display_face: options.face || 'A', x, y,
+    // O diâmetro desenhado é evidência, não medida conferida: `diameter` continua pendente.
+    const drawn = blob.ring || blob.clipped || blob.grid || blob.covered ? null : drawnHoleDiameter(image, blob, { stroke, mmPerPixel: calibration.mm_per_pixel });
+    return [{ id: `desenho-furo-${index + 1}`, type: 'hole', face: options.face || null, display_face: options.face || 'A', x, y, ...(drawn ? { drawn } : {}),
       diameter: null, depth: null, through: null, estimated: true, state: 'pending',
       source: source(blob, blob.ring ? 'raster_circle' : blob.clipped ? 'raster_clipped_center' : blob.grid ? 'raster_grid_center' : blob.covered ? 'raster_covered_center' : 'raster_center'),
       pending_parameters: ['face', 'diameter', 'depth', 'through'], confirmed: {} }];
@@ -609,12 +612,19 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
       source: source({ x: Math.round(px - half), y: Math.round(py - half), w: half * 2, h: half * 2 }, 'raster_edge_mark'),
       pending_parameters: ['diameter', 'depth', 'through'], confirmed: {} };
   });
+  // Seta "A": borda que encosta no ponto zero da máquina (lado da imagem → borda da peça).
+  const arrow = drawingAlignmentArrow(image, r, stroke);
+  const alignment = arrow ? { face: drawingEdgeFaces([arrow.side], calibration.horizontal_axis, calibration.rotation_degrees)[0] || null, side: arrow.side,
+    at: pixelToPiece(arrow.side === 'top' || arrow.side === 'bottom' ? [arrow.at, r.y] : [r.x, arrow.at], calibration), state: 'source',
+    source: { ...options.source, kind: 'drawing_alignment_arrow', name: 'Seta da face de alinhamento do desenho do PCP', pixel_region: arrow.region } } : null;
   const edge = analyzeDiagram(image, Array.isArray(rawCells) ? [{ raw_cells: rawCells }] : []);
   const conflicts = pcpDimensionConflicts(rawCells, dims);
   calibration.dimension_conflicts = conflicts;
   // A conflicting occurrence cannot borrow another set of scales silently.
   if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
-  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain,
+  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain, alignment,
+    // Borda do perfil puxador: o lado que o Promob desenha com o traço grosso.
+    handle_face: result.profile_side ? drawingEdgeFaces([result.profile_side.side], calibration.horizontal_axis, calibration.rotation_degrees)[0] || null : null,
     edge_sides: edge.sides || [], uncertainty_mm: calibration.uncertainty.localization_mm,
     reason: [result.profile_side ? 'Lado do perfil puxador desenhado sem a faixa do perfil: peça completada pelas medidas do PCP nesse lado; furos medidos a partir do lado oposto.' : '',
       holes.length || edgeHoles.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.'].filter(Boolean).join(' ') };
