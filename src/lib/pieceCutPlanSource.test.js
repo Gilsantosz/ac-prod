@@ -112,3 +112,21 @@ describe('edge colour from the production route', () => {
     expect(raw.coreColor).toBe('#b9a07b');
   });
 });
+
+describe('acabamento da peça com miolo cru', () => {
+  const cells = (description, material, grain = '0') => { const row = Array(27).fill(''); row[5] = '780'; row[6] = '350'; row[7] = '42'; row[10] = material; row[11] = description; row[18] = grain; return { row_number: 9, raw_cells: row }; };
+  const piece = { width: 780, height: 350, thickness: 42 };
+  it('usa a cor da descrição quando a linha traz o MDF cru do miolo', () => {
+    const plan = cutPlanAttributes(piece, cells('TAMBURATO 780X42X350MM 780X350X42X350MM ITAPUA', 'MDF CRU EUCALIPTO 2750X1850X30MM'));
+    expect(plan.pattern).toMatchObject({ key: 'itapua', surface: 'wood' });
+    expect(plan.grain).toMatchObject({ state: 'unknown', mode: 'unknown' });
+  });
+  it('mantém o cru quando a descrição não diz outra cor', () => {
+    const plan = cutPlanAttributes(piece, cells('PORTA GALLARDO MIOLO 3MM 2540X812X3X812MM CRU', 'MDF CRU EUCALIPTO 2750X1840X3MM'));
+    expect(plan.pattern.key).toBeNull();
+    expect(plan.grain).toMatchObject({ state: 'source', mode: 'none' });
+  });
+  it('não troca a cor da chapa que já tem acabamento', () => {
+    expect(cutPlanAttributes(piece, cells('FRENTE CARVALHO MALVA', 'MDF ITAPUA 2F 2750X1840X18MM')).pattern.key).toBe('itapua');
+  });
+});

@@ -1,6 +1,8 @@
 import { pieceBoxDimensions } from './pieceAssemblyModel.mjs';
 import { profileSegmentIssues, sampleProfileSegments } from './pieceProfilePath.mjs';
 import { materialPattern } from './pieceCutPlanSource.mjs';
+import { describePiece } from './pieceIdentity.mjs';
+import { pieceShape, shapeMeshKey } from './pieceShape.mjs';
 
 export const TECHNICAL_FACES = ['A', 'B', 'X-', 'X+', 'Y-', 'Y+'];
 const finite = n => typeof n === 'number' && Number.isFinite(n);
@@ -243,7 +245,7 @@ export function technicalModelSignature(piece, document) {
   const normalized = normalizeTechnicalDocument(piece, document);
   return JSON.stringify({ dimensions: normalized.dimensions, frame: normalized.frame, operations: normalized.operations,
     material: document?.material,base_material:piece?.material,base_color:piece?.color,grain: document?.grain,cut_plan_grain:piece?.cut_plan?.grain,drawing_grain:piece?.drawing_reconstruction?.grain?.mode, edges: normalized.edges,
-    annotations:normalized.annotations,reconstruction:piece?.drawing_reconstruction?.profile,drawing:document?.drawing||document?.drawing_revision,revision: document?.revision, source_revision: document?.source_revision });
+    annotations:normalized.annotations,shape:shapeMeshKey(pieceShape(describePiece(piece,normalized.dimensions,normalized.operations),normalized.dimensions)),reconstruction:piece?.drawing_reconstruction?.profile,drawing:document?.drawing||document?.drawing_revision,revision: document?.revision, source_revision: document?.source_revision });
 }
 
 /** An explicit source mapping always produces a new draft and preserves native values. */

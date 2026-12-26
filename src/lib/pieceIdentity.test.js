@@ -30,7 +30,8 @@ describe('o que a peça é, pela descrição e pela rota do PCP', () => {
     ['LATERAL DIREITA GAVETA', '', 'lateral-gaveta'], ['LATERAL DIREITA', '', 'lateral'], ['FUNDO GAVETA OCULTA', '', 'fundo-gaveta'], ['PIVOTANTE 2077X30X874MM', 'BORDEAR', 'porta-pivotante'],
     ['CHAPA PIVOTANTE 6MM 2077X874X6X874MM PADRAO', 'CORTAR-PORTA PIVOTANTE', 'chapa-pivotante'], ['PAINEL PTA DES RO65 DIR CARVALHO DIAN', '', 'porta-correr'], ['PTA CORR DOMINUS DIR SORRENTO F458 AURORA TRAMA', '', 'porta-correr'],
     ['TRAVESSA MARANELLO BORDO 1 LONGO', '', 'travessa-puxador'], ['MAO AMIGA 100X1350X18X1350MM QUALQUER COR', 'CORTAR-MARANELLO', 'mao-amiga'], ['PAINEL PORTA JOIAS 1000X450X18X450MM', '', 'painel-porta-joias'],
-    ['PRATELEIRA FIXA COM LED 18MM', '', 'prateleira'], ['CHAPA TAMBURATO 6MM', '', 'chapa-tamburato'],
+    ['PRATELEIRA FIXA COM LED 18MM', '', 'prateleira'], ['PORTA TREVISO PALHA NATURAL 496X996X18X996MM', 'CORTAR-BORDEAR-USINAGEM', 'porta-treviso'], ['PAINEL GALLARDO ZERO VIDRO 15MM', '', 'gallardo-zero-vidro'],
+    ['PAINEL GALLARDO TRAVESSA 2', '', 'gallardo-travessa'], ['TAMPO SUP ENGROSSURADO', 'BORDEAR', 'tampo-engrossurado'], ['PORTA VENTILADA', '', 'porta-ventilada'], ['CN- MASCARA ELETRO FAIXA INF', '', 'mascara-eletro'], ['PESEIRA', '', 'peseira'], ['LINHA PIETTRA', 'CORTAR', 'chapa-piettra'], ['CHAPA TAMBURATO 6MM', '', 'chapa-tamburato'],
   ];
   it.each(cases)('%s', (name, route, product) => { expect(identifyPiece({ name, route }).product).toBe(product); });
 
@@ -62,7 +63,7 @@ describe('o que a peça é, pela descrição e pela rota do PCP', () => {
     expect(handle('PTA SUP ESQ 3D MARANELLO TOPO OFF WHITE', [1125, 371.5, 18])).toMatchObject({ axis: 'G', edge: 'de baixo' });
     expect(handle('FR DE GAV DIR 2D MARANELLO LONGO OFF WHITE', [370, 646, 18])).toMatchObject({ axis: 'G', edge: 'de cima' });
     expect(handle('BASC INF DIR 2D MARANELLO LONGO AURORA TRAMA', [292, 886, 18])).toMatchObject({ axis: 'G', edge: 'de baixo' });
-    expect(handle('PTA ESQ 5D SORRENTO 1100 GIANDUIA PURO', [2636, 473, 18], { cavaColor: 'COR CAVA FREIJO PURO' })).toMatchObject({ kind: 'cava', axis: 'F', length: 1100, color: 'FREIJO PURO', section: null });
+    expect(handle('PTA ESQ 5D SORRENTO 1100 GIANDUIA PURO', [2636, 473, 18], { cavaColor: 'COR CAVA FREIJO PURO' })).toMatchObject({ kind: 'cava', axis: 'F', length: 1100, color: 'FREIJO PURO', section: 'cava' });
     expect(handle('PAINEL PTA S/ PUX ESQ 5D BRANCO', [2416, 496, 18])).toMatchObject({ none: true });
   });
 
@@ -149,7 +150,7 @@ describe('porta alta desenhada em escala pequena', () => {
     const facts = Object.fromEntries(identityFacts(described));
     expect(facts.Tipo).toMatch(/Porta de giro · mão esquerda/);
     expect(facts.Puxador).toMatch(/borda superior/);
-    expect(facts['Falta conferir']).toMatch(/perfil/);
+    expect(facts['Falta conferir']).toBeUndefined();
     const references = identityReferences(described, dims, { grain: { axis: 'F' } });
     expect(references.map(item => item.key)).toEqual(['handle', 'hinge', 'grain']);
     // A faixa fica dentro da peça, na borda certa.

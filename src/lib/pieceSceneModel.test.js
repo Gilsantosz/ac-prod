@@ -1,18 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipPlanes, dimensionGeometry, fitDistance, interpretMachiningText, isFaceView, isFacing, layerPositions, layerSpread, operationKey, operationTone, sandwichLayers, SCENE_VIEWS, viewDirection } from './pieceSceneModel.mjs';
-
-describe('camadas do tamburato', () => {
-  it('divide o tamburato de 42 mm em chapa, miolo e chapa', () => {
-    expect(sandwichLayers({ piece_name: 'TAMBURATO 1195X42X650' }, [1195, 650, 42])).toEqual({ skin: 6, core: 30, thickness: 42 });
-  });
-  it('não divide a chapa de 6 mm, a pivotante de 30 mm nem peças comuns', () => {
-    expect(sandwichLayers({ piece_name: 'CHAPA TAMBURATO 6MM' }, [1215, 670, 6])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'PIVOTANTE 2077X30X874' }, [2077, 874, 30])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'LATERAL ESQ' }, [730, 460, 15])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'TAMBURATO' }, [1195, 650, 36])).toBeNull();
-    expect(sandwichLayers({ piece_name: 'TAMBURATO' }, null)).toBeNull();
-  });
-});
+import { clipPlanes, dimensionGeometry, fitDistance, interpretMachiningText, isFaceView, isFacing, layerSpread, operationKey, operationTone, SCENE_VIEWS, viewDirection } from './pieceSceneModel.mjs';
 
 describe('usinagens', () => {
   it('só afirma passante ou cego quando a operação foi conferida', () => {
@@ -58,15 +45,7 @@ describe('câmera', () => {
   });
 });
 
-describe('cotas e camadas do visualizador', () => {
-  it('posiciona verso, miolo e frente e afasta só quando explode', () => {
-    expect(layerPositions([1195, 650, 42], 0)).toEqual([-18, 0, 18]);
-    const [back, core, front] = layerPositions([1195, 650, 42], 1);
-    expect(core).toBe(0);
-    expect(front).toBeCloseTo(18 + layerSpread([1195, 650, 42]), 6);
-    expect(back).toBeCloseTo(-front, 6);
-    expect(layerPositions([1195, 650, 42], 5)[2]).toBe(front);
-  });
+describe('cotas do visualizador', () => {
   it('desenha as três cotas na face A, no referencial da peça', () => {
     const { segments, labels, offset } = dimensionGeometry([350, 152, 15]);
     expect(segments).toHaveLength(13);

@@ -54,6 +54,17 @@ export function materialPattern(material) {
 }
 
 /**
+ * Acabamento que se vê na peça. No tamburato a linha do PCP traz o MDF cru do
+ * miolo; a cor das chapas coladas está no fim da descrição ("… 42X350MM ITAPUA").
+ */
+export function finishPattern(material, description) {
+  const own = materialPattern(material);
+  if (!/(?:^|\s)CRU(?:\s|$)/.test(text(material))) return { pattern: own, core: false };
+  const face = materialPattern(description);
+  return face?.key ? { pattern: face, core: true } : { pattern: own, core: false };
+}
+
+/**
  * Exact source row for the occurrence: same import batch and physical code.
  * Several matches are ambiguous and never resolved by picking the first one.
  */
@@ -73,7 +84,7 @@ export function cutPlanAttributes(piece, row) {
   if (!cells || cells.length < 19) return null;
   const flag = String(cells[18] ?? '').trim();
   const material = String(cells[10] || piece?.material || '').trim();
-  const pattern = materialPattern(material);
+  const { pattern, core } = finishPattern(material, cells[11]);
   const csvDimensions = [cells[5], cells[6], cells[7]].map(number);
   const registered = [piece?.width, piece?.height, piece?.thickness].map(Number);
   // Grain follows column F only while the stored first axis is still column F.
@@ -83,6 +94,7 @@ export function cutPlanAttributes(piece, row) {
   let grain;
   if (flag === '1' && sameAxes) grain = { state: 'source', mode: 'longitudinal', angle: 0, axis: 'F', source };
   else if (flag === '1') grain = { state: 'conflict', mode: 'unknown', angle: null, axis: null, source, reason: 'Medidas cadastradas não seguem mais a ordem F/G/H do CSV.' };
+  else if (flag === '0' && core && pattern?.surface === 'wood') grain = { state: 'unknown', mode: 'unknown', angle: null, axis: null, source, reason: 'A linha do PCP é do miolo cru; o veio é o das chapas coladas nele.' };
   else if (flag === '0' && pattern?.surface === 'wood') grain = { state: 'free', mode: 'unknown', angle: null, axis: null, source, reason: 'Peça sem trava de veio no plano de corte; o otimizador pode girá-la.' };
   else if (flag === '0') grain = { state: 'source', mode: 'none', angle: null, axis: null, source };
   else grain = { state: 'unknown', mode: 'unknown', angle: null, axis: null, source, reason: 'Coluna S vazia ou com valor não reconhecido.' };

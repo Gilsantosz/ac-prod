@@ -645,7 +645,9 @@ export function internalDrawingProfiles(image, frame, stroke) {
   return components(mask, width, height, v => !v).filter(c => !c.border
     && c.x > frame.x && c.y > frame.y && c.x + c.width < frame.x + frame.width && c.y + c.height < frame.y + frame.height
     && c.pixels.length < frame.width * frame.height * .3
-    && Math.max(c.width, c.height) > Math.max(stroke * 4, Math.max(frame.width, frame.height) * .05)
+    // Recorte pequeno em peça comprida ainda vale quando é um retângulo limpo, maior que o miolo de uma letra.
+    && (Math.max(c.width, c.height) > Math.max(stroke * 4, Math.max(frame.width, frame.height) * .05)
+      || (Math.max(c.width, c.height) >= stroke * 2.5 && Math.min(c.width, c.height) >= stroke && c.pixels.length / (c.width * c.height) > .97))
     && Math.min(c.width, c.height) >= 3
     && (c.width / c.height > 2.5 || c.height / c.width > 2.5 || c.pixels.length / (c.width * c.height) > .85 || elongated(c)))
     .slice(0, 32).map(c => {

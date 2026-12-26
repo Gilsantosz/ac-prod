@@ -396,7 +396,7 @@ export const WOODWORKING_MODELS = [
         if (c.kind === 'slot' && groove) {
           const { path, overrun } = slotThrough(c.path, dims, c.stroke + 2);
           return [{ candidate: c, path, width: tenth(c.width), depth: groove, through: false, end_style: overrun ? 'square' : 'round', overrun,
-            defaults: [`profundidade ${mmText(groove)}`, ...(overrun ? [] : ['ponta redonda'])] }];
+            defaults: [`profundidade ${mmText(groove)}`, ...(c.mark.assumed_width_mm ? [`largura ${mmText(c.mark.assumed_width_mm)} (o canal encosta na borda do desenho)`] : []), ...(overrun ? [] : ['ponta redonda'])] }];
         }
         if (c.kind === 'pocket') {
           // Seta, letra ou desenho irregular não é recorte: só contorno quase retangular ou redondo.

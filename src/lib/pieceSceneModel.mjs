@@ -1,4 +1,4 @@
-// Regras puras do visualizador 3D da peça (vistas, camadas do tamburato, estado das usinagens,
+// Regras puras do visualizador 3D da peça (vistas, estado das usinagens,
 // câmera). Ficam fora do componente para serem testadas sem WebGL.
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 
@@ -16,19 +16,6 @@ const DIRECTIONS = { perspective: [1, .65, 1], A: [0, 0, 1], B: [0, 0, -1], 'Y+'
 /** O terceiro valor de Y± evita o alinhamento exato com o "up" da câmera. */
 export const viewDirection = name => (DIRECTIONS[name] || DIRECTIONS.perspective).slice();
 export const isFaceView = name => name !== 'perspective' && Object.hasOwn(DIRECTIONS, name);
-
-/**
- * Tamburato acabado: chapa de 6 mm + miolo de 30 mm + chapa de 6 mm = 42 mm.
- * Confirmado no banco: os 229 registros TAMBURATO têm 42 mm e as CHAPA TAMBURATO 6 mm são
- * registros à parte. A PIVOTANTE cadastrada tem 30 mm (só o miolo), por isso não entra aqui.
- */
-export const SANDWICH_SKIN_MM = 6;
-export function sandwichLayers(piece, dimensions) {
-  const name = String(piece?.piece_name || piece?.name || '');
-  const thickness = dimensions?.[2];
-  if (!/tambur/i.test(name) || /chapa/i.test(name) || !finite(thickness) || Math.abs(thickness - 42) > .5) return null;
-  return { skin: SANDWICH_SKIN_MM, core: thickness - 2 * SANDWICH_SKIN_MM, thickness };
-}
 
 /** Chave estável para ligar a linha da tabela à marca no 3D. */
 export function operationKey(op, index = 0) {
@@ -67,12 +54,6 @@ export function fitDistance({ halfWidth, halfHeight, halfDepth = 0, aspect = 1, 
 
 /** Afastamento entre camadas na vista explodida da peça. */
 export const layerSpread = dimensions => Math.max(40, Math.max(dimensions[0], dimensions[1]) * .08);
-
-/** Posição (z) das três camadas do tamburato: verso, miolo, frente. `explode` vai de 0 a 1. */
-export function layerPositions(dimensions, explode = 0) {
-  const spread = layerSpread(dimensions) * Math.max(0, Math.min(1, explode)), edge = dimensions[2] / 2 - SANDWICH_SKIN_MM / 2;
-  return [-edge - spread, 0, edge + spread];
-}
 
 /**
  * Linhas e posições das cotas (comprimento, largura e espessura) no referencial da peça,

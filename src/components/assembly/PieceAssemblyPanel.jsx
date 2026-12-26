@@ -7,6 +7,7 @@ import { pieceBoxDimensions } from '@/lib/pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument } from '@/lib/pieceTechnicalModel.mjs';
 import { withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
 import { describePiece, identityFacts } from '@/lib/pieceIdentity.mjs';
+import { pieceShape } from '@/lib/pieceShape.mjs';
 import { technicalWorkspace, loadPieceDrawingReferences } from '@/lib/pieceTechnicalService';
 import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
 import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
@@ -53,7 +54,8 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   const libraryHoles = library?.models?.reduce((sum, model) => sum + model.count, 0) || 0;
   // Canal, rebaixo e recorte também são modelos da biblioteca, mas não contam como furo.
   const libraryDrills = libraryHoles && (libraryDocument.operations || []).filter(op => op.type === 'hole').length;
-  const facts = identityFacts(describePiece(current.piece, pieceBoxDimensions(current.piece), libraryDocument?.operations || technical.operations));
+  const described = describePiece(current.piece, pieceBoxDimensions(current.piece), libraryDocument?.operations || technical.operations);
+  const facts = identityFacts(described, pieceShape(described, pieceBoxDimensions(current.piece)));
   const chips = [grainLabel(technical.grain), marks > 0 && `${marks} marca(s) de furo no desenho`, libraryDrills > 0 && `${libraryDrills} furo(s) pela biblioteca`, libraryHoles > libraryDrills && `${libraryHoles - libraryDrills} rasgo(s) ou recorte(s) pela biblioteca`, technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} pendente(s) de conferência`].filter(Boolean);
   // Ficha da peça: primeira seção do painel lateral do 3D (mesmo desenho do protótipo aprovado).
   const sidebarTop = <section>

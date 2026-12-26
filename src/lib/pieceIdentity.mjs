@@ -14,12 +14,12 @@
  */
 import { normalizeDescription } from './pieceDescriptionText.mjs';
 
-export const PIECE_IDENTITY_VERSION = 'identidade-1';
+export const PIECE_IDENTITY_VERSION = 'identidade-2';
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 const has = (text, pattern) => pattern.test(text);
 
 /** Peças de frente: têm altura (F), largura (G), lado da dobradiça e puxador. */
-const FRONT_GROUP = 'frente', BODY_GROUP = 'corpo', DRAWER_GROUP = 'gaveta', FINISH_GROUP = 'acabamento', RAW_GROUP = 'semiacabado';
+const FRONT_GROUP = 'frente', BODY_GROUP = 'corpo', DRAWER_GROUP = 'gaveta', FINISH_GROUP = 'acabamento', RAW_GROUP = 'semiacabado', FRONT_PART_GROUP = 'parte da frente';
 
 /** Ordem importa: a primeira regra que casa define o produto. */
 const PRODUCTS = [
@@ -30,6 +30,17 @@ const PRODUCTS = [
   ['porta-sequenziato', 'Porta Sequenziato', FRONT_GROUP, /\bSEQUENZIATO\b/],
   ['chapa-tamburato', 'Chapa de tamburato', RAW_GROUP, /\bCHAPA TAMBURATO\b/],
   ['tamburato', 'Tamburato', BODY_GROUP, /\bTAMBURATO\b/],
+  ['mascara-eletro', 'Máscara de eletro (faixa)', BODY_GROUP, /\bMASCARA ELETRO\b/],
+  ['peseira', 'Peseira (pé da cama)', BODY_GROUP, /\bPESEIRA\b/],
+  ['chapa-piettra', 'Chapa da Linha Piettra', BODY_GROUP, /\bPIETTRA\b/],
+  ['gallardo-zero-vidro', 'Porta Gallardo Zero com vidro', FRONT_GROUP, /\bGALLARDO ZERO VIDRO\b/],
+  ['gallardo-zero', 'Porta Gallardo Zero (provençal)', FRONT_GROUP, /\bGALLARDO ZERO\b/],
+  ['gallardo-travessa', 'Travessa da porta Gallardo', FRONT_PART_GROUP, /\bGALLARDO TRAVESSA\b/],
+  ['gallardo-miolo', 'Miolo da porta Gallardo', FRONT_PART_GROUP, /\bGALLARDO MIOLO\b/],
+  ['gallardo-painel', 'Fundo da porta Gallardo', FRONT_PART_GROUP, /\bGALLARDO PAINEL\b/],
+  ['porta-treviso', 'Porta Treviso', FRONT_GROUP, /\bTREVISO\b/],
+  ['porta-ventilada', 'Porta ventilada', FRONT_GROUP, /\bPORTA VENTILADA\b/],
+  ['tampo-engrossurado', 'Tampo engrossurado', BODY_GROUP, /\bENGROSSURADO\b/],
   ['travessa-puxador', 'Travessa do puxador Maranello', FINISH_GROUP, /\bTRAV(?:ESSA)? MARANELLO\b/],
   ['contra-frente', 'Contrafrente de gaveta', DRAWER_GROUP, /\bCONTRA ?FRENTE\b/],
   ['gaveta-porta-tempero', 'Traseira do porta-tempero', DRAWER_GROUP, /\bTRASEIRA PORTA TEMPERO\b/],
@@ -60,15 +71,15 @@ const PRODUCTS = [
 
 /**
  * Linhas de porta e frente. `placement` diz em que borda o puxador fica; `section` é o corte do
- * perfil, que só a ficha da fábrica prova: enquanto for null o 3D marca a borda e não escava nada.
+ * perfil em `pieceShape.mjs`: só tem nome quando foi medido; enquanto for null o 3D marca a borda e não escava nada.
  */
 const LINES = [
-  { id: 'maranello', label: 'Maranello', kind: 'puxador', pattern: /\bMARANELLO\b/, placement: text => has(text, /\bTOPO\b/) ? 'curta' : has(text, /\bLONGO\b/) ? 'comprida' : null, section: null },
+  { id: 'maranello', label: 'Maranello', kind: 'puxador', pattern: /\bMARANELLO\b/, placement: text => has(text, /\bTOPO\b/) ? 'curta' : has(text, /\bLONGO\b/) ? 'comprida' : null, section: 'chanfro' },
   { id: 'sorrento-meia-cava', label: 'Sorrento meia cava', kind: 'cava', pattern: /\bSORRENTO MEIA CAVA\b/, placement: () => 'abertura', section: null },
   { id: 'sorrento-f458', label: 'Sorrento F458', kind: 'cava', pattern: /\bSORRENTO F458\b/, placement: () => 'abertura', section: null },
-  { id: 'sorrento-1100', label: 'Sorrento 1100', kind: 'cava', pattern: /\bSORRENTO 1100\b/, placement: () => 'abertura', length: 1100, section: null },
-  { id: 'sorrento-linear', label: 'Sorrento linear', kind: 'cava', pattern: /\bSORRENTO LINEAR\b/, placement: () => 'abertura', section: null },
-  { id: 'sorrento', label: 'Sorrento', kind: 'cava', pattern: /\bSORRENTO\b/, placement: () => 'abertura', section: null },
+  { id: 'sorrento-1100', label: 'Sorrento 1100', kind: 'cava', pattern: /\bSORRENTO 1100\b/, placement: () => 'abertura', length: 1100, section: 'cava' },
+  { id: 'sorrento-linear', label: 'Sorrento linear', kind: 'cava', pattern: /\bSORRENTO LINEAR\b/, placement: () => 'abertura', section: 'cava' },
+  { id: 'sorrento', label: 'Sorrento', kind: 'cava', pattern: /\bSORRENTO\b/, placement: () => 'abertura', section: 'cava' },
   { id: 'perfil-gola', label: 'Perfil gola', kind: 'cava', pattern: /\bPERFIL GOLA\b/, placement: () => 'abertura', section: null },
   { id: 'perfil-embutido', label: 'Perfil embutido no topo', kind: 'puxador', pattern: /\bPERFIL EMBUT/, placement: () => 'abertura', section: null },
   { id: 'gallardo-vidro', label: 'Gallardo Zero com vidro', kind: 'moldura', pattern: /\bGALLARDO ZERO VIDRO\b/ },
@@ -124,7 +135,7 @@ export function identifyPiece({ name, route = '', cavaColor = '', programs = nul
   const hand = front ? (/\b(?:DIR|DIREITA)\b/.test(text) ? 'direita' : /\b(?:ESQ|ESQUERDA)\b/.test(text) ? 'esquerda' : null) : null;
   const position = /\bINF(?:ERIOR)?\b/.test(text) ? 'inferior' : /\bSUP(?:ERIOR)?\b/.test(text) ? 'superior' : null;
   const result = {
-    version: PIECE_IDENTITY_VERSION, product: id, label, group, front, hand, position,
+    version: PIECE_IDENTITY_VERSION, product: id, label, group, front, hand, position, text, fill: null,
     line: line ? { id: line.id, label: line.label, kind: line.kind } : null,
     // Frentes: F é a altura. As outras peças não têm "em cima" provado pelo PCP.
     axes: front ? { vertical: 'F', horizontal: 'G' } : null,
@@ -137,22 +148,23 @@ export function identifyPiece({ name, route = '', cavaColor = '', programs = nul
   if (/\bSEM PUX/.test(text)) result.handle = { none: true, label: 'Sem puxador' };
   else if (line && (line.kind === 'puxador' || line.kind === 'cava') && front) {
     result.handle = readHandle(line, text, id, position, dims, cavaColor);
-    result.pending.push(`corte (perfil) ${line.kind === 'cava' ? 'da cava' : 'do puxador'} ${line.label}`);
+    if (!line.section) result.pending.push(`corte (perfil) ${line.kind === 'cava' ? 'da cava' : 'do puxador'} ${line.label}`);
   }
   // Nas Sorrento o programa B só existe quando a peça tem furação e cava (358 de 358): uma em cada face.
   if (result.handle?.kind === 'cava' && programs?.b && stepKeys.has('FURAR')) result.notes.push('A cava e a furação ficam em faces opostas (programas A e B). O desenho do PCP mostra só a face A.');
   else if (programs?.b) result.notes.push('Há um programa para a face B: o desenho do PCP mostra só a face A.');
-  if (id === 'chapa-pivotante' || id === 'chapa-sequenziato') {
-    // O nome traz a medida acabada; F e G vêm com a sobra de corte dos dois lados.
-    const finished = String(name ?? '').toUpperCase().replace(/(\d),(\d)/g, '$1.$2').match(/(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X6/);
-    if (finished && dims) {
-      const net = [Number(finished[1]), Number(finished[2])], extra = net.map((n, i) => dims[i] - n);
-      if (extra.every(n => n >= 0 && n <= 60)) result.finished = { dimensions: net, trim: extra.map(n => n / 2) };
-    }
-    result.notes.push('Chapa de 6 mm que reveste a porta; sai do corte com sobra para o esquadro.');
+  // Chapa que ainda vai ser prensada: o nome traz a medida acabada; F e G vêm com a sobra de corte dos dois lados.
+  const named = dims?.length === 3 && String(name ?? '').toUpperCase().replace(/(\d),(\d)/g, '$1.$2').match(/(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)X(\d+(?:\.\d+)?)/);
+  if (named && Number(named[3]) === dims[2]) {
+    const net = [Number(named[1]), Number(named[2])], extra = net.map((n, i) => dims[i] - n);
+    if (extra[0] > 0 && extra[0] <= 60 && extra[0] === extra[1]) result.finished = { dimensions: net, trim: extra.map(n => n / 2) };
   }
+  if (group === RAW_GROUP) result.notes.push(`Chapa de 6 mm que reveste ${id === 'chapa-tamburato' ? 'o tamburato' : 'a porta'}; sai do corte com sobra para o esquadro.`);
+  if (id === 'porta-treviso') result.fill = /\bTECIDO\b/.test(text) ? 'tecido' : 'palha';
+  if (id === 'gallardo-zero-vidro') result.fill = 'vidro';
+  if (id === 'gallardo-travessa') result.notes.push('Cortada com 135 mm: rende duas travessas de 65 mm.');
   if (id === 'porta-pivotante') result.notes.push('Gira num pivô: não leva dobradiça de caneco.');
-  if (id === 'porta-pivotante' || id === 'chapa-pivotante') result.pending.push('posição do pivô', 'composição da porta (os 30 mm são a porta pronta ou só o miolo)');
+  if (id === 'porta-pivotante' || id === 'chapa-pivotante') result.pending.push('posição do pivô');
   return result;
 }
 
@@ -200,7 +212,9 @@ const opposite = face => face?.[0] + (face?.[1] === '+' ? '-' : '+');
  */
 export function placeIdentity(identity, { cups = [], handleFace = null, dimensions } = {}) {
   if (!identity) return null;
-  const placed = { hingeFace: null, handleFace: null };
+  // A frente da porta é a face oposta aos canecos; sem canecos no desenho, vale a face A.
+  const cupFace = cups.length && cups.every(cup => cup.face === cups[0].face) ? cups[0].face : null;
+  const placed = { hingeFace: null, handleFace: null, front: { side: cupFace === 'A' ? 'B' : 'A', proof: cupFace ? 'dobradiças do desenho' : 'estimado' } };
   const { hinges, handle } = identity;
   if (hinges?.drilled && cups.length && dimensions) {
     const faces = EDGES[hinges.along], size = dimensions[hinges.along === 'F' ? 1 : 0], across = cup => hinges.along === 'F' ? cup.y : cup.x;
@@ -228,7 +242,7 @@ const PROOF_LABELS = { desenho: 'pelo desenho', estimado: 'estimado, confira', '
 const at = placed => placed ? `${EDGE_LABELS[placed.face]} · ${PROOF_LABELS[placed.proof]}` : null;
 
 /** Linhas da ficha lateral: [rótulo, valor]. Só entra o que foi lido. */
-export function identityFacts({ identity, placement, alignment }) {
+export function identityFacts({ identity, placement, alignment }, shape = null) {
   if (!identity || identity.product === 'desconhecido') return [];
   const facts = [['Tipo', [identity.label, identity.position, identity.hand && `mão ${identity.hand}`].filter(Boolean).join(' · ')]];
   if (identity.line) facts.push(['Linha', identity.line.label]);
@@ -244,7 +258,9 @@ export function identityFacts({ identity, placement, alignment }) {
   facts.push(['Alinhamento', alignment ? `${EDGE_LABELS[alignment.face]} · pela seta "A" do desenho` : 'sem seta de alinhamento lida']);
   if (identity.finished) facts.push(['Medida acabada', `${identity.finished.dimensions.map(n => String(n).replace('.', ',')).join(' × ')} mm`]);
   if (identity.processes.length) facts.push(['Usinagem', identity.processes.join(', ')]);
-  if (identity.pending.length) facts.push(['Falta conferir', identity.pending.join('; ')]);
+  if (shape) facts.push(...shape.facts);
+  const pending = [...identity.pending, ...(shape?.pending || [])];
+  if (pending.length) facts.push(['Falta conferir', pending.join('; ')]);
   return facts;
 }
 
@@ -253,16 +269,22 @@ const HANDLE_BAND_MM = 30;
  * Referências desenhadas sobre a peça (coordenadas da peça, centro na origem):
  * faixa do puxador ou cava, linha das dobradiças, seta de alinhamento e setas do veio.
  */
-export function identityReferences({ identity, placement, alignment }, dimensions, { grain = null, handleWidth = null } = {}) {
+export function identityReferences({ identity, placement, alignment }, dimensions, { grain = null, handleWidth = null, shape = null } = {}) {
   if (!identity || !Array.isArray(dimensions) || dimensions.length !== 3 || !dimensions.every(n => finite(n) && n > 0)) return [];
   const [length, width, thickness] = dimensions, half = [length / 2, width / 2], z = thickness / 2, reach = Math.max(length, width), out = [];
   const edge = face => ({ axis: face[0] === 'X' ? 0 : 1, sign: face[1] === '+' ? 1 : -1 });
   // Ponto na borda `face`, a `along` mm do centro e `inside` mm para dentro da peça.
   const point = (face, along, inside, height = z) => { const { axis, sign } = edge(face), p = [0, 0, height]; p[axis] = sign * (half[axis] - inside); p[1 - axis] = along; return p; };
   if (placement?.handleFace) {
-    const { face, proof } = placement.handleFace, span = half[1 - edge(face).axis], reachIn = Math.min(finite(handleWidth) && handleWidth > 0 ? handleWidth : HANDLE_BAND_MM, half[edge(face).axis]);
-    out.push({ key: 'handle', kind: 'band', tone: 'handle', label: `${identity.handle.kind === 'cava' ? 'Cava' : 'Puxador'} ${identity.handle.label}${proof === 'estimado' ? ' (confira a borda)' : ''}`, dashed: proof === 'estimado',
-      corners: [point(face, -span, 0), point(face, span, 0), point(face, span, reachIn), point(face, -span, reachIn)], face, depth: thickness, anchor: point(face, span * .72, reachIn / 2) });
+    const { face, proof } = placement.handleFace, cut = shape?.cuts?.find(item => item.face === face) || null, reachIn = Math.min(cut ? cut.width : finite(handleWidth) && handleWidth > 0 ? handleWidth : HANDLE_BAND_MM, half[edge(face).axis]);
+    // Com o corte já feito na peça, a referência é só o contorno, na face em que ele abre.
+    const from = cut ? cut.span[0] - half[1 - edge(face).axis] : -half[1 - edge(face).axis], to = cut ? cut.span[1] - half[1 - edge(face).axis] : half[1 - edge(face).axis], height = cut?.side === 'B' ? -z : z;
+    out.push({ key: 'handle', kind: 'band', tone: 'handle', label: `${identity.handle.kind === 'cava' ? 'Cava' : 'Puxador'} ${identity.handle.label}${proof === 'estimado' ? ' (confira a borda)' : ''}`, dashed: proof === 'estimado', outline: Boolean(cut),
+      corners: [point(face, from, 0, height), point(face, to, 0, height), point(face, to, reachIn, height), point(face, from, reachIn, height)], face, depth: thickness, anchor: point(face, from + (to - from) * .86, reachIn / 2, height) });
+  }
+  if (shape?.trim) {
+    const [x, y] = [0, 1].map(axis => half[axis] - shape.trim[axis]), lift = z + .3;
+    out.push({ key: 'trim', kind: 'outline', tone: 'trim', label: 'Medida acabada, depois do esquadro', points: [[-x, -y, lift], [x, -y, lift], [x, y, lift], [-x, y, lift]], anchor: [-x * .55, -y, lift] });
   }
   if (placement?.hingeFace) {
     const { face } = placement.hingeFace, span = half[1 - edge(face).axis];

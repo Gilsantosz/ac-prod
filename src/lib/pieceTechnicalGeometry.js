@@ -3,6 +3,8 @@ import { normalizeTechnicalDocument, technicalFaceFrame, technicalFacePoint, tec
 
 import { sampleProfileSegments } from './pieceProfilePath.mjs';
 import { planLayeredCarve } from './pieceLayeredCarve';
+import { describePiece } from './pieceIdentity.mjs';
+import { pieceShape } from './pieceShape.mjs';
 
 // A bounded, local BSP boolean. It subtracts confirmed final solids; it does not
 // execute a CNC program, interpret tool compensation, or infer a tool diameter.
@@ -197,6 +199,22 @@ function reverseWinding(geometry) {
     }
 }
 
+/** Material da superfície cortada pela cava ou pelo chanfro (fita própria); os sete primeiros são os da chapa. */
+export const HANDLE_MATERIAL = 7;
+/** Prisma do corte de borda (cava, chanfro) ao longo da borda, já no referencial da peça. */
+function edgeCutPolygons({ face, side, polygon, span }, [length, width, thickness], full) {
+  const alongX = face[0] === 'Y', half = alongX ? width / 2 : length / 2, sign = face[1] === '+' ? 1 : -1, origin = (alongX ? length : width) / 2, extra = full ? 1 : 0;
+  const at = ([inside, depth], along) => { const across = sign * (half - inside), run = along - origin, z = side === 'B' ? depth - thickness / 2 : thickness / 2 - depth; return new THREE.Vector3(alongX ? run : across, alongX ? across : run, z); };
+  const start = polygon.map(point => at(point, span[0] - extra)), end = polygon.map(point => at(point, span[1] + extra));
+  const loops = [[...start].reverse(), end, ...polygon.map((_, i) => { const j = (i + 1) % polygon.length; return [start[i], start[j], end[j], end[i]]; })];
+  const build = reversed => loops.map(loop => {
+    const points = reversed ? [...loop].reverse() : loop, normal = new THREE.Vector3().subVectors(points[1], points[0]).cross(new THREE.Vector3().subVectors(points[2], points[0])).normalize();
+    return new Polygon(points.map(point => new Vertex(point.clone(), normal.clone())), HANDLE_MATERIAL);
+  });
+  const polygons = build(false);
+  return solidVolume(polygons) < 0 ? build(true) : polygons;
+}
+
 export function buildPieceTechnicalGeometry(piece, input) {
   const document = normalizeTechnicalDocument(piece, input), issues = [...document.warnings];
   if (!document.dimensions) return { geometry: null, document, issues: ['Medidas estruturadas indisponíveis.'], appliedOperationIds: [] };
@@ -212,7 +230,11 @@ export function buildPieceTechnicalGeometry(piece, input) {
     const curvePoints = profile.segments ? sampleProfileSegments(profile.segments, profileSource === 'drawing' ? Math.min(.5, reconstruction.uncertainty_mm / 3) : .05) : null;
     outline = curvePoints && !technicalPolygonIssues(curvePoints, 2048).length ? curvePoints : profile.path;
   }
-  const cavityOps = document.operations.filter(op => op.type !== 'profile'), applied = new Set();
+  // Forma do produto: janela (Treviso, moldura Gallardo) entra como recorte; cava e chanfro, como corte de borda.
+  const shape = pieceShape(describePiece(piece, dimensions, document.operations), dimensions), shapeWindows = (shape?.windows || [])
+    .filter(() => !document.operations.some(op => op.type === 'pocket' && op.through))
+    .map(item => ({ id: item.id, type: 'pocket', face: 'A', path: item.path, depth: dimensions[2], through: true }));
+  const cavityOps = [...document.operations.filter(op => op.type !== 'profile'), ...shapeWindows], applied = new Set();
   let polygons = null, volume = 0, pending = cavityOps;
   // 1) Furos, rasgos e rebaixos de A/B que não tocam o contorno nem se sobrepõem: sólido montado
   //    por camadas, sem boolean. Cantos arredondados (bevel) seguem pelo caminho do boolean.
@@ -238,6 +260,14 @@ export function buildPieceTechnicalGeometry(piece, input) {
     } else base = new THREE.BoxGeometry(...dimensions);
     polygons = polygonsFromGeometry(base); base.dispose(); volume = solidVolume(polygons);
   }
+  const shapeApplied = [];
+  for (const cut of shape?.cuts || []) {
+    try {
+      const cutter = edgeCutPolygons(cut, dimensions, cut.full), ceiling = solidVolume(cutter) + 1, next = subtract(polygons, cutter), after = solidVolume(next), removed = volume - after;
+      if (!next.length || removed <= 0 || removed > ceiling) throw new Error('o corte não fechou o sólido');
+      polygons = next; volume = after; shapeApplied.push(cut.id);
+    } catch (error) { issues.push(`O corte ${cut.kind === 'cava' ? 'da cava' : 'do puxador'} não pôde ser desenhado (${error.message}); a borda segue só marcada.`); }
+  }
   // 2) O que sobrou (bordas, cortes em V, sobreposições) passa pelo boolean, uma usinagem por vez.
   //    Se uma falha (limite da malha, falha numérica ou volume removido que não bate com o sólido
   //    cortado), só ela volta a aparecer como marcação: as demais continuam escavadas.
@@ -254,8 +284,8 @@ export function buildPieceTechnicalGeometry(piece, input) {
       issues.push(`Usinagem ${op.id} não pôde ser escavada (${error.message}); exibida como marcação.`);
     } finally { cutter?.dispose(); }
   }
-  const appliedOperationIds = [...(profile ? [profile.id] : []), ...cavityOps.filter(op => applied.has(op.id)).map(op => op.id)];
+  const appliedOperationIds = [...(profile ? [profile.id] : []), ...cavityOps.filter(op => applied.has(op.id) && !shapeWindows.includes(op)).map(op => op.id)];
   const geometry = geometryFromPolygons(polygons, dimensions);
-  geometry.userData = { appliedOperationIds, profileSource, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
+  geometry.userData = { appliedOperationIds, shapeIds: [...shapeApplied, ...shapeWindows.filter(op => applied.has(op.id)).map(op => op.id)], profileSource, visualCircleSegments: 48, booleanNumericalEpsilonMm: EPSILON };
   return { geometry, document, issues, appliedOperationIds, profileSource };
 }

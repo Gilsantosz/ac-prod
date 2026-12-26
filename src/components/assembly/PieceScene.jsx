@@ -3,15 +3,18 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { explodedPosition } from '@/lib/pieceAssemblyModel.mjs';
 import { normalizeTechnicalDocument, technicalAppearance, technicalFaceFrame, technicalFacePoint, technicalModelSignature, technicalTextureMapping } from '@/lib/pieceTechnicalModel.mjs';
-import { SANDWICH_SKIN_MM, SCENE_VIEWS, TONE_COLORS, clipPlanes, dimensionGeometry, fitDistance, interpretMachiningText, isFacing, layerPositions, operationKey, operationTone, sandwichLayers } from '@/lib/pieceSceneModel.mjs';
+import { SCENE_VIEWS, TONE_COLORS, clipPlanes, dimensionGeometry, fitDistance, interpretMachiningText, isFacing, layerSpread, operationKey, operationTone } from '@/lib/pieceSceneModel.mjs';
 import { preparePieceMesh } from '@/lib/pieceReconstructionClient';
 import PieceDrawingComparison from './PieceDrawingComparison';
 import { generateSurfaceTexture, generatedTextureMapping } from '@/lib/pieceSurfaceTexture.mjs';
 import { isLibraryOperation, withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
 import { describePiece, identityReferences } from '@/lib/pieceIdentity.mjs';
 import { buildReferenceMarks } from '@/lib/pieceReferenceMarks';
+import { pieceShape, shapeLayerPositions } from '@/lib/pieceShape.mjs';
+import { buildInfill, slabGeometryFor } from '@/lib/pieceShapeMeshes';
+import { pieceOutline } from '@/lib/pieceOutline';
 import './pieceViewer.css';
-const faces=['X+','X-','Y+','Y-','A','B','core'];
+const faces=['X+','X-','Y+','Y-','A','B','core','handle'];
 const directions={A:[0,0,1],B:[0,0,-1],'X+':[1,0,0],'X-':[-1,0,0],'Y+':[0,1,0],'Y-':[0,-1,0]};
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 // Marca de centro redonda, como o furo no desenho (o ponto padrão do WebGL é quadrado).
@@ -86,21 +89,24 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   const container=useRef(null),shell=useRef(null),stage=useRef(null),side=useRef(null),api=useRef(null),selection=useRef(onSelect),operationSelection=useRef(onOperationSelect),ids=useId();
   selection.current=onSelect;operationSelection.current=onOperationSelect;
   const [error,setError]=useState(''),[projection,setProjection]=useState('perspective'),[notices,setNotices]=useState([]),[activeKey,setActiveKey]=useState(null);
-  const [show,setShow]=useState({dims:true,marks:true,refs:true,band:true,xray:false}),[opacityPct,setOpacityPct]=useState(0),[explodePct,setExplodePct]=useState(0),[layerOn,setLayerOn]=useState([true,true,true]),[solo,setSolo]=useState(null),[panelOn,setPanelOn]=useState(true);
+  const [show,setShow]=useState({dims:true,marks:true,refs:true,band:true,xray:false}),[opacityPct,setOpacityPct]=useState(0),[explodePct,setExplodePct]=useState(0),[layerOff,setLayerOff]=useState([]),[solo,setSolo]=useState(null),[panelOn,setPanelOn]=useState(true);
   const [overrides,setOverrides]=useState({}),[text,setText]=useState(''),[textOut,setTextOut]=useState(null);
   const activeRef=useRef(null),dimEls=useRef([]),refEls=useRef([]),explodeAnimation=useRef(0),pendingFocus=useRef(null),[fullscreen,setFullscreen]=useState(false);activeRef.current=activeKey;
   const selectedPart=parts.find(part=>part.piece.id===selectedId)||parts[0];
   const selectedSource=sourceFor(selectedPart,technicalByPiece);
   const selectedDocument=useMemo(()=>selectedPart?normalizeTechnicalDocument(selectedPart.piece,selectedSource):null,[selectedPart?.piece,selectedSource]);
-  const selectedLayers=selectedDocument?.dimensions&&selectedPart?sandwichLayers(selectedPart.piece,selectedDocument.dimensions):null;
+  const described=useMemo(()=>selectedDocument?.dimensions&&selectedPart?describePiece(selectedPart.piece,selectedDocument.dimensions,selectedDocument.operations):null,[selectedDocument,selectedPart?.piece]);
+  // Forma do produto: corte da cava ou do chanfro, janela e camadas (tamburato, pivotante, engrossurado, Gallardo).
+  const shape=useMemo(()=>described?pieceShape(described,selectedDocument.dimensions):null,[described,selectedDocument]),shapeRef=useRef(shape);shapeRef.current=shape;
+  const selectedLayers=shape?.layers||null,shapeKey=JSON.stringify(shape);
   const layersAvailable=Boolean(selectedLayers)&&!(selectedPart.piece.drawing_reconstruction?.profile?.path?.length>4)&&parts.length===1;
   // O que a peça é (descrição, rota e desenho) vira referência sobre o 3D: puxador ou cava, dobradiças, face de alinhamento e veio.
-  const references=useMemo(()=>selectedDocument?.dimensions&&selectedPart?identityReferences(describePiece(selectedPart.piece,selectedDocument.dimensions,selectedDocument.operations),selectedDocument.dimensions,
-    {grain:selectedDocument.grain,handleWidth:selectedPart.piece.drawing_reconstruction?.profile_side?.gap_mm}):[],[selectedDocument,selectedPart?.piece]);
+  const references=useMemo(()=>described?identityReferences(described,selectedDocument.dimensions,
+    {grain:selectedDocument.grain,handleWidth:selectedPart.piece.drawing_reconstruction?.profile_side?.gap_mm,shape}):[],[described,shape,selectedDocument,selectedPart?.piece]);
   const referenceKey=JSON.stringify(references),referencesRef=useRef(references);referencesRef.current=references;
   const overrideKey=JSON.stringify(overrides),overridesRef=useRef(overrides);overridesRef.current=overrides;
   // Estado de exibição lido pela cena sem refazê-la: ligar cotas, marcas, fita ou raio-X não reconstrói a malha.
-  const viewRef=useRef(null);viewRef.current={...show,opacity:opacityPct,explode:explodePct,layerOn,solo,panelOn};
+  const viewRef=useRef(null);viewRef.current={...show,opacity:opacityPct,explode:explodePct,layerOff,solo,panelOn};
   const meshInputs = useMemo(() => parts.filter(part => part.piece.id === selectedPart?.piece.id).map(part => {
     const source = sourceFor(part, technicalByPiece);
     const piece = { ...part.piece, drawing_vector: undefined, drawing_references: undefined,
@@ -205,15 +211,17 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       sceneNotices.push(...result.issues);const appearance=doc.appearance;
       const materials=(simplified?['A']:faces).map(face=>{
         const edge=doc.edges.find(e=>e.side===face),faceSource=appearance.faces[face],override=faceSource?.base_color||edge?.material?.base_color;
-        const faceAppearance=faceSource?technicalAppearance(part.piece,{...source,material:{...source?.material,...faceSource},grain:source?.grain}):appearance;
-        const isEdge=!['A','B','core'].includes(face);
+        // A cava e o chanfro levam fita própria: a cor vem da coluna "COR CAVA" do PCP, ou da chapa quando ela está vazia.
+        const handleColor=face==='handle'&&chosen?shapeRef.current?.cuts.find(cut=>cut.color)?.color:null;
+        const faceAppearance=handleColor?technicalAppearance({piece_name:part.piece.piece_name,material:handleColor},undefined):faceSource?technicalAppearance(part.piece,{...source,material:{...source?.material,...faceSource},grain:source?.grain}):appearance;
+        const isEdge=!['A','B','core','handle'].includes(face);
         // Edge bands marked on the Promob drawing (B1…) say exactly which sides are banded.
         const drawnEdges=!edge&&isEdge&&Array.isArray(part.piece.drawing_edges)&&part.piece.drawing_edges.length?part.piece.drawing_edges:null,drawnBand=drawnEdges?.includes(face);
-        const color=face==='core'?RAW_EDGE_COLOR:/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'?faceAppearance.baseColor:drawnEdges?(drawnBand?faceAppearance.baseColor:RAW_EDGE_COLOR):appearance.coreColor;
+        const color=face==='core'?RAW_EDGE_COLOR:/^#[\da-f]{6}$/i.test(override||'')?override:face==='A'||face==='B'||face==='handle'?faceAppearance.baseColor:drawnEdges?(drawnBand?faceAppearance.baseColor:RAW_EDGE_COLOR):appearance.coreColor;
         const seeThrough=transparent&&!chosen;
         const material=new THREE.MeshStandardMaterial({color,roughness:faceAppearance.roughness,metalness:0,transparent:seeThrough,opacity:seeThrough?.13:1,depthWrite:!seeThrough});resources.push(material);
         if(chosen){chosenMaterials.push({material,transparent:seeThrough,opacity:seeThrough?.13:1,depthWrite:!seeThrough});if(isEdge)bandMaterials.push({material,band:color});}
-        if(!simplified&&(face==='A'||face==='B'||faceSource)){
+        if(!simplified&&(face==='A'||face==='B'||face==='handle'||faceSource)){
           if(faceAppearance.textureEnabled){
             const texture=new THREE.TextureLoader().load(faceAppearance.texture.url,loaded=>{
               if(disposed){loaded.dispose();return;}configureTexture(loaded,faceAppearance,faceAppearance.texture.width,faceAppearance.texture.height,faceAppearance.texture.axis);render();
@@ -237,7 +245,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       mesh.userData.pieceId=part.piece.id;
       mesh.position.fromArray(explodedPosition(part.position||[0,0,0],center,separation,index));mesh.rotation.set(...(part.rotation||[0,0,0]).map(THREE.MathUtils.degToRad));mesh.visible=!isolated||chosen;
       // A peça escolhida mantém as cores reais; nas montagens ela ganha contorno azul sobre as demais.
-      {const edges=new THREE.EdgesGeometry(mesh.geometry),outline=new THREE.LineBasicMaterial({color:chosen?0x087fff:0x4b5157,depthTest:!(chosen&&parts.length>1),transparent:chosen&&parts.length>1});resources.push(edges,outline);const outlineSegments=new THREE.LineSegments(edges,outline);if(chosen&&parts.length>1)outlineSegments.renderOrder=10;mesh.add(outlineSegments);}
+      {const edges=pieceOutline(mesh.geometry),outline=new THREE.LineBasicMaterial({color:chosen?0x087fff:0x4b5157,depthTest:!(chosen&&parts.length>1),transparent:chosen&&parts.length>1});resources.push(edges,outline);const outlineSegments=new THREE.LineSegments(edges,outline);if(chosen&&parts.length>1)outlineSegments.renderOrder=10;mesh.add(outlineSegments);}
       if(chosen&&doc.frameConfirmed)for(const op of [...doc.operations.filter(op=>op.type!=='profile'),...doc.annotations]){
         const x=Number.isFinite(op.x)?op.x:op.path?.[0]?.[0],y=Number.isFinite(op.y)?op.y:op.path?.[0]?.[1],point=technicalFacePoint(op.face,dimensions,x,y,-.03);
         if(!point?.every(Number.isFinite))continue;
@@ -294,15 +302,18 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
           const axes=new THREE.AxesHelper(Math.max(...dimensions)*.1);axes.position.set(-dimensions[0]/2,-dimensions[1]/2,dimensions[2]/2);axes.renderOrder=6;axes.material.depthTest=false;resources.push(axes.geometry,axes.material);mesh.add(axes);track(axes,mesh,null,null);
         }
         chosenMesh=mesh;
-        // Camadas do tamburato (chapa + miolo + chapa): só aparecem ao explodir, isolar ou desligar uma camada.
+        // Janela com palha, tecido ou vidro: o que preenche o vão, atrás do quadro.
+        if(shapeRef.current?.infill&&(result.geometry.userData.shapeIds||[]).includes('forma-janela'))mesh.add(buildInfill(shapeRef.current.infill,dimensions,resources,textures));
+        // Camadas do produto: só aparecem ao explodir, isolar ou desligar uma. A camada da própria etiqueta (self) é a peça já desenhada.
         if(layersAvailable&&selectedLayers){
           slabs=new THREE.Group();slabs.visible=false;
-          [[SANDWICH_SKIN_MM,materials.slice(0,6)],[selectedLayers.core,null],[SANDWICH_SKIN_MM,materials.slice(0,6)]].forEach(([thick,slabMaterials])=>{
-            const slabGeometry=new THREE.BoxGeometry(dimensions[0],dimensions[1],thick),slabEdges=new THREE.EdgesGeometry(slabGeometry),slabOutline=new THREE.LineBasicMaterial({color:0x4b5157});
-            const coreMaterials=slabMaterials?null:Array.from({length:6},()=>new THREE.MeshStandardMaterial({color:RAW_EDGE_COLOR,roughness:.92,metalness:0}));
-            if(coreMaterials)coreMaterials.forEach(material=>chosenMaterials.push({material,transparent:false,opacity:1,depthWrite:true}));
-            const slab=new THREE.Mesh(slabGeometry,slabMaterials||coreMaterials);slab.add(new THREE.LineSegments(slabEdges,slabOutline));
-            resources.push(slabGeometry,slabEdges,slabOutline,...(coreMaterials||[]));slabs.add(slab);slabMeshes.push(slab);
+          selectedLayers.forEach((item,index)=>{
+            if(item.self){slabMeshes[index]=mesh;return;}
+            const slabGeometry=slabGeometryFor(item,dimensions),slabEdges=pieceOutline(slabGeometry),slabOutline=new THREE.LineBasicMaterial({color:0x4b5157});
+            const coreMaterial=item.tone==='core'?new THREE.MeshStandardMaterial({color:RAW_EDGE_COLOR,roughness:.92,metalness:0}):null;
+            if(coreMaterial)chosenMaterials.push({material:coreMaterial,transparent:false,opacity:1,depthWrite:true});
+            const slab=new THREE.Mesh(slabGeometry,coreMaterial||[materials[4],materials[0]]);slab.add(new THREE.LineSegments(slabEdges,slabOutline));
+            resources.push(slabGeometry,slabEdges,slabOutline,...(coreMaterial?[coreMaterial]:[]));slabs.add(slab);slabMeshes[index]=slab;
           });
           slabs.position.copy(mesh.position);slabs.rotation.copy(mesh.rotation);group.add(slabs);
         }
@@ -317,9 +328,9 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     });
     setNotices([...new Set(sceneNotices)]);
     const applyView=()=>{
-      const view=viewRef.current,layered=Boolean(slabs)&&(view.explode>0||view.solo!==null||view.layerOn.some(on=>!on));
-      if(chosenMesh)chosenMesh.visible=view.panelOn&&!layered;
-      if(slabs){slabs.visible=layered&&view.panelOn;const positions=layerPositions(sceneInputs.current.selectedDocument.dimensions,view.explode/100);slabMeshes.forEach((slab,index)=>{slab.position.z=positions[index];slab.visible=view.solo!==null?view.solo===index:view.layerOn[index];});}
+      const view=viewRef.current,layered=Boolean(slabs)&&(view.explode>0||view.solo!==null||view.layerOff.length>0),self=slabMeshes.indexOf(chosenMesh);
+      if(chosenMesh)chosenMesh.visible=view.panelOn&&(!layered||(self>=0&&(view.solo!==null?view.solo===self:!view.layerOff.includes(self))));
+      if(slabs){slabs.visible=layered&&view.panelOn;const positions=shapeLayerPositions(selectedLayers,layerSpread(sceneInputs.current.selectedDocument.dimensions),view.explode/100);slabMeshes.forEach((slab,index)=>{if(index===self)return;slab.position.z=positions[index];slab.visible=view.solo!==null?view.solo===index:!view.layerOff.includes(index);});}
       if(dimsGroup)dimsGroup.visible=view.dims&&view.panelOn;
       if(refsGroup)refsGroup.visible=view.refs&&view.panelOn;
       const see=Math.min(1-view.opacity/100,view.xray?.3:1);
@@ -332,7 +343,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
       const box=new THREE.Box3();for(const mesh of (focus||isolated||faceView)&&chosen?[chosen]:meshes){mesh.updateWorldMatrix(true,false);box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));}if(box.isEmpty())return;
       if(slabs)box.union(new THREE.Box3().setFromObject(slabs));
       if(viewRef.current.dims&&chosen&&dimOffset)box.expandByVector(new THREE.Vector3(dimOffset*1.3,dimOffset*1.3,dimOffset*.5));
-      const size=box.getSize(new THREE.Vector3()),middle=box.getCenter(new THREE.Vector3()),aspect=host.clientWidth/Math.max(host.clientHeight,1),direction=new THREE.Vector3(...(directions[effectiveProjection]||[.85,.62,1.05])).normalize();
+      const size=box.getSize(new THREE.Vector3()),middle=box.getCenter(new THREE.Vector3()),aspect=host.clientWidth/Math.max(host.clientHeight,1),direction=new THREE.Vector3(...(directions[effectiveProjection]||[.85,.62,shapeRef.current?.cuts.some(cut=>cut.side==='B')?-1.05:1.05])).normalize();
       const up=Math.abs(direction.y)>.95?new THREE.Vector3(0,0,-1):new THREE.Vector3(0,1,0);
       if(faceView&&chosen){const rotation=chosen.getWorldQuaternion(new THREE.Quaternion());direction.applyQuaternion(rotation);up.applyQuaternion(rotation);}
       const right=new THREE.Vector3().crossVectors(up,direction).normalize(),realUp=new THREE.Vector3().crossVectors(direction,right).normalize();
@@ -379,9 +390,9 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
     if(pendingFocus.current){const key=pendingFocus.current;pendingFocus.current=null;focus(key);}
     return()=>{disposed=true;api.current=null;if(tween)cancelAnimationFrame(tween);resize.disconnect();controls.removeEventListener('change',render);controls.dispose();renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointerup',pick);renderer.domElement.removeEventListener('pointermove',hover);renderer.domElement.removeEventListener('webglcontextlost',lost);document.removeEventListener('visibilitychange',render);resources.forEach(resource=>resource.dispose());geometries.forEach(result=>result.geometry?.dispose());textures.forEach(texture=>texture.dispose());renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();};
     // A conclusão da leitura por OCR e as chaves de exibição não refazem a cena nem a câmera.
-  },[sceneKey,selectedId,isolated,transparent,separation,effectiveProjection,prepared,meshKey,layersAvailable,overrideKey,referenceKey]);
+  },[sceneKey,selectedId,isolated,transparent,separation,effectiveProjection,prepared,meshKey,layersAvailable,shapeKey,overrideKey,referenceKey]);
   useEffect(()=>{api.current?.setActive(activeKey);},[activeKey]);
-  useEffect(()=>{api.current?.apply();},[show,opacityPct,explodePct,layerOn,solo,panelOn]);
+  useEffect(()=>{api.current?.apply();},[show,opacityPct,explodePct,layerOff,solo,panelOn]);
   useEffect(()=>()=>cancelAnimationFrame(explodeAnimation.current),[]);
   const stacked=()=>Boolean(side.current&&stage.current&&side.current.offsetTop>=stage.current.offsetTop+stage.current.offsetHeight-4);
   // Linha da tabela e marca no 3D escolhem a mesma operação; a câmera se aproxima e, em tela estreita, a imagem volta para a tela.
@@ -429,7 +440,7 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
   if(selectedDocument?.appearance.edgeLabel)notes.push([selectedDocument.appearance.edgeLabel,false]);
   for(const notice of notices)notes.push([notice,true]);
   for(const note of selectedSource?.library?.notes||[])notes.push([note,true]);
-  if(layersAvailable)notes.push([`Camadas ilustrativas do tamburato: chapa ${SANDWICH_SKIN_MM} mm + miolo ${selectedLayers.core} mm + chapa ${SANDWICH_SKIN_MM} mm = ${selectedLayers.thickness} mm. Usinagens não são aplicadas nas camadas.`,true]);
+  if(layersAvailable)notes.push(['Camadas ilustrativas, pela composição do PCP. Usinagens não são aplicadas nas camadas.',true]);
   const hasHoles=rows.some(row=>row.op.type==='hole');
   const dimensionTexts=dimensions?[mm(dimensions[0]),mm(dimensions[1]),mm(dimensions[2])].map(value=>`${value} mm`):[];
   return <div ref={shell} className="pv" data-piece-viewer>
@@ -464,8 +475,8 @@ export default function PieceScene({parts,selectedId,onSelect,isolated=false,tra
         <section>
           <h2>Camadas e exibição</h2>
           <div className="pv-layers">
-            {layersAvailable?[`Chapa de ${SANDWICH_SKIN_MM} mm (verso)`,`Miolo de ${selectedLayers.core} mm`,`Chapa de ${SANDWICH_SKIN_MM} mm (frente)`].map((label,index)=><div key={label} className="pv-layer">
-              <label><input type="checkbox" checked={layerOn[index]} onChange={event=>setLayerOn(current=>current.map((on,at)=>at===index?event.target.checked:on))}/> {label}</label>
+            {layersAvailable?selectedLayers.map(({label,self},index)=><div key={label} className="pv-layer">
+              <label><input type="checkbox" checked={!layerOff.includes(index)} onChange={event=>{const on=event.target.checked;setLayerOff(current=>on?current.filter(at=>at!==index):[...current,index]);}}/> {label}{self?' · esta etiqueta':''}</label>
               <button type="button" aria-pressed={solo===index} onClick={()=>setSolo(current=>current===index?null:index)}>Isolar</button>
             </div>):<div className="pv-layer"><label><input type="checkbox" checked={panelOn} onChange={event=>setPanelOn(event.target.checked)}/> Painel</label></div>}
           </div>
