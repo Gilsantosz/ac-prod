@@ -9,8 +9,9 @@ import { withWoodworkingLibrary } from '@/lib/woodworkingLibrary.mjs';
 import { describePiece, identityFacts } from '@/lib/pieceIdentity.mjs';
 import { pieceShape } from '@/lib/pieceShape.mjs';
 import { technicalWorkspace, loadPieceDrawingReferences } from '@/lib/pieceTechnicalService';
-import { loadPieceLabelSources, loadPieceModule } from '@/lib/orderConsultationService';
-import { estimateModuleAssembly, moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
+import { loadPieceLabelSources, loadPieceOrder } from '@/lib/orderConsultationService';
+import { moduleKeyFromRow } from '@/lib/moduleAssemblyEstimate.mjs';
+import { assembleOrder, joinsOthers, orderEntries } from '@/lib/orderAssembly.mjs';
 import { cutPlanAttributes, exactCutPlanRow, grainLabel } from '@/lib/pieceCutPlanSource.mjs';
 import { loadReplacementPieceDrawing } from '@/lib/replacementPieceDrawingService';
 import { CONSULTATION_DRAWING_CACHE, consultationDrawingKey, loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
@@ -31,18 +32,23 @@ function Segmented({ label, options, value, onChange }) {
   </div>;
 }
 
+const PRODUCT_GAP_MM = 220;
+
 export function AssemblyView({ piece, document, onDetails, external = false, technicalByPiece, sector, moduleOption, onReview }) {
   const [selected, setSelected] = useState(piece.id);
   const [mode, setMode] = useState(document?.validated ? 'assembled' : 'isolated');
   const [separation, setSeparation] = useState(200);
+  const [productGap, setProductGap] = useState(0);
   const [transparent, setTransparent] = useState(false);
-  // Optional internal view: the piece inside its module, positions estimated from the CSV.
-  const estimate = !external && !document?.validated && moduleOption?.enabled ? moduleOption.estimate : null;
-  const moduleParts = estimate?.parts?.length ? estimate.parts : null;
+  // Vista interna e opcional: a peça dentro do móvel do cliente, montado com as peças do mesmo pedido.
+  const moduleChoice = !external && !document?.validated && Boolean(moduleOption?.available);
+  const order = moduleChoice && moduleOption.enabled ? moduleOption.assembly : null, wanted = mode === 'exploded' ? 'module' : mode;
+  const orderParts = !order ? null : wanted === 'product' ? order.product?.parts : wanted === 'module' ? order.module?.parts : wanted === 'environment' ? order.environment.parts : null;
+  const moduleParts = orderParts?.length ? orderParts : null;
   const [, setOperation] = useState(null);
   const single = useMemo(() => [{ piece, position: [0, 0, 0], rotation: [0, 0, 0], location: '' }], [piece]);
   const parts = useMemo(() => (document?.validated ? document.parts : moduleParts || single).map(part => part.piece.id === piece.id ? { ...part, piece } : part), [document, moduleParts, single, piece]);
-  const showModule = Boolean(moduleParts) && mode !== 'isolated';
+  const showModule = Boolean(moduleParts);
   const current = parts.find(part => part.piece.id === selected) || parts[0];
   const documents = technicalByPiece || document?.technical_by_piece || {};
   const technical = current ? normalizeTechnicalDocument(current.piece, documents[current.piece.id] || current.piece.technical) : null;
@@ -56,6 +62,8 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   const libraryDrills = libraryHoles && (libraryDocument.operations || []).filter(op => op.type === 'hole').length;
   const described = describePiece(current.piece, pieceBoxDimensions(current.piece), libraryDocument?.operations || technical.operations);
   const facts = identityFacts(described, pieceShape(described, pieceBoxDimensions(current.piece)));
+  const joins = moduleChoice && (joinsOthers(describePiece(piece, pieceBoxDimensions(piece))?.identity, pieceBoxDimensions(piece)) || order?.product?.parts.length > 1), components = order?.product?.entries.length > 1 ? order.product.entries : null;
+  const measure = dims => dims.map(n => String(Math.round(n * 100) / 100).replace('.', ',')).join(' × ');
   const chips = [grainLabel(technical.grain), marks > 0 && `${marks} marca(s) de furo no desenho`, libraryDrills > 0 && `${libraryDrills} furo(s) pela biblioteca`, libraryHoles > libraryDrills && `${libraryHoles - libraryDrills} rasgo(s) ou recorte(s) pela biblioteca`, technical.pendingOperations.length > 0 && `${technical.pendingOperations.length} pendente(s) de conferência`].filter(Boolean);
   // Ficha da peça: primeira seção do painel lateral do 3D (mesmo desenho do protótipo aprovado).
   const sidebarTop = <section>
@@ -70,32 +78,36 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
     </dl>
     {chips.length > 0 && <div className="pv-chips">{chips.map(chip => <span key={chip} className="pv-chip">{chip}</span>)}</div>}
     {showModule && <p className="pv-say">{current.location}</p>}
-    {document?.validated ? <><p className="pv-say"><b>{document.name} · {document.environment}</b></p><p className="pv-say">{current.location}</p><p className="pv-say">Montagem validada · versão {document.version}{document.validated_at && ` · ${new Date(document.validated_at).toLocaleDateString('pt-BR')}`}</p></> : <p role="status" className="pv-say">Posição no móvel ainda não cadastrada{document ? ' ou com validação pendente' : ''}.</p>}
+    {components && <div className="pv-say"><b>Vira um produto só, com {components.length} peças do item {order.product.item}</b><ul className="mt-1 list-disc pl-4">{components.map(entry => <li key={entry.piece.id}>{entry.piece.id === piece.id ? <b>{entry.piece.piece_name} (esta peça)</b> : entry.piece.piece_name} · {measure(entry.dims)} mm</li>)}</ul>{order.product.missing && <p className="mt-1">Falta no pedido: {order.product.missing}.</p>}</div>}
+    {document?.validated ? <><p className="pv-say"><b>{document.name} · {document.environment}</b></p><p className="pv-say">{current.location}</p><p className="pv-say">Montagem validada · versão {document.version}{document.validated_at && ` · ${new Date(document.validated_at).toLocaleDateString('pt-BR')}`}</p></> : !showModule && <p role="status" className="pv-say">Posição no móvel ainda não cadastrada{document ? ' ou com validação pendente' : ''}.</p>}
     {document?.validated && <label className="pv-say">Selecionar ocorrência<select aria-label="Selecionar ocorrência" className="mt-1 block w-full rounded-md border border-border bg-background p-2 text-sm text-foreground" value={current.piece.id} onChange={e => setSelected(e.target.value)}>{parts.map(part => <option key={part.piece.id} value={part.piece.id}>{part.piece.traceability_code || part.piece.id} · {part.piece.piece_name}</option>)}</select></label>}
     {onDetails && <Button size="sm" variant="outline" onClick={() => onDetails(current.piece)}>Detalhes da peça</Button>}
     {external && <p className="pv-say">As instruções correspondem à versão autorizada deste módulo.</p>}
   </section>;
   return <section className="min-w-0 space-y-3" aria-label="Visualização 3D da peça">
     {(() => {
-      const moduleChoice = !external && !document?.validated && moduleOption?.available;
       const options = document?.validated ? [['isolated', 'Peça isolada'], ['assembled', 'Montada'], ['exploded', 'Explodida']]
-        : moduleChoice ? [['isolated', 'Peça isolada'], ['module', 'Módulo montado'], ['exploded', 'Módulo explodido']] : null;
+        : moduleChoice ? [['isolated', 'Peça isolada'], ...(joins ? [['product', 'Produto montado']] : []), ['module', 'Módulo montado'], ['exploded', 'Módulo explodido'], ['environment', 'Ambiente']] : null;
       if (!options) return null;
-      return <div className="flex flex-wrap items-center gap-2">
-        <Segmented label="Montagem" options={options} value={mode} onChange={next => {
-          if (moduleChoice && next !== 'isolated' && !moduleOption.enabled) moduleOption.onToggle(true);
-          setMode(next); if (next === 'isolated') setTransparent(false);
-        }} />
-        {moduleChoice && <span className="text-xs text-muted-foreground">Módulo: montagem estimada pelo CSV (opcional)</span>}
-      </div>;
+      return <Segmented label="Montagem" options={options} value={mode} onChange={next => {
+        if (moduleChoice && next !== 'isolated' && !moduleOption.enabled) moduleOption.onToggle(true);
+        setMode(next); setSelected(piece.id); if (next === 'isolated') setTransparent(false);
+      }} />;
     })()}
-    {moduleOption?.enabled && moduleOption.loading && <p role="status" className="text-sm">Reunindo as peças do módulo…</p>}
-    {moduleOption?.enabled && moduleOption.error && <p role="alert" className="text-sm">{moduleOption.error}</p>}
-    {moduleOption?.enabled && estimate && !moduleParts && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{estimate.reason}</p>}
-    {showModule && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-xs text-amber-800 dark:text-amber-200">Montagem estimada · pedido {moduleOption.key.order} · item Promob {moduleOption.key.item}: {estimate.placed} peça(s) posicionada(s) pela função e pelas medidas{estimate.unplaced ? `; ${estimate.unplaced} sem posição estimada, exibida(s) ao lado` : ''}. Não substitui a montagem validada nem orienta o cliente.</p>}
+    {moduleChoice && mode !== 'isolated' && moduleOption.loading && <p role="status" className="text-sm">Reunindo as peças do pedido {moduleOption.key.order}…</p>}
+    {moduleChoice && mode !== 'isolated' && moduleOption.error && <p role="alert" className="text-sm">{moduleOption.error}</p>}
+    {moduleChoice && mode !== 'isolated' && !moduleOption.loading && !moduleOption.error && moduleOption.enabled && !moduleParts && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-sm text-amber-800 dark:text-amber-200">{!order ? 'As peças deste pedido não foram encontradas para montar o móvel.' : wanted === 'module' ? 'Esta peça não tem uma caixa (laterais e base) identificada neste pedido. Abra "Ambiente" para vê-la junto das outras.' : 'Não há outra etiqueta deste produto no pedido.'}</p>}
+    {showModule && <div role="status" className="rounded-lg border border-border p-3 text-sm">
+      <p className="font-medium">{[moduleOption.key.customer_context, `pedido ${moduleOption.key.order}`, moduleOption.load && `carga ${moduleOption.load}`].filter(Boolean).join(' · ')}</p>
+      <p className="mt-1 text-muted-foreground">{wanted === 'product' ? `Produto pronto com ${measure(order.product.size.slice(0, 2))} mm e ${measure([order.product.thickness])} mm de espessura.`
+        : wanted === 'module' ? `Módulo ${order.module.number} de ${order.modules.length} · ${order.module.size} mm (largura × altura × profundidade)${order.module.fronts ? ` · ${order.module.fronts} ${order.module.fronts > 1 ? 'frentes' : 'frente'}, ${order.module.proven ? `${order.module.proven} com a medida conferindo com a caixa` : 'pelo número do item (confira)'}` : ''}${order.module.loose.length ? ` · ${order.module.loose.length} sem posição, ao lado` : ''}.`
+          : `${order.modules.length} ${order.modules.length === 1 ? 'módulo' : 'módulos'} deste pedido, em fileiras. O PCP não informa onde cada um fica no ambiente.`}</p>
+      {wanted !== 'product' && <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">Montagem estimada pelo pedido, item, medida e descrição. A peça aberta está em azul. Não substitui a montagem validada.</p>}
+    </div>}
     {mode === 'exploded' && (document?.validated || moduleParts) && <label className="block text-sm">Separação da vista explodida · {separation} mm<input aria-label="Separação da vista explodida" type="range" min="0" max="1500" step="10" value={separation} onChange={e => setSeparation(Number(e.target.value))} className="block w-full" /></label>}
+    {mode === 'product' && moduleParts?.length > 1 && <div className="flex flex-wrap items-center gap-3 text-sm"><Button size="sm" variant="outline" aria-pressed={productGap > 0} onClick={() => setProductGap(productGap > 0 ? 0 : PRODUCT_GAP_MM)}>{productGap > 0 ? 'Juntar' : 'Explodir'}</Button><label className="min-w-0 flex-1">Separação das peças · {productGap} mm<input aria-label="Separação das peças do produto" type="range" min="0" max="600" step="10" value={productGap} onChange={e => setProductGap(Number(e.target.value))} className="block w-full" /></label></div>}
     {(document?.validated || showModule) && mode !== 'isolated' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={transparent} onChange={e => setTransparent(e.target.checked)} />Outras peças transparentes</label>}
-    <Suspense fallback={<p role="status">Preparando visualização 3D…</p>}><PieceScene parts={parts} selectedId={current.piece.id} onSelect={setSelected} technicalByPiece={documents} sidebarTop={sidebarTop} onReview={onReview} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} isolated={mode === 'isolated'} transparent={transparent} separation={mode === 'exploded' ? separation : 0} /></Suspense>
+    <Suspense fallback={<p role="status">Preparando visualização 3D…</p>}><PieceScene overview={showModule && wanted === 'environment'} parts={parts} selectedId={current.piece.id} onSelect={setSelected} technicalByPiece={documents} sidebarTop={sidebarTop} onReview={onReview} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} isolated={mode === 'isolated' && parts.length > 1} transparent={transparent} separation={mode === 'exploded' ? separation : mode === 'product' && moduleParts ? productGap : 0} /></Suspense>
     {!external && sector && <Suspense fallback={<p role="status">Conferindo fonte original…</p>}><PieceSourceEvidence key={current.piece.id} piece={current.piece} sector={sector} document={documents[current.piece.id]} onOperationSelect={value => setOperation(typeof value === 'string' ? value : value?.id)} /></Suspense>}
   </section>;
 }
@@ -182,20 +194,24 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
   const [moduleEnabled, setModuleEnabled] = useState(false);
   const moduleKey = cutPlan.data?.moduleKey || null;
   const moduleQuery = useQuery({
-    queryKey: ['piece-module-estimate', sector?.accountId, sector?.id, sector?.generation, moduleKey?.batch_id, moduleKey?.order, moduleKey?.item],
+    queryKey: ['piece-order-pieces', sector?.accountId, sector?.id, sector?.generation, moduleKey?.batch_id, moduleKey?.order, piece.id],
     enabled: !!(moduleEnabled && moduleKey && sector?.id),
-    queryFn: async ({ signal }) => {
-      const data = await loadPieceModule(moduleKey, sector.id, signal);
-      if (!data) return null;
-      const rowByCode = new Map(data.rows.map(row => [row.barcode_normalized, row]));
-      const pieces = data.pieces.map(item => item.id === piece.id ? piece : { ...item, cut_plan: cutPlanAttributes(item, rowByCode.get(physicalTraceabilityCode(item))) });
-      return estimateModuleAssembly(pieces.some(item => item.id === piece.id) ? pieces : [...pieces, piece]);
-    },
+    queryFn: ({ signal }) => loadPieceOrder(sourcePiece, moduleKey, sector.id, signal),
     retry: false, staleTime: 300000,
   });
+  // A montagem é conta local sobre o que já foi lido: refaz quando o desenho desta peça traz o quadro ou a face da frente.
+  const frame = Math.round(piece.drawing_reconstruction?.inner_frame?.width_mm || 0);
+  const assembly = useMemo(() => {
+    if (!moduleQuery.data) return null;
+    const { pieces, rowByCode } = moduleQuery.data, described = describePiece(piece, pieceBoxDimensions(piece));
+    const list = pieces.map(item => item.id === piece.id || item.id === sourcePiece.id ? piece : { ...item, cut_plan: cutPlanAttributes(item, rowByCode.get(physicalTraceabilityCode(item))) });
+    return assembleOrder(orderEntries(list, rowByCode, physicalTraceabilityCode), piece.id, { frames: frame && described ? { [described.identity.product]: frame } : {}, targetFront: described?.placement?.front?.side || 'A' });
+  }, [moduleQuery.data, piece, sourcePiece.id, frame]);
+  const partners = useMemo(() => assembly?.product?.entries.filter(entry => entry.piece.id !== piece.id).map(entry => ({ name: entry.piece.piece_name, thickness: entry.dims[2], size: entry.dims.slice(0, 2) })), [assembly, piece.id]);
+  const shownPiece = useMemo(() => partners?.length ? { ...piece, order_partners: partners } : piece, [piece, partners]);
   const moduleOption = useMemo(() => ({ available: !!moduleKey, enabled: moduleEnabled, onToggle: setModuleEnabled, key: moduleKey,
-    loading: moduleQuery.isFetching, error: moduleQuery.error?.message || '', estimate: moduleQuery.data || null }),
-  [moduleKey, moduleEnabled, moduleQuery.isFetching, moduleQuery.error, moduleQuery.data]);
+    loading: moduleQuery.isFetching, error: moduleQuery.error?.message || '', assembly, load: moduleQuery.data?.load || null }),
+  [moduleKey, moduleEnabled, moduleQuery.isFetching, moduleQuery.error, moduleQuery.data, assembly]);
   const [editor, setEditor] = useState(false);
   const [technicalEditor, setTechnicalEditor] = useState(false);
   const [library, setLibrary] = useState(false);
@@ -222,7 +238,7 @@ export default function PieceAssemblyPanel({ piece: basePiece, drawingPiece, sec
       // Every occurrence can resolve to the same module. Refresh them together after a revision.
       void client.invalidateQueries({ queryKey: ['piece-assembly', sector?.accountId, sector?.id, sector?.generation] });
     }} onClose={() => setEditor(false)} /> : <>
-      <AssemblyView key={`${piece.id}:${query.data?.id}:${query.data?.version}`} piece={piece} document={query.error ? null : query.data} technicalByPiece={documents} sector={sector} onDetails={onDetails} moduleOption={moduleOption} onReview={canEdit ? () => setTechnicalEditor(true) : undefined} />
+      <AssemblyView key={`${piece.id}:${query.data?.id}:${query.data?.version}`} piece={shownPiece} document={query.error ? null : query.data} technicalByPiece={documents} sector={sector} onDetails={onDetails} moduleOption={moduleOption} onReview={canEdit ? () => setTechnicalEditor(true) : undefined} />
       {canEdit && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setTechnicalEditor(true)}>Conferir operações, material e veio</Button><Button variant="outline" onClick={() => setLibrary(true)}>Biblioteca de referências</Button></div>}
       {canEdit && !query.isPending && !query.error && <Button variant="outline" onClick={() => setEditor(true)}>Cadastrar / importar e validar montagem</Button>}
     </>}

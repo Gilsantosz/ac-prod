@@ -15,7 +15,7 @@
 import { normalizeDescription } from './pieceDescriptionText.mjs';
 import { curveRadii, hasCurvedProfile } from './pieceCurve.mjs';
 
-export const PIECE_IDENTITY_VERSION = 'identidade-4';
+export const PIECE_IDENTITY_VERSION = 'identidade-5';
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 const has = (text, pattern) => pattern.test(text);
 
@@ -36,6 +36,7 @@ const PRODUCTS = [
   ['chapa-piettra', 'Chapa da Linha Piettra', BODY_GROUP, /\bPIETTRA\b/],
   ['gallardo-zero-vidro', 'Porta Gallardo Zero com vidro', FRONT_GROUP, /\bGALLARDO ZERO VIDRO\b/],
   ['gallardo-zero', 'Porta Gallardo Zero (provençal)', FRONT_GROUP, /\bGALLARDO ZERO\b/],
+  ['gallardo-leger', 'Porta Gallardo Leger (provençal)', FRONT_GROUP, /\bGALLARDO LEGER\b/],
   ['gallardo-travessa', 'Travessa da porta Gallardo', FRONT_PART_GROUP, /\bGALLARDO TRAVESSA\b/],
   ['gallardo-miolo', 'Miolo da porta Gallardo', FRONT_PART_GROUP, /\bGALLARDO MIOLO\b/],
   ['gallardo-painel', 'Fundo da porta Gallardo', FRONT_PART_GROUP, /\bGALLARDO PAINEL\b/],
@@ -169,6 +170,7 @@ export function identifyPiece({ name, route = '', cavaColor = '', programs = nul
   if (group === RAW_GROUP) result.notes.push(`Chapa de 6 mm que reveste ${id === 'chapa-tamburato' ? 'o tamburato' : 'a porta'}; sai do corte com sobra para o esquadro.`);
   if (id === 'porta-treviso') result.fill = /\bTECIDO\b/.test(text) ? 'tecido' : 'palha';
   if (id === 'gallardo-zero-vidro') result.fill = 'vidro';
+  if (id === 'gallardo-leger') result.notes.push(dims?.[2] <= 8 ? 'Moldura de 6 mm: é o acabamento, colado na frente de uma chapa lisa do mesmo item do pedido.' : 'Chapa lisa: leva a moldura de 6 mm colada na frente.');
   if (id === 'gallardo-travessa') result.notes.push('Cortada com 135 mm: rende duas travessas de 65 mm.');
   if (id === 'porta-pivotante') result.notes.push('Gira num pivô: não leva dobradiça de caneco.');
   return result;
@@ -251,7 +253,9 @@ export function describePiece(piece, dimensions, operations = []) {
   const named = identifyFromPiece(piece, dimensions), drawing = piece?.drawing_reconstruction || null;
   const identity = drawing?.profile && hasCurvedProfile(drawing.profile) ? { ...named, curved: 'desenho', radii: curveRadii(drawing.profile) } : named;
   const cups = operations.filter(op => op?.type === 'hole' && (op.face === 'A' || op.face === 'B') && op.diameter >= 26 && op.diameter <= 40);
-  return { identity, placement: placeIdentity(identity, { cups, handleFace: drawing?.handle_face || null, dimensions }), alignment: drawing?.alignment?.face ? drawing.alignment : null };
+  return { identity, placement: placeIdentity(identity, { cups, handleFace: drawing?.handle_face || null, dimensions }), alignment: drawing?.alignment?.face ? drawing.alignment : null,
+    // Quadro lido do desenho e as outras chapas do mesmo produto, quando o pedido já foi lido.
+    frame: drawing?.inner_frame || null, partners: Array.isArray(piece?.order_partners) ? piece.order_partners : null };
 }
 
 /** Porta, frente e painel ripado aparecem em pé, com a altura (F) na vertical; as outras peças, deitadas. */

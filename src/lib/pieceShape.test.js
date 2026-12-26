@@ -273,3 +273,25 @@ describe('curva com fita', () => {
     expect(hasCurvedProfile({ segments: [{ type: 'line' }, { type: 'arc', radius: 4 }] })).toBe(false); expect(hasCurvedProfile({ segments: [{ type: 'arc', radius: 60 }] })).toBe(true);
   });
 });
+
+describe('Gallardo Leger e as peças que viram um produto só', () => {
+  const name = e => `PAINEL GALLARDO LEGER ${e}MM 816X406X${e}X406MM NOGUEIRA THAR`;
+  it('a peça de 6 mm é moldura vazada e a de trás é lisa', () => {
+    const front = shapeOf(name(6), [816, 406, 6]), back = shapeOf(name(15), [816, 406, 15]);
+    expect(describePiece(piece(name(6), [816, 406, 6]), [816, 406, 6]).identity.product).toBe('gallardo-leger');
+    expect(front.windows).toMatchObject([{ frame: 70 }]);
+    expect(back?.windows || []).toEqual([]);
+  });
+  it('o quadro do desenho do PCP vale mais que a medida padrão', () => {
+    const dims = [816, 406, 6], source = { ...piece(name(6), dims), drawing_reconstruction: { calibration: { status: 'candidate' }, dimensions_mm: dims, uncertainty_mm: 1, inner_frame: { width_mm: 64, margins_mm: [64, 64, 64, 64], uncertainty_mm: 1, rect: [64, 64, 752, 342] } } };
+    const shape = pieceShape(describePiece(source, dims, []), dims);
+    expect(shape.windows).toMatchObject([{ frame: 64 }]);
+    expect(shape.facts.some(([, value]) => /desenho do PCP/.test(value))).toBe(true);
+  });
+  it('a janela é aberta de verdade na chapa', () => {
+    const [F, G, E] = [816, 406, 6], solid = volume(slabGeometryFor({ thickness: E }, [F, G, E])), open = volume(slabGeometryFor({ thickness: E, frame: 70 }, [F, G, E]));
+    expect(Math.abs(solid)).toBeCloseTo(F * G * E, -1);
+    // Os cantos da janela têm o raio de 1 mm da fresa: sobram (4 − π) × 6 ≈ 5 mm³.
+    expect(Math.abs(solid) - Math.abs(open)).toBeCloseTo((F - 140) * (G - 140) * E - (4 - Math.PI) * E, 0);
+  });
+});

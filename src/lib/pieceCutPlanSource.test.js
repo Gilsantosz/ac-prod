@@ -130,3 +130,13 @@ describe('acabamento da peça com miolo cru', () => {
     expect(cutPlanAttributes(piece, cells('FRENTE CARVALHO MALVA', 'MDF ITAPUA 2F 2750X1840X18MM')).pattern.key).toBe('itapua');
   });
 });
+
+describe('cor abreviada no PCP', () => {
+  it.each([['MDF NOG CAIENA DESIGN 2F 2750X1840X6MM', 'Nogueira Caiena'], ['MDF CARV DIAN 2750X1840X15MM', 'Carvalho Dian'], ['MDF GIANDUIA PURO/BCO 2750X1840X6MM', 'Gianduia Puro'], ['MDF BCO DIAMANTE ULTRA 2F', 'Branco Diamante'], ['MDF CZA FOSSIL 2F', 'Cinza Fóssil'], ['MDF NOGUEIRA BOURBOUN', 'Nogueira Bourbon'], ['MDF MOSS/BRANCO ARTICO 1F', 'Moss']])('%s é %s', (material, name) => {
+    expect(materialPattern(material).name).toBe(name);
+  });
+  it('mantém o texto do PCP na identidade e não inventa cor para nome desconhecido', () => {
+    expect(materialPattern('MDF NOG CAIENA DESIGN 2F 2750X1840X6MM').identity).toBe('MDF NOG CAIENA DESIGN 2F');
+    expect(materialPattern('MDF CRU EUCALIPTO 2750X1840X30MM')).toMatchObject({ name: null, colors: null });
+  });
+});

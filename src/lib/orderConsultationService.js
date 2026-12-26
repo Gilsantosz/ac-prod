@@ -656,21 +656,32 @@ export async function loadPieceLabelSources(pieces, sectorId, signal) {
 
 
 
-// Occurrences of one module: same import batch, same order (CSV column AC) and same
-// Promob item identifier (CSV column AF). Bounded reads; no whole-lot scan.
-export async function loadPieceModule(moduleKey, sectorId, signal) {
-  if (!moduleKey?.batch_id || !moduleKey.order || !moduleKey.item) return null;
+const ORDER_PIECES_MAX = 800, ORDER_CHUNK = 100;
+/**
+ * Todas as peças do pedido (um cliente + um ambiente) com a linha do CSV de cada uma, para montar o módulo.
+ * O pedido do sistema é o mesmo da coluna AC; as linhas são buscadas pelo código, pelos índices que já existem.
+ * Só roda quando a pessoa pede a montagem.
+ */
+export async function loadPieceOrder(piece, moduleKey, sectorId, signal) {
+  if (!moduleKey?.batch_id || !moduleKey.order || !piece?.id) return null;
   await authorize(sectorId, signal);
-  // Indexed module lookup with the same workspace authorization per row.
-  const { data: rows } = await read(supabase.rpc('get_pcp_module_rows_v1', {
-    p_batch_id: moduleKey.batch_id, p_order: String(moduleKey.order), p_item: String(moduleKey.item),
-  }), sectorId, signal);
-  if (!rows?.length) return null;
-  if (rows.length > 300) throw new Error('Módulo com mais de 300 registros; a vista do módulo não é exibida.');
-  const codes = [...new Set(rows.map(row => row.barcode_normalized).filter(code => /^\d{8}$/.test(code || '')))];
-  if (!codes.length) return { rows, pieces: [] };
-  const { data: pieces } = await read(supabase.from('production_pieces').select(PIECE)
-    .eq('pcp_import_batch_id', moduleKey.batch_id).in('traceability_code', codes).limit(codes.length + 1), sectorId, signal);
-  return { rows, pieces: pieces || [] };
+  const orderId = piece.production_order_id || (await read(supabase.from('production_pieces').select('id,production_order_id').eq('id', piece.id).limit(1), sectorId, signal)).data?.[0]?.production_order_id;
+  if (!orderId) return null;
+  const { data: found } = await read(supabase.from('production_pieces').select(PIECE).eq('production_order_id', orderId)
+    .eq('pcp_import_batch_id', moduleKey.batch_id).order('id', { ascending: true }).limit(ORDER_PIECES_MAX + 1), sectorId, signal);
+  if ((found?.length || 0) > ORDER_PIECES_MAX) throw new Error(`Pedido com mais de ${ORDER_PIECES_MAX} peças; a montagem não é exibida.`);
+  // A reposição ocupa o lugar da original: fica só uma das duas, a que está aberta.
+  const open = physicalTraceabilityCode(piece), pieces = [piece, ...(found || []).filter(item => item.id !== piece.id && !item.is_replacement && physicalTraceabilityCode(item) !== open)];
+  const codes = [...new Set(pieces.map(physicalTraceabilityCode).filter(Boolean))], chunks = [];
+  for (let i = 0; i < codes.length; i += ORDER_CHUNK) chunks.push(codes.slice(i, i + ORDER_CHUNK));
+  const rows = (await Promise.all(chunks.map(async keys => (await read(supabase.from('pcp_import_rows').select('batch_id,barcode_normalized,row_number,raw_cells')
+    .eq('batch_id', moduleKey.batch_id).in('barcode_normalized', keys).limit(ORDER_CHUNK * 2), sectorId, signal)).data || []))).flat()
+    // Confere pela própria linha: mesmo pedido e mesmo cliente/ambiente.
+    .filter(row => String(row.raw_cells?.[28] ?? '').trim() === moduleKey.order && String(row.raw_cells?.[1] ?? '').trim() === moduleKey.customer_context);
+  const rowByCode = new Map(rows.map(row => [row.barcode_normalized, row]));
+  // A carga só complementa o título: sem permissão ou sem carga, a montagem continua.
+  const load = await read(supabase.from('pcp_order_load_assignments').select('load_code').eq('batch_id', moduleKey.batch_id).eq('order_number', moduleKey.order).limit(1), sectorId, signal)
+    .then(({ data }) => data?.[0]?.load_code || null, cause => { if (signal?.aborted) throw cause; return null; });
+  return { pieces: pieces.filter(item => rowByCode.has(physicalTraceabilityCode(item))), rowByCode, load };
 }
 
