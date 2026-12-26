@@ -76,8 +76,8 @@ const PRODUCTS = [
  * Linhas de porta e frente. `placement` diz em que borda o puxador fica: "abertura" segue a posição
  * da porta (inferior = borda de cima, superior = borda de baixo, porta alta = lateral) e "deitada" é
  * sempre a borda de cima ou de baixo. `half` é a meia cava: da abertura até a metade da largura.
- * A foto das portas prontas (dez/2026) prova
- * a porta inferior e a meia cava; superior e porta alta são dedução, a confirmar. `section` é o corte do
+ * A foto das portas prontas prova a porta inferior e a meia cava; superior e porta alta foram
+ * confirmadas pela produção em 26/12/2026. `section` é o corte do
  * perfil em `pieceShape.mjs`: só tem nome quando foi medido; enquanto for null o 3D marca a borda e não escava nada.
  */
 const LINES = [
@@ -240,7 +240,7 @@ export function placeIdentity(identity, { cups = [], handleFace = null, dimensio
   if (handle && !handle.none) {
     if (handleFace && (!handle.axis || handle.axisProof || EDGES[handle.axis].includes(handleFace))) placed.handleFace = { face: handleFace, proof: 'desenho' };
     else if (handle.axis && hinges && placed.hingeFace && EDGES[handle.axis].includes(placed.hingeFace.face)) placed.handleFace = { face: opposite(placed.hingeFace.face), proof: 'dobradiças do desenho' };
-    else if (handle.axis === 'G') placed.handleFace = { face: handle.edge === 'de baixo' ? 'X-' : 'X+', proof: handle.axisProof && identity.position === 'inferior' ? handle.axisProof : 'estimado' };
+    else if (handle.axis === 'G') placed.handleFace = { face: handle.edge === 'de baixo' ? 'X-' : 'X+', proof: handle.axisProof && identity.position ? handle.axisProof : 'estimado' };
   }
   return placed;
 }

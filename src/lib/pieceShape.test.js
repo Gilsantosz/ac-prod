@@ -78,6 +78,12 @@ describe('corte da cava e do chanfro', () => {
     expect(identityReferences(described, dims, { shape: pieceShape(described, dims) })[0]).toMatchObject({ label: 'Meia cava', dashed: false });
   });
 
+  it('porta superior sem dobradiças lidas: a cava de baixo é regra confirmada, não estimativa', () => {
+    const dims = [696, 311.5, 18], described = describePiece(piece('PTA SUP ESQ 2D SORRENTO LINEAR CINZA', dims, 'CORTAR-BORDEAR-FURAR-SORRENTO'), dims, []), shape = pieceShape(described, dims);
+    expect(Object.fromEntries(identityFacts(described, shape)).Cava).toMatch(/borda de baixo \(X−\) · pela posição da porta/);
+    expect(identityReferences(described, dims, { shape }).find(item => item.key === 'handle')).toMatchObject({ dashed: false });
+  });
+
   it('meia cava: o sólido perde metade do corte, com o canto da fresa arredondado', () => {
     const dims = [356, 696, 18], { geometry, issues } = build('FR DE GAV SORRENTO MEIA CAVA VERDE FLORESTA', dims, 'CORTAR-BORDEAR-SORRENTO');
     expect(issues).toEqual([]);
