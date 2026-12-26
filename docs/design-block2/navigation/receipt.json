@@ -3,10 +3,9 @@
   "synthetic_transport": true,
   "pages": [
     "/pcp/historico",
-    "/relatorio-producao-manual"
+    "/relatorio-producao-manual",
+    "/baixa-manual"
   ],
-  "history_integrated_in_pcp": true,
-  "history_sidebar_removed": true,
   "page_errors": [],
   "business_writes": []
 }
