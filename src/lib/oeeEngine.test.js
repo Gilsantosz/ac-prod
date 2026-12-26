@@ -31,6 +31,13 @@ describe('OEE com os registros do sistema', () => {
     expect(overall.oee).toBeCloseTo(72);
     expect(overall.notes).toEqual([OEE_NOTES.no_stops, OEE_NOTES.no_rejects]);
   });
+  it('registro que não pôde ser lido deixa a conta estimada, com o aviso, na célula e no total', () => {
+    const model = run([entry()], { stops: [stop()], unavailable: ['rejects'] });
+    for (const row of [model.overall, model.cells[0]]) {
+      expect(row.estimated).toBe(true);
+      expect(row.notes[0]).toBe('Não foi possível ler as peças reprovadas: a conta saiu sem esses registros.');
+    }
+  });
   it('usa o dia do relatório manual com as paradas e reprovas do sistema', () => {
     const { overall } = run([entry({ source: 'manual_daily_report' })], { stops: [stop()] });
     expect(overall.availability).toBeCloseTo(90);
