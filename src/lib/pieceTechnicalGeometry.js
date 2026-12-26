@@ -166,7 +166,7 @@ function windowsDrawn(box, cavities) {
   const inside = cavities.filter(({ op }) => op.type === 'pocket' && op.through).map(item => ({ ...item, over: overlap(box, item.box) })).filter(({ over }) => over[0] > 0 && over[1] > 0);
   return inside.reduce((sum, { over }) => sum + over[0] * over[1], 0) >= (box[2] - box[0]) * (box[3] - box[1]) / 4 ? inside : [];
 }
-/** Canal do desenho: corre pelo menos metade do comprimento e passa pela mesma faixa. */
+/** Canal do desenho: corre pelo menos metade do comprimento e pisa na mesma faixa. Um canal de 25 mm não cabe no vão de 20 mm, então sempre pisa. */
 const channelDrawn = (box, cavities, length) => cavities.some(item => { const [along, across] = overlap(box, item.box); return !item.op.through && along >= length / 2 && across > 0; });
 function cutterGeometry(op, dimensions) {
   const frame = technicalFaceFrame(op.face, dimensions), normal = new THREE.Vector3(...frame.normal);

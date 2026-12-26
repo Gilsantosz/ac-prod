@@ -15,7 +15,7 @@
 import { normalizeDescription } from './pieceDescriptionText.mjs';
 import { curveRadii, hasCurvedProfile } from './pieceCurve.mjs';
 
-export const PIECE_IDENTITY_VERSION = 'identidade-3';
+export const PIECE_IDENTITY_VERSION = 'identidade-4';
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 const has = (text, pattern) => pattern.test(text);
 
@@ -76,8 +76,8 @@ const PRODUCTS = [
  * Linhas de porta e frente. `placement` diz em que borda o puxador fica: "abertura" segue a posição
  * da porta (inferior = borda de cima, superior = borda de baixo, porta alta = lateral) e "deitada" é
  * sempre a borda de cima ou de baixo. `half` é a meia cava: da abertura até a metade da largura.
- * A foto das portas prontas (dez/2026) prova
- * a porta inferior e a meia cava; superior e porta alta são dedução, a confirmar. `section` é o corte do
+ * A foto das portas prontas prova a porta inferior e a meia cava; superior e porta alta foram
+ * confirmadas pela produção em 26/12/2026. `section` é o corte do
  * perfil em `pieceShape.mjs`: só tem nome quando foi medido; enquanto for null o 3D marca a borda e não escava nada.
  */
 const LINES = [
@@ -171,7 +171,6 @@ export function identifyPiece({ name, route = '', cavaColor = '', programs = nul
   if (id === 'gallardo-zero-vidro') result.fill = 'vidro';
   if (id === 'gallardo-travessa') result.notes.push('Cortada com 135 mm: rende duas travessas de 65 mm.');
   if (id === 'porta-pivotante') result.notes.push('Gira num pivô: não leva dobradiça de caneco.');
-  if (id === 'porta-pivotante' || id === 'chapa-pivotante') result.pending.push('posição do pivô');
   return result;
 }
 
@@ -229,6 +228,8 @@ export function placeIdentity(identity, { cups = [], handleFace = null, dimensio
   const cupFace = cups.length && cups.every(cup => cup.face === cups[0].face) ? cups[0].face : null;
   const placed = { hingeFace: null, handleFace: null, openingFace: null, front: { side: cupFace === 'A' ? 'B' : 'A', proof: cupFace ? 'dobradiças do desenho' : 'estimado' } };
   const { hinges, handle } = identity;
+  // Maranello sem canecos: o único programa é o A e o chanfro dele fica atrás, logo a frente é a face B.
+  if (!cupFace && handle?.line === 'maranello') placed.front = { side: 'B', proof: 'chanfro atrás' };
   if (hinges?.drilled && cups.length && dimensions) {
     const faces = EDGES[hinges.along], size = dimensions[hinges.along === 'F' ? 1 : 0], across = cup => hinges.along === 'F' ? cup.y : cup.x;
     const near = cups.filter(cup => across(cup) < size / 2).length;
@@ -240,7 +241,7 @@ export function placeIdentity(identity, { cups = [], handleFace = null, dimensio
   if (handle && !handle.none) {
     if (handleFace && (!handle.axis || handle.axisProof || EDGES[handle.axis].includes(handleFace))) placed.handleFace = { face: handleFace, proof: 'desenho' };
     else if (handle.axis && hinges && placed.hingeFace && EDGES[handle.axis].includes(placed.hingeFace.face)) placed.handleFace = { face: opposite(placed.hingeFace.face), proof: 'dobradiças do desenho' };
-    else if (handle.axis === 'G') placed.handleFace = { face: handle.edge === 'de baixo' ? 'X-' : 'X+', proof: handle.axisProof && identity.position === 'inferior' ? handle.axisProof : 'estimado' };
+    else if (handle.axis === 'G') placed.handleFace = { face: handle.edge === 'de baixo' ? 'X-' : 'X+', proof: handle.axisProof && identity.position ? handle.axisProof : 'estimado' };
   }
   return placed;
 }
@@ -297,12 +298,16 @@ export function identityReferences({ identity, placement, alignment }, dimension
     const { face, proof } = placement.handleFace, cut = shape?.cuts?.find(item => item.face === face) || null, reachIn = Math.min(cut ? cut.width : finite(handleWidth) && handleWidth > 0 ? handleWidth : HANDLE_BAND_MM, half[edge(face).axis]);
     // Com o corte já feito na peça, a referência é só o contorno, na face em que ele abre.
     const from = cut ? cut.span[0] - half[1 - edge(face).axis] : -half[1 - edge(face).axis], to = cut ? cut.span[1] - half[1 - edge(face).axis] : half[1 - edge(face).axis], height = cut?.side === 'B' ? -z : z;
-    out.push({ key: 'handle', kind: 'band', tone: 'handle', label: `${identity.handle.half ? 'Meia cava' : `${identity.handle.kind === 'cava' ? 'Cava' : 'Puxador'} ${identity.handle.label}`}${proof === 'estimado' ? ' (confira a borda)' : ''}`, dashed: proof === 'estimado', outline: Boolean(cut),
+    out.push({ key: 'handle', kind: 'band', tone: 'handle', label: `${identity.handle.half ? 'Meia cava' : `${identity.handle.kind === 'cava' ? 'Cava' : 'Puxador'} ${identity.handle.label}`}${cut?.kind === 'chanfro' ? ', atrás da porta' : ''}${proof === 'estimado' ? ' (confira a borda)' : ''}`, dashed: proof === 'estimado', outline: Boolean(cut),
       corners: [point(face, from, 0, height), point(face, to, 0, height), point(face, to, reachIn, height), point(face, from, reachIn, height)], face, depth: thickness, anchor: cut ? point(face, (from + to) / 2, Math.min(cut.width + reach * .08, half[edge(face).axis]), height) : point(face, from + (to - from) * .86, reachIn / 2, height) });
   }
   if (shape?.trim) {
     const [x, y] = [0, 1].map(axis => half[axis] - shape.trim[axis]), lift = z + .3;
     out.push({ key: 'trim', kind: 'outline', tone: 'trim', label: 'Medida acabada, depois do esquadro', points: [[-x, -y, lift], [x, -y, lift], [x, y, lift], [-x, y, lift]], anchor: [-x * .55, -y, lift] });
+  }
+  if (shape?.pivot) {
+    const { face, inset } = shape.pivot, [reachX, trimX] = [half[0], shape.trim?.[0] || 0], at = along => point(face, along, inset, z + .4);
+    out.push({ key: 'pivot', kind: 'line', tone: 'hinge', label: 'Eixo do pivô (confira o lado)', points: [at(trimX - reachX), at(reachX - trimX)], anchor: at(-reachX * .5) });
   }
   if (placement?.hingeFace) {
     const { face } = placement.hingeFace, span = half[1 - edge(face).axis];
