@@ -113,6 +113,14 @@
 @media (max-width:700px) {
   .oee-hero { grid-template-columns:minmax(0,1fr); justify-items:center; padding:22px 18px; } .oee-hero-main { width:100%; } .oee-hero-factors { grid-template-columns:minmax(0,1fr); gap:14px; } .oee-hero-factors > div { display:grid; grid-template-columns:1fr auto; align-items:center; column-gap:10px; } .oee-hero-factors dd { margin:0; text-align:right; } .oee-factor-track { grid-column:1/-1; margin-top:7px; }
   .oee-span button { flex:1; }
+  /* Filtros em duas colunas e áreas da Qualidade numa linha só: o resultado aparece na primeira tela. */
+  .report-oee-page .oee-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .report-oee-page .oee-actions > div:first-child { display:contents; }
+  .report-oee-page .oee-actions .oee-span { grid-column:2; grid-row:1; }
+  .report-oee-page .oee-actions > div:last-child { grid-column:1/-1; } .report-oee-page .oee-actions > div:last-child > * { flex:1; }
+  .report-oee-page .oee-actions > div:first-child > div { min-width:0; padding-inline:12px; } .report-oee-page .oee-actions > div:first-child > div:not(:first-child) { padding:0; }
+  .report-oee-page .reference-quality-tabs { flex-wrap:nowrap; width:100%; overflow-x:auto; scrollbar-width:none; } .report-oee-page .reference-quality-tabs a { flex:none; }
+  .report-oee-page .oee-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px; }
   .oee-card { padding:16px; } .oee-cascade li { grid-template-columns:1fr auto; gap:6px 12px; } .oee-cascade-track { grid-column:1/-1; grid-row:2; height:18px; } .oee-machines li { grid-template-columns:auto 1fr; } .oee-machines .oee-bars { grid-column:1/-1; } .oee-trend { gap:6px; } .oee-trend li { font-size:11.5px; }
 }
 @media (prefers-reduced-motion:reduce) { .oee-ring, .oee-skeleton span { animation:none; } .oee-cascade-track i { transition:none; } }

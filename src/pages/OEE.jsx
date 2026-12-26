@@ -95,7 +95,7 @@ export default function OEE() {
         description="Quanto do tempo planejado virou peça boa, e onde o resto se perdeu."
         icon={Gauge}
         actions={
-          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+          <div className="oee-actions flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
             <DashboardFilters filters={filters} setFilters={setFilters} cells={cells} />
             <div role="group" aria-label="Período do OEE" className="oee-span">{[['day', 'Dia'], ['week', '7 dias']].map(([value, label]) => <button key={value} type="button" aria-pressed={filters.span === value} onClick={() => setFilters((current) => ({ ...current, span: value }))}>{label}</button>)}</div>
             <div className="w-full sm:w-auto shrink-0 flex gap-2">
