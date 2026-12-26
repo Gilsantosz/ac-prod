@@ -131,9 +131,9 @@ export function pieceShape(described, dimensions) {
       const strips = `${channels.count} réguas de ${PAILEO_STRIP_MM} × ${PAILEO_STRIP_THICKNESS_MM} mm`;
       shape.grooves = channels.grooves;
       shape.layers = [layer(`Chapa de ${mm(thickness)} mm com ${channels.count} canais`, thickness, 0, { self: true }), layer(strips, PAILEO_STRIP_THICKNESS_MM, thickness - channels.depth, { strips: channels.centers, strip: PAILEO_STRIP_MM, always: true })];
-      shape.facts.push(['Canais', `${channels.count} canais no comprimento, um a cada ${PAILEO_PITCH_MM} mm, com uma régua dentro de cada um · ${COMPOSED}`]);
-      shape.pending.push(`profundidade do canal (desenhada com ${channels.depth} mm)`, 'lado da régua que fica para fora (desenhada com 30 mm de frente)');
-      if (identity.product === 'paileo-edit') shape.pending.push('medida das réguas do Edit (não vêm no PCP: desenhadas iguais às do Paileo)');
+      shape.facts.push(['Canais', `${channels.count} canais de ${channels.depth} mm de fundo no comprimento, um a cada ${PAILEO_PITCH_MM} mm, com uma régua dentro de cada um · ${COMPOSED}`]);
+      shape.pending.push('lado da régua que fica para fora (desenhada com 30 mm de frente)');
+      if (identity.product === 'paileo-edit') shape.pending.push('medida do canal e das réguas do Edit (não vêm no PCP: desenhados iguais aos do Paileo)');
       if (!channels.exact) shape.pending.push('posição do primeiro canal');
     }
   }

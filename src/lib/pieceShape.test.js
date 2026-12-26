@@ -193,7 +193,9 @@ describe('Paileo e Paileo Edit', () => {
     expect([shape.layers[1].strips[0], shape.layers[1].strips[9]]).toEqual([22.5, 427.5]);
     const bars = slabGeometryFor(shape.layers[1], dims); bars.computeBoundingBox();
     expect(bars.boundingBox.max.y - bars.boundingBox.min.y).toBeCloseTo(435, 3); expect(volume(bars)).toBeCloseTo(10 * 30 * 25 * dims[0], -2);
-    expect(shape.pending.join(' ')).toMatch(/profundidade do canal/);
+    // Fundo de 5 mm confirmado para o Paileo; o Edit segue a mesma medida até alguém conferir.
+    expect(shape.facts.find(([name]) => name === 'Canais')[1]).toMatch(/10 canais de 5 mm de fundo/);
+    expect(/medida do canal/.test(shape.pending.join(' '))).toBe(/EDIT/.test(name)); expect(shape.pending.join(' ')).toMatch(/lado da régua/);
   });
 
   it('o canal lido do desenho vale mais que o desenhado pela regra', () => {
