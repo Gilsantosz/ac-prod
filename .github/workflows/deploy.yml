@@ -128,6 +128,7 @@ jobs:
           node tests/database/leoflow-consultation-readable-lots.test.mjs
           node tests/database/readable-lots-transaction-cache.test.mjs
           node tests/database/readable-lots-fast-rule.test.mjs
+          node tests/database/read-speed.test.mjs
           node tests/admin-completion-metrics/batch-keyed-reads.mjs
           node tests/database/dashboard-cache-ttl.test.mjs
           node tests/database/production-machine-goals.test.mjs
