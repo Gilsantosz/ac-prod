@@ -6,7 +6,7 @@ import { RATE_SOURCES, formatNumber, stageLabel, unitLabel } from "@/lib/capacit
 import { goalUrl, staffingUrl } from "@/components/people/capacity/ShiftActions";
 
 const covered = (machine) => Number(machine.coverage) >= 0.999;
-/** no_goal: sem taxa; waiting: posto novo, sem meta e sem equipe; short: falta gente; ok. */
+/** no_goal: sem taxa; waiting: sem ninguém escalado e sem meta própria, fica fora da divisão da meta da célula; short: falta gente; ok. */
 function situation(machine) {
   if (machine.rate_source === "sem_equipe") return "waiting";
   if (machine.rate_source === "sem_taxa") return "no_goal";
@@ -15,7 +15,7 @@ function situation(machine) {
 const LABELS = {
   short: (m) => (Number(m.coverage) > 0 ? `${formatNumber(Number(m.coverage) * 100)}% coberta` : "Sem operador"),
   no_goal: () => "Sem meta",
-  waiting: () => "Posto novo, sem equipe",
+  waiting: () => "Sem equipe",
   ok: () => "Coberta",
 };
 const RANK = { short: 0, no_goal: 1, waiting: 2, ok: 3 };

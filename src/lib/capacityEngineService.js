@@ -600,7 +600,7 @@ export function summarizeBoard(board) {
     nominalLine,
     loss,
     piecesPerCover: Number(board?.pieces_per_cover || 380),
-    // Posto novo, sem meta e sem equipe, ainda não faz parte do turno: não conta como máquina parada.
+    // Sem ninguém escalado e sem meta própria, o posto não faz parte do turno: não conta como máquina parada.
     staffed: machines.filter((m) => m.rate_source !== "sem_equipe"),
     uncovered: machines.filter((m) => Number(m.scheduled_minutes) > 0 && Number(m.coverage) < 1 && m.rate_source !== "sem_equipe"),
     missingRate: machines.filter((m) => m.rate_source === "sem_taxa"),
