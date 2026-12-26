@@ -201,12 +201,15 @@ describe('Paileo e Paileo Edit', () => {
   it('o canal lido do desenho vale mais que o desenhado pela regra', () => {
     const dims = [740, 450, 15], name = 'PAINEL PAILEO EDIT 450X740X15 740X450X15X450MM ITAPUA';
     const known = { face: true, path: true, width: true, depth: true, through: true, end_style: true };
-    const own = { id: 'r1', type: 'slot', face: 'A', path: [[50, 225], [690, 225]], width: 20, depth: 7, through: false, end_style: 'square', state: 'validated', source: 'desenho', confirmed: known };
+    const own = { id: 'r1', type: 'slot', face: 'A', path: [[50, 225], [690, 225]], width: 25, depth: 7, through: false, end_style: 'square', state: 'validated', source: 'desenho', confirmed: known };
     const document = { schema_version: 1, state: 'validated', validation: { validated: true }, frame: { confirmed: true, source: 'desenho' }, operations: [own] };
     const drawn = buildPieceTechnicalGeometry(piece(name, dims, ''), document), ruled = buildPieceTechnicalGeometry(piece(name, dims, ''), undefined);
     // O canal do desenho ocupa o lugar dos dois vizinhos; os outros oito continuam.
     expect(drawn.appliedOperationIds).toEqual(['r1']); expect(drawn.geometry.userData.shapeIds).toHaveLength(8);
-    expect(740 * 450 * 15 - volume(drawn.geometry)).toBeCloseTo(640 * 20 * 7 + 8 * 25 * 5 * 740, -1);
+    expect(740 * 450 * 15 - volume(drawn.geometry)).toBeCloseTo(640 * 25 * 7 + 8 * 25 * 5 * 740, -1);
+    // Um rasgo estreito no vão entre dois canais é outra usinagem: os dez continuam.
+    const beside = buildPieceTechnicalGeometry(piece(name, dims, ''), { ...document, operations: [{ ...own, width: 12 }] });
+    expect(beside.appliedOperationIds).toEqual(['r1']); expect(beside.geometry.userData.shapeIds).toHaveLength(10);
     expect(ruled.geometry.userData.shapeIds).toHaveLength(10);
   });
 
