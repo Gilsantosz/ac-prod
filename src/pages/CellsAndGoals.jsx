@@ -64,6 +64,7 @@ import MonthlyGoalsManager from '@/components/monthlygoals/MonthlyGoalsManager';
 import { format, addDays, subDays, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
+import { withoutThousands } from '@/lib/brNumber';
 import { supabase } from '@/lib/supabaseClient';
 import { Link, useSearchParams } from 'react-router-dom';
 import { groupOperatorsByCells } from '@/lib/selectedSectorPresentation';
@@ -1408,7 +1409,7 @@ export default function CellsAndGoals({ embedded = false }) {
                   type="number"
                   step="any"
                   value={gTarget}
-                  onChange={(e) => setGTarget(e.target.value)}
+                  onChange={(e) => setGTarget(withoutThousands(e.target.value))}
                   placeholder="Ex: 150"
                   className="rounded-xl border-border/60 h-10 text-sm bg-transparent font-bold"
                   required
@@ -1422,7 +1423,7 @@ export default function CellsAndGoals({ embedded = false }) {
                   type="number"
                   step="any"
                   value={gCapacity}
-                  onChange={(e) => setGCapacity(e.target.value)}
+                  onChange={(e) => setGCapacity(withoutThousands(e.target.value))}
                   placeholder="Ex: 150"
                   className="rounded-xl border-border/60 h-10 text-sm bg-transparent font-bold"
                 />

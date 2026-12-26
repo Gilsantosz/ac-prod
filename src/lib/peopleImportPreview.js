@@ -1,3 +1,4 @@
+import { decodeCsv } from "@/lib/csvText";
 import {
   assertSafeImportFile,
   assertWorksheetBounds,
@@ -583,7 +584,7 @@ export async function readPeopleImportFile(file) {
   const XLSX = await import("xlsx");
   const content =
     extension === "csv"
-      ? new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+      ? decodeCsv(bytes)
       : bytes;
   // Macros and embedded VBA are not read or executed. Formula caches remain pending review.
   const book = XLSX.read(content, {

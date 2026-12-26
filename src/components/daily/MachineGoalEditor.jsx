@@ -1,4 +1,5 @@
 import { friendlyErrorMessage } from '@/lib/friendlyErrors';
+import { withoutThousands } from '@/lib/brNumber';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -28,7 +29,7 @@ export default function MachineGoalEditor({ canEdit = false }) {
   const current = useMemo(() => effectiveMachineGoals(goals, today()), [goals]);
   const names = useMemo(() => new Map(machines.map((machine) => [machine.id, machine])), [machines]);
   const change = (field) => (event) => setForm((value) => {
-    const next = { ...value, [field]: event.target.value };
+    const next = { ...value, [field]: event.target.type === 'number' ? withoutThousands(event.target.value) : event.target.value };
     if (field === 'machine_id') {
       const machine = names.get(event.target.value);
       next.metric_unit = normalizeProductionUnit(machine?.metric_unit, value.metric_unit);

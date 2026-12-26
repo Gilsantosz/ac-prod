@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Factory, Gauge, Target, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import { withoutThousands } from '@/lib/brNumber';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -84,7 +85,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     // Só ao abrir: edições do formulário não devem ser sobrescritas por recargas.
   }, [open, machine?.id]);
   useEffect(() => { setUseMachines(cell?.goal_mode === 'machines'); }, [cell?.id, cell?.goal_mode, open]);
-  const change = (key) => (event) => { if (key === 'target') setFixedTargets(null); if (key === 'name' || key === 'cell') setProblem(null); setForm((value) => ({ ...value, [key]: event.target.value })); };
+  const change = (key) => (event) => { if (key === 'target') setFixedTargets(null); if (key === 'name' || key === 'cell') setProblem(null); setForm((value) => ({ ...value, [key]: event.target.type === 'number' ? withoutThousands(event.target.value) : event.target.value })); };
   const unit = normalizeProductionUnit(form.unit, 'pieces');
   const hoursOf = (owner, index) => Number(owner?.[MACHINE_SHIFTS[index][1]]) || 0;
   // Turno desligado: a meta por hora continua guardada na régua dele, para quando voltar a rodar.

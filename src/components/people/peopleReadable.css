@@ -17,7 +17,7 @@
   .people-reference-status-origins a { display: inline-flex; align-items: center; min-height: 24px; }
   table th { font-size: 11.5px; } table td { font-size: 12px; }
   .lf-reference-description { font-size: 13px; }
-  .lf-reference-actions button { font-size: 12.5px; }
+  .lf-reference-actions button { font-size: 12px; }
   .people-absence-kpi-head { flex-wrap: wrap; }
 }
 .leoflow-workspace.leoflow-workspace.leoflow-workspace :is(.cells-goals-page, .cells-goals-embedded, .people-reference-page) {
@@ -37,6 +37,7 @@
     .b3-pager-controls button, .capacity-legend button, td > div > button[aria-pressed], .people-secondary-section > summary, .people-month-grid > button { min-height: 40px; }
     .operator-list-actions button, .people-vacation-action-menu { min-width: 40px; }
     select, input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]) { min-height: 40px; }
+    .people-capacity-period input { min-height: 0; } /* o campo já ocupa a caixa de 40 px do período */
     /* Conteúdo pequeno por desenho (caixa, chave, link): a área de toque cresce sem mexer no visual. */
     input:is([type="checkbox"], [type="radio"]) { width: 20px; height: 20px; }
     .b3-cell-actions > button, .people-profile-link, .people-notice-more, .people-hours-switch, button[role="switch"], .people-reference-summary-card > header > a, .people-decision-section-title > a, .people-absence-setup > a,

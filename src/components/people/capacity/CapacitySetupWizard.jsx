@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { withoutThousands } from '@/lib/brNumber';
 import { Check, ChevronLeft, ChevronRight, Loader2, Save, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -287,7 +288,7 @@ function TypesStep({ draft, update, usedTypeKeys }) {
                     {UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
                   </select>
                 </td>
-                <td className="p-2"><input aria-label={`Taxa de ${type.name}`} type="number" min="0" step="any" placeholder="pela meta" className={`${field} w-28`} value={type.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.types[index].rate_per_hour = e.target.value; return d; })} /></td>
+                <td className="p-2"><input aria-label={`Taxa de ${type.name}`} type="number" min="0" step="any" placeholder="pela meta" className={`${field} w-28`} value={type.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.types[index].rate_per_hour = withoutThousands(e.target.value); return d; })} /></td>
                 <td className="p-2"><input aria-label={`Pessoas por máquina em ${type.name}`} type="number" min="1" max="20" className={`${field} w-16`} value={type.crew_required} onChange={(e) => update((d) => { d.types[index].crew_required = e.target.value; return d; })} /></td>
                 <td className="p-2 tabular-nums text-muted-foreground">{draft.machines.filter((m) => m.included && m.type_key === type.key).length}{!usedTypeKeys.has(type.key) && " (sem uso)"}</td>
               </tr>
@@ -327,7 +328,7 @@ function MachinesStep({ draft, update }) {
                       {draft.types.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
                     </select>
                   </td>
-                  <td className="p-2"><input aria-label={`Taxa de ${machine.name}`} type="number" min="0" step="any" placeholder={type?.rate_per_hour ? String(type.rate_per_hour) : "do tipo"} className={`${field} w-24`} value={machine.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.machines[index].rate_per_hour = e.target.value; return d; })} /></td>
+                  <td className="p-2"><input aria-label={`Taxa de ${machine.name}`} type="number" min="0" step="any" placeholder={type?.rate_per_hour ? String(type.rate_per_hour) : "do tipo"} className={`${field} w-24`} value={machine.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.machines[index].rate_per_hour = withoutThousands(e.target.value); return d; })} /></td>
                   <td className="p-2"><input aria-label={`Pessoas em ${machine.name}`} type="number" min="1" max="20" placeholder={String(type?.crew_required ?? 1)} className={`${field} w-16`} value={machine.crew_required ?? ""} onChange={(e) => update((d) => { d.machines[index].crew_required = e.target.value; return d; })} /></td>
                 </tr>
               );
