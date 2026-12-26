@@ -530,7 +530,9 @@
 .cells-goals-embedded .b3-cells-header-controls { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; width: 100%; }
 
 /* Cadastro de máquina/posto: seções numeradas e resumo do que vai ser salvo sempre à vista. */
-.machine-form { display:grid; gap:14px; }
+/* Coluna que pode encolher e nome que quebra: posto com nome comprido não empurra os campos para fora da janela no celular. */
+.machine-form { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.machine-form :is(p,strong,small) { overflow-wrap:anywhere; }
 .machine-section { min-width:0; display:grid; gap:12px; margin:0; padding:16px; border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); }
 .machine-section > legend { float:left; display:flex; align-items:center; gap:8px; width:100%; padding:0; font-size:14.5px; font-weight:700; letter-spacing:-.01em; }
 .machine-section > legend > svg { color:hsl(var(--muted-foreground)); }
