@@ -359,8 +359,8 @@ export default function ReplacementPage() {
           </div>
           {kpis?.delayed > 0 && <button type="button" onClick={showDelayed} className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas · filtrar</button>}
         </div>
-        <div className="lf-replacement-filters grid gap-3 text-xs xl:grid-cols-[minmax(0,2.8fr)_1fr_1fr_1fr]">
-          <div className="min-w-0"><p className="mb-1.5 font-semibold text-muted-foreground">Pesquisar por</p><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
+        <div className={`lf-replacement-filters grid gap-3 text-xs ${activeTab === 'completed' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} xl:grid-cols-[minmax(0,2.8fr)_1fr_1fr_1fr]`}>
+          <div className="min-w-0 sm:col-span-full xl:col-span-1"><p className="mb-1.5 font-semibold text-muted-foreground">Pesquisar por</p><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
           <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">
             Status
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">
@@ -375,7 +375,7 @@ export default function ReplacementPage() {
               <option value="all">Todas</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option>
             </select>
           </label>
-          {activeTab === 'completed' && <div className="grid grid-cols-2 gap-2">
+          {activeTab === 'completed' && <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-[2fr_3fr] xl:col-span-1 xl:grid-cols-2">
             <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Ano<select aria-label="Ano do histórico" value={historyYear} onChange={event => { setHistoryYear(Number(event.target.value)); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">{Array.from({ length: 6 }, (_, index) => currentYear - index).map(year => <option key={year} value={year}>{year}</option>)}</select></label>
             <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Mês da produção<select aria-label="Mês da produção" value={historyMonth} onChange={event => { setHistoryMonth(event.target.value); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground"><option value="all">Todos os meses</option>{REPLACEMENT_MONTHS.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}</select></label>
           </div>}
