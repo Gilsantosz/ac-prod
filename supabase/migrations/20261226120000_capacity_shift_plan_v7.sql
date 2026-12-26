@@ -3,7 +3,7 @@
 --      Antes, cadastrar um posto numa célula de duas máquinas derrubava a capacidade dela em um terço.
 --   2. Etapa sem meta na unidade dela não aparece mais como gargalo (a linha já não contava com ela).
 --   3. cap_shift_plan_v1: quem está escalado, ausente ou já remanejado no turno, para a tela montar o plano e desfazer.
---   4. A mesma pessoa não pode ser remanejada além dos minutos do turno.
+--   4. A mesma pessoa não pode ser remanejada além dos minutos do turno, contando a hora extra do dia.
 --   5. Máquina com o mesmo nome na mesma célula é recusada em português, mesmo com maiúscula, acento ou espaço diferente.
 -- Reversão: supabase/rollbacks/20261226120000_capacity_shift_plan_v7.sql
 SET LOCAL lock_timeout = '3s';
@@ -224,13 +224,19 @@ CREATE FUNCTION private.cap_reallocation_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $function$
 DECLARE available numeric; used numeric;
 BEGIN
-  SELECT greatest(0, w.window_minutes - w.break_minutes) INTO available FROM private.cap_shift_windows(NEW.sector_id, NEW.work_date, NEW.work_date) w
-    WHERE w.shift_code = NEW.shift_code LIMIT 1;
+  -- o turno mais a hora extra do dia: a do setor e a maior entre as duas máquinas da troca
+  SELECT greatest(0, w.window_minutes - w.break_minutes) + coalesce((SELECT sum(e.minutes_delta) FROM public.cap_calendar_exceptions e
+        WHERE e.sector_id = NEW.sector_id AND e.work_date = NEW.work_date AND e.kind = 'hora_extra' AND (e.shift_code IS NULL OR e.shift_code = NEW.shift_code) AND e.machine_id IS NULL), 0)
+      + coalesce((SELECT max(x.extra) FROM (SELECT sum(e.minutes_delta) AS extra FROM public.cap_calendar_exceptions e
+        WHERE e.sector_id = NEW.sector_id AND e.work_date = NEW.work_date AND e.kind = 'hora_extra' AND (e.shift_code IS NULL OR e.shift_code = NEW.shift_code)
+          AND e.machine_id IN (NEW.from_machine_id, NEW.to_machine_id) GROUP BY e.machine_id) x), 0)
+    INTO available FROM private.cap_shift_windows(NEW.sector_id, NEW.work_date, NEW.work_date) w WHERE w.shift_code = NEW.shift_code LIMIT 1;
   IF available IS NULL THEN RETURN NEW; END IF;
   SELECT coalesce(sum(r.minutes), 0) INTO used FROM public.cap_reallocations r
     WHERE r.sector_id = NEW.sector_id AND r.work_date = NEW.work_date AND r.shift_code = NEW.shift_code AND r.operator_id = NEW.operator_id AND r.id <> NEW.id;
   -- um minuto de folga por arredondamento
-  IF used > 0 AND used + NEW.minutes > available + 1 THEN RAISE EXCEPTION 'CAP_ALREADY_MOVED'; END IF;
+  IF NEW.minutes > available + 1 THEN RAISE EXCEPTION 'CAP_MOVE_TOO_LONG'; END IF;
+  IF used + NEW.minutes > available + 1 THEN RAISE EXCEPTION 'CAP_ALREADY_MOVED'; END IF;
   RETURN NEW;
 END $function$;
 REVOKE ALL ON FUNCTION private.cap_reallocation_guard() FROM PUBLIC;

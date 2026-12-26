@@ -16,7 +16,7 @@ import OeeLossCascade from '@/components/oee/OeeLossCascade';
 import { OeeCells, OeeMachines, OeeMissing, OeeStops, OeeTrend } from '@/components/oee/OeeBreakdown';
 import OeeReportButton from '@/components/oee/OeeReportButton';
 import '@/components/oee/oee.css';
-import { oeeModel } from '@/lib/oeeMetrics';
+import { OEE_FACT_LABELS, oeeModel } from '@/lib/oeeMetrics';
 import { summarizeOeeGroups } from '@/lib/oeeEngine';
 import { fetchOeeFacts } from '@/lib/oeeFacts';
 import { fetchProductionReportSnapshot } from '@/lib/reports/productionReportData';
@@ -24,7 +24,6 @@ import { fetchDashboardYearBounds } from '@/lib/dashboardData';
 import { useAuth } from '@/lib/AuthContext';
 import QualitySectionNavigation from '@/components/quality/QualitySectionNavigation';
 
-const FACT_LABELS = { stops: 'as paradas', rejects: 'as peças reprovadas', machines: 'as máquinas', machineGoals: 'a capacidade das máquinas' };
 const daysBefore = (date, days) => { const day = new Date(`${date}T12:00:00Z`); day.setUTCDate(day.getUTCDate() - days); return day.toISOString().slice(0, 10); };
 
 export default function OEE() {
@@ -123,7 +122,7 @@ export default function OEE() {
           ) : (
             <div className="oee-grid">
               <OeeHero overall={model.overall} openStops={model.openStops} restDay={model.overall.totalGroups === 0 && model.groups.length > 0 && model.groups.every((group) => ['non_workday', 'unplanned'].includes(group.status))} scope={`${periodLabel} · ${filters.shift === 'all' ? 'todos os turnos' : filters.shift} · ${filters.cell === 'all' ? 'todas as células' : filters.cell}`} />
-              {model.unavailable.length > 0 && <p role="alert" className="oee-card" data-wide="true">Não foi possível ler {model.unavailable.map((name) => FACT_LABELS[name]).join(', ')}. O OEE abaixo saiu sem esses registros.</p>}
+              {model.unavailable.length > 0 && <p role="alert" className="oee-card" data-wide="true">Não foi possível ler {model.unavailable.map((name) => OEE_FACT_LABELS[name]).join(', ')}. O OEE abaixo saiu sem esses registros.</p>}
               <OeeLossCascade overall={model.overall} />
               <OeeStops rows={model.stopsByReason} openStops={model.openStops} />
               <OeeTrend days={days} />

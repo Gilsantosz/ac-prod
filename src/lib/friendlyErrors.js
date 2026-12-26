@@ -53,6 +53,7 @@ const CODES = {
   HR_SUPERVISOR_ADMIN_REQUIRED: 'Só um administrador pode definir o gestor nesta importação.',
   HR_VACATION_CHANGE_REASON_REQUIRED: 'Informe o motivo da mudança nas férias.',
   CAP_ALREADY_MOVED: 'Esta pessoa já foi remanejada para este posto neste dia e turno. Atualize o painel para ver a escala nova.',
+  CAP_MOVE_TOO_LONG: 'Este remanejamento passa do tempo do turno. Atualize o painel e tente de novo.',
   CAP_ACCESS_DENIED: 'Seu perfil não tem permissão para esta ação de capacidade neste setor.',
   TIMECARD_INVALID: 'A leitura do cartão de ponto não pôde ser salva. Confira os arquivos e tente de novo.',
   TIMECARD_NOT_FOUND: 'Esta leitura do cartão de ponto não existe mais. Atualize a página.',

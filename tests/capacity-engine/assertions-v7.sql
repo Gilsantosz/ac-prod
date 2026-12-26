@@ -62,12 +62,36 @@ DO $$ DECLARE d date := pg_temp.day(5); r jsonb; p jsonb; body jsonb; rid uuid :
     PERFORM public.cap_command_v1(gen_random_uuid(), 'reallocation', 'save', body, NULL);
     RAISE EXCEPTION 'aceitou a mesma pessoa duas vezes no turno';
   EXCEPTION WHEN OTHERS THEN ASSERT SQLERRM = 'CAP_ALREADY_MOVED', SQLERRM; END;
+  BEGIN
+    PERFORM public.cap_command_v1(gen_random_uuid(), 'reallocation', 'save', body || '{"operator_id":"a0000000-0000-0000-0000-0000000000a2","minutes":1440}'::jsonb, NULL);
+    RAISE EXCEPTION 'aceitou uma troca maior que o turno';
+  EXCEPTION WHEN OTHERS THEN ASSERT SQLERRM = 'CAP_MOVE_TOO_LONG', SQLERRM; END;
   PERFORM public.cap_command_v1(gen_random_uuid(), 'reallocation', 'delete', jsonb_build_object('id', p->'moves'->0->>'id', 'to_machine_id', p->'moves'->0->>'to_machine_id'), (p->'moves'->0->>'revision')::integer);
   ASSERT public.cap_shift_plan_v1(d, 'T1')->'moves' = '[]'::jsonb, 'desfeito';
   r := public.cap_command_v1(gen_random_uuid(), 'absence', 'save', jsonb_build_object('operator_id', 'a0000000-0000-0000-0000-0000000000a1', 'kind', 'folga', 'start_date', d, 'days', 1, 'status', 'confirmada'), NULL);
   p := public.cap_shift_plan_v1(d, 'T1');
   ASSERT p->'absent' = '["a0000000-0000-0000-0000-0000000000a1"]'::jsonb AND p::text !~ 'folga', 'ausente, sem o motivo: ' || p::text;
 END $$;
+-- Hora extra do dia conta no limite: a do setor e a da máquina da troca; a de outra máquina, não.
+RESET ROLE;
+DO $$ DECLARE d date := pg_temp.day(5); s uuid := '11111111-1111-1111-1111-111111111111'; o uuid := 'a0000000-0000-0000-0000-0000000000a1'; m1 uuid := 'e3000000-0000-0000-0000-000000000020'; m2 uuid := 'e3000000-0000-0000-0000-000000000071';
+  other uuid; turno integer; BEGIN
+  SELECT (w.window_minutes - w.break_minutes)::integer INTO turno FROM private.cap_shift_windows(s, d, d) w WHERE w.shift_code = 'T1';
+  SELECT machine_id INTO other FROM public.cap_machines WHERE sector_id = s AND machine_id NOT IN (m1, m2) LIMIT 1;
+  INSERT INTO public.cap_reallocations(sector_id, work_date, shift_code, operator_id, from_machine_id, to_machine_id, minutes) VALUES (s, d, 'T1', o, m1, m2, turno);
+  INSERT INTO public.cap_calendar_exceptions(sector_id, work_date, shift_code, machine_id, kind, minutes_delta) VALUES (s, d, 'T1', other, 'hora_extra', 60);
+  BEGIN
+    INSERT INTO public.cap_reallocations(sector_id, work_date, shift_code, operator_id, from_machine_id, to_machine_id, minutes) VALUES (s, d, 'T1', o, m1, m2, 60);
+    RAISE EXCEPTION 'hora extra de outra máquina valeu na troca';
+  EXCEPTION WHEN OTHERS THEN ASSERT SQLERRM = 'CAP_ALREADY_MOVED', SQLERRM; END;
+  INSERT INTO public.cap_calendar_exceptions(sector_id, work_date, shift_code, machine_id, kind, minutes_delta) VALUES (s, d, 'T1', m2, 'hora_extra', 60);
+  INSERT INTO public.cap_reallocations(sector_id, work_date, shift_code, operator_id, from_machine_id, to_machine_id, minutes) VALUES (s, d, 'T1', o, m1, m2, 60);
+  INSERT INTO public.cap_calendar_exceptions(sector_id, work_date, shift_code, machine_id, kind, minutes_delta) VALUES (s, d, NULL, NULL, 'hora_extra', 30);
+  INSERT INTO public.cap_reallocations(sector_id, work_date, shift_code, operator_id, from_machine_id, to_machine_id, minutes) VALUES (s, d, 'T1', o, m1, m2, 30);
+  ASSERT (SELECT sum(minutes) FROM public.cap_reallocations WHERE work_date = d AND operator_id = o) = turno + 90, 'hora extra aceita';
+  DELETE FROM public.cap_reallocations WHERE work_date = d AND operator_id = o; DELETE FROM public.cap_calendar_exceptions WHERE work_date = d AND kind = 'hora_extra';
+END $$;
+SET ROLE authenticated;
 DO $$ BEGIN PERFORM public.cap_shift_plan_v1(NULL, 'T1'); RAISE EXCEPTION 'aceitou sem dia'; EXCEPTION WHEN OTHERS THEN ASSERT SQLERRM = 'CAP_INVALID_COMMAND', SQLERRM; END $$;
 RESET ROLE;
 SET test.perms = '{}';
