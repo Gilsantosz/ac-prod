@@ -136,6 +136,7 @@ export default function CellsAndGoals({ embedded = false }) {
 
   // Modais de máquina
   const [machineDialogOpen, setMachineDialogOpen] = useState(false);
+  const [openCell, setOpenCell] = useState(null);
   const [editingMachine, setEditingMachine] = useState(null);
   const [machineDefaultCell, setMachineDefaultCell] = useState('');
   const [machineInitial, setMachineInitial] = useState(null);
@@ -234,7 +235,7 @@ export default function CellsAndGoals({ embedded = false }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('operators')
-        .select('*')
+        .select('*, machine_assignments:operator_machine_assignments(machine_id, active)')
         .order('name');
       if (error) throw error;
       return data || [];
@@ -773,7 +774,7 @@ export default function CellsAndGoals({ embedded = false }) {
               )}
             </div>
           ) : cellView === 'list' ? (
-            <CellsCatalogReference cells={filteredCells} machines={machines} operators={operators} canEditTeam={canEditTeam} machineGoals={machineGoals} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={cell => { if (confirm(`Deseja realmente excluir a célula "${cell.name}"? Isso pode impactar máquinas e metas associadas.`)) mutationDeleteCell.mutate(cell.id); }} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={openMachineDelete} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
+            <CellsCatalogReference cells={filteredCells} machines={machines} operators={operators} canEditTeam={canEditTeam} openCell={openCell} machineGoals={machineGoals} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={cell => { if (confirm(`Deseja realmente excluir a célula "${cell.name}"? Isso pode impactar máquinas e metas associadas.`)) mutationDeleteCell.mutate(cell.id); }} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={openMachineDelete} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
           ) : (
             <div className="cells-card-grid">
               {filteredCells.map((c) => {
@@ -1331,7 +1332,7 @@ export default function CellsAndGoals({ embedded = false }) {
         machine={editingMachine} defaultCell={machineDefaultCell} initial={machineInitial} cells={activeCells} machines={machines} goals={machineGoals} cellGoals={effectiveGoals} canEdit={canEdit}
         createMachine={guardMutation(createWorkstation)} updateMachine={guardMutation(updateWorkstation)} updateCellMode={guardMutation(updateCell)}
         team={team} saveTeam={guardTeam(saveWorkstationTeam)} onEditExisting={openEditMachineDialog}
-        onSaved={refreshAfterMachine} />
+        onSaved={(result) => { if (result?.cell) setOpenCell({ id: result.cell }); return refreshAfterMachine(result); }} />
 
       {/* DIÁLOGO MODAL: EDITAR META DIÁRIA */}
       <Dialog open={goalDialogOpen && canEdit} onOpenChange={setGoalDialogOpen}>

@@ -142,4 +142,50 @@ describe('cadastro único de máquina', () => {
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('p2', expect.objectContaining({ cell_name: 'Separação' })));
     expect(mocks.goal).not.toHaveBeenCalled();
   });
+
+  describe('repetido, sem meta e com equipe', () => {
+    const operators = [['a', 'Ana Prado'], ['b', 'Bento Sá']].map(([id, name]) => ({ id, name, shift: '1º Turno', active: true, primary_cell_id: null, primary_machine_id: null, cell_assignments: [], machine_assignments: [] }));
+    const fill = (name) => fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: name } });
+
+    it('nome repetido é avisado antes de gravar e leva ao cadastro que já existe', () => {
+      const onEditExisting = vi.fn(), off = { ...machines[0], active: false };
+      view({ defaultCell: 'Bordo', machines: [off], onEditExisting });
+      fill('  HOMAG   1 ');
+      expect(screen.getByRole('alert')).toHaveTextContent('Homag 1 já está cadastrada em Bordo, fora de uso.');
+      expect(screen.getByRole('button', { name: 'Cadastrar' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Abrir e pôr em uso' }));
+      expect(onEditExisting).toHaveBeenCalledWith(off);
+      expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it('posto sem meta entra só com o nome e já leva a equipe', async () => {
+      const saveTeam = vi.fn(async () => ({ saved: [operators[0]], failed: [] })), onSaved = vi.fn();
+      view({ defaultCell: 'Bordo', team: { operators }, saveTeam, onSaved });
+      fill('Conferência');
+      fireEvent.click(screen.getByRole('button', { name: /Ana Prado/ }));
+      expect(screen.getByText(/sem meta própria · 1 pessoa/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+      await waitFor(() => expect(saveTeam).toHaveBeenCalledWith(expect.objectContaining({ cellId: 'bordo', machineId: 'new', add: [{ id: 'a', principal: true }], remove: [] })));
+      expect(mocks.goal).not.toHaveBeenCalled();
+      expect(mocks.toast.success).toHaveBeenCalledWith('Conferência cadastrada em Bordo. Equipe: 1 pessoa.');
+      expect(onSaved).toHaveBeenCalledWith({ team: true, cell: 'bordo' });
+    });
+
+    it('se parte da equipe falhar, o posto fica salvo, a janela explica e salvar de novo não duplica', async () => {
+      const saveTeam = vi.fn().mockResolvedValueOnce({ saved: [operators[0]], failed: [{ operator: operators[1], message: 'Este colaborador é de outra equipe.' }] }).mockResolvedValueOnce({ saved: [operators[1]], failed: [] });
+      const onOpenChange = vi.fn();
+      view({ defaultCell: 'Bordo', team: { operators }, saveTeam, onOpenChange });
+      fill('Conferência');
+      fireEvent.click(screen.getByRole('button', { name: /Ana Prado/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Bento Sá/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Conferência foi salva, mas a equipe ficou incompleta. Bento Sá: Este colaborador é de outra equipe.');
+      expect(onOpenChange).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+      await waitFor(() => expect(saveTeam).toHaveBeenCalledTimes(2));
+      expect(saveTeam.mock.calls[1][0].add).toEqual([{ id: 'b', principal: true }]);
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+      expect(mocks.update).toHaveBeenCalledWith('new', expect.objectContaining({ name: 'Conferência' }));
+    });
+  });
 });

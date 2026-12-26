@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { createWorkstation, findSameWorkstation, updateCell, updateWorkstation } from '@/lib/cellsGoalsService';
 import { friendlyErrorMessage } from '@/lib/friendlyErrors';
-import { saveWorkstationTeam } from '@/lib/workstationTeam';
+import { saveWorkstationTeam, workstationTeam } from '@/lib/workstationTeam';
 import WorkstationTeamField from './WorkstationTeamField';
 import { Link } from 'react-router-dom';
 import { effectiveMachineGoals, hoursFromCapacity, saveMachineGoal } from '@/lib/machineGoals';
@@ -104,6 +104,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
   });
   const active = MACHINE_SHIFTS.map((_, index) => hoursOf(cell, index) > 0);
   // Mesmo nome na mesma célula (maiúscula, acento e espaço não contam): avisa antes de gravar e leva ao cadastro que existe.
+  const teamSize = team ? workstationTeam(team.operators, machine?.id || createdId.current).filter(({ operator }) => !teamChange.remove.includes(operator.id)).length + teamChange.add.length : 0;
   const twin = cell && form.name.trim() ? findSameWorkstation(machines, { name: form.name, cell_name: cell.name }, [machine?.id, createdId.current]) || problem?.existing || null : null;
   const visible = (values) => values.map((value, index) => active[index] ? value : null);
   const preview = { target: visible(shiftValues('target', 'target', (index) => hoursOf(cell, index))), real: visible(shiftValues('real', 'capacity', (index) => hoursOf(cell, index))),
@@ -175,7 +176,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
       const entered = teamChange.add.length ? ` Equipe: ${teamChange.add.length} ${teamChange.add.length === 1 ? 'pessoa' : 'pessoas'}.` : '';
       toast.success(`${machine ? `${name} atualizada.` : `${name} cadastrada em ${cell.name}.`}${entered}`);
       onOpenChange(false);
-      await onSaved?.({ team: teamChanged > 0 });
+      await onSaved?.({ team: teamChanged > 0, cell: cell.id });
     } catch (error) {
       const message = friendlyErrorMessage(error, 'Não foi possível salvar a máquina.');
       const created = !machine && createdId.current;
@@ -192,9 +193,9 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
         <DialogTitle className="font-bold text-foreground">{machine ? `Editar ${machine.name}` : 'Nova máquina/posto'}</DialogTitle>
         <DialogDescription className="text-xs text-muted-foreground">Cadastre uma máquina ou um posto de trabalho sem máquina. Informe a capacidade por hora e veja como fica a meta em cada turno.</DialogDescription>
       </DialogHeader>
-      <form onSubmit={save} className="min-w-0 space-y-5 pt-2" aria-label="Cadastro de máquina ou posto">
-        <fieldset className="min-w-0 space-y-3" disabled={!canEdit || saving}>
-          <legend className="flex items-center gap-2 text-sm font-semibold"><Factory className="size-4" aria-hidden="true" />1. Máquina/Posto e célula</legend>
+      <form onSubmit={save} className="machine-form min-w-0 pt-2" aria-label="Cadastro de máquina ou posto">
+        <fieldset className="machine-section" disabled={!canEdit || saving}>
+          <legend><b className="machine-step" aria-hidden="true">1</b><Factory className="size-4" aria-hidden="true" />Máquina/Posto e célula</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs font-semibold">Célula produtiva
               <select aria-label="Célula da máquina" className={control} value={form.cell} onChange={change('cell')} required>
@@ -216,8 +217,8 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
             <Switch aria-label="Em uso" checked={form.active} onCheckedChange={(value) => setForm((current) => ({ ...current, active: value }))} /></label>
         </fieldset>
 
-        <fieldset className="min-w-0 space-y-3" disabled={!canEdit || saving}>
-          <legend className="flex items-center gap-2 text-sm font-semibold"><Gauge className="size-4" aria-hidden="true" />2. Capacidade produtiva por hora ({getUnitLabel(unit)})<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
+        <fieldset className="machine-section" disabled={!canEdit || saving}>
+          <legend><b className="machine-step" aria-hidden="true">2</b><Gauge className="size-4" aria-hidden="true" />Capacidade produtiva por hora ({getUnitLabel(unit)})<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
           {!machine && form.nominal === '' && form.real === '' && form.target === '' && <p className="rounded-lg bg-muted/60 p-2 text-xs text-muted-foreground">Posto sem meta própria? Deixe em branco. {hasOwnGoal ? <>Vale a meta da célula {cell.name} ({shiftList(ownGoals)} {getUnitLabel(unit)}), e o posto só entra na conta da capacidade quando tiver alguém na equipe.</> : 'Ele fica cadastrado para a coleta e a escala, e a meta pode ser informada depois.'}</p>}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs font-semibold">Capacidade nominal/h<Input aria-label="Capacidade nominal por hora" type="number" min="0" step="any" value={form.nominal} onChange={change('nominal')} placeholder="Catálogo do fabricante" /></label>
@@ -239,8 +240,8 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
             {hoursFromCapacity(cell) && <> As horas vêm de <Link className="font-semibold text-primary underline" to={capacityUrl({ aba: 'configurar' })} onClick={() => onOpenChange(false)}>Capacidade &gt; Configurar &gt; Turnos</Link>.</>}</p>
         </fieldset>
 
-        {cell && <fieldset className="min-w-0 space-y-2 rounded-lg border p-3" disabled={!canEdit || saving}>
-          <legend className="flex items-center gap-2 px-1 text-sm font-semibold"><Target className="size-4" aria-hidden="true" />3. Meta da célula {cell.name}</legend>
+        {cell && <fieldset className="machine-section" disabled={!canEdit || saving}>
+          <legend><b className="machine-step" aria-hidden="true">3</b><Target className="size-4" aria-hidden="true" />Meta da célula {cell.name}</legend>
           <p className="text-sm">Como as {othersCount + (form.active ? 1 : 0)} máquinas/postos em uso nesta célula trabalham?</p>
           <label className="flex items-start gap-2 text-sm"><input type="radio" name="cell-goal-mode" className="mt-1" aria-label="Em sequência: vale a meta da célula" checked={!useMachines} onChange={() => setUseMachines(false)} />
             <span>Em sequência, a mesma peça passa por todos<small className="block text-xs text-muted-foreground" aria-label="Meta própria da célula">{hasOwnGoal
@@ -251,14 +252,15 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
           {!useMachines && othersCount > 0 && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">Na sequência, lance a produção da célula só no último posto. Se cada etapa precisa do próprio apontamento, use uma célula por etapa: a mesma peça lançada em três postos da mesma célula conta três vezes.</p>}
         </fieldset>}
 
-        {team && cell && <fieldset className="min-w-0 space-y-2 rounded-lg border p-3" disabled={!canEdit || saving}>
-          <legend className="flex items-center gap-2 px-1 text-sm font-semibold"><Users className="size-4" aria-hidden="true" />4. Equipe do posto<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
+        {team && cell && <fieldset className="machine-section" disabled={!canEdit || saving}>
+          <legend><b className="machine-step" aria-hidden="true">4</b><Users className="size-4" aria-hidden="true" />Equipe do posto<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
           <p className="text-xs text-muted-foreground">Quem entra aqui já fica liberado na coleta desta célula e na escala da Capacidade, no turno do cadastro dele.</p>
           <WorkstationTeamField operators={team.operators} loading={team.loading} error={team.error} machineId={machine?.id || createdId.current} machineName={form.name.trim()} value={teamChange} onChange={setTeamChange} disabled={!canEdit || saving} />
         </fieldset>}
 
         {problem?.message && !twin && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{problem.message}</p>}
-        <div className="flex justify-end gap-2 border-t pt-4">
+        <div className="machine-footer">
+          <p aria-live="polite">{form.name.trim() && cell ? <><strong>{form.name.trim()}</strong> em {cell.name} · {form.target !== '' ? `meta ${fmtNumber(Number(form.target))} ${getUnitLabel(unit)}/h` : 'sem meta própria'}{team ? ` · ${teamSize} ${teamSize === 1 ? 'pessoa' : 'pessoas'}` : ''}{form.active ? '' : ' · fora de uso'}</> : 'Escolha a célula e dê um nome ao posto.'}</p>
           <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancelar</Button>
           {canEdit && <Button type="submit" disabled={saving || Boolean(twin)}>{saving ? 'Salvando…' : machine ? 'Salvar' : 'Cadastrar'}</Button>}
         </div>

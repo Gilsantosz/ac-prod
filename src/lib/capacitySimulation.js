@@ -198,6 +198,12 @@ function compareProfiles(a, b) {
 const usedPeople = (changes) => new Set(changes.map((change) => change.person));
 const uncovered = (base, count) => base.machines.filter((machine) => machine.nominal != null && machine.perPiece != null && (count.get(machine.id) ?? 0) < machine.crew - 0.001);
 
+// Quem está numa etapa da linha sem meta não entra na sugestão: tirar essa pessoa abre um buraco que a conta não enxerga.
+function hiddenCost(base, person) {
+  const from = base.machines.find((machine) => machine.id === person.machineId);
+  return Boolean(from) && from.nominal == null && (base.fractions[from.stage] > 0 || !Object.keys(base.fractions).length);
+}
+
 /** Melhor pessoa do turno para um posto: a que mais ajuda a linha; empate vai para o maior nível e para quem está livre. */
 export function bestPersonFor(base, changes, machineIds) {
   const used = usedPeople(changes), current = profile(base, changes);
@@ -206,6 +212,7 @@ export function bestPersonFor(base, changes, machineIds) {
     const machine = base.machines.find((item) => item.id === machineId);
     for (const person of base.people) {
       if (person.absent || person.split || used.has(person.id) || person.machineId === machineId) continue;
+      if (hiddenCost(base, person)) continue;
       const level = levelFor(base, person.id, machine);
       if (level < MIN_LEVEL) continue;
       const change = makeChange(base, person.id, machineId);

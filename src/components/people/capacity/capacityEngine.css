@@ -139,11 +139,13 @@
 .shift-table { width:100%; min-width:720px; font-size:13.5px; border-collapse:collapse; }
 .shift-table thead th { padding:0 12px 9px 0; font-size:12.5px; font-weight:600; text-align:left; color:hsl(var(--muted-foreground)); }
 .shift-table tbody tr { border-top:1px solid hsl(var(--border)); } .shift-table tbody th, .shift-table td { padding:9px 12px 9px 0; text-align:left; vertical-align:middle; font-weight:400; }
-.shift-table small { display:block; font-size:12px; color:hsl(var(--muted-foreground)); }
-.shift-machine { display:flex; align-items:center; gap:10px; font-weight:600; } .shift-machine small { font-weight:400; }
+.shift-table small { display:block; font-size:12px; font-weight:400; color:hsl(var(--muted-foreground)); }
+.shift-table tbody th { position:static; background:none; }
+.shift-machine { display:flex; align-items:center; gap:10px; font-size:13.5px; font-weight:600; letter-spacing:0; text-transform:none; color:hsl(var(--foreground)); }
 .shift-pill { display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; color:#7f1d1d; background:#fee2e2; }
 .shift-pill[data-situation=ok] { color:#065f46; background:#d1fae5; } .shift-pill[data-situation=no_goal] { color:#4c1d95; background:#ede9fe; } .shift-pill[data-situation=waiting] { color:#334155; background:#e2e8f0; }
 .shift-delivery { display:grid; gap:5px; min-width:180px; font-variant-numeric:tabular-nums; } .shift-delivery i { height:7px; border-radius:999px; overflow:hidden; background:hsl(var(--muted)); } .shift-delivery b { display:block; height:100%; border-radius:inherit; background:#2271ff; }
+.dark .shift-table a, .dark .shift-plan-done header button { color:#7cb6ff; }
 .shift-table a { display:inline-flex; align-items:center; gap:6px; min-height:36px; font-weight:600; white-space:nowrap; color:hsl(var(--primary)); } .shift-table a:hover { text-decoration:underline; }
 
 /* Lotes no cálculo e plano de corte. */
@@ -300,6 +302,7 @@
   .capacity-lot-list label > input { grid-row:1/3; }
   .capacity-lot-list label > small { text-align:right; }
   .shift-hero .capacity-metric { padding:11px 10px; }
+  .shift-hero .capacity-metric:last-child:nth-child(odd) { grid-column:1/-1; }
   .capacity-metric dt { font-size:11px; }
   .capacity-metric-value { font-size:22px; }
   .capacity-metric-caption { font-size:11px; }

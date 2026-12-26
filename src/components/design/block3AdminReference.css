@@ -149,3 +149,14 @@
 .b3-user-detail-heading{flex-wrap:wrap;}
 .b3-user-delete-button{gap:6px;color:hsl(var(--destructive));border-color:hsl(var(--destructive) / .35);}
 .b3-user-delete-button:hover{background:hsl(var(--destructive) / .08);color:hsl(var(--destructive));}
+/* Equipe do posto na lista de máquinas: iniciais empilhadas, cheias no posto principal e vazadas em quem só está autorizado. */
+.b3-team,.b3-team-add{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:2px 8px 2px 4px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;}
+.b3-team:not(:disabled):hover,.b3-team-add:hover{background:hsl(var(--muted));}.b3-team:focus-visible,.b3-team-add:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:1px;}
+.b3-team>span{display:inline-flex;}.b3-team i{display:grid;place-items:center;width:28px;height:28px;border:2px solid hsl(var(--card));border-radius:999px;font-size:10.5px;font-style:normal;font-weight:700;color:#1d4ed8;background:#dbeafe;}
+.b3-team i+i{margin-left:-6px;}.b3-team i[data-principal=true]{color:#fff;background:#1f5fd6;}.b3-team i[data-more]{color:hsl(var(--foreground));background:hsl(var(--muted));}
+.b3-team-add{padding:2px 12px 2px 10px;border:1px dashed hsl(var(--primary) / .55);color:hsl(var(--primary));}.dark .b3-team-add{color:#8cc0ff;}
+/* Leitura: a lista de células e a de máquinas estavam em 10 e 11 px. */
+.b3-cells-reference .b3-cells-table{font-size:13px;}.b3-cells-reference .b3-cells-table th{font-size:12.5px;}.b3-cells-reference .b3-cells-table .cell-expand-control strong{font-size:14px;}.b3-cells-reference .b3-cells-table .cell-expand-control small{font-size:12px;}
+.b3-cells-reference .b3-cell-machine-expansion header{padding:10px 12px;font-size:13px;font-weight:600;color:hsl(var(--foreground));}.b3-cells-reference .b3-cell-machine-expansion header button{height:34px;padding-inline:12px;font-size:12.5px;}
+.b3-cells-reference .b3-nested-machines td{font-size:13px;}.b3-cells-reference .b3-nested-machines th{font-size:12px;}.b3-cells-reference .b3-nested-machines tbody tr:hover td{background:hsl(var(--primary) / 4%);}
+.b3-cells-reference .b3-cells-catalog-filters input,.b3-cells-reference .b3-cells-catalog-filters>span{font-size:13px;}.b3-cells-reference .cells-kpi-card p,.b3-cells-reference .b3-kpi-caption,.b3-cells-reference .cells-tab{font-size:13px;}

@@ -52,7 +52,7 @@ export function LineHolders({ flow, setup, date, shiftCode, canManage }) {
         {noRate.map((stage) => (
           <li key={stage.stage_code} data-reason="no_rate">
             <span className="shift-rank" aria-hidden="true">?</span><VisualIcon category="cell" name={stageLabel(stage.stage_code)} className="size-10 rounded-xl" />
-            <div className="shift-holder-text"><strong>{stageLabel(stage.stage_code)}<small>fora da conta</small></strong><p>{stage.covered ? `${stage.covered} de ${stage.posts} postos com gente, mas ` : ""}falta a meta em {unitLabel(stage.unit)}. Sem ela não dá para saber se a etapa segura a linha.</p></div>
+            <div className="shift-holder-text"><strong>{stageLabel(stage.stage_code)}<small>fora da conta</small></strong><p>{stage.covered ? `${stage.covered} de ${stage.posts} postos com gente, mas falta` : "Falta"} a meta em {unitLabel(stage.unit)}. Sem ela não dá para saber se a etapa segura a linha.</p></div>
             <div className="shift-holder-gain" />
             <Button asChild size="sm" variant="outline"><Link to={goalUrl(stage.stage_code, setup, date)}><Target className="size-4" aria-hidden="true" />Informar a meta</Link></Button>
           </li>))}

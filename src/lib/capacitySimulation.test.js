@@ -96,6 +96,10 @@ describe("sugestão automática", () => {
     expect(estimateStages(value, full).get("embalagem")).toBe(1000);
     expect(estimateStages(value, full).get("usinagem")).toBe(1500);
   });
+  it("não tira gente de etapa da linha sem meta: o buraco não apareceria na conta", () => {
+    const value = simulationBase({ board, setup: { ...setup, operators: [...setup.operators, { id: "gil", name: "gil", shift_code: "T1" }], staffing: [staff("gil", "serra")], skills: [skill("gil", "embalagem", 4)] } });
+    expect(suggestChanges(value)).toEqual([]);
+  });
   it("sem ninguém habilitado não inventa troca", () => {
     const value = simulationBase({ board, setup: { ...setup, skills: [] }, absent: new Set() });
     expect(suggestChanges(value)).toEqual([]);
