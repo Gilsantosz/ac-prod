@@ -39,6 +39,17 @@ describe('corte da cava e do chanfro', () => {
     expect(742 * 446.5 * 18 - volume(geometry)).toBeCloseTo(12.5 * 12.5 / 2 * 446.5, -1);
   });
 
+  // Produção, 26/12/2026: é por trás que se puxa. No PCP o chanfro sai no programa A, junto com os canecos.
+  it('o chanfro do Maranello fica atrás da porta, na mesma face dos canecos', () => {
+    const route = 'CORTAR-BORDEAR-FURAR-MARANELLO', dims = [742, 446.5, 18], name = 'PTA INF DIR 2D MARANELLO TOPO GIANDUIA';
+    expect(shapeOf(name, dims, route, cups('A')).cuts[0]).toMatchObject({ kind: 'chanfro', side: 'A' });
+    expect(shapeOf(name, dims, route, cups('B')).cuts[0]).toMatchObject({ kind: 'chanfro', side: 'B' });
+    const described = describePiece(piece(name, dims, route), dims, cups('A'));
+    expect(identityReferences(described, dims, { shape: pieceShape(described, dims) }).find(item => item.key === 'handle').label).toMatch(/^Puxador Maranello, atrás da porta/);
+    const drawer = shapeOf('FR DE GAV DIR 2D MARANELLO LONGO OFF WHITE', [152, 586, 18], 'CORTAR-BORDEAR-MARANELLO');
+    expect(drawer.cuts[0].side).toBe('A'); expect(drawer.pending).toEqual([]); expect(Object.fromEntries(drawer.facts)['Corte do puxador']).toMatch(/atrás da porta/);
+  });
+
   it('o corte abre na face oposta aos canecos: a frente da porta', () => {
     expect(shapeOf('PTA DORM DIR 2D SORRENTO LINEAR BRANCO', [742, 446, 18], 'CORTAR-BORDEAR-FURAR-SORRENTO', cups('A')).cuts[0]).toMatchObject({ face: 'Y+', side: 'B' });
     const guess = shapeOf('FR DE GAV SORRENTO LINEAR BRANCO', [180, 900, 18], 'CORTAR-BORDEAR-SORRENTO');
@@ -47,7 +58,7 @@ describe('corte da cava e do chanfro', () => {
 
   it('Sorrento 1100 corta só 1.100 mm e avisa que a altura não está provada', () => {
     const shape = shapeOf('PTA DORM ESQ 5D SORRENTO 1100 PAU FERRO', [2416, 496, 18], 'CORTAR-BORDEAR-FURAR-SORRENTO', cups('A'));
-    expect(shape.cuts[0]).toMatchObject({ span: [658, 1758] }); expect(shape.pending.join(' ')).toMatch(/altura em que a cava começa/);
+    expect(shape.cuts[0]).toMatchObject({ span: [658, 1758] }); expect(shape.pending.join(' ')).toMatch(/inteira ou só de 1100 mm.*duas laterais/);
   });
 
   it('F458 segue só marcada: o formato dela ainda não foi explicado', () => {
@@ -172,6 +183,15 @@ describe('camadas', () => {
   });
 });
 
+describe('porta pivotante', () => {
+  it.each([['PIVOTANTE 2147X30X719MM 2147X719X30X719MM ITAPUA', [2147, 719, 30], 259.5, 1073.5], ['CHAPA PIVOTANTE 6MM 2111X740X6X740MM PADRAO', [2131, 760, 6], 270, 1055.5]])('eixo do pivô a 100 mm da lateral da porta pronta: %s', (name, dims, across, reach) => {
+    const described = describePiece(piece(name, dims, ''), dims, []), shape = pieceShape(described, dims), pivot = identityReferences(described, dims, { shape }).find(item => item.key === 'pivot');
+    expect(pivot.points.map(point => point.slice(0, 2))).toEqual([[-reach, -across], [reach, -across]]);
+    expect(Object.fromEntries(identityFacts(described, shape))).toMatchObject({ Pivô: 'a 100 mm da lateral, em cima e embaixo', 'Falta conferir': expect.stringMatching(/de que lado fica o pivô/) });
+  });
+  it('a Sequenziato não ganha pivô', () => expect(shapeOf('SEQUENZIATO 2425X30X817.5MM', [2425, 817.5, 30]).pivot).toBeNull());
+});
+
 describe('mão-amiga', () => {
   it.each([18, 25])('corte de 45° em um lado longo, em %i mm', thickness => {
     const dims = [100, 1350, thickness], name = `MAO AMIGA 100X1350X${thickness}X1350MM QUALQUER COR`, { geometry, issues } = build(name, dims, 'CORTAR-MARANELLO');
@@ -179,7 +199,8 @@ describe('mão-amiga', () => {
     expect(100 * 1350 * thickness - volume(geometry)).toBeCloseTo(thickness ** 2 / 2 * 1350, -1);
     // Sai cru da máquina: nada de fita no corte.
     expect(geometry.groups.some(group => group.materialIndex === HANDLE_MATERIAL)).toBe(false);
-    expect(Object.fromEntries(identityFacts(describePiece(piece(name, dims, 'CORTAR-MARANELLO'), dims, []), shapeOf(name, dims))).Trava).toMatch(/45° em um lado de 1350 mm/);
+    expect(Object.fromEntries(identityFacts(describePiece(piece(name, dims, 'CORTAR-MARANELLO'), dims, []), shapeOf(name, dims))).Trava).toMatch(/45° na espessura toda, em um lado de 1350 mm/);
+    expect(shapeOf(name, dims).pending).toEqual([]);
   });
 });
 
@@ -193,9 +214,9 @@ describe('Paileo e Paileo Edit', () => {
     expect([shape.layers[1].strips[0], shape.layers[1].strips[9]]).toEqual([22.5, 427.5]);
     const bars = slabGeometryFor(shape.layers[1], dims); bars.computeBoundingBox();
     expect(bars.boundingBox.max.y - bars.boundingBox.min.y).toBeCloseTo(430, 3); expect(volume(bars)).toBeCloseTo(10 * 25 * 30 * dims[0], -2);
-    // Canal de 5 mm e régua em pé confirmados para o Paileo; o Edit segue a mesma medida até alguém conferir.
+    // Canal de 5 mm e régua em pé confirmados pela produção; no Edit só mudam a largura e o comprimento.
     expect(shape.facts.find(([name]) => name === 'Canais')[1]).toMatch(/10 canais de 25 × 5 mm/);
-    expect(shape.pending).toEqual(/EDIT/.test(name) ? [expect.stringMatching(/medida do canal e das réguas do Edit/)] : []);
+    expect(shape.pending).toEqual([]);
   });
 
   it('o canal lido do desenho vale mais que o desenhado pela regra', () => {
