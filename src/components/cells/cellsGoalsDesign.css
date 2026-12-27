@@ -536,6 +536,18 @@
 .machine-section { min-width:0; display:grid; gap:12px; margin:0; padding:16px; border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); }
 .machine-section > legend { float:left; display:flex; align-items:center; gap:8px; width:100%; padding:0; font-size:14.5px; font-weight:700; letter-spacing:-.01em; }
 .machine-section > legend > svg { color:hsl(var(--muted-foreground)); }
+.machine-explain { margin:-4px 0 0; font-size:12.5px; line-height:1.45; color:hsl(var(--muted-foreground)); }
+.machine-hint { display:block; font-size:11.5px; font-weight:400; line-height:1.35; color:hsl(var(--muted-foreground)); }
+.machine-gap { display:inline-flex; align-items:baseline; gap:4px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; color:#065f46; background:#d1fae5; }
+.machine-gap[data-short=true] { color:#9f1239; background:#ffe4e6; } .machine-gap small { font-weight:500; opacity:.8; }
+.dark .machine-gap { color:#a7f3d0; background:rgb(16 185 129 / 18%); } .dark .machine-gap[data-short=true] { color:#fecdd3; background:rgb(244 63 94 / 20%); }
+.machine-compare-short { display:none; }
+@media (max-width:640px) {
+  .machine-compare .machine-compare-nominal, .machine-compare-long { display:none; } .machine-compare-short { display:inline; }
+  .machine-compare :is(th,td) { padding:.5rem .3rem; } .machine-gap { white-space:normal; padding:2px 6px; }
+}
+.machine-short { display:flex; gap:8px; align-items:flex-start; margin:0; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.4; color:#9f1239; background:#fff1f2; border:1px solid #fecdd3; }
+.dark .machine-short { color:#fecdd3; background:rgb(244 63 94 / 12%); border-color:rgb(244 63 94 / 35%); }
 .machine-step { display:grid; place-items:center; width:24px; height:24px; border-radius:999px; font-size:12.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,#2271ff,#0b3fb0); }
 .machine-section:focus-within { border-color:hsl(217 100% 48% / 45%); box-shadow:0 0 0 3px hsl(217 100% 48% / 9%); }
 .machine-footer { position:sticky; bottom:-24px; z-index:2; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; margin:0 -24px -24px; padding:14px 24px; border-top:1px solid hsl(var(--border)); background:hsl(var(--background)); }

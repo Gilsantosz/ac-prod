@@ -40,6 +40,15 @@ export function machineCapacity(machine, cell, goals = [], date = today()) {
 const NO_TEAM_CHANGE = Object.freeze({ add: [], remove: [] });
 const blank = (cellName) => ({ cell: cellName || '', name: '', unit: 'peças', station: '', active: true, nominal: '', real: '', target: '' });
 
+/** Capacidade do turno × meta do turno: folga, falta ou o que ainda não dá para comparar. */
+function Comparison({ capacity, target, nominalOnly, active }) {
+  if (!active) return <span className="text-xs text-muted-foreground">—</span>;
+  if (capacity == null) return <span className="text-xs text-muted-foreground">{target > 0 ? 'falta a capacidade' : '—'}</span>;
+  if (!(target > 0)) return <span className="text-xs text-muted-foreground">sem meta</span>;
+  const gap = capacity - target;
+  return <span className="machine-gap" data-short={gap < -0.005}>{gap < -0.005 ? `faltam ${fmtNumber(-gap)}` : `folga de ${fmtNumber(gap)}`}{nominalOnly ? <small> pela nominal</small> : null}</span>;
+}
+
 /** Metas próprias vigentes da célula por turno, na unidade pedida (null sem meta). */
 export function cellOwnGoals(cellGoals = [], cellName, unit) {
   return MACHINE_SHIFTS.map(([shift]) => {
@@ -78,7 +87,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
       const owner = cells.find((item) => cellKey(item.name) === cellKey(machine.cell_name));
       const { perHour } = machineCapacity(machine, owner, goals);
       const next = { cell: owner?.name || machine.cell_name || '', name: machine.name || '', unit: machine.metric_unit || 'peças', station: machine.station_name || '', active: machine.active !== false,
-        nominal: perHour.nominal == null ? '' : String(perHour.nominal), real: perHour.capacity == null ? '' : String(perHour.capacity), target: perHour.target == null ? '' : String(perHour.target) };
+        nominal: perHour.nominal == null ? '' : String(perHour.nominal), real: perHour.capacity == null ? '' : String(perHour.capacity), target: perHour.target == null || perHour.target === 0 ? '' : String(perHour.target) };
       setForm(next);
       setLoaded(next);
     } else { setForm({ ...blank(defaultCell || cells[0]?.name), ...(initial || {}) }); setLoaded(null); }
@@ -118,6 +127,10 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
   const capacityChanged = !unchanged;
   const keepShifts = Boolean(machine) && !capacityChanged && currentShifts.some((item) => item.target != null);
   const uneven = keepShifts && currentShifts.some((item) => item.target != null && item.hours > 0 && Math.abs(item.target / item.hours - Number(form.target)) > 0.01);
+  const shortShifts = MACHINE_SHIFTS.filter((_, index) => {
+    const capacity = preview.real[index] ?? preview.nominal[index], target = preview.target[index];
+    return active[index] && capacity != null && target > 0 && capacity < target - 0.005;
+  }).map(([shift]) => shift);
   const ownGoals = visible(cellOwnGoals(cellGoals, cell?.name, unit));
   const hasOwnGoal = ownGoals.some((value) => value != null);
   const useCellGoal = () => {
@@ -147,7 +160,6 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     if (twin) return toast.error(`${twin.name} já está cadastrada em ${cell.name}. Abra esse cadastro ou use outro nome.`);
     const numbers = { nominal: Number(form.nominal), real: Number(form.real), target: Number(form.target) };
     const anyCapacity = [form.nominal, form.real, form.target].some((value) => value !== '');
-    if (anyCapacity && form.target === '') return toast.error('Informe a meta por hora (pode ser igual à capacidade real).');
     if (form.target !== '' && !(numbers.target >= 0)) return toast.error('A meta por hora não pode ser negativa.');
     if (form.nominal !== '' && !(numbers.nominal > 0)) return toast.error('A capacidade nominal precisa ser maior que zero.');
     if (form.real !== '' && !(numbers.real > 0)) return toast.error('A capacidade real precisa ser maior que zero.');
@@ -163,8 +175,10 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
       if (anyCapacity && id && capacityChanged) {
         const targets = shiftValues('target', 'target', savedHours), reals = shiftValues('real', 'capacity', savedHours), nominals = shiftValues('nominal', 'nominal', savedHours);
         for (const [index, [shift]] of MACHINE_SHIFTS.entries()) {
-          if (targets[index] == null) continue;
-          await saveGoal({ date: today(), shift, machine_id: id, metric_unit: unit, target: targets[index],
+          // Capacidade sem meta própria grava meta 0 (sem meta): a Capacidade usa a capacidade e compara com a meta da célula.
+          const target = targets[index] ?? (reals[index] != null || nominals[index] != null ? 0 : null);
+          if (target == null) continue;
+          await saveGoal({ date: today(), shift, machine_id: id, metric_unit: unit, target,
             capacity: reals[index] ?? '', nominal_capacity: nominals[index] ?? '',
             target_basis: fixedTargets ? 'shift' : kept('target') ? currentShifts[index]?.basis || 'shift' : 'hour' });
         }
@@ -198,7 +212,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     <DialogContent className="leoflow-design-dialog cells-admin-dialog max-h-[92vh] overflow-y-auto sm:max-w-[720px]">
       <DialogHeader>
         <DialogTitle className="font-bold text-foreground">{machine ? `Editar ${machine.name}` : 'Nova máquina/posto'}</DialogTitle>
-        <DialogDescription className="text-xs text-muted-foreground">Cadastre uma máquina ou um posto de trabalho sem máquina. Informe a capacidade por hora e veja como fica a meta em cada turno.</DialogDescription>
+        <DialogDescription className="text-xs text-muted-foreground">Cadastre uma máquina ou um posto de trabalho sem máquina. A capacidade diz o que a máquina faz; a meta, o que a fábrica precisa. A tela mostra, em cada turno, se a capacidade alcança a meta.</DialogDescription>
       </DialogHeader>
       <form onSubmit={save} className="machine-form min-w-0 pt-2" aria-label="Cadastro de máquina ou posto">
         <fieldset className="machine-section" disabled={!canEdit || saving}>
@@ -225,20 +239,29 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
         </fieldset>
 
         <fieldset className="machine-section" disabled={!canEdit || saving}>
-          <legend><b className="machine-step" aria-hidden="true">2</b><Gauge className="size-4" aria-hidden="true" />Capacidade produtiva por hora ({getUnitLabel(unit)})<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
-          {!machine && form.nominal === '' && form.real === '' && form.target === '' && <p className="rounded-lg bg-muted/60 p-2 text-xs text-muted-foreground">Posto sem meta própria? Deixe em branco. {hasOwnGoal ? <>Vale a meta da célula {cell.name} ({shiftList(ownGoals)} {getUnitLabel(unit)}), e o posto só entra na conta da capacidade quando tiver alguém na equipe.</> : 'Ele fica cadastrado para a coleta e a escala, e a meta pode ser informada depois.'}</p>}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="space-y-1 text-xs font-semibold">Capacidade nominal/h<Input aria-label="Capacidade nominal por hora" type="number" min="0" step="any" value={form.nominal} onChange={change('nominal')} placeholder="Catálogo do fabricante" /></label>
-            <label className="space-y-1 text-xs font-semibold">Capacidade real/h<Input aria-label="Capacidade real por hora" type="number" min="0" step="any" value={form.real} onChange={change('real')} placeholder="O que entrega na prática" /></label>
+          <legend><b className="machine-step" aria-hidden="true">2</b><Gauge className="size-4" aria-hidden="true" />Capacidade da máquina por hora ({getUnitLabel(unit)})<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
+          <p className="machine-explain">O que a máquina consegue fazer, não o que a fábrica precisa. É com ela que a Capacidade confere se a máquina e a equipe escalada alcançam a meta.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs font-semibold">Capacidade nominal/h<Input aria-label="Capacidade nominal por hora" type="number" min="0" step="any" value={form.nominal} onChange={change('nominal')} placeholder="Catálogo do fabricante" />
+              <small className="machine-hint">O máximo do catálogo, sem nenhuma parada.</small></label>
+            <label className="space-y-1 text-xs font-semibold">Capacidade real/h<Input aria-label="Capacidade real por hora" type="number" min="0" step="any" value={form.real} onChange={change('real')} placeholder="O que entrega na prática" />
+              <small className="machine-hint">O que ela entrega numa hora boa da rotina, já com troca de chapa, ajustes e pequenas paradas.</small></label>
+          </div>
+          {form.real === '' && form.nominal !== '' && <p className="rounded-lg bg-muted/60 p-2 text-xs text-muted-foreground">Sem a capacidade real, a Capacidade usa a nominal com o desconto de eficiência do setor.</p>}
+        </fieldset>
+
+        <fieldset className="machine-section" disabled={!canEdit || saving}>
+          <legend><b className="machine-step" aria-hidden="true">3</b><Target className="size-4" aria-hidden="true" />Meta do posto por hora ({getUnitLabel(unit)})<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
+          <p className="machine-explain">O compromisso de produção: quanto a fábrica precisa que este posto entregue. Não muda a capacidade da máquina.</p>
+          {!machine && form.target === '' && <p className="rounded-lg bg-muted/60 p-2 text-xs text-muted-foreground">Posto sem meta própria? Deixe em branco. {hasOwnGoal ? <>Vale a meta da célula {cell.name} ({shiftList(ownGoals)} {getUnitLabel(unit)}), e o posto só entra na conta da capacidade quando tiver alguém na equipe.</> : 'Ele fica cadastrado para a coleta e a escala, e a meta pode ser informada depois.'}</p>}
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs font-semibold">Meta/h<Input aria-label="Meta por hora" type="number" min="0" step="any" value={form.target} onChange={change('target')} placeholder="Compromisso de produção" /></label>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {form.real !== '' && form.target === '' && <Button type="button" size="sm" variant="outline" onClick={() => setForm((value) => ({ ...value, target: value.real }))}>Usar a capacidade real como meta</Button>}
             {hasOwnGoal && !useMachines && !fixedTargets && ownGoals.some((value, index) => value != null && value !== preview.target[index])
-              && <Button type="button" size="sm" variant="outline" onClick={useCellGoal}>Usar a meta da célula ({shiftList(ownGoals)})</Button>}
+              && <div className="flex items-end"><Button type="button" size="sm" variant="outline" onClick={useCellGoal}>Usar a meta da célula ({shiftList(ownGoals)})</Button></div>}
           </div>
-          <div className="overflow-x-auto"><table className="w-full text-left text-sm" aria-label="Valores por turno da máquina"><thead><tr className="text-xs text-muted-foreground"><th className="p-1.5 font-medium">Turno</th><th className="p-1.5 font-medium">Horas</th><th className="p-1.5 font-medium">Meta</th><th className="p-1.5 font-medium">Cap. real</th><th className="p-1.5 font-medium">Cap. nominal</th></tr></thead>
-            <tbody>{MACHINE_SHIFTS.map(([shift, hoursKey], index) => <tr key={shift} className="border-t"><td className="p-1.5">{shift}</td><td className="p-1.5 tabular-nums">{active[index] || !hoursFromCapacity(cell) ? `${fmtNumber(cell?.[hoursKey])}h` : <span className="text-xs text-muted-foreground">Turno inativo</span>}</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.target[index])}</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.real[index])}</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.nominal[index])}</td></tr>)}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="machine-compare w-full text-left text-sm" aria-label="Valores por turno da máquina"><thead><tr className="text-xs text-muted-foreground"><th className="p-1.5 font-medium">Turno</th><th className="p-1.5 font-medium">Horas</th><th className="machine-compare-nominal p-1.5 font-medium">Cap. nominal</th><th className="p-1.5 font-medium">Cap. real</th><th className="p-1.5 font-medium">Meta</th><th className="p-1.5 font-medium"><span className="machine-compare-long">Capacidade × meta</span><span className="machine-compare-short">Situação</span></th></tr></thead>
+            <tbody>{MACHINE_SHIFTS.map(([shift, hoursKey], index) => <tr key={shift} className="border-t"><td className="p-1.5">{shift}</td><td className="p-1.5 tabular-nums">{active[index] || !hoursFromCapacity(cell) ? `${fmtNumber(cell?.[hoursKey])}h` : <span className="text-xs text-muted-foreground">Turno inativo</span>}</td><td className="machine-compare-nominal p-1.5 tabular-nums">{fmtNumber(preview.nominal[index])}</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.real[index])}</td><td className="p-1.5 tabular-nums">{fmtNumber(preview.target[index] || null)}</td><td className="p-1.5"><Comparison capacity={preview.real[index] ?? preview.nominal[index]} nominalOnly={preview.real[index] == null && preview.nominal[index] != null} target={preview.target[index]} active={active[index]} /></td></tr>)}</tbody></table></div>
+          {shortShifts.length > 0 && <p role="status" className="machine-short"><AlertTriangle className="size-4 shrink-0" aria-hidden="true" /><span>Com a equipe completa, a máquina não alcança a meta no {shortShifts.join(' e no ')}. Para bater a meta, precisa de mais uma máquina, mais horas ou uma meta revista.</span></p>}
           <p className="text-xs text-muted-foreground">{fixedTargets
             ? 'A meta é a mesma da célula em cada turno, sem arredondar por hora. Vale a partir de hoje.'
             : keepShifts
@@ -248,7 +271,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
         </fieldset>
 
         {cell && <fieldset className="machine-section" disabled={!canEdit || saving}>
-          <legend><b className="machine-step" aria-hidden="true">3</b><Target className="size-4" aria-hidden="true" />Meta da célula {cell.name}</legend>
+          <legend><b className="machine-step" aria-hidden="true">4</b><Target className="size-4" aria-hidden="true" />Meta da célula {cell.name}</legend>
           <p className="text-sm">Como as {othersCount + (form.active ? 1 : 0)} máquinas/postos em uso nesta célula trabalham?</p>
           <label className="flex items-start gap-2 text-sm"><input type="radio" name="cell-goal-mode" className="mt-1" aria-label="Em sequência: vale a meta da célula" checked={!useMachines} onChange={() => setUseMachines(false)} />
             <span>Em sequência, a mesma peça passa por todos<small className="block text-xs text-muted-foreground" aria-label="Meta própria da célula">{hasOwnGoal
@@ -261,7 +284,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
 
         {team && cell && !form.active && <p className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">Posto fora de uso: ligue “Em uso” para montar a equipe dele.</p>}
         {team && cell && form.active && <fieldset className="machine-section" disabled={!canEdit || saving}>
-          <legend><b className="machine-step" aria-hidden="true">4</b><Users className="size-4" aria-hidden="true" />Equipe do posto<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
+          <legend><b className="machine-step" aria-hidden="true">5</b><Users className="size-4" aria-hidden="true" />Equipe do posto<span className="text-xs font-normal text-muted-foreground">opcional</span></legend>
           <p className="text-xs text-muted-foreground">Quem entra aqui já fica liberado na coleta desta célula e na escala da Capacidade, no turno do cadastro dele.</p>
           <WorkstationTeamField operators={team.operators} loading={team.loading} error={team.error} machineId={machine?.id || createdId.current} machineName={form.name.trim()} value={teamChange} onChange={setTeamChange} disabled={!canEdit || saving} />
         </fieldset>}

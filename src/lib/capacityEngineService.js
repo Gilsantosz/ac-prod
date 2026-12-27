@@ -575,7 +575,12 @@ export function formatNumber(value, digits = 0) {
 
 // ---------------------------------------------------------------- painel do turno
 export const STAGE_LABELS = Object.freeze({ corte: "Corte", colagem: "Colagem de borda", furacao: "Furação", usinagem: "Usinagem", separacao: "Separação", montagem_de_modulo: "Montagem de módulo", embalagem: "Embalagem" });
-export const RATE_SOURCES = Object.freeze({ meta_turno: "meta da máquina", meta_celula: "meta da célula", maquina: "taxa da máquina", tipo: "taxa do tipo", sem_taxa: "sem meta", sem_equipe: "posto sem meta e sem equipe" });
+// De onde vem o ritmo da máquina. meta_turno e meta_celula só aparecem antes da etapa 8 do banco, quando o ritmo saía da meta.
+export const RATE_SOURCES = Object.freeze({ capacidade_real: "capacidade real", capacidade_nominal: "nominal × eficiência", maquina: "taxa própria", tipo: "taxa do tipo",
+  sem_taxa: "sem capacidade", sem_equipe: "posto sem equipe", meta_turno: "pela meta da máquina", meta_celula: "pela meta da célula" });
+/** Máquina que, mesmo com a equipe completa, faz menos que a meta do posto. */
+export const belowGoal = (machine) => machine.rate_source !== "sem_equipe" && Number(machine.target) > 0 && machine.nominal_capacity != null
+  && Number(machine.nominal_capacity) < Number(machine.target) * 0.995;
 // Etapa criada a partir de uma célula (montagem_de_modulo) aparece como texto comum.
 export const stageLabel = (code) => STAGE_LABELS[code] ?? String(code ?? "").replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 export const unitLabel = (unit) => UNITS.find((u) => u.value === unit)?.label ?? "peças";
@@ -604,6 +609,7 @@ export function summarizeBoard(board) {
     staffed: machines.filter((m) => m.rate_source !== "sem_equipe"),
     uncovered: machines.filter((m) => Number(m.scheduled_minutes) > 0 && Number(m.coverage) < 1 && m.rate_source !== "sem_equipe"),
     missingRate: machines.filter((m) => m.rate_source === "sem_taxa"),
+    belowGoal: machines.filter(belowGoal),
   };
 }
 

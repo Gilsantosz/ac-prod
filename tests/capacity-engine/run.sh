@@ -19,6 +19,8 @@ migration6="$root/supabase/migrations/20261224213000_capacity_engine_lots_v6.sql
 rollback6="$root/supabase/rollbacks/20261224213000_capacity_engine_lots_v6.sql"
 migration7="$root/supabase/migrations/20261226120000_capacity_shift_plan_v7.sql"
 rollback7="$root/supabase/rollbacks/20261226120000_capacity_shift_plan_v7.sql"
+migration8="$root/supabase/migrations/20261227050000_capacity_engine_machine_rate_v8.sql"
+rollback8="$root/supabase/rollbacks/20261227050000_capacity_engine_machine_rate_v8.sql"
 bin="${CAP_TEST_PGBIN:+$CAP_TEST_PGBIN/}"
 if [[ -n "${CAP_TEST_PGHOST:-}" ]]; then
   [[ "${CI:-}" == "true" ]] || { echo "CAP_TEST_PGHOST só é aceito no CI, num banco vazio e dedicado" >&2; exit 2; }
@@ -81,6 +83,16 @@ run -1 -f "$rollback7"
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261224_capacity_engine_lots_v6" ]]
 run -1 -f "$migration7"
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
+run -1 -f "$migration8"
+run -f "$here/assertions-v8.sql"
+# Reversão da etapa 8: o ritmo volta a sair da meta (etapa 7), e a migração reaplica.
+run -1 -f "$rollback8"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261226_capacity_shift_plan_v7" ]]
+[[ "$(run -tAc "SELECT rate_source FROM private.cap_compute('33333333-3333-3333-3333-333333333333', (now() AT TIME ZONE 'America/Sao_Paulo')::date + 5, (now() AT TIME ZONE 'America/Sao_Paulo')::date + 5) WHERE machine_id = 'e3000000-0000-0000-0000-000000000001' AND shift_code = 'T1'")" == meta_* ]] \
+  || { echo "a reversão da etapa 8 não voltou ao ritmo pela meta" >&2; exit 1; }
+run -1 -f "$migration8"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261227_capacity_engine_machine_rate_v8" ]]
+run -1 -f "$rollback8"
 run -1 -f "$rollback7"
 # Reversão da etapa 6: sem funções, tabela nem campos dos lotes, e a migração reaplica.
 run -1 -f "$rollback6"
@@ -112,6 +124,7 @@ run -1 -f "$migration4"
 run -1 -f "$migration5"
 run -1 -f "$migration6"
 run -1 -f "$migration7"
-[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261226_capacity_shift_plan_v7" ]]
+run -1 -f "$migration8"
+[[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'release_version'")" == "20261227_capacity_engine_machine_rate_v8" ]]
 [[ "$(run -tAc "SELECT public.get_capacity_engine_release_state()->>'schema_ready'")" == "true" ]]
 echo "capacity-engine: migração, verificações e reversão ok"

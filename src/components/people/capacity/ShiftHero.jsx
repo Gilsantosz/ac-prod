@@ -1,6 +1,6 @@
 import VisualIcon from "@/components/ui/VisualIcon";
 import { formatNumber, stageLabel, summarizeBoard } from "@/lib/capacityEngineService";
-import { chosenLots, lineSummary, simulateFinish, stagesWithoutGoal, unstaffedStages } from "@/lib/capacityLots";
+import { chosenLots, lineSummary, simulateFinish, stagesWithoutCapacity, unstaffedStages } from "@/lib/capacityLots";
 import { GoalRing } from "@/components/people/capacity/ShiftLine";
 
 const dayMonth = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -11,12 +11,12 @@ const stageNames = (codes) => codes.map(stageLabel).join(", ").replace(/, ([^,]*
 function forecastMetric(query) {
   if (!query.data) return { value: "…", unit: "", caption: query.error ? "Não foi possível calcular o prazo." : "Calculando", tone: "neutral" };
   const real = simulateFinish(query.data), full = simulateFinish(query.data, "full");
-  const missing = unstaffedStages(query.data).map(stageLabel), noGoal = stagesWithoutGoal(query.data).map(stageLabel);
-  // Etapa sem meta não tem prazo com equipe nenhuma: dizer "mais de 14 dias" seria outra coisa.
-  const complete = noGoal.length ? "" : full.done ? `Com a equipe completa: ${finishText(full.finish)}.` : `Com a equipe completa: mais de ${query.data.days} dias.`;
+  const missing = unstaffedStages(query.data).map(stageLabel), noCapacity = stagesWithoutCapacity(query.data).map(stageLabel);
+  // Etapa sem capacidade não tem prazo com equipe nenhuma: dizer "mais de 14 dias" seria outra coisa.
+  const complete = noCapacity.length ? "" : full.done ? `Com a equipe completa: ${finishText(full.finish)}.` : `Com a equipe completa: mais de ${query.data.days} dias.`;
   if (real.done) return { value: real.finish === "done" ? "Pronto" : dayMonth(real.finish.date), unit: real.finish === "done" ? "" : `${real.finish.shift_code[1]}º turno`,
     caption: full.done && finishText(full.finish) === finishText(real.finish) ? "Com a escala cadastrada." : complete, tone: "ok" };
-  const causes = [noGoal.length && `Falta a meta: ${noGoal.join(", ")}.`, missing.length && `Sem ninguém na escala: ${missing.join(", ")}.`].filter(Boolean);
+  const causes = [noCapacity.length && `Falta a capacidade das máquinas: ${noCapacity.join(", ")}.`, missing.length && `Sem ninguém na escala: ${missing.join(", ")}.`].filter(Boolean);
   return { value: "Sem prazo", unit: "", caption: `${causes.length ? causes.join(" ") : `Não termina em ${query.data.days} dias com a escala cadastrada.`} ${complete}`.trim(), tone: "warning" };
 }
 
@@ -32,14 +32,15 @@ function Metric({ label, value, unit, caption, tone = "neutral", visual }) {
   );
 }
 
-// Duas perguntas diferentes: a meta cadastrada passa estes lotes? E a equipe de hoje?
+// Duas perguntas diferentes: as máquinas, com a equipe completa, passam a meta destes lotes? E a equipe de hoje?
 function LineMetrics({ line, lineCapacity, bottleneck }) {
-  const { goal, byGoals, tight, short, unstaffed } = line;
-  const covered = byGoals != null && goal != null && byGoals >= goal * 0.995;
+  const { goal, byMachines, tight, short, noCapacity, unstaffed } = line;
+  const covered = byMachines != null && goal != null && byMachines >= goal * 0.995;
   return (
     <>
-      <Metric label="Linha pelas metas" visual={{ category: "management", kind: "pieces" }} value={formatNumber(byGoals)} unit="peças" tone={covered ? "ok" : "warning"}
-        caption={covered ? (tight ? `Mais apertada: ${stageLabel(tight.stage_code)}, ${formatNumber(tight.load * 100)}% da meta.` : "As metas cobrem os lotes.") : short.length ? `Meta menor que o necessário: ${stageNames(short)}.` : "Aguardando os dados dos lotes."} />
+      <Metric label="Linha pelas máquinas" visual={{ category: "management", kind: "pieces" }} value={formatNumber(byMachines)} unit="peças" tone={covered && !noCapacity.length ? "ok" : "warning"}
+        caption={short.length ? `Máquinas abaixo do necessário: ${stageNames(short)}.` : noCapacity.length ? `Sem capacidade cadastrada: ${stageNames(noCapacity)}.`
+          : covered ? (tight ? `Equipe completa. Mais ocupada: ${stageLabel(tight.stage_code)}, ${formatNumber(tight.use * 100)}% da capacidade.` : "Com a equipe completa, as máquinas cobrem os lotes.") : "Aguardando os dados dos lotes."} />
       <Metric label="Linha com a escala" visual={{ category: "management", kind: "pieces" }} value={formatNumber(lineCapacity)} unit="peças" tone={lineCapacity != null && goal != null && lineCapacity >= goal * 0.995 ? "ok" : "warning"}
         caption={unstaffed.length ? `Ninguém na escala: ${stageNames(unstaffed)}.` : bottleneck ? `Gargalo: ${stageLabel(bottleneck)}.` : "Sem gargalo calculado."} />
     </>
@@ -67,7 +68,7 @@ export default function ShiftHero({ board, flow, forecast }) {
       <div className="shift-hero-text">
         <h2>{headline(flow)}</h2>
         {byLot && goal != null && (
-          <p className="capacity-goal-line">Para passar <strong>{formatNumber(goal)} peças</strong> na Embalagem neste turno com {codes.length === 1 ? `o lote ${codes[0]}` : codes.length <= 6 ? `os lotes ${codes.slice(0, -1).join(", ")} e ${codes.at(-1)}` : `${codes.length} lotes`}. <span>As metas são as cadastradas.</span></p>
+          <p className="capacity-goal-line">Para passar <strong>{formatNumber(goal)} peças</strong> na Embalagem neste turno com {codes.length === 1 ? `o lote ${codes[0]}` : codes.length <= 6 ? `os lotes ${codes.slice(0, -1).join(", ")} e ${codes.at(-1)}` : `${codes.length} lotes`}. <span>A capacidade vem de cada máquina; a meta é o alvo.</span></p>
         )}
         {!byLot && <p className="capacity-goal-line"><span>Sem lotes no cálculo: a conta usa a capacidade cadastrada de cada etapa.</span></p>}
       </div>

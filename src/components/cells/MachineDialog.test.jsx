@@ -20,17 +20,45 @@ describe('cadastro único de máquina', () => {
     expect(machineCapacity({ id: 'x' }, cells[0], goals).configured).toBe(false);
   });
 
-  it('cadastra a máquina na célula com capacidade, mostra o efeito na meta e grava os turnos', async () => {
+  it('capacidade sem meta própria é gravada com meta 0, sem copiar a capacidade para a meta', async () => {
+    view({ defaultCell: 'Bordo' });
+    fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: 'Homag 2' } });
+    fireEvent.change(screen.getByLabelText('Unidade de produção da máquina'), { target: { value: 'metros' } });
+    fireEvent.change(screen.getByLabelText('Capacidade nominal por hora'), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText('Capacidade real por hora'), { target: { value: '120' } });
+    expect(screen.queryByRole('button', { name: /capacidade real como meta/ })).toBeNull();
+    expect(within(screen.getByRole('table', { name: 'Valores por turno da máquina' })).getAllByText('sem meta')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+    await waitFor(() => expect(mocks.goal).toHaveBeenCalledTimes(3));
+    expect(mocks.goal.mock.calls.map(([goal]) => [goal.shift, goal.target, goal.capacity, goal.nominal_capacity])).toEqual([
+      ['1º Turno', 0, 960, 1200], ['2º Turno', 0, 876, 1095], ['3º Turno', 0, 720, 900]]);
+  });
+
+  it('meta acima da capacidade mostra a falta em cada turno; a meta não muda a capacidade', () => {
+    view({ defaultCell: 'Bordo' });
+    fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: 'Homag 2' } });
+    fireEvent.change(screen.getByLabelText('Capacidade real por hora'), { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText('Meta por hora'), { target: { value: '130' } });
+    const table = screen.getByRole('table', { name: 'Valores por turno da máquina' });
+    expect(within(table).getAllByText('960')).toHaveLength(1);
+    expect(within(table).getByText('faltam 80')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Com a equipe completa, a máquina não alcança a meta no 1º Turno e no 2º Turno e no 3º Turno.');
+    fireEvent.change(screen.getByLabelText('Meta por hora'), { target: { value: '100' } });
+    expect(within(table).getByText('folga de 160')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('cadastra a máquina na célula com capacidade e meta, mostra o efeito na meta da célula e grava os turnos', async () => {
     view({ defaultCell: 'Bordo' });
     expect(screen.getByLabelText('Célula da máquina')).toHaveValue('Bordo');
     fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: 'Homag 2' } });
     fireEvent.change(screen.getByLabelText('Unidade de produção da máquina'), { target: { value: 'metros' } });
     fireEvent.change(screen.getByLabelText('Capacidade nominal por hora'), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Capacidade real por hora'), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Usar a capacidade real como meta' }));
-    expect(screen.getByLabelText('Meta por hora')).toHaveValue(120);
+    fireEvent.change(screen.getByLabelText('Meta por hora'), { target: { value: '120' } });
     const table = screen.getByRole('table', { name: 'Valores por turno da máquina' });
     expect(within(table).getAllByText('876')).toHaveLength(2);
+    expect(within(table).getAllByText('folga de 0')).toHaveLength(3);
     expect(screen.getByLabelText('Meta da célula com as máquinas')).toHaveTextContent('Meta da célula: 1º 1.760 · 2º 1.606 · 3º 1.320 metros, a soma de quem produzir no turno.');
     fireEvent.click(screen.getByLabelText('Em paralelo: usar a soma das máquinas como meta da célula'));
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
@@ -101,7 +129,7 @@ describe('cadastro único de máquina', () => {
     embalagem();
     const table = screen.getByRole('table', { name: 'Valores por turno da máquina' });
     expect(within(table).getAllByText('7,75h')).toHaveLength(2);
-    expect(within(table).getByText('Turno inativo').closest('tr')).toHaveTextContent('3º TurnoTurno inativo———');
+    expect(within(table).getByText('Turno inativo').closest('tr')).toHaveTextContent('3º TurnoTurno inativo————');
     expect(screen.getByLabelText('Meta por hora')).toHaveValue(214);
     expect(screen.getByRole('link', { name: 'Capacidade > Configurar > Turnos' })).toHaveAttribute('href', '/capacidade-turno?aba=configurar');
   });

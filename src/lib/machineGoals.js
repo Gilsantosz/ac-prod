@@ -112,7 +112,7 @@ export function withMachineGoalFallback(cellGoals = [], machineGoals = [], range
     }
     for (const group of groups.values()) {
       const cellGoal = ownGoals.filter((goal) => goal.date <= date && key(goal.cell_name || goal.cell) === key(group.cell_name) && text(goal.shift) === group.shift);
-      if (cellGoal.length) continue;
+      if (cellGoal.length || !(group.target > 0)) continue;
       synthetic.push({ id: `machines:${group.cell_name}:${group.shift}:${group.metric_unit}:${date}`, date, shift: group.shift,
         cell_name: group.cell_name, metric_unit: group.metric_unit, target: group.target, capacity: group.capacity || null,
         updated_at: `${date}T00:00:00Z`, from_machines: group.machines });
@@ -166,5 +166,7 @@ export function machineDayGoal(goals = [], machineId, metricUnit, date, shifts) 
     && normalizeProductionUnit(goal.metric_unit) === unit && (!shifts || shifts.includes(text(goal.shift))));
   if (!current.length) return null;
   const sum = (field) => current.every((goal) => Number(goal[field]) > 0) ? current.reduce((total, goal) => total + Number(goal[field]), 0) : null;
-  return { target: current.reduce((total, goal) => total + Number(goal.target), 0), capacity: sum('capacity'), nominal_capacity: sum('nominal_capacity'), shifts: current.length };
+  // Meta 0 é máquina com capacidade cadastrada e sem meta própria: não vira "meta zero".
+  const target = current.reduce((total, goal) => total + Number(goal.target), 0);
+  return { target: target > 0 ? target : null, capacity: sum('capacity'), nominal_capacity: sum('nominal_capacity'), shifts: current.length };
 }

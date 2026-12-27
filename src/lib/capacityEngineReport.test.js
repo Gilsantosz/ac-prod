@@ -62,7 +62,7 @@ describe("relatório da página Capacidade", () => {
     expect(machines.columns.filter((c) => c.pdf).length).toBeLessThanOrEqual(10);
     expect(machines.rows).toEqual([
       expect.objectContaining({ machine: "Biesse 1", stage: "Corte", operators: "Ana", coverage: 1, available: 3000, nominal: 3000, loss: 0, bottleneck: "Não", rate_source: "taxa do tipo" }),
-      expect.objectContaining({ machine: "Homag", stage: "Colagem de borda", operators: "Bruno", coverage: 0, available: 0, nominal: 625, loss: 625, bottleneck: "Sim", rate_source: "sem meta" }),
+      expect.objectContaining({ machine: "Homag", stage: "Colagem de borda", operators: "Bruno", coverage: 0, available: 0, nominal: 625, loss: 625, bottleneck: "Sim", rate_source: "sem capacidade" }),
       expect.objectContaining({ machine: "Homag 2", operators: "Sem operador na escala", coverage: 1, loss: 0, bottleneck: "Sim" }),
     ]);
     expect(stages).toMatchObject({ id: "stages", sheet: "analysis" });
@@ -80,8 +80,8 @@ describe("relatório da página Capacidade", () => {
         { stage_code: "colagem", available: 2000, nominal: 2315, machines: 2, target: 2315, unit: "metros", per_piece: 1.5 },
         { stage_code: "embalagem", available: 1500, nominal: 1500, machines: 1, target: 1500, unit: "pecas", per_piece: 1 }] } });
     const stages = report.tables.find((t) => t.id === "stages");
-    expect(stages.columns.map((c) => c.key)).toEqual(["stage", "machines", "unit", "need", "need_pieces", "load", "available", "nominal", "target", "bottleneck"]);
-    expect(stages.rows[0]).toMatchObject({ need: 120, need_pieces: 1500, load: 0.8, target: 150 });
+    expect(stages.columns.map((c) => c.key)).toEqual(["stage", "machines", "unit", "need", "need_pieces", "load", "use", "available", "nominal", "target", "bottleneck"]);
+    expect(stages.rows[0]).toMatchObject({ need: 120, need_pieces: 1500, load: 0.8, use: 0.8, target: 150 });
     expect(stages.rows[1]).toMatchObject({ need: 2250, need_pieces: 1200, target: 2315 });
     expect(report.filters["Lotes no cálculo"]).toBe("16191");
   });
