@@ -24,3 +24,18 @@ describe('operational vacation coverage', () => {
     expect(result.days[1].available_people).toBe(2);
   });
 });
+
+it('uses the team effective on each day instead of carrying a future allocation backwards', () => {
+  const fixture = { cells: [{ id: 'cut', name: 'Corte' }], employees: [{ id: 'a', name: 'Ana' }],
+    allocations: [{ employee_id: 'a', cell_id: 'cut', shift: '1', valid_from: '2026-10-02' }] };
+  const result = buildPeopleControlImpact(fixture, filters);
+  expect(result.days.map(row => row.registered_people)).toEqual([0, 1, 1]);
+});
+it('reuses the roster between membership changes in an annual filtered view', () => {
+  let reads = 0;
+  const teamReader = () => { reads++; return [{ id: 'one' }]; };
+  const result = buildPeopleControlImpact({ allocations: [{ valid_from: '2026-06-01' }] }, { from: '2026-01-01', to: '2026-12-31', cells: ['c'] }, { teamReader });
+  expect(result.days).toHaveLength(365);
+  expect(result.days.every(day => day.registered_people === 1)).toBe(true);
+  expect(reads).toBe(3);
+});

@@ -1,5 +1,6 @@
 import { describe,it,expect,vi,beforeEach } from 'vitest';
 import { normalizeReportPhone,matchReportPhoneList,matchReportContact,recipientTelegramStatus,selectedReportProfiles,fetchReportGroupMembers,reportAudienceReadiness } from './reportAudience';
+import { normalizeReportPhone as normalizeStoredReportPhone } from '../../supabase/functions/_shared/reportPhone.mjs';
 const mock=vi.hoisted(()=>({from:vi.fn(),context:{generation:1,id:'LSM'}}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{from:mock.from}}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>mock.context,workspaceError:()=>new Error('WORKSPACE_CHANGED')}));
@@ -10,6 +11,12 @@ describe('report contacts and distribution',()=>{
     expect(normalizeReportPhone('+1 (415) 555-0123')).toBe('+14155550123');
     expect(normalizeReportPhone('5511999999999')).toBe('+5511999999999');
     expect(normalizeReportPhone('')).toBe('');
+    expect(normalizeReportPhone('011 99999-9999')).toBe('+5511999999999');
+    expect(normalizeReportPhone('0055 11 99999 9999')).toBe('+5511999999999');
+    expect(normalizeReportPhone('+55 (11) 96104-1260')).toBe('+5511961041260');
+    expect(() => normalizeStoredReportPhone('+55 11 9999')).toThrow('REPORT_PHONE_INVALID');
+    expect(() => normalizeStoredReportPhone('+55 01 99999 9999')).toThrow('REPORT_PHONE_INVALID');
+    expect(normalizeStoredReportPhone('+1 (415) 555-0123')).toBe('+14155550123');
   });
   it('finds contacts by accented names, formatted phone and email',()=>{
     const contact={name:'Márcia Santos',report_phone:'+5511999999999',email:'marcia@example.invalid'};

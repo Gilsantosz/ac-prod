@@ -18,7 +18,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { downloadBlob } from '@/lib/reportBranding';
 import {
   Upload, Plug, History, FileText, Database, Shield, Settings, Download, Search,
-  RefreshCw, Trash2, Check, Lock, Cloud, ImagePlus, Eye, Filter, ArrowUpDown, ChevronLeft, ChevronRight, LayoutGrid, MoreVertical, CheckCircle2, CircleAlert, Clock
+  RefreshCw, Trash2, Check, Lock, Cloud, ImagePlus, Eye, Filter, ArrowUpDown, ChevronLeft, ChevronRight, LayoutGrid, MoreVertical, CheckCircle2, CircleAlert, Clock, ScanSearch
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -41,9 +41,13 @@ import { loadPcpImportForResume, PCP_RESUMABLE_STATUSES } from '@/lib/pcpImportR
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { pcpConsultationHref } from '@/lib/orderConsultationLifecycle.mjs';
+import { postgrestSearchTerm } from '@/lib/postgrestSearchTerm';
+import { batchCustomerLabel, fetchBatchCustomers } from '@/lib/pcpBatchCustomers';
 
 const PcpHistoryLoadUploadDialog = lazy(() => import('@/components/promob/PcpHistoryLoadUploadDialog'));
+import { getPcpLoadSummary, pcpLotProductionState } from '@/lib/pcpOrderLoadService';
 const PcpHistoryImageUploadDialog = lazy(() => import('@/components/promob/PcpHistoryImageUploadDialog'));
+const PcpDrawingAuditPanel = lazy(() => import('@/components/promob/PcpDrawingAuditPanel'));
 const PCP_IMAGE_IMPORT_STATUSES = new Set(['processed', 'completed', 'imported']);
 const needsHistoryImages = (batch, summary, unavailable) => PCP_IMAGE_IMPORT_STATUSES.has(batch.status)
   && Number(batch.total_parts) > 0 && (unavailable || !summary
@@ -58,7 +62,7 @@ export default function PromobIntegration({ historyOnly = false }) {
   const isAdmin = user?.role === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab') || (historyOnly ? 'history' : null);
-  const allowedTabs = canEdit ? ['import', 'history'] : ['history'];
+  const allowedTabs = canEdit ? ['import', 'history', ...(isAdmin ? ['drawings'] : [])] : ['history'];
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : canEdit ? 'import' : 'history';
   useEffect(() => {
     if (!requestedTab || requestedTab === activeTab) return;
@@ -84,6 +88,7 @@ export default function PromobIntegration({ historyOnly = false }) {
   
   // Estados para o Histórico de Importações
   const [batches, setBatches] = useState([]);
+  const [batchCustomers, setBatchCustomers] = useState({});
   const [batchesIdentity, setBatchesIdentity] = useState(null);
   const [batchesCount, setBatchesCount] = useState(0);
   const [batchPage, setBatchPage] = useState(0);
@@ -104,6 +109,14 @@ export default function PromobIntegration({ historyOnly = false }) {
     active: activeTab === 'history', user, context: workspace?.context, batches: visibleBatches,
   }));
   const imagesByBatch = new Map((imageHistory.data || []).map(item => [item.batch_id, item]));
+  // Quantos pedidos de cada lote visível já têm carga vinculada: o botão mostra que a carga foi carregada.
+  const loadBatchIds = visibleBatches.filter(batch => batch.general_lot_code && PCP_IMAGE_IMPORT_STATUSES.has(batch.status)).map(batch => batch.id);
+  const loadSummary = useQuery({
+    queryKey: ['pcp-load-summary', imageUploadIdentity, workspace?.context?.id, loadBatchIds],
+    queryFn: ({ signal }) => getPcpLoadSummary(loadBatchIds, signal),
+    enabled: activeTab === 'history' && canUploadHistoryImages && loadBatchIds.length > 0,
+    staleTime: 30000, retry: false,
+  });
 
   // Estados para Exclusão de Lotes de Importação
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -207,14 +220,19 @@ export default function PromobIntegration({ historyOnly = false }) {
       if (batchStatusFilter) {
         query = query.eq('status', batchStatusFilter);
       }
-      if (batchSearch) {
-        query = query.or(`file_name.ilike.%${batchSearch}%,customer_name.ilike.%${batchSearch}%,order_code.ilike.%${batchSearch}%,general_lot_code.ilike.%${batchSearch}%`);
+      const batchTerm = postgrestSearchTerm(batchSearch);
+      if (batchTerm) {
+        query = query.or(`file_name.ilike.%${batchTerm}%,customer_name.ilike.%${batchTerm}%,order_code.ilike.%${batchTerm}%,general_lot_code.ilike.%${batchTerm}%`);
       }
 
       const { data, count, error } = await query;
       if (!deleteMounted.current || currentImageUploadIdentity.current !== identity || batchRequest.current !== requestId) return;
       if (error) throw error;
       setBatches(data || []);
+      // O rótulo "Múltiplos clientes" é conferido nos pedidos do lote, sem segurar a lista.
+      void fetchBatchCustomers(data || []).then((customers) => {
+        if (deleteMounted.current && batchRequest.current === requestId) setBatchCustomers(customers);
+      });
       setBatchesIdentity(identity);
       setBatchesCount(count || 0);
       const lastPage = Math.max(0, Math.ceil((count || 0) / historyPageSize) - 1);
@@ -360,12 +378,14 @@ export default function PromobIntegration({ historyOnly = false }) {
       if (result.verified) {
         toast.success(result.mode === 'cancelled_preserving_history'
           ? 'Importação cancelada. As coletas, o histórico produtivo e os arquivos originais foram preservados.'
-          : 'Importação e dados vinculados sem produção foram excluídos.');
+          : result.had_production
+            ? 'Importação excluída do banco, com lotes, peças, bipagens, apontamentos e demais dados vinculados.'
+            : 'Importação e dados vinculados foram excluídos.');
       }
       if (result.warnings.length) toast.warning(result.warnings.join(' '));
       if (!historyRefreshed) toast.warning('A operação foi respondida pelo servidor, mas o histórico não foi atualizado por completo. Use Atualizar histórico para conferir o estado salvo.');
     } catch (err) {
-      if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Falha ao excluir/cancelar importação: ${err.message}`);
+      if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Falha ao excluir importação: ${err.message}`);
     } finally {
       deleteLock.current = false;
       if (deleteMounted.current) { setIsDeletingBatch(false); setDeletePassword(''); }
@@ -406,8 +426,9 @@ export default function PromobIntegration({ historyOnly = false }) {
       if (orderStatusFilter) {
         query = query.eq('status', orderStatusFilter);
       }
-      if (orderSearch) {
-        query = query.or(`order_code.ilike.%${orderSearch}%,customer_name.ilike.%${orderSearch}%,promob_project_name.ilike.%${orderSearch}%`);
+      const orderTerm = postgrestSearchTerm(orderSearch);
+      if (orderTerm) {
+        query = query.or(`order_code.ilike.%${orderTerm}%,customer_name.ilike.%${orderTerm}%,promob_project_name.ilike.%${orderTerm}%`);
       }
 
       const { data, count, error } = await query;
@@ -646,6 +667,7 @@ export default function PromobIntegration({ historyOnly = false }) {
         {[
           ['import', Upload, 'Importar arquivos', 'Planos de corte'],
           ['history', History, 'Histórico', 'Originais e origem'],
+          ['drawings', ScanSearch, 'Conferir desenhos', 'Leitor do 3D'],
         ].filter(([tab]) => allowedTabs.includes(tab)).map(([tab, Icon, label, description]) => (
           <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
             onClick={() => handleTabChange(tab)}
@@ -683,7 +705,8 @@ export default function PromobIntegration({ historyOnly = false }) {
           </div>
 
           <Card className="border border-border/60 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
+            {/* relative: os textos só para leitor de tela (sr-only) ficam presos à rolagem da tabela e não empurram a página para o lado no celular. */}
+            <div className="relative overflow-x-auto">
               {loadingBatches ? (
                 <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
                   <RefreshCw className="w-5 h-5 animate-spin" /> Carregando histórico...
@@ -697,7 +720,7 @@ export default function PromobIntegration({ historyOnly = false }) {
                 <table className="w-full text-sm">
                   <thead className="bg-secondary/30 border-b border-border/60">
                     <tr>
-                      {[['Data/Hora','created_at'],['Arquivo','file_name'],['Lote','general_lot_code'],['Cliente/Projeto','customer_name'],['Pedido','order_code'],['Peças','total_parts'],['Status do arquivo','status'],['Imagens do lote',null],['Retenção 4 Anos','retention_until'],['Ações',null]].map(([label,field]) => <th key={label} scope="col" aria-sort={historySort.field === field ? historySort.ascending ? 'ascending' : 'descending' : undefined}>{field ? <button type="button" aria-label={`Ordenar por ${label}`} onClick={() => { setHistorySort(current => ({field,ascending:current.field === field ? !current.ascending : true})); setBatchPage(0); }}>{label}<ArrowUpDown aria-hidden="true" /></button> : label}</th>)}
+                      {[['Data/Hora','created_at'],['Arquivo','file_name'],['Lote','general_lot_code'],['Cliente/Projeto','customer_name'],['Pedido','order_code'],['Peças','total_parts'],['Status do arquivo','status'],['Imagens do lote',null],['Retenção (12 meses)','retention_until'],['Ações',null]].map(([label,field]) => <th key={label} scope="col" aria-sort={historySort.field === field ? historySort.ascending ? 'ascending' : 'descending' : undefined}>{field ? <button type="button" aria-label={`Ordenar por ${label}`} onClick={() => { setHistorySort(current => ({field,ascending:current.field === field ? !current.ascending : true})); setBatchPage(0); }}>{label}<ArrowUpDown aria-hidden="true" /></button> : label}</th>)}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40">
@@ -711,16 +734,18 @@ export default function PromobIntegration({ historyOnly = false }) {
                           {Number.isFinite(Number(batch.file_size)) && <span className="sr-only">{(batch.file_size / 1024).toFixed(1)} KB</span>}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-xs font-mono font-bold">
-                          {batch.general_lot_code ? (
-                            <span className="bg-[#2d9c4a]/10 text-[#2d9c4a] border border-[#2d9c4a]/30 px-2 py-0.5 rounded-md">
-                              {batch.general_lot_code}
-                            </span>
-                          ) : (
+                          {batch.general_lot_code ? (() => {
+                            const state = pcpLotProductionState(batch);
+                            return <span className="lf-pcp-lot" data-lot-state={state?.key || 'none'}>
+                              <strong>{batch.general_lot_code}</strong>
+                              {state && <small><i aria-hidden="true" />{state.label}{state.key === 'running' && state.progress != null ? ` · ${state.progress}%` : ''}</small>}
+                            </span>;
+                          })() : (
                             <span className="text-muted-foreground">—</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-xs">
-                          <p className="text-foreground font-medium">{batch.customer_name || '—'}</p>
+                          <p className="text-foreground font-medium" title={batchCustomerLabel(batch, batchCustomers).title}>{batchCustomerLabel(batch, batchCustomers).label}</p>
                           <p className="text-muted-foreground text-[10px]">{batch.promob_project_name || '—'}</p>
                         </td>
                         <td className="px-4 py-3 text-xs font-medium text-foreground">
@@ -740,11 +765,15 @@ export default function PromobIntegration({ historyOnly = false }) {
                           <DismissibleDetails className="lf-pcp-history-image-details"><summary aria-label={`Situação das imagens do lote ${batch.general_lot_code || batch.file_name}`}><OriginalPcpDrawingThumbnail batchId={batch.id} savedImages={imagesByBatch.get(batch.id)?.saved_images} lastUploadedAt={imagesByBatch.get(batch.id)?.last_uploaded_at} /></summary><div><PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} /></div></DismissibleDetails>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
                             {canUploadHistoryImages && batch.general_lot_code && PCP_IMAGE_IMPORT_STATUSES.has(batch.status) && (
-                              <Button size="sm" variant="outline" className="h-7"
-                                aria-label={`Vincular cargas do lote ${batch.general_lot_code}`}
-                                onClick={() => setLoadUploadTarget({ id: batch.id, identity: imageUploadIdentity })}>
-                                Vincular cargas
-                              </Button>
+                              (() => {
+                                const linked = loadSummary.data?.get(batch.id) || 0;
+                                return <Button size="sm" variant="outline" className={cn('h-7 lf-pcp-load-button', linked > 0 && 'lf-pcp-load-linked')} data-load-state={linked > 0 ? 'linked' : 'empty'}
+                                  aria-label={linked > 0 ? `Cargas vinculadas ao lote ${batch.general_lot_code}: ${linked} pedido(s). Atualizar cargas` : `Vincular cargas do lote ${batch.general_lot_code}`}
+                                  title={linked > 0 ? `${linked.toLocaleString('pt-BR')} pedido(s) com carga vinculada. Clique para atualizar com outra planilha.` : 'Nenhuma carga vinculada a este lote ainda'}
+                                  onClick={() => setLoadUploadTarget({ id: batch.id, identity: imageUploadIdentity })}>
+                                  {linked > 0 ? <><CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />Cargas vinculadas<span className="lf-pcp-load-count">{linked.toLocaleString('pt-BR')}</span></> : 'Vincular cargas'}
+                                </Button>;
+                              })()
                             )}
                             {canUploadHistoryImages && batchesIdentity === imageUploadIdentity && needsHistoryImages(batch, imagesByBatch.get(batch.id), Boolean(imageHistory.error)) && (
                               <Button size="icon" variant="outline" className="size-7 shrink-0" aria-label={`Carregar imagens do lote ${batch.general_lot_code || batch.file_name}`}
@@ -787,8 +816,8 @@ export default function PromobIntegration({ historyOnly = false }) {
                               id={`btn-delete-${batch.id}`}
                               className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50/50 inline-flex items-center justify-center"
                               onClick={() => requestBatchDelete(batch)}
-                              title="Excluir ou cancelar importação"
-                              aria-label={`Excluir ou cancelar importação ${batch.file_name || batch.general_lot_code || batch.id}`}
+                              title="Excluir importação"
+                              aria-label={`Excluir importação ${batch.file_name || batch.general_lot_code || batch.id}`}
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
@@ -808,6 +837,17 @@ export default function PromobIntegration({ historyOnly = false }) {
             </div>
           </Card>
         </TabsContent>
+
+        {/* ── Conferência dos desenhos (administrador, somente leitura) ─── */}
+        {allowedTabs.includes('drawings') && (
+          <TabsContent value="drawings" className="space-y-6 outline-none">
+            {activeTab === 'drawings' && (
+              <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando a conferência…</p>}>
+                <PcpDrawingAuditPanel sectorId={workspace?.context?.id || ''} sectorName={workspace?.context?.name || ''} />
+              </Suspense>
+            )}
+          </TabsContent>
+        )}
 
         {/* ── 3. Ordens de Produção ──────────────────────────────── */}
         <TabsContent value="orders" className="space-y-6 outline-none">
@@ -1055,7 +1095,7 @@ export default function PromobIntegration({ historyOnly = false }) {
               <div className="grid grid-cols-2 gap-3 text-xs pt-1">
                 <div>
                   <p className="text-muted-foreground">Retenção de Arquivo</p>
-                  <p className="font-bold text-foreground">4 Anos (1.460 dias)</p>
+                  <p className="font-bold text-foreground">12 meses</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Bucket de Storage</p>
@@ -1294,7 +1334,7 @@ export default function PromobIntegration({ historyOnly = false }) {
       {activeTab === 'history' && canUploadHistoryImages && loadTargetBatch && (
         <Suspense fallback={<p role="status">Preparando a planilha de carga…</p>}>
           <PcpHistoryLoadUploadDialog key={`${imageUploadIdentity}:${loadTargetBatch.id}`}
-            batch={loadTargetBatch} scopeKey={imageUploadIdentity} onClose={() => setLoadUploadTarget(null)} />
+            batch={loadTargetBatch} scopeKey={imageUploadIdentity} onClose={() => { setLoadUploadTarget(null); queryClient.invalidateQueries({ queryKey: ['pcp-load-summary'] }); }} />
         </Suspense>
       )}
       {activeTab === 'history' && canUploadHistoryImages && imageTargetBatch && (
@@ -1312,7 +1352,7 @@ export default function PromobIntegration({ historyOnly = false }) {
               <Trash2 className="w-5 h-5" /> Excluir Importação PCP
             </DialogTitle>
             <DialogDescription>
-              Sem produção registrada, o sistema exclui esta importação e seus dados vinculados. Se já houver produção ou histórico que precise ser preservado, a importação será cancelada e os registros e arquivos originais serão mantidos.
+              A importação será excluída do banco de dados junto com tudo o que está ligado a ela: lotes, peças, etiquetas, bipagens, apontamentos, embalagem, expedição, reposições e arquivos originais. Os números dela saem dos indicadores. Esta ação não pode ser desfeita.
             </DialogDescription>
           </DialogHeader>
 

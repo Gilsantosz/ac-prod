@@ -111,3 +111,15 @@ it('selects one account and protects the active draft until cancellation', () =>
   expect(onEditingChange).toHaveBeenLastCalledWith(false);
   expect(screen.getByRole('button', { name: /Pessoa sintética synthetic@example.invalid/ })).toBeEnabled();
 });
+it('shows a labeled delete-account button at the top for admins, never for their own account', () => {
+  const remove = vi.fn();
+  const view = render(<UserList users={[profile]} currentUser={{ role: 'admin' }} currentUserId="synthetic-admin" onDelete={remove} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Excluir conta' }));
+  expect(remove).toHaveBeenCalledWith('synthetic-account');
+  view.unmount();
+  render(<UserList users={[profile]} currentUser={{ role: 'admin' }} currentUserId="synthetic-account" onDelete={remove} />);
+  expect(screen.queryByRole('button', { name: 'Excluir conta' })).toBeNull();
+  cleanup();
+  render(<UserList users={[profile]} currentUser={{ role: 'manager' }} currentUserId="synthetic-admin" onDelete={remove} />);
+  expect(screen.queryByRole('button', { name: 'Excluir conta' })).toBeNull();
+});

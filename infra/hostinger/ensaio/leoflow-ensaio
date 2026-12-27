@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+#: leoflow-ensaio - cópia isolada do banco de produção para ensaio de carga, no mesmo servidor.
+#:   conferir   só leitura: memória, disco, produção saudável e horário
+#:   preparar   copia o banco (pg_basebackup), gera segredos NOVOS e prova que a cópia não sai para a internet
+#:   vigiar     mede cópia e produção a cada 5 s em medidas.csv; derruba a cópia se a produção sentir
+#:   endereco   IP interno da API (para o túnel SSH) e a chave PÚBLICA da cópia
+#:   sql        psql na cópia (lê da entrada padrão)
+#:   admin      cria um administrador sintético SÓ na cópia e mostra Login/Senha (some com a cópia)
+#:   apagar     remove contêineres, rede, volumes e a pasta da cópia (acontece sozinho 3 h depois de preparar)
+#: Nunca escreve no banco de produção. Só roda entre 20h e 5h (ENSAIO_FORA_DE_HORA=sim libera "conferir").
+set -euo pipefail
+PROD=/docker/supabase; DIR=/opt/leoflow-ensaio; PROJ=leoflow-ensaio
+MIN_MEM_MB=7000; MIN_DISCO_GB=40; PISO_MEM_MB=1200; LIMITE_PROD_MS=1500
+log() { printf '%s %s\n' "$(date +%T)" "$*"; }
+morre() { log "PAROU: $*"; exit 1; }
+[ "$(id -u)" = 0 ] || morre "precisa ser root"
+dc() { docker compose -p $PROJ --project-directory $DIR --env-file $DIR/.env -f $DIR/base.yaml -f $DIR/docker-compose.ensaio.yml "$@"; }
+mem_mb() { awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo; }
+prod_ms() { local a b; a=$(date +%s%3N); timeout 10 docker exec supabase-db psql -U postgres -Atqc 'select count(*) from public.sectors' >/dev/null 2>&1 || { echo 99999; return; }; b=$(date +%s%3N); echo $((b - a)); }
+horario() { local h; h=$(TZ=America/Sao_Paulo date +%-H); [ "$h" -ge 20 ] || [ "$h" -lt 5 ] || morre "fora da janela das 20h às 5h (agora ${h}h)"; }
+conferir() {
+  local m d p; m=$(mem_mb); d=$(df -BG --output=avail /opt | tail -1 | tr -dc 0-9); p=$(prod_ms)
+  log "memória livre ${m} MB (mínimo $MIN_MEM_MB), disco livre ${d} GB (mínimo $MIN_DISCO_GB), produção respondeu em ${p} ms"
+  [ "$m" -ge $MIN_MEM_MB ] && [ "$d" -ge $MIN_DISCO_GB ] && [ "$p" -lt $LIMITE_PROD_MS ] || morre "o servidor não tem folga para a cópia agora"
+  pgrep -f 'leoflow-backup (daily|base|storage|restore-test)|pg_dump|pg_basebackup' >/dev/null && morre "há backup em andamento"
+  [ "${ENSAIO_FORA_DE_HORA:-}" = sim ] || horario
+}
+troca() { sed -i "/^$1=/d" "$DIR/.env"; printf '%s=%s\n' "$1" "$2" >>"$DIR/.env"; }
+valor() { sed -n "s/^$1=//p" "$2/.env" | tail -1; }
+segredos() { # todos novos: nenhuma credencial da produção entra na cópia
+  local senha k
+  grep -vE '^(COMPOSE_FILE|SMTP_|OPENAI|GOOGLE_|S3_|MINIO|LOGFLARE|FN_|R2_|CERTBOT|ACME|PROXY_DOMAIN)' $PROD/.env >$DIR/.env
+  troca HOST_PRODUCAO "$(sed -n 's#^SUPABASE_PUBLIC_URL=https\{0,1\}://\([^/:]*\).*#\1#p' $PROD/.env | tail -1)"
+  (cd $DIR && sh utils/generate-keys.sh </dev/null) | grep -E '^[A-Z0-9_]+=' | while IFS= read -r k; do troca "${k%%=*}" "${k#*=}"; done
+  senha=$(openssl rand -hex 24); troca POSTGRES_PASSWORD "$senha"; troca DASHBOARD_PASSWORD "$(openssl rand -hex 16)"; troca MINIO_ROOT_USER ensaio
+  : >$DIR/docker-compose.yml # o utilitário de chaves exige que exista; não é usado
+  (cd $DIR && sh utils/add-new-auth-keys.sh --update-env </dev/null >/dev/null); rm -f $DIR/.env.old
+  for k in JWT_SECRET ANON_KEY SERVICE_ROLE_KEY POSTGRES_PASSWORD DASHBOARD_PASSWORD SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY JWT_KEYS JWT_JWKS ANON_KEY_ASYMMETRIC SERVICE_ROLE_KEY_ASYMMETRIC SECRET_KEY_BASE REALTIME_DB_ENC_KEY VAULT_ENC_KEY PG_META_CRYPTO_KEY; do
+    [ -n "$(valor $k $DIR)" ] || morre "$k ficou vazio na cópia"
+    [ "$(valor $k $DIR)" != "$(valor $k $PROD)" ] || morre "$k da cópia ficou igual ao da produção"
+  done
+  troca SMTP_HOST smtp.invalid; troca SMTP_PORT 25; troca SMTP_USER nenhum; troca SMTP_PASS nenhum; troca SMTP_ADMIN_EMAIL ensaio@example.com; troca SMTP_SENDER_NAME Ensaio
+  for k in SUPABASE_PUBLIC_URL API_EXTERNAL_URL SITE_URL; do troca $k http://127.0.0.1:18000; done
+}
+preparar() {
+  [ "${ENSAIO_FORA_DE_HORA:-}" = sim ] && morre "preparar só roda na janela da noite"
+  conferir; [ ! -e $DIR/data ] || morre "$DIR já existe: rode 'apagar' antes"
+  # A cópia tem dados reais de clientes: some sozinha em 3 h mesmo que ninguém volte para apagar.
+  systemctl stop $PROJ-fim.timer 2>/dev/null || true; systemd-run --quiet --collect --unit=$PROJ-fim --on-active=3h "$(readlink -f "$0")" apagar
+  umask 077; mkdir -p $DIR/data $DIR/volumes/storage $DIR/leoflow
+  cp "$(dirname "$(readlink -f "$0")")/docker-compose.ensaio.yml" $DIR/; cp $PROD/docker-compose.yaml $DIR/base.yaml
+  cp -r $PROD/utils $DIR/; cp $PROD/leoflow/pg_hba.conf $DIR/leoflow/; cp -r $PROD/volumes/api $PROD/volumes/realtime $PROD/volumes/functions $DIR/volumes/
+  chmod -R a+rX $DIR/leoflow $DIR/volumes; chmod 711 $DIR; chmod 777 $DIR/volumes/storage
+  segredos
+  # Prova de isolamento ANTES de existir banco: a rede da cópia não pode alcançar a internet nem a produção.
+  docker network create --internal $PROJ-prova >/dev/null
+  if docker run --rm --network $PROJ-prova busybox:1.37.0 sh -c 'wget -q -T 5 -O /dev/null http://1.1.1.1 || wget -q -T 5 -O /dev/null https://api.telegram.org' 2>/dev/null; then docker network rm $PROJ-prova >/dev/null; morre "a rede interna alcança a internet"; fi
+  docker network rm $PROJ-prova >/dev/null; log "isolamento provado: sem saída para a internet"
+  log "copiando o banco (limitado a 80 MB/s)"; docker exec supabase-db pg_basebackup -U supabase_admin -D - -Ft -X fetch -c fast --max-rate=80M | tar -x --numeric-owner -p -C $DIR/data
+  [ -s $DIR/data/PG_VERSION ] || morre "cópia incompleta"; rm -f $DIR/data/standby.signal $DIR/data/recovery.signal
+  # Os agendamentos rodam (fazem parte da carga real), menos os que chamam endereço externo.
+  dc up -d db; for _ in $(seq 60); do docker exec ensaio-db pg_isready -U postgres -h localhost >/dev/null 2>&1 && break; sleep 2; done
+  # Cofre: apaga todos os segredos da produção (Telegram, WhatsApp, Drive...) e aponta os processadores da coleta para
+  # dentro da cópia. Sem isso a fila de projeção só acumula e a carga medida fica menor que a real.
+  docker exec -i ensaio-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt >/dev/null <<SQL
+update cron.job set active=false where command ~* 'http|net\.';
+delete from vault.secrets;
+select vault.create_secret('$(openssl rand -hex 32)','acprod_collection_worker_secret');
+select vault.create_secret('http://api-gw:8000/functions/v1/'||v.funcao, v.nome) from (values ('process-collection-inbox','acprod_collection_worker_url'),('process-collection-v3','acprod_collection_v3_decision_url'),('project-collection-v3','acprod_collection_v3_projection_url')) v(funcao,nome);
+do \$\$ declare r text; begin foreach r in array array['authenticator','supabase_auth_admin','supabase_storage_admin','supabase_functions_admin','supabase_admin','postgres','pgbouncer'] loop
+  if exists(select 1 from pg_roles where rolname=r) then execute format('alter role %I password %L', r, '$(valor POSTGRES_PASSWORD $DIR)'); end if; end loop; end \$\$;
+SQL
+  docker volume create ${PROJ}_deno-cache >/dev/null; docker run --rm --network none -v supabase_deno-cache:/de:ro -v ${PROJ}_deno-cache:/para busybox:1.37.0 cp -a /de/. /para/
+  dc up -d; for _ in $(seq 60); do [ "$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://$(ip_api):8000/auth/v1/health" -H "apikey: $(chave)")" = 200 ] && break; sleep 3; done
+  docker exec ensaio-db bash -c 'timeout 5 bash -c "</dev/tcp/1.1.1.1/443"' 2>/dev/null && { apagar; morre "a cópia alcançou a internet; foi apagada"; }
+  dc ps --format '{{.Name}} {{.Status}}'; log "cópia pronta"
+}
+ip_api() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' ensaio-api; }
+chave() { valor SUPABASE_PUBLISHABLE_KEY $DIR; }
+vigiar() {
+  local f=$DIR/medidas.csv ruim=0 m p; [ -s $f ] || echo 'hora;cpu_copia;mem_copia;cpu_producao;carga;mem_livre_mb;producao_ms;ativas;esperando;conexoes' >$f
+  while docker ps -q -f name=ensaio-db | grep -q .; do
+    m=$(mem_mb); p=$(prod_ms)
+    printf '%s;%s;%s;%s;%s;%s\n' "$(date +%T)" "$(docker stats --no-stream --format '{{.CPUPerc}};{{.MemUsage}}' ensaio-db | sed 's# / .*##')" "$(docker stats --no-stream --format '{{.CPUPerc}}' supabase-db)" "$(cut -d' ' -f1 /proc/loadavg)" "$m" "$p;$(docker exec ensaio-db psql -U postgres -AtF';' -c "select count(*) filter (where state='active'), count(*) filter (where state='active' and wait_event_type='Lock'), count(*) from pg_stat_activity where backend_type='client backend'" 2>/dev/null)" | tee -a $f
+    if [ "$m" -lt $PISO_MEM_MB ] || [ "$p" -gt $LIMITE_PROD_MS ]; then ruim=$((ruim + 1)); else ruim=0; fi
+    [ $ruim -lt 3 ] || { log "PRODUÇÃO SENTIU (memória ${m} MB, resposta ${p} ms): parando a cópia"; dc stop -t 5; exit 3; }
+    sleep 5
+  done
+}
+admin() {
+  local email=ensaio@carga.example.com senha servico id; senha=$(openssl rand -base64 18 | tr '+/' '-_'); servico=$(valor SERVICE_ROLE_KEY $DIR)
+  id=$(curl -s -m 15 "http://$(ip_api):8000/auth/v1/admin/users" -H "apikey: $servico" -H "Authorization: Bearer $servico" -H 'Content-Type: application/json' -d "{\"email\":\"$email\",\"password\":\"$senha\",\"email_confirm\":true}" | sed -n 's/^{"id":"\([0-9a-f-]\{36\}\)".*/\1/p')
+  [ -n "$id" ] || morre "não criou o administrador da cópia"
+  docker exec -i ensaio-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -qAt <<SQL >/dev/null
+set session_replication_role=replica;
+insert into public.profiles(id,email,name,role,active) values('$id','$email','Ensaio de carga','admin',true)
+on conflict (id) do update set role='admin',active=true,name=excluded.name;
+SQL
+  printf 'Login: %s\nSenha: %s\n' "$email" "$senha"
+}
+apagar() {
+  [ "$DIR" = /opt/leoflow-ensaio ] || morre "pasta inesperada"
+  [ ! -f $DIR/.env ] || dc down -v --remove-orphans --timeout 10 || true
+  docker volume rm ${PROJ}_deno-cache ${PROJ}_ensaio-db-config >/dev/null 2>&1 || true; rm -rf /opt/leoflow-ensaio; systemctl stop $PROJ-fim.timer 2>/dev/null || true; log "cópia apagada"
+}
+case "${1:-}" in
+  conferir|preparar|vigiar|admin|apagar) "$1" ;;
+  endereco) echo "$(ip_api) $(chave)" ;;
+  sql) docker exec -i ensaio-db psql -U postgres -v ON_ERROR_STOP=1 ;;
+  *) grep '^#:' "$0" | sed 's/^#: \{0,1\}//' ;;
+esac

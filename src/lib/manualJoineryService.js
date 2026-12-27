@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { isCommonMaranelloCrosspiece } from './orderConsultationModel.mjs';
 
 function unique(values) {
   return [...new Set(values.filter(Boolean))];
@@ -24,6 +25,7 @@ export function groupReadyJoineryPieces(pieces = [], lots = [], batches = []) {
   const grouped = new Map();
 
   pieces.forEach((piece) => {
+    if (isCommonMaranelloCrosspiece(piece)) return;
     const stage = String(piece.current_stage || '').trim().toLowerCase();
     const status = String(piece.status || '').trim().toLowerCase();
     if (!['joinery', 'marcenaria'].includes(stage)) return;
@@ -190,7 +192,7 @@ export async function fetchManualJoineryPieces() {
     throw piecesError;
   }
 
-  const pendingPieces = (pieces || []).filter((piece) => (
+  const pendingPieces = (pieces || []).filter((piece) => !isCommonMaranelloCrosspiece(piece) && (
     !Array.isArray(piece.completed_steps) || !piece.completed_steps.includes('joinery')
   ));
   if (!pendingPieces.length) return [];

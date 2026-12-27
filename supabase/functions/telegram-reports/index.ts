@@ -1,11 +1,11 @@
 import { canReadRecipientReport } from '../_shared/recipientReportScope.mjs';
-import { fetchCanonicalReportData, buildReportSnapshot } from '../_shared/productionReports/reportData.mjs';
-import { attachManualDeliveryMessage, fetchManualDeliverySource } from '../_shared/productionReports/manualDeliveryMessage.mjs';
+import { buildRecipientDeliveryPreview } from '../_shared/recipientDeliveryPreview.ts';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../_shared/reportDistribution.ts';
 import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
-import { nextReportRun, resolveReportPeriod } from '../_shared/reportTime.mjs';
+import { nextScheduleRun, resolveReportPeriod } from '../_shared/reportTime.mjs';
+import { previewTelegramDraft } from '../_shared/telegramDraftPreview.ts';
 import { constrainReportPreview } from '../_shared/reportPreviewScope.mjs';
 import { telegramCall, verifyTelegramDestination } from '../_shared/telegramTransport.mjs';
 import { checked, telegramConfiguration, prepareTelegramReport, deliverTelegramRun, safeReportError, blockTelegramRun } from '../_shared/telegramReportsCore.ts';
@@ -30,6 +30,8 @@ const registeredCellFilter = (requested: string[], permitted: { name: string }[]
   }))].sort();
 };
 const origins = new Set(['https://leoflow.net','https://www.leoflow.net','https://gilsantosz.github.io','https://ac-prod2.gilsantos-pereira.workers.dev','http://localhost:5173','http://127.0.0.1:5173']);
+// O site de teste só é aceito pela função publicada no banco de teste; na produção, continua recusado.
+if ((Deno.env.get('SUPABASE_URL') || '').includes('smnsihksrhzbkhcbdjfu')) origins.add('https://teste.leoflow.net');
 
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
@@ -62,6 +64,33 @@ Deno.serve(async request => {
       if (!cellsAllowed(schedule.cell_filter)) throw new Error('REPORT_CELL_DENIED');
       return schedule;
     };
+    const schedulePayload = async (form: any) => {
+      const type = ['lot_progress','production_alerts'].includes(form.report_type) ? form.report_type : null;
+      const lots = type === 'lot_progress';
+      const shifts = lots ? [] : arrays(form.shift_filter);
+      const permitted = await checked(client.from('cells').select('name'));
+      const cells = lots ? [] : registeredCellFilter(arrays(form.cell_filter), permitted);
+      // Lotes reúnem o setor inteiro: não há recorte de células que um acesso parcial possa salvar.
+      if (!cellsAllowed(cells)) throw new Error(lots ? 'REPORT_LOT_FULL_SCOPE_REQUIRED' : 'REPORT_CELL_DENIED');
+      const reportType = type || (shifts.length === 1 ? 'shift_closure' : 'daily_production');
+      const options = form.filter_snapshot || {};
+      const days = [...new Set<number>((Array.isArray(form.days_of_week) ? form.days_of_week : []).map(Number))].sort();
+      const payload: any = { name: String(form.name || '').trim().slice(0,120), channel:'telegram', format:'text', report_type: reportType, report_types:[reportType],
+        telegram_destination_id:form.telegram_destination_id || null, time_local:form.time_local, timezone:'America/Sao_Paulo', frequency:form.frequency, days_of_week:form.frequency === 'weekly' ? days : null, period_mode:lots ? 'current_day' : form.period_mode,
+        shift_filter:shifts.length ? shifts : ['1º Turno','2º Turno','3º Turno'], cell_filter:cells, send_when_empty:!lots && form.send_when_empty === true, recipient_profile_ids:arrays(form.recipient_profile_ids), recipient_group_ids:arrays(form.recipient_group_ids), extra_emails:[],
+        recipient_contact_ids:arrays(form.recipient_contact_ids),filter_snapshot:{shift_window:options.shift_window || null,include_chart:!type && options.include_chart === true,include_absence_names:options.include_absence_names !== false,layout:options.layout === 'cells' ? 'cells' : 'machines',include_goals:options.include_goals === true,
+          ...(!type && options.include_lots === false ? {include_lots:false} : {}),
+          ...(lots ? {lots_detail:options.lots_detail === 'full' ? 'full' : 'summary'} : {}),
+          // A espera só faz sentido para o próprio dia ou a véspera; nos demais períodos já há produção.
+          ...(!lots && options.wait_for_production === true && ['current_day','previous_day'].includes(form.period_mode) ? {wait_for_production:true} : {}),
+          ...(form.frequency === 'once' ? {run_date:String(options.run_date || '')} : {})}, updated_by:actor };
+      if (!payload.name || !['daily','workdays','weekly','once'].includes(payload.frequency) || !['current_day','previous_day','last_productive_day','closed_shift'].includes(payload.period_mode)) throw new Error('REPORT_CONFIGURATION_INVALID');
+      if (payload.frequency === 'weekly' && (!days.length || days.some(day => !Number.isInteger(day) || day < 0 || day > 6))) throw new Error('REPORT_DAYS_REQUIRED');
+      if (payload.frequency === 'once' && !/^\d{4}-\d{2}-\d{2}$/.test(payload.filter_snapshot.run_date)) throw new Error('REPORT_RUN_DATE_REQUIRED');
+      // Validate filters without querying production while saving a paused draft.
+      resolveReportPeriod(payload.period_mode === 'last_productive_day' ? {...payload,period_mode:'previous_day'} : payload);
+      return payload;
+    };
 
     if (body.action === 'state') {
       const [config, destinations, schedules, runs, recipients, groups, webhook, contacts, removedProfiles, removedContacts] = await Promise.all([
@@ -85,14 +114,8 @@ Deno.serve(async request => {
       return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients:recipients.filter((r:any)=>!removedProfiles.includes(r.id)), contacts:authorizedContacts, removedRecipients, groups, destinations, restrictedSchedules, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && !r.duplicateRunId && cellsAllowed(r.filters?.cells)) }, 200, cors);
     }
     if (body.action === 'preview_message') {
-      const permitted=await checked(client.rpc('report_message_recipient_cells_v1',{p_actor:actor,p_sector:sector,p_profile:body.profileId || null,p_contact:body.contactId || null}));
-      const requested=arrays(body.cells),cells=permitted.filter((cell:string)=>!requested.length || requested.includes(cell)),shifts=arrays(body.shifts);
-      if (!cells.length) throw new Error('REPORT_RECIPIENT_CELL_DENIED');
-      if (!cellsAllowed(cells)) throw new Error('REPORT_CELL_DENIED');
-      const period=resolveReportPeriod({period_mode:'previous_day',cell_filter:cells,shift_filter:shifts.length?shifts:['1º Turno','2º Turno','3º Turno']},new Date(),{date:String(body.date),cells,shifts:shifts.length?shifts:['1º Turno','2º Turno','3º Turno']});
-      const [data,manual]=await Promise.all([fetchCanonicalReportData(client,period.from,period.to,undefined,period),fetchManualDeliverySource(client,period)]);
-      const message=attachManualDeliveryMessage(buildReportSnapshot(data,period,context),manual,data.cells);
-      return response({success:true,text:message.manualMessageText,hasProduction:message.hasRecordedProduction,source:message.manualSource},200,cors);
+      const message=await buildRecipientDeliveryPreview(client,{actor,sector,context,selection:body});
+      return response({success:true,...message},200,cors);
     }
     if (body.action === 'configure_bot' || body.action === 'confirm_capacity') {
       if (profile.role !== 'admin') throw new Error('REPORT_ACCESS_DENIED');
@@ -117,6 +140,13 @@ Deno.serve(async request => {
     if (body.action === 'delete_contact' || body.action === 'restore_contact') {
       if (body.confirmed !== true) throw new Error('REPORT_CONTACT_CONFIRMATION_REQUIRED');
       const result=await checked(client.rpc('report_recipient_remove_v1',{p_actor:actor,p_sector:sector,p_profile:body.profileId || null,p_contact:body.contactId || null,p_restore:body.action==='restore_contact'}));
+      return response(result,200,cors);
+    }
+    if (body.action === 'purge_contact') {
+      // Apaga de vez um contato externo (número e e-mail); contas do LeoFlow não passam por aqui.
+      if (body.confirmed !== true) throw new Error('REPORT_CONTACT_CONFIRMATION_REQUIRED');
+      if (!body.contactId) throw new Error('REPORT_RECIPIENT_DENIED');
+      const result=await checked(client.rpc('report_contact_purge_v1',{p_actor:actor,p_sector:sector,p_contact:body.contactId}));
       return response(result,200,cors);
     }
     if (body.action === 'save_contact') {
@@ -178,19 +208,8 @@ Deno.serve(async request => {
       return response({success:true},200,cors);
     }
     if (body.action === 'save_schedule') {
-      const form = body.schedule || {};
-      const shifts = arrays(form.shift_filter);
-      const permitted = await checked(client.from('cells').select('name'));
-      const cells = registeredCellFilter(arrays(form.cell_filter), permitted);
-      if (!cellsAllowed(cells)) throw new Error('REPORT_CELL_DENIED');
-      const payload: any = { name: String(form.name || '').trim().slice(0,120), channel:'telegram', format:'text', report_type: shifts.length === 1 ? 'shift_closure' : 'daily_production', report_types:[shifts.length === 1 ? 'shift_closure' : 'daily_production'],
-        telegram_destination_id:form.telegram_destination_id || null, time_local:form.time_local, timezone:'America/Sao_Paulo', frequency:form.frequency, period_mode:form.period_mode,
-        shift_filter:shifts.length ? shifts : ['1º Turno','2º Turno','3º Turno'], cell_filter:cells, send_when_empty:form.send_when_empty === true, recipient_profile_ids:arrays(form.recipient_profile_ids), recipient_group_ids:arrays(form.recipient_group_ids), extra_emails:[],
-        recipient_contact_ids:arrays(form.recipient_contact_ids),filter_snapshot:{shift_window:form.filter_snapshot?.shift_window || null,include_chart:form.filter_snapshot?.include_chart === true}, updated_by:actor };
-      if (!payload.name || !['daily','workdays'].includes(payload.frequency) || !['current_day','previous_day','last_productive_day','closed_shift'].includes(payload.period_mode)) throw new Error('REPORT_CONFIGURATION_INVALID');
-      // Validate filters without querying production while saving a paused draft.
-      resolveReportPeriod(payload.period_mode === 'last_productive_day' ? {...payload,period_mode:'previous_day'} : payload);
-      payload.next_run_at = nextReportRun(payload.frequency,payload.time_local,{calendarAware:true}).toISOString();
+      const payload = await schedulePayload(body.schedule || {});
+      payload.next_run_at = nextScheduleRun(payload).toISOString();
       if (payload.telegram_destination_id) await checked(client.from('telegram_destinations').select('id').eq('id',payload.telegram_destination_id).single());
       // Editing does not toggle automation. Only the explicit toggle action does.
       if (body.id) await scheduleById(body.id); else payload.enabled=false;
@@ -198,9 +217,16 @@ Deno.serve(async request => {
       await audit('telegram.schedule_saved','report_schedules',saved.id);
       return response({success:true,id:saved.id},200,cors);
     }
+    if (body.action === 'preview_draft') {
+      // Só leitura: nada é salvo, nenhuma execução é criada e nada é enviado.
+      const payload = await schedulePayload({...body.schedule,name:String(body.schedule?.name || '').trim() || 'Prévia',frequency:body.schedule?.frequency === 'workdays' ? 'workdays' : 'daily'});
+      return response({success:true,...await previewTelegramDraft(client,payload,context,{actor})},200,cors);
+    }
     if (body.action === 'toggle_schedule') {
       const schedule = await scheduleById(body.scheduleId);
-      await checked(client.from('report_schedules').update({enabled:body.enabled === true,paused_reason:null,next_run_at:nextReportRun(schedule.frequency,schedule.time_local,{calendarAware:true}).toISOString(),updated_by:actor}).eq('id',schedule.id));
+      // Pausar um envio único já vencido não recalcula a data; ativar exige uma data futura.
+      const next = body.enabled === true || schedule.frequency !== 'once' ? {next_run_at:nextScheduleRun(schedule).toISOString()} : {};
+      await checked(client.from('report_schedules').update({enabled:body.enabled === true,paused_reason:null,...next,updated_by:actor}).eq('id',schedule.id));
       await audit(body.enabled ? 'telegram.schedule_activated' : 'telegram.schedule_paused','report_schedules',schedule.id);
       return response({success:true},200,cors);
     }

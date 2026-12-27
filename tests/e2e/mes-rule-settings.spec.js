@@ -174,6 +174,13 @@ test('a configuração edita, pausa, reativa, cria regras e mantém LSM independ
     threshold_count: 3,
     window_minutes: 30,
   });
+  await page.getByRole('button', { name: 'Opções de Rejeições em 30 minutos' }).click();
+  await page.getByRole('menuitem', { name: 'Editar regra', exact: true }).click();
+  await page.getByLabel('Nome da regra', { exact: true }).fill('Rejeições revisadas');
+  await page.getByRole('button', { name: 'Salvar regra', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Editar Rejeições revisadas', exact: true })).toBeVisible();
+  expect(state.rules[LSM]).toHaveLength(2);
+  expect(state.rules[LSM][1].name).toBe('Rejeições revisadas');
   await page.getByLabel('Trocar setor').selectOption(CS);
   await expect(
     page.getByRole('heading', { name: 'Regras MES · CS' })
@@ -188,7 +195,8 @@ test('o endereço dedicado abre a configuração e o formulário cabe no celular
 }) => {
   const state = await setup(page);
   await page.goto('automacoes');
-  await expect(page).toHaveURL(/\/automacoes$/);
+  await expect(page).toHaveURL(/\/configuracoes\?tab=alerts$/);
+  await expect(page.getByRole('tab', { name: 'Alertas e automações', exact: true })).toHaveAttribute('data-state', 'active');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Nova regra', exact: true }).click();
   const editor = page.getByRole('region', { name: 'Editor da regra MES', exact: true });

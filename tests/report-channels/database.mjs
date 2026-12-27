@@ -70,6 +70,50 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS=async(db,{A,B,admin,viewer,scope})=>{
  await scope(B);check(await scalar('SELECT public.telegram_manual_report_v1($1)',[saved.date])===null,'source sector isolated');
  await scope(A,'authenticated',admin);await denied('SELECT public.telegram_manual_report_v1($1)',[saved.date],'permission denied');
  await db.exec('RESET ROLE');
+ // Lista do dia para as mensagens automáticas: relatório salvo + afastamentos em aberto do
+ // cadastro + tipo e retorno da ausência do RH. A v1 continua igual.
+ const v1Before=await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.telegram_manual_report_v1(date)'::regprocedure");
+ await db.exec("CREATE TABLE private.manual_daily_report_absences(id uuid PRIMARY KEY,sector_id uuid NOT NULL,started_on date NOT NULL,ended_on date,body jsonb NOT NULL,revision integer NOT NULL DEFAULT 1);");
+ await db.exec("CREATE TABLE public.hr_absences(id uuid PRIMARY KEY,sector_id uuid NOT NULL,type text NOT NULL,starts_at timestamptz NOT NULL,expected_return_at timestamptz,actual_return_at timestamptz);");
+ const deliveryName=(await import('node:fs/promises')).readdir(new URL('../../supabase/migrations/',import.meta.url)).then(names=>names.find(name=>name.endsWith('_report_delivery_absences_v1.sql')));
+ const deliveryMigration=await read('../../supabase/migrations/'+await deliveryName);
+ await db.exec(deliveryMigration);await db.exec(deliveryMigration);checks++;
+ const leaveA='a0000000-0000-4000-8000-00000000000a',leaveB='a0000000-0000-4000-8000-00000000000b',leaveOld='a0000000-0000-4000-8000-00000000000c',leaveCancelled='a0000000-0000-4000-8000-00000000000d',hrId='b0000000-0000-4000-8000-00000000000a';
+ const leave=(id,name,started,ended,extra={})=>db.query('INSERT INTO private.manual_daily_report_absences(id,sector_id,started_on,ended_on,body) VALUES($1,$2,$3,$4,$5)',[id,A,started,ended,{id,name,cell_name:'Corte LSM',shift:'2º Turno',type:'afastamento',reason:'Licença registrada',...extra}]);
+ await leave(leaveA,'Leave saved',  '2026-10-01','2027-01-10');
+ await leave(leaveB,'Leave open',   '2026-10-20',null);
+ await leave(leaveOld,'PRIVATE_ENDED','2026-09-01','2026-10-25');
+ await leave(leaveCancelled,'PRIVATE_CANCELLED','2026-10-01',null,{cancelled:true});
+ await db.query('INSERT INTO private.manual_daily_report_absences(id,sector_id,started_on,ended_on,body) VALUES($1,$2,$3,$4,$5)',['a0000000-0000-4000-8000-00000000000e',B,'2026-10-01',null,{name:'PRIVATE_OTHER_SECTOR',cell_name:'Corte',shift:'1º Turno',type:'afastamento'}]);
+ await db.query("INSERT INTO public.hr_absences(id,sector_id,type,starts_at,expected_return_at) VALUES($1,$2,'afastamento','2026-10-10T11:00:00Z','2026-11-03T11:00:00Z')",[hrId,A]);
+ const withList={...saved,absences:[...saved.absences,
+  {id:leaveA,name:'Leave saved',cell_name:'Corte LSM',shift:'2º Turno',type:'afastamento',reason:'Old reason',started_on:'2026-10-01',ended_on:null},
+  {id:'hr/x',source:'hr_absence',source_refs:[{id:hrId,revision:1}],name:'HR person',cell_name:'Corte LSM',shift:'1º Turno',type:'ausencia',reason:'',started_on:saved.date,ended_on:null}]};
+ await db.query('UPDATE private.manual_daily_reports SET body=$1 WHERE sector_id=$2 AND productive_date=$3',[withList,A,saved.date]);
+ await scope(A);
+ const detailed=await scalar('SELECT public.telegram_manual_report_v2($1,true)',[saved.date]);
+ check(detailed.absenceDetails===true&&detailed.report.rows[0].total==='5','v2 keeps the saved production projection');
+ check(JSON.stringify(detailed.absences.map(x=>[x.name,x.type,x.shift,x.reason,x.ended_on]))===JSON.stringify([
+  ['PRIVATE_PERSON','falta','1º Turno','PRIVATE_MEDICAL_REASON',null],
+  ['Leave saved','afastamento','2º Turno','Licença registrada','2027-01-10'],
+  ['HR person','afastamento','1º Turno','','2026-11-03'],
+  ['Leave open','afastamento','2º Turno','Licença registrada',null]]),'saved absences, current leave dates, HR type and return, and the open leave missing from the saved report');
+ check(!/PRIVATE_(ENDED|CANCELLED|OTHER_SECTOR|NOTES|MESSAGE)/.test(JSON.stringify(detailed)),'ended, cancelled and foreign-sector leaves, notes and custom messages stay out');
+ check(Object.keys(detailed.absences[0]).sort().join()==='cell_id,cell_name,ended_on,hours,name,reason,shift,started_on,type','only the display fields leave SQL');
+ const counted=await scalar('SELECT public.telegram_manual_report_v2($1,false)',[saved.date]);
+ check(counted.absenceDetails===false&&!/PRIVATE_|Leave|HR person/.test(JSON.stringify(counted))&&counted.absences.reduce((sum,x)=>sum+x.count,0)===4,'without details only counts leave SQL, open leaves included');
+ const otherDay=await scalar('SELECT public.telegram_manual_report_v2($1,true)',['2026-10-26']);
+ check(otherDay.report===null&&otherDay.id===null&&JSON.stringify(otherDay.absences.map(x=>x.name))===JSON.stringify(['Leave open','Leave saved']),'a day without a saved report still brings the open leaves');
+ check(await scalar('SELECT public.telegram_manual_report_v2($1,true)',['2020-01-01'])===null,'nothing saved and no leave: null, as before');
+ await scope(B);check((await scalar('SELECT public.telegram_manual_report_v2($1,true)',[saved.date])).absences.every(x=>x.name==='PRIVATE_OTHER_SECTOR'),'each sector reads only its own leaves');
+ await scope(A,'authenticated',admin);await denied('SELECT public.telegram_manual_report_v2($1,true)',[saved.date],'permission denied');
+ await db.exec('RESET ROLE');
+ check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.telegram_manual_report_v1(date)'::regprocedure")===v1Before,'v1 untouched');
+ await db.exec(await read('../../supabase/rollbacks/'+await deliveryName));await db.exec(await read('../../supabase/rollbacks/'+await deliveryName));
+ check(await scalar("SELECT to_regprocedure('public.telegram_manual_report_v2(date,boolean)') IS NULL AND to_regprocedure('private.report_delivery_absences_v1(uuid,date)') IS NULL"),'rollback removes only the new functions');
+ await db.exec(deliveryMigration);checks++;
+ await db.query('UPDATE private.manual_daily_reports SET body=$1 WHERE sector_id=$2 AND productive_date=$3',[saved,A,saved.date]);
+ await db.exec('DELETE FROM private.manual_daily_report_absences');
  check(!await scalar("SELECT prosrc LIKE '%SET enabled=false%' FROM pg_proc WHERE oid='private.report_external_phone_guard()'::regprocedure"),'contact changes do not pause automation');
  check(!await scalar("SELECT prosrc LIKE '%SET enabled=false%' FROM pg_proc WHERE oid='private.telegram_secret(text,uuid,uuid,boolean)'::regprocedure"),'bot changes do not pause automation');
  // A supervisor can preview the intersection with a broader admin recipient.
@@ -83,6 +127,82 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS=async(db,{A,B,admin,viewer,scope})=>{
  await db.query("UPDATE public.profiles SET managed_cells=ARRAY['No matching cell'] WHERE id=$1",[viewer]);
  await denied('SELECT public.report_message_recipient_cells_v1($1,$2,$3,NULL)',[viewer,A,admin],'REPORT_RECIPIENT_CELL_DENIED');
  await db.exec('RESET ROLE');
+ // Celular de contato removido volta a ser aceito; conflitos ficam explícitos.
+ await db.exec(await read('../../supabase/migrations/20261117111545_report_contact_phone_reuse.sql'));checks++;
+ await scope(A);
+ const reuse=await scalar('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Reuse fixture','+551144449999',['Corte LSM']]);
+ await scalar('SELECT public.report_recipient_remove_v1($1,$2,NULL,$3,false)',[admin,A,reuse.id]);
+ const reactivated=await scalar('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Outro nome','+551144449999',['Corte LSM']]);
+ check(reactivated.id===reuse.id && reactivated.active && reactivated.report_delivery_enabled && reactivated.name==='Outro nome','removed phone reused with a new name');
+ check(await scalar("SELECT count(*)::int FROM public.system_audit_logs WHERE action='reports.external_contact_reactivated' AND entity_id=$1",[reuse.id])===1,'reactivation audited');
+ await denied('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Duplicado','+551144449999',['Corte LSM']],'REPORT_PHONE_ALREADY_REGISTERED');
+ const parked=await scalar('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Parked fixture','+551144447777',['Corte LSM']]);
+ await scalar('SELECT public.report_recipient_remove_v1($1,$2,NULL,$3,false)',[admin,A,parked.id]);
+ await denied('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true,$6)',[admin,A,'Outro nome','+551144447777',['Corte LSM'],reuse.id],'REPORT_PHONE_REMOVED_CONTACT');
+ // Excluir número de vez: o contato some de grupos, conexões e envios; o histórico fica sem o número.
+ await db.exec('RESET ROLE');
+ await db.exec(`CREATE TABLE IF NOT EXISTS private.whatsapp_report_schedules(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),sector_id uuid,config jsonb,enabled boolean DEFAULT true,deleted_at timestamptz,version int DEFAULT 1,updated_at timestamptz DEFAULT now());
+  CREATE TABLE IF NOT EXISTS private.whatsapp_report_runs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),sector_id uuid,status text,target jsonb,targets jsonb,draft jsonb,updated_at timestamptz DEFAULT now());`);
+ await db.exec(await read('../../supabase/migrations/20261206140100_report_contact_purge_v1.sql'));checks++;
+ const tokenVersion=await scalar('SELECT token_version FROM private.telegram_report_config');
+ check(!await scalar("SELECT has_function_privilege('authenticated','public.report_contact_purge_v1(uuid,uuid,uuid)','EXECUTE')"),'purge not callable by the browser');
+ check(!await scalar("SELECT has_function_privilege('anon','public.report_contact_purge_v1(uuid,uuid,uuid)','EXECUTE')"),'purge not callable anonymously');
+ await scope(A);
+ const doomed=await scalar('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Purge fixture','+551144445555',['Corte LSM']]);
+ const keeper=await scalar('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Keeper fixture','+551144445556',['Corte LSM']]);
+ const purgeGroup=await scalar('SELECT public.save_report_distribution_group_v1($1,$2,$3,$4,$5)',[admin,A,'Purge group','',JSON.stringify([{contact_id:doomed.id},{contact_id:keeper.id}])]);
+ for(const [who,chat] of [[doomed.id,'654321'],[keeper.id,'654322']]) await db.query("INSERT INTO public.telegram_destinations(name,chat_id,contact_id,active,verified_at,tested_at,link_verified_at,token_version) VALUES('Purge connection',$3,$1,true,now(),now(),now(),$2)",[who,tokenVersion,chat]);
+ const solo=await scalar("INSERT INTO public.report_schedules(name,channel,format,report_type,recipient_contact_ids,created_by,enabled) VALUES('Only purge','telegram','text','daily_production',ARRAY[$1::uuid],$2,true) RETURNING id",[doomed.id,admin]);
+ const shared=await scalar("INSERT INTO public.report_schedules(name,channel,format,report_type,recipient_contact_ids,created_by,enabled) VALUES('Shared purge','telegram','text','daily_production',ARRAY[$1::uuid,$2::uuid],$3,true) RETURNING id",[doomed.id,keeper.id,admin]);
+ await db.exec('RESET ROLE');
+ await db.query("INSERT INTO private.telegram_report_links(token_hash,contact_id,sector_id,token_version) VALUES('purge-link',$1,$2,$3)",[doomed.id,A,tokenVersion]);
+ await db.query("INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id,source) VALUES('report_contacts',$1,$2,'request') ON CONFLICT DO NOTHING",[doomed.id,A]);
+ const wSchedule=await scalar("INSERT INTO private.whatsapp_report_schedules(sector_id,config) VALUES($1,jsonb_build_object('recipient',jsonb_build_object('kind','contact','id',$2::text))) RETURNING id",[A,doomed.id]);
+ const wRun=await scalar(`INSERT INTO private.whatsapp_report_runs(sector_id,status,target,targets,draft) VALUES($1,'queued',jsonb_build_object('id',$2::text,'phone','+551144445555'),jsonb_build_array(jsonb_build_object('phone','551144445555@s.whatsapp.net'),jsonb_build_object('phone','+551144445556')),'{"text":"ok"}') RETURNING id`,[A,doomed.id]);
+ const delivery=(await db.query('SELECT id,contact_id,delivery_state FROM public.report_deliveries ORDER BY id LIMIT 1')).rows[0];
+ await db.query("UPDATE public.report_deliveries SET contact_id=$1,delivery_state='queued' WHERE id=$2",[doomed.id,delivery.id]);
+ await scope(B);await denied('SELECT public.report_contact_purge_v1($1,$2,$3)',[admin,B,doomed.id],'REPORT_RECIPIENT_DENIED');
+ await scope(A);await denied('SELECT public.report_contact_purge_v1($1,$2,$3)',[admin,B,doomed.id],'REPORT_RECIPIENT_DENIED');
+ await denied('SELECT public.report_contact_purge_v1($1,$2,$3)',[admin,A,doomed.id],'REPORT_CONTACT_DELIVERY_PENDING');
+ await db.exec('RESET ROLE');await db.query("UPDATE public.report_deliveries SET delivery_state='sent' WHERE id=$1",[delivery.id]);
+ await scope(A);await denied('SELECT public.report_contact_purge_v1($1,$2,$3)',[admin,A,doomed.id],'REPORT_CONTACT_DELIVERY_PENDING');
+ await db.exec('RESET ROLE');await db.query("UPDATE private.whatsapp_report_runs SET status='sent' WHERE id=$1",[wRun]);
+ const accounts=await scalar('SELECT count(*) FROM public.profiles'),deliveries=await scalar('SELECT count(*) FROM public.report_deliveries');
+ await scope(A);
+ const purged=await scalar('SELECT public.report_contact_purge_v1($1,$2,$3)',[admin,A,doomed.id]);
+ check(purged.purged && purged.schedulesPaused===1 && purged.whatsappSchedulesRemoved===1 && purged.groups===1,'purge reports what changed');
+ await db.exec('RESET ROLE');
+ check(await scalar('SELECT count(*)::int FROM public.report_contacts WHERE id=$1',[doomed.id])===0,'contact and phone deleted');
+ check(await scalar('SELECT count(*)::int FROM public.report_contacts WHERE report_phone=$1',['+551144445555'])===0,'phone not kept in removed list');
+ check(await scalar('SELECT count(*)::int FROM public.email_recipient_group_members WHERE group_id=$1',[purgeGroup.id])===1,'other group member kept');
+ check(await scalar('SELECT NOT enabled AND $2=ANY(recipient_contact_ids) FROM public.report_schedules WHERE id=$1',[solo,doomed.id]),'schedule only for the contact is paused');
+ check(await scalar('SELECT enabled AND recipient_contact_ids=ARRAY[$2::uuid] FROM public.report_schedules WHERE id=$1',[shared,keeper.id]),'shared schedule keeps running for the others');
+ check(await scalar('SELECT count(*)::int FROM public.telegram_destinations WHERE contact_id=$1 OR chat_id=$2',[doomed.id,'654321'])===0,'telegram connection deleted');
+ check(await scalar('SELECT count(*)::int FROM private.telegram_report_links WHERE contact_id=$1',[doomed.id])===0,'telegram link deleted');
+ check(await scalar("SELECT count(*)::int FROM private.ws_ownership WHERE resource_id=$1",[doomed.id])===0,'ownership row deleted');
+ check(await scalar('SELECT deleted_at IS NOT NULL AND NOT enabled AND version=2 FROM private.whatsapp_report_schedules WHERE id=$1',[wSchedule]),'whatsapp schedule removed');
+ const run=(await db.query('SELECT target::text||targets::text||draft::text AS body FROM private.whatsapp_report_runs WHERE id=$1',[wRun])).rows[0].body;
+ check(!run.includes('551144445555') && run.includes('551144445556') && run.includes(doomed.id),'number scrubbed from whatsapp history, other numbers kept');
+ check(await scalar('SELECT contact_id IS NULL FROM public.report_deliveries WHERE id=$1',[delivery.id]),'delivery history kept without the contact');
+ check(await scalar('SELECT count(*) FROM public.report_deliveries')===deliveries && await scalar('SELECT count(*) FROM public.profiles')===accounts,'history and accounts preserved');
+ check(await scalar("SELECT count(*)::int FROM public.system_audit_logs WHERE action='reports.external_contact_purged' AND entity_id=$1",[doomed.id])===1,'purge audited');
+ check(!JSON.stringify(await scalar("SELECT metadata FROM public.system_audit_logs WHERE action='reports.external_contact_purged' AND entity_id=$1",[doomed.id])).includes('4444'),'audit has no phone');
+ await db.query('UPDATE public.report_deliveries SET contact_id=$1,delivery_state=$2 WHERE id=$3',[delivery.contact_id,delivery.delivery_state,delivery.id]);
+ await db.exec(await read('../../supabase/rollbacks/20261206140100_report_contact_purge_v1.sql'));checks++;
+ check(!await scalar("SELECT count(*)::int FROM pg_proc WHERE proname='report_contact_purge_v1'"),'purge rollback drops the function');
+ await scope(A);
+ await db.exec('RESET ROLE');
+ const adminPhone=await scalar('SELECT report_phone FROM public.profiles WHERE id=$1',[admin]);
+ await db.query('UPDATE public.profiles SET report_phone=$1 WHERE id=$2',['+551144447777',admin]);
+ await scope(A);
+ await denied('SELECT public.report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[admin,A,'Usuário','+551144447777',['Corte LSM']],'REPORT_PHONE_USED_BY_PROFILE');
+ await denied('SELECT public.report_recipient_remove_v1($1,$2,NULL,$3,true)',[admin,A,parked.id],'REPORT_PHONE_USED_BY_PROFILE');
+ check(!await scalar('SELECT active FROM public.report_contacts WHERE id=$1',[parked.id]),'restore blocked while a user owns the phone');
+ await db.exec('RESET ROLE');
+ await db.query('UPDATE public.profiles SET report_phone=$1 WHERE id=$2',[adminPhone,admin]);
+ await db.exec(await read('../../supabase/rollbacks/20261117111545_report_contact_phone_reuse.sql'));checks++;
+ check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.report_external_contact_v1(uuid,uuid,text,text,text,text[],boolean,uuid)'::regprocedure")==='8b4f5039a85c0e154bef157a99f8b025','contact rollback restores original function');
+ check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.report_recipient_remove_v1(uuid,uuid,uuid,uuid,boolean)'::regprocedure")==='2d85ff0381c717ee717f6a8f94c13852','removal rollback restores original function');
  await db.exec(await read('../../supabase/rollbacks/20261025231241_report_preview_actor_scope.sql'));checks++;
  check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.report_message_recipient_cells_v1(uuid,uuid,uuid,uuid)'::regprocedure")==='0e175fe09ea8feb08764b9bb9dc929c2','preview rollback restores original function');
  const retained=await scalar('SELECT count(*) FROM public.report_contacts');

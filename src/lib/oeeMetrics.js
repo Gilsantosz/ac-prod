@@ -1,6 +1,36 @@
 import { analyzeGoalProgress } from '@/lib/goalProgress';
 import { buildDashboardProductivity } from '@/lib/dashboardProductivity';
 import { hasUnreportedProductionFacts } from '@/lib/operationalAnalysis';
+import { withMachineGoalFallback } from '@/lib/machineGoals';
+import { OEE_METHOD, buildOee, cellKeyOf } from '@/lib/oeeEngine';
+
+export const OEE_FACT_LABELS = Object.freeze({ stops: 'as paradas', rejects: 'as peças reprovadas', machines: 'as máquinas', machineGoals: 'a capacidade das máquinas' });
+
+const dayAfter = (date) => { const day = new Date(`${date}T12:00:00Z`); day.setUTCDate(day.getUTCDate() + 1); return day.toISOString().slice(0, 10); };
+
+/**
+ * OEE completo do recorte (página OEE, Painel e relatório). context: { goals, calendar, facts, period, cellNames, shifts, status }.
+ * Célula sem meta própria entra pelas metas das máquinas, como no Painel.
+ */
+export function oeeModel(entries = [], cells = [], context = {}) {
+  const { facts = {}, period } = context;
+  const goals = withMachineGoalFallback(context.goals || [], facts.machineGoals || [], { startDate: period.from, endDate: dayAfter(period.to) }, { cells, entries });
+  const analysis = analyzeGoalProgress(entries, { ...context, goals }, { period, status: context.status || 'ready', cellNames: context.cellNames || cells.map(cell => cell.name), shifts: context.shifts, includeInsights: false });
+  const inScope = row => (!context.shifts || context.shifts.includes(row.shift)) && (!context.cellNames || context.cellNames.some(name => cellKeyOf(name) === cellKeyOf(row.cell || row.origin_cell_name)));
+  const model = buildOee({ analysis, cells, status: context.status || 'ready', now: context.now, facts: { ...facts, stops: (facts.stops || []).filter(inScope) } });
+  // Registro que não pôde ser lido não é zero: a conta sai estimada, com o aviso junto, também no PDF e na planilha.
+  const unavailable = facts.unavailable || [];
+  const incomplete = row => (unavailable.length && row.available ? { ...row, estimated: true, notes: [`Não foi possível ler ${unavailable.map(name => OEE_FACT_LABELS[name] || name).join(', ')}: a conta saiu sem esses registros.`, ...row.notes] } : row);
+  return { ...model, overall: incomplete(reportFields(model.overall, model.groups)), cells: model.cells.map(cell => incomplete(reportFields(cell, cell.groups))), methodology: OEE_METHOD, unavailable };
+}
+
+// Campos que a exportação e as telas antigas leem.
+function reportFields(row, groups) {
+  const valid = groups.filter(group => group.available), units = new Set(valid.map(group => group.metric_unit));
+  const sum = field => valid.reduce((all, group) => all + (Number(group[field]) || 0), 0);
+  return { ...row, plannedMin: row.plannedMinutes, operatingMin: row.operatingMinutes, downtimeMin: valid.length ? row.downtimeMinutes : null,
+    produced: units.size === 1 ? sum('produced') : null, target: units.size === 1 ? sum('capacity') || null : null, scrap: valid.length ? sum('rejected') : null, goodParts: units.size === 1 ? sum('produced') : null };
+}
 
 // Keep the legacy consumer interface while using the Panel's authoritative engine.
 // Missing goal history/calendar never falls back to copied entry targets.

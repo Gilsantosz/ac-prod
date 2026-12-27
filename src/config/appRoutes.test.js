@@ -72,7 +72,9 @@ describe('controle granular de acesso às páginas', () => {
     const admin = { role: "admin", permissions: {} };
     expect(canUserViewRoute(admin, "/pessoas-capacidade")).toBe(true);
     expect(canUserEditRoute(admin, "/pessoas-capacidade")).toBe(false);
-    expect(canUserEditRoute(admin, "/capacidade-pessoas")).toBe(false);
+    expect(canUserEditRoute(admin, "/capacidade-turno")).toBe(false);
+    // O endereço antigo "Capacidade e cobertura" segue as regras da página Capacidade.
+    expect(getRouteAccess("/capacidade-pessoas")).toMatchObject({ path: "/capacidade-turno", viewPermission: "view_people_capacity" });
     const permissions = normalizePagePermissions({}, "admin");
     expect(permissions.manage_hr_records).not.toBe(true);
     expect(permissions.approve_vacations).not.toBe(true);
@@ -85,6 +87,12 @@ describe('controle granular de acesso às páginas', () => {
     expect(
       canUserEditRoute(
         { ...admin, permissions: { manage_people_schedules: true } },
+        "/calendario-pessoas",
+      ),
+    ).toBe(true);
+    expect(
+      canUserEditRoute(
+        { ...admin, permissions: { manage_people_configuration: true } },
         "/capacidade-pessoas",
       ),
     ).toBe(true);

@@ -1,6 +1,7 @@
 import { pcpImportPersistence } from './pcpImportPersistence';
 import { withPcpImportLock } from './pcpImportLock';
-const executeJob = async options => (await import('./pcpImportJob')).runPcpImportJob(options);
+const prepareLots = async ids => { const { prepareImportedLot } = await import('./capacityLots'); for (const id of ids) await prepareImportedLot(id); };
+const executeJob = async options => (await import('./pcpImportJob')).runPcpImportJob({ onLotsReady: prepareLots, ...options });
 
 const sessions = new Map();
 const emptyProgress = () => ({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });

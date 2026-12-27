@@ -117,7 +117,7 @@ try {
       assert.equal(colors.workspace.image,'none','Refreshed workspace uses flat surfaces');
       assert.equal(colors.workspaceBackground,dark?'rgb(16, 29, 37)':'rgb(237, 244, 247)');
       assert.equal(colors.workspaceTokens['--card'],dark?'202 38% 13%':'0 0% 100%');
-      assert.equal(colors.workspaceTokens['--primary'],'217 100% 52%');
+      assert.equal(colors.workspaceTokens['--primary'],dark?'217 100% 52%':'217 100% 48%'); // claro: #005ef5, 4,5:1 também como texto (P-17)
       assert.equal(colors.workspaceTokens['--radius'],'.75rem');
       for(const surface of [colors.card,colors.chart,colors.legacy]){
         assert.equal(surface.image,colors.workspace.image);

@@ -71,12 +71,19 @@ export default function Occurrences() {
 
   const handleSubmit = async (payload) => {
     setSaving(true);
-    // Auto preenche a data atual se não informada pelo formulário
-    await create.mutateAsync({
-      date: date,
-      ...payload
-    });
-    setSaving(false);
+    try {
+      // Auto preenche a data atual se não informada pelo formulário
+      await create.mutateAsync({
+        date: date,
+        ...payload
+      });
+      return true;
+    } catch {
+      // O aviso de falha vem do onError da mutação; o formulário mantém os dados.
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

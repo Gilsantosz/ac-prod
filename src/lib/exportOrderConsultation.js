@@ -14,6 +14,7 @@ import { formatConsultationMeasures } from './consultationMeasures.mjs';
 import { pieceProjectSpecification } from './pieceProjectSpecification.mjs';
 import { documentedReferenceDimensions } from './documentedLabelReference.mjs';
 import { createConsultationReportDrawingLoader, drawConsultationReportDrawing } from './consultationReportDrawings';
+import { physicalTraceabilityCode } from './pieceTraceability.mjs';
 
 const POPULATIONS = { original: 'Peças originais', replacement: 'Reposições' };
 const CATEGORIES = { all: 'Todas', special: 'Especiais', ...Object.fromEntries(CONSULTATION_CATEGORIES) };
@@ -44,7 +45,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
     documented: piece.is_documented_missing === true,
     sourceFile: text(piece.source_file_name), sourceRow: piece.source_row, sourceItem: text(piece.source_item_code),
     customer: text(piece.source_customer || piece.customer_name), lot: text(piece.source_lot_code || piece.general_lot_code),
-    traceability: text(piece.traceability_code) || 'Sem código',
+    traceability: text(physicalTraceabilityCode(piece)) || 'Sem código',
     machining: piece.is_documented_missing && !piece.physical_identity_available ? '' : pieceMachining(piece).machiningCode,
     machiningA: piece.is_documented_missing && !piece.physical_identity_available ? '' : pieceMachining(piece).machiningSideA,
     machiningB: piece.is_documented_missing && !piece.physical_identity_available ? '' : pieceMachining(piece).machiningSideB,

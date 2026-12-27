@@ -35,3 +35,14 @@ describe('registered team shared with capacity', () => {
     expect(registeredPeopleTeam(shared, { cells: ['Corte'], shifts: ['1'] })).toHaveLength(1);
   });
 });
+
+it('uses a newer explicit allocation after the operator directory was last changed', () => {
+  const rows = registeredPeopleTeam({ ...data, allocations: [{ employee_id: 'new', cell_id: 'emb', shift: '1', valid_from: '2026-11-23' }] }, { from: '2026-11-23', to: '2026-11-23', shifts: ['1'] });
+  expect(rows.find(row => row.id === 'new')?.shift).toBe('1º Turno');
+});
+it('deduplicates a person and keeps simultaneous cell conflicts visible after filtering', () => {
+  const fixture = { cells: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], employees: [{ id: 'p', name: 'Pessoa' }],
+    allocations: [{ employee_id: 'p', cell_id: 'a', shift: '2', valid_from: '2026-01-01' }, { employee_id: 'p', cell_id: 'b', shift: '2º Turno', valid_from: '2026-01-01' }] };
+  expect(registeredPeopleTeam(fixture, { from: '2026-11-23', to: '2026-11-23', cells: ['a'] })).toEqual([expect.objectContaining({ id: 'p', allocation_conflict: true })]);
+  expect(registeredPeopleTeam({ ...fixture, allocations: [fixture.allocations[0], fixture.allocations[0]] }, { from: '2026-11-23', to: '2026-11-23' })).toHaveLength(1);
+});

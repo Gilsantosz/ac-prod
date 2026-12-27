@@ -1,3 +1,4 @@
+import { setAuditIdentity, recordAuditLogout } from './auditDelivery';
 import React, { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
 import {
   clearPersistedAuthSession, persistAuthSession, restoreAuthSession, supabase,
@@ -19,6 +20,7 @@ import { resolveSessionPolicy } from '@/lib/sessionPolicy';
 import SessionTimeoutWarning from '@/components/auth/SessionTimeoutWarning';
 import { isAuthAccessDeniedError, isInvalidAuthSessionError } from '@/lib/authErrors';
 import { markSectorFreshLogin } from '@/lib/savedSector';
+import { clearSessionNavigation } from '@/lib/sessionNavigation';
 
 const AuthContext = createContext();
 const AUTH_STEP_TIMEOUT_MS = 3000;
@@ -124,11 +126,14 @@ export const AuthProvider = ({ children }) => {
 
   const endSession = useCallback((reason = 'logout', { redirect = true, error = null } = {}) => {
     const accessToken = getPersistedAuthAccessToken();
+    const auditLogout = recordAuditLogout(userRef.current, accessToken, reason);
+    setAuditIdentity(null);
     generationRef.current += 1;
     loginPendingRef.current = false;
     lockAuthSession(reason);
     clearPersistedAuthSession();
     clearSessionActivity();
+    clearSessionNavigation();
     markSectorFreshLogin();
     checkInactivityRef.current = () => true;
     userRef.current = null;
@@ -141,7 +146,7 @@ export const AuthProvider = ({ children }) => {
     setAuthError(error || (reason === 'inactivity' ? inactivityError(policyRef.current.timeoutMinutes) : null));
     // O operador desaparece imediatamente. Nenhuma fila IndexedDB é apagada.
     const operatorLogout = clearOperatorSession();
-    const authLogout = endBrowserAuthSession(accessToken);
+    const authLogout = auditLogout.finally(() => endBrowserAuthSession(accessToken));
     const task = Promise.allSettled([operatorLogout, authLogout]);
     logoutTaskRef.current = task;
     task.finally(() => { if (logoutTaskRef.current === task) logoutTaskRef.current = null; });
@@ -193,8 +198,10 @@ export const AuthProvider = ({ children }) => {
       return null;
     }
     if (freshLogin || !getLastSessionActivity()) recordSessionActivity();
+    if (freshLogin) clearSessionNavigation();
     persistAuthSession(session);
     userRef.current = profile;
+    setAuditIdentity(profile, freshLogin, session);
     setUser(profile);
     setIsAuthenticated(true);
     setAuthError(null);
@@ -230,6 +237,9 @@ export const AuthProvider = ({ children }) => {
           if (getPersistedAuthAccessToken()) throw { code: 'AUTH_UNAVAILABLE' };
           return;
         }
+        // As configurações não dependem do perfil: começam a carregar junto com a
+        // validação da sessão, e o commitSession reaproveita a mesma requisição.
+        void loadSystemSettings().catch(() => {});
         const resolved = await resolveSessionUser(session, pendingUserChecksRef.current, generation);
         if (!isCurrent()) return;
         if (resolved.shouldSignOut) { await endSession('invalid_session', { redirect: false }); return; }
@@ -252,6 +262,7 @@ export const AuthProvider = ({ children }) => {
         generationRef.current += 1;
         lockAuthSession('logout');
       }
+      if (event === 'SIGNED_OUT') clearSessionNavigation();
       if (event === 'SIGNED_IN' && !loginPendingRef.current && !isAuthSessionLocked()) {
         alignSessionIdentity(session);
       }

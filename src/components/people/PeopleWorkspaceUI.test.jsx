@@ -3,6 +3,7 @@ import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SectorWorkspaceContext } from "@/components/sectors/sectorWorkspaceContext";
 import PeopleOverview from "@/pages/people/PeopleOverview";
 import VacationPlanning from "@/pages/people/VacationPlanning";
 import PeopleCalendar from "@/pages/people/PeopleCalendar";
@@ -97,12 +98,12 @@ describe("native people screens", () => {
   it('exposes supervisor assignment only to administrators authorized by the server snapshot', async () => {
     state.data.permissions = { ...permissions, manage_supervisors: true };
     render(tree(<PeopleOverview />, '/pessoas-capacidade?view=team&from=2026-10-01&to=2026-10-31'));
-    expect(screen.getAllByRole('button', { name: 'Vincular supervisor de Ana Silva' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Vincular gestor de Ana Silva' })).toHaveLength(2);
   });
   it('keeps supervisor assignment unavailable to a supervisor even with HR editing permission', () => {
     state.data.permissions = { ...permissions, manage_supervisors: false };
     render(tree(<PeopleOverview />, '/pessoas-capacidade?view=team&from=2026-10-01&to=2026-10-31'));
-    expect(screen.queryByRole('button', { name: /Vincular supervisor/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Vincular gestor/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Novo colaborador' })).not.toBeInTheDocument();
   });
   it.each([VacationPlanning, PeopleOverview])('shows a future confirmed vacation when opening directly on either device', (Component) => {
@@ -117,6 +118,19 @@ describe("native people screens", () => {
     expect(screen.getByLabelText('Até')).toHaveValue(range.to);
     expect(screen.getAllByText('Ana Silva').length).toBeGreaterThan(0);
     if (Component === VacationPlanning) expect(screen.getByRole('tab', { name: 'Reservas da equipe' })).toHaveAttribute('aria-selected', 'true');
+  });
+  it('vindo da Capacidade, "Planejar férias" abre o planejamento com a pessoa ligada ao operador', async () => {
+    state.data.employees[0].operator_id = 'op-ana';
+    render(tree(<VacationPlanning />, '/ferias?novo=ferias&operator=op-ana&sector=lsm'));
+    expect(await screen.findByLabelText('Colaborador', { selector: 'select' })).toHaveValue('person');
+  });
+  it('vindo da Capacidade com alguém fora da equipe, o planejamento avisa e não abre um cadastro vazio', async () => {
+    const user = userEvent.setup();
+    render(tree(<VacationPlanning />, '/ferias?novo=ferias&operator=op-outro&sector=lsm'));
+    expect(await screen.findByText('Essa pessoa não está na equipe que você acompanha aqui')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Colaborador', { selector: 'select' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver as férias de toda a equipe' }));
+    expect(screen.queryByText('Essa pessoa não está na equipe que você acompanha aqui')).not.toBeInTheDocument();
   });
   it('keeps complete vacation history static while cell, shift and person search still filter the authorized records', async () => {
     const user = userEvent.setup();
@@ -170,10 +184,21 @@ describe("native people screens", () => {
   });
   it.each([PeopleOverview, VacationPlanning, Absences, PeopleCalendar])("hides cached current-sector data and disables reads for a foreign-sector origin", (Component) => {
     render(tree(<Component />, "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&sector=cs&tab=references"));
-    expect(screen.getByText("O link pertence a outro setor")).toBeInTheDocument();
+    // Sem acesso ao setor do link: nada do setor atual aparece e as leituras ficam desligadas.
+    expect(screen.getByText("Este link é de um setor que você não acessa")).toBeInTheDocument();
     expect(screen.queryByText("Ana Silva")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Novo colaborador" })).not.toBeInTheDocument();
     expect(state.queries.at(-1).enabled).toBe(false);
+  });
+  it("troca sozinho para o setor do link quando o usuário tem acesso a ele", async () => {
+    const changeSector = vi.fn(async () => {});
+    render(<SectorWorkspaceContext.Provider value={{ sectors: [{ id: "lsm", name: "LSM" }, { id: "cs", name: "Corte e Serra" }], changeSector, switching: false, error: "" }}>
+      {tree(<VacationPlanning />, "/ferias?from=2026-10-05&to=2026-10-21&sector=cs")}
+    </SectorWorkspaceContext.Provider>);
+    expect(await screen.findByText(/Abrindo o setor Corte e Serra/)).toBeInTheDocument();
+    expect(changeSector).toHaveBeenCalledWith("cs");
+    expect(changeSector).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Ana Silva")).not.toBeInTheDocument();
   });
   it("opens references within the people flow and preserves the date and cell filters", async () => {
     const user = userEvent.setup();
@@ -183,16 +208,13 @@ describe("native people screens", () => {
         "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&cell=cut",
       ),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Referências e configurações" }),
-    );
+    // Configurações é uma aba visível da visão geral.
+    await user.click(screen.getByRole("tab", { name: "Configurações" }));
     expect(
       await screen.findByRole("heading", { name: "Referências de pessoas" }),
     ).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Empregadores e estabelecimentos', exact: true })).toBeInTheDocument();
-    await user.click(
-      screen.getByRole("button", { name: "Voltar à visão geral" }),
-    );
+    await user.click(screen.getByRole("tab", { name: "Resumo da equipe" }));
     expect(
       screen.getByRole("heading", { name: "Pessoas e capacidade" }),
     ).toBeInTheDocument();
@@ -444,8 +466,8 @@ describe("native people screens", () => {
     );
     expect(
       saved.payload.break_intervals.map((item) => [
-        Date.parse(item.start),
-        Date.parse(item.end),
+        Date.parse(item.starts_at),
+        Date.parse(item.ends_at),
       ]),
     ).toEqual(
       record.break_intervals.map((item) => [

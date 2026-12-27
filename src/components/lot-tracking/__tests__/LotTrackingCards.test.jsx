@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
@@ -78,6 +78,28 @@ describe('LotTrackingCards', () => {
     await user.click(screen.getByRole('button', { name: /940001/i }));
     expect(screen.queryByTestId('detail-lot-1')).not.toBeInTheDocument();
     expect(screen.getByTestId('detail-lot-2')).toBeInTheDocument();
+  });
+
+  it('repete lote, quantidades e barras dentro de cada pedido antes de abrir detalhes', () => {
+    render(<ClientLotHierarchy generalLotCode="16065" clientLots={clientLots.map(lot => ({ ...lot, progress_percent: 70 }))} />);
+    for (const lot of clientLots) {
+      const card = within(document.getElementById(`client-lot-card-${lot.lot_id}`));
+      expect(card.getByText('Lote 16065')).toBeVisible();
+      expect(card.getByText('4/10')).toBeVisible();
+      expect(card.getByRole('progressbar', { name: 'Furação' })).toHaveAttribute('aria-valuenow', '40');
+      expect(card.getByRole('progressbar', { name: `Produção do pedido ${lot.lot_code}` })).toHaveAttribute('aria-valuenow', '70');
+    }
+  });
+
+  it('diferencia célula sem peças previstas de coleta opcional ainda sem baixas', () => {
+    render(<StageProgressGrid compact stages={[
+      { stage_code: 'cnc', stage_label: 'Usinagem CNC', required_pieces: 0, completed_pieces: 0, progress_percent: 100 },
+      { stage_code: 'packaging', stage_label: 'Embalagem', required_pieces: 8, completed_pieces: 0, progress_percent: 0, traceable_collection_required: false },
+    ]} />);
+    expect(screen.getByText('Não se aplica')).toBeVisible();
+    expect(screen.queryByRole('progressbar', { name: 'Usinagem CNC' })).toBeNull();
+    expect(screen.getByText('Coleta opcional')).toBeVisible();
+    expect(screen.getByRole('progressbar', { name: 'Embalagem' })).toHaveAttribute('aria-valuenow', '0');
   });
 
   it('exibe Furação como etapa produtiva rastreável', () => {

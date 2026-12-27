@@ -14,6 +14,8 @@ vi.mock('@/lib/supabaseClient',()=>({supabase:{
  rpc:mock.rpc,auth:{getUser:async()=>({data:{user:{id:`test-actor-${mock.actor}`}}})},storage:{from:()=>({upload:async()=>({error:null})})},
 }}));
 vi.mock('@/lib/pcpImageService',()=>({loadPcpImages:vi.fn().mockResolvedValue([]),loadPcpImageRows:vi.fn().mockResolvedValue([]),savePcpImages:vi.fn(),PCP_IMAGE_BUCKET:'pcp-piece-images'}));
+// O preparo do lote para a Capacidade vem depois da importação e tem teste próprio (pcpImportJob, capacityLots).
+vi.mock('@/lib/capacityLots',()=>({prepareImportedLot:async()=>{}}));
 vi.mock('sonner',()=>({toast:{success:vi.fn(),error:vi.fn(),warning:vi.fn()}}));
 beforeEach(()=>{mock.actor++;mock.batchRecord=null;mock.existing=[];mock.duplicateError=null;loadPcpImages.mockResolvedValue([]);loadPcpImageRows.mockResolvedValue([]);mock.rpc.mockReset().mockImplementation(async (name,args)=>({data:name==='create_pcp_import_batch'?{id:'test-batch'}:{success:true,batch_id:args.p_batch_id,finalized:args.p_finalize,rows_imported:6,pieces_created:6},error:null}));});
 afterEach(cleanup);

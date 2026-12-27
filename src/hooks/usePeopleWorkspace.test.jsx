@@ -351,8 +351,7 @@ describe("cadastro de pessoas independente das comparações", () => {
       .getAll()
       .find((query) => query.queryKey[0] === "people-workspace");
     expect(raw.options.gcTime).toBe(600000);
-    expect(raw.options.refetchInterval({ state: {} })).toBe(30000);
-    expect(raw.options.refetchInterval({ state: { error: new Error('offline') } })).toBe(false);
+    expect(raw.options.refetchInterval).toBe(false);
     expect(raw.options.refetchIntervalInBackground).toBe(false);
   });
   it("arrays de filtros equivalentes e rerender de toolbar não refazem a projeção", async () => {
@@ -618,4 +617,3 @@ describe("cadastro de pessoas independente das comparações", () => {
     },
   );
 });
-

@@ -28,7 +28,7 @@ const viewPermissions = {
   '/ferias': 'view_people_capacity',
   '/calendario-pessoas': 'view_people_capacity',
   '/ausencias': 'view_people_capacity',
-  '/capacidade-pessoas': 'view_people_capacity',
+  '/capacidade-turno': 'view_people_capacity',
   '/celulas-metas': 'view_cells',
   '/operadores': 'view_operators',
   '/usuarios': 'view_users',
@@ -36,12 +36,16 @@ const viewPermissions = {
   '/logs-integridade': 'view_integrity_logs',
 };
 
+// Páginas iniciais antigas que foram substituídas: a "Capacidade e cobertura" virou a página Capacidade.
+const legacyPages = { '/capacidade-pessoas': '/capacidade-turno' };
+
 const adminPages = new Set([
   '/automacoes', '/setores', '/configuracoes', '/logs-sistema', '/downloads-backups',
 ]);
 
-export function normalizeDefaultLandingPage(path, role, permissions) {
-  if (typeof path !== 'string') return null;
+export function normalizeDefaultLandingPage(requestedPath, role, permissions) {
+  if (typeof requestedPath !== 'string') return null;
+  const path = legacyPages[requestedPath] ?? requestedPath;
   if (adminPages.has(path)) return role === 'admin' ? path : null;
   if (!Object.hasOwn(viewPermissions, path)) return null;
   if (role === 'admin' || permissions[viewPermissions[path]] === true) return path;

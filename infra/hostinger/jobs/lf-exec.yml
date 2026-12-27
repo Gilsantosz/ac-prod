@@ -1,0 +1,28 @@
+# Job "lf-*" - o ÚNICO jeito de a sessão de nuvem (sem SSH) executar comandos do kit no servidor, só com a API da Hostinger.
+#
+# Como usar (Docker Manager, "criar projeto"):
+#   project_name : lf-<assunto>-<n>     (ex.: lf-dump-1; sempre começa com "lf-")
+#   content      : ESTE arquivo (<= 8192 caracteres)
+#   environment  : texto "CHAVE=valor" por linha (<= 8192 caracteres):
+#                    LF_CMD=migrate preflight                comando do `leoflow` (obrigatório)
+#                    LF_SET_SRC_DB_PASSWORD=...              segredos a gravar antes (veja .env.example [C]/[D])
+#                    CONFIRM_RESET=YES_ERASE_NEW_SERVER      só para `migrate reset` (apaga os dados do servidor NOVO)
+# Saída: logs do projeto (últimas 300 linhas) e /opt/leoflow/logs/job-*.log no servidor.
+# Ao terminar a execução imprime `LF_JOB_DONE rc=N`. DEPOIS DE LER O RESULTADO, APAGUE O PROJETO (DELETE .../docker/<nome>/down):
+# o `environment` fica salvo em /docker/<nome>/.env até o job começar (ele apaga com shred ao iniciar).
+#
+# Segurança: o contêiner é privilegiado e entra no host por chroot, ou seja, vale tanto quanto a chave da API da Hostinger
+# (que já pode recriar o VPS). Só roda subcomandos da lista branca de `leoflow job`. A origem dos segredos é sempre a
+# sessão que opera; nada passa pelo repositório.
+services:
+  job:
+    image: busybox:1.37.0
+    restart: "no"
+    privileged: true
+    pid: host
+    network_mode: host
+    volumes:
+      - /:/host
+    env_file:
+      - .env
+    command: ["chroot", "/host", "/opt/leoflow/bin/leoflow", "job"]

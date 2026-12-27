@@ -1,8 +1,12 @@
 import { FlaskConical } from 'lucide-react';
-import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
+import { PRODUCTION_SITE_URL, runtimeEnvironment } from '@/lib/runtimeEnvironment';
 
 export default function EnvironmentBanner() {
   if (!runtimeEnvironment.isTest) return null;
+
+  const productionHref = runtimeEnvironment.lockedByBuild
+    ? PRODUCTION_SITE_URL
+    : `${import.meta.env.BASE_URL}?ambiente=producao`;
 
   return (
     <aside
@@ -11,12 +15,12 @@ export default function EnvironmentBanner() {
       aria-label="Ambiente de teste isolado"
     >
       <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
-      <span>TESTE ISOLADO · capacity-test</span>
+      <span>AMBIENTE DE TESTE</span>
       <a
         className="rounded-full bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
-        href={`${import.meta.env.BASE_URL}?ambiente=producao`}
+        href={productionHref}
       >
-        Voltar à produção
+        Ir para a produção
       </a>
     </aside>
   );

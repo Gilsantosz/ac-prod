@@ -136,6 +136,7 @@ const normalizeFromDb = (entity, row) => {
       cell: row.cell || '',
       permissions: row.permissions || {},
       dashboard_layout: row.dashboard_layout || null,
+      shift_center_layout: row.shift_center_layout || null,
     };
   }
   if (entity === 'Cell') {
@@ -622,6 +623,7 @@ const requireRegisteredProfile = async (user) => {
     cell: profile.cell || '',
     permissions: profile.permissions || getDefaultPermissions(profile.role),
     dashboard_layout: profile.dashboard_layout || null,
+    shift_center_layout: profile.shift_center_layout || null,
     managed_cells: profile.managed_cells || [],
     active: true,
   };

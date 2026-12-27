@@ -1,0 +1,40 @@
+name: Activity logs, complete reports and mobile drawings
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/lib/audit*'
+      - 'src/lib/AuthContext*'
+      - 'src/components/auth/*'
+      - 'src/pages/SystemLogs*'
+      - 'src/lib/ai/*'
+      - 'src/lib/reports/readCompleteReportQuery*'
+      - 'src/components/ai/AiReportPreview*'
+      - 'src/components/automations/MesRuleSettings*'
+      - 'src/lib/consultationDrawingService*'
+      - 'src/pages/MobilePieceConsultation*'
+      - 'tests/audit/*'
+      - 'tests/e2e/activity-report-mobile-fixes.spec.js'
+      - 'tests/e2e/pcp-fixture.js'
+      - 'supabase/migrations/*client_activity_audit*'
+      - '.github/workflows/activity-report-mobile-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/audit/client-activity.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/e2e/activity-report-mobile-fixes.spec.js tests/e2e/mes-rule-settings.spec.js tests/e2e/audit-logs-loading.spec.js --workers=1
+        env:
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: synthetic-public-key

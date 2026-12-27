@@ -28,7 +28,7 @@ import {
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 import DefaultPageSelect from '@/components/users/DefaultPageSelect';
-import { getAvailableLandingPages } from '@/config/appRoutes';
+import { getAvailableLandingPages, resolveLandingPath } from '@/config/appRoutes';
 import ExternalPackagingPermissionPanel from '@/components/users/ExternalPackagingPermissionPanel';
 import PeoplePermissionPanel from '@/components/users/PeoplePermissionPanel';
 import ResetPasswordDialog from '@/components/users/ResetPasswordDialog';
@@ -178,7 +178,7 @@ function UserCard({
         : user.cell ? [user.cell] : [],
   );
   const [editPermissions, setEditPermissions] = useState(() => user.permissions || getRoleDefaultPermissions(user.role));
-  const [selectedDefaultPage, setSelectedDefaultPage] = useState(user.access_scope?.default_page || '');
+  const [selectedDefaultPage, setSelectedDefaultPage] = useState(resolveLandingPath(user.access_scope?.default_page) || '');
   const [editReportDelivery, setEditReportDelivery] = useState(Boolean(user.report_delivery_enabled));
   const [editDailyReport, setEditDailyReport] = useState(Boolean(user.receives_daily_report));
   const [editReportEmail, setEditReportEmail] = useState(user.report_email || user.email || '');
@@ -207,7 +207,7 @@ function UserCard({
           : user.cell ? [user.cell] : [],
     );
     setEditPermissions(user.permissions || getRoleDefaultPermissions(user.role));
-    setSelectedDefaultPage(user.access_scope?.default_page || '');
+    setSelectedDefaultPage(resolveLandingPath(user.access_scope?.default_page) || '');
     setEditReportDelivery(Boolean(user.report_delivery_enabled));
     setEditDailyReport(Boolean(user.receives_daily_report));
     setEditReportEmail(user.report_email || user.email || '');
@@ -329,7 +329,7 @@ function UserCard({
         </div>
       ) : (
         <div className="b3-user-detail-content">
-          <header className="b3-user-detail-heading"><span className="user-account-avatar" aria-hidden="true">{String(user.name || user.email || '?').split(/\s+/).filter(Boolean).slice(0,2).map(value => value[0]).join('').toLocaleUpperCase('pt-BR')}</span><div><h3>{user.name || user.email?.split('@')[0]}</h3><p>{user.email}</p></div><span className="b3-state" data-active={user.active !== false}>{user.active === false ? 'Inativo' : 'Ativo'}</span></header>
+          <header className="b3-user-detail-heading"><span className="user-account-avatar" aria-hidden="true">{String(user.name || user.email || '?').split(/\s+/).filter(Boolean).slice(0,2).map(value => value[0]).join('').toLocaleUpperCase('pt-BR')}</span><div><h3>{user.name || user.email?.split('@')[0]}</h3><p>{user.email}</p></div><span className="b3-state" data-active={user.active !== false}>{user.active === false ? 'Inativo' : 'Ativo'}</span>{canEditProfiles && !isSelf && <Button type="button" variant="outline" size="sm" className="b3-user-delete-button" onClick={() => onDelete(user.id)} title="Excluir esta conta"><Trash2 className="h-4 w-4" aria-hidden="true" /><span>Excluir conta</span></Button>}</header>
           <div className="user-detail-tabs" role="tablist" aria-label="Detalhes da conta">{[['permissions', 'Permissões'], ['people', 'Escopo pessoas'], ['sector', 'Escopo setor']].map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={detailTab === id} onClick={() => setDetailTab(id)}>{label}</button>)}</div>
           {detailTab === 'permissions' && <div className="user-permission-preview" role="region" aria-label="Matriz de permissões em consulta" tabIndex={0}><PageAccessMatrix role={role} permissions={user.permissions || {}} disabled /></div>}
           {detailTab === 'people' && <div className="user-scope-preview"><h4>Equipe de Pessoas e Capacidade</h4><p>{context?.name || 'Setor atual'}</p><p>Regra: {({ sector: 'Todo o setor', assigned: 'Colaboradores selecionados', shifts: 'Turnos e células selecionados' })[user.access_scope?.people_teams?.[context?.id]?.mode] || 'Manter vínculos atuais'}</p>{user.access_scope?.people_teams?.[context?.id]?.shifts?.length > 0 && <p>Turnos: {user.access_scope.people_teams[context.id].shifts.join(', ')}</p>}<p>Colaboradores selecionados: {user.access_scope?.people_teams?.[context?.id]?.employee_ids?.length || 0}</p><p className="text-muted-foreground">Use Editar colaborador para ajustar os vínculos autorizados.</p></div>}
@@ -353,7 +353,6 @@ function UserCard({
                 {canEditProfiles && (
                   <div className="flex gap-1 border-l border-border/40 pl-2">
                     <Button variant="default" size="sm" className="b3-user-edit-button" onClick={() => { resetEditingState(); setIsEditing(true); onEditingChange?.(true); }} title="Editar colaborador"><Edit3 className="h-4 w-4" /><span>Editar</span></Button>
-                    <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg hover:border-destructive/30 hover:bg-destructive/10" onClick={() => onDelete(user.id)} disabled={isSelf} title={isSelf ? 'Você não pode excluir a si mesmo' : 'Excluir colaborador'}><Trash2 className="h-4 w-4 text-muted-foreground transition-colors hover:text-destructive" /></Button>
                   </div>
                 )}
               </div>

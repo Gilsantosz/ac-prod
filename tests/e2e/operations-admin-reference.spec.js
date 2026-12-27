@@ -59,11 +59,21 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`operations 
   else await page.getByText('Rota MDF sintética', { exact: true }).first().locator('xpath=ancestor::div[contains(@class,"cursor-pointer")][1]').getByRole('button').first().click();
   await page.getByText('Editar Roteiro', { exact: true }).waitFor(); await shot('routes-edit'); await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   if (phase === 'after') { await page.getByLabel('Buscar roteiro produtivo').fill('pausada'); await expect(page.getByRole('button', { name: 'Selecionar roteiro Rota especial pausada', exact: true })).toBeVisible(); await expect(page.getByRole('button', { name: 'Selecionar roteiro Rota MDF sintética', exact: true })).toHaveCount(0); }
-  await page.goto('integridade-lote'); await page.getByRole('button', { name: /Pedido PED-SINT-101/ }).waitFor(); await shot('integrity-overview');
-  await page.getByRole('button', { name: /Pedido PED-SINT-101/ }).click(); await page.getByRole('tab', { name: 'Integridade do Lote', exact: true }).waitFor(); await shot('integrity-detail');
+  const orderDetails = page.getByRole('button', { name: /^(Ver|Recolher) detalhes do pedido PED-SINT-101$/ });
+  await page.goto('integridade-lote'); await expect(orderDetails).toBeVisible(); await shot('integrity-overview');
+  await orderDetails.click(); await page.getByRole('tab', { name: 'Integridade do Lote', exact: true }).waitFor(); await shot('integrity-detail');
   await page.getByRole('tab', { name: 'Peças Fora de Fluxo', exact: true }).click(); await shot('integrity-flow');
   await page.getByRole('tab', { name: 'Auditoria de Logs', exact: true }).click(); await shot('integrity-audit');
-  if (phase === 'after') { await page.getByLabel('Buscar cliente ou pedido na integridade').fill('inexistente'); await expect(page.getByText(/Nenhum pedido corresponde aos filtros/)).toBeVisible(); await page.getByRole('button', { name: 'Limpar filtros', exact: true }).click(); await expect(page.getByRole('button', { name: /Pedido PED-SINT-101/ })).toBeVisible(); }
+  if (phase === 'after') {
+    await page.getByLabel('Buscar cliente ou pedido na integridade').fill('inexistente');
+    await expect(page.getByText(/Nenhum pedido corresponde aos filtros/)).toBeVisible();
+    const filters = page.getByRole('button', { name: 'Filtros', exact: true });
+    await filters.click();
+    await expect(filters).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('button', { name: 'Limpar filtros', exact: true }).click();
+    await expect(orderDetails).toBeVisible();
+    await expect(orderDetails).toHaveAttribute('aria-expanded', 'true');
+  }
   expect(errors).toEqual([]); expect(blocked).toEqual([]);
   await writeFile(`${out}/results-${width}-${theme}.json`, JSON.stringify({ phase, width, theme, captures, errors, blocked }, null, 2));
 });

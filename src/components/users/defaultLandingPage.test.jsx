@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { getAvailableLandingPages, pageAccessCatalog } from '@/config/appRoutes';
+import { getAvailableLandingPages, getDefaultLandingPage, pageAccessCatalog, resolveLandingPath } from '@/config/appRoutes';
 import { getRoleDefaultPermissions } from '@/lib/roleProfiles';
 import { normalizeDefaultLandingPage } from '../../../supabase/functions/_shared/defaultLandingPage.mjs';
 import CreateUserModal from './CreateUserModal';
@@ -85,5 +85,25 @@ describe('Página inicial da conta', () => {
     expect(normalizeDefaultLandingPage('/expedicao', 'admin', {})).toBeNull();
     expect(normalizeDefaultLandingPage('//example.test', 'admin', {})).toBeNull();
     expect(normalizeDefaultLandingPage('/coleta', 'operator', { view_collection: false })).toBeNull();
+  });
+
+  it('quem salvou a antiga Capacidade e cobertura como página inicial vê a página Capacidade', () => {
+    const user = { role: 'viewer', permissions: { view_people_capacity: true }, default_page: '/capacidade-pessoas' };
+    expect(getAvailableLandingPages(user).map(({ path }) => path)).toContain('/capacidade-turno');
+    expect(getAvailableLandingPages(user).map(({ path }) => path)).not.toContain('/capacidade-pessoas');
+    expect(getDefaultLandingPage(user)).toBe('/capacidade-turno');
+    expect(resolveLandingPath('/capacidade-pessoas')).toBe('/capacidade-turno');
+    // o servidor grava o endereço novo mesmo quando recebe o antigo
+    expect(normalizeDefaultLandingPage('/capacidade-pessoas', 'viewer', { view_people_capacity: true })).toBe('/capacidade-turno');
+    expect(normalizeDefaultLandingPage('/capacidade-pessoas', 'viewer', { view_people_capacity: false })).toBeNull();
+    expect(resolveLandingPath('/coleta')).toBe('/coleta');
+    expect(resolveLandingPath(undefined)).toBeNull();
+  });
+
+  it('a edição do usuário mostra a página Capacidade no lugar da antiga salva', () => {
+    const legacy = { ...operator, permissions: { ...operator.permissions, view_people_capacity: true }, access_scope: { ...operator.access_scope, default_page: '/capacidade-pessoas' } };
+    render(<UserList users={[legacy]} currentUser={currentUser} currentUserId={currentUser.id} onUpdate={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Editar', exact: true }));
+    expect(screen.getByLabelText(PAGE_LABEL)).toHaveValue('/capacidade-turno');
   });
 });

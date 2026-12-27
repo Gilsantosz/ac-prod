@@ -1,11 +1,11 @@
 import { test, expect } from 'playwright/test';
-import { pcpFixture, choosePcpSector, LSM, CS } from './pcp-fixture';
+import { pcpFixture, choosePcpSector, LSM, CS, BACKEND_HOSTS, BACKEND_WEBSOCKET } from './pcp-fixture';
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(60_000);
 const alertRows=(sector,count)=>Array.from({length:count},(_,i)=>({id:`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,signature:`${i===count-1?'late_lot':'stuck_pieces_group'}:synthetic-${sector}-${i}`,message:`Ocorrência sintética ${sector===LSM?'LSM':'CS'} ${i}`,cell:sector===LSM?'Corte LSM':'Corte CS',severity:'warning',resolved:false,triggered_at:new Date().toISOString(),metadata:{type:i===count-1?'late_lot':'stuck_pieces_group',piece_count:1,general_lot_code:'SYNTHETIC'}}));
 async function setup(page){
- await page.route('**/*',route=>['127.0.0.1','localhost','leoflow.net','uozuzdfvnufsjsonswag.supabase.co'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
- await page.routeWebSocket('**supabase.co**',socket=>socket.close());
+ await page.route('**/*',route=>['127.0.0.1','localhost','leoflow.net',...BACKEND_HOSTS].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
+ await page.routeWebSocket(BACKEND_WEBSOCKET,socket=>socket.close());
  await pcpFixture(page);
  const state={fail:false,failDiag:false,requests:[],diagnostics:0,pieceSnapshots:0};
  await page.route('**/rest/v1/**',async route=>{
@@ -24,6 +24,11 @@ async function setup(page){
    const start=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||40);
    return response(rows.slice(start,start+limit),rows.length);
   }
+  if(name==='get_active_mes_alert_count_v1'){
+   state.requests.push({name,sector});
+   if(state.fail)return response({code:'57014',message:'Falha sintética na contagem'},0,500);
+   return response(alertRows(sector,sector===LSM?1205:7).filter(a=>!a.resolved).length);
+  }
   if(name==='get_mes_alert_configuration_v1')return response({complete:true,count:0,rules:[],rules_version:'synthetic-native'});
   if(name==='current_profile_has_global_cell_access')return response(true);
   if(name==='get_mes_diagnostic_pieces_v1'){state.pieceSnapshots++;return response({complete:true,count:0,pieces:[]});}
@@ -40,7 +45,9 @@ test('o sino conta além de 100 e troca apenas para as pendências do setor esco
  await expect(page.getByRole('button',{name:'Abrir Alertas MES: 1205 pendentes'})).toBeVisible();
  await page.getByLabel('Trocar setor').selectOption(CS);
  await expect(page.getByRole('button',{name:'Abrir Alertas MES: 7 pendentes'})).toBeVisible();
- expect(state.requests.filter(r=>r.name==='get_mes_dashboard_alerts_v1').every(r=>r.prefer.includes('count=exact'))).toBe(true);
+ // O sino usa a contagem dedicada e nunca baixa a lista de alertas.
+ expect(state.requests.filter(r=>r.name==='get_active_mes_alert_count_v1').map(r=>r.sector)).toEqual(expect.arrayContaining([LSM,CS]));
+ expect(state.requests.filter(r=>r.name==='get_mes_dashboard_alerts_v1')).toEqual([]);
 });
 test('o sino preserva a leitura leve e a central diagnostica sem zerar pendências quando falha',async({page})=>{
  const state=await setup(page);

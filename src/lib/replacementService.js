@@ -1,6 +1,9 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getDeviceId } from '@/lib/operatorSessionService';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
+import { CLOSED_REPLACEMENT_STATUSES } from '@/lib/replacementStatus.mjs';
+import { replacementClosedPeriodFilter } from '@/lib/replacementPeriod.mjs';
+import { currentShiftName, shiftWindows } from '@/lib/shiftClock';
 
 export const REPLACEMENT_EVENT_KIND = 'replacement_stage';
 
@@ -9,11 +12,11 @@ export const REPLACEMENT_STATUS_LABELS = {
   under_review: { label: 'Em análise', color: 'bg-purple-500/10 text-purple-600 border-purple-500/20' },
   approved: { label: 'Aprovada', color: 'bg-blue-500/10 text-blue-600 border-blue-500/20' },
   released: { label: 'Liberada', color: 'bg-indigo-500/10 text-indigo-600 border-indigo-500/20' },
-  in_production: { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-600 border-cyan-500/20' },
+  in_production: { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/20' },
   completed: { label: 'Concluída', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
   cancelled: { label: 'Cancelada', color: 'bg-slate-500/10 text-slate-600 border-slate-500/20' },
   'Reposição solicitada': { label: 'Solicitada', color: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
-  'Reposição em produção': { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-600 border-cyan-500/20' },
+  'Reposição em produção': { label: 'Em fabricação', color: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/20' },
   Finalizada: { label: 'Concluída', color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
   Cancelada: { label: 'Cancelada', color: 'bg-slate-500/10 text-slate-600 border-slate-500/20' },
 };
@@ -192,14 +195,10 @@ export async function getReplacementReportOrder(order) {
 }
 
 export function calculateReplacementAdminSummary(orders, now = new Date()) {
-  const shiftHour = now.getHours();
+  // Início do turno atual pelo horário da Capacidade; antes dele, o turno começou ontem.
   const shiftStart = new Date(now);
-  if (shiftHour >= 6 && shiftHour < 14) shiftStart.setHours(6, 0, 0, 0);
-  else if (shiftHour >= 14 && shiftHour < 22) shiftStart.setHours(14, 0, 0, 0);
-  else {
-    if (shiftHour < 6) shiftStart.setDate(shiftStart.getDate() - 1);
-    shiftStart.setHours(22, 0, 0, 0);
-  }
+  shiftStart.setHours(0, Math.round(shiftWindows()[currentShiftName(now)].start * 60), 0, 0);
+  if (shiftStart > now) shiftStart.setDate(shiftStart.getDate() - 1);
 
   return (orders || []).reduce((summary, order) => {
     const createdAt = new Date(order.created_at || 0);
@@ -241,6 +240,24 @@ export async function getReplacementKpis({ signal } = {}) {
     throw new Error('Não foi possível confirmar os totais de reposição. Atualize os indicadores para tentar novamente.');
   }
   return data;
+}
+
+// The history count restarts every January: closed replacements of one plant year.
+export async function getReplacementYearTotals({ year, signal } = {}) {
+  const assertWorkspace = beginWorkspaceExport();
+  const filter = replacementClosedPeriodFilter({ year });
+  const count = async statuses => {
+    let query = supabase.from('replacement_orders').select('id', { count: 'exact', head: true })
+      .in('status', statuses).or(filter);
+    if (signal) query = query.abortSignal(signal);
+    const { count: total, error } = await query;
+    assertWorkspace();
+    if (error) throw error;
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error('Não foi possível confirmar o total do histórico do ano.');
+    return total;
+  };
+  const [closed, completed] = await Promise.all([count(CLOSED_REPLACEMENT_STATUSES), count(['completed', 'Finalizada'])]);
+  return { year, closed, completed };
 }
 
 export async function getActiveReplacementOperators() {
@@ -325,15 +342,18 @@ export async function getReplacementHistory(orderId = null) {
   return { prints: prints.data || [], audits: audits.data || [] };
 }
 
-export async function getReplacementStationQueue(sessionToken, {
-  signal, pendingLimit = 50, pendingOffset = 0, search = null, searchMode = 'all',
-} = {}) {
+// The station RPC accepts at most 200 pending requests per call.
+export const STATION_PENDING_PAGE_MAX = 200;
+// "Mostrar todas" reads the whole authorized queue in bounded calls.
+export const STATION_PENDING_ALL_LIMIT = 5000;
+
+async function requestReplacementStationQueue(sessionToken, { signal, limit, offset, search, searchMode }) {
   const assertWorkspace = beginWorkspaceExport();
   let request = supabase.rpc('get_replacement_station_queue_v4', {
     p_session_token: sessionToken,
     p_device_id: getDeviceId(),
-    p_pending_limit: pendingLimit,
-    p_pending_offset: pendingOffset,
+    p_pending_limit: limit,
+    p_pending_offset: offset,
     p_search: String(search ?? '').trim() || null,
     p_search_mode: searchMode,
   });
@@ -342,6 +362,38 @@ export async function getReplacementStationQueue(sessionToken, {
   assertWorkspace();
   if (error) throw error;
   return requireSuccess(data, 'Não foi possível carregar a fila do posto.');
+}
+
+export async function getReplacementStationQueue(sessionToken, {
+  signal, pendingLimit = 50, pendingOffset = 0, search = null, searchMode = 'all',
+} = {}) {
+  const limit = Math.max(1, Math.min(Number(pendingLimit) || 50, STATION_PENDING_ALL_LIMIT));
+  const first = await requestReplacementStationQueue(sessionToken, {
+    signal, limit: Math.min(limit, STATION_PENDING_PAGE_MAX), offset: pendingOffset, search, searchMode,
+  });
+  const page = first.awaiting_release_page;
+  if (limit <= STATION_PENDING_PAGE_MAX || !page || !Array.isArray(first.awaiting_release)) return first;
+  const rows = [...first.awaiting_release];
+  const seen = new Set(rows.map(row => row.replacement_order_id));
+  let cursor = pendingOffset + rows.length;
+  let last = page;
+  while (last?.has_more && rows.length < limit) {
+    const chunk = await requestReplacementStationQueue(sessionToken, {
+      signal, limit: Math.min(STATION_PENDING_PAGE_MAX, limit - rows.length), offset: cursor, search, searchMode,
+    });
+    const received = Array.isArray(chunk.awaiting_release) ? chunk.awaiting_release : [];
+    last = chunk.awaiting_release_page;
+    if (!received.length) break;
+    cursor += received.length;
+    // The queue may change between calls; never show the same request twice.
+    for (const row of received) if (!seen.has(row.replacement_order_id)) { seen.add(row.replacement_order_id); rows.push(row); }
+  }
+  const total = Number.isSafeInteger(last?.total) ? last.total : page.total;
+  return {
+    ...first,
+    awaiting_release: rows,
+    awaiting_release_page: { ...page, limit, total, has_more: cursor < total },
+  };
 }
 
 export async function collectReplacementStageV2({

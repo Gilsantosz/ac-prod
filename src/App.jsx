@@ -1,3 +1,4 @@
+import ActivityTracker from '@/components/auth/ActivityTracker';
 import React from 'react'
 import { preflightReady } from '@/preflight'
 import { startPwaUpdates } from '@/lib/pwaUpdates'
@@ -12,6 +13,7 @@ import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import AuthRouteBoundary from '@/components/auth/AuthRouteBoundary';
+import SessionNavigation from '@/components/auth/SessionNavigation';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Toaster as SonnerToaster } from 'sonner';
@@ -21,6 +23,8 @@ import { canUserViewRoute } from '@/config/appRoutes';
 import KioskLayout from '@/components/layout/KioskLayout';
 import { SectorWorkspaceProvider, SectorWorkspaceRoute } from '@/components/sectors/SectorWorkspace';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
+import LegacyCapacityRedirect from '@/pages/people/LegacyCapacityRedirect';
+import { cellsCatalogUrl } from '@/lib/capacityEngineNavigation';
 
 
 // Route components are stable module-level declarations. Large page/report
@@ -32,10 +36,6 @@ function lazyPage(load) {
   };
 }
 
-const SystemLogs = lazyPage(() => import('@/pages/SystemLogs'));
-const DownloadsBackups = lazyPage(() => import('@/pages/DownloadsBackups'));
-const IntegrityLogs = lazyPage(() => import('@/pages/IntegrityLogs'));
-const Automations = lazyPage(() => import('@/pages/Automations'));
 const OperationalReportPreviewPage = lazyPage(() => import('@/pages/OperationalReportPreviewPage'));
 const Login = lazyPage(() => import('@/pages/Login'));
 const ForgotPassword = lazyPage(() => import('@/pages/ForgotPassword'));
@@ -58,7 +58,7 @@ const PeopleOverview = lazyPage(() => import('@/pages/people/PeopleOverview'));
 const VacationPlanning = lazyPage(() => import('@/pages/people/VacationPlanning'));
 const PeopleCalendar = lazyPage(() => import('@/pages/people/PeopleCalendar'));
 const Absences = lazyPage(() => import('@/pages/people/Absences'));
-const PeopleCapacity = lazyPage(() => import('@/pages/people/PeopleCapacity'));
+const CapacityEngine = lazyPage(() => import('@/pages/people/CapacityEngine'));
 const PromobIntegration = lazyPage(() => import('@/pages/PromobIntegration'));
 const PcpImportHistoryPage = lazyPage(() => import('@/pages/PcpImportHistoryPage'));
 const SystemSettings = lazyPage(() => import('@/pages/SystemSettings'));
@@ -79,11 +79,25 @@ const PieceAssemblyGuide = lazyPage(() => import('@/pages/PieceAssemblyGuide'));
 const MobilePieceConsultation = lazyPage(() => import('@/pages/MobilePieceConsultation'));
 const OrderConsultation = lazyPage(() => import('@/pages/OrderConsultation'));
 
+// No app instalado no iPhone a barra de status é translúcida: os avisos descem abaixo do entalhe
+// e sobem acima da barra de gestos, sem cobrir o "fechar" de cada aviso.
+const toastOffset = base => Object.fromEntries(['top', 'right', 'bottom', 'left']
+  .map(side => [side, `calc(${base}px + env(safe-area-inset-${side}, 0px))`]));
+const TOAST_OFFSET = toastOffset(24);
+const TOAST_MOBILE_OFFSET = toastOffset(16);
+
+// Células, máquinas e metas é uma aba da Capacidade. Quem tem só a permissão de células continua com a página própria.
+const CellsCatalogRoute = () => {
+  const { user } = useAuth();
+  const { search } = useLocation();
+  return canUserViewRoute(user, '/capacidade-turno') ? <Navigate to={cellsCatalogUrl(search)} replace /> : <CellsAndGoals />;
+};
+
 const AcProdRedirect = () => {
   const location = useLocation();
   const cleanPath = location.pathname.replace(/^\/ac-prod/, '');
   const target = cleanPath === '' ? '/' : cleanPath;
-  return <Navigate to={target} replace />;
+  return <Navigate to={`${target}${location.search}${location.hash}`} replace />;
 };
 
 const MissingSupabaseConfiguration = () => (
@@ -114,6 +128,19 @@ const MissingSupabaseConfiguration = () => (
 const alertsSections = [['/alertas-mes', 'Alertas MES'], ['/alertas-mes/dashboard', 'Dashboard MES']];
 const integritySections = [['/integridade-lote', 'Integridade do lote'], ['/acompanhamento-lotes', 'Acompanhamento']];
 
+// Settings areas always open inside the hub, so its tabs never disappear.
+// A standalone page's own `tab` becomes the embedded `backupTab`.
+function SettingsTabRedirect({ tab, nestedTabKey }) {
+  const location = useLocation();
+  const current = new URLSearchParams(location.search);
+  const next = new URLSearchParams({ tab });
+  for (const [key, value] of current) {
+    if (key !== 'tab') next.set(key, value);
+    else if (nestedTabKey && value) next.set(nestedTabKey, value);
+  }
+  return <Navigate to={{ pathname: '/configuracoes', search: `?${next}`, hash: location.hash }} replace />;
+}
+
 function StatisticalControlRoute() {
   const { user } = useAuth();
   return canUserViewRoute(user, '/qualidade') ? <QualityPage initialTab="spc" /> : <Navigate to="/qualidade/controle-estatistico/oee" replace />;
@@ -121,7 +148,7 @@ function StatisticalControlRoute() {
 
 const AuthenticatedApp = () => {
   return (
-    <AuthRouteBoundary><Routes>
+    <AuthRouteBoundary><ActivityTracker /><Routes>
       <Route path="/ac-prod/*" element={<AcProdRedirect />} />
       <Route path="/guia-montagem" element={<PieceAssemblyGuide external />} />
       <Route path="/login" element={<Login />} />
@@ -149,16 +176,18 @@ const AuthenticatedApp = () => {
           <Route path="/ocorrencias" element={<Occurrences />} />
           <Route path="/analise-paradas" element={<Navigate to="/ocorrencias" replace />} />
           <Route path="/analise-tendencia" element={<Navigate to="/relatorios?tab=trend" replace />} />
-          <Route path="/automacoes" element={<Automations standalone />} />
-          <Route path="/celulas-metas" element={<CellsAndGoals />} />
+          <Route path="/automacoes" element={<SettingsTabRedirect tab="alerts" />} />
+          <Route path="/celulas-metas" element={<CellsCatalogRoute />} />
           <Route path="/setores" element={<Sectors />} />
           <Route path="/gamificacao" element={<Gamification />} />
           <Route path="/operadores" element={<Operators />} />
           <Route path="/pessoas-capacidade" element={<PeopleOverview />} />
+          <Route path="/pessoas-analise" element={<PeopleOverview />} />
           <Route path="/ferias" element={<VacationPlanning />} />
           <Route path="/calendario-pessoas" element={<PeopleCalendar />} />
           <Route path="/ausencias" element={<Absences />} />
-          <Route path="/capacidade-pessoas" element={<PeopleCapacity />} />
+          <Route path="/capacidade-pessoas" element={<LegacyCapacityRedirect />} />
+          <Route path="/capacidade-turno" element={<CapacityEngine />} />
           <Route path="/metas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/celulas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/usuarios" element={<Users />} />
@@ -209,13 +238,13 @@ const AuthenticatedApp = () => {
             <Route path="/integridade-lote" element={<LotIntegrity />} />
             <Route path="/acompanhamento-lotes" element={<LotTrackingDashboard />} />
           </Route>
-          <Route path="/logs-integridade" element={<IntegrityLogs />} />
+          <Route path="/logs-integridade" element={<SettingsTabRedirect tab="integrity-logs" />} />
 
           <Route path="/integracoes/promob" element={<Navigate to="/pcp" replace />} />
-          <Route path="/logs-sistema" element={<SystemLogs />} />
+          <Route path="/logs-sistema" element={<SettingsTabRedirect tab="system-logs" />} />
           <Route path="/configuracoes" element={<SystemSettings />} />
-          <Route path="/downloads-backups" element={<DownloadsBackups />} />
-          <Route path="/backups" element={<DownloadsBackups />} />
+          <Route path="/downloads-backups" element={<SettingsTabRedirect tab="backups" nestedTabKey="backupTab" />} />
+          <Route path="/backups" element={<SettingsTabRedirect tab="backups" nestedTabKey="backupTab" />} />
           <Route path="/ordens-producao" element={<Navigate to="/pcp?tab=orders" replace />} />
           <Route path="/coleta-codigo-rfid" element={<Navigate to="/coleta" replace />} />
           <Route path="/entrada-manual" element={<Navigate to="/" replace />} />
@@ -257,11 +286,11 @@ function App() {
           <AppRouter {...(!isElectron ? { basename: routerBase } : {})}>
             <CustomTitleBar />
             <ScrollToTop />
-            <SectorWorkspaceProvider><AuthenticatedApp /></SectorWorkspaceProvider>
+            <SessionNavigation><SectorWorkspaceProvider><AuthenticatedApp /></SectorWorkspaceProvider></SessionNavigation>
           </AppRouter>
 
           <Toaster />
-          <SonnerToaster position="top-right" richColors />
+          <SonnerToaster position="top-right" richColors offset={TOAST_OFFSET} mobileOffset={TOAST_MOBILE_OFFSET} />
         </QueryClientProvider>
       </AuthProvider>
     </>

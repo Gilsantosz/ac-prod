@@ -20,8 +20,10 @@ describe('reposicionamento discreto dos painéis', () => {
     expect(resizeHandles).toHaveLength(8);
     // Bordas redimensionáveis sem setas desenhadas ao redor do card.
     expect(resizeHandles.every(handle => handle.textContent === '' && !handle.querySelector('.panel-resize-arrow'))).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Mover para baixo: Produção' }));
-    expect(onReorder).toHaveBeenCalledWith(['quality', 'production']);
+    // Sem barra de botões sobre o painel: mover, ocultar e redimensionar não têm botões flutuantes.
+    expect(screen.queryByRole('group', { name: /Controles de layout/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mover para (cima|baixo)|Ocultar painel|Restaurar tamanho|largura/ })).not.toBeInTheDocument();
+    expect(onReorder).not.toHaveBeenCalled();
   });
 
   it('mantém botões do conteúdo fora da área que inicia o arraste', () => {
@@ -60,5 +62,18 @@ describe('reposicionamento discreto dos painéis', () => {
     expect(handle).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(handle, { key: 'ArrowDown' });
     expect(onReorder).toHaveBeenCalledWith(['quality', 'production']);
+  });
+
+  it('com o layout travado mantém a grade salva, sem alças de mover nem de redimensionar', () => {
+    const onCommitGrid = vi.fn();
+    const grid = { production: { x: 0, y: 0, w: 6, h: 9 }, quality: { x: 6, y: 0, w: 6, h: 9 } };
+    const { container } = render(<SortablePanels panels={panels} order={['production', 'quality']} grid={grid} locked onReorder={vi.fn()} onCommitGrid={onCommitGrid} />);
+    expect(container.querySelector('.dashboard-resizable-grid')).toHaveAttribute('data-locked', 'true');
+    // Continua na grade salva (mesma posição e tamanho), não na lista simples.
+    expect(screen.getByRole('group', { name: 'Painel Produção' })).toHaveClass('react-grid-item');
+    expect(screen.queryByRole('button', { name: /Reposicionar/ })).not.toBeInTheDocument();
+    expect(container.querySelector('.panel-resize-handle')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Abrir detalhes' })).toBeEnabled();
+    expect(onCommitGrid).not.toHaveBeenCalled();
   });
 });

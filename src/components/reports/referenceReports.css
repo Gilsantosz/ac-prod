@@ -12,6 +12,8 @@
 .report-metric-icon svg { width:17px; height:17px; }
 .report-executive .executive-kpi-value { font-size:clamp(26px,2.5vw,38px); font-weight:800; line-height:1.05; margin-top:4px; font-variant-numeric:tabular-nums; letter-spacing:-.04em; overflow-wrap:anywhere; }
 .report-executive .executive-kpi-value[data-unavailable="true"] { font-size:21px; }
+.report-executive .executive-kpi-value[data-empty="true"] { color:hsl(var(--muted-foreground) / .55); }
+.report-metric-action a { color:#075AB6; font-weight:700; text-decoration:none; } .report-metric-action a:hover { text-decoration:underline; } .dark .report-metric-action a { color:#6CB8FF; }
 .executive-kpi-value > span { margin-left:4px; font-size:18px; letter-spacing:0; }
 .report-metric-unit { font-size:11px; margin-top:4px; color:hsl(var(--muted-foreground)); }
 .report-executive-values { display:grid; gap:10px; }

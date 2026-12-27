@@ -3,6 +3,7 @@
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 export function routedUnlabelledKind(name) {
   const value = normalize(name);
+  if (/\bTRAVESSAS?\b/.test(value) && /\bMARANELL?OS?\b/.test(value)) return 'crosspiece';
   if (/\b(GALLARDO|MARANELLO|MARANELO|TAMBURATO|SORRENTO|PIVOTANTE)\b/.test(value)) return null;
   const product = /\b(PAILEO|PAINEL)(?:\b|_)/.test(value);
   if (!product) return null;

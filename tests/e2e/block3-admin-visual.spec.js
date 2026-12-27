@@ -26,7 +26,7 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
     await mkdir(output, {
       recursive: true
     });
-    for (const [reference, route, heading] of [[2, 'usuarios', phase === 'before' ? 'Controle Operacional & Acessos' : 'Usuários'], [4, 'setores', 'Setores'], [5, 'celulas-metas?date=2026-11-02', 'Células, Máquinas e Metas'], [9, 'pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references', 'Referências de pessoas']].filter(([reference]) => references.includes(reference))) {
+    for (const [reference, route, heading] of [[2, 'usuarios', phase === 'before' ? 'Controle Operacional & Acessos' : 'Usuários'], [4, 'setores', 'Setores'], [5, 'celulas-metas?date=2026-11-02', phase === 'before' ? 'Células, Máquinas e Metas' : 'Capacidade'], [9, 'pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references', 'Referências de pessoas']].filter(([reference]) => references.includes(reference))) {
       await page.goto(route);
       await expect(page.getByRole('heading', {
         name: heading,
@@ -53,7 +53,7 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
       }
       if (phase === 'after' && reference === 5) {
         await expect(page.locator('.b3-cells-native-date > span')).toHaveText('02/11/2026');
-        await expect(page.locator('.b3-cell-goal-pending').first()).toHaveText('—');
+        await expect(page.locator('.b3-cells-table > tbody > .b3-cell-parent-row > td:nth-child(7)').first()).toHaveText(/—|\dº [\d.]+/);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       const capture = await captureAdminReference(page, {

@@ -1,6 +1,7 @@
 import { AlertOctagon, AlertTriangle, Check, ChevronRight, CircleCheck, ScanLine } from 'lucide-react';
 import { collectionFeedbackMessage } from '@/lib/collectionFeedback';
 import { COLLECTION_STATES, collectionStateFromResult, getCollectionStatePresentation } from '@/lib/collectionStateMachine';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 const titles = {
   [COLLECTION_STATES.APPROVED]: 'Peça aprovada',
@@ -28,8 +29,8 @@ export default function CollectionScanFeedback({ feedback, focus = false, ready,
   const title = stopped ? 'Coleta pausada' : feedback?.status === 'manual_volume' ? 'Volume contabilizado' :
     feedback?.status === 'not_found' ? 'Peça não localizada' :
     titles[state] || (feedback ? 'Leitura capturada' : ready ? 'Pronto para bipar' : 'Aguardando confirmação do posto');
-  const code = feedback?.item?.traceability_code || feedback?.item?.piece_uid || feedback?.reading?.tag_value
-    || feedback?.traceability_code || feedback?.barcode || feedback?.raw_value;
+  const code = stripReplacementSuffix(feedback?.item?.traceability_code || feedback?.item?.piece_uid || feedback?.reading?.tag_value
+    || feedback?.traceability_code || feedback?.barcode || feedback?.raw_value);
   const name = feedback?.item?.piece_name || feedback?.item?.name || feedback?.item?.description || feedback?.piece_name;
   const recordedAt = feedback?.reading?.created_at || feedback?.decided_at || feedback?.captured_at_client || feedback?.created_at;
   const timestamp = recordedAt && Number.isFinite(Date.parse(recordedAt)) ? new Date(recordedAt) : null;

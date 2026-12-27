@@ -60,7 +60,13 @@ export function translateStage(code) {
     'completed': 'Finalizado',
   };
 
-  return mapping[clean] || code;
+  if (mapping[clean]) return mapping[clean];
+  // Códigos internos sem tradução (ex.: rasgo_freggio) viram texto legível.
+  if (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(clean)) {
+    const words = clean.split('_');
+    return [words[0].charAt(0).toUpperCase() + words[0].slice(1), ...words.slice(1)].join(' ');
+  }
+  return code;
 }
 
 // ─── Hook principal ──────────────────────────────────────────

@@ -718,6 +718,18 @@ export default function SystemSettings() {
   const tab = availableTabs.includes(params.get('tab')) ? params.get('tab') : availableTabs[0];
   const [visitedSession, setVisitedSession] = useState(false);
   useEffect(() => { if (isAdmin && tab === 'session') setVisitedSession(true); }, [isAdmin, tab]);
+  // A barra de áreas fica presa no topo: o campo focado por Tab para logo abaixo dela (WCAG 2.4.11).
+  // A altura muda com a largura da tela (uma ou duas linhas de abas), por isso é medida.
+  const stopNavMeasure = useRef(null);
+  const measureStickyNav = useCallback(nav => {
+    stopNavMeasure.current?.();
+    stopNavMeasure.current = null;
+    const main = nav?.closest('main[data-app-scroll]');
+    if (!main || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => main.style.setProperty('--lf-sticky-top', `${nav.offsetHeight}px`));
+    observer.observe(nav);
+    stopNavMeasure.current = () => { observer.disconnect(); main.style.removeProperty('--lf-sticky-top'); };
+  }, []);
   if (isLoadingAuth)
     return (
       <p role="status" className="p-8 text-muted-foreground">
@@ -736,13 +748,13 @@ export default function SystemSettings() {
     );
   }
   return (
-    <div className={`reference-page reference-settings lf4-settings ${tab === "session" ? "lf4-session-page" : "lf4-settings-child"}`}>
-      {tab === 'session' && <PageHeader
+    <div className="reference-page reference-settings lf4-settings" data-settings-tab={tab}>
+      <PageHeader
         eyebrow="Configurações do sistema"
         title="Configurações"
         description="Gerencie acessos, alertas, pessoas, backups e preferências do sistema."
         icon={Settings}
-      />}
+      />
       <Tabs
         value={tab}
         onValueChange={(value) =>
@@ -751,9 +763,11 @@ export default function SystemSettings() {
             if (value === 'session') next.delete('tab'); else next.set('tab', value);
             next.delete('backupTab');
             return next;
-          })
+          }, { replace: true })
         }
       >
+        {/* One fixed place for the areas: always on top and visible while scrolling. */}
+        <div ref={measureStickyNav} className="lf4-settings-nav" data-testid="settings-navigation">
         <TabsList aria-label="Áreas de configuração" className="reference-settings-tabs h-auto w-full max-w-full flex-wrap justify-start gap-1">
           {isAdmin && <>
             <TabsTrigger value="session"><LockKeyhole className="mr-2 h-4 w-4" />Acessos e sessões</TabsTrigger>
@@ -762,6 +776,7 @@ export default function SystemSettings() {
           </>}
           {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.settingsTab === "backups" ? <Cloud className="mr-2 h-4 w-4" /> : page.icon && <page.icon className="mr-2 h-4 w-4" aria-hidden="true" />}{page.label}</TabsTrigger>)}
         </TabsList>
+        </div>
         {isAdmin && <><TabsContent
           value="session"
           forceMount

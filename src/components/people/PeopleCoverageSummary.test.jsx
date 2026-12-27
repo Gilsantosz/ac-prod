@@ -12,7 +12,7 @@ describe('botão discreto de cobertura',()=>{
     render(<MemoryRouter><PeopleCoverageSummary from="2026-10-01" to="2026-10-18" cells={['Corte','Bordo']} shifts={['1º Turno']} /></MemoryRouter>);
     const link=screen.getByRole('link',{name:'Cobertura de pessoas'});
     const url=new URL(link.href);
-    expect(url.pathname).toBe('/capacidade-pessoas');
+    expect(url.pathname).toBe('/capacidade-turno');
     expect(url.searchParams.get('sector')).toBe('s1');
     expect(url.searchParams.get('from')).toBe('2026-10-01');
     expect(url.searchParams.getAll('cell')).toEqual(['Corte','Bordo']);

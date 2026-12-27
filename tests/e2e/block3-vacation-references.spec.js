@@ -22,7 +22,7 @@ for(const [width,height,theme] of [[1440,1000,'light'],[1440,1000,'dark'],[390,8
   const dialog=page.getByRole('dialog',{name:'Aprovar férias',exact:true});await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('Primeiro dia de férias',{exact:true})).toHaveValue(data.vacations[0].start_date);
   await expect(dialog.getByRole('region',{name:'Prévia das férias na equipe',exact:true})).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Aprovar férias',exact:true})).toBeEnabled();
+  await expect(dialog.getByRole('button',{name:'Salvar e aprovar',exact:true})).toBeEnabled();
   expect(writes).toEqual([]);await capture('reference-8-vacation-review');
   if(approvalOnly){
    await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
@@ -32,7 +32,7 @@ for(const [width,height,theme] of [[1440,1000,'light'],[1440,1000,'dark'],[390,8
   }
   await dialog.getByRole('button',{name:'Fechar',exact:true}).click();
   await page.goto('ausencias?from=2026-11-01&to=2026-12-31');await expect(page.getByRole('heading',{name:'Ausências',exact:true})).toBeVisible();
-  if(phase==='before')await page.getByRole('button',{name:'Calcular impacto em horas',exact:true}).click();else await page.getByRole('switch',{name:'Calcular impacto em horas',exact:true}).click();
+  if(phase==='before')await page.getByRole('button',{name:'Calcular impacto em horas',exact:true}).click();
   if(phase==='after')await expect(page.getByRole('switch',{name:'Calcular impacto em horas',exact:true})).toHaveAttribute('aria-checked','true');
   await expect(page.getByRole('link',{name:phase==='before'?'Abrir relatório de origem':'Relatório manual',exact:true}).first()).toHaveAttribute('href',/manual=1/);await capture('reference-7-absences');
   if(width===390){await page.getByRole('link',{name:phase==='before'?'Abrir relatório de origem':'Relatório manual',exact:true}).first().scrollIntoViewIfNeeded();await capture('reference-7-source-control');}
@@ -61,10 +61,11 @@ for(const [width,height,theme] of [[1440,1000,'light'],[1440,1000,'dark'],[390,8
   }
 
   if(phase==='after'&&width===1440&&theme==='light'){
-   await page.getByRole('link',{name:'Configurar jornadas',exact:true}).click();
-   await expect(page).toHaveURL(/editor=schedule/);await expect(page.getByRole('dialog')).toBeVisible();
-   await expect(page.getByRole('dialog').getByRole('button',{name:/Salvar cadastro/})).toBeVisible();
-   await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();
+   // Jornadas e modelos são configurados num só lugar: a configuração da página Capacidade.
+   await page.getByRole('link',{name:'Configurar capacidade',exact:true}).click();
+   await expect(page).toHaveURL(/\/capacidade-turno\?aba=configurar/);
+   await expect(page.getByRole('heading',{level:1,name:'Capacidade',exact:true})).toBeVisible();
+   await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   expect(writes).toEqual([]);expect(errors).toEqual([]);
   await writeFile(`${directory}/results-${width}-${theme}.json`,JSON.stringify({phase,width,height,theme,screenshots:shots,synthetic_backend:true,business_writes:writes,page_errors:errors,normal_clicks:true,approval_preserved:true,production_fallback_honest:true},null,2));

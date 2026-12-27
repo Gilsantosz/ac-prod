@@ -49,3 +49,13 @@ it('salva visibilidade, largura e ordem em uma única gravação e mantém pain�
   expect(result.grid.first.h).toBe(14);
   expect(result.grid.unavailable.h).toBe(9);
 });
+it('com o layout travado não abre o organizador nem grava', async () => {
+  const user = userEvent.setup();
+  render(<DashboardLayoutSettings locked panels={[{ id: 'first', title: 'Primeiro' }]} configuration={{ order: ['first'], hidden: [], sizes: {} }} onApply={vi.fn()} />);
+  const trigger = screen.getByRole('button', { name: 'Layout', exact: true });
+  expect(trigger).toBeDisabled();
+  expect(trigger).toHaveAttribute('title', 'Layout travado. Destrave para alterar os painéis.');
+  await user.click(trigger);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(base44.auth.updateMe).not.toHaveBeenCalled();
+});

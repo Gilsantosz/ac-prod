@@ -66,6 +66,25 @@ describe('cut-plan attributes read from the CSV row', () => {
     const conferred = { state: 'validated', mode: 'transverse', source: 'Conferência' };
     expect(effectiveGrain(piece, { grain: conferred })).toMatchObject({ state: 'validated', angle: 90 });
   });
+
+  it('as setas do desenho dão o veio quando o CSV não trava; discordância com a trava vira conferência', () => {
+    const drawn = mode => ({ calibration: { status: 'candidate' }, grain: { state: 'source', mode, angle: mode === 'transverse' ? 90 : 0, axis: mode === 'transverse' ? 'G' : 'F',
+      glyphs: mode === 'transverse' ? '^^ vv' : '<< >>', source: { kind: 'drawing_grain_arrows', name: 'Setas de veio do desenho do PCP' } } });
+    const free = cutPlanAttributes(back, { ...backRow, raw_cells: backRow.raw_cells.map((v, i) => i === 18 ? '0' : v) });
+    // Madeira sem trava no plano de corte: as setas "^^ vv" dizem que o veio corre na largura.
+    const grain = effectiveGrain({ ...back, cut_plan: free, drawing_reconstruction: drawn('transverse') }, {});
+    expect(grain).toMatchObject({ state: 'source', mode: 'transverse', angle: 90 });
+    expect(grainLabel(grain)).toBe('Veio na largura (L), pelas setas do desenho do PCP (^^ vv).');
+    expect(technicalAppearance({ ...back, cut_plan: free, drawing_reconstruction: drawn('transverse') }, {}).generated.directionKnown).toBe(true);
+    // Sem linha do CSV, o desenho sozinho também orienta.
+    expect(effectiveGrain({ ...back, drawing_reconstruction: drawn('longitudinal') }, {})).toMatchObject({ mode: 'longitudinal', angle: 0 });
+    // Trava do CSV ao longo de F e setas na largura: não escolhe sozinho.
+    const locked = effectiveGrain({ ...back, cut_plan: cutPlanAttributes(back, backRow), drawing_reconstruction: drawn('transverse') }, {});
+    expect(locked).toMatchObject({ state: 'conflict', angle: null });
+    expect(grainLabel(locked)).toMatch(/Veio pendente: a trava de veio do CSV/);
+    // Material liso (coluna S = 0): as setas não inventam madeira.
+    expect(effectiveGrain({ ...side, cut_plan: cutPlanAttributes(side, sideRow), drawing_reconstruction: drawn('longitudinal') }, {})).toMatchObject({ mode: 'none' });
+  });
 });
 
 describe('Duratex catalogue palette', () => {
@@ -91,5 +110,33 @@ describe('edge colour from the production route', () => {
     expect(banded.edgeLabel).toMatch(/BORDEAR/);
     const raw = technicalAppearance({ ...side, cut_plan: cutPlanAttributes(side, row({ 26: 'CORTAR' })) }, {});
     expect(raw.coreColor).toBe('#b9a07b');
+  });
+});
+
+describe('acabamento da peça com miolo cru', () => {
+  const cells = (description, material, grain = '0') => { const row = Array(27).fill(''); row[5] = '780'; row[6] = '350'; row[7] = '42'; row[10] = material; row[11] = description; row[18] = grain; return { row_number: 9, raw_cells: row }; };
+  const piece = { width: 780, height: 350, thickness: 42 };
+  it('usa a cor da descrição quando a linha traz o MDF cru do miolo', () => {
+    const plan = cutPlanAttributes(piece, cells('TAMBURATO 780X42X350MM 780X350X42X350MM ITAPUA', 'MDF CRU EUCALIPTO 2750X1850X30MM'));
+    expect(plan.pattern).toMatchObject({ key: 'itapua', surface: 'wood' });
+    expect(plan.grain).toMatchObject({ state: 'unknown', mode: 'unknown' });
+  });
+  it('mantém o cru quando a descrição não diz outra cor', () => {
+    const plan = cutPlanAttributes(piece, cells('PORTA GALLARDO MIOLO 3MM 2540X812X3X812MM CRU', 'MDF CRU EUCALIPTO 2750X1840X3MM'));
+    expect(plan.pattern.key).toBeNull();
+    expect(plan.grain).toMatchObject({ state: 'source', mode: 'none' });
+  });
+  it('não troca a cor da chapa que já tem acabamento', () => {
+    expect(cutPlanAttributes(piece, cells('FRENTE CARVALHO MALVA', 'MDF ITAPUA 2F 2750X1840X18MM')).pattern.key).toBe('itapua');
+  });
+});
+
+describe('cor abreviada no PCP', () => {
+  it.each([['MDF NOG CAIENA DESIGN 2F 2750X1840X6MM', 'Nogueira Caiena'], ['MDF CARV DIAN 2750X1840X15MM', 'Carvalho Dian'], ['MDF GIANDUIA PURO/BCO 2750X1840X6MM', 'Gianduia Puro'], ['MDF BCO DIAMANTE ULTRA 2F', 'Branco Diamante'], ['MDF CZA FOSSIL 2F', 'Cinza Fóssil'], ['MDF NOGUEIRA BOURBOUN', 'Nogueira Bourbon'], ['MDF MOSS/BRANCO ARTICO 1F', 'Moss']])('%s é %s', (material, name) => {
+    expect(materialPattern(material).name).toBe(name);
+  });
+  it('mantém o texto do PCP na identidade e não inventa cor para nome desconhecido', () => {
+    expect(materialPattern('MDF NOG CAIENA DESIGN 2F 2750X1840X6MM').identity).toBe('MDF NOG CAIENA DESIGN 2F');
+    expect(materialPattern('MDF CRU EUCALIPTO 2750X1840X30MM')).toMatchObject({ name: null, colors: null });
   });
 });

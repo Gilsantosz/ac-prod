@@ -124,7 +124,6 @@
 :root.dark .leoflow-workspace .people-capacity-reference.people-reference-page :is(.people-reference-summary-card header > a,.people-reference-scenario-link) { color:#69a4ff; }
 @media(min-width:1180px) {
   .leoflow-workspace .people-control-reference.people-reference-page .lf-reference-header-controls { max-width:680px; }
-  .leoflow-workspace .people-control-reference.people-reference-page > .people-tabs { margin-top:-45px; width:calc(100% - 440px); min-height:45px; }
   .leoflow-workspace .people-hours-reference.people-reference-page .lf-reference-heading { max-width:55%; }
   .leoflow-workspace .people-hours-reference.people-reference-page .lf-reference-header-controls { max-width:520px; }
 }

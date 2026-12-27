@@ -51,13 +51,22 @@ function rotationMatrix([a, b, c]) {
 }
 const EULERS = [];
 for (const a of [0, 90, 180, 270]) for (const b of [0, 90, 180, 270]) for (const c of [0, 90, 180, 270]) EULERS.push([a, b, c]);
-export function rotationFor(localX, localY) {
+/** Rotação que leva os eixos X e Y da peça aos eixos pedidos. `normal` ('+z') escolhe para onde a face A olha, com X no sentido positivo. */
+export function rotationFor(localX, localY, normal = null) {
   const want = [AXES.indexOf(localX), AXES.indexOf(localY)];
   for (const euler of EULERS) {
     const m = rotationMatrix(euler);
-    if (Math.abs(m[want[0]][0]) === 1 && Math.abs(m[want[1]][1]) === 1) return euler;
+    if (Math.abs(m[want[0]][0]) !== 1 || Math.abs(m[want[1]][1]) !== 1) continue;
+    if (normal && (m[want[0]][0] !== 1 || m[AXES.indexOf(normal[1])][2] !== (normal[0] === '-' ? -1 : 1))) continue;
+    return euler;
   }
   return [0, 0, 0];
+}
+
+/** Tamanho da peça nos eixos do móvel, depois de girada. */
+export function rotatedSize(dims, rotation = [0, 0, 0]) {
+  const m = rotationMatrix(rotation);
+  return [0, 1, 2].map(axis => [0, 1, 2].reduce((sum, i) => sum + Math.abs(m[axis][i]) * dims[i], 0));
 }
 
 /** Picks which world axes the piece's F and G measures follow, from the module spans. */

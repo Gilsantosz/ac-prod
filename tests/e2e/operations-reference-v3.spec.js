@@ -1,3 +1,4 @@
+import { currentShiftName, localClock } from '../../src/lib/shiftClock.js';
 import { test, expect } from 'playwright/test';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,11 +8,13 @@ test.use({ video: 'off' });
 const out=process.env.LEOFLOW_REFERENCE_CAPTURE_DIR || 'test-results/reference-fidelity';
 const CELL='10000000-0000-4000-8000-000000000001';
 const now=new Date();
+// O dia é o do navegador e o turno é o de Brasília, como na página: com a hora do servidor de testes, em UTC, falhava à noite.
 const day=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-const hour=`${String(now.getHours()).padStart(2,'0')}:00`;
-const shift=now.getHours()>=6&&now.getHours()<14?'1º Turno':now.getHours()>=14&&now.getHours()<22?'2º Turno':'3º Turno';
+const hourNow=localClock(now).hour;
+const hour=`${String(hourNow).padStart(2,'0')}:00`;
+const shift=currentShiftName(now);
 const hiddenStationPaths=['embalagem','expedicao','rastreabilidade/embalagem','rastreabilidade/expedicao'];
-const entries=Array.from({length:5},(_,index)=>({id:`entry-synthetic-${index+1}`,created_at:new Date(now.getTime()-index*3600000).toISOString(),date:day,hour:index===0?hour:`${String((now.getHours()-index+24)%24).padStart(2,'0')}:00`,shift,cell:'Corte LSM',operator:'Colaborador Sintético',produced:120+index*3,target:150,scrap:5-index,downtime:index?0:10,approval_status:'valid',notes:'Registro sintético para validação visual.',entry_mode:'manual',traceability_status:'limited'}));
+const entries=Array.from({length:5},(_,index)=>({id:`entry-synthetic-${index+1}`,created_at:new Date(now.getTime()-index*3600000).toISOString(),date:day,hour:index===0?hour:`${String((hourNow-index+24)%24).padStart(2,'0')}:00`,shift,cell:'Corte LSM',operator:'Colaborador Sintético',produced:120+index*3,target:150,scrap:5-index,downtime:index?0:10,approval_status:'valid',notes:'Registro sintético para validação visual.',entry_mode:'manual',traceability_status:'limited'}));
 
 async function install(page) {
   const blocked=[],logins=[],goalReads=[];

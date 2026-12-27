@@ -1,0 +1,64 @@
+/* Contraste WCAG AA (4,5:1 para texto normal) no tema claro. Teste de usabilidade de 20/12/2026, P-17.
+   Cada regra repete o seletor original com :root:not(.dark) na frente: vence a regra original em
+   qualquer ordem de carregamento e não muda o tema escuro. O azul da marca do tema claro fica em
+   --primary (workspace-design.css, 217 100% 48% = #005ef5); as telas que usavam azuis mais claros
+   passam a usar esse mesmo azul. */
+
+/* 1. Azul da marca: botões e seleções com texto branco, e texto azul sobre fundo claro. */
+:root:not(.dark) :is(.lf4-settings, .lf4-operators, .lf4-alert-page) { --r4-blue: #005ef5; }
+:root:not(.dark) .reference-quality { --quality-blue: #005ef5; }
+:root:not(.dark) .quality-reference-workspace { --q4-blue: #005ef5; }
+:root:not(.dark) .leoflow-workspace .people-capacity-reference.people-reference-page .people-chart-modes button[aria-pressed=true] { background: #005ef5; }
+:root:not(.dark) .manual-block2 .manual-editor-footer > button:last-child { background: #005ef5; }
+:root:not(.dark) .manual-card-heading > button { color: #005ef5; }
+:root:not(.dark) .ai-operational-document-actions button:last-child { background: #005ef5; }
+:root:not(.dark) .mes-entry-submit-actions .mes-entry-primary,
+:root:not(.dark) .mes-entry-action-icon { background: #005ef5; }
+:root:not(.dark) .b3-users-reference .user-account-role[data-role=supervisor],
+:root:not(.dark) .b3-cell-tags > .b3-global-tag { color: #005ef5; }
+:root:not(.dark) .quality-pill[data-tone="blue"] { color: #0062c4; }
+
+/* 2. Verde de "Ativo", "Ao vivo" e dos botões da tela de Setores. */
+:root:not(.dark) .b3-state[data-active=true] { color: #047857; }
+:root:not(.dark) .b3-sector-toolbar > [role=group] > button[aria-pressed=true] { border-color: #059669; color: #047857; }
+:root:not(.dark) .lf-shift-live { color: #0a6e55; }
+:root:not(.dark) .quality-pill[data-tone="green"] { color: #00704c; }
+
+/* 3. Selos de atenção e de erro. */
+:root:not(.dark) .lf-flow-pill[data-tone="warn"] { color: #8a5503; }
+:root:not(.dark) .lf-handover [data-tone="amber"] { --tone-text: #8a5503; }
+:root:not(.dark) .quality-pill { color: #5f6c84; }
+:root:not(.dark) .quality-pill[data-tone="amber"] { color: #8a5503; }
+:root:not(.dark) .quality-pill[data-tone="red"] { color: #c81e3a; }
+:root:not(.dark) .quality-pill[data-tone="purple"] { color: #8436cc; }
+:root:not(.dark) .ai-operational-severity[data-tone="amber"] { color: #8a5a00; }
+:root:not(.dark) .ai-operational-severity[data-tone="red"] { color: #d81b3c; }
+:root:not(.dark) .b3-user-delete-button,
+:root:not(.dark) .b3-user-delete-button:hover { color: #c62828; }
+/* A cor de destaque do indicador continua na borda; só o selo de texto escurece. */
+:root:not(.dark) .report-oee-metric > div > span { color: color-mix(in srgb, var(--oee-color) 62%, #000); }
+
+/* 4. Texto cinza sobre o fundo da página (o cinza-500 só passa sobre branco). */
+:root:not(.dark) .leoflow-workspace .people-tabs button:not([aria-selected=true]),
+:root:not(.dark) .leoflow-workspace .cells-goals-page .cells-page-header p,
+:root:not(.dark) .leoflow-workspace .cells-goals-page .cells-tab:not([data-state=active]) { color: hsl(var(--muted-foreground)); }
+:root:not(.dark) .lf-flow-caption.lf-flow-warn,
+:root:not(.dark) .mes-status-pill.is-active,
+:root:not(.dark) .mes-level-pill.is-warning { color: #8a5503; }
+
+/* 5. Cores de texto do Tailwind. No tema claro o tom 600 de várias cores não chega a 4,5:1 (por
+      exemplo, verde 3,8:1 e âmbar 3,2:1 sobre branco, e menos ainda sobre fundo colorido). O
+      tom 600 passa a ser desenhado com o 700 da mesma cor. O tema escuro usa as variantes dark:. */
+:root:not(.dark) .text-emerald-600 { color: #047857; }
+:root:not(.dark) .text-green-600 { color: #15803d; }
+:root:not(.dark) .text-teal-600 { color: #0f766e; }
+:root:not(.dark) .text-cyan-600 { color: #0e7490; }
+:root:not(.dark) .text-sky-600 { color: #0369a1; }
+:root:not(.dark) .text-blue-600 { color: #1d4ed8; }
+:root:not(.dark) .text-amber-600 { color: #b45309; }
+:root:not(.dark) .text-orange-600 { color: #c2410c; }
+:root:not(.dark) .text-yellow-600 { color: #854d0e; } /* o amarelo 700 dá 4,4:1 sobre o fundo da página */
+:root:not(.dark) .text-rose-600 { color: #be123c; }
+:root:not(.dark) .text-red-600 { color: #b91c1c; }
+/* Texto secundário com opacidade: sem a opacidade, o cinza do sistema já é o tom mais claro que passa. */
+:root:not(.dark) :is(.text-muted-foreground\/50, .text-muted-foreground\/60, .text-muted-foreground\/70, .text-muted-foreground\/80) { color: hsl(var(--muted-foreground)); }

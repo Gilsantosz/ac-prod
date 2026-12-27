@@ -87,10 +87,11 @@ describe('vacation generator review and period colors', () => {
     render(<PeopleVacationAutoPlanner standalone filters={{from:'2026-11-01',to:'2026-11-06',cells:['Corte'],shifts:['1º Turno']}} onUse={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Dias por colaborador'),{target:{value:'3'}});
     fireEvent.click(screen.getByRole('button',{name:'Gerar melhores datas'}));
-    const target=new URL(screen.getByRole('link',{name:'Configurar jornadas'}).getAttribute('href'),'https://local.test');
-    expect(target.pathname).toBe('/capacidade-pessoas');expect(target.searchParams.get('editor')).toBe('schedule');
-    expect(target.searchParams.get('from')).toBe('2026-11-01');expect(target.searchParams.get('cell')).toBe('Corte');expect(target.searchParams.get('shift')).toBe('1º Turno');expect(target.searchParams.get('sector')).toBe('LSM');
-    expect(screen.getByRole('link',{name:'Configurar modelos de capacidade'})).toHaveAttribute('href',expect.stringContaining('editor=capacity_model'));
+    // Turnos, máquinas e escala ficam num só lugar: a configuração da página Capacidade.
+    const target=new URL(screen.getByRole('link',{name:'Configurar capacidade'}).getAttribute('href'),'https://local.test');
+    expect(target.pathname).toBe('/capacidade-turno');
+    expect(Object.fromEntries(target.searchParams)).toEqual({aba:'configurar',sector:'LSM'});
+    expect(screen.getAllByRole('link',{name:/Configurar/})).toHaveLength(1);
   });
   it.each([
     ['in_progress', 'Em andamento', 'text-emerald-700'],

@@ -11,6 +11,16 @@ import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagn
 import { canUserViewRoute } from '@/config/appRoutes';
 import { cn } from '@/lib/utils';
 
+// O selo aparece em toda página e em toda estação aberta. Resolver um alerta e o
+// tempo real de alert_logs já invalidam esta contagem; o intervalo é só a reserva.
+// Antes: consulta a cada 30 s por aba (média 210 ms no banco, 2.300 alertas ativos).
+export const BADGE_QUERY_OPTIONS = {
+  ...MES_ALERT_QUERY_OPTIONS,
+  staleTime: 120_000,
+  refetchInterval: query => query.state.status === 'error' ? false : 300_000,
+  meta: { ...MES_ALERT_QUERY_OPTIONS.meta, minRefreshIntervalMs: 120_000 },
+};
+
 export default function NotificationCenter({ variant = 'icon', expanded = false, onNavigate } = {}) {
   const { user } = useAuth();
   const { context } = useSectorWorkspace() || {};
@@ -25,7 +35,7 @@ export default function NotificationCenter({ variant = 'icon', expanded = false,
     queryKey: [...ACTIVE_ALERTS_QUERY_KEY, user?.id, user?.permission_version, context?.id, context?.generation],
     queryFn: ({ signal }) => fetchActiveAlertCount(supabase, signal),
     enabled: !!user && !!context && canView,
-    ...MES_ALERT_QUERY_OPTIONS,
+    ...BADGE_QUERY_OPTIONS,
   });
   const count = isError || !canView ? undefined : data;
   const countLabel = count > 0 ? `Abrir Alertas MES: ${count} pendente${count !== 1 ? 's' : ''}` : 'Abrir Alertas MES';

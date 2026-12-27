@@ -3,12 +3,16 @@ import {
   canUserViewRoute,
   getRouteAccess,
   routeGroups,
+  SIDEBAR_ROUTE_FALLBACKS,
   SIDEBAR_ROUTE_ORDER,
 } from '../config/appRoutes.js';
 
 const visibleRoutes = new Map(activeAppRoutes
   .filter(route => route.showInSidebar)
   .map(route => [route.path, route]));
+const fallbackRoutes = new Map(Object.entries(SIDEBAR_ROUTE_FALLBACKS)
+  .map(([slot, path]) => [slot, activeAppRoutes.find(route => route.path === path)])
+  .filter(([, route]) => route));
 const groupKeys = Object.keys(SIDEBAR_ROUTE_ORDER);
 const storagePrefix = 'leoflow:sidebar-groups:v1:';
 
@@ -21,8 +25,12 @@ export function buildSidebarGroups(user, search = '') {
   const terms = searchText(search).split(' ').filter(Boolean);
   return Object.entries(SIDEBAR_ROUTE_ORDER).map(([key, paths]) => {
     const label = routeGroups[key];
-    const allowed = paths.map(path => visibleRoutes.get(path))
-      .filter(route => route && canUserViewRoute(user, route.path));
+    const allowed = paths.map(path => {
+      const route = visibleRoutes.get(path);
+      if (route && canUserViewRoute(user, route.path)) return route;
+      const fallback = fallbackRoutes.get(path);
+      return fallback && canUserViewRoute(user, fallback.path) ? { ...fallback, sidebarSlot: path } : null;
+    }).filter(Boolean);
     const items = allowed.filter(route => {
       const haystack = searchText([
         route.sidebarLabel || route.label, route.label, route.description,
@@ -40,7 +48,11 @@ export function activeSidebarPath(pathname = '/') {
   const access = getRouteAccess(path);
   const canonical = access.path;
   if (visibleRoutes.has(canonical)) return canonical;
-  if (access.sidebarParent) return access.sidebarParent;
+  // Follow nested sections (OEE → Controle Estatístico → Qualidade).
+  for (let parent = access.sidebarParent, depth = 0; parent && depth < 5; depth += 1) {
+    if (visibleRoutes.has(parent)) return parent;
+    parent = getRouteAccess(parent).sidebarParent;
+  }
   if (access.settingsTab || canonical === '/automacoes') return '/configuracoes';
   if (canonical === '/rotas-produtivas' || canonical.startsWith('/pcp/')) return '/pcp';
   if (canonical.startsWith('/rastreabilidade/')) return '/rastreabilidade';

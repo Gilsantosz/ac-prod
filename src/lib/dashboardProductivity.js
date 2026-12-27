@@ -13,7 +13,7 @@ const reasons = {
   measurement: 'A coleta em peças ainda não informa metros ou chapas para esta capacidade.',
   unit: 'Capacidade e refugo precisam estar na mesma unidade. Refugos são registrados em peças.',
   capacity: 'Cadastre a capacidade nominal da célula e do turno em Células e Metas.',
-  time: 'Cadastre as horas deste turno em Células e Metas.',
+  time: 'Cadastre as horas deste turno em Capacidade > Configurar > Turnos.',
   downtime: 'Os minutos de parada são inválidos ou excedem o tempo planejado. Confira sobreposições.',
   invalid: 'Existem quantidades negativas ou inválidas neste grupo.',
   incomplete_report: 'O relatório manual não informa paradas e refugos para comprovar OEE ou qualidade.',

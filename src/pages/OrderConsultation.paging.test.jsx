@@ -282,6 +282,50 @@ it('opens the attention card category with a single click while showing the piec
   await waitFor(() => expect(mocks.page.mock.calls.at(-1)?.[0].filters).toMatchObject({ category: 'joinery', status: 'all' }));
 });
 
+it('opens the lot summary cards with a single click while showing the missing pieces', async () => {
+  const user = userEvent.setup();
+  mocks.summary.mockResolvedValue(withOfficial('1'));
+  mocks.packagingStatus.mockImplementation(notify => notify({ active: official }));
+  start('');
+  await screen.findByLabelText('Selecionar peça 00000001');
+  const view = () => screen.getByRole('combobox', { name: 'Mostrar na consulta' });
+  const lastFilters = () => mocks.page.mock.calls.at(-1)?.[0].filters;
+  expect(view()).toHaveValue('live');
+
+  // "Peças do lote" mostra o lote inteiro, não só os faltantes.
+  await user.click(screen.getByRole('button', { name: /^Peças do lote/ }));
+  await waitFor(() => expect(view()).toHaveValue('all'));
+  await waitFor(() => expect(lastFilters()).toMatchObject({ category: 'all', status: 'all' }));
+
+  // "Dados a revisar" troca a visão e mantém a situação escolhida no mesmo clique.
+  await user.selectOptions(view(), 'live');
+  expect(await screen.findByRole('button', { name: /^Faltantes no filtro/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /^Dados a revisar/ }));
+  await waitFor(() => expect(view()).toHaveValue('all'));
+  await waitFor(() => expect(lastFilters()).toMatchObject({ category: 'all', status: 'review' }));
+
+  // O card dos faltantes volta para "Faltantes agora".
+  await user.click(screen.getByRole('button', { name: /^Peças no filtro/ }));
+  await waitFor(() => expect(view()).toHaveValue('live'));
+  expect(await screen.findByRole('button', { name: /^Faltantes no filtro/ })).toBeVisible();
+});
+
+it('shows the new filter as loading instead of zero pieces until its totals arrive', async () => {
+  const user = userEvent.setup();
+  start();
+  await screen.findByLabelText('Selecionar peça 00000001');
+  let release;
+  const base = mocks.page.getMockImplementation();
+  mocks.page.mockImplementation(input => input.filters.category === 'special'
+    ? new Promise(resolve => { release = () => resolve(base(input)); }) : base(input));
+  await user.click(screen.getByRole('button', { name: /^Peças especiais/ }));
+  expect(await screen.findByText('Contando as peças deste filtro…')).toBeVisible();
+  expect(screen.queryByText(/^0 peças/)).not.toBeInTheDocument();
+  await waitFor(() => expect(release).toBeTypeOf('function'));
+  await act(async () => { release(); });
+  expect(await screen.findByText('123 peças · 123 registros no filtro')).toBeVisible();
+});
+
 it('does not export when the authoritative revision guard detects a newer composition', async () => {
   const user = userEvent.setup(); start();
   await screen.findByLabelText('Selecionar peça 00000001');
@@ -334,4 +378,36 @@ it('closes the reserved tab when the authoritative snapshot read fails', async (
     await screen.findByText('A composição não está disponível.');
     expect(viewer.close).toHaveBeenCalledOnce(); expect(mocks.pdf).not.toHaveBeenCalled();
   } finally { open.mockRestore(); }
+});
+
+it('returns to the top of the list on the next page and shows every filtered row on request', async () => {
+  const user = userEvent.setup();
+  start(); await screen.findByLabelText('Selecionar peça 00000001');
+  const results = document.querySelector('[aria-labelledby="consultation-results-heading"]');
+  results.blur?.(); document.body.focus();
+  await user.click(screen.getByRole('button', { name: 'Próxima', exact: true }));
+  await screen.findByLabelText('Selecionar peça 00000051');
+  await waitFor(() => expect(document.activeElement).toBe(results));
+  await user.click(screen.getByRole('button', { name: 'Ver todas (123)' }));
+  await screen.findByText('Mostrando todas as 123 peças deste filtro');
+  expect(screen.getByLabelText('Selecionar peça 00000001')).toBeInTheDocument();
+  expect(screen.getByLabelText('Selecionar peça 00000123')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Próxima', exact: true })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Voltar às páginas' }));
+  await screen.findByLabelText('Selecionar peça 00000001');
+  expect(screen.queryByLabelText('Selecionar peça 00000123')).toBeNull();
+});
+
+it('voltar ao mesmo lote reaproveita o resumo guardado e só confere a revisão leve', async () => {
+  start();
+  await screen.findByLabelText('Selecionar peça 00000001');
+  expect(mocks.summary).toHaveBeenCalledTimes(1);
+  // Sai da Consulta e volta ao mesmo lote minutos depois, no mesmo cliente.
+  cleanup();
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + 120_000);
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=general_lot&id=${id(800)}&view=all`]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
+  await screen.findByLabelText('Selecionar peça 00000001');
+  await waitFor(() => expect(mocks.revision).toHaveBeenCalled());
+  expect(mocks.summary).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
 });

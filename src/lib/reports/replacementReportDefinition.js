@@ -1,3 +1,4 @@
+import { replacementPeriodLabel } from '@/lib/replacementPeriod.mjs';
 import { REPLACEMENT_PRIORITY_LABELS, REPLACEMENT_STATUS_LABELS, formatStageName } from '@/lib/replacementService';
 import { createReportDefinition } from '@/lib/reports/reportDefinition';
 
@@ -38,6 +39,7 @@ export function createReplacementReportDefinition({ rows = [], filters = {}, sna
       Prioridade: filters.priority === 'all' ? 'Todas' : filters.priority,
       Busca: filters.search || 'Sem filtro',
       Prazo: filters.delayedOnly ? 'Atrasadas · mais de 24h abertas' : 'Todos os prazos',
+      ...(filters.tab === 'completed' && filters.period ? { Período: replacementPeriodLabel(filters.period) } : {}),
     },
     summary: [
       { key: 'orders', label: 'Ordens', value: rows.length, format: 'integer' },

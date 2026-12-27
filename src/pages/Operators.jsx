@@ -1,5 +1,5 @@
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -27,6 +27,7 @@ import {
   LayoutGrid,
   List,
   Clock3,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
@@ -54,10 +55,13 @@ import { Badge } from '@/components/ui/badge';
 import { DismissibleModal, DismissibleModalTitle } from '@/components/ui/dismissible-modal';
 import { useCells } from '@/hooks/useCells';
 import { useAuth } from '@/lib/AuthContext';
+import { PeopleModuleNav } from '@/components/people/PeopleShared';
 import { usePageAccess } from '@/hooks/usePageAccess';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleOperator } from '@/lib/selectedSectorPresentation';
 import { fetchProductionMachines } from '@/lib/traceabilityService';
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
+import { officialShiftTimes } from '@/lib/shiftClock';
 import {
   fetchOperators,
   fetchOperatorEmployeeRecords,
@@ -67,6 +71,9 @@ import {
   unlockOperator,
   fetchAccessAttempts,
 } from '@/lib/operatorAdminService';
+import { linkedCellIds, linkedMachineIds, linkedPrimaryMachineId, retiredMachines, withMachineCells } from '@/lib/operatorLinks';
+
+const OperatorImportDialog = lazy(() => import('@/components/operators/OperatorImportDialog'));
 
 export default function Operators() {
   const { canEdit, guardMutation } = usePageAccess('/operadores');
@@ -92,6 +99,7 @@ export default function Operators() {
 
   // Modais
   const [formModalOpen, setFormModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [selectedOperator, setSelectedOperator] = useState(null);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyLoginName, setHistoryLoginName] = useState(null);
@@ -127,7 +135,8 @@ export default function Operators() {
   });
   const loadingData = loadingOperators || loadingMachines || !cellsFetched;
   const dataError = operatorsError || machinesError || cellsError;
-  const invalidateOperators = () => { void refreshPeopleAfterSave(queryClient); };
+  // O posto principal vai para a escala: a Capacidade relê junto.
+  const invalidateOperators = () => { void refreshPeopleAfterSave(queryClient); void queryClient.invalidateQueries({ queryKey: ['capacity-engine'] }); };
 
   // Mutações
   const createMut = useMutation({
@@ -137,7 +146,7 @@ export default function Operators() {
       toast.success('Operador cadastrado com sucesso!');
       setFormModalOpen(false);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao cadastrar operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao cadastrar operador')),
   });
 
   const updateMut = useMutation({
@@ -147,7 +156,7 @@ export default function Operators() {
       toast.success('Operador atualizado com sucesso!');
       setFormModalOpen(false);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao atualizar operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao atualizar operador')),
   });
 
   const toggleStatusMut = useMutation({
@@ -156,7 +165,7 @@ export default function Operators() {
       invalidateOperators();
       toast.success('Status do operador atualizado!');
     },
-    onError: (err) => toast.error(err.message || 'Erro ao alterar status'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao alterar status')),
   });
 
   const unlockMut = useMutation({
@@ -166,7 +175,7 @@ export default function Operators() {
       toast.success('Operador desbloqueado com sucesso!');
     },
     onError: (err) =>
-      toast.error(err.message || 'Erro ao desbloquear operador'),
+      toast.error(friendlyErrorMessage(err, 'Erro ao desbloquear operador')),
   });
 
   const deleteMut = useMutation({
@@ -179,7 +188,7 @@ export default function Operators() {
       );
       setOperatorToDelete(null);
     },
-    onError: (err) => toast.error(err.message || 'Erro ao excluir operador'),
+    onError: (err) => toast.error(friendlyErrorMessage(err, 'Erro ao excluir operador')),
   });
   // Filtragem de operadores local
   const filteredOperators = operators.filter((op) => {
@@ -246,22 +255,17 @@ export default function Operators() {
     setFormModalOpen(true);
   };
 
+  const cellOfMachine = Object.fromEntries(allMachines.map((machine) => [machine.id, machine.cell_id]));
   const handleToggleActive = (op) => {
     toggleStatusMut.mutate({
       id: op.id,
       data: {
         ...op,
         active: op.active === false,
-        cell_ids:
-          op.cell_assignments
-            ?.filter((ca) => ca.active)
-            .map((ca) => ca.cell_id) || [],
-        machine_ids:
-          op.machine_assignments
-            ?.filter((ma) => ma.active)
-            .map((ma) => ma.machine_id) || [],
+        cell_ids: withMachineCells(linkedCellIds(op), linkedMachineIds(op), cellOfMachine),
+        machine_ids: linkedMachineIds(op),
         primary_cell_id: op.primary_cell_id,
-        primary_machine_id: op.primary_machine_id,
+        primary_machine_id: linkedPrimaryMachineId(op),
       },
     });
   };
@@ -277,6 +281,7 @@ export default function Operators() {
 
   return (
     <div className="cells-goals-page operators-design people-admin-operators lf4-operators">
+      <div className="people-module-nav-host"><div className="people-workspace-bar"><PeopleModuleNav user={user} /></div></div>
       <header className="cells-page-header">
         <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">
@@ -304,6 +309,15 @@ export default function Operators() {
               className={`size-5 ${refreshingOperators ? 'animate-spin' : ''}`}
             />{' '}
             Atualizar
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setImportOpen(true)}
+            disabled={!canEdit || loadingData || Boolean(dataError)}
+            className="cells-outline-button"
+            title="Cadastrar vários operadores de uma vez a partir de uma planilha Excel"
+          >
+            <FileSpreadsheet className="size-5" /> Importar planilha
           </Button>
           <Button
             onClick={handleCreateClick}
@@ -628,6 +642,18 @@ export default function Operators() {
 
       {/* Modal de Formulário (Add/Edit) */}
       <details className="user-sector-disclosure"><summary>Cobertura da equipe e vínculos de Pessoas</summary><PeopleCoverageSummary cells={cellFilter !== 'all' ? [cellFilter] : []} shifts={shiftFilter !== 'all' ? [shiftFilter] : []} compact /></details>
+      {importOpen && canEdit && (
+        <Suspense fallback={null}>
+          <OperatorImportDialog
+            operators={operators}
+            cells={activeCells}
+            machines={allMachines}
+            createOne={guardMutation(createOperator)}
+            onDone={invalidateOperators}
+            onClose={() => setImportOpen(false)}
+          />
+        </Suspense>
+      )}
       {formModalOpen && canEdit && (
         <OperatorFormModal
           operator={selectedOperator}
@@ -768,12 +794,12 @@ export function OperatorFormModal({
   const [shiftStartTime, setShiftStartTime] = useState(
     operator?.shift_start_time
       ? String(operator.shift_start_time).slice(0, 5)
-      : '06:00',
+      : officialShiftTimes(operator?.shift || '1º Turno')?.start || '06:00',
   );
   const [shiftEndTime, setShiftEndTime] = useState(
     operator?.shift_end_time
       ? String(operator.shift_end_time).slice(0, 5)
-      : '14:00',
+      : officialShiftTimes(operator?.shift || '1º Turno')?.end || '14:45',
   );
   const [replacementEnabled, setReplacementEnabled] = useState(
     operator?.replacement_enabled === true,
@@ -784,21 +810,16 @@ export function OperatorFormModal({
     operator?.primary_cell_id || '',
   );
   const [primaryMachineId, setPrimaryMachineId] = useState(
-    operator?.primary_machine_id || '',
+    linkedPrimaryMachineId(operator) || '',
   );
+  const retired = retiredMachines(operator);
 
   // Vínculos Autorizados
   const [cellIds, setCellIds] = useState(
-    () =>
-      operator?.cell_assignments
-        ?.filter((ca) => ca.active)
-        .map((ca) => ca.cell_id) || [],
+    () => linkedCellIds(operator),
   );
   const [machineIds, setMachineIds] = useState(
-    () =>
-      operator?.machine_assignments
-        ?.filter((ma) => ma.active)
-        .map((ma) => ma.machine_id) || [],
+    () => linkedMachineIds(operator),
   );
 
   useEffect(() => {
@@ -912,11 +933,11 @@ export function OperatorFormModal({
       login_name: loginNormalized,
       registration: password,
       shift,
-      shift_start_time: shiftStartTime ? `${shiftStartTime}:00` : '06:00:00',
-      shift_end_time: shiftEndTime ? `${shiftEndTime}:00` : '14:00:00',
+      shift_start_time: `${shiftStartTime || officialShiftTimes(shift)?.start || '06:00'}:00`,
+      shift_end_time: `${shiftEndTime || officialShiftTimes(shift)?.end || '14:45'}:00`,
       primary_cell_id: primaryCellId || null,
       primary_machine_id: primaryMachineId || null,
-      cell_ids: cellIds,
+      cell_ids: withMachineCells(cellIds, machineIds, Object.fromEntries(allMachines.map((machine) => [machine.id, machine.cell_id]))),
       machine_ids: machineIds,
       replacement_enabled: replacementEnabled,
       active: operator ? operator.active : true,
@@ -991,15 +1012,11 @@ export function OperatorFormModal({
                 onChange={(e) => {
                   const s = e.target.value;
                   setShift(s);
-                  if (s === '1º Turno') {
-                    setShiftStartTime('06:00');
-                    setShiftEndTime('14:00');
-                  } else if (s === '2º Turno') {
-                    setShiftStartTime('14:00');
-                    setShiftEndTime('22:00');
-                  } else if (s === '3º Turno') {
-                    setShiftStartTime('22:00');
-                    setShiftEndTime('06:00');
+                  // Jornada oficial do turno; horários diferentes continuam editáveis abaixo.
+                  const times = officialShiftTimes(s);
+                  if (times) {
+                    setShiftStartTime(times.start);
+                    setShiftEndTime(times.end);
                   }
                 }}
                 className="w-full h-9 rounded-lg border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium"
@@ -1104,6 +1121,7 @@ export function OperatorFormModal({
 
           </section>
           <section className="operator-editor-section operator-editor-permissions"><h4>Acesso e postos autorizados</h4><p className="operator-editor-hint">Confira onde o operador pode atuar antes de salvar.</p>
+          {retired.length > 0 && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-100">{retired.map((machine) => machine.name).join(', ')} {retired.length === 1 ? 'está' : 'estão'} fora de uso. Ao salvar, {retired.length === 1 ? 'sai' : 'saem'} dos postos desta pessoa.</p>}
           {/* Permissões de Postos: Células e Máquinas Autorizadas */}
           <div className="space-y-4">
             <div>

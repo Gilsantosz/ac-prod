@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ goals: vi.fn(), rows: [], columns: [], failure: null }));
-vi.mock('@/lib/goalProgress', () => ({ fetchGoalProgressContext: mocks.goals }));
+vi.mock('@/lib/machineGoalContext', async (original) => ({ ...(await original()), fetchMachineAwareGoals: mocks.goals }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {
   from(table) {
     if (table !== 'production_entries') throw new Error(`Unexpected table ${table}`);
@@ -48,6 +48,18 @@ describe('analytical report uses the registered effective unit and goal', () => 
     expect(report.metadata.analysis.units[0]).toMatchObject({ key: 'pieces', target: 150, produced: 100 });
     expect(report.tables.find(t => t.id === 'production-data').rows[0].target).toBe(0);
     expect(report.tables.find(t => t.id === 'goal-reconciliation').rows[0].target).toBe(150);
+  });
+
+  it('célula sem meta própria usa a soma das metas das máquinas, como no Painel', async () => {
+    const machine = (id, target) => ({ id: `g-${id}`, machine_id: id, date: '2026-09-01', shift: '1º Turno', cell_name: 'Corte', metric_unit: 'pieces', target, capacity: target * 2, updated_at: '2026-09-01T00:00:00Z' });
+    mocks.goals.mockResolvedValue({ goals: [], calendar: [], cells: [{ name: 'Corte', goal_mode: 'cell' }], machineGoals: [machine('m1', 90), machine('m2', 110)] });
+    const report = createProductionAnalysisReport(await fetchProductionReportSnapshot({ period, includeGoalContext: true, includeComparison: false }));
+    expect(report.metadata.analysis.units[0]).toMatchObject({ key: 'pieces', target: 200, produced: 100 });
+    // No modo por máquinas só conta a que produziu, mesmo com meta própria na célula.
+    mocks.rows = [entry({ machine_id: 'm1', machine_name: 'Serra 1' })];
+    mocks.goals.mockResolvedValue({ goals: [goals[1]], calendar: [], cells: [{ name: 'Corte', goal_mode: 'machines' }], machineGoals: [machine('m1', 90), machine('m2', 110)] });
+    const byMachines = createProductionAnalysisReport(await fetchProductionReportSnapshot({ period, includeGoalContext: true, includeComparison: false }));
+    expect(byMachines.metadata.analysis.units[0]).toMatchObject({ target: 90, produced: 100 });
   });
 
   it('preserves previous-period comparison without applying new goals backwards', async () => {

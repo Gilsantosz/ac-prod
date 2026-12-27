@@ -190,39 +190,3 @@ export function simulatePeopleScenario(snapshot, filters, assumptions = {}) {
     requires_approval: true,
   };
 }
-
-export function scenarioInputsCurrent(scenario, snapshot, filters) {
-  const versions = scenario?.input_versions;
-  if (!versions?.records) return false;
-  if (
-    filters &&
-    (filters.from !== versions.from ||
-      filters.to !== versions.to ||
-      (filters.cell || "") !== (scenario.results?.filters?.cell || "") ||
-      (filters.shift || "") !== (scenario.results?.filters?.shift || ""))
-  )
-    return false;
-  for (const [key, prior] of Object.entries(versions.records)) {
-    const current = (snapshot[key] || [])
-      .map((row) => [row.id, row.revision])
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-    if (JSON.stringify(prior) !== JSON.stringify(current)) return false;
-  }
-  const goals = JSON.stringify(
-    (snapshot.goalContext?.goals || []).map((g) => [
-      g.id,
-      g.date,
-      g.shift,
-      g.cell_name,
-      g.metric_unit,
-      g.target,
-      g.capacity,
-    ]),
-  );
-  return (
-    !snapshot.goalError &&
-    versions.goal_signature === goals &&
-    versions.goal_calendar_signature ===
-      JSON.stringify(snapshot.goalContext?.calendar || [])
-  );
-}

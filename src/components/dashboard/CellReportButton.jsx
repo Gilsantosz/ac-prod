@@ -21,7 +21,7 @@ import { toast } from 'sonner';
 import { createProductionAnalysisReport } from '@/lib/reports/productionAnalysisReport';
 import { exportCellReport } from '@/lib/exportCellReport';
 
-export default function CellReportButton({ cells, allEntries, date, periodLabel, goalContext }) {
+export default function CellReportButton({ cells, allEntries, date, periodLabel, goalContext, primary = false }) {
   const [open, setOpen] = useState(false);
   const [cell, setCell] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,7 +56,7 @@ export default function CellReportButton({ cells, allEntries, date, periodLabel,
 
   return (
     <>
-      <Button variant="outline" className="gap-2 bg-card border-border/80 text-foreground hover:bg-secondary/60 rounded-full shadow-sm" onClick={() => setOpen(true)}>
+      <Button variant={primary ? 'default' : 'outline'} className={primary ? 'productivity-primary-action gap-2 rounded-full' : 'gap-2 bg-card border-border/80 text-foreground hover:bg-secondary/60 rounded-full shadow-sm'} onClick={() => setOpen(true)}>
         <FileText className="w-4 h-4" /> Gerar Relatório
       </Button>
 

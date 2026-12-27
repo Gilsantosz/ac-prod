@@ -94,19 +94,93 @@
   min-width: 0;
 }
 
-@media (min-width: 1280px) {
-  .lf-replacement-station > header > div:first-child {
-    padding: 16px 20px;
-  }
+/* Posto de Reposição: ficha da peça na própria página (desenho + informações de corte). */
+.lf-replacement-station .lf-station-scanbar {
+  backdrop-filter: blur(6px);
+}
 
-  .lf-replacement-station .lf-station-scanner > div > div:first-child > div:first-child {
-    float: left;
-    margin-right: 12px;
-  }
+.lf-station-detail .lf-station-cut {
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
+}
 
-  .lf-replacement-station .lf-station-scanner h2 {
-    margin-top: 2px;
-  }
+.lf-station-detail .lf-station-cut th,
+.lf-station-detail .lf-station-cut td {
+  padding: 6px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid hsl(var(--border) / 0.6);
+}
+
+.lf-station-detail .lf-station-cut th {
+  padding-right: 10px;
+}
+
+.lf-station-detail .lf-station-cut tbody tr:last-child th,
+.lf-station-detail .lf-station-cut tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* O desenho compacto da Consulta, fora do modal: ferramentas no canto, figura de altura fixa. */
+.lf-station-detail section.piece-drawing-compact {
+  position: relative;
+  padding: 6px;
+}
+
+.lf-station-detail .piece-drawing-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+}
+
+.lf-station-detail .piece-drawing-compact-figure {
+  margin: 0;
+}
+
+.lf-station-detail .piece-drawing-compact-figure [role="note"] {
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+.lf-station-detail .piece-drawing-compact-figure [role="note"] p {
+  margin: 0;
+}
+
+.lf-station-detail .piece-drawing-compact-figure > div:not([role="note"]) > svg {
+  height: clamp(180px, 34vh, 300px);
+  max-height: 300px;
+}
+
+.lf-station-detail .piece-drawing-notes {
+  margin-top: 4px;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.lf-station-detail .piece-drawing-notes summary {
+  cursor: pointer;
+}
+
+.lf-station-detail .piece-drawing-notes > div {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.lf-station-detail .piece-drawing-notes dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lf-station-detail .piece-drawing-notes dd {
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1023px) {

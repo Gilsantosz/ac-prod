@@ -1,0 +1,51 @@
+# Caddy do Leo Flow: TLS automático (Let's Encrypt, desafio HTTP-01 na porta 80) na frente do gateway Envoy do Supabase.
+# Variáveis (vêm do .env do projeto): PROXY_DOMAIN (um ou mais hosts, ex.: srv2241651.hstgr.cloud, api.leoflow.net)
+# e ACME_EMAIL. Se usar Cloudflare, registros A/AAAA em "somente DNS" (nuvem cinza): o proxy da Cloudflare corta
+# em ~100 s e as Edge Functions podem rodar até 400 s.
+{
+	email {$ACME_EMAIL}
+}
+
+{$PROXY_DOMAIN} {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 50MiB
+			roll_keep 5
+		}
+		# O Caddy grava os cabeçalhos da requisição no log JSON e só mascara Authorization/Cookie por padrão:
+		# sem este filtro o token do sqlgate (X-Lf-Admin-Token) e a chave em "apikey" (inclusive service_role/sb_secret
+		# de quem chama pela URL pública) iriam EM CLARO para /var/log/caddy/access.log. Testado no caddy:2.11.9.
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-Lf-Admin-Token delete
+				request>headers>Apikey delete
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+	header -Server
+
+	# Canal SQL administrativo por HTTPS em /_lf/sql (desligado por padrão: o arquivo importado é só comentário).
+	# `leoflow sqlgate on` reescreve o arquivo; `leoflow sqlgate off` apaga o token e volta ao comentário.
+	import /etc/caddy/sqlgate.caddy
+
+	# verificação para monitoramento e smoke test
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# Só as rotas públicas da API. Fora daqui NADA é exposto: sem Studio, sem /mcp, sem /sso.
+	@supabase_api path /auth/v1/* /rest/v1/* /graphql/v1 /realtime/v1/* /storage/v1/* /functions/v1/*
+	handle @supabase_api {
+		reverse_proxy api-gw:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
+}

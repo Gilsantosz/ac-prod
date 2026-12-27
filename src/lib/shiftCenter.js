@@ -1,4 +1,5 @@
 // Central do Turno: leitura e regras puras de consolidação para supervisores.
+import { flowStageRank } from '@/lib/flowTotals';
 import { supabase } from '@/lib/supabaseClient';
 import { alertKind } from '@/lib/mesAlertsDashboard';
 
@@ -34,7 +35,7 @@ export function buildCellBoard(analysisCells = [], collection = []) {
     const reading = collectionByCell.get(String(cell.cell || '').trim().toLowerCase()) || null;
     const state = confirmed ? 'confirmed' : !num(cell.count) ? 'no_production' : target > 0 ? 'partial' : 'no_target';
     return {
-      key: `${cell.cell}|${cell.metric_unit || cell.unitLabel}`, cell: cell.cell, unitLabel: cell.unitLabel || '', produced, target, state,
+      key: `${cell.cell}|${cell.metric_unit || cell.unitLabel}`, cell: cell.cell, metric_unit: cell.metric_unit, unitLabel: cell.unitLabel || '', produced, target, state,
       attainment: confirmed ? Math.round(Number(cell.attainment) * 10) / 10 : null,
       progress: target > 0 ? Math.min(100, (produced / target) * 100) : null,
       gap: confirmed && target > 0 ? Math.max(0, target - produced) : null,
@@ -50,7 +51,7 @@ export function buildCellBoard(analysisCells = [], collection = []) {
     rows: rows.sort((a, b) => order[a.state] - order[b.state] || (a.attainment ?? a.progress ?? 999) - (b.attainment ?? b.progress ?? 999) || a.cell.localeCompare(b.cell)),
     bottleneck, onTarget, comparable: comparable.length,
     // Média ponderada pela meta, com cada célula limitada a 100%: uma célula acima da meta não esconde outra abaixo.
-    attainment: totals.target > 0 ? Math.round((totals.produced / totals.target) * 1000) / 10 : null,
+    attainment: new Set(comparable.map(row => row.metric_unit || row.unitLabel)).size === 1 && totals.target > 0 ? Math.round((totals.produced / totals.target) * 1000) / 10 : null,
   };
 }
 
@@ -137,8 +138,8 @@ export function buildDataHealth({ summary, board, cellNames = [], analysisStatus
 
 // ---------------------------------------------------------------------------
 // Consolidação do roteiro produtivo e filtros da Central do Turno (BI).
-// Nenhuma consulta nova no banco: o roteiro vem do mesmo endpoint do
-// Acompanhamento de Lotes (get_lot_route_metrics_bundle_v1), um lote por vez.
+// O roteiro usa a projeção canônica de etapas, um lote por vez. O bundle do
+// acompanhamento também calcula métricas de conclusão que esta tela não usa.
 // ---------------------------------------------------------------------------
 export const ROUTE_STAGES = [
   { code: 'cut', label: 'Corte' }, { code: 'edge', label: 'Bordo' }, { code: 'drill', label: 'Furação' },
@@ -156,15 +157,21 @@ const sameText = (a, b) => plain(a) === plain(b);
 /** Etapa do roteiro correspondente a uma célula (Borda/Bordo, Usinagem/Usinagem CNC…); null quando a célula não é etapa do roteiro. */
 export const stageCodeForCell = cell => STAGE_ALIASES[plain(cell)] || null;
 
+/** Posição da célula no fluxo, para listar as etapas na ordem da peça. A montagem de módulo não é etapa do
+ * roteiro do PCP, mas acontece entre a separação e a embalagem; o que não se reconhece vai para o fim. */
+export const stageRankForCell = flowStageRank;
+
 /** Roteiro de um lote geral: etapas do lote e de cada pedido. Leitura invoker, isolada por setor. */
 export async function fetchLotRouteMetrics(batchId, { signal } = {}) {
-  let request = supabase.rpc('get_lot_route_metrics_bundle_v1', { p_batch_id: batchId });
+  let request = supabase.rpc('get_lot_route_stage_progress', { p_batch_id: batchId });
   if (signal) request = request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw error;
-  const route = data?.route_progress;
-  if (!route || !Array.isArray(route.batch_stages)) throw new Error('Roteiro do lote incompleto. Atualize novamente.');
-  return { batch_id: batchId, batch_stages: route.batch_stages, lot_stages: route.lot_stages && typeof route.lot_stages === 'object' ? route.lot_stages : {} };
+  if (!data || data.batch_id !== batchId || !Array.isArray(data.batch_stages)
+    || !data.lot_stages || typeof data.lot_stages !== 'object' || Array.isArray(data.lot_stages)) {
+    throw new Error('Roteiro do lote incompleto. Atualize novamente.');
+  }
+  return { batch_id: batchId, batch_stages: data.batch_stages, lot_stages: data.lot_stages };
 }
 
 /** Pedidos (lotes de cliente) de um lote geral, para o filtro por pedido. */
@@ -176,6 +183,23 @@ export async function fetchLotOrders(batchId, { signal } = {}) {
   if (error) throw error;
   return (data || []).filter(row => row.pcp_import_batch_id === batchId).map(row => ({
     id: row.id, order: String(row.order_number || row.lot_code || '').trim(), lotCode: String(row.lot_code || '').trim(), customer: String(row.customer_name || '').trim(),
+  }));
+}
+
+/** Pedidos de vários lotes gerais numa leitura só (faixa de lotes e pedidos para separar). */
+export const LOT_ORDERS_LIMIT = 3000;
+export async function fetchLotOrdersForBatches(batchIds = [], { signal } = {}) {
+  const ids = [...new Set((batchIds || []).filter(Boolean))].sort();
+  if (!ids.length) return [];
+  let request = supabase.from('production_lots').select('id, lot_code, customer_name, order_number, pcp_import_batch_id')
+    .in('pcp_import_batch_id', ids).order('order_number', { ascending: true }).limit(LOT_ORDERS_LIMIT);
+  if (signal) request = request.abortSignal(signal);
+  const { data, error } = await request;
+  if (error) throw error;
+  const allowed = new Set(ids);
+  return (data || []).filter(row => allowed.has(row.pcp_import_batch_id)).map(row => ({
+    id: row.id, batchId: row.pcp_import_batch_id, order: String(row.order_number || row.lot_code || '').trim(),
+    lotCode: String(row.lot_code || '').trim(), customer: String(row.customer_name || '').trim(),
   }));
 }
 
@@ -351,4 +375,45 @@ export function orderRouteRows(route, orders = []) {
     const completed = list.reduce((sum, stage) => sum + stage.completed, 0);
     return { ...order, stages, progress: required > 0 ? Math.round((completed / required) * 1000) / 10 : null };
   }).filter(row => row.progress != null).sort((a, b) => b.progress - a.progress || a.order.localeCompare(b.order, 'pt-BR', { numeric: true }));
+}
+
+// Peças dos lotes abertos sem nenhum movimento há mais de `hours` horas.
+// "Movimento" = última atualização da peça (bipe, baixa, bloqueio, reposição).
+export const STALLED_HOURS = 24;
+export const STALLED_LIMIT = 2000;
+// Mesmos status concluídos do banco (completed, packed, inspected, ready_for_shipping, shipped) + encerrados.
+export const DONE_PIECE_STATUSES = '(completed,packed,inspected,ready_for_shipping,shipped,finished,cancelled,canceled,replaced)';
+export async function fetchStalledPieces(batchIds = [], { hours = STALLED_HOURS, now = new Date(), signal } = {}) {
+  const ids = [...new Set((batchIds || []).filter(Boolean))];
+  if (!ids.length) return { rows: [], total: 0 };
+  const before = new Date(now.getTime() - hours * 3600000).toISOString();
+  let request = supabase.from('production_pieces')
+    .select('id, pcp_import_batch_id, current_stage, updated_at', { count: 'exact' })
+    .in('pcp_import_batch_id', ids).eq('is_active', true)
+    .not('status', 'in', DONE_PIECE_STATUSES).lt('updated_at', before)
+    .order('updated_at', { ascending: true }).range(0, STALLED_LIMIT - 1);
+  if (signal) request = request.abortSignal(signal);
+  const { data, error, count } = await request;
+  if (error) throw error;
+  return { rows: data || [], total: Number.isFinite(count) ? count : (data || []).length };
+}
+
+export function summarizeStalledPieces({ rows = [], total = 0 } = {}, lots = []) {
+  const codes = new Map((lots || []).map(lot => [lot.batch_id, lot.code]));
+  const byStage = new Map(), byLot = new Map();
+  for (const piece of rows) {
+    const code = STAGE_ALIASES[plain(piece.current_stage)] || 'other';
+    const stage = byStage.get(code) || { code, label: ROUTE_STAGES.find(item => item.code === code)?.label || 'Sem etapa definida', count: 0 };
+    stage.count += 1; byStage.set(code, stage);
+    const lot = byLot.get(piece.pcp_import_batch_id) || { batchId: piece.pcp_import_batch_id, code: codes.get(piece.pcp_import_batch_id) || 'Sem código', count: 0, oldestAt: piece.updated_at };
+    lot.count += 1;
+    if (Date.parse(piece.updated_at) < Date.parse(lot.oldestAt)) lot.oldestAt = piece.updated_at;
+    byLot.set(piece.pcp_import_batch_id, lot);
+  }
+  const order = code => { const index = ROUTE_STAGES.findIndex(item => item.code === code); return index < 0 ? 99 : index; };
+  return {
+    total: Math.max(total, rows.length), truncated: total > rows.length,
+    byStage: [...byStage.values()].sort((a, b) => b.count - a.count || order(a.code) - order(b.code)),
+    byLot: [...byLot.values()].sort((a, b) => b.count - a.count || Date.parse(a.oldestAt) - Date.parse(b.oldestAt)),
+  };
 }

@@ -2,6 +2,22 @@
 // Worker. It never resolves display codes into UUIDs or performs a mutation.
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Pergunta que pede análise (ordenar, comparar, explicar, priorizar) e não só
+ * localizar um registro. Com os dados da operação ligados, ela vai para o agente,
+ * que cruza as pesquisas do sistema; a busca fixa só listaria os registros.
+ */
+export function asksForAnalysis(question) {
+  const text = normalize(question);
+  return /\bmais (atrasad|lent|critic|urgent|antig|parad|demorad|problemat|atras)/.test(text)
+    || /\bmenos (avancad|adiantad|progress|conclu|produt)/.test(text)
+    || /\b(por que|porque|por qual motivo|qual (o )?motivo|qual (a )?causa|explique|explica)\b/.test(text)
+    || /\b(compar\w*|ranking|prioriz\w*|priorid\w*|pior(es)?|tendencia|risco|gargal\w*|recomend\w*|sugest\w*|plano de acao|analis\w*|diagnost\w*)\b/.test(text)
+    || /\b(o que|quanto|quantas? pecas?) (ainda )?falta/.test(text)
+    || /\b(acab|termin|conclu|fic|sai|entreg)\w*( \w+)? (primeiro|antes|logo|mais rapido|mais cedo)\b/.test(text)
+    || /\b(qual|quais) (deles|delas|desses|dessas|destes|destas)\b/.test(text);
+}
 export const isConsultationLoadCode = value => typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,59}$/u.test(value) && value === value.trim();
 const categories = [
   ['tamburato', /\btamburatos?\b/], ['sorrento', /\bsorrentos?\b/], ['pivotante', /\bpivotantes?\b/],
@@ -15,7 +31,7 @@ const filterKeys = new Set(['pieceSearch','category','status','population','view
 const allowedCategories = new Set(['all', ...categories.map(([key]) => key)]);
 const allowedStatus = new Set(['all','pending','completed','blocked','review']);
 const supported = {
-  searchMode: value => ['lot','order','barcode','load'].includes(value),
+  searchMode: value => ['lot','order','barcode','load','piece'].includes(value),
   searchText: value => typeof value === 'string' && value.trim().length > 0 && value.length <= 80 && !/[\u0000-\u001f]/.test(value),
   pieceSearch: value => typeof value === 'string' && value.length <= 180 && !/[\u0000-\u001f]/.test(value),
   category: value => allowedCategories.has(value), status: value => allowedStatus.has(value),
@@ -197,4 +213,51 @@ export function consultationNavigationAnswer(intent) {
       : `Preparei a consulta de ${intent.label}. Abra para conferir os registros autorizados e os filtros solicitados. Se houver códigos semelhantes, escolha o registro correto na lista; nenhum vínculo foi presumido.`;
   const path = consultationSearchHref(intent.request);
   return {content,actions:[{label:'Abrir consulta filtrada',path}],mode:'consultation_navigation',consultationRequest:intent.request};
+}
+
+/**
+ * Pergunta ou pedido em linguagem natural (interrogação, "quantas…", "me diga…",
+ * "a peça já passou…"), em oposição a um comando de busca ("lote 16081",
+ * "buscar peça 00012345", "pendentes no pedido 55").
+ */
+export function isNaturalQuestion(question) {
+  const text = normalize(question);
+  return text.includes('?')
+    || /\b(qual|quais|quanto|quanta|quantos|quantas|quem|quando|onde|aonde|como|cade|porque|por que|o que|que dia|que horas)\b/.test(text)
+    || /\b(me (diga|diz|fala|fale|informe|informa|explica|explique|conta|ajude|ajuda|passa|passe|de)|preciso|quero|queria|gostaria|pode|poderia|consegue|voce|vc|sera|tem como|saber)\b/.test(text)
+    || /^(e )?(tem|ha|existe\w*|ja|esta|estao|foi|foram|falta|faltam)\b/.test(text)
+    || /\b(situacao|status|andamento|resumo|detalhes?|informac\w*|historico|medidas? d[aeo]s?)\b/.test(text)
+    || /\b(ja (foi|foram|passou|passaram|saiu|ficou|esta)|foi (produzid|embalad|expedid|cortad|bipad|coletad)\w*|passou por|ainda (falta|nao))\b/.test(text);
+}
+
+const GREETING = /^(oi|ola|bom dia|boa tarde|boa noite|obrigad\w*|valeu)\b[\s,.!:;-]*/;
+const NAVIGATION = /^(abrir|abra|abre|ir para|va para|me leve)\b|^onde fica (a |o )?(tela|pagina|aba|menu|opcao|botao)\b|^como (eu )?(registr|lanc|fac|faz|uso|usar|abr)/;
+
+/**
+ * Com um setor aberto, decide quem responde: o agente (IA com as pesquisas do
+ * sistema) ou os atalhos locais (grátis, instantâneos e exatos). Toda pergunta em
+ * linguagem natural vai ao agente; o atalho fica para comando de busca com alvo
+ * concreto, medidas de uma peça por código, esclarecimento de filtro, cumprimento
+ * e navegação.
+ */
+export function routeToAgent(question, history = []) {
+  if (asksForAnalysis(question)) return true;
+  const greeted = normalize(question);
+  const text = greeted.replace(GREETING, '');
+  if (!text || (text !== greeted && /^(tudo bem|tudo bom|copilot\w*|pessoal)?[\s?!.]*$/.test(text))) return false;
+  if (NAVIGATION.test(text)) return false;
+  const intent = history.length ? consultationIntentFromHistory(question, history) : parseConsultationQuestion(question);
+  // Filtro inválido pede esclarecimento; medidas/material de uma peça por código têm
+  // resposta exata e grátis na própria consulta.
+  if (intent?.clarification) return false;
+  if (intent && !intent.requiresTarget && intent.request?.searchMode === 'barcode' && !intent.request.kind
+    && /\b(medidas?|espessura|comprimento|largura|dimens\w*|tamanho|material)\b/.test(text)) return false;
+  if (isNaturalQuestion(text)) return true;
+  if (intent) {
+    if (!(intent.requiresTarget || intent.help)) return false;
+    // Filtro de peça (medida, descrição) sem lote/pedido: o atalho pede o alvo, sem
+    // reaproveitar contexto antigo. Perguntas sem alvo e sem esse filtro vão ao agente.
+    return !(intent.request?.pieceSearch || intent.request?.measure);
+  }
+  return true;
 }

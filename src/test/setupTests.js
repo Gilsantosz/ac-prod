@@ -1,7 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { server } from './mocks/server';
+
+// findBy*/waitFor esperam 1 s por padrão; sob carga da bateria completa a
+// primeira montagem de uma tela pesada passa disso. 3 s mantém a falha rápida
+// quando o elemento de fato não aparece.
+configure({ asyncUtilTimeout: 3000 });
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {

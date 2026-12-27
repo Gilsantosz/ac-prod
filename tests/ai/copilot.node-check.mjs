@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, safeSources, systemPrompt, COPILOT_VERSION } from '../../worker/copilot-core.mjs';
 import { handleRequest, loadSnapshot } from '../../worker/copilot.mjs';
+import { resetQuotaMemory } from '../../worker/copilot-models.mjs';
+import { unsupportedFigures } from '../../worker/copilot-agent.mjs';
 const SECTOR = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const PROFILE = { id: 'user-a', active: true, role: 'manager', managed_cells: ['Embalagem'] };
@@ -14,7 +16,7 @@ function mockFetch({ profile = PROFILE, tables = {}, authStatus = 200, missingCo
   return async (url, options = {}) => {
     inspect(String(url), options);
     if (String(url).startsWith('https://api.openai.com/')) return Response.json(web || {}, { status: 200 });
-    assert.ok(String(url).startsWith('https://uozuzdfvnufsjsonswag.supabase.co/'));
+    assert.ok(String(url).startsWith('https://srv2241651.hstgr.cloud/'));
     assert.equal(options.headers.authorization, 'Bearer test-session');
     assert.equal(options.method || 'GET', 'GET', 'database reads must never mutate');
     const parsed = new URL(url);
@@ -124,7 +126,7 @@ test('web search is disabled for confidentiality', async () => { assert.equal((a
 test('web search rejects internal snapshot mode', async () => { assert.equal((await handleRequest(req({ question: 'Notícias', webSearch: true, includeData: true }), envFor({ OPENAI_API_KEY: 'test-placeholder' }), mockFetch())).status, 403); });
 test('configured external keys cannot override confidentiality or receive questions', async () => {
  let externalCalls = 0;
- const response = await handleRequest(req({ question: 'DADO INTERNO', webSearch: true }), envFor({ OPENAI_API_KEY: 'test-placeholder', COPILOT_WEB_PROVIDER: 'parallel-free' }), mockFetch({ inspect: url => { if (!url.startsWith('https://uozuzdfvnufsjsonswag.supabase.co/')) externalCalls++; } }));
+ const response = await handleRequest(req({ question: 'DADO INTERNO', webSearch: true }), envFor({ OPENAI_API_KEY: 'test-placeholder', COPILOT_WEB_PROVIDER: 'parallel-free' }), mockFetch({ inspect: url => { if (!url.startsWith('https://srv2241651.hstgr.cloud/')) externalCalls++; } }));
  assert.equal(response.status, 403); assert.equal(externalCalls, 0);
  const status = await handleRequest(req(undefined, { status: true }), envFor({ OPENAI_API_KEY: 'test-placeholder' }), mockFetch());
  assert.equal((await status.json()).webSearch, false);
@@ -168,8 +170,8 @@ test('unknown piece code says so within the selected sector', async () => {
  const body = await (await handleRequest(req({ question: 'peça 99999999', sectorId: SECTOR }), envFor(), fetcher)).json();
  assert.match(body.content, /Não encontrei a peça 99999999 no setor selecionado/);
 });
-test('free-text piece questions give the model only the authorized piece search results', async () => {
- let prompt = ''; const queries = [];
+test('agent: the model chooses the piece search tool and answers from its result', async () => {
+ const queries = []; const calls = [];
  const base = mockFetch({ tables: scopeTables() });
  const fetcher = (url, options) => {
   if (String(url).includes('/rpc/search_mobile_pieces_v1?')) {
@@ -178,15 +180,354 @@ test('free-text piece questions give the model only the authorized piece search 
   }
   return base(url, options);
  };
- const response = await handleRequest(req({ question: 'Qual a espessura do filete miranda?', includeData: true, sectorId: SECTOR }),
-  envFor({ AI: { run: async (_model, { messages }) => { prompt = messages[0].content; return { response: 'A espessura é 7 mm.' }; } } }), fetcher);
+ const run = async (model, input) => { calls.push({ model, input: structuredClone(input) });
+  return calls.length === 1
+   ? { choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'buscar_pecas', arguments: '{"texto":"filete miranda"}' } }] } }] }
+   : { choices: [{ message: { content: 'A espessura é 7 mm.' } }] }; };
+ const response = await handleRequest(req({ question: 'Explique a espessura do filete miranda', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
  assert.equal(response.status, 200);
+ const body = await response.json();
+ assert.equal(body.content, 'A espessura é 7 mm.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.model, '@cf/openai/gpt-oss-120b');
  assert.deepEqual(queries, ['filete miranda']);
- assert.match(prompt, /BUSCA DE PEÇAS NO SISTEMA/); assert.match(prompt, /2\.720 × 30 × 7 mm/); assert.match(prompt, /Não invente valores/);
+ assert.equal(calls[0].model, '@cf/openai/gpt-oss-120b'); assert.equal(calls[0].input.reasoning_effort, 'low');
+ assert.deepEqual(calls[0].input.tools.map((tool) => tool.function.name), ['consultar_dados', 'consultar_producao', 'buscar_pecas', 'ultimas_movimentacoes', 'montar_grafico', 'listar_lotes_em_andamento', 'cruzar_lote_pedido_carga', 'abrir_peca', 'preparar_etiquetas', 'planejar_ferias', 'descobrir_sistema', 'consultar_funcao', 'agrupar_dados']);
+ const toolMessage = calls[1].input.messages.find((message) => message.role === 'tool');
+ assert.equal(toolMessage.tool_call_id, 'c1');
+ const assistantTurn = calls[1].input.messages.find((message) => message.role === 'assistant' && message.tool_calls);
+ assert.equal(assistantTurn.content, '', 'Workers AI rejects content:null on tool-call turns (erro 5006)'); assert.match(toolMessage.content, /2\.720 × 30 × 7 mm/);
+ assert.match(calls[0].input.messages[0].content, /FERRAMENTAS DO SISTEMA/);
 });
+test('agent: general conversation (no operation data) gets no tools', async () => {
+ let input;
+ await handleRequest(req({ question: 'Como melhorar a liderança da equipe?' }), envFor({ AI: { run: async (_m, value) => { input = value; return { choices: [{ message: { content: 'Ok.' } }] }; } } }), mockFetch());
+ assert.equal(input.tools, undefined); assert.doesNotMatch(input.messages[0].content, /FERRAMENTAS DO SISTEMA/);
+});
+test('agent: ongoing lots tool reads only with GET and merges progress', async () => {
+ const LOT = '33333333-3333-4333-8333-333333333333'; let toolResult = ''; let step = 0;
+ const base = mockFetch({ tables: { ...scopeTables(), promob_import_batches: [{ id: LOT, total_parts: 100, completed_parts: 80, pending_parts: 20, progress_percent: 80, documented_missing_parts: 2 }] } });
+ const fetcher = (url, options) => String(url).includes('/rpc/list_order_consultation_lots_v1?')
+  ? (assert.equal(options.method, 'GET'), Promise.resolve(Response.json([{ kind: 'general_lot', id: LOT, code: '16081', context: 'Cliente', created_at: '2026-11-20T10:00:00Z' }])))
+  : base(url, options);
+ const run = async (_m, input) => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'l1', type: 'function', function: { name: 'listar_lotes_em_andamento', arguments: '{}' } }] } }] };
+  toolResult = input.messages.find((message) => message.role === 'tool').content; return { choices: [{ message: { content: 'O lote 16081 está em 80%.' } }] }; };
+ const response = await handleRequest(req({ question: 'Quais lotes estão mais atrasados?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
+ assert.equal(response.status, 200);
+ assert.match(toolResult, /"lote":"16081"/); assert.match(toolResult, /"percentual":80/); assert.match(toolResult, /"faltantes_documentadas":2/);
+});
+test('agent: stops calling tools after the step limit and forces a final answer', async () => {
+ const choices = []; const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => String(url).includes('search_mobile_pieces') ? Promise.resolve(Response.json({ rows: [], has_more: false, sector_id: SECTOR })) : base(url, options);
+ const run = async (_m, input) => { choices.push(input.tool_choice);
+  return input.tool_choice === 'none' ? { choices: [{ message: { content: 'Não encontrei a peça.' } }] }
+   : { choices: [{ message: { content: '', tool_calls: [{ id: `x${choices.length}`, type: 'function', function: { name: 'buscar_pecas', arguments: '{"texto":"abc"}' } }] } }] }; };
+ const body = await (await handleRequest(req({ question: 'ache abc', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ assert.deepEqual(choices, [...Array(7).fill('auto'), 'none']); assert.equal(body.content, 'Não encontrei a peça.');
+});
+const paidProviderGuard = (base, hits) => (url, options) => {
+ if (/generativelanguage|googleapis|openai\.com|anthropic\.com/.test(String(url))) { hits.push(String(url)); throw new Error('paid provider must never be called'); }
+ return base(url, options);
+};
+test('quota: exhausted free quota answers with the quota message and never calls a paid provider, even with a leftover key', async () => {
+ resetQuotaMemory(); let cfCalls = 0; const hits = [];
+ const env = envFor({ GEMINI_API_KEY: 'leftover', AI: { run: async () => { cfCalls++; throw new Error('3036: You have used up your daily free allocation of 10,000 neurons.'); } } });
+ const first = await handleRequest(req(), env, paidProviderGuard(mockFetch(), hits));
+ assert.equal(first.status, 429); assert.match((await first.json()).error, /cota gratuita de IA de hoje acabou/);
+ await handleRequest(req(), env, paidProviderGuard(mockFetch(), hits));
+ assert.equal(cfCalls, 1, 'after the quota error the same day skips the model call'); assert.deepEqual(hits, []);
+ resetQuotaMemory();
+});
+test('quota: the user gets the free-quota message, not a provider error', async () => {
+ resetQuotaMemory();
+ const response = await handleRequest(req(), envFor({ AI: { run: async () => { throw new Error('3036: daily free allocation exceeded'); } } }), mockFetch());
+ assert.equal(response.status, 429); assert.match((await response.json()).error, /cota gratuita de IA de hoje acabou/);
+ resetQuotaMemory();
+});
+test('transient Workers AI error: one retry on the same free model, never a paid provider', async () => {
+ resetQuotaMemory(); const hits = []; let calls = 0;
+ const flaky = { run: async () => { calls++; if (calls === 1) throw new Error('3040: Capacity temporarily exceeded'); return { response: 'Resposta após nova tentativa.' }; } };
+ const ok = await handleRequest(req(), envFor({ GEMINI_API_KEY: 'leftover', AI: flaky }), paidProviderGuard(mockFetch(), hits));
+ const body = await ok.json(); assert.equal(ok.status, 200); assert.equal(body.content, 'Resposta após nova tentativa.'); assert.equal(body.provider, 'cloudflare'); assert.equal(calls, 2);
+ let failures = 0;
+ const failing = await handleRequest(req(), envFor({ GEMINI_API_KEY: 'leftover', AI: { run: async () => { failures++; throw new Error('3040: Capacity temporarily exceeded'); } } }), paidProviderGuard(mockFetch(), hits));
+ assert.equal(failing.status, 503); assert.equal(failures, 2); assert.deepEqual(hits, []);
+ let invalid = 0;
+ await handleRequest(req(), envFor({ AI: { run: async () => { invalid++; throw new Error('5006: Error: oneOf at /messages'); } } }), mockFetch());
+ assert.equal(invalid, 1, 'input errors are not retried');
+});
+test('figures: codes and percentages must come from the consulted data', () => {
+ const data = ['{"lote":"16081","percentual":80,"pecas":[{"codigo":"00995001"}]}'];
+ assert.deepEqual(unsupportedFigures('O lote 16081 está em 80% e a peça 00995001 está no corte.', data), []);
+ assert.deepEqual(unsupportedFigures('O lote 16081 está em 80,4% (faltam 20 peças).', data), []);
+ assert.deepEqual(unsupportedFigures('O lote 16099 está em 95%.', data), ['16099', '95%']);
+ assert.deepEqual(unsupportedFigures('Atualizado em 2026-11-29.', data), []);
+ // Percentuais calculados com números citados e existentes nos dados são aceitos.
+ const production = ['{"hoje":{"cnc":640},"ontem":{"cnc":700},"reposicoes":[{"motivo":"manuseio","registros":4},{"motivo":"alerta","registros":3}]}'];
+ assert.deepEqual(unsupportedFigures('A CNC fez 640 hoje contra 700 ontem: queda de 8,6%.', production), []);
+ assert.deepEqual(unsupportedFigures('Manuseio: 4 reposições (57%); alerta: 3 (43%).', production), []);
+ assert.deepEqual(unsupportedFigures('A CNC fez 640 hoje: queda de 23%.', production), ['23%']);
+ assert.deepEqual(unsupportedFigures('A CNC fez 650 contra 700 ontem: queda de 7%.', production), ['7%']);
+});
+function lotsFetcher() {
+ const LOT = '33333333-3333-4333-8333-333333333333';
+ const base = mockFetch({ tables: { ...scopeTables(), promob_import_batches: [{ id: LOT, total_parts: 100, completed_parts: 80, pending_parts: 20, progress_percent: 80 }] } });
+ return (url, options) => String(url).includes('/rpc/list_order_consultation_lots_v1?')
+  ? Promise.resolve(Response.json([{ kind: 'general_lot', id: LOT, code: '16081', context: '', created_at: '2026-11-20T10:00:00Z' }]))
+  : base(url, options);
+}
+const lotToolCall = { choices: [{ message: { content: '', tool_calls: [{ id: 'l1', type: 'function', function: { name: 'listar_lotes_em_andamento', arguments: '{}' } }] } }] };
+test('figures: an invented number makes the same model redo the answer, at no extra provider', async () => {
+ resetQuotaMemory(); const answers = ['O lote 16081 está em 97%.', 'O lote 16081 está em 80%.']; let corrections = '';
+ const run = async (_m, input) => { if (input.tools?.length && !input.messages.some((m) => m.role === 'tool')) return lotToolCall;
+  const last = input.messages.at(-1); if (last.role === 'user' && /Conferência automática/.test(last.content)) corrections = last.content;
+  return { choices: [{ message: { content: answers.shift() } }] }; };
+ const fetcher = lotsFetcher(); const body = await (await handleRequest(req({ question: 'Por que o lote 16081 está demorando?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ assert.equal(body.content, 'O lote 16081 está em 80%.'); assert.equal(body.provider, 'cloudflare'); assert.equal(body.review, 'conferido'); assert.match(corrections, /97%/);
+});
+test('figures: still unsupported after redoing, the answer is delivered with a visible warning', async () => {
+ resetQuotaMemory();
+ const run = async (_m, input) => (input.tools?.length && !input.messages.some((m) => m.role === 'tool')) ? lotToolCall : { choices: [{ message: { content: 'O lote 16081 está em 97%.' } }] };
+ const fetcher = lotsFetcher();
+ const body = await (await handleRequest(req({ question: 'Por que o lote 16081 está demorando?', includeData: true, sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ assert.match(body.content, /⚠️ Confira: 97% não foi encontrado/); assert.equal(body.review, 'divergente');
+});
+;
 test('general conversation does not search pieces', async () => {
  let searched = 0; const base = mockFetch({ tables: scopeTables() });
  const fetcher = (url, options) => { if (String(url).includes('search_mobile_pieces')) searched++; return base(url, options); };
  await handleRequest(req({ question: 'Como melhorar a liderança da equipe?', includeData: true, sectorId: SECTOR }), envFor(), fetcher);
  assert.equal(searched, 0);
+});
+test('analysis questions with operation data go to the agent instead of the fixed lot shortcut', async () => {
+ resetQuotaMemory(); let inferred = 0; let tools;
+ const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => String(url).endsWith('/rpc/can_view_order_consultation') ? Promise.resolve(Response.json(true)) : base(url, options);
+ const body = await (await handleRequest(req({ question: 'Quais lotes em andamento estão mais atrasados?', includeData: true, sectorId: SECTOR }),
+  envFor({ AI: { run: async (_m, input) => { inferred++; tools = input.tools; return { choices: [{ message: { content: 'Análise.' } }] }; } } }), fetcher)).json();
+ assert.equal(inferred, 1); assert.equal(body.mode, 'conversation'); assert.ok(tools.some((tool) => tool.function.name === 'listar_lotes_em_andamento'));
+});
+test('analysis classifier keeps direct lookups on the free shortcut', async () => {
+ const { asksForAnalysis } = await import('../../shared/consultationSearchIntent.mjs');
+ for (const q of ['Quais lotes estão mais atrasados?', 'Por que o lote 16081 atrasou?', 'Compare corte e bordo', 'O que falta no lote 16065?']) assert.equal(asksForAnalysis(q), true, q);
+ for (const q of ['Lote 16081', 'Abrir pedido 147691', 'quais lotes estão em andamento', 'peça 00012345', 'medidas do filete miranda']) assert.equal(asksForAnalysis(q), false, q);
+});
+
+test('agent: "última coleta" uses the latest movements tool with the sector header, even without the data checkbox', async () => {
+ resetQuotaMemory(); const reads = []; let toolResult = ''; let step = 0;
+ const base = mockFetch({ tables: { ...scopeTables(),
+  production_collection_events: [{ created_at: '2026-11-23T02:07:48Z', cell_name: 'Corte', piece_code: '00995001', lot_code: '16081', status: 'processed' }],
+  production_entries: [{ created_at: '2026-11-28T19:48:35Z', cell: 'Embalagem', realized_quantity: 40, source: 'csv' }] } });
+ const fetcher = (url, options) => { if (/\/(production_collection_events|production_entries)\?/.test(url)) reads.push([new URL(url).pathname.split('/').pop(), options.method || 'GET', options.headers['x-client-info']]); return base(url, options); };
+ const run = async (_m, input) => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'm1', type: 'function', function: { name: 'ultimas_movimentacoes', arguments: '{"quantidade":5}' } }] } }] };
+  toolResult = input.messages.find((message) => message.role === 'tool').content; return { choices: [{ message: { content: 'A última bipagem foi em 22/11 às 23h07.' } }] }; };
+ const body = await (await handleRequest(req({ question: 'Explique a última coleta no sistema.', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ assert.equal(body.content, 'A última bipagem foi em 22/11 às 23h07.');
+ assert.deepEqual(reads.map((r) => r[0]).sort(), ['production_collection_events', 'production_entries']);
+ assert.ok(reads.every((r) => r[1] === 'GET' && r[2] === `acprod-workspace/1/${SECTOR}`));
+ assert.match(toolResult, /00995001/); assert.match(toolResult, /Embalagem/);
+});
+
+test('catalog: builds read-only PostgREST queries and refuses columns outside the catalog', async () => {
+ const { buildCatalogQuery } = await import('../../worker/copilot-catalog.mjs');
+ const built = buildCatalogQuery({ tabela: 'replacement_orders', colunas: ['replacement_code', 'status'], filtros: [{ coluna: 'status', operador: 'in', valor: ['pending', 'approved'] }, { coluna: 'lot_code', operador: 'ilike', valor: '160%81' }], ordenar: 'created_at.desc', limite: 999 });
+ assert.equal(built.table, 'replacement_orders'); assert.equal(built.limit, 200);
+ assert.equal(built.query.get('select'), 'replacement_code,status');
+ assert.equal(built.query.getAll('status')[0], 'in.("pending","approved")'); assert.equal(built.query.get('lot_code'), 'ilike.*16081*');
+ assert.equal(built.query.get('order'), 'created_at.desc.nullslast');
+ assert.throws(() => buildCatalogQuery({ tabela: 'operators', colunas: ['credential_hash'] }), /não liberada/);
+ assert.throws(() => buildCatalogQuery({ tabela: 'profiles' }), /Tabela não liberada/);
+ assert.throws(() => buildCatalogQuery({ tabela: 'occurrences', filtros: [{ coluna: 'reason', operador: 'like', valor: 'x' }] }), /Operador/);
+ assert.throws(() => buildCatalogQuery({ tabela: 'occurrences', ordenar: 'reason;drop' }), /Ordenação/);
+});
+test('agent: generic consultar_dados reads with GET, sector header and returns the filtered total', async () => {
+ resetQuotaMemory(); let seen; let toolResult = ''; let step = 0;
+ const base = mockFetch({ tables: scopeTables() });
+ const fetcher = (url, options) => {
+  if (String(url).includes('/rest/v1/replacement_orders?')) { seen = { url: new URL(url), options };
+   return Promise.resolve(Response.json([{ replacement_code: 'REP-1', status: 'pending' }], { headers: { 'Content-Range': '0-0/1473' } })); }
+  return base(url, options);
+ };
+ const run = async (_m, input) => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'q1', type: 'function', function: { name: 'consultar_dados', arguments: JSON.stringify({ tabela: 'replacement_orders', colunas: ['replacement_code', 'status'], filtros: [{ coluna: 'status', operador: 'eq', valor: 'pending' }], limite: 1 }) } }] } }] };
+  toolResult = input.messages.find((m) => m.role === 'tool').content; return { choices: [{ message: { content: 'Há 1473 reposições pendentes.' } }] }; };
+ const body = await (await handleRequest(req({ question: 'Por que há reposições pendentes?', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher)).json();
+ assert.equal(body.content, 'Há 1473 reposições pendentes.');
+ assert.equal(seen.options.method || 'GET', 'GET'); assert.equal(seen.options.headers['x-client-info'], `acprod-workspace/1/${SECTOR}`);
+ assert.equal(seen.url.searchParams.get('status'), 'eq.pending');
+ assert.match(toolResult, /"total_que_atende_aos_filtros":1473/);
+});
+test('agent: montar_grafico attaches a sanitized chart to the answer', async () => {
+ resetQuotaMemory(); let step = 0;
+ const run = async () => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'g1', type: 'function', function: { name: 'montar_grafico', arguments: JSON.stringify({ tipo: 'progress', titulo: '📈 Progresso', itens: [{ rotulo: 'Lote 16033', valor: 99.9, cor: 'green' }, { rotulo: 'x', valor: -1 }] }) } }] } }] };
+  return { choices: [{ message: { content: 'O 16033 está quase pronto.' } }] }; };
+ const body = await (await handleRequest(req({ question: 'Qual lote termina antes?', sectorId: SECTOR }), envFor({ AI: { run } }), mockFetch({ tables: scopeTables() }))).json();
+ assert.deepEqual(body.charts, [{ type: 'progress', title: '📈 Progresso', items: [{ label: 'Lote 16033', value: 99.9, tone: 'green' }] }]);
+});
+
+test('agent: latest scans widen the date window only when the recent window is empty', async () => {
+ resetQuotaMemory(); const windows = []; let step = 0; let toolResult = '';
+ const base = mockFetch({ tables: { ...scopeTables(), production_entries: [] } });
+ const fetcher = (url, options) => {
+  if (String(url).includes('/production_collection_events?')) {
+   const since = new URL(url).searchParams.get('created_at'); windows.push(since);
+   const rows = windows.length < 2 ? [] : [{ created_at: '2026-11-23T02:07:48Z', cell_name: 'Corte', piece_code: '00995001' }];
+   return Promise.resolve(Response.json(rows, { headers: { 'Content-Range': `*/${rows.length}` } }));
+  }
+  return base(url, options);
+ };
+ const run = async (_m, input) => { step++;
+  if (step === 1) return { choices: [{ message: { content: '', tool_calls: [{ id: 'w1', type: 'function', function: { name: 'ultimas_movimentacoes', arguments: '{}' } }] } }] };
+  toolResult = input.messages.find((m) => m.role === 'tool').content; return { choices: [{ message: { content: 'Última bipagem em 22/11.' } }] }; };
+ await handleRequest(req({ question: 'Explique a última coleta.', sectorId: SECTOR }), envFor({ AI: { run } }), fetcher);
+ assert.equal(windows.length, 2); assert.ok(windows.every((w) => /^gte\./.test(w)));
+ assert.match(toolResult, /"janela_dias":10/); assert.match(toolResult, /00995001/);
+});
+test('times: tool rows carry Brasília times computed on the server (the model must not convert)', async () => {
+ const { withBrasiliaTimes } = await import('../../worker/copilot-agent.mjs');
+ const [row] = withBrasiliaTimes([{ created_at: '2026-11-23T02:07:48.843519+00:00', occurred_at: '2026-11-23 02:07:49+00', date: '2026-11-22', cell_name: 'Bordo' }]);
+ assert.equal(row.created_at_brasilia, '22/11/2026 23:07'); assert.equal(row.occurred_at_brasilia, '22/11/2026 23:07');
+ assert.equal(row.date_brasilia, undefined); assert.equal(row.cell_name, 'Bordo');
+});
+
+const { runTool } = await import('../../worker/copilot-agent.mjs');
+const { redact, buildFunctionQuery } = await import('../../worker/copilot-discovery.mjs');
+const toolCtx = (fetcher) => ({ body: { sectorId: SECTOR, days: 7 }, profile: {}, headers: {}, fetcher, now: new Date() });
+const FOUND = { functions: [{ name: 'get_new_screen_v1', description: 'Indicador novo', args: [{ name: 'p_days', type: 'integer', required: true }, { name: 'p_cells', type: 'text[]', required: false }], returns: 'jsonb' },
+ { name: 'operator_login_v3', args: [], returns: 'jsonb' }], relations: [{ name: 'brand_new_table', kind: 'tabela', columns: [{ name: 'color', type: 'text' }, { name: 'quantity', type: 'numeric' }, { name: 'operator_email', type: 'text' }] },
+ { name: 'telegram_destinations', columns: [{ name: 'id', type: 'uuid' }] }] };
+const discoveryFetch = (calls, extra = () => null) => async (url, options = {}) => {
+ const target = new URL(url); calls.push({ url: target, method: options.method || 'GET', headers: options.headers });
+ if (target.pathname.endsWith('/rpc/copilot_discover_v1')) {
+  const name = target.searchParams.get('p_name');
+  return Response.json({ functions: FOUND.functions.filter((f) => !name || f.name === name), relations: FOUND.relations.filter((r) => !name || r.name === name) });
+ }
+ return extra(target) || Response.json([]);
+};
+test('discovery: new tables and functions appear without code changes, sensitive ones stay hidden', async () => {
+ const out = await runTool('descobrir_sistema', { termos: 'new screen' }, toolCtx(discoveryFetch([])));
+ assert.match(out, /get_new_screen_v1/); assert.match(out, /brand_new_table/); assert.match(out, /p_days: integer \(obrigatório\)/);
+ assert.doesNotMatch(out, /operator_login|telegram_destinations|operator_email/);
+});
+test('discovery: consultar_funcao calls the function with GET and sector header, redacting access data', async () => {
+ const calls = [];
+ const fetcher = discoveryFetch(calls, () => Response.json([{ total: 3, token_hash: 'x', nested: { report_email: 'a@b', ok: 1 }, updated_at: '2026-11-23T02:07:00Z' }]));
+ const out = await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: { p_days: 7, p_cells: ['Bordo', 'Corte'] } }, toolCtx(fetcher));
+ const rpc = calls.at(-1);
+ assert.equal(rpc.method, 'GET'); assert.equal(rpc.url.pathname, '/rest/v1/rpc/get_new_screen_v1');
+ assert.equal(rpc.url.searchParams.get('p_days'), '7'); assert.equal(rpc.url.searchParams.get('p_cells'), '{"Bordo","Corte"}');
+ assert.match(rpc.headers['x-client-info'], new RegExp(SECTOR));
+ assert.match(out, /"total":3/); assert.match(out, /22\/11\/2026 23:07/); assert.doesNotMatch(out, /token_hash|report_email/);
+});
+test('discovery: hidden or undeclared functions and parameters are refused before any call', async () => {
+ const calls = []; const ctx = toolCtx(discoveryFetch(calls));
+ assert.match(await runTool('consultar_funcao', { funcao: 'operator_login_v3' }, ctx), /não liberada/);
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: { select: '*' } }, ctx), /desconhecido/);
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1' }, ctx), /obrigatórios/);
+ assert.ok(calls.every((call) => call.url.pathname.endsWith('/rpc/copilot_discover_v1')));
+});
+test('discovery: consultar_dados reads a discovered table and keeps hidden columns out', async () => {
+ const calls = []; const ctx = toolCtx(discoveryFetch(calls));
+ await runTool('consultar_dados', { tabela: 'brand_new_table' }, ctx);
+ assert.equal(calls.at(-1).url.searchParams.get('select'), 'color,quantity');
+ assert.match(await runTool('consultar_dados', { tabela: 'brand_new_table', colunas: ['operator_email'] }, ctx), /não liberada/);
+ assert.match(await runTool('consultar_dados', { tabela: 'telegram_destinations' }, ctx), /Tabela não liberada/);
+});
+test('discovery: unavailable discovery is reported, never as empty data', async () => {
+ const ctx = toolCtx(async () => new Response('{}', { status: 404 }));
+ assert.match(await runTool('descobrir_sistema', { termos: 'x' }, ctx), /indisponível/);
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1' }, ctx), /indisponível/);
+});
+test('grouping: counts and sums across pages and flags completeness', async () => {
+ const calls = [];
+ const page = (target) => { const offset = Number(target.searchParams.get('offset'));
+  const rows = offset === 0 ? Array.from({ length: 1000 }, () => ({ color: 'Branco', quantity: 1 })) : [{ color: 'Preto', quantity: 5 }];
+  return Response.json(rows, { headers: { 'Content-Range': `${offset}-${offset + rows.length - 1}/1001` } }); };
+ const out = JSON.parse(await runTool('agrupar_dados', { tabela: 'brand_new_table', agrupar_por: ['color'], somar: 'quantity' }, toolCtx(discoveryFetch(calls, page))));
+ assert.equal(out.completo, true); assert.equal(out.registros_lidos, 1001);
+ assert.deepEqual(out.grupos, [{ color: 'Branco', registros: 1000, soma: 1000 }, { color: 'Preto', registros: 1, soma: 5 }]);
+});
+test('discovery helpers: redact is deep and arrays are PostgREST literals', () => {
+ assert.deepEqual(redact({ a: [{ password: 1, b: 2 }], phone: 3 }), { a: [{ b: 2 }] });
+ assert.equal(buildFunctionQuery({ args: [{ name: 'p', type: 'text[]' }] }, { p: ['a"b'] }).get('p'), '{"a\\"b"}');
+});
+const { searchTerms } = await import('../../worker/copilot-discovery.mjs');
+test('discovery search speaks Portuguese and drops write functions', async () => {
+ assert.equal(searchTerms('Desempenho dos operadores'), 'gamification performance ranking kpis operator');
+ const calls = []; const write = { name: 'admin_delete_operator', args: [], returns: 'jsonb' };
+ FOUND.functions.push(write);
+ try { assert.doesNotMatch(await runTool('descobrir_sistema', { termos: 'reposição' }, toolCtx(discoveryFetch(calls))), /admin_delete/); } finally { FOUND.functions.pop(); }
+ assert.equal(calls[0].url.searchParams.get('p_terms'), 'replacement');
+});
+const { routeToAgent } = await import('../../shared/consultationSearchIntent.mjs');
+test('routing: natural questions go to the agent, search commands stay on the free shortcut', () => {
+ for (const question of ['A peça 00012345 já passou no bordo?', 'bom dia, quantas peças faltam no pedido 55', 'o lote 16081 já foi embalado', 'me fala a situação do pedido 123',
+  'onde fica a peça 00012345', 'tem alguma reposição parada', 'situação do lote 16081', 'cor do mdf do lote 16081', 'Qual a última coleta no sistema?']) assert.equal(routeToAgent(question), true, question);
+ for (const question of ['Quais as medidas da peça 00012345?', 'lote 16081', 'pedido 123', 'buscar peça 00012345', '00012345', 'pendentes no lote 16081', 'abrir consulta', 'bom dia', 'oi, tudo bem?']) assert.equal(routeToAgent(question), false, question);
+});
+
+const BATCH = '44444444-4444-4444-8444-444444444444'; const PIECE = '55555555-5555-4555-8555-555555555555';
+test('composition: crosses load, order and lot, counting only linked pieces', async () => {
+ const calls = []; const actions = [];
+ const lot = (id, order) => ({ id, pcp_import_batch_id: BATCH, order_number: order, lot_code: 'L1', customer_name: 'Cliente' });
+ const piece = (lotId, status) => ({ lot_id: lotId, status, current_stage: 'edge' });
+ const fetcher = async (url, options = {}) => { const u = new URL(url); calls.push({ u, method: options.method || 'GET' });
+  if (u.pathname.endsWith('/pcp_order_load_assignments')) return Response.json([{ batch_id: BATCH, order_number: '500', load_code: 'C10' }]);
+  if (u.pathname.endsWith('/promob_import_batches')) return Response.json([{ id: BATCH, general_lot_code: '16081' }]);
+  if (u.pathname.endsWith('/production_lots')) return Response.json([lot('l500', '500'), lot('l999', '999')]);
+  assert.equal(u.searchParams.get('lot_id'), 'in.("l500")');
+  return Response.json([piece('l500', 'completed'), piece('l500', 'planned')]); };
+ const out = JSON.parse(await runTool('cruzar_lote_pedido_carga', { lote: '16081', carga: 'C10' }, { ...toolCtx(fetcher), onAction: (a) => actions.push(a) }));
+ assert.deepEqual(out.totais, { pedidos: 1, pecas: 2, concluidas: 1, faltando: 1, bloqueadas: 0, reposicoes: 0 });
+ assert.deepEqual(out.pedidos[0].cargas, ['C10']); assert.deepEqual(out.pedidos[0].faltando_por_etapa, { Bordo: 1 });
+ assert.ok(calls.every((call) => call.method === 'GET'));
+ assert.deepEqual(actions.map((a) => a.path), [`/consulta-pedidos?kind=general_lot&id=${BATCH}`, '/consulta-pedidos?kind=load&id=C10']);
+ assert.match(await runTool('cruzar_lote_pedido_carga', {}, toolCtx(fetcher)), /Informe ao menos um/);
+});
+test('composition: unknown load is reported without reading pieces', async () => {
+ const calls = [];
+ const out = await runTool('cruzar_lote_pedido_carga', { carga: 'X1' }, toolCtx(async (url) => { calls.push(url); return Response.json([]); }));
+ assert.match(out, /sem pedidos atribuídos/); assert.equal(calls.length, 1);
+});
+test('piece: abrir_peca attaches the drawing and 3D button', async () => {
+ const actions = [];
+ const fetcher = async () => Response.json({ rows: [{ id: PIECE, traceability_code: '00012345', piece_name: 'Lateral' }], exact_piece_id: PIECE, sector_id: SECTOR });
+ await runTool('abrir_peca', { codigo: '00012345' }, { ...toolCtx(fetcher), onAction: (a) => actions.push(a) });
+ assert.deepEqual(actions, [{ label: 'Ver desenho e 3D · 00012345', action: 'open_piece_detail', pieceId: PIECE }]);
+});
+test('labels: prepares buttons without writing anything', async () => {
+ const actions = []; const methods = [];
+ const fetcher = async (url, options = {}) => { methods.push(options.method || 'GET'); const u = new URL(url);
+  return Response.json(u.pathname.endsWith('/promob_import_batches') ? [{ id: BATCH }] : []); };
+ const ctx = { ...toolCtx(fetcher), onAction: (a) => actions.push(a) };
+ const out = await runTool('preparar_etiquetas', { lote: '16081', somente_faltantes: true }, ctx);
+ await runTool('preparar_etiquetas', { carga: 'C10', pedido: '500' }, ctx);
+ assert.match(out, /Nada foi gravado/);
+ assert.deepEqual(actions.map((a) => [a.action, a.kind, a.id, a.missingOnly, a.order]), [['open_labels', 'general_lot', BATCH, true, undefined], ['open_labels', 'load', 'C10', false, '500']]);
+ assert.ok(methods.every((method) => method === 'GET'));
+ assert.match(await runTool('preparar_etiquetas', {}, ctx), /Informe o lote/);
+});
+test('vacations: opens the system generator filtered by cells, shifts and window', async () => {
+ const actions = []; const calls = [];
+ const out = await runTool('planejar_ferias', { de: '2027-01-01', ate: '2027-07-31', celulas: ['Embalagem', 'Marcenaria'], turnos: ['2º Turno'] }, { ...toolCtx(async (url) => { calls.push(url); return Response.json([]); }), onAction: (a) => actions.push(a) });
+ assert.match(out, /Nada é salvo/); assert.equal(calls.length, 0);
+ assert.equal(actions[0].path, '/ferias?tab=generator&from=2027-01-01&to=2027-07-31&gerar=1&cell=Embalagem&cell=Marcenaria&shift=2');
+ assert.match(await runTool('planejar_ferias', { de: '2027-01-01', ate: '2028-07-31' }, toolCtx(async () => Response.json([]))), /12 meses/);
+});
+
+test('tool schemas: every property typed, no empty nested objects', async () => {
+ const { TOOLS } = await import('../../worker/copilot-agent.mjs');
+ const check = (schema, path) => {
+  assert.ok(schema && typeof schema.type === 'string', `${path} sem type`);
+  if (schema.type === 'object') { assert.ok(Object.keys(schema.properties || {}).length, `${path} objeto vazio`); for (const [key, value] of Object.entries(schema.properties)) check(value, `${path}.${key}`); }
+  if (schema.type === 'array') check(schema.items, `${path}[]`);
+ };
+ for (const tool of TOOLS) { const params = tool.function.parameters; assert.equal(params?.type, 'object', tool.function.name); for (const [key, value] of Object.entries(params.properties || {})) check(value, `${tool.function.name}.${key}`); }
+});
+test('consultar_funcao accepts parameters as JSON text', async () => {
+ const calls = [];
+ const out = await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: '{"p_days":7}' }, toolCtx(discoveryFetch(calls, () => Response.json([{ total: 1 }]))));
+ assert.match(out, /"total":1/); assert.equal(calls.at(-1).url.searchParams.get('p_days'), '7');
+ assert.match(await runTool('consultar_funcao', { funcao: 'get_new_screen_v1', parametros: '{x' }, toolCtx(discoveryFetch([]))), /JSON/);
 });

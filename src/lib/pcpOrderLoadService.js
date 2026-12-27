@@ -53,3 +53,34 @@ export async function attachPcpOrderLoadCodes(pieces, signal) {
     return load ? { ...piece, pcp_order_load_code: load } : piece;
   });
 }
+
+/** Quantos pedidos de cada importação já têm carga vinculada (só as importações pedidas). */
+export async function getPcpLoadSummary(batchIds, signal) {
+  const ids = [...new Set((batchIds || []).filter(Boolean))];
+  const counts = new Map(ids.map(id => [id, 0]));
+  for (let offset = 0; offset < ids.length; offset += 50) {
+    const slice = ids.slice(offset, offset + 50);
+    for (let start = 0; ; start += 1000) {
+      const query = supabase.from('pcp_order_load_assignments').select('batch_id').in('batch_id', slice)
+        .order('batch_id').order('order_number').range(start, start + 999);
+      const { data, error } = await (signal ? query.abortSignal(signal) : query);
+      if (error) throw error;
+      for (const row of data || []) counts.set(row.batch_id, (counts.get(row.batch_id) || 0) + 1);
+      if (!data || data.length < 1000) break;
+    }
+  }
+  return counts;
+}
+
+/** Situação de produção do lote no histórico, para destacar a coluna Lote. */
+export function pcpLotProductionState(batch) {
+  if (!batch?.general_lot_code) return null;
+  if (batch.production_closed_at) return { key: 'closed', label: 'Encerrado' };
+  if (batch.production_archived === true) return { key: 'done', label: 'Finalizado' };
+  if (['error', 'failed_validation', 'duplicated', 'cancelled', 'canceled', 'pending'].includes(batch.status)) return null;
+  const progress = Number(batch.progress_percent);
+  const completed = Number(batch.completed_parts);
+  if ((Number.isFinite(progress) && progress > 0) || (Number.isFinite(completed) && completed > 0))
+    return { key: 'running', label: 'Em andamento', progress: Number.isFinite(progress) ? Math.min(100, Math.max(0, Math.round(progress))) : null };
+  return { key: 'waiting', label: 'Aguardando produção' };
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { ChartNoAxesCombined, ChevronDown, ChevronRight, FolderSearch, LayoutGrid, LogOut, Menu, Moon, Search, Settings2, UsersRound, X } from 'lucide-react';
+import { ArrowLeft, ChartNoAxesCombined, ChevronDown, ChevronRight, FolderSearch, LayoutGrid, LogOut, Menu, Moon, Search, Settings2, UsersRound, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { KioskProvider, useKiosk } from '@/lib/KioskContext';
 import { useAuth } from '@/lib/AuthContext';
@@ -13,6 +13,7 @@ import PcpImportStatus from '@/components/promob/PcpImportStatus';
 import ShiftCenterTrail from '@/components/management/ShiftCenterTrail';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useSwipeBackNavigation } from '@/hooks/useSwipeBackNavigation';
 import { activeSidebarPath, buildSidebarGroups, readSidebarPreferences, writeSidebarPreferences } from '@/lib/sidebarNavigation.mjs';
 
 const DESKTOP_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
@@ -48,11 +49,14 @@ function AppShell() {
   const pointerInsideRef = useRef(false);
   const suppressHoverRef = useRef(false);
   const closeTimerRef = useRef(null);
+  const workspaceRef = useRef(null);
+  const swipeIndicatorRef = useRef(null);
   const allGroups = useMemo(() => buildSidebarGroups(user), [user]);
   const groups = useMemo(() => buildSidebarGroups(user, search), [user, search]);
   const activePath = activeSidebarPath(location.pathname);
-  const activeGroup = allGroups.find(group => group.items.some(item => item.path === activePath))?.key;
-  const activePage = allGroups.flatMap(group => group.items).find(item => item.path === activePath);
+  const isActiveItem = item => item.path === activePath || item.sidebarSlot === activePath;
+  const activeGroup = allGroups.find(group => group.items.some(isActiveItem))?.key;
+  const activePage = allGroups.flatMap(group => group.items).find(isActiveItem);
   const currentGroup = allGroups.find(group => group.key === activeGroup);
   const userId = user?.id || null;
   const initialPreferences = useCallback(() => ({
@@ -106,6 +110,7 @@ function AppShell() {
   }, [desktopNavigation, kiosk]);
 
   useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
+  useSwipeBackNavigation({ rootRef: workspaceRef, indicatorRef: swipeIndicatorRef, enabled: !kiosk });
 
   const cancelClose = useCallback(() => window.clearTimeout(closeTimerRef.current), []);
   const scheduleClose = useCallback(() => {
@@ -185,9 +190,10 @@ function AppShell() {
 
   return (
     <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-      <div className="leoflow-workspace relative flex h-[100dvh] w-full overflow-clip bg-background" data-theme={theme}>
+      <div ref={workspaceRef} className="leoflow-workspace relative flex h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full overflow-clip bg-background" data-theme={theme}>
+        <div ref={swipeIndicatorRef} aria-hidden="true" data-testid="swipe-back-indicator" data-ready="false" style={{ opacity: 0, transform: 'translate(-56px, -50%)' }} className="pointer-events-none fixed left-0 top-1/2 z-[70] flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-lg transition-colors data-[ready=true]:border-primary data-[ready=true]:bg-primary data-[ready=true]:text-primary-foreground"><ArrowLeft className="h-5 w-5" /></div>
         {!kiosk && desktopNavigation && (
-          <div className={cn('relative z-30 hidden h-full shrink-0 md:block', expanded ? 'w-[296px]' : 'w-[64px]')} data-testid="desktop-sidebar-slot">
+          <div className="relative z-40 hidden h-full w-[64px] shrink-0 md:block" data-testid="desktop-sidebar-slot">
             <aside
               ref={sidebarRef}
               aria-label="Navegação principal"
@@ -206,7 +212,7 @@ function AppShell() {
               onKeyDown={event => {
                 if (event.key === 'Escape' && !search && !profileOpen) { event.preventDefault(); closeAfterNavigate(); }
               }}
-              className="leoflow-navigation relative flex h-full w-full flex-col overflow-hidden border-r border-border/70 bg-card shadow-sm"
+              className={cn('leoflow-navigation absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-border/70 bg-card', expanded ? 'w-[296px] shadow-2xl' : 'w-[64px] shadow-sm')}
             >
               <Link to="/" onClick={closeAfterNavigate} title="Leo Flow" aria-label="Leo Flow" className={cn('flex h-[72px] shrink-0 items-center gap-3 border-b border-border/60 transition-colors hover:bg-secondary/50', expanded ? 'px-5' : 'justify-center')}>
                 <NavigationLogo />
@@ -252,7 +258,7 @@ function AppShell() {
           {!kiosk && !desktopNavigation && (
             <SheetContent side="left" aria-label="Menu móvel" overlayClassName="z-[80]" onEscapeKeyDown={event => {
               if (search) { event.preventDefault(); setSearch(''); }
-            }} className="leoflow-navigation z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 sm:max-w-[320px] [&>button]:hidden">
+            }} className="leoflow-navigation z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pt-[env(safe-area-inset-top,0px)] sm:max-w-[320px] [&>button]:hidden">
               <SheetTitle className="sr-only">Menu móvel</SheetTitle>
               <SheetDescription className="sr-only">Escolha uma página, busque no menu ou ajuste suas preferências.</SheetDescription>
               <aside aria-label="Menu móvel" className="flex h-full min-h-0 flex-col">
@@ -305,7 +311,7 @@ function NavigationGroups({ groups, activePath, activeGroup, openGroups, searchG
         </button>
         <div id={contentId} hidden={!isOpen} className="space-y-0.5 pb-1">
           {group.items.map(item => {
-            const active = item.path === activePath;
+            const active = item.path === activePath || item.sidebarSlot === activePath;
             const Icon = item.sidebarIcon || item.icon;
             return <Link key={item.path} to={item.path} onClick={onNavigate} aria-label={item.label} aria-current={active ? 'page' : undefined} title={!expanded || item.sidebarLabel !== item.label ? item.label : undefined} className={cn('lf-navigation-link relative flex h-10 items-center gap-3 overflow-hidden rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', expanded ? 'px-3' : 'justify-center', active ? 'font-semibold text-primary' : 'text-foreground/80 hover:bg-secondary hover:text-foreground')}>
               {active && <span aria-hidden="true" className="lf-navigation-marker absolute inset-y-2 left-0 w-0.5 rounded-r-full bg-primary" />}

@@ -82,7 +82,7 @@ function assertScope(scope) {
 
 /** Sequential RPCs intentionally outlive the route. Replaying an unacknowledged
  * block reuses the same batch/row/piece IDs supported by commit_pcp_import. */
-export async function runPcpImportJob({ items, images, scope, onCheckpoint, shouldPause, onImagesSaved = () => {}, onProgress = () => {} }) {
+export async function runPcpImportJob({ items, images, scope, onCheckpoint, shouldPause, onImagesSaved = () => {}, onProgress = () => {}, onLotsReady = () => {} }) {
   assertScope(scope);
   const guard = sectorRuntime.beginLocalWrite();
   const imageJobs = [], pendingImageJobs = new Set();
@@ -281,6 +281,9 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
     if (csvProgress) reportProgress(csvProgress);
     guard.finish();
   }
+  // Produção já confirmada e a escrita liberada: a Capacidade prepara o lote sem segurar a importação.
+  const ready = items.filter(item => item.preview.committed && item.preview.import_batch_id).map(item => item.preview.import_batch_id);
+  if (ready.length) void Promise.resolve().then(() => onLotsReady(ready)).catch(() => {});
   if (jobError) throw jobError;
   if (imageError) throw imageError;
 }

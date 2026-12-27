@@ -1,6 +1,6 @@
 # Envio de relatórios no LeoFlow
 
-Acesse **Administração → Envio de relatórios** (`/envio-relatorios`) e selecione o setor. LSM e CS têm grupos, agendamentos, destinos e histórico separados. Na aba **Envios**, os botões **Telegram**, **E-mail** e **WhatsApp** escolhem o canal. E-mail e Telegram reutilizam o executor existente a cada dez minutos. WhatsApp permite conferir e compartilhar o texto; a automação depende da conexão oficial empresarial indicada na tela.
+Acesse **Administração → Envio de relatórios** (`/envio-relatorios`) e selecione o setor. LSM e CS têm grupos, agendamentos, destinos e histórico separados. Na aba **Envios**, os botões **Telegram**, **E-mail** e **WhatsApp** escolhem o canal. E-mail e Telegram reutilizam o executor existente a cada dez minutos. WhatsApp usa a conexão própria na Cloudflare para enviar o relatório depois da confirmação da prévia no painel.
 
 ## Destinatários e grupos
 
@@ -44,7 +44,18 @@ Novas mensagens do Telegram e a prévia do WhatsApp usam o gerador validado do r
 
 O texto, as tabelas de produção exportadas e os e-mails produtivos omitem itens sem produção positiva. A filtragem não apaga campos nem modifica os dados salvos. Outros indicadores, como metas e paradas dos painéis existentes, conservam seus cálculos próprios.
 
-Na aba **WhatsApp**, escolha data, turno e contato e clique **Conferir relatório**. A prévia é limitada às células permitidas para esse destinatário, sem criar uma entrega ou enviar uma mensagem. **Copiar relatório** e **Abrir WhatsApp para conferir** permitem o compartilhamento confirmado no aplicativo. Ter o aplicativo WhatsApp ou WhatsApp Business no celular não configura a API empresarial: **o envio automático deste canal permanece inativo** até conectar um número e as credenciais oficiais e configurar o modelo de mensagem aprovado. Nenhum token deve ser enviado no chat.
+Na aba **WhatsApp**, o layout reúne configuração à esquerda, documento de prévia ao centro e conexão / histórico à direita. No celular, as áreas aparecem em sequência, com os mesmos controles nos temas claro e escuro.
+
+Use **Cadastrar telefone** para adicionar uma pessoa sem exigir conta de acesso ao LeoFlow. Informe nome e celular com DDD, selecione as células permitidas e mantenha **Receber relatórios** habilitado. **Salvar e selecionar contato** confirma a gravação no servidor, atualiza os contatos do setor e seleciona a pessoa no formulário. Uma falha mantém o formulário aberto para correção. O cadastro do WhatsApp não exige vínculo com Telegram.
+
+Escolha contato ou grupo, **Tipo de relatório**, data e turno. Os tipos disponíveis são:
+
+- **Resumo diário de produção:** itens positivos por turno, supervisores preenchidos e totais agregados de ausências.
+- **Produção e metas por célula:** produzido, meta e atingimento das células autorizadas. A tabela e a mensagem usam o mesmo recorte; totais são separados por unidade. Meta ou medição indisponível aparece como “—”.
+
+Clique **Conferir relatório** e revise o documento. **Enviar pelo LeoFlow** confirma a mensagem congelada e envia individualmente aos contatos. Alterar destinatário, tipo, data ou turno exige outra prévia. A confirmação revalida as permissões e o conteúdo no servidor; não há telefone nem texto arbitrário aceito do navegador. Sem conexão, um contato individual pode usar **Copiar relatório** ou **Abrir WhatsApp para conferir**.
+
+A prévia vale por 15 minutos e uma mensagem confirmada tem até 60 minutos para iniciar na fila. O histórico mostra somente as operações do usuário no setor, com telefone mascarado. Uma tentativa incerta não é repetida automaticamente. O limite operacional inicial é de 500 mensagens por 24 horas para o remetente. Os envios desta versão são confirmados no painel; o agendamento por horário continua disponível nos outros canais.
 
 Não existe um horário global imposto: cada setor e grupo escolhe seu horário e conteúdo. Os destinos e contas reais devem ser cadastrados pelo administrador. Para produção, todos os membros precisam estar vinculados e testados. Um grupo Telegram interno admite até 50 contas; listas maiores precisam ser divididas.
 

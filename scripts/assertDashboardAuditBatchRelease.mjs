@@ -2,9 +2,9 @@ import {readFile} from 'node:fs/promises';
 
 // Public catalog metadata only; never reads business records or privileged keys.
 const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_ANON_KEY;
-const project=process.env.EXPECTED_PROJECT_ID;
-if(!url||!key||!project)throw new Error('DASHBOARD_BATCH_RELEASE: missing public deployment configuration');
-if(new URL(url).hostname!==`${project}.supabase.co`)throw new Error('DASHBOARD_BATCH_RELEASE: unexpected database project');
+const host=process.env.EXPECTED_API_HOST;
+if(!url||!key||!host)throw new Error('DASHBOARD_BATCH_RELEASE: missing public deployment configuration');
+if(new URL(url).hostname!==host)throw new Error('DASHBOARD_BATCH_RELEASE: unexpected database host');
 const contract=JSON.parse(await readFile(new URL('../tests/import-read-snapshot/release-contract.json',import.meta.url),'utf8'));
 const response=await fetch(`${url}/rest/v1/rpc/get_dashboard_external_completion_release_v2`,{
  method:'POST',headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(30000),

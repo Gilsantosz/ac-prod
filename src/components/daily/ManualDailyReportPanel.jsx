@@ -3,16 +3,20 @@ import './reportBlock2.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Plus, Trash2, Copy, Share2, FileText, Users, ClipboardPenLine, RefreshCw, BarChart3, Package, Target, MessageSquare, ListChecks } from 'lucide-react';
+import { Save, Plus, Trash2, Copy, Share2, FileText, Users, ClipboardPenLine, RefreshCw, BarChart3, Package, Target, MessageSquare, ListChecks, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/AuthContext';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { manualReportCommand, reportRequestId } from '@/lib/manualDailyReportService';
 import { prepareManualProductionImportPeople } from '@/lib/manualProductionImportService';
-import { ABSENCE_TYPES, REPORT_SHIFTS, REPORT_UNITS, REPORT_MESSAGE_MODES, isRegisteredReportAbsence, hydrateDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText } from '@/lib/manualDailyReport';
+import { ABSENCE_TYPES, REPORT_SHIFTS, REPORT_UNITS, REPORT_MESSAGE_MODES, isRegisteredReportAbsence, hydrateDailyReport, editPackaging, reportLots, validateDailyReport, reportProductionRows, buildManualReportText, rowTotal } from '@/lib/manualDailyReport';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '@/lib/goalProgress';
-import { getProductionUnitForCell } from '@/lib/productionUnitRules';
+import { getProductionUnitForCell, normalizeProductionUnit } from '@/lib/productionUnitRules';
+import { fetchMachineGoals, machineDayGoal } from '@/lib/machineGoals';
+import { useShiftWindows } from '@/hooks/useShiftClockSync';
+import { linkReportMachines, machineForReportRow, reportUnitForMachine, withRegisteredMachines } from '@/lib/manualReportMachines';
 import { createManualDailyReportExport } from '@/lib/manualDailyReportExport';
+import { fetchManualReportLots, LOT_STATUS_LABELS } from '@/lib/manualReportLots';
 import { mergeDailyReport, mergeDailyReportSnapshot } from '@/lib/manualDailyReportMerge';
 import { filterManualReportPeople, manualReportPersonKey, sameManualReportPerson, manualReportCellOptions, manualReportCellOptionValue } from '@/lib/manualReportPeople';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
@@ -20,6 +24,8 @@ import ManualProductionImport from './ManualProductionImport';
 import { refreshRegisteredAbsences, registeredAbsenceChanges } from '@/lib/manualReportRegisteredAbsences';
 import ManualReportDocument from './ManualReportDocument';
 import { CellIcon } from './DailyTableElements';
+import SupervisorPicker from './SupervisorPicker';
+import { syncManualReportNotes, withNotesOccurrence } from '@/lib/manualReportOccurrence';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -27,6 +33,21 @@ const control = 'min-h-11 w-full min-w-0 rounded-lg border border-input bg-backg
 const numericControl = 'min-h-11 text-base sm:min-h-9 sm:text-sm';
 const empty = [];
 function persistDraft(key, draft) { try { localStorage.setItem(key, JSON.stringify(draft)); } catch { /* Editing remains available when storage is full. */ } }
+const quantity = value => Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const dayLabel = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value).split('-').reverse().join('/') : '—';
+// Largura de celular (a mesma do estilo que transforma as linhas em cartões). Onde não há
+// matchMedia, como nos testes, vale o layout normal.
+function useCompactLayout() {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const query = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 600px)') : null;
+    if (!query?.addEventListener) return undefined;
+    const sync = () => setCompact(query.matches);
+    sync(); query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+  return compact;
+}
 const absentCells = ['Seccionadora','Coladeira','Embalagem','ATR','Usinagem','Marcenaria','Movimentação'];
 const fmt = value => value == null ? '—' : Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 function storedDraft(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
@@ -48,17 +69,25 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   const [report, setReport] = useState(null);
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Último erro ao salvar: fica visível ao lado do botão até a próxima tentativa (o aviso flutuante some sozinho).
+  const [saveError, setSaveError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState('');
   const [view, setView] = useState('edit');
   const [conflictReport, setConflictReport] = useState(null);
   const [previousDraft, setPreviousDraft] = useState(null);
   const [withGoals, setWithGoals] = useState(false);
+  // Só muda a mensagem gerada: os lançamentos por máquina continuam salvos como estão.
+  const [cellSummary, setCellSummary] = useState(false);
   const [messageMode, setMessageMode] = useState(() => {
     const mode = storedDraft(draftKey + '/message-format')?.mode;
     return Object.hasOwn(REPORT_MESSAGE_MODES, mode) ? mode : 'day';
   });
   const [sectionFilter, setSectionFilter] = useState('all');
+  // No celular as seções de máquina abrem recolhidas (só a que já tem lançamento fica aberta):
+  // a lista inteira passa de 29 máquinas e empurrava o resto do relatório para muito longe.
+  const compact = useCompactLayout();
+  const [sectionOpen, setSectionOpen] = useState({});
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState([]);
   const [absenceCell, setAbsenceCell] = useState('Embalagem');
@@ -72,13 +101,24 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   const savingLock = useRef(false);
   const snapshot = useQuery({ queryKey: ['manual-daily-report', scope.id, scope.generation, user.id, user.permission_version, date],
     queryFn: ({ signal }) => manualReportCommand({ date, signal }), enabled: active, retry: false, staleTime: 15000, refetchOnWindowFocus: false });
+  // Lotes com apontamento na data, com o andamento atual. Consulta à parte: nunca segura o relatório.
+  const lotsQuery = useQuery({ queryKey: ['manual-report-lots', scope.id, scope.generation, user.id, date],
+    queryFn: ({ signal }) => fetchManualReportLots({ date, signal }), enabled: active, retry: false, staleTime: 60000, refetchOnWindowFocus: false });
+  const systemLots = lotsQuery.data?.lots || empty;
+  // Turno desligado na Capacidade não soma na meta do dia da máquina, a não ser que tenha produção.
+  const shiftWindows = useShiftWindows();
   const cells = snapshot.data?.cells || empty;
   const machines = snapshot.data?.machines || empty;
   const canWrite = snapshot.data?.can_write === true;
+  // Metas por máquina vigentes até a data do relatório (meta e capacidades por turno).
+  const nextDay = useMemo(() => { const day = new Date(date + 'T12:00:00Z'); day.setUTCDate(day.getUTCDate() + 1); return day.toISOString().slice(0, 10); }, [date]);
+  const machineGoals = useQuery({ queryKey: ['production-machine-goals', 'manual-report', scope.id, scope.generation, nextDay],
+    queryFn: ({ signal }) => fetchMachineGoals({ endDate: nextDay, signal }), enabled: active, retry: false, staleTime: 30000, refetchOnWindowFocus: false });
   useEffect(() => {
     if (!snapshot.data || initialized.current) return;
     const data = snapshot.data;
-    let next = hydrateDailyReport(date, data);
+    // Relatório ainda não salvo: as máquinas cadastradas já entram como linhas.
+    let next = data.report ? hydrateDailyReport(date, data) : withRegisteredMachines(hydrateDailyReport(date, data), data.cells || [], data.machines || []);
     baseReport.current = next;
     const draft = storedDraft(draftKey);
     if (draft?.report?.date === date && Object.hasOwn(REPORT_MESSAGE_MODES, draft.messageMode)) setMessageMode(draft.messageMode);
@@ -124,7 +164,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   }, [productionRows, goalContext, goalsReady, date]);
   const reportedGroups = useMemo(() => new Set(productionRows.map(e => e.cell + '|' + e.shift + '|' + e.metric_unit)), [productionRows]);
   const goals = (summary?.byCellShift || []).filter(g => reportedGroups.has(g.cell + '|' + g.shift + '|' + g.metric_unit));
-  const textOptions = { cells, sectorName: scope.name, goals, withGoals: withGoals && messageMode !== 'custom', messageMode, shift: report?.shift };
+  const textOptions = { cells, flowCells: summary?.finalStageCells, sectorName: scope.name, goals, withGoals: withGoals && messageMode !== 'custom', messageMode, shift: report?.shift, layout: cellSummary && messageMode !== 'custom' ? 'cells' : 'machines', lots: systemLots };
   const checkedText = () => { validateDailyReport(report); if (messageMode !== 'custom' && withGoals && !goalsReady) throw new Error('As metas estão indisponíveis. Atualize os dados ou gere sem metas.'); return buildManualReportText(report, textOptions); };
   const generate = () => { try { const value = checkedText(); setPreview(value); setView('preview'); return value; } catch (error) { toast.error(error.message); return null; } };
   const copy = async () => { const value = generate(); if (value == null) return; try { await navigator.clipboard.writeText(value); toast.success('Relatório copiado.'); } catch { toast.info('Selecione o texto do relatório e copie com Ctrl+C.'); } };
@@ -135,20 +175,23 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   };
   const save = async () => {
     if (savingLock.current || !canWrite) return;
+    setSaveError('');
     try {
-      validateDailyReport(report);
-      const serialized = JSON.stringify(report);
+      // Linhas de máquina passam a gravar o vínculo com o cadastro (mesmo nome e célula).
+      const linked = linkReportMachines(report, cells, machines);
+      validateDailyReport(linked);
+      const serialized = JSON.stringify(linked);
       if (pending.current?.serialized !== serialized || pending.current?.revision !== revision) pending.current = { serialized, revision, requestId: reportRequestId() };
-      try { localStorage.setItem(draftKey, JSON.stringify({ revision, report, messageMode, pending: pending.current, baseReport: baseReport.current })); } catch { /* The request ID remains stable in memory. */ }
+      try { localStorage.setItem(draftKey, JSON.stringify({ revision, report: linked, messageMode, pending: pending.current, baseReport: baseReport.current })); } catch { /* The request ID remains stable in memory. */ }
       savingLock.current = true; setSaving(true);
       let data;
       try {
-        data = await manualReportCommand({ date, report, expectedRevision: revision, requestId: pending.current.requestId });
+        data = await manualReportCommand({ date, report: linked, expectedRevision: revision, requestId: pending.current.requestId });
       } catch (error) {
         if (error.code !== 'MANUAL_REPORT_STALE') throw error;
         const latest = await manualReportCommand({ date });
         let merged;
-        try { merged = mergeDailyReportSnapshot(baseReport.current, report, latest); }
+        try { merged = mergeDailyReportSnapshot(baseReport.current, linked, latest); }
         catch (conflict) { setConflictReport(hydrateDailyReport(date, latest)); throw conflict; }
         baseReport.current = hydrateDailyReport(date, latest);
         pending.current = { serialized: JSON.stringify(merged), revision: latest.revision, requestId: reportRequestId() };
@@ -165,14 +208,18 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       // complete form disabled while another page loads its indicators.
       void Promise.all(['production', 'daily-summary-year-bounds', 'people-workspace', 'people-dashboard-sources'].map(key => client.invalidateQueries({ queryKey: [key] }))).catch(() => toast.info('Relatório salvo. Atualize os indicadores para conferir os totais.'));
       onSaved?.(); toast.success('Relatório salvo. A produção manual foi atualizada no Resumo Diário.');
-    } catch (error) { toast.error(error.message || 'Não foi possível salvar. O rascunho foi mantido para tentar novamente.'); }
+      // Observações viram ocorrência do turno. Falha aqui não desfaz o relatório salvo.
+      if (data.report?.notesOccurrence?.id) syncManualReportNotes({ report: data.report, date, actorId: user.id })
+        .then(result => { if (result.saved) void client.invalidateQueries({ queryKey: ['occurrences'] }); })
+        .catch(error => toast.info('Relatório salvo, mas a observação não foi registrada em Ocorrências: ' + (error?.message || 'tente salvar de novo.')));
+    } catch (error) { const message = error.message || 'Não foi possível salvar. O rascunho foi mantido para tentar novamente.'; setSaveError(message); toast.error(message); }
     finally { savingLock.current = false; setSaving(false); }
   };
   const reload = async () => {
     try {
       const result = await snapshot.refetch({ throwOnError: true });
       const data = result.data;
-      const next = hydrateDailyReport(date, data);
+      const next = data.report ? hydrateDailyReport(date, data) : withRegisteredMachines(hydrateDailyReport(date, data), data.cells || [], data.machines || []);
       baseReport.current = next; latestDraft.current = null;
       setReport(next); setRevision(data.revision); pending.current = null; setDirty(false); setPreview(''); setConflictReport(null);
       try { localStorage.removeItem(draftKey); } catch { /* noop */ }
@@ -202,8 +249,21 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
     if (report.rows.length >= 100) { toast.info('O relatório permite até 100 linhas por data.'); return; }
     const cell = cells.find(c => c.id === extraCell);
     const machine = machines.find(m => m.id === extraMachine && sameCell(m.cell_name, cell?.name));
-    if (cell) edit(old => ({ ...old, rows: [...old.rows, { key:'custom-' + reportRequestId(), label:machine?.name || cell.name, section:cell.name, cell_id:cell.id, machine_id:machine?.id || null, unit:machine?.metric_unit || getProductionUnitForCell(cell.name), kind:'production',values:{},total:'' }] }));
+    if (cell) edit(old => ({ ...old, rows: [...old.rows, { key:'custom-' + reportRequestId(), label:machine?.name || cell.name, section:cell.name, cell_id:cell.id, machine_id:machine?.id || null, unit:reportUnitForMachine(machine, cell.name), kind:'production',values:{},total:'' }] }));
   };
+  // Só as linhas incluídas (à mão ou vindas do cadastro de máquinas); as fixas do relatório ficam.
+  // Ao salvar, o banco cancela a produção que a linha retirada tinha lançado.
+  const removeRow = row => {
+    const index = report.rows.findIndex(item => item.key === row.key);
+    const total = rowTotal(row);
+    edit(old => ({ ...old, rows: old.rows.filter(item => item.key !== row.key) }));
+    toast.info(`${row.label} saiu do relatório.`, {
+      description: total > 0 ? `Tinha ${fmt(total)} ${REPORT_UNITS[row.unit]}. Ao salvar, esse valor sai da produção do dia.` : 'Salve o relatório para confirmar.',
+      duration: 10000,
+      action: { label: 'Desfazer', onClick: () => edit(old => old.rows.some(item => item.key === row.key) ? old : { ...old, rows: [...old.rows.slice(0, index), row, ...old.rows.slice(index)] }) },
+    });
+  };
+  const removeRowButton = row => canWrite && row.key.startsWith('custom-') && <button type="button" className="manual-row-remove" aria-label={`Remover ${row.label} · ${row.section} do relatório`} title="Remover do relatório" onClick={() => removeRow(row)}><Trash2 aria-hidden="true" /></button>;
   const editGoal = goal => {
     setSelected([]); edit(old => ({ ...old, shift:goal.shift }));
     const row = report.rows.find(r => cells.find(c => c.id === r.cell_id)?.name === goal.cell && r.unit === goal.metric_unit);
@@ -218,6 +278,17 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   // ATR is a historical free-text field. Only explicitly delimited columns
   // are displayed as metadata; missing fields remain unknown.
   const atrRows = String(report.atrLots || '').split(/\n/).flatMap(line => line.includes('|') ? [line.split('|').map(value => value.trim())] : line.split(/;|,|\s+\/\s+/).map(value => [value.trim()])).filter(row => row[0]);
+  const machineRows = report.rows.filter(row => row.section !== 'Embalagem' && (sectionFilter === 'all' || row.section === sectionFilter));
+  const rowInformed = row => REPORT_SHIFTS.some(shift => Number(row.values[shift]) > 0);
+  const grouped = compact && sectionFilter === 'all';
+  const machineSections = !grouped ? [{ header: null, open: true, rows: machineRows }] : [...new Set(machineRows.map(row => row.section))].map(section => {
+    const rows = machineRows.filter(row => row.section === section), filled = rows.filter(rowInformed).length;
+    const open = sectionOpen[section] ?? filled > 0;
+    // Não é <button>: quem só consulta vê o formulário dentro de um fieldset desabilitado, e um
+    // botão ali ficaria travado. Abrir a seção para ler tem de funcionar para todos.
+    const toggle = () => setSectionOpen(old => ({ ...old, [section]: !open }));
+    return { open, rows, header: <tr key={'section-' + section} className="manual-section-row"><th colSpan={REPORT_SHIFTS.length + 5}><div role="button" tabIndex={0} aria-expanded={open} onClick={toggle} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } }}><CellIcon cell={section} /><span className="manual-section-text"><strong>{section}</strong><small>{rows.length} {rows.length === 1 ? 'linha' : 'linhas'}{filled ? ` · ${filled} com lançamento` : ''}</small></span><ChevronDown aria-hidden="true" data-open={open} /></div></th></tr> };
+  });
   const cellNames = manualReportCellOptions(cells, [...absentCells, ...(snapshot.data?.people || []).flatMap(p => [p.cell_name, ...(p.cells || [])]), ...report.absences.map(a => a.cell_name)]);
   return <div className="manual-block2 min-w-0">
     <header className="manual-block2-header">
@@ -232,22 +303,23 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       <div className="manual-block2-filters">
         <label className="space-y-1 text-xs font-semibold">Data<span className="manual-block2-date"><Input className={numericControl} aria-label="Data do relatório manual" type="date" value={date} onChange={e => e.target.value && onDateChange(e.target.value)} /><span aria-hidden="true">{date.split('-').reverse().join('/')}</span></span></label>
         <label className="space-y-1 text-xs font-semibold">Turno<select aria-label="Turno do relatório manual" className={control} value={report.shift} onChange={e => { setSelected([]); edit(old => ({ ...old, shift: e.target.value })); }}>{REPORT_SHIFTS.map(s => <option key={s}>{s}</option>)}</select></label>
-        <label className="space-y-1 text-xs font-semibold">Supervisor<Input className={numericControl} aria-label="Supervisor do relatório manual" list="manual-supervisors" value={report.supervisors[report.shift] || ''} onChange={e => edit(old => ({ ...old, supervisors: { ...old.supervisors, [old.shift]: e.target.value } }))} placeholder="Confirme o responsável deste turno" maxLength={120} /><datalist id="manual-supervisors">{supervisorNames.map(name => <option key={name}>{name}</option>)}</datalist></label>
+        <label className="space-y-1 text-xs font-semibold">Supervisor<SupervisorPicker className={numericControl + ' pr-8'} ariaLabel="Supervisor do relatório manual" listId="manual-supervisors" options={supervisorNames} value={report.supervisors[report.shift] || ''} onChange={value => edit(old => ({ ...old, supervisors: { ...old.supervisors, [old.shift]: value } }))} placeholder="Escolha ou digite o responsável" /></label>
         <label className="space-y-1 text-xs font-semibold">Seção de produção<select aria-label="Seção de produção do relatório" className={control} value={sectionFilter} onChange={event => setSectionFilter(event.target.value)}><option value="all">Todas as seções</option>{[...new Set(report.rows.map(row => row.section))].map(section => <option key={section}>{section}</option>)}</select></label>
       </div>
+      <div aria-label="Supervisores por turno" className="manual-shift-supervisors grid gap-2 sm:grid-cols-3">{REPORT_SHIFTS.map(shift => <div key={shift} className="rounded-lg border p-2 text-sm"><span className="block text-xs text-muted-foreground">{shift}</span><SupervisorPicker className={numericControl + ' pr-8'} ariaLabel={'Supervisor do ' + shift} options={supervisorNames} value={report.supervisors[shift] || ''} onChange={value => edit(old => ({ ...old, supervisors: { ...old.supervisors, [shift]: value } }))} placeholder="Responsável não informado" />{!revision && snapshot.data?.supervisor_default_dates?.[shift] && <span className="mt-1 block text-xs text-muted-foreground">Sugestão do relatório de {snapshot.data.supervisor_default_dates[shift].split('-').reverse().join('/')}</span>}</div>)}</div>
       {Object.keys(snapshot.data?.supervisor_defaults || {}).length > 0 && <p className="text-xs leading-relaxed text-muted-foreground">Para um novo dia, os supervisores são sugeridos pelos últimos lançamentos do mesmo turno neste setor. Confira o responsável antes de salvar. Os nomes de relatórios já salvos são preservados.</p>}
 
       <div className="manual-editor-columns"><div className="manual-editor-primary">
       <section className="manual-production-table rounded-xl border border-border bg-card p-4"><header className="manual-card-heading"><BarChart3 aria-hidden="true" /><div><h3>Lançamento de produção por seção e máquina</h3><p>Informe a produção realizada por turno. Unidades em metros, chapas ou peças.</p></div><button type="button" onClick={() => document.getElementById('manual-add-resource')?.setAttribute('open', '')}><Plus aria-hidden="true" />Incluir outra célula ou máquina</button></header><div className="manual-report-table-wrap"><table className="manual-report-entry-table"><thead><tr><th>Seção / máquina</th><th>Unidade</th>{REPORT_SHIFTS.map(shift => <th key={shift}>{shift}</th>)}<th>Total do dia</th><th>Meta vigente</th><th>Atingimento</th></tr></thead><tbody>
-      {report.rows.filter(row => row.section !== 'Embalagem' && (sectionFilter === 'all' || row.section === sectionFilter)).map(row => { const cellName = cells.find(cell => cell.id === row.cell_id)?.name; const goal = summary?.byCell?.find(item => item.cell === cellName && item.metric_unit === row.unit); const informed = REPORT_SHIFTS.some(shift => row.values[shift] !== '' && row.values[shift] != null); const total = REPORT_SHIFTS.reduce((sum, shift) => sum + (Number(row.values[shift]) || 0), 0); const assignedRows = report.rows.filter(item => item.cell_id === row.cell_id && item.unit === row.unit && ['production', 'product'].includes(item.kind)); const target = assignedRows.length === 1 && row.kind === 'production' ? goal?.target : null; const attainment = target > 0 && informed ? total / target * 100 : null; return <tr key={row.key}><th scope="row"><span className="manual-row-title"><CellIcon cell={row.section} /><strong>{row.label}</strong></span><details className="manual-row-settings"><summary>Editar vínculo</summary>{row.kind === 'production' && <select aria-label={'Célula de ' + row.label + ' · ' + row.section} className="manual-row-cell" value={row.cell_id} onChange={e => updateRow(row.key, r => ({ ...r, cell_id: e.target.value }))}><option value="">Somente no relatório</option>{cells.filter(c => getProductionUnitForCell(c.name) === row.unit).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}{row.key.startsWith('custom-') && <button type="button" className="p-1" aria-label={'Remover ' + row.label} onClick={() => edit(old => ({ ...old, rows: old.rows.filter(r => r.key !== row.key) }))}><Trash2 className="size-4" /></button>}</details></th><td data-label="Unidade">{REPORT_UNITS[row.unit]}</td>{REPORT_SHIFTS.map(shift => <td key={shift} data-label={shift} data-shift-cell="" data-current={shift === report.shift ? 'true' : undefined}><Input className={numericControl} id={shift === report.shift ? 'manual-' + row.key : undefined} aria-label={row.label + ' · ' + row.section + (shift === report.shift ? '' : ' · ' + shift)} type="number" min="0" max="999999999" step={row.unit === 'meters' ? '.01' : '1'} inputMode={row.unit === 'meters' ? 'decimal' : 'numeric'} placeholder="0" value={row.values[shift] ?? ''} onChange={e => updateRow(row.key, r => ({ ...r, values: { ...r.values, [shift]: e.target.value } }))} /></td>)}<td data-label="Total do dia" className="font-semibold tabular-nums">{REPORT_SHIFTS.some(shift => row.values[shift] !== '' && row.values[shift] != null) ? fmt(REPORT_SHIFTS.reduce((sum, shift) => sum + (Number(row.values[shift]) || 0), 0)) : '—'}</td><td data-label="Meta vigente">{fmt(target)}</td><td data-label="Atingimento"><span className="manual-attainment" data-met={attainment >= 100}><i><b style={{ width: Math.min(100, attainment || 0) + '%' }} /></i>{attainment == null ? '—' : fmt(attainment) + '%'}</span></td></tr>; })}
+      {machineSections.flatMap(group => [group.header, ...(group.open ? group.rows : []).map(row => { const cellName = cells.find(cell => cell.id === row.cell_id)?.name; const goal = summary?.byCell?.find(item => item.cell === cellName && item.metric_unit === row.unit); const informed = REPORT_SHIFTS.some(shift => row.values[shift] !== '' && row.values[shift] != null); const total = REPORT_SHIFTS.reduce((sum, shift) => sum + (Number(row.values[shift]) || 0), 0); const assignedRows = report.rows.filter(item => item.cell_id === row.cell_id && item.unit === row.unit && ['production', 'product'].includes(item.kind)); const machine = machineForReportRow(row, machines, cellName); const machineGoal = machine ? machineDayGoal(machineGoals.data, machine.id, normalizeProductionUnit(row.unit), date, REPORT_SHIFTS.filter(shift => shiftWindows[shift]?.active !== false || Number(row.values[shift]) > 0)) : null; const target = machineGoal ? machineGoal.target : assignedRows.length === 1 && row.kind === 'production' ? goal?.target : null; const attainment = target > 0 && informed ? total / target * 100 : null; return <tr key={row.key}><th scope="row"><span className="manual-row-title"><CellIcon cell={row.section} /><strong>{row.label}</strong>{removeRowButton(row)}</span><details className="manual-row-settings"><summary>Editar vínculo</summary>{row.kind === 'production' && <select aria-label={'Célula de ' + row.label + ' · ' + row.section} className="manual-row-cell" value={row.cell_id} onChange={e => updateRow(row.key, r => ({ ...r, cell_id: e.target.value, machine_id: null }))}><option value="">Somente no relatório</option>{cells.filter(c => getProductionUnitForCell(c.name) === row.unit).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}{row.kind === 'production' && cellName && <select aria-label={'Máquina de ' + row.label + ' · ' + row.section} className="manual-row-cell" value={machine?.id || ''} onChange={e => updateRow(row.key, r => ({ ...r, machine_id: e.target.value || null }))}><option value="">{machines.some(m => sameCell(m.cell_name, cellName)) ? 'Sem máquina do cadastro' : 'Nenhuma máquina cadastrada nesta célula'}</option>{machines.filter(m => sameCell(m.cell_name, cellName)).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}{machineGoal && <small className="manual-row-capacity" aria-label={'Capacidade de ' + row.label}>Cap. nominal {fmt(machineGoal.nominal_capacity)} · real {fmt(machineGoal.capacity)}</small>}</details></th><td data-label="Unidade">{REPORT_UNITS[row.unit]}</td>{REPORT_SHIFTS.map(shift => <td key={shift} data-label={shift} data-shift-cell="" data-current={shift === report.shift ? 'true' : undefined}><Input className={numericControl} id={shift === report.shift ? 'manual-' + row.key : undefined} aria-label={row.label + ' · ' + row.section + (shift === report.shift ? '' : ' · ' + shift)} type="number" min="0" max="999999999" step={row.unit === 'meters' ? '.01' : '1'} inputMode={row.unit === 'meters' ? 'decimal' : 'numeric'} placeholder="0" value={row.values[shift] ?? ''} onChange={e => updateRow(row.key, r => ({ ...r, values: { ...r.values, [shift]: e.target.value } }))} /></td>)}<td data-label="Total do dia" className="font-semibold tabular-nums">{REPORT_SHIFTS.some(shift => row.values[shift] !== '' && row.values[shift] != null) ? fmt(REPORT_SHIFTS.reduce((sum, shift) => sum + (Number(row.values[shift]) || 0), 0)) : '—'}</td><td data-label="Meta vigente">{fmt(target)}</td><td data-label="Atingimento"><span className="manual-attainment" data-met={attainment >= 100}><i><b style={{ width: Math.min(100, attainment || 0) + '%' }} /></i>{attainment == null ? '—' : fmt(attainment) + '%'}</span></td></tr>; })])}
       </tbody></table></div></section>
       <details id="manual-add-resource" className="manual-support-details"><summary><Plus aria-hidden="true" />Incluir outra célula ou máquina</summary><div className="flex flex-wrap items-end gap-2"><label className="min-w-48 flex-1 text-xs font-semibold">Outra célula cadastrada<select aria-label="Outra célula para apontamento manual" className={control + ' mt-1'} value={extraCell} onChange={e => { setExtraCell(e.target.value); setExtraMachine(''); }}><option value="">Selecione a célula</option>{cells.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label className="min-w-48 flex-1 text-xs font-semibold">Máquina cadastrada<select aria-label="Máquina para apontamento manual" className={control + ' mt-1'} value={extraMachine} onChange={e => setExtraMachine(e.target.value)}><option value="">Consolidado da célula</option>{machines.filter(m => sameCell(m.cell_name, cells.find(c => c.id === extraCell)?.name)).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label><Button variant="outline" type="button" disabled={!extraCell || report.rows.length >= 100} onClick={addResource}><Plus className="mr-2 size-4" />Adicionar linha</Button><Link to="/celulas-metas" className="p-2 text-xs font-semibold text-primary">Células, máquinas e metas</Link></div></details>
-      <div className="manual-bottom-cards"><section className="manual-atr-card manual-block2-card"><header className="manual-card-heading"><ListChecks aria-hidden="true" /><div><h3>Lotes em operação no ATR</h3><p>Liste os lotes que estiveram em produção no período.</p></div></header><div className="manual-report-table-wrap"><table className="manual-atr-table" aria-label="Lotes informados no ATR"><thead><tr><th>Lote</th><th>Produto</th><th>Célula</th><th>Início</th><th>Término</th><th>Status</th></tr></thead><tbody>{atrRows.map((row,index) => <tr key={index}><th>{row[0]}</th>{[1,2,3,4,5].map(column=><td key={column}>{row[column] || '—'}</td>)}</tr>)}{!atrRows.length && <tr><td colSpan={6}>Nenhum lote informado para o período.</td></tr>}</tbody></table></div><details className="manual-evidence-pattern"><summary>Editar lotes informados no ATR</summary><label className="block text-xs font-semibold">Lotes informados<textarea aria-label="Lotes em operação no ATR" className={control + ' mt-1 min-h-28'} value={report.atrLots || ''} onChange={e => edit(old => ({ ...old, atrLots:e.target.value }))} maxLength={1000} placeholder="Informe os lotes em operação…" /><span className="block text-xs font-normal text-muted-foreground">Uma linha por lote. Se desejar, separe Lote | Produto | Célula | Início | Término | Status. Campos não informados aparecem como —.</span></label></details><details className="manual-evidence-pattern"><summary>Padrão da Linha Evidência</summary><Input aria-label="Padrão da Linha Evidência" className={numericControl} value={report.evidencePattern || ''} onChange={e => edit(old => ({ ...old, evidencePattern:e.target.value }))} maxLength={1000} /></details></section>
-      <section className="manual-notes-card manual-block2-card"><header className="manual-card-heading"><MessageSquare aria-hidden="true" /><div><h3>Observações</h3></div></header><textarea aria-label="Observações do relatório manual" className={control} maxLength={4000} value={report.notes || ''} onChange={e => edit(old => ({ ...old, notes:e.target.value }))} placeholder="Digite observações sobre a produção do dia…" /><p className="manual-character-count">{(report.notes || '').length}/4.000</p></section></div>
+      <div className="manual-bottom-cards"><section className="manual-atr-card manual-block2-card"><header className="manual-card-heading"><ListChecks aria-hidden="true" /><div><h3>Lotes em operação</h3><p>Lotes abertos nesta data, com o andamento atual. Entram sozinhos na mensagem.</p></div></header><div className="manual-report-table-wrap"><table className="manual-atr-table manual-lots-table" aria-label="Lotes em operação na data"><thead><tr><th>Lote</th><th>Situação</th><th>Andamento</th><th>Clientes</th><th>Entrada</th><th>Leitura no dia</th></tr></thead><tbody>{reportLots(systemLots).map(lot => <tr key={lot.batch_id || lot.code}><th scope="row" data-label="Lote">{lot.code}</th><td data-label="Situação">{LOT_STATUS_LABELS[lot.status] || LOT_STATUS_LABELS.in_progress}{lot.completed_on && ['completed', 'closed'].includes(lot.status) ? ` em ${dayLabel(lot.completed_on)}` : ''}</td><td data-label="Andamento">{Number(lot.planned) > 0 ? `${quantity(lot.percent)}% · ${quantity(lot.completed)} de ${quantity(lot.planned)} peças` : 'Sem peças planejadas'}</td><td data-label="Clientes">{lot.customer || (Number(lot.customers) > 0 ? `${lot.customers} ${Number(lot.customers) === 1 ? 'cliente' : 'clientes'}` : '—')}</td><td data-label="Entrada">{dayLabel(lot.started_on || lot.imported_on)}</td><td data-label="Leitura no dia">{lot.cells.join(', ') || '—'}</td></tr>)}{!systemLots.length && <tr><td colSpan={6}>{lotsQuery.isLoading ? 'Consultando os lotes…' : lotsQuery.data?.unavailable ? 'Não foi possível consultar os lotes agora. O relatório pode ser preenchido e salvo normalmente.' : 'Nenhum lote aberto nesta data.'}</td></tr>}</tbody></table></div>{atrRows.length > 0 && <div className="manual-report-table-wrap"><p className="px-1 pb-1 text-xs font-semibold text-muted-foreground">Informados manualmente</p><table className="manual-atr-table" aria-label="Lotes informados no ATR"><thead><tr><th>Lote</th><th>Produto</th><th>Célula</th><th>Início</th><th>Término</th><th>Status</th></tr></thead><tbody>{atrRows.map((row,index) => <tr key={index}><th>{row[0]}</th>{[1,2,3,4,5].map(column=><td key={column}>{row[column] || '—'}</td>)}</tr>)}</tbody></table></div>}<details className="manual-evidence-pattern"><summary>Informar outros lotes (texto livre)</summary><label className="block text-xs font-semibold">Outros lotes<textarea aria-label="Lotes em operação no ATR" className={control + ' mt-1 min-h-28'} value={report.atrLots || ''} onChange={e => edit(old => ({ ...old, atrLots:e.target.value }))} maxLength={1000} placeholder="Informe os lotes em operação…" /><span className="block text-xs font-normal text-muted-foreground">Só para lote que não está no sistema. Uma linha por lote; se desejar, separe Lote | Produto | Célula | Início | Término | Status.</span></label></details><details className="manual-evidence-pattern"><summary>Padrão da Linha Evidência</summary><Input aria-label="Padrão da Linha Evidência" className={numericControl} value={report.evidencePattern || ''} onChange={e => edit(old => ({ ...old, evidencePattern:e.target.value }))} maxLength={1000} /></details></section>
+      <section className="manual-notes-card manual-block2-card"><header className="manual-card-heading"><MessageSquare aria-hidden="true" /><div><h3>Observações</h3></div></header><textarea aria-label="Observações do relatório manual" className={control} maxLength={4000} value={report.notes || ''} onChange={e => { const value = e.target.value; edit(old => withNotesOccurrence(old, value, cells)); }} placeholder="Digite observações sobre a produção do dia…" /><p className="manual-character-count">{(report.notes || '').length}/4.000</p><label className="manual-notes-occurrence block text-xs">Registrar como ocorrência em<select aria-label="Célula da ocorrência das observações" className={control} value={report.notesOccurrence?.cell || ''} onChange={e => { const cell = e.target.value; edit(old => ({ ...old, notesOccurrence: cell ? { id: old.notesOccurrence?.id || crypto.randomUUID(), cell } : old.notesOccurrence?.id ? { ...old.notesOccurrence, cell: '' } : undefined })); }}><option value="">Não registrar em Ocorrências</option>{cells.map(cell => <option key={cell.id} value={cell.name}>{cell.name}</option>)}</select><span className="text-muted-foreground">Ao salvar, o texto vira uma ocorrência do turno em Ocorrências. Salvar de novo atualiza a mesma ocorrência.</span></label></section></div>
       </div><aside className="manual-editor-secondary">
         {(sectionFilter === 'all' || sectionFilter === 'Embalagem') && <section className="manual-packaging-panel rounded-xl border border-border bg-card p-4">
           <header className="manual-card-heading"><Package aria-hidden="true" /><div><h3>Embalagem</h3><p>Registre a produção da embalagem por turno.</p></div></header>
-          <div className="manual-report-table-wrap"><table className="manual-report-entry-table"><thead><tr><th>Indicador</th>{[...packagingShifts, 'total'].map(key => <th key={key}>{key === 'total' ? 'Total do dia' : key}</th>)}</tr></thead><tbody>{report.rows.filter(row => row.section === 'Embalagem').map(row => <tr key={row.key}><th scope="row">{row.label}<span>{REPORT_UNITS[row.unit]}</span></th>{[...packagingShifts, 'total'].map(key => <td key={key} data-label={key === 'total' ? 'Total do dia' : key}><Input className={numericControl} aria-label={row.label + ' · ' + (key === 'total' ? 'Total' : key)} type="number" min="0" max="999999999" step="1" inputMode="numeric" placeholder="0" value={key === 'total' ? row.total ?? '' : row.values[key] ?? ''} onChange={e => updateRow(row.key, r => editPackaging(r, key, e.target.value))} /></td>)}</tr>)}</tbody></table></div>
+          <div className="manual-report-table-wrap"><table className="manual-report-entry-table"><thead><tr><th>Indicador</th>{[...packagingShifts, 'total'].map(key => <th key={key}>{key === 'total' ? 'Total do dia' : key}</th>)}</tr></thead><tbody>{report.rows.filter(row => row.section === 'Embalagem').map(row => <tr key={row.key}><th scope="row"><span className="manual-packaging-title">{row.label}{removeRowButton(row)}</span><span>{REPORT_UNITS[row.unit]}</span></th>{[...packagingShifts, 'total'].map(key => <td key={key} data-label={key === 'total' ? 'Total do dia' : key}><Input className={numericControl} aria-label={row.label + ' · ' + (key === 'total' ? 'Total' : key)} type="number" min="0" max="999999999" step="1" inputMode="numeric" placeholder="0" value={key === 'total' ? row.total ?? '' : row.values[key] ?? ''} onChange={e => updateRow(row.key, r => editPackaging(r, key, e.target.value))} /></td>)}</tr>)}</tbody></table></div>
           <details className="manual-evidence-pattern"><summary>Como os totais são calculados</summary><p>O total e um turno calculam o outro; os valores continuam editáveis. Capas fechadas e Leo Mob mantêm suas unidades. Um total sem distribuição permanece no relatório até ser distribuído.</p></details>
           {!cells.some(c => c.name === 'Embalagem') && <p className="mt-2 text-xs text-muted-foreground">A célula Embalagem não está disponível neste setor. Os dados permanecem no relatório.</p>}
         </section>}
@@ -276,10 +348,9 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       </aside></div>
     </fieldset>
     <div hidden={view !== 'edit'} className="manual-editor-footer">{canWrite && <Button onClick={save} disabled={saving || (!dirty && revision > 0)}><Save className="mr-2 size-4" />{saving ? 'Salvando…' : 'Salvar / atualizar relatório'}</Button>}<details className="manual-reload-details"><summary>Mais ações</summary><Button variant="outline" onClick={reload} disabled={saving}><RefreshCw className="mr-2 size-4" />Recarregar salvo</Button></details><Button onClick={generate}><FileText className="mr-2 size-4" />Gerar relatório</Button></div>
-    <span role="status" className="manual-save-state">{saving ? 'Salvando…' : dirty ? 'Rascunho · alterações não salvas' : revision ? 'Salvo · revisão ' + revision : 'Novo relatório'}</span>
+    <span role="status" className="manual-save-state" data-error={saveError && !saving ? 'true' : undefined}>{saving ? 'Salvando…' : saveError ? 'Não salvo: ' + saveError : dirty ? 'Rascunho · alterações não salvas' : revision ? 'Salvo · revisão ' + revision : 'Novo relatório'}</span>
       <details className="manual-support-details"><summary>Importação, responsáveis e orientações</summary>    <div className="manual-view-tabs" role="tablist" aria-label="Produção manual e prévia"><button type="button" role="tab" aria-selected={view === 'edit'} onClick={() => setView('edit')}>Lançar produção</button><button type="button" role="tab" aria-selected={view === 'preview'} onClick={() => setView('preview')}>Prévia e ações</button></div>
       <p className="text-xs text-muted-foreground">Informe somente a produção que ainda não foi apontada na coleta. Salvar novamente corrige este relatório, sem gerar leituras de peças.</p>
-      <div aria-label="Supervisores por turno" className="grid gap-2 sm:grid-cols-3">{REPORT_SHIFTS.map(shift => <div key={shift} className="rounded-lg border p-3 text-sm"><span className="block text-xs text-muted-foreground">{shift}</span><span className="font-semibold">{report.supervisors[shift] || 'Responsável não informado'}</span>{!revision && snapshot.data?.supervisor_default_dates?.[shift] && <span className="mt-1 block text-xs text-muted-foreground">Sugestão do relatório de {snapshot.data.supervisor_default_dates[shift].split('-').reverse().join('/')}</span>}</div>)}</div>
       {canWrite && <ManualProductionImport report={report} sectorName={scope.name} active={active} disabled={saving} onResolvePeople={prepareManualProductionImportPeople} onApply={next => { edit(next); toast.success('Produção preenchida. Confira e salve o relatório.'); }} />}
       </details>
     <div hidden={view !== 'preview'} className="manual-preview-layout"><aside className="manual-preview-controls"><section aria-label="Opções da mensagem" className="space-y-3 rounded-xl border p-3">
@@ -292,6 +363,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={reload} disabled={saving}><RefreshCw className="mr-2 size-4" />Recarregar salvo</Button>
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={generate}><FileText className="mr-2 size-4" />Gerar relatório</Button>
       <label className="inline-flex items-center gap-2 px-2 text-xs"><input type="checkbox" checked={withGoals && messageMode !== 'custom'} disabled={messageMode === 'custom' || (!goalsReady && !withGoals)} onChange={e => { setWithGoals(e.target.checked); setPreview(''); }} />Incluir metas</label>
+      <label className="inline-flex items-center gap-2 px-2 text-xs" title="A mensagem mostra um total por célula e o total do setor, sem a lista de máquinas. Os lançamentos e o documento continuam por máquina."><input type="checkbox" checked={cellSummary && messageMode !== 'custom'} disabled={messageMode === 'custom'} onChange={e => { setCellSummary(e.target.checked); setPreview(''); }} />Resumir por célula e setor</label>
       <ExportReportMenu getReport={() => { if (messageMode !== 'custom' && withGoals && !goalsReady) throw new Error('Atualize as metas ou gere o relatório sem metas.'); return createManualDailyReportExport(validateDailyReport(report), { ...textOptions, generatedBy:user.name }); }} />
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={copy}><Copy className="mr-2 size-4" />Copiar relatório</Button>
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={share}><Share2 className="mr-2 size-4" />Compartilhar</Button>

@@ -23,7 +23,7 @@ describe('origens do painel de pessoas', () => {
     expect(params.get('detail')).toBe('coverage');
   });
   it('restringe a linha escolhida sem levar parâmetros desconhecidos para a origem', () => {
-    const url = peopleOriginUrl('/capacidade-pessoas?tab=coverage', { query: 'cell=Corte&cell=Bordo&token=private&detail=coverage', overrides: { cell: 'Bordo', detail: null, from: '2026-10-15', to: '2026-10-15' } });
+    const url = peopleOriginUrl('/capacidade-turno?tab=coverage', { query: 'cell=Corte&cell=Bordo&token=private&detail=coverage', overrides: { cell: 'Bordo', detail: null, from: '2026-10-15', to: '2026-10-15' } });
     const params = new URLSearchParams(url.split('?')[1]);
     expect(params.getAll('cell')).toEqual(['Bordo']);
     expect(params.has('token')).toBe(false);

@@ -1,5 +1,5 @@
 import { expect, test } from 'playwright/test';
-import { choosePcpSector, LSM, pcpFixture, PCP_BATCH } from './pcp-fixture';
+import { choosePcpSector, LSM, pcpFixture, PCP_BATCH, BACKEND_HOSTS, BACKEND_WEBSOCKET } from './pcp-fixture';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(60_000);
@@ -12,10 +12,10 @@ const catalog = Array.from({ length: 10 }, (_, i) => ({
 async function setup(page) {
   await page.route('**/*', route => {
     const host = new URL(route.request().url()).hostname;
-    return ['127.0.0.1', 'localhost', 'leoflow.net', 'uozuzdfvnufsjsonswag.supabase.co'].includes(host)
+    return ['127.0.0.1', 'localhost', 'leoflow.net', ...BACKEND_HOSTS].includes(host)
       ? route.continue() : route.abort();
   });
-  await page.routeWebSocket('**supabase.co**', socket => socket.close());
+  await page.routeWebSocket(BACKEND_WEBSOCKET, socket => socket.close());
   await pcpFixture(page);
   await choosePcpSector(page, LSM);
   const state = { calls: [], failCatalog: false, failDetail: false, delay: null };
@@ -62,6 +62,11 @@ test('catálogo e paginação aparecem sem calcular previsões coletivas', async
   await expect(page.getByText('SYNTH-10', { exact: true })).toBeVisible();
   release(); state.delay = null;
   await expect(page.getByText('Pedidos do lote SYNTH-1', { exact: true })).toBeVisible();
+  await expect(page.getByText('SYNTH-10', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Trocar lote' }).click();
+  await expect(page.getByText('SYNTH-10', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Fechar seleção' }).click();
+  await expect(page.getByText('SYNTH-10', { exact: true })).toHaveCount(0);
 });
 
 test('link abre lote fora da primeira página sem consultar outro lote', async ({ page }) => {

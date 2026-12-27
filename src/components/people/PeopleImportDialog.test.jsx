@@ -40,14 +40,11 @@ async function confirmMapping(user) {
     screen.getByLabelText("Empregador / estabelecimento *"),
     "employer",
   );
-  await user.click(screen.getByLabelText(/Conferi o setor de destino/));
-  await user.click(
-    screen.getByLabelText(/Confirmo que a coluna de identificação/),
-  );
-  await user.click(screen.getByLabelText(/Conferi a prévia e autorizo gravar/));
+  // Sem caixas de confirmação: o destino é o setor aberto e a prévia mostra o que será gravado.
+  expect(screen.getByText(/Serão gravadas somente as/)).toBeInTheDocument();
 }
 describe("people import confirmation", () => {
-  it("does not write before explicit preview confirmation and submits only normalized selected rows", async () => {
+  it("does not write before choosing the employer and submits only normalized selected rows", async () => {
     const user = userEvent.setup();
     state.command.mockResolvedValue({
       rows: [
@@ -67,12 +64,12 @@ describe("people import confirmation", () => {
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Importar selecionados" }),
+      screen.getByRole("button", { name: /^Importar / }),
     ).toBeDisabled();
     expect(state.command).not.toHaveBeenCalled();
     await confirmMapping(user);
     await user.click(
-      screen.getByRole("button", { name: "Importar selecionados" }),
+      screen.getByRole("button", { name: /^Importar / }),
     );
     await screen.findByText("Resultado confirmado pelo servidor");
     const request = state.command.mock.calls[0][0];
@@ -100,7 +97,7 @@ describe("people import confirmation", () => {
     });
     expect(request.payload.sector_id).toBeUndefined();
     expect(
-      screen.getByRole("button", { name: "Importar selecionados" }),
+      screen.getByRole("button", { name: /^Importar / }),
     ).toBeDisabled();
   });
   it("keeps the preview and does not claim an imported result when the server rejects the batch", async () => {
@@ -117,7 +114,7 @@ describe("people import confirmation", () => {
     );
     await confirmMapping(user);
     await user.click(
-      screen.getByRole("button", { name: "Importar selecionados" }),
+      screen.getByRole("button", { name: /^Importar / }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("O setor mudou");
     expect(
@@ -127,7 +124,7 @@ describe("people import confirmation", () => {
     expect(screen.getAllByText("0001").length).toBeGreaterThan(0);
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Importar selecionados" }),
+        screen.getByRole("button", { name: /^Importar / }),
       ).not.toBeDisabled(),
     );
   });

@@ -6,6 +6,7 @@
  */
 
 import { supabase } from '@/lib/supabaseClient';
+import { postgrestSearchTerm } from '@/lib/postgrestSearchTerm';
 import { attachPcpOrderLoadCodes } from './pcpOrderLoadService';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
@@ -744,13 +745,15 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
 
   if (hasSearch) {
     const cleanQuery = searchQuery.trim();
+    // Só para os filtros `.or(...)`: vírgula e parênteses no termo quebravam a consulta.
+    const orQuery = postgrestSearchTerm(cleanQuery);
 
     // 0. Lote geral/carga PCP (nome informado na importação ou nome do arquivo)
     const { data: batchesByCode } = await supabase
       .from('promob_import_batches')
       .select('id')
       .eq('production_archived', false)
-      .or(`general_lot_code.ilike.%${cleanQuery}%,file_name.ilike.%${cleanQuery}%`)
+      .or(`general_lot_code.ilike.%${orQuery}%,file_name.ilike.%${orQuery}%`)
       .limit(200);
     if (batchesByCode?.length) {
       const batchIds = batchesByCode.map(batch => batch.id);
@@ -766,7 +769,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     const { data: lotsByCode } = await supabase
       .from('active_traceability_lots')
       .select('id')
-      .or(`lot_code.ilike.%${cleanQuery}%,customer_name.ilike.%${cleanQuery}%,order_number.ilike.%${cleanQuery}%`)
+      .or(`lot_code.ilike.%${orQuery}%,customer_name.ilike.%${orQuery}%,order_number.ilike.%${orQuery}%`)
       .limit(200);
     lotsByCode?.forEach(l => matchedLotIds.add(l.id));
 
@@ -774,7 +777,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     const { data: ordersByCode } = await supabase
       .from('production_orders')
       .select('id')
-      .or(`order_code.ilike.%${cleanQuery}%,customer_name.ilike.%${cleanQuery}%,load_number.ilike.%${cleanQuery}%`)
+      .or(`order_code.ilike.%${orQuery}%,customer_name.ilike.%${orQuery}%,load_number.ilike.%${orQuery}%`)
       .limit(200);
     if (ordersByCode && ordersByCode.length > 0) {
       const orderIds = ordersByCode.map(o => o.id);
@@ -797,7 +800,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     const { data: piecesByCode } = await supabase
       .from('active_traceability_pieces')
       .select('*')
-      .or(`piece_uid.ilike.%${cleanQuery}%,traceability_code.ilike.%${cleanQuery}%,piece_name.ilike.%${cleanQuery}%`)
+      .or(`piece_uid.ilike.%${orQuery}%,traceability_code.ilike.%${orQuery}%,piece_name.ilike.%${orQuery}%`)
       .limit(200);
     
     piecesByCode?.forEach(p => {
@@ -812,7 +815,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     const { data: itemsByCode } = await supabase
       .from('production_lot_items')
       .select('lot_id')
-      .or(`item_code.ilike.%${cleanQuery}%,product_code.ilike.%${cleanQuery}%,product_name.ilike.%${cleanQuery}%,customer_name.ilike.%${cleanQuery}%,order_number.ilike.%${cleanQuery}%`)
+      .or(`item_code.ilike.%${orQuery}%,product_code.ilike.%${orQuery}%,product_name.ilike.%${orQuery}%,customer_name.ilike.%${orQuery}%,order_number.ilike.%${orQuery}%`)
       .limit(500);
     itemsByCode?.forEach(item => { if (item.lot_id) matchedLotIds.add(item.lot_id); });
 
@@ -820,7 +823,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     const { data: tagsDirect } = await supabase
       .from('production_tags')
       .select('lot_id')
-      .or(`tag_value.ilike.%${cleanQuery}%,barcode_value.ilike.%${cleanQuery}%`)
+      .or(`tag_value.ilike.%${orQuery}%,barcode_value.ilike.%${orQuery}%`)
       .limit(200);
     tagsDirect?.forEach(t => { if (t.lot_id) matchedLotIds.add(t.lot_id); });
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: mocks }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'lsm', accountId: 'actor', generation: 1 }), workspaceError: () => new Error('sector changed') }));
-import { createOperator, updateOperator, fetchOperators } from './operatorAdminService';
+import { createOperator, updateOperator, fetchOperators, ACTIVE_OR_DEACTIVATED_OPERATORS_FILTER } from './operatorAdminService';
 beforeEach(() => { mocks.rpc.mockReset(); mocks.from.mockReset(); });
 describe('integrated operator save service', () => {
   it('uses the atomic personnel RPC for a new manually entered employee', async () => {
@@ -18,9 +18,13 @@ describe('integrated operator save service', () => {
   it('uses the HR number for the operator list rather than its PIN', async () => {
     mocks.rpc.mockResolvedValue({ data: { sector_id: 'lsm', candidates: [{ id: 'person', operator_id: 'op', corporate_id: '000123', revision: 7 }] }, error: null });
     const order = vi.fn().mockResolvedValue({ data: [{ id: 'op', registration_normalized: '7249' }], error: null });
-    const is = vi.fn(() => ({ order }));
-    mocks.from.mockReturnValue({ select: () => ({ is }) });
+    const or = vi.fn(() => ({ order }));
+    mocks.from.mockReturnValue({ select: () => ({ or }) });
     expect(await fetchOperators()).toEqual([{ id: 'op', registration_normalized: '7249', corporate_id: '000123', employee_id: 'person', employee_revision: 7 }]);
-    expect(is).toHaveBeenCalledWith('deactivated_at', null);
+    expect(or).toHaveBeenCalledWith(ACTIVE_OR_DEACTIVATED_OPERATORS_FILTER);
+  });
+  it('keeps deactivated operators in the list and leaves only archived (deleted) ones out', () => {
+    // Desativar grava deactivated_at; só a exclusão troca o login para "<login>.arquivado.<id>".
+    expect(ACTIVE_OR_DEACTIVATED_OPERATORS_FILTER).toBe('deactivated_at.is.null,login_name.not.like.*.arquivado.*');
   });
 });

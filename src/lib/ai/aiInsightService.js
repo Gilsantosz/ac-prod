@@ -9,7 +9,7 @@ function percent(value, total) {
 function groupByCell(entries) {
   const groups = new Map();
   entries.forEach((entry) => {
-    const cell = entry.cell || 'Sem célula';
+    const cell = entry.cell?.trim() || 'Sem célula';
     const current = groups.get(cell) || { cell, produced: 0, target: 0, scrap: 0, downtime: 0, records: 0 };
     current.produced += Number(entry.produced) || 0;
     current.target += Number(entry.target) || 0;
@@ -101,10 +101,10 @@ export function analyzeProductionContext(context) {
   const occurrenceDowntime = sum(occurrences, 'downtime');
   const byCell = groupByCell(entries);
   const blockedLots = lots.filter((lot) => lot.status === 'blocked');
-  const completedLots = lots.filter((lot) => lot.current_stage === 'completed' || lot.status === 'shipped');
+  const completedLots = lots.filter((lot) => lot.current_stage === 'completed' || ['completed', 'closed', 'finalized', 'shipped'].includes(lot.status));
   const lateLots = lots.filter((lot) => {
     const due = lot.production_orders?.delivery_date;
-    return due && new Date(`${due}T23:59:59`) < new Date() && !['completed', 'shipped', 'cancelled'].includes(lot.status);
+    return due && new Date(`${due}T23:59:59`) < new Date() && !['completed', 'closed', 'finalized', 'shipped', 'cancelled'].includes(lot.status);
   });
   const reasons = new Map();
   occurrences.forEach((item) => {

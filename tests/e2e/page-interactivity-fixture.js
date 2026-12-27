@@ -9,11 +9,12 @@ import { newDailyReport } from '../../supabase/functions/_shared/productionRepor
 export const PAGE_ROUTES = [
   ['/', 'Painéis de Produtividade'], ['/quiosque', /Leo Madeiras/],
   ['/central-turno', 'Central do Turno'], ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/qualidade/controle-estatistico/oee', /OEE/], ['/entrada', 'Apontamento MES'],
-  ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
+  ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Capacidade'], // aba Células, máquinas e metas
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
-  ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
+  ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/pessoas-analise', 'Análise de pessoas'], ['/ferias', 'Férias e planejamento'],
   ['/calendario-pessoas', 'Calendário de pessoas'], ['/ausencias', 'Ausências'],
-  ['/capacidade-pessoas', 'Capacidade — horas, metas e modelos'], ['/usuarios', 'Usuários'],
+  // /capacidade-pessoas é o endereço antigo de "Capacidade e cobertura": abre a página Capacidade.
+  ['/capacidade-pessoas', 'Capacidade'], ['/capacidade-turno', 'Capacidade'], ['/usuarios', 'Usuários'],
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
@@ -81,10 +82,23 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         success:true,sector:{id:LSM,name:'LSM'},configured:false,tokenVersion:0,capacityConfirmed:false,
         canConfigureBot:false,recipients:[],contacts:[],groups:[],destinations:[],schedules:[],runs:[],
       });
+      // Prévia ao vivo do formulário de envio: só leitura, não salva nem envia.
+      if (name === 'telegram-reports' && args.action === 'preview_draft') return json(route,{
+        success:true,productiveDate:'2026-10-08',example:false,charts:[],skipReason:null,parts:[{index:0,kind:'text',text:'📊 *RELATÓRIO DE PRODUÇÃO*'}],
+      });
+      // Leitura da situação do backup anual (Reposição): só conta linhas e procura a cópia no Drive.
+      // Sem Drive configurado a página não dispara o backup; a operação 'backup' continua proibida abaixo.
+      if (name === 'replacement-history-backup' && args?.operation === 'status') return json(route,{
+        success:true,current_year:2026,drive:'not_configured',folder:null,
+        years:[{year:2025,rows:0,complete_year:true,file:null},{year:2026,rows:0,complete_year:false,file:null}],
+      });
       businessWrites.push({name,method:request.method(),action:args?.action});
       return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
     }
     if (isRpc) {
+      // Page reads must record activity. The base fixture acknowledges that
+      // isolated audit write; operational writes remain forbidden below.
+      if (name === 'record_client_activity_v1') return route.fallback();
       // This dual-purpose RPC reads when p_body is null. Its write form stays
       // behind the mutation fence below, including on the newly visible page.
       if (name === 'manual_daily_report_v1' && args.p_body == null) return json(route, {
@@ -106,6 +120,7 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         from:args.p_from,to:args.p_to,sectorId:request.headers()['x-client-info']?.replace('acprod-workspace/1/','')||LSM,batchIds:[],
       }));
       if (name === 'get_mes_dashboard_summary_v1') return json(route,{ complete:true,groups:[] });
+      if (name === 'get_shift_machine_status_v1') return json(route,{ version:1, date:args.p_date, machines:[], events:[], downtimes:[] });
       if (name === 'get_shift_center_summary_v1') return json(route,{ version:1, date:'2026-10-20', as_of:'2026-10-20T15:00:00Z', lots:[],
         replacements:{ open:0, delayed:0, oldest_at:null, by_lot:[], by_cell:[] }, quality:{ open:0, critical:0, overdue:0 }, collection:[],
         downtime:{ occurrences:0, occurrence_minutes:0, entries_with_downtime:0, entry_minutes:0 } });
@@ -116,6 +131,14 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
         cells:[], ...Object.fromEntries(arrays.map(key => [key,[]])),
       });
       if (name === 'get_people_lsm_source_v1') return json(route,{complete:true,rows:[],state:'empty'});
+      // Motor de capacidade: leituras com nome cap_* (não são escrita).
+      if (name === 'get_capacity_engine_release_state') return json(route,{ schema_ready:true, migration_version:'20261211200000',
+        release_version:'20261211_capacity_engine_absences_v3' });
+      if (name === 'cap_setup_state_v1') return json(route,{ sector_id:request.headers()['x-client-info']?.replace('acprod-workspace/1/','')||LSM,
+        permissions:{view:true,manage:false,approve:false,configure:false}, configured:false, settings:null, shift_templates:[],
+        machine_types:[], machines:[], operators:[], skills:[], staffing:[], proposal:{shift_templates:[],staffing:[]} });
+      if (['cap_board_v1','cap_calendar_v1','cap_simulate_v1'].includes(name)) return json(route,{ date:args.p_date, shift_code:args.p_shift_code,
+        pieces_per_cover:380, machines:[], stages:[], bottleneck:null, line_capacity:null, line_covers:null, suggestions:[], days:[], absences:[] });
       // Reserva de vez do diagnóstico de alertas: coordenação, não dado de negócio.
       // "false" = outra aba já diagnosticou; a tela só lê os alertas gravados.
       if (name === 'claim_mes_alert_diagnostic_v1') return json(route,false);

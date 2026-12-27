@@ -1,0 +1,19 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fábrica ao vivo · ensaio de carga</title>
+<style>
+:root{color-scheme:dark;--fundo:#0c1512;--painel:#14211c;--linha:#24382f;--texto:#e9f3ee;--fraco:#9db3a8;--ok:#4ade80;--aviso:#fbbf24;--erro:#f87171}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font:15px/1.4 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--fundo);border-bottom:1px solid var(--linha);padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:20px 16px 8px;color:var(--fraco);font-weight:600}.n{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.r{color:var(--fraco);margin-left:6px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:0 16px}
+article{background:var(--painel);border:1px solid var(--linha);border-radius:10px;overflow:hidden}article[data-e=erro]{border-color:var(--erro)}
+img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;background:#0003;cursor:zoom-in}.info{padding:8px 12px 10px}.t{display:flex;justify-content:space-between;gap:8px}.s{color:var(--fraco);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ok{color:var(--ok)}.aviso{color:var(--aviso)}.erro{color:var(--erro)}dialog{border:0;padding:0;background:#000;max-width:96vw}dialog img{width:min(96vw,1280px);cursor:zoom-out}footer{padding:20px 16px;color:var(--fraco);font-size:13px}
+</style><header><h1>Fábrica ao vivo</h1><span id="resumo"></span></header><main id="m"></main><footer>Cada quadro é a tela real do posto, num navegador próprio. Toque para ampliar.</footer><dialog id="d"><img alt="Tela ampliada do posto"></dialog>
+<script>
+const m=document.getElementById('m'),d=document.getElementById('d'),q={};let aberto=null;d.onclick=()=>{aberto=null;d.close()};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function quadro(p){if(q[p.id])return q[p.id];let g=m.querySelector(`[data-c="${p.celula}"]`);if(!g){m.append(el('h2','',p.celula));g=el('div','grade');g.dataset.c=p.celula;m.append(g)}
+ const a=el('article'),i=el('img'),b=el('div','info'),t=el('div','t'),n=el('strong','',p.maquina),k=el('span','n'),s=el('div','s'),u=el('div','s');i.alt='Tela do posto '+p.maquina;i.onclick=()=>{aberto=p.id;d.showModal()};t.append(n,k);b.append(t,u,s);a.append(i,b);g.append(a);return q[p.id]={a,i,k,s,u}}
+async function passo(){try{const e=await(await fetch('/estado')).json(),r=document.getElementById('resumo');r.replaceChildren(...e.resumo.flatMap(([v,x])=>{const s=el('span');s.style.marginRight='22px';s.append(el('span','n',v),el('span','r',x));return s}));
+ for(const p of e.postos){const c=quadro(p);c.a.dataset.e=p.estado;c.k.textContent=p.lidas;c.u.textContent=p.equipe+' · fila '+p.fila;c.s.textContent=p.ultima;c.s.className='s '+(p.estado==='erro'?'erro':p.estado==='espera'?'aviso':'ok');c.i.src='/tela/'+p.id+'?'+p.quadro;if(aberto===p.id)d.firstChild.src=c.i.src}}catch{document.getElementById('resumo').textContent='Ensaio encerrado ou fora do ar.'}setTimeout(passo,1000)}passo();
+</script></html>

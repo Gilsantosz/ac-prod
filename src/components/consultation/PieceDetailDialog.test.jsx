@@ -20,3 +20,10 @@ it('renders nothing without a piece', () => {
   const { container } = render(<PieceDetailDialog pieceId={null} onClose={() => {}} />);
   expect(container).toBeEmptyDOMElement();
 });
+
+it('passes host-specific extra content through to the same modal', async () => {
+  const pieceExtra = vi.fn();
+  render(<PieceDetailDialog pieceId="piece-2" onClose={() => {}} pieceExtra={pieceExtra} />);
+  await screen.findByText('modal padrão');
+  expect(mocks.props).toHaveBeenLastCalledWith(expect.objectContaining({ target: { kind: 'piece', id: 'piece-2' }, pieceExtra }));
+});

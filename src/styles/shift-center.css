@@ -44,3 +44,174 @@
 .lf-shift-center tr[aria-selected="true"] { background: var(--mes-hover); box-shadow: inset 0 0 0 1px var(--mes-accent); }
 .lf-shift-center .mes-table-heading { flex-wrap: wrap; }
 @media (max-width: 767px) { .lf-shift-orders table { min-width: 720px; } }
+
+.lf-shift-center .dashboard-panel-content > .mes-chart-card { height: 100%; min-height: 0; }
+.lf-shift-center .dashboard-panel-content > .mes-kpi { height: 100%; }
+.lf-shift-center .dashboard-panel-content > .lf-reference-panel { min-height: 100%; }
+.lf-shift-center .panel-move-handle:focus-visible, .lf-shift-center .panel-resize-handle:focus-visible { outline-color: var(--mes-accent); }
+.lf-shift-goals h2 { display: flex; align-items: center; gap: 6px; padding-right: 8px; }
+.lf-shift-goals h2 > svg { width: 17px; height: 17px; color: var(--mes-accent); }
+.lf-shift-goals h2 > a { margin-left: auto; color: var(--mes-accent); font-size: 10px; font-weight: 600; }
+.lf-shift-goals table { width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.lf-shift-goals th, .lf-shift-goals td { padding: 5px 2px; text-align: right; font-size: 12px; }
+.lf-shift-goals th:first-child { text-align: left; }
+.lf-shift-goals thead th { color: var(--mes-muted); font-size: 10px; font-weight: 600; }
+.lf-shift-goals tbody tr + tr { border-top: 1px solid var(--mes-border); }
+.lf-shift-goals tbody td { font-weight: 750; }
+.lf-shift-goals small { display: block; color: var(--mes-muted); font-size: 9px; font-weight: 500; }
+.lf-shift-center .dashboard-resizable-grid { padding-top: 8px; }
+/* A tabela compacta de metas não herda o espaçamento das tabelas operacionais. */
+.lf-shift-center .lf-shift-goals table :is(th, td) { padding: 4px 2px; line-height: 1.2; text-align: right; font-size: 12px; }
+.lf-shift-center .lf-shift-goals table th:first-child { text-align: left; }
+.lf-shift-center .lf-shift-goals table thead th { font-size: 10px; }
+.lf-shift-center .lf-shift-goals small { line-height: 1.2; }
+.lf-shift-center .mes-primary-filters { flex: 1 1 740px; width: auto; grid-template-columns: minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(130px, 1fr) auto auto auto; }
+@media (max-width: 767px) { .lf-shift-center .mes-primary-filters { flex-basis: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Card de metas no mesmo padrão dos cards do cabeçalho (ícone de 36 px em círculo). */
+.lf-shift-goals-header { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.lf-shift-goals .lf-shift-goals-header .mes-kpi-icon { background: #1dc89b; box-shadow: 0 0 0 4px #1dc89b12; }
+.lf-shift-goals .lf-shift-goals-header h2 { display: block; margin: 0; padding: 0; font-size: 12px; }
+.lf-shift-goals-caption { display: block; margin-top: 2px; color: var(--mes-muted); font-size: 10px; line-height: 1.3; }
+.lf-shift-goals .lf-shift-goals-header > a { align-self: start; color: var(--mes-accent); font-size: 10px; font-weight: 600; }
+.lf-shift-goals td[data-tone="green"] { color: #12a37f; }
+.lf-shift-goals td[data-tone="amber"] { color: #d98a00; }
+.lf-shift-goals td[data-tone="rose"] { color: #e5334f; }
+
+/* Relógio do turno */
+.lf-shift-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; color: var(--mes-muted); font-size: 11px; }
+.lf-shift-clock > svg { width: 14px; height: 14px; }
+.lf-shift-clock-name { display: inline-flex; align-items: center; gap: 6px; }
+.lf-shift-clock-name > svg { width: 14px; height: 14px; color: var(--mes-accent); }
+.lf-shift-clock-name strong { color: var(--mes-text, inherit); font-weight: 750; }
+.lf-shift-clock-bar { position: relative; display: block; width: 110px; height: 6px; overflow: hidden; border-radius: 999px; background: var(--mes-border); }
+.lf-shift-clock-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #289df2, #a66af3); }
+.lf-shift-clock[data-state="ended"] .lf-shift-clock-bar > span { background: #8996a8; }
+.lf-shift-clock-text strong { color: var(--mes-text, inherit); }
+.lf-shift-live { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: #19bf9914; color: #12a37f; font-weight: 700; }
+.lf-shift-live > span { width: 7px; height: 7px; border-radius: 999px; background: #19bf99; box-shadow: 0 0 0 3px #19bf992e; animation: lf-shift-pulse 2s ease-in-out infinite; }
+.lf-shift-clock-pause { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: #f5a52418; color: #b36f00; font-weight: 700; }
+.lf-shift-clock-pause > svg { width: 13px; height: 13px; }
+.dark .lf-shift-clock-pause { color: #f4c66e; }
+@keyframes lf-shift-pulse { 50% { box-shadow: 0 0 0 6px #19bf9900; } }
+@media (prefers-reduced-motion: reduce) { .lf-shift-live > span { animation: none; } }
+
+/* Atenção agora */
+.lf-shift-attention { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lf-shift-attention li { --tone: #289df2; }
+.lf-shift-attention li[data-tone="rose"] { --tone: #ff4562; }
+.lf-shift-attention li[data-tone="amber"] { --tone: #f5a524; }
+.lf-shift-attention li[data-tone="green"] { --tone: #19bf99; }
+.lf-shift-attention a { display: grid; grid-template-columns: 30px minmax(0, 1fr) 14px; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--mes-border); border-left: 3px solid var(--tone); border-radius: 9px; color: inherit; text-decoration: none; transition: background-color .15s; }
+.lf-shift-attention a:hover { background: var(--mes-hover); }
+.lf-shift-attention a:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
+.lf-shift-attention-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone); }
+.lf-shift-attention-icon > svg { width: 16px; height: 16px; }
+.lf-shift-attention strong { display: block; font-size: 12px; line-height: 1.3; }
+.lf-shift-attention a > span > span { display: block; margin-top: 2px; color: var(--mes-muted); font-size: 11px; line-height: 1.35; }
+.lf-shift-attention-go { width: 14px; height: 14px; color: var(--mes-muted); }
+.lf-shift-allclear { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 9px; background: #19bf9914; color: #12a37f; font-size: 12px; font-weight: 600; }
+.lf-shift-allclear > svg { width: 16px; height: 16px; flex: none; }
+
+/* Ritmo das células */
+.lf-shift-pace-chart { width: 100%; height: 300px; }
+.lf-shift-pace-line { margin: 4px 0 0; font-size: 11px; color: var(--mes-muted); }
+.lf-shift-pace-line strong { font-weight: 700; }
+.lf-shift-pace-line[data-tone="green"] strong { color: #12a37f; }
+.lf-shift-pace-line[data-tone="amber"] strong { color: #d98a00; }
+.lf-shift-pace-line[data-tone="rose"] strong { color: #e5334f; }
+
+/* Peças paradas */
+.lf-shift-stalled-lots { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.lf-shift-stalled-lots a { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 14px; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--mes-border); border-radius: 8px; color: inherit; font-size: 12px; text-decoration: none; }
+.lf-shift-stalled-lots a:hover { background: var(--mes-hover); }
+.lf-shift-stalled-lots a:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
+.lf-shift-stalled-lots svg { width: 14px; height: 14px; color: var(--mes-muted); }
+.lf-shift-stalled-count { color: #d98a00; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Passagem de turno: blocos com título em negrito, ícone tingido e barras coloridas pela situação. */
+.lf-shift-handover-action { display: inline-flex; min-height: 30px; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--mes-border); border-radius: 8px; background: var(--mes-panel); color: inherit; font-size: 11.5px; font-weight: 600; text-decoration: none; }
+.lf-shift-handover-action:hover { background: var(--mes-hover); }
+.lf-shift-handover-action:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
+.lf-shift-handover-action > svg { width: 14px; height: 14px; }
+.lf-shift-handover-action[data-tone="whatsapp"] > svg { color: #1faa53; }
+.lf-handover { display: grid; gap: 14px; color: var(--mes-text); }
+.lf-handover :is(.lf-handover-section, [data-tone]) { --tone: #289df2; --tone-text: #1f6fd1; }
+.lf-handover [data-tone="green"] { --tone: #19bf99; --tone-text: #0e8a6b; }
+.lf-handover [data-tone="amber"] { --tone: #f5a524; --tone-text: #b36f00; }
+.lf-handover [data-tone="rose"] { --tone: #ff4562; --tone-text: #d42a46; }
+.lf-handover [data-tone="violet"] { --tone: #a66af3; --tone-text: #7c4ddb; }
+.lf-handover [data-tone="slate"] { --tone: #8996a8; --tone-text: #5d6b80; }
+.dark .lf-handover [data-tone="blue"], .dark .lf-handover .lf-handover-section:not([data-tone]) { --tone-text: #7cbcff; }
+.dark .lf-handover [data-tone="green"] { --tone-text: #58deb2; }
+.dark .lf-handover [data-tone="amber"] { --tone-text: #f4c66e; }
+.dark .lf-handover [data-tone="rose"] { --tone-text: #ff90a4; }
+.dark .lf-handover [data-tone="violet"] { --tone-text: #c4a3ff; }
+.dark .lf-handover [data-tone="slate"] { --tone-text: #a1b0be; }
+
+/* Cabeçalho: setor, dia, turno, tempo restante e hora em que o resumo foi gerado. */
+.lf-handover-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.lf-handover-meta > span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--mes-border); border-radius: 999px; background: var(--mes-hover); color: var(--mes-muted); font-size: 11px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.lf-handover-meta strong { color: var(--mes-text); font-weight: 800; }
+.lf-handover-meta svg { width: 13px; height: 13px; flex: none; color: var(--mes-accent); }
+.lf-handover-meta > [data-tone] svg { color: var(--tone); }
+.lf-handover .lf-shift-unchecked, .lf-handover .lf-shift-allclear { margin: 0; }
+
+/* Blocos: título em negrito com ícone tingido e contador. */
+.lf-handover-section { display: grid; gap: 8px; min-width: 0; }
+.lf-handover-section + .lf-handover-section { padding-top: 12px; border-top: 1px dashed var(--mes-border); }
+.lf-handover-title { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--mes-text); font-size: 13px; font-weight: 800; line-height: 1.3; letter-spacing: -.01em; }
+.lf-handover-title-icon { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone); }
+.lf-handover-title-icon > svg { width: 15px; height: 15px; }
+.lf-handover-count { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone-text); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Situação geral: indicadores com ícone em círculo, número grande e barra. */
+.lf-handover-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.lf-handover-kpi { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 8px 10px; padding: 10px 12px; border: 1px solid var(--mes-border); border-radius: 10px; background: var(--mes-panel); }
+.lf-handover-kpi-icon { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--tone); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 14%, transparent); }
+.lf-handover-kpi-icon > svg { width: 16px; height: 16px; }
+.lf-handover-kpi-label { display: block; color: var(--mes-muted); font-size: 10.5px; font-weight: 650; line-height: 1.25; }
+.lf-handover-kpi strong { display: block; color: var(--tone-text); font-size: 19px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.lf-handover-kpi strong small { color: var(--mes-muted); font-size: 11px; font-weight: 650; }
+.lf-handover-kpi .min-w-0 > small { display: block; margin-top: 1px; color: var(--tone-text); font-size: 10.5px; font-weight: 650; }
+.lf-handover-kpi .lf-flow-bar { grid-column: 1 / -1; height: 10px; }
+
+/* Metas e células: cartão com faixa lateral na cor da situação, percentual em destaque e barra. */
+.lf-handover-bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lf-handover-bars > li { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--mes-border); border-left: 4px solid var(--tone); border-radius: 9px; background: var(--mes-panel); }
+.lf-handover-bar-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.lf-handover-bar-head > strong { min-width: 0; overflow: hidden; color: var(--mes-text); font-size: 13px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.lf-handover-bar-head > span:not(.lf-handover-pill) { color: var(--mes-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lf-handover-pct { margin-left: auto; color: var(--tone-text); font-size: 16px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.lf-handover-note { display: flex; align-items: flex-start; gap: 5px; color: var(--mes-muted); font-size: 11px; line-height: 1.35; }
+.lf-handover-note > svg { width: 13px; height: 13px; flex: none; margin-top: 1px; color: var(--tone); }
+.lf-handover-note b { color: var(--mes-text); font-weight: 750; }
+.lf-handover-pill { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--tone-text); font-size: 10.5px; font-weight: 750; line-height: 1.3; white-space: nowrap; }
+.lf-handover-pill > svg { width: 11px; height: 11px; }
+
+/* Pendências: mesma lista do Atenção agora, um pouco mais compacta. */
+.lf-handover-pending { gap: 5px; }
+.lf-handover-pending :is(a, li > div) { display: grid; grid-template-columns: 30px minmax(0, 1fr) 14px; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--mes-border); border-left: 3px solid var(--tone); border-radius: 9px; color: inherit; text-decoration: none; }
+.lf-handover-pending li > div { grid-template-columns: 30px minmax(0, 1fr); }
+.lf-handover-pending li > div > span > span { display: block; margin-top: 2px; color: var(--mes-muted); font-size: 11px; line-height: 1.35; }
+.lf-handover-pending li > div strong { display: block; font-size: 12px; line-height: 1.3; }
+
+/* Lotes: um cartão por lote com o pronto para separar em destaque e as etapas em barras. */
+.lf-handover-lots { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lf-handover-lots > li { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--mes-border); border-radius: 10px; background: var(--mes-panel); }
+.lf-handover-lot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; }
+.lf-handover-lot-head > svg { width: 15px; height: 15px; color: #a66af3; }
+.lf-handover-lot-head > strong { font-size: 13px; font-weight: 800; }
+.lf-handover-lot-head > .lf-handover-pill { margin-left: auto; }
+.lf-handover-lot-hero { display: flex; align-items: baseline; gap: 5px; margin: 0 0 2px; color: var(--mes-muted); font-size: 11px; }
+.lf-handover-lot-hero > b { color: var(--mes-text); font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lf-handover-stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; color: var(--mes-muted); font-size: 11px; }
+.lf-handover-stage > b { color: var(--mes-text); font-weight: 750; font-variant-numeric: tabular-nums; }
+.lf-handover-stage > .lf-flow-bar { grid-column: 1 / -1; height: 9px; padding: 1px; }
+@media (max-width: 767px) { .lf-shift-clock-bar { width: 100%; order: 3; } .lf-shift-pace-chart { height: 230px; } }
+/* Com o menu lateral aberto o cabeçalho quebra a linha em vez de empurrar a página para fora. */
+.lf-shift-center .mes-dashboard-header { flex-wrap: wrap; row-gap: 12px; }
+.lf-shift-center .mes-dashboard-header > div:first-child { flex: 1 1 340px; min-width: 0; }
+.lf-shift-unchecked { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 9px 12px; border-radius: 9px; background: #f5a52414; color: #b26b00; font-size: 12px; font-weight: 600; }
+.lf-shift-unchecked > svg { width: 15px; height: 15px; flex: none; }
+:root.dark .lf-shift-unchecked { color: #f7c25c; }

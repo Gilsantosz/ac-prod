@@ -1,0 +1,31 @@
+{
+  "notes": "Synthetic isolated browser timings, not production latency or capacity. All Supabase calls intercepted; no database writes.",
+  "overviewMs": 700,
+  "nineRoutesReadyMs": 1730,
+  "heldRouteResponsesAtOverview": 2,
+  "blockedExternalRequests": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "openingRequests": [
+    "production_entries",
+    "production_daily_goals",
+    "get_dashboard_external_completion_manifest_v2",
+    "get_shift_center_summary_v1",
+    "get_mes_dashboard_summary_v1",
+    "workday_calendar",
+    "get_lot_route_stage_progress",
+    "get_lot_route_stage_progress",
+    "production_machine_goals"
+  ],
+  "duplicatedContextRequests": 0,
+  "routeRequests": 19,
+  "maxConcurrentRouteHttp": 2,
+  "requestsByPhase": {
+    "initial": 9,
+    "periodic-refresh": 9,
+    "manual-refresh": 1
+  }
+}

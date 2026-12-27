@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock3, PackageOpen, Trophy } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Hammer, Layers3, Loader2, PackageCheck, Trophy, Truck, UsersRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDuration } from '@/lib/lotTrackingService';
-import { forecastSeparationOrder, specialCategoryItems } from '@/lib/lotSeparationForecast';
+import { forecastSeparationOrder, groupForecastByCover, groupForecastByLoad, specialCategoryItems } from '@/lib/lotSeparationForecast';
+import './lotIntegrityOrders.css';
 
-const MEDALS = ['🥇', '🥈', '🥉'];
+const plural = (value, one, many) => `${Number(value).toLocaleString('pt-BR')} ${value === 1 ? one : many}`;
 
 function etaText(item) {
   if (item.ready) return 'Pronto para separar';
@@ -14,133 +14,207 @@ function etaText(item) {
   return `≈ ${formatDuration(item.etaMinutes)} de produção`;
 }
 
-function SpecialLine({ item }) {
-  if (item.specialQuantity == null) return <span className="text-muted-foreground">Especiais: carregando…</span>;
-  if (!item.specialQuantity) return <span className="text-muted-foreground">Sem peças especiais</span>;
-  const categories = specialCategoryItems(item.specialCategories).slice(0, 4);
+function StatusChip({ ready, children }) {
   return (
-    <span className="text-amber-700">
-      🧩 {item.specialQuantity} especiais{item.specialPending ? ` · ${item.specialPending} pendentes` : ' · prontas'}
-      {categories.length > 0 && <span className="text-muted-foreground"> ({categories.map(cat => `${cat.label} ${cat.quantity}`).join(', ')})</span>}
+    <span className="sf-chip" data-tone={ready ? 'ready' : 'eta'}>
+      {ready ? <CheckCircle2 aria-hidden="true" /> : <Clock3 aria-hidden="true" />}{children}
     </span>
   );
 }
 
-function OrderRow({ item, onOpen }) {
-  const issues = item.blocked + item.rework;
+function Position({ value }) {
+  return <span className="sf-pos" aria-label={`${value}º`}>{value}</span>;
+}
+
+function SpecialLine({ item }) {
+  if (item.specialQuantity == null) return <span className="sf-meta-item"><Hammer aria-hidden="true" />Especiais: carregando…</span>;
+  if (!item.specialQuantity) return <span className="sf-meta-item" data-tone="muted"><Hammer aria-hidden="true" />Sem peças especiais</span>;
+  const categories = specialCategoryItems(item.specialCategories).slice(0, 4);
   return (
-    <li className={`rounded-xl border p-3 ${item.position === 1 ? 'border-emerald-500/40 bg-emerald-500/[0.06]' : 'border-border/60 bg-card'}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-extrabold text-foreground">
-            <span className="mr-1">{MEDALS[item.position - 1] || `${item.position}º`}</span>
-            Pedido {item.lotCode}
-          </p>
-          {item.customer && <p className="truncate text-xs text-muted-foreground" title={item.customer}>{item.customer}</p>}
+    <span className="sf-meta-item" data-tone="amber">
+      <Hammer aria-hidden="true" />
+      <span>
+        {item.specialQuantity} especiais{item.specialPending ? ` · ${item.specialPending} pendentes` : ' · prontas'}
+        {categories.length > 0 && <span className="sf-muted"> ({categories.map(cat => `${cat.label} ${cat.quantity}`).join(', ')})</span>}
+      </span>
+    </span>
+  );
+}
+
+function OrderRow({ item, onOpen, showSpecials }) {
+  const issues = [item.blocked && `${item.blocked} bloqueada(s)`, item.rework && `${item.rework} em retrabalho`,
+    item.replacement && `${item.replacement} em reposição`].filter(Boolean);
+  return (
+    <li className="sf-item" data-first={item.position === 1 || undefined}>
+      <Position value={item.position} />
+      <div className="sf-body">
+        <div className="sf-head">
+          <div className="min-w-0">
+            <p className="sf-title">Pedido {item.lotCode}</p>
+            {item.customer && <p className="sf-sub" title={item.customer}>{item.customer}</p>}
+          </div>
+          <div className="sf-side">
+            <StatusChip ready={item.ready}>{etaText(item)}</StatusChip>
+            <span className="sf-numbers">{item.progress.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% · {plural(item.totalPieces, 'peça', 'peças')}</span>
+          </div>
         </div>
-        <div className="shrink-0 text-right">
-          <Badge variant="outline" className={item.ready ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700' : 'border-sky-500/30 bg-sky-500/10 text-sky-700'}>
-            {item.ready ? <CheckCircle2 className="mr-1 h-3 w-3" /> : <Clock3 className="mr-1 h-3 w-3" />}{etaText(item)}
-          </Badge>
-          <p className="mt-1 text-[11px] text-muted-foreground">{item.progress.toFixed(1)}% · {item.totalPieces} peças</p>
+        <div className="sf-meta">
+          {!item.ready && item.remainingByStage.length > 0 && (
+            <span className="sf-meta-item"><Layers3 aria-hidden="true" />
+              <span>Faltam: {item.remainingByStage.map(stage => `${stage.label} ${stage.pieces}`).join(' · ')}
+                {item.waitingAt ? <> · fila em <strong>{item.waitingAt}</strong></> : null}</span>
+            </span>
+          )}
+          {showSpecials && <SpecialLine item={item} />}
+          {item.normalPending === 0 && item.specialPending > 0 && (
+            <span className="sf-meta-item" data-tone="green"><CheckCircle2 aria-hidden="true" />Peças normais prontas: dá para separar e completar com as especiais depois.</span>
+          )}
+          {issues.length > 0 && <span className="sf-meta-item" data-tone="rose"><AlertTriangle aria-hidden="true" />{issues.join(' · ')}</span>}
         </div>
-      </div>
-      <div className="mt-2 space-y-1 text-[11px]">
-        {!item.ready && item.remainingByStage.length > 0 && (
-          <p className="text-muted-foreground">Faltam: {item.remainingByStage.map(stage => `${stage.label} ${stage.pieces}`).join(' · ')}
-            {item.waitingAt ? <> · fila em <strong className="text-foreground">{item.waitingAt}</strong></> : null}</p>
-        )}
-        <p><SpecialLine item={item} /></p>
-        {item.normalPending === 0 && item.specialPending > 0 && (
-          <p className="font-semibold text-emerald-700">✅ Peças normais prontas — dá para separar e completar com as especiais depois.</p>
-        )}
-        {(issues > 0 || item.replacement > 0) && (
-          <p className="flex items-center gap-1 font-semibold text-rose-600"><AlertTriangle className="h-3 w-3" />
-            {[item.blocked && `${item.blocked} bloqueada(s)`, item.rework && `${item.rework} em retrabalho`, item.replacement && `${item.replacement} em reposição`].filter(Boolean).join(' · ')}</p>
+        {onOpen && (
+          <Button variant="ghost" size="sm" className="sf-open" onClick={() => onOpen(item.lotId)}>
+            Abrir integridade do pedido<ArrowRight aria-hidden="true" />
+          </Button>
         )}
       </div>
-      {onOpen && <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => onOpen(item.lotId)}>Abrir integridade do pedido</Button>}
     </li>
   );
 }
 
-function groupByCover(ranked) {
-  const covers = new Map();
-  for (const item of ranked) {
-    const key = item.customer || `Pedido ${item.lotCode}`;
-    const cover = covers.get(key) || { customer: key, orders: [], etaMinutes: 0, ready: true, specialPending: 0, specialKnown: true };
-    cover.orders.push(item);
-    cover.etaMinutes = Math.max(cover.etaMinutes, item.etaMinutes);
-    cover.ready = cover.ready && item.ready;
-    if (item.specialPending == null) cover.specialKnown = false; else cover.specialPending += item.specialPending;
-    covers.set(key, cover);
-  }
-  return [...covers.values()].sort((a, b) => Number(b.ready) - Number(a.ready) || a.etaMinutes - b.etaMinutes);
+function GroupRow({ group, index, kind }) {
+  const Icon = kind === 'loads' ? Truck : UsersRound;
+  const readyLabel = kind === 'loads' ? 'Carga completa' : 'Capa pronta';
+  return (
+    <li className="sf-item" data-first={index === 0 || undefined}>
+      <Position value={index + 1} />
+      <div className="sf-body">
+        <div className="sf-head">
+          <div className="min-w-0">
+            <p className="sf-title"><Icon aria-hidden="true" className="sf-title-icon" />{group.label}</p>
+            <p className="sf-sub">{plural(group.orders.length, 'pedido', 'pedidos')}: {group.orders.map(order => order.lotCode).join(', ')}</p>
+          </div>
+          <div className="sf-side">
+            <StatusChip ready={group.ready}>{group.ready ? readyLabel : `≈ ${formatDuration(group.etaMinutes)} de produção`}</StatusChip>
+            <span className="sf-numbers">{group.orders.filter(order => order.ready).length} de {group.orders.length} pronto(s)</span>
+          </div>
+        </div>
+        <div className="sf-meta">
+          {!group.ready && group.slowest && (
+            <span className="sf-meta-item"><Clock3 aria-hidden="true" />
+              <span>Depende do pedido <strong>{group.slowest.lotCode}</strong>
+                {group.slowest.remainingByStage.length > 0 && <> · faltam {group.slowest.remainingByStage.map(stage => `${stage.label} ${stage.pieces}`).join(' · ')}</>}</span>
+            </span>
+          )}
+          {group.specialKnown && group.specialPending > 0 && (
+            <span className="sf-meta-item" data-tone="amber"><Hammer aria-hidden="true" />{group.specialPending} especiais pendentes</span>
+          )}
+        </div>
+      </div>
+    </li>
+  );
 }
 
-/** Botão + janela: qual pedido (e qual capa) fica pronto primeiro para a separação. */
-export default function SeparationForecastDialog({ clientLots = [], specials = null, specialsError = null, generalLotCode = '', onOpenLot, disabled = false, defaultOpen = false, onClose }) {
+const VIEWS = [['orders', 'Por pedido'], ['covers', 'Por capa (cliente)'], ['loads', 'Por carga']];
+
+/** Botão + janela: qual pedido, capa ou carga fica pronto primeiro para a separação. */
+export default function SeparationForecastDialog({
+  clientLots = [], specials = null, specialsError = null, generalLotCode = '', onOpenLot, disabled = false,
+  defaultOpen = false, onClose, loadsByLot = null, loadsLoading = false, loadsError = null, onRequestLoads, onRetryLoads,
+}) {
   const [open, setOpenState] = useState(defaultOpen);
   const setOpen = next => { setOpenState(next); if (!next) onClose?.(); };
   const [includeSpecial, setIncludeSpecial] = useState(true);
-  const [view, setView] = useState('orders');
+  const [view, setViewState] = useState('orders');
+  const setView = next => { setViewState(next); if (next === 'loads') onRequestLoads?.(); };
   const ranked = useMemo(() => (open ? forecastSeparationOrder(clientLots, specials, { includeSpecial }) : []), [open, clientLots, specials, includeSpecial]);
-  const covers = useMemo(() => (view === 'covers' ? groupByCover(ranked) : []), [view, ranked]);
+  const covers = useMemo(() => (view === 'covers' ? groupForecastByCover(ranked) : []), [view, ranked]);
+  const loads = useMemo(() => (view === 'loads' && loadsByLot ? groupForecastByLoad(ranked, loadsByLot) : []), [view, ranked, loadsByLot]);
+  const hasLoads = loads.some(group => group.key);
   const first = ranked[0];
+  const firstLoad = hasLoads ? loads[0] : null;
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)} disabled={disabled || !clientLots.length} className="rounded-xl gap-2 shrink-0 border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10">
-        <Trophy className="h-4 w-4" /> Qual pedido sai primeiro?
+      <Button variant="outline" onClick={() => setOpen(true)} disabled={disabled || !clientLots.length} className="rounded-xl gap-2 shrink-0">
+        <Trophy className="h-4 w-4" aria-hidden="true" /> Qual pedido sai primeiro?
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><PackageOpen className="h-5 w-5 text-emerald-600" /> Ordem prevista para a separação{generalLotCode ? ` · lote ${generalLotCode}` : ''}</DialogTitle>
-            <DialogDescription>
-              Simula a fila de cada célula com as peças restantes de todos os pedidos e o tempo por peça do acompanhamento.
-              É uma estimativa de tempo de produção, não de relógio: pausas, turnos e prioridades manuais mudam a ordem.
-            </DialogDescription>
+        <DialogContent className="leoflow-design-dialog separation-forecast max-h-[90dvh] max-w-3xl overflow-y-auto">
+          <DialogHeader className="sf-header">
+            <span className="sf-header-icon" aria-hidden="true"><PackageCheck /></span>
+            <div className="min-w-0">
+              <DialogTitle>Qual pedido sai primeiro?</DialogTitle>
+              <DialogDescription>
+                Ordem prevista para a separação{generalLotCode ? ` do lote ${generalLotCode}` : ''}. Simula a fila de cada célula com as peças que faltam;
+                é estimativa de tempo de produção, não de relógio.
+              </DialogDescription>
+            </div>
           </DialogHeader>
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Opções da previsão">
-            <Button size="sm" variant={includeSpecial ? 'default' : 'outline'} onClick={() => setIncludeSpecial(true)}>Pedido completo (com especiais)</Button>
-            <Button size="sm" variant={!includeSpecial ? 'default' : 'outline'} onClick={() => setIncludeSpecial(false)}>Só peças normais</Button>
-            <span className="mx-1 hidden w-px bg-border sm:block" />
-            <Button size="sm" variant={view === 'orders' ? 'secondary' : 'ghost'} onClick={() => setView('orders')}>Por pedido</Button>
-            <Button size="sm" variant={view === 'covers' ? 'secondary' : 'ghost'} onClick={() => setView('covers')}>Por capa (cliente)</Button>
-          </div>
-          {!includeSpecial && <p className="text-xs text-muted-foreground">Sem a marcenaria na conta: mostra quando as peças normais de cada pedido ficam prontas; as especiais seguem depois.</p>}
-          {specialsError && <p role="alert" className="text-xs text-rose-600">Não foi possível carregar as peças especiais agora; a ordem usa só as etapas.</p>}
-
-          {first && (
-            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">
-              🏁 <strong>Próximo a separar: pedido {first.lotCode}</strong>{first.customer ? ` (${first.customer})` : ''} — {etaText(first).toLowerCase()}.
-              {first.specialPending > 0 && ` Tem ${first.specialPending} peça(s) especial(is) pendente(s).`}
+          <div className="sf-controls">
+            <div className="sf-control">
+              <span className="sf-control-label" id="sf-count-label">Contar</span>
+              <div className="sf-segment" role="group" aria-labelledby="sf-count-label">
+                <button type="button" aria-pressed={includeSpecial} onClick={() => setIncludeSpecial(true)}>Pedido completo (com especiais)</button>
+                <button type="button" aria-pressed={!includeSpecial} onClick={() => setIncludeSpecial(false)}>Só peças normais</button>
+              </div>
             </div>
-          )}
+            <div className="sf-control">
+              <span className="sf-control-label" id="sf-view-label">Mostrar</span>
+              <div className="sf-segment" role="group" aria-labelledby="sf-view-label">
+                {VIEWS.map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+          {!includeSpecial && <p className="sf-note">Sem a marcenaria na conta: mostra quando as peças normais ficam prontas; as especiais seguem depois.</p>}
+          {specialsError && <p role="alert" className="sf-note" data-tone="rose">Não foi possível carregar as peças especiais agora; a ordem usa só as etapas.</p>}
 
-          {view === 'orders' ? (
-            <ol className="space-y-2" aria-label="Pedidos na ordem prevista">
-              {ranked.map(item => <OrderRow key={item.lotId} item={item} onOpen={onOpenLot ? lotId => { setOpen(false); onOpenLot(lotId); } : null} />)}
-            </ol>
-          ) : (
-            <ol className="space-y-2" aria-label="Capas na ordem prevista">
-              {covers.map((cover, index) => (
-                <li key={cover.customer} className={`rounded-xl border p-3 ${index === 0 ? 'border-emerald-500/40 bg-emerald-500/[0.06]' : 'border-border/60 bg-card'}`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="min-w-0 truncate text-sm font-extrabold">{MEDALS[index] || `${index + 1}º`} {cover.customer}</p>
-                    <Badge variant="outline" className={cover.ready ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700' : 'border-sky-500/30 bg-sky-500/10 text-sky-700'}>
-                      {cover.ready ? 'Capa pronta' : `≈ ${formatDuration(cover.etaMinutes)} de produção`}
-                    </Badge>
+          {view === 'loads' ? (
+            loadsError ? (
+              <div role="alert" className="sf-empty" data-tone="rose">
+                Não foi possível carregar as cargas do lote agora.
+                {onRetryLoads && <Button size="sm" variant="outline" onClick={onRetryLoads}>Tentar de novo</Button>}
+              </div>
+            ) : loadsLoading || !loadsByLot ? (
+              <p className="sf-empty" role="status"><Loader2 aria-hidden="true" className="sf-spin" />Carregando as cargas do lote…</p>
+            ) : !hasLoads ? (
+              <p className="sf-empty">Este lote não tem planilha de cargas no PCP. Use a visão por pedido ou por capa.</p>
+            ) : (
+              <>
+                {firstLoad && (
+                  <div className="sf-next" data-ready={firstLoad.ready || undefined}>
+                    <Truck aria-hidden="true" />
+                    <p><span className="sf-next-label">Primeira carga completa</span>
+                      <strong>{firstLoad.label}</strong> · {firstLoad.ready ? 'pronta para separar' : `≈ ${formatDuration(firstLoad.etaMinutes)} de produção`}</p>
                   </div>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {cover.orders.length} pedido(s): {cover.orders.map(order => order.lotCode).join(', ')}
-                    {cover.specialKnown && cover.specialPending > 0 ? <span className="text-amber-700"> · 🧩 {cover.specialPending} especiais pendentes</span> : null}
-                  </p>
-                </li>
-              ))}
-            </ol>
+                )}
+                <ol className="sf-list" aria-label="Cargas na ordem prevista">
+                  {loads.map((group, index) => <GroupRow key={group.key || 'sem-carga'} group={group} index={index} kind="loads" />)}
+                </ol>
+              </>
+            )
+          ) : (
+            <>
+              {first && (
+                <div className="sf-next" data-ready={first.ready || undefined}>
+                  {first.ready ? <CheckCircle2 aria-hidden="true" /> : <Clock3 aria-hidden="true" />}
+                  <p><span className="sf-next-label">Próximo a separar</span>
+                    <strong>Pedido {first.lotCode}</strong>{first.customer ? ` · ${first.customer}` : ''} · {etaText(first).toLowerCase()}
+                    {first.specialPending > 0 && ` · ${first.specialPending} especial(is) pendente(s)`}</p>
+                </div>
+              )}
+              {view === 'orders' ? (
+                <ol className="sf-list" aria-label="Pedidos na ordem prevista">
+                  {ranked.map(item => <OrderRow key={item.lotId} item={item} showSpecials={!specialsError} onOpen={onOpenLot ? lotId => { setOpen(false); onOpenLot(lotId); } : null} />)}
+                </ol>
+              ) : (
+                <ol className="sf-list" aria-label="Capas na ordem prevista">
+                  {covers.map((group, index) => <GroupRow key={group.key} group={group} index={index} kind="covers" />)}
+                </ol>
+              )}
+            </>
           )}
         </DialogContent>
       </Dialog>

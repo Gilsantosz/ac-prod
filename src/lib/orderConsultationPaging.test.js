@@ -60,14 +60,15 @@ describe('server-paginated consultation contracts',()=>{
   data.initial_page.revision=revision;data.initial_page.filtered_quantity=2;
   await expect(loadOrderConsultationInitial({kind:'general_lot',id:batch},sector)).rejects.toThrow('totais');
  });
- it('keeps not-found and closed-history results without an initial page',async()=>{
+ it('keeps not-found without an initial page and opens closed production with its page',async()=>{
   mocks.reply={data:{version:2,found:false,sector_id:sector,initial_missing:false,initial_page:null}};
   expect((await loadOrderConsultationInitial({kind:'general_lot',id:batch},sector)).initial_page).toBeNull();
   mocks.reply={data:{...base(),context:{kind:'general_lot',id:batch,record:{id:batch,production_closed_at:'2026-10-29T12:00:00Z'},lots:[],orders:[],batches:[]},
    summary_by_population:{original:summary(),replacement:summary()},missing_summary_by_population:null,official_import:null,
    initial_missing:false,initial_page:{...base(),rows:[],has_more:false,next_after:null,filtered_records:1,filtered_quantity:1}}};
   const closed=await loadOrderConsultationInitial({kind:'general_lot',id:batch},sector);
-  expect(closed.found).toBe(false);expect(closed.initial_page).toBeNull();
+  expect(closed.found).toBe(true);expect(closed.target.production_closed).toBe(true);
+  expect(closed.initial_page).toMatchObject({rows:[],filtered_records:1});
  });
  it('keeps UUID cursor order and tells subsequent pages to skip repeated exact totals',async()=>{
   const piece=n=>({id:id(n),traceability_code:String(100-n).padStart(8,'0'),piece_name:'RÉGUA 500X150.75X18MM',quantity:1,is_active:true,route_steps:['cut'],completed_steps:[],is_replacement:false});

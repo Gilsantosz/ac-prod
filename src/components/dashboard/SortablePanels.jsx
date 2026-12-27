@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import GridLayout, { useContainerWidth, verticalCompactor } from 'react-grid-layout';
-import { EyeOff, Columns2, Square, ArrowUp, ArrowDown, GripHorizontal, RotateCcw } from 'lucide-react';
+import { GripHorizontal } from 'lucide-react';
 import { buildPanelGrid, resizePanelWithKey, RESIZE_DIRECTIONS } from '@/lib/dashboardPanelLayout';
 import { ResizablePanelContext } from './PanelResponsiveContainer';
 import 'react-grid-layout/css/styles.css';
@@ -8,9 +8,14 @@ import 'react-resizable/css/styles.css';
 
 const directionNames = { n: 'superior', ne: 'superior direito', e: 'direita', se: 'inferior direito', s: 'inferior', sw: 'inferior esquerdo', w: 'esquerda', nw: 'superior esquerdo' };
 
-/** Moving uses the top grip; resizing uses the edges, leaving chart interactions free. */
+// Arraste pelo título do painel (ou pela alça, que só aparece ao navegar pelo teclado);
+// botões, links e campos dentro do painel nunca iniciam o arraste.
+const DRAG_HANDLE = '.panel-move-handle, .dashboard-panel-content :is(h2, h3)';
+const DRAG_CANCEL = '.panel-resize-handle, button:not(.panel-move-handle), a, input, select, textarea, summary, label, [role="button"]:not(.panel-move-handle)';
+
+/** Moving uses the panel title; resizing uses the edges, leaving chart interactions free. */
 export default function SortablePanels({
-  panels, order, sizes = {}, grid = {}, onReorder, onToggleHide, onToggleSize, onCommitGrid, onResetSize, editable = true, layoutOptions, fillHeight = false,
+  panels, order, sizes = {}, grid = {}, onReorder, onCommitGrid, editable = true, locked = false, layoutOptions, fillHeight = false,
 }) {
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
   const [keyboardMoving, setKeyboardMoving] = useState(null);
@@ -62,7 +67,7 @@ export default function SortablePanels({
     return <>
       <button type="button" className="panel-move-handle" aria-pressed={keyboardMoving === panel.id}
         aria-label={`Reposicionar ${title}. Pressione espaço e use as setas.`}
-        title="Arraste esta alça para mover o painel"
+        title="Arraste pelo título do painel ou use espaço e as setas"
         onKeyDown={event => {
           if (event.key === ' ' || event.key === 'Enter') {
             event.preventDefault(); setKeyboardMoving(value => value === panel.id ? null : panel.id);
@@ -71,28 +76,22 @@ export default function SortablePanels({
             event.preventDefault(); movePanel(index, index + (['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1));
           }
         }}><GripHorizontal aria-hidden="true" className="h-4 w-5" /></button>
-      <div className="panel-keyboard-controls" role="group" aria-label={`Controles de layout: ${title}`}>
-        <button type="button" aria-label={`Mover para cima: ${title}`} disabled={index === 0} onClick={() => movePanel(index, index - 1)}><ArrowUp aria-hidden="true" className="h-4 w-4" /></button>
-        <button type="button" aria-label={`Mover para baixo: ${title}`} disabled={index === ordered.length - 1} onClick={() => movePanel(index, index + 1)}><ArrowDown aria-hidden="true" className="h-4 w-4" /></button>
-        {onToggleSize && <button type="button" aria-label={`${sizes[panel.id] === 'half' ? 'Expandir' : 'Dividir'} largura: ${title}`} onClick={() => onToggleSize(panel.id)}>{sizes[panel.id] === 'half' ? <Square aria-hidden="true" className="h-4 w-4" /> : <Columns2 aria-hidden="true" className="h-4 w-4" />}</button>}
-        {onResetSize && <button type="button" aria-label={`Restaurar tamanho: ${title}`} onClick={() => onResetSize(panel.id)}><RotateCcw aria-hidden="true" className="h-4 w-4" /></button>}
-        {onToggleHide && <button type="button" aria-label={`Ocultar painel: ${title}`} onClick={() => onToggleHide(panel.id)}><EyeOff aria-hidden="true" className="h-4 w-4" /></button>}
-      </div>
     </>;
   };
 
-  return <div ref={containerRef} className="dashboard-resizable-grid">
-    {!editable || !mounted ? <div className="dashboard-panel-grid grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+  // Travado, o layout continua desenhado na grade salva, só sem mover nem redimensionar.
+  return <div ref={containerRef} className="dashboard-resizable-grid" data-locked={locked ? 'true' : undefined}>
+    {!editable || !mounted ? <div className="dashboard-panel-grid grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6" data-panel-count={ordered.length} style={{ '--panel-count': Math.max(1, Math.min(4, ordered.length)) }}>
       {ordered.map(panel => <div key={panel.id} data-panel-id={panel.id} data-panel-size={sizes[panel.id] === 'half' ? 'half' : 'full'} className={`dashboard-sortable-panel relative min-w-0 ${sizes[panel.id] === 'half' ? 'col-span-1' : 'col-span-1 md:col-span-2'}`}><div className="dashboard-panel-content"><ResizablePanelContext.Provider value={fillHeight}>{panel.node}</ResizablePanelContext.Provider></div></div>)}
     </div> : <GridLayout width={width} layout={layout} compactor={verticalCompactor}
       gridConfig={{ cols: mobile ? 1 : twoColumns ? 2 : 12, rowHeight: layoutOptions?.rowHeight ?? 20,
         margin: [layoutOptions?.gap ?? 12, layoutOptions?.gap ?? 12], containerPadding: [0, 0] }}
-      dragConfig={{ enabled: !responsive, handle: '.panel-move-handle', cancel: '.panel-resize-handle' }}
-      resizeConfig={{ enabled: true, handles: responsive ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
+      dragConfig={{ enabled: !responsive && !locked, handle: DRAG_HANDLE, cancel: DRAG_CANCEL }}
+      resizeConfig={{ enabled: !locked, handles: locked ? [] : responsive ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
       onDragStop={commit} onResizeStop={commit}>
       {ordered.map((panel, index) => <div key={panel.id} data-panel-id={panel.id} role="group" aria-label={`Painel ${panel.title || panel.id}`}
         className="dashboard-sortable-panel relative min-w-0">
-        {controls(panel, index)}
+        {!locked && controls(panel, index)}
         <div className="dashboard-panel-content"><ResizablePanelContext.Provider value={true}>{panel.node}</ResizablePanelContext.Provider></div>
       </div>)}
     </GridLayout>}

@@ -51,10 +51,13 @@ export default function PeopleImportDialog({
   const [employerId, setEmployerId] = useState("");
   const [sectorValue, setSectorValue] = useState("");
   const [endConvention, setEndConvention] = useState("");
-  const [confirmedSector, setConfirmedSector] = useState(false);
-  const [confirmedIdentifier, setConfirmedIdentifier] = useState(false);
-  const [confirmedFormulas, setConfirmedFormulas] = useState(false);
-  const [confirmedPreview, setConfirmedPreview] = useState(false);
+  // Ferramenta de apoio: importar no setor aberto já confirma o destino e o
+  // identificador de RH; colunas de senha/credencial continuam bloqueadas pela
+  // prévia, e a prévia mostra os valores das fórmulas antes de gravar.
+  const confirmedSector = true;
+  const confirmedIdentifier = true;
+  const confirmedFormulas = true;
+  const setConfirmedPreview = () => {};
   const [excluded, setExcluded] = useState(new Set());
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -428,58 +431,11 @@ export default function PeopleImportDialog({
                     </select>
                   </div>
                 )}
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-blue-600"
-                  disabled={busy}
-                  checked={confirmedSector}
-                  onChange={(event) => {
-                    setConfirmedSector(event.target.checked);
-                    setConfirmedPreview(false);
-                  }}
-                />
-                <span>
-                  Conferi o setor de destino: <strong>{scope?.name}</strong>. Os
-                  departamentos da fonte não serão convertidos automaticamente
-                  em LSM ou CS.
-                </span>
-              </label>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-blue-600"
-                  disabled={busy}
-                  checked={confirmedIdentifier}
-                  onChange={(event) => {
-                    setConfirmedIdentifier(event.target.checked);
-                    setConfirmedPreview(false);
-                  }}
-                />
-                <span>
-                  Confirmo que a coluna de identificação contém um identificador
-                  de RH, separado de senha ou matrícula usada para acesso.
-                </span>
-              </label>
-              {sheet.formulaCells?.length > 0 && (
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-blue-600"
-                    disabled={busy}
-                    checked={confirmedFormulas}
-                    onChange={(event) => {
-                      setConfirmedFormulas(event.target.checked);
-                      setConfirmedPreview(false);
-                    }}
-                  />
-                  <span>
-                    Conferi os valores de {sheet.formulaCells.length} células
-                    com fórmulas. O cálculo da planilha não homologará direitos
-                    nem saldos no LeoFlow.
-                  </span>
-                </label>
-              )}
+              <p className="text-sm text-muted-foreground">
+                Destino: setor <strong>{scope?.name}</strong>. Departamentos da fonte não viram LSM ou CS
+                automaticamente; colunas de senha ou matrícula de acesso são recusadas.
+                {sheet.formulaCells?.length > 0 && <> A planilha tem {sheet.formulaCells.length} células com fórmulas: a prévia mostra os valores que serão gravados.</>}
+              </p>
             </section>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm">
@@ -596,23 +552,10 @@ export default function PeopleImportDialog({
             {result ? (
               <ImportResult result={result} previewRows={preview.rows} />
             ) : (
-              <label className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm dark:border-blue-800 dark:bg-blue-950/40">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-blue-600"
-                  disabled={busy || !selectedRows.length}
-                  checked={confirmedPreview}
-                  onChange={(event) =>
-                    setConfirmedPreview(event.target.checked)
-                  }
-                />
-                <span>
-                  Conferi a prévia e autorizo gravar somente as{" "}
-                  <strong>{selectedRows.length}</strong> linhas selecionadas
-                  neste setor. Direitos e regras permanecem pendentes de
-                  validação.
-                </span>
-              </label>
+              <p className="text-sm text-muted-foreground">
+                Serão gravadas somente as <strong>{selectedRows.length}</strong> linhas selecionadas neste setor.
+                Direitos e regras continuam pendentes de validação.
+              </p>
             )}
           </>
         )}
@@ -635,7 +578,6 @@ export default function PeopleImportDialog({
               !preview ||
               !selectedRows.length ||
               selectedRows.length > 500 ||
-              !confirmedPreview ||
               !/^[a-f0-9]{64}$/i.test(source?.file_hash || "") ||
               !!result ||
               workspace.data?.permissions?.manage_hr_records !== true
@@ -647,7 +589,7 @@ export default function PeopleImportDialog({
             ) : (
               <Upload className="size-4" />
             )}
-            Importar selecionados
+            {selectedRows.length ? `Importar ${selectedRows.length} ${selectedRows.length === 1 ? 'linha' : 'linhas'} no setor ${scope?.name || 'atual'}` : 'Importar selecionados'}
           </Button>
         </DialogFooter>
       </DialogContent>

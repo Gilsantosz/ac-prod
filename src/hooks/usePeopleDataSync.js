@@ -18,10 +18,10 @@ export function usePeopleDataSync({ realtimeEnabled = true } = {}) {
       const next = getWorkspaceContext();
       return !disposed && next?.id === scope.id && next?.accountId === scope.accountId && next?.generation === scope.generation;
     };
-    const refresh = async () => {
+    const refresh = async (recoveryOnly = false) => {
       if (!current() || refreshing || document.visibilityState === 'hidden' || navigator.onLine === false) return;
       refreshing = true;
-      try { await invalidatePeopleQueries(client); } catch { /* Queries retain their own error and retry states. */ }
+      try { await invalidatePeopleQueries(client, { recoveryOnly: recoveryOnly === true }); } catch { /* Queries retain their own error and retry states. */ }
       finally { refreshing = false; }
     };
     const ownProfileChanged = () => { if (!current()) return; requestProfileRefresh(); void refresh(); };
@@ -45,7 +45,7 @@ export function usePeopleDataSync({ realtimeEnabled = true } = {}) {
           .subscribe();
       }
     } catch { /* Timed recovery also handles unavailable/missed Realtime events. */ }
-    const timer = window.setInterval(refresh, PEOPLE_SYNC_INTERVAL_MS);
+    const timer = window.setInterval(() => void refresh(true), PEOPLE_SYNC_INTERVAL_MS);
     window.addEventListener('storage', receive);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);

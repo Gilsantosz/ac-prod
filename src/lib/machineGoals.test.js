@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-import { buildMachineGoalAnalysis, effectiveMachineGoals, withMachineGoalFallback } from './machineGoals';
+import { buildMachineGoalAnalysis, cellShiftHours, effectiveMachineGoals, hoursFromCapacity, withMachineGoalFallback } from './machineGoals';
 import { buildDashboardGoalAnalysis } from './dashboardGoalAnalysis';
 
 const homag = 'm-homag', nanxing = 'm-nanxing';
@@ -41,5 +41,44 @@ describe('metas por máquina', () => {
   it('sem metas por máquina, as metas da célula não mudam', () => {
     const cellGoals = [{ id: 'c', date: '2026-07-27', cell_name: 'Bordo', shift: '1º Turno', metric_unit: 'meters', target: 3000 }];
     expect(withMachineGoalFallback(cellGoals, [], { startDate: '2026-11-13', endDate: '2026-11-14' })).toBe(cellGoals);
+  });
+  it('célula no modo por máquinas soma só as máquinas que produziram no turno e ignora a meta própria', () => {
+    const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
+    const machineGoals = [mgoal({ target: 1200 }), mgoal({ machine_id: nanxing, target: 800 }), mgoal({ shift: '2º Turno', target: 1000 })];
+    const cellGoals = [{ id: 'cell-1', date: '2026-07-27', cell_name: 'Bordo', shift: '1º Turno', metric_unit: 'meters', target: 9999 },
+      { id: 'corte', date: '2026-07-27', cell_name: 'Corte', shift: '1º Turno', metric_unit: 'sheets', target: 50 }];
+    const cells = [{ name: 'Bordo ', goal_mode: 'machines' }, { name: 'Corte', goal_mode: 'cell' }];
+    const goals = withMachineGoalFallback(cellGoals, machineGoals, range, { cells, entries: [entry({ produced: 300, edge_meters: 300 }), entry({ machine_id: nanxing, produced: 0, edge_meters: 0 })] });
+    expect(goals.some((goal) => goal.id === 'cell-1')).toBe(false);
+    expect(goals.some((goal) => goal.id === 'corte')).toBe(true);
+    expect(goals.filter((goal) => goal.from_machines).map((goal) => [goal.shift, goal.target, goal.from_machines])).toEqual([['1º Turno', 1200, 1]]);
+    expect(withMachineGoalFallback(cellGoals, machineGoals, range, { cells, entries: [] }).filter((goal) => goal.cell_name === 'Bordo')).toEqual([]);
+    const rows = buildMachineGoalAnalysis([entry({ produced: 300, edge_meters: 300 })], machineGoals, { period });
+    expect(rows.map((row) => [row.machine_id, row.status])).toEqual([[homag, 'active'], [nanxing, 'inactive']]);
+  });
+  it('célula no modo por máquinas sem nenhuma meta de máquina mantém a meta própria', () => {
+    const cellGoals = [{ id: 'bordo', date: '2026-07-27', cell_name: 'Bordo', shift: '1º Turno', metric_unit: 'meters', target: 5976 }];
+    const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
+    expect(withMachineGoalFallback(cellGoals, [], range, { cells: [{ name: 'Bordo', goal_mode: 'machines' }] })).toEqual(cellGoals);
+    expect(withMachineGoalFallback(cellGoals, [mgoal({ cell_name: 'Corte', machine_id: 'c1' })], range, { cells: [{ name: 'Bordo', goal_mode: 'machines' }] }).some((goal) => goal.id === 'bordo')).toBe(true);
+  });
+  it('turno desligado na Capacidade não ganha meta pela soma das máquinas, a não ser que tenha produção', () => {
+    const range = { startDate: '2026-11-13', endDate: '2026-11-14' };
+    const cells = [{ name: 'Bordo', shift_hours: { source: 'capacidade', shift1: 7.75, shift2: 7.75, shift3: 0 } }];
+    const machineGoals = [mgoal({ target: 1000 }), mgoal({ shift: '3º Turno', target: 1284 }), mgoal({ machine_id: nanxing, shift: '3º Turno', target: 1284 })];
+    const shifts = (options) => withMachineGoalFallback([], machineGoals, range, { cells, ...options }).map((goal) => [goal.shift, goal.target]);
+    expect(shifts()).toEqual([['1º Turno', 1000]]);
+    expect(shifts({ entries: [entry({ shift: '3º Turno' })] })).toEqual([['1º Turno', 1000], ['3º Turno', 2568]]);
+    expect(withMachineGoalFallback([], machineGoals, range).map((goal) => goal.shift)).toEqual(['1º Turno', '3º Turno']);
+    const [row] = buildMachineGoalAnalysis([entry()], machineGoals, { period, cells });
+    expect(row).toMatchObject({ target: 1000, shifts: 1 });
+  });
+  it('lê as horas da célula nos dois formatos e sabe quando vêm da Capacidade', () => {
+    expect(cellShiftHours({ shift_hours: { shift1: 7.75, shift3: 0 } }, '1º Turno')).toBe(7.75);
+    expect(cellShiftHours({ shift_hours: { shift1: 7.75, shift3: 0 } }, '3º Turno')).toBe(0);
+    expect(cellShiftHours({ shift_hours: { shift1: 7.75 } }, '2º Turno')).toBeNull();
+    expect(cellShiftHours({ hoursShift2: 7.3 }, '2º Turno')).toBe(7.3);
+    expect(cellShiftHours(undefined, '1º Turno')).toBeNull();
+    expect([hoursFromCapacity({ shift_hours: { source: 'capacidade' } }), hoursFromCapacity({ shift_hours: { shift1: 8 } })]).toEqual([true, false]);
   });
 });

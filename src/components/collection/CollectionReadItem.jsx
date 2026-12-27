@@ -10,6 +10,7 @@ import {
   collectionStateFromResult,
   isCollectionTerminalState,
 } from '@/lib/collectionStateMachine';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 const compactStatuses = {
   [COLLECTION_STATES.APPROVED]: ['Aprovada', 'green'],
@@ -70,8 +71,8 @@ export default function CollectionReadItem({
   const readingStage = formatStage(read.reading_stage_name || read.operation_name || read.result_payload?.route?.step_name || read.current_stage_name);
   const currentPieceStage = read.piece_current_stage ? formatStage(read.piece_current_stage) : null;
   const traceabilityCode = isReplacementEntry
-    ? (read.raw_value || read.result_payload?.barcode || read.traceability_code || 'Sem identificação')
-    : (read.traceability_code || read.raw_value || 'Sem identificação');
+    ? (stripReplacementSuffix(read.raw_value || read.result_payload?.barcode || read.traceability_code) || 'Sem identificação')
+    : (stripReplacementSuffix(read.traceability_code || read.raw_value) || 'Sem identificação');
 
   const formatHour = (isoString) => {
     try {

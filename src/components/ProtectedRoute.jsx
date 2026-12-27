@@ -3,7 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { Lock, ShieldAlert, ArrowLeft, LogOut } from 'lucide-react';
-import { canUserViewRoute, getDefaultLandingPage, getRouteAccess, isRouteOnStandby, permissionLabels } from '@/config/appRoutes';
+import { canUserViewRoute, getDefaultLandingPage, getRouteAccess, isRouteOnStandby, permissionLabels, resolveLandingPath } from '@/config/appRoutes';
 
 
 const DefaultFallback = () => (
@@ -42,7 +42,7 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
   if (standby || !canUserViewRoute(user, path)) {
     const landingPage = getDefaultLandingPage(user);
     const access = getRouteAccess(path);
-    if (landingPage && (standby || access.path === '/' || access.path === user?.default_page)) {
+    if (landingPage && (standby || access.path === '/' || access.path === resolveLandingPath(user?.default_page))) {
       return <Navigate to={landingPage} replace />;
     }
 

@@ -392,7 +392,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                         dataKey="value"
                       >
                         {metrics.sixMData.map((entry, index) => (
-                          <Cell key={entry.name} fill={`url(#${chartId}-6m-${index})`} />
+                          <Cell key={entry.name} fill={`url(#${chartId}-6m-${index})`} aria-label={`${entry.name}: ${entry.value}`} />
                         ))}
                       </Pie>
                       <Tooltip itemStyle={chartTooltipText} contentStyle={{ backgroundColor: 'hsl(var(--card))', color: 'hsl(var(--foreground))', borderColor: 'hsl(var(--border))', borderRadius: '12px', fontSize: '12px' }} />

@@ -14,6 +14,8 @@ import RfidReadinessPanel from '@/components/traceability/RfidReadinessPanel';
 import OccurrenceQuickDialog from '@/components/entry/OccurrenceQuickDialog';
 import CollectionQueuePanel from '@/components/entry/CollectionQueuePanel';
 import { useAuth } from '@/lib/AuthContext';
+import { canRejectPieces, REJECTION_BLOCKED_HINT } from '@/lib/qualityRejectionAccess';
+import { withPieceSpecs } from '@/lib/collectionPieceSpecs';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
 import { useCollectionQueue } from '@/hooks/useCollectionQueue';
 import {
@@ -45,6 +47,7 @@ import CollectionIdlePrompt from '@/components/collection/CollectionIdlePrompt';
 import CollectionFullscreenKiosk from '@/components/collection/CollectionFullscreenKiosk';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
 import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
+import CollectionAbsenceNotice from '@/components/collection/CollectionAbsenceNotice';
 import { collectionFeedbackMessage, hasCollectionLotIdentity, mergeCollectionFeedback, normalizeCollectionFeedback, resolveCollectionLotContext, restoreCollectionFeedback } from '@/lib/collectionFeedback';
 import CollectionVolumeEntryPanel from '@/components/collection/CollectionVolumeEntryPanel';
 import CollectionErrorBoundary from '@/components/ui/CollectionErrorBoundary';
@@ -68,55 +71,35 @@ import {
 import { applyCollectionTerminalResultToCache, collectionSnapshotIsBehindDecision, collectionSnapshotMatchesPendingLot, preserveCollectionSnapshotIdentity } from '@/lib/collectionLocalProjection';
 import { resolveCollectionSnapshotAfterLocalUpdates, scheduleCollectionCounterReconciliation } from '@/hooks/collectionCounterReconciliation';
 import { useCollectionLotKpiReconciliation } from '@/hooks/useCollectionLotKpiReconciliation';
+import { currentShiftName, officialShiftTimes } from '@/lib/shiftClock';
 import '@/styles/operations-workspace.css';
 
 const COLLECTION_STATUS_TOAST_ID = 'collection-live-status';
 const COLLECTION_SAFETY_RECONCILIATION_MIN_MS = 60_000;
 const COLLECTION_SAFETY_RECONCILIATION_JITTER_MS = 30_000;
 
-function currentShift() {
-  const hour = new Date().getHours();
-  if (hour >= 6 && hour < 14) return '1º Turno';
-  if (hour >= 14 && hour < 22) return '2º Turno';
-  return '3º Turno';
-}
-
 function getShiftRange(shift, reference = new Date(), startTime = null, endTime = null) {
+  // Sem horário no cadastro do operador, vale a jornada oficial do turno.
+  if (!startTime || !endTime) {
+    const official = officialShiftTimes(shift) || officialShiftTimes('3º Turno');
+    startTime = official.start;
+    endTime = official.end;
+  }
   const start = new Date(reference);
   const end = new Date(reference);
+  const [sH, sM] = String(startTime).split(':').map(Number);
+  const [eH, eM] = String(endTime).split(':').map(Number);
+  start.setHours(sH || 0, sM || 0, 0, 0);
+  end.setHours(eH || 0, eM || 0, 0, 0);
 
-  if (startTime && endTime) {
-    const [sH, sM] = String(startTime).split(':').map(Number);
-    const [eH, eM] = String(endTime).split(':').map(Number);
-    
-    start.setHours(sH || 0, sM || 0, 0, 0);
-    end.setHours(eH || 0, eM || 0, 0, 0);
-
-    // Turnos que viram a noite (ex: 22:00 até 06:00)
-    if (end <= start) {
-      if (reference.getHours() < (eH || 0)) {
-        start.setDate(start.getDate() - 1);
-      } else {
-        end.setDate(end.getDate() + 1);
-      }
+  // Turnos que viram a noite (ex.: 21:45 até 06:30): antes da saída, o turno começou ontem.
+  if (end <= start) {
+    if (reference.getHours() * 60 + reference.getMinutes() < (eH || 0) * 60 + (eM || 0)) {
+      start.setDate(start.getDate() - 1);
+    } else {
+      end.setDate(end.getDate() + 1);
     }
-    return { dateFrom: start.toISOString(), dateTo: end.toISOString() };
   }
-
-  if (shift === '1º Turno') {
-    start.setHours(6, 0, 0, 0);
-    end.setHours(14, 0, 0, 0);
-  } else if (shift === '2º Turno') {
-    start.setHours(14, 0, 0, 0);
-    end.setHours(22, 0, 0, 0);
-  } else {
-    if (reference.getHours() < 6) start.setDate(start.getDate() - 1);
-    start.setHours(22, 0, 0, 0);
-    end.setTime(start.getTime());
-    end.setDate(end.getDate() + 1);
-    end.setHours(6, 0, 0, 0);
-  }
-
   return { dateFrom: start.toISOString(), dateTo: end.toISOString() };
 }
 
@@ -150,6 +133,8 @@ function mergeCanonicalPiece(previous, traceability) {
 
 export default function TraceabilityCollection({ embedded = false, onChangeOperator }) {
   const { user } = useAuth();
+  // O banco só aceita reprovação de quem gerencia a Qualidade; a tela segue a mesma regra.
+  const canRejectPiece = canRejectPieces(user);
   const { session: opSession, setContext: setOpSessionContext } = useOperatorSession();
   const { activeCells, isLoading: cellsLoading } = useCells();
   const queryClient = useQueryClient();
@@ -346,7 +331,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     || null
   ), [displayCells, cellName]);
 
-  const [shift, setShift] = useState(() => opSession?.shift || currentShift());
+  const [shift, setShift] = useState(() => opSession?.shift || currentShiftName());
   const [machine, setMachine] = useState(() => confirmedContext
     ? { id: confirmedContext.machineId, name: confirmedContext.machineName }
     : null);
@@ -423,10 +408,12 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
   ].join(':');
   activeCollectionScopeRef.current = activeCollectionScope;
   const { events: selectedPieceEvents, loading: loadingPieceEvents,
-    refresh: refreshSelectedPieceTraceability, installReadings: installCanonicalPieceReadings } = useCollectionPieceTraceability({
+    refresh: refreshSelectedPieceTraceability, installReadings: installCanonicalPieceReadings,
+    canonicalPiece: selectedPieceCanonical } = useCollectionPieceTraceability({
     piece: selectedPiece, selectionIntent: traceSelectionIntent, refreshSignal: refreshReadsSignal,
     scope: activeCollectionScope,
   });
+  const selectedPieceWithSpecs = useMemo(() => withPieceSpecs(selectedPiece, selectedPieceCanonical), [selectedPiece, selectedPieceCanonical]);
   const selectPieceAutomatically = useCallback((piece, eventId) => {
     const target = piece?.id || piece?.piece_uid || null;
     setSelectedPiece(piece);
@@ -449,9 +436,11 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         : { id: confirmedContext.machineId, name: confirmedContext.machineName }));
       return;
     }
-    if (displayMachines.length === 1) {
+    // Com mais de uma célula liberada, quem escolhe o posto é o operador: a máquina única não
+    // confirma a célula sozinha (a confirmação fixa o posto até "Trocar operador").
+    if (displayMachines.length === 1 && displayCells.length <= 1) {
       setMachine(displayMachines[0]);
-    } else if (displayMachines.length > 1) {
+    } else if (displayMachines.length >= 1) {
       const savedId = sessionStorage.getItem(`selected-machine-id-${getWorkspaceContext()?.id || 'legacy'}-${cellName}`);
       const savedMachine = displayMachines.find(m => m.id === savedId);
       if (savedMachine) {
@@ -462,7 +451,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     } else {
       setMachine(null);
     }
-  }, [displayMachines, cellName, confirmedContext?.machineId, confirmedContext?.machineName]);
+  }, [displayMachines, displayCells.length, cellName, confirmedContext?.machineId, confirmedContext?.machineName]);
 
   const {
     contextReady: collectionContextReady,
@@ -475,6 +464,16 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     machineId: selectedMachineId,
     setContext: setOpSessionContext,
   });
+
+  // "Trocar operador / equipe": a próxima sessão escolhe o posto de novo. A máquina lembrada
+  // reabria o posto já confirmado na última célula, sem dar chance de mudar.
+  const handleChangeOperator = () => {
+    try {
+      const prefix = `selected-machine-id-${getWorkspaceContext()?.id || 'legacy'}-`;
+      Object.keys(sessionStorage).filter((key) => key.startsWith(prefix)).forEach((key) => sessionStorage.removeItem(key));
+    } catch { /* armazenamento indisponível */ }
+    onChangeOperator?.();
+  };
 
   const handleMachineChange = (selected) => {
     if (confirmedContext) return;
@@ -579,6 +578,10 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     shiftProduced: shiftKpisUpdatedAt
       ? (Number(shiftKpis.approved) || 0) + (Number(shiftKpis.rejected) || 0)
       : '—',
+    shiftUnitLabel: shiftKpis.metric_unit_label || kpis.metric_unit_label || null,
+    shiftQuantity: shiftKpisUpdatedAt ? shiftKpis.approved_quantity ?? null : null,
+    shiftGoal: shiftKpisUpdatedAt ? shiftKpis.shift_goal ?? null : null,
+    shiftOffShift: shiftKpis.off_shift === true,
   };
   const activeGeneralLots = Array.isArray(kpis.active_general_lots) ? kpis.active_general_lots : [];
   // O snapshot e a projeção do ACK mantêm este contexto alinhado. Preferi-lo
@@ -1264,7 +1267,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           <span className="lf-collection-connection" data-online={collectionOnline} title={collectionOnline ? 'Conexão ativa' : 'Leituras locais preservadas'}>
             {collectionOnline ? <Wifi size={16} aria-hidden="true" /> : <WifiOff size={16} aria-hidden="true" />}{collectionOnline ? 'Online' : 'Offline'}
           </span>
-          {onChangeOperator && <Button type="button" variant="outline" onClick={onChangeOperator}><Users aria-hidden="true" />Trocar operador / equipe</Button>}
+          {onChangeOperator && <Button type="button" variant="outline" onClick={handleChangeOperator}><Users aria-hidden="true" />Trocar operador / equipe</Button>}
           <Button type="button" variant="outline" className="lf-collection-stop" onClick={() => setDowntimeDialogOpen(true)}><AlertTriangle aria-hidden="true" />Registrar parada</Button>
           <Button type="button" className="lf-open-focus" onClick={() => setKioskOpen(true)}><Maximize2 aria-hidden="true" />Modo Foco</Button>
         </div>
@@ -1284,6 +1287,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
       )}
 
       {!embedded && <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />}
+      {opSession?.session_id && <CollectionAbsenceNotice session={opSession} />}
       {/* Contexto de coleta (célula, máquina, turno, operador) */}
       <div className="lf-collection-context lf-panel grid gap-3 border border-border/70 bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className={`lf-context-field flex-1 ${embedded ? '' : 'space-y-1.5'}`}>
@@ -1402,7 +1406,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           onCreateOccurrence={handleOpenReadingOccurrence}
           onOpenTraceability={handleOpenTraceabilityDrawer}
           refreshSignal={refreshReadsSignal}
-          canReject
+          canReject={canRejectPiece}
           realtimeEnabled={false}
           periodicReconciliationEnabled={false}
           localResultGenerationRef={collectionSnapshotGenerationRef}
@@ -1465,6 +1469,10 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           {shiftKpisUpdatedAt ? <TraceabilityKpiCards compact={embedded} kpis={{
             ...kpis,
             ...shiftKpis,
+            // The shift reports the unit of the cell it collected; before the
+            // first read of the shift, the station's own unit is used.
+            metric_unit: shiftKpis.metric_unit || kpis.metric_unit,
+            metric_unit_label: shiftKpis.metric_unit_label || kpis.metric_unit_label,
             total: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
             produced_this_shift: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
           }} /> : <p className="text-sm text-muted-foreground">Indicadores do turno aguardando confirmação do servidor.</p>}
@@ -1487,7 +1495,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             onCreateOccurrence={handleOpenReadingOccurrence}
             onOpenTraceability={handleOpenTraceabilityDrawer}
             refreshSignal={refreshReadsSignal}
-            canReject={true}
+            canReject={canRejectPiece}
             realtimeEnabled={false}
             periodicReconciliationEnabled={false}
             localResultGenerationRef={collectionSnapshotGenerationRef}
@@ -1497,7 +1505,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         <div className="h-full">
           <CollectionPieceDetailPanel
             compact={embedded}
-            piece={selectedPiece}
+            piece={selectedPieceWithSpecs}
             events={selectedPieceEvents}
             loading={loadingPieceEvents}
             onReject={handleOpenRejectModal}
@@ -1505,7 +1513,8 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             onOpenDetails={canUserViewRoute(user, '/consulta-pedidos') ? piece => setDetailPieceId(piece.id) : undefined}
             onRefresh={() => { refreshSelectedPieceTraceability({ refreshSignalWillChange: true }); setRefreshReadsSignal(prev => prev + 1); }}
             onReplacement={handleRequestReplacement}
-            canReject={true}
+            canReject={canRejectPiece}
+            rejectBlockedHint={canRejectPiece ? '' : REJECTION_BLOCKED_HINT}
           />
         </div>
       </div>
@@ -1547,7 +1556,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         open={traceabilityOpen}
         onOpenChange={setTraceabilityOpen}
         pieceCode={traceabilityCodeForDrawer}
-        canReject={true}
+        canReject={canRejectPiece}
         onReject={handleOpenRejectModal}
       />
 
@@ -1608,6 +1617,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           idlePrompt={idlePrompt}
           selectedPiece={selectedPiece}
           onSelectPiece={selectPieceByUser}
+          canReject={canRejectPiece}
           handleOpenRejectModal={handleOpenRejectModal}
           handleOpenReadingOccurrence={handleOpenReadingOccurrence}
           handleOpenTraceabilityDrawer={handleOpenTraceabilityDrawer}

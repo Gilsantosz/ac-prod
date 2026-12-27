@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LotTimeline from './LotTimeline';
 
-const state = vi.hoisted(() => ({ events: [], readings: [], external: [], error: null, context: { id: 'sector-a', generation: 1 } }));
+const state = vi.hoisted(() => ({ events: [], readings: [], profiles: [], selects: [], external: [], error: null, context: { id: 'sector-a', generation: 1 } }));
 const fetchExternal = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/externalPackagingHistory', () => ({ fetchExternalPackagingHistory: fetchExternal }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({
@@ -11,8 +11,8 @@ vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({
 }));
 vi.mock('@/hooks/useTraceability', () => ({ KANBAN_STAGES: [{ code: 'packaging', label: 'Embalagem', color: 'text-green-500' }] }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {
-  from: table => { const query = { select: () => query, eq: () => query, order: () => query,
-    abortSignal: async () => ({ data: table === 'lot_step_events' ? state.events : state.readings, error: null }) }; return query; },
+  from: table => { const query = { select: columns => { state.selects.push([table, columns]); return query; }, eq: () => query, in: () => query, order: () => query,
+    abortSignal: async () => ({ data: table === 'lot_step_events' ? state.events : table === 'profiles' ? state.profiles : state.readings, error: null }) }; return query; },
 } }));
 const externalEvent = {
   id: 'external-packaging-1', event_type: 'external_reconciliation', event_label: 'Conclusão por conciliação externa',
@@ -20,7 +20,7 @@ const externalEvent = {
   notes: 'Arquivo faltantes.csv: embalagem confirmada; etapas anteriores inferidas. Não representa coleta de operador.',
 };
 beforeEach(() => {
-  cleanup(); state.events = []; state.readings = []; state.external = []; state.error = null;
+  cleanup(); state.events = []; state.readings = []; state.profiles = []; state.selects = []; state.external = []; state.error = null;
   state.context = { id: 'sector-a', generation: 1 };
   fetchExternal.mockImplementation(async () => { if (state.error) throw state.error; return state.external; });
 });
@@ -32,6 +32,16 @@ const show = () => {
   fireEvent.click(screen.getByRole('button', { name: /15937/ }));
 };
 describe('LotTimeline external evidence', () => {
+  it('carrega eventos sem junção com profiles e mostra o nome de quem registrou', async () => {
+    state.events = [{ id: 'ev-1', lot_id: 'lot-1', step_code: 'packaging', event_type: 'block', notes: 'Lote bloqueado: falta peça',
+      user_id: 'user-1', quantity: 0, created_at: '2026-10-17T12:00:00Z' }];
+    state.profiles = [{ id: 'user-1', name: 'Maria Operadora', role: 'operator' }];
+    show();
+    expect(await screen.findByText('Lote bloqueado: falta peça')).toBeInTheDocument();
+    expect(await screen.findByText('Maria Operadora')).toBeInTheDocument();
+    expect(state.selects).toContainEqual(['lot_step_events', '*']);
+    expect(screen.queryByText(/Histórico incompleto/)).not.toBeInTheDocument();
+  });
   it('retira detalhes em cache quando o lote sai da rastreabilidade ativa', async () => {
     state.external = [externalEvent];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

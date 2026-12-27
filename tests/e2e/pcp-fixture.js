@@ -1,5 +1,11 @@
 import {expect} from 'playwright/test';
 import {randomUUID} from 'node:crypto';
+
+// O site publicado usa o Supabase self-hosted (srv2241651.hstgr.cloud) desde a virada de 05/12/2026; os builds de
+// teste continuam no host antigo. Os testes que rodam contra leoflow.net precisam simular os dois.
+export const BACKEND_HOSTS = ['uozuzdfvnufsjsonswag.supabase.co', 'srv2241651.hstgr.cloud'];
+export const isBackendHost = host => host.endsWith('.supabase.co') || BACKEND_HOSTS.includes(host);
+export const BACKEND_WEBSOCKET = /supabase\.co|srv2241651\.hstgr\.cloud/;
 const crypto={randomUUID};
 export const PCP_BATCH='11111111-1111-4111-8111-111111111111';
 export const PCP_MACHINE='44444444-4444-4444-8444-444444444444';
@@ -22,9 +28,9 @@ export async function pcpFixture(page) {
     app_metadata: { provider: 'email' }, user_metadata: {}, created_at: new Date().toISOString() };
   const profile = { id: ADMIN, email: user.email, name: 'Administrador de teste', role: 'admin', active: true, permissions: {} };
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
-  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ iss:'https://uozuzdfvnufsjsonswag.supabase.co/auth/v1',aud:'authenticated',iat:Math.floor(Date.now()/1000),sub: ADMIN, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.c3ludGhldGljLXNpZ25hdHVyZQ`;
-  const state = {allowed:sectors,requests:[],delayLSM:null,legacyCells:false,plans:new Map(),failOrders:false,mutations:[],audits:[]};
-  await page.route('**://*.supabase.co/**', async (route) => {
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ iss:'https://uozuzdfvnufsjsonswag.supabase.co/auth/v1',aud:'authenticated',iat:Math.floor(Date.now()/1000),sub: ADMIN, session_id: 'fixture-session', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.c3ludGhldGljLXNpZ25hdHVyZQ`;
+  const state = {allowed:sectors,requests:[],delayLSM:null,legacyCells:false,plans:new Map(),failOrders:false,mutations:[],audits:[],activityEvents:[]};
+  await page.route(url => isBackendHost(url.hostname), async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const name = url.pathname.split('/').pop();
@@ -38,6 +44,12 @@ export async function pcpFixture(page) {
       if (name === 'user') return respond(user);
       return respond({}, 204);
     }
+    if (name === 'record_client_activity_v1') {
+      const event = req.postDataJSON().p_event;
+      state.activityEvents.push({ event, sector: id });
+      return respond({ id: event.id, confirmed: true });
+    }
+    if (name === 'list_recent_browser_activity_v1') return respond([]);
     if (name === 'list_sectors_v1') return respond(state.allowed);
     if (name === 'get_sector_access_status_v1') return respond({ enforced: true, can_manage: true });
     if (name === 'get_workspace_release_v1') return respond({ version: 1, scoped_relations: ['operators', 'cells', 'production_entries'] });

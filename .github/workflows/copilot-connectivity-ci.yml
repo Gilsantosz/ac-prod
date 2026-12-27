@@ -24,7 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Regressões de autenticação, pesquisa e privacidade
-        run: node --test tests/ai/copilot.node-check.mjs tests/ai/copilot-web.node-check.mjs tests/ai/copilot-publication-workflow.node-check.mjs
+        run: node --test tests/ai/copilot.node-check.mjs tests/ai/copilot-web.node-check.mjs tests/ai/copilot-publication-workflow.node-check.mjs tests/ai/copilot-battery.node-check.mjs
       - name: Bloqueio de pesquisa externa e sigilo sem rede
         run: node --test tests/ai/copilot.node-check.mjs
       - run: npm ci

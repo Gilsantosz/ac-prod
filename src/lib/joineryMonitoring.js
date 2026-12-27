@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { isCommonMaranelloCrosspiece } from './orderConsultationModel.mjs';
 
 const isJoinery = (step) => ['joinery', 'marcenaria'].includes(String(step || '').trim().toLowerCase());
 
@@ -29,5 +30,6 @@ export async function fetchJoineryLotPieces({ lotId, pieceIds = [] }) {
     pieces.push(...(data || []));
     if (!data || data.length < 500) break;
   }
-  return pieces.filter((piece) => isJoinery(piece.current_stage) || piece.manual_joinery || [...(piece.route_steps || []), ...(piece.completed_steps || [])].some(isJoinery));
+  return pieces.filter((piece) => !isCommonMaranelloCrosspiece(piece)
+    && (isJoinery(piece.current_stage) || piece.manual_joinery || [...(piece.route_steps || []), ...(piece.completed_steps || [])].some(isJoinery)));
 }

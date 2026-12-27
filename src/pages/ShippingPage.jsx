@@ -23,6 +23,7 @@ import {
   getShipmentProgress
 } from '@/lib/shipmentService';
 import { Label } from '@/components/ui/label';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 // Função para gerar feedback sonoro nativo via Web Audio API
 const playBeep = (type) => {
@@ -297,7 +298,7 @@ export default function ShippingPage({ readOnly = true }) {
   // Listagem de volumes e peças para o checklist
   const volumes = progress?.items || [];
   const missingVolumes = volumes.filter(v => !['scanned', 'exception'].includes(v.status));
-  const itemCode = item => item.packing_volumes?.volume_code || item.traceability_code || item.production_pieces?.piece_uid || 'Sem código';
+  const itemCode = item => item.packing_volumes?.volume_code || stripReplacementSuffix(item.traceability_code || item.production_pieces?.piece_uid) || 'Sem código';
 
   const scopeTabs = (
       <div className="standby-operation-tabs">

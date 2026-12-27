@@ -78,3 +78,16 @@ A equivalência exige o mesmo lote geral e pedido, cliente e descrição complet
 O plano soma as quantidades antes de expandir unidades, respeita o limite global e impede que uma unidade satisfaça duas solicitações. Referências individuais são preservadas; um grupo que se sobrepõe a uma referência unitária do mesmo arquivo exige revisão explícita, em vez de contar a unidade duas vezes. A alocação dos equivalentes é determinística e auditada. Peças com embalagem/expedição já concluída não podem ser escolhidas como faltantes lógicas; quantidade maior que o saldo elegível exige correção. Bloqueios, reposições e qualidade continuam sujeitos às verificações canônicas.
 
 As decisões guardam quantidade da linha, unidade alocada e contexto do grupo, incluindo população, faltantes solicitadas e critério da escolha. O complemento pertencente ao grupo também recebe esse contexto. Nenhum código individual é apresentado como observado pelo CSV: o histórico registra comprovação agregada e identidade unitária não comprovada. Na evidência por ID, `proven=false` inclui a embalagem. As contagens conciliadas não se convertem em leituras de coletor, produção de operador ou OEE.
+
+## Divergência de cliente autorizada por supervisor ou administrador — 07/12/2026
+
+Quando a peça é identificada com segurança (código de barras exato, ou lote + pedido + Item único/grupo com a mesma descrição) e **somente o cliente** do arquivo difere do cliente do PCP, a prévia continua bloqueada, mas mostra o bloco **Divergência de cliente** com cada linha: pedido, peça, cliente no arquivo e cliente no PCP.
+
+Para aceitar, um supervisor ou administrador ativo digita o próprio e-mail, a senha e uma justificativa (mínimo 10 caracteres) na tela do operador:
+
+1. A senha vai somente ao Auth, num login isolado em memória (`createIsolatedAuthClient`); a sessão do operador não muda e o login do supervisor é revogado logo após (`signOut({ scope: 'local' })`). A senha não passa pelo PostgreSQL.
+2. `authorize_external_packaging_customer_divergence_v1` só aceita o JWT de um perfil `supervisor` ou `admin` ativo, com acesso ao setor e ao lote, e com login por senha feito há no máximo 5 minutos (claim `amr`). Confere que o cliente do PCP ainda é o mostrado na prévia.
+3. A autorização é gravada em `private.external_packaging_customer_authorizations` (quem pediu, quem autorizou, papel, justificativa, data) e em `system_audit_logs` (`external_packaging.customer_divergence_authorized`).
+4. O operador recalcula a prévia com a própria sessão. O planejador aceita a linha e grava na decisão a evidência (`customer_authorization_id`, clientes, autorizador e justificativa).
+
+A autorização vale para o par exato peça + cliente do arquivo + cliente do PCP neste lote: novos arquivos do mesmo lote com a mesma divergência passam sem nova senha. Outro cliente, outra peça, descrição divergente ou cliente do PCP alterado voltam a bloquear. Teste isolado: `node tests/external-reconciliation/customer-divergence-database.mjs`.

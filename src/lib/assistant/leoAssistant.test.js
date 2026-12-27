@@ -5,7 +5,10 @@ const mocks = vi.hoisted(() => ({
   consultation: vi.fn(), operational: vi.fn(), isOperational: vi.fn(),
   production: vi.fn(), isProduction: vi.fn(), classify: vi.fn(),
   fetchLot: vi.fn(), fetchProduction: vi.fn(), piece: vi.fn(),
+  conversation: vi.fn(), workspace: vi.fn(),
 }));
+vi.mock('@/lib/ai/aiConversationService', () => ({ askConversation: mocks.conversation }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: mocks.workspace }));
 vi.mock('@/lib/ai/aiConsultationSearchService', () => ({ answerConsultationQuestion: mocks.consultation }));
 vi.mock('@/lib/ai/aiPromptService', () => ({ askOperationalCopilot: mocks.operational, isOperationalAiQuestion: mocks.isOperational }));
 vi.mock('@/lib/ai/aiProductionSearchService', () => ({ answerProductionQuestion: mocks.production, isProductionSearchQuestion: mocks.isProduction }));
@@ -24,6 +27,8 @@ beforeEach(() => {
   mocks.isProduction.mockReturnValue(false);
   mocks.classify.mockReturnValue('greeting');
   mocks.piece.mockResolvedValue(null);
+  mocks.workspace.mockReturnValue(null);
+  mocks.conversation.mockReset();
 });
 
 describe('Encaminhamento do assistente Leo', () => {
@@ -97,5 +102,31 @@ describe('Encaminhamento do assistente Leo', () => {
     mocks.classify.mockReturnValue('greeting');
     await askLeoAssistant('Quantas peças produzimos hoje?', { user: { id: 'u' } });
     expect(mocks.piece).not.toHaveBeenCalled();
+  });
+});
+
+describe('Perguntas que os atalhos não resolvem', () => {
+  const SECTOR = 'e36fd6d0-6024-448c-97d3-cdf21d98bf0d';
+  it('continuação "qual deles pode acabar primeiro?" vai ao agente com o histórico do setor aberto', async () => {
+    mocks.workspace.mockReturnValue({ id: SECTOR });
+    mocks.conversation.mockResolvedValue({ content: 'O lote 16033 termina primeiro: falta 1 peça.' });
+    const history = [{ role: 'assistant', content: 'Lotes em andamento: 16033 (99,9%), 16075 (93,3%)' }];
+    const answer = await askLeoAssistant('qual deles pode acabar primeiro?', { user: { id: 'u' }, history });
+    expect(mocks.consultation).not.toHaveBeenCalled();
+    expect(mocks.conversation).toHaveBeenCalledWith('qual deles pode acabar primeiro?', expect.objectContaining({ includeData: true, sectorId: SECTOR, history }));
+    expect(answer.content).toMatch(/16033/);
+  });
+  it('pergunta não reconhecida usa o agente em vez do texto fixo quando há setor', async () => {
+    mocks.workspace.mockReturnValue({ id: SECTOR });
+    mocks.classify.mockReturnValue('unknown');
+    mocks.conversation.mockResolvedValue({ content: 'Resposta do agente.' });
+    const answer = await askLeoAssistant('como anda a semana?', { user: { id: 'u' } });
+    expect(answer.content).toBe('Resposta do agente.');
+  });
+  it('sem setor aberto mantém o texto de ajuda e não chama a IA', async () => {
+    mocks.classify.mockReturnValue('unknown');
+    const answer = await askLeoAssistant('como anda a semana?', { user: { id: 'u' } });
+    expect(mocks.conversation).not.toHaveBeenCalled();
+    expect(answer.content).toMatch(/Consigo responder/);
   });
 });

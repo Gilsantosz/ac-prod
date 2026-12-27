@@ -20,8 +20,8 @@ let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks += 1; };
 const eq = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks += 1; };
 
-const MIGRATION = 'supabase/migrations/20261115060000_collection_generated_label_code_v1.sql';
-const ROLLBACK = 'supabase/rollbacks/20261115060000_collection_generated_label_code_v1.sql';
+const MIGRATION = 'supabase/migrations/20261227040000_collection_generated_label_code_v1.sql';
+const ROLLBACK = 'supabase/rollbacks/20261227040000_collection_generated_label_code_v1.sql';
 const PROD_8_DIGIT_PROSRC_MD5 = 'cae5b6c40b247f61e3f82d69daeccfb1';
 const A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const uid = '00000000-0000-0000-0000-000000000002';

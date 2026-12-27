@@ -59,22 +59,41 @@ describe('MES dashboard data', () => {
     await expect(fetchMesAlertPage({ rpc: () => query })).rejects.toThrow('ocorrências completas');
   });
 
-  it('counts every authorized active alert without downloading or filtering a capped list', async () => {
+  it('counts every authorized active alert with the dedicated count, without downloading the list', async () => {
+    const counted = { abortSignal: vi.fn(() => counted), then: done => done({ data: 1205, error: null }) };
+    const client = { rpc: vi.fn(() => counted) };
+    expect(await fetchActiveAlertCount(client)).toBe(1205);
+    expect(client.rpc).toHaveBeenCalledTimes(1);
+    expect(client.rpc).toHaveBeenCalledWith('get_active_mes_alert_count_v1');
+    counted.then = done => done({ data: null, error: null });
+    await expect(fetchActiveAlertCount(client)).rejects.toThrow('confirmar');
+    counted.then = done => done({ data: null, error: { code: '57014', message: 'timeout' } });
+    await expect(fetchActiveAlertCount(client)).rejects.toMatchObject({ code: '57014' });
+  });
+
+  it('falls back to the exact list count while the database does not have the dedicated count', async () => {
+    const missing = { then: done => done({ data: null, error: { code: 'PGRST202', message: 'not found' } }) };
     const q = { select: vi.fn(() => q), then: done => done({ count: 1205 }) };
-    const client = { rpc: vi.fn(() => q) };
+    const client = { rpc: vi.fn(name => name === 'get_active_mes_alert_count_v1' ? missing : q) };
     expect(await fetchActiveAlertCount(client)).toBe(1205);
     expect(q.select).toHaveBeenCalledWith('id');
-    expect(client.rpc).toHaveBeenCalledWith('get_mes_dashboard_alerts_v1', { p_filters: JSON.stringify({ resolved: false }) }, { count: 'exact', head: true });
+    expect(client.rpc).toHaveBeenLastCalledWith('get_mes_dashboard_alerts_v1', { p_filters: JSON.stringify({ resolved: false }) }, { count: 'exact', head: true });
     q.then = done => done({ count: null });
     await expect(fetchActiveAlertCount(client)).rejects.toThrow('confirmar');
   });
 
-  it('requests exact counts with the real Supabase SDK for RPC pagination and HEAD', async () => {
+  it('requests exact counts with the real Supabase SDK for RPC pagination, the dedicated count and the HEAD fallback', async () => {
     const requests = [];
+    let countMissing = false;
     const client = createClient('https://synthetic.example.test', 'synthetic-public-key', {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: async (url, options) => {
         requests.push({url:String(url), method:options.method, prefer:new Headers(options.headers).get('prefer')});
+        if (String(url).includes('get_active_mes_alert_count_v1')) {
+          return countMissing
+            ? new Response(JSON.stringify({ code: 'PGRST202', message: 'not found' }), { status: 404, headers: { 'content-type': 'application/json' } })
+            : new Response('1205', { status: 200, headers: { 'content-type': 'application/json' } });
+        }
         return new Response(options.method === 'HEAD' ? null : JSON.stringify([{id:'synthetic-alert'}]), {
           status:200,headers:{'content-type':'application/json','content-range':'40-40/1205'},
         });
@@ -84,8 +103,12 @@ describe('MES dashboard data', () => {
     expect(await fetchActiveAlertCount(client)).toBe(1205);
     expect(requests[0].prefer).toContain('count=exact');
     expect(requests[0].url).toContain('offset=40');
-    expect(requests[1].method).toBe('HEAD');
-    expect(requests[1].prefer).toContain('count=exact');
+    expect(requests[1].url).toContain('/rpc/get_active_mes_alert_count_v1');
+    expect(requests).toHaveLength(2);
+    countMissing = true;
+    expect(await fetchActiveAlertCount(client)).toBe(1205);
+    expect(requests[3].method).toBe('HEAD');
+    expect(requests[3].prefer).toContain('count=exact');
   });
 
   it('filters the SETOF RPC date window on the server before paging and counting, including null triggered_at fallback', async () => {

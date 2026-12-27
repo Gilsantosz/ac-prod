@@ -11,7 +11,7 @@ function Ring({ data, label, sub, animated }) {
     <ResponsiveContainer width="100%" height="100%"><PieChart>
       <defs>{data.map((item, i) => <ChartGradientStops key={item.name} id={`${id}-${i}`} color={item.color || COLORS[i % COLORS.length]} direction="diagonal" />)}</defs>
       <Pie data={data} cx="50%" cy="50%" innerRadius={55} outerRadius={75} dataKey="value" strokeWidth={0} isAnimationActive={animated}>
-        {data.map((item, i) => <Cell key={item.name} fill={`url(#${id}-${i})`} />)}
+        {data.map((item, i) => <Cell key={item.name} fill={`url(#${id}-${i})`} aria-label={`${item.name}: ${item.value}`} />)}
       </Pie>
     </PieChart></ResponsiveContainer>
     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><span className="text-2xl font-extrabold text-foreground">{label}</span><span className="text-[10px] text-muted-foreground">{sub}</span></div>

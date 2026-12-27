@@ -1,0 +1,36 @@
+// Referências de imagem pré-calculadas: mesmo resultado da leitura linha a linha,
+// mantido exato em inserção, atualização e exclusão de linhas importadas.
+import fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';
+const db = new PGlite();
+const A = '00000000-0000-4000-8000-000000000001', B = '00000000-0000-4000-8000-000000000002';
+await db.exec(`create role anon; create role authenticated; create schema auth; create schema sector_workspace; create schema private;
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
+  create function public.has_permission(text) returns boolean language sql stable as $$select true$$;
+  create function public.get_my_role() returns text language sql stable as $$select 'operator'::text$$;
+  create table public.promob_import_batches(id uuid primary key, sector text);
+  create table public.pcp_import_rows(id serial primary key, batch_id uuid, raw_cells jsonb, normalized_payload jsonb);
+  create table public.pcp_piece_images(batch_id uuid, file_key text, byte_size bigint, created_at timestamptz);
+  create view sector_workspace.promob_import_batches with(security_invoker=true) as select * from public.promob_import_batches where sector=current_setting('test.sector',true);
+  grant usage on schema auth, sector_workspace, private to authenticated;
+  grant select on public.promob_import_batches, public.pcp_piece_images, sector_workspace.promob_import_batches to authenticated;`);
+await db.query("insert into public.promob_import_batches values ($1,'LSM'),($2,'CS')", [A, B]);
+const raw = (name) => JSON.stringify(Array.from({ length: 24 }, (_, i) => (i === 23 ? name : '')));
+for (const name of ['C:\\DESENHOS\\USI.BMP', '"/PASTA/usi.bmp"', 'MISSING.BMP', '']) await db.query('insert into pcp_import_rows(batch_id,raw_cells,normalized_payload) values($1,$2,$3)', [A, raw(name), '{}']);
+await db.query("insert into pcp_import_rows(batch_id,raw_cells,normalized_payload) values($1,'[]',$2)", [B, JSON.stringify({ imageFileName: 'USI.BMP' })]);
+await db.query("insert into pcp_piece_images values ($1,'USI.BMP',50,'2026-10-17T03:00:00Z'),($1,'EXTRA.BMP',10,'2026-10-17T03:01:00Z')", [A]);
+await db.exec(await fs.readFile('supabase/migrations/20261130030000_pcp_image_refs_precomputed_v1.sql', 'utf8'));
+const refs = async () => (await db.query('select batch_id, file_key, pieces from private.pcp_batch_image_refs_v1 order by 1,2')).rows;
+assert.deepEqual(await refs(), [{ batch_id: A, file_key: 'MISSING.BMP', pieces: 1 }, { batch_id: A, file_key: 'USI.BMP', pieces: 2 }, { batch_id: B, file_key: 'USI.BMP', pieces: 1 }]);
+await db.query('insert into pcp_import_rows(batch_id,raw_cells,normalized_payload) values($1,$2,$3),($1,$4,$3)', [A, raw('novo.bmp'), '{}', raw('USI.BMP')]);
+await db.query("update pcp_import_rows set raw_cells=$1 where raw_cells->>23='MISSING.BMP'", [raw('OUTRO.BMP')]);
+await db.query("delete from pcp_import_rows where batch_id=$1", [B]);
+assert.deepEqual(await refs(), [{ batch_id: A, file_key: 'NOVO.BMP', pieces: 1 }, { batch_id: A, file_key: 'OUTRO.BMP', pieces: 1 }, { batch_id: A, file_key: 'USI.BMP', pieces: 3 }]);
+await db.query("select set_config('test.actor',$1,false), set_config('test.sector','LSM',false)", [A]);
+await db.exec('set role authenticated');
+const { rows: [status] } = await db.query('select * from private.pcp_history_image_status_compute_v1($1::uuid[])', [[A, B]]);
+assert.equal(status.batch_id, A);
+assert.deepEqual({ ...status, last_uploaded_at: undefined }, { batch_id: A, referenced_images: 3, matched_images: 1, saved_images: 2, missing_images: 2, referenced_pieces: 5, pieces_with_images: 3, total_bytes: 60, last_uploaded_at: undefined });
+await assert.rejects(db.query('select * from private.pcp_batch_image_refs_v1'), /permission denied/);
+console.log('pcp image refs precomputed: ok');

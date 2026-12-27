@@ -1,4 +1,6 @@
 import { REPORT_TYPE_LABELS, LEO_LOGO_URL } from "./labels.ts";
+import { countsInUnitTotal, finalPiecesStage, flowTotalNote } from "../_shared/productionReports/flowTotals.js";
+import { normalizeProductionUnit } from "../_shared/productionReports/productionUnitRules.js";
 
 const fmt = (n: number | string) => (Number(n) || 0).toLocaleString('pt-BR');
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -37,7 +39,10 @@ function acc(list: any[]) {
   const scrapRate = produced > 0 ? Math.round((scrap / produced) * 1000) / 10 : 0;
   return { produced, scrap, good, downtime, target, scrapRate };
 }
-function buildProductionRows(entries: any[], goals: any[], groupFields: string[]) {
+// Em peças, os totais que juntam células contam só a última etapa do fluxo (flowTotals.js).
+// Refugo e parada continuam de todas as etapas.
+const flowRow = (row: any) => ({ cell: row.cell_name || row.cell, metric_unit: normalizeProductionUnit(unitKey(row)) });
+function buildProductionRows(entries: any[], goals: any[], groupFields: string[], stage: any = null) {
   const groups = new Map<string, any>();
   const getKey = (row: any, isGoal = false) => {
     const cell = isGoal ? row.cell_name : row.cell;
@@ -56,6 +61,7 @@ function buildProductionRows(entries: any[], goals: any[], groupFields: string[]
         target: 0,
         scrap: 0,
         downtime: 0,
+        recorded: 0,
         hasGoal: false,
       });
     }
@@ -63,17 +69,18 @@ function buildProductionRows(entries: any[], goals: any[], groupFields: string[]
   };
   goals.forEach((goal) => {
     const row = ensure(goal, true);
-    row.target += num(goal.target);
+    if (countsInUnitTotal(flowRow(goal), stage)) row.target += num(goal.target);
     row.hasGoal = true;
   });
   entries.forEach((entry) => {
     const row = ensure(entry);
-    row.produced += realized(entry);
+    row.recorded += realized(entry);
+    if (countsInUnitTotal(flowRow(entry), stage)) row.produced += realized(entry);
     row.scrap += num(entry.scrap);
     row.downtime += num(entry.downtime);
-    if (!row.hasGoal) row.target += num(entry.planned_target ?? entry.target);
+    if (!row.hasGoal && countsInUnitTotal(flowRow(entry), stage)) row.target += num(entry.planned_target ?? entry.target);
   });
-  return [...groups.values()].filter(row=>row.produced>0).map((row) => ({
+  return [...groups.values()].filter(row=>row.recorded>0).map((row) => ({
     ...row,
     difference: round1(row.produced - row.target),
     attainment: row.target > 0 ? round1((row.produced / row.target) * 100) : 0,
@@ -87,7 +94,8 @@ function metricCards(rows: any[]) {
   return rows.map((row) => `
     <td style="padding:6px;vertical-align:top;">
       <div style="border:1px solid #dbe3ea;border-radius:10px;padding:12px;background:#f8fafc;min-width:120px;">
-        <div style="font-size:11px;color:#64748b;text-transform:uppercase;font-weight:bold;">${esc(unitLabel(row.unit))}</div>
+        <div style="font-size:11px;color:#64748b;text-transform:uppercase;font-weight:bold;">${esc(unitLabel(row.unit))}</div>${row.stage ? `
+        <div style="font-size:11px;color:#64748b;">Última etapa: ${esc(row.stage)}</div>` : ''}
         <div style="font-size:21px;color:#0f172a;font-weight:bold;margin:4px 0;">${fmt(row.produced)}</div>
         <div style="font-size:11px;color:#64748b;">Meta ${fmt(row.target)} · ${row.attainment}%</div>
       </div>
@@ -181,9 +189,11 @@ export function renderReportFragmentHtml(type: string, data: any, cellsData?: an
     const { entries, goals, fromDate, toDate } = extractProductionBundle(data);
     const total = acc(entries);
     const byCell = buildProductionRows(entries, goals, ['cell']);
-    const byShift = buildProductionRows(entries, goals, ['shift']);
-    const byUnit = buildProductionRows(entries, goals, []).reduce((map: Map<string, any>, row: any) => {
-      const current = map.get(row.unit) || { unit: row.unit, produced: 0, target: 0, downtime: 0 };
+    const finalStage = finalPiecesStage([...entries, ...goals].map(flowRow));
+    const stage = finalStage?.leavesOut ? finalStage : null;
+    const byShift = buildProductionRows(entries, goals, ['shift'], stage);
+    const byUnit = buildProductionRows(entries, goals, [], stage).reduce((map: Map<string, any>, row: any) => {
+      const current = map.get(row.unit) || { unit: row.unit, produced: 0, target: 0, downtime: 0, stage: normalizeProductionUnit(row.unit) === 'pieces' ? stage?.label : null };
       current.produced += row.produced;
       current.target += row.target;
       current.downtime += row.downtime;
@@ -207,7 +217,8 @@ export function renderReportFragmentHtml(type: string, data: any, cellsData?: an
 
       <h3 style="font-family:sans-serif;font-size:14px;color:#0f172a;">Produção por Célula</h3>
       ${productionTable(byCell, ['cell'])}
-      <h3 style="font-family:sans-serif;font-size:14px;color:#0f172a;margin-top:22px;">Produção por Turno</h3>
+      <h3 style="font-family:sans-serif;font-size:14px;color:#0f172a;margin-top:22px;">Produção por Turno</h3>${stage ? `
+      <p style="font-family:sans-serif;font-size:12px;color:#64748b;margin:0 0 8px;">${esc(flowTotalNote(stage.label))}</p>` : ''}
       ${productionTable(byShift, ['shift'])}
     `;
   }

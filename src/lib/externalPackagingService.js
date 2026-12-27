@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabaseClient';
+import { createIsolatedAuthClient, supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { readExternalCsv, validateExternalCsvMapping } from './externalCsvClient';
 import { externalPackagingMapping, EXTERNAL_PACKAGING_MAPPING_FIELDS } from './externalCsvProcessing.mjs';
@@ -102,6 +102,40 @@ export function resolveExternalPackaging({ importId, sourceRow, mode, rootPieceI
     p_import_id: importId, p_source_row: sourceRow, p_mode: mode,
     p_root_piece_ids: rootPieceIds || [], p_reason: reason.trim(),
   }, sectorId);
+}
+
+export function loadExternalPackagingCustomerDivergences(importId, sectorId, signal) {
+  return request('get_external_packaging_customer_divergences_v1', { p_import_id: importId }, sectorId, signal);
+}
+
+// A supervisor or administrator types their own password on this screen. The
+// password goes only to Auth, in an isolated sign-in that never replaces the
+// operator's session; the database accepts the authorization only from that
+// fresh supervisor/administrator token. The isolated session is revoked at once.
+export async function authorizeExternalPackagingCustomerDivergence({ importId, sourceRows, reason, email, password }, sectorId) {
+  const generation = getWorkspaceContext()?.generation;
+  assertScope(sectorId, generation);
+  const login = String(email || '').trim();
+  if (!login || !password) throw new Error('Informe o e-mail e a senha do supervisor ou administrador.');
+  if (!Array.isArray(sourceRows) || !sourceRows.length) throw new Error('Selecione as linhas com divergência de cliente.');
+  if (String(reason || '').trim().length < 10) throw new Error('Justifique a autorização com pelo menos 10 caracteres.');
+  const client = createIsolatedAuthClient();
+  const { data: signedIn, error: signInError } = await client.auth.signInWithPassword({ email: login, password });
+  if (signInError || !signedIn?.session) {
+    throw Object.assign(new Error('E-mail ou senha do supervisor/administrador incorretos.'), { code: 'SUPERVISOR_AUTH_FAILED' });
+  }
+  try {
+    assertScope(sectorId, generation);
+    const { data, error, status } = await client.rpc('authorize_external_packaging_customer_divergence_v1', {
+      p_import_id: importId, p_source_rows: sourceRows, p_reason: String(reason).trim(),
+    });
+    assertScope(sectorId, generation);
+    if (error) throw Object.assign(new Error(error.message || 'Não foi possível registrar a autorização.'), { code: error.code, status: error.status || status });
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('O servidor não confirmou a autorização. Atualize antes de continuar.');
+    return data;
+  } finally {
+    try { await client.auth.signOut({ scope: 'local' }); } catch { /* A sessão isolada expira sozinha. */ }
+  }
 }
 
 export async function downloadExternalPackagingFile(importId, sectorId) {

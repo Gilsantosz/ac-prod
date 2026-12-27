@@ -35,6 +35,9 @@ test('editing a user phone persists it and makes it available in reports with th
   await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
   await expect(page.getByText('Colaborador atualizado com sucesso!')).toBeVisible();
   expect(state.profileEdits[0].payload.report_phone).toBe('+5511966666666');
+  // Re-read the saved account after its authorization refresh, proving that
+  // the phone persisted instead of reopening the form during that transition.
+  await page.reload();
   await page.getByTitle('Editar colaborador', { exact: true }).click();
   await expect(phone).toHaveValue('+5511966666666');
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();

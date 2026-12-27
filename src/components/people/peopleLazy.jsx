@@ -6,6 +6,7 @@ const deferred = loader => {
   };
 };
 export const LazyPeopleRecordEditor = deferred(() => import('./PeopleRecordEditor'));
+export const LazyPeopleSchedulePeriodDialog = deferred(() => import('./PeopleSchedulePeriodDialog'));
 export const LazyPeopleTransitionDialog = deferred(() => import('./PeopleRecordEditor').then(module => ({ default: module.PeopleTransitionDialog })));
 export const LazyPeopleVacationWorkflowEditor = deferred(() => import('./PeopleVacationWorkflowEditor'));
 export const LazyPeopleImportDialog = deferred(() => import('./PeopleImportDialog'));
@@ -19,3 +20,4 @@ export const LazyPeopleSupervisorEditor = deferred(() => import('./PeopleSupervi
 export const LazyPeopleVacationAutoPlanner = deferred(() => import('./PeopleVacationAutoPlanner'));
 
 
+export const LazyTimecardPanel = deferred(() => import('./timecard/TimecardPanel'));

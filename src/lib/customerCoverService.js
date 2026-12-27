@@ -6,6 +6,7 @@
  */
 
 import { supabase } from '@/lib/supabaseClient';
+import { postgrestSearchTerm } from '@/lib/postgrestSearchTerm';
 import { createShipmentChecklist } from '@/lib/shipmentService';
 
 /**
@@ -21,8 +22,9 @@ export async function getCustomerCovers(filters = {}) {
   if (filters.status) {
     query = query.eq('status', filters.status);
   }
-  if (filters.search) {
-    query = query.or(`customer_name_exact.ilike.%${filters.search}%,cover_code.ilike.%${filters.search}%,general_lot_code.ilike.%${filters.search}%`);
+  const searchTerm = postgrestSearchTerm(filters.search);
+  if (searchTerm) {
+    query = query.or(`customer_name_exact.ilike.%${searchTerm}%,cover_code.ilike.%${searchTerm}%,general_lot_code.ilike.%${searchTerm}%`);
   }
 
   const { data, error } = await query;

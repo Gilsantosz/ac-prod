@@ -84,6 +84,21 @@ describe('runtimeEnvironment', () => {
     }).isTest).toBe(true);
   });
 
+  it('trava o site de teste no banco de teste mesmo quando a URL pede produção', () => {
+    const storage = memoryStorage();
+    for (const search of ['', '?ambiente=producao', '?ambiente=production']) {
+      expect(resolveRuntimeEnvironment({ ...production, search, storage, buildEnvironment: 'teste' }))
+        .toMatchObject({ kind: 'test', projectRef: TEST_PROJECT_REF, isTest: true, lockedByBuild: true });
+    }
+  });
+
+  it('não trava nenhum ambiente quando o build não é o de teste', () => {
+    for (const buildEnvironment of [undefined, '', 'production', 'producao']) {
+      expect(resolveRuntimeEnvironment({ ...production, storage: memoryStorage(), buildEnvironment }))
+        .toMatchObject({ kind: 'production', lockedByBuild: false, isTest: false });
+    }
+  });
+
   it('isola sessões e filas do teste sem renomear o armazenamento de produção', () => {
     expect(storageKeyForProject('acprod_collection_queue', PRODUCTION_PROJECT_REF))
       .toBe('acprod_collection_queue');

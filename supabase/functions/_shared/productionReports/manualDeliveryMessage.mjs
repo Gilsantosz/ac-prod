@@ -2,16 +2,78 @@ import { buildManualReportText, REPORT_SHIFTS, rowTotal } from './manualDailyRep
 const key = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const cellKey = value => ({seccionadora:'corte',coladeira:'bordo',borda:'bordo',usinagem:'usinagemcnc'})[key(value)] || key(value);
 export const MANUAL_DELIVERY_VERSION = 'manual-report-positive-v1';
+const absenceLabel = (value, limit = 160) => String(value ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
+const absenceTypes = { falta: 'falta', parcial: 'falta parcial', afastamento: 'afastamento', ausencia: 'ausência cadastrada' };
+const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && Number.isFinite(Date.parse(value + 'T12:00:00Z')) && new Date(value + 'T12:00:00Z').toISOString().slice(0, 10) === value;
+
+function deliveryAbsenceCell(item, allowed, cells) {
+ const registry = cells.filter(cell => cell.active !== false);
+ // A real identity wins over aliases, including an identity outside the scope.
+ if (item.cell_id) return registry.find(cell => cell.id === item.cell_id && allowed.includes(cell.name))?.name;
+ const exact = registry.find(cell => cell.name === item.cell_name);
+ if (exact) return allowed.includes(exact.name) ? exact.name : undefined;
+ const matches = registry.filter(cell => cellKey(cell.name) === cellKey(item.cell_name));
+ return matches.length === 1 && allowed.includes(matches[0].name) ? matches[0].name : undefined;
+}
+
+function deliveryAbsences(source, saved, allowed, shifts, cells) {
+ return (source?.absences || []).flatMap(item => {
+  if (!shifts.includes(item.shift)) return [];
+  const cell = deliveryAbsenceCell(item, allowed, cells);
+  const count = Number(item.count ?? 1);
+  if (!cell || !Number.isSafeInteger(count) || count < 1) return [];
+  const base = { cell_name: absenceLabel(cell), shift: item.shift };
+  const name = absenceLabel(item.name);
+  // Individual information is accepted only from the new actor/recipient RPC.
+  // The previous sector-level source remains an aggregate even if extra fields
+  // are accidentally introduced upstream.
+  if (saved?.absenceDetails !== true || !name || count !== 1) return [{ ...base, count }];
+  const hours = Number(item.hours);
+  return [{ ...base, name, type: Object.hasOwn(absenceTypes, item.type) ? item.type : 'ausencia',
+   reason: absenceLabel(item.reason, 2000) || 'Motivo não informado',
+   ...(item.type === 'parcial' && Number.isFinite(hours) && hours > 0 && hours <= 24 ? { hours } : {}),
+   ...(validDate(item.started_on) ? { started_on: item.started_on } : {}),
+   ...(validDate(item.ended_on) ? { ended_on: item.ended_on } : {}),
+  }];
+ });
+}
+
+// One renderer for every source: named people get their own topic and unnamed
+// rows stay as counts (a source without the individual-details contract).
+function deliveryMessageText(document, options) {
+ return buildManualReportText(document, { ...options, absenceSummaryOnly: document.absences.every(item => !item.name) });
+}
 export function recordedProductionQuantity(entry) {
  const unit=String(entry.metric_unit || entry.unit_of_measure || 'pieces').toLowerCase();
  const value=entry.realized_quantity ?? (['meters','meter','metros'].includes(unit)?entry.edge_meters:['sheets','sheet','chapas'].includes(unit)?entry.sheet_count:['covers','cover','capas'].includes(unit)?entry.covers_quantity:entry.pieces_quantity) ?? entry.produced;
  return Number.isFinite(Number(value))?Number(value):0;
 }
 
-// Public delivery contains production facts and aggregate absence counts only.
-// Build each recipient's document before freezing it; never retain another
-// cell's fields, free notes, custom messages, names or individual reasons.
-export function manualDeliveryDocument(snapshot, saved, cells = []) {
+// Metas no texto: só de célula e turno com produção e com meta comparável. Com medição
+// pendente o percentual não é confiável; aí vai só a meta.
+function deliveryGoals(snapshot, allowed, shifts) {
+ return (snapshot.summary.byCellShift || [])
+  .filter(goal=>allowed.includes(goal.cell) && shifts.includes(goal.shift) && Number(goal.realized)>0 && Number(goal.target)>0 && !goal.missingTargets)
+  .map(goal=>({cell:goal.cell,shift:goal.shift,metric_unit:goal.metric_unit,target:goal.target,
+   efficiencyTarget:goal.measurementPending || !Number.isFinite(goal.efficiencyTarget) ? null : goal.efficiencyTarget}))
+  .sort((a,b)=>a.cell.localeCompare(b.cell,'pt-BR') || a.metric_unit.localeCompare(b.metric_unit) || shifts.indexOf(a.shift)-shifts.indexOf(b.shift));
+}
+
+// Lotes do dia. O lote e o andamento são do setor e sempre entram; das leituras do dia só
+// aparecem as células e os turnos autorizados. Para destinatário escolhido (WhatsApp) o banco
+// já filtrou antes: lote sem leitura só chega para quem recebe todas as células.
+function deliveryLots(list, allowed, shifts) {
+ const permitted = new Set(allowed.map(cellKey));
+ return (Array.isArray(list) ? list : []).map(lot => ({ code: lot.code, planned: lot.planned, completed: lot.completed, percent: lot.percent,
+  customers: lot.customers, orders: lot.orders, started_on: lot.started_on, imported_on: lot.imported_on, completed_on: lot.completed_on, status: lot.status,
+  cells: (lot.cells || []).filter(item => permitted.has(cellKey(item.cell))).map(item => ({ cell: item.cell, shifts: (item.shifts || []).filter(shift => shifts.includes(shift)) })).filter(item => item.shifts.length),
+ })).filter(lot => lot.code);
+}
+
+// Build the authorized recipient document before freezing it. Individual
+// absences require the explicit scoped-source contract; unrelated cells,
+// free notes, custom messages and internal people identifiers are discarded.
+export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = 'machines', goals = false, lots: withLots = true } = {}) {
  const shifts = snapshot.filters.shifts;
  const allowed = snapshot.filters.cells.length ? snapshot.filters.cells : cells.filter(c=>c.active!==false).map(c=>c.name);
  const fullScope = cells.filter(c=>c.active!==false).every(c=>allowed.includes(c.name));
@@ -19,7 +81,8 @@ export function manualDeliveryDocument(snapshot, saved, cells = []) {
  const source = snapshot.period.mode==='closed_shift' ? null : saved?.report;
  const rows = [];
  const deducted = new Map();
- for (const original of source?.rows || []) {
+ // Resumo por célula: só os totais canônicos de cada célula; as linhas de máquina ficam de fora.
+ for (const original of layout === 'cells' ? [] : source?.rows || []) {
   const cell = cellFor(original);
   if (cell ? !allowed.includes(cell) : !fullScope) continue;
   const values = Object.fromEntries(shifts.filter(s=>Number(original.values?.[s])>0).map(s=>[s,String(original.values[s])]));
@@ -42,26 +105,47 @@ export function manualDeliveryDocument(snapshot, saved, cells = []) {
    if (remainder>.001) values[shift]=String(remainder);
   }
   const total=Object.values(values).reduce((sum,value)=>sum+Number(value),0);
-  if (total>0) rows.push({key:`canonical-${cell.cell}-${cell.metric_unit}`,section:cell.cell,label:source?`${cell.cell} · demais apontamentos`:cell.cell,kind:'production',unit:cell.metric_unit,values,total:String(total)});
+  if (total>0) rows.push({key:`canonical-${cell.cell}-${cell.metric_unit}`,section:cell.cell,...(layout==='cells'?{cell:cell.cell}:{}),label:source&&layout!=='cells'?`${cell.cell} · demais apontamentos`:cell.cell,kind:'production',unit:cell.metric_unit,values,total:String(total)});
  }
  if ([...deducted.values()].some(value=>value>.001)) throw new Error('REPORT_MANUAL_SOURCE_CHANGED');
- const absences=(source?.absences || []).filter(item=>shifts.includes(item.shift) && allowed.some(name=>cellKey(name)===cellKey(item.cell_name))).map(item=>({cell_name:item.cell_name,shift:item.shift,count:item.count}));
+ // A lista do dia (v2) vem fora do relatório salvo: existe mesmo sem relatório, com os
+ // afastamentos em aberto. A fonte antiga traz as ausências dentro do relatório.
+ const lots=!withLots || snapshot.period.mode==='closed_shift' ? [] : deliveryLots(saved?.lots,allowed,shifts);
+ const absences=deliveryAbsences(Array.isArray(saved?.absences)&&snapshot.period.mode!=='closed_shift'?{absences:saved.absences}:source,saved,allowed,shifts,cells);
  return {date:snapshot.productiveDate,shift:shifts[0] || REPORT_SHIFTS[0],supervisors:Object.fromEntries(shifts.filter(s=>source?.supervisors?.[s]?.trim()).map(s=>[s,source.supervisors[s]])),rows,absences,
   ...(fullScope && source ? {evidencePattern:source.evidencePattern,atrLots:source.atrLots}:{}),
+  ...(layout==='cells' && !fullScope ? {partialScope:true}:{}),
+  ...(lots.length ? {lots}:{}),
+  ...(goals ? {goals:deliveryGoals(snapshot,allowed,shifts)}:{}),
  };
 }
-export async function fetchManualDeliverySource(client, period) {
+// Banco ainda sem a função nova (migração pendente): a fonte antiga continua valendo.
+export const missingRpc = error => ['PGRST202','42883'].includes(error?.code);
+// Nomes no absenteísmo: ligado por padrão; a agenda pode desligar.
+export const deliveryAbsenceNames = schedule => schedule?.filter_snapshot?.include_absence_names !== false;
+export async function fetchManualDeliverySource(client, period, { details = false } = {}) {
  if (period.mode==='closed_shift') return null;
- const result=await client.rpc('telegram_manual_report_v1',{p_date:period.date});
+ // v3 = v2 + lotes em operação no dia. Banco ainda sem a mais nova: vale a anterior.
+ let result=await client.rpc('telegram_manual_report_v3',{p_date:period.date,p_details:details===true});
+ if (result.error && missingRpc(result.error)) result=await client.rpc('telegram_manual_report_v2',{p_date:period.date,p_details:details===true});
+ if (result.error && missingRpc(result.error)) result=await client.rpc('telegram_manual_report_v1',{p_date:period.date});
  if (result.error) throw new Error('REPORT_MANUAL_SOURCE_UNAVAILABLE');
  return result.data;
 }
-export function attachManualDeliveryMessage(snapshot, saved, cells) {
- const document=manualDeliveryDocument(snapshot,saved,cells);
- const text=buildManualReportText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',absenceSummaryOnly:true});
+// Formato da agenda: por máquina (padrão) ou resumo por célula e setor; metas no texto só se pedido.
+export const deliveryLayout = schedule => schedule?.filter_snapshot?.layout === 'cells' ? 'cells' : 'machines';
+export const deliveryGoalsText = schedule => schedule?.filter_snapshot?.include_goals === true;
+// Lotes em operação dentro do fechamento: os envios de antes de 24/12/2026 trazem o bloco; os
+// criados na tela nova gravam include_lots=false, porque lotes têm um relatório próprio.
+export const deliveryLotsBlock = schedule => schedule?.filter_snapshot?.include_lots !== false;
+export function attachManualDeliveryMessage(snapshot, saved, cells, { layout = 'machines', goals = false, lots = true } = {}) {
+ const document=manualDeliveryDocument(snapshot,saved,cells,{layout,goals,lots});
+ const text=deliveryMessageText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',layout,
+  // Última etapa do total, dentro das células do destinatário, mesmo no dia em que ela não produziu.
+  flowCells:(snapshot.summary?.finalStageCells||[]).filter(name=>snapshot.filters.cells.length?snapshot.filters.cells.includes(name):cells.some(c=>c.active!==false&&c.name===name)),goals:document.goals||[],withGoals:goals===true});
  return {...snapshot,messageFormat:MANUAL_DELIVERY_VERSION,manualDocument:document,manualMessageText:text,
   // Freeze cosmetic choices without changing the identity of accepted reports.
   deliveryPresentation:{textFooter:false,photoCaption:false},
-  manualSource:saved?{id:saved.id,revision:saved.revision,updated_at:saved.updated_at}:null,
+  manualSource:saved?.id?{id:saved.id,revision:saved.revision,updated_at:saved.updated_at}:null,
   hasRecordedProduction:document.rows.some(row=>rowTotal(row)>0)};
 }

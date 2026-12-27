@@ -1,10 +1,11 @@
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newDailyReport, REPORT_SHIFTS } from '@/lib/manualDailyReport';
-const mocks=vi.hoisted(()=>({command:vi.fn(),read:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
+const mocks=vi.hoisted(()=>({command:vi.fn(),read:vi.fn(),lots:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
+vi.mock('@/lib/manualReportLots',()=>({fetchManualReportLots:mocks.lots,LOT_STATUS_LABELS:{scheduled:'Programado',in_progress:'Em produção',completed:'Concluído',closed:'Encerrado'}}));
 vi.mock('@/lib/manualReportImageText',()=>({readManualReportImage:mocks.read}));
 vi.mock('@/lib/manualDailyReportService',()=>({manualReportCommand:mocks.command,reportRequestId:()=>crypto.randomUUID()}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{}}));
@@ -23,6 +24,7 @@ function renderPanel(Component=Panel) {
 }
 beforeEach(()=>{
  localStorage.clear(); mocks.write=true;
+ mocks.lots.mockReset();mocks.lots.mockResolvedValue({lots:[],unavailable:false});
  mocks.command.mockReset();
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
 });
@@ -159,6 +161,71 @@ describe('manual production report interactions',()=>{
   expect(saved.supervisors['2º Turno']).toBe('Gil');
   expect(saved.notes).toBe('Observação preservada');
  });
+ it('mostra os lotes em operação vindos do sistema e leva o andamento para a mensagem, sem digitar',async()=>{
+  mocks.lots.mockResolvedValue({unavailable:false,lots:[
+   {batch_id:'b1',code:'16153',cells:[],planned:1750,completed:1701,percent:97.44,customers:4,orders:14,started_on:null,imported_on:'2026-10-11',completed_on:null,status:'in_progress',customer:null},
+   {batch_id:'b2',code:'QA7',cells:[{cell:'Corte',shifts:['1º Turno']},{cell:'Bordo',shifts:['2º Turno']}],planned:24,completed:24,percent:100,customers:1,orders:3,started_on:'2026-10-20',imported_on:'2026-10-19',completed_on:'2026-10-21',status:'closed',customer:'Cliente Exemplo'},
+   {batch_id:'b3',code:'16189',cells:[],planned:2854,completed:0,percent:0,customers:5,orders:31,started_on:null,imported_on:'2026-10-21',completed_on:null,status:'scheduled',customer:null}]});
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  await waitFor(()=>expect(within(table).getAllByRole('row')).toHaveLength(4));
+  expect(mocks.lots).toHaveBeenCalledWith(expect.objectContaining({date:'2026-10-21'}));
+  const rows=within(table).getAllByRole('row');
+  expect(within(rows[0]).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Lote','Situação','Andamento','Clientes','Entrada','Leitura no dia']);
+  expect(rows[1]).toHaveTextContent('16153');expect(within(rows[1]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Em produção','97,44% · 1.701 de 1.750 peças','4 clientes','11/10/2026','—']);
+  expect(within(rows[2]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Encerrado em 21/10/2026','100% · 24 de 24 peças','Cliente Exemplo','20/10/2026','Corte, Bordo']);
+  expect(within(rows[3]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Programado','0% · 0 de 2.854 peças','5 clientes','21/10/2026','—']);
+  // Sem texto digitado, a tabela manual não aparece; o campo livre continua disponível.
+  expect(screen.queryByRole('table',{name:'Lotes informados no ATR'})).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Lotes em operação no ATR')).toHaveValue('');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  const message=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
+  expect(message).toContain('📦 *LOTES EM OPERAÇÃO* — 2 lotes\n▪️ *Lote 16153*\n  Andamento: 97,44%\n  Peças concluídas: 1.701 de 1.750\n  Clientes: 4 · Pedidos: 14\n  Importado em 11/10/2026');
+  expect(message).toContain('  Encerrado em 21/10/2026\n\n⏳ *LOTES PROGRAMADOS* — 1 lote\n  16189 · 2.854 peças');expect(message).not.toContain('Cliente Exemplo');
+  // Os lotes são leitura do sistema: nada deles é gravado no relatório.
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.lots).toBeUndefined();
+ });
+ it('sem lote aberto ou com a consulta indisponível o relatório segue normalmente',async()=>{
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  await waitFor(()=>expect(table).toHaveTextContent('Nenhum lote aberto nesta data.'));
+  cleanup();mocks.lots.mockResolvedValue({lots:[],unavailable:true});
+  renderPanel();
+  await waitFor(()=>expect(screen.getByRole('table',{name:'Lotes em operação na data'})).toHaveTextContent('Não foi possível consultar os lotes agora.'));
+  expect(screen.getByRole('button',{name:'Gerar relatório'})).not.toBeDisabled();
+ });
+ it('no celular as seções de máquina abrem recolhidas, a que tem lançamento fica aberta, e o toque abre e fecha',async()=>{
+  const original=window.matchMedia;
+  window.matchMedia=query=>({matches:/max-width:\s*600px/.test(query),media:query,addEventListener:()=>{},removeEventListener:()=>{}});
+  try {
+   const base=mocks.command.getMockImplementation();const saved=newDailyReport('2026-10-21',cells);
+   const filled=saved.rows.find(row=>row.key==='s1');filled.values={'1º Turno':'12'};filled.total='12';
+   mocks.command.mockImplementation(async args=>({...await base(args),report:args.report||saved,revision:1}));
+   renderPanel();
+   const cut=await screen.findByRole('button',{name:/Seccionadora/});
+   expect(cut).toHaveAttribute('aria-expanded','true');expect(cut).toHaveTextContent('1 com lançamento');
+   expect(screen.getByLabelText('Biesse 1 · Seccionadora')).toHaveValue(12);
+   const edge=screen.getByRole('button',{name:/Coladeira/});
+   expect(edge).toHaveAttribute('aria-expanded','false');expect(edge).toHaveTextContent(/7 linhas$/);
+   expect(screen.queryByLabelText('Homag 1 · Coladeira')).not.toBeInTheDocument();
+   fireEvent.click(edge);
+   expect(screen.getByRole('button',{name:/Coladeira/})).toHaveAttribute('aria-expanded','true');
+   expect(screen.getByLabelText('Homag 1 · Coladeira')).toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:/Seccionadora/}));
+   expect(screen.queryByLabelText('Biesse 1 · Seccionadora')).not.toBeInTheDocument();
+   // Teclado: Enter e espaço também abrem e fecham.
+   fireEvent.keyDown(screen.getByRole('button',{name:/Seccionadora/}),{key:'Enter'});
+   expect(screen.getByLabelText('Biesse 1 · Seccionadora')).toBeInTheDocument();
+   fireEvent.keyDown(screen.getByRole('button',{name:/Seccionadora/}),{key:' '});
+   expect(screen.queryByLabelText('Biesse 1 · Seccionadora')).not.toBeInTheDocument();
+   // Embalagem não é seção de máquina e segue sempre visível; escolher uma seção no filtro mostra a lista direta.
+   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toBeInTheDocument();
+   fireEvent.change(screen.getByLabelText('Seção de produção do relatório'),{target:{value:'Usinagem'}});
+   expect(screen.queryByRole('button',{name:/Usinagem/})).not.toBeInTheDocument();
+   expect(screen.getByLabelText('Rover A · Usinagem')).toBeInTheDocument();
+  } finally { window.matchMedia=original; }
+ });
  it('shows only informed ATR columns and preserves the historical source text until Save',async()=>{
   const original=mocks.command.getMockImplementation();const saved=newDailyReport('2026-10-21',cells);saved.atrLots='15937 / 15940';
   mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:1}));
@@ -291,6 +358,16 @@ describe('manual mobile report consolidation and safe recovery',()=>{
   const text=screen.getByLabelText('Prévia do relatório manual').textContent;
   expect(text).toContain('🔄 Turno: 1º\n👤 Supervisor: Nome histórico');expect(text).toContain('🔄 Turno: 2º\n👤 Supervisor: Responsável B');
   expect(text).toContain('Total: 3.368 peças');expect(text).toContain('Total: 586 un');
+  // O resumo por célula e setor muda só a mensagem gerada: os lançamentos continuam por máquina.
+  fireEvent.click(screen.getByRole('checkbox',{name:'Resumir por célula e setor'}));
+  expect(screen.queryByLabelText('Prévia do relatório manual')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  // O documento da prévia segue por máquina; a mensagem para copiar é que vira resumo.
+  const summary=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
+  expect(summary).toContain('PRODUÇÃO POR CÉLULA — DO DIA');expect(summary).toContain('▪️ *Embalagem*\n  1º Turno: 2.279 peças\n  2º Turno: 1.089 peças\n  Total: 3.368 peças');
+  expect(summary).not.toContain('Leo Mob');expect(summary).not.toContain('586 un');
+  fireEvent.click(screen.getByRole('checkbox',{name:'Resumir por célula e setor'}));
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveAttribute('inputmode','numeric');
   expect(screen.getByLabelText('Peças embaladas · Total').closest('table')).toHaveClass('manual-report-entry-table');
  });
@@ -463,5 +540,42 @@ describe('máquinas cadastradas no relatório manual',()=>{
   fireEvent.change(machine,{target:{value:'nanshing'}});
   fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
   expect(await screen.findAllByText('Nanshing')).not.toHaveLength(0);
+ });
+ it('remove da Embalagem a máquina incluída, com desfazer, e salva sem ela',async()=>{
+  const original=mocks.command.getMockImplementation();
+  mocks.command.mockImplementation(async args=>({...await original(args),machines:[{id:'mod',name:'Montagem de modulo',cell_name:'Embalagem',metric_unit:'pieces'}]}));
+  renderPanel();
+  fireEvent.change(await screen.findByLabelText('Outra célula para apontamento manual'),{target:{value:'emb'}});
+  fireEvent.change(screen.getByLabelText('Máquina para apontamento manual'),{target:{value:'mod'}});
+  fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
+  // As linhas fixas do relatório não têm o botão; só a que foi incluída.
+  expect(screen.getAllByRole('button',{name:/do relatório$/}).map(button=>button.getAttribute('aria-label'))).toEqual(['Remover Montagem de modulo · Embalagem do relatório']);
+  fireEvent.change(screen.getByLabelText('Montagem de modulo · 1º Turno'),{target:{value:'120'}});
+  const remove=()=>fireEvent.click(screen.getByRole('button',{name:'Remover Montagem de modulo · Embalagem do relatório'}));
+  remove();
+  expect(screen.queryByLabelText('Montagem de modulo · 1º Turno')).not.toBeInTheDocument();
+  const [message,options]=mocks.toast.info.mock.calls.at(-1);
+  expect(message).toBe('Montagem de modulo saiu do relatório.');
+  expect(options.description).toContain('Tinha 120 peças');
+  act(()=>options.action.onClick());
+  expect(screen.getByLabelText('Montagem de modulo · 1º Turno')).toHaveValue(120);
+  act(()=>options.action.onClick()); // Desfazer duas vezes não duplica a linha.
+  expect(screen.getAllByLabelText('Montagem de modulo · 1º Turno')).toHaveLength(1);
+  remove();
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  const saved=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
+  expect(saved.rows.some(row=>row.label==='Montagem de modulo')).toBe(false);
+  expect(saved.rows.some(row=>row.key==='emb')).toBe(true);
+ });
+ it('quem só consulta não vê o botão de remover',async()=>{
+  mocks.write=false;
+  const report=newDailyReport('2026-10-21',cells);
+  report.rows.push({key:'custom-11111111-1111-4111-8111-111111111111',label:'Montagem de modulo',section:'Embalagem',unit:'pieces',kind:'production',cell_id:'emb',machine_id:null,values:{},total:''});
+  const original=mocks.command.getMockImplementation();
+  mocks.command.mockImplementation(async args=>({...await original(args),report,revision:1}));
+  renderPanel();
+  expect(await screen.findByLabelText('Montagem de modulo · 1º Turno')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/do relatório$/})).not.toBeInTheDocument();
  });
 });

@@ -7,23 +7,24 @@ const usersHeading = process.env.DESIGN_REVIEW_PHASE === 'before' ? 'Controle Op
 const pages = [
   ['people-summary', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}`, 'Pessoas e capacidade'],
   ['people-team', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=team`, 'Pessoas e capacidade'],
-  ['people-analysis', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=analysis`, 'Pessoas e capacidade'],
+  ['people-analysis', `pessoas-analise?${PEOPLE_DESIGN_RANGE}`, 'Análise de pessoas'],
   ['people-references', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&tab=references`, 'Referências de pessoas'],
-  ['capacity-coverage', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=coverage`, 'Capacidade — horas, metas e modelos'],
+  // Endereço antigo de "Capacidade e cobertura": abre a página Capacidade.
+  ['capacity-coverage', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=coverage`, 'Capacidade'],
   ['vacation-planning', `ferias?${PEOPLE_DESIGN_RANGE}&tab=planning`, 'Férias e planejamento'],
   ['vacation-approved', `ferias?${PEOPLE_DESIGN_RANGE}&tab=approved`, 'Férias e planejamento'],
   ['calendar', 'calendario-pessoas?year=2026', 'Calendário de pessoas'],
   ['absences', `ausencias?${PEOPLE_DESIGN_RANGE}`, 'Ausências'],
-  ['capacity', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}`, 'Capacidade — horas, metas e modelos'],
-  ['capacity-models', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=models`, 'Capacidade — horas, metas e modelos'],
-  ['capacity-scenarios', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=scenarios`, 'Capacidade — horas, metas e modelos'],
+  ['capacity', `capacidade-turno?${PEOPLE_DESIGN_RANGE}`, 'Capacidade'],
+  ['capacity-machines', `capacidade-turno?${PEOPLE_DESIGN_RANGE}&aba=maquinas`, 'Capacidade'],
+  ['capacity-setup', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=models`, 'Capacidade'],
   ['operators-list', 'operadores', 'Gestão de Operadores'],
   ['users-accounts', 'usuarios', usersHeading],
   ['users-scopes', 'usuarios?tab=scopes', usersHeading],
   ['sectors', 'setores', 'Setores'],
-  ['cells', 'celulas-metas?tab=cells', 'Células, Máquinas e Metas'],
-  ['cells-goals', 'celulas-metas?tab=goals', 'Células, Máquinas e Metas'],
-  ['cells-links', 'celulas-metas?tab=links', 'Células, Máquinas e Metas'],
+  ['cells', 'celulas-metas?tab=cells', 'Capacidade'],
+  ['cells-goals', 'celulas-metas?tab=goals', 'Capacidade'],
+  ['cells-links', 'celulas-metas?tab=links', 'Capacidade'],
 ];
 for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 390, height: 844, theme: 'dark' }]) {
   test(`people and admin composition ${config.width} ${config.theme}`, async ({ page }) => {
@@ -63,10 +64,9 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     const left = await page.getByRole('heading', { name: 'Impacto das férias na equipe por dia', exact: true }).boundingBox();
     const right = await page.getByRole('heading', { name: 'Férias no período', exact: true }).boundingBox();
     if (config.width > 1000) expect(Math.abs(left.y - right.y)).toBeLessThan(3);
-    await page.locator('.people-workspace-navigation > summary').click();
     await expect(page.getByRole('navigation', { name: 'Pessoas e capacidade', exact: true }).getByRole('link', { name: 'Férias', exact: true })).toBeVisible();
 
-    await page.goto(`pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=analysis`);
+    await page.goto(`pessoas-analise?${PEOPLE_DESIGN_RANGE}`);
     await expect(page.getByRole('img', { name: 'Gráfico de rosca das situações de férias' })).toBeVisible();
     await expect(page.locator('.people-charts-grid > section')).toHaveCount(3);
 
@@ -101,13 +101,13 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     await expect(page.getByRole('textbox', { name: 'Buscar contas', exact: true })).toBeEnabled();
 
     await page.goto('celulas-metas?tab=cells');
-    const collapse = page.getByRole('button', { name: 'Recolher postos de Corte LSM', exact: true });
+    const collapse = page.getByRole('button', { name: 'Recolher máquinas de Corte LSM', exact: true });
     await expect(collapse).toHaveAttribute('aria-expanded', 'true');
-    await page.getByLabel('Ações do posto Máquina sintética de corte', { exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Editar posto Máquina sintética de corte em Corte LSM', exact: true })).toBeVisible();
-    await page.getByLabel('Ações do posto Máquina sintética de corte', { exact: true }).click();
+    await page.getByLabel('Ações da máquina Máquina sintética de corte', { exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Editar máquina Máquina sintética de corte em Corte LSM', exact: true })).toBeVisible();
+    await page.getByLabel('Ações da máquina Máquina sintética de corte', { exact: true }).click();
     await collapse.click();
-    const expand = page.getByRole('button', { name: 'Expandir postos de Corte LSM', exact: true });
+    const expand = page.getByRole('button', { name: 'Expandir máquinas de Corte LSM', exact: true });
     await expect(expand).toHaveAttribute('aria-expanded', 'false');
     await expand.click();
     await page.getByRole('tab', { name: /Vínculos/, exact: false }).click();

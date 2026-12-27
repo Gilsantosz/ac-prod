@@ -40,7 +40,7 @@ describe('active consultation revision polling',()=>{
       summary_by_population:{original:{records:1,quantity:1}}}});
     await tick(10);
     calls.revision.mockRejectedValueOnce(Object.assign(new Error('changed'),{revisionChanged:true}));
-    await tick(4100);
+    await tick(10200);
     expect(hook.result.current.isRefreshing).toBe(true);
     expect(hook.result.current.view.rows.map(row=>row.id)).toEqual(['piece']);
     const error=new Error('Conexão indisponível');
@@ -54,7 +54,7 @@ describe('active consultation revision polling',()=>{
       initial_page:{revision:'revision-1',rows:[{id:'piece'}],has_more:false},
       summary_by_population:{original:{records:1,quantity:1}}}});await tick(10);
     calls.revision.mockRejectedValueOnce(Object.assign(new Error('changed'),{revisionChanged:true}));
-    await tick(4100);
+    await tick(10200);
     expect(hook.result.current.isRefreshing).toBe(false);
     expect(hook.result.current.recoveryError.message).toContain('Tente novamente');
   });
@@ -67,12 +67,12 @@ describe('active consultation revision polling',()=>{
     expect(calls.page).not.toHaveBeenCalled();expect(calls.revision).not.toHaveBeenCalled();
     expect(hook.result.current.view.filtered_records).toBe(1);
     calls.revision.mockRejectedValueOnce(Object.assign(new Error('changed'),{revisionChanged:true}));
-    await tick(4100);expect(hook.props.refresh).toHaveBeenCalledOnce();
+    await tick(10200);expect(hook.props.refresh).toHaveBeenCalledOnce();
     hook.rerender({...hook.props,summary:atomicSummary('revision-2')});await tick(10);
     expect(hook.result.current.view.revision).toBe('revision-2');
     expect(hook.result.current.isRetainingView).toBe(false);
     expect(calls.page).not.toHaveBeenCalled();expect(calls.revision).toHaveBeenCalledOnce();
-    await tick(4000);expect(calls.revision).toHaveBeenCalledOnce();
+    await tick(10000);expect(calls.revision).toHaveBeenCalledOnce();
   });
   it('does not seed an atomic page into different filters',async()=>{
     const hook=mount({summary:{found:true,revision:'revision-1',summary_by_population:{original:{records:1,quantity:1}},
@@ -81,27 +81,27 @@ describe('active consultation revision polling',()=>{
     expect(calls.page).toHaveBeenCalledOnce();
     expect(hook.result.current.result.rows).toEqual([]);
   });
-  it('polls the lightweight resource every4.1s while leaving page reads demand-led',async()=>{
+  it('polls the lightweight resource every 10.2s while leaving page reads demand-led',async()=>{
     mount();await tick();expect(calls.revision).toHaveBeenCalledTimes(1);expect(calls.page).toHaveBeenCalledTimes(1);
-    await tick(4099);expect(calls.revision).toHaveBeenCalledTimes(1);
+    await tick(10199);expect(calls.revision).toHaveBeenCalledTimes(1);
     await tick(1);expect(calls.revision).toHaveBeenCalledTimes(2);
-    await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(3);expect(calls.page).toHaveBeenCalledTimes(1);expect(calls.missing).not.toHaveBeenCalled();
+    await tick(10200);expect(calls.revision).toHaveBeenCalledTimes(3);expect(calls.page).toHaveBeenCalledTimes(1);expect(calls.missing).not.toHaveBeenCalled();
   });
   it('suspends recurring reads while hidden or disabled and clears them on unmount',async()=>{
     const hook=mount();await tick();focusManager.setFocused(false);
     await tick(12300);expect(calls.revision).toHaveBeenCalledTimes(1);
-    focusManager.setFocused(true);await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(2);
+    focusManager.setFocused(true);await tick(10200);expect(calls.revision).toHaveBeenCalledTimes(2);
     hook.rerender({...hook.props,enabled:false});await tick(12300);expect(calls.revision).toHaveBeenCalledTimes(2);
     hook.rerender(hook.props);await tick();const beforeUnmount=calls.revision.mock.calls.length;
     hook.unmount();await tick(12300);expect(calls.revision).toHaveBeenCalledTimes(beforeUnmount);
   });
   it('restarts a changed revision once and prevents the old scope from polling after switch',async()=>{
     const hook=mount();await tick();calls.revision.mockRejectedValue(Object.assign(new Error('CONSULTATION_REVISION_CHANGED'),{code:'40001',revisionChanged:true}));
-    await tick(4101);await tick(1);expect(hook.props.refresh).toHaveBeenCalledTimes(1);expect(hook.props.setPage).toHaveBeenCalledTimes(1);
-    await tick(4100);expect(hook.props.refresh).toHaveBeenCalledTimes(1);
+    await tick(10201);await tick(1);expect(hook.props.refresh).toHaveBeenCalledTimes(1);expect(hook.props.setPage).toHaveBeenCalledTimes(1);
+    await tick(10200);expect(hook.props.refresh).toHaveBeenCalledTimes(1);
     calls.revision.mockResolvedValue({found:true,revision:'revision-2'});
     hook.rerender({...hook.props,id:'batch-b',summary:{...hook.props.summary,revision:'revision-2'}});await tick();
-    const afterSwitch=calls.revision.mock.calls.length;await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(afterSwitch+1);
+    const afterSwitch=calls.revision.mock.calls.length;await tick(10200);expect(calls.revision).toHaveBeenCalledTimes(afterSwitch+1);
     expect(calls.revision.mock.calls.at(-1)[0]).toEqual({kind:'general_lot',id:'batch-b',revision:'revision-2'});
   });
   it('holds rejected cursors while the fresh summary is loading, including shared invalidations',async()=>{
@@ -134,7 +134,7 @@ describe('active consultation revision polling',()=>{
     await act(async()=>{await hook.result.current.retry();});await tick(10);
     expect(hook.result.current.query.isError).toBe(false);
     expect(calls.page).toHaveBeenCalledTimes(2);
-    await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(3);
+    await tick(10200);expect(calls.revision).toHaveBeenCalledTimes(3);
   });
   it('reads filtered totals instead of seeding an unfiltered page for a piece search',async()=>{
     const summary={found:true,revision:'revision-1',initial_missing:false,

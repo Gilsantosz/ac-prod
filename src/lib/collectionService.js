@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { enrichCollectionTeamHistory } from '@/lib/collectionTeamHistory';
 import { auditLog, AUDIT_ACTIONS } from '@/lib/auditLog';
+import { rejectionErrorMessage } from '@/lib/qualityRejectionAccess';
 
 
 function normalizeCurrentPieceStatus(piece) {
@@ -712,7 +713,7 @@ export async function rejectPieceFromCollection({
 
   if (rpcError) {
     console.error('Erro na RPC register_quality_rejection:', rpcError);
-    throw new Error(`Falha ao registrar reprovação: ${rpcError.message || rpcError}`);
+    throw new Error(rejectionErrorMessage(rpcError));
   }
 
   if (!rpcResult?.success) {
@@ -803,6 +804,8 @@ export async function getOperatorShiftKpisV2(operatorId, referenceTime = new Dat
     });
     if (error) throw error;
     if (data) {
+      const quantity = data.approved_quantity == null ? null : Number(data.approved_quantity);
+      const goal = data.shift_goal == null ? null : Number(data.shift_goal);
       return {
         approved: Number(data.approved) || 0,
         rejected: Number(data.rejected) || 0,
@@ -810,6 +813,13 @@ export async function getOperatorShiftKpisV2(operatorId, referenceTime = new Dat
         shift_started_at: data.shift_started_at,
         shift_ends_at: data.shift_ends_at,
         shift_work_date: data.shift_work_date,
+        shift_name: data.shift_name || null,
+        off_shift: data.off_shift === true,
+        // Approved production in the station's own unit (meters, sheets, pieces).
+        metric_unit: data.metric_unit || null,
+        metric_unit_label: data.metric_unit_label || null,
+        approved_quantity: Number.isFinite(quantity) ? quantity : null,
+        shift_goal: Number.isFinite(goal) && goal > 0 ? goal : null,
       };
     }
   throw unavailableCollectionMetrics();

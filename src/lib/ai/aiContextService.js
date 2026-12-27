@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 import { resolveAiLotContext } from './aiLotContextService';
+import { readCompleteReportQuery } from '@/lib/reports/readCompleteReportQuery';
 import { canUserViewRoute } from '@/config/appRoutes';
 
 const DAY_MS = 86400000;
@@ -66,11 +67,14 @@ function allowedCellsFor(user, requested) {
 }
 
 async function runQuery(label, query, optional = false) {
-  const { data, error } = await query;
-  if (!error) return { rows: data || [], warning: '' };
-  if (optional) return { rows: [], warning: `${label} indisponível: ${error.message}` };
-  throw new Error(`${label}: ${error.message}`);
+  try { return { rows: await readCompleteReportQuery(query), warning: '' }; }
+  catch (error) {
+    if (optional) return { rows: [], warning: `${label} indisponível: ${error.message}` };
+    throw new Error(`${label}: ${error.message}`);
+  }
 }
+const cellKey = value => String(value || '').trim().toLocaleLowerCase('pt-BR');
+const matchesCell = (value, filters) => !filters.cells.length || filters.cells.some(cell => cellKey(cell) === cellKey(value));
 
 function includesText(value, term) {
   return !term || String(value || '').toLocaleLowerCase('pt-BR').includes(term.toLocaleLowerCase('pt-BR'));
@@ -78,6 +82,7 @@ function includesText(value, term) {
 
 function filterEntries(entries, filters) {
   return entries.filter((entry) => {
+    if (!matchesCell(entry.cell, filters)) return false;
     if (filters.shifts.length && !filters.shifts.includes(entry.shift)) return false;
     if (!includesText(entry.operator, filters.operator)) return false;
     if (!includesText(entry.order_number, filters.order)) return false;
@@ -101,7 +106,7 @@ function filterLots(lots, filters) {
   return lots.filter((lot) => {
     if (filters.lots.length && !filters.lots.some((code) => includesText(lot.lot_code, code))) return false;
     if (!includesText(lot.production_orders?.order_code, filters.order)) return false;
-    if (!includesText(lot.production_orders?.load_number, filters.loadNumber)) return false;
+    if (!includesText(lot.load_number || lot.production_orders?.load_number, filters.loadNumber)) return false;
     if (!includesText(`${lot.production_orders?.customer_name || ''} ${lot.production_orders?.customer_trade_name || ''} ${lot.production_orders?.customer_legal_name || ''}`, filters.client)) return false;
     if (!includesText(lot.production_orders?.customer_legal_name, filters.customerLegalName)) return false;
     if (filters.finalizationDate && lot.production_orders?.finalization_date !== filters.finalizationDate) return false;
@@ -136,29 +141,24 @@ export async function fetchAiContext(rawFilters = {}, user) {
   let entriesQuery = supabase
     .from('production_entries')
     .select('*')
-    .order('date', { ascending: false })
-    .limit(10000);
+    .order('date', { ascending: false });
   let occurrencesQuery = supabase
     .from('occurrences')
     .select('*')
-    .order('date', { ascending: false })
-    .limit(5000);
+    .order('date', { ascending: false });
   let lotsQuery = supabase
     .from('production_lots')
-    .select('*, production_orders:production_orders!production_order_id(*)')
-    .order('created_at', { ascending: false })
-    .limit(2000);
-  let goalsQuery = supabase.from('production_daily_goals').select('*').limit(5000);
+    .select('*, production_orders:production_orders!production_order_id(*), legacy_order:production_orders!order_id(*), import_batch:promob_import_batches!pcp_import_batch_id(general_lot_code)')
+    .order('created_at', { ascending: false });
+  let goalsQuery = supabase.from('production_daily_goals').select('*');
   let qualityQuery = supabase
     .from('quality_nonconformities')
     .select('id,nc_code,defect_code,defect_name,quantity,severity,disposition,status,lot_id,lot_code,order_number,customer_name,cell_id,cell_name,stage_name,operator_name,six_m_category,detected_at,opened_at,deadline,closed_at,created_at')
-    .order('created_at', { ascending: false })
-    .limit(5000);
+    .order('created_at', { ascending: false });
   let qualityActionsQuery = supabase
     .from('quality_actions')
     .select('id,nonconformity_id,action_type,what,why,where_location,when_deadline,who_owner_name,how,status,efficacy_verified,created_at,updated_at')
-    .order('created_at', { ascending: false })
-    .limit(5000);
+    .order('created_at', { ascending: false });
 
   if (filters.startDate && filters.endDate) {
     entriesQuery = entriesQuery.gte('date', filters.startDate).lte('date', filters.endDate);
@@ -168,11 +168,8 @@ export async function fetchAiContext(rawFilters = {}, user) {
       .gte('created_at', `${filters.startDate}T00:00:00`)
       .lte('created_at', `${filters.endDate}T23:59:59.999`);
   }
-  if (filters.cells.length) {
-    entriesQuery = entriesQuery.in('cell', filters.cells);
-    occurrencesQuery = occurrencesQuery.in('cell', filters.cells);
-    qualityQuery = qualityQuery.in('cell_name', filters.cells);
-  }
+  // Legacy records can contain trailing spaces in cell names. The workspace/RLS
+  // scopes the read; canonical cell matching below applies the requested access scope.
   if (filters.lots.length) {
     entriesQuery = entriesQuery.in('lot_code', filters.lots);
     occurrencesQuery = occurrencesQuery.in('lot_code', filters.lots);
@@ -202,6 +199,7 @@ export async function fetchAiContext(rawFilters = {}, user) {
 
   let entries = filterEntries(entriesResult.rows, filters);
   const occurrences = occurrencesResult.rows.filter((item) => {
+    if (!matchesCell(item.cell, filters)) return false;
     if (filters.shifts.length && !filters.shifts.includes(item.shift)) return false;
     if (!includesText(item.operator, filters.operator)) return false;
     if (filters.lots.length && !filters.lots.some((lot) => includesText(item.lot_code, lot))) return false;
@@ -211,11 +209,31 @@ export async function fetchAiContext(rawFilters = {}, user) {
     const occurrenceKeys = new Set(occurrences.map((item) => `${item.date}|${item.shift}|${item.cell}`));
     entries = entries.filter((entry) => occurrenceKeys.has(`${entry.date}|${entry.shift}|${entry.cell}`));
   }
-  const lots = filterLots(lotsResult.rows, filters);
+  let lots = lotsResult.rows.map(lot => ({
+    ...lot,
+    general_lot_code: lot.general_lot_code || lot.import_batch?.general_lot_code || null,
+    production_orders: lot.production_orders || lot.legacy_order || null,
+  }));
+  const loadWarnings = [];
+  const assignments = new Map();
+  const batches = [...new Set(lots.map(lot => lot.pcp_import_batch_id).filter(Boolean))];
+  try {
+    for (let i = 0; i < batches.length; i += 100) {
+      const rows = await readCompleteReportQuery(supabase.from('pcp_order_load_assignments')
+        .select('batch_id,order_number,load_code').in('batch_id', batches.slice(i, i + 100)),
+        { orderColumns: ['batch_id', 'order_number'] });
+      rows.forEach(row => assignments.set(JSON.stringify([row.batch_id, row.order_number]), row.load_code));
+    }
+  } catch { loadWarnings.push('Cargas do PCP indisponíveis. Atualize o relatório para confirmar as cargas.'); }
+  lots = lots.map(lot => ({ ...lot, load_number: assignments.get(JSON.stringify([
+    lot.pcp_import_batch_id, lot.order_number || lot.production_orders?.order_code,
+  ])) || lot.production_orders?.load_number || null }));
+  lots = filterLots(lots, filters);
   const goals = goalsResult.rows
     .map((goal) => ({ ...goal, cell: goal.cell || goal.cell_name }))
-    .filter((goal) => !filters.cells.length || filters.cells.includes(goal.cell));
+    .filter((goal) => matchesCell(goal.cell, filters));
   const qualityNonconformities = qualityResult.rows.filter((item) => {
+    if (!matchesCell(item.cell_name, filters)) return false;
     if (filters.lots.length && !filters.lots.some((lot) => includesText(item.lot_code, lot))) return false;
     if (filters.stage && !includesText(item.stage_name, filters.stage)) return false;
     if (filters.order && !includesText(item.order_number, filters.order)) return false;
@@ -235,7 +253,7 @@ export async function fetchAiContext(rawFilters = {}, user) {
     qualityActionsResult,
   ]
     .map((result) => result.warning)
-    .filter(Boolean);
+    .filter(Boolean).concat(loadWarnings);
 
   return {
     filters,

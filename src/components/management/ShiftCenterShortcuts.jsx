@@ -8,7 +8,7 @@ import { activeShortcut, markShiftCenterTrail, SHIFT_CENTER_PATH, SHIFT_CENTER_S
  * Barra de atalhos da Central do Turno. Na central fica no topo; nas páginas
  * abertas a partir dela vira a trilha com "Voltar à Central".
  */
-export default function ShiftCenterShortcuts({ user, pathname, variant = 'center', onClose }) {
+export default function ShiftCenterShortcuts({ user, pathname, variant = 'center', onClose, searchByPath = null }) {
   const items = SHIFT_CENTER_SHORTCUTS.filter(item => canUserViewRoute(user, item.path));
   const active = activeShortcut(pathname);
   const trail = variant === 'trail';
@@ -22,7 +22,7 @@ export default function ShiftCenterShortcuts({ user, pathname, variant = 'center
       )}
       <div className="lf-shift-shortcuts-list">
         {items.map(item => (
-          <Link key={item.path} to={item.path} aria-current={active === item.path ? 'page' : undefined}
+          <Link key={item.path} to={searchByPath?.[item.path] ? `${item.path}?${searchByPath[item.path]}` : item.path} aria-current={active === item.path ? 'page' : undefined}
             onClick={() => markShiftCenterTrail(user?.id)}
             className={`lf-shift-shortcut ${active === item.path ? 'is-active' : ''}`}>
             <VisualIcon kind={item.kind} category="management" className="size-6 rounded-lg" iconClassName="size-3.5" />{item.label}

@@ -1,5 +1,5 @@
 import { usePeopleDataSync } from '@/hooks/usePeopleDataSync';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Building2, ChevronDown, RefreshCw, Star } from 'lucide-react';
@@ -13,16 +13,19 @@ import { getEventsByStatus } from '@/lib/collectionEventQueue';
 import { getQueue } from '@/lib/offlineQueue';
 import { clearOperatorSession } from '@/lib/operatorSessionService';
 import { useProductionRealtimeSync } from '@/hooks/useProductionRealtimeSync';
+import { useShiftClockSync } from '@/hooks/useShiftClockSync';
 import { shouldEnableGlobalProductionRealtime } from '@/lib/realtimeRoutePolicy';
 import SectorSelectionScreen from './SectorSelectionScreen';
 import { settingsWorkspaceSearch } from '@/lib/settingsNavigation.mjs';
 
-const Context = createContext(null);
-export const useSectorWorkspace = () => useContext(Context);
+import { SectorWorkspaceContext as Context, useSectorWorkspace } from './sectorWorkspaceContext';
+export { useSectorWorkspace };
 // Falhas de rede ao acordar o aparelho não são revogação: tenta de novo antes
 // de ocultar os dados, e restaura sozinho o mesmo setor quando o servidor confirma.
 const TRANSIENT_FAILURES_BEFORE_LOCK = 3;
 const TRANSIENT_RETRY_MS = 5000;
+// Tempo máximo que a troca de setor espera um registro já enviado terminar.
+const SWITCH_WRITE_WAIT_MS = 3000;
 export function SectorWorkspaceProvider({ children }) {
   const { user } = useAuth();
   const location = useLocation();
@@ -48,6 +51,10 @@ export function SectorWorkspaceProvider({ children }) {
     const identityAtStart = identity.current;
     const turn = ++turnRef.current;
     try {
+      if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
+      // Background records (activity log, presence) finish on their own: wait briefly instead of refusing the switch.
+      for (const until = Date.now() + SWITCH_WRITE_WAIT_MS; sectorRuntime.snapshot().writes && Date.now() < until;) await new Promise(done => setTimeout(done, 50));
+      if (identity.current !== identityAtStart || turn !== turnRef.current) return;
       if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
       sectorRuntime.freeze(); // synchronous barrier, before IndexedDB or any network await
       const { data: release, error: releaseError } = await supabase.rpc('get_workspace_release_v1');
@@ -228,6 +235,7 @@ function DefaultSectorToggle({ state }) {
 }
 function ScopedRealtime() {
   const location = useLocation();
+  useShiftClockSync();
   usePeopleDataSync({ realtimeEnabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
   useProductionRealtimeSync({ enabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
   return null;

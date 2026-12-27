@@ -82,3 +82,40 @@ function rowEquals(value, input) {
   return typeof value === 'string' && value === input;
 }
 
+
+const OPTION_KINDS = new Set(['lot', 'order', 'color']);
+const OPTION_LIMIT = 60;
+
+/** Optional suggestions (existing lots, orders, colors). Failure never blocks free typing. */
+export async function listMobilePieceFilterOptions({ kind, lot = '', order = '', sectorId } = {}, signal) {
+  const scope = getWorkspaceContext();
+  const guard = () => {
+    if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+    const current = getWorkspaceContext();
+    if (!scope?.id || !scope.accountId || scope.id !== sectorId || current?.id !== scope.id
+      || current?.accountId !== scope.accountId || current?.generation !== scope.generation) throw workspaceError();
+  };
+  guard();
+  const lotText = clean(lot);
+  const orderText = clean(order);
+  if (!OPTION_KINDS.has(kind) || lotText.length > 80 || orderText.length > 80
+    || /[\u0000-\u001f\u007f]/.test(lotText + orderText)) throw invalid();
+  if (kind !== 'lot' && !lotText) return { kind, requires_lot: true, has_more: false, options: [] };
+  const { data, error } = await supabase.rpc('list_mobile_piece_filter_options_v1', {
+    p_kind: kind, p_lot: lotText || null, p_order: kind === 'color' && orderText ? orderText : null, p_limit: OPTION_LIMIT,
+  }).abortSignal(signal);
+  guard();
+  if (error) throw error;
+  if (!data || typeof data !== 'object' || data.sector_id !== scope.id || data.kind !== kind || !Array.isArray(data.options)
+    || data.options.length > OPTION_LIMIT || typeof data.has_more !== 'boolean') throw new Error('Não foi possível confirmar as opções.');
+  const options = [];
+  const seen = new Set();
+  for (const item of data.options) {
+    if (!item || typeof item.value !== 'string' || !item.value.trim() || item.value.length > 80
+      || (item.context != null && typeof item.context !== 'string')) throw new Error('Não foi possível confirmar as opções.');
+    if (seen.has(item.value)) continue;
+    seen.add(item.value);
+    options.push({ value: item.value, context: item.context || '' });
+  }
+  return { kind, requires_lot: data.requires_lot === true, has_more: data.has_more, options };
+}

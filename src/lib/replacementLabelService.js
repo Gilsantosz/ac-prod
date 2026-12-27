@@ -3,6 +3,7 @@
  */
 
 import { supabase } from '@/lib/supabaseClient';
+import { postgrestSearchTerm } from '@/lib/postgrestSearchTerm';
 import { auditLog, AUDIT_ACTIONS } from '@/lib/auditLog';
 
 /**
@@ -173,8 +174,8 @@ export async function getAllPrintAndExportHistory({
       .order('printed_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
-    if (search && search.trim()) {
-      const term = search.trim();
+    const term = postgrestSearchTerm(search);
+    if (term) {
       q = q.or(`reprint_reason.ilike.%${term}%,printer_name.ilike.%${term}%,printed_by_name.ilike.%${term}%`);
     }
 
@@ -189,8 +190,8 @@ export async function getAllPrintAndExportHistory({
       .order('generated_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
-    if (search && search.trim()) {
-      const term = search.trim();
+    const term = postgrestSearchTerm(search);
+    if (term) {
       q = q.or(`report_code.ilike.%${term}%,generated_by_name.ilike.%${term}%`);
     }
 

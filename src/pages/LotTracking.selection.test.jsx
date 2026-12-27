@@ -26,15 +26,25 @@ describe.each([['Acompanhamento',LotTrackingDashboard],['Integridade',LotIntegri
   let finish;
   mock.link.mockImplementation((code,batch)=>batch==='batch-b'?new Promise(resolve=>{finish=resolve;}):Promise.resolve('batch-a'));
   const user=userEvent.setup();mount(Page);
-  await screen.findByRole('heading',{name:label==='Acompanhamento'?'15587':/Pedidos do lote.*15587/});
-  await user.click(await screen.findByRole('button',{name:'Lote 15855 Consultar andamento e previsão'}));
+  if (label === 'Integridade') {
+    await screen.findByText('Pedidos do lote 15587', {exact:true});
+    await user.click(screen.getByRole('button', {name:'Trocar lote'}));
+    await user.click(await screen.findByRole('button', {name:'15855', exact:true}));
+  } else {
+    await screen.findByRole('heading', {name:'15587'});
+    await user.click(await screen.findByRole('button', {name:'Lote 15855 Consultar andamento e previsão'}));
+  }
   await waitFor(()=>expect(mock.link).toHaveBeenCalledWith('15855','batch-b',expect.any(AbortSignal)));
   expect(screen.getByTestId('location')).toHaveTextContent('batchId=batch-b');
   await act(async()=>{await Promise.resolve();});
   expect(screen.getByTestId('location')).toHaveTextContent('generalLot=15855');
-  expect(screen.queryByRole('heading',{name:label==='Acompanhamento'?'15587':/Pedidos do lote.*15587/})).not.toBeInTheDocument();
+  const previous = label === 'Integridade'
+    ? screen.queryByText('Pedidos do lote 15587', {exact:true})
+    : screen.queryByRole('heading', {name:'15587'});
+  expect(previous).not.toBeInTheDocument();
   await act(async()=>{finish('batch-b');});
-  await screen.findByRole('heading',{name:label==='Acompanhamento'?'15855':/Pedidos do lote.*15855/});
+  if (label === 'Integridade') await screen.findByText('Pedidos do lote 15855', {exact:true});
+  else await screen.findByRole('heading', {name:'15855'});
   await waitFor(()=>expect(screen.getByTestId('location')).toHaveTextContent('batchId=batch-b'));
   expect(screen.getByTestId('location')).not.toHaveTextContent('batchId=batch-a');
  });

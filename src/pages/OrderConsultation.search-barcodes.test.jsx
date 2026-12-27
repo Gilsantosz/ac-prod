@@ -53,3 +53,20 @@ it('does not encode the machining fallback as a physical piece barcode', async (
   expect(results.getAllByRole('img')).toHaveLength(3);
   expect(results.queryByRole('img', { name: /PAI01031939A/ })).not.toBeInTheDocument();
 });
+it('searches pieces by measures across every lot, closed ones included, and pages the results', async () => {
+  mocks.search.mockImplementation(async request => ({ sector_id: sector.id, options: mocks.options.slice(0, 2),
+    has_more: !request.after, ...(!request.after ? { next_after: 20 } : {}) }));
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}><MemoryRouter><OrderConsultation /></MemoryRouter></QueryClientProvider>);
+  await user.selectOptions(screen.getByLabelText('Consultar por'), 'piece');
+  expect(screen.getByLabelText('Número ou código')).toHaveAttribute('placeholder', 'Medidas (450x96x15) ou descrição da peça');
+  await user.type(screen.getByLabelText('Número ou código'), '450x96x15');
+  await user.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+  const results = within(await screen.findByRole('region', { name: 'Resultados da busca' }));
+  expect(mocks.search).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'piece', text: '450x96x15' }), sector.id, expect.anything());
+  expect(results.getByText('Página 1 de peças encontradas')).toBeVisible();
+  await user.click(results.getByRole('button', { name: 'Próximas peças' }));
+  expect(mocks.search).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'piece', after: 20 }), sector.id, expect.anything());
+  expect(await screen.findByText('Página 2 de peças encontradas')).toBeVisible();
+  expect(mocks.load).not.toHaveBeenCalled();
+});

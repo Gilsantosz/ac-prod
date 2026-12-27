@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { toast } from 'sonner';
 
 const mocks = vi.hoisted(() => ({
   queue: vi.fn(), subscribe: vi.fn(), unsubscribe: vi.fn(), clear: vi.fn(), flush: vi.fn(), enqueue: vi.fn(), processNow: vi.fn(),
@@ -14,7 +15,7 @@ vi.mock('@/hooks/useCollectionQueue', () => ({ useCollectionQueue: () => ({ stat
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.context }) }));
 vi.mock('@/lib/operatorSessionService', () => ({ clearOperatorSession: mocks.clear, detachOperatorSession: vi.fn(), getDeviceId: () => 'device' }));
-vi.mock('@/lib/replacementService', () => ({ getReplacementStationQueue: mocks.queue,
+vi.mock('@/lib/replacementService', () => ({ getReplacementStationQueue: mocks.queue, STATION_PENDING_ALL_LIMIT: 5000,
   subscribeToReplacementCell: mocks.subscribe, unsubscribeFromReplacementCell: mocks.unsubscribe,
 }));
 vi.mock('@/lib/collectionEventDispatcher', () => ({ COLLECTION_EVENT_KINDS: { REPLACEMENT_STAGE: 'replacement_stage' }, dispatchCollectionEvent: vi.fn() }));
@@ -43,6 +44,8 @@ beforeEach(() => {
   mocks.unsubscribe.mockReset();
   mocks.clear.mockReset().mockResolvedValue(undefined);
   mocks.flush.mockReset();
+  mocks.enqueue.mockReset();
+  mocks.processNow.mockReset();
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
@@ -108,6 +111,30 @@ describe('atualização e escopo da fila do posto', () => {
     expect(mocks.queue).toHaveBeenCalledTimes(3);
     expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingOffset: 0, search: 'FUNDO', searchMode: 'name' });
     expect(mocks.workspaceProps.pendingOffset).toBe(0);
+  });
+
+  it('mostra todas as solicitações e filtra um lote inteiro no servidor', async () => {
+    vi.useFakeTimers();
+    render(app());
+    await settle();
+    await act(async () => mocks.workspaceProps.onPendingPageChange(100));
+    await settle();
+    await act(async () => mocks.workspaceProps.onPendingShowAllChange(true));
+    await settle();
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingLimit: 5000, pendingOffset: 0, search: null, searchMode: 'all' });
+    expect(mocks.workspaceProps).toMatchObject({ pendingShowAll: true, pendingLimit: 5000, pendingOffset: 0 });
+    await act(async () => mocks.workspaceProps.onPendingLotChange('16081'));
+    await settle();
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingLimit: 5000, pendingOffset: 0, search: '16081', searchMode: 'lot' });
+    expect(mocks.workspaceProps.pendingLot).toBe('16081');
+    // The typed text stays local while a lot is selected.
+    await act(async () => mocks.workspaceProps.onSearchChange({ search: 'PORTA', searchMode: 'name' }));
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ search: '16081', searchMode: 'lot' });
+    await act(async () => mocks.workspaceProps.onPendingLotChange(null));
+    await act(async () => mocks.workspaceProps.onPendingShowAllChange(false));
+    await settle();
+    expect(mocks.queue.mock.lastCall[1]).toMatchObject({ pendingLimit: 50, pendingOffset: 0, search: 'PORTA', searchMode: 'name' });
   });
 
   it.each(['célula', 'máquina', 'sessão', 'setor', 'usuário', 'permissões'])('descarta leitura e dados da %s anterior', async change => {
@@ -196,6 +223,49 @@ describe('atualização e escopo da fila do posto', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar carregar fila novamente' }));
     await settle();
     expect(screen.getByText('Fila após timeout')).toBeInTheDocument();
+  });
+
+  it('libera o leitor assim que a baixa é confirmada, sem esperar a fila', async () => {
+    mocks.enqueue.mockResolvedValue(undefined);
+    mocks.processNow.mockResolvedValue({ success: true, message: 'Corte concluída.', result_status: 'approved' });
+    render(app());
+    expect(await screen.findByText('Peça disponível')).toBeInTheDocument();
+    // Uma consulta que já estava em andamento antes da baixa ainda mostraria a peça lida.
+    let resolveOld;
+    let resolveNew;
+    mocks.queue.mockImplementationOnce(() => new Promise(done => { resolveOld = done; }));
+    mocks.queue.mockImplementationOnce(() => new Promise(done => { resolveNew = done; }));
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(mocks.queue).toHaveBeenCalledTimes(2));
+
+    const bar = () => mocks.workspaceProps.renderScanBar({ selected: null, rank: null, groupLabel: 'Disponíveis' }).props;
+    await act(async () => bar().onChange({ target: { value: '12345678\n' } }));
+    await settle();
+    expect(mocks.processNow).toHaveBeenCalledOnce();
+    expect(bar().lastResult).toMatchObject({ success: true, barcode: '12345678' });
+    expect(bar().processing).toBe(false);
+    expect(mocks.queue).toHaveBeenCalledTimes(2);
+
+    await act(async () => resolveOld(snapshot('Fila de antes da baixa')));
+    await waitFor(() => expect(mocks.queue).toHaveBeenCalledTimes(3));
+    await act(async () => resolveNew(snapshot('Fila depois da baixa')));
+    expect(await screen.findByText('Fila depois da baixa')).toBeInTheDocument();
+  });
+
+  it('avisa a peça que chegou, mas não repete a baixa feita na própria célula', async () => {
+    const info = vi.spyOn(toast, 'info');
+    render(app());
+    await screen.findByText('Peça disponível');
+    const { onMessage } = mocks.subscribe.mock.lastCall[0];
+    mocks.queue.mockClear().mockResolvedValue(snapshot('Fila depois do aviso'));
+    await act(async () => onMessage({ event: 'replacement_queue_updated', payload: { message: 'Corte concluida.' } }));
+    expect(await screen.findByText('Fila depois do aviso')).toBeInTheDocument();
+    expect(info).not.toHaveBeenCalled();
+    await act(async () => onMessage({ event: 'replacement_available', payload: { message: 'Nova reposicao disponivel.' } }));
+    // O banco manda o aviso sem acento; o posto mostra acentuado.
+    expect(info).toHaveBeenCalledWith('Nova reposição disponível.');
+    expect(mocks.queue).toHaveBeenCalledTimes(2);
+    info.mockRestore();
   });
 
   it('cancela a consulta ao sair e não reage a um callback antigo do canal', async () => {

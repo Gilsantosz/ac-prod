@@ -7,33 +7,46 @@ const cancelled = () => new CancelledError({ revert: true, silent: true });
 export const dashboardActorKey = actor => JSON.stringify([actor?.id, actor?.active !== false, actor?.role, actor?.permission_version, actor?.permissions]);
 
 // Prioritize the initial burst, then keep FIFO fairness: continuous collection
-// invalidations cannot move ahead of an audit already waiting in this lane.
-export function createDashboardRequestScheduler() {
-  let queue = [], active = false, scheduled = false, disposed = false, order = 0;
-  const drain = async () => {
-    if (active || disposed) return;
-    const job = queue.shift();
-    if (!job) return;
-    active = true;
-    try {
-      job.assertCurrent();
-      const result = await job.read(job.assertCurrent);
-      job.assertCurrent();
-      job.resolve(result);
-    } catch (error) { job.reject(error); }
-    finally { active = false; void drain(); }
+// invalidations cannot move ahead of an audit already waiting in a lane. Two
+// lanes keep the slow sources bounded while production and goals load together
+// (one lane made the Painel wait ~4 s for sources that do not depend on each
+// other). A source never runs twice at once: a stale read keeps its source busy
+// until it settles, so a new period or scope cannot overlap the old one.
+export const DASHBOARD_SOURCE_LANES = 2;
+export function createDashboardRequestScheduler({ lanes = DASHBOARD_SOURCE_LANES } = {}) {
+  let queue = [], active = 0, scheduled = false, disposed = false, order = 0;
+  const running = new Set();
+  const drain = () => {
+    while (!disposed && active < lanes) {
+      const index = queue.findIndex(job => !running.has(job.source));
+      if (index < 0) return;
+      const [job] = queue.splice(index, 1);
+      active++; running.add(job.source);
+      void (async () => {
+        try {
+          job.assertCurrent();
+          const result = await job.read(job.assertCurrent);
+          job.assertCurrent();
+          job.resolve(result);
+        } catch (error) { job.reject(error); }
+        finally { active--; running.delete(job.source); drain(); }
+      })();
+    }
   };
   return {
     run(source, read, assertCurrent = () => {}) {
       if (disposed) return Promise.reject(cancelled());
       return new Promise((resolve, reject) => {
         queue.push({ read, assertCurrent: () => { if (disposed) throw cancelled(); assertCurrent(); }, resolve, reject, source, order: order++ });
-        if (!active && !scheduled) {
+        if (!scheduled) {
           scheduled = true;
+          // Only a burst that arrives on an idle queue is reordered by priority;
+          // anything queued while reads are running keeps arrival order.
+          const burst = active === 0;
           queueMicrotask(() => {
             scheduled = false;
-            queue.sort((a, b) => priorities.indexOf(a.source) - priorities.indexOf(b.source) || a.order - b.order);
-            void drain();
+            if (burst) queue.sort((a, b) => priorities.indexOf(a.source) - priorities.indexOf(b.source) || a.order - b.order);
+            drain();
           });
         }
       });

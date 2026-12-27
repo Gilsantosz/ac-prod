@@ -1,6 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { allocationPlanningPreview, planningShiftLabel, savedPlanningWarnings } from "@/lib/peopleAllocationPlanning";
 import { Save, Loader2, X, Check } from "lucide-react";
 import VisualIcon from "@/components/ui/VisualIcon";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,8 +15,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
+import { capacityUrl } from "@/lib/capacityEngineNavigation";
 import { simulatePeopleScenario } from "@/lib/peopleScenarios";
 import { Notice, PeopleStatus } from "./PeopleShared";
+import PeopleMultiSelect from './PeopleMultiSelect';
+import PeopleAbsenceFields from './PeopleAbsenceFields';
+import "./peopleAbsences.css";
+import { buildPeopleBulkRecords, matchingScheduleAllocations } from '@/lib/peopleBulkRecords';
 import PeopleVacationPreview, {
   VacationPeriodProposal,
 } from "./PeopleVacationPreview";
@@ -24,7 +31,6 @@ import {
   localInstantInput,
   inputInstant,
   personForEmployment,
-  ABSENCE_LABELS,
 } from "./peoplePresentation";
 
 const PeopleResourceSelector = lazy(() => import('./PeopleResourceSelector'));
@@ -43,6 +49,16 @@ const titles = {
   skill: "Competência",
   employee_skill: "Habilitação",
 };
+/** Aviso depois de gravar: diz o quê e de quem, porque a lista pode estar filtrada em outro período. */
+export function savedMessage(entity, { payload = {}, name = "", bulk = 0, editing = false } = {}) {
+  if (bulk > 1) return `${titles[entity]}: ${bulk} registros salvos.`;
+  if (entity === "absence") {
+    const day = value => value ? localInstantInput(value).slice(0, 10).split("-").reverse().join("/") : null;
+    const from = day(payload.starts_at), to = day(payload.ends_at);
+    return `Ausência ${editing ? "atualizada" : "registrada"}${name ? `: ${name}` : ""}${from ? `, ${from}${to && to !== from ? ` a ${to}` : ""}` : ""}.`;
+  }
+  return `${titles[entity]}${name ? ` · ${name}` : ""}: cadastro salvo.`;
+}
 const createDefaults = {
   employee: {
     name: "",
@@ -83,6 +99,7 @@ const createDefaults = {
     validation_status: "pending",
   },
   allocation: {
+    allocation_percent: 100,
     machine_id: '',
     employment_id: "",
     cell_id: "",
@@ -186,8 +203,25 @@ export default function PeopleRecordEditor({
   onClose,
 }) {
   const data = workspace.data || {};
+  const [engineCells, setEngineCells] = useState(() => new Set());
+  useEffect(() => {
+    if (entity !== "allocation") return undefined;
+    const controller = new AbortController();
+    // Sem o motor (ou sem permissão para lê-lo), nenhuma célula fica de fora.
+    import("@/lib/capacityEngineService")
+      .then(({ fetchCapacitySetupState }) => fetchCapacitySetupState({ signal: controller.signal }))
+      .then((state) => setEngineCells(new Set((state?.machines ?? [])
+        .filter((machine) => machine.configured && machine.active !== false)
+        .map((machine) => String(machine.cell_name ?? "").trim()).filter(Boolean))))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [entity]);
   const [form, setForm] = useState(() => {
     const initial = { ...createDefaults[entity], ...preset, ...record };
+    if ("shift" in initial) initial.shift = planningShiftLabel(initial.shift);
+    if (entity === "allocation") {
+      initial.allocation_percent = Number(record?.allocation_fraction ?? 1) * 100;
+    }
     if (entity === "schedule" && record?.break_intervals?.[0]) {
       initial.break_start_at =
         record.break_intervals[0].starts_at ?? record.break_intervals[0].start;
@@ -216,7 +250,15 @@ export default function PeopleRecordEditor({
     return initial;
   });
   const [error, setError] = useState("");
+  const [bulk, setBulk] = useState(false);
+  const [employmentIds, setEmploymentIds] = useState([]);
+  const [allocationIds, setAllocationIds] = useState({});
+  const [savedWarnings, setSavedWarnings] = useState(null);
+  const preview = useMemo(() => entity === "allocation" ? allocationPlanningPreview(data, form, bulk ? employmentIds : [form.employment_id], record?.id) : [], [entity, data, form, bulk, employmentIds, record?.id]);
   const [saving, setSaving] = useState(false);
+  // "Salvar e registrar outra" (só ausência nova): mantém o modal aberto e limpa o colaborador e as datas.
+  const registerAnother = useRef(false);
+  const [savedNote, setSavedNote] = useState("");
   const busy = saving || workspace.isSaving;
   const field = (key, value) =>
     setForm((previous) => {
@@ -235,7 +277,7 @@ export default function PeopleRecordEditor({
           ? { allocation_id: "" }
           : {}),
         ...(allocation
-          ? { cell_id: allocation.cell_id, shift: allocation.shift }
+          ? { cell_id: allocation.cell_id, shift: planningShiftLabel(allocation.shift) }
           : {}),
         ...(entity==='capacity_model'&&key==='cell_id'&&!record&&getWorkspaceContext()?.cells?.find(cell=>cell.id===value)?.name==='Embalagem'&&!previous.rate_per_labor_hour
           ? {model_type:'team_curve',min_staff:9,team_curve:JSON.stringify([{staff:9,capacity:''}])}:{}),
@@ -298,11 +340,14 @@ export default function PeopleRecordEditor({
       <span>{label}</span>
     </label>
   );
-  const employmentOptions = (data.employments || []).map((item) => [
-    item.id,
-    `${personForEmployment(data, item.id).name} · ${item.admission_date ? civilDate(item.admission_date) : "Admissão pendente"}`,
-  ]);
+  const employmentOptions = (data.employments || []).map((item) => {
+    const person = personForEmployment(data, item.id);
+    return [item.id, `${person.name}${person.person?.corporate_id ? ` · ${person.person.corporate_id}` : ''} · ${item.admission_date ? civilDate(item.admission_date) : 'Admissão pendente'}`];
+  });
   const cells = data.cells || getWorkspaceContext()?.cells || [];
+  // Células com máquinas configuradas na página Capacidade: a escala delas é feita lá (e espelhada nas alocações).
+  const selectedCellName = cells.find((item) => item.id === form.cell_id)?.name?.trim();
+  const engineCell = entity === "allocation" && !record?.id && !!selectedCellName && engineCells.has(selectedCellName);
   const employment = () =>
     select("employment_id", "Colaborador e vínculo", employmentOptions, true);
   const cell = () =>
@@ -340,13 +385,29 @@ export default function PeopleRecordEditor({
       : null;
   async function submit(event) {
     event.preventDefault();
+    const another = registerAnother.current;
+    registerAnother.current = false;
+    if (savedWarnings || busy) return;
+    if (engineCell) {
+      setError(`A escala da célula ${selectedCellName} é feita na página Capacidade.`);
+      return;
+    }
+    registerAnother.current = another;
     setError("");
+    setSavedNote("");
     setSaving(true);
     try {
       const payload = Object.fromEntries(
         Object.keys(createDefaults[entity]).map((key) => [key, form[key]]),
       );
       if (record?.id) payload.id = record.id;
+      if (entity === "allocation") {
+        const percent = Number(form.allocation_percent);
+        if (!Number.isFinite(percent) || percent <= 0 || percent > 100) throw new Error("Informe uma participação maior que 0 e até 100% por vínculo.");
+        if (form.valid_until && form.valid_until < form.valid_from) throw new Error("O último dia precisa ser igual ou posterior ao início.");
+        payload.allocation_fraction = percent / 100;
+        delete payload.allocation_percent;
+      }
       if (["allocation", "capacity_model"].includes(entity))
         payload.machine_id = form.machine_id || null;
       for (const key of Object.keys(payload)) {
@@ -379,16 +440,16 @@ export default function PeopleRecordEditor({
           throw new Error("Informe o início e o fim da pausa.");
         payload.break_intervals = [
           ...(payload.break_start_at
-            ? [{ start: payload.break_start_at, end: payload.break_end_at }]
+            ? [{ starts_at: payload.break_start_at, ends_at: payload.break_end_at }]
             : []),
           ...(record?.break_intervals || []).slice(1).map((item) => ({
-            start: item.starts_at ?? item.start,
-            end: item.ends_at ?? item.end,
+            starts_at: item.starts_at ?? item.start,
+            ends_at: item.ends_at ?? item.end,
           })),
         ];
         payload.break_minutes = payload.break_intervals.reduce(
           (total, item) =>
-            total + (Date.parse(item.end) - Date.parse(item.start)) / 60000,
+            total + (Date.parse(item.ends_at) - Date.parse(item.starts_at)) / 60000,
           0,
         );
         delete payload.break_start_at;
@@ -434,19 +495,28 @@ export default function PeopleRecordEditor({
         payload.results = simulation.results;
         payload.input_versions = simulation.input_versions;
       }
-      await workspace.command({
+      const result = await workspace.command({
         entity,
-        operation: "save",
-        payload,
+        operation: bulk ? 'bulk_create' : 'save',
+        payload: bulk ? { records: buildPeopleBulkRecords({ entity, payload, employmentIds, allocationIds, data }) } : payload,
         expectedRevision: record?.revision,
       });
-      onClose();
+      const personId = payload.employee_id || data.employments?.find((row) => row.id === payload.employment_id)?.employee_id;
+      toast.success(savedMessage(entity, { payload, bulk: bulk ? employmentIds.length || allocationIds.length : 0, editing: Boolean(record?.id),
+        name: data.employees?.find((row) => row.id === personId)?.name || payload.name || "" }));
+      const warnings = savedPlanningWarnings(result);
+      if (warnings.length) setSavedWarnings(warnings);
+      else if (entity === "absence" && !record?.id && registerAnother.current) {
+        setForm(previous => ({ ...createDefaults.absence, type: previous.type, status: previous.status }));
+        setSavedNote("Ausência salva. Preencha a próxima.");
+      } else onClose();
     } catch (failure) {
       setError(
         failure.message ||
           "Não foi possível salvar. Seus dados continuam no formulário.",
       );
     } finally {
+      registerAnother.current = false;
       setSaving(false);
     }
   }
@@ -457,19 +527,21 @@ export default function PeopleRecordEditor({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="leoflow-design-dialog people-dialog">
+      <DialogContent className={`leoflow-design-dialog people-dialog max-h-[calc(100dvh-2rem)] overflow-y-auto${entity === "absence" ? " people-absence-dialog" : ""}`}>
         <DialogHeader>
           <DialogTitle className="people-dialog-title">
             <VisualIcon kind={entity} name={titles[entity]} className="size-10" />
-            {record?.id ? "Editar" : "Novo"} {titles[entity]?.toLowerCase()}
+            {savedWarnings ? "Cadastro concluído" : entity === "absence" ? (record?.id ? "Editar ausência" : "Registrar ausência") : `${record?.id ? "Editar" : "Novo"} ${titles[entity]?.toLowerCase()}`}
           </DialogTitle>
           <DialogDescription>
-            Cadastro do setor ativo. Campos pendentes permanecem desconhecidos
-            até validação. Horários em Brasília.
+            {savedWarnings ? 'As alocações foram salvas. Você pode continuar o planejamento da produção.' : entity === 'absence' ? `Setor ${getWorkspaceContext()?.name || 'ativo'} · horários de Brasília · campos com * são obrigatórios.` : 'Cadastro do setor ativo. Campos pendentes permanecem desconhecidos até validação. Horários em Brasília.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
-          <fieldset disabled={busy} className="people-form-grid">
+          {!savedWarnings && <>
+          {!record?.id && ['allocation', 'schedule'].includes(entity) && <label className="flex items-center gap-3 rounded-xl border p-3 font-medium"><input type="checkbox" className="size-4 accent-blue-600" checked={bulk} disabled={busy || !!savedWarnings} onChange={event => { setBulk(event.target.checked); if (!employmentIds.length && form.employment_id) setEmploymentIds([form.employment_id]); setError(''); }} />Selecionar vários colaboradores</label>}
+          <fieldset disabled={busy || !!savedWarnings} className="people-form-grid">
+            {bulk && <PeopleMultiSelect options={employmentOptions.filter(([id]) => !['terminated', 'cancelled'].includes(data.employments.find(row => row.id === id)?.status)).map(([id, label]) => ({ id, label }))} value={employmentIds} onChange={setEmploymentIds} disabled={busy} label="Colaboradores e vínculos" />}
             {entity === "employee" && (
               <>
                 {input("name", "Nome completo", "text", true)}
@@ -545,18 +617,29 @@ export default function PeopleRecordEditor({
             )}
             {entity === "allocation" && (
               <>
-                {employment()}
+                {!bulk && employment()}
                 {cell()}
+                {engineCell && (
+                  <div role="status" className="sm:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                    A célula {selectedCellName} tem máquinas na página Capacidade: a escala dessas pessoas é feita lá e vira alocação automaticamente.{" "}
+                    <a className="font-semibold underline" href={capacityUrl({ aba: "configurar", sector: getWorkspaceContext()?.id })}>Abrir a escala na Capacidade</a>
+                  </div>
+                )}
                 <Suspense fallback={<p role="status" className="text-xs">Carregando seleção de máquina…</p>}><PeopleResourceSelector workspace={workspace} cellId={form.cell_id} value={form.machine_id} onChange={value => field('machine_id', value)} /></Suspense>
                 {shift()}
                 {input("valid_from", "Vigente desde", "date", true)}
                 {input("valid_until", "Último dia de vigência", "date")}
+                <div className="space-y-1.5"><Label htmlFor="allocation-percent">Participação no turno (%)</Label><Input id="allocation-percent" type="number" min="0.01" max="100" step="0.01" required value={form.allocation_percent} onChange={event => field('allocation_percent', event.target.value)} /><p className="text-xs text-muted-foreground">100% para o turno inteiro. Use uma parcela quando a pessoa dividir o turno entre recursos.</p></div>
+                <div className="sm:col-span-2 rounded-xl border p-3 text-sm">
+                  <p>Você pode alocar a equipe antes de cadastrar jornadas. A alocação organiza o planejamento; as jornadas confirmam os horários e as horas disponíveis.</p>
+                  {preview.length > 0 && <div role="status" className="mt-3"><p className="font-medium">Sobreposição no planejamento · pode salvar</p><ul className="mt-2 list-disc pl-5">{preview.slice(0, 6).map(row => <li key={row.employee_id}>{row.name}: {row.percentage}% no turno. Já consta em {row.assignments.join('; ')}.</li>)}</ul>{preview.length > 6 && <p>Mais {preview.length - 6} colaboradores com vínculos simultâneos.</p>}<p className="mt-2">Confira a vigência ou a participação dos vínculos existentes. O mesmo colaborador não vira duas pessoas na equipe.</p></div>}
+                </div>
               </>
             )}
             {entity === "schedule" && (
               <>
-                {employment()}
-                {select(
+                {!bulk && employment()}
+                {!bulk && select(
                   "allocation_id",
                   "Alocação vigente",
                   (data.allocations || [])
@@ -579,6 +662,14 @@ export default function PeopleRecordEditor({
                 {input("ends_at", "Fim da jornada", "datetime-local", true)}
                 {input("break_start_at", "Início da pausa", "datetime-local")}
                 {input("break_end_at", "Fim da pausa", "datetime-local")}
+                {bulk && <section className="space-y-3 sm:col-span-2" aria-label="Alocações por colaborador">
+                  <p className="text-sm text-muted-foreground">A data, os horários e as pausas serão aplicados a todos. Confira a alocação de cada colaborador.</p>
+                  {employmentIds.map(id => {
+                    const options = matchingScheduleAllocations(data, id, form);
+                    const selected = options.some(row => row.id === allocationIds[id]) ? allocationIds[id] : options.length === 1 ? options[0].id : '';
+                    return <label key={id} className="block space-y-1 text-sm"><span>{personForEmployment(data, id).name} · Alocação vigente</span><select className="people-field" required value={selected} onChange={event => setAllocationIds(previous => ({ ...previous, [id]: event.target.value }))}><option value="">{options.length ? 'Selecione a alocação' : 'Sem alocação nesta data, célula e turno'}</option>{options.map(row => <option key={row.id} value={row.id}>{row.machine_name || (row.machine_id ? `Recurso ${row.machine_id}` : 'Capacidade compartilhada da célula')} · {civilDate(row.valid_from)}</option>)}</select></label>;
+                  })}
+                </section>}
               </>
             )}
             {entity === "vacation_period" && (
@@ -656,53 +747,7 @@ export default function PeopleRecordEditor({
                 )}
               </>
             )}
-            {entity === "absence" && (
-              <>
-                {employment()}
-                {select(
-                  "type",
-                  "Tipo de ausência",
-                  Object.entries(ABSENCE_LABELS),
-                  true,
-                )}
-                {input(
-                  "starts_at",
-                  "Início da ausência",
-                  "datetime-local",
-                  true,
-                )}
-                {input(
-                  "ends_at",
-                  "Fim da ausência",
-                  "datetime-local",
-                  form.type !== "afastamento",
-                  form.type === "afastamento"
-                    ? "Sem fim: o afastamento permanece aberto até encerramento central."
-                    : "",
-                )}
-                {input(
-                  "expected_return_at",
-                  "Retorno previsto",
-                  "datetime-local",
-                )}
-                {input(
-                  "actual_return_at",
-                  "Retorno confirmado",
-                  "datetime-local",
-                )}
-                {select(
-                  "status",
-                  "Situação",
-                  [
-                    ["confirmed", "Confirmada"],
-                    ["open", "Em aberto"],
-                    ["closed", "Encerrada"],
-                    ["cancelled", "Cancelada"],
-                  ],
-                  true,
-                )}
-              </>
-            )}
+            {entity === "absence" && <PeopleAbsenceFields form={form} field={field} busy={busy} data={data} />}
             {entity === "capacity_model" && (
               <>
                 {cell()}
@@ -817,7 +862,7 @@ export default function PeopleRecordEditor({
               <>
                 {data.config?.planning_controls_enabled===true&&checkbox('planning_active','Participar do planejamento')}
                 {input("name", "Nome do cenário", "text", true)}
-                {input("justification", "Justificativa", "text", true)}
+                {input("justification", "Justificativa (opcional)", "text", false)}
                 {select(
                   "vacation_id",
                   "Férias ainda planejadas",
@@ -872,7 +917,7 @@ export default function PeopleRecordEditor({
               text="Este cadastro cria a identidade laboral. Não cria login, senha nem altera as credenciais do operador."
             />
           )}
-          <fieldset disabled={busy} className="people-form-grid">
+          <fieldset disabled={busy || !!savedWarnings} className="people-form-grid">
             {entity === "employer" && (
               <>
                 {input("name", "Empregador", "text", true)}
@@ -960,6 +1005,9 @@ export default function PeopleRecordEditor({
               text="A capacidade nominal não altera a meta vigente. A previsão exige um modelo validado, escala e competências suficientes."
             />
           )}
+          </>}
+          {savedWarnings && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"><p className="font-semibold">Cadastro salvo com aviso de planejamento</p><p className="mt-2">Há alocações simultâneas acima de 100% do turno. Em “Conferir alocações no período”, você pode ajustar as vigências e a participação dos vínculos. As horas disponíveis continuam dependendo das jornadas confirmadas.</p></div>}
+          {savedNote && <p role="status" className="people-absence-form-saved">{savedNote}</p>}
           {error && (
             <div
               role="alert"
@@ -971,13 +1019,13 @@ export default function PeopleRecordEditor({
           <DialogFooter className="people-dialog-actions gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant={savedWarnings ? "default" : "outline"}
               disabled={busy}
               onClick={onClose}
             >
-              <X className="size-4" aria-hidden="true" />Cancelar
+              {savedWarnings ? <Check className="size-4" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}{savedWarnings ? "Concluir" : "Cancelar"}
             </Button>
-            <Button className="people-button" type="submit" disabled={busy}>
+            {!savedWarnings && <Button className="people-button people-absence-save" type="submit" disabled={busy} onClick={() => { registerAnother.current = false; }}>
               {busy ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
@@ -990,8 +1038,13 @@ export default function PeopleRecordEditor({
                 ? "alterações"
                 : entity === "vacation" || entity === "scenario"
                   ? "rascunho"
-                  : "cadastro"}
-            </Button>
+                  : entity === "absence"
+                    ? "ausência"
+                    : "cadastro"}
+            </Button>}
+            {!savedWarnings && entity === "absence" && !record?.id && <Button type="submit" variant="outline" className="people-absence-another" disabled={busy} onClick={() => { registerAnother.current = true; }}>
+              Salvar e registrar outra
+            </Button>}
           </DialogFooter>
         </form>
       </DialogContent>

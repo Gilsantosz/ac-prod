@@ -1,6 +1,6 @@
 /* MES-only composition. Portalled detail dialogs retain their existing styles. */
 .mes-reference {
-  --mes-bg: #eef4f8; --mes-panel: #fff; --mes-text: #18273e; --mes-muted: #6b7890;
+  --mes-bg: #eef4f8; --mes-panel: #fff; --mes-text: #18273e; --mes-muted: #5f6c84;
   --mes-border: #e6edf5; --mes-hover: #f4f8fd; --mes-accent: #2867e8;
   min-width: 0; padding: 24px; color: var(--mes-text); background: var(--mes-bg);
   border-radius: 16px; font-size: 12px;

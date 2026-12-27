@@ -124,5 +124,7 @@ export function buildReportSnapshot(data, period, sector, { generatedAt = new Da
         exactCaptureRows: entries.filter(entry => entry.report_time_precision === 'client_capture').length,
         containedHourBucketRows: entries.filter(entry => entry.report_time_precision === 'declared_hour_bucket').length,
         containedMinuteBucketRows: entries.filter(entry => entry.report_time_precision === 'declared_minute_bucket').length } } : {}) },
-    observations: summary.totalsByUnit.filter(r => r.missingTargets || r.measurementPending).map(r => `${r.unitLabel}: há produção sem meta comparável ou medição pendente.`) };
+    // Por célula, e não pelo total: a falta de meta numa etapa anterior também precisa aparecer.
+    observations: [...new Set(summary.totalsByUnit.map(r => r.metric_unit))].filter(unit => summary.byCell.some(r => r.metric_unit === unit && (r.missingTargets || r.measurementPending)))
+      .map(unit => `${summary.totalsByUnit.find(r => r.metric_unit === unit).unitLabel}: há produção sem meta comparável ou medição pendente.`) };
 }

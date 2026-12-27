@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const { rpc, context } = vi.hoisted(() => ({ rpc: vi.fn(), context: { current: { id: 'sector-lsm', generation: 1 } } }));
-vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc } }));
+const { rpc, context, isolated } = vi.hoisted(() => ({ rpc: vi.fn(), context: { current: { id: 'sector-lsm', generation: 1 } }, isolated: { create: null } }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc }, createIsolatedAuthClient: () => isolated.create() }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => context.current }));
 import {
+  authorizeExternalPackagingCustomerDivergence, loadExternalPackagingCustomerDivergences,
   loadExternalPackagingResolution, resolveExternalPackaging, applyExternalPackagingChunk, confirmExternalPackaging, downloadExternalPackagingFile, EXTERNAL_PACKAGING_MAX_BYTES,
   externalPackagingMapping, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
   stopExternalPackaging,
@@ -184,3 +185,53 @@ describe('conciliação de embalagem por CSV', () => {
 
 });
 
+describe('divergência de cliente autorizada por supervisor ou administrador', () => {
+  const isolatedClient = ({ signIn = { data: { session: { access_token: 'supervisor-token' } }, error: null }, result = { data: { authorized_count: 2 }, error: null } } = {}) => {
+    const client = {
+      auth: { signInWithPassword: vi.fn(async () => signIn), signOut: vi.fn(async () => ({ error: null })) },
+      rpc: vi.fn(async () => result),
+    };
+    isolated.create = vi.fn(() => client);
+    return client;
+  };
+  const authorization = { importId: 'import-1', sourceRows: [12, 13], reason: 'Cliente corrigido no Promob', email: ' supervisor@empresa.test ', password: 'segredo' };
+
+  it('lists the divergences of the operator preview', async () => {
+    rpc.mockReturnValueOnce(answer({ import_id: 'import-1', rows: [{ source_row: 12 }] }));
+    const result = await loadExternalPackagingCustomerDivergences('import-1', 'sector-lsm');
+    expect(rpc).toHaveBeenCalledWith('get_external_packaging_customer_divergences_v1', { p_import_id: 'import-1' });
+    expect(result.rows).toEqual([{ source_row: 12 }]);
+  });
+
+  it('signs the supervisor in on an isolated client, authorizes with that token and revokes the isolated session', async () => {
+    const client = isolatedClient();
+    const result = await authorizeExternalPackagingCustomerDivergence(authorization, 'sector-lsm');
+    expect(result).toEqual({ authorized_count: 2 });
+    expect(client.auth.signInWithPassword).toHaveBeenCalledWith({ email: 'supervisor@empresa.test', password: 'segredo' });
+    expect(client.rpc).toHaveBeenCalledWith('authorize_external_packaging_customer_divergence_v1', { p_import_id: 'import-1', p_source_rows: [12, 13], p_reason: 'Cliente corrigido no Promob' });
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(JSON.stringify(client.rpc.mock.calls)).not.toContain('segredo');
+  });
+
+  it('refuses a wrong password without calling the database', async () => {
+    const client = isolatedClient({ signIn: { data: { session: null }, error: { message: 'Invalid login credentials' } } });
+    await expect(authorizeExternalPackagingCustomerDivergence(authorization, 'sector-lsm')).rejects.toThrow('E-mail ou senha do supervisor/administrador incorretos.');
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('reports the server refusal and still ends the isolated session', async () => {
+    const client = isolatedClient({ result: { data: null, error: { message: 'Somente um supervisor ou administrador ativo pode autorizar divergência de cliente.', code: '42501' } } });
+    await expect(authorizeExternalPackagingCustomerDivergence(authorization, 'sector-lsm')).rejects.toMatchObject({ message: expect.stringContaining('supervisor ou administrador'), code: '42501' });
+    expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('requires credentials, rows and a justification before signing in', async () => {
+    const client = isolatedClient();
+    await expect(authorizeExternalPackagingCustomerDivergence({ ...authorization, password: '' }, 'sector-lsm')).rejects.toThrow('Informe o e-mail e a senha');
+    await expect(authorizeExternalPackagingCustomerDivergence({ ...authorization, sourceRows: [] }, 'sector-lsm')).rejects.toThrow('Selecione as linhas');
+    await expect(authorizeExternalPackagingCustomerDivergence({ ...authorization, reason: 'curta' }, 'sector-lsm')).rejects.toThrow('10 caracteres');
+    expect(client.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+});

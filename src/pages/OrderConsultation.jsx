@@ -1,6 +1,6 @@
 import '@/styles/operations-reference.css';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONSULTATION_DRAWING_CACHE, consultationDrawingKey, loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
@@ -19,7 +19,7 @@ import {
   isConsultationTarget,
   buildConsultationView, consultationProgress, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
-import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots } from '@/lib/orderConsultationService';
+import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots, loadConsultationLotProgress, loadConsultationLotLoads } from '@/lib/orderConsultationService';
 import { usePagedConsultation } from '@/hooks/usePagedConsultation';
 import { loadConsultationRevisionDocument } from '@/lib/consultationRevisionDocument';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
@@ -49,6 +49,7 @@ import '@/components/consultation/consultationDesign.css';
 import '@/components/consultation/consultationBlock1.css';
 import { moveConsultationCard } from '@/lib/consultationCardLayout.mjs';
 import { sanitizeConsultationSearch } from '../../shared/consultationSearchIntent.mjs';
+import { physicalTraceabilityCode } from '@/lib/pieceTraceability.mjs';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -65,6 +66,9 @@ function focusConsultationSection(section) {
   }
   section.focus({ preventScroll: true });
 }
+
+const CONSULTATION_REVISED_STALE_MS = 300_000;
+const CONSULTATION_REVISED_GC_MS = 600_000;
 
 export default function OrderConsultation() {
   const queryClient = useQueryClient();
@@ -176,7 +180,11 @@ export default function OrderConsultation() {
     queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : kind === 'load' ? [sector?.accountId] : [])],
     queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationInitial : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {}),
       ...(pagedReads && initialViewRequest.current?.scope === reconciliationScope ? { view: initialViewRequest.current.view } : {})}, sector.id, signal),
-    enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
+    // Na leitura paginada, a revisão (consulta leve) avisa quando o lote mudou e
+    // dispara a releitura. Voltar ao mesmo lote reaproveita o resumo guardado em
+    // vez de recalcular milhares de peças no banco (plano Micro, cache pequeno).
+    enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay,
+    staleTime: pagedReads ? CONSULTATION_REVISED_STALE_MS : 15000, gcTime: pagedReads ? CONSULTATION_REVISED_GC_MS : 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000,
       ...(pagedReads ? { consultationRevisionManaged: true } : {}) },
@@ -184,12 +192,28 @@ export default function OrderConsultation() {
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
-    enabled: Boolean(sector?.id), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
+    // A lista muda quando um lote é importado, encerrado ou arquivado; o aviso em
+    // tempo real de promob_import_batches já invalida esta chave na hora.
+    enabled: Boolean(sector?.id), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: CONSULTATION_REVISED_STALE_MS, gcTime: CONSULTATION_REVISED_GC_MS,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
   const ongoingData = !ongoing.isError && ongoing.data?.sector_id === sector?.id
     && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
+  // Barra de progresso dos cartões, no mesmo padrão da Integridade do lote.
+  const ongoingIds = (ongoingData?.options || []).map(lot => lot.id);
+  const ongoingProgress = useQuery({
+    queryKey: ['order-consultation-ongoing-progress', sector?.id, sector?.generation, ongoingIds],
+    queryFn: ({ signal }) => loadConsultationLotProgress(ongoingIds, sector.id, signal),
+    enabled: Boolean(sector?.id) && ongoingIds.length > 0, retry: false, staleTime: 30000, gcTime: 120000, refetchOnWindowFocus: false,
+  });
+  // Cargas fechadas por lote (planilha de cargas do PCP). Leitura em segundo
+  // plano: os cards aparecem antes; sem resposta, a linha de cargas não aparece.
+  const ongoingLoads = useQuery({
+    queryKey: ['order-consultation-ongoing-loads', sector?.id, sector?.generation, ongoingIds],
+    queryFn: ({ signal }) => loadConsultationLotLoads(ongoingIds, sector.id, signal),
+    enabled: Boolean(sector?.id) && ongoingIds.length > 0, retry: false, staleTime: 60000, gcTime: 300000, refetchOnWindowFocus: false,
+  });
   const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
   const reconciliationData = reconciliation.scope === reconciliationScope ? reconciliation.data : null;
   const reconciliationReadable = reconciliation.scope === reconciliationScope && reconciliation.readable;
@@ -200,7 +224,8 @@ export default function OrderConsultation() {
     source_row_count: officialImport.source_item_count,
   } : reconciliationData?.selection : null;
   const requestedView = consultationMode.scope === reconciliationScope ? consultationMode.value
-    : navigation.view || (pagedReads && !fromPcp && !navigation.status ? 'live' : undefined);
+    // Closed production has no pending pieces: open its complete composition.
+    : navigation.view || (pagedReads && !fromPcp && !navigation.status && !detail.data?.target?.production_closed ? 'live' : undefined);
   const activeCsvId = reconciliationReadable && reconciliationData?.active?.state === 'completed' ? reconciliationData.active.id : null;
   const awaitingPagedImport = pagedReads && Boolean(activeCsvId && activeCsvId !== officialImport?.id);
   // The status read may settle after the composition, or see a more recent CSV.
@@ -306,6 +331,8 @@ export default function OrderConsultation() {
     [snapshotMatchesTarget,pagedReads,paged.view,displaySnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
   const remainingCompletionBatches = data?.target?.completion_batches?.filter(batch => kind !== 'general_lot' || !ongoingData?.options.some(lot => lot.id === batch.id)) || [];
+  // "Ver todas": a mesma leitura completa usada no PDF e nas etiquetas, nos filtros atuais.
+  const [allRows, setAllRows] = useState(null);
   const rows = data?.rows || [];
   const fullPiece = useQuery({
     queryKey: ['order-consultation-document-detail', sector?.accountId, sector?.id, sector?.generation, kind, id, openedPiece?.revision, missingOnly, pieceId],
@@ -331,6 +358,11 @@ export default function OrderConsultation() {
   // Checkboxes belong to the view. Documents and writes still belong to one
   // exact revision and are cancelled if it changes while an action is running.
   const documentScope = `${selectionScope}:${pagedReads ? data?.revision : ''}`;
+  const showingAll = allRows?.scope === documentScope;
+  const listRows = showingAll && allRows.rows ? allRows.rows : rows;
+  // Ao trocar de página, volta ao topo da lista para o operador ver a primeira linha.
+  const showResultTop = () => requestAnimationFrame(() => focusConsultationSection(resultRef.current));
+  const goToPage = value => { setPage(value); setPieceId(null); showResultTop(); };
   const currentDocumentScope = useRef(documentScope);
   currentDocumentScope.current = documentScope;
   const previousSelectionPage = useRef(null);
@@ -378,10 +410,22 @@ export default function OrderConsultation() {
     if (!sector?.id || !piece?.id || piece.is_documented_missing || !piece.pcp_import_batch_id || !piece.traceability_code) return;
     queryClient.prefetchQuery({ queryKey: consultationDrawingKey(piece, sector), queryFn: ({ signal }) => loadConsultationPieceDrawing(piece, sector, signal), retry: false, ...CONSULTATION_DRAWING_CACHE });
   };
-  const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
+  const pageSelected = listRows.length > 0 && listRows.every(row => selectedSet.has(row.id));
   const changeSelection = (ids, checked) => setSelection(previous => previous.scope === selectionScope && previous.all
     ? { ...previous, excluded: toggleConsultationSelection(previous.excluded, ids, !checked) }
     : { scope: selectionScope, ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked) });
+  // Handlers das linhas com identidade estável: o ref guarda a versão atual
+  // (escopo da seleção, revisão, setor) e o ConsultationRow memorizado só
+  // redesenha a linha cuja marcação ou dados mudaram.
+  const rowHandlersRef = useRef(null);
+  rowHandlersRef.current = {
+    toggle: (pieceRowId, checked) => changeSelection([pieceRowId], checked),
+    prefetch: prefetchDrawing,
+    open: piece => { setOpenedPiece({ row: piece, revision: data?.revision, scope: reconciliationScope }); setPieceId(piece.id); setExportFeedback(null); },
+  };
+  const toggleRow = useCallback((pieceRowId, checked) => rowHandlersRef.current.toggle(pieceRowId, checked), []);
+  const prefetchRow = useCallback(piece => rowHandlersRef.current.prefetch(piece), []);
+  const openRow = useCallback(piece => rowHandlersRef.current.open(piece), []);
   useEffect(() => {
     setSelection({ scope: selectionScope, ids: [] });
   }, [selectionScope]);
@@ -406,11 +450,12 @@ export default function OrderConsultation() {
     });
   }, [availableIds, selectionScope, pagedReads]);
   const pageCount = Math.max(1, data?.page || 1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
-  // Os cartões contam todas as peças da categoria. Em "Em andamento" a lista só
-  // mostra as não concluídas e uma categoria já concluída aparecia vazia; ao
-  // escolher uma categoria, a relação passa a mostrar todas as peças dela.
-  const applyCategory = (value, nextStatus = 'all') => {
-    if (liveOnly && value !== 'all') {
+  // Os cartões contam todas as peças da categoria. Em "Faltantes agora" a lista
+  // só mostra as não concluídas e uma categoria já concluída aparecia vazia; ao
+  // escolher uma categoria, uma situação (ex.: Dados a revisar) ou o card do lote
+  // inteiro, a relação passa a mostrar todas as peças no mesmo clique.
+  const applyCategory = (value, nextStatus = 'all', { openAll = value !== 'all' || nextStatus !== 'all' } = {}) => {
+    if (liveOnly && openAll) {
       viewFilterIntent.current = { scope: reconciliationScope, view: 'all', category: value, status: nextStatus };
       setConsultationMode({ scope: reconciliationScope, value: 'all' });
     }
@@ -432,13 +477,15 @@ export default function OrderConsultation() {
     event.preventDefault();
     if (!text.trim()) return;
     // A dimension sequence typed in the main search remains inside the open lot.
-    if (validTarget && kind !== 'piece' && mode !== 'barcode' && mode !== 'load' && parseConsultationMeasureSearch(text)?.length > 1) {
+    if (validTarget && kind !== 'piece' && !['barcode', 'load', 'piece'].includes(mode) && parseConsultationMeasureSearch(text)?.length > 1) {
       applyMeasurements(text.trim()); setText(''); setResultRequest(current => current + 1); return;
     }
     resetFilters(); setCodeCursors([]); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
   };
   const showLotCards = () => { resetFilters(); setCodeCursors([]); setText(''); setSearch(null); setParams({}); };
   const refreshLots = () => {
+    void queryClient.invalidateQueries({ queryKey: ['order-consultation-ongoing-progress', sector?.id, sector?.generation] });
+    void queryClient.invalidateQueries({ queryKey: ['order-consultation-ongoing-loads', sector?.id, sector?.generation] });
     if (lotPage.after) void queryClient.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, null], exact: true, refetchType: 'all' });
     setLotNavigation({ scope: lotScope, after: null, previous: [] });
     if (!lotPage.after) ongoing.refetch();
@@ -467,6 +514,18 @@ export default function OrderConsultation() {
     return loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
       sectorId: sector.id, revision: data.revision, missingOnly, importId: missingSelection?.import_id,
       filters: { category, status: effectiveStatus, population, measureSearch, descriptionSearch, ...routeFilters }, selection: ids });
+  };
+  const showAllRows = async () => {
+    if (!canSelect || allRows?.loading) return;
+    const scope = documentScope;
+    setAllRows({ scope, loading: true });
+    try {
+      const complete = await resolveDocument(null);
+      setAllRows(current => current?.scope === scope ? { scope, rows: complete.availableRows } : current);
+      showResultTop();
+    } catch (error) {
+      setAllRows(current => current?.scope === scope ? { scope, error: error?.message || 'Não foi possível carregar todas as peças. Tente novamente.' } : current);
+    }
   };
   const openReplacement = async ids => {
     if (!canRequestReplacement || !(ids?.all || ids?.length)) return;
@@ -600,19 +659,19 @@ export default function OrderConsultation() {
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="space-y-1.5 text-xs font-semibold">Consultar por
           <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-64`}>
-            <option value="lot">Lote</option><option value="order">Pedido</option><option value="load">Carga</option><option value="barcode">Código de barras / usinagem</option>
+            <option value="lot">Lote</option><option value="order">Pedido</option><option value="load">Carga</option><option value="barcode">Código de barras / usinagem</option><option value="piece">Medidas ou descrição da peça</option>
           </select>
         </label>
         <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold">Número ou código
           <Input aria-label="Número ou código" value={text} onChange={e => setText(e.target.value)} maxLength={80}
-            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : mode === 'load' ? 'Digite o código completo da carga' : validTarget ? 'Outro lote/pedido ou medidas da peça: 450x96x15x96' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
+            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : mode === 'piece' ? 'Medidas (450x96x15) ou descrição da peça' : mode === 'load' ? 'Digite o código completo da carga' : validTarget ? 'Outro lote/pedido ou medidas da peça: 450x96x15x96' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
 
       <div className="block1-search-links">
       {(validTarget || search) && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg">Ver lotes em andamento<ArrowRight aria-hidden="true" className="h-4 w-4" /></Button>}
-        <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Escolha um lote, pedido ou a carga consolidada nos resultados.'}</p></details>
+        <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : mode==='piece' ? 'Busca as peças de todos os lotes do setor, inclusive os encerrados, pelas medidas em mm (450x96x15) ou por parte da descrição.' : 'A busca respeita o setor selecionado e inclui lotes e pedidos encerrados. Escolha um lote, pedido ou a carga consolidada nos resultados.'}</p></details>
       </div>
       <label className="block1-quick-select">Acesso rápido<select aria-label="Acesso rápido ao lote" value={kind === 'general_lot' && validTarget ? id : ''} onChange={event => { const option = ongoingData?.options.find(lot => lot.id === event.target.value); if (option) choose(option); }}><option value="">Selecione um lote do setor</option>{kind === 'general_lot' && validTarget && !ongoingData?.options.some(lot => lot.id === id) && <option value={id}>{data?.target?.code || currentQuickLot?.code || 'Lote atual'} · {currentLotClient || 'em visualização'}</option>}{(ongoingData?.options || []).map(lot => <option key={lot.id} value={lot.id}>{lot.code} · {lot.id === id && currentLotClient || lot.context || 'Disponível no setor'}</option>)}</select></label>
 
@@ -636,35 +695,37 @@ export default function OrderConsultation() {
           {option.kind === 'piece' && <PieceSearchBarcode value={option.traceability_code} />}
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
         </button>{option.kind==='general_lot' && <div className="mt-3"><ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /></div>}</div>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
-      {['barcode', 'load'].includes(search.mode) && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
-        <span>Página {codeCursors.length+1} {search.mode === 'load' ? 'de pedidos desta carga' : 'de peças com este código exato'}</span>
+      {['barcode', 'load', 'piece'].includes(search.mode) && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
+        <span>Página {codeCursors.length+1} {search.mode === 'load' ? 'de pedidos desta carga' : search.mode === 'piece' ? 'de peças encontradas' : 'de peças com este código exato'}</span>
         <div className="flex gap-2"><Button variant="outline" disabled={!codeCursors.length || options.isFetching} onClick={()=>{const after=codeCursors.at(-1);setCodeCursors(codeCursors.slice(0,-1));setSearch({...search,after});}}>{search.mode === 'load' ? 'Pedidos anteriores' : 'Peças anteriores'}</Button>
           <Button variant="outline" disabled={!options.data.next_after || options.isFetching} onClick={()=>{setCodeCursors([...codeCursors,search.after||null]);setSearch({...search,after:options.data.next_after});}}>{search.mode === 'load' ? 'Próximos pedidos' : 'Próximas peças'}</Button></div>
       </div> : options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
     </section>}
     <section className="block1-ongoing-panel" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Produções encerradas ficam disponíveis pelo atalho Consultar lote no Histórico do PCP.</p></div>
+        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Produções encerradas aparecem na busca acima.</p></div>
         <Button type="button" variant="outline" size="sm" disabled={!sector?.id || ongoing.isFetching} onClick={refreshLots} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', ongoing.isFetching && 'animate-spin')} />Atualizar lotes</Button>
       </div>
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
       {ongoing.isPending && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
-      <QuickLotAccess options={ongoingData?.options || []}
+      <QuickLotAccess options={ongoingData?.options || []} progressById={ongoingProgress.isError ? null : ongoingProgress.data}
         current={kind === 'general_lot' && validTarget && (data?.found || detail.isPending && (currentQuickLot || ongoingData?.options.some(lot => lot.id === id))) ? { kind, id, code: data?.target?.code || currentQuickLot?.code || ongoingData?.options.find(lot => lot.id === id)?.code,
           context: data?.target?.description || currentQuickLot?.context || ongoingData?.options.find(lot => lot.id === id)?.context,
           client: currentLotClient,
           status: data?.target?.production_closed ? 'Produção encerrada' : data?.target?.archived ? 'Detalhes arquivados' : data?.found ? 'Consulta atual' : 'Carregando consulta' } : null}
         onChoose={option => choose(option, true)}
+        loadsById={ongoingLoads.isError ? null : ongoingLoads.data}
+        onOpenLoad={code => choose({ kind: 'load', id: code })}
         renderActions={option => ongoingData?.options.some(lot => lot.id === option.id) ? <ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /> : null} />
-      {ongoingData && !ongoingData.options.length && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, abra o Histórico do PCP e use Consultar lote.</p></div>}
+      {ongoingData && !ongoingData.options.length && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, busque pelo lote, pedido, código ou medidas acima.</p></div>}
       {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" disabled={!lotPage.previous.length || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: lotPage.previous.at(-1), previous: lotPage.previous.slice(0, -1) })}><ChevronLeft className="mr-1 h-4 w-4" />Lotes anteriores</Button>
         <Button type="button" variant="outline" size="sm" disabled={!ongoingData?.next_after || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: ongoingData.next_after, previous: [...lotPage.previous, lotPage.after] })}>Próximos lotes<ChevronRight className="ml-1 h-4 w-4" /></Button>
       </div></div>}
     </section>
     {validTarget && !data?.rows?.length && (detail.isPending || data?.page_pending && !paged.isRetainingView) && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
-    {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados pelo atalho no Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
-    {data?.found && data.target.production_closed && kind !== 'load' && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
+    {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados também pelo Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
+    {data?.found && data.target.production_closed && kind !== 'load' && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · somente consulta</p><p className="mt-1 text-muted-foreground">Peças, medidas, códigos, relatórios e etiquetas continuam disponíveis. Reposições e alterações de produção ficam bloqueadas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>{fromPcp ? 'Voltar ao Histórico do PCP' : 'Abrir no Histórico do PCP'}</Link></section>}
 
     {data?.found && summary && <>
       <section className="block1-target-panel">
@@ -741,11 +802,11 @@ export default function OrderConsultation() {
       {cards.feedback && <p role="status" className="text-xs text-muted-foreground">{cards.feedback}</p>}
       <ConsultationCardGrid group="summary" order={cards.layout.summary} className="consultation-summary-grid grid grid-cols-2 gap-3 lg:grid-cols-4" onMove={(id, target) => cards.save(moveConsultationCard(cards.layout, 'summary', id, target))}>{card => {
         switch (card) {
-          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'load' ? 'Peças da carga' : kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />;
+          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'load' ? 'Peças da carga' : kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all', 'all', { openAll: true })} />;
           case 'special': return <Metric kind="special" label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => applyCategory('special')} />;
           case 'pending': return pagedReads && !missingOnly
              ? <Metric kind="pending" label={liveOnly ? 'Faltantes no filtro' : 'Peças no filtro'} value={data.filtered_quantity}
-               note={liveOnly ? 'Conforme o percurso selecionado' : 'Abra os faltantes por percurso'} onClick={() => selectConsultationView('live')} />
+               note={liveOnly ? 'Conforme o percurso selecionado' : 'Abra os faltantes por percurso'} onClick={() => { selectConsultationView('live'); setResultRequest(current => current + 1); }} />
              : <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />;
           case 'review': return <Metric kind="review" label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => applyCategory('all', 'review')} />;
           default: return null;
@@ -794,7 +855,7 @@ export default function OrderConsultation() {
       </section>}
       <section ref={resultRef} tabIndex={-1} aria-labelledby="consultation-results-heading" className="block1-piece-list scroll-mt-28 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="block1-piece-toolbar">
-          <div><h3 id="consultation-results-heading" className="text-sm font-semibold">Relação de peças{category!=='all' ? ` · ${category==='special' ? 'Especiais' : CATEGORY_LABELS[category]}` : ''}</h3><p aria-live="polite" aria-atomic="true" className="mt-1 text-xs text-muted-foreground">{number(data.filtered_quantity)} {data.filtered_quantity===1 ? 'peça' : 'peças'} · {number(data.filtered_records)} {data.filtered_records===1 ? 'registro' : 'registros'} no filtro</p><p className="mt-1 text-[11px] text-muted-foreground">Exibindo {data.filtered_records ? number((data.page-1)*data.page_size+1) : '0'}–{number(Math.min(data.page*data.page_size,data.filtered_records))} de {number(data.filtered_records)} registros · Situação: {status==='all' ? 'Todas' : status==='pending' ? 'Não concluídas' : status==='review' ? 'Dados a revisar' : STATE_LABELS[status]}</p></div>
+          <div><h3 id="consultation-results-heading" className="text-sm font-semibold">Relação de peças{category!=='all' ? ` · ${category==='special' ? 'Especiais' : CATEGORY_LABELS[category]}` : ''}</h3><p aria-live="polite" aria-atomic="true" className="mt-1 text-xs text-muted-foreground">{data.totals_pending ? 'Contando as peças deste filtro…' : <>{number(data.filtered_quantity)} {data.filtered_quantity===1 ? 'peça' : 'peças'} · {number(data.filtered_records)} {data.filtered_records===1 ? 'registro' : 'registros'} no filtro</>}</p><p className="mt-1 text-[11px] text-muted-foreground">{!data.totals_pending && <>Exibindo {data.filtered_records ? number((data.page-1)*data.page_size+1) : '0'}–{number(Math.min(data.page*data.page_size,data.filtered_records))} de {number(data.filtered_records)} registros · </>}Situação: {status==='all' ? 'Todas' : status==='pending' ? 'Não concluídas' : status==='review' ? 'Dados a revisar' : STATE_LABELS[status]}</p></div>
           {(category!=='all' || status!=='all') && <Button variant="ghost" size="sm" onClick={() => applyCategory('all')}>Ver todas as peças</Button>}
         <section className="block1-piece-search" aria-label="Busca de peças">
       <label htmlFor="consultation-piece-search" className="sr-only">Buscar peças por descrição ou medidas</label>
@@ -814,7 +875,7 @@ export default function OrderConsultation() {
             <Button aria-label="Relatório PDF da seleção" variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedCount} onClick={() => exportPdf(false, selectedRequest)}><FileDown className="h-4 w-4" />PDF da seleção</Button>
             <ConsultationActionMenu>
               <p className="block1-menu-title">Seleção de peças</p>
-            <Button variant="outline" size="sm" disabled={!canSelect || !rows.length} onClick={() => changeSelection(rows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
+            <Button variant="outline" size="sm" disabled={!canSelect || !listRows.length} onClick={() => changeSelection(listRows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
             <Button variant="outline" size="sm" disabled={!canSelect || !data.filtered_records} onClick={() => pagedReads ? setSelection({ scope: selectionScope, ids: [], all: true, excluded: [] }) : changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
             <Button variant="ghost" size="sm" disabled={!canSelect || !selectedCount} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !(pagedReads ? selectedCount : selectedLabelRows.length) || (pagedReads ? selectedCount : selectedLabelRows.length) > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedRequest)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
@@ -835,21 +896,17 @@ export default function OrderConsultation() {
 
 
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
-          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação','Ações'].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
-          <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
-            <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canSelect} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
-            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
-            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
-            <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
-            <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
-            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onPointerEnter={() => prefetchDrawing(piece)} onPointerDown={() => prefetchDrawing(piece)} onFocus={() => prefetchDrawing(piece)} onClick={() => { setOpenedPiece({ row: piece, revision: data.revision, scope: reconciliationScope }); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
-          </tr>)}</tbody>
+          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !listRows.length} onChange={e => changeSelection(listRows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação','Ações'].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <tbody className="block divide-y divide-border/50 md:table-row-group">{listRows.map(piece => <ConsultationRow key={piece.id} piece={piece} checked={selectedSet.has(piece.id)} canSelect={canSelect} onToggle={toggleRow} onPrefetch={prefetchRow} onOpen={openRow} />)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : data.page_error ? 'A relação de peças aguarda uma nova leitura. Use Tentar novamente para atualizar.' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">O percurso obrigatório considera as etapas produtivas do CSV. O ampliado acompanha também Separação e Embalagem como etapas complementares. A consulta usa baixas confirmadas e sincroniza em segundo plano.</p></details>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{showingAll && allRows.rows ? `Mostrando todas as ${number(listRows.length)} peças deste filtro` : missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">O percurso obrigatório considera as etapas produtivas do CSV. O ampliado acompanha também Separação e Embalagem como etapas complementares. A consulta usa baixas confirmadas e sincroniza em segundo plano.</p></details>
           {missingOnly && data.filtered_records > 3 && <Button variant="outline" size="sm" aria-expanded={missingExpanded} onClick={() => { setMissingExpanded(value => !value); setPage(1); setPieceId(null); }}>{missingExpanded ? 'Recolher produtos' : 'Ver mais produtos'}</Button>}
-          {(!missingOnly || missingExpanded) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={(pagedReads ? !data.has_more : data.page>=pageCount) || !canSelect} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
+          {showingAll && allRows.error && <p role="alert" className="text-xs text-destructive">{allRows.error}</p>}
+          {(!missingOnly || missingExpanded) && pageCount > 1 && (showingAll && allRows.rows
+            ? <Button variant="outline" size="sm" onClick={() => { setAllRows(null); goToPage(1); }}>Voltar às páginas</Button>
+            : <Button variant="outline" size="sm" disabled={!canSelect || Boolean(showingAll && allRows.loading)} onClick={showAllRows}>{showingAll && allRows.loading ? 'Carregando todas…' : `Ver todas (${number(data.filtered_records)})`}</Button>)}
+          {(!missingOnly || missingExpanded) && !(showingAll && allRows.rows) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => goToPage(data.page-1)}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={(pagedReads ? !data.has_more : data.page>=pageCount) || !canSelect} onClick={() => goToPage(data.page+1)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
         </div>
       </section>
 
@@ -900,6 +957,22 @@ export default function OrderConsultation() {
     }} />}
   </div>;
 }
+// Linha da tabela de peças. Memorizada: marcar uma peça redesenha só ela, não
+// as outras dezenas de linhas da página (selos, etiquetas e botões).
+const ConsultationRow = memo(function ConsultationRow({ piece, checked, canSelect, onToggle, onPrefetch, onOpen }) {
+  const pieceLabel = piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : physicalTraceabilityCode(piece) || piece.id;
+  const prefetch = () => onPrefetch(piece);
+  return <tr className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
+    <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${pieceLabel}`} checked={checked} disabled={!canSelect} onChange={e => onToggle(piece.id, e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
+    <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
+    <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
+    <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
+    <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
+    <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
+    <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${pieceLabel}`} onPointerEnter={prefetch} onPointerDown={prefetch} onFocus={prefetch} onClick={() => onOpen(piece)}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
+  </tr>;
+});
+
 function LabelFeedChoice({ value, onChange, disabled }) {
   return <label className="block space-y-1 text-xs font-medium">Sentido do rolo na Zebra
     <select aria-label="Sentido do rolo na Zebra" value={value} disabled={disabled} onChange={event => onChange(event.target.value)} className={`${selectClass} block w-full sm:w-auto`}>

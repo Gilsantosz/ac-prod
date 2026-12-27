@@ -53,6 +53,8 @@ async function install(page) {
     const body = route.request().postDataJSON()?.body || route.request().postDataJSON() || {};
     if (body.action === 'state') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(telegram) });
     if (body.action === 'preview' || body.action === 'preview_test') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, run: { id: 'run-1', status: 'preview', report_snapshot: { revision: 1, productiveDate: day } }, deliveries: [{ id: 'delivery-1', destination_snapshot: destination, telegram_parts: [{ index: 0, text: `Relatório sintético de produção\nData ${day}\nCorte: 120 peças\nBordo: 95 peças\nTotal: 215 peças`, state: 'pending' }] }] }) });
+    // Prévia ao vivo do formulário: só leitura, não salva nem envia.
+    if (body.action === 'preview_draft') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, productiveDate: day, example: false, charts: [], skipReason: null, parts: [{ index: 0, kind: 'text', text: '📊 *RELATÓRIO DE PRODUÇÃO*\nSetor: LSM\n▪️ *Corte*\n  2º Turno: 120 peças' }] }) });
     blocked.push({ name: 'telegram-reports', action: body.action });
     return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'Visual proof blocks external actions' }) });
   });

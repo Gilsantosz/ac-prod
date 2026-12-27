@@ -189,6 +189,64 @@ try {
  check(await value("SELECT count(*)::int FROM public.test_rule_audit WHERE operation='UPDATE'"),1);
  await db.query('INSERT INTO public.sectors VALUES($1,true)',[uid(800)]);
  check(await value('SELECT count(*)::int FROM public.mes_alert_rules WHERE sector_id=$1',[uid(800)]),16);
+ // 20261225210000: a lista de assinaturas da reconciliação deixa de levar o histórico encerrado.
+ // A função vigente e a nova recebem os mesmos envios (parciais e finais) em históricos sorteados;
+ // o estado de todos os alertas e a resposta têm de ser iguais.
+ {
+  const speed=await read('supabase/migrations/20261225210000_read_speed_v1.sql');
+  const part=label=>{const from=speed.indexOf(label,speed.indexOf('reconcile_mes_alert_config_batch_v1(jsonb'))+label.length;return speed.slice(from,speed.indexOf(label,from));};
+  const current=await value("SELECT pg_get_functiondef('public.reconcile_mes_alert_config_batch_v1(jsonb,text[],boolean,text)'::regprocedure)");
+  assert.equal(current.split(part('$old$')).length,2);
+  const faster=current.replace(part('$old$'),()=>part('$new$'));
+  assert.notEqual(faster,current);
+  let state=Number(process.env.LEOFLOW_RECONCILE_SEED||20261225);
+  const random=()=>{state=(state+0x6D2B79F5)|0;let t=Math.imul(state^(state>>>15),1|state);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
+  const pick=list=>list[Math.floor(random()*list.length)];
+  await scope(a);
+  const setup=await configuration(),version=setup.rules_version,rules=[...setup.rules].sort((x,y)=>`${x.native_key}${x.name}`.localeCompare(`${y.native_key}${y.name}`));
+  const inactive=rules.filter(r=>!r.active),active=rules.filter(r=>r.active&&r.kind==='blocked_lot'&&r.cell==='');
+  assert(inactive.length>0&&active.length>0);
+  await db.exec('RESET ROLE');
+  const kinds=['blocked_lot','late_lot','stuck_pieces_group','pending_replacement','pending_special_piece','collection_error','incomplete_package'];
+  const world=()=>Array.from({length:4+Math.floor(random()*22)},(_,n)=>({signature:`${pick(kinds)}:mundo-${n}`,cell:pick(['Corte','Bordo','Marcenaria','Fábrica']),source:pick(['mes_diagnostic','mes_diagnostic','mes_diagnostic','manual']),
+   resolved:pick([true,true,false,null]),condition:pick([true,false,false,null]),sector:pick([a,a,a,b]),metadata:pick([{},{stage:'cut'},{stage:'edge'},{rule_id:pick(rules).id},{rule_id:pick(inactive).id}])}));
+  const run=async(definition,rows,sends)=>{
+   await db.exec('BEGIN');
+   try{
+    await db.exec(definition);
+    await db.exec("SELECT set_config('request.headers','{}',true),set_config('request.jwt.claim.role','service_role',true);ALTER TABLE public.alert_logs DISABLE TRIGGER USER;DELETE FROM public.alert_logs");
+    for(const row of rows){
+     const alertId=await value('INSERT INTO public.alert_logs(signature,cell,source,resolved,condition_active,metadata,message,severity) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text',[row.signature,row.cell,row.source,row.resolved,row.condition,JSON.stringify(row.metadata),'antes','warning']);
+     await db.query("INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id) VALUES('alert_logs',$1,$2)",[alertId,row.sector]);
+    }
+    await db.exec('ALTER TABLE public.alert_logs ENABLE TRIGGER USER');
+    await scope(a);
+    const answers=[];
+    // Recusa (alerta de outro setor, por exemplo) também tem de ser a mesma.
+    for(const send of sends)try{answers.push(await value('SELECT public.reconcile_mes_alert_config_batch_v1($1,$2,$3,$4)',[JSON.stringify(send.alerts),send.signatures,send.complete,version]));}catch(error){return{answers:[...answers,{refused:error.message}]};}
+    await db.exec('RESET ROLE');
+    return{answers,rows:(await db.query('SELECT signature,cell,message,severity,resolved,condition_active,resolution_source,resolution_note,occurrence_count,metadata FROM public.alert_logs ORDER BY signature')).rows};
+   }finally{await db.exec('ROLLBACK;RESET ROLE');}
+  };
+  let resolved=0,normalized=0,refused=0;
+  for(let n=0;n<Number(process.env.LEOFLOW_RECONCILE_WORLDS||120);n++){
+   const rows=world(),rule=pick(active),foreign=rule.native_key?'blocked_lot:outro-setor':`blocked_lot:outro-setor:rule:${rule.id}`;
+   // O primeiro histórico sempre tem um alerta de outro setor no envio: a recusa também é comparada.
+   if(n===0)rows.unshift({signature:foreign,cell:'Corte',source:'mes_diagnostic',resolved:true,condition:false,sector:b,metadata:{}});
+   const alerts=Array.from({length:Math.floor(random()*7)},()=>random()<0.6?pick(rows).signature:`blocked_lot:novo-${Math.floor(random()*5)}`).filter((s,i,list)=>s.startsWith('blocked_lot')&&list.indexOf(s)===i)
+    .map(signature=>({signature:random()<0.2?` ${signature} `:signature,cell:pick(['Corte','Bordo']),message:'depois',severity:rule.severity,metadata:{type:'blocked_lot',rule_id:rule.id}}))
+    .map(alert=>rule.native_key?alert:{...alert,signature:`${alert.signature.trim()}:rule:${rule.id}`});
+   if(n===0)alerts.unshift({signature:foreign,cell:'Corte',message:'depois',severity:rule.severity,metadata:{type:'blocked_lot',rule_id:rule.id}});
+   const known=alerts.map(x=>x.signature).filter(()=>random()<0.85),extra=rows.map(x=>x.signature).filter(()=>random()<0.2);
+   const cut=Math.floor(random()*(alerts.length+1)),sends=[];
+   if(n===0||random()<0.7)sends.push({alerts:alerts.slice(0,cut),signatures:[...known,...extra],complete:false});
+   if(n===0||random()<0.8)sends.push({alerts:alerts.slice(sends.length?cut:0),signatures:[...known,...extra],complete:true});
+   const reference=await run(current,rows,sends);
+   assert.deepEqual(await run(faster,rows,sends),reference,`histórico ${n}`);
+   for(const answer of reference.answers){resolved+=answer.resolved_count||0;normalized+=answer.normalized_count||0;refused+=answer.refused?1:0;}
+  }
+  assert(resolved>20&&normalized>3&&refused>0,`os sorteios encerram alertas dos dois jeitos: ${resolved} ${normalized} ${refused}`);checks++;
+ }
  await db.exec(await read('supabase/rollbacks/20261012025941_configurable_mes_alert_rules.sql'));checks++;
  check(await value('SELECT count(*)::int FROM public.mes_alert_rules'),49);
  check(await value("SELECT prosecdef FROM pg_proc WHERE oid='public.reconcile_mes_alerts(jsonb,text[])'::regprocedure"),true);

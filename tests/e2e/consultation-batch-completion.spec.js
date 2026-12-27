@@ -27,13 +27,15 @@ for(const transient of [false,true]) for(const width of [1280,390]) test(`baixa 
     if(name==='confirm_admin_batch_completion_v1'){
       state.mutations.push({name,args});
       expect(args.p_confirmation).toBe('ENCERRAR 15944');expect(args.p_fingerprint).toBe('synthetic-fingerprint');
-      return json(job(id(1),'applying'));
+      state.confirmed=true;return json(job(id(1),'applying'));
     }
     if(name==='apply_admin_batch_completion_chunk_v1'){
       state.mutations.push({name,args});
       if(transient&&!state.failed){state.failed=true;return route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({code:'57014',message:'canceling statement due to statement timeout'})});}
       state.closed.add(id(1));return json(job(id(1),'completed'));
     }
+    // Sem confirmação ainda, o servidor não tem encerramento salvo para o lote.
+    if(name==='get_admin_batch_completion_v1'&&!state.confirmed&&!state.closed.has(args.p_batch_id))return json({latest_job:null});
     if(name==='get_admin_batch_completion_v1'){state.recoveries++;return json({latest_job:job(args.p_batch_id,state.closed.has(args.p_batch_id)?'completed':'applying')});}
     return route.fallback();
   });

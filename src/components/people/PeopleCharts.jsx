@@ -45,9 +45,9 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
   const donutStatus = reference ? charts.referenceStatus : charts.status;
   const donutComplete = donutStatus.every(row => typeof row.value === 'number');
   const donutTotal = donutComplete ? donutStatus.reduce((sum, row) => sum + row.value, 0) : null;
-  const donutLink = row => reference ? buildOriginUrl('/pessoas-capacidade', { detail: 'outside', tab: '', view: 'analysis' }) : statusLink(row);
-  const cellLink = row => row.cellId ? buildOriginUrl('/pessoas-capacidade', { cell: row.cellId, detail: 'registered_people' }) : null;
-  const monthLink = row => buildOriginUrl('/pessoas-capacidade', { detail: 'outside', window: '', from: row.from, to: row.to });
+  const donutLink = row => reference ? buildOriginUrl('/pessoas-analise', { detail: 'outside', tab: '', view: '' }) : statusLink(row);
+  const cellLink = row => row.cellId ? buildOriginUrl('/pessoas-analise', { cell: row.cellId, detail: 'registered_people' }) : null;
+  const monthLink = row => buildOriginUrl('/pessoas-analise', { detail: 'outside', window: '', from: row.from, to: row.to });
   const heading = (text, kind) => dashboard ? <><VisualIcon kind={kind} className="people-chart-title-icon" iconClassName="size-4" /><span>{text}</span></> : text;
   const MonthlyChart = monthMode === 'line' ? LineChart : BarChart;
   const monthlyRows = reference ? charts.referenceMonths : charts.months;
@@ -60,7 +60,7 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
           <ResponsiveContainer width="100%" height={160}><PieChart>
             <defs>{donutStatus.map(row => <ChartGradientStops key={row.id} id={`${id}-status-${row.id}`} color={row.color} direction="diagonal" />)}</defs>
             <Pie isAnimationActive={!dashboard} data={donutComplete ? donutStatus : []} dataKey="value" nameKey="label" innerRadius={49} outerRadius={72} paddingAngle={2} onClick={row => navigate(donutLink(row))}>
-              {donutStatus.map(row => <Cell key={row.id} fill={`url(#${id}-status-${row.id})`} />)}
+              {donutStatus.map(row => <Cell key={row.id} fill={`url(#${id}-status-${row.id})`} aria-label={`${row.label}: ${row.value}`} />)}
             </Pie>
             <Tooltip itemStyle={tooltipText} contentStyle={tooltipSurface} />
           </PieChart></ResponsiveContainer>
@@ -84,7 +84,7 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
           {!charts.cells.length ? <p className="p-5">Sem colaboradores ativos neste recorte.</p> : <ResponsiveContainer width="100%" height={dashboard ? 195 : 235}><PieChart>
             <defs>{charts.cells.map((row, i) => <ChartGradientStops key={row.label} id={`${id}-cell-${i}`} color={COLORS[i % COLORS.length]} direction="diagonal" />)}</defs>
             <Pie isAnimationActive={!dashboard} data={charts.cells} dataKey="value" nameKey="label" innerRadius={dashboard ? 44 : 54} outerRadius={dashboard ? 68 : 85} paddingAngle={3} onClick={row => cellLink(row) && navigate(cellLink(row))}>
-              {charts.cells.map((row, i) => <Cell key={row.label} fill={`url(#${id}-cell-${i})`} />)}
+              {charts.cells.map((row, i) => <Cell key={row.label} fill={`url(#${id}-cell-${i})`} aria-label={`${row.label}: ${row.value}`} />)}
             </Pie><Tooltip itemStyle={tooltipText} contentStyle={tooltipSurface} /><Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} payload={charts.cells.map((row, i) => ({ id: row.label, value: row.label, type: 'circle', color: COLORS[i % COLORS.length] }))} />
           </PieChart></ResponsiveContainer>}
         </div>

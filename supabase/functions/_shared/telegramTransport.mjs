@@ -25,9 +25,26 @@ export async function telegramCall(token, method, payload, { transport = globalT
     return data.result;
   } finally { clearTimeout(timer); }
 }
-export async function sendTelegramPart(token, destination, text, options = {}) {
-  if (!text || text.length > 4096) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
-  const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
+// O WhatsApp mostra *negrito*; o Telegram mostrava os asteriscos. Em vez de parse_mode (que
+// rejeita a mensagem inteira se um nome tiver caractere reservado), o negrito vai como
+// entidade: o texto segue literal e sem asteriscos. O Telegram aceita até 100 entidades.
+export function telegramTextEntities(source) {
+  const value = String(source ?? ''), entities = [];
+  let text = '', last = 0;
+  for (const match of value.matchAll(/\*(\S(?:[^*\n]*\S)?)\*/g)) {
+    text += value.slice(last, match.index);
+    if (entities.length < 100) entities.push({ type: 'bold', offset: text.length, length: match[1].length });
+    text += match[1];
+    last = match.index + match[0].length;
+  }
+  return { text: text + value.slice(last), entities };
+}
+// Botões de link permitidos. A mensagem guarda só o nome; o endereço nunca vem do banco.
+const messageButtons = { lots: { text: 'Abrir lotes no LeoFlow', url: 'https://leoflow.net/consulta-pedidos' } };
+export async function sendTelegramPart(token, destination, source, options = {}) {
+  if (!source || source.length > 4096) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
+  const { text, entities } = telegramTextEntities(source);
+  const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, ...(entities.length ? { entities } : {}), ...(Object.hasOwn(messageButtons, options.button || '') ? { reply_markup: { inline_keyboard: [[messageButtons[options.button]]] } } : {}), link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
   if (!Number.isInteger(result.message_id) || String(result.chat?.id) !== String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: true });
   return { messageId: String(result.message_id), chatId: String(result.chat.id), acceptedAt: new Date().toISOString() };
 }
@@ -86,7 +103,7 @@ export function renderTelegramReport(snapshot) {
       text+=(text?'\n':'')+line;
     }
     if (text) parts.push(text);
-    return parts.map((text,index)=>({index,text,state:'pending',attempts:0}));
+    return parts.map((text,index)=>({index,text,...(snapshot.messageButton && index===parts.length-1?{button:snapshot.messageButton}:{}),state:'pending',attempts:0}));
   }
   const params = new URLSearchParams({ date: snapshot.productiveDate, sector: snapshot.sector.id, report: snapshot.reportId || '' });
   for (const shift of snapshot.filters.shifts) params.append('shift', shift);
@@ -94,7 +111,7 @@ export function renderTelegramReport(snapshot) {
   const lines = ['📊 Leo Flow · Leo Madeiras', '📋 RESUMO DIÁRIO', `🏢 Setor: ${label(snapshot.sector.name)}`, `📅 ${snapshot.period.mode === 'last_productive_day' ? 'Último dia produtivo' : 'Data produtiva'}: ${snapshot.productiveDate.split('-').reverse().join('/')}`, `🕒 Turnos: ${snapshot.filters.shifts.map(shift=>`${({'1º Turno':'🟨','2º Turno':'🟦','3º Turno':'🟪'})[shift] || '🕒'} ${label(shift)}`).join(' · ')}`, '', '🏭 RESUMO POR CÉLULA', ''];
   for (const row of snapshot.summary.byCell) lines.push(`${cellIcon(row.cell)} ${label(row.cell)} · ${label(row.unitLabel)}`, ...comparisonLines(row), '');
   lines.push('🧮 TOTAIS POR UNIDADE', '');
-  for (const row of snapshot.summary.totalsByUnit) lines.push(`📦 ${label(row.unitLabel)}`, ...comparisonLines(row), '');
+  for (const row of snapshot.summary.totalsByUnit) lines.push(`📦 ${label(row.unitLabel)}`, ...(row.totalStage ? [`🏁 Última etapa: ${label(row.totalStage)}`] : []), ...comparisonLines(row), '');
   if (!snapshot.coverage.eligibleRows) lines.push('⚠️ Nenhum apontamento válido neste período.');
   lines.push(...snapshot.observations.map(value => `⚠️ ${value}`), '', `🗓️ Gerado: ${new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })} | Revisão ${snapshot.revision}`, `Abrir no LeoFlow (login necessário): https://leoflow.net/resumo-diario?${params}`);
   const parts = []; let current = '';

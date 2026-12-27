@@ -1,3 +1,4 @@
+import { peopleCommandRequest } from "./peopleCommandTransport";
 import { supabase } from "@/lib/supabaseClient";
 import {
   getWorkspaceContext,
@@ -261,7 +262,11 @@ export async function executePeopleCommand({
     captured.generation !== generation
   )
     throw workspaceError();
-  const { data, error } = await client.rpc("hr_command_v1", {
+  if (operation === 'bulk_create') {
+    const { savePeopleBulk } = await import('./peopleBulkService');
+    return savePeopleBulk({ entity, records: payload.records, requestId, client });
+  }
+  const { data, error } = await peopleCommandRequest(client, "hr_command_v1", {
     p_request_id: requestId,
     p_entity: entity,
     p_operation: operation,
@@ -280,8 +285,9 @@ export async function executePeopleCommand({
 
 export function peopleErrorMessage(error) {
   const messages = {
+    HR_INVALID_BULK: 'Confira a seleção: até 100 colaboradores distintos, com todos os campos necessários.',
     HR_SUPERVISOR_ADMIN_REQUIRED: 'Somente administradores podem alterar os vínculos de supervisão e as importações gerais.',
-    HR_SUPERVISOR_OUTSIDE_SECTOR: 'Selecione um supervisor ativo vinculado ao setor atual.',
+    HR_SUPERVISOR_OUTSIDE_SECTOR: 'Selecione um gestor ativo com perfil ADM, gestor ou supervisor vinculado ao setor atual.',
     HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE: 'Este colaborador não está vinculado à sua supervisão neste setor. Atualize a equipe.',
     HR_PAYMENT_NOT_YET_CONFIRMED:
       "A data informada ainda é futura. Registre o pagamento somente depois de realizado.",
@@ -308,7 +314,7 @@ export function peopleErrorMessage(error) {
     HR_EMPLOYMENT_MISMATCH:
       "O vínculo laboral precisa pertencer à pessoa escolhida.",
     HR_ALLOCATION_MISMATCH:
-      "A lotação precisa corresponder à pessoa, vínculo, célula e período informados.",
+      "A alocação precisa corresponder à pessoa, vínculo, célula, turno e data informados. Confira a alocação escolhida para a jornada.",
     HR_PERIOD_MISMATCH:
       "O período aquisitivo precisa pertencer à pessoa e ao vínculo selecionados.",
     HR_CELL_IDENTITY_MISMATCH:
@@ -396,7 +402,7 @@ export function peopleErrorMessage(error) {
     HR_PERSON_DOUBLE_BOOKED:
       "Esta jornada coincide com outra jornada da mesma pessoa. Confira os horários e os setores.",
     HR_PERSON_OVERALLOCATED:
-      "As alocações da pessoa ultrapassam sua disponibilidade para este turno.",
+      "Há vínculos de alocação sobrepostos para essa pessoa e turno. Confira as vigências em “Conferir alocações no período”.",
     HR_DUPLICATE_ABSENCE:
       "Já existe uma ausência nesse intervalo. Confira ou edite o registro existente.",
     HR_VACATION_OVERLAP: "A pessoa já tem férias confirmadas neste intervalo.",
@@ -447,4 +453,3 @@ export function peopleErrorMessage(error) {
     "Não foi possível concluir a operação de pessoas."
   );
 }
-

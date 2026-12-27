@@ -25,7 +25,7 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
     await mkdir(output, {
       recursive: true
     });
-    for (const [reference, route, heading] of [[2, 'usuarios', phase === 'before' ? 'Controle Operacional & Acessos' : 'Usuários'], [4, 'setores', 'Setores'], [5, 'celulas-metas?date=2026-11-02', 'Células, Máquinas e Metas'], [9, 'pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references', 'Referências de pessoas']]) {
+    for (const [reference, route, heading] of [[2, 'usuarios', phase === 'before' ? 'Controle Operacional & Acessos' : 'Usuários'], [4, 'setores', 'Setores'], [5, 'celulas-metas?date=2026-11-02', phase === 'before' ? 'Células, Máquinas e Metas' : 'Capacidade'], [9, 'pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references', 'Referências de pessoas']]) {
       await page.goto(route);
       await expect(page.getByRole('heading', {
         name: heading,
@@ -116,14 +116,14 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
       }).selectOption('Serra sintética 01');
       await expect(page.locator('.b3-cell-parent-row')).toHaveCount(1);
       await expect(page.locator('.b3-unavailable-goal')).toHaveText('—');
-      await page.getByLabel('Ações do posto Serra sintética 01', {
+      await page.getByLabel('Ações da máquina Serra sintética 01', {
         exact: true
       }).click();
       await page.getByRole('button', {
-        name: 'Editar posto Serra sintética 01 em Corte LSM',
+        name: 'Editar máquina Serra sintética 01 em Corte LSM',
         exact: true
       }).click();
-      await expect(page.getByLabel('Nome da Máquina/Posto', {
+      await expect(page.getByLabel('Máquina/Posto', {
         exact: true
       })).toHaveValue('Serra sintética 01');
       await page.getByRole('button', {
@@ -156,22 +156,18 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
       await page.getByText('Mais configurações de pessoas', {
         exact: true
       }).click();
+      // Alocação, jornada, modelo e cenário viraram um só atalho: a configuração da página Capacidade.
       await page.getByRole('link', {
-        name: 'Nova alocação',
+        name: 'Configurar capacidade: turnos, máquinas e escala',
         exact: true
       }).click();
-      await expect(page.getByRole('dialog', {
-        name: 'Novo alocação',
+      await expect(page).toHaveURL(/\/capacidade-turno\?.*aba=configurar/);
+      await expect(page.getByRole('heading', {
+        level: 1,
+        name: 'Capacidade',
         exact: true
       })).toBeVisible();
-      await page.getByRole('dialog', {
-        name: 'Novo alocação',
-        exact: true
-      }).getByRole('button', {
-        name: 'Cancelar',
-        exact: true
-      }).click();
-      await expect(page).not.toHaveURL(/editor=allocation/);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
       if (width === 1440 && theme === 'light') {
         await page.goto('usuarios');
         await page.getByLabel('Buscar contas', {
@@ -208,11 +204,11 @@ for (const [width, height, theme] of [[1440, 1000, 'light'], [1440, 1000, 'dark'
         })).toBeVisible();
         await page.goto('celulas-metas');
         await page.getByRole('switch', {
-          name: 'Posto Serra sintética 01 ativo em Corte LSM',
+          name: 'Máquina Serra sintética 01 ativa em Corte LSM',
           exact: true
         }).click();
         await expect(page.getByRole('switch', {
-          name: 'Posto Serra sintética 01 ativo em Corte LSM',
+          name: 'Máquina Serra sintética 01 ativa em Corte LSM',
           exact: true
         })).toHaveAttribute('aria-checked', 'false');
         await page.goto('pessoas-capacidade?from=2026-11-01&to=2026-12-31&tab=references');

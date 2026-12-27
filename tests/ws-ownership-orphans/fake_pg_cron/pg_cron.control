@@ -1,0 +1,4 @@
+comment = 'FAKE pg_cron para testes locais (remover ao final)'
+default_version = '1.6'
+relocatable = false
+schema = cron

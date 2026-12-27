@@ -317,7 +317,7 @@ export default function DowntimeDialog({
           <div className="space-y-2">
             <Label className="text-xs font-bold text-muted-foreground flex items-center justify-between">
               <span>Selecione o Motivo da Parada *</span>
-              <span className="text-[10px] text-muted-foreground font-normal">Clique no card para selecionar</span>
+              <span className="text-[10px] text-muted-foreground font-normal">Clique no card ou use Tab e Enter</span>
             </Label>
 
             {/* Grid Interativo de Cards */}
@@ -330,8 +330,15 @@ export default function DowntimeDialog({
                 return (
                   <div
                     key={r.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedReasonId(r.id)}
-                    className={`relative p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-3 select-none ${
+                    onKeyDown={(event) => {
+                      // Teclado e leitor de tela escolhem o motivo com Enter ou Espaço.
+                      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedReasonId(r.id); }
+                    }}
+                    className={`relative p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-3 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                       isSelected ? meta.selectedClass : meta.bgClass
                     }`}
                   >

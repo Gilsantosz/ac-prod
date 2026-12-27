@@ -30,6 +30,7 @@ async function install(page, { consolidated = false } = {}) {
   await choosePcpSector(page, LSM);
   await page.route('**/rest/v1/**', async route => {
     const request = route.request(), url = new URL(request.url()), name = url.pathname.split('/').pop().replace(/^ws_data_/, '');
+    if (name === 'record_client_activity_v1') return route.fallback();
     const json = data => route.fulfill({ contentType: 'application/json', headers: { 'content-range': Array.isArray(data) ? `0-${Math.max(0, data.length - 1)}/${data.length}` : '0-0/1', 'access-control-expose-headers': 'content-range' }, body: request.method() === 'HEAD' ? '' : JSON.stringify(data) });
     if (url.pathname.includes('/rpc/') && !/^(get_|can_|list_|read_|search_|has_|is_)/.test(name) || !url.pathname.includes('/rpc/') && !['GET', 'HEAD'].includes(request.method())) {
       writes.push({ name, method: request.method() });

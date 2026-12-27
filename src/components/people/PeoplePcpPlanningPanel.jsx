@@ -134,8 +134,8 @@ export default function PeoplePcpPlanningPanel({
         </div>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link to={`/capacidade-pessoas?from=${from}&to=${to}`}>
-              Conferir cobertura
+            <Link to={`/capacidade-turno?from=${from}&to=${to}`}>
+              Conferir capacidade
             </Link>
           </Button>
           {allowed && (

@@ -134,17 +134,20 @@ try {
     const page = await context.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     await page.getByLabel('Data do painel').fill('2026-09-21');
-    await page.waitForFunction(() => document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.100'));
+    // Um card por etapa na unidade dela; o setor escolhido define quais etapas aparecem.
+    const stageText = (cell) => page.locator(`[data-stage-card="${cell}"]`).innerText();
+    const stageHas = (cell, text) => page.waitForFunction(([name, value]) => document.querySelector(`[data-stage-card="${name}"]`)?.textContent.includes(value), [cell, text]);
+    await stageHas('Corte', '800'); await stageHas('Bordo', '300');
     await page.getByLabel('Setor do painel').selectOption('s1');
-    await page.waitForFunction(() => document.querySelector('[data-kpi="produced"]')?.textContent.includes('800'));
-    await page.waitForFunction(() => document.querySelector('[data-kpi="attainment"]')?.textContent.includes('80%'));
+    await stageHas('Corte', '80% da meta de 1.000 peças');
+    await page.waitForFunction(() => !document.querySelector('[data-stage-card="Bordo"]'));
     assert.equal(await page.getByLabel('Data do painel').inputValue(), '2026-09-21');
-    assert.match(await page.locator('[data-kpi="attainment"]').innerText(), /80%/);
-    assert.equal(await page.getByRole('heading', { name: 'Participação na produção', exact: true }).count(), 1);
+    assert.match(await stageText('Corte'), /80% da meta/);
+    assert.equal(await page.getByRole('heading', { name: 'Produção de 21/09/2026 por etapa', exact: true }).count(), 1);
     await page.getByLabel('Setor do painel').selectOption('s2');
-    await page.waitForFunction(() => document.querySelector('[data-kpi="produced"]')?.textContent.includes('300'));
-    await page.waitForFunction(() => document.querySelector('[data-kpi="attainment"]')?.textContent.includes('60%'));
-    assert.match(await page.locator('[data-kpi="attainment"]').innerText(), /60%/);
+    await stageHas('Bordo', '60% da meta de 500 peças');
+    await page.waitForFunction(() => !document.querySelector('[data-stage-card="Corte"]'));
+    assert.match(await stageText('Bordo'), /60% da meta/);
     assert.ok((await page.evaluate(() => window.fixture.calls)).some((call) => call.scope?.join() === 'Bordo'));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Horizontal overflow');
     const handle = page.locator('.panel-move-handle').first();
@@ -161,10 +164,10 @@ try {
     await page.waitForFunction(() => document.querySelector('select[aria-label="Setor do painel"]')?.value === 's1');
     assert.equal(await page.getByLabel('Setor do painel').locator('option').count(), 1);
     assert.equal(await page.evaluate(() => window.fixture.user.role), 'admin', 'Server revocation must override cached AuthContext role');
-    assert.match(await page.locator('[data-kpi="produced"]').innerText(), /800/);
+    await stageHas('Corte', '800');
     await page.evaluate(async () => { window.fixture.deny = true; await window.sectorClient.invalidateQueries({ queryKey: ['sectors'] }); });
     await page.getByRole('alert').filter({ hasText: 'confirmar seu acesso' }).waitFor();
-    assert.equal(await page.locator('[data-testid="executive-kpis"]').count(), 0);
+    assert.equal(await page.locator('[data-stage-card]').count(), 0);
     assert.deepEqual(errors, []); results.push({ width, sectorSwitchChangesProductionAndGoals: true, datePreserved: true, keyboardReorder: true, revocationHidesData: true, noOverflow: true });
     await context.close();
   }

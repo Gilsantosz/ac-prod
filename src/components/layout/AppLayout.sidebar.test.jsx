@@ -38,8 +38,13 @@ const desktopMenu = () => screen.getByRole('complementary', { name: 'Navegação
 const group = name => within(desktopMenu()).getByRole('button', { name, exact: true });
 const openDesktop = () => fireEvent.mouseEnter(desktopMenu());
 const search = () => within(desktopMenu()).getByRole('searchbox', { name: 'Buscar no menu' });
-const expanded = () => expect(screen.getByTestId('desktop-sidebar-slot')).toHaveClass('w-[296px]');
-const collapsed = () => expect(screen.getByTestId('desktop-sidebar-slot')).toHaveClass('w-[64px]');
+// O menu abre por cima da página: só ele muda de largura, o espaço reservado fica em 64 px.
+const expectMenuWidth = width => {
+  expect(desktopMenu()).toHaveClass(width);
+  expect(screen.getByTestId('desktop-sidebar-slot')).toHaveClass('w-[64px]');
+};
+const expanded = () => expectMenuWidth('w-[296px]');
+const collapsed = () => expectMenuWidth('w-[64px]');
 
 beforeEach(() => {
   state.user = { id: 'admin-1', role: 'admin', name: 'Pessoa de teste', permissions: {} };
@@ -117,18 +122,18 @@ describe('menu lateral com grupos, busca e abertura automática', () => {
   });
 
   it('filtra sem acentos e abre os resultados sem substituir as preferências dos grupos', () => {
-    localStorage.setItem(sidebarPreferenceKey(state.user.id), JSON.stringify({ consultation: false, admin: false }));
+    localStorage.setItem(sidebarPreferenceKey(state.user.id), JSON.stringify({ consultation: false, people: false }));
     app(); openDesktop();
     const saved = localStorage.getItem(sidebarPreferenceKey(state.user.id));
     fireEvent.change(search(), { target: { value: 'celulas maquinas metas' } });
-    expect(within(desktopMenu()).getByRole('link', { name: 'Células, Máquinas e Metas', exact: true })).toBeInTheDocument();
-    expect(group('Administração')).toHaveAttribute('aria-expanded', 'true');
+    expect(within(desktopMenu()).getByRole('link', { name: 'Capacidade', exact: true })).toBeInTheDocument();
+    expect(group('Pessoas e capacidade')).toHaveAttribute('aria-expanded', 'true');
     expect(within(desktopMenu()).queryByRole('link', { name: 'Painéis', exact: true })).toBeNull();
     expect(localStorage.getItem(sidebarPreferenceKey(state.user.id))).toBe(saved);
     fireEvent.mouseLeave(desktopMenu()); expanded();
     fireEvent.click(within(desktopMenu()).getByRole('button', { name: 'Limpar busca do menu' }));
     expect(search()).toHaveValue('');
-    expect(group('Administração')).toHaveAttribute('aria-expanded', 'false');
+    expect(group('Pessoas e capacidade')).toHaveAttribute('aria-expanded', 'false');
     expect(localStorage.getItem(sidebarPreferenceKey(state.user.id))).toBe(saved);
   });
 

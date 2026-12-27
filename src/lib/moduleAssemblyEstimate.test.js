@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateModuleAssembly, moduleKeyFromRow, pieceRole, rotationFor } from './moduleAssemblyEstimate.mjs';
+import { estimateModuleAssembly, moduleKeyFromRow, pieceRole, rotatedSize, rotationFor } from './moduleAssemblyEstimate.mjs';
 
 let seq = 0;
 const piece = (name, f, g, e) => ({ id: `p${++seq}`, traceability_code: String(90000000 + seq), pcp_import_batch_id: 'b', piece_name: name, width: f, height: g, thickness: e });
@@ -45,6 +45,11 @@ describe('estimated module assembly from the CSV', () => {
       expect(Math.round(ext['xyz'.indexOf(a)])).toBe(100);
       expect(Math.round(ext['xyz'.indexOf(b)])).toBe(10);
     }
+  });
+
+  it('turns the requested face outwards without changing the box', () => {
+    expect(rotationFor('y', 'x', '+z')).not.toEqual(rotationFor('y', 'x', '-z'));
+    for (const normal of ['+z', '-z']) expect(rotatedSize([700, 400, 18], rotationFor('y', 'x', normal)).map(Math.round)).toEqual([400, 700, 18]);
   });
 
   it('kitchen cabinet: 10 parts inside a 640 × 2200 × 800 mm box', () => {

@@ -19,6 +19,7 @@ for (const config of fixtures) {
     await choosePcpSector(page, LSM);
     await page.route('**/rest/v1/**', async route => {
       const request = route.request(), url = new URL(request.url()), name = url.pathname.split('/').pop();
+      if (name === 'record_client_activity_v1') return route.fallback();
       const json = data => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
       const rpc = url.pathname.includes('/rpc/');
       // Local parsing and checking the declaration cannot prepare or apply a

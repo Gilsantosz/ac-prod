@@ -61,7 +61,9 @@ function rememberCleanup(batchId, scope, pending) {
 function confirmedResult(data, batchId) {
   if (!data || Array.isArray(data) || data.success !== true || data.batch_id !== batchId
       || !['hard_deleted', 'cancelled_preserving_history'].includes(data.mode)
-      || data.had_production !== (data.mode === 'cancelled_preserving_history')) {
+      || typeof data.had_production !== 'boolean'
+      // Older servers only cancel a batch with production; current servers delete it too.
+      || (data.mode === 'cancelled_preserving_history' && data.had_production !== true)) {
     throw Object.assign(new Error('O servidor não confirmou a exclusão ou o cancelamento. Atualize o histórico para conferir o estado salvo. Nenhum arquivo físico foi removido.'), { code: 'PCP_DELETE_RESULT_UNCONFIRMED' });
   }
   return data;
@@ -152,7 +154,7 @@ async function performBatchOperation(batchId, scope, cleanupOnly) {
   return { ...result, verified: true, warnings, storage: { requested: files.length, removed, pending } };
 }
 
-/** The server alone chooses the cascade and preserves collected history. No client-side table deletion. */
+/** The server alone runs the cascade (including collected history). No client-side table deletion. */
 export function deletePcpImportBatch(batchId, scope) {
   return performBatchOperation(batchId, scope, false);
 }

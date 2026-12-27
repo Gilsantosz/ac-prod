@@ -1,0 +1,33 @@
+.reference-report-whatsapp .report-send-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin: 14px 0 18px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--muted) / .4); }
+.reference-report-whatsapp .report-send-mode button { min-width: 0; gap: 6px; padding: 8px 6px; font-size: 12px; }
+.reference-report-whatsapp .report-send-mode button svg { width: 16px; height: 16px; flex-shrink: 0; }
+.reference-report-whatsapp .report-send-mode button[aria-pressed="true"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.reference-report-whatsapp .report-whatsapp-schedule-form { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.reference-report-whatsapp .report-goals-option { display: flex; align-items: center; gap: 9px; min-height: 40px; margin: 8px 0; font-size: 13px; cursor: pointer; }
+.reference-report-whatsapp .report-goals-option input { width: 17px; height: 17px; flex-shrink: 0; accent-color: hsl(var(--primary)); }
+.reference-report-whatsapp .report-schedule-options { display: flex; flex-wrap: wrap; gap: 9px 12px; min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 10px; }
+.reference-report-whatsapp .report-schedule-options legend { padding: 0 4px; font-size: 12px; font-weight: 600; }
+.reference-report-whatsapp .report-schedule-options label { display: flex; gap: 7px; align-items: center; font-size: 12px; min-height: 28px; }
+.reference-report-whatsapp .report-schedule-options input { width: 16px; height: 16px; accent-color: hsl(var(--primary)); }
+.reference-report-whatsapp .report-schedule-authorization { padding: 12px; border-radius: 10px; background: hsl(var(--primary) / .06); color: hsl(var(--foreground)); font-size: 12px; line-height: 1.7; }
+.reference-report-whatsapp .report-schedule-summary { padding: 20px 16px; border: 1px solid hsl(var(--border)); border-radius: 14px; }
+.reference-report-whatsapp .report-schedule-summary > svg { width: 32px; height: 32px; margin-bottom: 16px; color: hsl(var(--primary)); }
+.reference-report-whatsapp .report-schedule-summary h4 { font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+.reference-report-whatsapp .report-schedule-summary dl { display: grid; grid-template-columns: 85px minmax(0, 1fr); gap: 14px 12px; margin: 20px 0; font-size: 12px; line-height: 1.7; }
+.reference-report-whatsapp .report-schedule-summary dt { color: hsl(var(--muted-foreground)); }
+.reference-report-whatsapp .report-schedule-summary dd { overflow-wrap: anywhere; }
+.reference-report-whatsapp .report-schedule-summary > p { margin-top: 14px; font-size: 12px; line-height: 1.7; color: hsl(var(--muted-foreground)); }
+.reference-report-whatsapp .report-schedule-saved { display: flex; gap: 10px; margin-top: 18px; padding: 14px; border: 1px solid hsl(var(--primary) / .25); border-radius: 12px; color: hsl(var(--foreground)); background: hsl(var(--primary) / .05); font-size: 12px; line-height: 1.7; }
+.reference-report-whatsapp .report-schedule-saved > svg { width: 20px; height: 20px; flex-shrink: 0; color: hsl(var(--primary)); }
+.reference-report-whatsapp .report-schedule-list { padding: 0; margin: 0; list-style: none; }
+.reference-report-whatsapp .report-schedule-list > li { padding: 18px 0; border-top: 1px solid hsl(var(--border)); }
+.reference-report-whatsapp .report-schedule-list h4 { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.reference-report-whatsapp .report-schedule-list > li > p { margin-top: 7px; font-size: 11px; line-height: 1.7; color: hsl(var(--muted-foreground)); overflow-wrap: anywhere; }
+.reference-report-whatsapp .report-schedule-list .report-schedule-next { color: hsl(var(--foreground)); margin: 12px 0; }
+.reference-report-whatsapp .report-schedule-list [role="region"] { flex-direction: column; align-items: stretch; padding: 12px; }
+.reference-report-whatsapp .report-schedule-list [role="region"] button { width: 100%; font-size: 12px; }
+.reference-report-whatsapp .report-schedule-card-actions { display: flex; gap: 8px; margin-top: 12px; }
+.reference-report-whatsapp .report-schedule-card-actions button { gap: 6px; font-size: 11px; }
+.reference-report-whatsapp .report-schedule-card-actions svg { width: 15px; height: 15px; }
+.reference-report-whatsapp .report-send-error { margin-top: 16px; }
+.reference-report-whatsapp .report-empty-note { margin-top: 12px; }

@@ -3,8 +3,102 @@ import assert from 'node:assert/strict';
 import { addDays, localDate, localInstant, nextReportRun, resolveReportPeriod, REPORT_SHIFTS } from '../../supabase/functions/_shared/reportTime.mjs';
 import { fetchReportPages, fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportPeriod } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
-import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport } from '../../supabase/functions/_shared/telegramTransport.mjs';
+import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport, telegramTextEntities } from '../../supabase/functions/_shared/telegramTransport.mjs';
 import { fetchReportDataForType } from '../../supabase/functions/send-scheduled-reports/reportFetcher.ts';
+import { recipientMessagePreview, recipientReportType } from '../../supabase/functions/_shared/productionReports/recipientMessagePreview.mjs';
+
+function recipientPreviewFixture() {
+  const cells = [{ name: 'Corte' }, { name: 'Bordo' }, { name: 'Marcenaria' }, { name: 'Sem produção' }, { name: 'Outro setor' }];
+  const rows = [
+    { cell: 'Corte', metric_unit: 'sheets', unitLabel: 'chapas', realized: 12, target: 24, efficiencyTarget: 50 },
+    { cell: 'Bordo', metric_unit: 'meters', unitLabel: 'metros', realized: 3.5, target: 7, efficiencyTarget: 50 },
+    { cell: 'Marcenaria', metric_unit: 'pieces', unitLabel: 'peças', realized: 4, target: null, efficiencyTarget: null },
+    { cell: 'Sem produção', metric_unit: 'pieces', unitLabel: 'peças', realized: 0, target: 300, efficiencyTarget: 0 },
+    { cell: 'Outro setor', metric_unit: 'pieces', unitLabel: 'peças', realized: 999, target: 1000, efficiencyTarget: 99.9 },
+  ];
+  const snapshot = { sector: { id: 'synthetic-sector', name: 'LSM' }, productiveDate: '2026-11-16', period: { mode: 'previous_day' },
+    filters: { cells: ['Corte', 'Bordo', 'Marcenaria', 'Sem produção'], shifts: ['1º Turno'] }, coverage: { complete: true },
+    summary: { byCell: rows, matrixByCell: rows.map(row => ({ ...row, shifts: { '1º Turno': { realized: row.realized } } })) } };
+  return { cells, snapshot };
+}
+
+test('daily recipient preview carries scoped absence names and reasons but the goals report does not', () => {
+  const { cells, snapshot } = recipientPreviewFixture();
+  const manual = { id: 'manual', revision: 3, absenceDetails: true, report: { rows: [], absences: [
+    { cell_name: 'Corte', shift: '1º Turno', name: 'Pessoa autorizada', type: 'afastamento', reason: 'Compromisso familiar registrado' },
+    { cell_name: 'Outro setor', shift: '1º Turno', name: 'PRIVATE-PERSON', type: 'falta', reason: 'PRIVATE-REASON' },
+  ] } };
+  const daily = recipientMessagePreview(snapshot, manual, cells, 'daily_production');
+  assert.match(daily.text, /Pessoa autorizada/); assert.match(daily.text, /Compromisso familiar registrado/);
+  assert.doesNotMatch(daily.text, /PRIVATE/);
+  const goals = recipientMessagePreview(snapshot, manual, cells, 'production_goals');
+  assert.doesNotMatch(goals.text, /Pessoa autorizada|Compromisso familiar registrado|ABSENTEÍSMO|PRIVATE/);
+});
+
+test('recipient report types produce different real messages and reject unknown types', () => {
+  const { cells, snapshot } = recipientPreviewFixture();
+  const before = structuredClone(snapshot);
+  const daily = recipientMessagePreview(snapshot, null, cells);
+  const goals = recipientMessagePreview(snapshot, { report: { notes: 'Private free notes', absences: [{ name: 'Private employee' }] } }, cells, 'production_goals');
+  assert.equal(recipientReportType(undefined), 'daily_production');
+  assert.equal(daily.reportType, 'daily_production');
+  assert.match(daily.text, /RELATÓRIO DE PRODUÇÃO/);
+  assert.match(goals.text, /PRODUÇÃO E METAS POR CÉLULA/);
+  assert.match(goals.text, /Meta: 24 chapas/);
+  assert.notEqual(daily.text, goals.text);
+  assert.doesNotMatch(JSON.stringify(goals), /Private/);
+  assert.equal(recipientMessagePreview({ ...snapshot, generatedAt: '2027-01-01T00:00:00Z' }, null, cells, 'production_goals').text, goals.text,
+    'Regenerating an unchanged snapshot does not invalidate the confirmed message merely because time advanced');
+  assert.throws(() => recipientMessagePreview(snapshot, null, cells, 'executive_summary'), /REPORT_TYPE_INVALID/);
+  assert.throws(() => recipientReportType(null), /REPORT_TYPE_INVALID/);
+  assert.deepEqual(snapshot, before);
+});
+
+test('daily report can include goals without replacing its production message or broadening recipient scope', () => {
+  const { cells, snapshot } = recipientPreviewFixture();
+  const without = recipientMessagePreview(snapshot, null, cells, 'daily_production');
+  const withGoals = recipientMessagePreview(snapshot, null, cells, 'daily_production', { includeGoals: true });
+  assert.equal(without.includeGoals, false);
+  assert.equal(withGoals.includeGoals, true);
+  assert.equal(withGoals.reportType, 'daily_production');
+  assert.ok(withGoals.text.startsWith(without.text + '\n\n'));
+  assert.match(withGoals.text, /Meta: 24 chapas/);
+  assert.doesNotMatch(without.text, /PRODUÇÃO E METAS POR CÉLULA|Meta: 24 chapas/);
+  assert.doesNotMatch(withGoals.text, /Outro setor|999/);
+  assert.throws(() => recipientMessagePreview(snapshot, null, cells, 'daily_production', { includeGoals: 'false' }), /REPORT_CONFIGURATION_INVALID/);
+  assert.equal(recipientMessagePreview(snapshot, null, cells, 'daily_production', { includeGoals: false }).text, without.text);
+});
+
+test('recipient goal previews expose only positive authorized cells and keep quantity units separate', () => {
+  const { cells, snapshot } = recipientPreviewFixture();
+  const preview = recipientMessagePreview(snapshot, null, cells, 'production_goals');
+  assert.deepEqual(preview.previewSummary.rows.map(row => row.cell), ['Bordo', 'Corte', 'Marcenaria']);
+  assert.deepEqual(preview.previewSummary.totalsByUnit.map(row => [row.metricUnit, row.produced]), [['meters', 3.5], ['pieces', 4], ['sheets', 12]]);
+  assert.deepEqual(preview.previewSummary.rows.find(row => row.cell === 'Marcenaria'), { cell: 'Marcenaria', metricUnit: 'pieces', unitLabel: 'peças', produced: 4, target: null, attainment: null });
+  assert.doesNotMatch(JSON.stringify(preview), /Outro setor|Sem produção|Private|999|300/);
+  assert.equal(preview.previewSummary.total, undefined, 'Mixed physical units have no invented grand total');
+  assert.match(preview.text, /Meta: —/);
+  assert.equal(preview.hasProduction, true);
+  snapshot.summary.byCell.forEach(row => { row.realized = 0; });
+  assert.equal(recipientMessagePreview(snapshot, null, cells, 'production_goals').hasProduction, false);
+});
+
+test('goal preview does not turn missing target coverage or pending measurements into attainment', () => {
+  const { cells, snapshot } = recipientPreviewFixture();
+  Object.assign(snapshot.summary.byCell[0], { missingTargets: 1 });
+  Object.assign(snapshot.summary.byCell[1], { measurementPending: 1 });
+  const { previewSummary } = recipientMessagePreview(snapshot, null, cells, 'production_goals');
+  assert.equal(previewSummary.rows.find(row => row.cell === 'Corte').target, null);
+  assert.equal(previewSummary.rows.find(row => row.cell === 'Corte').attainment, null);
+  assert.equal(previewSummary.rows.find(row => row.cell === 'Bordo').target, 7);
+  assert.equal(previewSummary.rows.find(row => row.cell === 'Bordo').attainment, null);
+  assert.equal(previewSummary.totalsByUnit.find(row => row.metricUnit === 'meters').attainment, null);
+  Object.assign(snapshot.summary.byCell[0], { target: 6, efficiencyTarget: 200, missingTargets: 0 });
+  assert.equal(recipientMessagePreview(snapshot, null, cells, 'production_goals').previewSummary.rows.find(row => row.cell === 'Corte').attainment, 200,
+    'Attainment is a percentage and may exceed 100; it is not clamped or treated as a 0–1 fraction');
+  snapshot.coverage.complete = false;
+  assert.throws(() => recipientMessagePreview(snapshot, null, cells, 'production_goals'), /REPORT_QUERY_INCOMPLETE/);
+});
 
 function captureClient(entries, captures, { failure = null } = {}) {
   const tables = { production_entries: entries, production_collection_events: captures,
@@ -333,4 +427,23 @@ test('daily-summary message uses the selected shift colours and does not claim m
   assert.match(message,/✂️ Corte · chapas/);assert.match(message,/🏭 Produzido: medição física pendente/);
   assert.match(message,/📈 Atingimento: —/);assert.doesNotMatch(message,/Produzido: 0 chapas|Atingimento: 0%/);
   assert.match(message,/⏸️ Paradas: 3 min/);assert.equal(JSON.stringify(snap),before);
+});
+
+test('negrito do relatório vai ao Telegram como entidade, sem asteriscos nem parse_mode', async () => {
+  const source = '📊 *RELATÓRIO DE PRODUÇÃO*\n▪️ *Peças embaladas*\n  Total: 642 peças\n🟠 *AFASTAMENTOS* — 1 pessoa\n▪️ *Pessoa_Sintética [A]*\n  3 * 4 = 12';
+  const rendered = telegramTextEntities(source);
+  assert.equal(rendered.text, '📊 RELATÓRIO DE PRODUÇÃO\n▪️ Peças embaladas\n  Total: 642 peças\n🟠 AFASTAMENTOS — 1 pessoa\n▪️ Pessoa_Sintética [A]\n  3 * 4 = 12');
+  assert.deepEqual(rendered.entities.map(item => rendered.text.slice(item.offset, item.offset + item.length)), ['RELATÓRIO DE PRODUÇÃO', 'Peças embaladas', 'AFASTAMENTOS', 'Pessoa_Sintética [A]']);
+  assert.ok(rendered.entities.every(item => item.type === 'bold'));
+  // Mais de 100 trechos: o excedente perde o negrito, mas nunca volta a mostrar asteriscos.
+  const many = telegramTextEntities(Array.from({ length: 130 }, (_, n) => `*linha ${n}*`).join('\n'));
+  assert.equal(many.entities.length, 100);
+  assert.doesNotMatch(many.text, /\*/);
+  let payload;
+  await sendTelegramPart('123:TEST_ONLY', { chat_id: '-100123' }, source, { transport: async (_url, options) => { payload = JSON.parse(options.body); return response(200, { ok: true, result: { message_id: 7, chat: { id: -100123 } } }); } });
+  assert.equal(payload.text, rendered.text);
+  assert.deepEqual(payload.entities, rendered.entities);
+  assert.equal(payload.parse_mode, undefined);
+  const plain = telegramTextEntities('Relatório sem destaque');
+  assert.deepEqual(plain, { text: 'Relatório sem destaque', entities: [] });
 });

@@ -115,3 +115,23 @@
 .people-capacity-row-notes { margin-top: 5px; max-width: 220px; }
 .people-capacity-row-notes > summary { cursor: pointer; color: hsl(var(--primary)); font-size: 9px; }
 .people-capacity-row-notes p { line-height: 1.6; }
+
+/* Barra do módulo sempre visível (antes recolhida em "Navegação e atualização da base"). */
+.leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar .people-module-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); }
+.leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar .people-module-nav a { min-height: 32px; padding: 6px 12px; border-radius: 7px; font-size: 12px; }
+.leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar .people-module-nav a[aria-current="page"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar .people-page-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: hsl(var(--muted-foreground)); font-size: 11px; }
+.leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar .people-page-meta strong { color: hsl(var(--foreground)); }
+@media (max-width: 640px) {
+  .leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar .people-module-nav { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .leoflow-workspace :is(.people-reference-page, .people-module-nav-host) .people-workspace-bar .people-module-nav a { flex: none; }
+}
+.leoflow-workspace .people-reference-page .people-notice-compact { padding-top: 8px; padding-bottom: 8px; }
+.leoflow-workspace .people-reference-page .people-notice-more { margin-left: 8px; color: hsl(var(--primary)); font-size: 11px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.leoflow-workspace .people-reference-page .people-notice-more:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; border-radius: 3px; }
+/* Ações rápidas ao lado da navegação do módulo. */
+.leoflow-workspace .people-reference-page .people-workspace-bar .people-quick-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.leoflow-workspace .people-reference-page .people-workspace-bar .people-quick-actions a { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 6px 11px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--card)); color: hsl(var(--foreground)); font-size: 12px; font-weight: 600; }
+.leoflow-workspace .people-reference-page .people-workspace-bar .people-quick-actions a:hover { border-color: hsl(var(--primary) / .5); color: hsl(var(--primary)); }
+.leoflow-workspace .people-reference-page .people-workspace-bar .people-quick-actions a:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }

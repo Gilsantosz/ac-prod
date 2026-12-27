@@ -52,6 +52,19 @@ beforeEach(() => {
 afterEach(() => { client.clear(); });
 
 describe('MES full details inside the alert page', () => {
+  it('mostra a cor da cava no detalhe da peça, como na etiqueta', async () => {
+    mock.load.mockResolvedValue(snapshot([piece(1, { material: 'MDF GIANDUIA TRAMA 2F 2750X1840X18MM', color: 'COR CAVA MINT' })]));
+    mount();
+    expect(await screen.findByRole('heading', { name: 'Detalhes da peça' })).toBeVisible();
+    const facts = within(screen.getByRole('dialog'));
+    expect(facts.getByText('Cor da cava').nextElementSibling).toHaveTextContent('MINT');
+    expect(facts.getByText('Cor / padrão').nextElementSibling).toHaveTextContent('GIANDUIA TRAMA');
+  });
+  it('sem cor da cava cadastrada, o detalhe informa que não há', async () => {
+    mount();
+    expect(await screen.findByRole('heading', { name: 'Detalhes da peça' })).toBeVisible();
+    expect(within(screen.getByRole('dialog')).getByText('Cor da cava').nextElementSibling).toHaveTextContent('Não informada');
+  });
   it('renders the shared validated piece detail without changing routes or creating consultation links', async () => {
     const close = vi.fn(); mount({ onClose: close });
     expect(await screen.findByRole('heading', { name: 'Detalhes da peça' })).toBeVisible();

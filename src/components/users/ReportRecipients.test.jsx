@@ -39,6 +39,19 @@ describe('visible activation link with the existing bot',()=>{
   await user.selectOptions(screen.getByLabelText('Destinatário para contato'),'a');
   expect(screen.queryByLabelText('Convite Telegram de João')).toBeNull();
  });
+ it('shows delete buttons only where a number is saved, including removed contacts',async()=>{
+  const data={...base,contacts:[{id:'c1',name:'Contato Externo',report_phone:'+5511777771260',managed_cells:['Corte']}],removedRecipients:[{id:'c2',name:'Contato Removido',kind:'contact'},{id:'p9',name:'Usuário Removido'}]};
+  const {user,action}=setup({data});
+  expect(screen.getByRole('button',{name:'Excluir número de Contato Externo'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Apagar celular de João'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/de Márcia$/})).toBeNull();
+  await user.click(screen.getByText('Contatos removidos (2)'));
+  expect(screen.getByRole('button',{name:'Excluir número de Contato Removido'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/de Usuário Removido$/})).toBeNull();
+  await user.click(screen.getByRole('button',{name:'Excluir número de Contato Externo'}));
+  await user.click(screen.getByRole('button',{name:'Excluir definitivamente'}));
+  expect(action).toHaveBeenCalledWith({action:'purge_contact',contactId:'c1',confirmed:true},expect.any(Function));
+ });
  it('keeps invitations disabled for paused receiving and blocks saving a malformed phone',async()=>{
   const {user,action}=setup({data:{...base,recipients:[{...base.recipients[1],report_delivery_enabled:false}]}});
   await user.selectOptions(screen.getByLabelText('Destinatário para contato'),'b');

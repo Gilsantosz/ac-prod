@@ -50,7 +50,8 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     expect(mocks.colors).not.toHaveBeenCalled();
     expect(mocks.loads).not.toHaveBeenCalled();
     const user = userEvent.setup();
-    await user.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ana');
+    await user.type(screen.getByRole('textbox', { name: 'Buscar cliente ou pedido na integridade' }), 'Ana');
+    await user.click(screen.getByRole('button', { name: 'Filtros', exact: true }));
     const selects = screen.getAllByRole('combobox');
     await user.selectOptions(selects[0], 'started');
     await user.selectOptions(selects[1], 'cut');
@@ -70,9 +71,38 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     expect(guard.assertCurrent).toEqual(expect.any(Function));
   });
 
+  it('botão "Só faltantes em andamento" e "Resumo por etapa" filtram a lista e seguem para o PDF', async () => {
+    await setup();
+    const user = userEvent.setup();
+    const missing = screen.getByRole('button', { name: /Só faltantes em andamento/ });
+    expect(missing).toHaveAttribute('aria-pressed', 'false');
+    expect(missing.textContent).toContain('1');
+    await user.click(missing);
+    expect(missing).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('146714')).not.toBeInTheDocument();
+    expect(screen.getByText(/1 de 2 pedidos nos filtros · só faltantes em andamento/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Resumo por etapa' }));
+    const table = await screen.findByRole('table');
+    expect(table.textContent).toContain('146702');
+    expect(table.textContent).not.toContain('146714');
+    await waitFor(() => expect(table.textContent).toContain('00424601'));
+    expect(mocks.loads).toHaveBeenCalledWith(expect.objectContaining({ batchId: 'batch-a' }));
+
+    await user.click(screen.getByRole('button', { name: 'Baixar relatório PDF' }));
+    await waitFor(() => expect(mocks.pdf).toHaveBeenCalledOnce());
+    const [report] = mocks.pdf.mock.calls[0];
+    expect(report.clientLots.map(lot => lot.lot_id)).toEqual(['lot-a']);
+    expect(report).toMatchObject({ stageSummary: true, filters: { onlyMissingInProgress: true } });
+
+    await user.click(screen.getByRole('button', { name: 'Abrir o pedido 146702' }));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resumo por etapa' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('desabilita o relatório se nenhum pedido atende aos filtros', async () => {
     await setup();
-    await userEvent.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ausente');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Buscar cliente ou pedido na integridade' }), 'Ausente');
     expect(screen.getByRole('button', { name: 'Baixar relatório PDF' })).toBeDisabled();
     expect(mocks.colors).not.toHaveBeenCalled();
   });
@@ -96,7 +126,7 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     await waitFor(() => expect(mocks.colors).toHaveBeenCalledOnce());
     const { signal } = mocks.colors.mock.calls[0][0];
     expect(screen.getByRole('button', { name: 'Gerando relatório...' })).toBeDisabled();
-    if (change === 'filtros') await userEvent.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ana');
+    if (change === 'filtros') await userEvent.type(screen.getByRole('textbox', { name: 'Buscar cliente ou pedido na integridade' }), 'Ana');
     else if (change === 'desmontagem') mounted.unmount();
     else {
       if (change === 'setor') mocks.sector = { id: 'sector-b', name: 'Outro' };
@@ -111,7 +141,7 @@ describe('PDF da integridade com os pedidos filtrados', () => {
 
   it('abre a prévia na própria página, sem baixar, e oferece o mesmo arquivo para download opcional', async () => {
     await setup();
-    await userEvent.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ana');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Buscar cliente ou pedido na integridade' }), 'Ana');
     await userEvent.click(screen.getByRole('button', { name: 'Visualizar PDF' }));
     const preview = await screen.findByTitle('Prévia do PDF de integridade do lote');
     expect(preview).toHaveAttribute('src', 'blob:integridade-1');
@@ -149,7 +179,7 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     await setup();
     await userEvent.click(screen.getByRole('button', { name: 'Visualizar PDF' }));
     await waitFor(() => expect(mocks.prepare).toHaveBeenCalledOnce());
-    await userEvent.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ana');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Buscar cliente ou pedido na integridade' }), 'Ana');
     await act(async () => finish({ blob: new Blob(['%PDF']), filename: 'antigo.pdf' }));
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(mocks.pdf).not.toHaveBeenCalled();

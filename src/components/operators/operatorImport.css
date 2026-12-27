@@ -1,0 +1,59 @@
+/* Cadastrar operadores por planilha */
+.people-dialog.operator-import[role=dialog] { width:min(1040px,calc(100vw - 28px)); max-width:1040px; }
+.operator-import-icon { width:36px; height:36px; flex-shrink:0; padding:8px; border-radius:10px; background:#dcfce7; color:#15803d; }
+.dark .operator-import-icon { background:hsl(142 60% 40% / .18); color:#86efac; }
+.operator-import-body { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.operator-import-drop { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:14px; padding:16px; border:2px dashed hsl(var(--border)); border-radius:14px; background:hsl(var(--muted)/.35); }
+.operator-import-drop[data-ready] { border-style:solid; border-color:#86efac; background:#f0fdf4; }
+.dark .operator-import-drop[data-ready] { border-color:hsl(142 60% 40% / .5); background:hsl(142 60% 40% / .08); }
+.operator-import-drop >svg { width:28px; height:28px; color:hsl(var(--primary)); }
+.operator-import-drop >div:nth-child(2) { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.operator-import-drop strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+.operator-import-drop small { font-size:12px; line-height:1.4; color:hsl(var(--muted-foreground)); }
+.operator-import-drop-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.operator-import-alert { padding:10px 12px; border-radius:10px; background:#fef2f2; font-size:12px; font-weight:650; color:#b42318; }
+.dark .operator-import-alert { background:hsl(0 70% 50% / .12); color:#fda4af; }
+.operator-import-note { display:flex; align-items:center; gap:8px; font-size:12px; color:hsl(var(--muted-foreground)); }
+.operator-import-summary { display:flex; flex-wrap:wrap; gap:6px; }
+.operator-import-summary button { display:inline-flex; align-items:center; gap:8px; min-height:34px; padding:0 12px; border:1px solid hsl(var(--border)); border-radius:999px; background:hsl(var(--card)); font-size:12px; font-weight:700; color:hsl(var(--muted-foreground)); }
+.operator-import-summary button[aria-pressed=true] { border-color:hsl(var(--primary)); background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); }
+.operator-import-summary em { min-width:24px; padding:1px 7px; border-radius:999px; background:hsl(var(--muted)); font-style:normal; font-variant-numeric:tabular-nums; color:hsl(var(--foreground)); text-align:center; }
+.operator-import-summary button[aria-pressed=true] em { background:hsl(0 0% 100% / .22); color:inherit; }
+.operator-import-table { max-height:min(420px,48dvh); overflow:auto; border:1px solid hsl(var(--border)); border-radius:12px; }
+.operator-import-table .people-table { width:100%; font-size:12px; border-collapse:collapse; }
+.operator-import-table :is(th,td) { padding:8px 10px; text-align:left; vertical-align:top; border-bottom:1px solid hsl(var(--border)/.6); }
+.operator-import-table thead th { position:sticky; top:0; z-index:1; background:hsl(var(--muted)); font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:.02em; color:hsl(var(--muted-foreground)); }
+.operator-import-table tbody th { font-weight:650; }
+.operator-import-table :is(th,td) small { display:block; margin-top:2px; font-size:11px; font-weight:500; line-height:1.35; color:hsl(var(--muted-foreground)); }
+.operator-import-table small.operator-import-problem { font-weight:650; color:#b42318; }
+.dark .operator-import-table small.operator-import-problem { color:#fda4af; }
+.operator-import-table tr:is([data-status=exists],[data-status=duplicate]) { opacity:.65; }
+.operator-import-status { display:inline-flex; padding:2px 8px; border-radius:6px; background:hsl(var(--muted)); font-size:11px; font-weight:750; white-space:nowrap; }
+.operator-import-status:is([data-status=ready],[data-status=link]) { background:#d9f7ee; color:#00664f; }
+.operator-import-status[data-status=error] { background:#fee2e2; color:#b42318; }
+.dark .operator-import-status[data-status] { background:hsl(var(--muted)); color:hsl(var(--foreground)); }
+.operator-import-empty { padding:16px !important; text-align:center !important; color:hsl(var(--muted-foreground)); }
+.operator-import-progress { display:flex; align-items:center; gap:14px; padding:18px; border:1px solid hsl(var(--border)); border-radius:12px; }
+.operator-import-progress >svg { width:24px; height:24px; flex-shrink:0; color:hsl(var(--primary)); }
+.operator-import-progress >div { display:flex; flex:1; min-width:0; flex-direction:column; gap:6px; }
+.operator-import-progress small { font-size:11px; color:hsl(var(--muted-foreground)); }
+.operator-import-bar { display:block; height:6px; border-radius:999px; background:hsl(var(--muted)); overflow:hidden; }
+.operator-import-bar span { display:block; height:100%; border-radius:999px; background:hsl(var(--primary)); transition:width .2s; }
+.operator-import-result { display:flex; align-items:flex-start; gap:12px; padding:16px; border-radius:12px; background:#ecfdf5; color:#065f46; }
+.operator-import-result[data-warning] { background:#fff7ed; color:#9a3412; }
+.dark .operator-import-result { background:hsl(160 60% 40% / .15); color:#a7f3d0; }
+.dark .operator-import-result[data-warning] { background:hsl(30 80% 50% / .15); color:#fed7aa; }
+.operator-import-result >svg { width:26px; height:26px; flex-shrink:0; }
+.operator-import-result strong { font-size:15px; }
+.operator-import-result p { margin-top:2px; font-size:12px; }
+.operator-import-result ul { margin-top:8px; padding-left:18px; list-style:disc; font-size:12px; }
+.operator-import-result li strong { font-size:12px; }
+.operator-import-actions { position:sticky; bottom:-24px; z-index:2; gap:8px; margin:0 -24px -24px; padding:14px 24px 20px; background:hsl(var(--card)); box-shadow:0 -8px 16px -12px rgb(15 23 42 / .25); }
+@media (max-width:720px) {
+  .operator-import-drop { grid-template-columns:auto minmax(0,1fr); }
+  .operator-import-drop-actions { grid-column:1 / -1; justify-content:stretch; }
+  .operator-import-drop-actions >button { flex:1 1 auto; }
+  .operator-import-actions { flex-direction:row; padding:10px 16px 16px; }
+  .operator-import-actions >button { flex:1 1 auto; min-height:44px; }
+}
+.operator-import-table td:nth-child(4) small { white-space:nowrap; }

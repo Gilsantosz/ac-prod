@@ -1,7 +1,7 @@
 // Respostas diretas sobre uma peça (medidas, material, pedido, etapa) a partir
 // da mesma busca autorizada da Consulta de Lotes e Pedidos. Usa o JWT do
 // usuário (RLS) e o setor selecionado; nunca escreve nem infere dados.
-const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
+const DATABASE = 'https://srv2241651.hstgr.cloud';
 import { describePiece, pieceAnswer, pieceMeasure, pieceSearchText } from '../shared/pieceAnswers.mjs';
 export { describePiece, pieceAnswer, pieceMeasure, pieceSearchText };
 

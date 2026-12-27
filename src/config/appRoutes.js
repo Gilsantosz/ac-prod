@@ -10,7 +10,7 @@ import {
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
   ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer,
-  Columns3, Factory, FileSearch, Smartphone, ClipboardPenLine, Radar
+  Columns3, Factory, FileSearch, Smartphone, ClipboardPenLine, Radar, BarChart3
 } from 'lucide-react';
 
 export const routeGroups = {
@@ -31,17 +31,25 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote',
   ]),
   management: Object.freeze([
-    '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/qualidade/controle-estatistico', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
+    '/central-turno', '/resumo-diario', '/relatorio-producao-manual', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/relatorio-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
-    '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
+    '/pessoas-capacidade', '/pessoas-analise', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-turno',
   ]),
   admin: Object.freeze([
-    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
+    '/setores', '/usuarios', '/envio-relatorios', '/configuracoes',
   ]),
 });
 
 // Rotas indisponíveis no produto. Inclui os endereços antigos por alias.
+// A page that takes the place of an unauthorized sidebar entry, keeping a
+// reachable route for users who can only open the replacement.
+export const SIDEBAR_ROUTE_FALLBACKS = Object.freeze({
+  '/qualidade': '/qualidade/controle-estatistico',
+  // Células, máquinas e metas é uma aba da Capacidade; quem não vê a Capacidade continua com a página própria.
+  '/capacidade-turno': '/celulas-metas',
+});
+
 export const STANDBY_PAGE_PATHS = Object.freeze(['/baixa-manual', '/embalagem', '/expedicao']);
 
 const standbyPagePaths = new Set(STANDBY_PAGE_PATHS);
@@ -380,7 +388,10 @@ export const appRoutes = [
     path: '/qualidade/controle-estatistico', label: 'Controle Estatístico',
     description: 'Cartas de controle p e u, inspeções e rejeições por célula',
     icon: ChartNoAxesCombined, group: 'management', permission: 'view_quality',
-    showInSidebar: true, showInDashboardHub: true
+    // Aberto pelas áreas da Qualidade. No menu, ocupa o lugar de Qualidade
+    // somente para quem consulta o OEE sem acesso à Qualidade.
+    sidebarParent: '/qualidade',
+    showInAccessMatrix: true, showInSidebar: false, showInDashboardHub: false
   },
   {
     path: '/qualidade/nao-conformidades', label: 'Não Conformidades & 5W2H',
@@ -429,13 +440,15 @@ export const appRoutes = [
 
   ...[
     ['/pessoas-capacidade', 'Visão geral de pessoas', 'Equipe, disponibilidade e riscos de capacidade', Users],
+    ['/pessoas-analise', 'Análise de pessoas', 'Riscos de cobertura, férias, ausências e capacidade com evidências', BarChart3],
     ['/ferias', 'Férias e planejamento', 'Planejamento, solicitações e períodos de férias', CalendarRange],
     ['/calendario-pessoas', 'Calendário de pessoas', 'Disponibilidade e cobertura nos doze meses', CalendarDays],
     ['/ausencias', 'Ausências', 'Faltas, ausências parciais e afastamentos', UserRoundCheck],
-    ['/capacidade-pessoas', 'Capacidade e cobertura', 'Equipe prevista, competências e metas por unidade', ChartNoAxesCombined],
-  ].map(([path, label, description, icon]) => ({
+    // A antiga "Capacidade e cobertura" (/capacidade-pessoas) redireciona para esta página.
+    ['/capacidade-turno', 'Capacidade', 'Painel do turno, células, máquinas e postos, metas, ausências e turnos', Gauge, { aliases: ['/capacidade-pessoas'], sidebarLabel: 'Capacidade e metas' }],
+  ].map(([path, label, description, icon, extra]) => ({
     path, label, description, icon, group: 'people', permission: 'view_people_capacity',
-    showInSidebar: true, showInDashboardHub: true,
+    showInSidebar: true, showInDashboardHub: true, ...extra,
   })),
 
   // ─── CONFIGURAÇÃO E CADASTROS ──────────────────────────────────────
@@ -453,12 +466,15 @@ export const appRoutes = [
     path: '/celulas-metas',
     label: 'Células, Máquinas e Metas',
     sidebarLabel: 'Células, máquinas e metas',
-    description: 'Cadastre células produtivas, postos de trabalho e metas operacionais usadas na coleta, rastreabilidade e dashboards.',
+    description: 'Cadastre células produtivas, máquinas com capacidade e metas operacionais usadas na coleta, rastreabilidade e dashboards.',
     icon: Boxes,
     group: 'admin',
     permission: 'manage_cells',
-    showInSidebar: true,
-    showInDashboardHub: true,
+    // Aba da Capacidade (SIDEBAR_ROUTE_FALLBACKS); a permissão própria continua na matriz de acesso.
+    showInSidebar: false,
+    showInAccessMatrix: true,
+    sidebarParent: '/capacidade-turno',
+    showInDashboardHub: false,
     aliases: ['/celulas', '/metas', '/celulas-e-metas', '/cells-goals']
   },
   {
@@ -556,10 +572,11 @@ const PAGE_ACCESS_OVERRIDES = {
   '/qualidade/nao-conformidades': { viewPermission: 'view_quality', editPermission: 'manage_quality' },
   '/relatorio-operacional': { viewPermission: 'view_ai', legacyViewPermission: 'ai_operations', editPermission: 'ai_operations' },
   '/pessoas-capacidade': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
+  '/pessoas-analise': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
   '/ferias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules', alternateEditPermission: 'manage_hr_records' },
   '/calendario-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
   '/ausencias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
-  '/capacidade-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
+  '/capacidade-turno': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_configuration' },
   '/': { viewPermission: 'view_dashboards' },
   '/coleta': { viewPermission: 'view_collection', editPermission: 'traceability_collect' },
   '/rastreabilidade': { viewPermission: 'view_traceability' },
@@ -671,14 +688,24 @@ export const canUserViewRoute = (user, path) => {
 
 const sidebarLandingOrder = Object.values(SIDEBAR_ROUTE_ORDER).flat();
 
+// Subpáginas que não valem como página inicial (a Visão geral de Pessoas já leva a elas).
+const NON_LANDING_PATHS = new Set(['/pessoas-analise']);
+
+// Páginas iniciais salvas com endereços que deixaram de existir e o endereço que as substituiu.
+const LEGACY_LANDING_PAGES = Object.freeze({ '/capacidade-pessoas': '/capacidade-turno' });
+
+/** Página inicial salva, já trocada pelo endereço atual quando a página antiga foi substituída. */
+export const resolveLandingPath = (path) => (typeof path === 'string' && LEGACY_LANDING_PAGES[path]) || path || null;
+
 export const getAvailableLandingPages = (user) => pageAccessCatalog.filter(
-  (route) => (!route.adminOnly || user?.role === 'admin') && canUserViewRoute(user, route.path),
+  (route) => !NON_LANDING_PATHS.has(route.path) && (!route.adminOnly || user?.role === 'admin') && canUserViewRoute(user, route.path),
 );
 
 export const getDefaultLandingPage = (user) => {
   const allowedPages = getAvailableLandingPages(user);
   const allowedPaths = new Set(allowedPages.map(({ path }) => path));
-  if (allowedPaths.has(user?.default_page)) return user.default_page;
+  const savedPage = resolveLandingPath(user?.default_page);
+  if (allowedPaths.has(savedPage)) return savedPage;
   return sidebarLandingOrder.find((path) => allowedPaths.has(path))
     ?? allowedPages[0]?.path
     ?? activeAppRoutes.find((route) => canUserViewRoute(user, route.path))?.path

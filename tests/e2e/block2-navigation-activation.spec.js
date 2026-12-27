@@ -68,7 +68,8 @@ test('abre as áreas internas e o posto de reposição pela navegação operacio
     if (heading === 'OEE — Eficiência Global') {
       await expect(page).toHaveURL(/\/qualidade\/controle-estatistico\/oee$/);
       await menu.hover();
-      await expect(menu.getByRole('link', { name: 'Controle Estatístico', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(menu.getByRole('link', { name: 'Qualidade', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(menu.getByRole('link', { name: 'Controle Estatístico', exact: true })).toHaveCount(0);
       await expect(menu.getByRole('link', { name: 'OEE', exact: true })).toHaveCount(0);
       await page.mouse.move(700, 180);
     }

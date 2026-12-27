@@ -161,3 +161,30 @@
 .lf-block2-search .lf-search-piece-machining { position:absolute; }
 
 .lf-block2-pcp-history .pcp-history-panel td:nth-child(4) { min-width:140px; }
+
+/* Coluna Lote: situação da produção visível de relance. */
+.lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot, .pcp-history-panel .lf-pcp-lot { display:inline-flex; flex-direction:column; align-items:flex-start; gap:4px; padding:0; border:0; background:none; }
+.pcp-history-panel .lf-pcp-lot strong { font-size:14px; font-weight:800; letter-spacing:.2px; color:hsl(var(--foreground)); font-variant-numeric:tabular-nums; }
+.lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot small, .pcp-history-panel .lf-pcp-lot small { display:inline-flex; align-items:center; gap:5px; padding:2px 8px 2px 7px; border-radius:999px; font-size:10px; font-weight:700; white-space:nowrap; background:hsl(var(--secondary)); color:hsl(var(--muted-foreground)); }
+.pcp-history-panel .lf-pcp-lot small i { width:7px; height:7px; border-radius:999px; background:currentColor; }
+.lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="running"] small, .pcp-history-panel .lf-pcp-lot[data-lot-state="running"] small { background:#e3f0ff; color:#0758c9; }
+.pcp-history-panel .lf-pcp-lot[data-lot-state="running"] small i { animation:lf-pcp-lot-pulse 1.6s ease-in-out infinite; }
+.lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="done"] small, .pcp-history-panel .lf-pcp-lot[data-lot-state="done"] small { background:#dff6e8; color:#0f7a3d; }
+.lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="closed"] small, .pcp-history-panel .lf-pcp-lot[data-lot-state="closed"] small { background:#e6f4f1; color:#0f6b5c; }
+.lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="waiting"] small, .pcp-history-panel .lf-pcp-lot[data-lot-state="waiting"] small { background:#fff3d6; color:#8a5a00; }
+.pcp-history-panel tr:has(.lf-pcp-lot[data-lot-state="running"]) > td:first-child { box-shadow:inset 3px 0 0 #0a7cff; }
+.pcp-history-panel tr:has(.lf-pcp-lot[data-lot-state="done"]) > td:first-child, .pcp-history-panel tr:has(.lf-pcp-lot[data-lot-state="closed"]) > td:first-child { box-shadow:inset 3px 0 0 #16a34a; }
+:root.dark .lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="running"] small, :root.dark .pcp-history-panel .lf-pcp-lot[data-lot-state="running"] small { background:#143d68; color:#85caff; }
+:root.dark .lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="done"] small, :root.dark .pcp-history-panel .lf-pcp-lot[data-lot-state="done"] small { background:#12452b; color:#86efac; }
+:root.dark .lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="closed"] small, :root.dark .pcp-history-panel .lf-pcp-lot[data-lot-state="closed"] small { background:#0f3d37; color:#7fe0cf; }
+:root.dark .lf-block2-pcp-history .pcp-history-panel td:nth-child(3) .lf-pcp-lot[data-lot-state="waiting"] small, :root.dark .pcp-history-panel .lf-pcp-lot[data-lot-state="waiting"] small { background:#60480d; color:#ffe19b; }
+@keyframes lf-pcp-lot-pulse { 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .pcp-history-panel .lf-pcp-lot small i { animation:none !important; } }
+
+/* Botão de cargas: mostra quando a planilha de cargas já foi carregada. */
+.pcp-history-panel .lf-pcp-load-button { gap:5px; }
+.pcp-history-panel .lf-pcp-load-linked { border-color:#16a34a66; background:#dff6e8; color:#0f7a3d; }
+.pcp-history-panel .lf-pcp-load-linked:hover { background:#c9efd8; color:#0b6431; }
+.pcp-history-panel .lf-pcp-load-count { margin-left:2px; padding:0 6px; border-radius:999px; background:#16a34a; color:#fff; font-size:10px; font-weight:800; line-height:16px; }
+:root.dark .pcp-history-panel .lf-pcp-load-linked { border-color:#22c55e55; background:#12452b; color:#86efac; }
+:root.dark .pcp-history-panel .lf-pcp-load-linked:hover { background:#175a38; color:#bbf7d0; }

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BellRing, Clock3, Copy, MoreVertical, Plus, RefreshCw, Search, TriangleAlert, Package, Wrench, Boxes, Gauge } from 'lucide-react';
+import { BellRing, Clock3, Copy, Pencil, MoreVertical, Plus, RefreshCw, Search, TriangleAlert, Package, Wrench, Boxes, Gauge } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -165,7 +165,7 @@ export default function MesRuleSettings({ toolsTarget }) {
           <td><button type="button" disabled={busy} aria-label={`Editar ${rule.name}`} className="lf4-rule-name" onClick={() => setEditor(rule)}><span className="lf4-rule-icon" data-kind={rule.kind}><Icon aria-hidden="true" /></span><span><strong>{rule.name}</strong><small>{rule.native_key ? "Nativa" : "Personalizada"} · {MES_RULE_SEVERITIES[rule.severity]}</small></span></button></td>
           <td><Badge variant="outline" className="lf4-rule-cell" data-cell={(rule.cell || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split(" ")[0]}>{rule.cell || 'Todas as aplicáveis'}</Badge></td><td className="max-w-xs text-xs text-muted-foreground">{describeMesRule(rule)}</td>
           <td className="text-xs text-muted-foreground">Registrar alerta MES</td><td><div className="admin-rule-state"><button type="button" className="admin-rule-toggle" aria-pressed={Boolean(rule.active)} disabled={busy} onClick={() => toggle(rule)} aria-label={`${rule.active ? 'Pausar' : 'Ativar'} ${rule.name}`}><span /></button><span>{rule.active ? 'Ativa' : 'Pausada'}</span></div></td>
-          <td><DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" disabled={busy} aria-label={`Opções de ${rule.name}`}><MoreVertical className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setEditor({ ...rule, id: undefined, native_key: null, name: `${rule.name} (cópia)`, active: false })}><Copy className="mr-2 size-4" />Duplicar regra</DropdownMenuItem></DropdownMenuContent></DropdownMenu></td>
+          <td><DropdownMenu><DropdownMenuTrigger asChild><Button size="icon" variant="ghost" disabled={busy} aria-label={`Opções de ${rule.name}`}><MoreVertical className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => { setEditor(rule); setConfirmedUpdate(null); setEditorRevision(value => value + 1); }}><Pencil className="mr-2 size-4" />Editar regra</DropdownMenuItem><DropdownMenuItem onSelect={() => setEditor({ ...rule, id: undefined, native_key: null, name: `${rule.name} (cópia)`, active: false })}><Copy className="mr-2 size-4" />Duplicar regra</DropdownMenuItem></DropdownMenuContent></DropdownMenu></td>
         </tr>;})}
         {!config.isPending && !config.isError && !visibleRules.length && <tr><td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">Nenhuma regra encontrada. Ajuste a busca ou crie uma nova regra.</td></tr>}
       </tbody></table><p className="px-4 py-3 border-t text-xs text-muted-foreground">{visibleRules.length} de {rules.length} regras cadastradas</p>

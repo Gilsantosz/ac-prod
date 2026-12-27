@@ -280,12 +280,18 @@ it('opens retained closed production from PCP with documents and no production m
   expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
 });
 
-it('guides an ordinary closed-lot lookup to the PCP shortcut', async () => {
-  mocks.load.mockResolvedValue({found:false,sector_id:sector.id,production_closed:true,history_search:'0015921'});
-  renderPage();
-  expect(await screen.findByRole('link',{name:'Abrir Histórico do PCP'})).toHaveAttribute('href','/pcp?tab=history&historySearch=0015921');
-  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
-  expect(mocks.pdf).not.toHaveBeenCalled(); expect(mocks.replacement).not.toHaveBeenCalled();
+it('opens an ordinary closed-lot lookup read-only, with pieces, documents and the PCP shortcut', async () => {
+  const closed=snapshot(); closed.target.production_closed=true; mocks.load.mockResolvedValue(closed);
+  const user=userEvent.setup(); renderPage();
+  const notice=await screen.findByRole('region',{name:'Consulta de produção encerrada'});
+  expect(notice).toHaveTextContent('Produção encerrada · somente consulta');
+  expect(mocks.load).toHaveBeenCalledWith({kind:'general_lot',id:id(800)},sector.id,expect.anything());
+  expect(screen.getByRole('link',{name:'Abrir no Histórico do PCP'})).toHaveAttribute('href','/pcp?tab=history&historySearch=15921');
+  expect(mocks.readOnly).toBe(true);
+  await user.click(screen.getByLabelText('Selecionar peça 00000001'));
+  expect(screen.getByRole('button',{name:'Enviar seleção para reposição'})).toBeDisabled();
+  await user.click(screen.getByRole('button',{name:'Relatório PDF da seleção',exact:true}));
+  expect(mocks.pdf).toHaveBeenCalled(); expect(mocks.replacement).not.toHaveBeenCalled();
 });
 
 it('organizes cards accessibly, cancels without saving and restores the confirmed account/sector preference', async () => {

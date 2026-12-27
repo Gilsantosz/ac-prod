@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { pcpRowIdentity } from '@/lib/pcpImportIdentity.mjs';
 import PcpImagesPanel from './PcpImagesPanel';
-import PcpServerJobs from './PcpServerJobs';
 import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
 import { PCP_UPLOAD_ACCEPT, splitPcpUploadFiles } from '@/lib/pcpUploadSelection.mjs';
 import { copyPcpUiFiles, mergePcpUiImages } from '@/lib/pcpImageUiPreparation.mjs';
@@ -581,7 +580,6 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     </div>
     {pickerOpen && !selectionProgress && <p role="status" className="text-xs text-muted-foreground">Aguardando a seleção de arquivos pelo navegador. Nenhum arquivo está sendo enviado nesta etapa.</p>}
     {selectionProgress && <UploadProgress title="Preparando arquivos selecionados" completed={selectionProgress.completed} total={selectionProgress.total} description="Organizando a seleção local. Os arquivos serão enviados somente após confirmar a importação." />}
-    <PcpServerJobs scope={scope} busy={importing} currentReceipt={fileItems.find(item=>item.preview?.durable_receipt)?.preview.durable_receipt} />
     {state.error && <div role={state.status==='failed' ? 'alert' : 'status'} className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">{formatLotDisplayText(state.error)}</div>}
     {state.lastCompletion && !files.length && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-4 text-sm"><div><strong>Carregamento completo</strong><Badge variant="outline" className="ml-2">Importado</Badge><p className="mt-1 text-xs text-muted-foreground">O formulário está pronto para outra importação.</p></div>{onPlanImport && <CompletedImportBatches batches={state.lastCompletion.batches} onPlanImport={onPlanImport} />}</div>}
     {!importing && ['paused','failed'].includes(state.status) && fileItems.length>0 && <p className="text-sm text-muted-foreground">{importProgress.durable ? 'O trabalho aceito permanece no servidor; retome para acompanhar. Imagens ainda locais precisam deste navegador.' : 'A importação foi preservada neste navegador. Retome para continuar no mesmo lote.'} {importProgress.currentFileName} · {importProgress.processed} / {importProgress.total} peças confirmadas.</p>}

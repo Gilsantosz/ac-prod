@@ -1,8 +1,9 @@
 import { isDefinitiveVacation, vacationStage, vacationTiming, vacationMatchesTab } from '@/lib/peopleVacationStatus';
 import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PeopleVacationReferenceFilters from "@/components/people/PeopleVacationReferenceFilters";
+import PeopleVacationStatus from '@/components/people/PeopleVacationStatus';
 import { vacationCoverage } from "@/lib/peopleVacationReferenceData";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -26,6 +27,7 @@ import {
   Notice,
   usePeopleFilters,
 } from "@/components/people/PeopleShared";
+import LegacyAbsenceNotice from "@/components/people/capacity/LegacyAbsenceNotice";
 import {
   civilDate,
   fmtNumber,
@@ -73,8 +75,29 @@ function Planning() {
   const undated = (lsm.data?.data?.plans || []).filter(p => !p.start_date && !lsm.data?.excluded_intentions?.includes(p.key) && !data.vacations?.some(v => v.source === `LSM intention/${p.key}`));
   const canApprove = manage && data.permissions?.approve_vacations === true;
   const official = canApprove && (data.permissions?.manage_vacations || data.config?.official_approvals_enabled === true);
+  // Atalho "Planejar férias" (?novo=ferias): abre o planejamento direto, com o colaborador do filtro.
+  const requestedNew = new URLSearchParams(filters.query).get('novo') === 'ferias';
+  const loaded = !!workspace.data;
+  // Pessoa vinda da Capacidade que não está entre os colaboradores que este usuário acompanha aqui.
+  const operatorOutsideTeam = loaded && !!filters.operator && !filters.employee && !(data.employees || []).some(row => row.operator_id === filters.operator);
+  useEffect(() => {
+    if (!requestedNew || !loaded) return;
+    // A página Capacidade conhece o operador: o cadastro do RH ligado a ele vem pré-selecionado.
+    const presetEmployee = filters.employee || (filters.operator && data.employees?.find(row => row.operator_id === filters.operator)?.id);
+    if (controlManage && !operatorOutsideTeam) { setSavedMessage(''); setControlEditor(presetEmployee ? { preset: { employee_id: presetEmployee } } : {}); }
+    filters.setFilters({ novo: '' });
+  }, [requestedNew, loaded, controlManage]);
   const beginVacation = (value = {}) => { setSavedMessage(''); setVacationEditor(value); };
   const savedSchedule = row => {
+    if (Array.isArray(row)) {
+      const from = row.map(item => item.start_date).sort()[0];
+      const to = row.map(item => item.end_date).sort().at(-1);
+      const allApproved = row.every(isDefinitiveVacation);
+      const fitsRange = (Date.parse(to) - Date.parse(from)) / 86400000 < 366;
+      filters.setFilters(fitsRange ? { tab: allApproved ? 'approved' : 'planning', year: '', from, to } : { tab: 'history' });
+      setSavedMessage(`${row.length} ${allApproved ? 'férias aprovadas' : 'planejamentos salvos'}.`);
+      return;
+    }
     const history = row.end_date < civilToday() || ['completed', 'cancelled', 'rejected'].includes(row.status);
     filters.setFilters({ tab: history ? 'history' : isDefinitiveVacation(row) ? 'approved' : row.control_confirmed || isImportedVacationSchedule(row) ? 'reserved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) });
     setSavedMessage(isDefinitiveVacation(row) ? 'Férias aprovadas.' : 'Planejamento salvo. Aprove quando a prévia estiver adequada.');
@@ -120,17 +143,19 @@ function Planning() {
       filters={<PeopleVacationReferenceFilters filters={filters} search={tab==='generator'?undefined:search} onSearch={tab==='generator'?undefined:setSearch} year={tab==='generator'} fixedRange={fixedRange} fixedRangeLabel={history?'Histórico completo':'Férias em andamento'} />}
       workspace={workspace}
       actions={
-        controlManage && (
+        controlManage && (<>
+          {manage && <Button className="people-button" variant="outline" onClick={() => beginVacation({ group: true })}><Users className="size-4" />Planejar férias em grupo</Button>}
           <Button
             className="people-button"
             onClick={() => { setSavedMessage(''); setControlEditor({ defaultConfirmed: false }); }}
           >
             <CalendarCheck className="size-4" />
             Planejar férias
-          </Button>
+          </Button></>
         )
       }
     >
+      <LegacyAbsenceNotice />
 
       {tab !== 'generator' && <div className="people-kpis people-vacation-kpis">
         <PeopleStatCard label="Colaboradores" icon={CalendarDays} value={workspace.data ? team.length : null} hint="Na equipe e busca selecionadas" />
@@ -142,6 +167,12 @@ function Planning() {
       }
       {coverage?.pending>0&&tab!=='generator'&&<p className="people-vacation-coverage-pending">Cobertura a conferir em {coverage.pending} períodos. Confirme as jornadas e os mínimos cadastrados antes de classificar conflitos.</p>}
       {savedMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{savedMessage}</p>}
+      {operatorOutsideTeam && (
+        <Notice warning title="Essa pessoa não está na equipe que você acompanha aqui">
+          <p>A Capacidade mostra todo o setor, mas o Planejamento de férias mostra só os colaboradores da sua equipe. Peça o planejamento ao gestor da equipe dessa pessoa ou a um administrador.</p>
+          <Button variant="link" className="h-auto p-0" onClick={() => filters.setFilters({ operator: '' })}>Ver as férias de toda a equipe</Button>
+        </Notice>
+      )}
       {tab === 'generator' ? <nav className="people-generator-tabs" aria-label="Planejamento de férias"><button onClick={()=>setTab('planning')}>Visão geral</button><Link to={`/calendario-pessoas?${filters.query}`}>Calendário</Link><button aria-current="page">Gerador automático de férias</button><button onClick={()=>setTab('history')}>Histórico</button></nav> : <div role="tablist" aria-label="Férias" className="people-tabs">
         {[
           ["planning", "Planejamentos"],
@@ -317,7 +348,7 @@ function Planning() {
               {
                 key: "status",
                 label: "Situação",
-                render: row => <div><PeopleStatus status={!isDefinitiveVacation(row)&&coverageById.get(row.id)?.status==='conflict'?'blocked':row.status}>{!isDefinitiveVacation(row)&&coverageById.get(row.id)?.status==='conflict'?'Conflito':vacationStage(row)}</PeopleStatus>{(row.approval_kind || row.legal_validation?.approval_kind) === 'emergency' && <span className="mt-1 block text-xs font-medium text-orange-700 dark:text-orange-300">Aprovação emergencial</span>}</div>,
+                render: row => <div><PeopleVacationStatus row={row} />{!isDefinitiveVacation(row)&&coverageById.get(row.id)?.status==='conflict'&&<span className="mt-1 block text-xs text-amber-700 dark:text-amber-200">Conflito na equipe</span>}{isImportedVacationSchedule(row)&&<span className="mt-1 block text-xs text-muted-foreground">Importadas · conferir</span>}{(row.approval_kind || row.legal_validation?.approval_kind) === 'emergency' && <span className="mt-1 block text-xs font-medium text-orange-700 dark:text-orange-300">Aprovação emergencial</span>}</div>,
               },
               ...(controlManage
                 ? [
@@ -366,7 +397,7 @@ function Planning() {
       {viewing && <Dialog open onOpenChange={open=>!open&&setViewing(null)}><DialogContent className="people-dialog people-vacation-detail"><DialogHeader><DialogTitle>Férias · {personForEmployment(data,viewing.employment_id,viewing.employee_id).name}</DialogTitle><DialogDescription>Período salvo na equipe autorizada.</DialogDescription></DialogHeader><dl><div><dt>Início do período</dt><dd>{civilDate(viewing.start_date)}</dd></div><div><dt>Último dia de gozo</dt><dd>{civilDate(viewing.end_date)}</dd></div><div><dt>Dias corridos</dt><dd>{vacationDays(viewing)}</dd></div><div><dt>Situação</dt><dd>{vacationStage(viewing)} · {vacationTiming(viewing,civilToday())}</dd></div><div><dt>Revisão</dt><dd>{viewing.revision}</dd></div></dl><Button variant="outline" onClick={()=>setViewing(null)}>Fechar</Button></DialogContent></Dialog>}
       {controlEditor && controlManage && <PeopleControlVacationEditor workspace={workspace} {...controlEditor} canApprove={canApprove} onSaved={savedSchedule} onClose={() => setControlEditor(null)} />}
       {sharing && <PeopleVacationShare schedule={sharing} onClose={() => setSharing(null)} />}
-      {vacationEditor && (workspace.isLoading || data.control_mode ? <p role="status">Carregando referências e saldos para o planejamento…</p> : manage && <PeopleVacationWorkflowEditor key={vacationEditor.record?.id || 'new'} {...vacationEditor} record={data.vacations?.find(row => row.id === vacationEditor.record?.id) || vacationEditor.record} workspace={workspace} filters={filters} onClose={() => setVacationEditor(null)} onSaved={row => { const counted = ['approved', 'in_progress', 'completed'].includes(row.status); filters.setFilters({ tab: counted ? 'approved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) }); setSavedMessage(counted ? row.approval_kind === 'emergency' ? 'Férias aprovadas em caráter emergencial no controle visual.' : 'Férias aprovadas no controle visual.' : 'Planejamento salvo.'); }} />)}
+      {vacationEditor && (workspace.isLoading || data.control_mode ? <p role="status">Carregando referências e saldos para o planejamento…</p> : manage && <PeopleVacationWorkflowEditor key={vacationEditor.record?.id || 'new'} {...vacationEditor} record={data.vacations?.find(row => row.id === vacationEditor.record?.id) || vacationEditor.record} workspace={workspace} filters={filters} onClose={() => setVacationEditor(null)} onSaved={row => { if (Array.isArray(row)) { savedSchedule(row); return; } const counted = ['approved', 'in_progress', 'completed'].includes(row.status); filters.setFilters({ tab: counted ? 'approved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) }); setSavedMessage(counted ? row.approval_kind === 'emergency' ? 'Férias aprovadas em caráter emergencial no controle visual.' : 'Férias aprovadas no controle visual.' : 'Planejamento salvo.'); }} />)}
       {editor && manage && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}

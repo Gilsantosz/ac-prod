@@ -19,6 +19,7 @@ import {
   createShipmentException,
   getShipmentProgress
 } from '@/lib/shipmentService';
+import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
 
 export default function ShipmentPanel({ trace }) {
   const qc = useQueryClient();
@@ -376,7 +377,7 @@ export default function ShipmentPanel({ trace }) {
                       {progress.pendingItems.map(item => (
                         <div key={item.id} className="flex justify-between items-center gap-4 p-3 bg-secondary/20 rounded-xl border text-xs">
                           <div>
-                            <p className="font-bold font-mono">{item.traceability_code}</p>
+                            <p className="font-bold font-mono">{stripReplacementSuffix(item.traceability_code)}</p>
                             <p className="text-muted-foreground text-[10px]">
                               Tipo: {item.expected_type === 'volume' ? '📦 Volume Fechado' : 'Piece'} ·
                               Etapa Atual: {item.production_pieces?.current_stage || 'Não embalado'}
@@ -409,7 +410,7 @@ export default function ShipmentPanel({ trace }) {
                     <h3 className="font-bold text-foreground text-sm">Aprovar Exceção de Carga</h3>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Você está liberando manualmente o item <strong>{selectedExceptionItem.traceability_code}</strong> sem bipagem.
+                    Você está liberando manualmente o item <strong>{stripReplacementSuffix(selectedExceptionItem.traceability_code)}</strong> sem bipagem.
                     Esta ação será registrada e requer perfil de Gerente/Admin.
                   </p>
                   <form onSubmit={handleApproveException} className="space-y-4">

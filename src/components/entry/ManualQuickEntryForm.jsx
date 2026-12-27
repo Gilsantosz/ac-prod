@@ -8,19 +8,19 @@ import { useCells } from '@/hooks/useCells';
 import { format } from 'date-fns';
 import { Loader2, CheckCircle2, Clock, RotateCcw } from 'lucide-react';
 import ProductionIdentitySection from '@/components/entry/ProductionIdentitySection';
+import { currentShiftName } from '@/lib/shiftClock';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
 const FIELD_CLASS = 'grid gap-2 min-w-0';
 const SELECT_CLASS = 'h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground';
 const currentHour = () => `${String(new Date().getHours()).padStart(2, '0')}:00`;
-const currentShift = () => { const hour = new Date().getHours(); return hour >= 6 && hour < 14 ? '1º Turno' : hour >= 14 && hour < 22 ? '2º Turno' : '3º Turno'; };
 
 export default function ManualQuickEntryForm({ user = {}, permittedCells = null, onSubmit = null, saving = false, onContextChange = null, draft = null }) {
   const { activeCells } = useCells();
   const [cell, setCell] = useState(user?.cell || '');
   const [hour, setHour] = useState(currentHour);
   const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
-  const [shift, setShift] = useState(currentShift);
+  const [shift, setShift] = useState(() => currentShiftName());
   const hourEdited = useRef(false);
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -39,7 +39,7 @@ export default function ManualQuickEntryForm({ user = {}, permittedCells = null,
     const timer = setInterval(() => {
       if (!hourEdited.current) setHour(currentHour());
       setDate(format(new Date(), 'yyyy-MM-dd'));
-      setShift(currentShift());
+      setShift(currentShiftName());
     }, 30000);
     return () => clearInterval(timer);
   }, []);

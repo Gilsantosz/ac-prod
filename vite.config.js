@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => {
   const features = { consultation_paging_v2: flags.VITE_CONSULTATION_PAGING_V2 === 'true',
     consultation_cache_v3: flags.VITE_CONSULTATION_CACHE_V3 === 'true',
     durable_file_jobs_v1: flags.VITE_DURABLE_FILE_JOBS_V1 === 'true' };
+  // Build do site de teste (teste.leoflow.net): banco de teste fixo e nome próprio ao instalar o app.
+  const isTestBuild = flags.VITE_APP_ENVIRONMENT === 'teste';
   // Default de produção compatível com Cloudflare Pages/custom domains.
   // Hosts que publicam em subpath (ex.: GitHub Pages) devem definir VITE_APP_BASE explicitamente.
   const appBase = process.env.VITE_APP_BASE || '/';
@@ -27,7 +29,7 @@ export default defineConfig(({ mode }) => {
     logLevel: 'info',
     plugins: [
       react(),
-      { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net', features }) }); } },
+      { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net', environment: isTestBuild ? 'teste' : 'production', features }) }); } },
       {
         name: 'spa-fallback',
         configureServer(server) {
@@ -100,8 +102,8 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
         manifest: {
           id: normalizedBase,
-          name: 'Leo Flow — Controle de Produção',
-          short_name: 'Leo Flow',
+          name: isTestBuild ? 'Leo Flow TESTE' : 'Leo Flow — Controle de Produção',
+          short_name: isTestBuild ? 'Flow TESTE' : 'Leo Flow',
           description: 'Sistema MES de controle de produção, rastreabilidade e painéis industriais.',
           theme_color: '#005f2f',
           background_color: '#f3f4f6',
@@ -120,8 +122,8 @@ export default defineConfig(({ mode }) => {
           // Inclui também marca legada e todos os módulos de exportação. O motor
           // Excel continua lazy no JS, mas não desaparece no primeiro uso offline.
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff2}'],
-          // OCR and the 3D renderer download only when explicitly opened.
-          globIgnores: ['**/ocr/**', '**/mobilePhotoBarcode.worker-*', '**/PieceScene-*', '**/PieceAssemblyPanel-*', '**/PieceAssemblyGuide-*', '**/PieceTechnical*', '**/PieceReference*', '**/PieceSourceEvidence-*', '**/pieceTechnical*', '**/pieceReference*', '**/pieceRasterEvidence-*'],
+          // OCR, the 3D renderer and the time-card PDF reader download only when explicitly opened.
+          globIgnores: ['**/ocr/**', '**/timecardPdf*', '**/mobilePhotoBarcode.worker-*', '**/PieceScene-*', '**/PieceAssemblyPanel-*', '**/PieceAssemblyGuide-*', '**/PieceTechnical*', '**/PieceReference*', '**/PieceSourceEvidence-*', '**/pieceTechnical*', '**/pieceReference*', '**/pieceRasterEvidence-*'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // Navigation order and its bounded network/offline policy live in src/sw.js.
         },
@@ -136,7 +138,9 @@ export default defineConfig(({ mode }) => {
         maxParallelFileOps: 64,
         output: {
           manualChunks: {
-            vendor: ['react', 'react-dom'],
+            // clsx fica aqui (e não junto do recharts, que também o usa): o cn() de
+            // todas as telas depende dele, e senão o gráfico inteiro baixava na abertura.
+            vendor: ['react', 'react-dom', 'clsx'],
             router: ['react-router-dom'],
             charts: ['recharts'],
             supabase: ['@supabase/supabase-js'],

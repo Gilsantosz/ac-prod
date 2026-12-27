@@ -55,13 +55,24 @@ export default function LotTimeline({ trace, filters = {}, onAvailableShifts }) 
     queryKey: ['lot-events', selectedLotId, ...cacheScope],
     queryFn: async ({ signal }) => {
       const [{ data, error }, external] = await Promise.all([
-        supabase.from('lot_step_events').select('*, profiles(name, role)')
+        // lot_step_events.user_id aponta para auth.users, não para profiles: sem
+        // relação para o PostgREST embutir. Os nomes vêm numa segunda consulta.
+        supabase.from('lot_step_events').select('*')
           .eq('lot_id', selectedLotId).order('created_at', { ascending: true }).abortSignal(signal),
         fetchExternalPackagingHistory({ lotId: selectedLotId, signal }),
       ]);
       if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
       if (error) throw error;
-      return [...(data || []), ...external];
+      const rows = data || [];
+      const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
+      let names = new Map();
+      if (userIds.length) {
+        const { data: people, error: peopleError } = await supabase.from('profiles').select('id, name, role').in('id', userIds).abortSignal(signal);
+        // Sem nomes o histórico continua útil: o operador aparece como "—".
+        if (!peopleError) names = new Map((people || []).map(person => [person.id, person]));
+      }
+      if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
+      return [...rows.map(row => ({ ...row, profiles: names.get(row.user_id) || null })), ...external];
     },
     enabled: !!selectedLot,
     retry: false,

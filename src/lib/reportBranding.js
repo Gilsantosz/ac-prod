@@ -119,7 +119,7 @@ export function drawBrandedPdfFooter(doc) {
     doc.setTextColor(...REPORT_BRAND.muted);
     doc.text(`${REPORT_BRAND.company} - ${REPORT_BRAND.system}`, 14, pageH - 8);
     doc.text('Relatórios Industriais | Controle | Rastreabilidade | Qualidade', 14, pageH - 4);
-    doc.text(`Pagina ${i}/${pageCount}`, pageW * 0.68, pageH - 8, { align: 'center' });
+    doc.text(`Página ${i}/${pageCount}`, pageW * 0.68, pageH - 8, { align: 'center' });
     const date = reportDates.get(doc);
     if (date && !Number.isNaN(date.getTime())) doc.text(date.toLocaleString('pt-BR'), pageW * 0.68, pageH - 4, { align: 'center' });
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...REPORT_BRAND.ink);

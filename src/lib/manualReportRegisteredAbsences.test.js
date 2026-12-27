@@ -29,10 +29,10 @@ describe('registered absence integration', () => {
   it('accepts verified reference shapes without an invented justification', () => {
     const report={...newDailyReport('2001-03-05'),absences:[registered('1')]};
     expect(validateDailyReport(report)).toBe(report);
-    expect(buildManualReportText(report)).toContain('Registro de ausência');
+    expect(buildManualReportText(report)).toMatch(/🔴 \*ABSENTEÍSMO\* — 1 ocorrência\n▪️ \*.+\*\n  .+ · .+ Turno\n  Ausência cadastrada(\n|$)/);
     expect(buildManualReportText(report,{absenceSummaryOnly:true})).not.toContain('Pessoa');
     const two=buildManualReportText({...report,absences:[registered('1'),registered('2')]});
-    expect(two).toContain('2 ausências cadastradas');expect(two).not.toContain('undefined');
+    expect(two).toContain('🔴 *ABSENTEÍSMO* — 2 ocorrências');expect(two.match(/Ausência cadastrada/g)).toHaveLength(2);expect(two).not.toContain('undefined');
     expect(()=>validateDailyReport({...report,absences:[{...registered('1'),source_refs:[]}]})).toThrow(/referências/);
     expect(()=>validateDailyReport({...report,absences:[{...registered('1'),source:undefined}]})).toThrow();
   });
