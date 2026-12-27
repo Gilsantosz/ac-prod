@@ -56,8 +56,10 @@ describe('módulo montado na tela da peça', () => {
     mocks.order.mockImplementation(async () => reply([all[0], ...all.slice(2)]));
     const user = userEvent.setup(); mount(all[0][0]);
     await user.click(await screen.findByRole('button', { name: 'Produto montado' }));
-    expect(await screen.findByText('Produto incompleto: falta no pedido a chapa lisa de trás. O 3D mostra só as etiquetas encontradas.')).toBeTruthy();
+    expect(await screen.findByText('Produto incompleto: falta no pedido a chapa lisa de trás. O que não tem etiqueta aparece só como ilustração.')).toBeTruthy();
     expect(screen.queryByText(/Produto pronto/)).toBeNull();
+    // Sem giro da montagem: o visualizador já põe em pé a peça que está sozinha.
+    expect(last().parts).toHaveLength(1); expect(last().parts[0]).toMatchObject({ position: [0, 0, 0], rotation: [0, 0, 0] });
   });
 
   it('prateleira comum não oferece Produto montado; sem caixa, explica em vez de inventar', async () => {
