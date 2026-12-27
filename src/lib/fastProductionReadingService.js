@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { getOperatorSession } from '@/lib/operatorSessionService';
 import {
   getProductionScanCodeError,
+  isGeneratedScanCode,
   normalizeProductionScanCode,
   PRODUCTION_SCAN_LENGTH,
 } from '@/lib/productionScanCode';
@@ -52,8 +53,8 @@ export async function processFastProductionReading(payload = {}) {
     createdAtClient: payload.createdAtClient || payload.created_at_client || new Date().toISOString(),
     deviceId: payload.deviceId || payload.device_id || null,
     quantity: Math.max(1, Number(payload.quantity) || 1),
-    exactDigitCapture: true,
-    expectedCodeLength: PRODUCTION_SCAN_LENGTH,
+    exactDigitCapture: !isGeneratedScanCode(code),
+    expectedCodeLength: isGeneratedScanCode(code) ? null : PRODUCTION_SCAN_LENGTH,
     fastPath: true,
   };
 

@@ -33,6 +33,9 @@ jobs:
       - run: node tests/quality/collection-identifier-scope.test.mjs
         env:
           PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-generated-label-code.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
       - run: node tests/quality/collection-immediate-response.test.mjs
         env:
           PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
