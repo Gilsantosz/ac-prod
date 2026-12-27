@@ -25,6 +25,7 @@ const SCANNER_STICKY_FRAME_GUARD_MS = 900;
 // modo scanner (teclas espaçadas) não dispara sozinha; pede Enter.
 const GENERATED_SCAN_SETTLE_MS = 180;
 const GENERATED_SCAN_MAX_KEY_INTERVAL_MS = 60;
+const EMPTY_GENERATED_BURST = Object.freeze({ startedAt: 0, lastAt: 0, length: 0, edited: false });
 
 export default function TraceabilityScannerPanel({
   mode,
@@ -53,7 +54,7 @@ export default function TraceabilityScannerPanel({
   const [capturedCount, setCapturedCount] = useState(0);
   const inputRef = useRef(null);
   const lastCaptureRef = useRef({ code: null, at: 0 });
-  const generatedBurstRef = useRef({ startedAt: 0, lastAt: 0, length: 0 });
+  const generatedBurstRef = useRef(EMPTY_GENERATED_BURST);
   const mountedRef = useRef(true);
   const refocusTimerRef = useRef(null);
   const lastApprovalSoundRef = useRef(null);
@@ -138,7 +139,7 @@ export default function TraceabilityScannerPanel({
 
     // Libera o campo antes de qualquer acesso ao IndexedDB ou à rede. Assim o
     // próximo código já pode ser recebido enquanto o anterior sincroniza.
-    generatedBurstRef.current = { startedAt: 0, lastAt: 0, length: 0 };
+    generatedBurstRef.current = EMPTY_GENERATED_BURST;
     setValue('');
     setScanError(null);
     setCapturedCount((current) => current + 1);
@@ -188,7 +189,7 @@ export default function TraceabilityScannerPanel({
 
     if (parsed.kind === 'generated') {
       if (parsed.overflow) {
-        generatedBurstRef.current = { startedAt: 0, lastAt: 0, length: 0 };
+        generatedBurstRef.current = EMPTY_GENERATED_BURST;
         setValue('');
         setScanError(getProductionScanCodeError(rawValue));
         refocus();
@@ -196,16 +197,21 @@ export default function TraceabilityScannerPanel({
       }
       const now = performance.now();
       const burst = generatedBurstRef.current;
+      // O leitor só acrescenta caracteres. Apagar ou trocar parte do código é
+      // correção humana: daí em diante só o Enter registra. Voltar a um único
+      // caractere é começar outra leitura.
+      const fresh = !burst.length || parsed.compact.length === 1;
       generatedBurstRef.current = {
-        startedAt: burst.length && parsed.compact.length > burst.length ? burst.startedAt : now,
+        startedAt: fresh ? now : burst.startedAt,
         lastAt: now,
         length: parsed.compact.length,
+        edited: !fresh && (burst.edited || parsed.compact.length <= burst.length),
       };
       setValue(parsed.compact);
       setScanError(null);
       return;
     }
-    generatedBurstRef.current = { startedAt: 0, lastAt: 0, length: 0 };
+    generatedBurstRef.current = EMPTY_GENERATED_BURST;
 
     if (parsed.overflow) {
       const lastCapture = lastCaptureRef.current;
@@ -257,7 +263,7 @@ export default function TraceabilityScannerPanel({
     const settle = setTimeout(() => {
       const burst = generatedBurstRef.current;
       const keyInterval = (burst.lastAt - burst.startedAt) / Math.max(1, burst.length - 1);
-      if (keyInterval > GENERATED_SCAN_MAX_KEY_INTERVAL_MS) {
+      if (burst.edited || keyInterval > GENERATED_SCAN_MAX_KEY_INTERVAL_MS) {
         setScanError('Confira o código e pressione Enter para registrar.');
         return;
       }

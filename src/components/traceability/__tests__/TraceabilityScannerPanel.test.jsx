@@ -250,6 +250,24 @@ describe('TraceabilityScannerPanel', () => {
       expect(onRead.mock.calls[0][0].rawValue).toBe('MARCENARIA-16033-147418-TAMP18');
     });
 
+    it.each([150, 4])('corrigir o código com Backspace exige Enter (teclas a cada %i ms)', async (stepMs) => {
+      const { onRead } = renderPanel();
+      const input = screen.getByLabelText('Identificação produtiva');
+
+      const now = scanBurst(input, joinery, stepMs);
+      fireEvent.change(input, { target: { value: joinery.slice(0, -1) } });
+      now.mockRestore();
+
+      expect(await screen.findByText(/pressione Enter/i)).toBeInTheDocument();
+      expect(onRead).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: joinery } });
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+      expect(onRead).not.toHaveBeenCalled();
+      fireEvent.submit(input.closest('form'));
+      await waitFor(() => expect(onRead).toHaveBeenCalledOnce());
+      expect(onRead.mock.calls[0][0].rawValue).toBe(joinery);
+    });
+
     it('não registra código gerado incompleto', async () => {
       const { onRead } = renderPanel();
       const input = screen.getByLabelText('Identificação produtiva');
