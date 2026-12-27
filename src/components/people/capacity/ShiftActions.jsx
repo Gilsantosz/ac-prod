@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle2, Loader2, Sparkles, Target, Undo2, UserPlus, UserRoundCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Gauge, Loader2, Sparkles, Undo2, UserPlus, UserRoundCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import VisualIcon from "@/components/ui/VisualIcon";
@@ -15,46 +15,54 @@ const pieces = (value) => `${formatNumber(value)} ${Math.round(value) === 1 ? "p
 
 /** Endereços que levam direto ao lugar de resolver. */
 export const staffingUrl = (shift) => `/capacidade-turno?aba=configurar&passo=escala&shift=${shift}`;
-export function goalUrl(stageCode, setup, date) {
+const stageCell = (stageCode, setup) => {
   const type = new Set((setup?.machine_types ?? []).filter((item) => item.stage_code === stageCode).map((item) => item.id));
-  const cell = (setup?.machines ?? []).find((machine) => type.has(machine.machine_type_id))?.cell_name;
+  return (setup?.machines ?? []).find((machine) => type.has(machine.machine_type_id))?.cell_name;
+};
+export function goalUrl(stageCode, setup, date) {
+  const cell = stageCell(stageCode, setup);
   return cellsCatalogUrl(new URLSearchParams({ tab: "goals", ...(cell ? { cell } : {}), ...(date ? { date } : {}) }).toString());
+}
+/** Cadastro das máquinas da célula da etapa, onde se informa a capacidade de cada uma. */
+export function capacityCatalogUrl(stageCode, setup) {
+  const cell = stageCell(stageCode, setup);
+  return cellsCatalogUrl(new URLSearchParams(cell ? { cell } : {}).toString());
 }
 
 const CAUSE = {
   unstaffed: (stage) => `${stage.posts === 1 ? "O posto está" : `Os ${stage.posts} postos estão`} sem ninguém no turno.`,
   staff: (stage) => `${stage.covered} de ${stage.posts} postos com gente.`,
-  goal: (stage) => `A equipe está completa, mas a meta cadastrada passa só ${pieces(stage.possible)}.`,
+  machine: (stage) => `A equipe está completa, mas as máquinas passam só ${pieces(stage.possible)}: falta máquina, hora ou capacidade.`,
 };
 
 /** O que segura a linha, do pior para o menos pior, com o efeito de resolver e o caminho para resolver. */
-export function LineHolders({ flow, setup, date, shiftCode, canManage }) {
+export function LineHolders({ flow, setup, shiftCode, canManage }) {
   const { actions, noRate, reached, people: missing } = lineActions(flow);
   if (!actions.length && !noRate.length) return (
-    <section className="shift-card shift-clear" aria-label="O que segura a linha"><CheckCircle2 className="size-8" aria-hidden="true" /><div><h3>Nada segura a linha neste turno</h3><p>Todas as etapas passam a meta com a meta cadastrada e a escala de hoje.</p></div></section>);
+    <section className="shift-card shift-clear" aria-label="O que segura a linha"><CheckCircle2 className="size-8" aria-hidden="true" /><div><h3>Nada segura a linha neste turno</h3><p>Todas as etapas passam a meta com as máquinas e a escala de hoje.</p></div></section>);
   return (
     <section className="shift-card" aria-label="O que segura a linha">
       <header><div><h3>O que segura a linha e o que fazer</h3><p>Resolva de cima para baixo: enquanto houver uma etapa mais fraca, melhorar as outras não aumenta a produção.</p></div></header>
       {actions.length > 0 && reached > (flow.line ?? 0) + 0.5 && <p className="shift-impact"><span><small>Hoje</small><strong>{formatNumber(flow.line)}</strong></span><ArrowRight className="size-5" aria-hidden="true" /><span data-kind="after"><small>Resolvendo tudo</small><strong>{formatNumber(reached)}</strong></span>
-        <span className="shift-impact-text">{missing ? `${people(missing)} nos lugares certos${actions.some((stage) => stage.reason === "goal") ? " e a meta revista" : ""}` : "Com a meta revista"} {missing === 1 || !missing ? "rende" : "rendem"} <b>{pieces(reached - (flow.line ?? 0))}</b> a mais no turno ({formatNumber((reached - (flow.line ?? 0)) / flow.perCover, 1)} capas).</span></p>}
+        <span className="shift-impact-text">{missing ? `${people(missing)} nos lugares certos${actions.some((stage) => stage.reason === "machine") ? " e mais capacidade de máquina" : ""}` : "Com mais capacidade de máquina"} {missing === 1 || !missing ? "rende" : "rendem"} <b>{pieces(reached - (flow.line ?? 0))}</b> a mais no turno ({formatNumber((reached - (flow.line ?? 0)) / flow.perCover, 1)} capas).</span></p>}
       <ol className="shift-holders">
         {actions.map((stage, index) => (
           <li key={stage.stage_code} data-reason={stage.reason}>
             <span className="shift-rank" aria-hidden="true">{index + 1}</span>
             <VisualIcon category="cell" name={stageLabel(stage.stage_code)} className="size-10 rounded-xl" />
             <div className="shift-holder-text"><strong>{stageLabel(stage.stage_code)}<small>passa {pieces(stage.pieces)}{flow.goal ? ` de ${formatNumber(flow.goal)}` : ""}</small></strong>
-              <p>{CAUSE[stage.reason](stage)}{stage.reason !== "goal" && stage.goalShort ? ` A meta também é menor que o necessário: ${pieces(stage.possible)}.` : ""}</p>
+              <p>{CAUSE[stage.reason](stage)}{stage.goalShort ? ` A meta da etapa também é menor que o necessário: ${pieces(stage.stageGoal)}.` : ""}</p>
               <span className="shift-holder-bar" aria-hidden="true"><i style={{ width: `${Math.min(1, stage.pieces / (flow.goal || stage.possible || 1)) * 100}%` }} /><b style={{ width: `${Math.max(0, Math.min(1, (stage.possible ?? 0) / (flow.goal || stage.possible || 1)) - Math.min(1, stage.pieces / (flow.goal || stage.possible || 1))) * 100}%` }} /></span></div>
             <div className="shift-holder-gain">{stage.gain > 0.5 ? <><small>{index ? "com as anteriores, a linha vai a" : "resolvendo, a linha vai a"}</small><strong>{pieces(stage.lineIfFixed)}</strong></> : <small>Sozinha ainda não libera a linha: resolva junto com a próxima.</small>}</div>
-            <Button asChild size="sm" variant={index ? "outline" : "default"}>{stage.reason === "goal" ? <Link to={goalUrl(stage.stage_code, setup, date)}><Target className="size-4" aria-hidden="true" />Rever a meta</Link>
+            <Button asChild size="sm" variant={index ? "outline" : "default"}>{stage.reason === "machine" ? <Link to={capacityCatalogUrl(stage.stage_code, setup)}><Gauge className="size-4" aria-hidden="true" />Rever a capacidade</Link>
               : <Link to={staffingUrl(shiftCode)}><UserPlus className="size-4" aria-hidden="true" />{canManage ? `Escalar ${people(stage.missingPeople)}` : "Ver a escala"}</Link>}</Button>
           </li>))}
         {noRate.map((stage) => (
           <li key={stage.stage_code} data-reason="no_rate">
             <span className="shift-rank" aria-hidden="true">?</span><VisualIcon category="cell" name={stageLabel(stage.stage_code)} className="size-10 rounded-xl" />
-            <div className="shift-holder-text"><strong>{stageLabel(stage.stage_code)}<small>fora da conta</small></strong><p>{stage.covered ? `${stage.covered} de ${stage.posts} postos com gente, mas falta` : "Falta"} a meta em {unitLabel(stage.unit)}. Sem ela não dá para saber se a etapa segura a linha.</p></div>
+            <div className="shift-holder-text"><strong>{stageLabel(stage.stage_code)}<small>fora da conta</small></strong><p>{stage.covered ? `${stage.covered} de ${stage.posts} postos com gente, mas falta` : "Falta"} a capacidade das máquinas em {unitLabel(stage.unit)}. Sem ela não dá para saber se a etapa segura a linha.</p></div>
             <div className="shift-holder-gain" />
-            <Button asChild size="sm" variant="outline"><Link to={goalUrl(stage.stage_code, setup, date)}><Target className="size-4" aria-hidden="true" />Informar a meta</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link to={capacityCatalogUrl(stage.stage_code, setup)}><Gauge className="size-4" aria-hidden="true" />Informar a capacidade</Link></Button>
           </li>))}
       </ol>
     </section>

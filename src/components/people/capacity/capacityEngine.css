@@ -123,6 +123,7 @@
 .shift-stage-pass { margin:8px 0 0; } .shift-stage-pass strong { display:block; font-size:25px; line-height:1.1; font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .shift-stage-pass span, .shift-stage-load span { font-size:12px; color:hsl(var(--muted-foreground)); }
 .shift-stage-load { display:flex; align-items:baseline; gap:5px; margin:8px 0 5px; font-size:13px; }
 .shift-stage-bar { height:6px; border-radius:999px; background:hsl(var(--muted)); overflow:hidden; } .shift-stage-bar > span { display:block; height:100%; border-radius:inherit; background:var(--tone); }
+.shift-stage-bar[data-over=true] > span { background:#ef4156; }
 .shift-stage dl { display:grid; gap:7px; margin:12px 0 0; font-size:12.5px; }
 .shift-stage dt { color:hsl(var(--muted-foreground)); } .shift-stage dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; } .shift-stage dd small { display:block; font-size:11.5px; font-weight:500; color:hsl(var(--muted-foreground)); }
 .shift-stage dd[data-short=true] { color:#b45309; } .dark .shift-stage dd[data-short=true] { color:#fbbf24; }
@@ -143,8 +144,17 @@
 .shift-table tbody th { position:static; background:none; }
 .shift-machine { display:flex; align-items:center; gap:10px; font-size:13.5px; font-weight:600; letter-spacing:0; text-transform:none; color:hsl(var(--foreground)); }
 .shift-pill { display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; color:#7f1d1d; background:#fee2e2; }
-.shift-pill[data-situation=ok] { color:#065f46; background:#d1fae5; } .shift-pill[data-situation=no_goal] { color:#4c1d95; background:#ede9fe; } .shift-pill[data-situation=waiting] { color:#334155; background:#e2e8f0; }
-.shift-delivery { display:grid; gap:5px; min-width:180px; font-variant-numeric:tabular-nums; } .shift-delivery i { height:7px; border-radius:999px; overflow:hidden; background:hsl(var(--muted)); } .shift-delivery b { display:block; height:100%; border-radius:inherit; background:#2271ff; }
+.shift-pill[data-situation=ok] { color:#065f46; background:#d1fae5; } .shift-pill[data-situation=no_capacity] { color:#4c1d95; background:#ede9fe; } .shift-pill[data-situation=waiting] { color:#334155; background:#e2e8f0; }
+.shift-pill[data-situation=slow] { color:#7c2d12; background:#ffedd5; }
+.shift-delivery { display:grid; gap:5px; min-width:180px; font-variant-numeric:tabular-nums; } .shift-delivery i { height:7px; border-radius:999px; overflow:hidden; background:hsl(var(--muted)); } .shift-delivery b { position:relative; display:block; height:100%; border-radius:inherit; background:#2271ff; }
+.shift-delivery i { position:relative; overflow:visible; } .shift-delivery em { position:absolute; inset:0 auto 0 0; border-radius:inherit; background:#bcd6ff; }
+.shift-delivery u { position:absolute; top:-3px; bottom:-3px; width:3px; margin-left:-1.5px; border-radius:2px; background:#0f172a; }
+.dark .shift-delivery em { background:rgb(124 182 255 / 30%); } .dark .shift-delivery u { background:#f8fafc; }
+.shift-table small[data-tone=danger] { color:#b42318; font-weight:600; } .dark .shift-table small[data-tone=danger] { color:#fda29b; }
+.shift-machines-legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:6px; font-size:12px; color:hsl(var(--muted-foreground)); }
+.shift-machines-legend span::before { content:""; display:inline-block; width:14px; height:7px; margin-right:6px; border-radius:999px; vertical-align:middle; }
+.shift-machines-legend [data-kind=able]::before { background:#2271ff; } .shift-machines-legend [data-kind=possible]::before { background:#bcd6ff; }
+.shift-machines-legend [data-kind=goal]::before { width:3px; height:12px; border-radius:2px; background:#0f172a; } .dark .shift-machines-legend [data-kind=goal]::before { background:#f8fafc; }
 .dark .shift-table a, .dark .shift-plan-done header button { color:#7cb6ff; }
 .shift-table a { display:inline-flex; align-items:center; gap:6px; min-height:36px; font-weight:600; white-space:nowrap; color:hsl(var(--primary)); } .shift-table a:hover { text-decoration:underline; }
 

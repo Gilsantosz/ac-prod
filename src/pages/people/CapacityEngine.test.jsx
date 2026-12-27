@@ -209,10 +209,10 @@ describe("Capacidade do turno", () => {
     expect(screen.getAllByText("1.875").length).toBeGreaterThanOrEqual(2); // linha e etapa gargalo
     expect(screen.getByText("Perda por ausências").nextElementSibling).toHaveTextContent("625 peças"); // 2.500 possíveis − 1.875
     expect(screen.getByText("gargalo")).toBeInTheDocument();
-    expect(screen.getByRole("article", { name: "Colagem de borda, gargalo da linha" })).toHaveTextContent("Possível2.500 peças");
+    expect(screen.getByRole("article", { name: "Colagem de borda, gargalo da linha" })).toHaveTextContent("Capacidade2.500 peças");
     expect(screen.getByText(/\+525 peças na linha/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aplicar" })).toBeEnabled();
-    expect(screen.getByRole("row", { name: /Homag/ })).toHaveTextContent("Sem meta");
+    expect(screen.getByRole("row", { name: /Homag/ })).toHaveTextContent("Sem capacidade");
   });
 
   it("calendário: tecla G lança folga aqui e mostra o impacto em peças", async () => {
@@ -452,14 +452,14 @@ describe("Capacidade do turno", () => {
     state.lotReply = { cap_lot_forecast_v1: { days: 14, stages: [{ stage_code: "embalagem", required: 2000, pending: 2000 }],
       shifts: [{ date: "2026-12-14", shift_code: "T1", available: { embalagem: 0 }, full: { embalagem: 1500 } }, { date: "2026-12-14", shift_code: "T2", available: { embalagem: 0 }, full: { embalagem: 1500 } }] } };
     renderPage();
-    expect(await screen.findByText(/Para passar/)).toHaveTextContent("Para passar 1.500 peças na Embalagem neste turno com os lotes 16191 e 16190. As metas são as cadastradas.");
-    expect(metric("Linha pelas metas")).toHaveTextContent("1.500 peças");
-    expect(metric("Linha pelas metas")).toHaveTextContent("Mais apertada: Colagem de borda, 98% da meta.");
+    expect(await screen.findByText(/Para passar/)).toHaveTextContent("Para passar 1.500 peças na Embalagem neste turno com os lotes 16191 e 16190. A capacidade vem de cada máquina; a meta é o alvo.");
+    expect(metric("Linha pelas máquinas")).toHaveTextContent("1.500 peças");
+    expect(metric("Linha pelas máquinas")).toHaveTextContent("Equipe completa. Mais ocupada: Colagem de borda, 98% da capacidade.");
     expect(metric("Linha com a escala")).toHaveTextContent("Ninguém na escala: Marcenaria.");
     await waitFor(() => expect(metric("Prazo dos lotes")).toHaveTextContent("Sem prazo"));
     expect(metric("Prazo dos lotes")).toHaveTextContent("Sem ninguém na escala: Embalagem. Com a equipe completa: 14/12, 2º turno.");
     const corte = screen.getByRole("article", { name: "Corte" }), marcenaria = screen.getByRole("article", { name: "Marcenaria" });
-    expect(corte).toHaveTextContent("70%da meta ocupada");
+    expect(corte).toHaveTextContent("70%da capacidade ocupada");
     expect(corte).toHaveTextContent("Necessário105 chapas1.500 peças");
     expect(marcenaria).toHaveTextContent("Meta77,5 peças");
     expect(marcenaria).toHaveTextContent("sem escala");

@@ -18,4 +18,20 @@ describe("ShiftMachines", () => {
     expect(row.textContent).not.toMatch(/novo/i);
     expect(screen.getByText("1 de 2 precisam de atenção.")).toBeTruthy();
   });
+
+  it("máquina coberta mas abaixo da meta aparece com a falta, e máquina sem capacidade pede a capacidade, não a meta", () => {
+    render(<MemoryRouter><ShiftMachines date="2026-12-28" shiftCode="T1" setup={{}} machines={[
+      machine("Serra A", { rate_source: "capacidade_real", efficiency: 1, target: 100 }),
+      machine("Serra C", { rate_source: "capacidade_real", efficiency: 1, target: 60 }),
+      machine("Serra D", { rate_source: "sem_taxa", nominal_capacity: null, available_capacity: null, rate_per_hour: null, target: 50 })]} /></MemoryRouter>);
+    const slow = screen.getByRole("row", { name: /Serra A/ });
+    expect(within(slow).getByText("Abaixo da meta")).toBeTruthy();
+    expect(within(slow).getByText("a máquina faz 75: faltam 25")).toBeTruthy();
+    expect(within(slow).getByRole("link", { name: /Rever a capacidade/ })).toBeTruthy();
+    const none = screen.getByRole("row", { name: /Serra D/ });
+    expect(within(none).getByText("Sem capacidade")).toBeTruthy();
+    expect(within(none).getByRole("link", { name: /Informar a capacidade/ })).toBeTruthy();
+    expect(screen.getByText("2 de 3 precisam de atenção.")).toBeTruthy();
+    expect(screen.queryByRole("row", { name: /Serra C/ })).toBeNull();
+  });
 });

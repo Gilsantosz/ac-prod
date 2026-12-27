@@ -1,7 +1,8 @@
 // Capacidade pelos lotes do PCP: quanto cada etapa precisa entregar para passar a meta da linha,
 // lido do roteiro de cada peça, e quando os lotes terminam com a equipe disponível.
 //
-// A meta cadastrada nunca muda aqui: o cálculo só compara o necessário com ela. O banco conta as peças
+// A meta cadastrada nunca muda aqui, e não é capacidade: a capacidade vem das máquinas (capacidade real × horas ×
+// pessoas). O cálculo compara o necessário com as duas. O banco conta as peças
 // (cap_lot_*); o plano de corte roda neste computador, uma vez por lote, e fica salvo para todos.
 import { CUT_PLAN_VERSION } from '@/lib/cutPlanEngine.mjs';
 import { capacityLotRpc, fetchCapacityRelease } from '@/lib/capacityEngineService';
@@ -32,36 +33,39 @@ function pieceShares(lots) {
 
 /**
  * Leitura do painel por etapa. need = o que a etapa precisa entregar, na unidade dela, para a linha passar a meta;
- * needPieces = as mesmas unidades lidas como peças; load = necessário ÷ meta da etapa.
+ * needPieces = as mesmas unidades lidas como peças; load = necessário ÷ meta da etapa; use = necessário ÷ capacidade
+ * das máquinas com a equipe completa (o quanto da capacidade os lotes ocupam).
  */
 export function stageNeeds(board) {
   const goal = lineGoal(board);
   const share = pieceShares(chosenLots(board));
   return (board?.stages ?? []).map((stage) => {
-    const perPiece = num(stage.per_piece), target = num(stage.target), available = num(stage.available);
+    const perPiece = num(stage.per_piece), target = num(stage.target), available = num(stage.available), nominal = num(stage.nominal);
     const need = board?.by_lot && goal != null && perPiece != null ? goal * perPiece : null;
     const part = board?.by_lot ? share(routeKey(stage.stage_code)) : null;
     const state = need == null ? 'unknown' : need === 0 ? 'none'
-      : target == null && available == null ? 'no_rate'             // falta a meta na unidade da etapa, não gente
-      : target != null && target < need * 0.995 ? 'goal_short'      // a própria meta não cobre os lotes
-        : available < need * 0.995 ? 'staff_short'                  // a meta cobre, falta gente
-          : 'ok';
-    return { ...stage, target, available, need, needPieces: need != null && part != null ? goal * part : null, share: part,
-      load: need != null && target > 0 ? need / target : null, state };
+      : nominal == null && available == null ? 'no_rate'            // falta a capacidade das máquinas na unidade da etapa
+      : nominal != null && nominal < need * 0.995 ? 'machine_short' // nem com a equipe completa as máquinas fazem o necessário
+        : available < need * 0.995 ? 'staff_short'                  // as máquinas fazem, falta gente
+          : target != null && target < need * 0.995 ? 'goal_short'  // capacidade e gente cobrem, mas a meta da etapa é menor
+            : 'ok';
+    return { ...stage, target, available, nominal, need, needPieces: need != null && part != null ? goal * part : null, share: part,
+      load: need != null && target > 0 ? need / target : null, use: need != null && nominal > 0 ? need / nominal : null, state };
   });
 }
 
 /**
- * Resumo da linha: quantas peças as metas cadastradas passam com estes lotes, a etapa mais apertada antes das que
- * trabalham no ritmo da Embalagem e quem está sem ninguém na escala (falta de equipe não é falta de meta).
+ * Resumo da linha: quantas peças as máquinas passam com a equipe completa (a capacidade), a etapa que mais ocupa a
+ * capacidade, quais não alcançam o necessário e quem está sem ninguém na escala (falta de gente não é falta de máquina).
  */
 export function lineSummary(board) {
-  const needs = stageNeeds(board).filter((stage) => stage.need > 0 && stage.target > 0);
-  const goal = lineGoal(board);
-  const byGoals = needs.length ? Math.min(...needs.map((stage) => stage.target / Number(stage.per_piece))) : null;
-  const tight = needs.filter((stage) => stage.need !== goal).sort((a, b) => b.load - a.load)[0] ?? null;
-  return { goal, byGoals, tight, short: needs.filter((stage) => stage.state === 'goal_short').map((stage) => stage.stage_code),
-    unstaffed: needs.filter((stage) => !(stage.available > 0)).map((stage) => stage.stage_code) };
+  const all = stageNeeds(board).filter((stage) => stage.need > 0);
+  const capable = all.filter((stage) => stage.nominal > 0), goal = lineGoal(board);
+  const byMachines = capable.length ? Math.min(...capable.map((stage) => stage.nominal / Number(stage.per_piece))) : null;
+  const tight = capable.filter((stage) => stage.need !== goal || stage.use > 1).sort((a, b) => b.use - a.use)[0] ?? null;
+  return { goal, byMachines, tight, short: all.filter((stage) => stage.state === 'machine_short').map((stage) => stage.stage_code),
+    noCapacity: all.filter((stage) => stage.state === 'no_rate').map((stage) => stage.stage_code),
+    unstaffed: capable.filter((stage) => !(stage.available > 0)).map((stage) => stage.stage_code) };
 }
 
 // ---------------------------------------------------------------- prazo
@@ -91,11 +95,11 @@ export function simulateFinish(forecast, field = 'available') {
 
 const pendingWithout = (forecast, field) => (forecast?.stages ?? []).filter((stage) => num(stage.pending) > 0
   && !(forecast.shifts ?? []).some((shift) => num(shift[field]?.[stage.stage_code]) > 0)).map((stage) => stage.stage_code);
-/** Etapas dos lotes que nem com a equipe completa produzem: falta a meta cadastrada. */
-export const stagesWithoutGoal = (forecast) => pendingWithout(forecast, 'full');
+/** Etapas dos lotes que nem com a equipe completa produzem: falta a capacidade das máquinas. */
+export const stagesWithoutCapacity = (forecast) => pendingWithout(forecast, 'full');
 /** Etapas dos lotes que não têm ninguém na escala em nenhum turno do período. */
 export function unstaffedStages(forecast) {
-  const noGoal = new Set(stagesWithoutGoal(forecast));
+  const noGoal = new Set(stagesWithoutCapacity(forecast));
   return pendingWithout(forecast, 'available').filter((code) => !noGoal.has(code));
 }
 

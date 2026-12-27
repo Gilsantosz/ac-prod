@@ -1,7 +1,11 @@
 import { useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { withoutThousands } from '@/lib/brNumber';
-import { Check, ChevronLeft, ChevronRight, Loader2, Save, Search } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, Pencil, Save, Search } from "lucide-react";
+import { effectiveMachineGoals, fetchMachineGoals } from "@/lib/machineGoals";
+import { cellsCatalogUrl } from "@/lib/capacityEngineNavigation";
 import { Button } from "@/components/ui/button";
 import {
   DEFAULT_BREAK_MINUTES,
@@ -271,12 +275,12 @@ function TypesStep({ draft, update, usedTypeKeys }) {
   return (
     <div>
       <StepIntro title="Tipos de máquina">
-        Um tipo por etapa do roteiro. A taxa por hora só vale em dia sem meta de turno cadastrada; com meta, o motor usa a meta.
+        Um tipo por etapa do roteiro. A taxa do tipo só vale para máquina sem capacidade no cadastro, e leva o desconto de eficiência. A meta nunca entra como capacidade.
       </StepIntro>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-muted-foreground">
-            <tr><th className="p-2">Nome</th><th className="p-2">Ordem</th><th className="p-2">Unidade</th><th className="p-2">Taxa reserva (/h)</th><th className="p-2">Pessoas por máquina</th><th className="p-2">Máquinas</th></tr>
+            <tr><th className="p-2">Nome</th><th className="p-2">Ordem</th><th className="p-2">Unidade</th><th className="p-2">Taxa do tipo (/h)</th><th className="p-2">Pessoas por máquina</th><th className="p-2">Máquinas</th></tr>
           </thead>
           <tbody>
             {draft.types.map((type, index) => (
@@ -288,7 +292,7 @@ function TypesStep({ draft, update, usedTypeKeys }) {
                     {UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
                   </select>
                 </td>
-                <td className="p-2"><input aria-label={`Taxa de ${type.name}`} type="number" min="0" step="any" placeholder="pela meta" className={`${field} w-28`} value={type.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.types[index].rate_per_hour = withoutThousands(e.target.value); return d; })} /></td>
+                <td className="p-2"><input aria-label={`Taxa de ${type.name}`} type="number" min="0" step="any" placeholder="sem taxa" className={`${field} w-28`} value={type.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.types[index].rate_per_hour = withoutThousands(e.target.value); return d; })} /></td>
                 <td className="p-2"><input aria-label={`Pessoas por máquina em ${type.name}`} type="number" min="1" max="20" className={`${field} w-16`} value={type.crew_required} onChange={(e) => update((d) => { d.types[index].crew_required = e.target.value; return d; })} /></td>
                 <td className="p-2 tabular-nums text-muted-foreground">{draft.machines.filter((m) => m.included && m.type_key === type.key).length}{!usedTypeKeys.has(type.key) && " (sem uso)"}</td>
               </tr>
@@ -303,16 +307,36 @@ function TypesStep({ draft, update, usedTypeKeys }) {
   );
 }
 
+const SHIFT_NAMES = { T1: "1º Turno", T2: "2º Turno", T3: "3º Turno" };
+/**
+ * Capacidade por hora que o motor usa para a máquina, na mesma ordem do banco: a do cadastro (real, depois nominal) no
+ * primeiro turno ativo que tiver; a taxa própria antiga; a taxa do tipo. null = sem capacidade.
+ */
+export function machineRate(machine, type, goals, shifts) {
+  for (const shift of shifts.filter((item) => item.active !== false)) {
+    const goal = goals.find((item) => item.machine_id === machine.machine_id && item.shift === SHIFT_NAMES[shift.code]);
+    const hours = shiftWorkMinutes(shift) / 60;
+    if (!goal || !(hours > 0)) continue;
+    if (Number(goal.capacity) > 0) return { value: Number(goal.capacity) / hours, source: "capacidade real" };
+    if (Number(goal.nominal_capacity) > 0) return { value: Number(goal.nominal_capacity) / hours, source: "nominal × eficiência" };
+  }
+  if (Number(machine.rate_per_hour) > 0) return { value: Number(machine.rate_per_hour), source: "taxa própria antiga" };
+  if (Number(type?.rate_per_hour) > 0) return { value: Number(type.rate_per_hour), source: "taxa do tipo × eficiência" };
+  return null;
+}
+
 function MachinesStep({ draft, update }) {
+  const goals = useQuery({ queryKey: ["capacity-engine", "setup-machine-goals"], queryFn: ({ signal }) => fetchMachineGoals({ signal }), staleTime: 60000, retry: false });
+  const current = useMemo(() => effectiveMachineGoals(goals.data ?? [], todayIso()), [goals.data]);
   return (
     <div>
       <StepIntro title="Máquinas e postos">
-        O cadastro fica na aba Células, máquinas e metas; o que é cadastrado lá entra aqui sozinho. Marque quem entra no cálculo. Cada uma herda taxa e pessoas do tipo; só preencha o que for diferente.
+        O cadastro fica na aba Células, máquinas e metas; o que é cadastrado lá entra aqui sozinho. Marque quem entra no cálculo. A capacidade de cada máquina é a do cadastro dela (capacidade real); para mudar, edite a máquina. Pessoas herdam do tipo; só preencha o que for diferente.
       </StepIntro>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-muted-foreground">
-            <tr><th className="p-2">No cálculo</th><th className="p-2">Máquina/Posto</th><th className="p-2">Célula</th><th className="p-2">Tipo</th><th className="p-2">Taxa própria (/h)</th><th className="p-2">Pessoas</th></tr>
+            <tr><th className="p-2">No cálculo</th><th className="p-2">Máquina/Posto</th><th className="p-2">Célula</th><th className="p-2">Tipo</th><th className="p-2">Capacidade (/h)</th><th className="p-2">Pessoas</th></tr>
           </thead>
           <tbody>
             {draft.machines.map((machine, index) => {
@@ -328,7 +352,11 @@ function MachinesStep({ draft, update }) {
                       {draft.types.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
                     </select>
                   </td>
-                  <td className="p-2"><input aria-label={`Taxa de ${machine.name}`} type="number" min="0" step="any" placeholder={type?.rate_per_hour ? String(type.rate_per_hour) : "do tipo"} className={`${field} w-24`} value={machine.rate_per_hour ?? ""} onChange={(e) => update((d) => { d.machines[index].rate_per_hour = withoutThousands(e.target.value); return d; })} /></td>
+                  <td className="p-2">{(() => {
+                    const rate = goals.isPending ? undefined : machineRate(machine, type, current, draft.shifts);
+                    return <span className="flex items-center gap-2"><span className="tabular-nums">{rate === undefined ? "…" : rate ? <><strong>{formatNumber(rate.value, 1)}</strong><small className="block text-xs text-muted-foreground">{rate.source}</small></> : <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">sem capacidade</span>}</span>
+                      <Link className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-2 hover:underline" to={cellsCatalogUrl(new URLSearchParams({ cell: machine.cell_name }).toString())} aria-label={`Editar a capacidade de ${machine.name} no cadastro`}><Pencil className="size-3" aria-hidden="true" />editar</Link></span>;
+                  })()}</td>
                   <td className="p-2"><input aria-label={`Pessoas em ${machine.name}`} type="number" min="1" max="20" placeholder={String(type?.crew_required ?? 1)} className={`${field} w-16`} value={machine.crew_required ?? ""} onChange={(e) => update((d) => { d.machines[index].crew_required = e.target.value; return d; })} /></td>
                 </tr>
               );

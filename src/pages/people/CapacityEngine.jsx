@@ -294,7 +294,7 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
           {lots && <LotCutPlan board={data} scopeKey={scopeKey} batches={lots.batches} />}
           <ShiftMachines machines={machines} setup={setup} date={date} shiftCode={shiftCode} />
           <p className="text-xs text-muted-foreground">
-            {lots ? "Com a equipe completa, cada posto entrega a meta cadastrada." : `Eficiência ${formatNumber(Number(machines[0]?.efficiency ?? 0.85) * 100)}% estimada.`} A linha é a etapa mais fraca: melhorar uma etapa que não é gargalo não aumenta a produção.
+            Capacidade é o que a máquina faz por hora (a capacidade real do cadastro, ou a nominal com {formatNumber(Number(machines.find((m) => Number(m.efficiency) < 0.999)?.efficiency ?? 0.85) * 100)}% de eficiência) × horas produtivas × pessoas presentes. A meta é o alvo e não entra nessa conta. A linha é a etapa mais fraca: melhorar uma etapa que não é gargalo não aumenta a produção.
           </p>
         </>
       )}

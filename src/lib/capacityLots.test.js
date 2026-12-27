@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ rpc: vi.fn(), release: vi.fn() }));
 vi.mock('@/lib/capacityEngineService', () => ({ capacityLotRpc: mocks.rpc, fetchCapacityRelease: mocks.release }));
 
 import { CUT_PLAN_VERSION } from './cutPlanEngine.mjs';
-import { chosenLots, cutRows, lineGoal, lineSummary, needsPlan, prepareImportedLot, prepareLotPlan, routeKey, saveLotScope, simulateFinish, stageNeeds, unstaffedStages } from './capacityLots';
+import { chosenLots, cutRows, lineGoal, lineSummary, needsPlan, prepareImportedLot, prepareLotPlan, routeKey, saveLotScope, simulateFinish, stageNeeds, stagesWithoutCapacity, unstaffedStages } from './capacityLots';
 
 // 10 peças: todas cortadas (100 chapas para 1.500), 80% com borda, 5% na Marcenaria.
 const lot = { batch_id: 'b1', code: '16191', chosen: true, open: true, pieces: 1000, pending: 1000, planned: true, sheets: 67, cut_version: CUT_PLAN_VERSION,
@@ -25,15 +25,26 @@ describe('necessidade por etapa', () => {
     expect(of('marcenaria').load).toBeCloseTo(75 / 77.5, 6);
   });
 
-  it('a meta cadastrada nunca muda: quando ela não cobre o lote, a etapa avisa', () => {
+  it('máquina que não alcança o necessário nem com a equipe completa avisa, e a meta nunca muda', () => {
     const value = board({ stages: board().stages.map((s) => (s.stage_code === 'colagem' ? { ...s, per_piece: 1.6 } : s)) });
-    expect(of('colagem', value)).toMatchObject({ target: 2315, need: 2400, state: 'goal_short' });
-    expect(lineSummary(value)).toMatchObject({ byGoals: 2315 / 1.6, short: ['colagem'] });
+    expect(of('colagem', value)).toMatchObject({ target: 2315, nominal: 2315, need: 2400, state: 'machine_short' });
+    expect(lineSummary(value)).toMatchObject({ byMachines: 2315 / 1.6, short: ['colagem'] });
   });
 
-  it('separa o que as metas passam de quem está sem escala', () => {
+  it('capacidade e meta são números diferentes: a etapa responde pelos dois', () => {
+    const slow = board({ stages: board().stages.map((s) => (s.stage_code === 'colagem' ? { ...s, target: 3000, nominal: 2000, available: 2000 } : s)) });
+    expect(of('colagem', slow)).toMatchObject({ target: 3000, nominal: 2000, need: 2280, state: 'machine_short' });
+    expect(of('colagem', slow).use).toBeCloseTo(2280 / 2000, 6);
+    const lowGoal = board({ stages: board().stages.map((s) => (s.stage_code === 'colagem' ? { ...s, target: 1000, nominal: 3000, available: 3000 } : s)) });
+    expect(of('colagem', lowGoal)).toMatchObject({ state: 'goal_short' });
+    const noCapacity = board({ stages: board().stages.map((s) => (s.stage_code === 'colagem' ? { ...s, nominal: null, available: null } : s)) });
+    expect(of('colagem', noCapacity).state).toBe('no_rate');
+    expect(lineSummary(noCapacity).noCapacity).toEqual(['colagem']);
+  });
+
+  it('separa o que as máquinas passam de quem está sem escala', () => {
     const summary = lineSummary(board());
-    expect(summary).toMatchObject({ goal: 1500, byGoals: 1500, short: [], unstaffed: ['marcenaria'] });
+    expect(summary).toMatchObject({ goal: 1500, byMachines: 1500, short: [], unstaffed: ['marcenaria'] });
     expect(summary.tight.stage_code).toBe('colagem');
   });
 
@@ -42,7 +53,7 @@ describe('necessidade por etapa', () => {
     const value = board({ stages: [stage('corte', 'chapas', 150, 150, null), stage('usinagem', 'pecas', 600, 600, 0), stage('embalagem', 'pecas', 1500, 1500, 1)] });
     expect(of('corte', value).state).toBe('unknown');
     expect(of('usinagem', value)).toMatchObject({ need: 0, state: 'none' });
-    expect(lineSummary(value)).toMatchObject({ byGoals: 1500, unstaffed: [], tight: null });
+    expect(lineSummary(value)).toMatchObject({ byMachines: 1500, unstaffed: [], tight: null });
   });
 
   it('Montagem recebe todas as peças; célula fora do roteiro não ganha necessidade', () => {
@@ -72,6 +83,10 @@ describe('prazo dos lotes', () => {
     const value = forecast([shift('2026-12-28', 'T1', 0, 1500), shift('2026-12-28', 'T2', 0, 1500)]);
     expect(simulateFinish(value)).toMatchObject({ done: false, finish: null });
     expect(unstaffedStages(value)).toEqual(['corte']);
+    expect(stagesWithoutCapacity(value)).toEqual([]);
+    // Sem capacidade nem com a equipe completa: a etapa é de cadastro de máquina, não de escala.
+    const noCapacity = forecast([shift('2026-12-28', 'T1', 0, 1500, { corte: 0, embalagem: 1500 })]);
+    expect([stagesWithoutCapacity(noCapacity), unstaffedStages(noCapacity)]).toEqual([['corte'], []]);
   });
 
   it('lote já embalado aparece concluído', () => expect(simulateFinish(forecast([shift('2026-12-28', 'T1', 0, 0)], 0))).toMatchObject({ done: true, finish: 'done' }));

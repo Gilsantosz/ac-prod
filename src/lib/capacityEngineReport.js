@@ -18,8 +18,8 @@ const MACHINE_COLUMNS = [
   { key: "stage", label: "Etapa", type: "text", pdf: true },
   { key: "operators", label: "Operador escalado", type: "text", pdf: true },
   { key: "coverage", label: "Cobertura", type: "percentage", pdf: true },
-  { key: "rate_per_hour", label: "Taxa por hora", type: "number", pdf: false },
-  { key: "rate_source", label: "Origem da taxa", type: "text", pdf: false },
+  { key: "rate_per_hour", label: "Capacidade por hora", type: "number", pdf: false },
+  { key: "rate_source", label: "Origem da capacidade", type: "text", pdf: false },
   { key: "available", label: "Capacidade disponível", type: "number", pdf: true },
   { key: "nominal", label: "Capacidade com todos presentes", type: "number", pdf: true },
   { key: "loss", label: "Perda por ausências", type: "number", pdf: true },
@@ -40,6 +40,7 @@ const NEED_COLUMNS = [
   { key: "need", label: "Necessário para os lotes", type: "number" },
   { key: "need_pieces", label: "Peças que passam pela etapa", type: "integer" },
   { key: "load", label: "Necessário ÷ meta", type: "percentage" },
+  { key: "use", label: "Necessário ÷ capacidade", type: "percentage" },
 ];
 const CALENDAR_COLUMNS = [
   { key: "date", label: "Dia", type: "date" },
@@ -99,7 +100,7 @@ export function createCapacityEngineReport({ board, setup, calendar = null, date
     stage: stageLabel(s.stage_code),
     machines: number(s.machines),
     unit: unitLabel(s.unit),
-    ...(byLot ? { need: s.need, need_pieces: s.needPieces == null ? null : Math.round(s.needPieces), load: s.load } : { fraction: number(s.fraction ?? 1) }),
+    ...(byLot ? { need: s.need, need_pieces: s.needPieces == null ? null : Math.round(s.needPieces), load: s.load, use: s.use } : { fraction: number(s.fraction ?? 1) }),
     available: number(s.available),
     nominal: number(s.nominal),
     target: number(s.target),
@@ -161,6 +162,7 @@ export function createCapacityEngineReport({ board, setup, calendar = null, date
     metadata: {
       source: days ? "cap_board_v1 + cap_setup_state_v1 + cap_calendar_v1" : "cap_board_v1 + cap_setup_state_v1",
       methodology: [
+        "Capacidade = capacidade real da máquina (cadastro) × horas produtivas × cobertura de pessoas. Sem a real, vale a nominal ou a taxa do tipo com o desconto de eficiência. A meta é o alvo e não entra no ritmo.",
         "A linha do turno é a etapa mais fraca do roteiro: melhorar uma etapa que não é gargalo não aumenta a produção.",
         ...(byLot ? ["Necessário = o que a etapa precisa entregar para a meta da Embalagem passar, pelo roteiro das peças dos lotes. A meta cadastrada não muda."] : []),
         "Perda por ausências = linha com todos presentes − linha prevista com as ausências lançadas.",

@@ -9,10 +9,10 @@ const board = { by_lot: true, pieces_per_cover: 380, lots: { lots: [] },
   stages: [stage("corte", 0.1, null, null, { unit: "chapas" }), stage("furacao", 0.5, 400, 800), stage("usinagem", 0.4, 0, 640), stage("montagem", 1, 900, 900), stage("embalagem", 1, 1000, 1000), stage("adm", null, null, null)] };
 
 describe("impacto da linha", () => {
-  it("separa falta de meta de falta de gente", () => {
+  it("separa falta de máquina de falta de gente", () => {
     const flow = lineFlow(board);
     expect(flow.goal).toBe(1000);
-    expect(flow.stages.map((item) => [item.stage_code, item.reason])).toEqual([["corte", "no_rate"], ["furacao", "staff"], ["usinagem", "unstaffed"], ["montagem", "goal"], ["embalagem", "ok"]]);
+    expect(flow.stages.map((item) => [item.stage_code, item.reason])).toEqual([["corte", "no_rate"], ["furacao", "staff"], ["usinagem", "unstaffed"], ["montagem", "machine"], ["embalagem", "ok"]]);
     expect(flow.line).toBe(0);
     expect(stagesOutsideLine(board).map((item) => item.stage_code)).toEqual(["adm"]);
   });
@@ -31,6 +31,13 @@ describe("impacto da linha", () => {
     // 1.600 × 0,4 = 640 de 1.400 possíveis: 4 dos 7 postos.
     expect(actions.map((item) => [item.stage_code, item.missingPeople, item.gain])).toEqual([["usinagem", 4, 0], ["embalagem", 1, 1600]]);
     expect([people, reached]).toEqual([5, 1600]);
+  });
+  it("o possível é a capacidade das máquinas, não a meta da etapa", () => {
+    const value = { ...board, stages: [stage("montagem", 1, 700, 1200, { nominal: 700 }), stage("embalagem", 1, 1000, 1000)] };
+    const montagem = lineFlow(value).stages[0];
+    expect(montagem).toMatchObject({ possible: 700, stageGoal: 1200, reason: "machine", machineShort: true, goalShort: false });
+    const lowGoal = { ...board, stages: [stage("montagem", 1, 1000, 600, { nominal: 1000 }), stage("embalagem", 1, 1000, 1000)] };
+    expect(lineFlow(lowGoal).stages[0]).toMatchObject({ reason: "ok", goalShort: true, machineShort: false });
   });
   it("linha que bate a meta não pede nada", () => {
     const full = { ...board, stages: [stage("embalagem", 1, 1000, 1000)] };
