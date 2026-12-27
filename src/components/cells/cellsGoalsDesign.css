@@ -541,6 +541,11 @@
 .machine-gap { display:inline-flex; align-items:baseline; gap:4px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; color:#065f46; background:#d1fae5; }
 .machine-gap[data-short=true] { color:#9f1239; background:#ffe4e6; } .machine-gap small { font-weight:500; opacity:.8; }
 .dark .machine-gap { color:#a7f3d0; background:rgb(16 185 129 / 18%); } .dark .machine-gap[data-short=true] { color:#fecdd3; background:rgb(244 63 94 / 20%); }
+.machine-compare-short { display:none; }
+@media (max-width:640px) {
+  .machine-compare .machine-compare-nominal, .machine-compare-long { display:none; } .machine-compare-short { display:inline; }
+  .machine-compare :is(th,td) { padding:.5rem .3rem; } .machine-gap { white-space:normal; padding:2px 6px; }
+}
 .machine-short { display:flex; gap:8px; align-items:flex-start; margin:0; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.4; color:#9f1239; background:#fff1f2; border:1px solid #fecdd3; }
 .dark .machine-short { color:#fecdd3; background:rgb(244 63 94 / 12%); border-color:rgb(244 63 94 / 35%); }
 .machine-step { display:grid; place-items:center; width:24px; height:24px; border-radius:999px; font-size:12.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,#2271ff,#0b3fb0); }
