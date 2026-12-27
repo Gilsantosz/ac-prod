@@ -1139,7 +1139,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       expect(file.suggestedFilename()).toBe(`leo-flow-${extension === "csv" ? "dados" : "relatorio"}-capacidade-${DAY}-${DAY}.${extension}`);
       if (extension === "csv") {
         const csv = await readFile(await file.path(), "utf8");
-        expect(csv).toContain(`${DAY};T1;Coladeira sintética;Colagem de borda;Operador sintético bordo;0.75;400;taxa da máquina;1875;2500;625;Sim`);
+        expect(csv).toContain(`${DAY};T1;Coladeira sintética;Colagem de borda;Operador sintético bordo;0.75;400;taxa própria;1875;2500;625;Sim`);
       }
     }
     expect(state.writes).toHaveLength(0);
