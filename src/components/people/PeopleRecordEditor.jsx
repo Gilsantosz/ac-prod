@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { allocationPlanningPreview, planningShiftLabel, savedPlanningWarnings } from "@/lib/peopleAllocationPlanning";
 import { Save, Loader2, X, Check } from "lucide-react";
 import VisualIcon from "@/components/ui/VisualIcon";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,6 +49,16 @@ const titles = {
   skill: "Competência",
   employee_skill: "Habilitação",
 };
+/** Aviso depois de gravar: diz o quê e de quem, porque a lista pode estar filtrada em outro período. */
+export function savedMessage(entity, { payload = {}, name = "", bulk = 0, editing = false } = {}) {
+  if (bulk > 1) return `${titles[entity]}: ${bulk} registros salvos.`;
+  if (entity === "absence") {
+    const day = value => value ? localInstantInput(value).slice(0, 10).split("-").reverse().join("/") : null;
+    const from = day(payload.starts_at), to = day(payload.ends_at);
+    return `Ausência ${editing ? "atualizada" : "registrada"}${name ? `: ${name}` : ""}${from ? `, ${from}${to && to !== from ? ` a ${to}` : ""}` : ""}.`;
+  }
+  return `${titles[entity]}${name ? ` · ${name}` : ""}: cadastro salvo.`;
+}
 const createDefaults = {
   employee: {
     name: "",
@@ -490,6 +501,9 @@ export default function PeopleRecordEditor({
         payload: bulk ? { records: buildPeopleBulkRecords({ entity, payload, employmentIds, allocationIds, data }) } : payload,
         expectedRevision: record?.revision,
       });
+      const personId = payload.employee_id || data.employments?.find((row) => row.id === payload.employment_id)?.employee_id;
+      toast.success(savedMessage(entity, { payload, bulk: bulk ? employmentIds.length || allocationIds.length : 0, editing: Boolean(record?.id),
+        name: data.employees?.find((row) => row.id === personId)?.name || payload.name || "" }));
       const warnings = savedPlanningWarnings(result);
       if (warnings.length) setSavedWarnings(warnings);
       else if (entity === "absence" && !record?.id && registerAnother.current) {

@@ -1,7 +1,7 @@
 // Raster coordinates refer to pixel centres; canonical XY is mm, origin lower-left of A.
 // Geometry is a visual reconstruction. Stroke width bounds localization, not shop tolerance.
 import { borderSamples, fitContourArcs } from './pieceContourArcs.mjs';
-export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-6';
+export const DRAWING_RECONSTRUCTION_VERSION = 'piece-drawing-7';
 const positive = n => Number.isFinite(n) && n > 0;
 const area = points => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0) / 2;
 
@@ -634,6 +634,30 @@ export function rectangularDrawingFrame(image) {
 
 
 /** Internal enclosed regions retain their own perimeter, including rounded slot ends. */
+/**
+ * Quadro da porta de moldura (Gallardo, provençal): um retângulo fechado dentro do contorno, com a mesma
+ * folga dos quatro lados. O miolo passa de 30 % da peça, por isso não é um recorte de `internalDrawingProfiles`.
+ * Cada lado precisa ser um traço contínuo; furos, setas e letras no miolo não atrapalham.
+ * @returns {{x0,y0,x1,y1}|null} centro do traço de cada lado, em pixels
+ */
+export function innerDrawingFrame(image, frame, stroke, mmPerPixel) {
+  const { width, height, mask } = image, inside = Math.max(2, Math.ceil(stroke));
+  const inked = (x, y) => { for (let d = -1; d <= 1; d++) if (mask[(y + d) * width + x] || mask[y * width + x + d]) return 1; return 0; };
+  const share = (from, to, at) => { let ink = 0; for (let i = from; i <= to; i++) ink += at(i); return ink / Math.max(1, to - from + 1); };
+  const found = components(mask, width, height, v => !v).filter(c => !c.border && c.width >= 12 && c.height >= 12 && c.pixels.length > c.width * c.height * .5).map(c => {
+    const box = { x0: c.x - stroke / 2 - .5, y0: c.y - stroke / 2 - .5, x1: c.x + c.width - .5 + stroke / 2, y1: c.y + c.height - .5 + stroke / 2 };
+    const margins = [(box.x0 - frame.x) * mmPerPixel[0], (frame.x + frame.width - box.x1) * mmPerPixel[0], (box.y0 - frame.y) * mmPerPixel[1], (frame.y + frame.height - box.y1) * mmPerPixel[1]];
+    return { c, box, margins };
+  }).filter(({ c, margins }) => {
+    const low = Math.min(...margins), high = Math.max(...margins), slack = Math.max(3, 2.5 * Math.max(...mmPerPixel));
+    if (low < 25 || high > 160 || high - low > slack || low / Math.min(...mmPerPixel) < inside * 2) return false;
+    const line = Math.max(1, Math.round(stroke / 2)), x1 = c.x + c.width, y1 = c.y + c.height;
+    if (c.x - line < 1 || c.y - line < 1 || x1 + line > width - 1 || y1 + line > height - 1) return false;
+    return [share(c.x, x1 - 1, x => inked(x, c.y - line)), share(c.x, x1 - 1, x => inked(x, y1 - 1 + line)), share(c.y, y1 - 1, y => inked(c.x - line, y)), share(c.y, y1 - 1, y => inked(x1 - 1 + line, y))].every(value => value >= .97);
+  }).sort((a, b) => b.c.pixels.length - a.c.pixels.length)[0];
+  return found ? found.box : null;
+}
+
 export function internalDrawingProfiles(image, frame, stroke) {
   const { width, height, mask } = image;
   const elongated = c => {

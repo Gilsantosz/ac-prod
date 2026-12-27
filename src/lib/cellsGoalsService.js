@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
 import { fetchProductionGoalHistory, selectEffectiveGoalRows } from '@/lib/productionGoalTimeline';
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 
 /**
  * Service de gerenciamento de Células, Máquinas/Postos e Metas.
@@ -51,6 +52,9 @@ export async function getActiveCells() {
   });
 }
 
+// O texto do banco vem em inglês; o código continua no erro para quem precisar dele.
+const cellError = (error) => Object.assign(new Error(friendlyErrorMessage(error)), { code: error?.code, cause: error });
+
 export async function createCell(payload) {
   const normalizedName = String(payload.name || '').trim().replace(/\s+/g, ' ');
   const dbPayload = {
@@ -70,7 +74,7 @@ export async function createCell(payload) {
   // instrução faz a regra de leitura recusar a gravação inteira: grava primeiro, lê depois.
   const id = crypto.randomUUID();
   const { error: insertError } = await supabase.from('cells').insert([{ id, ...dbPayload }]);
-  if (insertError) throw insertError;
+  if (insertError) throw cellError(insertError);
 
   const { data, error } = await supabase.from('cells').select('*').eq('id', id).single();
   if (error) throw error;
@@ -108,7 +112,7 @@ export async function updateCell(id, payload) {
     .eq('id', id)
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw cellError(error);
 
   const oldName = String(current?.name || '').trim();
   const newName = String(data?.name || '').trim();
@@ -192,6 +196,7 @@ export async function deleteCell(id) {
     .delete()
     .eq('id', id)
     .select('id');
+  if (error?.code === '23503') throw new CellInUseError(inUseReasons(error, 'CELL_IN_USE'));
   if (error) throw error;
   // Se nenhuma linha foi retornada, o RLS bloqueou silenciosamente a exclusão
   if (!data || data.length === 0) {
@@ -224,36 +229,55 @@ export async function getWorkstationsByCell(cellName) {
   return data || [];
 }
 
+const spaced = (value) => String(value || '').trim().replace(/\s+/g, ' ');
+/** Mesma máquina para quem lê: ignora maiúsculas, acentos e espaços repetidos. */
+export const workstationKey = (value) => spaced(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const findSameWorkstation = (machines, { name, cell_name }, exceptIds = []) => (machines || []).find((machine) => !exceptIds.includes(machine.id)
+  && workstationKey(machine.name) === workstationKey(name) && workstationKey(machine.cell_name) === workstationKey(cell_name)) || null;
+
+/** O nome já está em uso na célula. `existing` traz o cadastro encontrado, ou null quando o acesso não permite vê-lo. */
+export class WorkstationExistsError extends Error {
+  constructor(existing, { name, cell_name }) {
+    super(existing
+      ? `${existing.name} já está cadastrada em ${spaced(existing.cell_name)}${existing.active === false ? ', fora de uso' : ''}. Abra esse cadastro em vez de criar outro.`
+      : `Já existe ${spaced(name)} em ${spaced(cell_name)}, mas o cadastro está ligado a outro setor ou fora do seu acesso. Use outro nome ou peça a um administrador para conferir.`);
+    this.name = 'WorkstationExistsError';
+    this.existing = existing;
+  }
+}
+
+async function workstationError(error, payload, exceptIds = []) {
+  if (error?.code !== '23505') return Object.assign(new Error(friendlyErrorMessage(error)), { code: error?.code, cause: error });
+  const { data } = await supabase.from('production_machines').select('id,name,cell_name,station_name,metric_unit,active').eq('cell_name', payload.cell_name);
+  return new WorkstationExistsError(findSameWorkstation(data, payload, exceptIds), payload);
+}
+
+const workstationRow = (payload) => ({
+  name: spaced(payload.name),
+  cell_name: payload.cell_name,
+  station_name: payload.station_name || null,
+  metric_unit: payload.metric_unit || 'peças',
+  active: payload.active !== false,
+});
+
 export async function createWorkstation(payload) {
   const { data, error } = await supabase
     .from('production_machines')
-    .insert([{
-      name: payload.name,
-      cell_name: payload.cell_name,
-      station_name: payload.station_name || null,
-      metric_unit: payload.metric_unit || 'peças',
-      active: payload.active !== false
-    }])
+    .insert([workstationRow(payload)])
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw await workstationError(error, payload);
   return data;
 }
 
 export async function updateWorkstation(id, payload) {
   const { data, error } = await supabase
     .from('production_machines')
-    .update({
-      name: payload.name,
-      cell_name: payload.cell_name,
-      station_name: payload.station_name || null,
-      metric_unit: payload.metric_unit || 'peças',
-      active: payload.active !== false
-    })
+    .update(workstationRow(payload))
     .eq('id', id)
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw await workstationError(error, payload, [id]);
   return data;
 }
 
@@ -277,8 +301,17 @@ export class MachineInUseError extends Error {
   }
 }
 
-function machineInUseReasons(error) {
-  if (error?.hint !== 'MACHINE_IN_USE') return [];
+/** Célula com máquinas, produção ou pessoas: a tela mostra os motivos e oferece desativar. */
+export class CellInUseError extends Error {
+  constructor(reasons = []) {
+    super('Esta célula está em uso no LeoFlow. Desative a célula em vez de excluir.');
+    this.name = 'CellInUseError';
+    this.reasons = reasons;
+  }
+}
+
+function inUseReasons(error, hint) {
+  if (error?.hint !== hint) return [];
   try {
     const reasons = JSON.parse(error.details);
     return Array.isArray(reasons) ? reasons : [];
@@ -293,7 +326,7 @@ export async function deleteWorkstation(id) {
     .delete()
     .eq('id', id)
     .select('id');
-  if (error?.code === '23503') throw new MachineInUseError(machineInUseReasons(error));
+  if (error?.code === '23503') throw new MachineInUseError(inUseReasons(error, 'MACHINE_IN_USE'));
   if (error) throw error;
   // Nenhuma linha devolvida: a regra de acesso barrou a exclusão sem avisar.
   if (!data?.length) {

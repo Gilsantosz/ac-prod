@@ -41,15 +41,15 @@ for (const [device, viewport] of [['1440', { width: 1440, height: 900 }], ['390'
     await rpc('cap_lot_scope_save_v1', () => ({ mode: 'manual' }));
     await page.goto(new URL('capacidade-turno', baseURL).href);
 
-    await expect(page.getByText(/Para passar/)).toHaveText('Para passar 1.500 peças na Embalagem neste turno com os lotes 90001 e 90002. As metas são as cadastradas.', { timeout: 20_000 });
+    await expect(page.getByText(/Para passar/)).toHaveText('Para passar 1.500 peças na Embalagem neste turno com os lotes 90001 e 90002. A capacidade vem de cada máquina; a meta é o alvo.', { timeout: 20_000 });
     const metric = (label) => page.locator('.capacity-metric').filter({ has: page.getByText(label, { exact: true }) });
-    await expect(metric('Linha pelas metas')).toContainText('1.500 peças');
+    await expect(metric('Linha pelas máquinas')).toContainText('1.500 peças');
     await expect(metric('Linha com a escala')).toContainText('Ninguém na escala: Marcenaria.');
     await expect(metric('Prazo dos lotes')).toContainText('28/12');
     const bordo = page.getByRole('article', { name: /Colagem de borda/ });
     await expect(bordo).toContainText('2.250 metros');
     await expect(bordo).toContainText('1.200 peças');
-    await expect(bordo).toContainText('Falta equipe: 1.150 metros a menos.');
+    await expect(bordo).toContainText('As máquinas alcançam, falta equipe: 1.150 metros a menos.');
     await expect(page.getByRole('article', { name: 'Marcenaria' })).toContainText('77,5 peças');
     // Lote já preparado: abrir a página só lê.
     expect(calls.filter(([name]) => /_save_|cap_lot_pieces/.test(name))).toEqual([]);

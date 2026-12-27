@@ -551,7 +551,7 @@ test('exibe lote antes dos lotes de clientes e abre o dashboard preditivo', asyn
   await expect(page.getByText('Prontas para separação')).toBeVisible();
 });
 
-test('mantém a gestão rica, separa o posto e reposiciona a página com a sidebar', async ({ page }) => {
+test('mantém a gestão rica, separa o posto e não move a página ao abrir a sidebar', async ({ page }) => {
   await serveStaticBuild(page);
   await mockSupabase(page);
   await page.goto('login');
@@ -579,9 +579,13 @@ test('mantém a gestão rica, separa o posto e reposiciona a página com a sideb
   const expandedSidebar = await sidebar.boundingBox();
   const expandedMain = await main.boundingBox();
   expect(expandedSidebar?.width).toBeGreaterThanOrEqual(238);
-  expect(expandedMain?.x).toBeGreaterThanOrEqual((initialMain?.x || 0) + 170);
-  expect(expandedMain?.width).toBeLessThan(initialMain?.width || Number.POSITIVE_INFINITY);
+  // A altura pode variar com o aviso de importação do PCP; a posição e a largura, não.
+  expect(expandedMain?.x).toBe(initialMain?.x);
+  expect(expandedMain?.width).toBe(initialMain?.width);
 
+  // Tira o cursor do menu, que aberto cobre a borda esquerda da página.
+  await page.mouse.move(900, 300);
+  await expect.poll(async () => (await sidebar.boundingBox())?.width).toBeLessThanOrEqual(66);
   await page.getByRole('button', { name: 'Abrir posto', exact: true }).click();
   await expect(page).toHaveURL(/\/reposicao\/posto$/);
   await expect(page.getByRole('heading', { name: 'Acesso autorizado à reposição' })).toBeVisible();

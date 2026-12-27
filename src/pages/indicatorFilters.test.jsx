@@ -6,12 +6,13 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 import { REPORT_TIME_ZONE } from '@/lib/reports/reportDataUtils';
 
-const mocks = vi.hoisted(() => ({ production: vi.fn(), goals: vi.fn(), report: vi.fn(), quality: vi.fn(), external: vi.fn() }));
+const mocks = vi.hoisted(() => ({ production: vi.fn(), goals: vi.fn(), report: vi.fn(), quality: vi.fn(), external: vi.fn(), facts: vi.fn() }));
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: mocks.production, fetchDashboardGoalContext: mocks.goals, fetchDashboardQualityContext: mocks.quality, fetchDashboardYearBounds: async () => ({ oldestDate: '2025-01-01', newestDate: '2026-12-31' }) }));
 vi.mock('@/lib/dashboardExternalCompletion', () => ({ fetchDashboardExternalCompletionMetrics: mocks.external }));
 vi.mock('@/lib/localDb', () => ({ base44: { entities: { Occurrence: { filter: async () => [] } } } }));
 vi.mock('@/lib/reports/productionReportData', () => ({ fetchProductionReportSnapshot: mocks.report }));
-vi.mock('@/hooks/useCells', () => ({ HOURS_KEY: {}, useCells: () => ({ activeCells: [{ name: 'Corte' }, { name: 'Bordo' }, { name: 'Embalagem' }, { name: 'Furação' }], getCell: name => ({ name, sourceName: name === 'Furação' ? 'Furação ' : name, shift_hours: { shift1: 8 } }) }) }));
+vi.mock('@/lib/oeeFacts', () => ({ fetchOeeFacts: mocks.facts }));
+vi.mock('@/hooks/useCells', () => ({ HOURS_KEY: {}, useCells: () => ({ activeCells: ['Corte', 'Bordo', 'Embalagem', 'Furação'].map(name => ({ name, shift_hours: { shift1: 8 } })), getCell: name => ({ name, sourceName: name === 'Furação' ? 'Furação ' : name, shift_hours: { shift1: 8 } }) }) }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ['light', vi.fn()] }));
 vi.mock('@/lib/KioskContext', () => ({ useKiosk: () => ({ kiosk: false, toggleKiosk: vi.fn() }) }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'filter-test-admin', name: 'Teste', role: 'admin', active: true } }) }));
@@ -72,6 +73,7 @@ async function selectRadix(label, text) {
 }
 beforeEach(() => {
   layout.hidden = [];
+  mocks.facts.mockReset().mockResolvedValue({ stops: [], rejects: [], machines: [], machineGoals: [], unavailable: [] });
   flowCalls.length = 0;
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() });
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -319,7 +321,8 @@ describe('filtros conectados aos indicadores e gráficos', () => {
   it('OEE abre e informa ausência de produção em vez de mostrar zero como resultado confirmado', async () => {
     mocks.report.mockResolvedValue({ entries: [], goalContext: { goals: [], calendar: [], status: 'ready' } });
     mount(OEE);
-    await screen.findByText('Nenhum dado para os filtros selecionados.');
+    await screen.findByRole('heading', { name: /^Nenhuma produção em / });
+    expect(screen.queryByText(/^0([.,]0)?%$/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Atualizar OEE' })).toBeEnabled();
   });
 
@@ -332,9 +335,9 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: entry.date } });
     await selectRadix('Célula do painel', 'Corte');
     await selectRadix('Turno do painel', '1º Turno');
-    await waitFor(() => expect(screen.getByRole('table')).toHaveTextContent('40.0%'));
-    expect(screen.getByRole('table')).toHaveTextContent('80.0%');
-    expect(screen.queryByText(/OEE sem base completa/)).not.toBeInTheDocument();
+    // 80 boas de 200 por turno = 40%; 80 boas e 20 refugadas = 80% de qualidade.
+    await waitFor(() => expect(data('report-export')[0]).toMatchObject({ cell: 'Corte', oee: expect.closeTo(0.4, 5), quality: expect.closeTo(0.8, 5), downtimeMin: 60, basis: 'Registrado' }));
+    expect(screen.getByRole('button', { name: 'Ver só Corte, OEE 40%' })).toBeInTheDocument();
     const calls = mocks.report.mock.calls.length;
     await user.click(screen.getByRole('button', { name: 'Atualizar OEE' }));
     await waitFor(() => expect(mocks.report.mock.calls.length).toBeGreaterThan(calls));
@@ -347,7 +350,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await user.click(screen.getByRole('button', { name: 'Atualizar OEE' }));
   });
 
-  it('OEE manual preserva volume e origem no arquivo sem mostrar zero para paradas ou refugos desconhecidos', async () => {
+  it('OEE manual preserva volume e origem no arquivo e avisa que paradas e reprovas não informadas foram presumidas', async () => {
     const date = '2026-10-21';
     const manual = { date, cell: 'Embalagem', shift: '1º Turno', metric_unit: 'pieces', pieces_quantity: 120, produced: 120,
       source: 'manual_daily_report', scrap: 0, downtime: 0 };
@@ -357,13 +360,11 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     } }));
     const user = mount(OEE);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: date } });
-    await screen.findByText('Paradas não informadas pela origem');
-    expect(screen.getByText('Refugos não informados pela origem')).toBeInTheDocument();
-    expect(screen.queryByText('0 refugos')).not.toBeInTheDocument();
-    expect(data('report-export')[0]).toMatchObject({ produced: 200, quality: null, downtimeMin: null, scrap: null });
+    await waitFor(() => expect(data('report-export')[0]).toMatchObject({ produced: 200, scrap: 10, downtimeMin: 30, remarks: expect.stringContaining('relatório manual') }));
     await user.selectOptions(screen.getByLabelText('Origem da produção'), 'manual_reports');
-    await waitFor(() => expect(data('report-export')[0]).toMatchObject({ produced: 120, production_origin: 'Relatórios manuais', quality: null }));
-    expect(screen.getByText('OEE sem base completa neste recorte')).toBeInTheDocument();
+    await waitFor(() => expect(data('report-export')[0]).toMatchObject({ produced: 120, production_origin: 'Relatórios manuais', basis: 'Estimado' }));
+    expect(data('report-export')[0].remarks).toMatch(/Nenhuma parada registrada.*Nenhuma peça reprovada registrada/);
+    expect(screen.getByText('Estimado')).toBeInTheDocument();
   });
 
   it('Tendência permite limpar o mês e voltar a consultar sem quebrar a página', async () => {

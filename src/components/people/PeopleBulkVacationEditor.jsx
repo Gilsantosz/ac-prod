@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { savePeopleBulk } from '@/lib/peopleBulkService';
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
-import { vacationEnd } from '@/lib/vacationSchedule';
-import { vacationTeamPreview } from '@/lib/vacationTeamPreview';
+import { scheduleDate, vacationEnd } from '@/lib/vacationSchedule';
+import { ownVacationOverlap, vacationTeamPreview } from '@/lib/vacationTeamPreview';
 import PeopleMultiSelect from './PeopleMultiSelect';
 import PeopleVacationDates from './PeopleVacationDates';
 import PeopleVacationAbono from './PeopleVacationAbono';
@@ -29,6 +29,7 @@ export default function PeopleBulkVacationEditor({ workspace, canApprove, onClos
   });
   const valid = records.length > 0 && records.every(row => row.end_date && people.some(person => person.id === row.employee_id));
   const previewKey = JSON.stringify(records);
+  const overlaps = useMemo(() => JSON.parse(previewKey).map(row => ({ id: row.employee_id, period: ownVacationOverlap(workspace.data, { employeeId: row.employee_id, start: row.start_date, end: row.end_date }) })).filter(row => row.period), [workspace.data, previewKey]);
   const previews = useMemo(() => {
     const proposals = JSON.parse(previewKey).filter(row => row.end_date);
     const data = { ...workspace.data, vacations: [...(workspace.data?.vacations || []), ...proposals.map(row => ({ ...row, id: `proposal-${row.employee_id}`, status: 'draft' }))] };
@@ -38,6 +39,7 @@ export default function PeopleBulkVacationEditor({ workspace, canApprove, onClos
     if (saving) return;
     if (!valid) return setError('Selecione os colaboradores e informe um período válido para cada um.');
     if (selling && (!Number.isInteger(Number(abonoDays)) || Number(abonoDays) < 1 || Number(abonoDays) > 10)) return setError('Informe a quantidade de dias para venda, de 1 a 10.');
+    if (overlaps.length) return setError('Tire da lista ou mude as datas de quem já tem férias nesse período.');
     if (approve && !canApprove) return;
     const fingerprint = JSON.stringify([records, approve]);
     if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, id: crypto.randomUUID() };
@@ -61,6 +63,7 @@ export default function PeopleBulkVacationEditor({ workspace, canApprove, onClos
         <details className="rounded-xl border p-3"><summary className="cursor-pointer font-semibold">Venda de dias para os selecionados (opcional)</summary><div className="mt-3"><PeopleVacationAbono prefix="bulk" selling={selling} days={abonoDays} disabled={saving} onSellingChange={value => { setSelling(value); setAbonoDays(''); }} onDaysChange={setAbonoDays} /></div></details>
         <p className="text-sm text-muted-foreground">Serão criados {selected.length} registros. Se algum cadastro não for aceito, o grupo inteiro permanece sem salvar para você corrigir.</p>
       </fieldset>
+      {overlaps.length > 0 && <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm"><strong>Datas repetidas.</strong> Já têm férias nesse período: <ul className="mt-1 list-disc pl-5">{overlaps.map(({ id, period: own }) => <li key={id}>{people.find(row => row.id === id)?.name || 'Colaborador'}: {scheduleDate(own.start_date)} a {scheduleDate(own.end_date)}</li>)}</ul></div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <footer className="flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" disabled={saving} onClick={onSingle}>Cadastro individual</Button><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Fechar</Button><Button type="submit" variant={canApprove ? 'outline' : 'default'} disabled={saving || !valid}>{saving ? 'Salvando…' : 'Salvar planejamentos'}</Button>{canApprove && <Button type="button" disabled={saving || !valid} onClick={() => submit(true)}>Aprovar férias selecionadas</Button>}</footer>
     </form>

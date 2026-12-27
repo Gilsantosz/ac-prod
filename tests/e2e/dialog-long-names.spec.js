@@ -40,5 +40,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await edit.click();
     await expect(page.getByRole('dialog')).toContainText(NAME);
     expect(await outside(page.getByRole('dialog'))).toEqual([]);
+    // Letra mais larga (aparelho com fonte aumentada ou sem a fonte do sistema): a tabela de turnos também tem de caber.
+    await page.addStyleTag({ content: '*{font-family:"DejaVu Sans",Verdana,sans-serif !important}' });
+    expect(await outside(page.getByRole('dialog'))).toEqual([]);
   });
 }

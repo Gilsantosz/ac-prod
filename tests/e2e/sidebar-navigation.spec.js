@@ -11,7 +11,7 @@ const sidebarSlot = page => page.getByTestId('desktop-sidebar-slot');
 async function expandSidebar(page) {
   await page.mouse.move(700, 180);
   await desktopSidebar(page).hover();
-  await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
+  await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(296);
 }
 
 async function setGroup(sidebar, name, open) {
@@ -77,9 +77,9 @@ test('fecha ao escolher uma página mesmo com o cursor sobre o rail, inclusive n
     // without requiring mouseleave or immediately reopening beneath the pointer.
     await sidebar.getByRole('link', { name: 'Setores', exact: true }).click({ position: { x: 18, y: 18 } });
     await expect(page).toHaveURL(/\/setores$/);
-    await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
+    await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
     await page.waitForTimeout(250);
-    await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
+    await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
     const topbar = page.locator('.lf-workspace-topbar');
     await expect(topbar).toBeVisible();
     await expect(topbar.getByText('Setores', { exact: true })).toBeVisible();
@@ -96,16 +96,36 @@ test('fecha ao escolher uma página mesmo com o cursor sobre o rail, inclusive n
   }
 });
 
+for (const width of [1440, 1024]) {
+  test('abre por cima da página sem mover nem encolher o conteúdo: ' + width + ' px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const main = page.getByTestId('app-content');
+    const heading = page.getByRole('heading', { name: 'Gestão de Operadores', exact: true });
+    await page.mouse.move(700, 180);
+    await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
+    const before = { main: await main.boundingBox(), heading: await heading.boundingBox() };
+    expect(before.main.x).toBe(64);
+    await expandSidebar(page);
+    expect({ main: await main.boundingBox(), heading: await heading.boundingBox() }).toEqual(before);
+    expect((await sidebarSlot(page).boundingBox()).width).toBe(64);
+    // O menu aberto fica na frente da página em toda a sua altura.
+    expect(await desktopSidebar(page).evaluate(menu => [40, 200, 450, 860].every(y => menu.contains(document.elementFromPoint(280, y))))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.mouse.move(700, 180);
+    await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
+  });
+}
+
 test('mantém expansão enquanto o teclado navega dentro do menu', async ({ page }) => {
   const sidebar = desktopSidebar(page);
   await page.mouse.move(700, 180);
   await page.keyboard.press('Tab');
   await expect(sidebar.locator(':focus-visible')).toHaveCount(1);
-  await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
+  await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(296);
   await page.mouse.move(700, 180);
-  await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
+  await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(296);
   await page.getByPlaceholder('Buscar por nome, login ou matrícula...').click();
-  await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
+  await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
 });
 
 test('alterar somente a consulta da página preserva o foco das próprias abas', async ({ page }) => {
@@ -131,7 +151,7 @@ test('grupos expandem e recolhem sem fechar, e o grupo atual abre ao carregar a 
   await expect(sidebar.getByRole('link', { name: 'Kanban', exact: true })).toBeVisible();
   await setGroup(sidebar, 'Operação', false);
   await expect(sidebar.getByRole('link', { name: 'Kanban', exact: true })).toHaveCount(0);
-  await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
+  await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(296);
 });
 
 test('lembra os grupos preferidos e reabre o grupo da página atual após recarregar', async ({ page }) => {
@@ -158,7 +178,7 @@ test('busca sem acentos abre resultados temporários, mantém o menu aberto e fe
   await expect(sidebar.getByRole('link', { name: 'Posto de Reposição', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Reposição', exact: true })).toBeVisible();
   await page.getByPlaceholder('Buscar por nome, login ou matrícula...').click();
-  await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
+  await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(296);
   await sidebar.getByRole('button', { name: 'Limpar busca do menu', exact: true }).click();
   await expect(search).toHaveValue('');
   await expect(sidebar.getByRole('button', { name: 'Operação', exact: true })).toHaveAttribute('aria-expanded', 'false');
@@ -168,7 +188,7 @@ test('busca sem acentos abre resultados temporários, mantém o menu aberto e fe
   await search.fill('reposicao');
   await sidebar.getByRole('link', { name: 'Reposição', exact: true }).click();
   await expect(page).toHaveURL(/\/reposicao$/);
-  await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
+  await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
   await expandSidebar(page);
   await expect(search).toHaveValue('');
 });
@@ -199,15 +219,15 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 1366, height: 76
     expect(await nav.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
     for (const position of ['top', 'bottom']) {
       await page.mouse.move(700, 180);
-      await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
+      await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
       await nav.evaluate((element, next) => { element.scrollTop = next === 'top' ? 0 : element.scrollHeight; }, position);
       const collapsed = await verticalGeometry(sidebar);
       expect(collapsed.footerButtonsFit).toBe(true);
       await sidebar.hover();
-      await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
+      await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(296);
       expect(await verticalGeometry(sidebar)).toEqual(collapsed);
       await page.mouse.move(700, 180);
-      await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
+      await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
       expect(await verticalGeometry(sidebar)).toEqual(collapsed);
     }
   });
@@ -218,13 +238,13 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 1366, height: 76
     await expandSidebar(page);
     await setGroup(sidebar, 'Operação', true);
     await page.mouse.move(700, 180);
-    await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
+    await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(64);
     const replacement = sidebar.getByRole('link', { name: 'Reposição', exact: true });
     await replacement.scrollIntoViewIfNeeded();
     const box = await replacement.boundingBox();
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await page.mouse.move(point.x, point.y);
-    await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(296);
+    await expect.poll(async () => (await desktopSidebar(page).boundingBox()).width).toBe(296);
     const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.pathname, point);
     expect(hit).toMatch(/\/reposicao$/);
     await page.mouse.click(point.x, point.y);

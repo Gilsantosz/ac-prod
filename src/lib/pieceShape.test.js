@@ -184,10 +184,11 @@ describe('camadas', () => {
 });
 
 describe('porta pivotante', () => {
-  it.each([['PIVOTANTE 2147X30X719MM 2147X719X30X719MM ITAPUA', [2147, 719, 30], 259.5, 1073.5], ['CHAPA PIVOTANTE 6MM 2111X740X6X740MM PADRAO', [2131, 760, 6], 270, 1055.5]])('eixo do pivô a 100 mm da lateral da porta pronta: %s', (name, dims, across, reach) => {
-    const described = describePiece(piece(name, dims, ''), dims, []), shape = pieceShape(described, dims), pivot = identityReferences(described, dims, { shape }).find(item => item.key === 'pivot');
-    expect(pivot.points.map(point => point.slice(0, 2))).toEqual([[-reach, -across], [reach, -across]]);
-    expect(Object.fromEntries(identityFacts(described, shape))).toMatchObject({ Pivô: 'a 100 mm da lateral, em cima e embaixo', 'Falta conferir': expect.stringMatching(/de que lado fica o pivô/) });
+  it.each([['PIVOTANTE 2147X30X719MM 2147X719X30X719MM ITAPUA', [2147, 719, 30], 259.5, 1073.5], ['CHAPA PIVOTANTE 6MM 2111X740X6X740MM PADRAO', [2131, 760, 6], 270, 1055.5]])('o pivô fica a 100 mm de uma das laterais da porta pronta: %s', (name, dims, across, reach) => {
+    const described = describePiece(piece(name, dims, ''), dims, []), shape = pieceShape(described, dims), pivots = identityReferences(described, dims, { shape }).filter(item => item.key.startsWith('pivot'));
+    // O lado depende da abertura, que o PCP não traz: os dois possíveis, tracejados.
+    expect(pivots.map(item => [item.dashed, ...item.points.map(point => point.slice(0, 2))])).toEqual([[true, [-reach, -across], [reach, -across]], [true, [-reach, across], [reach, across]]]);
+    expect(Object.fromEntries(identityFacts(described, shape))).toMatchObject({ Pivô: expect.stringMatching(/^a 100 mm da lateral, em cima e embaixo/), 'Falta conferir': expect.stringMatching(/lado em que esta porta abre/) });
   });
   it('a Sequenziato não ganha pivô', () => expect(shapeOf('SEQUENZIATO 2425X30X817.5MM', [2425, 817.5, 30]).pivot).toBeNull());
 });
@@ -270,5 +271,27 @@ describe('curva com fita', () => {
   it('polígono de cantos vivos não é curva', () => {
     expect(curvedEdges([[0, 0], [900, 0], [900, 300], [800, 400], [0, 400]])).toEqual([]);
     expect(hasCurvedProfile({ segments: [{ type: 'line' }, { type: 'arc', radius: 4 }] })).toBe(false); expect(hasCurvedProfile({ segments: [{ type: 'arc', radius: 60 }] })).toBe(true);
+  });
+});
+
+describe('Gallardo Leger e as peças que viram um produto só', () => {
+  const name = e => `PAINEL GALLARDO LEGER ${e}MM 816X406X${e}X406MM NOGUEIRA THAR`;
+  it('a peça de 6 mm é moldura vazada e a de trás é lisa', () => {
+    const front = shapeOf(name(6), [816, 406, 6]), back = shapeOf(name(15), [816, 406, 15]);
+    expect(describePiece(piece(name(6), [816, 406, 6]), [816, 406, 6]).identity.product).toBe('gallardo-leger');
+    expect(front.windows).toMatchObject([{ frame: 70 }]);
+    expect(back?.windows || []).toEqual([]);
+  });
+  it('o quadro do desenho do PCP vale mais que a medida padrão', () => {
+    const dims = [816, 406, 6], source = { ...piece(name(6), dims), drawing_reconstruction: { calibration: { status: 'candidate' }, dimensions_mm: dims, uncertainty_mm: 1, inner_frame: { width_mm: 64, margins_mm: [64, 64, 64, 64], uncertainty_mm: 1, rect: [64, 64, 752, 342] } } };
+    const shape = pieceShape(describePiece(source, dims, []), dims);
+    expect(shape.windows).toMatchObject([{ frame: 64 }]);
+    expect(shape.facts.some(([, value]) => /desenho do PCP/.test(value))).toBe(true);
+  });
+  it('a janela é aberta de verdade na chapa', () => {
+    const [F, G, E] = [816, 406, 6], solid = volume(slabGeometryFor({ thickness: E }, [F, G, E])), open = volume(slabGeometryFor({ thickness: E, frame: 70 }, [F, G, E]));
+    expect(Math.abs(solid)).toBeCloseTo(F * G * E, -1);
+    // Os cantos da janela têm o raio de 1 mm da fresa: sobram (4 − π) × 6 ≈ 5 mm³.
+    expect(Math.abs(solid) - Math.abs(open)).toBeCloseTo((F - 140) * (G - 140) * E - (4 - Math.PI) * E, 0);
   });
 });

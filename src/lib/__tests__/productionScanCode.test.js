@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getProductionScanCodeError,
+  isGeneratedScanCode,
   normalizeProductionScanCode,
   parseProductionScanCode,
   PRODUCTION_SCAN_LENGTH,
@@ -55,5 +56,59 @@ describe('productionScanCode', () => {
 
     expect(parsed.valid).toBe(false);
     expect(getProductionScanCodeError('ABC')).toMatch(/exatamente 8 dígitos/);
+  });
+
+  describe('código gerado pelo PCP para peça sem etiqueta física', () => {
+    const joinery = 'MARCENARIA-16033-147418-TAMP18-00002704';
+
+    it('aceita o código MARCENARIA- inteiro, sem cortar em 8 dígitos', () => {
+      const parsed = parseProductionScanCode(joinery);
+
+      expect(parsed.kind).toBe('generated');
+      expect(parsed.valid).toBe(true);
+      expect(parsed.overflow).toBe(false);
+      expect(normalizeProductionScanCode(joinery)).toBe(joinery);
+      expect(getProductionScanCodeError(joinery)).toBeNull();
+      expect(isGeneratedScanCode(joinery)).toBe(true);
+    });
+
+    it.each([
+      'MARCENARIA-15921-146370-GALZ01-00011762',
+      'MARCENARIA-14001-780002-830000000001823',
+      'MARCENARIA-15937-146539-TRE-00000001611',
+      'PCP-SEM-ETIQUETA-15921-146381-REGL-534-1620',
+      'PCP-SEM-ETIQUETA-15921-146408-PLEOEDIT-000673-1751',
+    ])('aceita %s', (code) => {
+      expect(normalizeProductionScanCode(code)).toBe(code);
+    });
+
+    it('normaliza minúsculas, Enter e caracteres de controle do leitor', () => {
+      expect(normalizeProductionScanCode(`\u0002 ${joinery.toLowerCase()}\r\n`)).toBe(joinery);
+    });
+
+    it('mantém a leitura parcial no campo sem registrar', () => {
+      for (const partial of ['M', 'MARCEN', 'MARCENARIA-', 'MARCENARIA-16033-147418', 'PCP-SEM']) {
+        const parsed = parseProductionScanCode(partial);
+        expect(parsed.kind).toBe('generated');
+        expect(parsed.valid).toBe(false);
+        expect(parsed.overflow).toBe(false);
+        expect(parsed.value).toBe(partial);
+      }
+      expect(getProductionScanCodeError('MARCENARIA-16033-147418')).toMatch(/incompleto/);
+    });
+
+    it('recusa caracteres fora do formato e códigos longos demais', () => {
+      expect(normalizeProductionScanCode('MARCENARIA-16033-147418-TAMP/18-00002704')).toBe('');
+      expect(normalizeProductionScanCode('MARCENARIA--16033-147418-TAMP18')).toBe('');
+      const long = `MARCENARIA-16033-147418-${'A'.repeat(60)}`;
+      expect(parseProductionScanCode(long).overflow).toBe(true);
+      expect(normalizeProductionScanCode(long)).toBe('');
+    });
+
+    it('não abre a porta para outros textos: prefixo desconhecido segue a regra de 8 dígitos', () => {
+      expect(normalizeProductionScanCode('MOVEL-16033-147418-TAMP18-00002704')).toBe('');
+      expect(normalizeProductionScanCode('MX09906655')).toBe('09906655');
+      expect(parseProductionScanCode('LOTE-16033').kind).toBe('digits');
+    });
   });
 });

@@ -94,4 +94,17 @@ describe('vacation registration for operational control', () => {
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(mocks.save.mock.calls[1][0]).toMatchObject({ payload: { id: 'new', employee_id: 'person', approve: true }, expectedRevision: 1 });
   });
+  it('avisa e não salva quando a pessoa já tem férias nesses dias', async () => {
+    const vacations = [{ id: 'v1', employee_id: 'person', start_date: '2026-11-10', end_date: '2026-11-19', status: 'approved' }];
+    render(<QueryClientProvider client={new QueryClient()}><PeopleControlVacationEditor workspace={{ data: { employees: [{ id: 'person', name: 'Ana' }], vacations } }} onClose={vi.fn()} /></QueryClientProvider>);
+    fireEvent.change(screen.getByLabelText('Colaborador'), { target: { value: 'person' } });
+    fireEvent.change(screen.getByLabelText('Primeiro dia de férias'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('Quantidade de dias corridos'), { target: { value: '15' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Ana já tem férias de 10/11/2026 a 19/11/2026');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar planejamento' }));
+    expect(await screen.findByText(/Mude as datas ou edite as férias que já existem/)).toBeInTheDocument();
+    expect(mocks.save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Quantidade de dias corridos'), { target: { value: '9' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

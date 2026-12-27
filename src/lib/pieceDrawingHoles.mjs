@@ -1,6 +1,6 @@
 import { analyzeDiagram } from './pcpDiagram.mjs';
 import { drawingAlignmentArrow, drawnHoleDiameter } from './pieceDrawingSymbols.mjs';
-import { reconstructContour, rectangularDrawingFrame, internalDrawingProfiles, pixelToPiece, pieceToPixel, DRAWING_RECONSTRUCTION_VERSION } from './pieceDrawingContour.mjs';
+import { reconstructContour, rectangularDrawingFrame, innerDrawingFrame, internalDrawingProfiles, pixelToPiece, pieceToPixel, DRAWING_RECONSTRUCTION_VERSION } from './pieceDrawingContour.mjs';
 
 // Holes drawn on the Promob drawing (filled dots inside the piece outline), placed on face A
 // in millimetres. The drawing is a raster: positions carry about one pixel of uncertainty and
@@ -549,6 +549,13 @@ function hiddenGroove({ horizontal, low, end }, region, stroke, mmPerPixel) {
   return { horizontal, at: start + across / 2, paired: true, assumedWidth: GROOVE_WIDTH_MM, blob };
 }
 
+/** Quadro lido do desenho, em mm da peça: retângulo do vão e a largura média da moldura. */
+function framePart({ x0, y0, x1, y1 }, calibration, dims) {
+  const points = [pixelToPiece([x0, y0], calibration), pixelToPiece([x1, y1], calibration)], low = [0, 1].map(i => Math.min(points[0][i], points[1][i])), high = [0, 1].map(i => Math.max(points[0][i], points[1][i]));
+  const margins = { 'X-': low[0], 'X+': dims[0] - high[0], 'Y-': low[1], 'Y+': dims[1] - high[1] }, width = Object.values(margins).reduce((sum, n) => sum + n, 0) / 4;
+  return { width_mm: width, margins_mm: margins, uncertainty_mm: Math.max(1, calibration.uncertainty.localization_mm || 0), rect: [...low, ...high] };
+}
+
 export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   const dims = dimensions?.map(Number), drawnFrame = rectangularDrawingFrame(image), grooved = /\bCANAL\b/.test(String(rawCells?.[26] || ''));
   const { frame: rectangularFrame, groove } = grooved ? splitGrooveBorder(drawnFrame) : { frame: drawnFrame, groove: null };
@@ -649,7 +656,10 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
       width:null,depth:null,through:null,end_style:null,estimated:true,state:'pending',confirmed:{},
       pending_parameters:['interpretation','face','section','depth'],source:source(blob,'raster_diagonal_line')});
   }
-  const profiles = internalDrawingProfiles(image, r, stroke).filter(blob => !marks.some(mark => {
+  // Moldura (Gallardo, provençal): retângulo com a mesma folga dos quatro lados. Vira medida do quadro, não furo.
+  const ring = profile.path.length === 4 ? innerDrawingFrame(image, r, stroke, calibration.mm_per_pixel) : null, innerFrame = ring && framePart(ring, calibration, dims);
+  const framed = Boolean(innerFrame) && /\b(?:GALLARDO|PROVENCAL|TREVISO|MOLDURA)\b/i.test(String(rawCells?.[11] || ''));
+  const profiles = internalDrawingProfiles(image, r, stroke).filter(blob => !(framed && blob.x >= ring.x0 && blob.y >= ring.y0 && blob.x + blob.w <= ring.x1 + 1 && blob.y + blob.h <= ring.y1 + 1 && blob.w * blob.h > (ring.x1 - ring.x0) * (ring.y1 - ring.y0) * .7) && !marks.some(mark => {
     const region = mark.source.pixel_region;
     if (blob.x >= region.x - stroke && blob.y >= region.y - stroke && blob.x + blob.w <= region.x + region.width + stroke && blob.y + blob.h <= region.y + region.height + stroke) return true;
     // O branco que sobra ao lado de um rasgo de borda a borda é a própria chapa, não um rebaixo.
@@ -689,10 +699,10 @@ export function reconstructDrawing(image, rawCells, dimensions, options = {}) {
   calibration.dimension_conflicts = conflicts;
   // A conflicting occurrence cannot borrow another set of scales silently.
   if (conflicts.length) return { ...base, calibration: { ...calibration, status: 'conflict', reason: 'Medidas cadastradas divergem da linha exata do PCP.' }, profile: null };
-  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain, alignment,
+  return { ...base, edge_marks: edgeMarks, holes, annotations: [...holes, ...edgeHoles, ...marks, ...profiles], axis: calibration.horizontal_axis, grain, alignment, inner_frame: innerFrame,
     // Borda do perfil puxador: o lado que o Promob desenha com o traço grosso.
     handle_face: result.profile_side ? drawingEdgeFaces([result.profile_side.side], calibration.horizontal_axis, calibration.rotation_degrees)[0] || null : null,
     edge_sides: edge.sides || [], uncertainty_mm: calibration.uncertainty.localization_mm,
     reason: [result.profile_side ? 'Lado do perfil puxador desenhado sem a faixa do perfil: peça completada pelas medidas do PCP nesse lado; furos medidos a partir do lado oposto.' : '',
-      holes.length || edgeHoles.length || marks.length || profiles.length ? '' : 'Nenhuma marca de usinagem identificada no desenho.'].filter(Boolean).join(' ') };
+      holes.length || edgeHoles.length || marks.length || profiles.length || framed ? '' : 'Nenhuma marca de usinagem identificada no desenho.'].filter(Boolean).join(' ') };
 }

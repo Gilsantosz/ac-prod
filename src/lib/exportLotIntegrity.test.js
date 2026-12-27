@@ -336,7 +336,7 @@ describe('PDF compacto de integridade', () => {
     expect(doc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
     for (const label of ['Branco: 6', 'Sorrento / cava Preto: 4', '001234', '70%', 'Pendentes', 'Integridade', 'Cliente']) expect(content).toContain(label);
     for (const removed of ['SEGREDO', 'MDF Sorrento', 'origem: material', 'Gargalo', 'Bloqueadas', 'Retrabalho', 'Andamento por', 'Forte', 'Simples', 'Juntos']) expect(content).not.toContain(removed);
-    expect(content).toContain('Pagina 1/');
+    expect(content).toContain('Página 1/');
     expect(doc.getNumberOfPages()).toBe(1);
   });
 
@@ -429,7 +429,7 @@ describe('PDF compacto de integridade', () => {
     expect(content).toContain('Branco: 160');
     expect(content).toContain('001234');
     expect((content.match(/Resumo de cores do lote/g) || []).length).toBeGreaterThan(1);
-    expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
+    expect(content).toContain(`Página ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
 
   it('não ocupa o cabeçalho com filtros padrão sem restrições', async () => {
@@ -462,7 +462,7 @@ describe('PDF compacto de integridade', () => {
     expect(content).toContain('FINAL-CLIENTE');
     expect(content).toContain('continua');
     expect(content).not.toContain('dispensável');
-    expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
+    expect(content).toContain(`Página ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
 
   it('prepara o PDF para visualização sem iniciar download nem criar URL', async () => {

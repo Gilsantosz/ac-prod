@@ -3,7 +3,7 @@ import { Barcode, CheckCircle2, Keyboard, Loader2, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { PRODUCTION_SCAN_LENGTH } from '@/lib/productionScanCode';
+import { parseProductionScanCode, PRODUCTION_SCAN_LENGTH } from '@/lib/productionScanCode';
 
 const ProductionTagInput = forwardRef(function ProductionTagInput({
   mode,
@@ -23,8 +23,12 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
   const styled = variant !== 'default';
   const compact = variant === 'compact';
   const manual = mode === 'manual';
+  const parsed = parseProductionScanCode(value);
+  // Código gerado (MARCENARIA-...) é lido inteiro; o contador de 8 dígitos
+  // vale só para a numeração física.
+  const generated = parsed.kind === 'generated';
   const digitCount = String(value || '').length;
-  const complete = digitCount === PRODUCTION_SCAN_LENGTH;
+  const complete = parsed.valid;
 
   useEffect(() => {
     if (!manual || !value) setConfirmed(false);
@@ -37,7 +41,7 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
   };
 
   const helperText = useMemo(() => {
-    if (manual) return `Digite exatamente ${PRODUCTION_SCAN_LENGTH} dígitos e confirme a identificação.`;
+    if (manual) return `Digite os ${PRODUCTION_SCAN_LENGTH} dígitos ou o código MARCENARIA- da etiqueta e confirme a identificação.`;
     if (capturedCount > 0) return `${capturedCount} leitura(s) capturada(s) localmente e aguardando confirmação do servidor.`;
     if (compact) return 'Use o scanner físico para registrar a próxima peça.';
     return `A coleta é disparada automaticamente no ${PRODUCTION_SCAN_LENGTH}º dígito — não é necessário pressionar Enter.`;
@@ -61,9 +65,10 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
           onBlur={onBlur}
           placeholder={placeholder}
           autoComplete="off"
-          inputMode="numeric"
+          inputMode={manual ? 'text' : 'numeric'}
+          autoCapitalize="characters"
+          spellCheck={false}
           enterKeyHint="done"
-          pattern="[0-9]*"
           disabled={!ready || (manual && loading)}
           className="lf-production-input h-16 rounded-lg border-2 border-primary/50 bg-background pl-14 pr-24 text-base font-semibold tracking-[0.12em] focus:border-primary sm:h-20 sm:text-xl"
           aria-label="Identificação produtiva"
@@ -76,7 +81,9 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
         }`}>
           {styled && !digitCount && !manual
             ? `${PRODUCTION_SCAN_LENGTH} dígitos`
-            : <>{digitCount}/{PRODUCTION_SCAN_LENGTH}</>}
+            : generated
+              ? 'Etiqueta'
+              : <>{digitCount}/{PRODUCTION_SCAN_LENGTH}</>}
         </span>
       </div>
 
@@ -97,7 +104,7 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
         <>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
             <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="h-4 w-4 accent-[hsl(var(--primary))]" />
-            Confirmo que conferi os 8 dígitos informados.
+            Confirmo que conferi o código informado.
           </label>
           <Button type="submit" disabled={!ready || loading || !complete || !confirmed} className="h-11 w-full gap-2 sm:w-auto">
             {loading ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}

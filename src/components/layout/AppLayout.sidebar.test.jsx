@@ -38,8 +38,13 @@ const desktopMenu = () => screen.getByRole('complementary', { name: 'Navegação
 const group = name => within(desktopMenu()).getByRole('button', { name, exact: true });
 const openDesktop = () => fireEvent.mouseEnter(desktopMenu());
 const search = () => within(desktopMenu()).getByRole('searchbox', { name: 'Buscar no menu' });
-const expanded = () => expect(screen.getByTestId('desktop-sidebar-slot')).toHaveClass('w-[296px]');
-const collapsed = () => expect(screen.getByTestId('desktop-sidebar-slot')).toHaveClass('w-[64px]');
+// O menu abre por cima da página: só ele muda de largura, o espaço reservado fica em 64 px.
+const expectMenuWidth = width => {
+  expect(desktopMenu()).toHaveClass(width);
+  expect(screen.getByTestId('desktop-sidebar-slot')).toHaveClass('w-[64px]');
+};
+const expanded = () => expectMenuWidth('w-[296px]');
+const collapsed = () => expectMenuWidth('w-[64px]');
 
 beforeEach(() => {
   state.user = { id: 'admin-1', role: 'admin', name: 'Pessoa de teste', permissions: {} };

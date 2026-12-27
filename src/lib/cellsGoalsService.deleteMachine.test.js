@@ -4,7 +4,7 @@ const state = vi.hoisted(() => ({ result: null, calls: [] }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: (table) => ({
   delete: () => ({ eq: (column, value) => ({ select: async () => { state.calls.push([table, column, value]); return state.result; } }) }),
 }) } }));
-const { deleteWorkstation } = await import('./cellsGoalsService');
+const { deleteCell, deleteWorkstation } = await import('./cellsGoalsService');
 
 beforeEach(() => { state.calls = []; });
 
@@ -31,5 +31,17 @@ describe('deleteWorkstation', () => {
   it('repassa os outros erros', async () => {
     state.result = { data: null, error: { code: '42501', message: 'WORKSPACE_WRITE_DENIED' } };
     await expect(deleteWorkstation('m1')).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('deleteCell', () => {
+  it('célula em uso volta com os motivos do banco', async () => {
+    state.result = { data: null, error: { code: '23503', hint: 'CELL_IN_USE', details: '["machines","operators"]', message: 'x' } };
+    await expect(deleteCell('c1')).rejects.toMatchObject({ name: 'CellInUseError', reasons: ['machines', 'operators'] });
+    expect(state.calls).toEqual([['cells', 'id', 'c1']]);
+  });
+  it('célula sem uso é excluída', async () => {
+    state.result = { data: [{ id: 'c1' }], error: null };
+    await expect(deleteCell('c1')).resolves.toBe(true);
   });
 });

@@ -26,9 +26,9 @@ export async function fetchOperators() {
     .select(`
       *,
       primary_cell:cells!primary_cell_id(id, name),
-      primary_machine:production_machines!primary_machine_id(id, name),
+      primary_machine:production_machines!primary_machine_id(id, name, active),
       cell_assignments:operator_cell_assignments(cell_id, is_primary, active, cells(name)),
-      machine_assignments:operator_machine_assignments(machine_id, is_primary, active, production_machines(name))
+      machine_assignments:operator_machine_assignments(machine_id, is_primary, active, production_machines(name, active))
     `)
     // Operadores excluídos ficam arquivados (histórico preservado) e saem da lista.
     // "Desativar" também grava deactivated_at, então o arquivo é reconhecido pelo login

@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { savePeopleControlVacation } from '@/lib/peopleControlService';
 import { vacationDuration, vacationEnd, isImportedVacationSchedule, scheduleDate } from '@/lib/vacationSchedule';
-import { vacationTeamPreview } from '@/lib/vacationTeamPreview';
+import { ownVacationOverlap, vacationTeamPreview } from '@/lib/vacationTeamPreview';
 import PeopleVacationDates from './PeopleVacationDates';
 import PeopleVacationAbono from './PeopleVacationAbono';
 import PeopleVacationShare from './PeopleVacationShare';
@@ -60,6 +60,7 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
   const decided = ['approved', 'in_progress', 'completed'].includes(record?.status);
   const preview = useMemo(() => vacationTeamPreview(workspace.data, { employeeId, start, end, excludeId: record?.id || null }),
     [workspace.data, employeeId, start, end, record?.id]);
+  const overlap = useMemo(() => ownVacationOverlap(workspace.data, { employeeId, start, end, excludeId: record?.id || null }), [workspace.data, employeeId, start, end, record?.id]);
   const call = async (key, payload, expectedRevision) => {
     const fingerprint = JSON.stringify([payload, expectedRevision]);
     if (request.current[key]?.fingerprint !== fingerprint) request.current[key] = { fingerprint, id: crypto.randomUUID() };
@@ -68,9 +69,10 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
   const submit = async (event, mode = 'plan') => {
     event?.preventDefault();
     if (saving) return;
-    if (!employeeId || !end) return setError('Selecione o colaborador, a data inicial e a quantidade de dias (1 a 61).');
-    if (selling && (!Number.isInteger(Number(abonoDays)) || Number(abonoDays) < 1 || Number(abonoDays) > 10)) return setError('Informe a quantidade de dias para venda, de 1 a 10.');
     const datesChanged = !record || record.start_date !== start || record.end_date !== end || Number(record.abono_days || 0) !== (selling ? Number(abonoDays) : 0);
+    if (!employeeId || !end) return setError('Selecione o colaborador, a data inicial e a quantidade de dias (1 a 61).');
+    if (mode !== 'cancel' && overlap && datesChanged) return setError(`Este colaborador já tem férias de ${scheduleDate(overlap.start_date)} a ${scheduleDate(overlap.end_date)}. Mude as datas ou edite as férias que já existem.`);
+    if (selling && (!Number.isInteger(Number(abonoDays)) || Number(abonoDays) < 1 || Number(abonoDays) > 10)) return setError('Informe a quantidade de dias para venda, de 1 a 10.');
     if (imported && (mode !== 'approve' || datesChanged) && reason.trim().length < 10) return setError('Escolha um motivo da correção ou descreva com pelo menos 10 caracteres.');
     const base = { employee_id: employeeId, start_date: start, end_date: end, abono_days: selling ? Number(abonoDays) : 0,
       control_confirmed: mode === 'approve' || imported || decided || record?.control_confirmed === true, ...(record ? { id: record.id } : {}) };
@@ -101,6 +103,7 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
         <div className="space-y-2">{!record && <><Label htmlFor="control-person-search">Buscar nome ou matrícula</Label><Input id="control-person-search" value={search} onChange={event => setSearch(event.target.value)} /></>}
         <Label htmlFor="control-person">Colaborador</Label><select id="control-person" value={employeeId} onChange={event => setEmployeeId(event.target.value)} className="people-field" required disabled={saving || !!record}><option value="">Selecione o colaborador</option>{people.filter(row => row.id === employeeId || `${row.name} ${row.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(row => <option key={row.id} value={row.id}>{row.name}{row.corporate_id ? ` · ${row.corporate_id}` : ''}</option>)}</select></div>
         <PeopleVacationDates start={start} days={days} onChange={(date, count) => { setStart(date); setDays(count); setError(''); }} disabled={saving} prefix="control" />
+        {overlap && <p role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm"><strong>Datas repetidas.</strong> {people.find(row => row.id === employeeId)?.name || 'Este colaborador'} já tem férias de {scheduleDate(overlap.start_date)} a {scheduleDate(overlap.end_date)}.</p>}
         <VacationTeamPreview preview={preview} />
         <details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-semibold">Venda de dias (opcional)</summary><div className="mt-3">
           <PeopleVacationAbono selling={selling} days={abonoDays} prefix="control" disabled={saving} onSellingChange={value => { setSelling(value); setAbonoDays(''); setError(''); }} onDaysChange={value => { setAbonoDays(value); setError(''); }} />

@@ -1125,7 +1125,11 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(metric("Linha do turno")).toContainText("Gargalo: Colagem de borda");
     await expect(metric("Perda por ausências")).toContainText("625");
     await expect(metric("Máquinas descobertas")).toContainText("1 de 2");
-    await expect(page.getByRole("table", { name: "Máquinas do turno" }).getByRole("row")).toHaveCount(3);
+    // O painel abre só com o que pede atenção; "Todas" mostra as duas máquinas do turno.
+    const machineRows = page.getByRole("table", { name: "Máquinas do turno" }).getByRole("row");
+    await expect(machineRows).toHaveCount(2);
+    await page.getByRole("group", { name: "Quais máquinas mostrar" }).getByRole("button", { name: /Todas/ }).click();
+    await expect(machineRows).toHaveCount(3);
     await captureDesign(page, "capacity");
     for (const [label, extension] of [["PDF — Relatório", "pdf"], ["Excel — Relatório editável", "xlsx"], ["CSV — Dados brutos", "csv"]]) {
       await page.getByRole("button", { name: /Exportar/ }).click();
@@ -1135,7 +1139,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
       expect(file.suggestedFilename()).toBe(`leo-flow-${extension === "csv" ? "dados" : "relatorio"}-capacidade-${DAY}-${DAY}.${extension}`);
       if (extension === "csv") {
         const csv = await readFile(await file.path(), "utf8");
-        expect(csv).toContain(`${DAY};T1;Coladeira sintética;Colagem de borda;Operador sintético bordo;0.75;400;taxa da máquina;1875;2500;625;Sim`);
+        expect(csv).toContain(`${DAY};T1;Coladeira sintética;Colagem de borda;Operador sintético bordo;0.75;400;taxa própria;1875;2500;625;Sim`);
       }
     }
     expect(state.writes).toHaveLength(0);

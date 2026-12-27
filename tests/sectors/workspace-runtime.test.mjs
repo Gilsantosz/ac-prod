@@ -11,3 +11,19 @@ test('write semaphore holds until response data completes',async()=>{const r=cre
 test('queue recovery uses original sector or matching legacy cell',()=>{assert.equal(pendingBelongsToSector({sector_id:a.id},b),false);assert.equal(pendingBelongsToSector({cellName:'Corte LSM'},a),true);assert.equal(pendingBelongsToSector({},a),false);});
 test('name search is an abortable read and never blocks a sector switch as a write',async()=>{const r=createSectorRuntime();r.enable();r.activate(a);let finish,signal;const pending=r.fetch('https://e.test/rest/v1/rpc/search_replacement_orders_by_name_v1',{method:'POST'},(_,init)=>new Promise(resolve=>{finish=resolve;signal=init.signal;}));r.freeze();r.activate(b);assert.equal(signal.aborted,true);finish(new Response('[]'));await assert.rejects(pending,{code:'SECTOR_CONTEXT_CHANGED'});});
 test('capacity engine reads (cap_board/cap_setup_state/...) are abortable reads, while cap writes keep the barrier',async()=>{for(const rpc of ['cap_board_v1','cap_calendar_v1','cap_simulate_v1','cap_setup_state_v1']){const r=createSectorRuntime();r.enable();r.activate(a);let finish,signal;const pending=r.fetch(`https://e.test/rest/v1/rpc/${rpc}`,{method:'POST'},(_,init)=>new Promise(resolve=>{finish=resolve;signal=init.signal;}));r.freeze();r.activate(b);assert.equal(signal.aborted,true,rpc);finish(new Response('{}'));await assert.rejects(pending,{code:'SECTOR_CONTEXT_CHANGED'});}for(const rpc of ['cap_setup_v1','cap_command_v1']){const r=createSectorRuntime();r.enable();r.activate(a);let finish;const pending=r.fetch(`https://e.test/rest/v1/rpc/${rpc}`,{method:'POST'},()=>new Promise(resolve=>{finish=resolve;}));assert.throws(()=>r.freeze(),undefined,rpc);finish(new Response('{}'));await pending;r.freeze();}});
+
+test('comparar setores: só as leituras da Capacidade pedem outro setor, e o cabeçalho interno não sai', async () => {
+  const { createSectorRuntime: create, READ_SECTOR_HEADER } = await import('../../src/lib/sectorWorkspaceRuntime.mjs');
+  const home = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-4222-8222-222222222222';
+  const runtime = create(); runtime.enable(); runtime.activate({ id: home, active: true, cells: [], accountId: 'a' });
+  const sent = [];
+  const underlying = async (url, init) => { sent.push([url, Object.fromEntries(init.headers)]); return new Response('{}'); };
+  const call = (rpc, sector) => runtime.fetch(`https://x.test/rest/v1/rpc/${rpc}`, { method: 'POST', headers: sector ? { [READ_SECTOR_HEADER]: sector } : {} }, underlying);
+  for (const rpc of ['cap_setup_state_v1', 'cap_board_v1', 'cap_board_v2', 'cap_calendar_v1', 'cap_simulate_v1']) await call(rpc, other);
+  await call('cap_board_v2');
+  assert.deepEqual(sent.map(([, headers]) => headers['x-client-info']), [...Array(5).fill(`acprod-workspace/1/${other}`), `acprod-workspace/1/${home}`]);
+  assert.ok(sent.every(([, headers]) => !(READ_SECTOR_HEADER in headers)));
+  for (const rpc of ['cap_command_v1', 'cap_setup_v1', 'cap_lot_scope_save_v1', 'admin_upsert_operator_v2']) await assert.rejects(call(rpc, other), { code: 'SECTOR_CONTEXT_CHANGED' });
+  await assert.rejects(call('cap_board_v2', 'outro'), { code: 'SECTOR_CONTEXT_CHANGED' });
+  assert.equal(sent.length, 6);
+});

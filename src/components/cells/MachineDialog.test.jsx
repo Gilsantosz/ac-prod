@@ -20,17 +20,45 @@ describe('cadastro único de máquina', () => {
     expect(machineCapacity({ id: 'x' }, cells[0], goals).configured).toBe(false);
   });
 
-  it('cadastra a máquina na célula com capacidade, mostra o efeito na meta e grava os turnos', async () => {
+  it('capacidade sem meta própria é gravada com meta 0, sem copiar a capacidade para a meta', async () => {
+    view({ defaultCell: 'Bordo' });
+    fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: 'Homag 2' } });
+    fireEvent.change(screen.getByLabelText('Unidade de produção da máquina'), { target: { value: 'metros' } });
+    fireEvent.change(screen.getByLabelText('Capacidade nominal por hora'), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText('Capacidade real por hora'), { target: { value: '120' } });
+    expect(screen.queryByRole('button', { name: /capacidade real como meta/ })).toBeNull();
+    expect(within(screen.getByRole('table', { name: 'Valores por turno da máquina' })).getAllByText('sem meta')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+    await waitFor(() => expect(mocks.goal).toHaveBeenCalledTimes(3));
+    expect(mocks.goal.mock.calls.map(([goal]) => [goal.shift, goal.target, goal.capacity, goal.nominal_capacity])).toEqual([
+      ['1º Turno', 0, 960, 1200], ['2º Turno', 0, 876, 1095], ['3º Turno', 0, 720, 900]]);
+  });
+
+  it('meta acima da capacidade mostra a falta em cada turno; a meta não muda a capacidade', () => {
+    view({ defaultCell: 'Bordo' });
+    fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: 'Homag 2' } });
+    fireEvent.change(screen.getByLabelText('Capacidade real por hora'), { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText('Meta por hora'), { target: { value: '130' } });
+    const table = screen.getByRole('table', { name: 'Valores por turno da máquina' });
+    expect(within(table).getAllByText('960')).toHaveLength(1);
+    expect(within(table).getByText('faltam 80')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Com a equipe completa, a máquina não alcança a meta no 1º Turno e no 2º Turno e no 3º Turno.');
+    fireEvent.change(screen.getByLabelText('Meta por hora'), { target: { value: '100' } });
+    expect(within(table).getByText('folga de 160')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('cadastra a máquina na célula com capacidade e meta, mostra o efeito na meta da célula e grava os turnos', async () => {
     view({ defaultCell: 'Bordo' });
     expect(screen.getByLabelText('Célula da máquina')).toHaveValue('Bordo');
     fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: 'Homag 2' } });
     fireEvent.change(screen.getByLabelText('Unidade de produção da máquina'), { target: { value: 'metros' } });
     fireEvent.change(screen.getByLabelText('Capacidade nominal por hora'), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Capacidade real por hora'), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Usar a capacidade real como meta' }));
-    expect(screen.getByLabelText('Meta por hora')).toHaveValue(120);
+    fireEvent.change(screen.getByLabelText('Meta por hora'), { target: { value: '120' } });
     const table = screen.getByRole('table', { name: 'Valores por turno da máquina' });
     expect(within(table).getAllByText('876')).toHaveLength(2);
+    expect(within(table).getAllByText('folga de 0')).toHaveLength(3);
     expect(screen.getByLabelText('Meta da célula com as máquinas')).toHaveTextContent('Meta da célula: 1º 1.760 · 2º 1.606 · 3º 1.320 metros, a soma de quem produzir no turno.');
     fireEvent.click(screen.getByLabelText('Em paralelo: usar a soma das máquinas como meta da célula'));
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
@@ -101,7 +129,7 @@ describe('cadastro único de máquina', () => {
     embalagem();
     const table = screen.getByRole('table', { name: 'Valores por turno da máquina' });
     expect(within(table).getAllByText('7,75h')).toHaveLength(2);
-    expect(within(table).getByText('Turno inativo').closest('tr')).toHaveTextContent('3º TurnoTurno inativo———');
+    expect(within(table).getByText('Turno inativo').closest('tr')).toHaveTextContent('3º TurnoTurno inativo————');
     expect(screen.getByLabelText('Meta por hora')).toHaveValue(214);
     expect(screen.getByRole('link', { name: 'Capacidade > Configurar > Turnos' })).toHaveAttribute('href', '/capacidade-turno?aba=configurar');
   });
@@ -141,5 +169,72 @@ describe('cadastro único de máquina', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('p2', expect.objectContaining({ cell_name: 'Separação' })));
     expect(mocks.goal).not.toHaveBeenCalled();
+  });
+
+  describe('repetido, sem meta e com equipe', () => {
+    const operators = [['a', 'Ana Prado'], ['b', 'Bento Sá']].map(([id, name]) => ({ id, name, shift: '1º Turno', active: true, primary_cell_id: null, primary_machine_id: null, cell_assignments: [], machine_assignments: [] }));
+    const fill = (name) => fireEvent.change(screen.getByLabelText('Máquina/Posto'), { target: { value: name } });
+
+    it('nome repetido é avisado antes de gravar e leva ao cadastro que já existe', () => {
+      const onEditExisting = vi.fn(), off = { ...machines[0], active: false };
+      view({ defaultCell: 'Bordo', machines: [off], onEditExisting });
+      fill('  HOMAG   1 ');
+      expect(screen.getByRole('alert')).toHaveTextContent('Homag 1 já está cadastrada em Bordo, fora de uso.');
+      expect(screen.getByRole('button', { name: 'Cadastrar' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Abrir e pôr em uso' }));
+      expect(onEditExisting).toHaveBeenCalledWith(off, { activate: true });
+      expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it('posto sem meta entra só com o nome e já leva a equipe', async () => {
+      const saveTeam = vi.fn(async () => ({ saved: [operators[0]], failed: [] })), onSaved = vi.fn();
+      view({ defaultCell: 'Bordo', team: { operators }, saveTeam, onSaved });
+      fill('Conferência');
+      fireEvent.click(screen.getByRole('button', { name: /Ana Prado/ }));
+      expect(screen.getByText(/sem meta própria · 1 pessoa/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+      await waitFor(() => expect(saveTeam).toHaveBeenCalledWith(expect.objectContaining({ cellId: 'bordo', machineId: 'new', add: [{ id: 'a', principal: true }], remove: [] })));
+      expect(mocks.goal).not.toHaveBeenCalled();
+      expect(mocks.toast.success).toHaveBeenCalledWith('Conferência cadastrada em Bordo. Equipe: 1 pessoa.');
+      expect(onSaved).toHaveBeenCalledWith({ team: true, cell: 'bordo' });
+    });
+
+    it('mudar o posto de célula leva a equipe dele', async () => {
+      const saveTeam = vi.fn(async () => ({ saved: [], failed: [] })), other = { ...packaging, id: 'sep', name: 'Separação', sourceName: 'Separação' };
+      const members = [{ ...operators[0], primary_machine_id: 'p2', primary_cell_id: 'emb' }, { ...operators[1], machine_assignments: [{ machine_id: 'p2', active: true }] }];
+      embalagem({ cells: [packaging, other], team: { operators: members }, saveTeam });
+      fireEvent.change(screen.getByLabelText('Célula da máquina'), { target: { value: 'Separação' } });
+      expect(screen.getByText(/A equipe \(2 pessoas\) vai junto/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+      await waitFor(() => expect(saveTeam).toHaveBeenCalledWith(expect.objectContaining({ cellId: 'sep', machineId: 'p2', add: [{ id: 'a', principal: true }, { id: 'b', principal: false }] })));
+    });
+
+    it('posto fora de uso é salvo sem mexer na equipe', async () => {
+      const saveTeam = vi.fn(), member = { ...operators[0], primary_machine_id: 'p2', primary_cell_id: 'emb' };
+      embalagem({ cells: [packaging, { ...packaging, id: 'sep', name: 'Separação', sourceName: 'Separação' }], team: { operators: [member] }, saveTeam });
+      fireEvent.click(screen.getByRole('switch', { name: 'Em uso' }));
+      fireEvent.change(screen.getByLabelText('Célula da máquina'), { target: { value: 'Separação' } });
+      expect(screen.getByText(/ligue “Em uso” para montar a equipe/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('p2', expect.objectContaining({ active: false })));
+      expect(saveTeam).not.toHaveBeenCalled();
+    });
+
+    it('se parte da equipe falhar, o posto fica salvo, a janela explica e salvar de novo não duplica', async () => {
+      const saveTeam = vi.fn().mockResolvedValueOnce({ saved: [operators[0]], failed: [{ operator: operators[1], message: 'Este colaborador é de outra equipe.' }] }).mockResolvedValueOnce({ saved: [operators[1]], failed: [] });
+      const onOpenChange = vi.fn();
+      view({ defaultCell: 'Bordo', team: { operators }, saveTeam, onOpenChange });
+      fill('Conferência');
+      fireEvent.click(screen.getByRole('button', { name: /Ana Prado/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Bento Sá/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Conferência foi salva, mas a equipe ficou incompleta. Bento Sá: Este colaborador é de outra equipe.');
+      expect(onOpenChange).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+      await waitFor(() => expect(saveTeam).toHaveBeenCalledTimes(2));
+      expect(saveTeam.mock.calls[1][0].add).toEqual([{ id: 'b', principal: true }]);
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+      expect(mocks.update).toHaveBeenCalledWith('new', expect.objectContaining({ name: 'Conferência' }));
+    });
   });
 });

@@ -169,7 +169,7 @@ describe('PDF da consulta com os filtros da página', () => {
     for (const { bounds } of mocks.drawings) {
       expect(bounds.x).toBe(158); expect(bounds.y + bounds.height).toBeLessThanOrEqual(278.01);
     }
-    expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
+    expect(content).toContain(`Página ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
 
   it('renders every official CSV product and quantity with source provenance without inventing physical barcodes', async () => {

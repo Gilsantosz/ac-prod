@@ -1,3 +1,5 @@
+import { friendlyErrorMessage } from '@/lib/friendlyErrors';
+import { withoutThousands } from '@/lib/brNumber';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -27,7 +29,7 @@ export default function MachineGoalEditor({ canEdit = false }) {
   const current = useMemo(() => effectiveMachineGoals(goals, today()), [goals]);
   const names = useMemo(() => new Map(machines.map((machine) => [machine.id, machine])), [machines]);
   const change = (field) => (event) => setForm((value) => {
-    const next = { ...value, [field]: event.target.value };
+    const next = { ...value, [field]: event.target.type === 'number' ? withoutThousands(event.target.value) : event.target.value };
     if (field === 'machine_id') {
       const machine = names.get(event.target.value);
       next.metric_unit = normalizeProductionUnit(machine?.metric_unit, value.metric_unit);
@@ -50,13 +52,13 @@ export default function MachineGoalEditor({ canEdit = false }) {
       setForm((value) => ({ ...value, target: '', capacity: '', nominal_capacity: '' }));
       await refresh();
     } catch (error) {
-      toast.error(error?.message || 'Não foi possível salvar a meta da máquina.');
+      toast.error(friendlyErrorMessage(error, 'Não foi possível salvar a meta da máquina.'));
     } finally { setSaving(false); }
   };
   const remove = async (goal) => {
     if (!canEdit) return;
     try { await deleteMachineGoal(goal.id); toast.success('Revisão removida.'); await refresh(); }
-    catch (error) { toast.error(error?.message || 'Não foi possível remover a meta.'); }
+    catch (error) { toast.error(friendlyErrorMessage(error, 'Não foi possível remover a meta.')); }
   };
 
   return <Card className="space-y-4 p-4 sm:p-5" aria-label="Metas por máquina">

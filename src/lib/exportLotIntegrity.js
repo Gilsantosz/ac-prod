@@ -394,7 +394,7 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
     doc.line(margin, pageH - 11, margin + width, pageH - 11);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...REPORT_BRAND.muted);
     doc.text('Leo Madeiras | Leo Flow', margin, pageH - 7);
-    doc.text(`Pagina ${page}/${pages}`, margin + width, pageH - 7, { align: 'right' });
+    doc.text(`Página ${page}/${pages}`, margin + width, pageH - 7, { align: 'right' });
   }
   return doc;
 }

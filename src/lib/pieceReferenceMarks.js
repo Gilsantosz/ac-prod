@@ -32,7 +32,7 @@ export function buildReferenceMarks(references, resources) {
       const quad = reference.outline ? () => {} : points => { const geometry = new THREE.BufferGeometry().setFromPoints([0, 1, 2, 0, 2, 3].map(i => vector(points[i]))); solid(geometry, color, .28); };
       quad([a, b, c, d].map(p => [p[0], p[1], p[2] + .3])); quad([a, b, back(b), back(a)]);
       line([a, b, c, d], color, { dashed: reference.dashed, loop: true });
-    } else if (reference.kind === 'line') line(reference.points, color);
+    } else if (reference.kind === 'line') line(reference.points, color, { dashed: reference.dashed });
     else if (reference.kind === 'outline') line(reference.points, color, { dashed: true, loop: true });
     else if (reference.kind === 'arrow') { line(reference.points, color); line([reference.from, reference.to], color); cone(reference.to, reference.from, reference.size, color); }
     else if (reference.kind === 'grain') { const [a, b] = reference.points; line([a, b], color); cone(a, b, reference.size, color); cone(b, a, reference.size, color); }

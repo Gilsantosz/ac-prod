@@ -11,8 +11,12 @@ export function slabGeometryFor(layer, dimensions) {
     return new THREE.ExtrudeGeometry(bars, { depth: layer.thickness, bevelEnabled: false, steps: 1 }).translate(-dimensions[0] / 2, -dimensions[1] / 2, -layer.thickness / 2);
   }
   const size = layer.size || [dimensions[0], dimensions[1]], shape = outline([[0, 0], [size[0], 0], size, [0, size[1]]]);
-  const path = layer.frame ? windowPath(size, layer.frame, 1) : null;
-  if (path) shape.holes.push(new THREE.Path(path.map(point => new THREE.Vector2(...point))));
+  // Com `cells`, travessas da largura das tiras dividem o vão em partes iguais.
+  const cells = layer.frame ? layer.cells || 1 : 0, step = cells ? (size[0] - layer.frame) / cells : 0;
+  for (let i = 0; i < cells; i++) {
+    const path = windowPath([step + layer.frame, size[1]], layer.frame, 1);
+    if (path) shape.holes.push(new THREE.Path(path.map(([x, y]) => new THREE.Vector2(x + i * step, y))));
+  }
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: layer.thickness, bevelEnabled: false, steps: 1 });
   return geometry.translate(-size[0] / 2, -size[1] / 2, -layer.thickness / 2);
 }

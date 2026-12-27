@@ -2,7 +2,7 @@ import { filterProductionOrigin } from '@/lib/productionOrigin';
 import { getProductionMetricRule } from '@/lib/productionUnitRules';
 import { supabase } from '@/lib/supabaseClient';
 import { calculateComparisonPeriod, normalizeReportPeriod } from '@/lib/reports/reportPeriodComparison';
-import { fetchGoalProgressContext } from '@/lib/goalProgress';
+import { applyMachineGoals, fetchMachineAwareGoals } from '@/lib/machineGoalContext';
 import { normalizeDashboardProduction } from '@/lib/dashboardGoalAnalysis';
 
 export const PRODUCTION_REPORT_PAGE_SIZE = 1_000;
@@ -15,7 +15,7 @@ const PRODUCTION_REPORT_COLUMNS = [
 const GOAL_ANALYSIS_COLUMNS = [
   PRODUCTION_REPORT_COLUMNS, 'id', 'lot_id', 'client_event_id',
   'pieces_quantity', 'sheet_count', 'edge_meters', 'covers_quantity',
-  'realized_quantity', 'planned_capacity', 'planned_target', 'operation_name',
+  'realized_quantity', 'planned_capacity', 'planned_target', 'operation_name,machine_id,machine_name',
 ].join(',');
 
 export function normalizeProductionReportEntry(row = {}) {
@@ -89,7 +89,7 @@ export async function fetchProductionReportSnapshot({
   const [rawRows, goalContext] = await Promise.all([
     fetchProductionEntriesPaged({ from: queryFrom, to: normalizedPeriod.to,
       snapshotAt, filters, maxRows, includeGoalContext }),
-    includeGoalContext ? fetchGoalProgressContext(queryFrom, normalizedPeriod.to) : null,
+    includeGoalContext ? fetchMachineAwareGoals(queryFrom, normalizedPeriod.to) : null,
   ]);
   const rows = filterProductionOrigin(includeGoalContext ? normalizeDashboardProduction(rawRows) : rawRows, filters.origin);
   const entries = rows.filter(entry => entry.date >= normalizedPeriod.from && entry.date <= normalizedPeriod.to);
@@ -98,6 +98,6 @@ export async function fetchProductionReportSnapshot({
   return {
     generatedAt: snapshotAt, period: normalizedPeriod, comparisonPeriod,
     filters: { ...filters }, entries, comparisonEntries, fetchedRowCount: rawRows.length,
-    ...(includeGoalContext ? { goalContext: { ...goalContext, status: 'ready' } } : {}),
+    ...(includeGoalContext ? { goalContext: { ...applyMachineGoals(goalContext, rows, { from: queryFrom, to: normalizedPeriod.to }), status: 'ready' } } : {}),
   };
 }

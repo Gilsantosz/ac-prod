@@ -16,7 +16,7 @@ Portões automáticos: erros de console 0 · avisos 0 · rede 5xx 0
                      layout quebrado 3 (corrigidos) · axe-core não rodado
 
 Achados: Crítico 0 · Alto 3 · Médio 4 · Baixo 3
-Corrigidos nesta sessão: 7 · Pendentes (decisão de design): 3
+Corrigidos nesta sessão: 7 · Corrigidos em 26/12/2026: 2 (M3, M4) · Pendentes: 1 (B3)
 
 TOP 5 (impacto × facilidade):
   1. A1 Kanban sem estilo na navegação por etapas. Tela mais usada no chão
@@ -86,22 +86,20 @@ TOP 5 (impacto × facilidade):
 - **Correção:** a área de toque foi ampliada para cerca de 36 px com um pseudo-elemento
   invisível, sem mudar o visual.
 
-### M3 · Médio · Layout: Reposição no tablet: filtros empilhados empurram a fila — pendente
+### M3 · Médio · Layout: Reposição no tablet: filtros empilhados empurram a fila ✓ corrigido (26/12/2026)
 - **Tela:** `/reposicao` em 768 px.
 - **Observado:** Status, Prioridade e Prazo ocupam uma linha inteira cada, e a primeira
   solicitação só aparece depois de mais de uma tela de rolagem.
-- **Proposta:** filtros em 2 ou 3 colunas a partir de 640 px, ou recolhidos em
-  "Mais filtros".
+- **Correção:** a partir de 640 px, a pesquisa fica numa linha e os filtros dividem a
+  seguinte (3 na fila ativa, 4 no histórico). O bloco cai de 300 para 144 px de altura.
 
-### M4 · Médio · Navegação: barra lateral empurra o conteúdo ao passar o mouse — pendente (decisão)
+### M4 · Médio · Navegação: barra lateral empurra o conteúdo ao passar o mouse ✓ corrigido (26/12/2026)
 - **Tela:** todas, no desktop.
 - **Observado:** a barra vai de 64 para 296 px e empurra a área principal (de 1376 para
   1144 px). Títulos quebram, cards se reorganizam e aparece uma barra de rolagem
   horizontal durante a animação.
-- **Por que está pendente:** o comportamento é intencional e coberto por testes e2e
-  (`tests/e2e/sidebar-navigation.spec.js`). A proposta é a barra abrir **por cima** do
-  conteúdo (sobreposição com sombra) e manter o espaço reservado em 64 px. Isso exige
-  atualizar esses testes.
+- **Correção:** a barra abre **por cima** do conteúdo, com sombra, e o espaço reservado
+  fica sempre em 64 px. Os testes e2e agora exigem que a página não se mova.
 
 ### B1 · Baixo · Visual: filtro de lote dos Alertas com fonte monoespaçada ✓ corrigido
 - `OperationalAlertsPanel.jsx`: remove o `font-mono`, que destoava dos outros quatro
@@ -135,4 +133,3 @@ quando os dados estão certos. Com essas pontas presas, a próxima melhoria de c
 1. Grupos Gestão, Pessoas e Admin.
 2. axe-core por página e as 11 situações de estresse, num ambiente de teste
    (prévia da branch) para poder salvar e enviar sem tocar em dados reais.
-3. Decidir M4 (barra lateral sobreposta) e M3 (filtros da Reposição).

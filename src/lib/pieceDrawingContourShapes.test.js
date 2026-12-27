@@ -162,3 +162,23 @@ describe('porta com perfil puxador', () => {
     expect(library.pending).toBe(0);
   });
 });
+
+describe('quadro de dentro (moldura de 6 mm da Gallardo)', () => {
+  const dims = [816, 406, 6], outline = [[0, 0], [816, 0], [816, 406], [0, 406]];
+  const inner = (x0, y0, x1, y1) => ({ paint, pixel }) => {
+    const [ax, by] = pixel([x0, y0]), [bx, ay] = pixel([x1, y1]);
+    paint((x, y) => x >= ax - 2 && x < bx + 2 && y >= ay - 2 && y < by + 2 && !(x >= ax + 2 && x < bx - 2 && y >= ay + 2 && y < by - 2), [ax - 3, ay - 3, bx + 3, by + 3]);
+  };
+  const cells = name => { const raw = Array(34).fill(''); raw[5] = '816'; raw[6] = '406'; raw[7] = '6'; raw[11] = name; return raw; };
+  const read = (extra, name = 'PAINEL GALLARDO LEGER 6MM 816X406X6X406MM') => reconstructDrawing(promobDrawing({ dims, scale: .8, stroke: 4, outline, extra }), cells(name), dims);
+
+  it('mede a moldura igual nos quatro lados, com erro de até 2 mm', () => {
+    const { inner_frame: frame } = read(inner(70, 70, 746, 336));
+    expect(frame.width_mm).toBeGreaterThan(68); expect(frame.width_mm).toBeLessThan(72);
+    expect(Math.max(...Object.values(frame.margins_mm)) - Math.min(...Object.values(frame.margins_mm))).toBeLessThan(3);
+  });
+  it('chapa lisa e recorte fora do centro não são quadro', () => {
+    expect(read(null).inner_frame ?? null).toBeNull();
+    expect(read(inner(70, 70, 500, 200)).inner_frame ?? null).toBeNull();
+  });
+});

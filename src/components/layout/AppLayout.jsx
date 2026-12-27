@@ -193,7 +193,7 @@ function AppShell() {
       <div ref={workspaceRef} className="leoflow-workspace relative flex h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full overflow-clip bg-background" data-theme={theme}>
         <div ref={swipeIndicatorRef} aria-hidden="true" data-testid="swipe-back-indicator" data-ready="false" style={{ opacity: 0, transform: 'translate(-56px, -50%)' }} className="pointer-events-none fixed left-0 top-1/2 z-[70] flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-lg transition-colors data-[ready=true]:border-primary data-[ready=true]:bg-primary data-[ready=true]:text-primary-foreground"><ArrowLeft className="h-5 w-5" /></div>
         {!kiosk && desktopNavigation && (
-          <div className={cn('relative z-30 hidden h-full shrink-0 md:block', expanded ? 'w-[296px]' : 'w-[64px]')} data-testid="desktop-sidebar-slot">
+          <div className="relative z-40 hidden h-full w-[64px] shrink-0 md:block" data-testid="desktop-sidebar-slot">
             <aside
               ref={sidebarRef}
               aria-label="Navegação principal"
@@ -212,7 +212,7 @@ function AppShell() {
               onKeyDown={event => {
                 if (event.key === 'Escape' && !search && !profileOpen) { event.preventDefault(); closeAfterNavigate(); }
               }}
-              className="leoflow-navigation relative flex h-full w-full flex-col overflow-hidden border-r border-border/70 bg-card shadow-sm"
+              className={cn('leoflow-navigation absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-border/70 bg-card', expanded ? 'w-[296px] shadow-2xl' : 'w-[64px] shadow-sm')}
             >
               <Link to="/" onClick={closeAfterNavigate} title="Leo Flow" aria-label="Leo Flow" className={cn('flex h-[72px] shrink-0 items-center gap-3 border-b border-border/60 transition-colors hover:bg-secondary/50', expanded ? 'px-5' : 'justify-center')}>
                 <NavigationLogo />

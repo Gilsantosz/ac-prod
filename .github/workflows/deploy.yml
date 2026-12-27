@@ -133,6 +133,7 @@ jobs:
           node tests/database/dashboard-cache-ttl.test.mjs
           node tests/database/production-machine-goals.test.mjs
           node tests/database/machine-delete-guard.test.mjs
+          node tests/database/cell-delete-guard.test.mjs
           node tests/database/shift-center-context.test.mjs
           node tests/database/manual-report-machine-match.test.mjs
           node tests/durable-file-jobs/promob-policy-initplans.mjs

@@ -16,6 +16,7 @@ function DirectoryTable({
   label,
   onEdit,
   compact = false,
+  filtering = false,
   onSelect
 }) {
   const [page, setPage] = useState(1);
@@ -33,7 +34,7 @@ function DirectoryTable({
               }}>{title}</button></th>)}{onEdit && <th><span className="sr-only">Ações</span></th>}</tr></thead><tbody>{shown.map(row => <tr key={row.id} data-selected={row.id === selected}><td><button className="b3-row-selector" type="button" aria-pressed={row.id === selected} onClick={() => {
                 setSelected(row.id);
                 onSelect?.(row.id);
-              }}>{columns[0][2] ? columns[0][2](row) : row[columns[0][0]] || '—'}</button></td>{columns.slice(1).map(([key,, render]) => <td key={key}>{render ? render(row) : row[key] || '—'}</td>)}{onEdit && <td><DismissibleDetails className="b3-row-menu"><summary aria-label={`Ações de ${row.name || row.id}`}><MoreVertical className="size-4" /></summary><Button variant="ghost" onClick={() => onEdit(row)}><Pencil className="size-4" />Editar {row.name || 'registro'}</Button></DismissibleDetails></td>}</tr>)}</tbody></table>{!rows.length && <p className="b3-reference-empty">Nenhum registro corresponde aos filtros.</p>}</div><ReferencePager count={rows.length} page={current} pageSize={pageSize} onPageChange={setPage} label={label.toLocaleLowerCase('pt-BR')} /></>;
+              }}>{columns[0][2] ? columns[0][2](row) : row[columns[0][0]] || '—'}</button></td>{columns.slice(1).map(([key,, render]) => <td key={key}>{render ? render(row) : row[key] || '—'}</td>)}{onEdit && <td><DismissibleDetails className="b3-row-menu"><summary aria-label={`Ações de ${row.name || row.id}`}><MoreVertical className="size-4" /></summary><Button variant="ghost" onClick={() => onEdit(row)}><Pencil className="size-4" />Editar {row.name || 'registro'}</Button></DismissibleDetails></td>}</tr>)}</tbody></table>{!rows.length && <p className="b3-reference-empty">{filtering ? 'Nenhum registro corresponde à busca ou à unidade escolhida.' : onEdit ? 'Nada cadastrado ainda. Use o botão Novo para começar.' : 'Nada cadastrado ainda.'}</p>}</div><ReferencePager count={rows.length} page={current} pageSize={pageSize} onPageChange={setPage} label={label.toLocaleLowerCase('pt-BR')} /></>;
 }
 export default function PeopleReferences({
   workspace,
@@ -96,7 +97,7 @@ export default function PeopleReferences({
     const createLabel = {
       employers: 'Novo empregador',
       calendars: 'Novo calendário',
-      skills: 'Competência',
+      skills: 'Nova competência',
       approvals: 'Configurar homologação e aprovações'
     }[key];
     return <section className={`b3-reference-panel ${compact ? 'b3-reference-panel-compact' : 'b3-reference-panel-main'}`} key={key} aria-label={title} role={compact ? undefined : 'tabpanel'} id={compact ? undefined : `people-reference-panel-${key}`} aria-labelledby={compact ? undefined : `people-reference-tab-${key}`}>
@@ -106,7 +107,7 @@ export default function PeopleReferences({
           entity: entity(key),
           record: selectedRow
         })}><Pencil className="size-4" />Editar</Button>}</header>
-      {key === 'approvals' && !compact ? configuration : <DirectoryTable key={`${key}:${search}:${unit}:${compact}`} rows={rows[key]} columns={columns[key]} label={title} compact={compact} onSelect={id => setSelected(value => ({
+      {key === 'approvals' && !compact ? configuration : <DirectoryTable key={`${key}:${search}:${unit}:${compact}`} rows={rows[key]} columns={columns[key]} label={title} compact={compact} filtering={Boolean(search.trim()) || unit !== 'all'} onSelect={id => setSelected(value => ({
         ...value,
         [key]: id
       }))} onEdit={editable(key) && key !== 'approvals' ? row => onEdit({

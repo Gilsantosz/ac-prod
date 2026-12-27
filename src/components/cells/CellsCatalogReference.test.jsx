@@ -33,4 +33,13 @@ describe('lista de células: metas', () => {
     const menu = screen.getByLabelText(`Ações da máquina ${name}`).closest('details');
     expect(within(menu).getByText('Excluir máquina')).toHaveAccessibleName(`Excluir máquina ${name} em Marcenaria`);
   });
+
+  it('mostra quem trabalha no posto e abre o cadastro para incluir gente', () => {
+    const onEditMachine = vi.fn(), post = machine('m1', 'Bancada 1', 'Marcenaria'), empty = machine('m2', 'Bancada 2', 'Marcenaria');
+    const operators = [{ id: 'a', name: 'Ana Prado', shift: '1º Turno', active: true, primary_machine_id: 'm1' }, { id: 'b', name: 'Bento Sá', shift: '1º Turno', active: true, primary_machine_id: 'm9', machine_assignments: [{ machine_id: 'm1', active: true }] }];
+    show({ cells, goals, machines: [post, empty], operators, canEditTeam: true, onEditMachine });
+    expect(screen.getByRole('button', { name: /^Equipe de Bancada 1: Ana Prado, Bento Sá \(autorizado\)/ })).toHaveTextContent('1 no posto, 1 autorizada');
+    screen.getByRole('button', { name: 'Incluir equipe em Bancada 2' }).click();
+    expect(onEditMachine).toHaveBeenCalledWith(empty);
+  });
 });
