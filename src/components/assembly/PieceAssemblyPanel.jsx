@@ -48,7 +48,8 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
   const noModule = Boolean(order && !order.modules.length), moduleParts = orderParts?.length && !(noModule && wanted === 'environment' && orderParts.length < 2) ? orderParts : null;
   const [, setOperation] = useState(null);
   const single = useMemo(() => [{ piece, position: [0, 0, 0], rotation: [0, 0, 0], location: '' }], [piece]);
-  const parts = useMemo(() => (document?.validated ? document.parts : moduleParts || single).map(part => part.piece.id === piece.id ? { ...part, piece } : part), [document, moduleParts, single, piece]);
+  // Sozinha na cena, a peça fica na posição da peça isolada: o visualizador já a põe em pé.
+  const parts = useMemo(() => (document?.validated ? document.parts : moduleParts?.length === 1 ? [{ ...moduleParts[0], position: [0, 0, 0], rotation: [0, 0, 0] }] : moduleParts || single).map(part => part.piece.id === piece.id ? { ...part, piece } : part), [document, moduleParts, single, piece]);
   const showModule = Boolean(moduleParts);
   const current = parts.find(part => part.piece.id === selected) || parts[0];
   const documents = technicalByPiece || document?.technical_by_piece || {};
@@ -100,7 +101,7 @@ export function AssemblyView({ piece, document, onDetails, external = false, tec
     {moduleChoice && mode !== 'isolated' && !moduleOption.loading && !moduleOption.error && moduleOption.enabled && !moduleParts && <p role="status" className="rounded-lg border border-amber-500/30 p-2 text-sm text-amber-800 dark:text-amber-200">{!order ? 'As peças deste pedido não foram encontradas para montar o móvel.' : noModule && wanted !== 'product' ? 'Nenhum móvel foi reconhecido neste pedido: não há laterais e base com o mesmo número de item.' : wanted === 'module' ? 'Esta peça não tem uma caixa (laterais e base) identificada neste pedido. Abra "Ambiente" para vê-la junto das outras.' : 'Não há outra etiqueta deste produto no pedido.'}</p>}
     {showModule && <div role="status" className="rounded-lg border border-border p-3 text-sm">
       <p className="font-medium">{[moduleOption.key.customer_context, `pedido ${moduleOption.key.order}`, moduleOption.load && `carga ${moduleOption.load}`].filter(Boolean).join(' · ')}</p>
-      <p className="mt-1 text-muted-foreground">{wanted === 'product' ? `Produto pronto com ${measure(order.product.size.slice(0, 2))} mm e ${measure([order.product.thickness])} mm de espessura.`
+      <p className="mt-1 text-muted-foreground">{wanted === 'product' ? order.product.complete === false ? `Produto incompleto${order.product.missing ? `: falta no pedido ${order.product.missing}` : ''}. O que não tem etiqueta aparece só como ilustração.` : `Produto pronto com ${measure(order.product.size.slice(0, 2))} mm e ${measure([order.product.thickness])} mm de espessura.`
         : wanted === 'module' ? `Módulo ${order.module.number} de ${order.modules.length} · ${order.module.size} mm (largura × altura × profundidade)${order.module.fronts ? ` · ${order.module.fronts} ${order.module.fronts > 1 ? 'frentes' : 'frente'}, ${order.module.proven ? `${order.module.proven} com a medida conferindo com a caixa` : 'pelo número do item (confira)'}` : ''}${order.module.loose.length ? ` · ${order.module.loose.length} sem posição, ao lado` : ''}.`
           : noModule ? 'Portas e painéis deste pedido, em fileiras. Nenhum móvel foi reconhecido: não há laterais e base com o mesmo número de item.'
           : `${order.modules.length} ${order.modules.length === 1 ? 'módulo' : 'módulos'} deste pedido, em fileiras. O PCP não informa onde cada um fica no ambiente.`}</p>

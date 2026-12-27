@@ -52,6 +52,16 @@ describe('módulo montado na tela da peça', () => {
     expect(screen.getByText(/Separação das peças · 220 mm/)).toBeTruthy();
   });
 
+  it('com uma etiqueta só do produto, diz o que falta em vez de "Produto pronto"', async () => {
+    mocks.order.mockImplementation(async () => reply([all[0], ...all.slice(2)]));
+    const user = userEvent.setup(); mount(all[0][0]);
+    await user.click(await screen.findByRole('button', { name: 'Produto montado' }));
+    expect(await screen.findByText('Produto incompleto: falta no pedido a chapa lisa de trás. O que não tem etiqueta aparece só como ilustração.')).toBeTruthy();
+    expect(screen.queryByText(/Produto pronto/)).toBeNull();
+    // Sem giro da montagem: o visualizador já põe em pé a peça que está sozinha.
+    expect(last().parts).toHaveLength(1); expect(last().parts[0]).toMatchObject({ position: [0, 0, 0], rotation: [0, 0, 0] });
+  });
+
   it('prateleira comum não oferece Produto montado; sem caixa, explica em vez de inventar', async () => {
     const [lonely, row] = make(9, 90, 'PRATELEIRA MOVEL 600X300X15', [600, 300, 15]); mocks.rows = [row]; mocks.order.mockImplementation(async () => reply([...all.slice(2), [lonely, row]]));
     const user = userEvent.setup(); mount(lonely);
