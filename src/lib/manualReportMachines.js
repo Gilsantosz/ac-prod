@@ -1,5 +1,5 @@
 import { REPORT_FIELDS, REPORT_UNITS, normalizedName } from '@/lib/manualDailyReport';
-import { getProductionUnitForCell, normalizeProductionUnit } from '@/lib/productionUnitRules';
+import { getGoalUnitForCell, getProductionUnitForCell, normalizeProductionUnit } from '@/lib/productionUnitRules';
 
 // Seções do relatório manual que são máquinas de produção. Embalagem registra
 // totais (peças, capas), não máquinas; ATR e Linha Evidência são detalhes.
@@ -51,12 +51,12 @@ export function linkReportMachines(report, cells = [], machines = []) {
 }
 
 /** Unidade da linha de uma máquina. O cadastro guarda "peças/metros/chapas" e o relatório
- * usa códigos; o banco só aceita a unidade da célula (ou capas), então é ela que vale
- * quando a máquina foi cadastrada com outra. */
+ * usa códigos; o banco só aceita a unidade da célula, capas ou volumes. Com outra unidade no
+ * cadastro da máquina, ou sem máquina, vale a unidade sugerida para a célula. */
 export function reportUnitForMachine(machine, cellName) {
-  const cellUnit = getProductionUnitForCell(cellName);
-  const unit = machine?.metric_unit ? normalizeProductionUnit(machine.metric_unit, cellUnit) : cellUnit;
-  return unit === 'covers' || unit === cellUnit ? unit : cellUnit;
+  const suggested = getGoalUnitForCell(cellName);
+  const unit = machine?.metric_unit ? normalizeProductionUnit(machine.metric_unit, suggested) : suggested;
+  return ['covers', 'volumes', getProductionUnitForCell(cellName)].includes(unit) ? unit : suggested;
 }
 
 /** Num relatório novo, cada máquina ativa cadastrada no setor já aparece como linha para

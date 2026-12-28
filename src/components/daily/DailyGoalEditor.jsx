@@ -1,5 +1,5 @@
 import { friendlyErrorMessage } from '@/lib/friendlyErrors';
-import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
   Copy,
@@ -35,6 +35,7 @@ import { getEffectiveProductionGoals } from '@/lib/cellsGoalsService';
 import { brDate, canMarkWorkday, isWorkdayFor, markWorkdayFor, weekdayName } from '@/lib/workdayCalendarService';
 import {
   PRODUCTION_UNITS,
+  getGoalUnitForCell,
   getProductionMetricRule,
   getUnitLabel,
   normalizeProductionUnit,
@@ -48,6 +49,7 @@ const UNITS = [
   PRODUCTION_UNITS.METERS,
   PRODUCTION_UNITS.PIECES,
   PRODUCTION_UNITS.COVERS,
+  PRODUCTION_UNITS.VOLUMES,
 ];
 const clean = (value) => String(value ?? '').trim();
 const number = (value) => Math.max(0, brNumber(value) ?? 0);
@@ -65,11 +67,8 @@ export default function DailyGoalEditor({
   const loadSequence = useRef(0);
   const [shift, setShift] = useState(SHIFTS[0]);
   const [cellName, setCellName] = useState(activeCells[0]?.name || '');
-  const inferred = useMemo(
-    () => getProductionMetricRule({ cell: cellName }),
-    [cellName],
-  );
-  const [unit, setUnit] = useState(inferred.unit);
+  const suggestedUnit = getGoalUnitForCell(cellName);
+  const [unit, setUnit] = useState(suggestedUnit);
   const [capacity, setCapacity] = useState('');
   const [target, setTarget] = useState('');
   const [saving, setSaving] = useState(false);
@@ -80,7 +79,7 @@ export default function DailyGoalEditor({
   const [sheet, setSheet] = useState(null);
   const canEditGoals = !isOperatorLoggedIn && (!Object.hasOwn(user?.permissions || {}, 'view_cells') || user.permissions.view_cells === true)
     && hasUserPermission(user, 'manage_cells', 'manage_goals');
-  const selectedUnit = unit || inferred.unit;
+  const selectedUnit = unit || suggestedUnit;
 
   // Meta salva em sábado, domingo ou dia marcado como não útil: os painéis não comparam produção
   // com meta nesse dia. Avisa na hora e, para quem pode, oferece marcar o dia como útil.
@@ -124,7 +123,7 @@ export default function DailyGoalEditor({
     setInheritedGoalDate(null);
     setCapacity('');
     setTarget('');
-    setUnit(inferred.unit);
+    setUnit(suggestedUnit);
     setLoadError(null);
     if (!finalCell || !date || !shift) {
       setLoadingGoal(false);
@@ -144,7 +143,7 @@ export default function DailyGoalEditor({
         const isExactDate = data.date === date;
         setExistingGoalId(isExactDate ? data.id : null);
         setInheritedGoalDate(isExactDate ? null : data.date);
-        setUnit(normalizeProductionUnit(data.metric_unit, inferred.unit));
+        setUnit(normalizeProductionUnit(data.metric_unit, suggestedUnit));
         setCapacity(data.capacity != null ? String(data.capacity) : '');
         setTarget(data.target != null ? String(data.target) : '');
       }
@@ -153,7 +152,7 @@ export default function DailyGoalEditor({
     } finally {
       if (sequence === loadSequence.current) setLoadingGoal(false);
     }
-  }, [date, shift, cellName, inferred.unit]);
+  }, [date, shift, cellName, suggestedUnit]);
   useEffect(() => {
     void loadExistingGoal();
     return () => {

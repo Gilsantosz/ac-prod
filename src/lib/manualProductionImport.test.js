@@ -34,12 +34,21 @@ describe('manual production source import', () => {
     expect(() => applyManualProductionImport(report(), source)).toThrow('negativa');
     expect(source.entries).toEqual([]);
   });
-  it.each(['un', 'un.', 'und', 'UNID.', 'unidades'])('accepts the operator report Capas fechadas: 15 %s as fifteen covers', suffix => {
+  it.each(['un', 'un.', 'und', 'UNID.', 'unidades', 'capas', 'volumes', 'volume', 'vol.', 'VOLS'])('accepts the operator report Capas fechadas: 15 %s as fifteen volumes', suffix => {
     const source = parse(`Data: 21/10/2026 | Turno: 1º\n✅ Capas fechadas: 15 ${suffix}`);
     expect(source.entries).toHaveLength(1);
     expect(source.entries[0]).toMatchObject({ rowKey: 'emb_capas', value: '15', shift: '1º Turno' });
     expect(automaticManualImportIssue(source, report())).toBe('');
     expect(applyManualProductionImport(report(), source).rows.find(row => row.key === 'emb_capas')).toMatchObject({ total: '15', values: { '1º Turno': '15' } });
+  });
+  it('reads closed covers typed in volumes on a report still saved in covers, but never as another item unit', () => {
+    const old = report(); old.rows = old.rows.map(row => row.key === 'emb_capas' ? { ...row, unit: 'covers' } : row);
+    const typed = parse('Data: 21/10/2026 | Turno: 1º\nCapas fechadas: 12 volumes');
+    expect(applyManualProductionImport(old, typed).rows.find(row => row.key === 'emb_capas').total).toBe('12');
+    const total = parse('Data: 21/10/2026\nCapas fechadas\n1º Turno: 15 volumes\n2º Turno: 10 capas\nTotal: 25 volumes');
+    expect(total.errors).toEqual([]);
+    const wrong = parse('Data: 21/10/2026 | Turno: 1º\nPeças embaladas: 12 volumes');
+    expect(() => applyManualProductionImport(report(), wrong)).toThrow('unidade');
   });
   it('reads a quantity on the next line of its identified product without guessing another item', () => {
     const source = parse('Data: 21/10/2026 | Turno: 1º\nCapas fechadas:\n15 un\nLeo Mob embalado:\n20 un.');

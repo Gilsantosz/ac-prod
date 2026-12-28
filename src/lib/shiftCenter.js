@@ -311,7 +311,7 @@ export function applyShiftFilters({ lots = { active: [], done: [] }, replacement
   };
 }
 
-const UNIT_SERIES = { pieces: ['Peças', '#289df2'], meters: ['Metros (Bordo)', '#a66af3'], sheets: ['Chapas', '#ffc52c'], covers: ['Tampos', '#19c79b'] };
+const UNIT_SERIES = { pieces: ['Peças', '#289df2'], meters: ['Metros (Bordo)', '#a66af3'], sheets: ['Chapas', '#ffc52c'], covers: ['Capas', '#19c79b'], volumes: ['Volumes', '#f0729b'] };
 
 /**
  * Evolução do realizado por unidade (peças, metros e chapas nunca são somados).

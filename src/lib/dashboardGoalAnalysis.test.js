@@ -16,6 +16,14 @@ const meters = (analysis) => analysis.units.find((u) => u.key === 'meters');
     expect(a.goalBuckets[0]).toMatchObject({ goal_date: '2026-07-29', is_inherited: true });
     expect(a.insights.some((i) => i.id === 'missing-target')).toBe(false);
   });
+  it('compara a meta em volumes com as capas fechadas em volumes, sem somar com capas ou peças', () => {
+    const row = (patch) => entry({ cell: 'Capas Fechadas', produced: 0, ...patch });
+    const covers = goal({ cell_name: 'Capas Fechadas', metric_unit: 'volumes', target: 20 });
+    const a = analyze([row({ id: 'v', metric_unit: 'volumes', covers_quantity: 15, realized_quantity: 15 }), row({ id: 'p', metric_unit: 'pieces', produced: 40 })],
+      [covers], { ...opts, validCells: ['Capas Fechadas'] });
+    expect(a.units.find((u) => u.key === 'volumes')).toMatchObject({ produced: 15, target: 20, attainment: 75 });
+    expect(a.units.find((u) => u.key === 'pieces').produced).toBe(40);
+  });
   it('conta a meta do turno uma única vez para muitas leituras e máquinas', () => {
     const rows = Array.from({ length: 1000 }, (_, i) => entry({ id: `${i}`, machine_id: `${i % 20}`, produced: 1, target: 3000 }));
     const a = analyze(rows, [goal()], opts);

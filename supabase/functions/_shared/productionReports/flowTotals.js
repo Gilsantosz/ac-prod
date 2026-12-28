@@ -4,7 +4,7 @@
 // Somar as etapas contaria a mesma peça várias vezes (1.500 peças virariam 4.500). Cada etapa
 // continua com o próprio número e a própria meta; só o total por unidade usa a última.
 //
-// Vale para peças. Chapas (Corte), metros (Bordo) e capas têm uma etapa só e não mudam.
+// Vale para peças. Chapas (Corte), metros (Bordo), capas e volumes têm uma etapa só e não mudam.
 // Sem nenhuma célula conhecida do fluxo não há sequência a respeitar: a soma continua.
 import { normalizeRuleText } from './productionUnitRules.js';
 

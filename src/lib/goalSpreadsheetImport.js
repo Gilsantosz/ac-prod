@@ -5,7 +5,7 @@ import {
 } from '@/lib/spreadsheetSecurity';
 import { brNumber } from '@/lib/brNumber';
 import { decodeCsv } from '@/lib/csvText';
-import { PRODUCTION_UNITS, getProductionMetricRule, getUnitLabel, normalizeProductionUnit } from '@/lib/productionUnitRules';
+import { PRODUCTION_UNITS, getGoalUnitForCell, getProductionMetricRule, getUnitLabel, normalizeProductionUnit } from '@/lib/productionUnitRules';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
 import { buildRawCsv } from '@/lib/reports/reportDataUtils';
 
@@ -88,8 +88,8 @@ export function goalsFromSheet(rows, { cells = [], date, shift, date1904 = false
     }
     const typedShift = clean(pick(row, ['turno', 'shift'])), rowShift = typedShift ? SHIFT_NAMES[Number(/^t?\s*([123])(?!\d)/i.exec(typedShift)?.[1]) - 1] : shift;
     if (!rowShift) return problem(`O turno "${typedShift}" não existe. Use 1º, 2º ou 3º Turno.`);
-    const typedUnit = clean(pick(row, ['unidade', 'unit', 'metric_unit'])), unit = typedUnit ? normalizeProductionUnit(typedUnit, null) : getProductionMetricRule({ cell }).unit;
-    if (!UNITS.includes(unit)) return problem(`A unidade "${typedUnit}" não existe. Use peças, chapas, metros ou capas.`);
+    const typedUnit = clean(pick(row, ['unidade', 'unit', 'metric_unit'])), unit = typedUnit ? normalizeProductionUnit(typedUnit, null) : getGoalUnitForCell(cell);
+    if (!UNITS.includes(unit)) return problem(`A unidade "${typedUnit}" não existe. Use peças, chapas, metros, capas ou volumes.`);
     const typedTarget = pick(row, ['meta', 'target']), target = brNumber(typedTarget);
     if (!(target > 0)) return problem(clean(typedTarget) === '' ? `A meta de ${clean(cell)} está em branco.` : `A meta "${clean(typedTarget)}" não é um número maior que zero.`);
     const typedCapacity = pick(row, ['capacidade', 'capac', 'capacity']), capacity = brNumber(typedCapacity);
@@ -109,6 +109,6 @@ export function goalsFromSheet(rows, { cells = [], date, shift, date1904 = false
 export function goalSheetTemplate({ cells = [], date, shifts = SHIFT_NAMES.slice(0, 2) }) {
   return buildRawCsv({
     columns: ['Data', 'Turno', 'Célula', 'Unidade', 'Meta', 'Capacidade'].map((label) => ({ key: label, label })),
-    rows: cells.flatMap((cell) => shifts.map((shift) => ({ Data: date.split('-').reverse().join('/'), Turno: shift, Célula: clean(cell.name), Unidade: getUnitLabel(getProductionMetricRule({ cell: cell.name }).unit), Meta: '', Capacidade: '' }))),
+    rows: cells.flatMap((cell) => shifts.map((shift) => ({ Data: date.split('-').reverse().join('/'), Turno: shift, Célula: clean(cell.name), Unidade: getUnitLabel(getGoalUnitForCell(cell.name)), Meta: '', Capacidade: '' }))),
   });
 }

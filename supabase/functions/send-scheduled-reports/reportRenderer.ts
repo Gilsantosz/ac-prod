@@ -19,6 +19,7 @@ const unitLabel = (unit: string) => ({
   sheets: 'chapas', sheet: 'chapas', chapas: 'chapas',
   meters: 'metros', meter: 'metros', metros: 'metros',
   covers: 'capas', cover: 'capas', capas: 'capas',
+  volumes: 'volumes', volume: 'volumes',
   pieces: 'peças', piece: 'peças', pecas: 'peças', peças: 'peças',
 }[unit] || unit);
 const realized = (entry: any) => {
@@ -26,7 +27,7 @@ const realized = (entry: any) => {
   const unit = unitKey(entry);
   if (['sheets', 'sheet', 'chapas'].includes(unit) && entry?.sheet_count != null) return num(entry.sheet_count);
   if (['meters', 'meter', 'metros'].includes(unit) && entry?.edge_meters != null) return num(entry.edge_meters);
-  if (['covers', 'cover', 'capas'].includes(unit) && entry?.covers_quantity != null) return num(entry.covers_quantity);
+  if (['covers', 'cover', 'capas', 'volumes', 'volume'].includes(unit) && entry?.covers_quantity != null) return num(entry.covers_quantity);
   if (entry?.pieces_quantity != null) return num(entry.pieces_quantity);
   return num(entry?.produced);
 };

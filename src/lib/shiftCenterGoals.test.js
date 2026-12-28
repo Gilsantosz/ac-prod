@@ -18,6 +18,15 @@ describe('metas da Central por unidade', () => {
       { unit: 'meters', target: 300, produced: 60, attainment: 20 },
     ]);
   });
+  it('mostra volumes só quando há meta ou produção em volumes, com o realizado das capas fechadas', () => {
+    const covers = options({ validCells: ['Corte', 'Capas Fechadas'] });
+    const row = entry('Capas Fechadas', 'volumes', 0, { covers_quantity: 9, realized_quantity: 9 });
+    const result = buildShiftCenterGoalAnalysis([row], { goals: [goal('Capas Fechadas', 'volumes', 10)] }, covers);
+    expect(result.displayUnits.map(item => item.unit)).toEqual(['pieces', 'sheets', 'meters', 'volumes']);
+    expect(result.displayUnits.at(-1)).toMatchObject({ target: 10, produced: 9, attainment: 90 });
+    const idle = buildShiftCenterGoalAnalysis([], { goals: [goal('Capas Fechadas', 'volumes', 10)] }, covers);
+    expect(idle.displayUnits.find(item => item.unit === 'volumes')).toMatchObject({ target: 10, produced: 0 });
+  });
   it('respeita o modo por máquinas e soma somente as máquinas que produziram no turno', () => {
     const result = buildShiftCenterGoalAnalysis([entry('Bordo', 'meters', 15, { machine_id: 'active' })], {
       goals: [goal('Bordo', 'meters', 999)], machineGoals: [

@@ -45,7 +45,7 @@ function deliveryMessageText(document, options) {
 }
 export function recordedProductionQuantity(entry) {
  const unit=String(entry.metric_unit || entry.unit_of_measure || 'pieces').toLowerCase();
- const value=entry.realized_quantity ?? (['meters','meter','metros'].includes(unit)?entry.edge_meters:['sheets','sheet','chapas'].includes(unit)?entry.sheet_count:['covers','cover','capas'].includes(unit)?entry.covers_quantity:entry.pieces_quantity) ?? entry.produced;
+ const value=entry.realized_quantity ?? (['meters','meter','metros'].includes(unit)?entry.edge_meters:['sheets','sheet','chapas'].includes(unit)?entry.sheet_count:['covers','cover','capas','volumes'].includes(unit)?entry.covers_quantity:entry.pieces_quantity) ?? entry.produced;
  return Number.isFinite(Number(value))?Number(value):0;
 }
 
