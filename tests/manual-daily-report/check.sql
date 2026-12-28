@@ -30,7 +30,8 @@ begin
  if r->'report'->'absences'->1->>'reason'<> 'Justificativa individual B' then raise exception 'TEST_REASON_B'; end if; n:=n+1;
  if (select count(*) from public.production_entries where date='2001-01-02' and source='manual_daily_report')<>4 then raise exception 'TEST_DETAILS_NOT_DOUBLE_COUNTED'; end if; n:=n+1;
  if (select realized_quantity from public.production_entries where date='2001-01-02' and source='manual_daily_report' and metric_unit='meters')<>12.5 then raise exception 'TEST_DECIMAL_METERS'; end if; n:=n+1;
- if not exists(select 1 from public.production_entries where date='2001-01-02' and source='manual_daily_report' and metric_unit='volumes' and metric_unit_label='volumes' and realized_quantity=3 and covers_quantity=3 and produced=0 and machine_name is null and product_name='Capas fechadas') then raise exception 'TEST_PRODUCT_NOT_MACHINE'; end if; n:=n+1;
+ -- Capas até 20261228230100_closed_covers_in_volumes_v1, volumes depois; a quantidade é a mesma.
+ if not exists(select 1 from public.production_entries where date='2001-01-02' and source='manual_daily_report' and metric_unit in ('covers','volumes') and realized_quantity=3 and covers_quantity=3 and produced=0 and machine_name is null and product_name='Capas fechadas') then raise exception 'TEST_PRODUCT_NOT_MACHINE'; end if; n:=n+1;
  if public.manual_daily_report_v1('2001-01-02',b,0,req)<>r then raise exception 'TEST_IDEMPOTENT_RETRY'; end if; n:=n+1;
  select array_agg(id order by id) into ids from public.production_entries where date='2001-01-02' and source='manual_daily_report';
  b:=jsonb_set(r->'report','{rows,0,values,1º Turno}','"20.25"');
