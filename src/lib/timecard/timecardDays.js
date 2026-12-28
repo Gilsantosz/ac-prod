@@ -3,7 +3,7 @@
 // do horário impresso no próprio cartão de ponto (a jornada dos dias de trabalho) ou da jornada padrão
 // que o usuário informa na tela. Nada é arredondado no cálculo; a tela mostra dias inteiros + horas.
 import { formatMinutes } from './timecardParser.js';
-import { matchEmployee } from './timecardLaunch.js';
+import { LINK_CARD_NAME, matchEmployee } from './timecardLaunch.js';
 
 export const DEFAULT_WORKDAY_MINUTES = 480;
 export const WORKDAY_SOURCES = Object.freeze({
@@ -46,7 +46,7 @@ export function workdayFromCard(person) {
 export function buildWorkdays(people, data = {}, { defaultMinutes, links = {} } = {}) {
   const found = new Map();
   for (const person of people) {
-    const linked = links[person.id];
+    const linked = links[person.id] === LINK_CARD_NAME ? undefined : links[person.id];
     const employee = linked ? (data.employees || []).find(row => row.id === linked) : linked === '' ? null : matchEmployee(person, data.employees || [])?.employee;
     const cadastro = employee ? workdayFromSchedules(employee.id, data.schedules || []) : null;
     const cartao = workdayFromCard(person);

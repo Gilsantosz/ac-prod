@@ -224,3 +224,19 @@
 .timecard-launch-result[data-warning] { background:#fff7ed; color:#9a3412; }
 .dark .timecard-launch-result[data-warning] { background:hsl(30 80% 50% / .15); color:#fed7aa; }
 .timecard-schedules .timecard-launch-list td small { display:block; margin:2px 0 0; }
+
+/* Comparativo dos lançamentos com a folha */
+.timecard-compare-state { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; padding:16px; font-size:13px; color:hsl(var(--muted-foreground)); }
+.timecard-compare-state svg { width:18px; height:18px; flex-shrink:0; }
+.timecard-compare-state.is-ok svg { color:#16a34a; }
+.timecard-compare-state button { border:0; background:transparent; color:hsl(var(--primary)); font-weight:650; cursor:pointer; }
+.timecard-compare-side strong { display:block; font-size:12px; font-weight:650; }
+.timecard-compare-side small,.timecard-compare-result small { display:block; margin-top:2px; font-size:11px; color:hsl(var(--muted-foreground)); }
+.timecard-compare-badge { display:inline-flex; padding:3px 8px; border-radius:6px; font-size:11px; font-weight:700; white-space:nowrap; background:hsl(var(--muted)); color:hsl(var(--foreground)); }
+.timecard-compare-badge[data-status=match],.timecard-compare-badge[data-status=from_card] { background:#dcfce7; color:#166534; }
+.timecard-compare-badge[data-status=different] { background:#fff0d4; color:#9a3412; }
+.timecard-compare-badge[data-status=only_system] { background:#f0e3ff; color:#6b21a8; }
+.timecard-compare-badge[data-status=only_card] { background:#deeeff; color:#0b57c9; }
+.dark .timecard-compare-badge[data-status] { background:hsl(var(--muted)); color:hsl(var(--foreground)); }
+.timecard-compare-action { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 10px; border:1px solid hsl(var(--primary)/.3); border-radius:9px; background:hsl(var(--card)); color:hsl(var(--primary)); font-size:12px; font-weight:650; white-space:nowrap; cursor:pointer; }
+.timecard-compare-action svg { width:14px; height:14px; }

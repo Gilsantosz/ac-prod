@@ -6,7 +6,7 @@ import Absences from './Absences';
 import TimecardPanel from '@/components/people/timecard/TimecardPanel';
 import { FULL_DAY, timecardPageItems } from '@/test/fixtures/timecardPage';
 
-const state = vi.hoisted(() => ({ reads: 0, commands: [], refetches: 0, data: null, bankOnly: false }));
+const state = vi.hoisted(() => ({ reads: 0, commands: [], refetches: 0, data: null, bankOnly: false, editor: null }));
 vi.mock('@/hooks/usePeopleWorkspace', () => ({ usePeopleWorkspace: () => ({ data: state.data, refetch: () => { state.refetches += 1; }, scope: { id: 'LSM', generation: 1 }, user: { id: 'manager', role: 'admin', full_name: 'Gestora' } }) }));
 vi.mock('@/lib/peopleWorkspaceService', () => ({
   executePeopleCommand: async (request) => {
@@ -43,7 +43,7 @@ vi.mock('@/lib/timecard/timecardStore', () => ({
 }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'LSM', name: 'LSM', generation: 1, cells: [] }) }));
 vi.mock('@/components/people/peopleLazy', () => ({
-  LazyPeopleRecordEditor: () => null,
+  LazyPeopleRecordEditor: ({ workspace: _workspace, onClose: _onClose, ...props }) => { state.editor = props; return null; },
   LazyTimecardPanel: (props) => <TimecardPanel {...props} />,
 }));
 vi.mock('@/lib/timecard/timecardPdfReader', () => ({
@@ -80,7 +80,7 @@ const mount = (path = '/ausencias?from=2026-12-01&to=2026-12-31') => render(<Mem
 const pdf = name => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 
 beforeEach(() => {
-  Object.assign(state, { reads: 0, commands: [], refetches: 0, bankOnly: false });
+  Object.assign(state, { reads: 0, commands: [], refetches: 0, bankOnly: false, editor: null });
   Object.assign(store, { imports: [], updates: [] });
   state.data = { sector_id: 'LSM', from: '2026-12-01', to: '2026-12-31', config: { pilot_enabled: true }, permissions: { manage_hr_records: true },
     employees: [{ id: 'maria', name: 'Maria Exemplo da Silva', corporate_id: '0900001', active: true }, { id: 'joao', name: 'João Souza', corporate_id: null, active: true }],
@@ -201,6 +201,40 @@ describe('Ausências: cartão de ponto', () => {
     expect(within(bank).getAllByRole('row')).toHaveLength(3);
   });
 
+  it('compara os lançamentos com a folha assim que ela é carregada', async () => {
+    const user = userEvent.setup();
+    state.data.absences = [
+      { id: 'a1', employee_id: 'maria', employment_id: 'job-maria', type: 'falta', status: 'confirmed', source: 'declared', starts_at: '2026-11-16T03:00:00Z', ends_at: '2026-11-17T03:00:00Z' },
+      { id: 'a2', employee_id: 'joao', employment_id: 'job-joao', type: 'falta', status: 'confirmed', source: 'declared', starts_at: '2026-11-16T03:00:00Z', ends_at: '2026-11-17T03:00:00Z' },
+      { id: 'm1', source: 'manual_daily_report', employee_id: null, employment_id: null, reported_name: 'Rita Sem Folha', type: 'falta', status: 'confirmed', started_on: '2026-11-17', ended_on: null, sector_id: 'LSM', shift: '2º Turno', source_report_date: '2026-11-17', cell_name: 'Embalagem' }];
+    mount();
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
+    const panel = (await screen.findByRole('heading', { name: 'Lançamentos × folha de ponto' }, { timeout: 4000 })).closest('section');
+    expect(within(panel).getByText(/1 confere · 1 para conferir/)).toBeInTheDocument();
+    const [row] = within(panel).getAllByRole('row').slice(1);
+    expect(row).toHaveTextContent('Maria Exemplo da Silva');
+    expect(row).toHaveTextContent('Lançado como falta; na folha é atraso');
+    await user.click(within(row).getByRole('button', { name: 'Corrigir' }));
+    expect(state.editor).toMatchObject({ entity: 'absence', record: { id: 'a1' }, cardSuggestion: { type: 'falta_parcial', label: 'Atraso', starts_at: '2026-11-16T14:30', ends_at: '2026-11-16T16:15' } });
+    await user.click(within(panel).getByRole('button', { name: /^Sem folha/ }));
+    expect(within(panel).getAllByRole('row').slice(1).map(item => item.textContent)).toEqual([expect.stringContaining('Rita Sem Folha')]);
+    expect(within(panel).getAllByRole('link', { name: 'Abrir relatório' })[0]).toHaveAttribute('href', expect.stringContaining('/resumo-diario?date=2026-11-17'));
+  });
+
+  it('lança com o nome da folha quem não tem cadastro', async () => {
+    const user = userEvent.setup();
+    state.data.employees = state.data.employees.filter(row => row.id !== 'joao');
+    mount();
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
+    await user.click(await screen.findByRole('button', { name: 'Lançar em Ausências' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Lançar em Ausências registradas' });
+    expect(within(dialog).getByRole('button', { name: 'Lançar 1 ausência(s) de 1 colaborador(es)' })).toBeEnabled();
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: /Joao Teste Souza/ }), 'Lançar com o nome da folha (sem cadastro)');
+    await user.click(within(dialog).getByRole('button', { name: 'Lançar 2 ausência(s) de 2 colaborador(es)' }));
+    await within(dialog).findByText(/ausência\(s\) lançada\(s\)/);
+    expect(state.commands.find(request => request.operation === 'save_anyone').payload).toMatchObject({ person: { name: 'JOAO TESTE SOUZA', corporate_id: '900002' }, absence: { type: 'falta', source: 'cartao_ponto' } });
+  });
+
   it('lança as faltas e atrasos em Ausências registradas, sem duplicar o que já existe', async () => {
     const user = userEvent.setup();
     mount();
@@ -219,7 +253,8 @@ describe('Ausências: cartão de ponto', () => {
       payload: { employment_id: 'job-maria', type: 'falta_parcial', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-16T19:15:00.000Z', status: 'confirmed', source: 'cartao_ponto' } });
     expect(late.requestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(state.commands.find(request => request.payload.type === 'falta').payload).toMatchObject({ employment_id: 'job-joao', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-17T01:30:00.000Z' });
-    expect(state.refetches).toBe(1);
+    // A base do filtro da página e a do período da folha, que o comparativo usa.
+    expect(state.refetches).toBe(2);
     expect(store.updates.at(-1).launched).toEqual(expect.objectContaining({}));
     expect(Object.keys(store.updates.at(-1).launched)).toHaveLength(2);
     await user.click(within(dialog).getByRole('button', { name: 'Ver em Ausências registradas' }));

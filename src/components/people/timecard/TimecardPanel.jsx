@@ -11,8 +11,10 @@ import { BANK_STATUS, IMPACT_LABELS, MINOR_MINUTES, buildTimecardPeriods } from 
 import { fold, formatMinutes } from "@/lib/timecard/timecardParser";
 import { createTimecardReport } from "@/lib/timecard/timecardReport";
 import { WORKDAY_SOURCES, bankDays, buildWorkdays, formatDays, formatDecimalDays, parseWorkday } from "@/lib/timecard/timecardDays";
+import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import TimecardLaunchDialog from "./TimecardLaunchDialog";
 const TimecardScheduleDialog = lazy(() => import("./TimecardScheduleDialog"));
+const TimecardCompare = lazy(() => import("./TimecardCompare"));
 import { TIMECARD_KIND_LABELS } from "@/lib/timecard/timecardStore";
 
 // Polaridade do saldo: azul = crédito, vermelho = negativo (par divergente validado do guia de gráficos).
@@ -355,7 +357,7 @@ export function TimecardEmpty({ onPickFolder, onPickFiles, onDrop, failure, onDi
   );
 }
 
-export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "", workspace = null, onShowRecords = () => {}, openSchedules = false, onSchedulesOpened = () => {} }) {
+export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "", workspace = null, onShowRecords = () => {}, onOpenRecord = null, openSchedules = false, onSchedulesOpened = () => {} }) {
   const result = timecard.result;
   const periods = useMemo(() => (result?.cards?.length ? buildTimecardPeriods(result.cards) : []), [result]);
   const [periodId, setPeriodId] = useState("");
@@ -372,6 +374,10 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const [scheduling, setScheduling] = useState(false);
   const period = periods.find((item) => item.id === periodId) || periods[0];
   const [workdayText, setWorkdayText] = useState("");
+  // Lançamentos do período da folha, que pode ser outro que não o do filtro da página.
+  const canCompare = !!period?.from && !!period?.to && !period.summary.bank_only && !!workspace?.data
+    && (workspace.data.permissions?.manage_hr_records === true || workspace.data.permissions?.manage_schedules === true);
+  const base = usePeopleWorkspace({ from: period?.from || "", to: period?.to || "", capacity: false, goals: false, detail: true, enabled: canCompare });
   // Jornada de cada pessoa para converter o saldo em dias (cadastro de Jornadas > horário do cartão > padrão).
   const workdays = useMemo(() => buildWorkdays(period?.summary.people || [], workspace?.data || {}, { defaultMinutes: result?.settings?.workday, links: result?.links || {} }),
     [period, workspace?.data, result?.settings?.workday, result?.links]);
@@ -482,6 +488,13 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
         <Kpi tone="purple" icon={Timer} label="Horas extras" target="quem fez horas extras" active={shortcut === "overtime"} onClick={() => goBank("overtime")} value={formatMinutes(summary.overtime.minutes)} unit="h" hint={summary.overtime.people ? `${summary.overtime.people} pessoa(s) · 50% a 100%` : "Sem horas extras"} />
         </>}
       </section>
+
+      {canCompare && (
+        <Suspense fallback={null}>
+          <TimecardCompare period={period} source={base} links={result.links || {}} query={query} canLaunch={canLaunch && !archived} canEdit={!!onOpenRecord && permissions.manage_hr_records === true}
+            onLaunch={() => setLaunching(true)} onOpenRecord={onOpenRecord} titleName={titleName} renderPerson={(row) => <PersonCell person={personById.get(row.card_id) || { id: row.card_id, name: row.person_name, code: row.person_code }} onOpen={setOpenId} />} />
+        </Suspense>
+      )}
 
       <div className="timecard-grid">
         <PeoplePanel title="Saldo do banco de horas" description="Do mais negativo ao mais positivo · passe o mouse para ver crédito e débito do mês, clique para abrir o cartão" className="timecard-chart-panel">
@@ -610,7 +623,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
       {launching && canLaunch && (
         <TimecardLaunchDialog
           period={period}
-          workspace={workspace}
+          workspace={canCompare && base.data ? { ...workspace, data: base.data, refetch: () => { workspace.refetch?.(); base.refetch?.(); } } : workspace}
           launched={launched}
           links={result.links || {}}
           onLinksChange={timecard.setLinks}

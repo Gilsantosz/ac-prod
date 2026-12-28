@@ -18,6 +18,7 @@ on:
       - 'supabase/migrations/*people_industrial_planning*'
       - 'supabase/migrations/*people_control*'
       - 'supabase/migrations/*people_bulk*'
+      - 'supabase/migrations/*people_absence*'
       - 'supabase/migrations/*people_allocation*'
       - 'supabase/migrations/*people_supervisor*'
       - 'supabase/migrations/*people_vacation*'
@@ -27,6 +28,7 @@ on:
       - 'tests/hr/**'
       - 'tests/e2e/people-capacity.spec.js'
       - 'tests/e2e/people-bulk-absenteeism.spec.js'
+      - 'tests/e2e/people-absence-anyone.spec.js'
       - 'scripts/assertPeopleRelease.mjs'
       - 'scripts/test-people-postgres-db.sh'
       - '.github/workflows/deploy.yml'
@@ -46,6 +48,7 @@ on:
       - 'supabase/migrations/*people_industrial_planning*'
       - 'supabase/migrations/*people_control*'
       - 'supabase/migrations/*people_bulk*'
+      - 'supabase/migrations/*people_absence*'
       - 'supabase/migrations/*people_allocation*'
       - 'supabase/migrations/*people_supervisor*'
       - 'supabase/migrations/*people_vacation*'
@@ -87,6 +90,7 @@ jobs:
       - run: node tests/people-supervisors/operational.mjs
       - run: node tests/hr/visual-vacation-approval.mjs
       - run: node tests/hr/allocation-advisory.mjs
+      - run: node tests/hr/absence-anyone.mjs
       - run: node tests/hr/postgres.mjs
         env:
           HR_TEST_ALLOCATION_ADVISORY: 'true'
@@ -130,4 +134,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- tests/e2e/people-capacity.spec.js --workers=1
       - run: npm run test:e2e -- tests/e2e/people-bulk-absenteeism.spec.js --workers=1
+      - run: npm run test:e2e -- tests/e2e/people-absence-anyone.spec.js --workers=1
       - run: npm run build
