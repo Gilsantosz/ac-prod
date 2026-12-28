@@ -2,6 +2,12 @@ import { allocationPeak, planningShiftKey, planningShiftLabel } from './peopleAl
 const shiftKey = planningShiftKey;
 const includes = (values, value, key = item => item) => !values?.length || values.includes('all') || values.some(item => key(item) === key(value));
 
+/** Célula e turno do cadastro da pessoa no setor (o que foi salvo em Operadores ou no lançamento). */
+export function registeredPlacement(person, sectorId) {
+  const details = person?.source_details || {};
+  return details.operator_directory?.[sectorId] || (person?.sector_id && sectorId && person.sector_id !== sectorId ? {} : details);
+}
+
 // Registered personnel are visible before their daily working schedule is confirmed.
 // This directory never contributes hours or nominal production capacity.
 export function createRegisteredPeopleTeamReader(data = {}) {
@@ -20,8 +26,7 @@ export function createRegisteredPeopleTeamReader(data = {}) {
   // another sector or serve stale mutable records after an edit.
   return ({ from, to, cells = [], shifts = [] } = {}) => (data.employees || []).filter(person => person.active !== false).map(person => {
     const allocations = (allocationsByPerson.get(person.id) || []).filter(row => (!to || row.valid_from <= to) && (!from || !row.valid_until || row.valid_until >= from));
-    const details = person.source_details || {};
-    const source = details.operator_directory?.[data.sector_id] || (person.sector_id && data.sector_id && person.sector_id !== data.sector_id ? {} : details);
+    const source = registeredPlacement(person, data.sector_id);
     const currentReference = source.operator_updated_on && (!to || to >= source.operator_updated_on);
     const personSchedules = schedulesByPerson.get(person.id) || [];
     const scheduleContexts = personSchedules.filter(row => (!from || row.work_date >= from) && (!to || row.work_date <= to));

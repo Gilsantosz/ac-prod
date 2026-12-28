@@ -266,6 +266,10 @@ export async function executePeopleCommand({
     const { savePeopleBulk } = await import('./peopleBulkService');
     return savePeopleBulk({ entity, records: payload.records, requestId, client });
   }
+  if (operation === 'save_anyone') {
+    const { saveAbsenceForAnyone } = await import('./peopleAbsenceAnyoneService');
+    return saveAbsenceForAnyone({ person: payload.person, absence: payload.absence, requestId, client });
+  }
   const { data, error } = await peopleCommandRequest(client, "hr_command_v1", {
     p_request_id: requestId,
     p_entity: entity,
@@ -285,6 +289,13 @@ export async function executePeopleCommand({
 
 export function peopleErrorMessage(error) {
   const messages = {
+    HR_PERSON_NAME_REQUIRED: 'Informe o nome da pessoa, com pelo menos 3 letras.',
+    HR_PERSON_NUMBER_INVALID: 'A matrícula aceita só números, até 40 dígitos.',
+    HR_PERSON_NUMBER_IN_USE: 'Essa matrícula já é de outra pessoa cadastrada no setor. Confira o número ou deixe em branco.',
+    HR_PERSON_AMBIGUOUS: 'Há mais de um cadastro com esse nome. Escolha a pessoa na lista ou informe a matrícula.',
+    HR_PERSON_INACTIVE: 'O cadastro dessa pessoa está inativo. Reative em Operadores para lançar.',
+    HR_PERSON_EMPLOYER_REQUIRED: 'O setor tem mais de uma empresa cadastrada. Lance sem a matrícula ou cadastre a pessoa em Operadores.',
+    HR_PERSON_REGISTERED_OUTSIDE_TEAM: 'Essa pessoa já está cadastrada no setor, fora da sua equipe. Peça a um administrador para lançar ou incluir na sua equipe.',
     HR_INVALID_BULK: 'Confira a seleção: até 100 colaboradores distintos, com todos os campos necessários.',
     HR_SUPERVISOR_ADMIN_REQUIRED: 'Somente administradores podem alterar os vínculos de supervisão e as importações gerais.',
     HR_SUPERVISOR_OUTSIDE_SECTOR: 'Selecione um gestor ativo com perfil ADM, gestor ou supervisor vinculado ao setor atual.',

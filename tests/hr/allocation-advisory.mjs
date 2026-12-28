@@ -112,5 +112,6 @@ globalThis.__PEOPLE_AFTER_BULK_TESTS = async (db, { uid, lsm, cs, rh, people, al
   eq(await scalar("select md5(coalesce(jsonb_agg(to_jsonb(a) order by id)::text,'')) from public.hr_allocations a"), retained, 'rollback preserves records');
   await db.exec(migration);
   console.log('PEOPLE_ALLOCATION_ADVISORY_OK', checks, 'checks; no-schedule planning, legacy shifts, group retry, integrity, ACL, indexes and rollback; synthetic data only');
+  if (globalThis.__PEOPLE_AFTER_ADVISORY_TESTS) await globalThis.__PEOPLE_AFTER_ADVISORY_TESTS(db, { uid, lsm, cs, rh });
 };
 await import('./bulk-create.mjs');
