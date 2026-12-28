@@ -78,7 +78,7 @@ test('imagem real passa pelo OCR local, permite revisão e grava somente em Salv
   await page.getByRole('button',{name:'Salvar / atualizar relatório',exact:true}).click();
   await expect.poll(() => state.saves.length).toBe(1);
   expect(state.report.date).toBe('2026-10-21');
-  expect(state.report.rows.find(row => row.key === 'emb_capas')).toMatchObject({ total: '15', values: { '2º Turno': '15' }, unit: 'covers' });
+  expect(state.report.rows.find(row => row.key === 'emb_capas')).toMatchObject({ total: '15', values: { '2º Turno': '15' }, unit: 'volumes' });
   await expect(page.getByLabel('Data do relatório manual', { exact: true })).toHaveValue('2026-10-21');
   expect(state.report.rows.find(row => row.key === 'emb')).toMatchObject({ total: '150', values: { '2º Turno': '150' } });
 });

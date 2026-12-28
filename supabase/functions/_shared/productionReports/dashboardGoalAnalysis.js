@@ -21,7 +21,7 @@ export function normalizeDashboardProduction(rows = []) {
       || ['manual_untraceable_stage', 'collection_fabric_v3'].includes(row.source);
     // Numeric physical measurements retain decimals; the legacy produced
     // column is integer and must not round meters down in dashboard totals.
-    const measured = n(row[unit === 'sheets' ? 'sheet_count' : unit === 'meters' ? 'edge_meters' : unit === 'covers' ? 'covers_quantity' : 'pieces_quantity']);
+    const measured = n(row[unit === 'sheets' ? 'sheet_count' : unit === 'meters' ? 'edge_meters' : ['covers', 'volumes'].includes(unit) ? 'covers_quantity' : 'pieces_quantity']);
     if (measured > 0) produced = measured;
     if (pieceProtocol && ['sheets', 'meters'].includes(unit) && n(row.pieces_quantity) > 0) {
       if (measured > 0) produced = measured;
@@ -285,7 +285,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     'Metas: production_daily_goals, a mesma fonte de Células e Metas. A última revisão por célula/turno até cada data define valor e unidade; a troca de unidade encerra a herança anterior, sem converter a produção. Zero é respeitado e capacidade não substitui meta.',
     'Cada meta é contada uma vez por dia/célula/turno/unidade. Metas nunca são multiplicadas pela quantidade de leituras ou máquinas. O detalhamento de lançamentos preserva a meta histórica da escrita.',
     'Calendário cadastrado sobrepõe o padrão seg–sex. Metas em dias sem apontamento continuam visíveis. Períodos incompletos mostram avanço sobre a meta integral, não ritmo horário.',
-    'Peças, metros, chapas e capas não são somados nem convertidos entre si. Baixas por peças sem medição de metros/chapas são sinalizadas; registros originais não são alterados.',
+    'Peças, metros, chapas, capas e volumes não são somados nem convertidos entre si. Baixas por peças sem medição de metros/chapas são sinalizadas; registros originais não são alterados.',
     ...(finalStage?.leavesOut ? [flowTotalNote(finalStage.label)] : []),
     'Atingimento = volume medido / metas compatíveis. Sem base completa ou com falha de consulta, não é calculado. Não é OEE e não é previsão de demanda.',
     ...(selected.some((entry) => isAuditedCompletionEntry(entry)) ? [

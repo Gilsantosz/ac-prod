@@ -142,7 +142,7 @@ export function buildDashboardProductivity(analysis = {}, options = {}) {
       'A capacidade nominal cadastrada define o ritmo ideal. A meta de produção não substitui a capacidade.',
       'Disponibilidade considera as paradas apontadas. Minutos sobrepostos, capacidade superada e bases incompletas suspendem o OEE para revisão.',
       'Qualidade apontada = peças produzidas / (peças produzidas + refugos). Não comprova inspeção nem aprovação de qualidade.',
-      'Metros, chapas e capas só entram na qualidade quando também há uma contagem explícita de peças. O OEE exige capacidade e refugo na mesma unidade.',
+      'Metros, chapas, capas e volumes só entram na qualidade quando também há uma contagem explícita de peças. O OEE exige capacidade e refugo na mesma unidade.',
     ] };
 }
 

@@ -20,7 +20,7 @@ describe('validated HTML production report rules', () => {
   it('keeps all original quantities and products', () => {
     const report = base();
     expect(new Set(REPORT_FIELDS.map(r=>r.key)).size).toBe(32);
-    expect(report.rows.find(r=>r.key==='emb_capas')).toMatchObject({kind:'product',cell_id:'emb',unit:'covers'});
+    expect(report.rows.find(r=>r.key==='emb_capas')).toMatchObject({kind:'product',cell_id:'emb',unit:'volumes'});
     expect(report.rows.find(r=>r.key==='emb_leomob').kind).toBe('detail');
     expect(report.rows.find(r=>r.key==='c_homag1').cell_id).toBe('bordo');
   });
@@ -70,7 +70,7 @@ describe('validated HTML production report rules', () => {
     const volumes=reportProductionRows(report,cells);
     expect(volumes.filter(r=>r.cell==='Corte').reduce((a,r)=>a+r.realized_quantity,0)).toBe(50);
     expect(volumes.filter(r=>r.cell==='Embalagem'&&r.metric_unit==='pieces')).toHaveLength(1);
-    expect(volumes.find(r=>r.metric_unit==='covers')).toMatchObject({machine_name:'',product_name:'Capas fechadas'});
+    expect(volumes.find(r=>r.metric_unit==='volumes')).toMatchObject({machine_name:'',product_name:'Capas fechadas'});
   });
   it('omits empty shifts and preserves individual reasons in text and PDF/Excel definition', () => {
     const report=base();
@@ -261,7 +261,7 @@ describe('resumo por célula e setor', () => {
     expect(text).toContain('▪️ *Bordo*\n  1º Turno: 2.000 metros\n  2º Turno: 980 metros\n  Total: 2.980 metros');
     expect(text).toContain('▪️ *Corte*\n  1º Turno: 42 chapas\n  2º Turno: 38 chapas\n  Total: 80 chapas');
     expect(text).toContain('▪️ *Embalagem (peças)*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças');
-    expect(text).toContain('▪️ *Embalagem (capas)*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
+    expect(text).toContain('▪️ *Embalagem (volumes)*\n  1º Turno: 4 volumes\n  2º Turno: 5 volumes\n  Total: 9 volumes');
     // Cada unidade veio de uma célula só: o total do setor repetiria os tópicos e não aparece.
     expect(text).not.toContain('TOTAL DO SETOR');
     // Duas células na mesma unidade: aí o setor fecha por unidade, com todas as unidades.
@@ -398,7 +398,7 @@ describe('capas fechadas contam na célula Capas Fechadas', () => {
 
   it('a linha aponta para a célula Capas Fechadas quando o setor tem essa célula; senão segue em Embalagem', () => {
     const row = newDailyReport('2026-12-23', withCovers).rows.find(item => item.key === 'emb_capas');
-    expect(row).toMatchObject({ kind: 'product', unit: 'covers', section: 'Embalagem', cell_id: 'capas' });
+    expect(row).toMatchObject({ kind: 'product', unit: 'volumes', section: 'Embalagem', cell_id: 'capas' });
     expect(row).not.toHaveProperty('fallbackAliases');
     expect(newDailyReport('2026-12-23', cells).rows.find(item => item.key === 'emb_capas').cell_id).toBe('emb');
     expect(newDailyReport('2026-12-23', []).rows.find(item => item.key === 'emb_capas').cell_id).toBe('');
@@ -410,15 +410,23 @@ describe('capas fechadas contam na célula Capas Fechadas', () => {
 
   it('os apontamentos gerados saem na célula certa e a mensagem por máquina não muda', () => {
     const entries = reportProductionRows(filled(withCovers), withCovers);
-    expect(entries.filter(entry => entry.metric_unit === 'covers').map(entry => [entry.cell, entry.shift, Number(entry.covers_quantity ?? entry.produced ?? entry.realized_quantity)])).toEqual([['Capas Fechadas', '1º Turno', 4], ['Capas Fechadas', '2º Turno', 5]]);
+    expect(entries.filter(entry => entry.metric_unit === 'volumes').map(entry => [entry.cell, entry.shift, Number(entry.covers_quantity ?? entry.produced ?? entry.realized_quantity)])).toEqual([['Capas Fechadas', '1º Turno', 4], ['Capas Fechadas', '2º Turno', 5]]);
     expect(entries.filter(entry => entry.metric_unit === 'pieces').every(entry => entry.cell === 'Embalagem')).toBe(true);
     expect(buildManualReportText(filled(withCovers), { sectorName: 'LSM', cells: withCovers })).toBe(buildManualReportText(filled(cells), { sectorName: 'LSM', cells }));
   });
 
   it('no resumo por célula as capas viram um tópico da célula Capas Fechadas', () => {
     const text = buildManualReportText(filled(withCovers), { sectorName: 'LSM', cells: withCovers, layout: 'cells' });
-    expect(text).toContain('▪️ *Embalagem*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças\n▪️ *Capas Fechadas*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
-    expect(text).not.toContain('Embalagem (capas)');
+    expect(text).toContain('▪️ *Embalagem*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças\n▪️ *Capas Fechadas*\n  1º Turno: 4 volumes\n  2º Turno: 5 volumes\n  Total: 9 volumes');
+    expect(text).not.toContain('Embalagem (volumes)');
+  });
+
+  it('a meta em volumes sai ao lado do realizado e o relatório antigo, em capas, continua legível', () => {
+    const goals = [{ cell: 'Capas Fechadas', shift: '1º Turno', target: 10, metric_unit: 'volumes', efficiencyTarget: 40 }];
+    expect(buildManualReportText(filled(withCovers), { cells: withCovers, withGoals: true, goals }))
+      .toContain('🎯 *METAS*\n▪️ *Capas Fechadas*\n  1º Turno: 40% de 10 volumes');
+    const old = filled(withCovers); old.rows.find(row => row.key === 'emb_capas').unit = 'covers';
+    expect(buildManualReportText(old, { cells: withCovers })).toContain('▪️ *Capas fechadas*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
   });
 });
 

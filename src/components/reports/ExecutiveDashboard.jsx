@@ -71,7 +71,7 @@ export default function ExecutiveDashboard({ analysis, showCoverage = true, comp
   const totalStage = analysis.units.find(row => row.totalStage)?.totalStage;
   const unitLabel = unit?.unitLabel ? unit.unitLabel[0].toUpperCase() + unit.unitLabel.slice(1) : '';
   const periodLabel = periodMode === 'day' ? 'no dia' : 'no período';
-  const targetLabel = { sheets: 'Chapas planejadas', pieces: 'Peças planejadas', covers: 'Capas planejadas', meters: 'Metros planejados' }[unit?.key];
+  const targetLabel = { sheets: 'Chapas planejadas', pieces: 'Peças planejadas', covers: 'Capas planejadas', volumes: 'Volumes planejados', meters: 'Metros planejados' }[unit?.key];
   const gapNote = unit?.gap == null ? '' : unit.gap > 0
     ? `${formatMetric(unit.gap)} ${unit.unitLabel} para a meta`
     : 'Meta alcançada';

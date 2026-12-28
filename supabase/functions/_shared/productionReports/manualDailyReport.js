@@ -4,7 +4,7 @@ import { countsInUnitTotal, finalPiecesStage } from './flowTotals.js';
 export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 export const REPORT_MESSAGE_MODES = { day: 'Dia consolidado', shift: 'Somente o turno selecionado', custom: 'Nova mensagem digitada' };
 export const ABSENCE_TYPES = { falta: 'Falta', parcial: 'Falta parcial', afastamento: 'Afastamento', ausencia: 'Ausência cadastrada' };
-export const REPORT_UNITS = { meters: 'metros', sheets: 'chapas', pieces: 'peças', covers: 'capas', units: 'un' };
+export const REPORT_UNITS = { meters: 'metros', sheets: 'chapas', pieces: 'peças', covers: 'capas', volumes: 'volumes', units: 'un' };
 // fallbackAliases: célula usada só quando o setor não tem nenhuma das cellAliases.
 const group = (section, cellAliases, unit, names, fallbackAliases = []) => names.map(([key, label, kind = 'production']) => ({ key, label, section, cellAliases, unit, kind, ...(fallbackAliases.length ? { fallbackAliases } : {}) }));
 export const REPORT_FIELDS = [
@@ -16,8 +16,9 @@ export const REPORT_FIELDS = [
   ...group('ATR', [], 'covers', [['atr_cap','Quantidade de capas','detail']]),
   ...group('Embalagem', ['Embalagem'], 'pieces', [['emb','Peças embaladas']]),
   // As capas fechadas contam na célula Capas Fechadas. A linha continua no cartão da Embalagem,
-  // onde é digitada; setor sem essa célula segue contando em Embalagem.
-  ...group('Embalagem', ['Capas Fechadas'], 'covers', [['emb_capas','Capas fechadas','product']], ['Embalagem']),
+  // onde é digitada; setor sem essa célula segue contando em Embalagem. Cada capa fechada é um
+  // volume, para o realizado encontrar a meta cadastrada em volumes.
+  ...group('Embalagem', ['Capas Fechadas'], 'volumes', [['emb_capas','Capas fechadas','product']], ['Embalagem']),
   ...group('Embalagem', ['Embalagem'], 'units', [['emb_leomob','Leo Mob embalado','detail']]),
 ];
 export const normalizedName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -298,7 +299,7 @@ export function lotBlockLines(lots = [], { shift = null, production = [], fmt = 
   return [...lines, ''];
 }
 export const REPORT_LAYOUTS = { machines: 'Por máquina', cells: 'Resumo por célula e setor' };
-const UNIT_TITLES = { meters: 'Metros', sheets: 'Chapas', pieces: 'Peças', covers: 'Capas', units: 'Unidades' };
+const UNIT_TITLES = { meters: 'Metros', sheets: 'Chapas', pieces: 'Peças', covers: 'Capas', volumes: 'Volumes', units: 'Unidades' };
 // Resumo por célula e setor: soma as linhas de produção de cada célula (os detalhes, como
 // sobras e Leo Mob, não entram) e fecha com o total do setor por unidade de medida.
 // Unidades diferentes nunca são somadas entre si. Quando a mensagem cobre só parte das células,

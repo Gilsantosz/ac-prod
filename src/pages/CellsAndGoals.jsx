@@ -394,7 +394,8 @@ export default function CellsAndGoals({ embedded = false }) {
     setEditingGoal(goal);
     setGCell(goal.cell_name || goal.area_name || '');
     setGShift(goal.shift || '1º Turno');
-    setGUnit(goal.metric_unit || 'peças');
+    // A meta guarda o código (pieces) e a lista usa o nome (peças): sem isso a unidade abria em branco.
+    setGUnit(getUnitLabel(goal.metric_unit));
     setGTarget(goal.target != null ? String(goal.target) : '');
     setGCapacity(goal.capacity != null ? String(goal.capacity) : '');
     setGDate(goal.date || date);
@@ -1440,10 +1441,10 @@ export default function CellsAndGoals({ embedded = false }) {
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   <SelectItem value="peças">Peças</SelectItem>
-                  <SelectItem value="volumes">Volumes</SelectItem>
                   <SelectItem value="metros">Metros Lineares</SelectItem>
                   <SelectItem value="chapas">Chapas</SelectItem>
                   <SelectItem value="capas">Capas</SelectItem>
+                  <SelectItem value="volumes">Volumes</SelectItem>
                 </SelectContent>
               </Select>
             </div>
