@@ -230,6 +230,17 @@ test('lotes em operação: mensagem de um turno, resumo por célula, fonte antig
  const closed=attachManualDeliveryMessage({...snapshot,period:{mode:'closed_shift'}},{...saved,lots},cells);
  assert.equal(closed.manualDocument.lots,undefined);assert.doesNotMatch(closed.manualMessageText,/LOTES EM OPERAÇÃO/);
 });
+test('lotes com produção marcados no relatório: saem em destaque com o produzido e o que falta, só os que o destinatário recebe',()=>{
+ const lots=[lot('90001',[]),lot('90002',[],{planned:1127,completed:0,percent:0,status:'scheduled'}),lot('90003',[])];
+ const marked={...saved,lots,productionLots:[{code:'90001'},{code:'90002'},{code:'99999'},{code:'90001'}]};
+ const result=attachManualDeliveryMessage(snapshot,marked,cells),text=result.manualMessageText;
+ assert.deepEqual(result.manualDocument.productionLots,[{code:'90001'},{code:'90002'}]);
+ assert.match(text,/🏭 \*LOTES COM PRODUÇÃO\* — 2 lotes\n▪️ \*Lote 90001\*\n  Andamento: 12,5%\n  Produzidas: 140 de 2\.800 peças\n  Faltam: 2\.660 peças\n▪️ \*Lote 90002\*\n  Andamento: 0%\n  Produzidas: 0 de 1\.127 peças\n  Faltam: 1\.127 peças\n\n📦 \*LOTES EM OPERAÇÃO\* — 1 lote\n▪️ \*Lote 90003\*/);
+ assert.doesNotMatch(text,/99999|LOTES PROGRAMADOS/);
+ // Sem a lista de lotes (destinatário sem todas as células, banco antigo), a marca não vaza.
+ assert.equal(attachManualDeliveryMessage(snapshot,{...marked,lots:[]},cells).manualDocument.productionLots,undefined);
+ assert.deepEqual(attachManualDeliveryMessage(snapshot,{...saved,lots},cells),attachManualDeliveryMessage(snapshot,{...saved,lots,productionLots:[]},cells));
+});
 test('lotes em operação: muitos lotes fecham com a contagem do que ficou de fora; lote sem peças não inventa percentual',()=>{
  const many=Array.from({length:15},(_,index)=>lot('L'+String(index+1).padStart(2,'0'),[{cell:'Corte',shifts:['1º Turno']}]));
  many[0]={...many[0],planned:0,completed:0,percent:0,customers:0,orders:0,imported_on:null,status:'closed'};

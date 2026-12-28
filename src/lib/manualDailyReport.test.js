@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { REPORT_FIELDS, REPORT_SHIFTS, newDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText, lotBlockLines, reportLots, MAX_REPORT_LOTS } from './manualDailyReport';
+import { REPORT_FIELDS, REPORT_SHIFTS, newDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText, lotBlockLines, reportLots, MAX_REPORT_LOTS, toggleProductionLot, isProductionLot, lotProgress, MAX_PRODUCTION_LOTS } from './manualDailyReport';
 import { createManualDailyReportExport } from './manualDailyReportExport';
 import { parseManualProductionSource } from './manualProductionImport';
 const cells = [{id:'corte',name:'Corte'},{id:'bordo',name:'Bordo'},{id:'emb',name:'Embalagem'}];
@@ -422,3 +422,50 @@ describe('capas fechadas contam na célula Capas Fechadas', () => {
   });
 });
 
+describe('lotes com produção no dia', () => {
+  const open = [
+    { batch_id: 'b1', code: '16153', cells: [], planned: 1750, completed: 1701, percent: 97.44, customers: 4, orders: 14, status: 'in_progress', imported_on: '2026-12-11' },
+    { batch_id: 'b2', code: '16173', cells: [], planned: 389, completed: 388, percent: 99.77, customers: 4, orders: 9, status: 'in_progress', imported_on: '2026-12-16' },
+    { batch_id: 'b3', code: '16189', cells: [], planned: 2854, completed: 0, percent: 0, customers: 5, orders: 31, status: 'scheduled', imported_on: '2026-12-22' },
+  ];
+  it('marca e desmarca pelo id do lote, sem repetir', () => {
+    let report = newDailyReport('2026-12-28');
+    report = toggleProductionLot(report, open[0], true);
+    report = toggleProductionLot(report, open[0], true);
+    report = toggleProductionLot(report, open[2], true);
+    expect(report.productionLots).toEqual([{ batch_id: 'b1', code: '16153' }, { batch_id: 'b3', code: '16189' }]);
+    expect([isProductionLot(report, open[0]), isProductionLot(report, open[1])]).toEqual([true, false]);
+    expect(toggleProductionLot(report, open[0], false).productionLots).toEqual([{ batch_id: 'b3', code: '16189' }]);
+  });
+  it('o lote marcado sai em destaque com o percentual, o produzido e o que falta, e não se repete nos outros blocos', () => {
+    const text = lotBlockLines(open, { production: [{ batch_id: 'b1', code: '16153' }, { batch_id: 'b3', code: '16189' }] }).join('\n');
+    expect(text).toContain('🏭 *LOTES COM PRODUÇÃO* — 2 lotes\n▪️ *Lote 16153*\n  Andamento: 97,44%\n  Produzidas: 1.701 de 1.750 peças\n  Faltam: 49 peças\n▪️ *Lote 16189*\n  Andamento: 0%\n  Produzidas: 0 de 2.854 peças\n  Faltam: 2.854 peças\n\n📦 *LOTES EM OPERAÇÃO* — 1 lote\n▪️ *Lote 16173*');
+    expect(text).not.toContain('LOTES PROGRAMADOS');
+    expect(text.match(/Lote 16153/g)).toHaveLength(1);
+    expect(text.split('\n').every(line => line.length <= 60)).toBe(true);
+  });
+  it('lote marcado que saiu da lista de abertos continua na mensagem só com o código; sem marca nada muda', () => {
+    expect(lotBlockLines(open, { production: [{ batch_id: 'bx', code: '16100' }] }).slice(0, 2)).toEqual(['🏭 *LOTES COM PRODUÇÃO* — 1 lote', '▪️ *Lote 16100*']);
+    expect(lotBlockLines([], { production: [{ code: '16100' }] })).toEqual(['🏭 *LOTES COM PRODUÇÃO* — 1 lote', '▪️ *Lote 16100*', '']);
+    expect(lotBlockLines(open, { production: [] })).toEqual(lotBlockLines(open));
+    expect(lotProgress({ planned: 10, completed: 12, percent: 100 })).toEqual({ planned: 10, completed: 12, remaining: 0, percent: 100 });
+    expect(lotProgress({ planned: 0 })).toBeNull();
+  });
+  it('o documento do relatório traz a tabela dos lotes com produção, com produzidas e faltam, fora da tabela dos demais', () => {
+    const report = { ...newDailyReport('2026-12-28'), productionLots: [{ batch_id: 'b1', code: '16153' }, { batch_id: 'bx', code: '16100' }] };
+    const exported = createManualDailyReportExport(report, { sectorName: 'LSM', lots: open });
+    const produced = exported.tables.find(table => table.id === 'production_lots');
+    expect(produced.rows).toEqual([
+      { code: '16153', status: 'Em produção', percent: 97.44, completed: 1701, remaining: 49, planned: 1750 },
+      { code: '16100', status: '—', percent: null, completed: null, remaining: null, planned: null }]);
+    expect(exported.tables.find(table => table.id === 'lots').rows.map(row => row.code)).toEqual(['16173', '16189']);
+  });
+  it('o relatório leva os lotes marcados e a validação recusa marca inválida', () => {
+    const report = { ...newDailyReport('2026-12-28'), productionLots: [{ batch_id: 'b2', code: '16173' }] };
+    expect(buildManualReportText(report, { sectorName: 'LSM', lots: open })).toContain('🏭 *LOTES COM PRODUÇÃO* — 1 lote\n▪️ *Lote 16173*\n  Andamento: 99,77%\n  Produzidas: 388 de 389 peças\n  Faltam: 1 peça');
+    expect(() => validateDailyReport(report)).not.toThrow();
+    expect(() => validateDailyReport({ ...report, productionLots: 'b2' })).toThrow(/lotes com produção/);
+    expect(() => validateDailyReport({ ...report, productionLots: [{ code: '' }] })).toThrow(/lotes com produção/);
+    expect(() => validateDailyReport({ ...report, productionLots: Array.from({ length: MAX_PRODUCTION_LOTS + 1 }, (_, i) => ({ code: String(i) })) })).toThrow(/lotes com produção/);
+  });
+});

@@ -110,6 +110,13 @@ apontamento válido no dia, com o andamento atual (`promob_import_batches`).
   depois da produção e das metas, antes das ausências.
 - **Nome de cliente não vai para mensagem**: só a quantidade de clientes e de pedidos. Na tela
   aparece o nome quando o lote tem um cliente só.
+- **Lotes com produção (marcados à mão):** no cartão, cada lote tem a caixa "Houve produção no lote". A
+  marca fica no relatório salvo (`productionLots`: `batch_id` e `code`) e a mensagem abre com
+  `🏭 *LOTES COM PRODUÇÃO*`: um tópico por lote com `Andamento`, `Produzidas: X de Y peças` e `Faltam:`.
+  O lote marcado sai dos blocos de operação e de programados; o documento tem a tabela
+  `production_lots`. Nas mensagens automáticas, as fontes v3 devolvem `productionLots`
+  (migração `20261228200000_manual_report_production_lots_v1`) só com os códigos que já estão na lista de
+  lotes daquele destinatário, e `manualDeliveryDocument` filtra de novo.
 - O texto livre `atrLots` continua como complemento ("Informar outros lotes") e sai na linha
   `📋 ATR · Lotes em operação: …`.
 - O relatório manual **não** baixa peça em lote: as quantidades digitadas por máquina não têm

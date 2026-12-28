@@ -84,6 +84,11 @@ export function editPackaging(row, key, value) {
 }
 export function validateDailyReport(report) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(report.date || '')) throw new Error('Selecione a data do relatório.');
+  if (report.productionLots !== undefined && (!Array.isArray(report.productionLots) || report.productionLots.length > MAX_PRODUCTION_LOTS
+    || report.productionLots.some(item => !item || typeof item !== 'object' || !oneLine(item.code) || String(item.code).length > 40
+      || (item.batch_id != null && (typeof item.batch_id !== 'string' || item.batch_id.length > 64))))) {
+    throw new Error(`Marque até ${MAX_PRODUCTION_LOTS} lotes com produção no dia.`);
+  }
   if ((report.rows || []).length > 100 || (report.absences || []).length > 200) throw new Error('O relatório permite até 100 linhas e 200 ausências por data.');
   if (report.customMessages !== undefined && (report.customMessages === null || typeof report.customMessages !== 'object' || Array.isArray(report.customMessages)
     || Object.entries(report.customMessages).some(([shift, message]) => !REPORT_SHIFTS.includes(shift) || typeof message !== 'string' || message.length > 10000))) {
@@ -208,6 +213,22 @@ export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = va
   return lines;
 }
 export const MAX_REPORT_LOTS = 12;
+// Lotes em que houve produção no dia: escolhidos no relatório (a Coleta não grava lote há semanas).
+// Guarda o id e o código: o código continua na mensagem mesmo que o lote saia da lista de abertos.
+export const MAX_PRODUCTION_LOTS = 30;
+const lotKey = lot => (lot?.batch_id ? `id:${lot.batch_id}` : `code:${oneLine(lot?.code)}`);
+export const productionLots = report => (Array.isArray(report?.productionLots) ? report.productionLots : []).filter(item => oneLine(item?.code));
+export const isProductionLot = (report, lot) => productionLots(report).some(item => (item.batch_id && lot?.batch_id ? item.batch_id === lot.batch_id : oneLine(item.code) === oneLine(lot?.code)));
+export function toggleProductionLot(report, lot, on) {
+  const others = productionLots(report).filter(item => !(item.batch_id && lot.batch_id ? item.batch_id === lot.batch_id : oneLine(item.code) === oneLine(lot.code)));
+  return { ...report, productionLots: on ? [...others, { batch_id: lot.batch_id || null, code: oneLine(lot.code) }] : others };
+}
+/** Peças do lote: concluídas, as que faltam e o percentual das operações. null sem peças planejadas. */
+export function lotProgress(lot) {
+  const planned = Number(lot?.planned), completed = Math.max(0, Number(lot?.completed) || 0);
+  if (!(planned > 0)) return null;
+  return { planned, completed, remaining: Math.max(0, planned - completed), percent: Number(lot.percent) || 0 };
+}
 const LOT_STATUS = { completed: 'Concluído', closed: 'Encerrado' };
 const lotDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? dateBR(value) : '';
 // Lotes do dia, prontos para exibir. O lote é do setor: não some por falta de leitura. As
@@ -227,14 +248,32 @@ export function reportLots(lots = [], shift = null) {
 // do lote; as peças concluídas vão em linha própria para os dois números não se confundirem.
 // Lote programado (importado, ainda sem baixa) não tem andamento para contar: vai numa lista
 // curta, com o tamanho do lote.
-export function lotBlockLines(lots = [], { shift = null, fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
-  const list = reportLots(lots, shift);
-  if (!list.length) return [];
+export function lotBlockLines(lots = [], { shift = null, production = [], fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
+  const all = reportLots(lots, shift);
+  const chosen = new Set((production || []).filter(item => oneLine(item?.code)).map(lotKey));
+  const isChosen = lot => chosen.has(lotKey(lot)) || chosen.has(`code:${lot.code}`);
+  // Lote marcado que saiu da lista de abertos continua na mensagem só com o código.
+  const known = new Set(all.flatMap(lot => [lotKey(lot), `code:${lot.code}`]));
+  const produced = [...all.filter(isChosen), ...(production || []).filter(item => oneLine(item?.code) && !known.has(lotKey(item)) && !known.has(`code:${oneLine(item.code)}`))
+    .map(item => ({ code: oneLine(item.code), cells: [] }))];
+  const list = all.filter(lot => !isChosen(lot));
+  if (!list.length && !produced.length) return [];
   const count = (items) => `${items.length} ${items.length === 1 ? 'lote' : 'lotes'}`;
   const more = (items) => { const rest = items.length - MAX_REPORT_LOTS; return rest > 0 ? [`… e mais ${rest} ${rest === 1 ? 'lote' : 'lotes'}.`] : []; };
   const scheduled = list.filter(lot => lot.status === 'scheduled');
   const active = list.filter(lot => lot.status !== 'scheduled');
   const lines = [];
+  if (produced.length) {
+    lines.push(`🏭 *LOTES COM PRODUÇÃO* — ${count(produced)}`);
+    for (const lot of produced.slice(0, MAX_PRODUCTION_LOTS)) {
+      const progress = lotProgress(lot);
+      lines.push(`▪️ *Lote ${lot.code}*`);
+      const pieces = value => `${fmt(value)} ${Number(value) === 1 ? 'peça' : 'peças'}`;
+      if (progress) lines.push(`  Andamento: ${fmt(progress.percent)}%`, `  Produzidas: ${fmt(progress.completed)} de ${pieces(progress.planned)}`, `  Faltam: ${progress.remaining > 0 ? pieces(progress.remaining) : 'nenhuma peça'}`);
+      else if (lot.status) lines.push('  Andamento: sem peças planejadas');
+    }
+    if (active.length || scheduled.length) lines.push('');
+  }
   if (active.length) {
     lines.push(`📦 *LOTES EM OPERAÇÃO* — ${count(active)}`);
     for (const lot of active.slice(0, MAX_REPORT_LOTS)) {
@@ -342,7 +381,7 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
     lines.push('');
   }
   if (withGoals) lines.push(...goalBlockLines(goals.filter(goal => messageMode !== 'shift' || goal.shift === shift), fmt));
-  lines.push(...lotBlockLines(lots, { shift: messageMode === 'shift' ? shift : null, fmt }));
+  lines.push(...lotBlockLines(lots, { shift: messageMode === 'shift' ? shift : null, production: productionLots(report), fmt }));
   lines.push(...absenceBlockLines(report.absences || [], { summaryOnly: absenceSummaryOnly, fmt }));
   if (report.evidencePattern?.trim() && report.evidencePattern.trim()!=='0') lines.push(`🟣 Linha Evidência · Padrão: ${report.evidencePattern}`);
   if (report.atrLots?.trim() && report.atrLots.trim()!=='0') lines.push(`📋 ATR · Lotes em operação: ${report.atrLots}`);
