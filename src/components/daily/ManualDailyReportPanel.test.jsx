@@ -170,10 +170,10 @@ describe('manual production report interactions',()=>{
   await waitFor(()=>expect(within(table).getAllByRole('row')).toHaveLength(4));
   expect(mocks.lots).toHaveBeenCalledWith(expect.objectContaining({date:'2026-10-21'}));
   const rows=within(table).getAllByRole('row');
-  expect(within(rows[0]).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Lote','Situação','Andamento','Clientes','Entrada','Leitura no dia']);
-  expect(rows[1]).toHaveTextContent('16153');expect(within(rows[1]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Em produção','97,44% · 1.701 de 1.750 peças','4 clientes','11/10/2026','—']);
-  expect(within(rows[2]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Encerrado em 21/10/2026','100% · 24 de 24 peças','Cliente Exemplo','20/10/2026','Corte, Bordo']);
-  expect(within(rows[3]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Programado','0% · 0 de 2.854 peças','5 clientes','21/10/2026','—']);
+  expect(within(rows[0]).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Produção','Lote','Situação','Andamento','Clientes','Entrada','Leitura no dia']);
+  expect(rows[1]).toHaveTextContent('16153');expect(within(rows[1]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['','Em produção','97,44%1.701 produzidas de 1.750faltam 49','4 clientes','11/10/2026','—']);
+  expect(within(rows[2]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['','Encerrado em 21/10/2026','100%24 produzidas de 24nada falta','Cliente Exemplo','20/10/2026','Corte, Bordo']);
+  expect(within(rows[3]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['','Programado','0%0 produzidas de 2.854faltam 2.854','5 clientes','21/10/2026','—']);
   // Sem texto digitado, a tabela manual não aparece; o campo livre continua disponível.
   expect(screen.queryByRole('table',{name:'Lotes informados no ATR'})).not.toBeInTheDocument();
   expect(screen.getByLabelText('Lotes em operação no ATR')).toHaveValue('');
@@ -186,6 +186,28 @@ describe('manual production report interactions',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
   await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
   expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.lots).toBeUndefined();
+ });
+ it('marca os lotes em que houve produção: saem em destaque com o produzido e o que falta, e ficam salvos no relatório',async()=>{
+  mocks.lots.mockResolvedValue({unavailable:false,lots:[
+   {batch_id:'b1',code:'16153',cells:[],planned:1750,completed:1701,percent:97.44,customers:4,orders:14,started_on:null,imported_on:'2026-10-11',completed_on:null,status:'in_progress',customer:null},
+   {batch_id:'b3',code:'16189',cells:[],planned:2854,completed:0,percent:0,customers:5,orders:31,started_on:null,imported_on:'2026-10-21',completed_on:null,status:'scheduled',customer:null},
+   {batch_id:'b4',code:'16190',cells:[],planned:1127,completed:0,percent:0,customers:5,orders:20,started_on:null,imported_on:'2026-10-21',completed_on:null,status:'scheduled',customer:null}]});
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  await waitFor(()=>expect(within(table).getAllByRole('row')).toHaveLength(4));
+  fireEvent.click(within(table).getByRole('checkbox',{name:'Houve produção no lote 16153'}));
+  fireEvent.click(within(table).getByRole('checkbox',{name:'Houve produção no lote 16189'}));
+  expect(screen.getByText(/Produção nos lotes/).closest('p')).toHaveTextContent('Produção nos lotes 16153, 16189');
+  expect(within(table).getByRole('checkbox',{name:'Houve produção no lote 16153'})).toBeChecked();
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  const message=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
+  expect(message).toContain('🏭 *LOTES COM PRODUÇÃO* — 2 lotes\n▪️ *Lote 16153*\n  Andamento: 97,44%\n  Produzidas: 1.701 de 1.750 peças\n  Faltam: 49 peças\n▪️ *Lote 16189*\n  Andamento: 0%\n  Produzidas: 0 de 2.854 peças\n  Faltam: 2.854 peças');
+  // O lote marcado sai dos outros blocos: só o que sobrou continua como programado.
+  expect(message).not.toContain('📦 *LOTES EM OPERAÇÃO*');
+  expect(message).toContain('⏳ *LOTES PROGRAMADOS* — 1 lote\n  16190 · 1.127 peças');
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.productionLots).toEqual([{batch_id:'b1',code:'16153'},{batch_id:'b3',code:'16189'}]);
  });
  it('sem lote aberto ou com a consulta indisponível o relatório segue normalmente',async()=>{
   renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
