@@ -15,7 +15,7 @@ export const LAUNCH_CATEGORIES = Object.freeze({
   saida_antecipada: { label: 'Saídas antecipadas', type: 'falta_parcial', hint: 'Da saída até o fim da jornada' },
   justificado: { label: 'Atestados e afastamentos', type: 'afastamento', hint: 'Fora do índice de faltas' },
 });
-const CATEGORY_OF = Object.freeze({
+export const CATEGORY_OF = Object.freeze({
   falta: 'falta', suspensao: 'falta', falta_banco: 'falta_banco', atraso: 'atraso', saida_antecipada: 'saida_antecipada',
   atestado: 'justificado', afastamento: 'justificado',
 });
@@ -31,6 +31,8 @@ export const LAUNCH_STATUS = Object.freeze({
   review: 'Precisa de conferência',
   ignored: 'Deixado de fora',
 });
+/** Escolha "lançar com o nome da folha" para um cartão sem cadastro no LeoFlow. */
+export const LINK_CARD_NAME = '__nome_da_folha';
 
 const digits = value => String(value ?? '').replace(/\D/g, '').replace(/^0+/, '');
 const clock = value => {
@@ -38,7 +40,7 @@ const clock = value => {
   return hours * 60 + minutes;
 };
 /** Horários em minutos corridos a partir da meia-noite do dia; quem passa da meia-noite soma 24 h. */
-function timeline(times) {
+export function timeline(times) {
   const result = [];
   for (const time of times || []) {
     let value = clock(time);
@@ -47,7 +49,7 @@ function timeline(times) {
   }
   return result;
 }
-const addDays = (date, days) => {
+export const addDays = (date, days) => {
   const value = new Date(`${date}T12:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
@@ -57,7 +59,7 @@ const civilAt = (date, minutes) => {
   const rest = ((minutes % 1440) + 1440) % 1440;
   return { date: day, time: `${String(Math.floor(rest / 60)).padStart(2, '0')}:${String(rest % 60).padStart(2, '0')}` };
 };
-const instantAt = (date, minutes) => {
+export const instantAt = (date, minutes) => {
   const local = civilAt(date, minutes);
   return zonedDateTimeToInstant({ date: local.date, time: local.time, timeZone: TIMEZONE, disambiguation: 'earlier' });
 };
@@ -134,7 +136,8 @@ const label = minutes => civilAt('2000-01-01', minutes).time;
  * @param {{ employees?: any[], employments?: any[], absences?: any[] }} data base do LeoFlow (get_hr_workspace_v1)
  * @param {{ launched?: Record<string, string>, links?: Record<string, string> }} options
  *   launched: ocorrências já lançadas nesta análise (id → id da ausência);
- *   links: cadastro escolhido à mão para um cartão (id do cartão → id do colaborador; '' = não lançar).
+ *   links: cadastro escolhido à mão para um cartão (id do cartão → id do colaborador; '' = não lançar;
+ *   LINK_CARD_NAME = sem cadastro, lançar com o nome e a matrícula da folha).
  */
 export function buildLaunchPlan(summary, data = {}, { launched = {}, links = {} } = {}) {
   const items = [];
@@ -143,8 +146,10 @@ export function buildLaunchPlan(summary, data = {}, { launched = {}, links = {} 
     const linked = links[person.id];
     const chosen = linked ? (data.employees || []).find(row => row.id === linked) : null;
     const match = linked === '' ? null : chosen ? { employee: chosen, by: 'manual' } : matchEmployee(person, data.employees || []);
+    // Depois do primeiro lançamento a pessoa passa a existir e é reconhecida pela matrícula.
+    const byName = !match && linked === LINK_CARD_NAME ? { name: person.name, corporate_id: digits(person.code) ? String(person.code).replace(/\D/g, '') : '' } : null;
     people.push({ card_id: person.id, name: person.name, code: person.code, employee_id: match?.employee?.id || null, employee_name: match?.employee?.name || null,
-      match_by: match?.by || null, ambiguous: !!match?.ambiguous, ignored: linked === '' });
+      match_by: match?.by || null, ambiguous: !!match?.ambiguous, ignored: linked === '', by_name: !!byName });
     for (const occurrence of person.occurrences) {
       const category = CATEGORY_OF[occurrence.type];
       const base = {
@@ -155,12 +160,12 @@ export function buildLaunchPlan(summary, data = {}, { launched = {}, links = {} 
       };
       if (!category || occurrence.minor || !occurrence.date) { items.push({ ...base, status: 'review' }); continue; }
       if (launched[occurrence.id]) { items.push({ ...base, status: 'launched', absence_id: launched[occurrence.id] }); continue; }
-      if (!match) { items.push({ ...base, status: linked === '' ? 'ignored' : 'no_person' }); continue; }
-      if (match.ambiguous) { items.push({ ...base, status: 'ambiguous' }); continue; }
+      if (!match && !byName) { items.push({ ...base, status: linked === '' ? 'ignored' : 'no_person' }); continue; }
+      if (match?.ambiguous) { items.push({ ...base, status: 'ambiguous' }); continue; }
       const window = absenceWindow(occurrence, person.schedules);
       if (!window) { items.push({ ...base, status: 'no_schedule' }); continue; }
-      const employment = employmentFor(match.employee.id, occurrence.date, data.employments || []);
-      if (!employment) { items.push({ ...base, status: 'no_employment' }); continue; }
+      const employment = match ? employmentFor(match.employee.id, occurrence.date, data.employments || []) : null;
+      if (match && !employment) { items.push({ ...base, status: 'no_employment' }); continue; }
       let startsAt;
       let endsAt;
       try {
@@ -170,8 +175,8 @@ export function buildLaunchPlan(summary, data = {}, { launched = {}, links = {} 
         items.push({ ...base, status: 'no_schedule' });
         continue;
       }
-      const planned = { ...base, employment_id: employment.id, starts_at: startsAt, ends_at: endsAt, start_label: label(window.start), end_label: label(window.end) };
-      const registered = (data.absences || []).find(row => (row.employee_id === match.employee.id || row.employment_id === employment.id)
+      const planned = { ...base, employment_id: employment?.id || null, ...(byName ? { person: byName } : {}), starts_at: startsAt, ends_at: endsAt, start_label: label(window.start), end_label: label(window.end) };
+      const registered = match && (data.absences || []).find(row => (row.employee_id === match.employee.id || row.employment_id === employment.id)
         && ['confirmed', 'closed', 'approved', 'in_progress', 'completed'].includes(row.status)
         && (row.source === 'manual_daily_report' ? row.started_on <= occurrence.date && (!row.ended_on || row.ended_on > occurrence.date) : overlaps(row, startsAt, endsAt)));
       items.push(registered ? { ...planned, status: 'exists', absence_id: registered.id } : { ...planned, status: 'ready' });
@@ -193,17 +198,21 @@ export function buildLaunchPlan(summary, data = {}, { launched = {}, links = {} 
 
 /** Corpo do comando "absence/save", igual ao do cadastro manual, com a origem marcada. */
 export const launchPayload = item => ({
-  employment_id: item.employment_id,
+  ...(item.employment_id ? { employment_id: item.employment_id } : {}),
   type: item.absence_type,
   starts_at: item.starts_at,
   ends_at: item.ends_at,
   status: 'confirmed',
   source: TIMECARD_ABSENCE_SOURCE,
 });
+/** Comando de cada item: o normal ou, sem cadastro, o que cria a pessoa com o nome da folha. */
+export const launchCommand = item => (item.person
+  ? { entity: 'absence', operation: 'save_anyone', payload: { person: item.person, absence: launchPayload(item) } }
+  : { entity: 'absence', operation: 'save', payload: launchPayload(item) });
 
 /** Identificador estável do envio: repetir o mesmo lançamento devolve o mesmo registro em vez de criar outro. */
 export async function launchRequestId(sectorId, item) {
-  const text = [TIMECARD_ABSENCE_SOURCE, sectorId, item.employment_id, item.absence_type, item.starts_at, item.ends_at].join('|');
+  const text = [TIMECARD_ABSENCE_SOURCE, sectorId, item.employment_id || `folha:${item.card_id}`, item.absence_type, item.starts_at, item.ends_at].join('|');
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 16);
   hash[6] = (hash[6] & 0x0f) | 0x50;
   hash[8] = (hash[8] & 0x3f) | 0x80;

@@ -200,6 +200,7 @@ export default function PeopleRecordEditor({
   preset = {},
   workspace,
   filters,
+  cardSuggestion = null,
   onClose,
 }) {
   const data = workspace.data || {};
@@ -426,6 +427,8 @@ export default function PeopleRecordEditor({
           );
       }
       if (entity === "absence") {
+        if (!payload.employment_id && !form.person)
+          throw new Error("Escolha o colaborador na lista ou digite o nome de quem não está nela.");
         if (payload.ends_at && payload.ends_at <= payload.starts_at)
           throw new Error("O fim da ausência precisa ser posterior ao início.");
         if (payload.type !== "afastamento" && !payload.ends_at)
@@ -495,7 +498,10 @@ export default function PeopleRecordEditor({
         payload.results = simulation.results;
         payload.input_versions = simulation.input_versions;
       }
-      const result = await workspace.command({
+      // Fora da lista (sem vínculo ou sem cadastro): pessoa, vínculo e ausência são gravados juntos no servidor.
+      const anyone = entity === "absence" && !payload.employment_id && form.person;
+      if (anyone) delete payload.employment_id;
+      const result = await workspace.command(anyone ? { entity, operation: 'save_anyone', payload: { person: form.person, absence: payload } } : {
         entity,
         operation: bulk ? 'bulk_create' : 'save',
         payload: bulk ? { records: buildPeopleBulkRecords({ entity, payload, employmentIds, allocationIds, data }) } : payload,
@@ -503,7 +509,7 @@ export default function PeopleRecordEditor({
       });
       const personId = payload.employee_id || data.employments?.find((row) => row.id === payload.employment_id)?.employee_id;
       toast.success(savedMessage(entity, { payload, bulk: bulk ? employmentIds.length || allocationIds.length : 0, editing: Boolean(record?.id),
-        name: data.employees?.find((row) => row.id === personId)?.name || payload.name || "" }));
+        name: data.employees?.find((row) => row.id === personId)?.name || result?.person?.name || payload.name || "" }));
       const warnings = savedPlanningWarnings(result);
       if (warnings.length) setSavedWarnings(warnings);
       else if (entity === "absence" && !record?.id && registerAnother.current) {
@@ -747,7 +753,7 @@ export default function PeopleRecordEditor({
                 )}
               </>
             )}
-            {entity === "absence" && <PeopleAbsenceFields form={form} field={field} busy={busy} data={data} />}
+            {entity === "absence" && <PeopleAbsenceFields form={form} field={field} busy={busy} data={data} locked={Boolean(record?.id)} cardSuggestion={cardSuggestion} />}
             {entity === "capacity_model" && (
               <>
                 {cell()}

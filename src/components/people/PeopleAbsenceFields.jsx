@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
-import { CalendarClock, Clock3, Search, UserRound, UserX, CalendarRange } from "lucide-react";
+import { CalendarClock, Clock3, FileClock, UserX, CalendarRange } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ABSENCE_LABELS, civilDate, fmtNumber, localInstantInput, personForEmployment } from "./peoplePresentation";
-import { planningShiftLabel } from "@/lib/peopleAllocationPlanning";
+import { ABSENCE_LABELS, civilDate, fmtNumber, localInstantInput } from "./peoplePresentation";
+import PeopleAbsencePersonField from "./PeopleAbsencePersonField";
 
 const TYPE_DETAILS = {
   falta: { icon: UserX, hint: "Não veio no turno inteiro" },
@@ -16,30 +15,18 @@ const STATUS_OPTIONS = [
   ["closed", "Encerrada", "Pessoa já voltou"],
   ["cancelled", "Cancelada", "Lançada por engano"],
 ];
-const ENDED = ["terminated", "cancelled"];
-const normalize = value => String(value || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR");
 const hoursLabel = minutes => {
   const hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60);
   return rest ? `${hours}h${String(rest).padStart(2, "0")}` : `${hours}h`;
 };
 
 /** Campos do cadastro de ausência. O salvamento e a validação continuam em PeopleRecordEditor. */
-export default function PeopleAbsenceFields({ form, field, busy, data }) {
-  const [query, setQuery] = useState("");
-  const employments = useMemo(() => (data.employments || [])
-    .filter(item => item.id === form.employment_id || !ENDED.includes(item.status))
-    .map(item => {
-      const { person, name } = personForEmployment(data, item.id);
-      return { item, person, name, label: `${name}${person?.corporate_id ? ` · ${person.corporate_id}` : ""} · ${item.admission_date ? civilDate(item.admission_date) : "Admissão pendente"}` };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")), [data, form.employment_id]);
-  const visible = query ? employments.filter(row => row.item.id === form.employment_id || normalize(`${row.name} ${row.person?.corporate_id || ""}`).includes(normalize(query))) : employments;
-  const selected = employments.find(row => row.item.id === form.employment_id);
-  const allocation = selected && (data.allocations || []).find(row => (row.employment_id === selected.item.id || row.employee_id === selected.item.employee_id) && !row.valid_until);
-  const cellName = allocation && (data.cells || []).find(cell => cell.id === allocation.cell_id)?.name;
+export default function PeopleAbsenceFields({ form, field, busy, data, locked = false, cardSuggestion = null }) {
+  const employment = (data.employments || []).find(row => row.id === form.employment_id);
+  const employeeId = employment?.employee_id || form.person?.employee_id;
   const startDay = form.starts_at ? form.starts_at.slice(0, 10) : "";
-  const daySchedules = selected && startDay ? (data.schedules || []).filter(row =>
-    (row.employment_id === selected.item.id || row.employee_id === selected.item.employee_id) &&
+  const daySchedules = employeeId && startDay ? (data.schedules || []).filter(row =>
+    (employment && row.employment_id === employment.id || row.employee_id === employeeId) &&
     (row.work_date || localInstantInput(row.starts_at).slice(0, 10)) === startDay).slice(0, 3) : [];
   const minutes = form.starts_at && form.ends_at ? (Date.parse(form.ends_at) - Date.parse(form.starts_at)) / 60000 : null;
   const duration = minutes == null
@@ -56,26 +43,15 @@ export default function PeopleAbsenceFields({ form, field, busy, data }) {
   );
   return (
     <div className="people-absence-form">
-      <section className="people-absence-form-section">
-        <Label htmlFor="person-employment_id">Colaborador e vínculo *</Label>
-        <div className="people-absence-form-search">
-          <Search aria-hidden="true" />
-          <Input aria-label="Filtrar colaboradores" placeholder="Digite o nome ou a matrícula" value={query} onChange={event => setQuery(event.target.value)} disabled={busy} />
+      <PeopleAbsencePersonField form={form} field={field} busy={busy} data={data} locked={locked} />
+
+      {cardSuggestion && (
+        <div className="people-absence-form-card" role="note">
+          <FileClock aria-hidden="true" />
+          <p><strong>Na folha de ponto: {cardSuggestion.label}</strong><small>{civilDate(cardSuggestion.starts_at.slice(0, 10))}, das {cardSuggestion.starts_at.slice(11)} às {cardSuggestion.ends_at.slice(11)}</small></p>
+          <button type="button" disabled={busy} onClick={() => { for (const key of ["type", "starts_at", "ends_at"]) field(key, cardSuggestion[key]); }}>Usar o da folha</button>
         </div>
-        <select className="people-field" id="person-employment_id" required value={form.employment_id ?? ""} onChange={event => field("employment_id", event.target.value)} disabled={busy}>
-          <option value="">{visible.length ? "Selecione" : "Nenhum colaborador encontrado"}</option>
-          {visible.map(row => <option key={row.item.id} value={row.item.id}>{row.label}</option>)}
-        </select>
-        {selected && (
-          <div className="people-absence-form-person" aria-live="polite">
-            <i aria-hidden="true"><UserRound /></i>
-            <span>
-              <strong>{selected.name}</strong>
-              <small>{[selected.person?.corporate_id && `Matrícula ${selected.person.corporate_id}`, cellName, allocation?.shift && planningShiftLabel(allocation.shift)].filter(Boolean).join(" · ") || "Sem célula e turno vigentes"}</small>
-            </span>
-          </div>
-        )}
-      </section>
+      )}
 
       <fieldset className="people-absence-form-section" disabled={busy}>
         <legend>Tipo de ausência *</legend>

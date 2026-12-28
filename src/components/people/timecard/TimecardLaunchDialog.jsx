@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { executePeopleCommand } from "@/lib/peopleWorkspaceService";
 import { formatMinutes } from "@/lib/timecard/timecardParser";
-import { LAUNCH_CATEGORIES, LAUNCH_STATUS, buildLaunchPlan, launchPayload, launchRequestId } from "@/lib/timecard/timecardLaunch";
+import { LAUNCH_CATEGORIES, LAUNCH_STATUS, LINK_CARD_NAME, buildLaunchPlan, launchCommand, launchRequestId } from "@/lib/timecard/timecardLaunch";
 import { ABSENCE_LABELS } from "@/components/people/peoplePresentation";
 
 const titleCase = (name) => String(name || "").toLocaleLowerCase("pt-BR").replace(/(^|\s)(\p{L})/gu, (_, space, letter) => space + letter.toLocaleUpperCase("pt-BR"))
@@ -31,6 +31,8 @@ export default function TimecardLaunchDialog({ period, workspace, launched = {},
   const unmatched = plan.people.filter((person) => withAbsences.has(person.card_id) && (!person.employee_id || person.match_by === "nome_parecido" || person.match_by === "manual"));
   const employees = useMemo(() => [...(data.employees || [])].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")), [data.employees]);
   const sending = phase === "sending";
+  // Quem não tem cadastro é criado no primeiro lançamento, com o nome e a matrícula da folha.
+  const canRegister = data.permissions?.manage_hr_records === true;
 
   const toggle = (key) => setExcluded((current) => {
     const next = new Set(current);
@@ -49,7 +51,7 @@ export default function TimecardLaunchDialog({ period, workspace, launched = {},
       for (let item = queue.shift(); item; item = queue.shift()) {
         try {
           const response = await executePeopleCommand({
-            entity: "absence", operation: "save", payload: launchPayload(item),
+            ...launchCommand(item),
             requestId: await launchRequestId(scope?.id, item), sectorId: scope?.id, generation: scope?.generation,
           });
           created[item.id] = response?.record?.id || "lancada";
@@ -126,14 +128,15 @@ export default function TimecardLaunchDialog({ period, workspace, launched = {},
             {unmatched.length > 0 && (
               <fieldset className="timecard-launch-people">
                 <legend>Cadastro no LeoFlow</legend>
-                <p>Confira quem não foi encontrado pela matrícula. Escolha o cadastro ou deixe de fora.</p>
+                <p>Confira quem não foi encontrado pela matrícula. Escolha o cadastro, lance com o nome da folha ou deixe de fora.</p>
                 {unmatched.map((person) => (
                   <label key={person.card_id}>
-                    <span><strong>{titleCase(person.name)}</strong><small>Matrícula {person.code || "—"}{person.match_by ? ` · ${MATCH_LABELS[person.match_by]}` : person.ignored ? " · deixado de fora" : person.ambiguous ? " · mais de um cadastro" : " · não encontrado"}</small></span>
-                    <select className="people-field" aria-label={`Cadastro no LeoFlow de ${titleCase(person.name)}`} value={person.ignored ? "" : person.employee_id || "__none"}
+                    <span><strong>{titleCase(person.name)}</strong><small>Matrícula {person.code || "—"}{person.match_by ? ` · ${MATCH_LABELS[person.match_by]}` : person.ignored ? " · deixado de fora" : person.ambiguous ? " · mais de um cadastro" : person.by_name ? " · com o nome da folha" : " · não encontrado"}</small></span>
+                    <select className="people-field" aria-label={`Cadastro no LeoFlow de ${titleCase(person.name)}`} value={person.ignored ? "" : person.by_name ? LINK_CARD_NAME : person.employee_id || "__none"}
                       onChange={(event) => onLinksChange({ ...links, [person.card_id]: event.target.value === "__none" ? undefined : event.target.value })}>
                       <option value="__none" disabled={!!person.employee_id}>Escolha o colaborador…</option>
                       <option value="">Não lançar</option>
+                      {!person.employee_id && !person.ambiguous && canRegister && <option value={LINK_CARD_NAME}>Lançar com o nome da folha (sem cadastro)</option>}
                       {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}{employee.corporate_id ? ` · ${employee.corporate_id}` : ""}</option>)}
                     </select>
                   </label>

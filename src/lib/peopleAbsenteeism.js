@@ -1,6 +1,7 @@
 import { buildPeopleCapacitySnapshot } from './peopleCapacitySnapshot';
 import { isManualReportAbsence } from './manualReportAbsenceProjection';
 import { civilVacationInterval } from './peopleCapacityDomain';
+import { registeredPlacement } from './peopleRegisteredTeam';
 
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 const statusMatches = (row, status) => !status || (status === 'open' ? !row.ends_at && row.status !== 'cancelled' : row.status === status);
@@ -32,9 +33,12 @@ export function selectPeopleAbsenceRows(data, filters, { search = '', status = '
     if (ownSchedules.some(schedule => overlaps(row, schedule.starts_at, schedule.ends_at))) return true;
     if (!overlaps(row, window.start, window.end)) return false;
     // Keep unscheduled records visible for correction; they cannot invent hours.
-    return !cells.length && !shifts.length || ownSchedules.length > 0 || (data.allocations || []).some(allocation =>
-      personId(data, allocation) === id && inSector(allocation) && contextMatches(allocation) &&
-      allocation.valid_from <= filters.to && (!allocation.valid_until || allocation.valid_until >= filters.from));
+    if (!cells.length && !shifts.length || ownSchedules.length > 0) return true;
+    const allocations = (data.allocations || []).filter(allocation => personId(data, allocation) === id && inSector(allocation));
+    if (allocations.some(allocation => contextMatches(allocation) && allocation.valid_from <= filters.to && (!allocation.valid_until || allocation.valid_until >= filters.from))) return true;
+    // Sem alocação nem jornada, vale a célula e o turno do cadastro: o lançamento não some ao filtrar.
+    const placement = !allocations.length && !(data.schedules || []).some(schedule => personId(data, schedule) === id) ? registeredPlacement(person, data.sector_id) : {};
+    return !!(placement.cell_name || placement.shift) && contextMatches(placement);
   });
 }
 

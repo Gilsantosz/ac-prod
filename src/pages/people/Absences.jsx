@@ -139,6 +139,7 @@ function AbsencePage() {
   const affected = metrics ? metrics.affected : new Set(counted.map(personOf).filter(Boolean)).size;
   const openLeaves = manage ? rows.filter(isOpenLeave).length : null;
   const nameOf = row => isManualReportAbsence(row) ? absencePersonName(data, row) : personForEmployment(data, row.employment_id, row.employee_id).name;
+  const isUnlisted = row => { const person = (data.employees || []).find(item => item.id === (row.employee_id || personOf(row))); return person?.source === 'absence_entry' && !person.operator_id; };
   // Atalho "Registrar ausência" (?novo=ausencia): abre o cadastro já com o colaborador do filtro. A página Capacidade
   // manda o operador, o dia (?dia=AAAA-MM-DD) e o tipo (?tipo=falta|falta_parcial|afastamento) do calendário.
   const newParams = new URLSearchParams(filters.query);
@@ -146,12 +147,17 @@ function AbsencePage() {
   const loaded = !!workspace.data;
   // Pessoa vinda da Capacidade que não está entre os colaboradores que este usuário acompanha aqui.
   const operatorOutsideTeam = loaded && !!filters.operator && !filters.employee && !(data.employees || []).some(row => row.operator_id === filters.operator);
+  // Dia e tipo pedidos pela Capacidade, guardados para "Lançar assim mesmo" (a URL é limpa em seguida).
+  const [outsidePreset, setOutsidePreset] = useState({});
   useEffect(() => {
     if (!requestedNew || !loaded) return;
+    setOutsidePreset({ day: newParams.get('dia'), type: newParams.get('tipo') });
     if (manage && !operatorOutsideTeam) {
       const employeeId = filters.employee || (filters.operator && (data.employees || []).find(row => row.operator_id === filters.operator)?.id);
       const employment = employeeId ? (data.employments || []).find(row => row.employee_id === employeeId && !['terminated', 'cancelled'].includes(row.status)) : null;
-      setEditor({ entity: 'absence', preset: absencePreset({ employmentId: employment?.id, day: newParams.get('dia'), type: newParams.get('tipo') }) });
+      const person = employeeId && !employment ? (data.employees || []).find(row => row.id === employeeId) : null;
+      setEditor({ entity: 'absence', preset: { ...absencePreset({ employmentId: employment?.id, day: newParams.get('dia'), type: newParams.get('tipo') }),
+        ...(person ? { person: { employee_id: person.id, name: person.name, corporate_id: person.corporate_id } } : {}) } });
     }
     filters.setFilters({ novo: '', dia: '', tipo: '' });
   }, [requestedNew, loaded, manage]);
@@ -230,15 +236,16 @@ function AbsencePage() {
       {view === 'ponto' ? (
         <div id="absence-view-panel" role="tabpanel" aria-labelledby="absence-view-timecard">
           <TimecardPanel timecard={timecard} onPickFolder={pickFolder} onPickFiles={pickFiles} onDrop={dropTimecard} userName={workspace.user?.full_name || workspace.user?.name || ''}
-            workspace={workspace} onShowRecords={period => filters.setFilters({ from: period.from, to: period.to, vista: '' })}
+            workspace={workspace} onOpenRecord={(record, cardSuggestion, preset) => setEditor(record ? { entity: 'absence', record, cardSuggestion } : { entity: 'absence', preset })} onShowRecords={period => filters.setFilters({ from: period.from, to: period.to, vista: '' })}
             openSchedules={new URLSearchParams(filters.query).get('jornadas') === '1'} onSchedulesOpened={() => filters.setFilters({ jornadas: '' })} />
         </div>
       ) : <>
         {operatorOutsideTeam && (
           <Notice warning title="Essa pessoa não está na equipe que você acompanha aqui">
             {permissions.manage_hr_records === true
-              ? <p>Falta o cadastro de colaborador (matrícula e empresa) deste operador neste setor. <Link className="people-absence-link" to="/operadores">Completar em Operadores</Link> e registre a ausência de novo.</p>
+              ? <p>Ela é de outra equipe ou ainda não tem matrícula no cadastro. Você pode lançar assim mesmo, procurando pelo nome, ou <Link className="people-absence-link" to="/operadores">completar o cadastro em Operadores</Link>.</p>
               : <p>A Capacidade mostra todo o setor, mas em Ausências você registra só os colaboradores da sua equipe. Peça o registro ao gestor da equipe dessa pessoa ou a um administrador.</p>}
+            {manage && <button type="button" className="people-absence-link" onClick={() => setEditor({ entity: 'absence', preset: absencePreset(outsidePreset) })}>Lançar assim mesmo</button>}{manage && ' · '}
             <button type="button" className="people-absence-link" onClick={() => filters.setFilters({ operator: '' })}>Ver todas as ausências da equipe</button>
           </Notice>
         )}
@@ -297,6 +304,7 @@ function AbsencePage() {
                         <i aria-hidden="true">{initials(name)}</i>
                         <span>
                           <strong>{name}</strong>
+                          {!manual && isUnlisted(row) && <span className="people-absence-person-note">Lançado pelo nome, sem cadastro em Operadores</span>}
                           {manual && row.identity_status === 'pending' && <span className="people-absence-person-note">Vínculo a conferir no relatório</span>}
                           <span className="people-absence-person-meta">
                             {manual ? <><Link className="people-absence-origin" to={manualAbsenceReportLink(row)}><FileText aria-hidden="true" />Relatório manual</Link><span className="people-absence-source-details"> · {row.cell_name} · {row.shift}{row.reported_hours != null ? ` · ${row.reported_hours} h informadas` : ''}</span></> : row.source === 'cartao_ponto' ? 'Lançada pelo cartão de ponto' : 'Registro de ausência'}
