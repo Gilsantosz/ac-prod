@@ -11,7 +11,9 @@ const RANK = { active: 0, pending: 1, inactive: 2 };
 
 /** Pessoas ativas da equipe, uma linha por pessoa (com o vínculo em vigor, quando há), com célula e turno do cadastro. */
 export function absencePeople(data = {}, selectedEmploymentId = '') {
-  const placement = new Map(createRegisteredPeopleTeamReader(data)({}).map(row => [row.id, row]));
+  // Só a alocação em vigor hoje: sem a data, quem já trocou de turno aparecia com os dois.
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const placement = new Map(createRegisteredPeopleTeamReader(data)({ from: today, to: today }).map(row => [row.id, row]));
   const people = new Map((data.employees || []).map(person => [person.id, person]));
   const byPerson = new Map();
   for (const employment of data.employments || []) {
