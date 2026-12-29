@@ -151,6 +151,24 @@ describe("Capacidade do turno", () => {
     expect(items.filter((i) => i.entity === "staffing").map((i) => i.payload.operator_id).sort()).toEqual(["o1", "o2"]);
   });
 
+  it("conferir: mostra a cobertura por turno e célula e leva à escala das máquinas sem ninguém", async () => {
+    state.setup = baseSetup;
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Configure a capacidade");
+    await user.click(screen.getByRole("button", { name: /Conferir e salvar/ }));
+    expect(screen.getByText("Pronto para salvar.")).toBeInTheDocument();
+    const t1 = screen.getByRole("region", { name: "Escala do 1º turno" });
+    expect(t1).toHaveTextContent("1 de 2 máquinas com operador");
+    expect(t1).toHaveTextContent("1 máquina sem operador na escala");
+    expect(within(t1).getByText("Homag")).toBeInTheDocument();
+    await user.click(within(t1).getByRole("button", { name: "Escalar no T1" }));
+    expect(screen.getByLabelText("Filtrar máquinas por situação")).toHaveValue("sem_operador");
+    expect(screen.getByRole("button", { name: "1º turno: 1 de 2 máquinas com operador" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Biesse 1")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Célula Bordo" })).getByText("Sem operador neste turno")).toBeInTheDocument();
+  });
+
   it("escala: marca vários operadores de uma vez, com busca, e muda quem estava em outra máquina", async () => {
     state.setup = { ...baseSetup, operators: [...baseSetup.operators, { id: "o3", name: "Célia", shift_code: "T1", registration: "3003" }, { id: "o4", name: "Davi", shift_code: "T2" }] };
     const user = userEvent.setup();

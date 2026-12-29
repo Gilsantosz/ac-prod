@@ -104,3 +104,35 @@ export function rankOperatorsForMachine(operators, { draft, machine, shift }) {
     }))
     .sort((a, b) => Number(b.sameShift) - Number(a.sameShift) || b.level - a.level || a.operator.name.localeCompare(b.operator.name, "pt-BR"));
 }
+
+/** Pessoas que a máquina precisa no turno: a da máquina, senão a do tipo, senão uma. */
+export function machineCrew(machine, types = []) {
+  const type = types.find((item) => item.key === machine?.type_key);
+  return Math.max(1, Number(machine?.crew_required ?? type?.crew_required ?? 1) || 1);
+}
+
+/**
+ * Cobertura da escala padrão por turno e por célula: postos com alguém, postos com a equipe completa,
+ * pessoas escaladas e as máquinas sem ninguém. Só lê o rascunho do assistente; não muda o que é salvo.
+ */
+export function staffingCoverage({ draft, machines = [], shifts = [] }) {
+  const ids = new Set(machines.map((machine) => machine.machine_id));
+  return shifts.map((code) => {
+    const rows = (draft?.staffing ?? []).filter((row) => row.shift_code === code && ids.has(row.machine_id));
+    const here = new Map();
+    for (const row of rows) here.set(row.machine_id, (here.get(row.machine_id) ?? 0) + (Number(row.fraction) || 1));
+    const cells = new Map(), empty = [];
+    let staffed = 0, complete = 0;
+    for (const machine of machines) {
+      const people = here.get(machine.machine_id) ?? 0, crew = machineCrew(machine, draft?.types);
+      const cell = String(machine.cell_name ?? "").trim() || "Sem célula";
+      const row = cells.get(cell) ?? { cell, posts: 0, staffed: 0, complete: 0, empty: [] };
+      row.posts += 1;
+      if (people > 0) { row.staffed += 1; staffed += 1; } else { row.empty.push(machine); empty.push(machine); }
+      if (people >= crew - 0.001) { row.complete += 1; complete += 1; }
+      cells.set(cell, row);
+    }
+    return { code, posts: machines.length, staffed, complete, empty, people: new Set(rows.map((row) => row.operator_id)).size, links: rows.length,
+      cells: [...cells.values()].sort((a, b) => a.cell.localeCompare(b.cell, "pt-BR")) };
+  });
+}

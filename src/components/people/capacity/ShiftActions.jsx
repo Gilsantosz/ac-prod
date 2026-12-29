@@ -1,14 +1,15 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle2, Gauge, Loader2, Sparkles, Undo2, UserPlus, UserRoundCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Gauge, LayoutGrid, Loader2, Sparkles, Undo2, UserPlus, UserRoundCheck, UserX, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import VisualIcon from "@/components/ui/VisualIcon";
 import { cellsCatalogUrl } from "@/lib/capacityEngineNavigation";
-import { capacityLotRpc, executeCapacityCommand, formatNumber, newId, stageLabel, unitLabel } from "@/lib/capacityEngineService";
+import { executeCapacityCommand, formatNumber, newId, stageLabel, unitLabel } from "@/lib/capacityEngineService";
 import { lineActions } from "@/lib/capacityImpact";
-import { levelFor, lineBalance, missingPeople, simulateShift, simulationBase, simulationEvents, suggestChanges } from "@/lib/capacitySimulation";
+import { explainChanges, levelFor, lineBalance, missingPeople, reasonText, simulateShift, simulationBase, simulationEvents, suggestChanges } from "@/lib/capacitySimulation";
+import { useShiftPlan } from "@/hooks/useShiftPlan";
 
 const people = (count) => `${count} ${count === 1 ? "pessoa" : "pessoas"}`;
 const pieces = (value) => `${formatNumber(value)} ${Math.round(value) === 1 ? "peça" : "peças"}`;
@@ -31,7 +32,7 @@ export function capacityCatalogUrl(stageCode, setup) {
 
 const CAUSE = {
   unstaffed: (stage) => `${stage.posts === 1 ? "O posto está" : `Os ${stage.posts} postos estão`} sem ninguém no turno.`,
-  staff: (stage) => `${stage.covered} de ${stage.posts} postos com gente.`,
+  staff: (stage) => `${stage.covered} de ${stage.posts} ${stage.posts === 1 ? "posto" : "postos"} com a equipe completa: ${formatNumber(stage.people, stage.people % 1 ? 1 : 0)} de ${stage.crew} pessoas no turno.`,
   machine: (stage) => `A equipe está completa, mas as máquinas passam só ${pieces(stage.possible)}: falta máquina, hora ou capacidade.`,
 };
 
@@ -69,23 +70,20 @@ export function LineHolders({ flow, setup, shiftCode, canManage }) {
   );
 }
 
-/** Trocas entre as pessoas do turno, conferidas no banco antes de aplicar e com desfazer. */
-export function AutomaticPlan({ board, setup, scopeKey, sector, canManage, workspace, onApplied }) {
+/** Trocas entre as pessoas do turno, conferidas no banco antes de aplicar e com desfazer. Cada troca diz o porquê. */
+export function AutomaticPlan({ board, setup, scopeKey, sector, canManage, workspace, onApplied, onOpenAssembly }) {
   const { date, shift_code: shift } = board;
-  const context = useQuery({
-    queryKey: ["capacity-engine", "shift-plan", ...scopeKey, date, shift],
-    queryFn: ({ signal }) => capacityLotRpc("cap_shift_plan_v1", { p_date: date, p_shift_code: shift }, { signal }),
-    staleTime: 15000, retry: false,
-  });
+  const context = useShiftPlan({ board, setup, scopeKey, planReady: true });
   const base = useMemo(() => {
     if (!context.data) return null;
     const moved = new Set(context.data.moves.map((move) => move.operator_id));
-    const staffing = context.data.staffing.map((row) => ({ ...row, shift_code: shift, valid_from: date }));
-    const value = simulationBase({ board, setup: { ...setup, staffing }, absent: new Set(context.data.absent) });
+    const value = simulationBase({ board, setup: { ...setup, staffing: context.data.staffing }, absent: context.data.absent });
     // Quem já foi remanejado hoje não muda de novo.
     return { ...value, people: value.people.map((person) => (moved.has(person.id) ? { ...person, split: true } : person)) };
-  }, [context.data, board, setup, date, shift]);
+  }, [context.data, board, setup]);
   const changes = useMemo(() => (base ? suggestChanges(base) : []), [base]);
+  const reasons = useMemo(() => (base ? new Map(explainChanges(base, changes, { staffing: context.data.staffing, kinds: context.kinds })
+    .map((reason) => [`${reason.change.person}|${reason.change.to}`, { ...reasonText(reason, { shift }), cause: reason.cause }])) : new Map()), [base, changes, context.data, context.kinds, shift]);
   const [skipped, setSkipped] = useState(() => new Set());
   const [busy, setBusy] = useState(null);
   const requests = useRef(new Map());
@@ -136,11 +134,16 @@ export function AutomaticPlan({ board, setup, scopeKey, sector, canManage, works
         <p className="shift-plan-result" aria-live="polite">{after ? <><span><small>Linha</small><s>{formatNumber(before.line)}</s><ArrowRight className="size-4" aria-label="passa para" /><strong>{formatNumber(after.line)}</strong> peças</span>
           <span><small>Equilíbrio</small><s>{formatNumber((before.index ?? 0) * 100)}%</s><ArrowRight className="size-4" aria-label="passa para" /><strong>{formatNumber((after.index ?? 0) * 100)}%</strong></span></>
           : result.error ? <span role="alert">{result.error.message}</span> : chosen.length ? <span><Loader2 className="size-4 animate-spin" aria-label="Conferindo no banco" />Conferindo o efeito…</span> : <span>Marque ao menos uma troca.</span>}</p>
-        <ul className="shift-plan-moves">{changes.map((change) => { const level = levelFor(base, change.person, machine.get(change.to)); return (
-          <li key={`${change.person}|${change.to}`}><label><input type="checkbox" checked={!skipped.has(`${change.person}|${change.to}`)} disabled={!canManage || busy !== null} onChange={() => toggle(change)} />
+        <ul className="shift-plan-moves">{changes.map((change) => { const key = `${change.person}|${change.to}`, level = levelFor(base, change.person, machine.get(change.to)), why = reasons.get(key); return (
+          <li key={key}><label><input type="checkbox" checked={!skipped.has(key)} disabled={!canManage || busy !== null} onChange={() => toggle(change)} />
             <span><strong>{person.get(change.person)?.name}</strong><small>{change.from ? machine.get(change.from)?.name : "sem posto hoje"} <ArrowRight className="inline size-3" aria-label="para" /> <b>{machine.get(change.to)?.name}</b></small></span>
-            <em data-level={level}>nível {level}{level < 3 ? ", com apoio" : ""}</em></label></li>); })}</ul>
+            <em data-level={level}>nível {level}{level < 3 ? ", com apoio" : ""}</em></label>
+            {why && <dl className="shift-plan-why" aria-label={`Por que ${person.get(change.person)?.name} vai para ${machine.get(change.to)?.name}`}>
+              <div data-kind="post" data-cause={why.cause}><dt>{why.cause === "absent" ? <UserX className="size-4" aria-hidden="true" /> : <UsersRound className="size-4" aria-hidden="true" />}Por que {machine.get(change.to)?.name}</dt><dd>{why.post}</dd></div>
+              <div data-kind="person"><dt><UserRoundCheck className="size-4" aria-hidden="true" />Por que {person.get(change.person)?.name}</dt><dd>{why.person}</dd></div>
+            </dl>}</li>); })}</ul>
         {after && gain < 0.5 && <p className="shift-plan-note">Estas trocas equilibram as etapas, mas a linha só sobe quando entrar gente em {needs.map((need) => stageLabel(need.stage_code)).join(", ")}.</p>}
+        {onOpenAssembly && <Button type="button" variant="outline" className="w-full" onClick={() => onOpenAssembly(chosen)}><LayoutGrid className="size-4" aria-hidden="true" />Ver na montagem do turno</Button>}
         {canManage && <Button type="button" className="w-full" disabled={!chosen.length || busy !== null || !after} onClick={apply}>{busy === "apply" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <UserRoundCheck className="size-4" aria-hidden="true" />}Aplicar {chosen.length === 1 ? "a troca" : `as ${chosen.length} trocas`} só neste turno</Button>}
       </> : <p className="shift-plan-note" data-empty="true">{missing ? "Nenhuma troca entre as pessoas do turno aumenta a linha sem parar outra etapa." : "A escala de hoje já é a melhor com as pessoas do turno."}</p>}
       {missing > 0 && <div className="shift-plan-missing"><strong>{missing === 1 ? "Falta" : "Faltam"} {people(missing)} para bater a meta</strong><ul>{needs.map((need) => <li key={need.stage_code}><VisualIcon category="cell" name={stageLabel(need.stage_code)} className="size-6 rounded-md" />{stageLabel(need.stage_code)}<b>{need.people}</b></li>)}</ul></div>}

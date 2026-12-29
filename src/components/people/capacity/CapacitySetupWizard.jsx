@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { withoutThousands } from '@/lib/brNumber';
-import { Check, ChevronLeft, ChevronRight, Loader2, Pencil, Save, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Pencil, Save, Search, UserPlus, UsersRound, X } from "lucide-react";
+import VisualIcon from "@/components/ui/VisualIcon";
 import { effectiveMachineGoals, fetchMachineGoals } from "@/lib/machineGoals";
 import { cellsCatalogUrl } from "@/lib/capacityEngineNavigation";
 import { Button } from "@/components/ui/button";
@@ -31,9 +32,11 @@ import {
   filterMachines,
   filterOperators,
   hasActiveFilters,
+  machineCrew,
   operatorCells,
   shiftLabel,
   shiftOptions,
+  staffingCoverage,
 } from "@/lib/capacityEngineFilters";
 import CollectionNoticeSettings from "./CollectionNoticeSettings";
 import OperatorPicker from "./OperatorPicker";
@@ -126,7 +129,8 @@ export default function CapacitySetupWizard({ state, onSaved, initialStep, initi
         {step === 2 && <MachinesStep draft={draft} update={update} />}
         {step === 3 && <SkillsStep draft={draft} update={update} operators={operators} types={usedTypes} machines={includedMachines} filters={skillFilters} setFilters={setSkillFilters} />}
         {step === 4 && <StaffingStep draft={draft} update={update} operators={operators} machines={includedMachines} operatorName={operatorName} filters={staffFilters} setFilters={setStaffFilters} />}
-        {step === 5 && <SummaryStep draft={draft} problems={problems} types={usedTypes} machines={includedMachines} />}
+        {step === 5 && <SummaryStep draft={draft} problems={problems} types={usedTypes} machines={includedMachines}
+          onStaff={(code) => { setStaffFilters({ ...EMPTY_FILTERS, shift: code, situation: "sem_operador" }); setStep(4); }} />}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -453,6 +457,49 @@ function assignOperators(draft, { operatorIds, machineId, shift }) {
   return draft;
 }
 
+const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
+
+/** Anel de cobertura: parte dos postos do turno com alguém escalado. */
+function CoverageRing({ value, tone }) {
+  const length = 2 * Math.PI * 20;
+  return (
+    <svg viewBox="0 0 48 48" className="staff-ring" data-tone={tone} aria-hidden="true">
+      <circle cx="24" cy="24" r="20" className="staff-ring-track" />
+      <circle cx="24" cy="24" r="20" className="staff-ring-value" strokeDasharray={`${(value / 100) * length} ${length}`} transform="rotate(-90 24 24)" />
+      <text x="24" y="28" textAnchor="middle">{value}%</text>
+    </svg>
+  );
+}
+
+/** Uma máquina da escala: quem está nela, se a equipe está completa e o seletor para escalar mais gente. */
+function StaffPost({ machine, crew, here, operators, draft, shift, machineOf, operatorName, update }) {
+  const people = here.reduce((sum, { row }) => sum + (Number(row.fraction) || 1), 0);
+  const state = !here.length ? "empty" : people < crew - 0.001 ? "short" : "ok";
+  const pill = state === "empty" ? "Sem ninguém" : state === "short" ? `${formatNumber(people)} de ${crew}` : crew > 1 ? `Equipe de ${crew}` : "Com operador";
+  return (
+    <div className="staff-post" data-state={state}>
+      <header><strong>{machine.name}</strong><span className="staff-pill" data-state={state}>{pill}</span></header>
+      <ul className="staff-people">
+        {here.map(({ row, index }) => {
+          const name = operatorName.get(row.operator_id) ?? "Operador";
+          return (
+            <li key={row.key}>
+              <span className="staff-person-name">{name}</span>
+              <i className="staff-avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</i>
+              {row.source && !row.id && <small>{SOURCE_LABELS[row.source] ?? "proposta"}</small>}
+              <button type="button" className="staff-remove" aria-label={`Tirar ${name} de ${machine.name}`}
+                onClick={() => update((d) => { d.staffing.splice(index, 1); return d; })}><X aria-hidden="true" /></button>
+            </li>
+          );
+        })}
+        {!here.length && <li className="staff-empty"><AlertTriangle aria-hidden="true" /><span>Sem operador neste turno</span><small>Entra com capacidade zero até alguém ser escalado.</small></li>}
+      </ul>
+      <OperatorPicker key={shift} operators={operators} draft={draft} machine={machine} shift={shift} machineOf={machineOf}
+        onAdd={(operatorIds) => update((d) => assignOperators(d, { operatorIds, machineId: machine.machine_id, shift }))} />
+    </div>
+  );
+}
+
 function StaffingStep({ draft, update, operators, machines, operatorName, filters, setFilters }) {
   const shifts = draft.shifts.filter((s) => s.active).map((s) => s.code);
   const shift = shifts.includes(filters.shift) ? filters.shift : shifts[0] ?? "T1";
@@ -462,71 +509,121 @@ function StaffingStep({ draft, update, operators, machines, operatorName, filter
     const byId = new Map(draft.machines.map((m) => [m.machine_id, m]));
     return new Map(draft.staffing.filter((s) => s.shift_code === shift && byId.has(s.machine_id)).map((s) => [s.operator_id, byId.get(s.machine_id)]));
   }, [draft, shift]);
+  const coverage = useMemo(() => staffingCoverage({ draft, machines, shifts: shifts.length ? shifts : ["T1"] }), [draft, machines, shifts.join()]);
+  const current = coverage.find((item) => item.code === shift) ?? coverage[0];
   const shown = filterMachines(machines, { filters, draft, shift, operatorName });
+  const cells = new Map();
+  for (const machine of shown) { const cell = String(machine.cell_name ?? "").trim() || "Sem célula"; cells.set(cell, [...(cells.get(cell) ?? []), machine]); }
+  const groups = [...cells].sort(([a], [b]) => a.localeCompare(b, "pt-BR"));
+  const freePeople = operators.filter((o) => o.shift_code === shift && !machineOf.has(o.id)).length;
   return (
-    <div>
+    <div className="staff-step">
       <StepIntro title="Escala padrão">
-        Quem trabalha em qual máquina em cada turno. Vale todos os dias do turno; faltas e férias entram depois, por cima dela. Máquina sem ninguém fica em vermelho.
+        Quem trabalha em qual máquina em cada turno. Vale todos os dias do turno; faltas e férias entram depois, por cima dela.
       </StepIntro>
+      <div className="staff-shifts" role="group" aria-label="Cobertura da escala por turno">
+        {coverage.map((item) => {
+          const value = pct(item.staffed, item.posts), tone = item.empty.length ? (value < 50 ? "danger" : "warning") : "ok";
+          return (
+            <button key={item.code} type="button" className="staff-shift" data-tone={tone} aria-pressed={item.code === shift}
+              onClick={() => setFilters((f) => ({ ...f, shift: item.code }))} aria-label={`${shiftLabel(item.code)}: ${item.staffed} de ${item.posts} máquinas com operador`}>
+              <CoverageRing value={value} tone={tone} />
+              <span className="staff-shift-text"><strong>{shiftLabel(item.code)}</strong>
+                <small>{item.staffed} de {item.posts} máquinas com operador · {item.people} {item.people === 1 ? "pessoa" : "pessoas"}</small>
+                {item.empty.length ? <em data-tone={tone}>{item.empty.length} sem ninguém</em> : <em data-tone="ok">Todas com operador</em>}</span>
+            </button>
+          );
+        })}
+      </div>
       <FilterBar noun="máquinas" filters={{ ...filters, shift }} setFilters={setFilters} placeholder="Buscar máquina, célula ou operador..."
         cells={cellOptions(machines)} shifts={shifts.length ? shifts : ["T1"]} situations={MACHINE_SITUATIONS} />
       <FilterSummary shown={shown.length} total={machines.length} noun="máquinas" active={hasActiveFilters({ ...filters, shift: "all" })}
         onClear={() => setFilters((current) => ({ ...EMPTY_FILTERS, shift: current.shift }))} />
-      {!shown.length && <p className="text-sm text-muted-foreground">Nenhuma máquina com esses filtros.</p>}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {shown.map((machine) => {
-          const here = rows.filter(({ row }) => row.machine_id === machine.machine_id);
-          return (
-            <div key={machine.machine_id} className={`rounded-md border p-3 ${here.length ? "border-border" : "border-destructive/60 bg-destructive/5"}`}>
-              <p className="font-medium">{machine.name} <span className="text-xs text-muted-foreground">{machine.cell_name}</span></p>
-              <ul className="mt-2 space-y-1">
-                {here.map(({ row, index }) => (
-                  <li key={row.key} className="flex items-center justify-between gap-2 text-sm">
-                    <span>{operatorName.get(row.operator_id) ?? "Operador"}{row.source && !row.id && <span className="ml-1 text-xs text-muted-foreground">({SOURCE_LABELS[row.source] ?? "proposta"})</span>}</span>
-                    <button type="button" className="text-xs text-muted-foreground underline" aria-label={`Tirar ${operatorName.get(row.operator_id)} de ${machine.name}`}
-                      onClick={() => update((d) => { d.staffing.splice(index, 1); return d; })}>tirar</button>
-                  </li>
-                ))}
-                {!here.length && <li className="text-sm text-destructive">Sem operador neste turno</li>}
-              </ul>
-              <OperatorPicker key={shift} operators={operators} draft={draft} machine={machine} shift={shift} machineOf={machineOf}
-                onAdd={(operatorIds) => update((d) => assignOperators(d, { operatorIds, machineId: machine.machine_id, shift }))} />
+      {freePeople > 0 && <p className="staff-note"><UsersRound aria-hidden="true" />{freePeople} {freePeople === 1 ? "pessoa do turno ainda não tem máquina" : "pessoas do turno ainda não têm máquina"} na escala do {shiftLabel(shift)}. Use “Adicionar operadores” na máquina.</p>}
+      {!shown.length && <div className="staff-none"><Search aria-hidden="true" /><strong>Nenhuma máquina com esses filtros.</strong><span>Troque a célula, a situação ou limpe a busca.</span></div>}
+      {groups.map(([cell, list]) => {
+        const summary = current?.cells.find((item) => item.cell === cell);
+        const value = pct(summary?.staffed ?? 0, summary?.posts ?? 0), empty = summary?.empty.length ?? 0;
+        return (
+          <section key={cell} className="staff-cell" aria-label={`Célula ${cell}`} data-tone={empty ? "warning" : "ok"}>
+            <header>
+              <VisualIcon category="cell" name={cell} className="size-9 rounded-xl" />
+              <div className="staff-cell-title"><h4>{cell}</h4><p>{summary?.staffed ?? 0} de {summary?.posts ?? 0} máquinas com operador{empty ? ` · ${empty} sem ninguém` : ""}</p></div>
+              <span className="staff-bar" aria-hidden="true"><i style={{ width: `${value}%` }} /></span>
+            </header>
+            <div className="staff-posts">
+              {list.map((machine) => (
+                <StaffPost key={machine.machine_id} machine={machine} crew={machineCrew(machine, draft.types)} here={rows.filter(({ row }) => row.machine_id === machine.machine_id)}
+                  operators={operators} draft={draft} shift={shift} machineOf={machineOf} operatorName={operatorName} update={update} />
+              ))}
             </div>
-          );
-        })}
-      </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
 
-function SummaryStep({ draft, problems, types, machines }) {
-  const staffed = new Set(draft.staffing.map((s) => `${s.shift_code}|${s.machine_id}`));
+function SummaryStep({ draft, problems, types, machines, onStaff }) {
+  const shifts = draft.shifts.filter((s) => s.active);
+  const coverage = staffingCoverage({ draft, machines, shifts: shifts.map((s) => s.code) });
+  const links = draft.staffing.filter((s) => machines.some((m) => m.machine_id === s.machine_id));
+  const outside = draft.machines.length - machines.length;
+  const metric = (label, value, caption, tone, visual) => (
+    <div className="capacity-metric" data-tone={tone}>
+      <dt><VisualIcon {...visual} name={visual.name ?? label} className="capacity-metric-icon" />{label}</dt>
+      <dd><span className="capacity-metric-value">{value}</span><span className="capacity-metric-caption">{caption}</span></dd>
+    </div>
+  );
   return (
-    <div className="space-y-3">
+    <div className="review-step">
       <StepIntro title="Conferir e salvar">
         Tudo é gravado de uma vez. Depois de salvar, o painel do turno mostra a linha do turno normal com estes dados.
       </StepIntro>
       {problems.length > 0 ? (
-        <ul role="alert" className="list-disc space-y-1 pl-5 text-sm text-destructive">
-          {problems.map((p) => <li key={p}>{p}</li>)}
-        </ul>
+        <div role="alert" className="review-banner" data-tone="danger"><AlertTriangle aria-hidden="true" />
+          <div><strong>{problems.length === 1 ? "Falta corrigir 1 item antes de salvar" : `Faltam corrigir ${problems.length} itens antes de salvar`}</strong>
+            <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul></div></div>
       ) : (
-        <p className="flex items-center gap-2 text-sm text-foreground"><Check className="size-4 text-primary" />Pronto para salvar.</p>
+        <div className="review-banner" data-tone="ok"><CheckCircle2 aria-hidden="true" />
+          <div><strong>Pronto para salvar.</strong><p>Turnos, tipos, máquinas, habilidades e escala conferidos. Máquina sem operador não impede salvar: ela entra com capacidade zero.</p></div></div>
       )}
-      <dl className="grid gap-2 text-sm sm:grid-cols-4">
-        <div><dt className="text-muted-foreground">Turnos ativos</dt><dd className="text-lg font-semibold">{draft.shifts.filter((s) => s.active).map((s) => s.code).join(", ") || "—"}</dd></div>
-        <div><dt className="text-muted-foreground">Tipos de máquina</dt><dd className="text-lg font-semibold">{types.length}</dd></div>
-        <div><dt className="text-muted-foreground">Máquinas no cálculo</dt><dd className="text-lg font-semibold">{machines.length}</dd></div>
-        <div><dt className="text-muted-foreground">Vínculos de escala</dt><dd className="text-lg font-semibold">{draft.staffing.filter((s) => machines.some((m) => m.machine_id === s.machine_id)).length}</dd></div>
+      <dl className="capacity-metrics review-metrics">
+        {metric("Turnos ativos", shifts.map((s) => s.code).join(", ") || "—", shifts.map((s) => `${s.code} ${s.starts}–${s.ends}`).join(" · ") || "Ative um turno", shifts.length ? "neutral" : "danger", { kind: "schedule" })}
+        {metric("Tipos de máquina", types.length, "usados pelas máquinas do cálculo", "neutral", { category: "management", kind: "lots" })}
+        {metric("Máquinas no cálculo", machines.length, outside ? `${outside} fora do cálculo` : "todas as máquinas do setor", machines.length ? "neutral" : "danger", { category: "management", kind: "oee" })}
+        {metric("Vínculos de escala", links.length, `${new Set(links.map((s) => s.operator_id)).size} pessoas em ${shifts.length} ${shifts.length === 1 ? "turno" : "turnos"}`, links.length ? "ok" : "warning", { category: "management", kind: "coverage" })}
       </dl>
-      {draft.shifts.filter((s) => s.active).map((shift) => {
-        const empty = machines.filter((m) => !staffed.has(`${shift.code}|${m.machine_id}`));
-        return empty.length ? (
-          <p key={shift.code} className="text-sm text-muted-foreground">
-            {shift.code}: {empty.length} máquina(s) sem operador na escala ({empty.slice(0, 6).map((m) => m.name).join(", ")}{empty.length > 6 ? "…" : ""}). Elas entram com capacidade zero até alguém ser escalado.
-          </p>
-        ) : null;
-      })}
+      <div className="review-shifts">
+        {coverage.map((item) => {
+          const shift = shifts.find((s) => s.code === item.code), value = pct(item.staffed, item.posts), tone = item.empty.length ? (value < 50 ? "danger" : "warning") : "ok";
+          return (
+            <section key={item.code} className="review-shift" data-tone={tone} aria-label={`Escala do ${shiftLabel(item.code)}`}>
+              <header>
+                <CoverageRing value={value} tone={tone} />
+                <div><h4>{shiftLabel(item.code)} <small>{shift?.starts}–{shift?.ends}</small></h4>
+                  <p>{item.staffed} de {item.posts} máquinas com operador · {item.complete} com a equipe completa · {item.people} {item.people === 1 ? "pessoa" : "pessoas"}</p></div>
+                {item.empty.length > 0 && <Button type="button" size="sm" variant="outline" onClick={() => onStaff?.(item.code)}><UserPlus className="size-4" aria-hidden="true" />Escalar no {item.code}</Button>}
+              </header>
+              <ul className="review-cells">
+                {item.cells.map((cell) => (
+                  <li key={cell.cell} data-tone={cell.empty.length ? "warning" : "ok"}>
+                    <span className="review-cell-name">{cell.cell}</span>
+                    <span className="staff-bar" aria-hidden="true"><i style={{ width: `${pct(cell.staffed, cell.posts)}%` }} /></span>
+                    <b>{cell.staffed}/{cell.posts}</b>
+                  </li>
+                ))}
+              </ul>
+              {item.empty.length > 0 ? (
+                <div className="review-empty">
+                  <p><AlertTriangle aria-hidden="true" />{item.empty.length === 1 ? "1 máquina sem operador na escala" : `${item.empty.length} máquinas sem operador na escala`}. Elas entram com capacidade zero até alguém ser escalado.</p>
+                  <ul>{item.empty.slice(0, 12).map((m) => <li key={m.machine_id}>{m.name}<small>{m.cell_name}</small></li>)}{item.empty.length > 12 && <li>+{item.empty.length - 12}</li>}</ul>
+                </div>
+              ) : <p className="review-ok"><CheckCircle2 aria-hidden="true" />Todas as máquinas têm operador neste turno.</p>}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

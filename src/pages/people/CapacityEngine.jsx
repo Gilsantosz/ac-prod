@@ -2,7 +2,7 @@ import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRight, Boxes, CalendarDays, Factory, Gauge, Loader2, Settings2, UserRoundCheck } from "lucide-react";
+import { AlertTriangle, ArrowRight, Boxes, CalendarDays, Factory, Gauge, LayoutGrid, Loader2, Settings2, UserRoundCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/AuthContext";
@@ -20,6 +20,7 @@ import ShiftMachines from "@/components/people/capacity/ShiftMachines";
 import { AutomaticPlan, LineHolders } from "@/components/people/capacity/ShiftActions";
 import { lineFlow } from "@/lib/capacityImpact";
 import PeopleSimulation from "@/components/people/capacity/PeopleSimulation";
+import ShiftAssemblyDialog from "@/components/people/capacity/ShiftAssembly";
 import LotCutPlan from "@/components/people/capacity/LotCutPlan";
 import { useLotPreparation } from "@/hooks/useLotPreparation";
 import { fetchBoardSuggestions, fetchLotForecast } from "@/lib/capacityLots";
@@ -190,6 +191,7 @@ function CapacityEnginePage() {
                 scopeKey={scopeKey}
                 lots={lotsReady ? { batches, setBatches, lotKey } : null}
                 planReady={release.data?.planReady === true}
+                generatedBy={user?.name || ""}
               />
             )}
           </TabsContent>
@@ -253,11 +255,13 @@ function useBoardByLot({ board, lots, scopeKey, date, shiftCode, planReady }) {
   return { progress, forecast, suggestions: (lots ? suggestions.data : board.data?.suggestions) ?? [] };
 }
 
-function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, canManage, workspace, setup, sector, onApplied, scopeKey, lots, planReady }) {
+function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, canManage, workspace, setup, sector, onApplied, scopeKey, lots, planReady, generatedBy }) {
   const data = board.data;
   const machines = data?.machines ?? [];
   const { progress, forecast, suggestions } = useBoardByLot({ board, lots, scopeKey, date, shiftCode, planReady });
   const flow = useMemo(() => (data ? lineFlow(data) : null), [data]);
+  // Montagem do turno aberta: as mudanças com que ela começa (vazia = a escala do dia).
+  const [assembly, setAssembly] = useState(null);
 
   return (
     <div className="space-y-4 pb-24">
@@ -272,6 +276,7 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
           ))}
         </div>
         {lots && data?.lots && <LotScopePicker board={data} preview={lots.batches} onPreview={lots.setBatches} canManage={canManage} onSaved={onApplied} progress={progress} />}
+        {machines.length > 0 && <Button type="button" variant="outline" className="h-9" disabled={board.isPlaceholderData} aria-haspopup="dialog" onClick={() => setAssembly([])}><LayoutGrid className="size-4" aria-hidden="true" />Montar o turno</Button>}
         {machines.length > 0 && <PeopleSimulation board={data} setup={setup} sector={sector} scopeKey={scopeKey} lotsReady={Boolean(lots)} disabled={board.isPlaceholderData} />}
         {board.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Atualizando" />}
       </div>
@@ -287,12 +292,13 @@ function ShiftBoard({ board, date, setDate, shiftCode, setShiftCode, shifts, can
           <ShiftHero board={data} flow={flow} forecast={forecast} />
           <div className="shift-columns" data-single={!planReady && !suggestions.length}>
             <LineHolders flow={flow} setup={setup} date={date} shiftCode={shiftCode} canManage={canManage} />
-            {planReady ? <AutomaticPlan key={`${date}|${shiftCode}`} board={data} setup={setup} sector={sector} scopeKey={scopeKey} canManage={canManage} workspace={workspace} onApplied={onApplied} />
+            {planReady ? <AutomaticPlan key={`${date}|${shiftCode}`} board={data} setup={setup} sector={sector} scopeKey={scopeKey} canManage={canManage} workspace={workspace} onApplied={onApplied} onOpenAssembly={setAssembly} />
               : suggestions.length > 0 && <Suggestions suggestions={suggestions} canManage={canManage} workspace={workspace} onApplied={onApplied} date={date} shiftCode={shiftCode} />}
           </div>
           <ShiftLine board={data} flow={flow} preparing={Boolean(progress)} />
           {lots && <LotCutPlan board={data} scopeKey={scopeKey} batches={lots.batches} />}
           <ShiftMachines machines={machines} setup={setup} date={date} shiftCode={shiftCode} />
+          {assembly && <ShiftAssemblyDialog key={`${date}|${shiftCode}`} board={data} setup={setup} sector={sector} scopeKey={scopeKey} planReady={planReady} start={assembly} generatedBy={generatedBy} onClose={() => setAssembly(null)} />}
           <p className="text-xs text-muted-foreground">
             Capacidade é o que a máquina faz por hora (a capacidade real do cadastro, ou a nominal com {formatNumber(Number(machines.find((m) => Number(m.efficiency) < 0.999)?.efficiency ?? 0.85) * 100)}% de eficiência) × horas produtivas × pessoas presentes. A meta é o alvo e não entra nessa conta. A linha é a etapa mais fraca: melhorar uma etapa que não é gargalo não aumenta a produção.
           </p>
