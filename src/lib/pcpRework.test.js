@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { originalReworkCode, parseReworkCode, reworkCodeCandidates, reworkLoadRows, reworkPreview } from './pcpRework.mjs';
+import { originalReworkCode, parseReworkCode, reworkCodePatterns, reworkLoadRows, reworkPreview } from './pcpRework.mjs';
 import { buildPieceLabelData } from './pieceLabelModel';
 import { parseProductionScanCode, getProductionScanCodeError } from './productionScanCode';
 
@@ -13,10 +13,9 @@ describe('Assistência técnica e complemento', () => {
   });
 
   it('só procura a peça refeita a partir de uma etiqueta de 8 dígitos', () => {
-    expect(reworkCodeCandidates('06090001')).toHaveLength(18);
-    expect(reworkCodeCandidates('06090001')).toEqual(expect.arrayContaining(['06090001-AT1', '06090001-CP9']));
-    expect(reworkCodeCandidates('0609001')).toEqual([]);
-    expect(reworkCodeCandidates('06090001-AT1')).toEqual([]);
+    expect(reworkCodePatterns('06090001')).toEqual(['06090001-AT%', '06090001-CP%']);
+    expect(reworkCodePatterns('0609001')).toEqual([]);
+    expect(reworkCodePatterns('06090001-AT1')).toEqual([]);
   });
 
   it('só muda a identificação: desenho, usinagem e imagem continuam apontando para o original', () => {

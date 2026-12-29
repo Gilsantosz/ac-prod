@@ -20,6 +20,7 @@ export const PAGE_ROUTES = [
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
   ['/consulta-mobile/guia', 'Guia da peça'],
   ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'], ['/pcp/historico', 'Histórico de importações'],
+  ['/carregamento', 'Carregamento'],
   ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
@@ -41,7 +42,7 @@ export const REDIRECT_ROUTES = [
   ['/rastreabilidade/embalagem','/'],['/rastreabilidade/expedicao','/'],
   ['/rastreabilidade/alertas','/alertas-mes'],['/integracoes/promob/historico','/pcp/historico'],['/pcp/importar','/pcp?tab=import'],
   ['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
-  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/baixa-manual','/'],['/embalagem','/'],['/expedicao','/'],['/mes','/'],
+  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/baixa-manual','/'],['/embalagem','/'],['/expedicao','/'],['/embalagem/carregamento','/carregamento'],['/mes','/'],
   ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
   ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/'],['/lancamento-manual','/'],['/pcp/manual','/'],
 ];

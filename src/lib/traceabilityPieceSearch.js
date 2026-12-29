@@ -3,7 +3,7 @@ import { attachPcpOrderLoadCodes } from './pcpOrderLoadService';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { buildPieceRouteProgress } from '@/lib/productionHistoryService';
 import { CONSULTATION_EXCLUDED_STATUSES } from '@/lib/orderConsultationModel.mjs';
-import { reworkCodeCandidates } from '@/lib/pcpRework.mjs';
+import { originalReworkCode, reworkCodePatterns } from '@/lib/pcpRework.mjs';
 
 const PAGE_SIZE = 30;
 const COLUMNS = 'id,piece_uid,traceability_code,piece_code,machining_code,machining_side_a,machining_side_b,machining_source,piece_name,description,lot_id,production_order_id,pcp_import_batch_id,general_lot_code,order_number,customer_name,status,current_stage,route_steps,completed_steps,is_blocked,block_reason,is_active,is_replacement,updated_at';
@@ -34,13 +34,14 @@ export async function searchTraceabilityPieces({ text, mode = 'piece', after = n
     let query = supabase.from('active_traceability_pieces').select(COLUMNS).eq('is_active', true)
       .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`);
     // A mesma etiqueta vale para a peça original e para a refeita (assistência ou complemento).
-    const codes = field === 'traceability_code' ? [term, ...reworkCodeCandidates(term)] : [term];
-    query = field.startsWith('machining_') ? query.ilike(field, escapeLike(term)) : codes.length > 1 ? query.in(field, codes) : query.eq(field, term);
+    const rework = field === 'traceability_code' ? reworkCodePatterns(term) : [];
+    query = field.startsWith('machining_') ? query.ilike(field, escapeLike(term))
+      : rework.length ? query.or([`${field}.eq."${term}"`, ...rework.map(pattern => `${field}.ilike."${pattern}"`)].join(',')) : query.eq(field, term);
     if (cursor) query = query.gt('id', cursor);
     const { data } = await read(query.order('id', { ascending: true }).limit(PAGE_SIZE + 1));
     // Retain exact identity even if an upstream implementation returns broader rows.
     return data.filter(row => row.is_active === true && !CONSULTATION_EXCLUDED_STATUSES.includes(clean(row.status).toLowerCase())
-      && (field.startsWith('machining_') ? clean(row[field]).toLowerCase() === term.toLowerCase() : codes.includes(clean(row[field]))))
+      && (field.startsWith('machining_') ? clean(row[field]).toLowerCase() === term.toLowerCase() : clean(row[field]) === term || (rework.length > 0 && originalReworkCode(row[field]) === term)))
       .map(row => ({ ...row, matched_by:field }));
   };
   let resolvedMode = searchMode, rows;

@@ -151,11 +151,11 @@ class Query {
       assert.equal(pairs.map(match=>match[0]).join(','),expression);
       this.filters.push(row=>pairs.some(([,batch,order])=>row.pcp_import_batch_id===JSON.parse(batch) && row.order_number===JSON.parse(order)));
     } else {
-      const clauses=[...expression.matchAll(/([a-z_]+)\.(eq|ilike|in)\.("(?:[^"\\]|\\.)*"|\((?:"(?:[^"\\]|\\.)*",?)+\))(?=,|$)/g)];
+      const clauses=[...expression.matchAll(/([a-z_]+)\.(eq|ilike)\.("(?:[^"\\]|\\.)*")(?=,|$)/g)];
       assert.equal(clauses.map(match=>match[0]).join(','),expression,'raw filter literals must remain inside the quoted grammar');
       const predicates=clauses.map(([,field,operator,literal])=>{
-        const value=JSON.parse(operator==='in' ? literal.replace(/^\(|\)$/g,part=>part==='(' ? '[' : ']') : literal), query=new Query(this.table);
-        if(operator==='eq')query.eq(field,value);else if(operator==='in')query.in(field,value);else query.ilike(field,value);
+        const value=JSON.parse(literal), query=new Query(this.table);
+        if(operator==='eq')query.eq(field,value);else query.ilike(field,value);
         return query.filters[0];
       });
       this.filters.push(row=>predicates.some(predicate=>predicate(row)));
@@ -380,8 +380,8 @@ await check('barcode search uses full string, including leading zeros',async()=>
   const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
 });
 await check('a scanned label finds the original piece and its rework piece, and nothing else',async()=>{
-  setup();tables.production_pieces.push({...tables.production_pieces[0],id:id(71),traceability_code:'00000001-AT1'},{...tables.production_pieces[0],id:id(72),traceability_code:'00000011'});
-  const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.deepEqual(Array.from(s.options,p=>p.traceability_code),['00000001','00000001-AT1']);
+  setup();tables.production_pieces.push({...tables.production_pieces[0],id:id(71),traceability_code:'00000001-AT12'},{...tables.production_pieces[0],id:id(72),traceability_code:'00000011'});
+  const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.deepEqual(Array.from(s.options,p=>p.traceability_code),['00000001','00000001-AT12']);
 });
 await check('exact machining searches use sides A and B and preserve Item lookup without guessing programs',async()=>{
   setup(4);Object.assign(tables.production_pieces[0],{piece_code:'MOD.001',pcp_item:{product_code:'MOD.001'}});

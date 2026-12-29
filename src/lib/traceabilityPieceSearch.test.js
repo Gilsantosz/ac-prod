@@ -33,8 +33,8 @@ describe('rastreamento de peças pesquisadas no Kanban',()=>{
     expect((await searchTraceabilityPieces({text:'0000',mode:'traceability'})).pieces).toEqual([]);
   });
   it('a etiqueta de 8 dígitos encontra a peça original e a refeita, sem trazer outra peça',async()=>{
-    mocks.tables.production_pieces=[piece('01',{traceability_code:'06090001'}),piece('02',{traceability_code:'06090001-AT1'}),piece('03',{traceability_code:'06090011'})];
-    expect((await searchTraceabilityPieces({text:'06090001',mode:'traceability'})).pieces.map(row=>row.id)).toEqual(['01','02']);
+    mocks.tables.production_pieces=[piece('01',{traceability_code:'06090001'}),piece('02',{traceability_code:'06090001-AT1'}),piece('03',{traceability_code:'06090011'}),piece('04',{traceability_code:'06090001-CP12'}),piece('05',{traceability_code:'06090011-AT1'})];
+    expect((await searchTraceabilityPieces({text:'06090001',mode:'traceability'})).pieces.map(row=>row.id)).toEqual(['01','02','04']);
     expect((await searchTraceabilityPieces({text:'06090001-AT1',mode:'traceability'})).pieces.map(row=>row.id)).toEqual(['02']);
   });
   it('procura ambos os lados por igualdade e preserva peças diferentes que usam o mesmo programa',async()=>{

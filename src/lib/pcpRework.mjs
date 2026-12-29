@@ -17,11 +17,10 @@ export function parseReworkCode(value) {
 }
 export const originalReworkCode = value => parseReworkCode(value)?.original ?? String(value ?? '');
 
-/** Códigos gravados que uma etiqueta de 8 dígitos pode ter na assistência ou no complemento (AT1–AT9, CP1–CP9). */
-export function reworkCodeCandidates(value) {
+/** Etiqueta de 8 dígitos → padrões LIKE dos códigos gravados na assistência e no complemento; outro texto → []. */
+export function reworkCodePatterns(value) {
   const code = String(value ?? '').trim();
-  if (!/^\d{8}$/.test(code)) return [];
-  return Object.values(REWORK_KINDS).flatMap(({ prefix }) => Array.from({ length: 9 }, (_, index) => `${code}-${prefix}${index + 1}`));
+  return /^\d{8}$/.test(code) ? Object.values(REWORK_KINDS).map(({ prefix }) => `${code}-${prefix}%`) : [];
 }
 
 const suffixed = (value, suffix) => value ? `${value}-${suffix}` : value;
