@@ -43,6 +43,15 @@ describe('ausências cadastradas e relatório manual',()=>{
   await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
   expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.removed_absences).toEqual([{id:'legacy-manual',revision:1}]);
  });
+ it('ausência sem jornada no dia mostra de onde veio o turno',async()=>{
+  const original=mocks.command.getMockImplementation(),row={...registeredAbsence(),shift:'2º Turno',shift_basis:'operator'};
+  mocks.command.mockImplementation(async args=>({...await original(args),registered_absences:{rows:[row],pending_count:0}}));
+  renderPanel();
+  const link=await screen.findByRole('link',{name:'Ana Souza'});
+  const line=link.closest('tr');
+  expect(within(line).getByText('pelo cadastro de operador')).toHaveAttribute('title',expect.stringMatching(/Sem jornada neste dia/));
+  expect(within(line).getByText(/2º Turno/)).toBeInTheDocument();
+ });
  it('preenche um novo relatório e retira só a referência sem cancelar a ocorrência',async()=>{
   const original=mocks.command.getMockImplementation(),row=registeredAbsence();
   mocks.command.mockImplementation(async args=>({...await original(args),registered_absences:{rows:[row],pending_count:0}}));
@@ -76,7 +85,7 @@ describe('ausências cadastradas e relatório manual',()=>{
   mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:args.report?3:2,registered_absences:{rows:[registeredAbsence('Embalagem',2)],pending_count:1}}));
   renderPanel();await screen.findByRole('button',{name:'Atualizar ausências cadastradas'});
   expect(screen.getByText(/A origem de uma ausência foi alterada/)).toBeVisible();
-  expect(screen.getByText(/precisam de jornada/)).toBeVisible();
+  expect(screen.getByText(/não entraram sozinhas/)).toBeVisible();
   expect(mocks.command).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button',{name:'Atualizar ausências cadastradas'}));
   await waitFor(()=>expect(mocks.command).toHaveBeenCalledTimes(2));
