@@ -17,6 +17,7 @@ import {
   Settings,
   ShieldCheck,
   Trash2,
+  Route,
 } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { activeAppRoutes, canUserViewRoute } from '@/config/appRoutes';
@@ -30,6 +31,7 @@ import {
 import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import Automations from '@/pages/Automations';
 import PeopleConfiguration from '@/components/people/PeopleConfiguration';
+import StageLockSettings from '@/components/settings/StageLockSettings';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -714,7 +716,7 @@ export default function SystemSettings() {
   const { user, isLoadingAuth } = useAuth();
   const isAdmin = user?.role === 'admin';
   const pages = activeAppRoutes.filter(page => page.settingsTab && canUserViewRoute(user, page.path));
-  const availableTabs = [...(isAdmin ? ['session', 'alerts', 'people'] : []), ...pages.map(page => page.settingsTab)];
+  const availableTabs = [...(isAdmin ? ['session', 'stage-lock', 'alerts', 'people'] : []), ...pages.map(page => page.settingsTab)];
   const tab = availableTabs.includes(params.get('tab')) ? params.get('tab') : availableTabs[0];
   const [visitedSession, setVisitedSession] = useState(false);
   useEffect(() => { if (isAdmin && tab === 'session') setVisitedSession(true); }, [isAdmin, tab]);
@@ -752,7 +754,7 @@ export default function SystemSettings() {
       <PageHeader
         eyebrow="Configurações do sistema"
         title="Configurações"
-        description="Gerencie acessos, alertas, pessoas, backups e preferências do sistema."
+        description="Gerencie acessos, trava das etapas, alertas, pessoas, backups e preferências do sistema."
         icon={Settings}
       />
       <Tabs
@@ -771,6 +773,7 @@ export default function SystemSettings() {
         <TabsList aria-label="Áreas de configuração" className="reference-settings-tabs h-auto w-full max-w-full flex-wrap justify-start gap-1">
           {isAdmin && <>
             <TabsTrigger value="session"><LockKeyhole className="mr-2 h-4 w-4" />Acessos e sessões</TabsTrigger>
+            <TabsTrigger value="stage-lock"><Route className="mr-2 h-4 w-4" />Trava das etapas</TabsTrigger>
             <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" />Alertas e automações</TabsTrigger>
             <TabsTrigger value="people"><Users className="mr-2 h-4 w-4" />Pessoas e capacidade</TabsTrigger>
           </>}
@@ -783,6 +786,9 @@ export default function SystemSettings() {
           className="mt-5 data-[state=inactive]:hidden"
         >
           {(tab === 'session' || visitedSession) && <AdminSettings key={user?.id} embedded />}
+        </TabsContent>
+        <TabsContent value="stage-lock" className="mt-5 min-w-0">
+          <StageLockSettings />
         </TabsContent>
         <TabsContent value="alerts" className="mt-5">
           <Automations />

@@ -1,4 +1,4 @@
-export const SETTINGS_TABS = ['session', 'alerts', 'people', 'system-logs', 'backups', 'integrity-logs'];
+export const SETTINGS_TABS = ['session', 'stage-lock', 'alerts', 'people', 'system-logs', 'backups', 'integrity-logs'];
 const BACKUP_TABS = ['files', 'policies', 'drive'];
 
 export function settingsPageLocation(tab, search = '') {
