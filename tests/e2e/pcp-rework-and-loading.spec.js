@@ -1,0 +1,113 @@
+import { test, expect } from 'playwright/test';
+import { readFile } from 'node:fs/promises';
+import { pcpFixture, pcpTsv, choosePcpSector, LSM } from './pcp-fixture';
+
+test.use({ serviceWorkers: 'block', deviceScaleFactor: process.env.SHOTS_DIR ? 2 : 1 });
+test.setTimeout(90_000);
+const BATCH = '50000000-0000-4000-8000-000000000001', REWORK = '50000000-0000-4000-8000-000000000002', TRIP = '60000000-0000-4000-8000-000000000001';
+const SHOTS = process.env.SHOTS_DIR;
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true, animations: 'disabled' }); };
+const load = (code, extra) => ({ load_code: code, orders: 3, customers: 2, pieces: 186, packed: 186, produced: 0, loaded: 0, ready: 186, area_m2: 65.74, trips: [], ...extra });
+const piece = index => ({ code: String(90000001 + index), name: index % 2 ? 'PORTA DE GIRO' : 'LATERAL DIREITA', environment: 'COZINHA', module: 'BALCÃO', material: 'MDF BRANCO TX 15MM',
+  length: 720, width: 350, thickness: 15, quantity: 1, packed: true, packed_at: '2026-12-29T14:05:00Z', packed_by: 'Operador Teste', source: 'coleta' });
+
+async function setup(page) {
+  await page.route('**/*', route => ['127.0.0.1', 'localhost', 'leoflow.net', 'uozuzdfvnufsjsonswag.supabase.co'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
+  await page.routeWebSocket('**supabase.co**', socket => socket.close());
+  await pcpFixture(page);
+  const trip = { id: TRIP, trip: 1, status: 'concluido', completed_at: '2026-12-28T18:40:00Z', completed_by: 'Conferente Teste', loaded: 142, missing: 0, plate: 'ABC1D23', volumes: 28 };
+  const state = { calls: [], modes: { [BATCH]: 'obrigatorio', [REWORK]: 'livre' },
+    loads: [load('9000101'), load('9000102', { pieces: 540, packed: 212, ready: 212, area_m2: 128.39 }), load('9000103', { pieces: 142, packed: 142, ready: 0, loaded: 142, area_m2: 41.2, trips: [trip] }), load('9000104', { pieces: 96, packed: 0, ready: 0, area_m2: 30.5 })] };
+  await page.route('**/rest/v1/rpc/*', async route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop(), args = route.request().postDataJSON?.() || {};
+    const respond = (data, status = 200) => { state.calls.push({ name, args }); return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) }); };
+    if (name === 'get_lot_flow_modes_v1') return respond({ total: 2, released: Object.values(state.modes).filter(mode => mode === 'livre').length, rework: 1, lots: [
+      { batch_id: REWORK, lot: '90001-AT1', kind: 'assistencia', original_lot: '90001', pieces: 3, completed: 1, progress: 33, closed: false, mode: state.modes[REWORK], default_mode: 'livre', imported_at: '2026-12-29T12:00:00Z' },
+      { batch_id: BATCH, lot: '90002', kind: 'normal', pieces: 2800, completed: 1960, progress: 70, closed: false, mode: state.modes[BATCH], default_mode: 'obrigatorio', imported_at: '2026-12-27T12:00:00Z' }] });
+    if (name === 'set_lot_flow_mode_v1') { state.modes[args.p_batch_id] = args.p_mode; return respond({ batch_id: args.p_batch_id, mode: args.p_mode }); }
+    if (name === 'get_packaging_load_lots_v1') return respond([
+      { batch_id: BATCH, lot: '90002', pieces: 964, loads: 4, loads_completed: 1, kind: 'normal', closed: false }, { batch_id: REWORK, lot: '90001-AT1', pieces: 3, loads: 0, loads_completed: 0, kind: 'assistencia', closed: false }]);
+    if (name === 'get_packaging_loads_v1') return respond({ batch_id: args.p_batch_id, lot: '90002', can_complete: true, can_reopen: true, loads: state.loads });
+    if (name === 'complete_packaging_load_v1') {
+      state.loads[0] = load('9000101', { ready: 0, loaded: 186, trips: [{ ...trip, loaded: 186 }] });
+      return respond({ batch_id: args.p_batch_id, lot: '90002', load_code: args.p_load_code, shipment_id: TRIP, trip: 1, status: 'concluido', kind: 'normal', completed_at: '2026-12-29T18:40:00Z', completed_by: 'Conferente Teste', plate: args.p_payload.plate,
+        previous_trips: 0, totals: { orders: 1, customers: 1, pieces: 186, loaded: 186, missing: 0, area_m2: 65.74, unpacked: 0 },
+        orders: [{ order: '901001', customer: 'Cliente Exemplo', pieces: 186, loaded: 186, area_m2: 65.74, items: Array.from({ length: 186 }, (_, index) => piece(index)), missing: [] }] });
+    }
+    return route.fallback();
+  });
+  await choosePcpSector(page, LSM);
+  return state;
+}
+const noOverflow = page => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+test('Configurações libera um lote com motivo e volta a exigir as etapas', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto('configuracoes?tab=stage-lock');
+  await expect(page.getByRole('tab', { name: 'Trava das etapas' })).toHaveAttribute('aria-selected', 'true');
+  const lot = page.getByRole('group', { name: 'Coleta do lote 90002' });
+  await expect(lot.getByRole('button', { name: /Etapas obrigatórias/ })).toHaveAttribute('aria-pressed', 'true');
+  await shot(page, 'trava-etapas');
+  await lot.getByRole('button', { name: /Sem trava/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Liberar o lote 90002' })).toBeDisabled();
+  await dialog.getByRole('textbox').fill('Leitor do Bordo parado');
+  await shot(page, 'trava-etapas-confirmacao');
+  await dialog.getByRole('button', { name: 'Liberar o lote 90002' }).click();
+  await expect(lot.getByRole('button', { name: /Sem trava/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(state.calls.find(call => call.name === 'set_lot_flow_mode_v1').args).toEqual({ p_batch_id: BATCH, p_mode: 'livre', p_reason: 'Leitor do Bordo parado' });
+  await lot.getByRole('button', { name: /Etapas obrigatórias/ }).click();
+  await expect(lot.getByRole('button', { name: /Etapas obrigatórias/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await shot(page, 'trava-etapas-celular');
+});
+
+test('Carregamento conclui a carga e baixa o relatório em PDF sozinho', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto('carregamento');
+  await expect(page.getByRole('heading', { name: 'Carregamento', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /90002/ }).click();
+  const card = page.getByRole('article', { name: 'Carga 9000101' });
+  await expect(card.getByText('Pronta para carregar')).toBeVisible();
+  await shot(page, 'carregamento');
+  await card.getByRole('button', { name: 'Concluir carregamento' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Placa').fill('ABC1D23');
+  await shot(page, 'carregamento-concluir');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Concluir e gerar PDF' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('carregamento-90002-carga-9000101.pdf');
+  if (SHOTS) await file.saveAs(`${SHOTS}/carregamento.pdf`);
+  expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-');
+  await expect(card.getByText('Carregamento concluído')).toBeVisible();
+  expect(state.calls.filter(call => call.name === 'complete_packaging_load_v1')).toHaveLength(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await shot(page, 'carregamento-celular');
+});
+
+test('PCP carrega como assistência o arquivo de um lote já encerrado, com o mesmo código', async ({ page }) => {
+  const state = await setup(page);
+  await page.route('**/rest/v1/rpc/prepare_pcp_rework_v1', async route => {
+    const args = route.request().postDataJSON(); state.calls.push({ name: 'prepare_pcp_rework_v1', args });
+    await route.fulfill({ json: { suffix: 'AT1', number: 1, known: args.p_codes.length, in_production: 0, open: [], original_lots: [{ lot: args.p_lot, closed: true, pieces: args.p_codes.length }] } });
+  });
+  await page.goto('pcp');
+  await page.getByRole('button', { name: 'Assistência técnica', exact: true }).click();
+  await page.getByPlaceholder('Ex.: porta riscada na entrega').fill('Portas recusadas pelo cliente');
+  await page.locator('input[type=file][accept^=".xlsx"]').setInputFiles({ name: 'Plano_DEMO_1.tsv', mimeType: 'text/tab-separated-values', buffer: Buffer.from(pcpTsv(3)) });
+  const order = page.getByRole('region', { name: /Assistência técnica do lote/ });
+  await expect(order).toContainText('-AT1');
+  await expect(order).toContainText('Encerrado');
+  const { args } = state.calls.find(call => call.name === 'prepare_pcp_rework_v1');
+  expect(args.p_kind).toBe('assistencia');
+  expect(args.p_codes.length).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: /Importar 1 Arquivo/ })).toBeEnabled();
+  await shot(page, 'pcp-assistencia');
+  if (SHOTS) { await order.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/pcp-assistencia-ordem.png` }); }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await shot(page, 'pcp-assistencia-celular');
+});

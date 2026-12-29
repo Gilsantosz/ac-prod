@@ -70,6 +70,7 @@ const MesAlertsDashboardPage = lazyPage(() => import('@/pages/MesAlertsDashboard
 const LotIntegrity = lazyPage(() => import('@/pages/LotIntegrity'));
 const LotTrackingDashboard = lazyPage(() => import('@/pages/LotTrackingDashboard'));
 const JoineryPage = lazyPage(() => import('@/pages/JoineryPage'));
+const PackagingLoads = lazyPage(() => import('@/pages/PackagingLoads'));
 const ReplacementPage = lazyPage(() => import('@/pages/ReplacementPage'));
 const ReplacementStationPage = lazyPage(() => import('@/pages/ReplacementStationPage'));
 const QualityPage = lazyPage(() => import('@/pages/QualityPage'));
@@ -233,6 +234,8 @@ const AuthenticatedApp = () => {
 
           <Route path="/rotas-produtivas" element={<ProductionRoutes />} />
           <Route path="/marcenaria" element={<JoineryPage />} />
+          <Route path="/carregamento" element={<PackagingLoads />} />
+          <Route path="/embalagem/carregamento" element={<Navigate to="/carregamento" replace />} />
           <Route path="/mes" element={<Navigate to="/" replace />} />
           <Route element={<WorkspaceSectionNavigation label="Áreas de Integridade do lote" sections={integritySections} sharedQueryKeys={['generalLot', 'batchId', 'clientLot', 'pcpReturn']} />}>
             <Route path="/integridade-lote" element={<LotIntegrity />} />
