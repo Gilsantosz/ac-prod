@@ -25,6 +25,7 @@ function summarizePackers(items) {
   return [...packers.values()].sort((a, b) => b.pieces - a.pieces || a.name.localeCompare(b.name, 'pt-BR'));
 }
 
+// `loaded` conta só peça embalada que já saiu; a que saiu sem leitura na Embalagem vem em `loaded_unpacked`.
 export function buildPackagingPackedReport(data, { sector, generatedAt = new Date() } = {}) {
   if (!data?.batch_id || !Array.isArray(data.orders) || !data.totals) throw new Error('O servidor não confirmou os dados da embalagem.');
   const count = key => Number(data.totals[key]) || 0;
@@ -76,7 +77,7 @@ export async function createPackagingPackedPdf(report, options = {}) {
   pdf.space(4);
   pdf.cards([['Pedidos', number(totals.orders)], ['Clientes', number(totals.customers)], ['Peças embaladas', number(totals.packed)],
     ['Faltam embalar', number(totals.missing), totals.missing > 0], ['Área embalada', `${number(totals.area, 2)} m²`]]);
-  pdf.bar([{ label: 'Já carregadas', value: totals.loaded, fill: TONES.done }, { label: 'Embaladas, na doca', value: totals.dock, fill: TONES.dock }, { label: 'Faltam embalar', value: totals.missing, fill: [203, 213, 225] }]);
+  pdf.bar([{ label: 'Embaladas, já carregadas', value: totals.loaded, fill: TONES.done }, { label: 'Embaladas, na doca', value: totals.dock, fill: TONES.dock }, { label: 'Faltam embalar', value: totals.missing, fill: [203, 213, 225] }]);
   if (totals.loadedUnpacked > 0) {
     pdf.paragraph(`${plural(totals.loadedUnpacked, 'peça saiu', 'peças saíram')} no caminhão sem leitura na Embalagem e ${totals.loadedUnpacked === 1 ? 'conta' : 'contam'} aqui como não ${totals.loadedUnpacked === 1 ? 'embalada' : 'embaladas'}.`, { warning: true });
     pdf.space(3);
@@ -86,8 +87,8 @@ export async function createPackagingPackedPdf(report, options = {}) {
     pdf.title('Resumo por carga');
     await pdf.table([
       { key: 'name', label: 'Carga', width: pdf.width - 20 - 21 - 22 - 20 - 24 - 32, bold: true }, { key: 'orders', label: 'Pedidos', width: 20, align: 'right' }, { key: 'pieces', label: 'Previstas', width: 21, align: 'right' },
-      { key: 'packed', label: 'Embaladas', width: 22, align: 'right', bold: true }, { key: 'missing', label: 'Faltam', width: 20, align: 'right' }, { key: 'loaded', label: 'Já carregadas', width: 24, align: 'right' }, { key: 'situation', label: 'Situação', width: 32 },
-    ], report.loads.map(load => ({ name: loadName(load.code), orders: number(load.orders), pieces: number(load.pieces), packed: number(load.packed), missing: number(load.pieces - load.packed), loaded: number(load.loaded), situation: situation(load) })), { size: 8 });
+      { key: 'packed', label: 'Embaladas', width: 22, align: 'right', bold: true }, { key: 'missing', label: 'Faltam', width: 20, align: 'right' }, { key: 'dock', label: 'Na doca', width: 24, align: 'right' }, { key: 'situation', label: 'Situação', width: 32 },
+    ], report.loads.map(load => ({ name: loadName(load.code), orders: number(load.orders), pieces: number(load.pieces), packed: number(load.packed), missing: number(load.pieces - load.packed), dock: number(load.packed - load.loaded), situation: situation(load) })), { size: 8 });
     pdf.space(6);
   }
   pdf.title('Quem embalou');

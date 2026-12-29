@@ -44,7 +44,8 @@ describe('Relatório de embalagem em PDF', () => {
     expect(report.loads.map(load => [load.code, load.pieces, load.packed])).toEqual([['9000101', 4, 3], ['', 2, 1]]);
     expect(report.orders[1].items[0].code).toBe('90000009');
     const { content } = await printed(value);
-    for (const expected of ['Resumo por carga', 'Sem carga vinculada', 'no caminh']) expect(content).toContain(expected);
+    expect(content).not.toMatch(/\(J. carregadas/);
+    for (const expected of ['Resumo por carga', 'Sem carga vinculada', 'no caminh', '(Na doca)', '(1 pe']) expect(content).toContain(expected);
   });
 
   it('recusa gerar vazio ou com dados que o servidor não confirmou', () => {
