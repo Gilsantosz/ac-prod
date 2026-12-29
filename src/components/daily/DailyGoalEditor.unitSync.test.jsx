@@ -48,6 +48,25 @@ describe('DailyGoalEditor uses the same effective unit as Daily Summary', () => 
     expect(mocks.upsert.mock.calls[0][0]).not.toHaveProperty('updated_at');
   });
 
+  it('suggests volumes for Capas Fechadas without a goal and saves the goal in volumes', async () => {
+    mocks.goals.mockResolvedValue([]);
+    const onSaved = vi.fn();
+    render(<DailyGoalEditor date="2026-12-28" activeCells={[{ id: 'covers', name: 'Capas Fechadas' }]} onSaved={onSaved} />);
+    await waitFor(() => expect(screen.getAllByRole('combobox')[2]).toHaveValue('volumes'));
+    expect([...screen.getAllByRole('combobox')[2].options].map(option => option.textContent)).toEqual(['chapas', 'metros', 'peças', 'capas', 'volumes']);
+    fireEvent.change(screen.getByLabelText('Valor da meta'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar meta' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(mocks.upsert.mock.calls[0][0]).toMatchObject({ cell_name: 'Capas Fechadas', metric_unit: 'volumes', metric_unit_label: 'volumes', metric_name: 'Volumes fechados', target: 25 });
+  });
+
+  it('keeps the unit of an existing goal in pieces instead of replacing it with the suggestion', async () => {
+    mocks.goals.mockResolvedValue([{ ...goal, cell_name: 'Capas Fechadas', target: 10 }]);
+    render(<DailyGoalEditor date="2026-12-28" activeCells={[{ id: 'covers', name: 'Capas Fechadas' }]} />);
+    await waitFor(() => expect(screen.getByLabelText('Valor da meta')).toHaveValue(10));
+    expect(screen.getAllByRole('combobox')[2]).toHaveValue('pieces');
+  });
+
   it('ignores an old response after switching the date', async () => {
     let completeOld;
     const old = new Promise(resolve => { completeOld = resolve; });

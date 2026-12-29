@@ -45,7 +45,7 @@ function deliveryMessageText(document, options) {
 }
 export function recordedProductionQuantity(entry) {
  const unit=String(entry.metric_unit || entry.unit_of_measure || 'pieces').toLowerCase();
- const value=entry.realized_quantity ?? (['meters','meter','metros'].includes(unit)?entry.edge_meters:['sheets','sheet','chapas'].includes(unit)?entry.sheet_count:['covers','cover','capas'].includes(unit)?entry.covers_quantity:entry.pieces_quantity) ?? entry.produced;
+ const value=entry.realized_quantity ?? (['meters','meter','metros'].includes(unit)?entry.edge_meters:['sheets','sheet','chapas'].includes(unit)?entry.sheet_count:['covers','cover','capas','volumes'].includes(unit)?entry.covers_quantity:entry.pieces_quantity) ?? entry.produced;
  return Number.isFinite(Number(value))?Number(value):0;
 }
 
@@ -111,11 +111,15 @@ export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = '
  // A lista do dia (v2) vem fora do relatório salvo: existe mesmo sem relatório, com os
  // afastamentos em aberto. A fonte antiga traz as ausências dentro do relatório.
  const lots=!withLots || snapshot.period.mode==='closed_shift' ? [] : deliveryLots(saved?.lots,allowed,shifts);
+ // Lotes marcados no relatório como "houve produção": só os que este destinatário já recebe na lista.
+ const productionLots=(Array.isArray(saved?.productionLots)?saved.productionLots:[]).map(item=>({code:String(item?.code??'').replace(/\s+/g,' ').trim()}))
+  .filter((item,index,list)=>item.code && lots.some(lot=>lot.code===item.code) && list.findIndex(other=>other.code===item.code)===index);
  const absences=deliveryAbsences(Array.isArray(saved?.absences)&&snapshot.period.mode!=='closed_shift'?{absences:saved.absences}:source,saved,allowed,shifts,cells);
  return {date:snapshot.productiveDate,shift:shifts[0] || REPORT_SHIFTS[0],supervisors:Object.fromEntries(shifts.filter(s=>source?.supervisors?.[s]?.trim()).map(s=>[s,source.supervisors[s]])),rows,absences,
   ...(fullScope && source ? {evidencePattern:source.evidencePattern,atrLots:source.atrLots}:{}),
   ...(layout==='cells' && !fullScope ? {partialScope:true}:{}),
   ...(lots.length ? {lots}:{}),
+  ...(productionLots.length ? {productionLots}:{}),
   ...(goals ? {goals:deliveryGoals(snapshot,allowed,shifts)}:{}),
  };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { REPORT_FIELDS, REPORT_SHIFTS, newDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText, lotBlockLines, reportLots, MAX_REPORT_LOTS } from './manualDailyReport';
+import { REPORT_FIELDS, REPORT_SHIFTS, newDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText, lotBlockLines, reportLots, MAX_REPORT_LOTS, toggleProductionLot, isProductionLot, lotProgress, MAX_PRODUCTION_LOTS } from './manualDailyReport';
 import { createManualDailyReportExport } from './manualDailyReportExport';
 import { parseManualProductionSource } from './manualProductionImport';
 const cells = [{id:'corte',name:'Corte'},{id:'bordo',name:'Bordo'},{id:'emb',name:'Embalagem'}];
@@ -20,7 +20,7 @@ describe('validated HTML production report rules', () => {
   it('keeps all original quantities and products', () => {
     const report = base();
     expect(new Set(REPORT_FIELDS.map(r=>r.key)).size).toBe(32);
-    expect(report.rows.find(r=>r.key==='emb_capas')).toMatchObject({kind:'product',cell_id:'emb',unit:'covers'});
+    expect(report.rows.find(r=>r.key==='emb_capas')).toMatchObject({kind:'product',cell_id:'emb',unit:'volumes'});
     expect(report.rows.find(r=>r.key==='emb_leomob').kind).toBe('detail');
     expect(report.rows.find(r=>r.key==='c_homag1').cell_id).toBe('bordo');
   });
@@ -70,7 +70,7 @@ describe('validated HTML production report rules', () => {
     const volumes=reportProductionRows(report,cells);
     expect(volumes.filter(r=>r.cell==='Corte').reduce((a,r)=>a+r.realized_quantity,0)).toBe(50);
     expect(volumes.filter(r=>r.cell==='Embalagem'&&r.metric_unit==='pieces')).toHaveLength(1);
-    expect(volumes.find(r=>r.metric_unit==='covers')).toMatchObject({machine_name:'',product_name:'Capas fechadas'});
+    expect(volumes.find(r=>r.metric_unit==='volumes')).toMatchObject({machine_name:'',product_name:'Capas fechadas'});
   });
   it('omits empty shifts and preserves individual reasons in text and PDF/Excel definition', () => {
     const report=base();
@@ -261,7 +261,7 @@ describe('resumo por célula e setor', () => {
     expect(text).toContain('▪️ *Bordo*\n  1º Turno: 2.000 metros\n  2º Turno: 980 metros\n  Total: 2.980 metros');
     expect(text).toContain('▪️ *Corte*\n  1º Turno: 42 chapas\n  2º Turno: 38 chapas\n  Total: 80 chapas');
     expect(text).toContain('▪️ *Embalagem (peças)*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças');
-    expect(text).toContain('▪️ *Embalagem (capas)*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
+    expect(text).toContain('▪️ *Embalagem (volumes)*\n  1º Turno: 4 volumes\n  2º Turno: 5 volumes\n  Total: 9 volumes');
     // Cada unidade veio de uma célula só: o total do setor repetiria os tópicos e não aparece.
     expect(text).not.toContain('TOTAL DO SETOR');
     // Duas células na mesma unidade: aí o setor fecha por unidade, com todas as unidades.
@@ -398,7 +398,7 @@ describe('capas fechadas contam na célula Capas Fechadas', () => {
 
   it('a linha aponta para a célula Capas Fechadas quando o setor tem essa célula; senão segue em Embalagem', () => {
     const row = newDailyReport('2026-12-23', withCovers).rows.find(item => item.key === 'emb_capas');
-    expect(row).toMatchObject({ kind: 'product', unit: 'covers', section: 'Embalagem', cell_id: 'capas' });
+    expect(row).toMatchObject({ kind: 'product', unit: 'volumes', section: 'Embalagem', cell_id: 'capas' });
     expect(row).not.toHaveProperty('fallbackAliases');
     expect(newDailyReport('2026-12-23', cells).rows.find(item => item.key === 'emb_capas').cell_id).toBe('emb');
     expect(newDailyReport('2026-12-23', []).rows.find(item => item.key === 'emb_capas').cell_id).toBe('');
@@ -410,15 +410,70 @@ describe('capas fechadas contam na célula Capas Fechadas', () => {
 
   it('os apontamentos gerados saem na célula certa e a mensagem por máquina não muda', () => {
     const entries = reportProductionRows(filled(withCovers), withCovers);
-    expect(entries.filter(entry => entry.metric_unit === 'covers').map(entry => [entry.cell, entry.shift, Number(entry.covers_quantity ?? entry.produced ?? entry.realized_quantity)])).toEqual([['Capas Fechadas', '1º Turno', 4], ['Capas Fechadas', '2º Turno', 5]]);
+    expect(entries.filter(entry => entry.metric_unit === 'volumes').map(entry => [entry.cell, entry.shift, Number(entry.covers_quantity ?? entry.produced ?? entry.realized_quantity)])).toEqual([['Capas Fechadas', '1º Turno', 4], ['Capas Fechadas', '2º Turno', 5]]);
     expect(entries.filter(entry => entry.metric_unit === 'pieces').every(entry => entry.cell === 'Embalagem')).toBe(true);
     expect(buildManualReportText(filled(withCovers), { sectorName: 'LSM', cells: withCovers })).toBe(buildManualReportText(filled(cells), { sectorName: 'LSM', cells }));
   });
 
   it('no resumo por célula as capas viram um tópico da célula Capas Fechadas', () => {
     const text = buildManualReportText(filled(withCovers), { sectorName: 'LSM', cells: withCovers, layout: 'cells' });
-    expect(text).toContain('▪️ *Embalagem*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças\n▪️ *Capas Fechadas*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
-    expect(text).not.toContain('Embalagem (capas)');
+    expect(text).toContain('▪️ *Embalagem*\n  1º Turno: 81 peças\n  2º Turno: 561 peças\n  Total: 642 peças\n▪️ *Capas Fechadas*\n  1º Turno: 4 volumes\n  2º Turno: 5 volumes\n  Total: 9 volumes');
+    expect(text).not.toContain('Embalagem (volumes)');
+  });
+
+  it('a meta em volumes sai ao lado do realizado e o relatório antigo, em capas, continua legível', () => {
+    const goals = [{ cell: 'Capas Fechadas', shift: '1º Turno', target: 10, metric_unit: 'volumes', efficiencyTarget: 40 }];
+    expect(buildManualReportText(filled(withCovers), { cells: withCovers, withGoals: true, goals }))
+      .toContain('🎯 *METAS*\n▪️ *Capas Fechadas*\n  1º Turno: 40% de 10 volumes');
+    const old = filled(withCovers); old.rows.find(row => row.key === 'emb_capas').unit = 'covers';
+    expect(buildManualReportText(old, { cells: withCovers })).toContain('▪️ *Capas fechadas*\n  1º Turno: 4 capas\n  2º Turno: 5 capas\n  Total: 9 capas');
   });
 });
 
+describe('lotes com produção no dia', () => {
+  const open = [
+    { batch_id: 'b1', code: '16153', cells: [], planned: 1750, completed: 1701, percent: 97.44, customers: 4, orders: 14, status: 'in_progress', imported_on: '2026-12-11' },
+    { batch_id: 'b2', code: '16173', cells: [], planned: 389, completed: 388, percent: 99.77, customers: 4, orders: 9, status: 'in_progress', imported_on: '2026-12-16' },
+    { batch_id: 'b3', code: '16189', cells: [], planned: 2854, completed: 0, percent: 0, customers: 5, orders: 31, status: 'scheduled', imported_on: '2026-12-22' },
+  ];
+  it('marca e desmarca pelo id do lote, sem repetir', () => {
+    let report = newDailyReport('2026-12-28');
+    report = toggleProductionLot(report, open[0], true);
+    report = toggleProductionLot(report, open[0], true);
+    report = toggleProductionLot(report, open[2], true);
+    expect(report.productionLots).toEqual([{ batch_id: 'b1', code: '16153' }, { batch_id: 'b3', code: '16189' }]);
+    expect([isProductionLot(report, open[0]), isProductionLot(report, open[1])]).toEqual([true, false]);
+    expect(toggleProductionLot(report, open[0], false).productionLots).toEqual([{ batch_id: 'b3', code: '16189' }]);
+  });
+  it('o lote marcado sai em destaque com o percentual, o produzido e o que falta, e não se repete nos outros blocos', () => {
+    const text = lotBlockLines(open, { production: [{ batch_id: 'b1', code: '16153' }, { batch_id: 'b3', code: '16189' }] }).join('\n');
+    expect(text).toContain('🏭 *LOTES COM PRODUÇÃO* — 2 lotes\n▪️ *Lote 16153*\n  Andamento: 97,44%\n  Produzidas: 1.701 de 1.750 peças\n  Faltam: 49 peças\n▪️ *Lote 16189*\n  Andamento: 0%\n  Produzidas: 0 de 2.854 peças\n  Faltam: 2.854 peças\n\n📦 *LOTES EM OPERAÇÃO* — 1 lote\n▪️ *Lote 16173*');
+    expect(text).not.toContain('LOTES PROGRAMADOS');
+    expect(text.match(/Lote 16153/g)).toHaveLength(1);
+    expect(text.split('\n').every(line => line.length <= 60)).toBe(true);
+  });
+  it('lote marcado que saiu da lista de abertos continua na mensagem só com o código; sem marca nada muda', () => {
+    expect(lotBlockLines(open, { production: [{ batch_id: 'bx', code: '16100' }] }).slice(0, 2)).toEqual(['🏭 *LOTES COM PRODUÇÃO* — 1 lote', '▪️ *Lote 16100*']);
+    expect(lotBlockLines([], { production: [{ code: '16100' }] })).toEqual(['🏭 *LOTES COM PRODUÇÃO* — 1 lote', '▪️ *Lote 16100*', '']);
+    expect(lotBlockLines(open, { production: [] })).toEqual(lotBlockLines(open));
+    expect(lotProgress({ planned: 10, completed: 12, percent: 100 })).toEqual({ planned: 10, completed: 12, remaining: 0, percent: 100 });
+    expect(lotProgress({ planned: 0 })).toBeNull();
+  });
+  it('o documento do relatório traz a tabela dos lotes com produção, com produzidas e faltam, fora da tabela dos demais', () => {
+    const report = { ...newDailyReport('2026-12-28'), productionLots: [{ batch_id: 'b1', code: '16153' }, { batch_id: 'bx', code: '16100' }] };
+    const exported = createManualDailyReportExport(report, { sectorName: 'LSM', lots: open });
+    const produced = exported.tables.find(table => table.id === 'production_lots');
+    expect(produced.rows).toEqual([
+      { code: '16153', status: 'Em produção', percent: 97.44, completed: 1701, remaining: 49, planned: 1750 },
+      { code: '16100', status: '—', percent: null, completed: null, remaining: null, planned: null }]);
+    expect(exported.tables.find(table => table.id === 'lots').rows.map(row => row.code)).toEqual(['16173', '16189']);
+  });
+  it('o relatório leva os lotes marcados e a validação recusa marca inválida', () => {
+    const report = { ...newDailyReport('2026-12-28'), productionLots: [{ batch_id: 'b2', code: '16173' }] };
+    expect(buildManualReportText(report, { sectorName: 'LSM', lots: open })).toContain('🏭 *LOTES COM PRODUÇÃO* — 1 lote\n▪️ *Lote 16173*\n  Andamento: 99,77%\n  Produzidas: 388 de 389 peças\n  Faltam: 1 peça');
+    expect(() => validateDailyReport(report)).not.toThrow();
+    expect(() => validateDailyReport({ ...report, productionLots: 'b2' })).toThrow(/lotes com produção/);
+    expect(() => validateDailyReport({ ...report, productionLots: [{ code: '' }] })).toThrow(/lotes com produção/);
+    expect(() => validateDailyReport({ ...report, productionLots: Array.from({ length: MAX_PRODUCTION_LOTS + 1 }, (_, i) => ({ code: String(i) })) })).toThrow(/lotes com produção/);
+  });
+});

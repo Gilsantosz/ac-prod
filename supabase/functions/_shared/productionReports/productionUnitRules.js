@@ -3,6 +3,7 @@ export const PRODUCTION_UNITS = {
   METERS: 'meters',
   PIECES: 'pieces',
   COVERS: 'covers',
+  VOLUMES: 'volumes',
 };
 
 export const UNIT_LABELS = {
@@ -10,6 +11,7 @@ export const UNIT_LABELS = {
   [PRODUCTION_UNITS.METERS]: 'metros',
   [PRODUCTION_UNITS.PIECES]: 'peças',
   [PRODUCTION_UNITS.COVERS]: 'capas',
+  [PRODUCTION_UNITS.VOLUMES]: 'volumes',
 };
 
 export const UNIT_METRIC_NAMES = {
@@ -17,6 +19,7 @@ export const UNIT_METRIC_NAMES = {
   [PRODUCTION_UNITS.METERS]: 'Metros lineares',
   [PRODUCTION_UNITS.PIECES]: 'Peças produzidas',
   [PRODUCTION_UNITS.COVERS]: 'Capas expedidas',
+  [PRODUCTION_UNITS.VOLUMES]: 'Volumes fechados',
 };
 
 export const CELL_UNIT_RULES = [
@@ -73,6 +76,10 @@ const DIRECT_UNIT_ALIASES = {
   cover: PRODUCTION_UNITS.COVERS,
   capa: PRODUCTION_UNITS.COVERS,
   capas: PRODUCTION_UNITS.COVERS,
+  volumes: PRODUCTION_UNITS.VOLUMES,
+  volume: PRODUCTION_UNITS.VOLUMES,
+  vol: PRODUCTION_UNITS.VOLUMES,
+  vols: PRODUCTION_UNITS.VOLUMES,
 };
 
 const DIRECT_QUANTITY_FIELDS = {
@@ -80,6 +87,8 @@ const DIRECT_QUANTITY_FIELDS = {
   [PRODUCTION_UNITS.METERS]: ['edge_meters', 'edgeMeters', 'metros_bordo', 'linear_meters', 'linearMeters'],
   [PRODUCTION_UNITS.PIECES]: ['pieces_quantity', 'piecesQuantity', 'qtd_pecas', 'quantity', 'produced'],
   [PRODUCTION_UNITS.COVERS]: ['covers_quantity', 'coversQuantity', 'qtd_capas', 'capas', 'quantity', 'produced'],
+  // O volume é a capa fechada: usa a mesma contagem no banco e só muda a unidade em que é mostrada.
+  [PRODUCTION_UNITS.VOLUMES]: ['covers_quantity', 'coversQuantity', 'volumes', 'quantity', 'produced'],
 };
 
 export function normalizeRuleText(value) {
@@ -142,6 +151,13 @@ export function getProductionUnitForCell(cellName, options = {}) {
   }
 
   return rule.unit;
+}
+
+/** Unidade sugerida para a meta e para o relatório manual da célula. Capas Fechadas é apontada em
+ * volumes. A coleta por peça não passa por aqui: peça lida nessa célula continua sendo peça. */
+export function getGoalUnitForCell(cellName) {
+  return normalizeRuleText(cellName).replace(/\s+/g, ' ') === 'capas fechadas'
+    ? PRODUCTION_UNITS.VOLUMES : getProductionUnitForCell(cellName);
 }
 
 export function getProductionMetricRule(input = {}) {

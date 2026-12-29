@@ -18,7 +18,7 @@ const CONSTRAINTS = {
   production_machine_goals_capacity_check: 'A capacidade real precisa ser maior que zero.',
   production_machine_goals_nominal_capacity_check: 'A capacidade nominal precisa ser maior que zero.',
   production_machine_goals_target_check: 'A meta não pode ser negativa.',
-  production_machine_goals_metric_unit_check: 'Escolha peças, metros, chapas ou capas como unidade.',
+  production_machine_goals_metric_unit_check: 'Escolha peças, metros, chapas, capas ou volumes como unidade.',
 };
 
 const CODES = {

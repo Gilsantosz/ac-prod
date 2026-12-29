@@ -15,6 +15,8 @@ on:
       - 'src/lib/manualProductionScenarios*'
       - 'src/test/fixtures/manualProductionReport.js'
       - 'tests/manual-production-import/**'
+      - 'tests/goal-unit-volumes/**'
+      - 'supabase/functions/_shared/productionReports/**'
       - 'src/lib/manualReportImageText*'
       - 'src/lib/mobile*'
       - 'src/lib/pieceMeasureSearch*'
@@ -75,6 +77,7 @@ jobs:
           node tests/manual-report-people-absences/database.mjs
           node tests/manual-report-registered-absences/database.mjs
           node tests/manual-production-import/database.mjs
+          node tests/goal-unit-volumes/database.mjs
           node tests/mobile-piece-search/database.mjs
           node tests/mobile-piece-search-input/database.mjs
           node tests/mobile-piece-search-progressive/database.mjs

@@ -65,7 +65,7 @@ it('registers only the second shift from a consolidated image and reimporting it
   expect((await registerManualProductionImport({ analysis: source, current: current() })).importSummary).toEqual({ registered: 0, skipped: 2 });
   expect(mocks.command.mock.calls.filter(([args]) => args.report)).toHaveLength(1);
 });
-it('registers generic units as covers in a two-shift report without changing existing production or duplicating the resend', async () => {
+it('registers generic units as volumes of closed covers in a two-shift report without changing existing production or duplicating the resend', async () => {
   let stored = base('2026-10-19'), revision = 1;
   stored.rows.find(r => r.key === 'emb').values = { '1º Turno': '1747' };
   stored.rows.find(r => r.key === 'emb').total = '1747'; stored.supervisors['1º Turno'] = 'Jader';
@@ -77,7 +77,7 @@ it('registers generic units as covers in a two-shift report without changing exi
   const result = await registerManualProductionImport({ analysis: source, current: current() });
   expect(result.importSummary).toEqual({ registered: 3, skipped: 1 });
   expect(stored.rows.find(r => r.key === 'emb')).toMatchObject({ total: '2247', values: { '1º Turno': '1747', '2º Turno': '500' } });
-  expect(stored.rows.find(r => r.key === 'emb_capas')).toMatchObject({ total: '25', values: { '1º Turno': '15', '2º Turno': '10' }, unit: 'covers', kind: 'product' });
+  expect(stored.rows.find(r => r.key === 'emb_capas')).toMatchObject({ total: '25', values: { '1º Turno': '15', '2º Turno': '10' }, unit: 'volumes', kind: 'product' });
   expect(stored.supervisors['1º Turno']).toBe('Jader');
   expect((await registerManualProductionImport({ analysis: source, current: current() })).importSummary).toEqual({ registered: 0, skipped: 4 });
   expect(mocks.command.mock.calls.filter(([args]) => args.report)).toHaveLength(1);
