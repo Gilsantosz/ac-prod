@@ -523,6 +523,19 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(screen.getByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
   });
 
+  it('accepts the original lot of the Promob file on a rework order', async () => {
+    const original = 'Lote;Pedido;Item;Quantidade\n15924;146389;TRA01.000538836;1';
+    const parsedOriginal = decodeExternalCompletionCsv(new TextEncoder().encode(original));
+    service.readExternalPackagingFile.mockResolvedValue({ parsed: parsedOriginal, mapping: parsedOriginal.mapping });
+    service.loadExternalPackaging.mockResolvedValue({ ...base, lot_code: '15924-AT1' });
+    renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), new File([original], 'assistencia.csv', { type: 'text/csv' }));
+    await userEvent.click(declaration());
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    await waitFor(() => expect(service.previewExternalPackaging).toHaveBeenCalledOnce());
+  });
+
   it('blocks an official report mapped to another lot before any preview or operational effect', async () => {
     const original = 'Lote;Pedido;Item;Quantidade\n15925;146389;TRA01.000538836;1';
     const parsedWrongLot = decodeExternalCompletionCsv(new TextEncoder().encode(original));

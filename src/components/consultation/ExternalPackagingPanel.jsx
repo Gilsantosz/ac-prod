@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { EXTERNAL_CSV_FIELDS } from '@/lib/externalCompletionCsv.mjs';
 import { validateExternalCsvMapping } from '@/lib/externalCsvClient';
 import { externalCsvMappingKey } from '@/lib/externalCsvProcessing.mjs';
+import { originalReworkCode } from '@/lib/pcpRework.mjs';
 import {
   confirmExternalPackaging, downloadExternalPackagingFile,
   EXTERNAL_PACKAGING_MAPPING_FIELDS, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
@@ -286,7 +287,9 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       }
       let fresh = data;
       if (needsPreview || previewOnly) {
-        if (rowSummary.lots.some(lot => lot !== data?.lot_code)) throw new Error(`O lote do arquivo deve ser ${data?.lot_code}. Nenhuma baixa foi aplicada.`);
+        // Na assistência e no complemento, o arquivo do Promob traz o lote original; o servidor vincula à ordem.
+        const originalLot = originalReworkCode(data?.lot_code);
+        if (rowSummary.lots.some(lot => lot !== data?.lot_code && lot !== originalLot)) throw new Error(`O lote do arquivo deve ser ${originalLot || data?.lot_code}. Nenhuma baixa foi aplicada.`);
         target = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
         if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
         if (target.durable === true && target.kind === 'external_preview') {

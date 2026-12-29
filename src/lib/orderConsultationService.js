@@ -10,6 +10,7 @@ import { consultationViewRequestKey } from './orderConsultationViewRequest';
 import { MOBILE_PIECE_SEARCH_MAX_OFFSET, searchMobilePieces } from './mobilePieceSearchService';
 import { summarizeLotLoads } from './consultationLotLoads.mjs';
 import { physicalTraceabilityCode } from './pieceTraceability.mjs';
+import { reworkCodeCandidates } from './pcpRework.mjs';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
@@ -425,8 +426,11 @@ async function performSearch({mode,text,after},sectorId,signal) {
     const results=await Promise.all([exact,expression].map(filters=>read(supabase.from('production_orders').select(ORDER).or(filters).order('created_at',{ascending:false}).limit(31),sectorId,signal)));
     options=unique(results.flatMap(result=>result.data||[])).map(o=>({kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido',context:o.customer_name,created_at:o.created_at}));
   } else {
+    // A mesma etiqueta vale para a peça original e para a refeita (assistência ou complemento).
+    const rework=reworkCodeCandidates(term);
     const expression=['traceability_code','machining_side_a','machining_side_b','piece_code'].map(field=>
-      `${field}.${field.startsWith('machining_')?'ilike':'eq'}.${filterLiteral(field.startsWith('machining_')?escapeLike(term):term)}`).join(',');
+      `${field}.${field.startsWith('machining_')?'ilike':'eq'}.${filterLiteral(field.startsWith('machining_')?escapeLike(term):term)}`)
+      .concat(rework.length ? `traceability_code.in.(${rework.map(filterLiteral).join(',')})` : []).join(',');
     let q=supabase.from('production_pieces').select(PIECE).eq('is_active',true)
       .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`).or(expression);
     if(after)q=q.gt('id',after);

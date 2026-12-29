@@ -13,6 +13,12 @@ export const GENERATED_SCAN_PREFIXES = Object.freeze(['MARCENARIA-', 'PCP-SEM-ET
 export const GENERATED_SCAN_MAX_LENGTH = 64;
 export const GENERATED_SCAN_PATTERN = /^(?:MARCENARIA|PCP-SEM-ETIQUETA)(?:-[A-Z0-9]+){3,}$/;
 
+/**
+ * Peça de assistência técnica ou complemento: o código de 8 dígitos seguido da ordem (06090001-AT1).
+ * A etiqueta física traz só os 8 dígitos; o código completo é o que aparece nas telas.
+ */
+export const REWORK_SCAN_PATTERN = /^\d{8}-(?:AT|CP)\d{1,3}$/;
+
 const NON_ASCII_DIGIT = /[^0-9]/g;
 const UNSUPPORTED_SCAN_CHARACTER = /[^0-9\s\r\n\t]/;
 // Espaços e caracteres de controle do coletor (STX, ETX, GS, CR, LF...).
@@ -57,8 +63,14 @@ export function parseProductionScanCode(rawValue) {
   const raw = String(rawValue ?? '');
   const candidate = generatedCandidate(raw);
   if (candidate) return parseGeneratedScanCode(raw, candidate);
+  const rework = raw.replace(SCANNER_NOISE, '').toUpperCase();
+  if (REWORK_SCAN_PATTERN.test(rework)) {
+    return { raw, compact: rework, value: rework, kind: 'rework', digitCount: PRODUCTION_SCAN_LENGTH, remaining: 0,
+      complete: true, overflow: false, hasUnsupportedCharacters: false, valid: true };
+  }
 
-  const digits = raw.replace(NON_ASCII_DIGIT, '');
+  // "0609001-AT1" tem 7 dígitos: o 1 da ordem não pode completar o código de outra peça.
+  const digits = rework.replace(/^(\d+)-(?:AT|CP)\d*$/, '$1').replace(NON_ASCII_DIGIT, '');
   const compact = digits;
   const hasUnsupportedCharacters = UNSUPPORTED_SCAN_CHARACTER.test(raw);
   const overflow = digits.length > PRODUCTION_SCAN_LENGTH;

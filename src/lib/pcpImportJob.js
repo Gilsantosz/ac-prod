@@ -227,6 +227,20 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
             batchId = created.data.id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
             await checkpointCsv();
           }
+          if (preview.rework && !preview.rework_registered) {
+            // O vínculo com o lote original vem antes da primeira peça: é ele que libera a etiqueta repetida.
+            const { kind, suffix, original_lot: originalLot, reason } = preview.rework;
+            await retryPcpRequest(async () => {
+              const response = await supabase.rpc('register_pcp_rework_batch_v1', {
+                p_batch_id: batchId, p_kind: kind, p_suffix: suffix, p_original_lot: originalLot, p_reason: reason || null,
+              });
+              if (response.error) throw response.error;
+              return response;
+            }, { canRetry: pcpRequestRolledBack, check: checkWrite,
+              onRetry: () => reportCsv({ phase: 'retrying' }) });
+            preview.rework_registered = true;
+            await checkpointCsv();
+          }
           const acknowledged = Number(preview.processed_rows || 0);
           if (!Number.isInteger(acknowledged) || acknowledged < 0 || acknowledged > preview.validRows.length) throw new Error('O progresso salvo é inválido. Nenhum bloco foi enviado.');
           if (preview.durable_job_id || capabilities.pcp === true && acknowledged === 0) {
