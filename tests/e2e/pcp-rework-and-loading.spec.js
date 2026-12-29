@@ -28,6 +28,18 @@ async function setup(page) {
     if (name === 'get_packaging_load_lots_v1') return respond([
       { batch_id: BATCH, lot: '90002', pieces: 964, loads: 4, loads_completed: 1, kind: 'normal', closed: false }, { batch_id: REWORK, lot: '90001-AT1', pieces: 3, loads: 0, loads_completed: 0, kind: 'assistencia', closed: false }]);
     if (name === 'get_packaging_loads_v1') return respond({ batch_id: args.p_batch_id, lot: '90002', can_complete: true, can_reopen: true, loads: state.loads });
+    if (name === 'get_packaging_packed_report_v1') {
+      const people = ['Operador Teste', 'Operadora Exemplo'], loads = args.p_whole_lot ? state.loads : state.loads.filter(row => row.load_code === args.p_load_code);
+      const orders = loads.flatMap((row, position) => [0, 1].map(part => {
+        const pieces = part ? row.pieces - Math.ceil(row.pieces / 2) : Math.ceil(row.pieces / 2), packed = part ? row.packed - Math.min(row.packed, Math.ceil(row.pieces / 2)) : Math.min(row.packed, Math.ceil(row.pieces / 2));
+        return { load_code: row.load_code, order: String(901001 + position * 2 + part), customer: `Cliente Exemplo ${position * 2 + part + 1}`, pieces, packed, loaded: Math.min(packed, row.loaded), area_m2: packed * 0.252,
+          items: Array.from({ length: packed }, (_, index) => ({ ...piece(position * 1000 + part * 500 + index), packed_by: people[(index + part) % 2], packed_at: new Date(Date.UTC(2026, 11, 28 + part, 11, index)).toISOString() })) };
+      }));
+      const sum = key => orders.reduce((total, row) => total + row[key], 0), missing = sum('pieces') - sum('packed');
+      return respond({ batch_id: args.p_batch_id, lot: '90002', load_code: args.p_load_code, whole_lot: args.p_whole_lot, kind: 'normal', original_lot: null, orders,
+        totals: { orders: orders.length, customers: orders.length, pieces: sum('pieces'), packed: sum('packed'), loaded: sum('loaded'), loaded_unpacked: 0, area_m2: sum('area_m2') },
+        missing_stages: missing ? [{ stage: 'edge', pieces: missing - 40 }, { stage: 'drill', pieces: 40 }] : [] });
+    }
     if (name === 'complete_packaging_load_v1') {
       state.loads[0] = load('9000101', { ready: 0, loaded: 186, trips: [{ ...trip, loaded: 186 }] });
       return respond({ batch_id: args.p_batch_id, lot: '90002', load_code: args.p_load_code, shipment_id: TRIP, trip: 1, status: 'concluido', kind: 'normal', completed_at: '2026-12-29T18:40:00Z', completed_by: 'Conferente Teste', plate: args.p_payload.plate,
@@ -86,6 +98,32 @@ test('Carregamento conclui a carga e baixa o relatório em PDF sozinho', async (
   await page.setViewportSize({ width: 390, height: 844 });
   await noOverflow(page);
   await shot(page, 'carregamento-celular');
+});
+
+test('Carregamento tira o relatório do que foi embalado, por carga e do lote', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto('carregamento');
+  await page.getByRole('button', { name: /90002/ }).click();
+  const report = async (button, name) => {
+    const download = page.waitForEvent('download');
+    await button.click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(`${name}.pdf`);
+    expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-');
+    if (SHOTS) await file.saveAs(`${SHOTS}/${name}.pdf`);
+  };
+  const card = code => page.getByRole('article', { name: `Carga ${code}` }).getByRole('button', { name: 'Relatório de embalagem' });
+  await expect(card('9000101')).toBeEnabled();
+  await shot(page, 'embalagem-relatorio');
+  await report(card('9000101'), 'embalagem-90002-carga-9000101');
+  await report(card('9000102'), 'embalagem-90002-carga-9000102');
+  await report(card('9000103'), 'embalagem-90002-carga-9000103');
+  await expect(card('9000104')).toBeDisabled();
+  await report(page.getByRole('button', { name: 'Relatório de embalagem do lote' }), 'embalagem-90002');
+  expect(state.calls.some(call => call.name === 'complete_packaging_load_v1')).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await shot(page, 'embalagem-relatorio-celular');
 });
 
 test('PCP carrega como assistência o arquivo de um lote já encerrado, com o mesmo código', async ({ page }) => {

@@ -17,6 +17,9 @@ export const listLoadLots = (search, signal) => call('get_packaging_load_lots_v1
 export const getBatchLoads = (batchId, signal) => call('get_packaging_loads_v1', { p_batch_id: batchId }, signal);
 export const getLoadReport = ({ batchId, loadCode = null, shipmentId = null }, signal) => call('get_packaging_load_report_v1',
   { p_batch_id: batchId, p_load_code: loadCode, p_shipment_id: shipmentId }, signal);
+/** Tudo o que já foi embalado, tenha saído ou não: de uma carga ou, com wholeLot, do lote inteiro. */
+export const getPackedReport = ({ batchId, loadCode = null, wholeLot = false }, signal) => call('get_packaging_packed_report_v1',
+  { p_batch_id: batchId, p_load_code: loadCode, p_whole_lot: wholeLot }, signal);
 export const completeLoad = ({ batchId, loadCode = null, payload }) => call('complete_packaging_load_v1',
   { p_batch_id: batchId, p_load_code: loadCode, p_payload: payload });
 export const reopenLoad = (shipmentId, reason) => call('reopen_packaging_load_v1', { p_shipment_id: shipmentId, p_reason: reason });

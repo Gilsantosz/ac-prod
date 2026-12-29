@@ -32,13 +32,24 @@ Cada mudança fica registrada em Logs do Sistema com quem mudou, quando e o moti
 2. **Concluir carregamento** grava as peças embaladas como carregadas e baixa o PDF. Uma carga incompleta pode sair em mais de uma viagem; só entra o que ainda não saiu.
 3. **Reabrir** exige motivo e devolve as peças daquela viagem para a doca.
 
+### Relatório de embalagem
+
+**Relatório de embalagem**, em cada carga, e **Relatório de embalagem do lote**, no topo, trazem tudo o que já foi embalado, tenha saído no caminhão ou não. Só consultam: não concluem nem mudam a carga, e servem também para quem tem apenas permissão de consulta.
+
+O cabeçalho é da embalagem: situação (em andamento ou concluída), peças embaladas do total, início e última embalagem e quem embalou. Volumes fechados, local de armazenagem e conferência saem em branco para preencher à mão. Depois vêm os totais, o resumo por carga (no lote), por operador e por pedido, a etapa em que estão as peças que faltam, as peças embaladas com campo de conferência e as assinaturas.
+
+"Embalagem concluída" só aparece quando todas as peças foram embaladas. Peça que saiu no caminhão sem leitura na Embalagem conta como não embalada, com aviso no relatório.
+
+### Relatório de carregamento
+
 O PDF traz carga, lote, viagem, data e responsável, totais, resumo por pedido, peças por pedido com campo de conferência, peças que faltaram, observações e assinaturas. Transportadora, motorista, placa, lacre, volumes e peso saem em branco para preencher à mão quando não forem informados na conclusão. O destino só aparece se estiver cadastrado no pedido.
 
 ## Banco
 
 - `20261229180000_pcp_rework_batches_and_stage_release_v1.sql`
 - `20261229181000_packaging_load_completion_v1.sql`
+- `20261229220000_packaging_packed_report_v1.sql` (só consulta)
 
-Ensaios (tudo dentro de uma transação desfeita no fim): `supabase/tests/pcp_rework_stage_release.sql`, `packaging_load_completion.sql` e `pcp_rework_real_collection.sql`.
+Ensaios (tudo dentro de uma transação desfeita no fim): `supabase/tests/pcp_rework_stage_release.sql`, `packaging_load_completion.sql`, `packaging_packed_report.sql` e `pcp_rework_real_collection.sql`.
 
-Para desfazer, volte a versão do site e rode os arquivos de mesmo nome em `supabase/rollbacks/`, primeiro o de carregamento e depois o de assistência. Leia o início de cada arquivo antes: ele diz o que acontece com assistências já carregadas.
+Para desfazer, volte a versão do site e rode os arquivos de mesmo nome em `supabase/rollbacks/`, do mais novo para o mais antigo: relatório de embalagem, carregamento e assistência. Leia o início de cada arquivo antes: ele diz o que acontece com assistências já carregadas.

@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import PackagingLoads from './PackagingLoads';
 
-const api = vi.hoisted(() => ({ lots: vi.fn(), loads: vi.fn(), report: vi.fn(), complete: vi.fn(), reopen: vi.fn(), pdf: vi.fn() }));
-vi.mock('@/lib/packagingLoadService', async importOriginal => ({ ...await importOriginal(), listLoadLots: api.lots, getBatchLoads: api.loads, getLoadReport: api.report, completeLoad: api.complete, reopenLoad: api.reopen }));
+const api = vi.hoisted(() => ({ lots: vi.fn(), loads: vi.fn(), report: vi.fn(), complete: vi.fn(), reopen: vi.fn(), pdf: vi.fn(), packed: vi.fn(), packedPdf: vi.fn() }));
+vi.mock('@/lib/packagingLoadService', async importOriginal => ({ ...await importOriginal(), listLoadLots: api.lots, getBatchLoads: api.loads, getLoadReport: api.report, getPackedReport: api.packed, completeLoad: api.complete, reopenLoad: api.reopen }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
 vi.mock('@/lib/exportPackagingLoad', () => ({ exportPackagingLoadPdf: api.pdf }));
+vi.mock('@/lib/exportPackagingPacked', () => ({ exportPackagingPackedPdf: api.packedPdf }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'lsm', name: 'LSM' } }) }));
 
 const load = extra => ({ load_code: '9000101', orders: 2, customers: 2, pieces: 10, packed: 7, produced: 0, loaded: 0, ready: 7, area_m2: 4.2, trips: [], ...extra });
@@ -19,6 +20,7 @@ beforeEach(() => {
   api.report.mockReset().mockResolvedValue({ status: 'previa' });
   api.complete.mockReset().mockResolvedValue({ status: 'parcial', totals: { loaded: 7 } });
   api.reopen.mockReset().mockResolvedValue({}); api.pdf.mockReset().mockResolvedValue({});
+  api.packed.mockReset().mockResolvedValue({ lot: '90001' }); api.packedPdf.mockReset().mockResolvedValue({ pieces: 7 });
 });
 
 describe('Carregamento das cargas embaladas', () => {
@@ -64,7 +66,7 @@ describe('Carregamento das cargas embaladas', () => {
     api.loads.mockResolvedValue(detail([load({ packed: 10, loaded: 10, ready: 0, trips: [{ id: 's1', trip: 1, status: 'concluido', completed_at: '2026-12-29T18:00:00Z', completed_by: 'Conferente', loaded: 10, missing: 0 }] })])); open();
     expect(await screen.findByText('Carregamento concluído')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Concluir carregamento' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Relatório PDF' }));
+    await user.click(screen.getByRole('button', { name: 'Relatório de carregamento' }));
     expect(api.report).toHaveBeenCalledWith({ batchId: 'b1', loadCode: null, shipmentId: 's1' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reabrir' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Reabrir' }));
@@ -77,8 +79,31 @@ describe('Carregamento das cargas embaladas', () => {
 
   it('quem só consulta vê a carga e a prévia, sem os botões de concluir e reabrir', async () => {
     const user = userEvent.setup(); api.loads.mockResolvedValue(detail([load()], { can_complete: false, can_reopen: false })); open();
-    await user.click(await screen.findByRole('button', { name: 'Prévia em PDF' }));
+    await user.click(await screen.findByRole('button', { name: 'Prévia do carregamento' }));
     expect(api.report).toHaveBeenCalledWith({ batchId: 'b1', loadCode: '9000101', shipmentId: null });
     expect(screen.queryByRole('button', { name: 'Concluir carregamento' })).toBeNull();
+  });
+
+  it('tira o relatório do que foi embalado por carga e do lote inteiro, sem mexer no carregamento', async () => {
+    const user = userEvent.setup(); open();
+    const card = within(await screen.findByRole('article', { name: 'Carga 9000101' }));
+    await user.click(card.getByRole('button', { name: 'Relatório de embalagem' }));
+    await waitFor(() => expect(api.packedPdf).toHaveBeenCalledTimes(1));
+    expect(api.packed).toHaveBeenLastCalledWith({ batchId: 'b1', loadCode: '9000101', wholeLot: false });
+    const whole = screen.getByRole('button', { name: 'Relatório de embalagem do lote' });
+    await waitFor(() => expect(whole).toBeEnabled());
+    await user.click(whole);
+    await waitFor(() => expect(api.packedPdf).toHaveBeenCalledTimes(2));
+    expect(api.packed).toHaveBeenLastCalledWith({ batchId: 'b1', loadCode: null, wholeLot: true });
+    expect(within(screen.getByRole('article', { name: 'Carga 9000102' })).getByRole('button', { name: 'Relatório de embalagem' })).toBeDisabled();
+    expect(api.complete).not.toHaveBeenCalled(); expect(api.pdf).not.toHaveBeenCalled();
+  });
+
+  it('continua disponível depois que a carga saiu e para quem só consulta', async () => {
+    const user = userEvent.setup();
+    api.loads.mockResolvedValue(detail([load({ packed: 10, loaded: 10, ready: 0, trips: [{ id: 's1', trip: 1, status: 'concluido', loaded: 10, missing: 0 }] })], { can_complete: false, can_reopen: false })); open();
+    await user.click(await screen.findByRole('button', { name: 'Relatório de embalagem' }));
+    await waitFor(() => expect(api.packedPdf).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('button', { name: 'Relatório de embalagem do lote' })).toBeNull();
   });
 });

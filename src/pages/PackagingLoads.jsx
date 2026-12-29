@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Boxes, CheckCircle2, ChevronRight, FileDown, Loader2, PackageCheck, RefreshCw, RotateCcw, Search, Truck } from 'lucide-react';
+import { ArrowLeft, Boxes, CheckCircle2, ChevronRight, ClipboardCheck, FileDown, Loader2, PackageCheck, RefreshCw, RotateCcw, Search, Truck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ReferenceMetric, ReferencePage, ReferencePageHeader } from '@/components/design/ReferencePage';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import CompleteLoadDialog from '@/components/loading/CompleteLoadDialog';
 import ReopenLoadDialog from '@/components/loading/ReopenLoadDialog';
-import { completeLoad, getBatchLoads, getLoadReport, listLoadLots, loadState, loadTitle, reopenLoad } from '@/lib/packagingLoadService';
+import { completeLoad, getBatchLoads, getLoadReport, getPackedReport, listLoadLots, loadState, loadTitle, reopenLoad } from '@/lib/packagingLoadService';
 import { REWORK_KINDS } from '@/lib/pcpRework.mjs';
 import '@/components/loading/packagingLoads.css';
 
@@ -36,7 +36,12 @@ function LotList({ query, selected, onSelect, term, onTerm }) {
   </section>;
 }
 
-function LoadCard({ load, single, data, busy, onComplete, onPdf, onReopen }) {
+function PdfButton({ busy, busyKey, icon: Icon = FileDown, children, disabled = false, ...props }) {
+  return <Button type="button" variant="outline" disabled={Boolean(busy) || disabled} {...props}>
+    {busy === busyKey ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Icon className="mr-2 size-4" />}{children}</Button>;
+}
+
+function LoadCard({ load, single, data, busy, onComplete, onPdf, onPacked, onReopen }) {
   const state = loadState(load), waiting = load.pieces - load.loaded, canComplete = data.can_complete && (load.ready > 0 || load.produced > 0);
   const shown = Math.max(load.packed, load.loaded);
   return <article className="load-card" data-state={state.key} aria-label={loadTitle(load.load_code, single)}>
@@ -46,17 +51,18 @@ function LoadCard({ load, single, data, busy, onComplete, onPdf, onReopen }) {
       <div role="meter" aria-label="Peças embaladas" aria-valuemin={0} aria-valuemax={load.pieces} aria-valuenow={shown}><u style={{ width: `${percent(shown, load.pieces)}%` }} /><b style={{ width: `${percent(load.loaded, load.pieces)}%` }} /></div>
       <dl><div data-tone="loaded"><dt>Carregadas</dt><dd>{n(load.loaded)}</dd></div><div data-tone="packed"><dt>Embaladas, na doca</dt><dd>{n(load.ready)}</dd></div><div><dt>Faltam embalar</dt><dd>{n(state.missing)}</dd></div><div><dt>Total</dt><dd>{n(load.pieces)}</dd></div></dl>
     </div>
-    {waiting > 0 && <div className="load-actions">
-      {data.can_complete && <Button type="button" onClick={() => onComplete(load)} disabled={Boolean(busy) || !canComplete}><Truck className="mr-2 size-4" />Concluir carregamento</Button>}
-      <Button type="button" variant="outline" onClick={() => onPdf({ loadCode: load.load_code })} disabled={Boolean(busy)}>{busy === `pdf:${load.load_code || ''}` ? <Loader2 className="mr-2 size-4 animate-spin" /> : <FileDown className="mr-2 size-4" />}Prévia em PDF</Button>
-      {data.can_complete && !canComplete && <small>Libera quando a primeira peça for embalada.</small>}
+    {(waiting > 0 || load.packed > 0) && <div className="load-actions">
+      {waiting > 0 && data.can_complete && <Button type="button" onClick={() => onComplete(load)} disabled={Boolean(busy) || !canComplete}><Truck className="mr-2 size-4" />Concluir carregamento</Button>}
+      <PdfButton busy={busy} busyKey={`packed:${load.load_code || ''}`} icon={ClipboardCheck} disabled={!load.packed} onClick={() => onPacked({ loadCode: load.load_code })}>Relatório de embalagem</PdfButton>
+      {waiting > 0 && <PdfButton busy={busy} busyKey={`pdf:${load.load_code || ''}`} variant="ghost" onClick={() => onPdf({ loadCode: load.load_code })}>Prévia do carregamento</PdfButton>}
+      {!load.packed && <small>{data.can_complete && !canComplete ? 'O carregamento e o relatório de embalagem liberam' : 'O relatório de embalagem libera'} quando a primeira peça for embalada.</small>}
     </div>}
     {load.trips.length > 0 && <ul className="load-trips" aria-label="Viagens">{load.trips.map(trip => <li key={trip.id} data-status={trip.status}>
       <div><strong>{trip.trip}ª viagem{trip.status === 'reaberto' ? ' · reaberta' : ''}</strong>
         <small>{dateTime(trip.completed_at)}{trip.completed_by ? ` · ${trip.completed_by}` : ''}</small>
         <small>{plural(trip.loaded, 'peça', 'peças')}{trip.missing > 0 && `, ${n(trip.missing)} faltando`}{trip.plate && ` · placa ${trip.plate}`}{trip.volumes && ` · ${plural(trip.volumes, 'volume', 'volumes')}`}</small>
         {trip.reopened_reason && <small>Motivo: {trip.reopened_reason}</small>}</div>
-      <div><Button type="button" size="sm" variant={trip.status === 'concluido' ? 'default' : 'outline'} onClick={() => onPdf({ shipmentId: trip.id })} disabled={Boolean(busy)}>{busy === `pdf:${trip.id}` ? <Loader2 className="mr-2 size-4 animate-spin" /> : <FileDown className="mr-2 size-4" />}Relatório PDF</Button>
+      <div><Button type="button" size="sm" variant={trip.status === 'concluido' ? 'default' : 'outline'} onClick={() => onPdf({ shipmentId: trip.id })} disabled={Boolean(busy)}>{busy === `pdf:${trip.id}` ? <Loader2 className="mr-2 size-4 animate-spin" /> : <FileDown className="mr-2 size-4" />}Relatório de carregamento</Button>
         {data.can_reopen && trip.status === 'concluido' && <Button type="button" size="sm" variant="ghost" onClick={() => onReopen(load, trip)} disabled={Boolean(busy)}><RotateCcw className="mr-2 size-4" />Reabrir</Button>}</div>
     </li>)}</ul>}
   </article>;
@@ -95,6 +101,12 @@ export default function PackagingLoads() {
   const pdf = ({ loadCode = null, shipmentId = null }) => run(`pdf:${shipmentId || loadCode || ''}`, async () => {
     await download(await getLoadReport({ batchId: selected, loadCode, shipmentId }));
   });
+  const packed = ({ loadCode = null, wholeLot = false }) => run(`packed:${wholeLot ? '*' : loadCode || ''}`, async () => {
+    const report = await getPackedReport({ batchId: selected, loadCode, wholeLot });
+    const { exportPackagingPackedPdf } = await import('@/lib/exportPackagingPacked');
+    const { pieces } = await exportPackagingPackedPdf(report, { sector });
+    toast.success(`Relatório de embalagem gerado com ${plural(pieces, 'peça', 'peças')}.`);
+  });
   const confirm = payload => run('complete', async () => {
     const load = completing;
     const report = await completeLoad({ batchId: selected, loadCode: load.load_code, payload });
@@ -102,15 +114,15 @@ export default function PackagingLoads() {
     void refresh();
     toast.success(`${loadTitle(load.load_code, single)}: carregamento concluído com ${plural(report.totals.loaded, 'peça', 'peças')}.`);
     // A carga já está concluída; uma falha só no PDF não desfaz nem repete a conclusão.
-    try { await download(report); } catch { toast.error('Carregamento concluído, mas o PDF não foi gerado. Use “Relatório PDF” na viagem.'); }
+    try { await download(report); } catch { toast.error('Carregamento concluído, mas o PDF não foi gerado. Use “Relatório de carregamento” na viagem.'); }
   });
   const reopen = reason => run('reopen', async () => {
     await reopenLoad(reopening.trip.id, reason);
     setReopening(null); await refresh(); toast.success('Carregamento reaberto.');
   });
-  const totals = list.reduce((sum, load) => ({ pieces: sum.pieces + load.pieces, ready: sum.ready + load.ready, loaded: sum.loaded + load.loaded, done: sum.done + (loadState(load).key === 'done' ? 1 : 0) }), { pieces: 0, ready: 0, loaded: 0, done: 0 });
+  const totals = list.reduce((sum, load) => ({ pieces: sum.pieces + load.pieces, packed: sum.packed + load.packed, ready: sum.ready + load.ready, loaded: sum.loaded + load.loaded, done: sum.done + (loadState(load).key === 'done' ? 1 : 0) }), { pieces: 0, packed: 0, ready: 0, loaded: 0, done: 0 });
   return <ReferencePage className="loads-page" data-detail={Boolean(selected)}>
-    <ReferencePageHeader eyebrow="Embalagem" title="Carregamento" icon={Truck} description="Feche cada carga com o que foi embalado e gere o relatório do que saiu."
+    <ReferencePageHeader eyebrow="Embalagem" title="Carregamento" icon={Truck} description="Tire o relatório do que foi embalado, feche cada carga e gere o relatório do que saiu."
       actions={<Button type="button" variant="outline" onClick={() => { void lots.refetch(); if (selected) void loads.refetch(); }} disabled={lots.isFetching || loads.isFetching}><RefreshCw className={`mr-2 size-4 ${lots.isFetching || loads.isFetching ? 'animate-spin' : ''}`} />Atualizar</Button>} />
     <div className="loads-columns">
       <LotList query={lots} selected={selected} onSelect={select} term={term} onTerm={setTerm} />
@@ -119,14 +131,15 @@ export default function PackagingLoads() {
           : <><Button type="button" variant="ghost" size="sm" className="loads-back" onClick={() => select(null)}><ArrowLeft className="mr-2 size-4" />Todos os lotes</Button>
             {loads.error ? <div role="alert" className="loads-empty"><strong>Não foi possível abrir as cargas</strong><span>{loads.error.message}</span><Button variant="outline" onClick={() => loads.refetch()}>Tentar de novo</Button></div>
               : loads.isPending ? <div aria-busy="true" aria-label="Carregando cargas" className="loads-cards">{[0, 1].map(index => <div key={index} className="load-card loads-skeleton" />)}</div>
-                : <><h2>Lote {data.lot}</h2>
+                : <><div className="loads-detail-head"><h2>Lote {data.lot}</h2>
+                  {list.length > 1 && <PdfButton busy={busy} busyKey="packed:*" icon={ClipboardCheck} disabled={!totals.packed} onClick={() => packed({ wholeLot: true })}>Relatório de embalagem do lote</PdfButton>}</div>
                   <div className="lf-reference-metrics loads-metrics">
                     <ReferenceMetric label="Cargas concluídas" value={`${n(totals.done)}/${n(list.length)}`} icon={CheckCircle2} tone="green" caption="Com todas as peças" />
                     <ReferenceMetric label="Prontas na doca" value={n(totals.ready)} icon={PackageCheck} caption="Peças embaladas a carregar" />
                     <ReferenceMetric label="Carregadas" value={n(totals.loaded)} icon={Truck} tone="violet" caption={`De ${plural(totals.pieces, 'peça', 'peças')} do lote`} />
                   </div>
                   {!list.length ? <div className="loads-empty" role="status"><strong>Lote sem peças ativas</strong><span>Não há o que carregar neste lote.</span></div>
-                    : <div className="loads-cards">{list.map(load => <LoadCard key={load.load_code || ''} load={load} single={single} data={data} busy={busy} onPdf={pdf}
+                    : <div className="loads-cards">{list.map(load => <LoadCard key={load.load_code || ''} load={load} single={single} data={data} busy={busy} onPdf={pdf} onPacked={packed}
                       onComplete={value => { setFailure(''); setCompleting(value); }} onReopen={(owner, trip) => { setFailure(''); setReopening({ load: owner, trip }); }} />)}</div>}</>}
           </>}
       </section>
