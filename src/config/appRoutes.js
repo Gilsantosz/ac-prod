@@ -25,7 +25,7 @@ export const routeGroups = {
 // Hidden pages remain in appRoutes without becoming extra navigation entries.
 export const SIDEBAR_ROUTE_ORDER = Object.freeze({
   operation: Object.freeze([
-    '/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao', '/reposicao/posto',
+    '/', '/coleta', '/entrada', '/rastreabilidade', '/pcp', '/marcenaria', '/carregamento', '/alertas-mes', '/reposicao', '/reposicao/posto',
   ]),
   consultation: Object.freeze([
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote',
@@ -248,6 +248,17 @@ export const appRoutes = [
     showInDashboardHub: true,
     tabTarget: 'packaging',
     aliases: ['/rastreabilidade/embalagem']
+  },
+  {
+    path: '/carregamento',
+    label: 'Carregamento',
+    description: 'Conclusão das cargas embaladas e relatório de carregamento em PDF',
+    icon: Truck,
+    group: 'operation',
+    permission: 'view_packaging',
+    showInSidebar: true,
+    showInDashboardHub: true,
+    aliases: ['/embalagem/carregamento']
   },
   {
     path: '/expedicao',
@@ -595,6 +606,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/baixa-manual': { viewPermission: 'view_manual_production', editPermission: 'register_manual_production' },
   '/rotas-produtivas': { viewPermission: 'view_routes', editPermission: 'manage_routes' },
   '/embalagem': { viewPermission: 'view_packaging', editPermission: null },
+  '/carregamento': { viewPermission: 'view_packaging', editPermission: 'manage_packaging' },
   '/expedicao': { viewPermission: 'view_shipping', editPermission: null },
   '/alertas-mes': { viewPermission: 'view_mes_alerts', editPermission: 'resolve_mes_alerts' },
   '/resumo-diario': { viewPermission: 'view_daily_summary', editPermission: 'send_reports', legacyViewPermission: 'view_dashboards' },
@@ -689,7 +701,7 @@ export const canUserViewRoute = (user, path) => {
 const sidebarLandingOrder = Object.values(SIDEBAR_ROUTE_ORDER).flat();
 
 // Subpáginas que não valem como página inicial (a Visão geral de Pessoas já leva a elas).
-const NON_LANDING_PATHS = new Set(['/pessoas-analise']);
+const NON_LANDING_PATHS = new Set(['/carregamento', '/pessoas-analise']);
 
 // Páginas iniciais salvas com endereços que deixaram de existir e o endereço que as substituiu.
 const LEGACY_LANDING_PAGES = Object.freeze({ '/capacidade-pessoas': '/capacidade-turno' });

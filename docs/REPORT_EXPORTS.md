@@ -45,6 +45,7 @@ O ExcelJS é carregado por `import()` somente ao solicitar Excel e não entra no
 | Ocorrências e Paradas | RELATÓRIO | PDF existente preservado; XLSX e CSV comuns |
 | Qualidade | RELATÓRIO | PDF, XLSX e CSV comuns sobre os mesmos indicadores da tela |
 | Reposição | RELATÓRIO | XLSX e CSV paginados; PDFs operacionais e etiquetas preservados |
+| Carregamento (Embalagem) | RELATÓRIO | PDF automático ao concluir a carga, prévia e segunda via; ver `docs/assistencia-e-carregamento.md` |
 | Rastreabilidade por Leitura | DADOS | XLSX e CSV comuns |
 | Auditoria do Sistema | DADOS | XLSX e CSV paginados |
 | Integridade/Rastreabilidade | DADOS | XLSX e CSV paginados |

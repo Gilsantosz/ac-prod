@@ -6,6 +6,7 @@ import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 import { pieceProjectSpecification } from './pieceProjectSpecification.mjs';
 import { documentedReferenceDimensions } from './documentedLabelReference.mjs';
 import { physicalTraceabilityCode } from './pieceTraceability.mjs';
+import { parseReworkCode, REWORK_KINDS } from './pcpRework.mjs';
 
 export const MAX_PIECE_LABELS = 200;
 const text = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
@@ -60,7 +61,9 @@ export function buildPieceLabelData(selection, sources = []) {
     const appearance = pieceMaterialAppearance(p);
     const specification = pieceProjectSpecification(p, source);
     if (![specification.length, specification.width, specification.thickness].every(positive)) throw new Error(`Peça ${p.traceability_code || p.id}: confira comprimento, largura e espessura reais antes de etiquetar.`);
-    const trace = text(physical);
+    // Assistência e complemento imprimem o código original: é ele que o leitor usa na coleta.
+    const rework = parseReworkCode(physical);
+    const trace = text(rework ? rework.original : physical);
     const internalOnly = trace.startsWith('PCP-SEM-ETIQUETA-');
     const steps = Array.isArray(p.route_steps) ? p.route_steps.map(s => STAGE_LABELS[s] || ({ canal: 'Rasgo', sorrento: 'Sorrento' })[s] || text(s)) : [];
     return {
@@ -83,7 +86,7 @@ export function buildPieceLabelData(selection, sources = []) {
       BORDAS: { F: text(p.edge_front), T: text(p.edge_back), E: text(p.edge_left), D: text(p.edge_right) },
       ORIGEM_DESENHO: { batch_id: p.pcp_import_batch_id, file_key: imageReference(source), raw_cells: cells },
       VEIO: text(p.grain_direction), DESENHO: 'Esquema dimensional',
-      OBS: p.is_blocked ? `BLOQUEADA: ${absent(p.block_reason)}` : '—',
+      OBS: p.is_blocked ? `BLOQUEADA: ${absent(p.block_reason)}` : rework ? `${REWORK_KINDS[rework.kind].label.toUpperCase()} ${rework.suffix}` : '—',
     };
   });
 }

@@ -15,6 +15,8 @@ import {
   Upload, FileText, CheckCircle, RefreshCw, X, ChevronDown, Info, AlertCircle
 } from 'lucide-react';
 import { pcpRowIdentity } from '@/lib/pcpImportIdentity.mjs';
+import { isReworkMode, parseReworkCode, REWORK_KINDS, reworkLoadRows, reworkPreview } from '@/lib/pcpRework.mjs';
+import { ReworkPreviewNotice, ReworkReasonField, KnownPiecesNotice } from './PcpReworkNotices';
 import PcpImagesPanel from './PcpImagesPanel';
 import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
 import { PCP_UPLOAD_ACCEPT, splitPcpUploadFiles } from '@/lib/pcpUploadSelection.mjs';
@@ -42,7 +44,8 @@ function CompletedImportBatches({ batches, onPlanImport }) {
 
 function loadsForPlan(workbook, preview) {
   const orders = preview.validRows.filter(row => row.generalLotCode === preview.general_lot_code).map(row => row.orderCode);
-  return matchPcpLoadRows(workbook.rows, preview.general_lot_code, orders).matched;
+  // Na assistência a planilha continua com o lote e os pedidos originais.
+  return matchPcpLoadRows(reworkLoadRows(workbook.rows, preview.rework), preview.general_lot_code, orders).matched;
 }
 
 export default function PcpImportTab({ preselectedFile, preselectedImport, clearPreselected, onPlanImport }) {
@@ -63,7 +66,12 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       || (item.preview.loadRows?.length && !item.preview.load_upload_complete)));
   const [localImageBusy, setImageBusy] = useState(false);
   const imageBusy = localImageBusy || imageUpload.state.importing;
-  const [selectionMode, setSelectionMode] = useState('current');
+  const restoredKind = fileItems.find(item => item.preview?.rework)?.preview.rework.kind || null;
+  const [selectionMode, setSelectionMode] = useState(() => restoredKind || pendingPreviews.get(session)?.reworkKind || 'current');
+  const planMode = selectionMode !== 'existing';
+  const [reworkReason, setReworkReason] = useState('');
+  // Uma assistência preservada neste navegador volta no mesmo modo em que foi iniciada.
+  useEffect(() => { if (restoredKind) setSelectionMode(mode => mode === 'current' ? restoredKind : mode); }, [restoredKind]);
   const [loadWorkbook, setLoadWorkbook] = useState(null);
   const [readingLoadWorkbook, setReadingLoadWorkbook] = useState(false);
   useEffect(() => { setReadingLoadWorkbook(false); }, [selectionMode]);
@@ -122,7 +130,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       throw new Error('A importação selecionada não pertence à sessão e ao setor atuais. Abra o Histórico novamente.');
     }
   };
-  const parseSingleFile = async (selectedFile, knownImport, signal, assertCurrent, publishPhase) => {
+  const parseSingleFile = async (selectedFile, knownImport, signal, assertCurrent, publishPhase, reworkKind = null) => {
     validateKnownImport(knownImport);
     publishPhase({ phase: 'reading', completed: 0, total: 0 });
     const { extension, rawRows } = await parsePcpImportFile(selectedFile, { signal });
@@ -138,6 +146,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     const clientLots = new Set();
     let unlabelledRoutedLines = 0;
     let manualJoineryLines = 0;
+    let knownLines = 0;
     const seenBarcodes = new Set();
     const clientLotCustomers = new Map();
 
@@ -156,12 +165,33 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     const fileBarcodes = [...fileBarcodeSet];
 
     const dbBarcodes = new Set();
+    // Assistência/complemento: o código já existe no sistema de propósito. Só impede a linha a peça
+    // que ainda está em outra assistência aberta.
+    let rework = null;
+    const openRework = new Map();
+    const firstCell = column => preparedRows.find(row => row.colsClean[column])?.colsClean[column] || '';
+    const resumedRework = knownImport ? parseReworkCode(knownImport.generalLotCode) : null;
     publishPhase({ phase: 'duplicates', completed: 0, total: fileBarcodes.length });
-    if (fileBarcodes.length > 0) {
+    if (resumedRework && resumedRework.original === firstCell(25)) rework = resumedRework;
+    else if (reworkKind && fileBarcodes.length > 0) {
+      let prepareRequest = supabase.rpc('prepare_pcp_rework_v1', {
+        p_kind: reworkKind, p_lot: firstCell(25) || selectedFile.name.replace(/\.[^.]+$/, ''),
+        p_orders: [...new Set(preparedRows.map(row => row.colsClean[28]).filter(Boolean))],
+        p_codes: [...new Set(preparedRows.map(row => row.identity.traceabilityCode))],
+      });
+      if (prepareRequest.abortSignal) prepareRequest = prepareRequest.abortSignal(signal);
+      const { data: prepared, error: prepareError } = await prepareRequest;
+      assertCurrent();
+      if (prepareError) throw new Error(`Não foi possível preparar ${reworkKind === 'assistencia' ? 'a assistência' : 'o complemento'}: ${prepareError.message}`);
+      if (!parseReworkCode(`X-${prepared?.suffix}`)) throw new Error('O servidor não confirmou a identificação desta ordem. Selecione o arquivo novamente.');
+      rework = { kind: reworkKind, suffix: prepared.suffix, known: prepared.known || 0, in_production: prepared.in_production || 0, original_lots: prepared.original_lots || [] };
+      for (const item of prepared.open || []) openRework.set(item.code, item.lot);
+    }
+    if (fileBarcodes.length > 0 && !(rework && !knownImport)) {
       const chunkSize = 500;
       for (let i = 0; i < fileBarcodes.length; i += chunkSize) {
         assertCurrent();
-        const chunk = fileBarcodes.slice(i, i + chunkSize);
+        const chunk = fileBarcodes.slice(i, i + chunkSize).map(code => rework ? `${code}-${rework.suffix}` : code);
         let duplicateRequest = supabase
           .from("production_pieces")
           .select("piece_uid,pcp_import_batch_id")
@@ -172,7 +202,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
 
         if (duplicateError) throw new Error(`Não foi possível conferir peças já importadas: ${duplicateError.message}`);
         if (dbPieces) {
-          dbPieces.forEach(p => { if (!knownImport || p.pcp_import_batch_id !== knownImport.batchId) dbBarcodes.add(p.piece_uid); });
+          dbPieces.forEach(p => { if (!knownImport || p.pcp_import_batch_id !== knownImport.batchId) dbBarcodes.add(rework ? parseReworkCode(p.piece_uid)?.original : p.piece_uid); });
         }
         publishPhase({ phase: 'duplicates', completed: Math.min(i + chunkSize, fileBarcodes.length), total: fileBarcodes.length });
       }
@@ -270,8 +300,11 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         } else {
           seenBarcodes.add(traceabilityCode);
         }
+        const openLot = openRework.get(String(traceabilityCode || '').toUpperCase());
+        if (openLot) errors.push(`Peça ${traceabilityCode} já está em andamento no lote ${openLot}. Conclua ou exclua essa importação antes de carregar de novo.`);
         const collisions = [traceabilityCode, identity.legacyTraceabilityCode].filter(code => code && dbBarcodes.has(code));
         if (collisions.length > 0) {
+          knownLines++;
           errors.push(`Código(s) já cadastrado(s) no banco: ${collisions.slice(0, 5).join(', ')}${collisions.length > 5 ? '…' : ''}.`);
         }
       }
@@ -311,7 +344,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
 
     assertCurrent();
     validateKnownImport(knownImport);
-    return {
+    const preview = {
       file_name: selectedFile.name,
       file_size: selectedFile.size,
       general_lot_code: generalLotCode || selectedFile.name.replace(/\.[^.]+$/, ''),
@@ -333,13 +366,18 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       orders_count: clientLots.size,
       customers_count: customerNames.size,
       covers_count: validCustomers.size + emptyCustomerLots.size,
+      known_lines: knownLines,
       ...(knownImport ? { import_batch_id: knownImport.batchId, raw_xml_storage_path: knownImport.rawXmlStoragePath,
         retention_until: knownImport.retentionUntil, processed_rows: 0 } : {}),
     };
+    if (!rework) return preview;
+    const { original: _original, ...identification } = rework;
+    return reworkPreview(preview, identification);
   };
 
   // Atualiza e analisa a lista de arquivos selecionados
-  const processFileList = async (newFileList, knownImport = null) => {
+  const processFileList = async (newFileList, knownImport = null, mode = selectionMode) => {
+    const reworkKind = !knownImport && isReworkMode(mode) ? mode : null;
     parsing.current?.controller.abort();
     const operation = { controller: new AbortController(), session, scope: parsingScope };
     parsing.current = operation;
@@ -369,7 +407,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       if (!byName.has(file.name)) byName.set(file.name, file);
       return byName;
     }, new Map()).values()];
-    const intent = { files: uniqueFiles, knownImport };
+    const intent = { files: uniqueFiles, knownImport, reworkKind };
     pendingPreviews.set(session, intent);
     setFiles(uniqueFiles);
 
@@ -379,7 +417,8 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       for (const file of uniqueFiles) {
         assertCurrent();
         try {
-          const retained = !knownImport && retainedByFile.get(file);
+          const previous = !knownImport && retainedByFile.get(file);
+          const retained = previous && (previous.preview.rework?.kind || null) === reworkKind ? previous : null;
           if (retained) { items.push(retained); continue; }
           let lastPhase = '', lastPublished = 0, phaseStarted = performance.now();
           const publishPhase = progress => {
@@ -395,7 +434,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
             }
             lastPhase = progress.phase;
           };
-          const preview = await parseSingleFile(file, knownImport, signal, assertCurrent, publishPhase);
+          const preview = await parseSingleFile(file, knownImport, signal, assertCurrent, publishPhase, reworkKind);
           performance.measure?.('pcp-plan-validating', { start: phaseStarted, end: performance.now() });
           items.push({ id: file.name, file, preview, error: null });
         } catch (error) {
@@ -428,7 +467,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     const currentScope = scope.sectorId === 'legacy' || current.enabled && current.context?.id === scope.sectorId
       && current.context?.generation === scope.generation && current.context?.accountId === scope.accountId;
     if (currentScope && !preselectedFile && !state.restoring && !importing && !parsing.current && pending) {
-      void processFileList(pending.files, pending.knownImport);
+      void processFileList(pending.files, pending.knownImport, pending.reworkKind || 'current');
     }
   }, [session, scope.generation, state.restoring, state.loading]);
 
@@ -436,7 +475,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   useEffect(() => {
     if (preselectedFile && !importing && !state.restoring) {
       if (lockedSelection) { toast.warning('Retome ou limpe a importação preservada antes de selecionar outro arquivo.'); if (clearPreselected) clearPreselected(); return; }
-      processFileList([preselectedFile], preselectedImport);
+      processFileList([preselectedFile], preselectedImport, 'current');
       if (clearPreselected) clearPreselected();
     }
   }, [preselectedFile, state.restoring]);
@@ -457,7 +496,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         && (!current.enabled || current.context?.id !== scope.sectorId || current.context?.generation !== scope.generation || current.context?.accountId !== scope.accountId)) return;
       if (selected.images.length) setImages(mergedImages);
       performance.measure?.('pcp-local-file-selection', { start: started, end: performance.now() });
-      if (selected.plans.length && selectionMode === 'current') void processFileList([...files, ...selected.plans]);
+      if (selected.plans.length && selectionMode !== 'existing') void processFileList([...files, ...selected.plans]);
       if (selected.plans.length && selectionMode === 'existing') toast.warning('Para um lote já importado, selecione apenas as imagens. Use Nova importação para carregar outro plano.');
       if (selected.unsupported.length) toast.warning(`${selected.unsupported.length} arquivo(s) em formato não suportado. Selecione um plano de corte ou imagens PNG, JPG, BMP e WebP.`);
     } catch (failure) { if (failure.name !== 'AbortError') toast.error(failure.message); }
@@ -478,13 +517,20 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     void acceptFiles(input.files).finally(() => { input.value = ''; });
   }, [files, images, loading, lockedSelection, imageBusy, selectionMode, selectionProgress]);
 
+  // O mesmo arquivo pode trocar de "nova importação" para assistência ou complemento sem ser escolhido de novo.
+  const changeMode = mode => {
+    if (mode === selectionMode || loading || lockedSelection || imageBusy || selectionProgress) return;
+    setSelectionMode(mode);
+    if (mode !== 'existing' && files.length) void processFileList(files, null, mode);
+  };
+
   const handleRemoveFile = (fileName) => {
     const updated = files.filter(f => f.name !== fileName);
     processFileList(updated);
   };
 
   const handleClearAll = async () => {
-    try { await session.clear(); setLoadWorkbook(null); pendingPreviews.delete(session); if (fileRef.current) fileRef.current.value = ''; }
+    try { await session.clear(); setLoadWorkbook(null); setReworkReason(''); pendingPreviews.delete(session); if (fileRef.current) fileRef.current.value = ''; }
     catch (error) { toast.error(`Não foi possível limpar a retomada local: ${error.message}`); }
   };
 
@@ -509,16 +555,18 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   // The session owns the runner/checkpoints and survives this route unmounting.
   const handleImportCommitAll = async () => {
     if (readingLoadWorkbook) return;
-    if (loadWorkbook && !lockedSelection) {
+    if (!lockedSelection && (loadWorkbook || fileItems.some(item => item.preview?.rework))) {
       setFileItems(fileItems.map(item => item.preview?.validRows?.length ? {
         ...item,
-        preview: { ...item.preview, loadRows: loadsForPlan(loadWorkbook, item.preview) },
+        preview: { ...item.preview,
+          ...(loadWorkbook ? { loadRows: loadsForPlan(loadWorkbook, item.preview) } : {}),
+          ...(item.preview.rework ? { rework: { ...item.preview.rework, reason: reworkReason.trim() } } : {}) },
       } : item));
     }
     await session.start(scope, { onImagesSaved, onComplete: notifyPcpImportComplete });
     const finished = session.getSnapshot();
     if (finished.status === 'failed') toast.error(finished.error);
-    if (finished.status === 'completed') setLoadWorkbook(null);
+    if (finished.status === 'completed') { setLoadWorkbook(null); setReworkReason(''); }
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
@@ -565,8 +613,9 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   return <div className="pcp-import-surface">
     <div className="flex items-start gap-3"><Upload className="mt-1 size-7 shrink-0 text-emerald-600" /><div><h3 className="text-base font-bold tracking-tight">Importar plano e imagens</h3><p className="mt-1 text-sm text-muted-foreground">Carregue o plano de corte e as imagens em uma única seleção.</p></div></div>
     <div className="pcp-import-modes" aria-label="Tipo de importação">
-      {[['current','Nova importação'],['existing','Lote já importado']].map(([value,label]) => <Button key={value} type="button" variant={selectionMode===value ? 'default' : 'ghost'} className="rounded-full px-4 text-xs sm:px-6 sm:text-sm" aria-pressed={selectionMode===value} disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} onClick={() => setSelectionMode(value)}>{label}</Button>)}
+      {[['current','Nova importação'],...Object.entries(REWORK_KINDS).map(([value,kind]) => [value,kind.label]),['existing','Lote já importado']].map(([value,label]) => <Button key={value} type="button" variant={selectionMode===value ? 'default' : 'ghost'} className="rounded-full px-4 text-xs sm:px-6 sm:text-sm" aria-pressed={selectionMode===value} disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} onClick={() => changeMode(value)}>{label}</Button>)}
     </div>
+    {isReworkMode(selectionMode) && <ReworkReasonField kind={selectionMode} value={reworkReason} onChange={setReworkReason} disabled={loading || lockedSelection} />}
     <ol className="pcp-import-steps" aria-label="Etapas da importação">{[
       ['Selecionar arquivos', files.length + images.length ? `${files.length + images.length} arquivo(s) na seleção` : 'Plano de corte e imagens opcionais'],
       ['Conferir a prévia', loading ? 'Conferência em andamento' : isReady ? `${combinedMetrics.validPieces} peças aptas` : 'Revise os pedidos e as pendências'],
@@ -594,8 +643,8 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     </UploadProgress>}
     {importing && importProgress.backgroundImages && importProgress.phase !== 'images' && <UploadProgress title={importProgress.imagePhase === 'analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens'} completed={importProgress.imagePhase === 'analysis' ? importProgress.imagesAnalyzed : importProgress.imagesUploaded ?? importProgress.imagesProcessed} total={importProgress.imagesTotal} description={`${importProgress.imagesCurrentFileName || 'Imagens do plano anterior'} · ${importProgress.imagesUploaded ?? importProgress.imagesProcessed ?? 0} / ${importProgress.imagesTotal || 0} imagens enviadas · ${importProgress.imagesAnalyzed ?? 0} / ${importProgress.imagesTotal || 0} bordos conferidos. O próximo plano continua sendo importado.`} />}
     {fileItems.length > 0 && <div className="lf-reference-metrics pcp-preview-metrics" aria-label="Resumo da prévia local"><ReferenceMetric label="Arquivos lidos" value={combinedMetrics.totalFiles} icon={FileText} caption="Seleção deste navegador" /><ReferenceMetric label="Peças aptas" value={combinedMetrics.validPieces} icon={CheckCircle} tone="green" caption="Linhas validadas para importar" /><ReferenceMetric label="Pedidos" value={combinedMetrics.lotsCount} icon={Info} tone="violet" caption="Nos planos selecionados" /><ReferenceMetric label="Pendências no plano" value={combinedMetrics.errorLines + planFailures} icon={AlertCircle} tone="amber" caption="Confira antes de confirmar" /></div>}
-    <div className={`pcp-upload-panels grid min-w-0 items-stretch gap-4 ${selectionMode==='current' ? 'lg:grid-cols-2' : ''}`}>
-      {selectionMode==='current' && <Card className="pcp-cutting-plan-panel flex min-w-0 flex-col space-y-4 rounded-2xl border border-border p-4 sm:p-5">
+    <div className={`pcp-upload-panels grid min-w-0 items-stretch gap-4 ${planMode ? 'lg:grid-cols-2' : ''}`}>
+      {planMode && <Card className="pcp-cutting-plan-panel flex min-w-0 flex-col space-y-4 rounded-2xl border border-border p-4 sm:p-5">
         <h4 className="flex flex-wrap items-center gap-2 font-semibold"><FileText className="size-5" />Plano de corte <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Obrigatório</span></h4>
         <div className="pcp-cutting-plan-files max-h-52 flex-1 space-y-2 overflow-y-auto">
           {files.slice(currentFilePage * 20, (currentFilePage + 1) * 20).map(file => { const index=fileItemIndex.get(file.name); const item=fileItems[index]; return <div key={file.name} className={`flex items-start gap-3 rounded-xl border p-3 ${activeFileIndex===index ? 'border-emerald-600/40 bg-emerald-500/5' : 'border-border'}`}>
@@ -610,11 +659,11 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         <div className="flex flex-wrap gap-2 border-t border-border pt-3"><Button type="button" size="sm" className="pcp-select-file-button bg-blue-600 text-white hover:bg-blue-700" disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} onClick={() => { setPickerOpen(true); fileRef.current?.click(); }}><Upload className="mr-2 size-4" />Selecionar arquivos</Button></div>
         <p className="text-xs text-muted-foreground">CSV, XLSX, XLS, TSV, TXT, HTML e XML</p>
       </Card>}
-      <PcpImagesPanel preview={activePreview} images={images} setImages={setImages} selectionMode={selectionMode} onModeChange={setSelectionMode}
+      <PcpImagesPanel preview={activePreview} images={images} setImages={setImages} selectionMode={planMode ? 'current' : 'existing'} onModeChange={setSelectionMode}
         imageUpload={imageUpload} planPreparing={loading} preparedMatches={preparedMatches}
         busy={importing || imageBusy || Boolean(selectionProgress)} onBusyChange={setImageBusy} onImagesSaved={onImagesSaved} />
     </div>
-    {selectionMode === 'current' && <Card className="space-y-3 border border-border p-4">
+    {planMode && <Card className="space-y-3 border border-border p-4">
       <h3 className="text-sm font-bold">Carga dos pedidos <span className="font-normal text-muted-foreground">· Opcional</span></h3>
       <p className="text-sm text-muted-foreground">Use uma planilha XLSX ou XLSM com Pedido, Lote e Carga. Os vínculos são gravados após a confirmação do plano.</p>
       <PcpLoadWorkbookField key={`${scope.accountId}:${scope.sectorId}:${scope.generation}`}
@@ -625,7 +674,11 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         )}
       </PcpLoadWorkbookField>
     </Card>}
-    {selectionMode==='current' && <>
+    {planMode && !loading && <>
+      {isReworkMode(selectionMode) && <ReworkPreviewNotice items={fileItems} />}
+      {selectionMode==='current' && !lockedSelection && <KnownPiecesNotice items={fileItems} onChoose={changeMode} />}
+    </>}
+    {planMode && <>
       <div className="pcp-import-readiness space-y-3 rounded-2xl border border-border p-4">
         <div className="flex items-start gap-3">{hasWarnings ? <AlertCircle className="mt-0.5 size-6 shrink-0 text-amber-600" /> : <CheckCircle className={`mt-0.5 size-6 shrink-0 ${isReady ? 'text-emerald-600' : 'text-muted-foreground'}`} />}<div className="min-w-0 flex-1"><p className="font-semibold">{importing ? 'Importação em andamento' : state.status==='completed' ? 'Importação concluída' : hasWarnings ? 'Confira as pendências antes de importar' : isReady ? 'Pronto para importar' : 'Aguardando plano de corte'}</p><p className="mt-1 text-sm text-muted-foreground">{files.length+images.length} arquivo(s) selecionado(s) · {imageMatches.matched.length} imagem(ns) vinculada(s){combinedMetrics.validPieces>0 && ` · ${combinedMetrics.validPieces} peças aptas`}</p></div>{isReady && !hasWarnings && <Badge className="bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">Sem conflitos</Badge>}</div>
         {hasWarnings && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{combinedMetrics.errorLines+planFailures} pendência(s) no plano · {imageMatches.unmatched.length} imagem(ns) sem correspondência · {imageMatches.conflicts.length} nome(s) repetido(s). Somente peças aptas e imagens correspondentes serão enviadas.</p>}
