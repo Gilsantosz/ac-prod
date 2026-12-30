@@ -3,7 +3,7 @@ import './reportBlock2.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Plus, Trash2, Copy, Share2, FileText, Users, ClipboardPenLine, RefreshCw, BarChart3, Package, Target, MessageSquare, ListChecks, ChevronDown, Check } from 'lucide-react';
+import { Save, Plus, Trash2, Copy, Share2, FileText, Users, ClipboardPenLine, RefreshCw, BarChart3, Package, Target, MessageSquare, ListChecks, ChevronDown, Check, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/AuthContext';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
@@ -346,6 +346,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   return <div className="manual-block2 min-w-0">
     <header className="manual-block2-header">
       <span className="manual-page-icon"><ClipboardPenLine aria-hidden="true" /></span><div><p className="manual-eyebrow">Resumo Diário</p><Heading>{view === 'preview' ? 'Prévia do relatório manual' : 'Relatório de produção manual'}</Heading></div>
+      {view === 'preview' && <Button type="button" variant="outline" className="manual-back-to-edit" onClick={() => setView('edit')}><ArrowLeft className="mr-2 size-4" aria-hidden="true" />Voltar ao lançamento</Button>}
     </header>
 
     {previousDraft && <section aria-label="Rascunho anterior preservado" className="space-y-2 rounded-xl border border-amber-500/40 p-3 text-sm"><p>Há um rascunho anterior neste aparelho. Ele não substituiu os dados confirmados. Confira abaixo e transfira os campos que deseja corrigir.</p><details><summary className="cursor-pointer font-semibold">Conferir rascunho anterior</summary><pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs">{buildManualReportText(previousDraft, { sectorName: scope.name })}</pre></details><Button variant="outline" size="sm" onClick={() => { try { localStorage.removeItem(draftKey + '/previous'); } catch { /* The in-memory copy can still be dismissed. */ } setPreviousDraft(null); }}>Descartar cópia do rascunho anterior</Button></section>}
@@ -419,7 +420,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
     <div className="manual-message-actions">
       {canWrite && <Button onClick={save} disabled={saving || !canSave}><Save className="mr-2 size-4" />{saving ? 'Salvando…' : 'Salvar / atualizar relatório'}</Button>}
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={reload} disabled={saving}><RefreshCw className="mr-2 size-4" />Recarregar salvo</Button>
-      <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={generate}><FileText className="mr-2 size-4" />Gerar relatório</Button>
+      <Button className="manual-generate min-h-11 w-full sm:w-auto" variant="outline" onClick={generate}><FileText className="mr-2 size-4" />Gerar relatório</Button>
       {chosenLots.length > 0 && !['custom', 'lots'].includes(messageMode) ? <>
       <label className="inline-flex items-center gap-2 px-2 text-xs" title="Vale para a mensagem gerada aqui. A automática segue os lotes selecionados no relatório salvo."><input type="checkbox" checked={lotInfo} onChange={e => { setLotInfo(e.target.checked); setPreview(''); }} />Metas e andamento {chosenLots.length === 1 ? 'do lote' : 'dos lotes'} {chosenLots.map(item => item.code).join(', ')}</label>
       {lotInfo && <label className="inline-flex items-center gap-2 px-2 text-xs"><input type="checkbox" checked={report.lotStages === true} disabled={!canWrite || saving} onChange={e => { const on = e.target.checked; edit(old => ({ ...old, lotStages: on })); }} />Detalhar por etapa produtiva</label>}

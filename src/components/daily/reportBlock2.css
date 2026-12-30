@@ -89,6 +89,9 @@
 .manual-reload-details { font-size:10px; order:3; }
 .manual-reload-details >summary { cursor:pointer; color:hsl(var(--muted-foreground)); }
 .manual-block2 .manual-preview-layout { grid-column:1/-1; }
+/* Na prévia o estado do salvamento fica acima do documento, sem encostar no texto. */
+.manual-block2:has(>.manual-preview-layout:not([hidden])) >.manual-save-state { position:static; grid-column:1/-1; max-width:none; text-align:right; }
+.manual-block2 .manual-back-to-edit { min-height:40px; margin-left:auto; border-radius:10px; }
 .saved-block2 { display:grid; gap:15px; min-width:0; }
 .saved-block2-header .saved-snapshot-notice { margin-left:auto; }
 .saved-snapshot-notice { display:flex; align-items:center; gap:10px; font-size:10px; color:#0788ed; background:#009cff06; border:1px solid #009cff20; border-radius:12px; padding:7px 8px 7px 12px; }
