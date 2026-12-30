@@ -14,7 +14,7 @@ export default function ReopenLoadDialog({ trip, title, busy, error, onCancel, o
         <label><span>Motivo</span><textarea rows={3} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} autoFocus placeholder="Ex.: caminhão trocado antes da saída" /></label>
         {error && <p role="alert" className="load-form-error">{error}</p>}
       </form>
-      <DialogFooter><Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
+      <DialogFooter className="gap-2 sm:space-x-0"><Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
         <Button type="submit" form="reopen-form" disabled={!valid || busy}>{busy && <Loader2 className="mr-2 size-4 animate-spin" />}Reabrir carregamento</Button></DialogFooter>
     </DialogContent>
   </Dialog>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPackagingPackedReport, createPackagingPackedPdf } from './exportPackagingPacked';
+import { buildPackagingPackedReport, createPackagingPackedPdf, packagingPackedFile } from './exportPackagingPacked';
 
 const item = (code, extra = {}) => ({ code, name: 'LATERAL DIREITA', environment: 'COZINHA', module: 'BALCÃO', material: 'MDF BRANCO 15MM', length: 1000, width: 500, thickness: 15,
   quantity: 1, packed: true, packed_at: '2026-12-28T17:05:00Z', packed_by: 'Operador Um', source: 'coleta', ...extra });
@@ -59,5 +59,12 @@ describe('Relatório de embalagem em PDF', () => {
     expect(doc.getNumberOfPages()).toBeGreaterThan(12);
     expect(content).toContain('90000600');
     expect(content).toContain(`${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
+  });
+
+  it('entrega o PDF em memória, com nome e título, pronto para compartilhar', async () => {
+    const pdf = await packagingPackedFile(data(), { sector: { name: 'LSM' }, logoDataUrl: null });
+    expect(pdf).toMatchObject({ title: 'Relatório de embalagem - Carga 9000101', pieces: 3 });
+    expect(pdf.file).toMatchObject({ name: 'embalagem-90001-carga-9000101.pdf', type: 'application/pdf' });
+    expect(pdf.file.size).toBeGreaterThan(3000);
   });
 });

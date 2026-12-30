@@ -1,8 +1,6 @@
-import { downloadBlob } from '@/lib/reportBranding';
-import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { REWORK_KINDS } from '@/lib/pcpRework.mjs';
 import { stageCode, stageLabel } from '@/lib/collectionBlockedFlow';
-import { dateTime, number, openPackagingPdf, pieceRow, plural, reportFilename, shortDateTime, text, TONES } from '@/lib/packagingPdf';
+import { dateTime, number, openPackagingPdf, packagingPdfFile, pieceRow, plural, reportFilename, shortDateTime, text, TONES } from '@/lib/packagingPdf';
 
 const ORIGINS = { promob: 'Arquivo do Promob', encerramento: 'Encerramento do lote' };
 const percent = (part, total) => total > 0 ? Math.floor(part * 100 / total) : 0;
@@ -118,12 +116,7 @@ export async function createPackagingPackedPdf(report, options = {}) {
   return pdf.finish();
 }
 
-export async function exportPackagingPackedPdf(data, options = {}) {
-  const assertWorkspace = beginWorkspaceExport();
+export async function packagingPackedFile(data, options = {}) {
   const report = buildPackagingPackedReport(data, options);
-  const doc = await createPackagingPackedPdf(report, options);
-  const blob = doc.output('blob');
-  assertWorkspace();
-  downloadBlob(blob, report.filename);
-  return { filename: report.filename, pieces: report.totals.packed };
+  return { ...await packagingPdfFile(report, createPackagingPackedPdf, `Relatório de embalagem - ${report.title}`, options), pieces: report.totals.packed };
 }

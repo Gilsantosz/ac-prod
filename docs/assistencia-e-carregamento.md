@@ -40,6 +40,12 @@ O cabeçalho é da embalagem: situação (em andamento ou concluída), peças em
 
 "Embalagem concluída" só aparece quando todas as peças foram embaladas. Peça que saiu no caminhão sem leitura na Embalagem conta como não embalada, com aviso no relatório.
 
+### Compartilhar sem baixar
+
+**Compartilhar**, ao lado do relatório de embalagem (carga e lote) e do relatório de carregamento de cada viagem, abre a lista de aplicativos do aparelho (WhatsApp, e-mail, Drive) com o PDF, sem baixar. Depois de concluir uma carga, o aviso na tela também traz Compartilhar.
+
+Se o arquivo demorar e o aparelho bloquear a abertura, aparece "Relatório pronto para enviar" para tocar de novo. Onde o navegador não envia arquivos, como o Firefox no computador, a tela explica e oferece baixar. O LeoFlow não cria link público nem guarda cópia do PDF, e não sabe para quem o arquivo foi enviado. A prévia do carregamento só pode ser baixada, para não circular como se fosse o relatório da carga concluída.
+
 ### Relatório de carregamento
 
 O PDF traz carga, lote, viagem, data e responsável, totais, resumo por pedido, peças por pedido com campo de conferência, peças que faltaram, observações e assinaturas. Transportadora, motorista, placa, lacre, volumes e peso saem em branco para preencher à mão quando não forem informados na conclusão. O destino só aparece se estiver cadastrado no pedido.
