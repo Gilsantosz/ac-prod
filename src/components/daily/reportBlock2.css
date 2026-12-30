@@ -91,6 +91,7 @@
 .manual-block2 .manual-preview-layout { grid-column:1/-1; }
 /* Na prévia o estado do salvamento fica acima do documento, sem encostar no texto. */
 .manual-block2:has(>.manual-preview-layout:not([hidden])) >.manual-save-state { position:static; grid-column:1/-1; max-width:none; text-align:right; }
+.manual-block2:has(>.manual-preview-layout:not([hidden])) >.manual-block2-header { grid-column:1/-1; }
 .manual-block2 .manual-back-to-edit { min-height:40px; margin-left:auto; border-radius:10px; }
 .saved-block2 { display:grid; gap:15px; min-width:0; }
 .saved-block2-header .saved-snapshot-notice { margin-left:auto; }
@@ -226,6 +227,7 @@
 .manual-block2 .manual-lots-table .manual-lots-pick { width:1%; text-align:center; }
 .manual-block2 .manual-lots-pick input { width:20px; height:20px; margin:0; cursor:pointer; accent-color:#00ab71; vertical-align:middle; }
 .manual-block2 .manual-lots-pick input:disabled { cursor:not-allowed; }
+.manual-block2 th.manual-lots-pick svg { width:15px; height:15px; margin:0 auto; }
 .manual-block2 .manual-lots-table tr[data-chosen=true] :is(th,td) { background:rgb(0 171 113 / 8%); }
 .manual-block2 .manual-lots-table tr[data-chosen=true] th { box-shadow:inset 3px 0 0 #00ab71; }
 .manual-block2 .manual-lot-progress { display:grid; gap:1px; min-width:150px; }
