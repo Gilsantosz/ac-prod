@@ -81,8 +81,8 @@
 .load-form label:not(.load-check) { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; }
 .load-form :is(input[type=text],textarea) { width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--background)); font-size: 14px; font-weight: 400; }
 .load-form fieldset > p { font-size: 12.5px; color: hsl(var(--muted-foreground)); }
+.load-share-dialog h2 { padding-inline: 26px; text-wrap: balance; }
 .load-share-detail { padding: 9px 12px; border-radius: 8px; background: hsl(var(--muted)/.5); color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; user-select: text; }
-.load-share-detail b { display: block; color: hsl(var(--foreground)); font-weight: 600; }
 .load-form-error { padding: 9px 12px; border-radius: 8px; background: hsl(var(--destructive)/.1); color: hsl(var(--destructive)); font-size: 13px; }
 @media(max-width:900px) {
   .loads-columns { grid-template-columns: 1fr; } .loads-lots { position: static; max-height: none; }

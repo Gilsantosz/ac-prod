@@ -1,5 +1,5 @@
 import { test, expect } from 'playwright/test';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { pcpFixture, pcpTsv, choosePcpSector, LSM } from './pcp-fixture';
 
 test.use({ serviceWorkers: 'block', deviceScaleFactor: process.env.SHOTS_DIR ? 2 : 1 });
@@ -136,12 +136,13 @@ test('Carregamento tira o relatório do que foi embalado, por carga e do lote', 
 
 test('Carregamento compartilha os dois relatórios sem baixar o arquivo', async ({ page }) => {
   await page.addInitScript(() => {
-    window.__shares = []; window.__shareError = ''; window.__tap = true;
+    window.__shares = []; window.__tap = true;
     // O Playwright renova o toque a cada consulta à página; por isso a validade dele é simulada aqui.
     Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ isActive: window.__tap }) });
-    Object.defineProperty(navigator, 'canShare', { configurable: true, value: ({ files }) => window.__shareError !== 'unsupported' && files?.[0]?.type === 'application/pdf' });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: ({ files }) => window.__shareError !== 'unsupported' && ['application/pdf', 'image/jpeg'].includes(files?.[0]?.type) });
     Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ files, title }) => {
-      if (window.__shareError) throw new DOMException('Permission denied', window.__shareError);
+      if (window.__refusePdf && files[0].type === 'application/pdf') throw new DOMException('Permission denied', 'NotAllowedError');
+      if (files[0].type === 'image/jpeg') window.__images = await Promise.all(files.map(file => new Promise(done => { const reader = new FileReader(); reader.onload = () => done({ name: file.name, type: file.type, data: reader.result }); reader.readAsDataURL(file); })));
       window.__shares.push({ name: files[0].name, title, head: (await files[0].text()).slice(0, 5) });
     } });
   });
@@ -173,15 +174,23 @@ test('Carregamento compartilha os dois relatórios sem baixar o arquivo', async 
   await expect(dialog.getByText('embalagem-90002.pdf')).toBeVisible();
   await noOverflow(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/compartilhar-pronto-celular.png`, animations: 'disabled' });
-  await page.evaluate(() => { window.__tap = true; window.__shareError = 'NotAllowedError'; });
+  // O Samsung Internet recusa o PDF mesmo com toque válido; as páginas viram imagens de verdade no navegador.
+  await page.evaluate(() => { window.__tap = true; window.__refusePdf = true; Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/146.0.0.0 Mobile Safari/537.36' }); });
   await dialog.getByRole('button', { name: 'Compartilhar' }).click();
-  const refused = page.getByRole('dialog', { name: 'O aparelho recusou o envio' });
-  await expect(refused.getByRole('alert')).toContainText('NotAllowedError: Permission denied');
+  await expect(page.getByRole('dialog', { name: 'O Samsung Internet não envia PDF' }).getByRole('alert')).toContainText('NotAllowedError: Permission denied');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await card('9000101').getByRole('button', { name: 'Compartilhar relatório de embalagem' }).click();
+  const refused = page.getByRole('dialog', { name: 'O Samsung Internet não envia PDF' }), send = refused.getByRole('button', { name: /^Enviar em \d+ imagens$/ });
+  await expect(send).toBeEnabled({ timeout: 20_000 });
+  await expect(refused.getByRole('link', { name: 'Abrir no Chrome' })).toHaveAttribute('href', /^intent:.*\/carregamento\?lote=.*package=com\.android\.chrome;end$/);
   await noOverflow(page);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/compartilhar-recusado-celular.png`, animations: 'disabled' });
-  await page.evaluate(() => { window.__shareError = ''; });
-  await refused.getByRole('button', { name: 'Tentar de novo' }).click();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/compartilhar-samsung-celular.png`, animations: 'disabled' });
+  await send.click();
   await expect(refused).toBeHidden();
+  const pages = await page.evaluate(() => window.__images);
+  expect(pages.length).toBeGreaterThan(1); expect(pages[0].name).toBe('embalagem-90002-carga-9000101-pagina-1.jpg');
+  for (const image of pages) { expect(image.type).toBe('image/jpeg'); expect(image.data.length).toBeGreaterThan(40_000); }
+  if (SHOTS) for (const [index, image] of pages.entries()) await writeFile(`${SHOTS}/pagina-${index + 1}.jpg`, Buffer.from(image.data.split(',')[1], 'base64'));
   expect(await page.evaluate(() => window.__shares.length)).toBe(3);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => { window.__shareError = 'unsupported'; });

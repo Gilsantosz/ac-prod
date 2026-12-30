@@ -44,7 +44,9 @@ O cabeçalho é da embalagem: situação (em andamento ou concluída), peças em
 
 **Compartilhar**, ao lado do relatório de embalagem (carga e lote) e do relatório de carregamento de cada viagem, abre a lista de aplicativos do aparelho (WhatsApp, e-mail, Drive) com o PDF, sem baixar. Depois de concluir uma carga, o aviso na tela também traz Compartilhar.
 
-O navegador só aceita o envio até 5 segundos depois do toque. Por isso a tela já deixa o gerador de PDF carregado; se mesmo assim o arquivo demorar, aparece "Relatório pronto para enviar" para tocar de novo. Se o aparelho recusar um toque válido, a tela mostra o motivo que ele deu, com o navegador e a versão: peça essa imagem para investigar. Onde o navegador não envia arquivos, como o Firefox no computador, a tela explica e oferece baixar. O LeoFlow não cria link público nem guarda cópia do PDF, e não sabe para quem o arquivo foi enviado. A prévia do carregamento só pode ser baixada, para não circular como se fosse o relatório da carga concluída.
+O navegador só aceita o envio até 5 segundos depois do toque. Por isso a tela já deixa o gerador de PDF carregado; se mesmo assim o arquivo demorar, aparece "Relatório pronto para enviar" para tocar de novo. Se o aparelho recusar o PDF com um toque válido, a tela mostra o motivo que ele deu, com o navegador e a versão, e oferece as páginas em imagens (até 10; acima disso não envia, para o relatório não ir pela metade).
+
+O Samsung Internet recusa PDF: visto na versão 31, com "Permission denied". Nele a tela também oferece **Abrir no Chrome**, que abre o mesmo lote; na primeira vez a pessoa entra com o usuário dela. Onde o navegador não envia arquivos, como o Firefox no computador, a tela explica e oferece baixar. O LeoFlow não cria link público nem guarda cópia do PDF, e não sabe para quem o arquivo foi enviado. A prévia do carregamento só pode ser baixada, para não circular como se fosse o relatório da carga concluída.
 
 ### Relatório de carregamento
 
