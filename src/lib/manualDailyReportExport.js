@@ -5,7 +5,7 @@ const sentence = value => value ? value[0].toUpperCase() + value.slice(1) : '';
 const LOT_STATUS = { scheduled: 'Programado', completed: 'Concluído', closed: 'Encerrado', in_progress: 'Em produção' };
 // O que acompanha a produção (metas, lotes, ausências, identificação) também sai no Excel, na aba ANÁLISE,
 // e no PDF, depois da tabela principal, com a justificativa inteira.
-const withAttachments = tables => tables.map(table => table.primary ? table : { ...table, sheet: 'analysis', pdfSection: 'after', wrap: true });
+const withAttachments = tables => tables.map(table => table.primary ? table : { ...table, ...(table.rows.length ? { sheet: 'analysis' } : {}), pdfSection: 'after', wrap: true });
 export function createManualDailyReportExport(source, { sectorName, generatedBy, withGoals = false, goals = [], messageMode = 'day', shift = source.shift, lots = [], stages = {}, position = '' }) {
   validateDailyReport(source);
   const report = manualReportDocument(source, { messageMode, shift });

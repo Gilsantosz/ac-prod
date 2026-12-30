@@ -38,6 +38,9 @@ describe('arquivos exportados do relatório manual', () => {
     const source = report(); source.absences = [];
     const definition = createManualDailyReportExport(source, { sectorName: 'CS', generatedBy: 'Teste' });
     expect(definition.tables.map(table => table.id)).toEqual(['production', 'identification']);
+    source.supervisors['1º Turno'] = '';
+    const workbook = await createReportWorkbook(createManualDailyReportExport(source, { sectorName: 'CS', generatedBy: 'Teste' }), { includeCharts: false });
+    expect(workbook.getWorksheet('ANÁLISE')).toBeUndefined();
   });
   it('leva o detalhe por etapa produtiva para os arquivos do relatório do lote', async () => {
     const source = { ...toggleProductionLot(report(), lot, true), lotStages: true };
