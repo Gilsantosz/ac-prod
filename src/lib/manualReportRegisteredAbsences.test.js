@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hydrateDailyReport, newDailyReport, validateDailyReport, buildManualReportText } from './manualDailyReport';
-import { refreshRegisteredAbsences, registeredAbsenceChanges } from './manualReportRegisteredAbsences';
+import { refreshRegisteredAbsences, registeredAbsenceChanges, withRegisteredDetails } from './manualReportRegisteredAbsences';
 
 const registered = (id, cell = 'Corte', shift = '1º Turno') => ({ id,source:'hr_absence',source_refs:[{id:'origin-'+id,revision:1}],employee_id:'person-'+id,operator_id:null,name:'Pessoa '+id,cell_id:'cell-'+cell,cell_name:cell,shift,type:'ausencia',reason:'',started_on:'2001-03-05',ended_on:null,temporal_basis:'registered_schedule' });
 describe('registered absence integration', () => {
@@ -9,6 +9,14 @@ describe('registered absence integration', () => {
     expect(hydrateDailyReport('2001-03-05',{registered_absences:{rows:[row]}}).absences).toEqual([row]);
     const historical = newDailyReport('2001-03-05');
     expect(hydrateDailyReport('2001-03-05',{report:historical,registered_absences:{rows:[row]}})).toBe(historical);
+  });
+  it('shows what happened from the registry beside the saved reference, never inside it', () => {
+    const report={...newDailyReport('2001-03-05'),absences:[registered('1'),registered('2'),{id:'manual',name:'Outra pessoa',cell_name:'Corte',shift:'1º Turno',type:'falta',reason:'Informada'}]};
+    const occurrences=[{kind:'atraso',from:'14:15',until:'15:30',minutes:75}], shown=withRegisteredDetails(report,{details:{1:{occurrences},manual:{occurrences}}});
+    expect(shown.absences.map(row=>row.occurrences)).toEqual([occurrences,undefined,undefined]);
+    expect(report.absences[0]).not.toHaveProperty('occurrences');
+    expect(buildManualReportText(shown)).toContain('  Atraso: chegou às 15:30 (1h15)');
+    for (const projection of [undefined,{},{details:{}},{details:{9:{occurrences}}}]) expect(withRegisteredDetails(report,projection)).toBe(report);
   });
   it('refreshes the selected cell and preserves manual records and other cells', () => {
     const manual={id:'manual',name:'Outra pessoa',cell_name:'Corte',shift:'1º Turno',type:'falta',reason:'Informada'};

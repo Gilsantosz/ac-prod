@@ -1,4 +1,4 @@
-import { buildManualReportText, REPORT_SHIFTS, rowTotal } from './manualDailyReport.js';
+import { absenceOccurrences, buildManualReportText, REPORT_SHIFTS, rowTotal } from './manualDailyReport.js';
 const key = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const cellKey = value => ({seccionadora:'corte',coladeira:'bordo',borda:'bordo',usinagem:'usinagemcnc'})[key(value)] || key(value);
 export const MANUAL_DELIVERY_VERSION = 'manual-report-positive-v1';
@@ -29,8 +29,11 @@ function deliveryAbsences(source, saved, allowed, shifts, cells) {
   // are accidentally introduced upstream.
   if (saved?.absenceDetails !== true || !name || count !== 1) return [{ ...base, count }];
   const hours = Number(item.hours);
+  // Do cadastro de ausências vem o que aconteceu e o horário; esse cadastro não tem campo de motivo.
+  const occurrences = absenceOccurrences(item).length ? item.occurrences.map(({ kind, from, until, minutes, time_bank, return_on }) => ({ kind, from, until, minutes, ...(time_bank != null ? { time_bank } : {}), return_on })) : null;
   return [{ ...base, name, type: Object.hasOwn(absenceTypes, item.type) ? item.type : 'ausencia',
-   reason: absenceLabel(item.reason, 2000) || 'Motivo não informado',
+   reason: absenceLabel(item.reason, 2000) || (occurrences ? '' : 'Motivo não informado'),
+   ...(occurrences ? { occurrences } : {}),
    ...(item.type === 'parcial' && Number.isFinite(hours) && hours > 0 && hours <= 24 ? { hours } : {}),
    ...(validDate(item.started_on) ? { started_on: item.started_on } : {}),
    ...(validDate(item.ended_on) ? { ended_on: item.ended_on } : {}),
@@ -59,9 +62,9 @@ function deliveryGoals(snapshot, allowed, shifts) {
   .sort((a,b)=>a.cell.localeCompare(b.cell,'pt-BR') || a.metric_unit.localeCompare(b.metric_unit) || shifts.indexOf(a.shift)-shifts.indexOf(b.shift));
 }
 
-// Lotes do dia. O lote e o andamento são do setor e sempre entram; das leituras do dia só
-// aparecem as células e os turnos autorizados. Para destinatário escolhido (WhatsApp) o banco
-// já filtrou antes: lote sem leitura só chega para quem recebe todas as células.
+// Lotes do dia que este destinatário pode receber. O lote e o andamento são do setor; das leituras do dia só
+// ficam as células e os turnos autorizados. Para destinatário escolhido (WhatsApp) o banco já filtrou antes:
+// lote sem leitura só chega para quem recebe todas as células.
 function deliveryLots(list, allowed, shifts) {
  const permitted = new Set(allowed.map(cellKey));
  return (Array.isArray(list) ? list : []).map(lot => ({ code: lot.code, planned: lot.planned, completed: lot.completed, percent: lot.percent,
@@ -73,7 +76,7 @@ function deliveryLots(list, allowed, shifts) {
 // Build the authorized recipient document before freezing it. Individual
 // absences require the explicit scoped-source contract; unrelated cells,
 // free notes, custom messages and internal people identifiers are discarded.
-export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = 'machines', goals = false, lots: withLots = true } = {}) {
+export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = 'machines', goals = true, lots: withLots = true } = {}) {
  const shifts = snapshot.filters.shifts;
  const allowed = snapshot.filters.cells.length ? snapshot.filters.cells : cells.filter(c=>c.active!==false).map(c=>c.name);
  const fullScope = cells.filter(c=>c.active!==false).every(c=>allowed.includes(c.name));
@@ -110,17 +113,21 @@ export function manualDeliveryDocument(snapshot, saved, cells = [], { layout = '
  if ([...deducted.values()].some(value=>value>.001)) throw new Error('REPORT_MANUAL_SOURCE_CHANGED');
  // A lista do dia (v2) vem fora do relatório salvo: existe mesmo sem relatório, com os
  // afastamentos em aberto. A fonte antiga traz as ausências dentro do relatório.
- const lots=!withLots || snapshot.period.mode==='closed_shift' ? [] : deliveryLots(saved?.lots,allowed,shifts);
- // Lotes marcados no relatório como "houve produção": só os que este destinatário já recebe na lista.
- const productionLots=(Array.isArray(saved?.productionLots)?saved.productionLots:[]).map(item=>({code:String(item?.code??'').replace(/\s+/g,' ').trim()}))
-  .filter((item,index,list)=>item.code && lots.some(lot=>lot.code===item.code) && list.findIndex(other=>other.code===item.code)===index);
+ // Metas e andamento só acompanham lote selecionado no relatório do dia. Sem seleção, vai o padrão.
+ const available=!withLots || snapshot.period.mode==='closed_shift' ? [] : deliveryLots(saved?.lots,allowed,shifts);
+ const productionLots=(Array.isArray(saved?.productionLots)?saved.productionLots:[]).map(item=>({code:String(item?.code??'').replace(/\s+/g,' ').trim(),
+   // As etapas mostram todas as células do setor: só para quem recebe todas.
+   ...(fullScope && Array.isArray(item?.stages) && item.stages.length ? {stages:item.stages.map(({stage_code,required_pieces,completed_pieces,replacement_pending_pieces})=>({stage_code,required_pieces,completed_pieces,replacement_pending_pieces}))}:{})}))
+  .filter((item,index,list)=>item.code && available.some(lot=>lot.code===item.code) && list.findIndex(other=>other.code===item.code)===index);
+ const lots=available.filter(lot=>productionLots.some(item=>item.code===lot.code));
  const absences=deliveryAbsences(Array.isArray(saved?.absences)&&snapshot.period.mode!=='closed_shift'?{absences:saved.absences}:source,saved,allowed,shifts,cells);
  return {date:snapshot.productiveDate,shift:shifts[0] || REPORT_SHIFTS[0],supervisors:Object.fromEntries(shifts.filter(s=>source?.supervisors?.[s]?.trim()).map(s=>[s,source.supervisors[s]])),rows,absences,
   ...(fullScope && source ? {evidencePattern:source.evidencePattern,atrLots:source.atrLots}:{}),
   ...(layout==='cells' && !fullScope ? {partialScope:true}:{}),
   ...(lots.length ? {lots}:{}),
   ...(productionLots.length ? {productionLots}:{}),
-  ...(goals ? {goals:deliveryGoals(snapshot,allowed,shifts)}:{}),
+  ...(saved?.lotStages===true && productionLots.some(item=>item.stages) ? {lotStages:true}:{}),
+  ...(goals && productionLots.length ? {goals:deliveryGoals(snapshot,allowed,shifts)}:{}),
  };
 }
 // Banco ainda sem a função nova (migração pendente): a fonte antiga continua valendo.
@@ -136,17 +143,16 @@ export async function fetchManualDeliverySource(client, period, { details = fals
  if (result.error) throw new Error('REPORT_MANUAL_SOURCE_UNAVAILABLE');
  return result.data;
 }
-// Formato da agenda: por máquina (padrão) ou resumo por célula e setor; metas no texto só se pedido.
+// Formato da agenda: por máquina (padrão) ou resumo por célula e setor.
 export const deliveryLayout = schedule => schedule?.filter_snapshot?.layout === 'cells' ? 'cells' : 'machines';
-export const deliveryGoalsText = schedule => schedule?.filter_snapshot?.include_goals === true;
-// Lotes em operação dentro do fechamento: os envios de antes de 24/12/2026 trazem o bloco; os
-// criados na tela nova gravam include_lots=false, porque lotes têm um relatório próprio.
-export const deliveryLotsBlock = schedule => schedule?.filter_snapshot?.include_lots !== false;
-export function attachManualDeliveryMessage(snapshot, saved, cells, { layout = 'machines', goals = false, lots = true } = {}) {
+// Metas e andamento dos lotes selecionados no relatório do dia: uma opção só na agenda. As duas chaves já
+// existiam (metas e bloco de lotes); quem tinha qualquer uma ligada continua recebendo o complemento.
+export const deliverySelectedLots = schedule => schedule?.filter_snapshot?.include_goals === true || schedule?.filter_snapshot?.include_lots !== false;
+export function attachManualDeliveryMessage(snapshot, saved, cells, { layout = 'machines', goals = true, lots = true } = {}) {
  const document=manualDeliveryDocument(snapshot,saved,cells,{layout,goals,lots});
  const text=deliveryMessageText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',layout,
   // Última etapa do total, dentro das células do destinatário, mesmo no dia em que ela não produziu.
-  flowCells:(snapshot.summary?.finalStageCells||[]).filter(name=>snapshot.filters.cells.length?snapshot.filters.cells.includes(name):cells.some(c=>c.active!==false&&c.name===name)),goals:document.goals||[],withGoals:goals===true});
+  flowCells:(snapshot.summary?.finalStageCells||[]).filter(name=>snapshot.filters.cells.length?snapshot.filters.cells.includes(name):cells.some(c=>c.active!==false&&c.name===name)),goals:document.goals||[],withGoals:Boolean(document.goals?.length)});
  return {...snapshot,messageFormat:MANUAL_DELIVERY_VERSION,manualDocument:document,manualMessageText:text,
   // Freeze cosmetic choices without changing the identity of accepted reports.
   deliveryPresentation:{textFooter:false,photoCaption:false},

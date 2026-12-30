@@ -50,9 +50,12 @@ export default function TimecardLaunchDialog({ period, workspace, launched = {},
     const worker = async () => {
       for (let item = queue.shift(); item; item = queue.shift()) {
         try {
-          const response = await executePeopleCommand({
-            ...launchCommand(item),
-            requestId: await launchRequestId(scope?.id, item), sectorId: scope?.id, generation: scope?.generation,
+          const requestId = await launchRequestId(scope?.id, item);
+          const run = (options) => executePeopleCommand({ ...launchCommand(item, options), requestId, sectorId: scope?.id, generation: scope?.generation });
+          // Servidor sem o campo de banco de horas: a ausência entra como sempre entrou.
+          const response = await run().catch((error) => {
+            if (item.bank_minutes && error?.cause?.message === "HR_FORBIDDEN_FIELD") return run({ timeBank: false });
+            throw error;
           });
           created[item.id] = response?.record?.id || "lancada";
           outcome.push({ item, status: "created" });
@@ -153,7 +156,7 @@ export default function TimecardLaunchDialog({ period, workspace, launched = {},
                       <th scope="row">{titleCase(item.person_name)}{item.employee_name && titleCase(item.employee_name) !== titleCase(item.person_name) && <small>LeoFlow: {item.employee_name}</small>}</th>
                       <td>{dayLabel(item.date)} <small>{item.weekday}</small></td>
                       <td>{item.occurrence_label} <small>{formatMinutes(item.minutes)} h</small></td>
-                      <td>{ABSENCE_LABELS[item.absence_type] || "—"}</td>
+                      <td>{ABSENCE_LABELS[item.absence_type] || "—"}{item.bank_minutes > 0 && item.absence_type !== "afastamento" && <small> · banco de horas</small>}</td>
                       <td>{item.start_label ? `${item.start_label} → ${item.end_label}` : "—"}</td>
                       <td><span className="timecard-launch-status" data-status={item.status}>{item.status === "ready" && !selected.has(item.category) ? "Não selecionada" : LAUNCH_STATUS[item.status]}</span></td>
                     </tr>

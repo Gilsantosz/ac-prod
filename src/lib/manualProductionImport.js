@@ -58,8 +58,11 @@ function calendarDate(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : '';
 }
 
+// Resumo do bloco ("1 falta · 1 atraso · 2 por banco de horas"): contagem, nunca uma pessoa.
+const ABSENCE_SUMMARY = /^\d+\s+(?:faltas?|afastamentos?|ocorrencias?|atrasos?|saidas? antecipadas?|por banco de horas|ausencias? cadastradas?)\b/;
+
 function parseAbsence(line, shift, shiftExplicit, index, result) {
-  if (/^\d+\s+(?:faltas?|afastamentos?|ocorrencias?)/i.test(comparable(line))) return;
+  if (ABSENCE_SUMMARY.test(comparable(line))) return;
   const match = /^(.+?)\s*:\s*1\s+(falta parcial|falta|afastamento)\s*[—–-]\s*(.+)$/i.exec(line);
   if (!match) { result.errors.push(`Confira o Absenteísmo: ${line.slice(0, 200)}`); return; }
   const parts = match[3].split(/\s+·\s+/), name = parts.shift().trim();
@@ -144,6 +147,16 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     if (returns) { absencePerson.returns = /^\d/.test(returns[1]) ? `Retorno: ${returns[1].trim()}` : ''; return true; }
     const reason = /^motivo\s*:\s*(.*)$/i.exec(line);
     if (reason) { absencePerson.reason = reason[1].trim(); return true; }
+    // Do cadastro de ausências: "Atraso: chegou às 15:30 (1h15)". O tipo e o horário viram a justificativa.
+    const timed = /^(atraso|sa[ií]da antecipada|falta parcial|banco de horas)\s*(?::\s*(.+?))?\s*\((?:(\d+)h(\d{2})?|(\d+)\s*min)\)$/i.exec(line);
+    if (timed && absencePerson.cell) {
+      const hours = (Number(timed[3] || 0) * 60 + Number(timed[4] || timed[5] || 0)) / 60;
+      const whole = /^turno inteiro$/i.test(timed[2] || '');
+      absencePerson.type = whole ? 'falta' : 'falta parcial';
+      if (!whole) absencePerson.hours = String(Math.round(((Number(absencePerson.hours.replace(',', '.')) || 0) + hours) * 100) / 100).replace('.', ',');
+      absencePerson.reason = [absencePerson.reason, [timed[1], timed[2]].filter(Boolean).join(': ')].filter(Boolean).join('; ');
+      return true;
+    }
     const kind = /^(falta parcial|falta|afastamento|aus[eê]ncia cadastrada)\b\s*(?:\(([\d.,]+)\s*h\))?\s*(?:·\s*(.*))?$/i.exec(line);
     if (kind && absencePerson.cell) {
       const type = normalizedName(kind[1]);
@@ -237,7 +250,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
           finishAbsenceGroup();
           absenceGroup = { ...header, people: [], details: [], shift: currentShift, shiftExplicit: explicitShift && declaredShifts.size === 1, index };
           addAbsenceGroupNames(absenceGroup, header.tail, result, true);
-        } else if (/^\d+\s+(?:faltas?|afastamentos?|ocorrencias?)/.test(name)) {
+        } else if (ABSENCE_SUMMARY.test(name)) {
           finishAbsenceGroup(); // Generated breakdown, never another person.
         } else if (absenceGroup) addAbsenceGroupNames(absenceGroup, line, result);
         else if (/^.+ · .+:\s*\d+\s+ocorr[eê]ncias?$/i.test(line)) continue; // agregado sem nomes: nada a importar
@@ -251,8 +264,13 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       if (!result.errors.some(item => item.startsWith('Esta mensagem é um resumo'))) result.errors.push('Esta mensagem é um resumo por célula e setor. Para importar, use a mensagem detalhada por máquina.');
       goalsBlock = true; currentRow = null; currentLabel = ''; continue;
     }
-    // Metas e lotes em operação são leitura do sistema, não lançamento: o bloco é pulado.
-    if (/^(?:metas|lotes em operacao)\b/.test(name)) { goalsBlock = true; currentRow = null; currentLabel = ''; continue; }
+    // Relatório só do lote: não traz lançamento nenhum.
+    if (/^relatorio dos? lotes?\b/.test(name)) {
+      if (!result.errors.some(item => item.startsWith('Este é o relatório do lote'))) result.errors.push('Este é o relatório do lote, com o andamento por etapa. Ele não traz produção para importar.');
+      goalsBlock = true; currentRow = null; currentLabel = ''; continue;
+    }
+    // Metas e andamento de lote são leitura do sistema, não lançamento: o bloco é pulado.
+    if (/^(?:metas|lotes em operacao|lotes programados|lotes com producao|andamento dos? lotes?)\b/.test(name)) { goalsBlock = true; currentRow = null; currentLabel = ''; continue; }
     if (/^relatorio de producao/.test(name)) continue;
     // Metas nunca são importadas: "1º Turno: 40% de 1.400 peças" não é produção.
     if (goalsBlock) continue;

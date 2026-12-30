@@ -23,4 +23,23 @@ export async function fetchManualReportLots({ date, signal, client } = {}) {
   }
 }
 
+/** Etapas produtivas dos lotes selecionados, na mesma conta da tela de Lotes (get_lot_route_stage_progress).
+ * Devolve { id do lote: etapas }. Erro sobe para a tela: relatório por etapa sem etapa não pode sair. */
+export async function fetchManualReportLotStages({ batchIds = [], signal, client } = {}) {
+  const captured = getWorkspaceContext();
+  if (!captured?.id) throw workspaceError();
+  const api = client || (await import('@/lib/supabaseClient')).supabase;
+  const rows = await Promise.all([...new Set(batchIds.filter(Boolean))].map(async id => {
+    let query = api.rpc('get_lot_route_stage_progress', { p_batch_id: id });
+    if (signal) query = query.abortSignal(signal);
+    const { data, error } = await query;
+    if (error) throw error;
+    if (data?.batch_id !== id || !Array.isArray(data.batch_stages)) throw new Error('Etapas do lote incompletas.');
+    return [id, data.batch_stages];
+  }));
+  const current = getWorkspaceContext();
+  if (captured.id !== current?.id || captured.generation !== current?.generation) throw workspaceError();
+  return Object.fromEntries(rows);
+}
+
 export const LOT_STATUS_LABELS = { scheduled: 'Programado', in_progress: 'Em produção', completed: 'Concluído', closed: 'Encerrado' };

@@ -78,6 +78,7 @@
 .people-absence-type[data-kind=falta] { background:#ffe3ec; color:#b8164a; }
 .people-absence-type[data-kind=falta_parcial] { background:#fef3c7; color:#92400e; }
 .people-absence-type[data-kind=afastamento] { background:#fff0d4; color:#9a3412; }
+.people-absence-type[data-kind=banco_horas] { background:#ccfbf1; color:#115e59; }
 .dark .people-absence-type[data-kind] { background:hsl(var(--muted)); color:hsl(var(--foreground)); }
 .people-absence-period { display:flex; flex-direction:column; gap:3px; }
 .people-absence-period >span { display:inline-flex; flex-wrap:wrap; align-items:center; gap:5px; }
@@ -92,6 +93,7 @@
 :is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=falta] { background:#e0457b; }
 :is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=falta_parcial] { background:#d97706; }
 :is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=afastamento] { background:#f59e0b; }
+:is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=banco_horas] { background:#0f766e; }
 .people-absence-calendar-body { padding:0 16px 16px; }
 .people-absence-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin:0; padding:0; list-style:none; }
 .people-absence-calendar-grid + .people-absence-calendar-grid { margin-top:6px; }
@@ -183,7 +185,7 @@
 .people-absence-form-person >i svg { width:18px; height:18px; }
 .people-absence-form-person strong { display:block; font-size:14px; }
 .people-absence-form-person small { display:block; font-size:12px; color:hsl(var(--muted-foreground)); }
-.people-absence-type-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.people-absence-type-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .people-absence-type-option,.people-absence-status-option { position:relative; display:flex; align-items:flex-start; gap:10px; min-height:58px; padding:10px 12px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); cursor:pointer; }
 .people-absence-type-option input,.people-absence-status-option input { position:absolute; opacity:0; width:1px; height:1px; }
 .people-absence-type-option:has(input:checked),.people-absence-status-option:has(input:checked) { border:2px solid hsl(var(--primary)); padding:9px 11px; background:hsl(var(--primary)/.06); }
@@ -191,6 +193,8 @@
 .people-absence-type-option >svg { width:18px; height:18px; flex-shrink:0; margin-top:1px; color:#e0457b; }
 .people-absence-type-option[data-kind=falta_parcial] >svg { color:#d97706; }
 .people-absence-type-option[data-kind=afastamento] >svg { color:#ea8a00; }
+.people-absence-type-option[data-kind=banco_horas] >svg { color:#0f766e; }
+.dark .people-absence-type-option[data-kind=banco_horas] >svg { color:#5eead4; }
 .people-absence-type-option strong,.people-absence-status-option strong { display:block; font-size:13px; }
 .people-absence-type-option small,.people-absence-status-option small { display:block; margin-top:2px; font-size:11px; line-height:1.35; color:hsl(var(--muted-foreground)); }
 .people-absence-form-hint { font-size:11px; color:hsl(var(--muted-foreground)); }
@@ -211,6 +215,41 @@
 .people-absence-form-saved { padding:10px 12px; border-radius:10px; background:#e3f7ea; color:#166534; font-size:13px; font-weight:600; }
 .dark .people-absence-form-saved { background:hsl(142 60% 40% / .15); color:#86efac; }
 @media (min-width:640px) { .people-absence-dialog .people-dialog-actions .people-absence-another { order:1; } .people-absence-dialog .people-dialog-actions .people-absence-save { order:2; } }
+/* Banco de horas: horas a abater e o saldo antes e depois do lançamento */
+.people-time-bank-parts { display:inline-flex; align-self:flex-start; gap:4px; margin-top:8px; padding:4px; border:1px solid hsl(var(--border)); border-radius:11px; background:hsl(var(--muted)/.5); }
+.people-time-bank-parts label { position:relative; cursor:pointer; }
+.people-time-bank-parts input { position:absolute; width:1px; height:1px; opacity:0; }
+.people-time-bank-parts span { display:flex; align-items:center; min-height:34px; padding:0 14px; border-radius:8px; font-size:12px; font-weight:650; color:hsl(var(--muted-foreground)); }
+.people-time-bank-parts input:checked + span { background:hsl(var(--card)); color:hsl(var(--foreground)); box-shadow:0 1px 3px rgb(15 23 42 / .14); }
+.people-time-bank-parts input:focus-visible + span { outline:2px solid hsl(var(--primary)); outline-offset:2px; }
+.people-time-bank { --bank:#0f766e; display:flex; flex-direction:column; gap:12px; padding:14px; border:1px solid color-mix(in srgb, var(--bank) 32%, transparent); border-radius:14px; background:color-mix(in srgb, var(--bank) 6%, hsl(var(--card))); }
+.dark .people-time-bank { --bank:#5eead4; }
+.people-time-bank >header { display:flex; align-items:center; gap:8px; }
+.people-time-bank >header svg { width:18px; height:18px; color:var(--bank); }
+.people-time-bank >header h3 { flex:1; margin:0; font-size:13px; font-weight:700; }
+.people-time-bank >header span { padding:3px 9px; border-radius:999px; background:color-mix(in srgb, var(--bank) 14%, transparent); color:var(--bank); font-size:11px; font-weight:700; white-space:nowrap; }
+.people-time-bank-body { display:grid; grid-template-columns:minmax(0,190px) minmax(0,1fr); align-items:start; gap:14px; }
+.people-time-bank-balance { display:grid; grid-template-columns:minmax(0,1.25fr) auto minmax(0,1fr) auto minmax(0,1fr); align-items:stretch; gap:8px; margin:0; }
+.people-time-bank-balance >svg { align-self:center; width:14px; height:14px; color:hsl(var(--muted-foreground)); }
+.people-time-bank-balance >div { min-width:0; padding:9px 11px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); }
+.people-time-bank-balance >div[data-result] { border-color:color-mix(in srgb, var(--bank) 45%, transparent); }
+.people-time-bank-balance >div[data-result=negative] { border-color:#f87171; }
+.people-time-bank-balance dt { font-size:11px; color:hsl(var(--muted-foreground)); }
+.people-time-bank-balance dd { margin:2px 0 0; font-size:16px; font-weight:750; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.people-time-bank-balance dd.is-detail { font-size:11px; font-weight:500; line-height:1.35; color:hsl(var(--muted-foreground)); white-space:normal; }
+.people-time-bank-balance dd[data-tone=negative] { color:#b91c1c; }
+.people-time-bank-balance dd[data-tone=positive] { color:#047857; }
+.dark .people-time-bank-balance dd[data-tone=negative] { color:#fca5a5; }
+.dark .people-time-bank-balance dd[data-tone=positive] { color:#6ee7b7; }
+.people-time-bank-note { display:flex; align-items:flex-start; gap:8px; margin:0; font-size:12px; line-height:1.45; color:hsl(var(--muted-foreground)); }
+.people-time-bank-note svg { width:15px; height:15px; flex-shrink:0; margin-top:1px; }
+.people-time-bank-note.is-warning { color:#92400e; }
+.dark .people-time-bank-note.is-warning { color:#fcd34d; }
+@media (max-width:640px) {
+  .people-time-bank-parts { display:flex; align-self:stretch; } .people-time-bank-parts label { flex:1; } .people-time-bank-parts span { justify-content:center; min-height:44px; }
+  .people-time-bank-body { grid-template-columns:1fr; } .people-time-bank-balance { grid-template-columns:1fr; } .people-time-bank-balance >svg { display:none; }
+  .people-time-bank-balance >div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 10px; } .people-time-bank-balance dd { margin:0; } .people-time-bank-balance dd.is-detail { flex-basis:100%; }
+}
 @media (max-width:640px) { .people-absence-type-options,.people-absence-form-grid { grid-template-columns:1fr; } .people-absence-status-options { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .people-reference-page.people-absences-v2 .people-absence-indicators .people-hours-switch { flex-shrink:0; margin-right:2px; }
 
@@ -245,6 +284,7 @@
 .people-absence-day-card li i { width:9px; height:9px; flex-shrink:0; margin-top:4px; border-radius:3px; background:#e0457b; }
 .people-absence-day-card li i[data-kind=falta_parcial] { background:#d97706; }
 .people-absence-day-card li i[data-kind=afastamento] { background:#f59e0b; }
+.people-absence-day-card li i[data-kind=banco_horas] { background:#14b8a6; }
 .people-absence-day-card li span { display:flex; flex-direction:column; min-width:0; }
 .people-absence-day-card li b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; }
 .people-absence-day-card li small,.people-absence-day-card p { color:hsl(var(--muted-foreground)); }

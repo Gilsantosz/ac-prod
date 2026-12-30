@@ -82,6 +82,16 @@ export async function fetchTimecardImports(importId = null, { client = supabase 
   return data;
 }
 
+/** Saldos do banco de horas da folha atual e o que foi abatido depois dela, sem baixar os cartões. */
+export async function fetchTimeBank({ client = supabase } = {}) {
+  assertSector();
+  const { data, error } = await client.rpc('get_time_bank_v1');
+  if (!error) return data;
+  // Banco ainda sem a função: a tela explica em vez de oferecer um lançamento que seria recusado.
+  if (['PGRST202', '42883'].includes(error.code)) throw Object.assign(new Error('O lançamento por banco de horas ainda não está disponível neste servidor.'), { code: 'TIME_BANK_UNAVAILABLE' });
+  throw Object.assign(new Error('Não foi possível ler o saldo do banco de horas agora.'), { code: error.message || error.code });
+}
+
 /** Guarda lançamentos em Ausências, cadastros escolhidos à mão e a jornada padrão junto da carga. */
 export async function updateTimecardState(importId, state, { client = supabase } = {}) {
   assertSector();

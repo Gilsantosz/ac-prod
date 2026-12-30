@@ -19,33 +19,36 @@ function Harness({ seen }) {
 }
 
 describe('opções da mensagem no envio automático do Telegram', () => {
-  it('o resumo por célula e as metas no texto começam desligados e mudam só a própria opção', () => {
+  it('o resumo por célula e o complemento do lote selecionado mudam só a própria opção', () => {
     const seen = { current: null };
     render(<Harness seen={seen} />);
     const summary = screen.getByRole('checkbox', { name: /Resumir por célula, sem listar cada item/ });
-    const goals = screen.getByRole('checkbox', { name: /Incluir as metas no texto/ });
+    const lot = screen.getByRole('checkbox', { name: /Metas e andamento do lote selecionado/ });
     expect(summary).not.toBeChecked();
-    expect(goals).not.toBeChecked();
+    // Uma opção só: as chaves antigas de metas e de lotes seguem valendo, e quem tinha uma ligada continua com o complemento.
+    expect(lot).toBeChecked();
+    expect(screen.getByText(/Nos outros, a mensagem vai no padrão: produção e ausências/)).toBeInTheDocument();
 
     fireEvent.click(summary);
     expect(seen.current.filter_snapshot).toEqual({ ...initial.filter_snapshot, layout: 'cells' });
-    fireEvent.click(goals);
-    expect(seen.current.filter_snapshot).toEqual({ ...initial.filter_snapshot, layout: 'cells', include_goals: true });
+    fireEvent.click(lot);
+    expect(seen.current.filter_snapshot).toEqual({ ...initial.filter_snapshot, layout: 'cells', include_goals: false, include_lots: false });
+    expect(lot).not.toBeChecked();
+    fireEvent.click(lot);
+    expect(seen.current.filter_snapshot).toEqual({ ...initial.filter_snapshot, layout: 'cells', include_goals: true, include_lots: false });
     fireEvent.click(screen.getByRole('checkbox', { name: /Resumir por célula, sem listar cada item/ }));
-    expect(seen.current.filter_snapshot).toEqual({ ...initial.filter_snapshot, layout: 'machines', include_goals: true });
+    expect(seen.current.filter_snapshot).toEqual({ ...initial.filter_snapshot, layout: 'machines', include_goals: true, include_lots: false });
   });
 
-  it('uma agenda antiga, sem as opções novas, abre no formato por máquina e sem metas', () => {
+  it('uma agenda antiga, sem as opções novas, abre no formato por máquina e com o complemento do lote', () => {
     const seen = { current: null };
     const legacy = { ...initial, id: 'antiga', filter_snapshot: { include_chart: true } };
     function Old() { const [draft, setDraft] = useState(legacy); seen.current = draft; return <TelegramScheduleForm draft={draft} setDraft={setDraft} data={{ groups: [], destinations: [] }} activeCells={[]} members={[]} membersKnown={false} busy={false} action="" onSave={() => {}} onCancel={() => {}} error="" />; }
     render(<Old />);
     expect(screen.getByRole('checkbox', { name: /Resumir por célula, sem listar cada item/ })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: /Incluir as metas no texto/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Mostrar o nome de quem faltou/ })).toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Incluir os lotes em operação/ }));
-    expect(seen.current.filter_snapshot).toEqual({ include_chart: true, include_lots: false });
-    expect(screen.getByRole('checkbox', { name: /Incluir os lotes em operação/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Metas e andamento do lote selecionado/ }));
+    expect(seen.current.filter_snapshot).toEqual({ include_chart: true, include_goals: false, include_lots: false });
     expect(screen.queryByRole('checkbox', { name: /Esperar o lançamento/ })).toBeNull();
     fireEvent.change(screen.getByLabelText('Período do Telegram'), { target: { value: 'current_day' } });
     expect(screen.getByRole('checkbox', { name: /Esperar o lançamento/ })).not.toBeChecked();
@@ -66,7 +69,7 @@ describe('tipos de relatório, dias e envio único do Telegram', () => {
     expect(screen.getByRole('checkbox', { name: /Mostrar o nome de quem faltou/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Esperar o lançamento da produção/ })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Domingo' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('checkbox', { name: /lotes em operação/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /Metas e andamento do lote selecionado/ })).toBeChecked();
     expect(seen.current.filter_snapshot.include_lots).toBe(false);
     save();
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -93,6 +96,10 @@ describe('tipos de relatório, dias e envio único do Telegram', () => {
     expect(screen.getByRole('radio', { name: /Resumo: o que falta/ })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: /Completo: todas as cargas/ }));
     expect(seen.current.filter_snapshot.lots_detail).toBe('full');
+    fireEvent.click(screen.getByRole('radio', { name: /Lote selecionado, por etapa produtiva/ }));
+    expect(seen.current.filter_snapshot.lots_detail).toBe('stages');
+    expect(telegramPreviewDraft(seen.current).filter_snapshot).toEqual({ lots_detail: 'stages' });
+    expect(screen.getByRole('radio', { name: /Resumo: o que falta/ })).not.toBeChecked();
     save(); expect(onSave).toHaveBeenCalledTimes(1);
   });
 

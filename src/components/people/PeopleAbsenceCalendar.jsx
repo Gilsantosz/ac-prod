@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { isManualReportAbsence } from '@/lib/manualReportAbsenceProjection';
-import { ABSENCE_LABELS, civilAdd, civilDate, civilToday, fmtNumber } from './peoplePresentation';
+import { absenceLabel, civilAdd, civilDate, civilToday, fmtNumber, isTimeBankAbsence, TIME_BANK_LABEL } from './peoplePresentation';
 
 // Maior intervalo desenhado como calendário; acima disso a grade fica ilegível.
 export const ABSENCE_CALENDAR_MAX_DAYS = 62;
@@ -9,7 +9,9 @@ const KINDS = [
   ['falta', 'Falta'],
   ['falta_parcial', 'Falta parcial'],
   ['afastamento', 'Afastamento'],
+  ['banco_horas', TIME_BANK_LABEL],
 ];
+const kindOf = row => (isTimeBankAbsence(row) ? 'banco_horas' : row.type || 'falta');
 const DETAIL_LIMIT = 8;
 // Brasil sem horário de verão desde 2019: o dia civil de Brasília vai de 03:00Z a 03:00Z.
 const dayStart = date => Date.parse(`${date}T00:00:00-03:00`);
@@ -51,7 +53,7 @@ export function absenceCalendarDays(rows, from, to) {
   for (let date = from; date <= to && days.length < ABSENCE_CALENDAR_MAX_DAYS; date = civilAdd(date, 1)) {
     const counts = {};
     const records = active.filter(row => touchesDay(row, date));
-    for (const [kind] of KINDS) counts[kind] = new Set(records.filter(row => (row.type || 'falta') === kind).map(personKey)).size;
+    for (const [kind] of KINDS) counts[kind] = new Set(records.filter(row => kindOf(row) === kind).map(personKey)).size;
     days.push({ date, counts, records, total: Object.values(counts).reduce((sum, value) => sum + value, 0) });
   }
   return days;
@@ -77,7 +79,7 @@ export default function PeopleAbsenceCalendar({ rows, from, to, byDay = [], show
           <p>Passe o mouse num dia para ver quem faltou e clique para ver só os registros daquele dia.</p>
         </div>
         {showTypes && <ul className="people-absence-legend" aria-label="Legenda">
-          {KINDS.map(([kind, label]) => <li key={kind}><i data-kind={kind} aria-hidden="true" />{label}</li>)}
+          {KINDS.filter(([kind]) => kind !== 'banco_horas' || days.some(day => day.counts[kind])).map(([kind, label]) => <li key={kind}><i data-kind={kind} aria-hidden="true" />{label}</li>)}
         </ul>}
       </header>
       {tooLong ? (
@@ -119,8 +121,8 @@ export default function PeopleAbsenceCalendar({ rows, from, to, byDay = [], show
                       <ul>
                         {shown.map(record => (
                           <li key={record.id}>
-                            {showTypes && <i data-kind={record.type || 'falta'} aria-hidden="true" />}
-                            <span><b>{nameOf(record)}</b><small>{showTypes ? `${ABSENCE_LABELS[record.type] || 'Ausência'} · ` : ''}{absenceDayTime(record, day.date)}</small></span>
+                            {showTypes && <i data-kind={kindOf(record)} aria-hidden="true" />}
+                            <span><b>{nameOf(record)}</b><small>{showTypes ? `${absenceLabel(record)} · ` : ''}{absenceDayTime(record, day.date)}</small></span>
                           </li>
                         ))}
                         {day.records.length > shown.length && <li className="is-more">e mais {day.records.length - shown.length}</li>}

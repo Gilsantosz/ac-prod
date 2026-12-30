@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { newDailyReport } from './manualDailyReport';
+import { buildManualReportText, newDailyReport } from './manualDailyReport';
 import { applyManualProductionImport, automaticManualImportIssue, missingManualProductionImport, parseManualProductionSource } from './manualProductionImport';
 
 import { cristianoExcerpt, jaderGroupedAbsences } from '../test/fixtures/manualProductionReport';
 const base = () => newDailyReport('2026-10-19', [{ id: 'emb', name: 'Embalagem' }]);
 const parse = text => parseManualProductionSource(text, { rows: base().rows });
 
+describe('absences written by the system itself', () => {
+  it('reads back late arrivals and time bank absences with the kind, the hours and the count', () => {
+    const row = (name, shift, occurrence) => ({ id: name, source: 'hr_absence', source_refs: [{ id: `origin-${name}`, revision: 1 }], name, cell_name: 'Corte', shift, type: 'registered', occurrences: [occurrence] });
+    const text = buildManualReportText({ ...newDailyReport('2026-12-22'), absences: [
+      row('Ana Exemplo', '1º Turno', { kind: 'falta', time_bank: 480 }), row('Bruno Exemplo', '2º Turno', { kind: 'atraso', from: '14:15', until: '15:30', minutes: 75 }),
+      row('Carla Exemplo', '1º Turno', { kind: 'parcial', from: '10:00', until: '11:00', minutes: 60, time_bank: 60 })] });
+    expect(text).toContain('  Banco de horas: turno inteiro (8h)\n');
+    const analysis = parse(text);
+    expect(analysis.errors).toEqual([]);
+    expect(analysis.absences.map(item => [item.name, item.type, item.hours, item.reason])).toEqual([
+      ['Ana Exemplo', 'falta', '', 'Banco de horas: turno inteiro'], ['Bruno Exemplo', 'parcial', '1.25', 'Atraso: chegou às 15:30'], ['Carla Exemplo', 'parcial', '1', 'Banco de horas: das 10:00 às 11:00']]);
+  });
+  it('explains that a lot report brings nothing to import', () => {
+    expect(parse('📦 *RELATÓRIO DO LOTE*\n▪️ *Lote 90001*\n  Andamento: 12,5%').errors.join(' ')).toContain('Este é o relatório do lote');
+  });
+});
 describe('empty absenteeism in imported operator reports', () => {
   it('accepts the exact zero-absence block that blocked Cristiano’s report', () => {
     const analysis = parse(cristianoExcerpt);

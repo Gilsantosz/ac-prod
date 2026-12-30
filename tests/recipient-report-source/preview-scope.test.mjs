@@ -42,6 +42,7 @@ test('daily preview uses the recipient-scoped absence source and preserves the g
   // e os lotes que rodaram nas células e nos turnos autorizados.
   if (name === 'report_recipient_manual_source_v3') return { data: { id: 'manual', absenceDetails: true, report: { rows: [] },
    lots: [{ code: 'L-100', cells: [{ cell: 'Corte', shifts: ['1º Turno'] }], planned: 200, completed: 50, percent: 31.5, customers: 3, orders: 7, started_on: '2026-11-10', completed_on: null, status: 'in_progress' }],
+   productionLots: [{ code: 'L-100', stages: [{ stage_code: 'cut', required_pieces: 200, completed_pieces: 50 }] }, { code: 'L-999' }], lotStages: true,
    absences: [
    { name: 'Pessoa permitida', reason: 'Motivo registrado', type: 'falta', cell_id: 'cut', cell_name: 'Corte', shift: '1º Turno' },
    { name: 'Pessoa afastada', reason: 'Licença registrada', type: 'afastamento', cell_id: 'cut', cell_name: 'Corte', shift: '1º Turno', started_on: '2026-11-01', ended_on: '2027-01-10' },
@@ -56,7 +57,9 @@ test('daily preview uses the recipient-scoped absence source and preserves the g
  assert.equal(result.hasProduction, true); assert.equal(result.includeGoals, true);
  assert.match(result.text, /Pessoa permitida/); assert.match(result.text, /Motivo registrado/); assert.match(result.text, /PRODUÇÃO E METAS POR CÉLULA/);
  assert.match(result.text, /🟠 \*AFASTAMENTOS\* — 1 pessoa\n▪️ \*Pessoa afastada\*\n  Corte · 1º Turno\n  Motivo: Licença registrada\n  Retorno: 10\/01\/2027/);
- assert.match(result.text, /📦 \*LOTES EM OPERAÇÃO\* — 1 lote\n▪️ \*Lote L-100\*\n  Leitura no turno: Corte\n  Andamento: 31,5%\n  Peças concluídas: 50 de 200\n  Clientes: 3 · Pedidos: 7\n  Início: 10\/11\/2026/);
+ // Lote selecionado no relatório: entra o andamento; o que a pessoa não recebe (L-999) não é citado.
+ assert.match(result.text, /📦 \*ANDAMENTO DO LOTE\*\n▪️ \*Lote L-100\*\n  Andamento: 31,5%\n  Produzidas: 50 de 200 peças\n  Faltam: 150 peças/);
+ assert.doesNotMatch(result.text, /L-999/); assert.equal(result.text.match(/METAS/g).length, 1);
  assert.deepEqual(calls.find(call => call.name === 'report_recipient_manual_source_v3').args, {
   p_actor: 'actor', p_sector: 'sector', p_profile: null, p_contact: 'contact', p_date: '2026-11-16', p_cells: ['Corte'], p_shifts: ['1º Turno'],
  });

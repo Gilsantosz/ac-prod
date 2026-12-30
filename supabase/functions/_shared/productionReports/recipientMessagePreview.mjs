@@ -54,7 +54,8 @@ export function recipientMessagePreview(snapshot, saved, cells, selectedType, { 
   if (typeof includeGoals !== 'boolean') throw new Error('REPORT_CONFIGURATION_INVALID');
   const reportType = recipientReportType(selectedType);
   if (reportType === 'daily_production') {
-    const message = attachManualDeliveryMessage(snapshot, saved, cells);
+    // Com "metas por célula" ligado o bloco completo já vai no fim: as metas curtas do lote não se repetem.
+    const message = attachManualDeliveryMessage(snapshot, saved, cells, { goals: !includeGoals });
     const goals = includeGoals && message.hasRecordedProduction
       ? recipientMessagePreview(snapshot, null, cells, 'production_goals') : null;
     return { reportType, includeGoals, text: goals ? `${message.manualMessageText}\n\n${goals.text}` : message.manualMessageText,
