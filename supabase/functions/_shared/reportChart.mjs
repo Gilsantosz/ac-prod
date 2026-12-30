@@ -1,3 +1,4 @@
+import { plainCellName } from './productionReports/cellNames.js';
 import * as PImage from 'pureimage';
 import { Buffer } from 'node:buffer';
 import { Writable, Readable } from 'node:stream';
@@ -11,7 +12,7 @@ export const REPORT_CHART_VERSION = 'production-goals-chart-v1';
 export const REPORT_CHART_DESIGN = 'daily-summary-dashboard-v4';
 const ROWS_PER_PAGE = 8, MAX_PAGES = 4, WIDTH = 1000;
 const number = value => value == null ? 'sem base' : Number(value).toLocaleString('pt-BR', {maximumFractionDigits:3});
-const label = value => String(value ?? '').replace(/[\r\n\t]/g, ' ').slice(0, 120);
+const label = value => String(plainCellName(value) ?? '').replace(/[\r\n\t]/g, ' ').slice(0, 120);
 let fontReady;
 let logoReady;
 async function loadLogo() {

@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -28,7 +29,7 @@ export async function exportOccurrencesPdf(occurrences, dateStr, filterCell, fil
 
   const [yyyy, mm, dd] = dateStr.split('-');
   const niceDate = `${dd}/${mm}/${yyyy}`;
-  const cellLabel = filterCell === 'all' ? 'Todas as células' : filterCell;
+  const cellLabel = filterCell === 'all' ? 'Todas as células' : plainCellName(filterCell);
   const shiftLabel = filterShift === 'all' ? 'Todos os turnos' : filterShift;
   const totalDowntime = filtered.reduce((s, o) => s + (Number(o.downtime) || 0), 0);
   const formattedTotalDowntime = formatDuration(totalDowntime);
@@ -111,7 +112,7 @@ export async function exportOccurrencesPdf(occurrences, dateStr, filterCell, fil
       }
 
       doc.text(String(o.shift || '-'), xs[0], y);
-      doc.text(String(o.cell || '-'), xs[1], y);
+      doc.text(String(plainCellName(o.cell) || '-'), xs[1], y);
       doc.text(String(o.reason || '-').slice(0, 35), xs[2], y);
       doc.text(formatDuration(o.downtime), xs[3], y);
       doc.text(String(o.operator || '-').slice(0, 20), xs[4], y);

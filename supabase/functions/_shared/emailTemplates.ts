@@ -1,5 +1,7 @@
+import { plainCellName } from './productionReports/cellNames.js';
+
 function escapeHtml(value: unknown) {
-  return String(value ?? '').replace(
+  return String(plainCellName(value) ?? '').replace(
     /[&<>"']/g,
     (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char),
   );

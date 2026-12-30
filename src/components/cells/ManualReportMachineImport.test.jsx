@@ -20,8 +20,13 @@ describe('máquinas do relatório manual na tela de células', () => {
   });
 
   it('sem permissão mostra a lista sem botão de cadastro', () => {
-    render(<ManualReportMachineImport cells={cells} machines={[]} canEdit={false} createMachine={vi.fn()} />);
+    render(<ManualReportMachineImport cells={cells} machines={[{ id: 'h1', name: 'Homag 1', cell_name: 'Bordo' }]} canEdit={false} createMachine={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Cadastrar/ })).toBeNull();
     expect(screen.getByText(/ainda não estão no cadastro/)).toBeVisible();
+  });
+
+  it('setor que não tem as máquinas do LSM não recebe a sugestão', () => {
+    const { container } = render(<ManualReportMachineImport cells={[{ id: 'c', name: 'Coladeira' }]} machines={[{ id: 'x', name: 'Coladeira 01', cell_name: 'Coladeira' }]} canEdit createMachine={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

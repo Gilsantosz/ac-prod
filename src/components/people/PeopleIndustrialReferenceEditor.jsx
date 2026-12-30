@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -31,7 +32,7 @@ export default function PeopleIndustrialReferenceEditor({ category, row, onSave,
         patch.goal_distribution=form.goal_distribution || 'collective';
         patch.production_basis=form.production_basis || 'labor';
         if(patch.production_basis==='team') {
-          patch.reference_team_size=Number(form.reference_team_size??(selectedCell?.name==='Embalagem'?9:form.equipeideal));
+          patch.reference_team_size=Number(form.reference_team_size??(plainCellName(selectedCell?.name)==='Embalagem'?9:form.equipeideal));
           patch.team_rate_per_hour=form.team_rate_per_hour===''||form.team_rate_per_hour==null?null:Number(form.team_rate_per_hour);
         }
       }
@@ -52,7 +53,7 @@ export default function PeopleIndustrialReferenceEditor({ category, row, onSave,
       <label>Distribuição da meta<select aria-label="Distribuição da meta" className="people-field" value={form.goal_distribution||'collective'} onChange={e=>set('goal_distribution',e.target.value)}><option value="collective">Meta coletiva da célula</option><option value="equal">Dividir a meta igualmente entre os participantes</option></select></label>
       <label>Como a célula produz<select aria-label="Como a célula produz" className="people-field" value={form.production_basis || 'labor'} onChange={e=>set('production_basis',e.target.value)}><option value="labor">Taxa por hora de trabalho (pessoa-h)</option><option value="team">Produção conjunta da equipe</option></select></label>
       {form.production_basis==='team'&&<>
-        <label>Equipe de referência<input aria-label="Equipe de referência do grupo" className="people-field" type="number" min="1" step="1" required value={form.reference_team_size??(selectedCell?.name==='Embalagem'?9:form.equipeideal)??''} onChange={e=>set('reference_team_size',e.target.value)}/></label>
+        <label>Equipe de referência<input aria-label="Equipe de referência do grupo" className="people-field" type="number" min="1" step="1" required value={form.reference_team_size??(plainCellName(selectedCell?.name)==='Embalagem'?9:form.equipeideal)??''} onChange={e=>set('reference_team_size',e.target.value)}/></label>
         <label>Produção por hora da equipe<input aria-label="Produção por hora da equipe" className="people-field" type="number" min="0" step="any" required value={form.team_rate_per_hour??''} onChange={e=>set('team_rate_per_hour',e.target.value)}/></label>
         <p className="text-xs text-muted-foreground sm:col-span-2">A taxa é da equipe inteira. O sistema não divide as peças entre os membros nem aumenta a capacidade automaticamente ao adicionar uma pessoa. A previsão diária usa o modelo por composição da equipe e as jornadas registradas.</p>
       </>}

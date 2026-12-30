@@ -82,3 +82,42 @@ describe('relatório manual ligado às máquinas cadastradas', () => {
   });
 });
 
+describe('relatório manual de um setor com as próprias máquinas', () => {
+  const csCells = [{ id: 'col', name: 'Coladeira' }, { id: 'cut', name: 'Corte ‹CS›' }, { id: 'emb', name: 'Embalagem ‹CS›' }];
+  const csMachines = [{ id: '00000000-0000-4000-8000-000000000001', name: 'Seccionadora 01', cell_name: 'Corte ‹CS›', metric_unit: 'chapas' },
+    { id: '00000000-0000-4000-8000-000000000002', name: 'Coladeira 01', cell_name: 'Coladeira', metric_unit: 'metros' },
+    { id: '00000000-0000-4000-8000-000000000003', name: 'Embalagem de Capas', cell_name: 'Embalagem ‹CS›', metric_unit: 'volumes' }];
+  const person = { employee_id: 'e1', name: 'Pessoa de Teste', cell_name: 'Embalagem ‹CS›', cells: ['Embalagem ‹CS›'], shift: '1º Turno' };
+  const answer = (extra) => async (args) => ({ sector_id: 'cs', date: args.date, revision: args.report ? 1 : 0, report: args.report || null, can_write: true, fixed_rows: false,
+    cells: csCells, machines: csMachines, people: [person], leaves: [], preferences: {}, supervisors: [], supervisor_defaults: {}, ...extra });
+
+  it('mostra só as máquinas do setor, sem a marca interna, e grava na célula certa', async () => {
+    mocks.goals = []; mocks.command.mockImplementation(answer());
+    const { container } = renderPanel();
+    const cut = await screen.findByLabelText('Seccionadora 01 · Corte');
+    expect(screen.getByLabelText('Coladeira 01 · Coladeira')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Homag 1 · Coladeira')).toBeNull();
+    expect(screen.queryByText('Padrão da Linha Evidência')).toBeNull();
+    expect(container.textContent).not.toContain('‹');
+    const areas = [...screen.getByLabelText('Célula das ausências').options].map((option) => option.textContent);
+    expect(areas).toEqual(['Todas as células e áreas', 'Coladeira', 'Corte', 'Embalagem']);
+    fireEvent.change(cut, { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText('Embalagem de Capas · 1º Turno'), { target: { value: '35' } });
+    fireEvent.click(screen.getByLabelText('Pessoa de Teste'));
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar selecionados (1)' }));
+    fireEvent.change(screen.getByLabelText('Justificativa de Pessoa de Teste'), { target: { value: 'Sem justificativa' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar / atualizar relatório' }));
+    await waitFor(() => expect(mocks.command.mock.calls.some(([args]) => args.report)).toBe(true));
+    const saved = mocks.command.mock.calls.find(([args]) => args.report)[0].report;
+    expect(saved.rows).toHaveLength(3);
+    expect(saved.rows.find((row) => row.label === 'Seccionadora 01')).toMatchObject({ cell_id: 'cut', machine_id: csMachines[0].id, unit: 'sheets', values: { '1º Turno': '120' } });
+    expect(saved.absences).toEqual([expect.objectContaining({ name: 'Pessoa de Teste', cell_name: 'Embalagem ‹CS›', type: 'falta' })]);
+  });
+
+  it('sem célula cadastrada, explica onde cadastrar em vez de mostrar as máquinas do LSM', async () => {
+    mocks.goals = []; mocks.command.mockImplementation(answer({ cells: [], machines: [], people: [] }));
+    renderPanel();
+    expect(await screen.findByText(/ainda não tem célula ou máquina cadastrada/)).toBeInTheDocument();
+    expect(screen.queryByText('Homag 1')).toBeNull();
+  });
+});

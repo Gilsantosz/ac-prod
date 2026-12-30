@@ -1,4 +1,5 @@
 // Central do Turno: leitura e regras puras de consolidação para supervisores.
+import { plainCellName } from '@/lib/cellNames';
 import { flowStageRank } from '@/lib/flowTotals';
 import { supabase } from '@/lib/supabaseClient';
 import { alertKind } from '@/lib/mesAlertsDashboard';
@@ -147,7 +148,7 @@ export const ROUTE_STAGES = [
   { code: 'separation', label: 'Separação' }, { code: 'packaging', label: 'Embalagem' },
 ];
 const STAGE_ALIASES = {
-  cut: 'cut', corte: 'cut', edge: 'edge', bordo: 'edge', borda: 'edge', drill: 'drill', furacao: 'drill', furadeira: 'drill',
+  cut: 'cut', corte: 'cut', edge: 'edge', bordo: 'edge', borda: 'edge', coladeira: 'edge', drill: 'drill', furacao: 'drill', furadeira: 'drill',
   cnc: 'cnc', usinagem: 'cnc', 'usinagem cnc': 'cnc', joinery: 'joinery', marcenaria: 'joinery',
   separation: 'separation', separacao: 'separation', packaging: 'packaging', embalagem: 'packaging',
 };
@@ -155,7 +156,7 @@ const plain = value => String(value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, 
 const sameText = (a, b) => plain(a) === plain(b);
 
 /** Etapa do roteiro correspondente a uma célula (Borda/Bordo, Usinagem/Usinagem CNC…); null quando a célula não é etapa do roteiro. */
-export const stageCodeForCell = cell => STAGE_ALIASES[plain(cell)] || null;
+export const stageCodeForCell = cell => STAGE_ALIASES[plain(plainCellName(cell))] || null;
 
 /** Posição da célula no fluxo, para listar as etapas na ordem da peça. A montagem de módulo não é etapa do
  * roteiro do PCP, mas acontece entre a separação e a embalagem; o que não se reconhece vai para o fim. */

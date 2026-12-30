@@ -1,3 +1,4 @@
+import { shownCellText } from '@/lib/cellNames';
 import RecordDateInput from '@/components/records/RecordDateInput';
 import '@/styles/workspace-civil-dates.css';
 import { ReferencePageHeader } from '@/components/design/ReferencePage';
@@ -512,7 +513,7 @@ export default function QualityPage({ initialTab = 'pareto' }) {
                     <ComposedChart data={metrics.byCellData} layout="vertical" margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                       <XAxis type="number" tick={{ fontSize: 10 }} allowDecimals={false} />
-                      <YAxis dataKey="cell" type="category" tick={{ fontSize: 10 }} width={80} />
+                      <YAxis dataKey="cell" type="category" tickFormatter={shownCellText} tick={{ fontSize: 10 }} width={80} />
                       <Tooltip contentStyle={{ background: 'hsl(var(--card) / 0.92)', backdropFilter: 'blur(8px)', border: '1px solid hsl(var(--border) / 0.7)', borderRadius: '12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }} />
                       <Bar shape={<GradientBarShape />} dataKey="defects" name="Defeitos" fill="#8b5cf6" radius={[0, 6, 6, 0]}>
                         <LabelList dataKey="defects" position="right" style={{ fontSize: '10px', fontWeight: 'bold', fill: '#8b5cf6' }} />

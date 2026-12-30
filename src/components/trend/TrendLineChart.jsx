@@ -1,3 +1,4 @@
+import { shownCellText } from '@/lib/cellNames';
 import { useId } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import ChartGradientStops from '@/components/ui/ChartGradientStops';
@@ -24,12 +25,13 @@ export default function TrendLineChart({ title, icon: Icon, data, cells, unit = 
             <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="#94a3b8" />
             <YAxis width={58} tick={{ fontSize: 11 }} stroke="#94a3b8" tickFormatter={value => `${Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}${unit === '%' ? '%' : ''}`} />
             <Tooltip itemStyle={{ color: 'hsl(var(--foreground))' }} contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, color: 'hsl(var(--foreground))' }} formatter={(v) => (v == null ? '—' : `${v}${unit}`)} labelFormatter={(d) => `Dia ${d}`} />
-            <Legend wrapperStyle={{ fontSize: 12 }} payload={cells.map((cell, index) => ({ id: cell, value: cell, type: 'line', color: COLORS[index % COLORS.length] }))} />
+            <Legend wrapperStyle={{ fontSize: 12 }} payload={cells.map((cell, index) => ({ id: cell, value: shownCellText(cell), type: 'line', color: COLORS[index % COLORS.length] }))} />
             {cells.map((cell, i) => (
               <Line
                 key={cell}
                 type="monotone"
                 dataKey={cell}
+                name={shownCellText(cell)}
                 stroke={`url(#${id}-${i})`}
                 strokeWidth={2}
                 dot={false}

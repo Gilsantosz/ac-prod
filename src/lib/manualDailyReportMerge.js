@@ -1,4 +1,5 @@
-import { hydrateDailyReport, REPORT_SHIFTS, validateDailyReport } from './manualDailyReport';
+import { REPORT_SHIFTS, validateDailyReport } from './manualDailyReport';
+import { openDailyReport } from './manualReportMachines';
 
 const object = value => value != null && typeof value === 'object' && !Array.isArray(value);
 function equal(a, b) {
@@ -66,5 +67,5 @@ export function mergeDailyReport(base, local, remote) {
   return validateDailyReport(merged);
 }
 export function mergeDailyReportSnapshot(base, local, data) {
-  return mergeDailyReport(base, local, hydrateDailyReport(local.date, data));
+  return mergeDailyReport(base, local, openDailyReport(local.date, data));
 }

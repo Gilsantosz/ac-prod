@@ -1,3 +1,4 @@
+import { plainCellRows } from '@/lib/cellNames';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -36,7 +37,7 @@ export function exportCSV(entries, filename = 'relatorio-producao.csv', meta = {
       { label: 'Refugo', value: `${scrapRate(totalScrap, totalProduced)}%` },
     ],
     columns: COLS,
-    rows: entries,
+    rows: plainCellRows(entries),
   });
 
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
@@ -53,7 +54,7 @@ function writeTable(doc, entries, startY) {
   y += 7;
 
   doc.setTextColor(40);
-  entries.forEach((e) => {
+  plainCellRows(entries).forEach((e) => {
     if (y > 285) {
       doc.addPage();
       y = 20;

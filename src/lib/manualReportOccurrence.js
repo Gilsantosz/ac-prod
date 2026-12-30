@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { supabase } from '@/lib/supabaseClient';
 
 export const MANUAL_NOTES_REASON = 'Observação do relatório manual';
@@ -7,7 +8,7 @@ export const MANUAL_NOTES_REASON = 'Observação do relatório manual';
 export function withNotesOccurrence(report, notes, cells = []) {
   const current = report.notesOccurrence;
   if (current?.id || !String(notes || '').trim()) return { ...report, notes };
-  const cell = cells.find((item) => item.name === 'Embalagem')?.name || cells[0]?.name || '';
+  const cell = cells.find((item) => plainCellName(item.name) === 'Embalagem')?.name || cells[0]?.name || '';
   return { ...report, notes, notesOccurrence: cell ? { id: crypto.randomUUID(), cell } : undefined };
 }
 

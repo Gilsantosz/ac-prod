@@ -1,7 +1,8 @@
 import { newDailyReport } from '@/lib/manualDailyReport';
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-import { manualReportMachineCandidates, machineForReportRow, linkReportMachines, reportUnitForMachine, withRegisteredMachines } from './manualReportMachines';
+import { manualReportMachineCandidates, machineForReportRow, linkReportMachines, openDailyReport, reportUnitForMachine, withRegisteredMachines } from './manualReportMachines';
+import { REPORT_FIELDS, buildManualReportText } from '@/lib/manualDailyReport';
 import { machineDayGoal } from './machineGoals';
 
 const cells = [{ id: 'bordo', name: 'Bordo' }, { id: 'corte', name: 'Corte' }, { id: 'usi', name: 'Usinagem CNC' }, { id: 'emb', name: 'Embalagem' }];
@@ -13,6 +14,8 @@ describe('máquinas do relatório manual no cadastro', () => {
     expect(list.find((item) => item.name === 'Rover A')).toMatchObject({ cell_name: 'Usinagem CNC', metric_unit: 'peças' });
     expect(list.some((item) => item.cell_name === 'Embalagem' || /Sobra/.test(item.name))).toBe(false);
     expect(manualReportMachineCandidates([{ id: 'x', name: 'Outra', active: true }], [])).toEqual([]);
+    // Setor sem nenhuma dessas máquinas (CS): a lista fixa do LSM não é oferecida.
+    expect(manualReportMachineCandidates([{ id: 'c', name: 'Corte ‹CS›' }, { id: 'd', name: 'Coladeira' }], [{ id: 's', name: 'Seccionadora 01', cell_name: 'Corte ‹CS›' }])).toEqual([]);
   });
 
   it('liga linha e máquina pelo nome na mesma célula e preserva vínculo existente', () => {
@@ -90,5 +93,50 @@ describe('máquinas cadastradas entram sozinhas no relatório novo', () => {
     expect(report.rows.some(row => row.key.startsWith('custom-'))).toBe(false);
     // Repetir não duplica.
     expect(withRegisteredMachines(next, cells, machines)).toBe(next);
+  });
+});
+
+describe('setor sem a lista fixa do LSM', () => {
+  const cells = [{ id: 'col', name: 'Coladeira' }, { id: 'cut', name: 'Corte ‹CS›' }, { id: 'emb', name: 'Embalagem ‹CS›' }];
+  const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const machines = [
+    ...Array.from({ length: 13 }, (_, i) => ({ id: uuid(i + 1), name: `Coladeira ${String(i + 1).padStart(2, '0')}`, cell_name: 'Coladeira', metric_unit: 'metros' })),
+    ...Array.from({ length: 15 }, (_, i) => ({ id: uuid(i + 21), name: `Seccionadora ${String(i + 1).padStart(2, '0')}`, cell_name: 'Corte ‹CS›', metric_unit: 'chapas' })),
+    { id: uuid(50), name: 'Embalagem de Capas', cell_name: 'Embalagem ‹CS›', metric_unit: 'volumes' },
+  ];
+  const data = { report: null, fixed_rows: false, cells, machines, supervisor_defaults: { '1º Turno': 'Responsável do Turno' }, leaves: [] };
+
+  it('abre com as máquinas do próprio setor, na ordem do fluxo, e nenhuma do LSM', () => {
+    const report = openDailyReport('2026-12-30', data);
+    expect(report.rows).toHaveLength(29);
+    expect([...new Set(report.rows.map(row => row.section))]).toEqual(['Corte', 'Coladeira', 'Embalagem']);
+    expect(report.rows[0]).toMatchObject({ label: 'Seccionadora 01', unit: 'sheets', cell_id: 'cut', machine_id: uuid(21) });
+    expect(report.rows.at(-1)).toMatchObject({ label: 'Embalagem de Capas', unit: 'volumes', section: 'Embalagem' });
+    expect(report.rows.every(row => /^custom-[0-9a-f-]{36}$/.test(row.key))).toBe(true);
+    expect(report.rows.some(row => REPORT_FIELDS.some(field => field.key === row.key || field.label === row.label))).toBe(false);
+    expect(report.supervisors['1º Turno']).toBe('Responsável do Turno');
+  });
+
+  it('célula sem máquina recebe uma linha única; setor sem célula abre vazio', () => {
+    const only = openDailyReport('2026-12-30', { ...data, machines: machines.slice(0, 13) });
+    expect(only.rows.filter(row => row.cell_id === 'cut')).toEqual([expect.objectContaining({ label: 'Corte', section: 'Corte', unit: 'sheets', machine_id: null })]);
+    expect(openDailyReport('2026-12-30', { ...data, cells: [], machines: [] }).rows).toEqual([]);
+  });
+
+  it('o LSM, e o servidor que ainda não informa a regra, continuam com as linhas fixas', () => {
+    for (const fixed_rows of [true, undefined]) {
+      const report = openDailyReport('2026-12-30', { report: null, fixed_rows, cells: [{ id: 'bordo', name: 'Bordo' }], machines: [], leaves: [] });
+      expect(report.rows).toHaveLength(REPORT_FIELDS.length);
+    }
+  });
+
+  it('a mensagem sai com os nomes que a pessoa conhece', () => {
+    const report = openDailyReport('2026-12-30', data);
+    report.rows[0].values = { '1º Turno': '42' };
+    report.absences = [{ id: 'a', name: 'Pessoa de Teste', cell_name: 'Embalagem ‹CS›', shift: '1º Turno', type: 'falta', reason: 'Sem justificativa' }];
+    const text = buildManualReportText(report, { sectorName: 'CS', layout: 'cells', cells });
+    expect(text).toContain('Corte');
+    expect(text).toContain('Embalagem');
+    expect(text).not.toContain('‹');
   });
 });

@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { useState, useEffect, useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,7 +26,7 @@ export default function CellForm({ onSubmit, saving, editing, onCancel, capacity
   const set = (k, v) => setData((d) => ({ ...d, [k]: v }));
 
   useEffect(() => {
-    if (editing) setData({ ...empty, ...editing });
+    if (editing) setData({ ...empty, ...editing, name: plainCellName(editing.name) });
     else setData(empty);
   }, [editing]);
 

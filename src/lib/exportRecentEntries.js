@@ -1,3 +1,4 @@
+import { plainCellRows } from '@/lib/cellNames';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import { efficiency, sumBy } from '@/lib/productionMetrics';
@@ -23,7 +24,8 @@ const COLS = [
   { key: 'scrap', label: 'Refugo' },
 ];
 
-export function exportRecentEntriesCSV(entries, filterLabel = 'Todos') {
+export function exportRecentEntriesCSV(sourceEntries, filterLabel = 'Todos') {
+  const entries = plainCellRows(sourceEntries);
   const totalProduced = sumBy(entries, 'produced');
   const totalTarget = sumBy(entries, 'target');
   const totalScrap = sumBy(entries, 'scrap');
@@ -58,7 +60,8 @@ export function exportRecentEntriesCSV(entries, filterLabel = 'Todos') {
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `historico-apontamentos-${timestamp}.csv`);
 }
 
-export async function exportRecentEntriesPDF(entries, filterLabel = 'Todos') {
+export async function exportRecentEntriesPDF(sourceEntries, filterLabel = 'Todos') {
+  const entries = plainCellRows(sourceEntries);
   const assertExportWorkspace = beginWorkspaceExport();
   // Configura paisagem (landscape)
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });

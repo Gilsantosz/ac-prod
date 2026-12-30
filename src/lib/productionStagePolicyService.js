@@ -1,8 +1,9 @@
+import { plainCellName } from '@/lib/cellNames';
 import { supabase } from '@/lib/supabaseClient';
 
 const STAGE_ALIASES = Object.freeze({
   cut: ['cut', 'corte', 'cutting'],
-  edge: ['edge', 'borda', 'bordo', 'edging'],
+  edge: ['edge', 'borda', 'bordo', 'coladeira', 'edging'],
   drill: ['drill', 'drilling', 'fura', 'furacao', 'furadeira'],
   cnc: ['cnc', 'usinagem', 'usinagemcnc'],
   joinery: ['joinery', 'marcenaria'],
@@ -12,7 +13,7 @@ const STAGE_ALIASES = Object.freeze({
 });
 
 export function normalizeProductionName(value) {
-  return String(value || '')
+  return String(plainCellName(value) || '')
     .trim()
     .replace(/\s+/g, ' ')
     .toLowerCase()

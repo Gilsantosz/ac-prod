@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 // Gera PDF e Excel do Resumo Diário com KPIs, matriz por célula/turno e tabelas por unidade.
 import { jsPDF } from 'jspdf';
@@ -84,8 +85,8 @@ export async function exportDailySummaryPdf({ date, period, shift, cell, summary
     : (shift === 'all' ? 'Todos' : shift);
 
   const cellStr = Array.isArray(cell)
-    ? (cell.length === 0 ? 'Todas' : cell.join(', '))
-    : (cell === 'all' ? 'Todas' : cell);
+    ? (cell.length === 0 ? 'Todas' : plainCellName(cell.join(', ')))
+    : (cell === 'all' ? 'Todas' : plainCellName(cell));
   const reportPeriod = resolveReportPeriod(date, period);
   const includeDailyOee = reportPeriod.from === reportPeriod.to;
 
@@ -195,7 +196,7 @@ export async function exportDailySummaryPdf({ date, period, shift, cell, summary
       const isGoalMet = targetVal > 0 ? realizedVal >= targetVal : (eff >= 100);
 
       const vals = [
-        String(r.cell || '-'),
+        String(plainCellName(r.cell) || '-'),
         String(r.shift || '-'),
         String(r.unitLabel || '-'),
         fmt(targetVal),
@@ -284,7 +285,7 @@ export async function exportDailySummaryPdf({ date, period, shift, cell, summary
       const isGoalMet = targetVal > 0 ? realizedVal >= targetVal : (eff >= 100);
 
       const vals = [
-        String(r[keyField]),
+        String(plainCellName(r[keyField])),
         r.unitLabel || '-',
         fmt(targetVal),
         fmt(realizedVal),

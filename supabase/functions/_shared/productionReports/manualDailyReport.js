@@ -1,4 +1,5 @@
 // Fields ported from the validated LSM production HTML; no vacation application is embedded.
+import { plainCellName } from './cellNames.js';
 import { countsInUnitTotal, finalPiecesStage } from './flowTotals.js';
 
 export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
@@ -152,7 +153,11 @@ export function hydrateDailyReport(date, data) {
     return late.length ? { ...data.report, absences: [...(data.report.absences || []), ...late] } : data.report;
   }
   const defaults = { ...data.preferences, supervisors: { ...data.preferences?.supervisors, ...data.supervisor_defaults } };
-  return { ...newDailyReport(date, data.cells || [], defaults), absences: [...(data.leaves || []), ...(data.registered_absences?.rows || [])] };
+  const next = newDailyReport(date, data.cells || [], defaults);
+  // As linhas fixas são as máquinas do LSM. Nos outros setores (fixed_rows = false) o relatório começa sem
+  // elas e recebe só as máquinas cadastradas no próprio setor (openDailyReport).
+  if (data.fixed_rows === false) next.rows = [];
+  return { ...next, absences: [...(data.leaves || []), ...(data.registered_absences?.rows || [])] };
 }
 // A document scope never edits the saved daily quantities or another shift.
 export function manualReportDocument(report, { messageMode = 'day', shift = report.shift } = {}) {
@@ -466,5 +471,5 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
   if (report.evidencePattern?.trim() && report.evidencePattern.trim()!=='0') lines.push(`🟣 Linha Evidência · Padrão: ${report.evidencePattern}`);
   if (report.atrLots?.trim() && report.atrLots.trim()!=='0') lines.push(`📋 ATR · Lotes em operação: ${report.atrLots}`);
   if (report.notes?.trim() && report.notes.trim()!=='0') lines.push(`📝 Observações: ${report.notes}`);
-  return lines.join('\n').trim();
+  return plainCellName(lines.join('\n').trim());
 }

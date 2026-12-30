@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Factory, Gauge, Target, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -157,7 +158,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
     if (!canEdit) return;
     const name = form.name.trim();
     if (!cell || !name) return toast.error('Escolha a célula e informe a máquina ou o posto.');
-    if (twin) return toast.error(`${twin.name} já está cadastrada em ${cell.name}. Abra esse cadastro ou use outro nome.`);
+    if (twin) return toast.error(`${twin.name} já está cadastrada em ${plainCellName(cell.name)}. Abra esse cadastro ou use outro nome.`);
     const numbers = { nominal: Number(form.nominal), real: Number(form.real), target: Number(form.target) };
     const anyCapacity = [form.nominal, form.real, form.target].some((value) => value !== '');
     if (form.target !== '' && !(numbers.target >= 0)) return toast.error('A meta por hora não pode ser negativa.');
@@ -195,7 +196,7 @@ export default function MachineDialog({ open, onOpenChange, machine = null, defa
         return;
       }
       const entered = teamChange.add.length ? ` Equipe: ${teamChange.add.length} ${teamChange.add.length === 1 ? 'pessoa' : 'pessoas'}.` : '';
-      toast.success(`${machine ? `${name} atualizada.` : `${name} cadastrada em ${cell.name}.`}${entered}`);
+      toast.success(`${machine ? `${name} atualizada.` : `${name} cadastrada em ${plainCellName(cell.name)}.`}${entered}`);
       onOpenChange(false);
       await onSaved?.({ team: teamChanged > 0, cell: cell.id });
     } catch (error) {

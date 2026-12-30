@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { allocationPlanningPreview, planningShiftLabel, savedPlanningWarnings } from "@/lib/peopleAllocationPlanning";
 import { Save, Loader2, X, Check } from "lucide-react";
@@ -289,7 +290,7 @@ export default function PeopleRecordEditor({
         ...(allocation
           ? { cell_id: allocation.cell_id, shift: planningShiftLabel(allocation.shift) }
           : {}),
-        ...(entity==='capacity_model'&&key==='cell_id'&&!record&&getWorkspaceContext()?.cells?.find(cell=>cell.id===value)?.name==='Embalagem'&&!previous.rate_per_labor_hour
+        ...(entity==='capacity_model'&&key==='cell_id'&&!record&&plainCellName(getWorkspaceContext()?.cells?.find(cell=>cell.id===value)?.name)==='Embalagem'&&!previous.rate_per_labor_hour
           ? {model_type:'team_curve',min_staff:9,team_curve:JSON.stringify([{staff:9,capacity:''}])}:{}),
       };
     });
