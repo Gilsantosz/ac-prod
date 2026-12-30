@@ -1,3 +1,4 @@
+import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import {
   claimCollectionEventsForTransport,
   getCollectionEvent,
@@ -167,6 +168,7 @@ export async function flushCollectionMicroBatchQueue(processBatchFn, opts = {}) 
     onResult,
   } = opts;
   const safeBatchSize = clampBatchSize(batchSize);
+  const openSector = sectorRuntime.snapshot().context?.id;
   const pending = await getPendingCollectionEvents({
     eventKind,
     limit: safeBatchSize * COLLECTION_MICRO_BATCH_MAX_BATCHES_PER_FLUSH + 1,
@@ -180,11 +182,11 @@ export async function flushCollectionMicroBatchQueue(processBatchFn, opts = {}) 
   let synced = 0;
   let errors = 0;
 
-  for (const plannedBatch of batches) {
+  const sendBatch = async (plannedBatch) => {
     // One atomic IDB transaction for the whole claim; other tabs can no longer
     // claim a stale snapshot or overwrite a Broadcast that finalized first.
     const batch = await claimCollectionEventsForTransport(plannedBatch);
-    if (!batch.length) continue;
+    if (!batch.length) return;
     const eventsById = new Map(
       batch.map((event) => [event.client_event_id, event]),
     );
@@ -293,7 +295,7 @@ export async function flushCollectionMicroBatchQueue(processBatchFn, opts = {}) 
         });
       }
       notifyCollectionQueueChange();
-      continue;
+      return;
     }
 
     const byClientEventId = new Map(
@@ -398,6 +400,18 @@ export async function flushCollectionMicroBatchQueue(processBatchFn, opts = {}) 
       });
     }
     notifyCollectionQueueChange();
+  };
+
+  for (const plannedBatch of batches) {
+    // Cada lote segura a troca de setor até terminar. Se ela já começou, o resto espera o setor de origem reabrir.
+    let hold;
+    try { hold = sectorRuntime.beginLocalWrite(); } catch { break; }
+    try {
+      if (hold.context?.id !== openSector) break;
+      await sendBatch(plannedBatch);
+    } finally {
+      hold.finish();
+    }
   }
 
   return {

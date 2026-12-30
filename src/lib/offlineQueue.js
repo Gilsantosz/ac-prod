@@ -1,4 +1,4 @@
-import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { pendingBelongsToSector, sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 /**
  * @deprecated FASE 1 — AC.Prod MES (2025-07)
  *
@@ -19,13 +19,18 @@ import { projectScopedStorageKey } from '@/lib/runtimeEnvironment';
 // A produção conserva a chave histórica; branches usam uma fila exclusiva.
 const KEY = projectScopedStorageKey('prodview_offline_queue');
 
-export function getQueue({ strict = false } = {}) {
+export function getQueue() {
   try {
     return JSON.parse(localStorage.getItem(KEY)) || [];
-  } catch (error) {
-    if (strict) throw new Error('Não foi possível confirmar a fila local. A troca foi bloqueada.');
+  } catch {
     return [];
   }
+}
+
+/** Só os apontamentos do setor aberto: os de outro setor ficam guardados até ele ser reaberto. */
+export function getSectorQueue() {
+  const { context } = sectorRuntime.snapshot();
+  return context ? getQueue().filter((item) => pendingBelongsToSector(item, context)) : getQueue();
 }
 
 function saveQueue(q) {
@@ -47,12 +52,13 @@ export function clearItem(tempId) {
 
 // Tenta sincronizar todos os itens pendentes. createFn recebe o registro e persiste.
 export async function flushQueue(createFn) {
-  const q = getQueue();
+  const q = getSectorQueue();
   if (!q.length) return { synced: 0, remaining: 0 };
   let synced = 0;
   for (const item of q) {
-    const { _tempId, sector_id, ...data } = item;
-    if (sector_id && sector_id !== sectorRuntime.snapshot().context?.id) break;
+    const { _tempId, sector_id: _sector, ...data } = item;
+    const { context } = sectorRuntime.snapshot();
+    if (context && !pendingBelongsToSector(item, context)) break;
     try {
       await createFn(data);
       clearItem(_tempId);
@@ -61,5 +67,5 @@ export async function flushQueue(createFn) {
       break; // para na primeira falha (provável perda de conexão)
     }
   }
-  return { synced, remaining: getQueue().length };
+  return { synced, remaining: getSectorQueue().length };
 }

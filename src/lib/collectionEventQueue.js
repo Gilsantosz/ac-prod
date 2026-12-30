@@ -1,4 +1,10 @@
-import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { pendingBelongsToSector, sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
+
+// A fila é do aparelho, a leitura é do setor em que foi feita: só o setor aberto conta, reenvia e confere as suas.
+const inOpenSector = (event) => {
+  const { context } = sectorRuntime.snapshot();
+  return !context || pendingBelongsToSector(event, context);
+};
 /**
  * AC.Prod — Fila de eventos de coleta durável (IndexedDB)
  *
@@ -571,7 +577,7 @@ async function enqueueScopedCollectionEvent(payload) {
  * Retorna estatísticas atuais da fila.
  */
 export async function getQueueStats() {
-  return summarizeQueueStats(await dbGetAll());
+  return summarizeQueueStats(await dbGetAll(), inOpenSector);
 }
 
 function summarizeQueueStats(events, matches = () => true) {
@@ -597,6 +603,7 @@ function summarizeQueueStats(events, matches = () => true) {
  */
 export async function getQueueStatsByCellMachine(cellName, machineId, eventKind = null) {
   return summarizeQueueStats(await dbGetAll(), e =>
+    inOpenSector(e) &&
     (!cellName || e.cellName === cellName || e.cell_name === cellName) &&
     (!machineId || e.machineId === machineId || e.machine_id === machineId) &&
     (!eventKind || e.event_kind === eventKind)
@@ -761,7 +768,7 @@ export async function getUnresolvedCollectionEvents(options = {}) {
         const updatedAt = new Date(
           item.database_acknowledged_at || item.updated_at || item.created_at_client,
         ).getTime();
-        if (item.event_kind === eventKind && [2, 3].includes(Number(item.pipeline_version))
+        if (inOpenSector(item) && item.event_kind === eventKind && [2, 3].includes(Number(item.pipeline_version))
           && attempted && (!isCollectionTerminalState(state) || isLocalTransportFailure(item))
           && updatedAt <= cutoff) {
           result.push(item);
@@ -808,7 +815,7 @@ export async function getPendingCollectionEvents(options = {}) {
         const cursor = event.target.result;
         if (!cursor) return;
         const item = cursor.value;
-        if ((!eventKind || item.event_kind === eventKind)
+        if (inOpenSector(item) && (!eventKind || item.event_kind === eventKind)
           && (!item.next_attempt_at || new Date(item.next_attempt_at).getTime() <= now)) {
           events.push(item);
           sourceCount += 1;
@@ -1218,16 +1225,23 @@ export async function processCollectionEvent(clientEventId, processFn, opts = {}
   if (!event) throw new Error('Evento de coleta não localizado na fila local.');
   if (event.status === 'synced') return event.result;
 
-  await markEventProcessing(clientEventId);
-  const processingEvent = await dbGet(clientEventId);
-
+  // Segura a troca de setor até o envio terminar; se ela já começou, a leitura espera o próprio setor.
+  const hold = sectorRuntime.beginLocalWrite();
   try {
-    const result = await processFn(processingEvent);
-    await markEventSynced(clientEventId, result);
-    return result;
-  } catch (err) {
-    await markEventError(clientEventId, err, opts.maxRetries || 8);
-    throw err;
+    if (!inOpenSector(event)) throw new Error('Esta leitura é de outro setor e continua guardada.');
+    await markEventProcessing(clientEventId);
+    const processingEvent = await dbGet(clientEventId);
+
+    try {
+      const result = await processFn(processingEvent);
+      await markEventSynced(clientEventId, result);
+      return result;
+    } catch (err) {
+      await markEventError(clientEventId, err, opts.maxRetries || 8);
+      throw err;
+    }
+  } finally {
+    hold.finish();
   }
 }
 
@@ -1240,9 +1254,8 @@ export async function processCollectionEvent(clientEventId, processFn, opts = {}
 export async function flushCollectionQueue(processFn, opts = {}) {
   const { onProgress } = opts;
   const now = Date.now();
-  const pending = (await dbGetByIndex('by_status', 'pending')).filter((event) =>
-    !event.next_attempt_at || new Date(event.next_attempt_at).getTime() <= now
-  );
+  const pending = (await dbGetByIndex('by_status', 'pending')).filter((event) => inOpenSector(event)
+    && (!event.next_attempt_at || new Date(event.next_attempt_at).getTime() <= now));
   // Ordenar por horário de criação (FIFO)
   pending.sort((a, b) => a.created_at_client.localeCompare(b.created_at_client));
 
@@ -1267,7 +1280,7 @@ export async function flushCollectionQueue(processFn, opts = {}) {
  * Recoloca eventos com erro no estado `pending` para reprocessamento.
  */
 export async function retryErrors() {
-  const errorEvents = await dbGetByIndex('by_status', 'error');
+  const errorEvents = (await dbGetByIndex('by_status', 'error')).filter(inOpenSector);
   let retried = 0;
   for (let offset = 0; offset < errorEvents.length; offset += 100) {
     await dbMutateMany(errorEvents.slice(offset, offset + 100).map((event) => event.client_event_id), (current) => {

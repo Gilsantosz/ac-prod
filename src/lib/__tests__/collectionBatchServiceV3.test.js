@@ -350,6 +350,16 @@ describe('processProductionCollectionBatch V3', () => {
     expect(from).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['de uma sessão já encerrada', 'sessao-antiga', 'offline_replay'],
+    ['da sessão aberta', 'sessao-aberta', 'live'],
+  ])('leitura %s vai com a origem certa', async (_name, session, sourceMode) => {
+    getOperatorSession.mockReturnValue({ session_id: 'sessao-aberta', token: 'segredo' });
+    rpc.mockImplementation(async (name, args) => finalizedResponse(args));
+    await processProductionCollectionBatch([event({ pipeline_version: 3, operator_session_id: session })], { pipelineFlags: immediateFlags() });
+    expect(rpc.mock.calls.at(-1)[1].p_events).toMatchObject({ source_mode: sourceMode, operator_session_id: session });
+  });
+
   it('redireciona ao V2 só na primeira tentativa recusada pela flag desligada', async () => {
     rpc.mockImplementation(async (name) => {
       if (name === 'get_collection_pipeline_flags_v3') {
