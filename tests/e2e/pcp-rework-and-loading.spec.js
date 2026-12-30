@@ -136,10 +136,12 @@ test('Carregamento tira o relatório do que foi embalado, por carga e do lote', 
 
 test('Carregamento compartilha os dois relatórios sem baixar o arquivo', async ({ page }) => {
   await page.addInitScript(() => {
-    window.__shares = []; window.__shareError = '';
+    window.__shares = []; window.__shareError = ''; window.__tap = true;
+    // O Playwright renova o toque a cada consulta à página; por isso a validade dele é simulada aqui.
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ isActive: window.__tap }) });
     Object.defineProperty(navigator, 'canShare', { configurable: true, value: ({ files }) => window.__shareError !== 'unsupported' && files?.[0]?.type === 'application/pdf' });
     Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ files, title }) => {
-      if (window.__shareError) throw new DOMException('recusado', window.__shareError);
+      if (window.__shareError) throw new DOMException('Permission denied', window.__shareError);
       window.__shares.push({ name: files[0].name, title, head: (await files[0].text()).slice(0, 5) });
     } });
   });
@@ -165,15 +167,21 @@ test('Carregamento compartilha os dois relatórios sem baixar o arquivo', async 
   await card('9000103').scrollIntoViewIfNeeded();
   if (SHOTS) await card('9000103').screenshot({ path: `${SHOTS}/compartilhar-celular.png`, animations: 'disabled' });
   if (SHOTS) await card('9000101').screenshot({ path: `${SHOTS}/compartilhar-celular-aberta.png`, animations: 'disabled' });
-  await page.evaluate(() => { window.__shareError = 'NotAllowedError'; });
+  await page.evaluate(() => { window.__tap = false; });
   await page.getByRole('button', { name: 'Compartilhar relatório de embalagem do lote' }).click();
   const dialog = page.getByRole('dialog', { name: 'Relatório pronto para enviar' });
   await expect(dialog.getByText('embalagem-90002.pdf')).toBeVisible();
   await noOverflow(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/compartilhar-pronto-celular.png`, animations: 'disabled' });
-  await page.evaluate(() => { window.__shareError = ''; });
+  await page.evaluate(() => { window.__tap = true; window.__shareError = 'NotAllowedError'; });
   await dialog.getByRole('button', { name: 'Compartilhar' }).click();
-  await expect(dialog).toBeHidden();
+  const refused = page.getByRole('dialog', { name: 'O aparelho recusou o envio' });
+  await expect(refused.getByRole('alert')).toContainText('NotAllowedError: Permission denied');
+  await noOverflow(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/compartilhar-recusado-celular.png`, animations: 'disabled' });
+  await page.evaluate(() => { window.__shareError = ''; });
+  await refused.getByRole('button', { name: 'Tentar de novo' }).click();
+  await expect(refused).toBeHidden();
   expect(await page.evaluate(() => window.__shares.length)).toBe(3);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => { window.__shareError = 'unsupported'; });

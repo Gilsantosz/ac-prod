@@ -23,7 +23,7 @@ beforeEach(() => {
   api.complete.mockReset().mockResolvedValue({ status: 'parcial', totals: { loaded: 7 } });
   api.reopen.mockReset().mockResolvedValue({}); api.pdf.mockReset().mockResolvedValue(made('carregamento')); api.download.mockReset(); api.current.mockReset();
   api.packed.mockReset().mockResolvedValue({ lot: '90001' }); api.packedPdf.mockReset().mockResolvedValue(made('embalagem'));
-  delete navigator.share; delete navigator.canShare;
+  delete navigator.share; delete navigator.canShare; delete navigator.userActivation;
 });
 
 describe('Carregamento das cargas embaladas', () => {
@@ -127,15 +127,19 @@ describe('Carregamento das cargas embaladas', () => {
     expect(api.download).not.toHaveBeenCalled(); expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('pede um novo toque quando o aparelho bloqueia a abertura e não insiste se a pessoa desistir', async () => {
-    const user = userEvent.setup(), refuse = name => Object.assign(new Error(name), { name });
-    const share = vi.fn().mockRejectedValueOnce(refuse('NotAllowedError')).mockRejectedValueOnce(refuse('NotAllowedError')).mockRejectedValueOnce(refuse('AbortError')); open(); device(share);
+  it('pede um novo toque se o PDF demorou, mostra o motivo se o aparelho recusar e não insiste se a pessoa desistir', async () => {
+    const user = userEvent.setup(), refuse = (name, message) => Object.assign(new Error(message), { name });
+    const share = vi.fn().mockRejectedValueOnce(refuse('NotAllowedError', 'Permission denied')).mockRejectedValueOnce(refuse('AbortError', 'Share canceled')); open(); device(share);
+    navigator.userActivation = { isActive: false };
     await user.click(within(await screen.findByRole('article', { name: 'Carga 9000101' })).getByRole('button', { name: 'Compartilhar relatório de embalagem' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Relatório pronto para enviar' }));
-    expect(dialog.getByText('embalagem.pdf')).toBeVisible();
+    expect(dialog.getByText('embalagem.pdf')).toBeVisible(); expect(share).not.toHaveBeenCalled();
+    navigator.userActivation = { isActive: true };
     await user.click(dialog.getByRole('button', { name: 'Compartilhar' }));
-    expect(await dialog.findByRole('alert')).toHaveTextContent('Tente de novo ou baixe o PDF');
-    await user.click(dialog.getByRole('button', { name: 'Compartilhar' }));
+    const refused = within(await screen.findByRole('dialog', { name: 'O aparelho recusou o envio' }));
+    expect(refused.getByRole('alert')).toHaveTextContent('NotAllowedError: Permission denied');
+    expect(refused.getByRole('button', { name: 'Baixar PDF' })).toBeVisible();
+    await user.click(refused.getByRole('button', { name: 'Tentar de novo' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.packedPdf).toHaveBeenCalledTimes(1); expect(api.download).not.toHaveBeenCalled();
   });

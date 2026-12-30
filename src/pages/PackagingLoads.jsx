@@ -92,6 +92,13 @@ export default function PackagingLoads() {
   const lots = useQuery({ queryKey: ['packaging-load-lots', sectorId, search], queryFn: ({ signal }) => listLoadLots(search, signal), placeholderData: keepPreviousData });
   const loads = useQuery({ queryKey: ['packaging-loads', sectorId, selected], queryFn: ({ signal }) => getBatchLoads(selected, signal), enabled: Boolean(selected), refetchInterval: 60_000 });
   const data = loads.data, list = data?.loads || [], single = list.length === 1;
+  // Deixa o gerador de PDF carregado: o envio direto só abre se o arquivo ficar pronto em até 5 segundos do toque.
+  const ready = Boolean(list.length);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const timer = setTimeout(() => { void Promise.all([import('@/lib/exportPackagingPacked'), import('@/lib/exportPackagingLoad'), import('jspdf')]).catch(() => { /* O botão tenta de novo. */ }); }, 1200);
+    return () => clearTimeout(timer);
+  }, [ready]);
   const select = batchId => {
     setParams(current => { const next = new URLSearchParams(current); if (batchId) next.set('lote', batchId); else next.delete('lote'); return next; }, { replace: !batchId });
     if (batchId) requestAnimationFrame(() => { if (window.matchMedia?.('(max-width: 900px)')?.matches) detail.current?.scrollIntoView({ block: 'start' }); });
@@ -106,12 +113,10 @@ export default function PackagingLoads() {
   };
   const loadFile = async report => (await import('@/lib/exportPackagingLoad')).packagingLoadFile(report, { sector });
   // Fora do `run`: alguns aparelhos nunca avisam que a lista de aplicativos fechou, e isso travaria os botões.
-  const share = async (pdf, again = false) => {
-    let outcome, error = '';
+  const share = async pdf => {
     try { pdf.assertCurrent(); } catch (reason) { setSharing(null); toast.error(reason.message); return; }
-    try { outcome = await shareFile(pdf.file, pdf.title); } catch (reason) { outcome = 'blocked'; error = reason.message; }
-    if (outcome === 'blocked' && again && !error) error = 'O aparelho não abriu a lista de aplicativos. Tente de novo ou baixe o PDF.';
-    if (outcome === 'blocked' || outcome === 'unsupported') { setSharing({ pdf, supported: outcome === 'blocked', error }); return; }
+    const { outcome, detail } = await shareFile(pdf.file, pdf.title);
+    if (['expired', 'refused', 'unsupported'].includes(outcome)) { setSharing({ pdf, outcome, detail }); return; }
     setSharing(null);
     if (outcome === 'shared') toast.success('Relatório entregue ao aplicativo escolhido.');
   };
@@ -168,7 +173,7 @@ export default function PackagingLoads() {
       </section>
     </div>
     {completing && <CompleteLoadDialog lot={data.lot} load={completing} single={single} busy={busy === 'complete'} error={failure} onCancel={() => setCompleting(null)} onConfirm={confirm} />}
-    {sharing && <ShareReportDialog {...sharing} onClose={() => setSharing(null)} onShare={() => share(sharing.pdf, true)}
+    {sharing && <ShareReportDialog {...sharing} onClose={() => setSharing(null)} onShare={() => share(sharing.pdf)}
       onDownload={() => { setSharing(null); try { sharing.pdf.download(); } catch (error) { toast.error(error.message); } }} />}
     {reopening && <ReopenLoadDialog trip={reopening.trip} title={loadTitle(reopening.load.load_code, single)} busy={busy === 'reopen'} error={failure} onCancel={() => setReopening(null)} onConfirm={reopen} />}
   </ReferencePage>;
