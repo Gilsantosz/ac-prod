@@ -68,3 +68,27 @@ test('as fontes v3 devolvem os lotes marcados, só os da lista, sem repetir e na
     assert.deepEqual((await telegram(db)).productionLots, []);
   } finally { await db.close(); }
 });
+
+// Na produção a função tinha outro dono e as fontes automáticas paravam em "permission denied".
+test('as fontes v3 voltam a ler os lotes marcados quando a função tinha outro dono', async () => {
+  const db = await database();
+  try {
+    await db.query('INSERT INTO private.manual_daily_reports VALUES ($1, $2, $3)', [sector, '2026-12-28', JSON.stringify({ productionLots: [{ batch_id: 'b1', code: '16153' }] })]);
+    await db.exec(await read('../../supabase/migrations/20261228200000_manual_report_production_lots_v1.sql'));
+    // O papel das migrações fica sem acesso à função, que continua com quem a criou.
+    await db.exec(`CREATE ROLE migracoes; ALTER SCHEMA private OWNER TO migracoes; GRANT CREATE ON SCHEMA public TO migracoes;
+      GRANT SELECT ON ALL TABLES IN SCHEMA private TO migracoes; GRANT SELECT ON ALL TABLES IN SCHEMA public TO migracoes;
+      ALTER FUNCTION public.telegram_manual_report_v3(date,boolean) OWNER TO migracoes;
+      ALTER FUNCTION public.report_recipient_manual_source_v3(uuid,uuid,uuid,uuid,date,text[],text[]) OWNER TO migracoes;`);
+    await assert.rejects(telegram(db), /permission denied for function report_production_lots_v1/);
+    await assert.rejects(recipient(db), /permission denied for function report_production_lots_v1/);
+    await db.exec('SET ROLE migracoes');
+    await db.exec(await read('../../supabase/migrations/20261230122000_report_production_lots_owner_v1.sql'));
+    await db.exec('RESET ROLE');
+    assert.deepEqual((await telegram(db)).productionLots, [{ code: '16153' }]);
+    assert.deepEqual((await recipient(db)).productionLots, [{ code: '16153' }]);
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      assert.equal(await value(db, "SELECT has_function_privilege($1, 'private.report_production_lots_v1(uuid,date,jsonb)', 'EXECUTE')", [role]), false);
+    }
+  } finally { await db.close(); }
+});
