@@ -2,7 +2,7 @@
 //
 // Nada aqui grava. O número mostrado vem sempre do banco (cap_simulate_v1, a mesma conta do painel do turno);
 // a conta local só escolhe quais trocas valem a pena, para a sugestão automática não consultar o banco a cada tentativa.
-import { zonedIso, addDaysIso, readOtherSector } from "@/lib/capacityEngineService";
+import { ABSENCE_BY_KIND, SKILL_LEVELS, formatNumber, stageLabel, zonedIso, addDaysIso, readOtherSector } from "@/lib/capacityEngineService";
 import { lineGoal } from "@/lib/capacityLots";
 
 const num = (value) => (value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -35,12 +35,25 @@ export function lineBalance(stages, goal = null) {
 }
 
 // ---------------------------------------------------------------- pessoas e máquinas do turno
-/** Quem tem ausência confirmada dentro do turno. */
-export function absentOperators({ absences = [], template, date, timeZone = "America/Sao_Paulo" }) {
-  if (!template) return new Set();
+// Ausências confirmadas que cruzam a janela do turno.
+function shiftAbsences({ absences = [], template, date, timeZone = "America/Sao_Paulo" }) {
+  if (!template) return [];
   const starts = String(template.starts).slice(0, 5), ends = String(template.ends).slice(0, 5);
   const from = new Date(zonedIso(date, starts, timeZone)), to = new Date(zonedIso(ends <= starts ? addDaysIso(date, 1) : date, ends, timeZone));
-  return new Set(absences.filter((absence) => absence.status === "confirmada" && new Date(absence.starts_at) < to && new Date(absence.ends_at) > from).map((absence) => absence.operator_id));
+  return absences.filter((absence) => absence.status === "confirmada" && new Date(absence.starts_at) < to && new Date(absence.ends_at) > from);
+}
+
+/** Quem tem ausência confirmada dentro do turno. */
+export const absentOperators = (input) => new Set(shiftAbsences(input).map((absence) => absence.operator_id));
+
+/**
+ * Tipo da ausência de cada pessoa no turno, como o calendário mostra (falta, atestado, férias…).
+ * Sem permissão para o detalhe, o calendário manda só "ausencia": a tela diz "ausência registrada", sem inventar o tipo.
+ */
+export function absenceKinds(input) {
+  const kinds = new Map();
+  for (const absence of shiftAbsences(input)) if (!kinds.has(absence.operator_id) || kinds.get(absence.operator_id) === "ausencia") kinds.set(absence.operator_id, absence.kind ?? "ausencia");
+  return kinds;
 }
 
 /** Retrato do turno para simular: máquinas do painel, pessoas do setor com posto, nível e ausência. */
@@ -164,7 +177,8 @@ export async function simulateShift({ sector, base, changes, signal }) {
 }
 
 // ---------------------------------------------------------------- sugestão automática
-function headcount(base, changes) {
+/** Pessoas em cada posto depois das mudanças (fração de quem divide o turno entre postos). */
+export function headcount(base, changes = []) {
   const count = new Map(base.machines.map((machine) => [machine.id, machine.people]));
   for (const change of changes) {
     if (change.from) count.set(change.from, Math.max(0, (count.get(change.from) ?? 0) - change.fraction));
@@ -261,3 +275,116 @@ export function missingPeople(base, changes = []) {
 }
 
 export const extraChanges = (base, needs) => needs.flatMap((need) => need.machines.flatMap((machine) => Array.from({ length: machine.people }, () => makeChange(base, EXTRA, machine.id))));
+
+// ---------------------------------------------------------------- motivo de cada troca
+/** Etapa que menos passa (só as que entram na conta). */
+function weakestOf(stages) {
+  let low = null;
+  for (const [code, value] of stages) if (!low || value < low.pieces) low = { code, pieces: value };
+  return low;
+}
+
+/**
+ * Por que cada troca do plano: qual posto não entrega e por quê (ausência registrada, ninguém na escala, gente a menos),
+ * o quanto a etapa passa, e por que esta pessoa (nível no posto, estava sem posto, sai de onde sobra gente ou de uma etapa folgada).
+ * Só usa o que a tela recebeu: a escala do turno, quem tem ausência confirmada e, se o calendário mandou, o tipo dela.
+ */
+export function explainChanges(base, changes, { staffing = [], kinds = new Map() } = {}) {
+  const machines = new Map(base.machines.map((machine) => [machine.id, machine]));
+  const people = new Map(base.people.map((person) => [person.id, person]));
+  const goal = base.goal > 0 ? base.goal : null;
+  return changes.map((change, index) => {
+    const done = changes.slice(0, index), next = [...done, change];
+    const count = headcount(base, done), before = estimateStages(base, done), after = estimateStages(base, next);
+    const post = machines.get(change.to), from = change.from ? machines.get(change.from) : null;
+    const scheduled = staffing.filter((row) => row.machine_id === change.to);
+    const absentees = scheduled.filter((row) => people.get(row.operator_id)?.absent)
+      .map((row) => ({ id: row.operator_id, name: people.get(row.operator_id)?.name ?? "Pessoa", kind: kinds.get(row.operator_id) ?? null }));
+    const here = count.get(change.to) ?? 0, weakest = weakestOf(before);
+    const level = change.person === EXTRA ? null : levelFor(base, change.person, post);
+    // Quem mais poderia ir para o posto: do turno, presente, sem dividir postos e com nível para operar.
+    const used = new Set(done.map((item) => item.person));
+    const candidates = base.people.filter((person) => !person.absent && !person.split && !used.has(person.id) && person.machineId !== change.to && levelFor(base, person.id, post) >= MIN_LEVEL).length;
+    let origin = null;
+    if (from) {
+      const present = count.get(from.id) ?? 0;
+      origin = { id: from.id, name: from.name, stage: from.stage, people: present, crew: from.crew, spare: present - change.fraction >= from.crew - 0.001,
+        piecesAfter: after.get(from.stage) ?? null, ok: goal != null && (after.get(from.stage) ?? 0) >= goal - 0.5 };
+    }
+    return {
+      change,
+      cause: absentees.length ? "absent" : scheduled.length ? "short" : "unstaffed",
+      absentees,
+      post: { id: change.to, name: post?.name ?? "Posto", stage: post?.stage ?? null, crew: post?.crew ?? 1, scheduled: scheduled.length, people: here, peopleAfter: here + change.fraction },
+      stage: { code: post?.stage ?? null, pieces: before.get(post?.stage) ?? null, piecesAfter: after.get(post?.stage) ?? null, goal, weakest: weakest?.code === post?.stage,
+        afterPrevious: done.some((item) => machines.get(item.to)?.stage === post?.stage) },
+      person: { id: change.person, name: people.get(change.person)?.name ?? null, level, free: !from, origin, candidates },
+      weakest,
+    };
+  });
+}
+
+const count = (value, one, many) => `${formatNumber(value, value % 1 ? 1 : 0)} ${Math.abs(value - 1) < 0.001 ? one : many}`;
+const join = (items) => items.join(", ").replace(/, ([^,]*)$/, " e $1");
+const shiftLabel = (code) => (/^T(\d)$/.test(String(code)) ? `${String(code).slice(1)}º turno` : String(code ?? "turno"));
+
+/** As frases do motivo de uma troca: o posto (e a etapa) que não entrega e a pessoa escolhida. */
+export function reasonText(reason, { shift } = {}) {
+  const { post, stage, person, absentees } = reason;
+  let why;
+  if (reason.cause === "absent") {
+    const who = absentees.map((item) => (ABSENCE_BY_KIND[item.kind] ? `${item.name} (${ABSENCE_BY_KIND[item.kind].label.toLowerCase()})` : item.name));
+    why = `${join(who)} ${who.length === 1 ? "está ausente neste turno (ausência lançada no calendário) e é" : "estão ausentes neste turno (ausências lançadas no calendário) e são"} da escala de ${post.name}.`;
+  } else if (reason.cause === "unstaffed") why = `Ninguém da escala padrão do ${shiftLabel(shift)} trabalha em ${post.name}.`;
+  else why = `A escala tem ${count(post.scheduled, "pessoa", "pessoas")} para ${count(post.crew, "vaga", "vagas")} em ${post.name}.`;
+  const name = stageLabel(stage.code);
+  const lead = stage.afterPrevious ? ` Depois da troca anterior, ${name}` : ` ${name}`;
+  const pieces = stage.pieces == null ? "" : stage.goal != null
+    ? `${lead} passa ${formatNumber(stage.pieces)} de ${formatNumber(stage.goal)} peças${stage.weakest ? " e é a etapa mais fraca da linha" : ""}.`
+    : `${lead} passa ${formatNumber(stage.pieces)} peças${stage.weakest ? ", a menor da linha" : ""}.`;
+  const after = ` Com a troca, ${post.name} fica com ${count(post.peopleAfter, "pessoa", "pessoas")} de ${post.crew}.`;
+  const level = person.level == null ? "" : `Nível ${person.level} em ${post.name} (${(SKILL_LEVELS.find((item) => item.level === person.level)?.label ?? "").toLowerCase()}).`;
+  const { origin } = person;
+  const from = !origin ? " Estava sem posto hoje: a troca não tira ninguém de outra etapa."
+    : origin.spare ? ` Sai de ${origin.name}, que tem ${count(origin.people, "pessoa", "pessoas")} para ${count(origin.crew, "vaga", "vagas")}: ${stageLabel(origin.stage)} não perde produção.`
+      : origin.piecesAfter == null ? ` Sai de ${origin.name} (${stageLabel(origin.stage)}).`
+        : origin.ok ? ` Sai de ${origin.name}: ${stageLabel(origin.stage)} continua passando a meta, com ${formatNumber(origin.piecesAfter)} peças.`
+          : ` Sai de ${origin.name}: ${stageLabel(origin.stage)} ainda passa ${formatNumber(origin.piecesAfter)} peças${stage.pieces != null && origin.piecesAfter > stage.pieces ? `, mais que ${name} hoje (${formatNumber(stage.pieces)})` : ""}.`;
+  const among = person.candidates > 1 ? ` Entre ${person.candidates} pessoas do turno com nível para o posto, é a que mais ajuda a linha sem abrir outro buraco.` : "";
+  return { post: `${why}${pieces}${after}`, person: `${level}${from}${among}`.trim() };
+}
+
+// ---------------------------------------------------------------- painel com as mudanças
+/**
+ * O painel do turno como ficaria com as mudanças, para as mesmas leituras do painel (lineFlow, lineActions).
+ * Cobertura = pessoas ÷ equipe, capacidade disponível = capacidade com todos × cobertura (a mesma conta do banco).
+ * Com a resposta de cap_simulate_v1 (afterStages), as etapas usam o número do banco.
+ */
+export function simulatedBoard(board, base, changes = [], afterStages = null) {
+  if (!board || !changes.length) return board;
+  const count = headcount(base, changes), byId = new Map(base.machines.map((machine) => [machine.id, machine]));
+  const delta = new Map();
+  const machines = (board.machines ?? []).map((machine) => {
+    const item = byId.get(machine.machine_id);
+    if (!item) return machine;
+    const people = count.get(item.id) ?? 0;
+    if (Math.abs(people - item.people) < 0.001) return machine;
+    const coverage = Math.min(1, people / item.crew), nominal = num(machine.nominal_capacity);
+    if (nominal == null) return { ...machine, coverage };
+    const available = Math.round(nominal * coverage * 10) / 10;
+    delta.set(machine.stage_code, (delta.get(machine.stage_code) ?? 0) + available - (num(machine.available_capacity) ?? 0));
+    return { ...machine, coverage, available_capacity: available };
+  });
+  const fromDb = afterStages ? new Map(afterStages.map((stage) => [stage.stage_code, stage])) : null;
+  const stages = (board.stages ?? []).map((stage) => {
+    const db = fromDb?.get(stage.stage_code);
+    if (db) return { ...stage, available: num(db.available), line_equivalent: num(db.line_equivalent) };
+    const change = delta.get(stage.stage_code);
+    if (!change) return stage;
+    const available = Math.max(0, (num(stage.available) ?? 0) + change);
+    const per = Math.max(0.000001, num(stage.fraction) ?? num(stage.per_piece) ?? 1);
+    return { ...stage, available, line_equivalent: num(stage.line_equivalent) == null ? null : Math.round(available / per * 10) / 10 };
+  });
+  const weakest = weakestOf(stages.filter((stage) => stage.comparable !== false && num(stage.line_equivalent) != null).map((stage) => [stage.stage_code, Number(stage.line_equivalent)]));
+  return { ...board, machines, stages, bottleneck: weakest?.code ?? null, line_capacity: weakest?.pieces ?? null, simulated: true };
+}

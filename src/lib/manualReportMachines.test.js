@@ -67,6 +67,10 @@ describe('máquinas cadastradas entram sozinhas no relatório novo', () => {
     expect(reportUnitForMachine({ metric_unit: 'peças' }, 'Bordo')).toBe('meters');
     expect(reportUnitForMachine({ metric_unit: 'peças' }, 'Furação')).toBe('pieces');
     expect(reportUnitForMachine({ metric_unit: 'capas' }, 'Embalagem')).toBe('covers');
+    expect(reportUnitForMachine({ metric_unit: 'volumes' }, 'Embalagem')).toBe('volumes');
+    expect(reportUnitForMachine(null, 'Capas Fechadas ')).toBe('volumes');
+    expect(reportUnitForMachine({ metric_unit: 'peças' }, 'Capas Fechadas')).toBe('pieces');
+    expect(reportUnitForMachine({ metric_unit: 'metros' }, 'Capas Fechadas')).toBe('volumes');
     expect(reportUnitForMachine(null, 'Corte')).toBe('sheets');
   });
 

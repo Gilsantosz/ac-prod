@@ -11,10 +11,13 @@ on:
       - 'src/components/daily/ManualProductionImport*'
       - 'src/lib/manualDailyReport*'
       - 'src/lib/manualReportRegisteredAbsences*'
+      - 'src/lib/manualReportLots*'
       - 'src/lib/manualProductionImport*'
       - 'src/lib/manualProductionScenarios*'
       - 'src/test/fixtures/manualProductionReport.js'
       - 'tests/manual-production-import/**'
+      - 'tests/goal-unit-volumes/**'
+      - 'supabase/functions/_shared/productionReports/**'
       - 'src/lib/manualReportImageText*'
       - 'src/lib/mobile*'
       - 'src/lib/pieceMeasureSearch*'
@@ -31,6 +34,8 @@ on:
       - 'src/config/appRoutes.js'
       - 'scripts/prepare-local-ocr-assets.mjs'
       - 'supabase/migrations/*manual_report*'
+      - 'supabase/migrations/*report_absence*'
+      - 'supabase/migrations/*absence_time_bank*'
       - 'supabase/migrations/*mobile_piece_search*'
       - 'supabase/migrations/*mobile_progressive_measure_search*'
       - 'supabase/migrations/*mobile_photo_environment_search*'
@@ -75,6 +80,7 @@ jobs:
           node tests/manual-report-people-absences/database.mjs
           node tests/manual-report-registered-absences/database.mjs
           node tests/manual-production-import/database.mjs
+          node tests/goal-unit-volumes/database.mjs
           node tests/mobile-piece-search/database.mjs
           node tests/mobile-piece-search-input/database.mjs
           node tests/mobile-piece-search-progressive/database.mjs

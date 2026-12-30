@@ -169,11 +169,11 @@ export async function createReportPdf(report, options = {}) {
     paragraph('Critérios da análise', true);
     report.metadata.methodology.forEach((text) => paragraph(text));
   }
-  const cellTable = report.tables.find((table) => table.id === 'production-by-cell');
-  if (cellTable) {
+  // Tabelas de apoio que saem inteiras no PDF, com título, antes da tabela principal.
+  for (const sectionTable of report.tables.filter((table) => !table.primary && (table.id === 'production-by-cell' || table.pdfSection === true))) {
     if (y > pageHeight - 65) { doc.addPage(); y = 16; }
-    paragraph(cellTable.title, true);
-    y = drawTable(doc, report, y, cellTable) + 10;
+    paragraph(sectionTable.title, true);
+    y = drawTable(doc, report, y, sectionTable) + 10;
   }
 
   if (options.includeCharts !== false) {

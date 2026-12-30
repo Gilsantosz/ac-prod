@@ -85,6 +85,7 @@
 
 /* Tabelas */
 .timecard-search { max-width:420px; }
+.people-table .people-absence-person:has(.timecard-person-link) { min-width:190px; }
 .timecard-person-link { padding:0; border:0; background:transparent; color:hsl(var(--foreground)); font:inherit; font-weight:700; text-align:left; cursor:pointer; }
 .timecard-person-link:hover { color:hsl(var(--primary)); text-decoration:underline; }
 .timecard-balance { font-size:13px; font-variant-numeric:tabular-nums; }

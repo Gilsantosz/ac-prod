@@ -89,6 +89,10 @@
 .manual-reload-details { font-size:10px; order:3; }
 .manual-reload-details >summary { cursor:pointer; color:hsl(var(--muted-foreground)); }
 .manual-block2 .manual-preview-layout { grid-column:1/-1; }
+/* Na prévia o estado do salvamento fica acima do documento, sem encostar no texto. */
+.manual-block2:has(>.manual-preview-layout:not([hidden])) >.manual-save-state { position:static; grid-column:1/-1; max-width:none; text-align:right; }
+.manual-block2:has(>.manual-preview-layout:not([hidden])) >.manual-block2-header { grid-column:1/-1; }
+.manual-block2 .manual-back-to-edit { min-height:40px; margin-left:auto; border-radius:10px; }
 .saved-block2 { display:grid; gap:15px; min-width:0; }
 .saved-block2-header .saved-snapshot-notice { margin-left:auto; }
 .saved-snapshot-notice { display:flex; align-items:center; gap:10px; font-size:10px; color:#0788ed; background:#009cff06; border:1px solid #009cff20; border-radius:12px; padding:7px 8px 7px 12px; }
@@ -219,6 +223,36 @@
 .manual-block2 .manual-atr-table :is(th,td) { padding:6px 7px; height:31px; font-size:10px; line-height:1.35; letter-spacing:0; border:1px solid hsl(var(--border)/.5); color:hsl(var(--foreground)); background:transparent; font-weight:400; text-align:left; }
 .manual-block2 .manual-atr-table thead th { color:hsl(var(--muted-foreground)); background:hsl(var(--secondary)/.5); font-weight:600; white-space:nowrap; }
 .manual-block2 .manual-atr-table tbody th { font-weight:600; }
+/* Lotes selecionados para a mensagem: a marca, a linha destacada e o andamento com o produzido e o que falta. */
+.manual-block2 .manual-lots-table .manual-lots-pick { width:1%; text-align:center; }
+.manual-block2 .manual-lots-pick input { width:20px; height:20px; margin:0; cursor:pointer; accent-color:#00ab71; vertical-align:middle; }
+.manual-block2 .manual-lots-pick input:disabled { cursor:not-allowed; }
+.manual-block2 th.manual-lots-pick svg { width:15px; height:15px; margin:0 auto; }
+.manual-block2 .manual-lots-table tr[data-chosen=true] :is(th,td) { background:rgb(0 171 113 / 8%); }
+.manual-block2 .manual-lots-table tr[data-chosen=true] th { box-shadow:inset 3px 0 0 #00ab71; }
+.manual-block2 .manual-lot-progress { display:grid; gap:1px; min-width:150px; }
+.manual-block2 .manual-lot-progress strong { font-weight:700; }
+.manual-block2 .manual-lot-progress span { color:hsl(var(--muted-foreground)); }
+.manual-block2 .manual-lot-progress span[data-done] { font-weight:600; color:#b45309; }
+.manual-block2 .manual-lot-progress span[data-done=true] { color:#047857; }
+.manual-block2 .manual-lot-progress i { display:block; height:5px; margin-top:3px; border-radius:999px; overflow:hidden; background:hsl(var(--muted)); }
+.manual-block2 .manual-lot-progress b { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#2271ff,#00ab71); }
+.manual-block2 .manual-lots-chosen { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:0 0 10px; padding:9px 12px; border-radius:10px; font-size:13px; line-height:1.4; color:#065f46; background:#d1fae5; }
+.manual-block2 .manual-lots-chosen p { display:flex; align-items:flex-start; gap:7px; flex:1 1 100%; margin:0; }
+.manual-block2 .manual-lots-chosen svg { width:16px; height:16px; flex-shrink:0; margin-top:1px; }
+.manual-block2 .manual-lots-chosen label { display:inline-flex; align-items:center; gap:8px; min-height:32px; font-size:12px; font-weight:600; cursor:pointer; }
+.manual-block2 .manual-lots-chosen label input { width:18px; height:18px; margin:0; accent-color:#00875a; }
+.manual-block2 .manual-lots-report { display:inline-flex; align-items:center; gap:6px; min-height:32px; margin-left:auto; padding:4px 11px; border:1px solid currentColor; border-radius:9px; font-size:12px; font-weight:650; cursor:pointer; }
+.manual-block2 .manual-lots-report:hover { background:rgb(6 95 70 / 10%); }
+.manual-block2 .manual-lots-report:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.manual-block2 .manual-lots-report svg { width:14px; height:14px; margin-top:0; }
+/* O que aconteceu na ausência e a pessoa lançada depois do último salvamento. */
+.manual-block2 .manual-absence-kind { font-weight:600; white-space:nowrap; }
+.manual-block2 .manual-absence-kind[data-kind=banco_horas] { color:#4338ca; } .dark .manual-block2 .manual-absence-kind[data-kind=banco_horas] { color:#a5b4fc; }
+.manual-block2 .manual-absence-kind[data-kind=atraso],.manual-block2 .manual-absence-kind[data-kind=saida_antecipada] { color:#b45309; } .dark .manual-block2 .manual-absence-kind:is([data-kind=atraso],[data-kind=saida_antecipada]) { color:#fcd34d; }
+.manual-block2 .manual-absence-late { margin:0 0 8px; padding:8px 10px; border-radius:9px; font-size:12px; line-height:1.4; color:#1e40af; background:#dbeafe; } .dark .manual-block2 .manual-absence-late { color:#bfdbfe; background:rgb(59 130 246 / 16%); }
+.dark .manual-block2 .manual-lots-chosen { color:#a7f3d0; background:rgb(16 185 129 / 16%); }
+.dark .manual-block2 .manual-lot-progress span[data-done] { color:#fcd34d; } .dark .manual-block2 .manual-lot-progress span[data-done=true] { color:#6ee7b7; }
 .manual-block2 .manual-absence-table { width:100%; min-width:400px; border-collapse:collapse; }
 .manual-block2 .manual-absence-table :is(th,td) { height:34px; padding:6px 5px; font-size:10px; line-height:1.3; letter-spacing:0; font-weight:400; background:transparent; color:hsl(var(--foreground)); border-bottom:1px solid hsl(var(--border)/.4); text-align:left; }
 .manual-block2 .manual-absence-table thead th { background:hsl(var(--secondary)/.6); font-size:9px; font-weight:650; color:hsl(var(--muted-foreground)); }
@@ -340,5 +374,16 @@
  .manual-block2 .manual-lots-table tbody td[data-label=Andamento] { grid-column:1/-1; font-weight:600; }
  .manual-block2 .manual-lots-table tbody td[colspan] { grid-column:1/-1; }
  .manual-block2 .manual-lots-table tbody td[colspan]::before { content:none; }
+ .manual-block2 .manual-lots-table tbody td.manual-lots-pick { grid-column:1/-1; display:flex; align-items:center; gap:10px; width:auto; min-height:44px; text-align:left; }
+ .manual-block2 .manual-lots-table tbody td.manual-lots-pick::before { content:"Levar para a mensagem"; order:2; font-size:12px; font-weight:600; color:hsl(var(--foreground)); }
+ .manual-block2 .manual-lots-pick input { width:24px; height:24px; }
+ .manual-block2 .manual-lots-chosen label { min-height:44px; flex:1 1 100%; font-size:13px; }
+ .manual-block2 .manual-lots-chosen label input { width:24px; height:24px; }
+ .manual-block2 .manual-lots-report { min-height:44px; flex:1 1 100%; justify-content:center; margin-left:0; font-size:13px; }
+ .manual-block2 .manual-lots-table tbody tr[data-chosen=true] { border-color:#00ab71; background:rgb(0 171 113 / 8%); }
+ .manual-block2 .manual-lots-table tbody tr[data-chosen=true] :is(th,td) { background:transparent; box-shadow:none; }
 }
 
+
+/* Ausência sem jornada no dia: de onde veio o turno. */
+.manual-absence-table .manual-absence-basis { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; line-height: 1.3; color: hsl(var(--muted-foreground)); }

@@ -2,9 +2,9 @@
 import { countsInUnitTotal, finalPiecesStage } from './flowTotals.js';
 
 export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
-export const REPORT_MESSAGE_MODES = { day: 'Dia consolidado', shift: 'Somente o turno selecionado', custom: 'Nova mensagem digitada' };
+export const REPORT_MESSAGE_MODES = { day: 'Dia consolidado', shift: 'Somente o turno selecionado', lots: 'Lote selecionado, por etapa produtiva', custom: 'Nova mensagem digitada' };
 export const ABSENCE_TYPES = { falta: 'Falta', parcial: 'Falta parcial', afastamento: 'Afastamento', ausencia: 'Ausência cadastrada' };
-export const REPORT_UNITS = { meters: 'metros', sheets: 'chapas', pieces: 'peças', covers: 'capas', units: 'un' };
+export const REPORT_UNITS = { meters: 'metros', sheets: 'chapas', pieces: 'peças', covers: 'capas', volumes: 'volumes', units: 'un' };
 // fallbackAliases: célula usada só quando o setor não tem nenhuma das cellAliases.
 const group = (section, cellAliases, unit, names, fallbackAliases = []) => names.map(([key, label, kind = 'production']) => ({ key, label, section, cellAliases, unit, kind, ...(fallbackAliases.length ? { fallbackAliases } : {}) }));
 export const REPORT_FIELDS = [
@@ -16,8 +16,9 @@ export const REPORT_FIELDS = [
   ...group('ATR', [], 'covers', [['atr_cap','Quantidade de capas','detail']]),
   ...group('Embalagem', ['Embalagem'], 'pieces', [['emb','Peças embaladas']]),
   // As capas fechadas contam na célula Capas Fechadas. A linha continua no cartão da Embalagem,
-  // onde é digitada; setor sem essa célula segue contando em Embalagem.
-  ...group('Embalagem', ['Capas Fechadas'], 'covers', [['emb_capas','Capas fechadas','product']], ['Embalagem']),
+  // onde é digitada; setor sem essa célula segue contando em Embalagem. Cada capa fechada é um
+  // volume, para o realizado encontrar a meta cadastrada em volumes.
+  ...group('Embalagem', ['Capas Fechadas'], 'volumes', [['emb_capas','Capas fechadas','product']], ['Embalagem']),
   ...group('Embalagem', ['Embalagem'], 'units', [['emb_leomob','Leo Mob embalado','detail']]),
 ];
 export const normalizedName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -84,6 +85,11 @@ export function editPackaging(row, key, value) {
 }
 export function validateDailyReport(report) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(report.date || '')) throw new Error('Selecione a data do relatório.');
+  if (report.productionLots !== undefined && (!Array.isArray(report.productionLots) || report.productionLots.length > MAX_PRODUCTION_LOTS
+    || report.productionLots.some(item => !item || typeof item !== 'object' || !oneLine(item.code) || String(item.code).length > 40
+      || (item.batch_id != null && (typeof item.batch_id !== 'string' || item.batch_id.length > 64))))) {
+    throw new Error(`Selecione até ${MAX_PRODUCTION_LOTS} lotes para o relatório.`);
+  }
   if ((report.rows || []).length > 100 || (report.absences || []).length > 200) throw new Error('O relatório permite até 100 linhas e 200 ausências por data.');
   if (report.customMessages !== undefined && (report.customMessages === null || typeof report.customMessages !== 'object' || Array.isArray(report.customMessages)
     || Object.entries(report.customMessages).some(([shift, message]) => !REPORT_SHIFTS.includes(shift) || typeof message !== 'string' || message.length > 10000))) {
@@ -129,8 +135,22 @@ export function informedReportShifts(report) {
   return REPORT_SHIFTS.filter(shift => (report.rows || []).some(row => row.values?.[shift] !== '' && row.values?.[shift] != null)
     || (report.absences || []).some(absence => absence.shift === shift));
 }
+// Ausência cadastrada depois do último salvamento: a pessoa que salvou não a viu, então ela entra. A que já
+// existia e não está no relatório foi retirada de propósito e continua fora. As mensagens automáticas usam a
+// mesma regra (private.report_delivery_absences_v1).
+export function lateRegisteredAbsences(report, data) {
+  const saved = Date.parse(data?.updated_at || '');
+  if (!Number.isFinite(saved)) return [];
+  const current = report?.absences || [], details = data.registered_absences?.details || {};
+  return (data.registered_absences?.rows || []).filter(row => isRegisteredReportAbsence(row) && Date.parse(details[row.id]?.registered_at || '') > saved
+    && !current.some(item => item.id === row.id || ((item.shift === row.shift || item.type === 'afastamento') && sameRegisteredPerson(item, row))));
+}
 export function hydrateDailyReport(date, data) {
-  if (data.report) return data.report; // Saved names are historical facts, including intentional blanks.
+  // Saved names are historical facts, including intentional blanks.
+  if (data.report) {
+    const late = lateRegisteredAbsences(data.report, data);
+    return late.length ? { ...data.report, absences: [...(data.report.absences || []), ...late] } : data.report;
+  }
   const defaults = { ...data.preferences, supervisors: { ...data.preferences?.supervisors, ...data.supervisor_defaults } };
   return { ...newDailyReport(date, data.cells || [], defaults), absences: [...(data.leaves || []), ...(data.registered_absences?.rows || [])] };
 }
@@ -146,8 +166,43 @@ export function manualReportDocument(report, { messageMode = 'day', shift = repo
 }
 const dateBR = value => String(value).split('-').reverse().join('/');
 const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
-const ABSENCE_PLURALS = { falta: 'faltas', parcial: 'faltas parciais', afastamento: 'afastamentos', ausencia: 'ausências cadastradas' };
-const countLabel = (count, type) => `${count} ${count === 1 ? ABSENCE_TYPES[type].toLowerCase() : ABSENCE_PLURALS[type]}`;
+// Ausência que veio do cadastro (página Ausências): o relatório guarda só a referência, e o tipo real com o
+// horário chega em `occurrences`, calculado pelo banco contra o horário do turno. Com `time_bank`, a ausência é
+// por banco de horas e o número é o que foi abatido do saldo (0 = ausência de vários dias).
+export const ABSENCE_KINDS = { falta: 'Falta', atraso: 'Atraso', saida_antecipada: 'Saída antecipada', parcial: 'Falta parcial', banco_horas: 'Banco de horas', afastamento: 'Afastamento', ausencia: 'Ausência cadastrada' };
+const KIND_PLURALS = { falta: 'faltas', atraso: 'atrasos', saida_antecipada: 'saídas antecipadas', parcial: 'faltas parciais', banco_horas: 'por banco de horas', ausencia: 'ausências cadastradas' };
+const countLabel = (count, kind) => `${count} ${count === 1 && kind !== 'banco_horas' ? ABSENCE_KINDS[kind].toLowerCase() : KIND_PLURALS[kind]}`;
+const clockTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? value : '';
+/** 75 → "1h15"; 120 → "2h"; 20 → "20 min". */
+export const minutesLabel = value => {
+  const minutes = Math.round(Number(value));
+  if (!(minutes > 0)) return '';
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  return hours ? `${hours}h${rest ? String(rest).padStart(2, '0') : ''}` : `${rest} min`;
+};
+/** Ocorrências do cadastro prontas para exibir: tipo, texto do horário e duração. */
+export function absenceOccurrences(absence) {
+  return (Array.isArray(absence?.occurrences) ? absence.occurrences : []).filter(item => item && Object.hasOwn(ABSENCE_KINDS, item.kind) && !['ausencia', 'banco_horas'].includes(item.kind)).map(item => {
+    const from = clockTime(item.from), until = clockTime(item.until);
+    const bank = item.time_bank != null && item.kind !== 'afastamento' && Number(item.time_bank) >= 0;
+    const when = item.kind === 'atraso' ? until && `chegou às ${until}` : item.kind === 'saida_antecipada' ? from && `saiu às ${from}`
+      : item.kind === 'parcial' && from && until ? `das ${from} às ${until}` : item.kind === 'falta' && bank ? 'turno inteiro' : '';
+    const minutes = bank ? Number(item.time_bank) : ['falta', 'afastamento'].includes(item.kind) ? 0 : Number(item.minutes) || 0;
+    return { kind: bank ? 'banco_horas' : item.kind, whole: item.kind === 'falta', label: ABSENCE_KINDS[bank ? 'banco_horas' : item.kind], when, minutes, duration: minutesLabel(minutes),
+      return_on: /^\d{4}-\d{2}-\d{2}$/.test(item.return_on || '') ? item.return_on : null };
+  });
+}
+/** A ausência como ela deve aparecer: o tipo do cadastro no lugar de "Ausência cadastrada". */
+export function presentedAbsence(absence) {
+  const occurrences = absenceOccurrences(absence);
+  if (!occurrences.length) return { ...absence, occurrences, kind: Object.hasOwn(ABSENCE_KINDS, absence.type) ? absence.type : 'falta' };
+  const leave = occurrences.every(item => item.kind === 'afastamento');
+  const first = occurrences.find(item => item.kind !== 'afastamento') || occurrences[0];
+  const minutes = occurrences.reduce((sum, item) => sum + item.minutes, 0);
+  return { ...absence, occurrences, kind: first.kind, type: leave ? 'afastamento' : first.whole ? 'falta' : 'parcial',
+    ...(minutes ? { hours: Math.round(minutes / 60 * 100) / 100 } : {}),
+    ended_on: leave ? occurrences.map(item => item.return_on).filter(Boolean).sort().at(-1) || null : absence.ended_on ?? null };
+}
 // Metas: uma célula por tópico e um turno por linha curta, para não quebrar no celular.
 export function goalBlockLines(goals = [], fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })) {
   const entries = goals.filter(goal => Number(goal.target) > 0);
@@ -167,7 +222,7 @@ export function goalBlockLines(goals = [], fmt = value => Number(value).toLocale
 // linha. A data de retorno só aparece no afastamento: a falta do dia não tem "retorno".
 // Linha sem nome é um agregado (fonte sem autorização para detalhes individuais).
 export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
-  const valid = absences.filter(absence => Number(absence.count ?? 1) > 0);
+  const valid = absences.filter(absence => Number(absence.count ?? 1) > 0).map(presentedAbsence);
   if (!valid.length) return [];
   const named = summaryOnly ? [] : valid.filter(absence => oneLine(absence.name));
   const aggregates = new Map();
@@ -183,14 +238,25 @@ export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = va
     const total = dayOff.length + counted.reduce((sum, item) => sum + item.count, 0);
     lines.push(`🔴 *ABSENTEÍSMO* — ${total} ${total === 1 ? 'ocorrência' : 'ocorrências'}`);
     for (const absence of dayOff) {
-      const type = absence.type === 'parcial' ? `Falta parcial${Number(absence.hours) > 0 ? ` (${fmt(absence.hours)} h)` : ''}` : ABSENCE_TYPES[absence.type] || ABSENCE_TYPES.falta;
       const reason = oneLine(absence.reason);
+      if (absence.occurrences.length) {
+        // Do cadastro: o que aconteceu e o horário, uma ocorrência por linha.
+        lines.push(...person(absence), ...absence.occurrences.map(item => `  ${item.label}${item.when ? `: ${item.when}` : ''}${item.duration ? ` (${item.duration})` : ''}`));
+        if (reason) lines.push(`  Motivo: ${reason}`);
+        continue;
+      }
+      const type = absence.type === 'parcial' ? `Falta parcial${Number(absence.hours) > 0 ? ` (${fmt(absence.hours)} h)` : ''}` : ABSENCE_TYPES[absence.type] || ABSENCE_TYPES.falta;
       lines.push(...person(absence), `  ${type}${reason ? ` · ${reason}` : ''}`);
     }
     for (const item of counted) lines.push(`▪️ ${item.cell_name} · ${item.shift}: ${item.count} ${item.count === 1 ? 'ocorrência' : 'ocorrências'}`);
     if (dayOff.length) {
-      const breakdown = ['falta', 'parcial', 'ausencia'].map(type => [type, dayOff.filter(absence => absence.type === type).length]).filter(([, count]) => count);
-      if (breakdown.length > 1) lines.push(`📋 ${breakdown.map(([type, count]) => countLabel(count, type)).join(' · ')}`);
+      const breakdown = Object.keys(KIND_PLURALS).map(kind => [kind, dayOff.filter(absence => absence.kind === kind).length]).filter(([, count]) => count);
+      // Muitos tipos no mesmo dia: quebra em linhas curtas, para não dobrar no celular.
+      const summary = breakdown.map(([kind, count]) => countLabel(count, kind)).reduce((rows, label) => {
+        const last = rows.at(-1);
+        return last && `${last} · ${label}`.length <= 42 ? [...rows.slice(0, -1), `${last} · ${label}`] : [...rows, label];
+      }, []);
+      if (breakdown.length > 1) lines.push(...summary.map((row, index) => `${index ? ' ' : '📋'} ${row}`));
     }
     lines.push('');
   }
@@ -207,8 +273,24 @@ export function absenceBlockLines(absences = [], { summaryOnly = false, fmt = va
   }
   return lines;
 }
-export const MAX_REPORT_LOTS = 12;
-const LOT_STATUS = { completed: 'Concluído', closed: 'Encerrado' };
+// Lotes selecionados no relatório: são eles que levam as metas e o andamento para a mensagem. Sem lote
+// selecionado a mensagem vai no padrão (produção, absenteísmo e afastamentos). Guarda o id e o código: o
+// código continua na mensagem mesmo que o lote saia da lista de abertos.
+export const MAX_PRODUCTION_LOTS = 30;
+const lotKey = lot => (lot?.batch_id ? `id:${lot.batch_id}` : `code:${oneLine(lot?.code)}`);
+export const productionLots = report => (Array.isArray(report?.productionLots) ? report.productionLots : []).filter(item => oneLine(item?.code));
+export const isProductionLot = (report, lot) => productionLots(report).some(item => (item.batch_id && lot?.batch_id ? item.batch_id === lot.batch_id : oneLine(item.code) === oneLine(lot?.code)));
+export function toggleProductionLot(report, lot, on) {
+  const others = productionLots(report).filter(item => !(item.batch_id && lot.batch_id ? item.batch_id === lot.batch_id : oneLine(item.code) === oneLine(lot.code)));
+  return { ...report, productionLots: on ? [...others, { batch_id: lot.batch_id || null, code: oneLine(lot.code) }] : others };
+}
+/** Peças do lote: concluídas, as que faltam e o percentual das operações. null sem peças planejadas. */
+export function lotProgress(lot) {
+  const planned = Number(lot?.planned), completed = Math.max(0, Number(lot?.completed) || 0);
+  if (!(planned > 0)) return null;
+  return { planned, completed, remaining: Math.max(0, planned - completed), percent: Number(lot.percent) || 0 };
+}
+const LOT_STATUS = { scheduled: 'Programado', in_progress: 'Em produção', completed: 'Concluído', closed: 'Encerrado' };
 const lotDay = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? dateBR(value) : '';
 // Lotes do dia, prontos para exibir. O lote é do setor: não some por falta de leitura. As
 // células são as que tiveram leitura no dia (em mensagem de um turno, as daquele turno) e
@@ -223,43 +305,77 @@ export function reportLots(lots = [], shift = null) {
   }
   return list;
 }
-// Lotes em operação: um lote por tópico e um dado por linha. O percentual é o das operações
-// do lote; as peças concluídas vão em linha própria para os dois números não se confundirem.
-// Lote programado (importado, ainda sem baixa) não tem andamento para contar: vai numa lista
-// curta, com o tamanho do lote.
-export function lotBlockLines(lots = [], { shift = null, fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) } = {}) {
-  const list = reportLots(lots, shift);
-  if (!list.length) return [];
-  const count = (items) => `${items.length} ${items.length === 1 ? 'lote' : 'lotes'}`;
-  const more = (items) => { const rest = items.length - MAX_REPORT_LOTS; return rest > 0 ? [`… e mais ${rest} ${rest === 1 ? 'lote' : 'lotes'}.`] : []; };
-  const scheduled = list.filter(lot => lot.status === 'scheduled');
-  const active = list.filter(lot => lot.status !== 'scheduled');
-  const lines = [];
-  if (active.length) {
-    lines.push(`📦 *LOTES EM OPERAÇÃO* — ${count(active)}`);
-    for (const lot of active.slice(0, MAX_REPORT_LOTS)) {
-      lines.push(`▪️ *Lote ${lot.code}*`);
-      if (lot.cells.length) lines.push(`  ${shift ? 'Leitura no turno' : 'Leitura no dia'}: ${lot.cells.join(', ')}`);
-      if (Number(lot.planned) > 0) lines.push(`  Andamento: ${fmt(Number(lot.percent) || 0)}%`, `  Peças concluídas: ${fmt(Number(lot.completed) || 0)} de ${fmt(lot.planned)}`);
-      else lines.push('  Andamento: sem peças planejadas');
-      const scope = [Number(lot.customers) > 0 ? `Clientes: ${fmt(lot.customers)}` : '', Number(lot.orders) > 0 ? `Pedidos: ${fmt(lot.orders)}` : ''].filter(Boolean);
-      if (scope.length) lines.push(`  ${scope.join(' · ')}`);
-      if (lotDay(lot.started_on)) lines.push(`  Início: ${lotDay(lot.started_on)}`);
-      else if (lotDay(lot.imported_on)) lines.push(`  Importado em ${lotDay(lot.imported_on)}`);
-      if (LOT_STATUS[lot.status]) lines.push(`  ${LOT_STATUS[lot.status]}${lotDay(lot.completed_on) ? ` em ${lotDay(lot.completed_on)}` : ''}`);
-    }
-    lines.push(...more(active));
-  }
-  if (scheduled.length) {
-    if (active.length) lines.push('');
-    lines.push(`⏳ *LOTES PROGRAMADOS* — ${count(scheduled)}`);
-    for (const lot of scheduled.slice(0, MAX_REPORT_LOTS)) lines.push(`  ${lot.code}${Number(lot.planned) > 0 ? ` · ${fmt(lot.planned)} peças` : ''}`);
-    lines.push(...more(scheduled));
+// Etapas do roteiro, na ordem da peça. O nome é o da célula nas telas; o banco devolve só o código.
+export const ROUTE_STAGE_LABELS = { cut: 'Corte', edge: 'Bordo', drill: 'Furação', cnc: 'Usinagem CNC', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem' };
+/** Etapas produtivas do lote (get_lot_route_stage_progress), só as que o roteiro das peças exige. */
+export function lotStageRows(stages = []) {
+  const order = Object.keys(ROUTE_STAGE_LABELS), count = value => Math.max(0, Math.round(Number(value) || 0));
+  return (Array.isArray(stages) ? stages : []).filter(stage => order.includes(stage?.stage_code) && count(stage.required_pieces) > 0).map(stage => {
+    const required = count(stage.required_pieces), completed = Math.min(required, count(stage.completed_pieces ?? stage.effective_completed_pieces));
+    const remaining = required - completed;
+    // 99,996% não vira 100% enquanto faltar peça.
+    const percent = remaining ? Math.min(99.99, Math.round(completed / required * 10000) / 100) : 100;
+    return { code: stage.stage_code, label: ROUTE_STAGE_LABELS[stage.stage_code], required, completed, remaining, percent, replacement: Math.min(remaining, count(stage.replacement_pending_pieces)) };
+  }).sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
+}
+const stageIcon = stage => stage.remaining === 0 ? '✅' : stage.completed > 0 ? '🟨' : '⬜';
+/** Lotes selecionados com o andamento atual. Lote que saiu da lista de abertos continua só com o código. */
+export function selectedLots(report, lots = [], { shift = null, stages = {} } = {}) {
+  const all = reportLots(lots, shift);
+  return productionLots(report).slice(0, MAX_PRODUCTION_LOTS).map(item => {
+    const lot = all.find(candidate => isProductionLot({ productionLots: [item] }, candidate)) || { code: oneLine(item.code), cells: [] };
+    // null = etapas ainda não lidas; lista vazia = lote sem roteiro por etapa.
+    const raw = item.stages || stages?.[item.batch_id || lot.batch_id];
+    return { ...lot, stages: Array.isArray(raw) ? lotStageRows(raw) : null };
+  });
+}
+const number = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const pieces = (value, fmt = number) => `${fmt(value)} ${Number(value) === 1 ? 'peça' : 'peças'}`;
+const lotProgressLines = (lot, fmt) => {
+  const progress = lotProgress(lot);
+  if (progress) return [`  Andamento: ${fmt(progress.percent)}%`, `  Produzidas: ${fmt(progress.completed)} de ${pieces(progress.planned, fmt)}`, `  Faltam: ${progress.remaining > 0 ? pieces(progress.remaining, fmt) : 'nenhuma peça'}`];
+  return lot.status ? ['  Andamento: sem peças planejadas'] : [];
+};
+const closedLine = lot => ['completed', 'closed'].includes(lot.status) ? [`  ${LOT_STATUS[lot.status]}${lotDay(lot.completed_on) ? ` em ${lotDay(lot.completed_on)}` : ''}`] : [];
+// Andamento dos lotes selecionados dentro do relatório do dia: um lote por tópico, um dado por linha e, com
+// `lotStages` no relatório, uma linha por etapa produtiva.
+export function lotBlockLines(chosen = [], { stages = false, fmt = number } = {}) {
+  if (!chosen.length) return [];
+  const lines = [chosen.length === 1 ? '📦 *ANDAMENTO DO LOTE*' : `📦 *ANDAMENTO DOS LOTES* — ${chosen.length} lotes`];
+  for (const lot of chosen) {
+    lines.push(`▪️ *Lote ${lot.code}*`, ...lotProgressLines(lot, fmt), ...closedLine(lot));
+    for (const stage of stages ? lot.stages || [] : []) lines.push(`  ${stageIcon(stage)} ${stage.label}: ${fmt(stage.completed)} de ${fmt(stage.required)}${stage.remaining ? ` · faltam ${fmt(stage.remaining)}` : ''}`);
   }
   return [...lines, ''];
 }
+/** Relatório só do lote selecionado, etapa por etapa: feito, previsto e o que falta. `position` = dia e hora da leitura ("30/12 às 14:32"). */
+export function buildLotReportText(chosen = [], { date = '', sectorName = '', position = '', fmt = number } = {}) {
+  if (!chosen.length) throw new Error('Selecione o lote no cartão "Lotes em operação" para gerar este relatório.');
+  const single = chosen.length === 1;
+  const lines = [single ? `📦 *RELATÓRIO DO LOTE ${chosen[0].code}*` : `📦 *RELATÓRIO DOS LOTES* — ${chosen.length} lotes`, `📅 Data: ${dateBR(date)}`];
+  if (sectorName) lines.push(`Setor: ${sectorName}`);
+  if (position) lines.push(`🕐 Posição de ${position}`);
+  for (const lot of chosen) {
+    lines.push('', single ? '📊 *ANDAMENTO*' : `📊 *LOTE ${lot.code}*`);
+    if (lot.status) lines.push(`  Situação: ${LOT_STATUS[lot.status] || LOT_STATUS.in_progress}${['completed', 'closed'].includes(lot.status) && lotDay(lot.completed_on) ? ` em ${lotDay(lot.completed_on)}` : ''}`);
+    lines.push(...lotProgressLines(lot, fmt));
+    const scope = [Number(lot.customers) > 0 ? `Clientes: ${fmt(lot.customers)}` : '', Number(lot.orders) > 0 ? `Pedidos: ${fmt(lot.orders)}` : ''].filter(Boolean);
+    if (scope.length) lines.push(`  ${scope.join(' · ')}`);
+    if (lotDay(lot.started_on)) lines.push(`  Início: ${lotDay(lot.started_on)}`);
+    else if (lotDay(lot.imported_on)) lines.push(`  Importado em ${lotDay(lot.imported_on)}`);
+    lines.push('', single ? '🔧 *ETAPAS PRODUTIVAS*' : `🔧 *ETAPAS DO LOTE ${lot.code}*`);
+    if (!lot.stages?.length) lines.push(lot.stages ? '  Lote sem roteiro por etapa.' : '  Etapas não disponíveis agora.');
+    for (const stage of lot.stages || []) {
+      lines.push(`${stageIcon(stage)} *${stage.label}*`, `  ${fmt(stage.completed)} de ${pieces(stage.required, fmt)} (${fmt(stage.percent)}%)`);
+      if (stage.remaining) lines.push(`  ${stage.remaining === 1 ? 'Falta' : 'Faltam'} ${pieces(stage.remaining, fmt)}`);
+      if (stage.replacement) lines.push(`  Em reposição: ${pieces(stage.replacement, fmt)}`);
+    }
+  }
+  return lines.join('\n').trim();
+}
+
 export const REPORT_LAYOUTS = { machines: 'Por máquina', cells: 'Resumo por célula e setor' };
-const UNIT_TITLES = { meters: 'Metros', sheets: 'Chapas', pieces: 'Peças', covers: 'Capas', units: 'Unidades' };
+const UNIT_TITLES = { meters: 'Metros', sheets: 'Chapas', pieces: 'Peças', covers: 'Capas', volumes: 'Volumes', units: 'Unidades' };
 // Resumo por célula e setor: soma as linhas de produção de cada célula (os detalhes, como
 // sobras e Leo Mob, não entram) e fecha com o total do setor por unidade de medida.
 // Unidades diferentes nunca são somadas entre si. Quando a mensagem cobre só parte das células,
@@ -311,8 +427,10 @@ export function cellSummaryLines(rows = [], { cells = [], flowCells = [], scope 
   }
   return lines;
 }
-export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false, layout = 'machines', cells = [], flowCells = [], lots = source.lots } = {}) {
+export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift, absenceSummaryOnly = false, layout = 'machines', cells = [], flowCells = [], lots = source.lots, stages = {}, position = '' } = {}) {
   const report = manualReportDocument(source, { messageMode, shift });
+  const chosen = selectedLots(report, lots, { shift: messageMode === 'shift' ? shift : null, stages });
+  if (messageMode === 'lots') return buildLotReportText(chosen, { date: report.date, sectorName, position });
   if (messageMode === 'custom') {
     const message = report.customMessages?.[shift];
     if (typeof message !== 'string' || !message.trim() || message.length > 10000) throw new Error('Digite uma mensagem de até 10.000 caracteres para este turno.');
@@ -342,7 +460,8 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
     lines.push('');
   }
   if (withGoals) lines.push(...goalBlockLines(goals.filter(goal => messageMode !== 'shift' || goal.shift === shift), fmt));
-  lines.push(...lotBlockLines(lots, { shift: messageMode === 'shift' ? shift : null, fmt }));
+  // Só os lotes selecionados: sem seleção, a mensagem vai no padrão, sem nenhum bloco de lote.
+  lines.push(...lotBlockLines(chosen, { stages: report.lotStages === true, fmt }));
   lines.push(...absenceBlockLines(report.absences || [], { summaryOnly: absenceSummaryOnly, fmt }));
   if (report.evidencePattern?.trim() && report.evidencePattern.trim()!=='0') lines.push(`🟣 Linha Evidência · Padrão: ${report.evidencePattern}`);
   if (report.atrLots?.trim() && report.atrLots.trim()!=='0') lines.push(`📋 ATR · Lotes em operação: ${report.atrLots}`);

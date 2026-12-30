@@ -1,3 +1,4 @@
+import { parseReworkCode, REWORK_KINDS } from '@/lib/pcpRework.mjs';
 import { DismissibleDetails } from '@/components/ui/dismissible-details';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -738,6 +739,7 @@ export default function PromobIntegration({ historyOnly = false }) {
                             const state = pcpLotProductionState(batch);
                             return <span className="lf-pcp-lot" data-lot-state={state?.key || 'none'}>
                               <strong>{batch.general_lot_code}</strong>
+                              {parseReworkCode(batch.general_lot_code) && <span className="pcp-rework-badge" data-kind={parseReworkCode(batch.general_lot_code).kind}>{REWORK_KINDS[parseReworkCode(batch.general_lot_code).kind].short}</span>}
                               {state && <small><i aria-hidden="true" />{state.label}{state.key === 'running' && state.progress != null ? ` · ${state.progress}%` : ''}</small>}
                             </span>;
                           })() : (

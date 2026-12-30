@@ -4,8 +4,8 @@ import { act, render, screen, fireEvent, waitFor, within, cleanup } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newDailyReport, REPORT_SHIFTS } from '@/lib/manualDailyReport';
-const mocks=vi.hoisted(()=>({command:vi.fn(),read:vi.fn(),lots:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
-vi.mock('@/lib/manualReportLots',()=>({fetchManualReportLots:mocks.lots,LOT_STATUS_LABELS:{scheduled:'Programado',in_progress:'Em produção',completed:'Concluído',closed:'Encerrado'}}));
+const mocks=vi.hoisted(()=>({command:vi.fn(),read:vi.fn(),lots:vi.fn(),stages:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
+vi.mock('@/lib/manualReportLots',()=>({fetchManualReportLots:mocks.lots,fetchManualReportLotStages:mocks.stages,LOT_STATUS_LABELS:{scheduled:'Programado',in_progress:'Em produção',completed:'Concluído',closed:'Encerrado'}}));
 vi.mock('@/lib/manualReportImageText',()=>({readManualReportImage:mocks.read}));
 vi.mock('@/lib/manualDailyReportService',()=>({manualReportCommand:mocks.command,reportRequestId:()=>crypto.randomUUID()}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{}}));
@@ -17,13 +17,14 @@ import Panel from './ManualDailyReportPanel';
 import Section from './ManualDailyReportSection';
 const cells=[{id:'corte',name:'Corte'},{id:'emb',name:'Embalagem'}];
 const people=[{employee_id:'ana',operator_id:'op-ana',name:'Ana Souza',registration:'500001',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'},{employee_id:'bruno',operator_id:'op-bruno',name:'Bruno Lima',registration:'500002',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'}];
-function renderPanel(Component=Panel) {
+function renderPanel(Component=Panel, props={}) {
  const query=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
  const onDateChange=vi.fn();
- return { ...render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={onDateChange} goalsReady={false}/></QueryClientProvider></MemoryRouter>), queryClient: query, onDateChange };
+ return { ...render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={onDateChange} goalsReady={false} {...props}/></QueryClientProvider></MemoryRouter>), queryClient: query, onDateChange };
 }
 beforeEach(()=>{
  localStorage.clear(); mocks.write=true;
+ mocks.stages.mockReset();mocks.stages.mockResolvedValue({});
  mocks.lots.mockReset();mocks.lots.mockResolvedValue({lots:[],unavailable:false});
  mocks.command.mockReset();
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
@@ -42,6 +43,39 @@ describe('ausências cadastradas e relatório manual',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
   await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
   expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.removed_absences).toEqual([{id:'legacy-manual',revision:1}]);
+ });
+ it('mostra o atraso e o banco de horas com o horário, na tabela e na mensagem, e salva só a referência',async()=>{
+  const original=mocks.command.getMockImplementation(),row=registeredAbsence();
+  const registered_absences={rows:[row],pending_count:0,details:{[row.id]:{registered_at:'2026-10-21T18:00:00Z',occurrences:[{kind:'atraso',from:'06:00',until:'07:15',minutes:75},{kind:'saida_antecipada',from:'14:00',until:'14:45',minutes:45,time_bank:45}]}}};
+  mocks.command.mockImplementation(async args=>({...await original(args),registered_absences}));
+  renderPanel();
+  const line=(await screen.findByRole('link',{name:'Ana Souza'})).closest('tr');
+  expect(within(line).getByText('Atraso')).toBeInTheDocument();expect(within(line).getByText('chegou às 07:15 · 1h15')).toBeInTheDocument();expect(within(line).getByText('saiu às 14:00 · 45 min')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  const message=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
+  expect(message).toContain('  Atraso: chegou às 07:15 (1h15)\n  Banco de horas: saiu às 14:00 (45 min)');expect(message).not.toContain('Ausência cadastrada');
+  fireEvent.click(screen.getAllByRole('button',{name:'Salvar / atualizar relatório'})[0]);
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.absences).toEqual([row]);
+ });
+ it('ausência lançada depois do último salvamento entra sozinha, com aviso, e pode ser salva sem outra alteração',async()=>{
+  const original=mocks.command.getMockImplementation(),row=registeredAbsence(),saved=newDailyReport('2026-10-21',cells);
+  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:args.report?2:1,updated_at:args.report?'2026-10-21T23:00:00Z':'2026-10-21T17:00:00Z',registered_absences:{rows:[row],pending_count:0,details:{[row.id]:{registered_at:'2026-10-21T18:00:00Z',occurrences:[{kind:'atraso',from:'06:00',until:'07:15',minutes:75}]}}}}));
+  renderPanel();
+  expect(await screen.findByText(/A ausência de Ana Souza foi lançada depois do último salvamento/)).toBeInTheDocument();
+  const button=screen.getAllByRole('button',{name:'Salvar / atualizar relatório'})[0];expect(button).toBeEnabled();
+  fireEvent.click(button);
+  await waitFor(()=>expect(mocks.command.mock.calls.find(([args])=>args.report)?.[0].report.absences).toEqual([row]));
+  await waitFor(()=>expect(screen.queryByText(/depois do último salvamento/)).not.toBeInTheDocument());
+ });
+ it('ausência sem jornada no dia mostra de onde veio o turno',async()=>{
+  const original=mocks.command.getMockImplementation(),row={...registeredAbsence(),shift:'2º Turno',shift_basis:'operator'};
+  mocks.command.mockImplementation(async args=>({...await original(args),registered_absences:{rows:[row],pending_count:0}}));
+  renderPanel();
+  const link=await screen.findByRole('link',{name:'Ana Souza'});
+  const line=link.closest('tr');
+  expect(within(line).getByText('pelo cadastro de operador')).toHaveAttribute('title',expect.stringMatching(/Sem jornada neste dia/));
+  expect(within(line).getByText(/2º Turno/)).toBeInTheDocument();
  });
  it('preenche um novo relatório e retira só a referência sem cancelar a ocorrência',async()=>{
   const original=mocks.command.getMockImplementation(),row=registeredAbsence();
@@ -76,7 +110,7 @@ describe('ausências cadastradas e relatório manual',()=>{
   mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:args.report?3:2,registered_absences:{rows:[registeredAbsence('Embalagem',2)],pending_count:1}}));
   renderPanel();await screen.findByRole('button',{name:'Atualizar ausências cadastradas'});
   expect(screen.getByText(/A origem de uma ausência foi alterada/)).toBeVisible();
-  expect(screen.getByText(/precisam de jornada/)).toBeVisible();
+  expect(screen.getByText(/não entraram sozinhas/)).toBeVisible();
   expect(mocks.command).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button',{name:'Atualizar ausências cadastradas'}));
   await waitFor(()=>expect(mocks.command).toHaveBeenCalledTimes(2));
@@ -161,7 +195,7 @@ describe('manual production report interactions',()=>{
   expect(saved.supervisors['2º Turno']).toBe('Gil');
   expect(saved.notes).toBe('Observação preservada');
  });
- it('mostra os lotes em operação vindos do sistema e leva o andamento para a mensagem, sem digitar',async()=>{
+ it('mostra os lotes em operação vindos do sistema; sem lote selecionado a mensagem vai no padrão',async()=>{
   mocks.lots.mockResolvedValue({unavailable:false,lots:[
    {batch_id:'b1',code:'16153',cells:[],planned:1750,completed:1701,percent:97.44,customers:4,orders:14,started_on:null,imported_on:'2026-10-11',completed_on:null,status:'in_progress',customer:null},
    {batch_id:'b2',code:'QA7',cells:[{cell:'Corte',shifts:['1º Turno']},{cell:'Bordo',shifts:['2º Turno']}],planned:24,completed:24,percent:100,customers:1,orders:3,started_on:'2026-10-20',imported_on:'2026-10-19',completed_on:'2026-10-21',status:'closed',customer:'Cliente Exemplo'},
@@ -170,22 +204,87 @@ describe('manual production report interactions',()=>{
   await waitFor(()=>expect(within(table).getAllByRole('row')).toHaveLength(4));
   expect(mocks.lots).toHaveBeenCalledWith(expect.objectContaining({date:'2026-10-21'}));
   const rows=within(table).getAllByRole('row');
-  expect(within(rows[0]).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Lote','Situação','Andamento','Clientes','Entrada','Leitura no dia']);
-  expect(rows[1]).toHaveTextContent('16153');expect(within(rows[1]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Em produção','97,44% · 1.701 de 1.750 peças','4 clientes','11/10/2026','—']);
-  expect(within(rows[2]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Encerrado em 21/10/2026','100% · 24 de 24 peças','Cliente Exemplo','20/10/2026','Corte, Bordo']);
-  expect(within(rows[3]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['Programado','0% · 0 de 2.854 peças','5 clientes','21/10/2026','—']);
+  expect(within(rows[0]).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Selecionar','Lote','Situação','Andamento','Clientes','Entrada','Leitura no dia']);
+  expect(rows[1]).toHaveTextContent('16153');expect(within(rows[1]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['','Em produção','97,44%1.701 produzidas de 1.750faltam 49','4 clientes','11/10/2026','—']);
+  expect(within(rows[2]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['','Encerrado em 21/10/2026','100%24 produzidas de 24nada falta','Cliente Exemplo','20/10/2026','Corte, Bordo']);
+  expect(within(rows[3]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['','Programado','0%0 produzidas de 2.854faltam 2.854','5 clientes','21/10/2026','—']);
   // Sem texto digitado, a tabela manual não aparece; o campo livre continua disponível.
   expect(screen.queryByRole('table',{name:'Lotes informados no ATR'})).not.toBeInTheDocument();
   expect(screen.getByLabelText('Lotes em operação no ATR')).toHaveValue('');
   fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
   fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
   const message=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
-  expect(message).toContain('📦 *LOTES EM OPERAÇÃO* — 2 lotes\n▪️ *Lote 16153*\n  Andamento: 97,44%\n  Peças concluídas: 1.701 de 1.750\n  Clientes: 4 · Pedidos: 14\n  Importado em 11/10/2026');
-  expect(message).toContain('  Encerrado em 21/10/2026\n\n⏳ *LOTES PROGRAMADOS* — 1 lote\n  16189 · 2.854 peças');expect(message).not.toContain('Cliente Exemplo');
+  // Nenhum lote selecionado: a mensagem vai no padrão, sem lote e sem metas.
+  expect(message).toContain('📦 *EMBALAGEM — PRODUÇÃO DO DIA*');expect(message).not.toMatch(/LOTE|METAS|16153|Cliente Exemplo/);
   // Os lotes são leitura do sistema: nada deles é gravado no relatório.
   fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
   await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
   expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.lots).toBeUndefined();
+ });
+ const systemLots=[
+   {batch_id:'b1',code:'16153',cells:[],planned:1750,completed:1701,percent:97.44,customers:4,orders:14,started_on:null,imported_on:'2026-10-11',completed_on:null,status:'in_progress',customer:null},
+   {batch_id:'b3',code:'16189',cells:[],planned:2854,completed:0,percent:0,customers:5,orders:31,started_on:null,imported_on:'2026-10-21',completed_on:null,status:'scheduled',customer:null}];
+ const messageText=()=>screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
+ it('o lote selecionado leva o andamento para a mensagem, fica salvo e pode sair só desta mensagem',async()=>{
+  mocks.lots.mockResolvedValue({unavailable:false,lots:systemLots});
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  fireEvent.click(await within(table).findByRole('checkbox',{name:'Selecionar lote 16153'}));
+  expect(screen.getByText(/a mensagem leva as metas e o andamento dele/)).toHaveTextContent('Lote 16153 selecionado: a mensagem leva as metas e o andamento dele.');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  expect(messageText()).toContain('📦 *ANDAMENTO DO LOTE*\n▪️ *Lote 16153*\n  Andamento: 97,44%\n  Produzidas: 1.701 de 1.750 peças\n  Faltam: 49 peças');
+  expect(messageText()).not.toContain('16189');
+  // Metas fora do ar não seguram o relatório: a tela avisa e o andamento segue.
+  expect(screen.getByText('Metas indisponíveis agora: a mensagem leva só o andamento.')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox',{name:'Incluir metas'})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox',{name:'Metas e andamento do lote 16153'}));
+  fireEvent.click(screen.getAllByRole('button',{name:'Gerar relatório'})[0]);
+  expect(messageText()).not.toMatch(/LOTE|16153/);
+  fireEvent.click(screen.getAllByRole('button',{name:'Salvar / atualizar relatório'})[0]);
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.productionLots).toEqual([{batch_id:'b1',code:'16153'}]);
+  expect(mocks.stages).not.toHaveBeenCalled();
+ });
+ it('com lote selecionado as metas entram sozinhas',async()=>{
+  mocks.lots.mockResolvedValue({unavailable:false,lots:systemLots});
+  renderPanel(Panel,{goalsReady:true,goalContext:{goals:[{id:'g',date:'2026-10-21',cell_name:'Embalagem',shift:'1º Turno',metric_unit:'pieces',target:100,capacity:300}],calendar:[]}});
+  const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  fireEvent.change(await screen.findByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  expect(messageText()).not.toContain('METAS');
+  fireEvent.click(await within(table).findByRole('checkbox',{name:'Selecionar lote 16153',hidden:true}));
+  fireEvent.click(screen.getAllByRole('button',{name:'Gerar relatório'})[0]);
+  expect(messageText()).toContain('🎯 *METAS*');
+ });
+ it('detalha o lote por etapa: na mensagem do dia e no relatório só do lote',async()=>{
+  mocks.lots.mockResolvedValue({unavailable:false,lots:systemLots});
+  mocks.stages.mockResolvedValue({b1:[{stage_code:'cut',required_pieces:1750,effective_completed_pieces:1750},{stage_code:'packaging',required_pieces:1750,effective_completed_pieces:1701}]});
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  fireEvent.click(await within(table).findByRole('checkbox',{name:'Selecionar lote 16153'}));
+  expect(mocks.stages).not.toHaveBeenCalled();
+  fireEvent.click(screen.getAllByRole('checkbox',{name:'Detalhar por etapa produtiva'})[0]);
+  await waitFor(()=>expect(mocks.stages).toHaveBeenCalledWith(expect.objectContaining({batchIds:['b1']})));
+  await waitFor(()=>expect(screen.queryByText('Lendo as etapas do lote…')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  expect(messageText()).toContain('  ✅ Corte: 1.750 de 1.750\n  🟨 Embalagem: 1.701 de 1.750 · faltam 49');
+  fireEvent.click(screen.getByText('Relatório por etapa'));
+  await waitFor(()=>expect(messageText()).toContain('📦 *RELATÓRIO DO LOTE 16153*'));
+  expect(messageText()).toMatch(/🕐 Posição de \d\d\/\d\d às \d\d:\d\d/);
+  const sheet=document.querySelector('.manual-document-sheet header');
+  expect(sheet).toHaveTextContent(/Posição de \d\d\/\d\d às \d\d:\d\d/);expect(sheet).not.toHaveTextContent('Turno');
+  expect(messageText()).toContain('🔧 *ETAPAS PRODUTIVAS*\n✅ *Corte*\n  1.750 de 1.750 peças (100%)');
+  expect(screen.getByLabelText('Formato da mensagem')).toHaveValue('lots');
+  fireEvent.click(screen.getAllByRole('button',{name:'Salvar / atualizar relatório'})[0]);
+  await waitFor(()=>expect(mocks.command.mock.calls.find(([args])=>args.report)?.[0].report.lotStages).toBe(true));
+ });
+ it('etapas indisponíveis avisam e não geram relatório pela metade',async()=>{
+  mocks.lots.mockResolvedValue({unavailable:false,lots:systemLots});mocks.stages.mockRejectedValue(new Error('sem rede'));
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});
+  fireEvent.click(await within(table).findByRole('checkbox',{name:'Selecionar lote 16153'}));
+  fireEvent.click(screen.getByText('Relatório por etapa'));
+  await screen.findByRole('button',{name:'Tentar de novo'},{timeout:4000});
+  expect(screen.queryByLabelText('Prévia do relatório manual')).not.toBeInTheDocument();
+  expect(mocks.toast.error).toHaveBeenCalledWith(expect.stringMatching(/Não foi possível ler as etapas do lote/));
  });
  it('sem lote aberto ou com a consulta indisponível o relatório segue normalmente',async()=>{
   renderPanel();const table=await screen.findByRole('table',{name:'Lotes em operação na data'});

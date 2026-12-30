@@ -33,14 +33,18 @@ import LegacyAbsenceNotice from "@/components/people/capacity/LegacyAbsenceNotic
 import {
   instantLabel,
   personForEmployment,
-  ABSENCE_LABELS,
+  absenceLabel,
+  isTimeBankAbsence,
+  timeBankHoursLabel,
   civilDate,
   civilToday,
   fmtNumber,
 } from "@/components/people/peoplePresentation";
 
 const COUNTED_STATUSES = ['confirmed', 'closed', 'approved', 'in_progress', 'completed'];
-const TYPE_FILTERS = [['', 'Todos'], ['falta', 'Faltas'], ['falta_parcial', 'Faltas parciais'], ['afastamento', 'Afastamentos']];
+const TYPE_FILTERS = [['', 'Todos'], ['falta', 'Faltas'], ['falta_parcial', 'Faltas parciais'], ['afastamento', 'Afastamentos'], ['banco_horas', 'Banco de horas']];
+// Cada registro num filtro só: a falta paga com o banco de horas sai de "Faltas" e entra em "Banco de horas".
+const kindOf = row => (isTimeBankAbsence(row) ? 'banco_horas' : row.type);
 const initials = name => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('pt-BR') || '?';
 
 /** Card de indicador no padrão das outras páginas do LeoFlow: ícone colorido à esquerda. */
@@ -130,7 +134,7 @@ function AbsencePage() {
   const canPlanVacation = (permissions.manage_hr_records || permissions.manage_vacations || permissions.manage_schedules) === true && (!workspace.user || canUserViewRoute(workspace.user, '/ferias'));
   const rows = filters.invalid ? [] : selectPeopleAbsenceRows(data, filters, { search, status });
   const isOpenLeave = row => row.type === "afastamento" && !row.ends_at && row.status !== "cancelled";
-  const tableRows = rows.filter(row => (!manage || !typeFilter || row.type === typeFilter)
+  const tableRows = rows.filter(row => (!manage || !typeFilter || kindOf(row) === typeFilter)
     && (!dayFilter || absenceTouchesDay(row, dayFilter)) && (!openOnly || isOpenLeave(row)));
   const metrics = useMemo(() => showHours && workspace.data && !filters.invalid ? buildPeopleAbsenteeism(workspace.data, filters, { search, status }) : null,
     [workspace.data, filters.from, filters.to, filters.query, filters.invalid, search, status, showHours]);
@@ -192,6 +196,7 @@ function AbsencePage() {
     return Math.round((Date.parse(`${today}T12:00Z`) - Date.parse(`${start}T12:00Z`)) / 86400000) + 1;
   };
   const periodDetail = row => {
+    if (manage && isTimeBankAbsence(row)) return `${timeBankHoursLabel(row.time_bank_minutes)} do banco · ${row.type === 'falta' ? 'turno inteiro' : 'parte do turno'}`;
     if (row.actual_return_at) return `Retorno confirmado em ${instantLabel(row.actual_return_at)}`;
     if (row.expected_return_at) return `Retorno previsto em ${instantLabel(row.expected_return_at)}`;
     if (!row.ends_at && row.status !== 'cancelled') { const days = openDays(row); return days ? `${days} dia(s) até hoje · retorno não informado` : 'Retorno não informado'; }
@@ -272,7 +277,7 @@ function AbsencePage() {
               description={`${tableRows.length} registro(s) no período · a visão operacional omite subcategorias e informações médicas.`}
               className="people-absence-records"
               actions={manage && rows.length > 0 && <div className="people-absence-type-filter" role="group" aria-label="Filtrar por tipo">
-                {TYPE_FILTERS.map(([value, label]) => <button key={value || 'all'} type="button" aria-pressed={typeFilter === value} onClick={() => setTypeFilter(value)}>{label}<span>{value ? rows.filter(row => row.type === value).length : rows.length}</span></button>)}
+                {TYPE_FILTERS.filter(([value]) => value !== 'banco_horas' || typeFilter === value || rows.some(isTimeBankAbsence)).map(([value, label]) => <button key={value || 'all'} type="button" aria-pressed={typeFilter === value} onClick={() => setTypeFilter(value)}>{label}<span>{value ? rows.filter(row => kindOf(row) === value).length : rows.length}</span></button>)}
               </div>}
             >
               {(dayFilter || openOnly) && (
@@ -316,7 +321,7 @@ function AbsencePage() {
                   {
                     key: "type",
                     label: "Tipo",
-                    render: (row) => <span className="people-absence-type" data-kind={manage ? row.type : 'hidden'}>{manage ? ABSENCE_LABELS[row.type] || "Indisponibilidade" : "Indisponibilidade"}</span>,
+                    render: (row) => <span className="people-absence-type" data-kind={manage ? kindOf(row) : 'hidden'}>{manage ? absenceLabel(row, "Indisponibilidade") : "Indisponibilidade"}</span>,
                   },
                   {
                     key: "period",

@@ -97,3 +97,19 @@ describe("opções dos seletores", () => {
     expect(shiftLabel("X")).toBe("X");
   });
 });
+
+describe("cobertura da escala padrão", () => {
+  it("conta por turno e por célula as máquinas com alguém, as completas e as vazias", async () => {
+    const { machineCrew, staffingCoverage } = await import("./capacityEngineFilters");
+    const machines = [{ machine_id: "a", name: "Biesse", cell_name: "Corte", type_key: "t1", crew_required: 2 }, { machine_id: "b", name: "Giben", cell_name: "Corte", type_key: "t1" }, { machine_id: "c", name: "Homag", cell_name: "Bordo", type_key: "t2" }];
+    const draft = { types: [{ key: "t1", crew_required: 1 }, { key: "t2", crew_required: 3 }],
+      staffing: [{ operator_id: "o1", machine_id: "a", shift_code: "T1" }, { operator_id: "o2", machine_id: "b", shift_code: "T1" }, { operator_id: "o3", machine_id: "c", shift_code: "T2" }, { operator_id: "o4", machine_id: "x", shift_code: "T1" }] };
+    expect(machineCrew(machines[0], draft.types)).toBe(2);
+    expect(machineCrew(machines[2], draft.types)).toBe(3);
+    const [t1, t2] = staffingCoverage({ draft, machines, shifts: ["T1", "T2"] });
+    expect(t1).toMatchObject({ code: "T1", posts: 3, staffed: 2, complete: 1, people: 2, links: 2 });
+    expect(t1.empty.map((machine) => machine.name)).toEqual(["Homag"]);
+    expect(t1.cells.map((cell) => [cell.cell, cell.staffed, cell.posts])).toEqual([["Bordo", 0, 1], ["Corte", 2, 2]]);
+    expect(t2).toMatchObject({ staffed: 1, complete: 0, people: 1 });
+  });
+});

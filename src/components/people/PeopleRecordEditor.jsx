@@ -20,6 +20,7 @@ import { simulatePeopleScenario } from "@/lib/peopleScenarios";
 import { Notice, PeopleStatus } from "./PeopleShared";
 import PeopleMultiSelect from './PeopleMultiSelect';
 import PeopleAbsenceFields from './PeopleAbsenceFields';
+import { formTimeBank } from './peopleTimeBank';
 import "./peopleAbsences.css";
 import { buildPeopleBulkRecords, matchingScheduleAllocations } from '@/lib/peopleBulkRecords';
 import PeopleVacationPreview, {
@@ -31,6 +32,7 @@ import {
   localInstantInput,
   inputInstant,
   personForEmployment,
+  timeBankHoursLabel,
 } from "./peoplePresentation";
 
 const PeopleResourceSelector = lazy(() => import('./PeopleResourceSelector'));
@@ -55,7 +57,8 @@ export function savedMessage(entity, { payload = {}, name = "", bulk = 0, editin
   if (entity === "absence") {
     const day = value => value ? localInstantInput(value).slice(0, 10).split("-").reverse().join("/") : null;
     const from = day(payload.starts_at), to = day(payload.ends_at);
-    return `Ausência ${editing ? "atualizada" : "registrada"}${name ? `: ${name}` : ""}${from ? `, ${from}${to && to !== from ? ` a ${to}` : ""}` : ""}.`;
+    const bank = Number(payload.time_bank_minutes) > 0 ? ` Banco de horas: ${timeBankHoursLabel(payload.time_bank_minutes)} abatidas.` : "";
+    return `Ausência ${editing ? "atualizada" : "registrada"}${name ? `: ${name}` : ""}${from ? `, ${from}${to && to !== from ? ` a ${to}` : ""}` : ""}.${bank}`;
   }
   return `${titles[entity]}${name ? ` · ${name}` : ""}: cadastro salvo.`;
 }
@@ -231,6 +234,12 @@ export default function PeopleRecordEditor({
     }
     for (const key of instantFields)
       if (initial[key]) initial[key] = localInstantInput(initial[key]);
+    if (entity === "absence" && Number(record?.time_bank_minutes) > 0) {
+      initial.time_bank = true;
+      // Horas iguais às da sugestão continuam acompanhando o horário; as digitadas à mão ficam como estão.
+      const saved = Number(record.time_bank_minutes);
+      initial.time_bank_hours = formTimeBank(initial, data).suggested?.minutes === saved ? "" : timeBankHoursLabel(saved).replace(" h", "");
+    }
     if (initial.team_curve)
       initial.team_curve = JSON.stringify(initial.team_curve, null, 2);
     if (entity === "scenario") {
@@ -433,6 +442,12 @@ export default function PeopleRecordEditor({
           throw new Error("O fim da ausência precisa ser posterior ao início.");
         if (payload.type !== "afastamento" && !payload.ends_at)
           throw new Error("Informe o fim da falta ou falta parcial.");
+        // O campo só vai quando é banco de horas ou quando deixou de ser: a ausência comum não muda em nada.
+        if (form.time_bank && payload.type !== "afastamento") {
+          const bank = formTimeBank(form, data);
+          if (bank.error) throw new Error(bank.error);
+          payload.time_bank_minutes = bank.minutes;
+        } else if (Number(record?.time_bank_minutes) > 0) payload.time_bank_minutes = null;
       }
       if (entity === "schedule") {
         if (payload.ends_at <= payload.starts_at)
@@ -513,12 +528,13 @@ export default function PeopleRecordEditor({
       const warnings = savedPlanningWarnings(result);
       if (warnings.length) setSavedWarnings(warnings);
       else if (entity === "absence" && !record?.id && registerAnother.current) {
-        setForm(previous => ({ ...createDefaults.absence, type: previous.type, status: previous.status }));
+        setForm(previous => ({ ...createDefaults.absence, type: previous.type, status: previous.status, time_bank: previous.time_bank }));
         setSavedNote("Ausência salva. Preencha a próxima.");
       } else onClose();
     } catch (failure) {
       setError(
-        failure.message ||
+        (form.time_bank && failure?.cause?.message === "HR_FORBIDDEN_FIELD" && "O lançamento por banco de horas ainda não está disponível neste servidor. Registre como falta por enquanto.") ||
+          failure.message ||
           "Não foi possível salvar. Seus dados continuam no formulário.",
       );
     } finally {
@@ -753,7 +769,7 @@ export default function PeopleRecordEditor({
                 )}
               </>
             )}
-            {entity === "absence" && <PeopleAbsenceFields form={form} field={field} busy={busy} data={data} locked={Boolean(record?.id)} cardSuggestion={cardSuggestion} />}
+            {entity === "absence" && <PeopleAbsenceFields form={form} field={field} busy={busy} data={data} locked={Boolean(record?.id)} cardSuggestion={cardSuggestion} record={record} />}
             {entity === "capacity_model" && (
               <>
                 {cell()}

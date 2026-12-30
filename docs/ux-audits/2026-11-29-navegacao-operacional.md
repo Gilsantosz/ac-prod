@@ -16,7 +16,7 @@ Portões automáticos: erros de console 0 · avisos 0 · rede 5xx 0
                      layout quebrado 3 (corrigidos) · axe-core não rodado
 
 Achados: Crítico 0 · Alto 3 · Médio 4 · Baixo 3
-Corrigidos nesta sessão: 7 · Corrigidos em 26/12/2026: 2 (M3, M4) · Pendentes: 1 (B3)
+Corrigidos nesta sessão: 7 · Corrigidos em 26/12/2026: 1 (M3) · Revertido a pedido em 28/12/2026: 1 (M4) · Pendentes: 1 (B3)
 
 TOP 5 (impacto × facilidade):
   1. A1 Kanban sem estilo na navegação por etapas. Tela mais usada no chão
@@ -93,7 +93,9 @@ TOP 5 (impacto × facilidade):
 - **Correção:** a partir de 640 px, a pesquisa fica numa linha e os filtros dividem a
   seguinte (3 na fila ativa, 4 no histórico). O bloco cai de 300 para 144 px de altura.
 
-### M4 · Médio · Navegação: barra lateral empurra o conteúdo ao passar o mouse ✓ corrigido (26/12/2026)
+### M4 · Médio · Navegação: barra lateral empurra o conteúdo ao passar o mouse · revertido (28/12/2026)
+
+Em 28/12/2026 o dono do sistema pediu de volta o comportamento antigo: ao abrir, o menu empurra a página para que todo o conteúdo continue visível, em vez de cobrir 232 px da esquerda. A mudança de 26/12 só no menu foi revertida; os filtros da Reposição (M3) continuam.
 - **Tela:** todas, no desktop.
 - **Observado:** a barra vai de 64 para 296 px e empurra a área principal (de 1376 para
   1144 px). Títulos quebram, cards se reorganizam e aparece uma barra de rolagem

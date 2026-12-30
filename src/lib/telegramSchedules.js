@@ -75,7 +75,7 @@ export function telegramDraftError(draft) {
 // Só o que muda o texto da mensagem: horário, dias e destinatários não refazem a consulta.
 export function telegramPreviewDraft(draft) {
   const kind = telegramReportKind(draft), options = draft.filter_snapshot || {};
-  if (kind === 'lot_progress') return { report_type: kind, frequency: 'daily', time_local: '00:00', filter_snapshot: { lots_detail: options.lots_detail === 'full' ? 'full' : 'summary' } };
+  if (kind === 'lot_progress') return { report_type: kind, frequency: 'daily', time_local: '00:00', filter_snapshot: { lots_detail: ['full', 'stages'].includes(options.lots_detail) ? options.lots_detail : 'summary' } };
   return { report_type: kind, frequency: 'daily', time_local: '00:00', period_mode: draft.period_mode, shift_filter: draft.shift_filter || [], cell_filter: draft.cell_filter || [],
     filter_snapshot: kind === 'production_alerts' ? { shift_window: options.shift_window } : { shift_window: options.shift_window, include_chart: options.include_chart === true, include_goals: options.include_goals === true, include_absence_names: options.include_absence_names !== false, layout: options.layout === 'cells' ? 'cells' : 'machines', include_lots: options.include_lots !== false } };
 }

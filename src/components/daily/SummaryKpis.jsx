@@ -15,7 +15,8 @@ export default function SummaryKpis({ total, summary, selectedUnit }) {
     { label: 'Células acima da meta', value: above, sub: `em ${current?.unitLabel || 'unidade selecionada'}`, icon: ArrowUp },
     { label: 'Células abaixo da meta', value: below, sub: `em ${current?.unitLabel || 'unidade selecionada'}`, icon: ArrowDown },
     { label: 'Paradas (min)', value: fmt(total?.downtime), sub: 'registradas no período', icon: Clock },
-    ...[['covers', 'capas'], ['sheets', 'chapas'], ['meters', 'metros'], ['pieces', 'peças']].map(([key, label]) => {
+    // Capas fechadas contam em volumes; o cartão de capas só aparece no período que ainda tem registro em capas.
+    ...[['volumes', 'volumes'], ...(rows.some(r => r.metric_unit === 'covers') ? [['covers', 'capas']] : []), ['sheets', 'chapas'], ['meters', 'metros'], ['pieces', 'peças']].map(([key, label]) => {
       const row = rows.find(r => r.metric_unit === key);
       return { label: `Realizado em ${label}`, value: fmt(row?.realized || 0), icon: Package,
         sub: row?.totalStage && !row.entries ? `sem apontamento em ${row.totalStage}` : row?.efficiencyTarget != null ? `${fmt(row.efficiencyTarget)}% da meta` : row?.measurementPending ? 'medição pendente' : row?.target === 0 ? 'meta zerada' : 'sem base comparável' };

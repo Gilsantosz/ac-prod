@@ -414,6 +414,8 @@ export function peopleErrorMessage(error) {
       "Esta jornada coincide com outra jornada da mesma pessoa. Confira os horários e os setores.",
     HR_PERSON_OVERALLOCATED:
       "Há vínculos de alocação sobrepostos para essa pessoa e turno. Confira as vigências em “Conferir alocações no período”.",
+    HR_TIME_BANK_INVALID:
+      "Confira as horas a abater do banco: elas não podem passar do tempo da ausência.",
     HR_DUPLICATE_ABSENCE:
       "Já existe uma ausência nesse intervalo. Confira ou edite o registro existente.",
     HR_VACATION_OVERLAP: "A pessoa já tem férias confirmadas neste intervalo.",

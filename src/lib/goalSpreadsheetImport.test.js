@@ -72,6 +72,11 @@ describe('conferência da planilha de metas, linha a linha', () => {
     expect(goals.map((g) => [g.cell_name, g.shift, g.metric_unit, g.target, g.capacity, g.date])).toEqual([
       ['Corte', '1º Turno', 'sheets', 1650, 2000, '2026-12-28'], ['Furação ', '2º Turno', 'pieces', 1200, 0, '2026-12-28'], ['Usinagem CNC', '1º Turno', 'pieces', 1400.5, 0, '2026-12-28']]);
   });
+  it('aceita volumes na planilha e assume volumes quando a linha de Capas Fechadas não diz a unidade', () => {
+    const { goals, problems } = goalsFromSheet([{ Célula: 'capas fechadas', Turno: 1, Meta: 25 }, { Célula: 'Capas Fechadas', Turno: 2, Meta: 30, Unidade: 'Volumes' }, { Célula: 'Capas Fechadas', Turno: 3, Meta: 8, Unidade: 'capas' }], { ...base, cells: [{ name: 'Capas Fechadas' }] });
+    expect(problems).toEqual([]);
+    expect(goals.map((g) => [g.shift, g.metric_unit, g.target])).toEqual([['1º Turno', 'volumes', 25], ['2º Turno', 'volumes', 30], ['3º Turno', 'covers', 8]]);
+  });
   it('diz a linha e o motivo, sem gravar meta zero nem inventar célula ou turno', () => {
     const { goals, problems } = check({ Célula: 'Cortte', Meta: 900 }, { Célula: 'Bordo', Meta: '' }, { Célula: 'Bordo', Turno: '4º Turno', Meta: 10 }, { Célula: 'Bordo', Meta: 'mil' }, { Célula: 'Bordo', Meta: 10, Data: '31/02/2026' }, { Célula: 'Bordo', Meta: 10, Unidade: 'caixas' }, { Meta: 10 });
     expect(goals).toEqual([]);

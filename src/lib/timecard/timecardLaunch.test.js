@@ -98,7 +98,11 @@ describe('buildLaunchPlan', () => {
     const item = first.items.find(row => row.category === 'atraso');
     const plan = buildLaunchPlan(people(), DATA, { launched: { [item.id]: 'hr-9' } });
     expect(plan.items.find(row => row.id === item.id)).toMatchObject({ status: 'launched', absence_id: 'hr-9' });
-    expect(launchPayload(item)).toEqual({ employment_id: 'ana-job', type: 'falta_parcial', starts_at: '2026-12-02T17:30:00.000Z', ends_at: '2026-12-02T21:48:00.000Z', status: 'confirmed', source: 'cartao_ponto' });
+    // Horas debitadas do banco viram ausência por banco de horas, até o tempo dela; afastamento nunca.
+    expect(launchPayload({ ...item, bank_minutes: 500 })).toMatchObject({ type: 'falta_parcial', time_bank_minutes: 258 });
+    expect(launchPayload({ ...item, bank_minutes: 60 }, { timeBank: false })).not.toHaveProperty('time_bank_minutes');
+    expect(launchPayload({ ...item, absence_type: 'afastamento', bank_minutes: 60 })).not.toHaveProperty('time_bank_minutes');
+    expect(launchPayload({ ...item, bank_minutes: 0 })).toEqual({ employment_id: 'ana-job', type: 'falta_parcial', starts_at: '2026-12-02T17:30:00.000Z', ends_at: '2026-12-02T21:48:00.000Z', status: 'confirmed', source: 'cartao_ponto' });
     const id = await launchRequestId('LSM', item);
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(await launchRequestId('LSM', item)).toBe(id);

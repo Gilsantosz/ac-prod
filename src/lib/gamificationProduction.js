@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 
-export const GAMIFICATION_UNITS = { pieces: 'peças', meters: 'metros', sheets: 'chapas', covers: 'capas' };
+export const GAMIFICATION_UNITS = { pieces: 'peças', meters: 'metros', sheets: 'chapas', covers: 'capas', volumes: 'volumes' };
 export const GAMIFICATION_MODES = { cell: 'Células', operator: 'Operadores', duo: 'Duplas', team: 'Equipes (3 ou mais)' };
 
 export function gamificationMonthRange(month) {

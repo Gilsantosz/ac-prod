@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buildProductionMetric,
   calculateEdgeMeters,
+  getGoalUnitForCell,
+  getProductionMetricRule,
   getProductionUnitForCell,
+  getUnitLabel,
   normalizeProductionQuantity,
+  normalizeProductionUnit,
 } from '@/lib/productionUnitRules';
 
 describe('productionUnitRules', () => {
@@ -15,6 +19,20 @@ describe('productionUnitRules', () => {
     expect(getProductionUnitForCell('Embalagem')).toBe('pieces');
     expect(getProductionUnitForCell('Expedição')).toBe('pieces');
     expect(getProductionUnitForCell('Expedição', { expeditionUnit: 'covers' })).toBe('covers');
+  });
+
+  it('trata volumes como unidade própria, com a mesma contagem das capas fechadas', () => {
+    for (const name of ['volumes', 'Volume', 'vol']) expect(normalizeProductionUnit(name)).toBe('volumes');
+    expect(getUnitLabel('volumes')).toBe('volumes');
+    expect(getProductionMetricRule({ cell: 'Capas Fechadas', metric_unit: 'volumes' })).toMatchObject({ unit: 'volumes', unitLabel: 'volumes', metricName: 'Volumes fechados' });
+    expect(normalizeProductionQuantity({ metric_unit: 'volumes', covers_quantity: 12, produced: 0 })).toBe(12);
+  });
+
+  it('sugere volumes para a meta de Capas Fechadas sem mudar a unidade da coleta', () => {
+    expect(getGoalUnitForCell(' Capas  Fechadas ')).toBe('volumes');
+    expect(getGoalUnitForCell('Corte')).toBe('sheets');
+    expect(getGoalUnitForCell('Embalagem')).toBe('pieces');
+    expect(getProductionUnitForCell('Capas Fechadas')).toBe('pieces');
   });
 
   it('calcula bordo em metros e não em peça', () => {

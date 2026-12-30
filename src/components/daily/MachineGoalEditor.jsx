@@ -13,7 +13,7 @@ import { getUnitLabel, normalizeProductionUnit } from '@/lib/productionUnitRules
 import { formatMetric } from '@/lib/operationalAnalysis';
 
 const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
-const UNITS = ['pieces', 'meters', 'sheets', 'covers'];
+const UNITS = ['pieces', 'meters', 'sheets', 'covers', 'volumes'];
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const select = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 

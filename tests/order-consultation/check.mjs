@@ -10,6 +10,7 @@ import * as readCache from '../../src/lib/consultationIdentifierReadCache.js';
 import * as readApi from '../../src/lib/consultationReadApi.mjs';
 import * as lotLoads from '../../src/lib/consultationLotLoads.mjs';
 import * as viewRequest from '../../src/lib/orderConsultationViewRequest.js';
+import * as pcpRework from '../../src/lib/pcpRework.mjs';
 
 let passed=0;
 const check=async(name,fn)=>{ await fn();passed++;console.log(`PASS ${name}`); };
@@ -196,6 +197,7 @@ await service.link(async spec=>{
   else if(spec==='./orderConsultationModel.mjs') exports=model;
   else if(spec==='./pieceMachining.mjs') exports=machining;
   else if(spec==='./pieceTraceability.mjs') exports=pieceTraceability;
+  else if(spec==='./pcpRework.mjs') exports=pcpRework;
   else if(spec==='./orderConsultationLifecycle.mjs') exports=lifecycle;
   else if(spec==='./pieceMeasureSearch.mjs') exports=measures;
   else if(spec==='./consultationIdentifierReadCache') exports=readCache;
@@ -376,6 +378,10 @@ await check('barcode search uses full string, including leading zeros',async()=>
   assert.equal(s.options[0].traceability_code,'00000001','search cards receive the real physical identifier with leading zeros');
   const exact=await api.loadOrderConsultation(s.options[0],id(900));assert.deepEqual(Array.from(exact.rows,p=>p.id),[id(1)]);assert.equal(exact.target.kind,'piece');assert.equal(exact.target.order_id,id(800));assert.equal(exact.rows[0].order_number,'143364');
   const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
+});
+await check('a scanned label finds the original piece and its rework piece, and nothing else',async()=>{
+  setup();tables.production_pieces.push({...tables.production_pieces[0],id:id(71),traceability_code:'00000001-AT12'},{...tables.production_pieces[0],id:id(72),traceability_code:'00000011'});
+  const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.deepEqual(Array.from(s.options,p=>p.traceability_code),['00000001','00000001-AT12']);
 });
 await check('exact machining searches use sides A and B and preserve Item lookup without guessing programs',async()=>{
   setup(4);Object.assign(tables.production_pieces[0],{piece_code:'MOD.001',pcp_item:{product_code:'MOD.001'}});

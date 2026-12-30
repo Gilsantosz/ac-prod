@@ -16,7 +16,7 @@ import { capacityUrl } from '@/lib/capacityEngineNavigation';
 import { getUnitLabel, normalizeProductionUnit } from '@/lib/productionUnitRules';
 
 export const MACHINE_SHIFTS = [['1º Turno', 'hoursShift1'], ['2º Turno', 'hoursShift2'], ['3º Turno', 'hoursShift3']];
-const UNITS = [['peças', 'Peças'], ['metros', 'Metros'], ['chapas', 'Chapas'], ['capas', 'Capas']];
+const UNITS = [['peças', 'Peças'], ['metros', 'Metros'], ['chapas', 'Chapas'], ['capas', 'Capas'], ['volumes', 'Volumes']];
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const round = (value) => Math.round(value * 100) / 100;
 export const fmtNumber = (value) => value == null || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
