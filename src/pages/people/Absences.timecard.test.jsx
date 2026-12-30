@@ -273,12 +273,12 @@ describe('Ausências: cartão de ponto', () => {
     fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
     const bank = (await screen.findByRole('heading', { name: 'Banco de horas' })).closest('section');
     store.bank.cards[0].id = store.imports[0].payload.cards[0].id;
-    expect(await within(bank).findByRole('columnheader', { name: 'Abatido depois' })).toBeInTheDocument();
+    expect(await within(bank).findByRole('columnheader', { name: 'Disponível agora' })).toBeInTheDocument();
     const [maria, joao] = within(bank).getAllByRole('row').slice(1);
     expect(maria).toHaveTextContent('−5:58');
-    expect(maria).toHaveTextContent('−8:001 ausência(s) por banco de horas');
-    expect(maria).toHaveTextContent('−13:58');
-    expect(joao).toHaveTextContent('+17:30—+17:30');
+    expect(maria).toHaveTextContent('−13:58−8:00 em 1 ausência');
+    expect(joao).toHaveTextContent('+17:30+17:30');
+    expect(joao).not.toHaveTextContent('ausência');
   });
 
   it('esconde o lançamento para quem não pode registrar ausências', async () => {

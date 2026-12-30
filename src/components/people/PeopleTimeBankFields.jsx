@@ -63,7 +63,7 @@ export default function PeopleTimeBankFields({ form, field, busy, data, record =
             <ArrowRight aria-hidden="true" />
             <div><dt>Este lançamento</dt><dd>{minutes ? `${formatMinutes(-minutes)} h` : "—"}</dd></div>
             <ArrowRight aria-hidden="true" />
-            <div data-result><dt>Saldo depois</dt><dd data-tone={tone(after)} aria-live="polite">{hours(after)}</dd></div>
+            <div data-result={tone(after) || "neutral"}><dt>Saldo depois</dt><dd data-tone={tone(after)} aria-live="polite">{hours(after)}</dd></div>
           </dl>
         )}
       </div>

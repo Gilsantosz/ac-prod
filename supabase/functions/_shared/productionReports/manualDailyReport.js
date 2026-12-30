@@ -349,7 +349,7 @@ export function lotBlockLines(chosen = [], { stages = false, fmt = number } = {}
   return [...lines, ''];
 }
 /** Relatório só do lote selecionado, etapa por etapa: feito, previsto e o que falta. `position` = dia e hora da leitura ("30/12 às 14:32"). */
-export function buildLotReportText(chosen = [], { date, sectorName = '', position = '', fmt = number } = {}) {
+export function buildLotReportText(chosen = [], { date = '', sectorName = '', position = '', fmt = number } = {}) {
   if (!chosen.length) throw new Error('Selecione o lote no cartão "Lotes em operação" para gerar este relatório.');
   const single = chosen.length === 1;
   const lines = [single ? `📦 *RELATÓRIO DO LOTE ${chosen[0].code}*` : `📦 *RELATÓRIO DOS LOTES* — ${chosen.length} lotes`, `📅 Data: ${dateBR(date)}`];

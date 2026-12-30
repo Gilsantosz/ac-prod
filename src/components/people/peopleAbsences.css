@@ -93,6 +93,7 @@
 :is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=falta] { background:#e0457b; }
 :is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=falta_parcial] { background:#d97706; }
 :is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=afastamento] { background:#f59e0b; }
+:is(.people-absence-legend i,.people-absence-day-marks b)[data-kind=banco_horas] { background:#0f766e; }
 .people-absence-calendar-body { padding:0 16px 16px; }
 .people-absence-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin:0; padding:0; list-style:none; }
 .people-absence-calendar-grid + .people-absence-calendar-grid { margin-top:6px; }
@@ -232,6 +233,7 @@
 .people-time-bank-balance >svg { align-self:center; width:14px; height:14px; color:hsl(var(--muted-foreground)); }
 .people-time-bank-balance >div { min-width:0; padding:9px 11px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); }
 .people-time-bank-balance >div[data-result] { border-color:color-mix(in srgb, var(--bank) 45%, transparent); }
+.people-time-bank-balance >div[data-result=negative] { border-color:#f87171; }
 .people-time-bank-balance dt { font-size:11px; color:hsl(var(--muted-foreground)); }
 .people-time-bank-balance dd { margin:2px 0 0; font-size:16px; font-weight:750; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .people-time-bank-balance dd.is-detail { font-size:11px; font-weight:500; line-height:1.35; color:hsl(var(--muted-foreground)); white-space:normal; }
@@ -282,6 +284,7 @@
 .people-absence-day-card li i { width:9px; height:9px; flex-shrink:0; margin-top:4px; border-radius:3px; background:#e0457b; }
 .people-absence-day-card li i[data-kind=falta_parcial] { background:#d97706; }
 .people-absence-day-card li i[data-kind=afastamento] { background:#f59e0b; }
+.people-absence-day-card li i[data-kind=banco_horas] { background:#14b8a6; }
 .people-absence-day-card li span { display:flex; flex-direction:column; min-width:0; }
 .people-absence-day-card li b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; }
 .people-absence-day-card li small,.people-absence-day-card p { color:hsl(var(--muted-foreground)); }

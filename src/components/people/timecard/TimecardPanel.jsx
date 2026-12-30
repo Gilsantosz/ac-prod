@@ -553,11 +553,10 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
             { key: "debit", label: "Débito no mês", numeric: true, render: (person) => debitLabel(person.bank.debit) },
             { key: "balance", label: "Saldo atual", numeric: true, render: (person) => <strong className="timecard-balance">{signed(person.bank.balance)}</strong> },
             ...(bankRows.some((person) => deductions.has(person.id)) ? [
-              { key: "deducted", label: "Abatido depois", numeric: true, render: (person) => {
+              { key: "available", label: "Disponível agora", numeric: true, render: (person) => {
                 const row = deductions.get(person.id);
-                return row ? <span className="timecard-days-cell"><strong>{formatMinutes(-row.deducted)}</strong><small>{row.launches} ausência(s) por banco de horas</small></span> : "—";
+                return <span className="timecard-days-cell"><strong className="timecard-balance">{signed(row?.available ?? person.bank.balance)}</strong>{row && <small>{formatMinutes(-row.deducted)} em {row.launches} {row.launches === 1 ? "ausência" : "ausências"}</small>}</span>;
               } },
-              { key: "available", label: "Disponível", numeric: true, render: (person) => <strong className="timecard-balance">{signed(deductions.get(person.id)?.available ?? person.bank.balance)}</strong> },
             ] : []),
             { key: "days", label: "Em dias", render: (person) => {
               const workday = workdays.byPerson.get(person.id);
