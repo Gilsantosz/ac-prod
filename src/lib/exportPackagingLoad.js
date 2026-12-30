@@ -1,7 +1,5 @@
-import { downloadBlob } from '@/lib/reportBranding';
-import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { REWORK_KINDS } from '@/lib/pcpRework.mjs';
-import { dateTime, dimensions, labelCode, number, openPackagingPdf, pieceRow, plural, reportFilename, text, TONES } from '@/lib/packagingPdf';
+import { dateTime, dimensions, labelCode, number, openPackagingPdf, packagingPdfFile, pieceRow, plural, reportFilename, text, TONES } from '@/lib/packagingPdf';
 
 const STATUS = {
   concluido: { label: 'CARREGAMENTO CONCLUÍDO', fill: TONES.done },
@@ -93,12 +91,7 @@ export async function createPackagingLoadPdf(report, options = {}) {
   return pdf.finish();
 }
 
-export async function exportPackagingLoadPdf(data, options = {}) {
-  const assertWorkspace = beginWorkspaceExport();
+export async function packagingLoadFile(data, options = {}) {
   const report = buildPackagingLoadReport(data, options);
-  const doc = await createPackagingLoadPdf(report, options);
-  const blob = doc.output('blob');
-  assertWorkspace();
-  downloadBlob(blob, report.filename);
-  return { filename: report.filename, pieces: report.totals.loaded };
+  return { ...await packagingPdfFile(report, createPackagingLoadPdf, `Relatório de carregamento - ${report.title}`, options), pieces: report.totals.loaded };
 }

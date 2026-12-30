@@ -4,23 +4,26 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import PackagingLoads from './PackagingLoads';
 
-const api = vi.hoisted(() => ({ lots: vi.fn(), loads: vi.fn(), report: vi.fn(), complete: vi.fn(), reopen: vi.fn(), pdf: vi.fn(), packed: vi.fn(), packedPdf: vi.fn() }));
+const api = vi.hoisted(() => ({ lots: vi.fn(), loads: vi.fn(), report: vi.fn(), complete: vi.fn(), reopen: vi.fn(), pdf: vi.fn(), packed: vi.fn(), packedPdf: vi.fn(), download: vi.fn(), current: vi.fn() }));
 vi.mock('@/lib/packagingLoadService', async importOriginal => ({ ...await importOriginal(), listLoadLots: api.lots, getBatchLoads: api.loads, getLoadReport: api.report, getPackedReport: api.packed, completeLoad: api.complete, reopenLoad: api.reopen }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
-vi.mock('@/lib/exportPackagingLoad', () => ({ exportPackagingLoadPdf: api.pdf }));
-vi.mock('@/lib/exportPackagingPacked', () => ({ exportPackagingPackedPdf: api.packedPdf }));
+vi.mock('@/lib/exportPackagingLoad', () => ({ packagingLoadFile: api.pdf }));
+vi.mock('@/lib/exportPackagingPacked', () => ({ packagingPackedFile: api.packedPdf }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'lsm', name: 'LSM' } }) }));
 
 const load = extra => ({ load_code: '9000101', orders: 2, customers: 2, pieces: 10, packed: 7, produced: 0, loaded: 0, ready: 7, area_m2: 4.2, trips: [], ...extra });
 const detail = (loads, extra = {}) => ({ batch_id: 'b1', lot: '90001', can_complete: true, can_reopen: true, loads, ...extra });
+const made = (name, pieces = 7) => ({ file: new File(['%PDF-'], `${name}.pdf`, { type: 'application/pdf' }), title: `Título ${name}`, pieces, assertCurrent: api.current, download: api.download });
+const device = share => { Object.assign(navigator, { share, canShare: ({ files }) => files[0].type === 'application/pdf' }); };
 const open = () => renderWithProviders(<PackagingLoads />, { initialEntries: ['/carregamento?lote=b1'] });
 beforeEach(() => {
   api.lots.mockReset().mockResolvedValue([{ batch_id: 'b1', lot: '90001', pieces: 10, loads: 2, loads_completed: 0, kind: 'normal' }]);
   api.loads.mockReset().mockResolvedValue(detail([load(), load({ load_code: '9000102', packed: 0, ready: 0 })]));
   api.report.mockReset().mockResolvedValue({ status: 'previa' });
   api.complete.mockReset().mockResolvedValue({ status: 'parcial', totals: { loaded: 7 } });
-  api.reopen.mockReset().mockResolvedValue({}); api.pdf.mockReset().mockResolvedValue({});
-  api.packed.mockReset().mockResolvedValue({ lot: '90001' }); api.packedPdf.mockReset().mockResolvedValue({ pieces: 7 });
+  api.reopen.mockReset().mockResolvedValue({}); api.pdf.mockReset().mockResolvedValue(made('carregamento')); api.download.mockReset(); api.current.mockReset();
+  api.packed.mockReset().mockResolvedValue({ lot: '90001' }); api.packedPdf.mockReset().mockResolvedValue(made('embalagem'));
+  delete navigator.share; delete navigator.canShare;
 });
 
 describe('Carregamento das cargas embaladas', () => {
@@ -35,7 +38,7 @@ describe('Carregamento das cargas embaladas', () => {
     await user.type(dialog.getByLabelText('Placa'), 'ABC1D23');
     await user.type(dialog.getByLabelText('Peso total (kg)'), '380,5');
     await user.click(confirm);
-    await waitFor(() => expect(api.pdf).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.download).toHaveBeenCalledTimes(1));
     expect(api.complete).toHaveBeenCalledExactlyOnceWith({ batchId: 'b1', loadCode: '9000101', payload: expect.objectContaining({ plate: 'ABC1D23', weight_kg: '380.5', allow_partial: true, include_unpacked: false }) });
     expect(api.pdf.mock.calls[0][0]).toMatchObject({ status: 'parcial' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -105,5 +108,57 @@ describe('Carregamento das cargas embaladas', () => {
     await user.click(await screen.findByRole('button', { name: 'Relatório de embalagem' }));
     await waitFor(() => expect(api.packedPdf).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('button', { name: 'Relatório de embalagem do lote' })).toBeNull();
+  });
+
+  it('compartilha embalagem e carregamento direto no aplicativo, sem baixar', async () => {
+    const user = userEvent.setup(), share = vi.fn().mockResolvedValue(undefined);
+    api.loads.mockResolvedValue(detail([load({ loaded: 4, ready: 3, trips: [{ id: 's1', trip: 1, status: 'concluido', loaded: 4, missing: 6 }] }), load({ load_code: '9000102' })])); open(); device(share);
+    const card = within(await screen.findByRole('article', { name: 'Carga 9000101' }));
+    await user.click(card.getByRole('button', { name: 'Compartilhar relatório de embalagem' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0]).toMatchObject({ title: 'Título embalagem', files: [expect.objectContaining({ name: 'embalagem.pdf', type: 'application/pdf' })] });
+    await waitFor(() => expect(card.getByRole('button', { name: 'Compartilhar relatório de carregamento' })).toBeEnabled());
+    await user.click(card.getByRole('button', { name: 'Compartilhar relatório de carregamento' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    expect(api.report).toHaveBeenCalledWith({ batchId: 'b1', loadCode: null, shipmentId: 's1' });
+    await user.click(screen.getByRole('button', { name: 'Compartilhar relatório de embalagem do lote' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(3));
+    expect(api.packed).toHaveBeenLastCalledWith({ batchId: 'b1', loadCode: null, wholeLot: true });
+    expect(api.download).not.toHaveBeenCalled(); expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('pede um novo toque quando o aparelho bloqueia a abertura e não insiste se a pessoa desistir', async () => {
+    const user = userEvent.setup(), refuse = name => Object.assign(new Error(name), { name });
+    const share = vi.fn().mockRejectedValueOnce(refuse('NotAllowedError')).mockRejectedValueOnce(refuse('NotAllowedError')).mockRejectedValueOnce(refuse('AbortError')); open(); device(share);
+    await user.click(within(await screen.findByRole('article', { name: 'Carga 9000101' })).getByRole('button', { name: 'Compartilhar relatório de embalagem' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Relatório pronto para enviar' }));
+    expect(dialog.getByText('embalagem.pdf')).toBeVisible();
+    await user.click(dialog.getByRole('button', { name: 'Compartilhar' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Tente de novo ou baixe o PDF');
+    await user.click(dialog.getByRole('button', { name: 'Compartilhar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.packedPdf).toHaveBeenCalledTimes(1); expect(api.download).not.toHaveBeenCalled();
+  });
+
+  it('explica e só baixa se a pessoa quiser quando o navegador não envia arquivos', async () => {
+    const user = userEvent.setup(); open();
+    await user.click(within(await screen.findByRole('article', { name: 'Carga 9000101' })).getByRole('button', { name: 'Compartilhar relatório de embalagem' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Este navegador não envia arquivos' }));
+    expect(api.download).not.toHaveBeenCalled(); expect(dialog.queryByRole('button', { name: 'Compartilhar' })).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Baixar PDF' }));
+    expect(api.download).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('libera os botões mesmo que o aparelho nunca responda e recusa o arquivo se o setor mudou', async () => {
+    const user = userEvent.setup(), share = vi.fn(() => new Promise(() => {})); open(); device(share);
+    const button = within(await screen.findByRole('article', { name: 'Carga 9000101' })).getByRole('button', { name: 'Compartilhar relatório de embalagem' });
+    await user.click(button);
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button).toBeEnabled());
+    api.current.mockImplementation(() => { throw new Error('O setor mudou.'); });
+    await user.click(button);
+    await waitFor(() => expect(api.current).toHaveBeenCalledTimes(2));
+    expect(share).toHaveBeenCalledTimes(1);
   });
 });

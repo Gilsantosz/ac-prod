@@ -40,6 +40,9 @@ async function setup(page) {
         totals: { orders: orders.length, customers: orders.length, pieces: sum('pieces'), packed: sum('packed'), loaded: sum('loaded'), loaded_unpacked: 0, area_m2: sum('area_m2') },
         missing_stages: missing ? [{ stage: 'edge', pieces: missing - 40 }, { stage: 'drill', pieces: 40 }] : [] });
     }
+    if (name === 'get_packaging_load_report_v1') return respond({ batch_id: args.p_batch_id, lot: '90002', load_code: '9000103', shipment_id: args.p_shipment_id, trip: 1, status: 'concluido', kind: 'normal', completed_at: '2026-12-28T18:40:00Z',
+      completed_by: 'Conferente Teste', plate: 'ABC1D23', volumes: 28, previous_trips: 0, totals: { orders: 1, customers: 1, pieces: 142, loaded: 142, missing: 0, area_m2: 41.2, unpacked: 0 },
+      orders: [{ order: '901005', customer: 'Cliente Exemplo', pieces: 142, loaded: 142, area_m2: 41.2, items: Array.from({ length: 142 }, (_, index) => piece(index)), missing: [] }] });
     if (name === 'complete_packaging_load_v1') {
       state.loads[0] = load('9000101', { ready: 0, loaded: 186, trips: [{ ...trip, loaded: 186 }] });
       return respond({ batch_id: args.p_batch_id, lot: '90002', load_code: args.p_load_code, shipment_id: TRIP, trip: 1, status: 'concluido', kind: 'normal', completed_at: '2026-12-29T18:40:00Z', completed_by: 'Conferente Teste', plate: args.p_payload.plate,
@@ -51,6 +54,11 @@ async function setup(page) {
   await choosePcpSector(page, LSM);
   return state;
 }
+// O cartão esconde o que passa da borda; a página não acusa. Mede botão por botão.
+const buttonsInside = async (card, minHeight = 0) => {
+  const box = await card.boundingBox();
+  for (const button of await card.getByRole('button').all()) { const inner = await button.boundingBox(); expect(inner.x).toBeGreaterThanOrEqual(box.x); expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width); expect(inner.height).toBeGreaterThanOrEqual(minHeight); }
+};
 const noOverflow = page => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 test('Configurações libera um lote com motivo e volta a exigir as etapas', async ({ page }) => {
@@ -112,18 +120,68 @@ test('Carregamento tira o relatório do que foi embalado, por carga e do lote', 
     expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-');
     if (SHOTS) await file.saveAs(`${SHOTS}/${name}.pdf`);
   };
-  const card = code => page.getByRole('article', { name: `Carga ${code}` }).getByRole('button', { name: 'Relatório de embalagem' });
+  const card = code => page.getByRole('article', { name: `Carga ${code}` }).getByRole('button', { name: 'Relatório de embalagem', exact: true });
   await expect(card('9000101')).toBeEnabled();
   await shot(page, 'embalagem-relatorio');
   await report(card('9000101'), 'embalagem-90002-carga-9000101');
   await report(card('9000102'), 'embalagem-90002-carga-9000102');
   await report(card('9000103'), 'embalagem-90002-carga-9000103');
   await expect(card('9000104')).toBeDisabled();
-  await report(page.getByRole('button', { name: 'Relatório de embalagem do lote' }), 'embalagem-90002');
+  await report(page.getByRole('button', { name: 'Relatório de embalagem do lote', exact: true }), 'embalagem-90002');
   expect(state.calls.some(call => call.name === 'complete_packaging_load_v1')).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
   await noOverflow(page);
   await shot(page, 'embalagem-relatorio-celular');
+});
+
+test('Carregamento compartilha os dois relatórios sem baixar o arquivo', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__shares = []; window.__shareError = '';
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: ({ files }) => window.__shareError !== 'unsupported' && files?.[0]?.type === 'application/pdf' });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ files, title }) => {
+      if (window.__shareError) throw new DOMException('recusado', window.__shareError);
+      window.__shares.push({ name: files[0].name, title, head: (await files[0].text()).slice(0, 5) });
+    } });
+  });
+  await setup(page);
+  const downloads = []; page.on('download', item => downloads.push(item.suggestedFilename()));
+  await page.goto('carregamento');
+  await page.getByRole('button', { name: /90002/ }).click();
+  const card = code => page.getByRole('article', { name: `Carga ${code}` });
+  await expect(card('9000103').getByRole('button', { name: 'Compartilhar relatório de carregamento' })).toBeVisible();
+  await buttonsInside(card('9000101'));
+  await shot(page, 'compartilhar');
+  await card('9000102').getByRole('button', { name: 'Compartilhar relatório de embalagem' }).click();
+  await expect.poll(() => page.evaluate(() => window.__shares.length)).toBe(1);
+  await card('9000103').getByRole('button', { name: 'Compartilhar relatório de carregamento' }).click();
+  await expect.poll(() => page.evaluate(() => window.__shares.length)).toBe(2);
+  expect(await page.evaluate(() => window.__shares)).toEqual([
+    { name: 'embalagem-90002-carga-9000102.pdf', title: 'Relatório de embalagem - Carga 9000102', head: '%PDF-' },
+    { name: 'carregamento-90002-carga-9000103.pdf', title: 'Relatório de carregamento - Carga 9000103', head: '%PDF-' }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  for (const width of [390, 360]) { await page.setViewportSize({ width, height: 844 }); for (const code of ['9000101', '9000103']) await buttonsInside(card(code), 44); }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await card('9000103').scrollIntoViewIfNeeded();
+  if (SHOTS) await card('9000103').screenshot({ path: `${SHOTS}/compartilhar-celular.png`, animations: 'disabled' });
+  if (SHOTS) await card('9000101').screenshot({ path: `${SHOTS}/compartilhar-celular-aberta.png`, animations: 'disabled' });
+  await page.evaluate(() => { window.__shareError = 'NotAllowedError'; });
+  await page.getByRole('button', { name: 'Compartilhar relatório de embalagem do lote' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Relatório pronto para enviar' });
+  await expect(dialog.getByText('embalagem-90002.pdf')).toBeVisible();
+  await noOverflow(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/compartilhar-pronto-celular.png`, animations: 'disabled' });
+  await page.evaluate(() => { window.__shareError = ''; });
+  await dialog.getByRole('button', { name: 'Compartilhar' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await page.evaluate(() => window.__shares.length)).toBe(3);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => { window.__shareError = 'unsupported'; });
+  await card('9000101').getByRole('button', { name: 'Compartilhar relatório de embalagem' }).click();
+  const fallback = page.getByRole('dialog', { name: 'Este navegador não envia arquivos' });
+  await expect(fallback.getByRole('button', { name: 'Baixar PDF' })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/compartilhar-sem-suporte.png`, animations: 'disabled' });
+  expect(downloads).toEqual([]);
 });
 
 test('PCP carrega como assistência o arquivo de um lote já encerrado, com o mesmo código', async ({ page }) => {

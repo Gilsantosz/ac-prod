@@ -1,7 +1,8 @@
-import { loadLeoLogoDataUrl, REPORT_BRAND } from '@/lib/reportBranding';
+import { downloadBlob, loadLeoLogoDataUrl, REPORT_BRAND } from '@/lib/reportBranding';
 import { normalizeReportImage } from '@/lib/brandAssets';
 import { originalReworkCode } from '@/lib/pcpRework.mjs';
 import { stripReplacementSuffix } from '@/lib/pieceTraceability.mjs';
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 
 // Molde dos PDFs da Embalagem (relatório de embalagem e de carregamento): marca, faixa de situação,
 // quadros, tabelas que nunca cortam uma linha, peças por pedido, assinaturas e numeração.
@@ -218,4 +219,13 @@ export async function openPackagingPdf({ heading, documentTitle, running, status
     return doc;
   };
   return { width, fields, cards, bar, title, paragraph, table, pieces, signatures, space, finish };
+}
+
+/** Gera o PDF em memória; a tela decide se baixa ou compartilha. As duas entregas são recusadas se o setor mudou. */
+export async function packagingPdfFile(report, create, title, options) {
+  const assertCurrent = beginWorkspaceExport();
+  const doc = await create(report, options);
+  assertCurrent();
+  const file = new File([doc.output('arraybuffer')], report.filename, { type: 'application/pdf' });
+  return { file, title, assertCurrent, download: () => { assertCurrent(); downloadBlob(file, file.name); } };
 }

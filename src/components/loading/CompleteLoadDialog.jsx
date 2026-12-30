@@ -40,7 +40,7 @@ export default function CompleteLoadDialog({ lot, load, single, busy, error, onC
         </fieldset>
         {(invalid || error) && <p role="alert" className="load-form-error">{invalid || error}</p>}
       </form>
-      <DialogFooter>
+      <DialogFooter className="gap-2 sm:space-x-0">
         <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
         <Button type="submit" form="load-form" disabled={!ready || busy}>{busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Truck className="mr-2 size-4" />}{busy ? 'Concluindo…' : 'Concluir e gerar PDF'}</Button>
       </DialogFooter>

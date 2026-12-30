@@ -45,6 +45,12 @@
 .load-progress dd { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .load-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; padding: 0 18px 16px; }
 .load-actions button { height: 42px; } .load-actions small { font-size: 12.5px; color: hsl(var(--muted-foreground)); }
+.load-report { display: inline-flex; } .load-report button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.load-report button:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; } .load-report button:focus-visible { z-index: 1; }
+.load-report button.bg-primary:last-child { margin-left: 1px; }
+.load-share-file { display: flex; gap: 12px; align-items: center; padding: 13px 14px; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--muted)/.35); }
+.load-share-file svg { width: 26px; height: 26px; flex-shrink: 0; color: hsl(4 72% 46%); } .dark .load-share-file svg { color: hsl(4 85% 70%); }
+.load-share-file strong { display: block; font-size: 14px; overflow-wrap: anywhere; } .load-share-file small { font-size: 12.5px; color: hsl(var(--muted-foreground)); }
 .load-trips { border-top: 1px solid hsl(var(--border)); background: hsl(var(--muted)/.22); }
 .load-trips li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: center; padding: 12px 18px; }
 .load-trips li + li { border-top: 1px solid hsl(var(--border)); }
@@ -85,5 +91,8 @@
   .loads-page .loads-metrics { grid-template-columns: 1fr 1fr; } .loads-page .loads-metrics > :last-child { grid-column: 1/-1; }
   .load-card > header { flex-direction: column; } .load-progress dl { grid-template-columns: 1fr 1fr; justify-content: stretch; }
   .load-actions button, .loads-detail-head button { width: 100%; height: 46px; } .load-trips li > div:last-child { width: 100%; } .load-trips li > div:last-child button { flex: 1; height: 44px; }
+  .load-report { width: 100%; flex-direction: column; } .load-report button { width: 100%; }
+  .load-report button:first-child { border-radius: 8px 8px 0 0; } .load-report button:last-child { margin: -1px 0 0; border-radius: 0 0 8px 8px; }
+  .load-report button.bg-primary:last-child { margin: 1px 0 0; } .load-trips li > div:last-child .load-report button { flex: none; }
   .load-form-grid { grid-template-columns: 1fr 1fr; }
 }
