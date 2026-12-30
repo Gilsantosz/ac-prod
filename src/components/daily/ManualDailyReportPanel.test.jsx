@@ -62,7 +62,7 @@ describe('ausências cadastradas e relatório manual',()=>{
   const original=mocks.command.getMockImplementation(),row=registeredAbsence(),saved=newDailyReport('2026-10-21',cells);
   mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:args.report?2:1,updated_at:args.report?'2026-10-21T23:00:00Z':'2026-10-21T17:00:00Z',registered_absences:{rows:[row],pending_count:0,details:{[row.id]:{registered_at:'2026-10-21T18:00:00Z',occurrences:[{kind:'atraso',from:'06:00',until:'07:15',minutes:75}]}}}}));
   renderPanel();
-  expect(await screen.findByText(/Ana Souza foi lançado\(a\) em Ausências depois do último salvamento/)).toBeInTheDocument();
+  expect(await screen.findByText(/A ausência de Ana Souza foi lançada depois do último salvamento/)).toBeInTheDocument();
   const button=screen.getAllByRole('button',{name:'Salvar / atualizar relatório'})[0];expect(button).toBeEnabled();
   fireEvent.click(button);
   await waitFor(()=>expect(mocks.command.mock.calls.find(([args])=>args.report)?.[0].report.absences).toEqual([row]));
@@ -270,6 +270,8 @@ describe('manual production report interactions',()=>{
   fireEvent.click(screen.getByText('Relatório por etapa'));
   await waitFor(()=>expect(messageText()).toContain('📦 *RELATÓRIO DO LOTE 16153*'));
   expect(messageText()).toMatch(/🕐 Posição de \d\d\/\d\d às \d\d:\d\d/);
+  const sheet=document.querySelector('.manual-document-sheet header');
+  expect(sheet).toHaveTextContent(/Posição de \d\d\/\d\d às \d\d:\d\d/);expect(sheet).not.toHaveTextContent('Turno');
   expect(messageText()).toContain('🔧 *ETAPAS PRODUTIVAS*\n✅ *Corte*\n  1.750 de 1.750 peças (100%)');
   expect(screen.getByLabelText('Formato da mensagem')).toHaveValue('lots');
   fireEvent.click(screen.getAllByRole('button',{name:'Salvar / atualizar relatório'})[0]);
