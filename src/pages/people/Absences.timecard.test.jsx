@@ -27,6 +27,7 @@ vi.mock('@/lib/timecard/timecardStore', () => ({
       created_at: '2026-12-17T12:00:00.000Z', created_by_name: 'Gestora', payload: { cards: result.cards, files: result.files, duplicates: result.duplicates, loadedAt: result.loadedAt }, state: {} });
     return { id };
   },
+  fetchTimeBank: async () => store.bank || { import: null, links: {}, cards: [], launches: [] },
   fetchTimecardImports: async (id) => {
     const selected = id ? store.imports.find(row => row.id === id) : store.imports.find(row => row.status === 'current');
     return { imports: store.imports.map(({ payload, state, ...row }) => row), selected: selected || null };
@@ -81,7 +82,7 @@ const pdf = name => new File(['%PDF-1.4'], name, { type: 'application/pdf' });
 
 beforeEach(() => {
   Object.assign(state, { reads: 0, commands: [], refetches: 0, bankOnly: false, editor: null });
-  Object.assign(store, { imports: [], updates: [] });
+  Object.assign(store, { imports: [], updates: [], bank: null });
   state.data = { sector_id: 'LSM', from: '2026-12-01', to: '2026-12-31', config: { pilot_enabled: true }, permissions: { manage_hr_records: true },
     employees: [{ id: 'maria', name: 'Maria Exemplo da Silva', corporate_id: '0900001', active: true }, { id: 'joao', name: 'João Souza', corporate_id: null, active: true }],
     employments: [{ id: 'job-maria', employee_id: 'maria', status: 'active', admission_date: '2025-01-01' }, { id: 'job-joao', employee_id: 'joao', status: 'active', admission_date: '2025-01-01' }],
@@ -250,7 +251,7 @@ describe('Ausências: cartão de ponto', () => {
     expect(within(dialog).getByText(/1 já estava\(m\) em Ausências/)).toBeInTheDocument();
     const late = state.commands.find(request => request.payload.type === 'falta_parcial');
     expect(late).toMatchObject({ entity: 'absence', operation: 'save', sectorId: 'LSM', generation: 1,
-      payload: { employment_id: 'job-maria', type: 'falta_parcial', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-16T19:15:00.000Z', status: 'confirmed', source: 'cartao_ponto' } });
+      payload: { employment_id: 'job-maria', type: 'falta_parcial', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-16T19:15:00.000Z', status: 'confirmed', source: 'cartao_ponto', time_bank_minutes: 105 } });
     expect(late.requestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(state.commands.find(request => request.payload.type === 'falta').payload).toMatchObject({ employment_id: 'job-joao', starts_at: '2026-11-16T17:30:00.000Z', ends_at: '2026-11-17T01:30:00.000Z' });
     // A base do filtro da página e a do período da folha, que o comparativo usa.
@@ -263,6 +264,21 @@ describe('Ausências: cartão de ponto', () => {
     expect((await screen.findAllByText('Em Ausências')).length).toBeGreaterThanOrEqual(2);
     await user.click(screen.getByRole('button', { name: 'Lançar em Ausências' }));
     expect(within(await screen.findByRole('dialog', { name: 'Lançar em Ausências registradas' })).getByRole('button', { name: 'Nada para lançar' })).toBeDisabled();
+  });
+
+  it('mostra na tabela o que foi abatido depois da folha e o saldo que resta', async () => {
+    store.bank = { import: { id: 'imp-1', loaded_on: '2026-12-17' }, links: {}, launches: [{ id: 'x', employee_id: 'maria', type: 'falta', day: '2026-12-22', minutes: 480 }],
+      cards: [{ id: '900001|2026-11-15|2026-12-15', code: '900001', name: 'MARIA EXEMPLO DA SILVA', balance: -358, as_of: '2026-12-15' }] };
+    mount();
+    fireEvent.change(document.querySelector('input[webkitdirectory]'), { target: { files: [pdf('ponto.pdf')] } });
+    const bank = (await screen.findByRole('heading', { name: 'Banco de horas' })).closest('section');
+    store.bank.cards[0].id = store.imports[0].payload.cards[0].id;
+    expect(await within(bank).findByRole('columnheader', { name: 'Abatido depois' })).toBeInTheDocument();
+    const [maria, joao] = within(bank).getAllByRole('row').slice(1);
+    expect(maria).toHaveTextContent('−5:58');
+    expect(maria).toHaveTextContent('−8:001 ausência(s) por banco de horas');
+    expect(maria).toHaveTextContent('−13:58');
+    expect(joao).toHaveTextContent('+17:30—+17:30');
   });
 
   it('esconde o lançamento para quem não pode registrar ausências', async () => {

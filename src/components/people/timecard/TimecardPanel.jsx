@@ -15,7 +15,8 @@ import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import TimecardLaunchDialog from "./TimecardLaunchDialog";
 const TimecardScheduleDialog = lazy(() => import("./TimecardScheduleDialog"));
 const TimecardCompare = lazy(() => import("./TimecardCompare"));
-import { TIMECARD_KIND_LABELS } from "@/lib/timecard/timecardStore";
+import { TIMECARD_KIND_LABELS, fetchTimeBank } from "@/lib/timecard/timecardStore";
+import { timeBankDeductions } from "@/lib/timecard/timeBank";
 
 // Polaridade do saldo: azul = crédito, vermelho = negativo (par divergente validado do guia de gráficos).
 const NEGATIVE_FILL = "#ec4647";
@@ -382,6 +383,17 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
   const workdays = useMemo(() => buildWorkdays(period?.summary.people || [], workspace?.data || {}, { defaultMinutes: result?.settings?.workday, links: result?.links || {} }),
     [period, workspace?.data, result?.settings?.workday, result?.links]);
 
+  // Ausências por banco de horas lançadas depois da folha atual: o saldo da tabela já mostra o que resta.
+  const [bankLedger, setBankLedger] = useState(null);
+  const currentSheet = !!result?.importId && result.status !== "archived";
+  useEffect(() => {
+    if (!currentSheet || !workspace?.data) { setBankLedger(null); return undefined; }
+    let active = true;
+    fetchTimeBank().then((value) => { if (active) setBankLedger(value); }, () => { if (active) setBankLedger(null); });
+    return () => { active = false; };
+  }, [currentSheet, result?.importId, workspace?.data]);
+  const deductions = useMemo(() => (bankLedger?.import?.id === result?.importId ? timeBankDeductions({ ...bankLedger, links: result?.links || {} }, workspace?.data?.employees || []) : new Map()), [bankLedger, result?.importId, result?.links, workspace?.data?.employees]);
+
   // Atalho do aviso "Taxa de absenteísmo indisponível": abre direto o cadastro de jornadas do cartão.
   const scheduleReady = !!period && !period.summary.bank_only && result?.status !== "archived" && workspace?.data?.permissions?.manage_schedules === true;
   useEffect(() => {
@@ -540,6 +552,13 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
             { key: "credit", label: "Crédito no mês", numeric: true, render: (person) => signed(person.bank.credit) },
             { key: "debit", label: "Débito no mês", numeric: true, render: (person) => debitLabel(person.bank.debit) },
             { key: "balance", label: "Saldo atual", numeric: true, render: (person) => <strong className="timecard-balance">{signed(person.bank.balance)}</strong> },
+            ...(bankRows.some((person) => deductions.has(person.id)) ? [
+              { key: "deducted", label: "Abatido depois", numeric: true, render: (person) => {
+                const row = deductions.get(person.id);
+                return row ? <span className="timecard-days-cell"><strong>{formatMinutes(-row.deducted)}</strong><small>{row.launches} ausência(s) por banco de horas</small></span> : "—";
+              } },
+              { key: "available", label: "Disponível", numeric: true, render: (person) => <strong className="timecard-balance">{signed(deductions.get(person.id)?.available ?? person.bank.balance)}</strong> },
+            ] : []),
             { key: "days", label: "Em dias", render: (person) => {
               const workday = workdays.byPerson.get(person.id);
               return (

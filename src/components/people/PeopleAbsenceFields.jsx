@@ -1,14 +1,17 @@
-import { CalendarClock, Clock3, FileClock, UserX, CalendarRange } from "lucide-react";
+import { CalendarClock, Clock3, FileClock, Hourglass, UserX, CalendarRange } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ABSENCE_LABELS, civilDate, fmtNumber, localInstantInput } from "./peoplePresentation";
+import { ABSENCE_LABELS, TIME_BANK_LABEL, civilDate, fmtNumber, localInstantInput } from "./peoplePresentation";
 import PeopleAbsencePersonField from "./PeopleAbsencePersonField";
+import PeopleTimeBankFields from "./PeopleTimeBankFields";
 
 const TYPE_DETAILS = {
   falta: { icon: UserX, hint: "Não veio no turno inteiro" },
   falta_parcial: { icon: Clock3, hint: "Atraso, saída antecipada ou horas no meio do turno" },
   afastamento: { icon: CalendarRange, hint: "Vários dias; pode ficar sem data de fim" },
 };
+// Banco de horas é uma falta (ou parte do turno) paga com o saldo da pessoa: a capacidade conta a ausência igual.
+const TIME_BANK_PARTS = [["falta", "Turno inteiro"], ["falta_parcial", "Parte do turno"]];
 const STATUS_OPTIONS = [
   ["confirmed", "Confirmada", "Ausência conferida"],
   ["open", "Em aberto", "Ainda acontecendo"],
@@ -21,7 +24,7 @@ const hoursLabel = minutes => {
 };
 
 /** Campos do cadastro de ausência. O salvamento e a validação continuam em PeopleRecordEditor. */
-export default function PeopleAbsenceFields({ form, field, busy, data, locked = false, cardSuggestion = null }) {
+export default function PeopleAbsenceFields({ form, field, busy, data, locked = false, cardSuggestion = null, record = null }) {
   const employment = (data.employments || []).find(row => row.id === form.employment_id);
   const employeeId = employment?.employee_id || form.person?.employee_id;
   const startDay = form.starts_at ? form.starts_at.slice(0, 10) : "";
@@ -34,6 +37,9 @@ export default function PeopleAbsenceFields({ form, field, busy, data, locked = 
     : minutes <= 0 ? "O fim precisa ser depois do início"
       : minutes >= 1440 ? `${fmtNumber(Math.round(minutes / 1440 * 10) / 10)} dia(s) corridos` : hoursLabel(minutes);
   const showReturn = form.type === "afastamento" || !!form.expected_return_at || !!form.actual_return_at;
+  const timeBank = !!form.time_bank && form.type !== "afastamento";
+  const pickType = (value) => { field("type", value); field("time_bank", false); };
+  const pickTimeBank = () => { if (form.type === "afastamento") field("type", "falta"); field("time_bank", true); };
   const dateInput = (key, label, required, help) => (
     <div className="space-y-1.5">
       <Label htmlFor={`person-${key}`}>{label}{required ? " *" : ""}</Label>
@@ -60,13 +66,25 @@ export default function PeopleAbsenceFields({ form, field, busy, data, locked = 
             const Icon = TYPE_DETAILS[value]?.icon || UserX;
             return (
               <label key={value} className="people-absence-type-option" data-kind={value}>
-                <input type="radio" name="absence-type" value={value} checked={form.type === value} onChange={() => field("type", value)} required />
+                <input type="radio" name="absence-type" value={value} checked={!timeBank && form.type === value} onChange={() => pickType(value)} required />
                 <Icon aria-hidden="true" />
                 <span><strong>{label}</strong><small>{TYPE_DETAILS[value]?.hint}</small></span>
               </label>
             );
           })}
+          <label className="people-absence-type-option" data-kind="banco_horas">
+            <input type="radio" name="absence-type" value="banco_horas" checked={timeBank} onChange={pickTimeBank} required />
+            <Hourglass aria-hidden="true" />
+            <span><strong>{TIME_BANK_LABEL}</strong><small>Folga ou saída paga com o saldo da pessoa</small></span>
+          </label>
         </div>
+        {timeBank && (
+          <div className="people-time-bank-parts" role="radiogroup" aria-label="Quanto do turno">
+            {TIME_BANK_PARTS.map(([value, label]) => (
+              <label key={value}><input type="radio" name="absence-time-bank-part" value={value} checked={form.type === value} onChange={() => field("type", value)} /><span>{label}</span></label>
+            ))}
+          </div>
+        )}
         <p className="people-absence-form-hint">Férias são lançadas em “Planejar férias”.</p>
       </fieldset>
 
@@ -87,6 +105,8 @@ export default function PeopleAbsenceFields({ form, field, busy, data, locked = 
         )}
         {duration && <p className={`people-absence-form-duration${minutes != null && minutes <= 0 ? " is-error" : ""}`}><CalendarClock aria-hidden="true" />Duração: <strong>{duration}</strong></p>}
       </section>
+
+      {timeBank && <PeopleTimeBankFields form={form} field={field} busy={busy} data={data} record={record} />}
 
       {showReturn && (
         <section className="people-absence-form-section people-absence-form-return" aria-label="Retorno">

@@ -77,6 +77,13 @@ export const ABSENCE_LABELS = {
   falta_parcial: "Falta parcial",
   afastamento: "Afastamento",
 };
+// Falta ou falta parcial com horas abatidas do banco: o tipo continua o mesmo nos cálculos, o nome muda na tela.
+export const TIME_BANK_LABEL = "Banco de horas";
+export const isTimeBankAbsence = (row) => Number(row?.time_bank_minutes) > 0;
+// "8:00" sem carregar o leitor da folha de ponto na página Ausências.
+export const timeBankHoursLabel = (minutes) => `${Math.floor(minutes / 60)}:${String(Math.round(minutes % 60)).padStart(2, "0")} h`;
+export const absenceLabel = (row, fallback = "Ausência") =>
+  isTimeBankAbsence(row) ? TIME_BANK_LABEL : ABSENCE_LABELS[row?.type] || fallback;
 export const vacationDays = (row) =>
   row.days ??
   (row.start_date && row.end_date

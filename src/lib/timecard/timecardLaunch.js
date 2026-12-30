@@ -154,7 +154,7 @@ export function buildLaunchPlan(summary, data = {}, { launched = {}, links = {} 
       const category = CATEGORY_OF[occurrence.type];
       const base = {
         id: occurrence.id, card_id: person.id, person_name: person.name, person_code: person.code, date: occurrence.date,
-        weekday: occurrence.weekday, occurrence_type: occurrence.type, occurrence_label: occurrence.label, minutes: occurrence.minutes,
+        weekday: occurrence.weekday, occurrence_type: occurrence.type, occurrence_label: occurrence.label, minutes: occurrence.minutes, bank_minutes: occurrence.impact === 'banco' ? occurrence.bank_minutes || 0 : 0,
         category: category || null, absence_type: category ? LAUNCH_CATEGORIES[category].type : null,
         employee_id: match?.employee?.id || null, employee_name: match?.employee?.name || null, match_by: match?.by || null,
       };
@@ -196,19 +196,22 @@ export function buildLaunchPlan(summary, data = {}, { launched = {}, links = {} 
   };
 }
 
+// O que a folha debitou do banco de horas entra na ausência como banco de horas, até o tempo dela.
+const bankMinutes = item => Math.min(item.bank_minutes || 0, Math.round((Date.parse(item.ends_at) - Date.parse(item.starts_at)) / 60000));
 /** Corpo do comando "absence/save", igual ao do cadastro manual, com a origem marcada. */
-export const launchPayload = item => ({
+export const launchPayload = (item, { timeBank = true } = {}) => ({
   ...(item.employment_id ? { employment_id: item.employment_id } : {}),
   type: item.absence_type,
   starts_at: item.starts_at,
   ends_at: item.ends_at,
   status: 'confirmed',
   source: TIMECARD_ABSENCE_SOURCE,
+  ...(timeBank && item.absence_type !== 'afastamento' && bankMinutes(item) > 0 ? { time_bank_minutes: bankMinutes(item) } : {}),
 });
 /** Comando de cada item: o normal ou, sem cadastro, o que cria a pessoa com o nome da folha. */
-export const launchCommand = item => (item.person
-  ? { entity: 'absence', operation: 'save_anyone', payload: { person: item.person, absence: launchPayload(item) } }
-  : { entity: 'absence', operation: 'save', payload: launchPayload(item) });
+export const launchCommand = (item, options) => (item.person
+  ? { entity: 'absence', operation: 'save_anyone', payload: { person: item.person, absence: launchPayload(item, options) } }
+  : { entity: 'absence', operation: 'save', payload: launchPayload(item, options) });
 
 /** Identificador estável do envio: repetir o mesmo lançamento devolve o mesmo registro em vez de criar outro. */
 export async function launchRequestId(sectorId, item) {

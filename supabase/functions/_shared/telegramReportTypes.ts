@@ -1,7 +1,8 @@
 import { buildReportSnapshot } from './productionReports/reportData.mjs';
 import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
 import { renderReportCharts } from './reportChart.mjs';
-import { attachManualDeliveryMessage, deliveryGoalsText, deliveryLayout, deliveryLotsBlock, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
+import { attachManualDeliveryMessage, deliveryLayout, deliverySelectedLots, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
+import { buildLotReportText, selectedLots } from './productionReports/manualDailyReport.js';
 import { productionAlertsMessage } from './productionReports/productionAlertsMessage.mjs';
 import { fetchLotProgressSnapshot, formatCometaProgressMessage, formatLotSummaryMessage } from './productionReports/lotProgressMessage.mjs';
 import { localDate, localParts, REPORT_SHIFTS } from './reportTime.mjs';
@@ -30,7 +31,7 @@ export async function productionTypeSnapshot(schedule: any, context: any, period
     else if (!message.hasProduction && schedule.send_when_empty !== true) snapshot.skipReason = snapshot.coverage.eligibleRows ? 'REPORT_NO_ALERTS' : 'REPORT_EMPTY';
     return snapshot;
   }
-  snapshot = attachManualDeliveryMessage(snapshot, manualSource, data.cells, { layout: deliveryLayout(schedule), goals: deliveryGoalsText(schedule), lots: deliveryLotsBlock(schedule) });
+  snapshot = attachManualDeliveryMessage(snapshot, manualSource, data.cells, { layout: deliveryLayout(schedule), lots: deliverySelectedLots(schedule) });
   if (nonWorkday(schedule, data, period)) snapshot.skipReason = 'REPORT_NON_WORKDAY';
   else if (!snapshot.coverage.eligibleRows && !snapshot.hasRecordedProduction && schedule.send_when_empty !== true) snapshot.skipReason = 'REPORT_EMPTY';
   if (!snapshot.skipReason && schedule.filter_snapshot?.include_chart === true) {
@@ -57,29 +58,41 @@ export async function lotTypeContent(client: any, schedule: any, context: any, {
   const scope = cells.length ? cells : registry;
   const denied = { cells: scope, text: 'Este destinatário não recebe o andamento dos lotes: o relatório reúne todas as células do setor.', position: 'REPORT_LOT_FULL_SCOPE_REQUIRED', skipReason: 'REPORT_LOT_FULL_SCOPE_REQUIRED' };
   if (!registry.length || registry.some(cell => !scope.includes(cell))) return denied;
+  const detail = schedule.filter_snapshot?.lots_detail;
   let source = cache?.get('lots');
   if (!source) {
     try {
       const snapshot = await fetchLotProgressSnapshot(client, { actor: creator, cells: registry, sector: context, selection: destination.contact_id ? { contactId: destination.contact_id } : { profileId: destination.profile_id || creator } });
       const reference = new Date();
-      // Datas dos lotes só enriquecem o resumo; sem elas a linha de idade não aparece.
-      let dates: any[] = [];
-      if (schedule.filter_snapshot?.lots_detail !== 'full') {
-        try { dates = (await fetchManualDeliverySource(client, { mode: 'current_day', date: localDate(reference) }))?.lots || []; } catch { dates = []; }
+      let day: any = null;
+      if (detail !== 'full') {
+        try { day = await fetchManualDeliverySource(client, { mode: 'current_day', date: localDate(reference) }); }
+        // No resumo as datas só enriquecem: sem elas a linha de idade não aparece. Por etapa, sem o dia não há relatório.
+        catch (error) { if (detail === 'stages') throw error; }
       }
-      source = { snapshot, reference, dates };
+      source = { snapshot, reference, day, dates: day?.lots || [] };
       cache?.set('lots', source);
     } catch (error: any) {
       if (!shared && ['REPORT_LOT_FULL_SCOPE_REQUIRED', 'REPORT_RECIPIENT_CELL_DENIED'].includes(error?.message)) return denied;
       throw error;
     }
   }
+  if (detail === 'stages') return { cells: registry, ...selectedLotContent(source, context) };
   const options = { cells: registry, sector: context };
-  const message = schedule.filter_snapshot?.lots_detail === 'full' ? formatCometaProgressMessage(source.snapshot, options)
+  const message = detail === 'full' ? formatCometaProgressMessage(source.snapshot, options)
     : formatLotSummaryMessage(source.snapshot, { ...options, dates: source.dates, reference: source.reference });
   const at = localParts(source.reference);
   return { cells: registry, text: message.text, position: `${at.year}-${at.month}-${at.day} ${at.hour}:${at.minute}\n${message.text}`,
     ...(message.hasProduction || schedule.send_when_empty === true ? {} : { skipReason: 'REPORT_EMPTY' }) };
+}
+// Lotes selecionados no relatório do dia, etapa por etapa. Quem escolhe o lote é o relatório diário; sem lote
+// selecionado não há o que enviar.
+function selectedLotContent(source: any, context: any) {
+  const chosen = selectedLots({ productionLots: source.day?.productionLots }, source.day?.lots || []);
+  if (!chosen.length) return { text: 'Nenhum lote selecionado no relatório de hoje.', position: 'REPORT_NO_SELECTED_LOT', skipReason: 'REPORT_NO_SELECTED_LOT' };
+  const at = localParts(source.reference);
+  const text = buildLotReportText(chosen, { date: localDate(source.reference), sectorName: context.name, position: `${at.day}/${at.month} às ${at.hour}:${at.minute}` });
+  return { text, position: text };
 }
 export function lotTypeSnapshot(content: any, context: any, period: any, { revision = 1, reportId = null, position = null }: any = {}) {
   return { ...presentation, reportId, revision, reportType: 'lot_progress', sector: { id: context.id, name: context.name }, productiveDate: period.date, timezone: period.timezone, period,

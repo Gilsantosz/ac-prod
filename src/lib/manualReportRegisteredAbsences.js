@@ -22,3 +22,11 @@ export function registeredAbsenceChanges(report, projection) {
   const current = new Map((projection?.rows || []).map(row => [row.id, JSON.stringify(row.source_refs)]));
   return (report.absences || []).filter(row => isRegisteredReportAbsence(row) && current.get(row.id) !== JSON.stringify(row.source_refs)).length;
 }
+
+/** O relatório guarda da ausência cadastrada só a referência; o tipo, o horário e o banco de horas vêm ao lado,
+ * em `details`, sempre os do cadastro atual. Serve para a tela e a mensagem: o que se salva é o relatório puro. */
+export function withRegisteredDetails(report, projection) {
+  const details = projection?.details || {}, has = row => isRegisteredReportAbsence(row) && details[row.id]?.occurrences?.length > 0;
+  if (!(report?.absences || []).some(has)) return report;
+  return { ...report, absences: report.absences.map(row => has(row) ? { ...row, occurrences: details[row.id].occurrences } : row) };
+}

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { buildPeopleDayOutlook, buildVacationDeadlineAlerts } from '@/lib/peopleDayOutlook';
 import { isDefinitiveVacation, vacationStage } from '@/lib/peopleVacationStatus';
-import { ABSENCE_LABELS, civilAdd, civilDate, civilToday, instantLabel } from './peoplePresentation';
+import { absenceLabel, civilAdd, civilDate, civilToday, instantLabel } from './peoplePresentation';
 import { PeopleStatus, usePeopleModuleLink } from './PeopleShared';
 import './peopleDayOutlook.css';
 
@@ -88,7 +88,7 @@ export function PeopleEmployeeProfile({ data, deadlineData = null, employeeId, t
     <dl className="people-profile-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {deadlines[0] && <p className="people-profile-alert" role="status">Férias perto do limite: {deadlines[0].overdue ? 'venceu em' : 'limite em'} {civilDate(deadlines[0].concession_end)}{deadlines[0].available_days != null ? ` · saldo ${fmt(deadlines[0].available_days)} dia(s)` : ''}.</p>}
     <section className="people-profile-section" aria-label="Férias"><h3>Férias</h3>{vacations.length ? <ul>{vacations.slice(0, 6).map(row => <li key={row.id}><span>{civilDate(row.start_date)} a {civilDate(row.end_date)}</span><PeopleStatus status={isDefinitiveVacation(row) ? row.status : 'draft'}>{vacationStage(row)}</PeopleStatus></li>)}</ul> : <p>Sem férias neste período.</p>}</section>
-    <section className="people-profile-section" aria-label="Ausências"><h3>Ausências</h3>{absences.length ? <ul>{absences.slice(0, 6).map(row => <li key={row.id}><span>{ABSENCE_LABELS[row.type] || 'Ausência'} · {instantLabel(row.starts_at)}</span><PeopleStatus status={row.status}>{row.status === 'open' ? 'Em aberto' : row.status === 'closed' ? 'Encerrada' : 'Confirmada'}</PeopleStatus></li>)}</ul> : <p>Sem ausências neste período.</p>}</section>
+    <section className="people-profile-section" aria-label="Ausências"><h3>Ausências</h3>{absences.length ? <ul>{absences.slice(0, 6).map(row => <li key={row.id}><span>{absenceLabel(row)} · {instantLabel(row.starts_at)}</span><PeopleStatus status={row.status}>{row.status === 'open' ? 'Em aberto' : row.status === 'closed' ? 'Encerrada' : 'Confirmada'}</PeopleStatus></li>)}</ul> : <p>Sem ausências neste período.</p>}</section>
     <footer className="flex flex-wrap justify-end gap-2">
       {canAbsence && <Button asChild variant="outline"><Link to={linkTo('/ausencias', { novo: 'ausencia', employee: employeeId })}><UserMinus className="size-4" />Registrar ausência</Link></Button>}
       {canVacation && <Button asChild variant="outline"><Link to={linkTo('/ferias', { novo: 'ferias', employee: employeeId })}><CalendarPlus className="size-4" />Planejar férias</Link></Button>}

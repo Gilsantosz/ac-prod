@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { isManualReportAbsence } from '@/lib/manualReportAbsenceProjection';
-import { ABSENCE_LABELS, civilAdd, civilDate, civilToday, fmtNumber } from './peoplePresentation';
+import { absenceLabel, civilAdd, civilDate, civilToday, fmtNumber } from './peoplePresentation';
 
 // Maior intervalo desenhado como calendário; acima disso a grade fica ilegível.
 export const ABSENCE_CALENDAR_MAX_DAYS = 62;
@@ -120,7 +120,7 @@ export default function PeopleAbsenceCalendar({ rows, from, to, byDay = [], show
                         {shown.map(record => (
                           <li key={record.id}>
                             {showTypes && <i data-kind={record.type || 'falta'} aria-hidden="true" />}
-                            <span><b>{nameOf(record)}</b><small>{showTypes ? `${ABSENCE_LABELS[record.type] || 'Ausência'} · ` : ''}{absenceDayTime(record, day.date)}</small></span>
+                            <span><b>{nameOf(record)}</b><small>{showTypes ? `${absenceLabel(record)} · ` : ''}{absenceDayTime(record, day.date)}</small></span>
                           </li>
                         ))}
                         {day.records.length > shown.length && <li className="is-more">e mais {day.records.length - shown.length}</li>}

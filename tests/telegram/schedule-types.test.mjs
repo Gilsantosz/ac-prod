@@ -76,13 +76,40 @@ test('a prévia dos lotes usa o acesso de quem configura e respeita o setor inte
   await assert.rejects(previewTelegramDraft(reader(), { ...draft, report_type: 'lot_progress' }, context, { actor: 'gestor' }), /REPORT_LOT_FULL_SCOPE_REQUIRED/);
 });
 
-test('o fechamento novo não traz lotes; o envio de antes continua trazendo', async () => {
+const dayLots = (productionLots = []) => ({ id: null, report: null, absences: [], productionLots, lots: [
+  { batch_id: 'b', code: '27001', planned: 10, completed: 4, percent: 40, orders: 1, customers: 1, status: 'in_progress', cells: [] },
+  { batch_id: 'c', code: '27002', planned: 20, completed: 0, percent: 0, status: 'scheduled', cells: [] }] });
+const withDay = (client, day) => { const rpc = client.rpc; client.rpc = async (name, args) => name === 'telegram_manual_report_v3' ? { data: day, error: null } : rpc(name, args); return client; };
+const stages = [{ stage_code: 'cut', required_pieces: 10, completed_pieces: 10, replacement_pending_pieces: 0 }, { stage_code: 'packaging', required_pieces: 10, completed_pieces: 4, replacement_pending_pieces: 1 }];
+
+test('o fechamento vai no padrão; metas e andamento só com lote selecionado e a opção ligada', async () => {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-  const withLots = () => { const client = reader({ entries: [entry(today)] }), rpc = client.rpc;
-    client.rpc = async (name, args) => name === 'telegram_manual_report_v3' ? { data: { id: null, report: null, absences: [], lots: [{ batch_id: 'b', code: '27001', planned: 10, completed: 4, percent: 40, orders: 1, customers: 1, status: 'in_progress', cells: [] }] }, error: null } : rpc(name, args);
-    return client; };
-  const fresh = await previewTelegramDraft(withLots(), { ...draft, filter_snapshot: { include_lots: false } }, context, { actor: 'gestor' });
-  assert.match(fresh.parts[0].text, /RELATÓRIO DE PRODUÇÃO/); assert.doesNotMatch(fresh.parts.map(part => part.text).join(''), /lote|27001/i);
-  const legacy = await previewTelegramDraft(withLots(), { ...draft, filter_snapshot: {} }, context, { actor: 'gestor' });
-  assert.match(legacy.parts[0].text, /LOTES EM OPERAÇÃO[\s\S]*27001/);
+  const text = async (filter_snapshot, productionLots, extra = {}) => (await previewTelegramDraft(withDay(reader({ entries: [entry(today)] }), { ...dayLots(productionLots), ...extra }), { ...draft, filter_snapshot }, context, { actor: 'gestor' })).parts.map(part => part.text).join('');
+  // Envio antigo (sem as chaves), envio com metas e envio novo: sem lote selecionado, todos no padrão.
+  for (const filter of [{}, { include_goals: true }, { include_goals: true, include_lots: false }, { include_goals: false, include_lots: false }]) {
+    const plain = await text(filter, []);
+    assert.match(plain, /RELATÓRIO DE PRODUÇÃO[\s\S]*40 peças/); assert.doesNotMatch(plain, /LOTE|METAS|27001/);
+  }
+  for (const filter of [{}, { include_goals: true, include_lots: false }]) {
+    const chosen = await text(filter, [{ code: '27001', stages }]);
+    assert.match(chosen, /🎯 \*METAS\*\n▪️ \*Corte\*\n  2º Turno: 40% de 100 peças/);
+    assert.match(chosen, /📦 \*ANDAMENTO DO LOTE\*\n▪️ \*Lote 27001\*\n  Andamento: 40%\n  Produzidas: 4 de 10 peças\n  Faltam: 6 peças/);
+    assert.doesNotMatch(chosen, /27002|Embalagem/);
+  }
+  assert.doesNotMatch(await text({ include_goals: false, include_lots: false }, [{ code: '27001', stages }]), /LOTE|METAS/);
+  assert.match(await text({}, [{ code: '27001', stages }], { lotStages: true }), /  ✅ Corte: 10 de 10\n  🟨 Embalagem: 4 de 10 · faltam 6/);
+});
+
+test('envio do lote selecionado por etapa: só o lote do relatório do dia, só para quem tem o setor inteiro', async () => {
+  const lots = { schema_version: 'cometa_progress_v1', sector_id: 'setor', sector_name: 'LSM', source_updated_at: null, scope_cells: ['Corte'], excluded_pending_batches: 0, lots: [], orders: [], totals: { planned: 0, completed: 0, lot_count: 0, order_count: 0, load_count: 0 } };
+  const schedule = { ...draft, report_type: 'lot_progress', filter_snapshot: { lots_detail: 'stages' } };
+  const sent = await previewTelegramDraft(withDay(reader({ lots }), dayLots([{ code: '27001', stages }])), schedule, context, { actor: 'gestor' });
+  assert.match(sent.parts[0].text, /^📦 \*RELATÓRIO DO LOTE 27001\*\n📅 Data: \d\d\/\d\d\/\d{4}\nSetor: LSM\n🕐 Posição de \d\d\/\d\d às \d\d:\d\d\n/);
+  assert.match(sent.parts[0].text, /🔧 \*ETAPAS PRODUTIVAS\*\n✅ \*Corte\*\n  10 de 10 peças \(100%\)\n🟨 \*Embalagem\*\n  4 de 10 peças \(40%\)\n  Faltam 6 peças\n  Em reposição: 1 peça$/);
+  assert.equal(sent.skipReason, null);
+  const none = await previewTelegramDraft(withDay(reader({ lots }), dayLots()), schedule, context, { actor: 'gestor' });
+  assert.equal(none.skipReason, 'REPORT_NO_SELECTED_LOT');
+  // Quem não tem todas as células não recebe, mesmo com lote selecionado.
+  const partial = await previewTelegramDraft(withDay(reader(), dayLots([{ code: '27001', stages }])), schedule, context, { actor: 'supervisor' }).catch(error => ({ skipReason: error.message, parts: [] }));
+  assert.equal(partial.skipReason, 'REPORT_LOT_FULL_SCOPE_REQUIRED'); assert.doesNotMatch(JSON.stringify(partial.parts), /27001/);
 });

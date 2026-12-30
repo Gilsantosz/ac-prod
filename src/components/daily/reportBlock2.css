@@ -219,7 +219,7 @@
 .manual-block2 .manual-atr-table :is(th,td) { padding:6px 7px; height:31px; font-size:10px; line-height:1.35; letter-spacing:0; border:1px solid hsl(var(--border)/.5); color:hsl(var(--foreground)); background:transparent; font-weight:400; text-align:left; }
 .manual-block2 .manual-atr-table thead th { color:hsl(var(--muted-foreground)); background:hsl(var(--secondary)/.5); font-weight:600; white-space:nowrap; }
 .manual-block2 .manual-atr-table tbody th { font-weight:600; }
-/* Lotes com produção no dia: a marca, a linha destacada e o andamento com o produzido e o que falta. */
+/* Lotes selecionados para a mensagem: a marca, a linha destacada e o andamento com o produzido e o que falta. */
 .manual-block2 .manual-lots-table .manual-lots-pick { width:1%; text-align:center; }
 .manual-block2 .manual-lots-pick input { width:20px; height:20px; margin:0; cursor:pointer; accent-color:#00ab71; vertical-align:middle; }
 .manual-block2 .manual-lots-pick input:disabled { cursor:not-allowed; }
@@ -232,8 +232,20 @@
 .manual-block2 .manual-lot-progress span[data-done=true] { color:#047857; }
 .manual-block2 .manual-lot-progress i { display:block; height:5px; margin-top:3px; border-radius:999px; overflow:hidden; background:hsl(var(--muted)); }
 .manual-block2 .manual-lot-progress b { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#2271ff,#00ab71); }
-.manual-block2 .manual-lots-chosen { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 10px; padding:8px 12px; border-radius:10px; font-size:13px; color:#065f46; background:#d1fae5; }
-.manual-block2 .manual-lots-chosen svg { width:16px; height:16px; }
+.manual-block2 .manual-lots-chosen { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:0 0 10px; padding:9px 12px; border-radius:10px; font-size:13px; line-height:1.4; color:#065f46; background:#d1fae5; }
+.manual-block2 .manual-lots-chosen p { display:flex; align-items:flex-start; gap:7px; flex:1 1 100%; margin:0; }
+.manual-block2 .manual-lots-chosen svg { width:16px; height:16px; flex-shrink:0; margin-top:1px; }
+.manual-block2 .manual-lots-chosen label { display:inline-flex; align-items:center; gap:8px; min-height:32px; font-size:12px; font-weight:600; cursor:pointer; }
+.manual-block2 .manual-lots-chosen label input { width:18px; height:18px; margin:0; accent-color:#00875a; }
+.manual-block2 .manual-lots-report { display:inline-flex; align-items:center; gap:6px; min-height:32px; margin-left:auto; padding:4px 11px; border:1px solid currentColor; border-radius:9px; font-size:12px; font-weight:650; cursor:pointer; }
+.manual-block2 .manual-lots-report:hover { background:rgb(6 95 70 / 10%); }
+.manual-block2 .manual-lots-report:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.manual-block2 .manual-lots-report svg { width:14px; height:14px; margin-top:0; }
+/* O que aconteceu na ausência e a pessoa lançada depois do último salvamento. */
+.manual-block2 .manual-absence-kind { font-weight:600; white-space:nowrap; }
+.manual-block2 .manual-absence-kind[data-kind=banco_horas] { color:#4338ca; } .dark .manual-block2 .manual-absence-kind[data-kind=banco_horas] { color:#a5b4fc; }
+.manual-block2 .manual-absence-kind[data-kind=atraso],.manual-block2 .manual-absence-kind[data-kind=saida_antecipada] { color:#b45309; } .dark .manual-block2 .manual-absence-kind:is([data-kind=atraso],[data-kind=saida_antecipada]) { color:#fcd34d; }
+.manual-block2 .manual-absence-late { margin:0 0 8px; padding:8px 10px; border-radius:9px; font-size:12px; line-height:1.4; color:#1e40af; background:#dbeafe; } .dark .manual-block2 .manual-absence-late { color:#bfdbfe; background:rgb(59 130 246 / 16%); }
 .dark .manual-block2 .manual-lots-chosen { color:#a7f3d0; background:rgb(16 185 129 / 16%); }
 .dark .manual-block2 .manual-lot-progress span[data-done] { color:#fcd34d; } .dark .manual-block2 .manual-lot-progress span[data-done=true] { color:#6ee7b7; }
 .manual-block2 .manual-absence-table { width:100%; min-width:400px; border-collapse:collapse; }
@@ -358,8 +370,11 @@
  .manual-block2 .manual-lots-table tbody td[colspan] { grid-column:1/-1; }
  .manual-block2 .manual-lots-table tbody td[colspan]::before { content:none; }
  .manual-block2 .manual-lots-table tbody td.manual-lots-pick { grid-column:1/-1; display:flex; align-items:center; gap:10px; width:auto; min-height:44px; text-align:left; }
- .manual-block2 .manual-lots-table tbody td.manual-lots-pick::before { content:"Houve produção neste lote"; order:2; font-size:12px; font-weight:600; color:hsl(var(--foreground)); }
+ .manual-block2 .manual-lots-table tbody td.manual-lots-pick::before { content:"Levar para a mensagem"; order:2; font-size:12px; font-weight:600; color:hsl(var(--foreground)); }
  .manual-block2 .manual-lots-pick input { width:24px; height:24px; }
+ .manual-block2 .manual-lots-chosen label { min-height:44px; flex:1 1 100%; font-size:13px; }
+ .manual-block2 .manual-lots-chosen label input { width:24px; height:24px; }
+ .manual-block2 .manual-lots-report { min-height:44px; flex:1 1 100%; justify-content:center; margin-left:0; font-size:13px; }
  .manual-block2 .manual-lots-table tbody tr[data-chosen=true] { border-color:#00ab71; background:rgb(0 171 113 / 8%); }
  .manual-block2 .manual-lots-table tbody tr[data-chosen=true] :is(th,td) { background:transparent; box-shadow:none; }
 }

@@ -29,6 +29,17 @@ describe('absence reference layout preserves authorized facts',()=>{
   expect(absencePreset({day:'2026-12-31',type:'ferias'})).toEqual({starts_at:'2026-12-31T00:00',ends_at:'2027-01-01T00:00'});
   expect(absencePreset({day:'31/12',type:'falta'})).toEqual({type:'falta'});
  });
+ it('shows a time bank absence with its own name, hours and filter',async()=>{
+  const user=userEvent.setup(),[base]=state.data.absences;
+  state.data.absences=[{...base,id:'bank-1',type:'falta',status:'confirmed',time_bank_minutes:480}];
+  mount();
+  expect(screen.getAllByText('Banco de horas',{selector:'.people-absence-type'})[0]).toHaveAttribute('data-kind','banco_horas');
+  expect(screen.getAllByText('8:00 h do banco · turno inteiro')[0]).toBeInTheDocument();
+  const filter=screen.getByRole('group',{name:'Filtrar por tipo'});
+  expect(within(filter).getByRole('button',{name:/^Faltas ?\d/})).toHaveTextContent('Faltas0');
+  await user.click(within(filter).getByRole('button',{name:/Banco de horas/}));
+  expect(screen.getAllByText('8:00 h do banco · turno inteiro')[0]).toBeInTheDocument();
+ });
  it('renders numeric hours and the computed percentage in the indicator cards',()=>{
   state.data.schedules=['ana','bruno'].map(employee_id=>({id:employee_id,employee_id,cell_name:'Corte',shift:'1º Turno',work_date:'2026-11-03',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T17:00:00Z',break_minutes:0}));
   mount();

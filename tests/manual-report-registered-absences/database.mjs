@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { absenceDetailsChecks } from './details.mjs';
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
 // Reuse the full native HR + supervision + report fixture, never a remote DB.
@@ -117,6 +118,7 @@ globalThis.__PEOPLE_AFTER_OPERATIONAL_TESTS = async (db, { uid, lsm, cs, rh, pa 
   const legacySaved=await rpc(legacy.date,legacy,1);
   eq(legacySaved.report.absences[0].type,'falta','legacy arbitrary source text remains an ordinary editable manual fact');
   await registeredShiftChecks({ db, uid, lsm, pa, cell, employment, scope, scalar, rpc, eq });
+  await absenceDetailsChecks({ db, uid, lsm, cs, rh, pa, cell, employment, scope, scalar, rpc, eq, denied });
   await db.exec('RESET ROLE');
   await db.query("UPDATE public.profiles SET permissions=permissions||'{\"view_people_capacity\":false,\"manage_hr_records\":false,\"approve_vacations\":false,\"manage_people_schedules\":false}',role='operator' WHERE id=$1",[rh]);
   await scope();

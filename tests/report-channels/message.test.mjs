@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attachManualDeliveryMessage,deliveryAbsenceNames,deliveryGoalsText,deliveryLayout,fetchManualDeliverySource} from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
+import {attachManualDeliveryMessage,deliveryAbsenceNames,deliveryLayout,deliverySelectedLots,fetchManualDeliverySource} from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
 import {renderTelegramReport,reportDeliveryParts} from '../../supabase/functions/_shared/telegramTransport.mjs';
 const date='2026-10-25',shifts=['1º Turno','2º Turno'];
 const cells=[{id:'cut',name:'Corte',active:true},{id:'pack',name:'Embalagem',active:true}];
@@ -172,81 +172,77 @@ test('resumo de parte das células não chama o fecho de total do setor; um turn
  assert.match(partialText,/TOTAL DAS CÉLULAS SELECIONADAS\*\n▪️ \*Chapas\*\n  2º Turno: 8 chapas\n▪️ \*Capas\*\n  2º Turno: 8 capas/);assert.doesNotMatch(partialText,/TOTAL DO SETOR/);
  // Nome de célula com espaço no fim (existe no cadastro) não quebra o negrito do título.
  const spaced=structuredClone(some);spaced.filters.cells=['Corte ','Embalagem'];spaced.summary.matrixByCell[0].cell='Corte ';spaced.summary.byCellShift.forEach(item=>{if(item.cell==='Corte')item.cell='Corte ';});
- const spacedText=attachManualDeliveryMessage(spaced,null,[{id:'cut',name:'Corte ',active:true},cells[1]],{layout:'cells',goals:true}).manualMessageText;
+ const spacedText=attachManualDeliveryMessage(spaced,chosen(null),[{id:'cut',name:'Corte ',active:true},cells[1]],{layout:'cells'}).manualMessageText;
  assert.match(spacedText,/▪️ \*Corte\*\n  2º Turno: 8 chapas/);assert.match(spacedText,/🎯 \*METAS\*\n▪️ \*Corte\*\n  2º Turno: meta de 16 chapas/);assert.doesNotMatch(spacedText,/Corte \*/);
  const one=attachManualDeliveryMessage(snapshot,null,cells,{layout:'cells'}).manualMessageText;
  assert.match(one,/▪️ \*Corte\*\n  1º Turno: 12 chapas/);assert.doesNotMatch(one,/TOTAL D/);
 });
-test('metas no texto: só com produção e meta comparável; medição pendente mostra a meta sem percentual',()=>{
- const without=attachManualDeliveryMessage(wide,saved,cells,{layout:'cells'});
- assert.equal(without.manualDocument.goals,undefined);
+const lot=(code,cellsOfLot,extra={})=>({batch_id:'b-'+code,code,cells:cellsOfLot,planned:2800,completed:140,percent:12.5,customers:12,orders:27,started_on:null,imported_on:'2026-10-20',completed_on:null,status:'in_progress',customer:'PRIVATE_CUSTOMER',...extra});
+// Relatório do dia com lote selecionado: é ele que leva metas e andamento para a mensagem.
+function chosen(source,codes=['90001'],extra={}) {
+ return {...(source || {id:null,revision:null,updated_at:null,report:null,absences:[],absenceDetails:true}),lots:[lot('90001',[{cell:'Corte',shifts:['1º Turno','2º Turno']}]),lot('90002',[],{planned:1127,completed:0,percent:0,status:'scheduled'}),lot('90003',[])],productionLots:codes.map(code=>({code})),...extra};
+}
+test('sem lote selecionado a mensagem vai no padrão: produção, absenteísmo e afastamentos',()=>{
+ const none=chosen(saved,[]);
  for (const layout of ['cells','machines']) {
-  const source=layout==='cells'?saved:null;
-  const result=attachManualDeliveryMessage(wide,source,cells,{layout,goals:true}),text=result.manualMessageText;
+  const result=attachManualDeliveryMessage(wide,none,cells,{layout}),text=result.manualMessageText;
+  assert.doesNotMatch(text,/METAS|LOTE|9000/);
+  assert.deepEqual([result.manualDocument.goals,result.manualDocument.lots,result.manualDocument.productionLots],[undefined,undefined,undefined]);
+  // Banco antigo, sem a lista de lotes: a mesma mensagem.
+  assert.deepEqual(result,attachManualDeliveryMessage(wide,saved,cells,{layout}));
+ }
+});
+test('lote selecionado: metas só com produção e meta comparável; medição pendente mostra a meta sem percentual',()=>{
+ for (const layout of ['cells','machines']) {
+  const result=attachManualDeliveryMessage(wide,chosen(layout==='cells'?saved:null),cells,{layout}),text=result.manualMessageText;
   assert.match(text,/🎯 \*METAS\*\n▪️ \*Corte\*\n  1º Turno: 50% de 24 chapas\n  2º Turno: meta de 16 chapas\n▪️ \*Embalagem\*\n  1º Turno: 50% de 1\.600 peças/);
   assert.doesNotMatch(text,/de 10 capas|2º Turno: [^\n]*1\.600/);
   assert.equal(result.manualDocument.goals.length,3);
  }
- const scoped=attachManualDeliveryMessage({...wide,filters:{shifts:['1º Turno'],cells:['Corte']}},null,cells,{goals:true}).manualMessageText;
- assert.match(scoped,/🎯 \*METAS\*\n▪️ \*Corte\*\n  1º Turno: 50% de 24 chapas$/);assert.doesNotMatch(scoped,/Embalagem|2º Turno/);
+ const scoped=attachManualDeliveryMessage({...wide,filters:{shifts:['1º Turno'],cells:['Corte']}},chosen(null),cells).manualMessageText;
+ assert.match(scoped,/🎯 \*METAS\*\n▪️ \*Corte\*\n  1º Turno: 50% de 24 chapas\n\n📦/);assert.doesNotMatch(scoped,/Embalagem|2º Turno/);
 });
-test('agenda: formato e metas no texto ficam desligados por padrão e o formato antigo não muda',()=>{
- assert.equal(deliveryLayout({}),'machines');assert.equal(deliveryLayout({filter_snapshot:{layout:'cells'}}),'cells');assert.equal(deliveryLayout({filter_snapshot:{layout:'outro'}}),'machines');
- assert.equal(deliveryGoalsText({}),false);assert.equal(deliveryGoalsText({filter_snapshot:{include_goals:true}}),true);assert.equal(deliveryGoalsText({filter_snapshot:{include_goals:'true'}}),false);
- assert.deepEqual(attachManualDeliveryMessage(snapshot,saved,cells,{layout:'machines',goals:false}),attachManualDeliveryMessage(snapshot,saved,cells));
- assert.throws(()=>attachManualDeliveryMessage(snapshot,saved,cells,{layout:'outro'}),/formato da mensagem/);
-});
-// Lotes em operação: vêm do banco junto com o relatório (v3) e entram sozinhos na mensagem.
-const lot=(code,cellsOfLot,extra={})=>({batch_id:'b-'+code,code,cells:cellsOfLot,planned:2800,completed:140,percent:12.5,customers:12,orders:27,started_on:null,imported_on:'2026-10-20',completed_on:null,status:'in_progress',customer:'PRIVATE_CUSTOMER',...extra});
-test('lotes em operação: o lote é do setor e sempre entra; das leituras só aparecem célula e turno do escopo; sem nome de cliente',()=>{
- const lots=[lot('90001',[{cell:'Corte',shifts:['1º Turno','2º Turno']},{cell:'Embalagem',shifts:['1º Turno']}],{started_on:'2026-10-21'}),
-  lot('90002',[{cell:'Embalagem',shifts:['1º Turno']}]),
-  lot('90003',[]),
-  lot('QA7',[{cell:'Corte ',shifts:['2º Turno']}],{planned:24,completed:24,percent:100,customers:1,orders:3,status:'completed',completed_on:'2026-10-25'}),
-  lot('90009',[],{planned:3035,completed:0,percent:0,status:'scheduled'})];
- const result=attachManualDeliveryMessage(snapshot,{...saved,lots},cells),text=result.manualMessageText;
- assert.match(text,/📦 \*LOTES EM OPERAÇÃO\* — 4 lotes\n▪️ \*Lote 90001\*\n  Leitura no dia: Corte\n  Andamento: 12,5%\n  Peças concluídas: 140 de 2\.800\n  Clientes: 12 · Pedidos: 27\n  Início: 21\/10\/2026\n▪️ \*Lote 90002\*\n  Andamento: 12,5%\n  Peças concluídas: 140 de 2\.800\n  Clientes: 12 · Pedidos: 27\n  Importado em 20\/10\/2026\n▪️ \*Lote 90003\*\n/);
- assert.match(text,/▪️ \*Lote QA7\*\n  Leitura no dia: Corte\n  Andamento: 100%\n  Peças concluídas: 24 de 24\n  Clientes: 1 · Pedidos: 3\n  Importado em 20\/10\/2026\n  Concluído em 25\/10\/2026\n\n⏳ \*LOTES PROGRAMADOS\* — 1 lote\n  90009 · 3\.035 peças\n/);
- // Célula fora do escopo não é nomeada, mesmo com leitura no dia.
- assert.doesNotMatch(text,/Leitura no dia: [^\n]*Embalagem/);
- assert.doesNotMatch(JSON.stringify(result),/PRIVATE_CUSTOMER|b-90001/);
- assert.deepEqual(result.manualDocument.lots.map(item=>[item.code,item.cells]),[['90001',[{cell:'Corte',shifts:['1º Turno','2º Turno']}]],['90002',[]],['90003',[]],['QA7',[{cell:'Corte ',shifts:['2º Turno']}]],['90009',[]]]);
- // O bloco fica entre a produção/metas e as ausências.
- assert.ok(text.indexOf('LOTES EM OPERAÇÃO')>text.indexOf('chapas')&&text.indexOf('LOTES PROGRAMADOS')<text.indexOf('ABSENTEÍSMO'));
+test('lote selecionado: entram só ele e o andamento, entre as metas e as ausências, sem nome de cliente',()=>{
+ const result=attachManualDeliveryMessage(wide,chosen(saved,['90001','90002','99999','90001']),cells),text=result.manualMessageText;
+ assert.deepEqual(result.manualDocument.productionLots,[{code:'90001'},{code:'90002'}]);
+ assert.deepEqual(result.manualDocument.lots.map(item=>item.code),['90001','90002']);
+ assert.match(text,/📦 \*ANDAMENTO DOS LOTES\* — 2 lotes\n▪️ \*Lote 90001\*\n  Andamento: 12,5%\n  Produzidas: 140 de 2\.800 peças\n  Faltam: 2\.660 peças\n▪️ \*Lote 90002\*\n  Andamento: 0%\n  Produzidas: 0 de 1\.127 peças\n  Faltam: 1\.127 peças\n/);
+ assert.doesNotMatch(text,/99999|90003|PROGRAMADOS|EM OPERAÇÃO/);assert.doesNotMatch(JSON.stringify(result),/PRIVATE_CUSTOMER|b-90001/);
+ assert.ok(text.indexOf('METAS')<text.indexOf('ANDAMENTO DOS LOTES')&&text.indexOf('ANDAMENTO DOS LOTES')<text.indexOf('ABSENTEÍSMO'));
+ // Opção desligada na agenda, destinatário que não recebe o lote e fechamento de turno: padrão.
+ const plain=attachManualDeliveryMessage(wide,saved,cells);
+ assert.deepEqual(attachManualDeliveryMessage(wide,chosen(saved),cells,{lots:false}),plain);
+ assert.deepEqual(attachManualDeliveryMessage(wide,chosen(saved,['90001'],{lots:[]}),cells),plain);
+ assert.doesNotMatch(attachManualDeliveryMessage({...snapshot,period:{mode:'closed_shift'}},chosen(saved),cells).manualMessageText,/LOTE|METAS/);
  assert.ok(renderTelegramReport(result).every(part=>part.text.length<=4096));
 });
-test('lotes em operação: mensagem de um turno, resumo por célula, fonte antiga e fechamento de turno',()=>{
- const lots=[lot('90001',[{cell:'Corte',shifts:['1º Turno','2º Turno']}]),lot('90004',[{cell:'Corte',shifts:['2º Turno']}])];
- const oneShift={...snapshot,filters:{shifts:['1º Turno'],cells:['Corte']}};
- const shiftText=attachManualDeliveryMessage(oneShift,{...saved,lots},cells).manualMessageText;
- assert.match(shiftText,/📦 \*LOTES EM OPERAÇÃO\* — 2 lotes\n▪️ \*Lote 90001\*\n  Leitura no turno: Corte\n  Andamento/);assert.match(shiftText,/▪️ \*Lote 90004\*\n  Andamento/);
- const summary=attachManualDeliveryMessage(snapshot,{...saved,lots},cells,{layout:'cells'}).manualMessageText;
- assert.match(summary,/PRODUÇÃO POR CÉLULA/);assert.match(summary,/LOTES EM OPERAÇÃO\* — 2 lotes/);
- // Sem relatório salvo, só com os lotes do dia.
- const only=attachManualDeliveryMessage(snapshot,{id:null,revision:null,updated_at:null,report:null,absences:[],absenceDetails:true,lots},cells);
- assert.match(only.manualMessageText,/12 chapas/);assert.match(only.manualMessageText,/Lote 90004/);assert.equal(only.manualSource,null);
- // Banco antigo (sem lotes) e fechamento de turno: nada muda no documento.
- assert.deepEqual(attachManualDeliveryMessage(snapshot,{...saved,lots:[]},cells),attachManualDeliveryMessage(snapshot,saved,cells));
- const closed=attachManualDeliveryMessage({...snapshot,period:{mode:'closed_shift'}},{...saved,lots},cells);
- assert.equal(closed.manualDocument.lots,undefined);assert.doesNotMatch(closed.manualMessageText,/LOTES EM OPERAÇÃO/);
+test('lote selecionado com o detalhe por etapa: só para quem recebe todas as células do setor',()=>{
+ const stages=[{stage_code:'packaging',required_pieces:2800,completed_pieces:140,replacement_pending_pieces:2,secret:'PRIVATE_STAGE'},{stage_code:'cut',required_pieces:2800,completed_pieces:2800,replacement_pending_pieces:0}];
+ const source=lotStages=>chosen(saved,['90001'],{productionLots:[{code:'90001',stages}],lotStages});
+ const all={...wide,filters:{...wide.filters,cells:[]}};
+ const detailed=attachManualDeliveryMessage(all,source(true),cells);
+ assert.match(detailed.manualMessageText,/  Faltam: 2\.660 peças\n  ✅ Corte: 2\.800 de 2\.800\n  🟨 Embalagem: 140 de 2\.800 · faltam 2\.660\n/);
+ assert.doesNotMatch(JSON.stringify(detailed),/PRIVATE_STAGE/);
+ assert.doesNotMatch(attachManualDeliveryMessage(all,source(false),cells).manualMessageText,/✅|🟨/);
+ const scoped=attachManualDeliveryMessage({...wide,filters:{shifts,cells:['Corte']}},source(true),cells);
+ assert.match(scoped.manualMessageText,/Lote 90001/);assert.doesNotMatch(JSON.stringify(scoped.manualDocument.productionLots),/stages/);assert.doesNotMatch(scoped.manualMessageText,/✅|🟨/);
 });
-test('lotes com produção marcados no relatório: saem em destaque com o produzido e o que falta, só os que o destinatário recebe',()=>{
- const lots=[lot('90001',[]),lot('90002',[],{planned:1127,completed:0,percent:0,status:'scheduled'}),lot('90003',[])];
- const marked={...saved,lots,productionLots:[{code:'90001'},{code:'90002'},{code:'99999'},{code:'90001'}]};
- const result=attachManualDeliveryMessage(snapshot,marked,cells),text=result.manualMessageText;
- assert.deepEqual(result.manualDocument.productionLots,[{code:'90001'},{code:'90002'}]);
- assert.match(text,/🏭 \*LOTES COM PRODUÇÃO\* — 2 lotes\n▪️ \*Lote 90001\*\n  Andamento: 12,5%\n  Produzidas: 140 de 2\.800 peças\n  Faltam: 2\.660 peças\n▪️ \*Lote 90002\*\n  Andamento: 0%\n  Produzidas: 0 de 1\.127 peças\n  Faltam: 1\.127 peças\n\n📦 \*LOTES EM OPERAÇÃO\* — 1 lote\n▪️ \*Lote 90003\*/);
- assert.doesNotMatch(text,/99999|LOTES PROGRAMADOS/);
- // Sem a lista de lotes (destinatário sem todas as células, banco antigo), a marca não vaza.
- assert.equal(attachManualDeliveryMessage(snapshot,{...marked,lots:[]},cells).manualDocument.productionLots,undefined);
- assert.deepEqual(attachManualDeliveryMessage(snapshot,{...saved,lots},cells),attachManualDeliveryMessage(snapshot,{...saved,lots,productionLots:[]},cells));
+test('ausência do cadastro leva tipo, horário, duração e banco de horas; dados internos ficam de fora',()=>{
+ const person=(name,shift,occurrences)=>({name,type:'parcial',cell_id:'cut',cell_name:'Corte',shift,occurrences,employee_id:'PRIVATE_ID'});
+ const source={...saved,absenceDetails:true,absences:[
+  person('Pessoa Atraso','2º Turno',[{kind:'atraso',from:'14:15',until:'15:30',minutes:75,note:'PRIVATE_NOTE'}]),
+  person('Pessoa Banco','1º Turno',[{kind:'falta',from:'06:00',until:'14:45',minutes:525,time_bank:480}])]};
+ const result=attachManualDeliveryMessage(snapshot,source,cells),text=result.manualMessageText;
+ assert.match(text,/▪️ \*Pessoa Atraso\*\n  Corte · 2º Turno\n  Atraso: chegou às 15:30 \(1h15\)\n/);
+ assert.match(text,/▪️ \*Pessoa Banco\*\n  Corte · 1º Turno\n  Banco de horas: turno inteiro \(8h\)\n/);
+ assert.match(text,/📋 1 atraso · 1 por banco de horas/);
+ assert.doesNotMatch(text,/Motivo não informado|Ausência cadastrada|saldo/i);assert.doesNotMatch(JSON.stringify(result),/PRIVATE_/);
 });
-test('lotes em operação: muitos lotes fecham com a contagem do que ficou de fora; lote sem peças não inventa percentual',()=>{
- const many=Array.from({length:15},(_,index)=>lot('L'+String(index+1).padStart(2,'0'),[{cell:'Corte',shifts:['1º Turno']}]));
- many[0]={...many[0],planned:0,completed:0,percent:0,customers:0,orders:0,imported_on:null,status:'closed'};
- const text=attachManualDeliveryMessage(snapshot,{...saved,lots:many},cells).manualMessageText;
- assert.match(text,/LOTES EM OPERAÇÃO\* — 15 lotes\n▪️ \*Lote L01\*\n  Leitura no dia: Corte\n  Andamento: sem peças planejadas\n  Encerrado\n▪️ \*Lote L02\*/);
- assert.match(text,/▪️ \*Lote L12\*[^▪]*… e mais 3 lotes\.\n/);assert.doesNotMatch(text,/Lote L13/);
+test('agenda: resumo por célula só se pedido; uma opção só para metas e lote, valendo as duas chaves antigas',()=>{
+ assert.equal(deliveryLayout({}),'machines');assert.equal(deliveryLayout({filter_snapshot:{layout:'cells'}}),'cells');assert.equal(deliveryLayout({filter_snapshot:{layout:'outro'}}),'machines');
+ for (const [filter_snapshot,expected] of [[undefined,true],[{},true],[{include_goals:true,include_lots:false},true],[{include_goals:false,include_lots:true},true],[{include_goals:false,include_lots:false},false],[{include_lots:false},false]])
+  assert.equal(deliverySelectedLots({filter_snapshot}),expected);
+ assert.throws(()=>attachManualDeliveryMessage(snapshot,saved,cells,{layout:'outro'}),/formato da mensagem/);
 });
 // Capas fechadas contam na célula Capas Fechadas: a linha salva aponta para ela pelo ID.
 test('capas fechadas: a linha do relatório entra pela célula Capas Fechadas, no escopo e no resumo',()=>{

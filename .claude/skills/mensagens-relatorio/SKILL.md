@@ -104,23 +104,43 @@ apontamento válido no dia, com o andamento atual (`promob_import_batches`).
   entram mesmo em agenda com filtro de células; das leituras só se nomeiam célula e turno do
   escopo. WhatsApp e prévia: `report_recipient_manual_source_v3`; lote sem leitura só chega para
   quem recebe todas as células ativas. O servidor tenta v3, depois v2, depois v1.
-- Mensagem: `lotBlockLines`. Lote em andamento, concluído ou encerrado vira tópico (`Andamento`
-  é o percentual das operações; `Peças concluídas` vai em linha própria). Programado vai em
-  lista curta, código e tamanho. Até `MAX_REPORT_LOTS` por bloco e a contagem do resto. Fica
-  depois da produção e das metas, antes das ausências.
+- Mensagem: `lotBlockLines`, só com os lotes selecionados (até `MAX_PRODUCTION_LOTS`): `Andamento` (percentual das
+  operações), `Produzidas: X de Y peças` e `Faltam:`, um dado por linha. Fica depois da produção e das metas, antes
+  das ausências. Lote que ninguém selecionou não aparece em mensagem nenhuma.
 - **Nome de cliente não vai para mensagem**: só a quantidade de clientes e de pedidos. Na tela
   aparece o nome quando o lote tem um cliente só.
-- **Lotes com produção (marcados à mão):** no cartão, cada lote tem a caixa "Houve produção no lote". A
-  marca fica no relatório salvo (`productionLots`: `batch_id` e `code`) e a mensagem abre com
-  `🏭 *LOTES COM PRODUÇÃO*`: um tópico por lote com `Andamento`, `Produzidas: X de Y peças` e `Faltam:`.
-  O lote marcado sai dos blocos de operação e de programados; o documento tem a tabela
-  `production_lots`. Nas mensagens automáticas, as fontes v3 devolvem `productionLots`
-  (migração `20261228200000_manual_report_production_lots_v1`) só com os códigos que já estão na lista de
-  lotes daquele destinatário, e `manualDeliveryDocument` filtra de novo.
+- **Lote selecionado (`productionLots`):** no cartão "Lotes em operação" cada lote tem a caixa "Selecionar"; a
+  escolha fica no relatório salvo (`batch_id` e `code`). **Sem lote selecionado, a mensagem é o padrão de sempre**:
+  produção do dia e ausências, sem `METAS` e sem lote. Com lote selecionado, entram as metas e
+  `📦 *ANDAMENTO DO LOTE*`, só dos escolhidos. Quem decide para as mensagens automáticas é
+  `manualDeliveryDocument` (`productionLots.length`); a agenda pode desligar tudo isso (`include_goals`,
+  `include_lots`). Na tela, a caixa "Metas e andamento do lote" vale só para a mensagem gerada ali.
+- **Lote por etapa produtiva:** `lotStages` no relatório ("Detalhar por etapa produtiva") acrescenta uma linha por
+  etapa do roteiro dentro do relatório do dia. O formato "lots" da tela (`buildLotReportText`) e o tipo
+  `lot_progress` com `lots_detail: 'stages'` enviam só o lote selecionado, etapa por etapa: feito, previsto, o que
+  falta e o que está em reposição. As etapas vêm de `get_lot_route_stage_progress`; as fontes v3 devolvem
+  `productionLots[].stages` (até 12 lotes) e `lotStages` (migração
+  `20261230121000_report_absence_details_and_lot_stages_v1`). Quem não recebe todas as células do setor não recebe
+  as etapas.
 - O texto livre `atrLots` continua como complemento ("Informar outros lotes") e sai na linha
   `📋 ATR · Lotes em operação: …`.
 - O relatório manual **não** baixa peça em lote: as quantidades digitadas por máquina não têm
   lote.
+
+## Ausência com o que aconteceu
+
+- A ausência lançada em Ausências sai com o tipo e o horário: `Atraso: chegou às 15:30 (1h15)`, `Saiu mais
+  cedo`, horas no meio do turno, falta, afastamento com retorno. Nunca volte ao texto genérico "Ausência
+  cadastrada": ele só aparece quando o cadastro não tem horário nenhum.
+- O banco compara a ocorrência com a jornada do dia (ou o turno da Capacidade), com 30 minutos de folga, em
+  `private.report_absence_occurrences_v1`. O resultado vem ao lado da linha (`registered_absences.details` na
+  tela, `occurrences` nas mensagens): **não** é gravado no relatório, porque o salvamento exige a linha idêntica.
+- Ausência lançada depois do último salvamento, ou em dia sem relatório salvo, entra na mensagem automática. A
+  que já existia e foi retirada do relatório continua fora.
+- **Banco de horas:** `hr_absences.time_bank_minutes`. O tipo continua `falta` ou `falta_parcial`. A mensagem diz
+  `Banco de horas: turno inteiro (8h)` ou `das 10:00 às 11:00 (1h)`. **O saldo da pessoa nunca vai para mensagem.**
+- Texto novo de ausência precisa voltar igual em `manualProductionImport.js` (mensagem colada na tela): o teste
+  `manualProductionImportAbsences.test.js` faz a ida e a volta.
 
 ## Tipos de relatório do Telegram
 
@@ -131,8 +151,9 @@ apontamento válido no dia, com o andamento atual (`promob_import_batches`).
   lotes** (decisão do usuário: lotes têm relatório próprio). Sem a chave, o envio antigo continua trazendo.
 - `lot_progress`: andamento dos lotes. `filter_snapshot.lots_detail` = `summary` (padrão,
   `formatLotSummaryMessage`: o que falta para fechar cada lote, do mais antigo para o mais novo,
-  até 5 pedidos por lote e "+ N pedidos", sempre em uma mensagem) ou `full`
-  (`formatCometaProgressMessage`, o mesmo texto do WhatsApp). É uma posição na hora: não tem
+  até 5 pedidos por lote e "+ N pedidos", sempre em uma mensagem), `full`
+  (`formatCometaProgressMessage`, o mesmo texto do WhatsApp) ou `stages` (só o lote selecionado no relatório do
+  dia, por etapa produtiva). É uma posição na hora: não tem
   período nem turno, e a consulta roda uma vez por distribuição. Quem não tem todas as células
   do setor é ignorado (`REPORT_LOT_FULL_SCOPE_REQUIRED`) sem travar os outros destinatários.
 - `production_alerts`: refugo, paradas e metas (`productionAlertsMessage`). Sem nada a apontar,
