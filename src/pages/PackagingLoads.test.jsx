@@ -4,25 +4,29 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import PackagingLoads from './PackagingLoads';
 
-const api = vi.hoisted(() => ({ lots: vi.fn(), loads: vi.fn(), report: vi.fn(), complete: vi.fn(), reopen: vi.fn(), pdf: vi.fn(), packed: vi.fn(), packedPdf: vi.fn(), download: vi.fn(), current: vi.fn() }));
+const api = vi.hoisted(() => ({ lots: vi.fn(), loads: vi.fn(), report: vi.fn(), complete: vi.fn(), reopen: vi.fn(), pdf: vi.fn(), packed: vi.fn(), packedPdf: vi.fn(), download: vi.fn(), current: vi.fn(), images: vi.fn() }));
 vi.mock('@/lib/packagingLoadService', async importOriginal => ({ ...await importOriginal(), listLoadLots: api.lots, getBatchLoads: api.loads, getLoadReport: api.report, getPackedReport: api.packed, completeLoad: api.complete, reopenLoad: api.reopen }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
 vi.mock('@/lib/exportPackagingLoad', () => ({ packagingLoadFile: api.pdf }));
 vi.mock('@/lib/exportPackagingPacked', () => ({ packagingPackedFile: api.packedPdf }));
+vi.mock('@/lib/pdfPageImages', () => ({ pdfPageImages: api.images }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'lsm', name: 'LSM' } }) }));
 
 const load = extra => ({ load_code: '9000101', orders: 2, customers: 2, pieces: 10, packed: 7, produced: 0, loaded: 0, ready: 7, area_m2: 4.2, trips: [], ...extra });
 const detail = (loads, extra = {}) => ({ batch_id: 'b1', lot: '90001', can_complete: true, can_reopen: true, loads, ...extra });
 const made = (name, pieces = 7) => ({ file: new File(['%PDF-'], `${name}.pdf`, { type: 'application/pdf' }), title: `Título ${name}`, pieces, assertCurrent: api.current, download: api.download });
-const device = share => { Object.assign(navigator, { share, canShare: ({ files }) => files[0].type === 'application/pdf' }); };
+const device = (share, accepts = ({ files }) => files[0].type === 'application/pdf') => { Object.assign(navigator, { share, canShare: accepts }); };
+const refuse = (name, message) => Object.assign(new Error(message), { name });
 const open = () => renderWithProviders(<PackagingLoads />, { initialEntries: ['/carregamento?lote=b1'] });
 beforeEach(() => {
+  vi.restoreAllMocks();
   api.lots.mockReset().mockResolvedValue([{ batch_id: 'b1', lot: '90001', pieces: 10, loads: 2, loads_completed: 0, kind: 'normal' }]);
   api.loads.mockReset().mockResolvedValue(detail([load(), load({ load_code: '9000102', packed: 0, ready: 0 })]));
   api.report.mockReset().mockResolvedValue({ status: 'previa' });
   api.complete.mockReset().mockResolvedValue({ status: 'parcial', totals: { loaded: 7 } });
   api.reopen.mockReset().mockResolvedValue({}); api.pdf.mockReset().mockResolvedValue(made('carregamento')); api.download.mockReset(); api.current.mockReset();
   api.packed.mockReset().mockResolvedValue({ lot: '90001' }); api.packedPdf.mockReset().mockResolvedValue(made('embalagem'));
+  api.images.mockReset().mockResolvedValue({ pages: 0, images: [] });
   delete navigator.share; delete navigator.canShare; delete navigator.userActivation;
 });
 
@@ -127,21 +131,47 @@ describe('Carregamento das cargas embaladas', () => {
     expect(api.download).not.toHaveBeenCalled(); expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('pede um novo toque se o PDF demorou, mostra o motivo se o aparelho recusar e não insiste se a pessoa desistir', async () => {
-    const user = userEvent.setup(), refuse = (name, message) => Object.assign(new Error(message), { name });
-    const share = vi.fn().mockRejectedValueOnce(refuse('NotAllowedError', 'Permission denied')).mockRejectedValueOnce(refuse('AbortError', 'Share canceled')); open(); device(share);
+  it('pede um novo toque se o PDF demorou e não insiste se a pessoa desistir', async () => {
+    const user = userEvent.setup(), share = vi.fn().mockRejectedValueOnce(refuse('AbortError', 'Share canceled')); open(); device(share);
     navigator.userActivation = { isActive: false };
     await user.click(within(await screen.findByRole('article', { name: 'Carga 9000101' })).getByRole('button', { name: 'Compartilhar relatório de embalagem' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Relatório pronto para enviar' }));
-    expect(dialog.getByText('embalagem.pdf')).toBeVisible(); expect(share).not.toHaveBeenCalled();
+    expect(dialog.getByText('embalagem.pdf')).toBeVisible(); expect(share).not.toHaveBeenCalled(); expect(api.images).not.toHaveBeenCalled();
     navigator.userActivation = { isActive: true };
     await user.click(dialog.getByRole('button', { name: 'Compartilhar' }));
-    const refused = within(await screen.findByRole('dialog', { name: 'O aparelho recusou o envio' }));
-    expect(refused.getByRole('alert')).toHaveTextContent('NotAllowedError: Permission denied');
-    expect(refused.getByRole('button', { name: 'Baixar PDF' })).toBeVisible();
-    await user.click(refused.getByRole('button', { name: 'Tentar de novo' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(api.packedPdf).toHaveBeenCalledTimes(1); expect(api.download).not.toHaveBeenCalled();
+    expect(share).toHaveBeenCalledTimes(1); expect(api.packedPdf).toHaveBeenCalledTimes(1); expect(api.download).not.toHaveBeenCalled();
+  });
+
+  it('quando o Samsung Internet recusa o PDF, envia em imagens ou abre no Chrome', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 10; K) SamsungBrowser/31.0 Chrome/146.0.0.0 Mobile Safari/537.36');
+    const user = userEvent.setup(), images = [1, 2].map(page => new File(['x'], `embalagem-pagina-${page}.jpg`, { type: 'image/jpeg' }));
+    const share = vi.fn().mockRejectedValueOnce(refuse('NotAllowedError', 'Permission denied')).mockResolvedValueOnce(undefined); open(); device(share, () => true);
+    api.images.mockResolvedValue({ pages: 2, images });
+    await user.click(within(await screen.findByRole('article', { name: 'Carga 9000101' })).getByRole('button', { name: 'Compartilhar relatório de embalagem' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'O Samsung Internet não envia PDF' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('NotAllowedError: Permission denied · Samsung Internet 31');
+    expect(dialog.getByRole('link', { name: 'Abrir no Chrome' })).toHaveAttribute('href', expect.stringMatching(/^intent:.*package=com\.android\.chrome;end$/));
+    await user.click(await dialog.findByRole('button', { name: 'Enviar em 2 imagens' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(share).toHaveBeenLastCalledWith({ files: images, title: 'Título embalagem' }); expect(api.download).not.toHaveBeenCalled();
+  });
+
+  it('não envia relatório pela metade nem insiste nas imagens que o aparelho recusou', async () => {
+    const user = userEvent.setup(), share = vi.fn().mockRejectedValue(refuse('NotAllowedError', 'Permission denied')); open(); device(share, () => true);
+    api.images.mockResolvedValueOnce({ pages: 24, images: [] });
+    const button = within(await screen.findByRole('article', { name: 'Carga 9000101' })).getByRole('button', { name: 'Compartilhar relatório de embalagem' });
+    await user.click(button);
+    let dialog = within(await screen.findByRole('dialog', { name: 'O aparelho recusou o PDF' }));
+    expect(await dialog.findByText(/São 24 páginas, e o celular envia até 10 imagens/)).toBeVisible();
+    expect(dialog.queryByRole('button', { name: /Enviar em/ })).toBeNull(); expect(dialog.queryByRole('link')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Close' }));
+    api.images.mockResolvedValueOnce({ pages: 1, images: [new File(['x'], 'embalagem.jpg', { type: 'image/jpeg' })] });
+    await user.click(button);
+    dialog = within(await screen.findByRole('dialog', { name: 'O aparelho recusou o PDF' }));
+    await user.click(await dialog.findByRole('button', { name: 'Enviar em imagem' }));
+    expect(await dialog.findByText(/envio em imagens também não está disponível/)).toBeVisible();
+    expect(dialog.queryByRole('button', { name: /Enviar em/ })).toBeNull(); expect(dialog.getByRole('button', { name: 'Baixar PDF' })).toBeVisible();
   });
 
   it('explica e só baixa se a pessoa quiser quando o navegador não envia arquivos', async () => {

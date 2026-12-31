@@ -11,7 +11,7 @@ import ReopenLoadDialog from '@/components/loading/ReopenLoadDialog';
 import ShareReportDialog from '@/components/loading/ShareReportDialog';
 import { completeLoad, getBatchLoads, getLoadReport, getPackedReport, listLoadLots, loadState, loadTitle, reopenLoad } from '@/lib/packagingLoadService';
 import { REWORK_KINDS } from '@/lib/pcpRework.mjs';
-import { shareFile } from '@/lib/shareFile';
+import { shareFiles } from '@/lib/shareFile';
 import '@/components/loading/packagingLoads.css';
 
 const n = value => Number(value || 0).toLocaleString('pt-BR');
@@ -113,10 +113,10 @@ export default function PackagingLoads() {
   };
   const loadFile = async report => (await import('@/lib/exportPackagingLoad')).packagingLoadFile(report, { sector });
   // Fora do `run`: alguns aparelhos nunca avisam que a lista de aplicativos fechou, e isso travaria os botões.
-  const share = async pdf => {
+  const share = async (pdf, images) => {
     try { pdf.assertCurrent(); } catch (reason) { setSharing(null); toast.error(reason.message); return; }
-    const { outcome, detail } = await shareFile(pdf.file, pdf.title);
-    if (['expired', 'refused', 'unsupported'].includes(outcome)) { setSharing({ pdf, outcome, detail }); return; }
+    const { outcome, detail } = await shareFiles(images || [pdf.file], pdf.title);
+    if (['expired', 'refused', 'unsupported'].includes(outcome)) { setSharing({ pdf, outcome: images ? 'refused' : outcome, detail, imagesRefused: Boolean(images) }); return; }
     setSharing(null);
     if (outcome === 'shared') toast.success('Relatório entregue ao aplicativo escolhido.');
   };
@@ -173,7 +173,7 @@ export default function PackagingLoads() {
       </section>
     </div>
     {completing && <CompleteLoadDialog lot={data.lot} load={completing} single={single} busy={busy === 'complete'} error={failure} onCancel={() => setCompleting(null)} onConfirm={confirm} />}
-    {sharing && <ShareReportDialog {...sharing} onClose={() => setSharing(null)} onShare={() => share(sharing.pdf)}
+    {sharing && <ShareReportDialog {...sharing} onClose={() => setSharing(null)} onShare={images => share(sharing.pdf, images)}
       onDownload={() => { setSharing(null); try { sharing.pdf.download(); } catch (error) { toast.error(error.message); } }} />}
     {reopening && <ReopenLoadDialog trip={reopening.trip} title={loadTitle(reopening.load.load_code, single)} busy={busy === 'reopen'} error={failure} onCancel={() => setReopening(null)} onConfirm={reopen} />}
   </ReferencePage>;

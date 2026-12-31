@@ -1,5 +1,10 @@
-/** O aparelho aceita enviar este arquivo direto para outro aplicativo? */
-export const canShareFile = file => typeof navigator !== 'undefined' && typeof navigator.share === 'function' && Boolean(navigator.canShare?.({ files: [file] }));
+/** O aparelho aceita enviar estes arquivos direto para outro aplicativo? Um sim aqui ainda pode virar recusa no envio. */
+export const canShareFiles = files => typeof navigator !== 'undefined' && typeof navigator.share === 'function' && Boolean(navigator.canShare?.({ files }));
+
+/** O Samsung Internet recusa PDF com "Permission denied" mesmo com toque válido (visto na versão 31). */
+export const isSamsungInternet = () => /SamsungBrowser\//.test(navigator.userAgent || '');
+/** Abre esta mesma tela no Chrome do Android, que aceita enviar PDF. */
+export const chromeLink = ({ host, pathname, search } = window.location) => `intent://${host}${pathname}${search}#Intent;scheme=https;package=com.android.chrome;end`;
 
 // Desde o Chrome 156, além da página, o próprio Android confere se houve toque, e o aviso do toque vai por outro
 // caminho. Esta folga dá tempo de ele chegar antes do envio; o toque vale 5 segundos.
@@ -11,16 +16,16 @@ const browserName = () => {
 };
 
 /**
- * Abre a lista de aplicativos do aparelho com o arquivo, sem baixar. `outcome`:
+ * Abre a lista de aplicativos do aparelho com os arquivos, sem baixar. `outcome`:
  * `shared`; `cancelled`, a pessoa fechou a lista; `expired`, o arquivo demorou e o navegador exige um novo toque;
  * `refused`, havia toque e mesmo assim o aparelho recusou (`detail` traz o motivo que ele deu); `unsupported`, não envia arquivos.
- * Só o arquivo e o título vão no envio: com texto junto, alguns aplicativos ignoram o arquivo.
+ * Só os arquivos e o título vão no envio: com texto junto, alguns aplicativos ignoram o arquivo.
  */
-export async function shareFile(file, title) {
-  if (!canShareFile(file)) return { outcome: 'unsupported' };
+export async function shareFiles(files, title) {
+  if (!canShareFiles(files)) return { outcome: 'unsupported' };
   if (isAndroid()) await new Promise(resolve => setTimeout(resolve, TAP_SETTLE_MS));
   if (navigator.userActivation?.isActive === false) return { outcome: 'expired' };
-  try { await navigator.share({ files: [file], title }); return { outcome: 'shared' }; }
+  try { await navigator.share({ files, title }); return { outcome: 'shared' }; }
   catch (error) {
     // O Chrome também usa AbortError quando o Android falha; só a desistência da pessoa fecha em silêncio.
     if (error?.name === 'AbortError' && !/failed|internal/i.test(error.message)) return { outcome: 'cancelled' };
