@@ -14,7 +14,7 @@ const MESSAGES = {
 };
 /** Máquinas e postos digitados nos relatórios manuais do setor que ainda não estão no cadastro. */
 export async function fetchTypedReportMachines() {
-  const { data, error } = await supabase.rpc('manual_report_typed_machines_v1');
+  const { data, error } = await supabase.rpc('list_manual_report_typed_machines_v1');
   if (error) throw error;
   return Array.isArray(data) ? data : [];
 }

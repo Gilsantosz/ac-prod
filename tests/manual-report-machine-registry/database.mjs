@@ -75,7 +75,7 @@ await db.query('INSERT INTO private.manual_daily_reports VALUES($1,$2,$3)', [A, 
   typed('f', 'Bordo'), typed('g', 'Coladeira nova', BORDO, { unit: 'metros' }), typed('h', 'Refilo', BORDO, { kind: 'packaging' }),
   { ...typed('i', 'Linha fixa'), key: 'c_homag1' }] })]);
 await db.query('INSERT INTO private.manual_daily_reports VALUES($1,$2,$3)', [A, old, JSON.stringify({ rows: [typed('z', 'Máquina antiga')] })]);
-const pending = () => value('SELECT public.manual_report_typed_machines_v1()');
+const pending = () => value('SELECT public.list_manual_report_typed_machines_v1()');
 const list = await pending();
 same(list.map((item) => [item.cell_name, item.name.toLowerCase(), item.unit]), [['Bordo', 'coladeira nova', 'metros'], ['Furação ', 'bordo', 'pecas'], ['Furação ', 'furadeira qa 9', 'pecas']],
   'só entram as digitadas que faltam no cadastro: sem repetir, sem as já cadastradas (ativas ou não), sem o total da célula, sem linhas fixas e sem relatório velho');
@@ -85,12 +85,12 @@ await db.exec(`SET test.sector='${B}'`);
 same(await pending(), [], 'o outro setor não vê as máquinas digitadas no primeiro');
 await db.exec("SET test.denied='yes'"); await denied(pending(), /MANUAL_REPORT_ACCESS_DENIED/, 'sem acesso ao setor, nada é lido'); await db.exec("SET test.denied=''");
 await db.exec("SET test.sector=''"); await denied(pending(), /MANUAL_REPORT_ACCESS_DENIED/, 'sem setor escolhido, nada é lido');
-same(await value("SELECT has_function_privilege('anon','public.manual_report_typed_machines_v1()','EXECUTE') OR has_function_privilege('anon','private.manual_report_typed_machines()','EXECUTE')"), false, 'visitante sem login não executa');
+same(await value("SELECT has_function_privilege('anon','public.list_manual_report_typed_machines_v1()','EXECUTE') OR has_function_privilege('anon','private.manual_report_typed_machines()','EXECUTE')"), false, 'visitante sem login não executa');
 
 const reports = await value('SELECT count(*)::int FROM private.manual_daily_reports');
 await db.exec(down); await db.exec(down);
 same(await definition(), original, 'a volta devolve a função original');
-same(await value("SELECT to_regprocedure('public.manual_report_typed_machines_v1()') IS NULL AND to_regprocedure('private.manual_report_typed_machines()') IS NULL"), true, 'a volta retira as leituras novas');
+same(await value("SELECT to_regprocedure('public.list_manual_report_typed_machines_v1()') IS NULL AND to_regprocedure('private.manual_report_typed_machines()') IS NULL"), true, 'a volta retira as leituras novas');
 same(await value('SELECT count(*)::int FROM private.manual_daily_reports'), reports, 'a volta não apaga relatório');
 await db.close();
 console.log(`manual-report-machine-registry: ${checks} conferências`);

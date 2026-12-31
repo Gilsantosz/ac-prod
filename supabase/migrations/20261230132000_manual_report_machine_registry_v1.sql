@@ -46,9 +46,9 @@ END $function$;
 REVOKE ALL ON FUNCTION private.manual_report_typed_machines() FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION private.manual_report_typed_machines() TO authenticated,service_role;
 
-CREATE OR REPLACE FUNCTION public.manual_report_typed_machines_v1() RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.list_manual_report_typed_machines_v1() RETURNS jsonb
 LANGUAGE sql STABLE SET search_path TO 'pg_catalog' AS $function$SELECT private.manual_report_typed_machines()$function$;
-REVOKE ALL ON FUNCTION public.manual_report_typed_machines_v1() FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.manual_report_typed_machines_v1() TO authenticated,service_role;
+REVOKE ALL ON FUNCTION public.list_manual_report_typed_machines_v1() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.list_manual_report_typed_machines_v1() TO authenticated,service_role;
 NOTIFY pgrst,'reload schema';
 COMMIT;
