@@ -12,6 +12,12 @@ const MESSAGES = {
   MANUAL_REPORT_MESSAGE_INVALID: 'Cada mensagem deve pertencer a um turno e ter até 10.000 caracteres.',
   MANUAL_REPORT_FUTURE: 'Não é permitido registrar produção em data futura.',
 };
+/** Máquinas e postos digitados nos relatórios manuais do setor que ainda não estão no cadastro. */
+export async function fetchTypedReportMachines() {
+  const { data, error } = await supabase.rpc('manual_report_typed_machines_v1');
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
 export function reportRequestId() { return crypto.randomUUID(); }
 export async function manualReportCommand({ date, report, expectedRevision = 0, requestId, signal }) {
   const captured = getWorkspaceContext();

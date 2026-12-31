@@ -80,6 +80,7 @@ jobs:
       - name: Actual authorization helpers, invoker RLS, sharing and guarded rollbacks
         run: |
           node tests/manual-report-defaults/database.mjs
+          node tests/manual-report-machine-registry/database.mjs
           node tests/manual-report-custom-messages/database.mjs
           node tests/manual-report-people-absences/database.mjs
           node tests/manual-report-registered-absences/database.mjs

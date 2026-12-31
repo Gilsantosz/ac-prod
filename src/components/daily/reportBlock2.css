@@ -186,17 +186,9 @@
 .manual-row-title { display:flex!important; gap:7px; align-items:center; color:hsl(var(--foreground))!important; font-size:11px!important; }
 .manual-row-title >span { width:22px; height:22px; border-radius:5px; flex-shrink:0; }
 .manual-row-title svg { width:14px; height:14px; }
-.manual-row-settings { font-size:9px; line-height:1; margin-top:3px; color:hsl(var(--muted-foreground)); }
-.manual-row-settings >summary { cursor:pointer; font-weight:400; font-size:8px; }
 /* Remover linha incluída: à vista ao lado do nome, na tabela de máquinas e na Embalagem. */
 .manual-block2 .manual-packaging-title { display:flex!important; align-items:center; gap:6px; color:inherit!important; font-size:inherit!important; }
-.manual-block2 .manual-row-remove { display:grid; flex:none; place-items:center; width:24px; height:24px; margin:-2px 0 -2px auto; border-radius:6px; color:hsl(var(--muted-foreground)); }
-.manual-block2 .manual-row-remove svg { width:14px; height:14px; }
-.manual-block2 .manual-row-remove:hover:not(:disabled) { background:hsl(var(--destructive)/.1); color:hsl(var(--destructive)); }
-.manual-block2 .manual-row-remove:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:1px; }
 /* Área de toque de 24 px (WCAG 2.5.8) sem mudar o desenho: o preenchimento cresce e a margem negativa o devolve. */
-.manual-row-settings >summary { padding-block:8px; margin-block:-8px; }
-.manual-block2 .manual-row-settings select { font-size:10px; padding:5px 2px; }
 .manual-attainment[data-met=true] b { background:linear-gradient(90deg,#47d78b,#00b978); }
 .manual-block2 .manual-goals-card :is(th,td) { padding:3px 5px; height:21px; font-size:10px; font-weight:400; line-height:1.3; letter-spacing:0; background:transparent; }
 .manual-block2 .manual-goals-card thead th { font-size:9px; font-weight:650; background:hsl(var(--secondary)/.4); }
@@ -358,10 +350,6 @@
  .manual-block2 .manual-absence-add >.grid :is(select,input) { min-height:44px; }
  /* Toque de 44 px no que era pequeno. */
  .manual-block2 .manual-card-heading >button { min-height:44px; padding-inline:14px; }
- .manual-block2 .manual-row-settings >summary { min-height:44px; padding-block:14px; box-sizing:border-box; }
- .manual-block2 .manual-row-settings select { min-height:44px; }
- .manual-block2 .manual-row-remove { width:44px; height:44px; margin-block:-10px; }
- .manual-block2 .manual-row-remove svg { width:18px; height:18px; }
  /* Só o respiro vertical: trocar o display do summary esconderia a setinha de abrir. */
  .manual-block2 :is(.manual-evidence-pattern,.manual-absence-add,.manual-absence-edit,.manual-support-details) >summary { padding-block:13px; }
  /* Lotes em cartões: a tabela cortava as colunas da direita. */
@@ -375,7 +363,7 @@
  .manual-block2 .manual-lots-table tbody td[colspan] { grid-column:1/-1; }
  .manual-block2 .manual-lots-table tbody td[colspan]::before { content:none; }
  .manual-block2 .manual-lots-table tbody td.manual-lots-pick { grid-column:1/-1; display:flex; align-items:center; gap:10px; width:auto; min-height:44px; text-align:left; }
- .manual-block2 .manual-lots-table tbody td.manual-lots-pick::before { content:"Levar para a mensagem"; order:2; font-size:12px; font-weight:600; color:hsl(var(--foreground)); }
+ .manual-block2 .manual-lots-table tbody td.manual-lots-pick::before { content:none; }
  .manual-block2 .manual-lots-pick input { width:24px; height:24px; }
  .manual-block2 .manual-lots-chosen label { min-height:44px; flex:1 1 100%; font-size:13px; }
  .manual-block2 .manual-lots-chosen label input { width:24px; height:24px; }
@@ -387,3 +375,175 @@
 
 /* Ausência sem jornada no dia: de onde veio o turno. */
 .manual-absence-table .manual-absence-basis { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; line-height: 1.3; color: hsl(var(--muted-foreground)); }
+
+.manual-block2 .manual-lots-pick label { display:grid; place-items:center; min-height:28px; cursor:pointer; }
+
+/* ===== Opções da linha ("⋯"), vínculo com o cadastro e tela de envio ===== */
+.manual-block2 .manual-row-link { display:flex; align-items:center; gap:4px; margin-top:3px; font-size:10px; font-weight:500; line-height:1.3; color:hsl(var(--muted-foreground)); }
+.manual-block2 .manual-row-link svg { width:12px; height:12px; flex-shrink:0; }
+.manual-block2 .manual-row-link[data-linked=true] svg { color:#00915f; }
+.manual-block2 .manual-row-link[data-linked=false] { color:#a14c00; }
+.dark .manual-block2 .manual-row-link[data-linked=false] { color:#ffb266; }
+.manual-block2 .manual-report-entry-table tbody th[scope=row],.manual-block2 .manual-absence-actions { position:relative; }
+.manual-block2 .manual-report-entry-table tbody th[scope=row]:has(>.manual-row-options) >:is(.manual-row-title,.manual-packaging-title) { padding-right:34px; }
+.manual-block2 .manual-row-options >summary { position:absolute; top:4px; right:2px; display:grid; place-items:center; width:30px; height:30px; border-radius:8px; color:hsl(var(--muted-foreground)); cursor:pointer; list-style:none; }
+.manual-block2 .manual-row-options >summary::-webkit-details-marker { display:none; }
+.manual-block2 .manual-row-options >summary svg { width:18px; height:18px; }
+.manual-block2 .manual-row-options >summary:hover,.manual-block2 .manual-row-options[open] >summary { background:hsl(var(--secondary)); color:hsl(var(--foreground)); }
+.manual-block2 .manual-row-options >summary:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:1px; }
+.manual-block2 .manual-row-options-panel { display:grid; gap:8px; margin-top:8px; padding:10px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--background)); font-weight:500; text-align:left; white-space:normal; }
+.manual-block2 .manual-row-field { display:grid; gap:3px; font-size:10px; font-weight:600; color:hsl(var(--muted-foreground)); }
+.manual-block2 .manual-row-field >span { color:inherit!important; font-size:inherit!important; }
+.manual-block2 .manual-row-options select { width:100%; max-width:none; min-height:34px; padding:6px 8px; border:1px solid hsl(var(--border)); border-radius:8px; background:hsl(var(--card)); color:hsl(var(--foreground)); font-size:11px; }
+.manual-block2 .manual-row-hint,.manual-block2 .manual-row-remove-area small,.manual-block2 .manual-row-capacity { display:block; font-size:10px; font-weight:500; line-height:1.4; color:hsl(var(--muted-foreground)); }
+.manual-block2 .manual-row-options a { color:hsl(var(--primary)); font-weight:650; text-decoration:underline; }
+.manual-block2 .manual-row-remove-area { display:grid; gap:6px; padding-top:8px; border-top:1px dashed hsl(var(--border)); }
+.manual-block2 .manual-row-remove { display:flex; align-items:center; justify-content:center; gap:7px; width:100%; min-height:36px; padding:7px 10px; border:1px solid hsl(var(--destructive)/.45); border-radius:9px; background:hsl(var(--destructive)/.07); color:#b3261e; font-size:11px; font-weight:650; }
+.dark .manual-block2 .manual-row-remove { color:#ff9c9c; }
+.manual-block2 .manual-row-remove svg { width:15px; height:15px; flex-shrink:0; }
+.manual-block2 .manual-row-remove:hover:not(:disabled) { background:hsl(var(--destructive)/.15); }
+.manual-block2 .manual-row-remove:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:1px; }
+.manual-block2 .manual-absence-table td.manual-absence-actions { width:44px; padding-right:36px; }
+.manual-block2 .manual-absence-actions .manual-row-options-panel { min-width:150px; margin-top:26px; padding:6px; }
+.manual-block2 { scroll-margin-top:12px; }
+.manual-block2 .supervisor-picker >input { padding-right:36px; text-overflow:ellipsis; }
+.manual-block2 .manual-message-actions >.manual-share { background:#0070d6; color:#fff; }
+.manual-block2 .manual-message-actions >.manual-save { background:hsl(var(--card)); color:hsl(var(--foreground)); border:1px solid hsl(var(--border)); }
+
+@media(max-width:600px) {
+ /* Onde a pessoa está: preencher ou enviar. Os dois passos ficam sempre no alto. */
+ .manual-block2 >.manual-view-tabs { display:grid; grid-template-columns:1fr 1.35fr; gap:6px; width:100%; max-width:none; margin:0; padding:5px; border-radius:16px; }
+ .manual-block2 >.manual-view-tabs button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px!important; padding:6px 8px; border-radius:12px; font-size:15px; line-height:1.15; color:hsl(var(--foreground)); }
+ .manual-block2 >.manual-view-tabs button b { display:grid; place-items:center; width:24px; height:24px; flex-shrink:0; border-radius:50%; background:hsl(var(--secondary)); font-size:13px; }
+ .manual-block2 >.manual-view-tabs button[aria-selected=true] { background:#0070d6; color:#fff; }
+ .manual-block2 >.manual-view-tabs button[aria-selected=true] b { background:#fff; color:#0070d6; }
+ .manual-block2-filters label { font-size:13px; }
+ .manual-block2-filters :is(input,select) { min-height:48px; height:48px; }
+ .manual-block2-date >span { font-size:16px; }
+ .manual-block2 .manual-supervisors-details,.manual-block2 .manual-send-more { border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); }
+ .manual-block2 :is(.manual-supervisors-details,.manual-send-more) >summary { display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 14px; font-size:15px; font-weight:650; list-style:none; cursor:pointer; }
+ .manual-block2 :is(.manual-supervisors-details,.manual-send-more) >summary::-webkit-details-marker { display:none; }
+ .manual-block2 :is(.manual-supervisors-details,.manual-send-more) >summary >span { display:grid; flex:1; min-width:0; }
+ .manual-block2 :is(.manual-supervisors-details,.manual-send-more) >summary small { font-size:13px; font-weight:500; color:hsl(var(--muted-foreground)); }
+ .manual-block2 :is(.manual-supervisors-details,.manual-send-more) >summary svg { width:20px; height:20px; flex-shrink:0; color:hsl(var(--muted-foreground)); }
+ .manual-block2 :is(.manual-supervisors-details,.manual-send-more)[open] >summary >svg:last-child { transform:rotate(180deg); }
+ .manual-block2 .manual-supervisors-details >:not(summary) { margin:0 12px 12px; }
+ /* Rodapé do preenchimento: só o que se usa, com letra de ler sem esforço. */
+ .manual-block2 .manual-editor-footer:not([hidden]) { flex-wrap:nowrap; gap:10px; padding:10px; border-radius:16px; }
+ .manual-block2 .manual-editor-footer >button,.manual-block2 .manual-editor-footer >button:first-child { flex:1 1 0; min-height:52px; padding:8px 10px; border-radius:12px; font-size:16px; font-weight:650; }
+ .manual-block2 .manual-editor-footer >button:last-child { flex-grow:1.5; background:#0070d6; color:#fff; }
+ .manual-block2 .manual-editor-footer >button svg { width:20px; height:20px; }
+ .manual-block2 .manual-save-state { font-size:14px; }
+ .manual-block2 .manual-support-reload { margin:4px 0 12px; }
+ /* Cartões: nome, situação do cadastro e quantidade legíveis de longe. */
+ .manual-block2 .manual-card-heading h3 { font-size:17px; }
+ .manual-block2 .manual-card-heading p { font-size:13.5px; line-height:1.4; }
+ .manual-block2 .manual-card-heading >button { width:100%; margin-left:0; min-height:48px; border-radius:12px; font-size:15px; justify-content:center; }
+ .manual-block2 .manual-section-row [role=button] { min-height:58px; padding:9px 12px; }
+ .manual-block2 .manual-section-row [role=button] strong { font-size:16px; }
+ .manual-block2 .manual-section-row [role=button] small { font-size:13px; }
+ .manual-block2 .manual-section-row [role=button] >svg:last-child { width:22px; height:22px; }
+ .manual-block2 .manual-report-entry-table tbody th { height:auto; font-size:16px; }
+ .manual-block2 .manual-row-title { font-size:16px!important; }
+ .manual-block2 .manual-row-title >span { width:28px; height:28px; border-radius:8px; }
+ .manual-block2 .manual-row-title >span svg { width:17px; height:17px; }
+ .manual-block2 .manual-packaging-panel tbody th >span:not(.manual-packaging-title) { font-size:13px; }
+ .manual-block2 .manual-row-link { font-size:13px; }
+ .manual-block2 .manual-row-link svg { width:15px; height:15px; }
+ .manual-block2 .manual-report-entry-table td { font-size:15px; }
+ .manual-block2 .manual-report-entry-table td::before { font-size:13px; }
+ .manual-block2 .manual-report-entry-table input { min-height:50px!important; height:50px; font-size:20px!important; font-weight:650; }
+ .manual-attainment { font-size:15px; }
+ .manual-block2 .manual-report-entry-table tbody th[scope=row]:has(>.manual-row-options) >:is(.manual-row-title,.manual-packaging-title) { min-height:34px; padding-right:52px; }
+ .manual-block2 .manual-row-options >summary { top:-6px; right:-6px; width:48px; height:48px; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--card)); color:hsl(var(--foreground)); }
+ .manual-block2 .manual-row-options >summary svg { width:24px; height:24px; }
+ .manual-block2 .manual-row-options-panel { gap:12px; padding:12px; border-radius:12px; }
+ .manual-block2 .manual-row-field { font-size:13px; }
+ .manual-block2 .manual-row-options select { min-height:48px; }
+ .manual-block2 :is(.manual-row-hint,.manual-row-capacity),.manual-block2 .manual-row-remove-area small { font-size:13px; }
+ .manual-block2 .manual-row-remove { min-height:50px; border-radius:12px; font-size:16px; }
+ .manual-block2 .manual-row-remove svg { width:19px; height:19px; }
+ .manual-block2 :is(.manual-evidence-pattern,.manual-absence-add,.manual-absence-edit,.manual-support-details) >summary { min-height:48px; padding-block:14px; font-size:15px; }
+ .manual-block2 :is(#manual-add-resource,.manual-absence-add,.manual-absence-edit) :is(label,.text-xs) { font-size:14px; }
+ .manual-block2 #manual-add-resource :is(button,a) { min-height:50px; width:100%; display:inline-flex; align-items:center; justify-content:center; border-radius:12px; font-size:15px; }
+ .manual-block2 #manual-add-resource label { flex-basis:100%; }
+ .manual-block2 .manual-absence-add button { min-height:50px; width:100%; border-radius:12px; font-size:15px; }
+ .manual-block2 .manual-people-options label { font-size:16px; }
+ .manual-block2 .manual-notes-card label { font-size:14px; }
+ .manual-block2 .manual-goals-card :is(th,td) { font-size:14px; }
+ .manual-block2 .manual-goals-card th button { min-height:44px; }
+ /* Ausências em cartões: a tabela de seis colunas obrigava a rolar de lado. */
+ .manual-block2 .manual-absence-table { min-width:0; border-collapse:separate; border-spacing:0; }
+ .manual-block2 .manual-absence-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+ .manual-block2 .manual-absence-table tbody { display:grid; gap:10px; }
+ .manual-block2 .manual-absence-table tbody tr { position:relative; display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; padding:12px; border:1px solid hsl(var(--border)/.6); border-radius:12px; background:hsl(var(--background)/.4); }
+ .manual-block2 .manual-absence-table tbody :is(th,td) { display:block; width:auto; height:auto; padding:0; border:0; font-size:14px; }
+ .manual-block2 .manual-absence-table tbody th { grid-column:1/-1; min-height:36px; padding-right:52px; font-size:16px; font-weight:650; }
+ .manual-block2 .manual-absence-table tbody th :is(a,button) { min-height:36px; display:inline-flex; align-items:center; font-weight:650; }
+ .manual-block2 .manual-absence-table tbody td:nth-child(5),.manual-block2 .manual-absence-table tbody td[colspan] { grid-column:1/-1; }
+ .manual-block2 .manual-absence-table tbody td.manual-absence-actions { position:static; grid-column:1/-1; padding:0; }
+ .manual-block2 .manual-absence-actions .manual-row-options >summary { top:6px; right:6px; }
+ .manual-block2 .manual-absence-actions .manual-row-options-panel { margin-top:6px; padding:0; border:0; background:none; }
+ .manual-absence-table .manual-absence-basis { font-size:13px; }
+ /* Mensagem pronta: enviar, ler o que vai e voltar, nesta ordem. */
+ .manual-block2 .manual-send:not([hidden]) { display:grid; gap:12px; }
+ .manual-block2 .manual-send-card { display:grid; gap:10px; padding:14px; border:1px solid hsl(var(--border)); border-radius:18px; background:hsl(var(--card)); box-shadow:0 6px 18px hsl(220 30% 10%/.08); }
+ .manual-block2 .manual-send-card >button { width:100%; min-height:56px; border-radius:14px; font-size:18px; font-weight:700; }
+ .manual-block2 .manual-send-card >button svg { width:22px; height:22px; }
+ .manual-block2 .manual-send-card >.manual-share { background:#0070d6; color:#fff; }
+ .manual-block2 .manual-send-card >.manual-copy { border:2px solid #0070d6; color:#0060ba; background:hsl(var(--card)); }
+ .dark .manual-block2 .manual-send-card >.manual-copy { color:#7dc0ff; }
+ .manual-block2 .manual-send-card >.manual-save { background:#00794f; color:#fff; }
+ .manual-block2 .manual-send-state { display:flex; align-items:center; gap:8px; font-size:15px; font-weight:600; line-height:1.35; color:#8a4b00; }
+ .dark .manual-block2 .manual-send-state { color:#ffc078; }
+ .manual-block2 .manual-send-state[data-saved=true] { color:#00704a; }
+ .dark .manual-block2 .manual-send-state[data-saved=true] { color:#5fe0ae; }
+ .manual-block2 .manual-send-state svg { width:20px; height:20px; flex-shrink:0; }
+ .manual-block2 .manual-send-problem { display:grid; gap:8px; padding:14px; border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); font-size:15px; }
+ .manual-block2 .manual-send-problem button { min-height:48px; border:1px solid hsl(var(--border)); border-radius:12px; font-weight:650; }
+ .manual-block2 .manual-send-message { padding:14px; border:1px solid hsl(var(--border)); border-radius:18px; background:hsl(var(--card)); }
+ .manual-block2 .manual-send-message h3 { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:16px; font-weight:700; }
+ .manual-block2 .manual-send-message h3 svg { width:20px; height:20px; color:#0070d6; }
+ .manual-block2 .manual-send-message pre { padding:12px; border-radius:4px 14px 14px 14px; background:hsl(var(--secondary)/.6); font-family:inherit; font-size:15px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+ .manual-block2 .manual-send-options { display:grid; gap:12px; padding:0 14px 14px; }
+ .manual-block2 .manual-send-options :is(label,p) { font-size:14px; }
+ .manual-block2 .manual-send-options label.inline-flex { min-height:48px; gap:12px; padding:0; font-size:15px; }
+ .manual-block2 .manual-send-options input[type=checkbox] { width:24px; height:24px; flex-shrink:0; }
+ .manual-block2 .manual-send-options :is(button,select) { width:100%; min-height:50px; font-size:16px; }
+ .manual-block2 .manual-send-options p button { width:auto; min-height:44px; }
+ .manual-block2 .manual-send-more .manual-document-sheet { margin:0 10px 12px; }
+ .manual-block2 .manual-send-footer { position:sticky; bottom:6px; z-index:20; padding:10px; border:1px solid hsl(var(--border)); border-radius:16px; background:hsl(var(--card)); box-shadow:0 8px 22px hsl(220 30% 10%/.16); }
+ .manual-block2 .manual-send-footer >button { width:100%; min-height:54px; border:2px solid hsl(var(--foreground)/.55); border-radius:12px; font-size:17px; font-weight:700; }
+ .manual-block2 .manual-send-footer >button svg { width:22px; height:22px; }
+ /* Lotes, supervisores e documento: alvo de dedo e letra de ler, sem nada saindo da tela. */
+ .manual-block2 .manual-lots-table tbody td.manual-lots-pick label { display:flex; align-items:center; gap:12px; width:100%; min-height:48px; }
+ .manual-block2 .manual-lots-table tbody td.manual-lots-pick label::after { content:attr(data-text); font-size:15px; font-weight:650; }
+ .manual-block2 .manual-lots-table tbody :is(th,td) { font-size:14px; }
+ .manual-block2 .manual-lots-table tbody th { font-size:17px; }
+ .manual-block2 .manual-lots-table tbody :is(th,td)::before { font-size:13px; }
+ .manual-block2 .manual-lots-table :is(small,span) { font-size:13px; }
+ .manual-block2 .manual-lots-report,.manual-block2 .manual-lots-chosen label { min-height:48px; font-size:15px; }
+ .manual-block2 .supervisor-picker >input { padding-right:46px; }
+ .manual-block2 .supervisor-picker >button { min-width:44px; min-height:44px; }
+ .manual-block2 .manual-shift-supervisors :is(span,label) { font-size:14px; }
+ .manual-block2 .manual-eyebrow { font-size:12.5px; }
+ .manual-block2 .manual-send { grid-template-columns:minmax(0,1fr); }
+ .manual-block2 .manual-send >* { min-width:0; }
+ .manual-block2 .manual-document-sheet { overflow:hidden; }
+ .manual-block2 .manual-document-sheet .manual-report-table-wrap { max-width:100%; overflow-x:auto; }
+ .manual-block2 .manual-document-sheet :is(p,table),.manual-block2 .manual-document-sheet >header >div:last-child { font-size:13px; }
+ .manual-block2 .manual-document-sheet h3 { font-size:17px; }
+ .manual-block2 .manual-document-sheet h4 { font-size:15px; }
+ .manual-block2 :is(.manual-support-details,.manual-evidence-pattern) p { font-size:13px; }
+ .manual-block2 .manual-editor-fieldset .text-xs,.manual-block2 .manual-support-details .text-xs { font-size:13px; }
+ .manual-block2 :is(#manual-add-resource,.manual-absence-add,.manual-absence-edit) .text-xs { font-size:14px; }
+ .manual-block2 .manual-absence-table tbody th :is(a,button) { min-height:44px; }
+ /* As duas barras descem até o pé da tela, na faixa reservada ao botão do assistente, que fica dentro
+    delas (à direita): assim nada da lista passa por baixo dele nem some atrás da barra. */
+ .manual-block2 .manual-editor-footer:not([hidden]),.manual-block2 .manual-send-footer { bottom:calc(-68px - env(safe-area-inset-bottom,0px)); margin-inline:-4px; padding:10px 72px 10px 10px; }
+ .manual-block2 .manual-editor-footer:not([hidden]) { gap:8px; }
+ .manual-block2 .manual-editor-footer >button,.manual-block2 .manual-editor-footer >button:first-child { min-width:0; padding:6px; white-space:nowrap; }
+ .manual-block2 .manual-editor-footer >button svg { width:18px; height:18px; margin-right:5px; }
+ .manual-block2 :is(input,select,textarea,button,summary,a) { scroll-margin-bottom:24px; }
+}
+@media(max-width:374px) { .manual-block2 .manual-editor-footer >button,.manual-block2 .manual-editor-footer >button:first-child { font-size:15px; } .manual-block2 .manual-editor-footer >button svg { display:none; } }

@@ -121,7 +121,7 @@ test.describe('celular 360x640', () => {
     expect(overflow).toEqual({ '/pcp/historico': 0, '/downloads-backups': 0 });
   });
 
-  test('seção de máquina e "Editar vínculo" do relatório manual têm área de toque confortável', async ({ page, baseURL }) => {
+  test('seção de máquina e "⋯" da linha do relatório manual têm área de toque confortável', async ({ page, baseURL }) => {
     await pageInteractivityFixture(page, baseURL);
     await openRoute(page, '/relatorio-producao-manual');
     // No celular as seções de máquina abrem recolhidas: o cabeçalho da seção é o primeiro toque.
@@ -129,12 +129,14 @@ test.describe('celular 360x640', () => {
     const section = page.locator('.manual-section-row [role=button]').first();
     await expect(section).toBeVisible();
     expect((await section.boundingBox()).height).toBeGreaterThanOrEqual(44);
-    await expect(page.locator('.manual-row-settings > summary')).toHaveCount(0);
+    const options = page.locator('.manual-production-table .manual-row-options > summary');
+    await expect(options).toHaveCount(0);
     await section.click();
     await expect(section).toHaveAttribute('aria-expanded', 'true');
-    const summary = page.locator('.manual-row-settings > summary').first();
+    const summary = options.first();
     await expect(summary).toBeVisible();
-    expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(40);
+    const target = await summary.boundingBox();
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
   });
 });
 

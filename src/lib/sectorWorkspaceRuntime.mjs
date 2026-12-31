@@ -12,10 +12,13 @@ export const CONTROL_RPCS = new Set(['list_sectors_v1', 'get_sector_access_statu
 export function workspaceError(message = 'O setor mudou. A operação anterior foi descartada.') {
   return Object.assign(new Error(message), { code: 'SECTOR_CONTEXT_CHANGED' });
 }
+// Registro de atividade e presença: leva o setor no próprio envio, repete pelo id e a fila guarda o setor de origem.
+// Não é salvamento de ninguém, então não segura a troca de setor.
+const BACKGROUND_RPCS = new Set(['record_client_activity_v1']);
 export function createSectorRuntime() {
-  let enabled = false, frozen = false, generation = 0, context = null, writes = 0;
+  let enabled = false, frozen = false, leaving = false, generation = 0, context = null, writes = 0;
   const reads = new Set();
-  const snapshot = () => ({ enabled, frozen, generation, context, writes });
+  const snapshot = () => ({ enabled, frozen, leaving, generation, context, writes });
   const assert = () => {
     if (enabled && (frozen || !context)) throw workspaceError('Selecione um setor e conclua a troca antes de registrar dados.');
     return context;
@@ -23,16 +26,18 @@ export function createSectorRuntime() {
   return {
     snapshot, assert,
     enable() { enabled = true; },
+    /** A pessoa pediu a troca: a fila de leituras termina o lote em envio e não começa outro. */
+    leave() { leaving = true; },
     freeze() { if (writes) throw workspaceError('Conclua o salvamento em andamento antes de trocar de setor.'); frozen = true; },
-    thaw() { frozen = false; },
+    thaw() { frozen = false; leaving = false; },
     activate(value) {
       if (!value || !UUID.test(value.id) || value.active !== true || !Array.isArray(value.cells)) throw workspaceError('Contexto de setor inválido.');
       for (const read of reads) read.abort(); reads.clear();
-      generation += 1; context = Object.freeze({ ...value, generation }); frozen = false;
+      generation += 1; context = Object.freeze({ ...value, generation }); frozen = false; leaving = false;
       return context;
     },
     lock() { generation += 1; context = null; frozen = true; for (const read of reads) read.abort(); reads.clear(); },
-    reset() { this.lock(); enabled = false; frozen = false; },
+    reset() { this.lock(); enabled = false; frozen = false; leaving = false; },
     beginLocalWrite() { const captured = assert(); writes += 1; let ended = false; return { context: captured, finish() { if (!ended) { writes -= 1; ended = true; } } }; },
     async fetch(input, init = {}, underlying = globalThis.fetch) {
       if (!enabled) return underlying(input, init);
@@ -63,12 +68,14 @@ export function createSectorRuntime() {
       const isRead = ['GET', 'HEAD'].includes(method) || ['search_replacement_orders_by_name_v1', 'search_mobile_pieces_v1', 'cap_board_v1', 'cap_calendar_v1', 'cap_simulate_v1', 'cap_setup_state_v1'].includes(rpc)
         || savedLabelsRead
         || (rpc && /^(get_|list_|has_|can_|current_|resolve_production_context$)/.test(rpc));
+      const holdsSwitch = !bootstrap && !isRead && !BACKGROUND_RPCS.has(rpc);
       const controller = new AbortController();
       const originalSignal = init.signal || (typeof input !== 'string' ? input.signal : undefined);
       const onAbort = () => controller.abort();
       if (originalSignal?.aborted) controller.abort();
       originalSignal?.addEventListener('abort', onAbort, { once: true });
-      if (!bootstrap) { if (isRead) reads.add(controller); else writes += 1; }
+      if (!bootstrap && isRead) reads.add(controller);
+      if (holdsSwitch) writes += 1;
       try {
         const response = await underlying(input, { ...init, headers, signal: controller.signal });
         // Resolve the response body inside the barrier: fetch alone finishes at headers.
@@ -79,7 +86,7 @@ export function createSectorRuntime() {
       } finally {
         originalSignal?.removeEventListener('abort', onAbort);
         reads.delete(controller);
-        if (!bootstrap && !isRead) writes -= 1;
+        if (holdsSwitch) writes -= 1;
       }
     },
   };

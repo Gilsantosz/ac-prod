@@ -10,14 +10,15 @@ export default function EnvironmentBanner() {
 
   return (
     <aside
-      className="fixed left-1/2 top-2 z-[100] flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-300/80 bg-amber-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow-xl"
+      // No celular é uma aba fina na borda de cima: a pílula cobria justamente o seletor de setor.
+      className="fixed left-1/2 top-0 z-[100] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-b-lg border border-t-0 border-amber-300/80 bg-amber-400 px-2 text-[9px] font-extrabold leading-3 text-slate-950 shadow sm:top-2 sm:rounded-full sm:border-t sm:px-3 sm:py-1.5 sm:text-xs sm:shadow-xl"
       data-testid="test-environment-banner"
       aria-label="Ambiente de teste isolado"
     >
-      <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+      <FlaskConical className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
       <span>AMBIENTE DE TESTE</span>
       <a
-        className="rounded-full bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-slate-800"
+        className="font-bold underline sm:rounded-full sm:bg-slate-950 sm:px-2 sm:py-0.5 sm:text-[10px] sm:text-white sm:no-underline sm:hover:bg-slate-800"
         href={productionHref}
       >
         Ir para a produção

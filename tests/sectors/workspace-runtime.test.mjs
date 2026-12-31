@@ -27,3 +27,21 @@ test('comparar setores: só as leituras da Capacidade pedem outro setor, e o cab
   await assert.rejects(call('cap_board_v2', 'outro'), { code: 'SECTOR_CONTEXT_CHANGED' });
   assert.equal(sent.length, 6);
 });
+
+test('registro de atividade preso não segura a troca de setor e sai com o setor de origem; salvamento segura', async () => {
+  const r = createSectorRuntime(); r.enable(); r.activate(a);
+  let answer, sent;
+  const hang = (_, init) => { sent = init.headers.get('x-client-info'); return new Promise((resolve) => { answer = () => resolve(new Response('{}')); }); };
+  const activity = r.fetch('https://e.test/rest/v1/rpc/record_client_activity_v1', { method: 'POST' }, hang);
+  assert.equal(r.snapshot().writes, 0);
+  assert.equal(sent, `acprod-workspace/1/${a.id}`);
+  r.leave(); assert.equal(r.snapshot().leaving, true);
+  r.freeze(); r.activate(b); assert.equal(r.snapshot().leaving, false);
+  // A resposta atrasada é descartada: a fila guarda o registro e o repete no setor de origem.
+  answer(); await assert.rejects(activity, { code: 'SECTOR_CONTEXT_CHANGED' });
+  assert.equal(r.snapshot().writes, 0);
+  const save = r.fetch('https://e.test/rest/v1/rpc/manual_daily_report_v1', { method: 'POST' }, hang);
+  assert.equal(r.snapshot().writes, 1);
+  assert.throws(() => r.freeze(), /Conclua o salvamento/);
+  answer(); await save; r.freeze(); r.thaw();
+});

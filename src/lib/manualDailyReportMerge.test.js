@@ -62,3 +62,11 @@ describe('mensagens auditadas concorrentes por turno', () => {
   expect(()=>mergeDailyReport(b,l,r)).toThrow('a mensagem do turno');
  });
 });
+
+describe('máquinas tiradas do relatório por duas pessoas', () => {
+ it('soma as retiradas e respeita quem trouxe a máquina de volta', () => {
+  const [b,l,r]=copies();b.hiddenMachines=['a'];l.hiddenMachines=['a','b'];r.hiddenMachines=['c'];
+  expect(mergeDailyReport(b,l,r).hiddenMachines).toEqual(['b','c']);
+  const [x,y,z]=copies();expect(mergeDailyReport(x,y,z)).not.toHaveProperty('hiddenMachines');
+ });
+});

@@ -404,6 +404,7 @@ export async function flushCollectionMicroBatchQueue(processBatchFn, opts = {}) 
 
   for (const plannedBatch of batches) {
     // Cada lote segura a troca de setor até terminar. Se ela já começou, o resto espera o setor de origem reabrir.
+    if (sectorRuntime.snapshot().leaving) break;
     let hold;
     try { hold = sectorRuntime.beginLocalWrite(); } catch { break; }
     try {

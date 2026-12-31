@@ -11,10 +11,10 @@ const group = (section, cellAliases, unit, names, fallbackAliases = []) => names
 export const REPORT_FIELDS = [
   ...group('Coladeira', ['Bordo', 'Borda', 'Coladeira'], 'meters', [['c_homag1','Homag 1'],['c_homag2','Homag 2'],['c_stefani','Stefani'],['c_nanxing','Nanxing'],['c_biesse5','Biesse 5'],['c_giben','Giben'],['c_scm','SCM']]),
   ...group('Seccionadora', ['Corte', 'Seccionadora'], 'sheets', [['s1','Biesse 1'],['s1_sob','Biesse 1 — Sobra','detail'],['s2','Biesse 2'],['s2_sob','Biesse 2 — Sobra','detail'],['s3','Biesse 3'],['s3_sob','Biesse 3 — Sobra','detail'],['sn','Nesting'],['sn_sob','Nesting — Sobra','detail'],['sl','Biesse 4 — Leroy'],['sl_sob','Biesse 4 — Sobra','detail'],['ev_chapas','Linha Evidência — Chapas','detail']]),
-  ...group('Linha Evidência', [], 'units', [['ev_caixote','Caixotes','detail']]),
+  ...group('Linha Evidência', ['Linha Evidência'], 'units', [['ev_caixote','Caixotes','detail']]),
   ...group('Usinagem', ['Usinagem CNC', 'Usinagem'], 'pieces', [['ur','Rover A'],['ub','BHX'],['un','Nanxing'],['uz','Z1'],['usk1','Skipper 1'],['usk2','Skipper 2']]),
-  ...group('ATR', [], 'pieces', [['atr_sec','Sec. Matic','detail'],['atr_col','Coladeira SCM','detail'],['atr_fur','Furadeira BHX','detail']]),
-  ...group('ATR', [], 'covers', [['atr_cap','Quantidade de capas','detail']]),
+  ...group('ATR', ['ATR'], 'pieces', [['atr_sec','Sec. Matic','detail'],['atr_col','Coladeira SCM','detail'],['atr_fur','Furadeira BHX','detail']]),
+  ...group('ATR', ['ATR'], 'covers', [['atr_cap','Quantidade de capas','detail']]),
   ...group('Embalagem', ['Embalagem'], 'pieces', [['emb','Peças embaladas']]),
   // As capas fechadas contam na célula Capas Fechadas. A linha continua no cartão da Embalagem,
   // onde é digitada; setor sem essa célula segue contando em Embalagem. Cada capa fechada é um
@@ -456,7 +456,7 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
   if (layout === 'cells') lines.push(...cellSummaryLines(rows, { cells, flowCells, scope: messageMode === 'shift' ? 'DO TURNO' : 'DO DIA', totalTitle: report.partialScope ? 'TOTAL DAS CÉLULAS SELECIONADAS' : 'TOTAL DO SETOR', fmt }));
   for (const section of layout === 'cells' ? [] : [...new Set(rows.map(row => row.section))]) {
     const productionScope = messageMode === 'shift' ? 'DO TURNO' : 'DO DIA';
-    lines.push(section === 'Embalagem' ? `📦 *EMBALAGEM — PRODUÇÃO ${productionScope}*` : `🔹 *${section.toUpperCase()} — PRODUÇÃO ${productionScope}*`);
+    lines.push(section === 'Embalagem' ? `📦 *EMBALAGEM — PRODUÇÃO ${productionScope}*` : `🔹 *${String(section).trim().toUpperCase()} — PRODUÇÃO ${productionScope}*`);
     for (const row of rows.filter(item => item.section === section)) {
       const values = REPORT_SHIFTS.filter(shift => row.values?.[shift] !== '' && row.values?.[shift] != null)
         .map(shift => `${shift}: ${fmt(row.values[shift])} ${REPORT_UNITS[row.unit]}`);

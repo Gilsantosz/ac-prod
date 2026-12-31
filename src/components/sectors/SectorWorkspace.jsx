@@ -26,7 +26,8 @@ export { useSectorWorkspace };
 const TRANSIENT_FAILURES_BEFORE_LOCK = 3;
 const TRANSIENT_RETRY_MS = 5000;
 // Tempo máximo que a troca de setor espera um registro já enviado terminar.
-const SWITCH_WRITE_WAIT_MS = 3000;
+// O bastante para o lote de leituras em envio terminar (limite do transporte: 10 s).
+const SWITCH_WRITE_WAIT_MS = 10000;
 // Leitura sem envio não prende ninguém num setor: ela fica no aparelho, com o setor dela, e só é enviada nele.
 async function noticeStoredReadings(next, sectors) {
   try {
@@ -36,7 +37,8 @@ async function noticeStoredReadings(next, sectors) {
     const ids = new Set(stored.map(event => event.sector_id));
     const name = (ids.size === 1 && sectors.find(sector => ids.has(sector.id))?.name) || '';
     toast.info(stored.length === 1 ? '1 leitura ainda não enviada' : `${stored.length} leituras ainda não enviadas`, {
-      id: 'sector-stored-readings', duration: 9000,
+      // Embaixo: em cima, no celular, o aviso cobria justamente o seletor de setor.
+      id: 'sector-stored-readings', duration: 9000, position: 'bottom-center',
       description: `${stored.length === 1 ? 'Continua guardada' : 'Continuam guardadas'} neste aparelho. Para enviar, abra a Coleta ${name ? `no setor ${name}` : 'no setor em que foi feita'}.`,
     });
   } catch { /* o aviso nunca impede a troca */ }
@@ -70,6 +72,7 @@ export function SectorWorkspaceProvider({ children }) {
     try {
       if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
       // Background records (activity log, presence) finish on their own: wait briefly instead of refusing the switch.
+      sectorRuntime.leave();
       for (const until = Date.now() + SWITCH_WRITE_WAIT_MS; sectorRuntime.snapshot().writes && Date.now() < until;) await new Promise(done => setTimeout(done, 50));
       if (identity.current !== identityAtStart || turn !== turnRef.current) return;
       if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
