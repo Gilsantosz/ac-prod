@@ -64,6 +64,17 @@ describe('o que a tela afirma sobre o cadastro', () => {
     expect(within(card).getByText('Metas hoje').nextSibling).toHaveTextContent('2');
   });
 
+  it('em outra data, lista e cartões mostram a mesma capacidade por hora, a do cadastro atual', async () => {
+    const goal = (date, target, capacity) => ({ id: date, machine_id: 'b1', shift: '1º Turno', target, capacity, nominal_capacity: capacity, metric_unit: 'pieces', date });
+    state.machineGoals = [goal('2020-01-01', 80, 160), goal('2024-01-01', 240, 400)];
+    page('/?date=2021-06-01');
+    fireEvent.click(await screen.findByRole('button', { name: /máquinas de Marcenaria$/ }));
+    expect(await screen.findByTitle('Capacidade real / nominal por hora')).toHaveTextContent('50 / 50');
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    const card = await screen.findByRole('article', { name: 'Célula Marcenaria' });
+    expect(within(card).getByText(/Real 50\/h, nominal 50\/h, meta 10\/h/)).toBeInTheDocument();
+  });
+
   it('célula com a marca do setor no nome guardado aparece só com o nome, na lista, nos cartões e nos vínculos', async () => {
     state.cells.mockResolvedValue([{ ...cells[0], name: 'Corte ‹CS›' }]);
     state.operators = [{ id: 'ana', name: 'Ana', shift: '1º Turno', active: true, cells: ['Corte ‹CS›'] }];

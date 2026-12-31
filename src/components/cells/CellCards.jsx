@@ -13,11 +13,13 @@ const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 const key = (value) => getCanonicalCellKey(value);
 const hours = (cell, index) => Number(cell[`hoursShift${index}`] ?? 8).toLocaleString('pt-BR');
 
+// Como na lista: real e nominal são os do cadastro de hoje; a meta é a que vale no dia escolhido.
 function capacityText(machine, cell, machineGoals, date) {
-  const { configured, perHour } = machineCapacity(machine, cell, machineGoals, date);
+  const { configured, perHour } = machineCapacity(machine, cell, machineGoals);
+  const { target } = machineCapacity(machine, cell, machineGoals, date).perHour;
   const unit = getUnitLabel(normalizeProductionUnit(machine.metric_unit || 'peças'));
   return configured
-    ? `Real ${fmtNumber(perHour.capacity)}/h, nominal ${fmtNumber(perHour.nominal)}/h, meta ${fmtNumber(perHour.target)}/h ${unit}`
+    ? `Real ${fmtNumber(perHour.capacity)}/h, nominal ${fmtNumber(perHour.nominal)}/h, meta ${fmtNumber(target)}/h ${unit}`
     : `${unit}, capacidade não informada`;
 }
 
