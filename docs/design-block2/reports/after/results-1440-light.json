@@ -6,6 +6,5 @@
   "business_writes": [
     "manual_daily_report_v1"
   ],
-  "remote_requests": [],
-  "status_hit_proof": null
+  "remote_requests": []
 }

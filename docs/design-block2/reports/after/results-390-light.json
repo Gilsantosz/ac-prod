@@ -10,15 +10,15 @@
   "status_hit_proof": {
     "statusBounds": {
       "x": 12,
-      "y": 600.859375,
+      "y": 638.5,
       "width": 366,
-      "height": 21
+      "height": 16.5
     },
     "summaryBounds": {
       "x": 23,
-      "y": 641.859375,
+      "y": 675,
       "width": 344,
-      "height": 50.5
+      "height": 16.5
     },
     "hitIsSummary": true,
     "normalClickOpenedTools": true
