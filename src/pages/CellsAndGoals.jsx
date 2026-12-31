@@ -35,6 +35,7 @@ import '@/components/cells/tokens.css';
 import '@/components/cells/cellsLedger.css';
 import CellForm from '@/components/cells/CellForm';
 import CellCards from '@/components/cells/CellCards';
+import CellFigures from '@/components/cells/CellFigures';
 import CellGoalsTable from '@/components/cells/CellGoalsTable';
 import CellLinks from '@/components/cells/CellLinks';
 import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
@@ -571,7 +572,6 @@ export default function CellsAndGoals({ embedded = false }) {
   const summaryMachines = machines.filter(machine => selectedCell === 'all' || cellKey(machine.cell_name) === cellKey(selectedCellName));
   const machinesWithCapacity = summaryMachines.filter((machine) => machineGoals.some((goal) => goal.machine_id === machine.id)).length;
   const displaySummary = summary && !effectiveGoalsLoading && !cellsLoading && !machinesLoading && !cellsError && !machinesError && !goalsError && !summaryError ? { ...summary, totalCells: summaryCells.length, totalMachines: summaryMachines.length, ...cellGoalCounts(summaryCells, { goals: visibleGoals, machines, machineGoals, shift: selectedShift, date }) } : null;
-  const figure = (key) => summaryLoading || !displaySummary ? '—' : displaySummary[key];
   const queryError =
     cellsError ||
     machinesError ||
@@ -621,20 +621,7 @@ export default function CellsAndGoals({ embedded = false }) {
           </div>
         </div>
 
-        <dl className="cl-figures" aria-label="Indicadores de células, máquinas e metas">
-          {[
-            ['Total de células', 'totalCells'],
-            ['Células ativas', 'activeCells'],
-            ['Máquinas e postos', 'totalMachines', `${machinesWithCapacity} com capacidade informada`],
-            [isToday ? 'Com meta hoje' : 'Com meta na data', 'activeGoals'],
-            [isToday ? 'Sem meta hoje' : 'Sem meta na data', 'cellsWithoutGoal'],
-          ].map(([label, key, note]) => (
-            <div key={key} className="cells-kpi-card" data-warn={key === 'cellsWithoutGoal' && Number(displaySummary?.[key]) > 0}>
-              <dt>{label}{note && displaySummary && <small>{note}</small>}</dt>
-              <dd><strong>{figure(key)}</strong></dd>
-            </div>
-          ))}
-        </dl>
+        <CellFigures cells={summaryCells} summary={summaryLoading ? null : displaySummary} withCapacity={machinesWithCapacity} goalsLabel={isToday ? 'Com meta hoje' : 'Com meta na data'} />
 
         {queryError && (
           <div role="alert" className="cl-note" data-tone="danger">

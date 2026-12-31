@@ -58,7 +58,7 @@ describe('o que a tela afirma sobre o cadastro', () => {
     page();
     await screen.findByRole('region', { name: 'Lista de células' });
     await waitFor(() => expect(figure('Com meta hoje')).toHaveTextContent('1'));
-    expect(figure('Sem meta hoje')).toHaveTextContent('1');
+    expect(figure('Com meta hoje')).toHaveTextContent('Sem meta: Corte');
     fireEvent.click(screen.getByRole('button', { name: 'Cards' }));
     const card = await screen.findByRole('article', { name: 'Célula Marcenaria' });
     expect(within(card).getByText('Metas hoje').nextSibling).toHaveTextContent('2');

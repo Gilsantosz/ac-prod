@@ -41,6 +41,8 @@ export function cellGoalCounts(cells, { goals, machines, machineGoals, shift = '
   const active = cells.filter(cell => cell.active !== false);
   const found = active.map(cell => ({ name: cell.name, ...cellGoalLines(cell,
     goals.filter(goal => same(goal.cell_name || goal.area_name, cell) && (shift === 'all' || goal.shift === shift)),
-    machines.filter(machine => same(machine.cell_name, cell)), machineGoals, { shift, date }) })).filter(cell => cell.count);
-  return { activeCells: active.length, activeGoals: found.length, cellsWithoutGoal: active.length - found.length, summedCells: found.filter(cell => cell.summed).map(cell => cell.name) };
+    machines.filter(machine => same(machine.cell_name, cell)), machineGoals, { shift, date }) }));
+  const names = test => found.filter(test).map(cell => cell.name);
+  const missingCells = names(cell => !cell.count);
+  return { activeCells: active.length, activeGoals: active.length - missingCells.length, missingCells, summedCells: names(cell => cell.count && cell.summed) };
 }

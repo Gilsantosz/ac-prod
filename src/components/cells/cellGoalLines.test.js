@@ -15,7 +15,7 @@ const goals = [{ cell_name: 'Embalagem', shift: '1º Turno', target: 1500, metri
 describe('metas da célula no dia', () => {
   it('célula com a meta formada pelas máquinas não aparece como "sem meta"', () => {
     expect(cellGoalCounts(cells, { goals, machines, machineGoals: [machineGoal('2026-01-01', 90)], date: '2026-02-01' }))
-      .toEqual({ activeCells: 3, activeGoals: 2, cellsWithoutGoal: 1, summedCells: ['Marcenaria'] });
+      .toEqual({ activeCells: 3, activeGoals: 2, missingCells: ['Furação'], summedCells: ['Marcenaria'] });
   });
 
   it('a soma das máquinas acompanha o dia escolhido, e não o dia de hoje', () => {
@@ -27,6 +27,6 @@ describe('metas da célula no dia', () => {
 
   it('o filtro de turno vale para as contas', () => {
     expect(cellGoalCounts(cells, { goals, machines, machineGoals: [], shift: '2º Turno', date: '2026-02-01' }))
-      .toEqual({ activeCells: 3, activeGoals: 0, cellsWithoutGoal: 3, summedCells: [] });
+      .toEqual({ activeCells: 3, activeGoals: 0, missingCells: ['Marcenaria', 'Embalagem', 'Furação'], summedCells: [] });
   });
 });
