@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import { efficiency, scrapRate, sumBy } from '@/lib/productionMetrics';
@@ -26,7 +27,7 @@ export async function exportCellReport(cell, date, entries, filename, periodLabe
 
   let y = await drawBrandedPdfHeader(doc, {
     title: 'Relatorio de Producao por Celula',
-    subtitle: `Celula: ${cell} | Periodo: ${periodLabel || date || 'Todas as datas'}`,
+    subtitle: `Celula: ${plainCellName(cell)} | Periodo: ${periodLabel || date || 'Todas as datas'}`,
     summary: [
       { label: 'Produzido', value: totalProduced },
       { label: 'Meta', value: totalTarget },

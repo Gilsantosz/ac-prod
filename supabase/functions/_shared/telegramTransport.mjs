@@ -1,3 +1,4 @@
+import { plainCellName } from './productionReports/cellNames.js';
 export class TelegramError extends Error {
   constructor(code, { uncertain = false, retryAfter = null } = {}) {
     super(code); this.code = code; this.uncertain = uncertain; this.retryAfter = retryAfter;
@@ -43,7 +44,7 @@ export function telegramTextEntities(source) {
 const messageButtons = { lots: { text: 'Abrir lotes no LeoFlow', url: 'https://leoflow.net/consulta-pedidos' } };
 export async function sendTelegramPart(token, destination, source, options = {}) {
   if (!source || source.length > 4096) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
-  const { text, entities } = telegramTextEntities(source);
+  const { text, entities } = telegramTextEntities(plainCellName(source));
   const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, ...(entities.length ? { entities } : {}), ...(Object.hasOwn(messageButtons, options.button || '') ? { reply_markup: { inline_keyboard: [[messageButtons[options.button]]] } } : {}), link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
   if (!Number.isInteger(result.message_id) || String(result.chat?.id) !== String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: true });
   return { messageId: String(result.message_id), chatId: String(result.chat.id), acceptedAt: new Date().toISOString() };
@@ -53,7 +54,7 @@ export async function sendTelegramPhoto(token, destination, bytes, caption = '',
   const payload=new FormData();
   payload.set('chat_id',String(destination.chat_id));
   if (destination.thread_id) payload.set('message_thread_id',String(destination.thread_id));
-  if (caption) payload.set('caption',caption);
+  if (caption) payload.set('caption',plainCellName(caption));
   payload.set('allow_paid_broadcast','false');
   payload.set('photo',new Blob([new Uint8Array(bytes)],{type:'image/png'}),'leoflow-producao-metas.png');
   const result=await telegramCall(token,'sendPhoto',payload,{...options,sending:true});

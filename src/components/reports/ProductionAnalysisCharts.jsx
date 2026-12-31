@@ -1,3 +1,4 @@
+import { shownCellText } from '@/lib/cellNames';
 import BarGradientStops from '@/components/ui/BarGradientStops';
 import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import { useId } from 'react';
@@ -79,7 +80,7 @@ export default function ProductionAnalysisCharts({ report }) {
                 <defs><BarGradientStops id={`${id}-cells`} horizontal /></defs>
                 <CartesianGrid horizontal={false} stroke="hsl(var(--border) / 0.5)" strokeDasharray="3 3" />
                 <XAxis type="number" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
-                <YAxis type="category" dataKey="cell" width={96} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
+                <YAxis type="category" dataKey="cell" width={96} tickFormatter={shownCellText} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={CHART_TOOLTIP} formatter={(v, n) => [`${formatMetric(v)} ${unit.unitLabel}`, n]} />
                 <Legend
                   verticalAlign="top"

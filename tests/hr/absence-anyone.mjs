@@ -145,6 +145,27 @@ globalThis.__PEOPLE_AFTER_ADVISORY_TESTS = async (db, { uid, lsm, cs, rh }) => {
   eq([(await linkOf(before.missing)).length, await linkOf(later)], [1, null], 'only unused reference links leave');
   await db.exec(migration);
   eq((await linkOf(later)).length, 1, 'reapplies');
+  // Cadastro de pessoa nova por Pessoas > "Novo colaborador".
+  const novo = (name, extra = {}, revision = 0) => scalar("select public.hr_command_v1(gen_random_uuid(),'employee','save',$1,$2)", [JSON.stringify({ name, ...extra }), revision]);
+  const [fix, undo] = await Promise.all(['migrations', 'rollbacks'].map(kind => readFile(new URL(`../../supabase/${kind}/20261230131000_people_control_new_employee_v1.sql`, import.meta.url), 'utf8')));
+  await as(rh);
+  await denied(() => novo('Synthetic newcomer'), /HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE/);
+  await db.exec('RESET ROLE');
+  const oldDefinition = await scalar("select md5(prosrc) from pg_proc where oid='private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure");
+  await db.exec(fix); await db.exec(fix);
+  await as(rh);
+  const newcomer = (await novo('Synthetic newcomer')).record;
+  eq((await novo('Synthetic newcomer renamed', { id: newcomer.id }, 1)).record.name, 'Synthetic newcomer renamed', 'creator keeps editing the new person');
+  await scope(rh, cs);
+  await denied(() => novo('Synthetic hijack', { id: newcomer.id }, 2), /HR_RESOURCE_OUTSIDE_SECTOR|HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE/);
+  await db.exec('RESET ROLE');
+  const newDefinition = await scalar("select md5(prosrc) from pg_proc where oid='private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure");
+  await db.exec(undo); await db.exec(undo);
+  eq(await scalar("select md5(prosrc) from pg_proc where oid='private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure"), oldDefinition, 'rollback restores the command');
+  await as(rh);
+  await denied(() => novo('Synthetic after rollback'), /HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE/);
+  await db.exec('RESET ROLE'); await db.exec(fix);
+  eq(await scalar("select md5(prosrc) from pg_proc where oid='private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure"), newDefinition, 'reapplies the same command');
   await db.query("update public.profiles set access_scope='{}' where id=any($1::uuid[])", [[rh, a]]);
   console.log('PEOPLE_ABSENCE_ANYONE_OK', checks, 'checks; synthetic people only');
 };

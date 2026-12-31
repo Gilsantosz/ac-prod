@@ -1,3 +1,4 @@
+import { shownCellText } from '@/lib/cellNames';
 import GradientBarShape from '@/components/ui/GradientBarShape';
 import { useState, useMemo, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
@@ -268,7 +269,7 @@ export default function DailyProductionCard({
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={cellChartData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
+                <XAxis dataKey="name" tickFormatter={shownCellText} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
                 <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
                 <Tooltip
                   contentStyle={{
@@ -341,7 +342,7 @@ export default function DailyProductionCard({
                   margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
+                  <XAxis dataKey="name" tickFormatter={shownCellText} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
                   <YAxis tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
                   <Tooltip
                     contentStyle={{

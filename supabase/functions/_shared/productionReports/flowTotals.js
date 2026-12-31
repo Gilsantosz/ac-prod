@@ -12,7 +12,7 @@ const PIECES = 'pieces';
 const OUTSIDE = 99;
 // Ordem da peça na fábrica. A montagem de módulo fica entre a separação e a embalagem.
 const FLOW = [
-  ['corte', 'cut'], ['bordo', 'borda', 'edge'], ['furacao', 'furadeira', 'drill'], ['usinagem', 'usinagem cnc', 'cnc'],
+  ['corte', 'cut'], ['bordo', 'borda', 'coladeira', 'edge'], ['furacao', 'furadeira', 'drill'], ['usinagem', 'usinagem cnc', 'cnc'],
   ['marcenaria', 'joinery'], ['separacao', 'separation'], ['embalagem', 'packaging'],
 ];
 const plain = value => normalizeRuleText(value).replace(/\s+/g, ' ');

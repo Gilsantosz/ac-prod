@@ -1,6 +1,7 @@
+import { plainCellName } from '@/lib/cellNames';
 import { normalizedName } from '@/lib/manualDailyReport';
 export function reportCellKey(value) {
-  const key = normalizedName(value).replace(/[^a-z0-9]/g, '');
+  const key = normalizedName(plainCellName(value)).replace(/[^a-z0-9]/g, '');
   return ({ seccionadora:'corte', seccionadoras:'corte', coladeira:'bordo', coladeiras:'bordo', borda:'bordo', usinagem:'usinagemcnc', cnc:'usinagemcnc', furadeira:'furacao' })[key] || key;
 }
 export function reportShiftKey(value) {

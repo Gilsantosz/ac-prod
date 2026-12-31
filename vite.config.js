@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => {
     base: normalizedBase,
     logLevel: 'info',
     plugins: [
-      react(),
+      react({ jsxImportSource: '@/lib/cellNameView' }),
       { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net', environment: isTestBuild ? 'teste' : 'production', features }) }); } },
       {
         name: 'spa-fallback',

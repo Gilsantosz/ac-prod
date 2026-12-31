@@ -72,7 +72,7 @@ async function setTheme(page, theme, { tvButton = false } = {}) {
   });
 }
 async function captureTheme(page, name, theme, { tv = false, dialog = false } = {}) {
-  if (dialog) await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  if (dialog) await page.getByRole('dialog').evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => null))));
   // ResponsiveContainer measures after mounting. A screenshot of an empty SVG
   // can otherwise pass color/overflow checks while missing the actual chart.
   await page.waitForFunction(() => [...document.querySelectorAll('.recharts-responsive-container')].every((container) => {

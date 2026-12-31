@@ -1,5 +1,5 @@
 import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,6 +22,8 @@ function renderPanel(Component=Panel, props={}) {
  const onDateChange=vi.fn();
  return { ...render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={onDateChange} goalsReady={false} {...props}/></QueryClientProvider></MemoryRouter>), queryClient: query, onDateChange };
 }
+// O jsdom não abre <details> pelo toque no <summary>.
+const openOptions=label=>{screen.getByLabelText('Opções de '+label).closest('details').open=true;};
 beforeEach(()=>{
  localStorage.clear(); mocks.write=true;
  mocks.stages.mockReset();mocks.stages.mockResolvedValue({});
@@ -459,8 +461,7 @@ describe('manual mobile report consolidation and safe recovery',()=>{
   expect(text).toContain('Total: 3.368 peças');expect(text).toContain('Total: 586 un');
   // O resumo por célula e setor muda só a mensagem gerada: os lançamentos continuam por máquina.
   fireEvent.click(screen.getByRole('checkbox',{name:'Resumir por célula e setor'}));
-  expect(screen.queryByLabelText('Prévia do relatório manual')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  // Mudar uma opção refaz a mensagem sozinha, sem pedir "Gerar relatório" de novo.
   // O documento da prévia segue por máquina; a mensagem para copiar é que vira resumo.
   const summary=screen.getByLabelText('Prévia do relatório manual').textContent.split('Mensagem pronta para copiar')[1];
   expect(summary).toContain('PRODUÇÃO POR CÉLULA — DO DIA');expect(summary).toContain('▪️ *Embalagem*\n  1º Turno: 2.279 peças\n  2º Turno: 1.089 peças\n  Total: 3.368 peças');
@@ -635,7 +636,7 @@ describe('máquinas cadastradas no relatório manual',()=>{
   const cell=await screen.findByLabelText('Outra célula para apontamento manual');
   fireEvent.change(cell,{target:{value:'fur'}});
   const machine=screen.getByLabelText('Máquina para apontamento manual');
-  expect(within(machine).getAllByRole('option').map(option=>option.textContent)).toEqual(['Consolidado da célula','Nanshing']);
+  expect(within(machine).getAllByRole('option').map(option=>option.textContent)).toEqual(['Consolidado da célula','Nanshing','Outra máquina ou posto (digitar o nome)']);
   fireEvent.change(machine,{target:{value:'nanshing'}});
   fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
   expect(await screen.findAllByText('Nanshing')).not.toHaveLength(0);
@@ -647,10 +648,12 @@ describe('máquinas cadastradas no relatório manual',()=>{
   fireEvent.change(await screen.findByLabelText('Outra célula para apontamento manual'),{target:{value:'emb'}});
   fireEvent.change(screen.getByLabelText('Máquina para apontamento manual'),{target:{value:'mod'}});
   fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
-  // As linhas fixas do relatório não têm o botão; só a que foi incluída.
+  // Nada de excluir à vista: o botão só existe para quem abre o "⋯" da linha, e só na que foi incluída.
+  expect(screen.getByRole('button',{name:/do relatório$/}).closest('details').open).toBe(false);
+  openOptions('Montagem de modulo · Embalagem');
   expect(screen.getAllByRole('button',{name:/do relatório$/}).map(button=>button.getAttribute('aria-label'))).toEqual(['Remover Montagem de modulo · Embalagem do relatório']);
   fireEvent.change(screen.getByLabelText('Montagem de modulo · 1º Turno'),{target:{value:'120'}});
-  const remove=()=>fireEvent.click(screen.getByRole('button',{name:'Remover Montagem de modulo · Embalagem do relatório'}));
+  const remove=()=>{openOptions('Montagem de modulo · Embalagem');fireEvent.click(screen.getByRole('button',{name:'Remover Montagem de modulo · Embalagem do relatório'}));};
   remove();
   expect(screen.queryByLabelText('Montagem de modulo · 1º Turno')).not.toBeInTheDocument();
   const [message,options]=mocks.toast.info.mock.calls.at(-1);
@@ -676,5 +679,86 @@ describe('máquinas cadastradas no relatório manual',()=>{
   renderPanel();
   expect(await screen.findByLabelText('Montagem de modulo · 1º Turno')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:/do relatório$/})).not.toBeInTheDocument();
+ });
+});
+
+describe('máquina ou posto digitado no relatório',()=>{
+ const add=(name)=>{
+  fireEvent.change(screen.getByLabelText('Outra célula para apontamento manual'),{target:{value:'emb'}});
+  fireEvent.change(screen.getByLabelText('Máquina para apontamento manual'),{target:{value:'nova'}});
+  fireEvent.change(screen.getByLabelText('Nome da nova máquina ou posto'),{target:{value:name}});
+  fireEvent.click(screen.getByRole('button',{name:'Adicionar linha'}));
+ };
+ it('entra com o nome digitado, sem repetir, e é salva para registrar em Células e máquinas',async()=>{
+  renderPanel();await screen.findByLabelText('Outra célula para apontamento manual');
+  add('');expect(mocks.toast.info).toHaveBeenLastCalledWith('Digite o nome da máquina ou do posto.');
+  add('  Seladora   nova ');
+  fireEvent.change(await screen.findByLabelText('Seladora nova · 1º Turno'),{target:{value:'30'}});
+  add('SELADORA NOVA');expect(mocks.toast.info).toHaveBeenLastCalledWith('SELADORA NOVA já está neste relatório.');
+  expect(screen.getAllByLabelText('Seladora nova · 1º Turno')).toHaveLength(1);
+  openOptions('Seladora nova · Embalagem');
+  expect(screen.getByText(/Seladora nova ainda não está no cadastro/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  const row=mocks.command.mock.calls.find(([args])=>args.report)[0].report.rows.find(item=>item.label==='Seladora nova');
+  expect(row).toMatchObject({section:'Embalagem',cell_id:'emb',machine_id:null,kind:'production',values:{'1º Turno':'30'}});
+  expect(row.key).toMatch(/^custom-[0-9a-f-]{36}$/);
+ });
+ it('digitar o nome de uma máquina que já está no cadastro usa a do cadastro',async()=>{
+  const original=mocks.command.getMockImplementation();
+  mocks.command.mockImplementation(async args=>({...await original(args),machines:[{id:'sel',name:'Seladora',cell_name:'Embalagem',metric_unit:'pieces'},{id:'pro',name:'Projepack',cell_name:'Embalagem',metric_unit:'pieces'}]}));
+  renderPanel();await screen.findByLabelText('Outra célula para apontamento manual');add('seladora');
+  expect(await screen.findByLabelText('Seladora · 1º Turno')).toBeInTheDocument();
+  openOptions('Seladora · Embalagem');
+  expect(screen.getByLabelText('Máquina de Seladora · Embalagem')).toHaveValue('sel');
+ });
+ it('a ausência também pede o "⋯" antes de excluir e pode ser desfeita',async()=>{
+  const original=mocks.command.getMockImplementation(),saved=newDailyReport('2026-10-21',cells);
+  saved.absences=[{id:'a1',employee_id:'ana',name:'Ana Souza',cell_name:'Embalagem',shift:'1º Turno',type:'falta',reason:'Motivo informado',revision:1}];
+  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:1}));
+  renderPanel();await screen.findByRole('button',{name:'Editar ausência de Ana Souza'});
+  expect(screen.getByRole('button',{name:'Excluir registro de Ana Souza'}).closest('details').open).toBe(false);
+  openOptions('ausência de Ana Souza');
+  fireEvent.click(screen.getByRole('button',{name:'Excluir registro de Ana Souza'}));
+  expect(screen.queryByRole('button',{name:'Editar ausência de Ana Souza'})).not.toBeInTheDocument();
+  act(()=>mocks.toast.info.mock.calls.at(-1)[1].action.onClick());
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  const sent=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
+  expect(sent.absences.map(item=>item.id)).toEqual(['a1']);expect(sent.removed_absences||[]).toEqual([]);
+ });
+});
+
+describe('enviar o relatório pelo celular',()=>{
+ const original=window.matchMedia,scroll=HTMLElement.prototype.scrollIntoView;
+ beforeEach(()=>{window.matchMedia=query=>({matches:/max-width:\s*600px/.test(query),media:query,addEventListener:()=>{},removeEventListener:()=>{}});});
+ afterEach(()=>{window.matchMedia=original;HTMLElement.prototype.scrollIntoView=scroll;});
+ it('gerar leva ao alto da tela, com compartilhar e copiar antes de tudo, e voltar reabre o formulário',async()=>{
+  const scrolled=vi.fn();HTMLElement.prototype.scrollIntoView=function(options){scrolled(this.className,options);};
+  const writeText=vi.fn(async()=>{});Object.defineProperty(navigator,'clipboard',{value:{writeText},configurable:true});
+  renderPanel();
+  fireEvent.change(await screen.findByLabelText('Peças embaladas · 1º Turno'),{target:{value:'120'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  expect(scrolled).toHaveBeenCalledWith(expect.stringContaining('manual-block2'),{block:'start'});
+  const card=screen.getByLabelText('Enviar a mensagem');
+  expect(within(card).getAllByRole('button').map(button=>button.textContent)).toEqual(['Salvar','Compartilhar','Copiar mensagem']);
+  // A mensagem já está aberta para conferir; o formulário e o rodapé de preencher saem da frente.
+  expect(screen.getByLabelText('Prévia do relatório manual')).toHaveTextContent('Peças embaladas');
+  expect(screen.queryByRole('button',{name:'Gerar relatório'})).not.toBeInTheDocument();
+  fireEvent.click(within(card).getByRole('button',{name:'Copiar mensagem'}));
+  await waitFor(()=>expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Peças embaladas')));
+  fireEvent.click(screen.getByRole('button',{name:'Voltar e editar'}));
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(120);
+  expect(screen.getByRole('tab',{name:/Preencher/})).toHaveAttribute('aria-selected','true');
+ });
+ it('depois de salvar, a tela de envio diz que está salvo e deixa só compartilhar e copiar',async()=>{
+  renderPanel();
+  fireEvent.change(await screen.findByLabelText('Peças embaladas · 1º Turno'),{target:{value:'120'}});
+  fireEvent.click(screen.getByRole('tab',{name:/Conferir e enviar/}));
+  const card=await screen.findByLabelText('Enviar a mensagem');
+  expect(card).toHaveTextContent('Ainda não salvo');
+  fireEvent.click(within(card).getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(card).toHaveTextContent('Relatório salvo. É só enviar.'));
+  expect(within(card).getAllByRole('button').map(button=>button.textContent)).toEqual(['Compartilhar','Copiar mensagem']);
  });
 });

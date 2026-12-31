@@ -46,6 +46,9 @@ function printableCell(value, column) {
   return String(value);
 }
 
+// As fontes do PDF não têm emoji: o título vai só com o texto.
+const printableTitle = (title) => String(title || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim();
+
 function drawTable(doc, report, startY, selectedTable) {
   const { table, columns } = selectedTable ? { table: selectedTable, columns: selectedTable.columns } : pdfColumns(report);
   if (!table || !columns.length) return startY;
@@ -53,7 +56,12 @@ function drawTable(doc, report, startY, selectedTable) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const printableWidth = pageWidth - margin * 2;
-  const columnWidth = printableWidth / columns.length;
+  // `wrap`: a linha cresce até caber o texto inteiro, e a largura da coluna segue `width`.
+  const wrap = table.wrap === true;
+  const weights = columns.map((column) => (wrap && column.width ? column.width : 16));
+  const weightTotal = weights.reduce((sum, value) => sum + value, 0);
+  const widths = weights.map((value) => printableWidth * value / weightTotal);
+  const offsets = widths.map((_, index) => widths.slice(0, index).reduce((sum, value) => sum + value, margin));
   let y = startY;
 
   const drawHeader = () => {
@@ -63,7 +71,7 @@ function drawTable(doc, report, startY, selectedTable) {
     doc.setFont(undefined, 'bold');
     doc.setFontSize(6.5);
     columns.forEach((column, index) => {
-      doc.text(String(column.label), margin + index * columnWidth + 1, y + 5, { maxWidth: columnWidth - 2 });
+      doc.text(String(column.label), offsets[index] + 1, y + 5, { maxWidth: widths[index] - 2 });
     });
     y += 8;
     doc.setTextColor(...REPORT_BRAND.ink);
@@ -76,22 +84,27 @@ function drawTable(doc, report, startY, selectedTable) {
   }
   drawHeader();
   table.rows.forEach((row, rowIndex) => {
-    if (y > pageHeight - 20) {
+    doc.setFontSize(6.3);
+    const cells = columns.map((column, index) => {
+      const lines = doc.splitTextToSize(printableCell(getColumnValue(row, column), column), widths[index] - 2);
+      return wrap ? lines : lines.slice(0, 1);
+    });
+    const rowHeight = 7 + (Math.max(1, ...cells.map((lines) => lines.length)) - 1) * 2.8;
+    if (y > pageHeight - 20 || (rowHeight > 7 && y + rowHeight > pageHeight - 13)) {
       doc.addPage();
       y = 14;
       drawHeader();
     }
     if (rowIndex % 2 === 0) {
       doc.setFillColor(248, 250, 252);
-      doc.rect(margin, y, printableWidth, 7, 'F');
+      doc.rect(margin, y, printableWidth, rowHeight, 'F');
     }
     doc.setFontSize(6.3);
-    columns.forEach((column, index) => {
-      const value = printableCell(getColumnValue(row, column), column);
-      const line = doc.splitTextToSize(value, columnWidth - 2)[0] || '';
-      doc.text(line, margin + index * columnWidth + 1, y + 4.6);
+    cells.forEach((lines, index) => {
+      if (!lines.length) doc.text('', offsets[index] + 1, y + 4.6);
+      lines.forEach((line, lineIndex) => doc.text(line, offsets[index] + 1, y + 4.6 + lineIndex * 2.8));
     });
-    y += 7;
+    y += rowHeight;
   });
   return y;
 }
@@ -192,7 +205,14 @@ export async function createReportPdf(report, options = {}) {
     }
   }
 
-  drawTable(doc, report, y + 2);
+  y = drawTable(doc, report, y + 2);
+  // Tabelas que completam a principal (ausências, metas, lotes…) saem depois dela, cada uma com seu título.
+  for (const sectionTable of report.tables.filter((table) => !table.primary && table.pdfSection === 'after' && table.rows.length)) {
+    y += 9;
+    if (y > pageHeight - 42) { doc.addPage(); y = 16; }
+    paragraph(printableTitle(sectionTable.title), true);
+    y = drawTable(doc, report, y - 3, sectionTable);
+  }
   drawBrandedPdfFooter(doc);
   return doc;
 }

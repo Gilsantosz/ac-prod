@@ -324,7 +324,13 @@ function capturedAtClient(event) {
 }
 
 function buildV3Envelope(events, operatorSession) {
-  const sourceMode = events.some((event) => event.source_mode === 'offline_replay')
+  // Leitura de uma sessão que não é mais a aberta é entrega atrasada: o servidor a aceita pelo horário em que
+  // foi feita. Enviada como ao vivo, ele a recusaria para sempre.
+  const late = (event) => {
+    const session = event.operator_session_id || event.operatorSessionId;
+    return Boolean(session) && session !== operatorSession?.session_id;
+  };
+  const sourceMode = events.some((event) => event.source_mode === 'offline_replay' || late(event))
     ? 'offline_replay'
     : 'live';
   return {

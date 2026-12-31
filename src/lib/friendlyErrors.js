@@ -1,3 +1,5 @@
+import { plainCellName } from '@/lib/cellNames';
+
 // Mensagens do banco e da rede em português. O banco devolve o texto do Postgres em inglês
 // ("duplicate key value violates unique constraint…") ou um código do sistema (HR_…, CAP_…, WORKSPACE_…);
 // nada disso pode chegar a quem está usando a tela.
@@ -117,7 +119,7 @@ export function friendlyErrorMessage(error, fallback = 'Não foi possível concl
   const translated = translateTechnicalText(text);
   if (translated !== text) return translated;
   // Mensagem escrita pelo sistema (RAISE em português) vale mais que a genérica do código.
-  if (text && !isEnglishDatabaseText(text)) return text;
+  if (text && !isEnglishDatabaseText(text)) return plainCellName(text);
   return SQLSTATES[error?.code] || fallback;
 }
 

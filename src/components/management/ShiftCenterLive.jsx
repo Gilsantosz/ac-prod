@@ -1,3 +1,4 @@
+import { shownCellText } from '@/lib/cellNames';
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -93,7 +94,7 @@ export function PaceChart({ pace, clock, loading, ranged, onSelect }) {
                 <ChartGradientStops id={`${id}-projection`} color="#a66af3" direction="vertical" />
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--mes-border)" vertical={false} />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} interval={0} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
+              <XAxis dataKey="name" tickFormatter={shownCellText} axisLine={false} tickLine={false} interval={0} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
               <YAxis axisLine={false} tickLine={false} unit="%" domain={[0, axisMax]} ticks={axisTicks} tick={{ fontSize: 9, fill: 'var(--mes-muted)' }} />
               <Tooltip cursor={{ fill: 'var(--mes-hover)' }} content={<PaceTooltip />} />
               <ReferenceLine y={100} stroke="#19bf99" strokeDasharray="4 3" label={{ value: 'Meta 100%', position: 'insideBottomLeft', fontSize: 9, fill: '#12a37f' }} />

@@ -138,7 +138,8 @@ test('resposta atrasada e revogação não reapresentam dados do setor anterior'
   await expect(page.getByText('Operador exclusivo CS', { exact: true })).toHaveCount(0);
 });
 
-test('registro de atividade a caminho não recusa a troca de setor; envio preso continua bloqueando', async ({ page }) => {
+test('registro de atividade a caminho ou preso não recusa a troca de setor; salvamento preso continua bloqueando', async ({ page }) => {
+  test.setTimeout(60_000);
   const state = await fixture(page);
   await choose(page, LSM);
   const activity = () => state.requests.filter((r) => r.path.endsWith('/record_client_activity_v1')).length;
@@ -150,20 +151,26 @@ test('registro de atividade a caminho não recusa a troca de setor; envio preso 
     await expect.poll(activity).toBeGreaterThan(before);
     return () => { state.holdActivity = null; release(); };
   };
-  // Registro de presença ainda sem resposta: a troca espera e conclui sozinha.
-  let release = await holdNextActivity();
+  // Registro de atividade sem resposta: a troca nem espera, na ida e na volta.
+  for (const id of [CS, LSM]) {
+    const release = await holdNextActivity();
+    await page.getByLabel('Trocar setor').selectOption(id);
+    await expect(page.getByLabel('Trocar setor')).toHaveValue(id);
+    await expect(page.getByLabel('Trocar setor')).toBeEnabled();
+    await expect(page.getByText('Conclua o salvamento em andamento antes de trocar de setor.')).toHaveCount(0);
+    release();
+  }
+  // Salvamento que não termina: a barreira do setor continua recusando a troca.
+  await page.evaluate(async () => {
+    const { sectorRuntime } = await import('/ac-prod/src/lib/sectorWorkspaceRuntime.mjs');
+    window.salvamentoPreso = sectorRuntime.beginLocalWrite();
+  });
   await page.getByLabel('Trocar setor').selectOption(CS);
-  await page.waitForTimeout(400);
-  release();
-  await expect(page.getByLabel('Trocar setor')).toHaveValue(CS);
-  await expect(page.getByText('Conclua o salvamento em andamento antes de trocar de setor.')).toHaveCount(0);
-  // Envio que não termina: a barreira do setor continua recusando a troca.
-  release = await holdNextActivity();
-  await page.getByLabel('Trocar setor').selectOption(LSM);
-  await expect(page.getByText('Conclua o salvamento em andamento antes de trocar de setor.')).toBeVisible();
-  await expect(page.getByLabel('Trocar setor')).toHaveValue(CS);
-  release();
-  await choose(page, LSM);
+  // O aviso sai na tela e para o leitor de tela.
+  await expect(page.getByText('Conclua o salvamento em andamento antes de trocar de setor.').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByLabel('Trocar setor')).toHaveValue(LSM);
+  await page.evaluate(() => window.salvamentoPreso.finish());
+  await choose(page, CS);
 });
 
 test('seletor permanece disponível na navegação, no quiosque e no celular', async ({ page }) => {

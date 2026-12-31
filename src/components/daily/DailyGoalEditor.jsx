@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { friendlyErrorMessage } from '@/lib/friendlyErrors';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
@@ -100,7 +101,7 @@ export default function DailyGoalEditor({
         onClick: async () => {
           try {
             await markWorkdayFor({ date: goalDate, cell, shift: goalShift });
-            toast.success(`${day} marcado como dia útil para ${cell}, ${goalShift}.`);
+            toast.success(`${day} marcado como dia útil para ${plainCellName(cell)}, ${goalShift}.`);
             await onSaved?.();
           } catch (error) {
             toast.error(`Não foi possível marcar o dia como útil: ${error.message}`);

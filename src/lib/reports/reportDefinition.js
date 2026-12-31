@@ -1,3 +1,4 @@
+import { plainCellTexts } from '@/lib/cellNames';
 import { normalizeReportPeriod } from '@/lib/reports/reportPeriodComparison';
 
 export const REPORT_FORMATS = Object.freeze(['pdf', 'xlsx', 'csv']);
@@ -50,11 +51,12 @@ export function createReportDefinition(input = {}) {
     generatedBy: String(input.generatedBy || ''),
     period: normalizeReportPeriod(input.period),
     comparisonPeriod: input.comparisonPeriod ? normalizeReportPeriod(input.comparisonPeriod) : null,
-    filters: normalizeFilters(input.filters),
-    summary: Array.isArray(input.summary) ? input.summary : [],
-    comparisons: Array.isArray(input.comparisons) ? input.comparisons : [],
-    tables: Array.isArray(input.tables) ? input.tables : [],
-    charts: Array.isArray(input.charts) ? input.charts : [],
+    // PDF, Excel e CSV saem daqui: os nomes de célula já vão como a pessoa lê, sem a marca do setor.
+    filters: plainCellTexts(normalizeFilters(input.filters)),
+    summary: plainCellTexts(Array.isArray(input.summary) ? input.summary : []),
+    comparisons: plainCellTexts(Array.isArray(input.comparisons) ? input.comparisons : []),
+    tables: plainCellTexts(Array.isArray(input.tables) ? input.tables : []),
+    charts: plainCellTexts(Array.isArray(input.charts) ? input.charts : []),
     metadata: { ...(input.metadata || {}) },
   };
 

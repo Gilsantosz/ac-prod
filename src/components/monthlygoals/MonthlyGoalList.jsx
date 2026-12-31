@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,7 @@ export default function MonthlyGoalList({ goals = [], onDelete, onEdit, dailyPre
                         size="icon"
                         disabled={readOnly}
                         onClick={() => {
-                          if (confirm(`Deseja realmente excluir a meta mensal da célula "${g.cell}" (${g.month})?`)) {
+                          if (confirm(`Deseja realmente excluir a meta mensal da célula "${plainCellName(g.cell)}" (${g.month})?`)) {
                             onDelete(g.id);
                           }
                         }}

@@ -10,19 +10,19 @@
  * Não criar novos usos deste hook para funcionalidades de rastreabilidade.
  */
 import { useState, useEffect, useCallback } from 'react';
-import { getQueue, enqueue, flushQueue } from '@/lib/offlineQueue';
+import { getSectorQueue, enqueue, flushQueue } from '@/lib/offlineQueue';
 
 // Gerencia status online/offline, fila pendente e sincronização automática.
 // ESCOPO: apontamentos manuais de produção (Entry.jsx) ← não usar para coleta rastreável
 export function useOfflineSync(createFn, onSynced) {
   const [online, setOnline] = useState(navigator.onLine);
-  const [pending, setPending] = useState(getQueue().length);
+  const [pending, setPending] = useState(getSectorQueue().length);
   const [syncing, setSyncing] = useState(false);
 
-  const refresh = useCallback(() => setPending(getQueue().length), []);
+  const refresh = useCallback(() => setPending(getSectorQueue().length), []);
 
   const sync = useCallback(async () => {
-    if (!navigator.onLine || syncing || getQueue().length === 0) return;
+    if (!navigator.onLine || syncing || getSectorQueue().length === 0) return;
     setSyncing(true);
     const res = await flushQueue(createFn);
     refresh();

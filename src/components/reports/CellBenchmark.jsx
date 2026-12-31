@@ -1,3 +1,4 @@
+import { shownCellText } from '@/lib/cellNames';
 import { useState, useMemo } from 'react';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import { Badge } from '@/components/ui/badge';
@@ -94,7 +95,7 @@ export default function CellBenchmark({ benchmark }) {
                   key={cell}
                   type="monotone"
                   dataKey={cell}
-                  name={cell}
+                  name={shownCellText(cell)}
                   stroke={CELL_COLORS[ci % CELL_COLORS.length]}
                   strokeWidth={2.5}
                   dot={{ r: 3, strokeWidth: 1.5, stroke: '#fff' }}

@@ -1,3 +1,4 @@
+import { plainCellName } from '@/lib/cellNames';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -156,7 +157,7 @@ export default function CollectionVolumeEntryPanel({
           description: 'Todas as etapas obrigatórias foram contabilizadas e o lote foi encerrado.',
         });
       } else if (result.stage_completed) {
-        toast.success(`${cellName} concluída para o Lote ${selectedLot.code}.`, {
+        toast.success(`${plainCellName(cellName)} concluída para o Lote ${selectedLot.code}.`, {
           description: 'O volume foi contabilizado nos KPIs, gráficos e fechamento produtivo.',
         });
       } else {

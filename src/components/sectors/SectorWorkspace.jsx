@@ -2,6 +2,7 @@ import { usePeopleDataSync } from '@/hooks/usePeopleDataSync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { Building2, ChevronDown, RefreshCw, Star } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabaseClient';
@@ -25,13 +26,31 @@ export { useSectorWorkspace };
 const TRANSIENT_FAILURES_BEFORE_LOCK = 3;
 const TRANSIENT_RETRY_MS = 5000;
 // Tempo máximo que a troca de setor espera um registro já enviado terminar.
-const SWITCH_WRITE_WAIT_MS = 3000;
+// O bastante para o lote de leituras em envio terminar (limite do transporte: 10 s).
+const SWITCH_WRITE_WAIT_MS = 10000;
+// Leitura sem envio não prende ninguém num setor: ela fica no aparelho, com o setor dela, e só é enviada nele.
+async function noticeStoredReadings(next, sectors) {
+  try {
+    const stored = (await Promise.all(['pending', 'error'].map(getEventsByStatus))).flat().concat(getQueue())
+      .filter(event => !pendingBelongsToSector(event, next));
+    if (!stored.length) return;
+    const ids = new Set(stored.map(event => event.sector_id));
+    const name = (ids.size === 1 && sectors.find(sector => ids.has(sector.id))?.name) || '';
+    toast.info(stored.length === 1 ? '1 leitura ainda não enviada' : `${stored.length} leituras ainda não enviadas`, {
+      // Embaixo: em cima, no celular, o aviso cobria justamente o seletor de setor.
+      id: 'sector-stored-readings', duration: 9000, position: 'bottom-center',
+      description: `${stored.length === 1 ? 'Continua guardada' : 'Continuam guardadas'} neste aparelho. Para enviar, abra a Coleta ${name ? `no setor ${name}` : 'no setor em que foi feita'}.`,
+    });
+  } catch { /* o aviso nunca impede a troca */ }
+}
 export function SectorWorkspaceProvider({ children }) {
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const rootClient = useQueryClient();
   const [sectors, setSectors] = useState([]);
+  const sectorsRef = useRef(sectors);
+  sectorsRef.current = sectors;
   const [context, setContext] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -53,6 +72,7 @@ export function SectorWorkspaceProvider({ children }) {
     try {
       if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
       // Background records (activity log, presence) finish on their own: wait briefly instead of refusing the switch.
+      sectorRuntime.leave();
       for (const until = Date.now() + SWITCH_WRITE_WAIT_MS; sectorRuntime.snapshot().writes && Date.now() < until;) await new Promise(done => setTimeout(done, 50));
       if (identity.current !== identityAtStart || turn !== turnRef.current) return;
       if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
@@ -61,10 +81,6 @@ export function SectorWorkspaceProvider({ children }) {
       if (releaseError || release?.version !== 1) throw new Error('O isolamento global ainda não foi confirmado pelo servidor.');
       const { data: next, error: verifyError } = await supabase.rpc('get_active_sector_context_v1', { p_sector_id: id });
       if (verifyError || next?.id !== id || next.active !== true) throw new Error('Não foi possível confirmar sua autorização para esse setor.');
-      const pending = (await Promise.all(['pending','processing','error'].map(getEventsByStatus))).flat().concat(getQueue({ strict: true }));
-      if (pending.length && (!initial || !pending.every(event => pendingBelongsToSector(event, next)))) {
-        throw new Error('Sincronize as coletas pendentes antes de trocar de setor. Nenhum registro foi apagado.');
-      }
       if (identity.current !== identityAtStart || turn !== turnRef.current) return;
       // Freeze scanner transport and tear down subscriptions before changing identity.
       await clientRef.current.cancelQueries();
@@ -83,8 +99,12 @@ export function SectorWorkspaceProvider({ children }) {
       const search = location.pathname === '/configuracoes' ? settingsWorkspaceSearch(location.search) : '';
       if (!initial) navigate({ pathname: location.pathname, search, hash: '' }, { replace: true });
       window.dispatchEvent(new CustomEvent('sector-workspace-changed', { detail: { sectorId: ready.id, generation: ready.generation } }));
+      if (!initial) void noticeStoredReadings(ready, sectorsRef.current);
     } catch (e) {
-      if (identity.current === identityAtStart && turn === turnRef.current) { sectorRuntime.thaw(); setError(e.message || 'Falha ao trocar de setor.'); }
+      if (identity.current === identityAtStart && turn === turnRef.current) {
+        sectorRuntime.thaw(); setError(e.message || 'Falha ao trocar de setor.');
+        if (!initial) toast.error('O setor não foi trocado', { id: 'sector-switch-error', description: e.message });
+      }
     } finally {
       if (identity.current === identityAtStart && turn === turnRef.current) { busy.current = false; setSwitching(false); }
     }
@@ -206,7 +226,7 @@ export function SectorSwitcher({ floating = false, compact = false, iconOnly = f
         {state.sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
     </label>
-    {state.error && <p role="alert" className={iconOnly ? 'sr-only' : 'max-w-44 text-xs text-destructive'}>{state.error}</p>}
+    {state.error && <p role="alert" className={iconOnly || compact ? 'sr-only' : 'max-w-44 text-xs text-destructive'}>{state.error}</p>}
     {!state.sectors.length && !state.loading && <button type="button" aria-label="Atualizar setores" onClick={state.retry} className="p-2"><RefreshCw className="h-4 w-4" /></button>}
   </div>;
 }

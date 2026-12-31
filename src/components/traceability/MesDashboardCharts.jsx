@@ -1,9 +1,13 @@
+import { shownCellText } from '@/lib/cellNames';
 import { useId } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import ChartGradientStops from '@/components/ui/ChartGradientStops';
 
 const colors = ['#289df2', '#a66af3', '#ffd231', '#19bf99', '#ff963d', '#8996a8', '#aeb8c6'];
 const statusColors = { active: '#ff4562', resolved: '#1dc89b' };
+
+
+const shortName = (value) => String(value).length > 16 ? `${String(value).slice(0, 15)}…` : value;
 
 function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -41,7 +45,7 @@ export function MesRankedChart({ rows, onSelect, label, emptyText = 'Nenhum aler
         <BarChart data={rows} layout="vertical" margin={{ top: 0, right: unit ? 38 : 23, bottom: 0, left: 0 }} barSize={17}>
           <defs>{rows.map((row, index) => <ChartGradientStops key={row.key} id={`${id}-${index}`} color={colorFor?.(row, index) || colors[index % colors.length]} />)}</defs>
           <XAxis type="number" hide domain={max ? [0, max] : undefined} />
-          <YAxis type="category" dataKey="name" width={108} interval={0} axisLine={false} tickLine={false} tick={({ x, y, payload }) => <text x={x - 3} y={y} dy={3} textAnchor="end" fontSize={10} fill="var(--mes-muted)">{String(payload.value).length > 16 ? `${String(payload.value).slice(0, 15)}…` : payload.value}</text>} />
+          <YAxis type="category" dataKey="name" width={108} interval={0} axisLine={false} tickLine={false} tick={({ x, y, payload }) => <text x={x - 3} y={y} dy={3} textAnchor="end" fontSize={10} fill="var(--mes-muted)">{shortName(shownCellText(payload.value))}</text>} />
           <Tooltip cursor={{ fill: 'var(--mes-hover)' }} content={<ChartTooltip />} />
           <Bar dataKey="count" name={valueName} unit={unit} radius={[0, 6, 6, 0]} onClick={onSelect} label={{ position: 'right', fontSize: 10, fill: 'var(--mes-muted)', formatter: unit ? format : undefined }}>
             {rows.map((row, index) => <Cell key={row.key} fill={`url(#${id}-${index})`} cursor={onSelect ? 'pointer' : undefined} />)}

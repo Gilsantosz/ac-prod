@@ -1,4 +1,4 @@
-import { hydrateDailyReport } from './manualDailyReport';
+import { openDailyReport } from './manualReportMachines';
 import { missingManualProductionImport } from './manualProductionImport';
 import { mergeDailyReportSnapshot } from './manualDailyReportMerge';
 import { manualReportCommand, reportRequestId } from './manualDailyReportService';
@@ -38,7 +38,7 @@ export async function registerManualProductionImport({ analysis, current, draft,
     const data = await manualReportCommand({ date, signal });
     assertActive();
     if (!data.can_write) throw new Error('Seu perfil não permite lançar produção manual.');
-    const base = hydrateDailyReport(date, data);
+    const base = openDailyReport(date, data);
     let report;
     const local = current.report.date === date ? current : draft;
     if (local?.report?.date === date) {
@@ -64,9 +64,9 @@ export async function registerManualProductionImport({ analysis, current, draft,
     assertActive();
     const local = mergeDailyReportSnapshot(pending.base, pending.local, latest);
     pending.analysis = checkedPeople(pending.analysis || analysis, latest);
-    const prepared = missingManualProductionImport(local, pending.analysis, hydrateDailyReport(date, latest));
+    const prepared = missingManualProductionImport(local, pending.analysis, openDailyReport(date, latest));
     if (!prepared.registered) return { ...latest, importSummary: { registered: 0, skipped: prepared.skipped } };
-    pending.base = hydrateDailyReport(date, latest);
+    pending.base = openDailyReport(date, latest);
     pending.local = local;
     pending.summary = { registered: prepared.registered, skipped: prepared.skipped };
     pending.command = { date, report: prepared.report, expectedRevision: latest.revision, requestId: reportRequestId() };

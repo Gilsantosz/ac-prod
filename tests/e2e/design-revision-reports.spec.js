@@ -79,7 +79,7 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`report comp
     await page.locator('h1').first().waitFor();
     await page.evaluate(() => document.querySelectorAll('[data-app-scroll], main, .overflow-y-auto').forEach(element => { element.scrollTop = 0; }));
     if (name.includes('manual')) {
-      const target = name === 'manual-import' ? page.getByRole('button', { name: 'Importar imagem ou mensagem', exact: true }) : page.getByRole('heading', { name: /^(Relatório de produção manual|Prévia do relatório manual)$/ }).first();
+      const target = name === 'manual-import' ? page.getByRole('button', { name: 'Importar imagem ou mensagem', exact: true }) : page.getByRole('heading', { name: /^(Relatório de produção manual|Prévia do relatório manual|Mensagem pronta)$/ }).first();
       await target.evaluate(element => { const main = document.querySelector('[data-app-scroll]'); main.scrollTop += element.getBoundingClientRect().top - main.getBoundingClientRect().top - 18; });
     }
     if (name === 'ai-preview' && phase === 'before') await page.getByText('Leitura operacional', { exact: true }).scrollIntoViewIfNeeded();

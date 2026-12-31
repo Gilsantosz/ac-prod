@@ -1,4 +1,5 @@
 // Fields ported from the validated LSM production HTML; no vacation application is embedded.
+import { plainCellName } from './cellNames.js';
 import { countsInUnitTotal, finalPiecesStage } from './flowTotals.js';
 
 export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
@@ -10,10 +11,10 @@ const group = (section, cellAliases, unit, names, fallbackAliases = []) => names
 export const REPORT_FIELDS = [
   ...group('Coladeira', ['Bordo', 'Borda', 'Coladeira'], 'meters', [['c_homag1','Homag 1'],['c_homag2','Homag 2'],['c_stefani','Stefani'],['c_nanxing','Nanxing'],['c_biesse5','Biesse 5'],['c_giben','Giben'],['c_scm','SCM']]),
   ...group('Seccionadora', ['Corte', 'Seccionadora'], 'sheets', [['s1','Biesse 1'],['s1_sob','Biesse 1 — Sobra','detail'],['s2','Biesse 2'],['s2_sob','Biesse 2 — Sobra','detail'],['s3','Biesse 3'],['s3_sob','Biesse 3 — Sobra','detail'],['sn','Nesting'],['sn_sob','Nesting — Sobra','detail'],['sl','Biesse 4 — Leroy'],['sl_sob','Biesse 4 — Sobra','detail'],['ev_chapas','Linha Evidência — Chapas','detail']]),
-  ...group('Linha Evidência', [], 'units', [['ev_caixote','Caixotes','detail']]),
+  ...group('Linha Evidência', ['Linha Evidência'], 'units', [['ev_caixote','Caixotes','detail']]),
   ...group('Usinagem', ['Usinagem CNC', 'Usinagem'], 'pieces', [['ur','Rover A'],['ub','BHX'],['un','Nanxing'],['uz','Z1'],['usk1','Skipper 1'],['usk2','Skipper 2']]),
-  ...group('ATR', [], 'pieces', [['atr_sec','Sec. Matic','detail'],['atr_col','Coladeira SCM','detail'],['atr_fur','Furadeira BHX','detail']]),
-  ...group('ATR', [], 'covers', [['atr_cap','Quantidade de capas','detail']]),
+  ...group('ATR', ['ATR'], 'pieces', [['atr_sec','Sec. Matic','detail'],['atr_col','Coladeira SCM','detail'],['atr_fur','Furadeira BHX','detail']]),
+  ...group('ATR', ['ATR'], 'covers', [['atr_cap','Quantidade de capas','detail']]),
   ...group('Embalagem', ['Embalagem'], 'pieces', [['emb','Peças embaladas']]),
   // As capas fechadas contam na célula Capas Fechadas. A linha continua no cartão da Embalagem,
   // onde é digitada; setor sem essa célula segue contando em Embalagem. Cada capa fechada é um
@@ -152,7 +153,11 @@ export function hydrateDailyReport(date, data) {
     return late.length ? { ...data.report, absences: [...(data.report.absences || []), ...late] } : data.report;
   }
   const defaults = { ...data.preferences, supervisors: { ...data.preferences?.supervisors, ...data.supervisor_defaults } };
-  return { ...newDailyReport(date, data.cells || [], defaults), absences: [...(data.leaves || []), ...(data.registered_absences?.rows || [])] };
+  const next = newDailyReport(date, data.cells || [], defaults);
+  // As linhas fixas são as máquinas do LSM. Nos outros setores (fixed_rows = false) o relatório começa sem
+  // elas e recebe só as máquinas cadastradas no próprio setor (openDailyReport).
+  if (data.fixed_rows === false) next.rows = [];
+  return { ...next, absences: [...(data.leaves || []), ...(data.registered_absences?.rows || [])] };
 }
 // A document scope never edits the saved daily quantities or another shift.
 export function manualReportDocument(report, { messageMode = 'day', shift = report.shift } = {}) {
@@ -451,7 +456,7 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
   if (layout === 'cells') lines.push(...cellSummaryLines(rows, { cells, flowCells, scope: messageMode === 'shift' ? 'DO TURNO' : 'DO DIA', totalTitle: report.partialScope ? 'TOTAL DAS CÉLULAS SELECIONADAS' : 'TOTAL DO SETOR', fmt }));
   for (const section of layout === 'cells' ? [] : [...new Set(rows.map(row => row.section))]) {
     const productionScope = messageMode === 'shift' ? 'DO TURNO' : 'DO DIA';
-    lines.push(section === 'Embalagem' ? `📦 *EMBALAGEM — PRODUÇÃO ${productionScope}*` : `🔹 *${section.toUpperCase()} — PRODUÇÃO ${productionScope}*`);
+    lines.push(section === 'Embalagem' ? `📦 *EMBALAGEM — PRODUÇÃO ${productionScope}*` : `🔹 *${String(section).trim().toUpperCase()} — PRODUÇÃO ${productionScope}*`);
     for (const row of rows.filter(item => item.section === section)) {
       const values = REPORT_SHIFTS.filter(shift => row.values?.[shift] !== '' && row.values?.[shift] != null)
         .map(shift => `${shift}: ${fmt(row.values[shift])} ${REPORT_UNITS[row.unit]}`);
@@ -466,5 +471,5 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
   if (report.evidencePattern?.trim() && report.evidencePattern.trim()!=='0') lines.push(`🟣 Linha Evidência · Padrão: ${report.evidencePattern}`);
   if (report.atrLots?.trim() && report.atrLots.trim()!=='0') lines.push(`📋 ATR · Lotes em operação: ${report.atrLots}`);
   if (report.notes?.trim() && report.notes.trim()!=='0') lines.push(`📝 Observações: ${report.notes}`);
-  return lines.join('\n').trim();
+  return plainCellName(lines.join('\n').trim());
 }
