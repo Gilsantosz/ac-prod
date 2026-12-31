@@ -1,8 +1,17 @@
 import { test, expect } from 'playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { loadEnv } from 'vite';
 import { pcpFixture, choosePcpSector, LSM } from './pcp-fixture';
 import { buildConsultationView, decorateConsultationPieces } from '../../src/lib/orderConsultationModel.mjs';
 test.use({ serviceWorkers: 'block' });
+// No CI a opção vem de sector-isolation.yml: se ela sumir de lá, o teste tem de falhar, e não ser pulado.
+// loadEnv lê também os arquivos .env, como o vite.config.js faz ao subir o site.
+const pagingEnabled = loadEnv('development', process.cwd(), 'VITE_').VITE_CONSULTATION_PAGING_V2 === 'true';
+test.skip(!process.env.CI && !pagingEnabled,
+  'Rode com VITE_CONSULTATION_PAGING_V2=true: sem a opção, a página usa a consulta completa, que este teste não simula.');
+// O teste espera duas conferências automáticas da página, uma a cada 10,4 s no máximo (usePagedConsultation.js).
+// São uns 21 s fixos; os 30 s padrão não deixavam folga. O limite de cada passo continua o mesmo.
+test.setTimeout(60_000);
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const batch = id(800);
 const pieces = Array.from({ length: 123 }, (_, index) => ({ id: id(index + 1),
