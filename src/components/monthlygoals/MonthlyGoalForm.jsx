@@ -155,18 +155,18 @@ export default function MonthlyGoalForm({ onSubmit, saving, cells = [], workdays
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold text-foreground">Prévia diária da meta por célula</p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {cell} · {dailyRows.length} dias úteis escolhidos no calendário · total {fmt(monthlyTarget)}
                 </p>
               </div>
-              <span className="rounded-full bg-background border border-border px-2.5 py-1 text-[11px] font-semibold text-foreground">
+              <span className="rounded-full bg-background border border-border px-2.5 py-1 text-xs font-semibold text-foreground">
                 {fmt(preview)} / dia
               </span>
             </div>
             <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 max-h-36 overflow-y-auto pr-1">
               {dailyRows.map((row) => (
                 <div key={row.date} className="rounded-lg border border-border/50 bg-card px-2.5 py-2">
-                  <p className="text-[10px] text-muted-foreground font-semibold">{dayLabel(row.date)}</p>
+                  <p className="text-xs text-muted-foreground font-semibold">{dayLabel(row.date)}</p>
                   <p className="text-sm font-extrabold text-foreground">{fmt(row.quantity)}</p>
                 </div>
               ))}

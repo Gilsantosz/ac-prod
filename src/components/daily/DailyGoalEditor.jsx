@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
-  Target,
   Info,
 } from 'lucide-react';
 import { goalSheetTemplate, goalsFromSheet, plain, readGoalSpreadsheet } from '@/lib/goalSpreadsheetImport';
@@ -18,7 +17,6 @@ import { brNumber, withoutThousands } from '@/lib/brNumber';
 import { downloadBlob } from '@/lib/reportBranding';
 import GoalSheetCheck from '@/components/daily/GoalSheetCheck';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -41,7 +39,7 @@ import {
   getUnitLabel,
   normalizeProductionUnit,
 } from '@/lib/productionUnitRules';
-import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
+import { CellIcon } from '@/components/daily/DailyTableElements';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
 
 const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
@@ -59,8 +57,6 @@ export default function DailyGoalEditor({
   date,
   activeCells = [],
   onSaved,
-  headerActions,
-  appearance = 'default',
 }) {
   const { user } = useAuth();
   const { isLoggedIn: isOperatorLoggedIn } = useOperatorSession();
@@ -318,120 +314,59 @@ export default function DailyGoalEditor({
   const fieldsDisabled =
     !canEditGoals || loadingGoal || saving || Boolean(loadError);
 
+  const status = loadingGoal ? { tone: 'quiet', Icon: Loader2, text: 'Carregando meta…' }
+    : !canEditGoals ? { tone: 'warning', Icon: Lock, text: 'Somente leitura. A alteração é restrita a supervisores e gestores.' }
+    : isEditing ? { tone: 'done', Icon: CheckCircle2, text: 'Meta cadastrada neste dia. Você está editando.' }
+    : inheritedGoalDate ? { tone: 'info', Icon: Info, text: `Meta herdada de ${brDate(inheritedGoalDate)}. Salve para personalizar o dia.` }
+    : null;
+
   return (
-    <Card
-      className={`border-border/60 shadow-sm bg-card rounded-2xl overflow-hidden ${appearance === 'management' ? 'daily-goal-management' : ''}`}
-    >
-      <CardHeader className="pb-3 border-b border-border/40">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <CardTitle className="daily-goal-heading text-base font-bold text-foreground">
-            {appearance === 'management' && (
-              <span>
-                <Target className="size-6" aria-hidden="true" />
-              </span>
-            )}
-            Metas por célula e unidade
-          </CardTitle>
-          {headerActions}
-        </div>
-        <div className="daily-goal-state flex flex-wrap items-center gap-2">
-          {loadingGoal && (
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />{' '}
-              Carregando meta…
-            </span>
-          )}
-          {!loadingGoal && !canEditGoals && (
-            <span className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-full border border-amber-200 dark:border-amber-800/60">
-              <Lock className="w-3.5 h-3.5" /> Somente Leitura — Alteração
-              restrita a Supervisores e Gestores
-            </span>
-          )}
-          {!loadingGoal && canEditGoals && isEditing && (
-            <span className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800/60">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Meta cadastrada —
-              editando
-            </span>
-          )}
-          {!loadingGoal && canEditGoals && !isEditing && inheritedGoalDate && (
-            <span className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 rounded-full border border-blue-200 dark:border-blue-800/60">
-              <Info className="size-4 shrink-0" aria-hidden="true" />
-              Meta herdada de {inheritedGoalDate
-                .split('-')
-                .reverse()
-                .join('/')}{' '}
-              — salve para personalizar o dia
-            </span>
-          )}
-        </div>
+    <section className="cl-panel daily-goal" aria-label="Metas por célula e unidade">
+      <header className="cl-panel-head">
+        <h2>Metas por célula e unidade</h2>
+        <p>Vale a partir de {brDate(date)}, até uma nova revisão.</p>
+      </header>
+      <div className="cl-form daily-goal-fields">
+        {status && (
+          <p className="cl-note" data-tone={status.tone}>
+            <status.Icon className={`size-4 ${loadingGoal ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>{status.text}</span>
+          </p>
+        )}
         {loadError && (
-          <div role="alert" className="mt-3 text-sm text-destructive">
-            Não foi possível confirmar a meta vigente. Nenhum valor foi
-            substituído.
+          <div role="alert" className="cl-note" data-tone="danger">
+            <span>
+              Não foi possível confirmar a meta vigente. Nenhum valor foi
+              substituído.
+            </span>
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={loadExistingGoal}
-              className="ml-2"
             >
               Tentar novamente
             </Button>
           </div>
         )}
-      </CardHeader>
-      <CardContent
-        className={`daily-goal-fields pt-4 grid grid-cols-1 gap-3 items-end ${appearance === 'management' ? 'sm:grid-cols-2 xl:grid-cols-5' : 'md:grid-cols-6'}`}
-      >
-        <div className="space-y-1.5">
-          <Label className="text-xs font-bold text-foreground">Turno</Label>
-          <Select
-            value={shift}
-            onValueChange={setShift}
-            disabled={!canEditGoals || saving}
-          >
-            <SelectTrigger
-              aria-label="Turno da meta"
-              className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"
-            >
-              <SelectValue>
-                {appearance === 'management' ? (
-                  <ShiftLabel shift={shift} />
-                ) : undefined}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent className="rounded-xl">
-              {SHIFTS.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {item}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div
-          className={`space-y-1.5 ${appearance === 'management' ? '' : 'md:col-span-2'}`}
-        >
-          <Label className="text-xs font-bold text-foreground">Célula</Label>
+        <div className="cl-field">
+          <Label>Célula</Label>
           <Select
             value={cellName}
             onValueChange={setCellName}
             disabled={!canEditGoals || saving}
           >
-            <SelectTrigger
-              aria-label="Célula da meta"
-              className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"
-            >
+            <SelectTrigger aria-label="Célula da meta">
               <SelectValue placeholder="Selecione">
-                {appearance === 'management' && cellName ? (
-                  <span className="flex items-center gap-2">
-                    <CellIcon cell={cellName} />
+                {cellName ? (
+                  <span className="cl-group">
+                    <CellIcon cell={cellName} className="size-6 rounded-md" />
                     <span className="truncate">{cellName}</span>
                   </span>
                 ) : undefined}
               </SelectValue>
             </SelectTrigger>
-            <SelectContent className="rounded-xl">
+            <SelectContent>
               {activeCells.map((cell) => (
                 <SelectItem key={cell.id || cell.name} value={cell.name}>
                   {cell.name}
@@ -440,20 +375,36 @@ export default function DailyGoalEditor({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-bold text-foreground">Unidade</Label>
+        <div className="cl-field">
+          <Label>Turno</Label>
+          <Select
+            value={shift}
+            onValueChange={setShift}
+            disabled={!canEditGoals || saving}
+          >
+            <SelectTrigger aria-label="Turno da meta">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SHIFTS.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="cl-field">
+          <Label>Unidade</Label>
           <Select
             value={selectedUnit}
             onValueChange={setUnit}
             disabled={fieldsDisabled}
           >
-            <SelectTrigger
-              aria-label="Unidade da meta"
-              className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"
-            >
+            <SelectTrigger aria-label="Unidade da meta">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="rounded-xl">
+            <SelectContent>
               {UNITS.map((item) => (
                 <SelectItem key={item} value={item}>
                   {getUnitLabel(item)}
@@ -462,23 +413,8 @@ export default function DailyGoalEditor({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-bold text-foreground">
-            Capacidade
-          </Label>
-          <Input
-            type="number"
-            min="0"
-            aria-label="Capacidade da meta"
-            disabled={fieldsDisabled}
-            value={capacity}
-            onChange={(event) => setCapacity(withoutThousands(event.target.value))}
-            placeholder="0"
-            className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-bold text-foreground">Meta</Label>
+        <div className="cl-field">
+          <Label>Meta</Label>
           <Input
             type="number"
             min="0"
@@ -488,59 +424,66 @@ export default function DailyGoalEditor({
             value={target}
             onChange={(event) => setTarget(withoutThousands(event.target.value))}
             placeholder="0"
-            className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
           />
         </div>
-        <div
-          className={`daily-goal-help text-xs text-muted-foreground ${appearance === 'management' ? 'sm:col-span-2 xl:col-span-5' : 'md:col-span-6'}`}
-        >
+        <div className="cl-field">
+          <Label>Capacidade</Label>
+          <Input
+            type="number"
+            min="0"
+            aria-label="Capacidade da meta"
+            disabled={fieldsDisabled}
+            value={capacity}
+            onChange={(event) => setCapacity(withoutThousands(event.target.value))}
+            placeholder="0"
+          />
+        </div>
+        <p className="cl-help">
           A revisão define valor e unidade somente para a célula, turno e
           vigência selecionados. Trocar a unidade não converte apontamentos
           antigos nem altera outros turnos.
-        </div>
-        <div
-          className={`daily-goal-actions flex flex-wrap gap-2 pt-2 ${appearance === 'management' ? 'sm:col-span-2 xl:col-span-5' : 'md:col-span-6'}`}
+        </p>
+        <Button
+          type="button"
+          className="cl-submit"
+          onClick={saveGoal}
+          disabled={fieldsDisabled}
+          title={
+            !canEditGoals
+              ? 'Apenas perfis de Gestor e Supervisor podem alterar metas'
+              : undefined
+          }
         >
-          <Button
-            type="button"
-            onClick={saveGoal}
-            disabled={fieldsDisabled}
-            title={
-              !canEditGoals
-                ? 'Apenas perfis de Gestor e Supervisor podem alterar metas'
-                : ''
-            }
-            className="gap-2 bg-[#1A2238] hover:bg-[#111728] text-white font-bold rounded-xl h-10 px-5 shadow-sm text-xs"
-          >
-            <Save className="w-4 h-4" />{' '}
-            {isEditing ? 'Atualizar meta' : 'Salvar meta'}
-          </Button>
+          <Save className="size-4" />
+          {isEditing ? 'Atualizar meta' : 'Salvar meta'}
+        </Button>
+        <div className="cl-form-more" role="group" aria-label="Várias metas de uma vez">
           <Button
             type="button"
             variant="outline"
+            size="sm"
             onClick={duplicatePreviousDay}
             disabled={fieldsDisabled}
-            className="gap-2 rounded-xl h-10 text-xs font-semibold border-border/80 bg-card hover:bg-secondary/50"
           >
-            <Copy className="w-4 h-4" /> Duplicar dia anterior
+            <Copy className="size-4" />Duplicar dia anterior
           </Button>
           <Button
             type="button"
             variant="outline"
+            size="sm"
             onClick={() => fileRef.current?.click()}
             disabled={fieldsDisabled}
-            className="gap-2 rounded-xl h-10 text-xs font-semibold border-border/80 bg-card hover:bg-secondary/50"
           >
-            <Upload className="w-4 h-4" /> Importar planilha
+            <Upload className="size-4" />Importar planilha
           </Button>
           <Button
             type="button"
             variant="ghost"
+            size="sm"
             onClick={downloadTemplate}
             disabled={!activeCells.length}
-            className="gap-2 rounded-xl h-10 text-xs font-semibold text-primary"
           >
-            <FileDown className="w-4 h-4" /> Baixar modelo
+            <FileDown className="size-4" />Baixar modelo
           </Button>
           <input
             ref={fileRef}
@@ -552,7 +495,7 @@ export default function DailyGoalEditor({
           />
         </div>
         {sheet ? <GoalSheetCheck sheet={sheet} saving={saving} onImport={importValidGoals} onChooseAnother={() => fileRef.current?.click()} onClose={() => setSheet(null)} /> : null}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

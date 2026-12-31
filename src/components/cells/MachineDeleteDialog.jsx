@@ -39,7 +39,7 @@ export default function MachineDeleteDialog({ kind = 'machine', machine: record,
   const run = (action) => (event) => { event.preventDefault(); action(record); };
   return (
     <AlertDialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <AlertDialogContent>
+      <AlertDialogContent className="leoflow-design-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>{blocked ? `A ${noun} "${record.name}" não pode ser excluída` : `Excluir a ${noun} "${record.name}"?`}</AlertDialogTitle>
           <AlertDialogDescription>{blocked ? text.blocked : text.ask(record)}</AlertDialogDescription>

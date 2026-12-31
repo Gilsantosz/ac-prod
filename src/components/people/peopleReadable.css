@@ -20,8 +20,8 @@
   .lf-reference-actions button { font-size: 12px; }
   .people-absence-kpi-head { flex-wrap: wrap; }
 }
-.leoflow-workspace.leoflow-workspace.leoflow-workspace :is(.cells-goals-page, .cells-goals-embedded, .people-reference-page) {
-  :is(thead th, tbody td, .b3-machine-state, .b3-unavailable-goal, .b3-cell-goal-pending, .b3-state, .b3-cell-hours, .b3-cells-native-date > span, .b3-period-label, .b3-reference-pager :is(label, span, button)) { font-size: 12px; }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace :is(.cells-goals-page, .people-reference-page) {
+  :is(thead th, tbody td, .b3-unavailable-goal, .b3-state, .b3-cells-native-date > span, .b3-period-label, .b3-reference-pager :is(label, span, button)) { font-size: 12px; }
   .b3-row-menu button { font-size: 13px; }
   :is(.lf4-op-metric p, .lf4-op-metric small, .people-v3-eyebrow, .lf4-turn-badge, .operator-list-shift span) { font-size: 12px; }
 }
@@ -40,9 +40,9 @@
     .people-capacity-period input { min-height: 0; } /* o campo já ocupa a caixa de 40 px do período */
     /* Conteúdo pequeno por desenho (caixa, chave, link): a área de toque cresce sem mexer no visual. */
     input:is([type="checkbox"], [type="radio"]) { width: 20px; height: 20px; }
-    .b3-cell-actions > button, .people-profile-link, .people-notice-more, .people-hours-switch, button[role="switch"], .people-reference-summary-card > header > a, .people-decision-section-title > a, .people-absence-setup > a,
+    .people-profile-link, .people-notice-more, .people-hours-switch, button[role="switch"], .people-reference-summary-card > header > a, .people-decision-section-title > a, .people-absence-setup > a,
     .people-status-legend a, td > button { position: relative; }
-    :is(.b3-cell-actions > button, .people-profile-link, .people-notice-more, .people-hours-switch, button[role="switch"], .people-reference-summary-card > header > a, .people-decision-section-title > a, .people-absence-setup > a, td > button)::after { content: ""; position: absolute; inset: -11px -8px; }
+    :is(.people-profile-link, .people-notice-more, .people-hours-switch, button[role="switch"], .people-reference-summary-card > header > a, .people-decision-section-title > a, .people-absence-setup > a, td > button)::after { content: ""; position: absolute; inset: -11px -8px; }
     .people-status-legend a { padding-block: 8px; }
     .people-chart-links { gap: 8px; }
     .people-chart-links a, .people-reference-status-origins a { min-height: 32px; display: inline-flex; align-items: center; padding-inline: 6px; }

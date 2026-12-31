@@ -32,7 +32,7 @@ export default function WorkdayCalendarEditor({ entries = [], onToggle, readOnly
       <CardContent className="px-4 pb-4">
         <div className="grid grid-cols-7 gap-1 max-w-sm">
           {WD_LABELS.map((l, i) => (
-            <div key={i} className="text-center text-[10px] font-medium text-muted-foreground py-0.5">{l}</div>
+            <div key={i} className="text-center text-xs font-medium text-muted-foreground py-0.5">{l}</div>
           ))}
           {Array.from({ length: firstDow }).map((_, i) => <div key={`pad-${i}`} />)}
           {dates.map((date) => {
@@ -57,7 +57,7 @@ export default function WorkdayCalendarEditor({ entries = [], onToggle, readOnly
             );
           })}
         </div>
-        <div className="flex flex-wrap gap-3 mt-3 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap gap-3 mt-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-green-100 border border-green-200" /> Dia útil</span>
           <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-red-100 border border-red-200" /> Não útil</span>
           <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-slate-500" /> Marcado manualmente</span>

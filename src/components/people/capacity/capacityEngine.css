@@ -518,3 +518,14 @@
   .review-metrics .capacity-metric dt .capacity-metric-icon { position:static; flex:none; width:28px; height:28px; } .review-metrics .capacity-metric dt .capacity-metric-icon svg { width:15px; height:15px; }
   .review-metrics .capacity-metric-value { font-size:20px; }
 }
+
+/* Abas da Capacidade: linha com a aba escolhida sublinhada. O botão cheio fica para a barra do módulo, acima, e a escolha
+   dentro de cada aba usa o controle segmentado: três níveis, três desenhos. */
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs[role="tablist"] { --left:0px; --right:0px; position:relative; display:flex; justify-content:flex-start; gap:20px; width:100%; height:auto; padding:0 4px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid hsl(var(--border)); border-radius:0; background:none; }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs > [role="tab"] { flex:none; gap:8px; min-height:42px; padding:8px 2px; border-radius:0; font-size:14px; font-weight:500; color:hsl(var(--muted-foreground)); background:none; box-shadow:inset 0 -2px transparent; }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs > [role="tab"]:hover { color:hsl(var(--foreground)); }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs > [role="tab"][data-state="active"] { color:hsl(var(--accent-foreground)); font-weight:600; box-shadow:inset 0 -2px hsl(var(--primary)); }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs > [role="tab"]:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:-2px; }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs[data-more~="start"] { --left:28px; }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs[data-more~="end"] { --right:36px; }
+.leoflow-workspace.leoflow-workspace.leoflow-workspace .capacity-tabs[data-more]:not([data-more=""]) { mask-image:linear-gradient(to right, transparent, black var(--left), black calc(100% - var(--right)), transparent); }
