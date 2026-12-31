@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useScrollStrip } from "@/hooks/useScrollStrip";
 import VisualIcon from "@/components/ui/VisualIcon";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import {
@@ -119,16 +120,9 @@ export function PeopleModuleNav({ user, from, to }) {
   const location = useLocation();
   const linkTo = usePeopleModuleLink({ from, to });
   const links = PEOPLE_MODULE_LINKS.filter(([path]) => !user || canUserViewRoute(user, path));
-  const nav = useRef(null);
-  // No celular a barra rola: a página aberta precisa aparecer nela.
-  const fade = () => { const bar = nav.current; if (bar) bar.dataset.more = [bar.scrollLeft > 4 && 'start', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4 && 'end'].filter(Boolean).join(' '); };
-  useEffect(() => {
-    const bar = nav.current, active = bar?.querySelector('[aria-current="page"]');
-    if (active && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
-    fade();
-  }, [location.pathname, links.length]);
+  const strip = useScrollStrip('[aria-current="page"]', location.pathname, links.length);
   if (links.length < 2) return null;
-  return <nav ref={nav} onScroll={fade} className="people-module-nav" aria-label="Pessoas e capacidade">
+  return <nav {...strip} className="people-module-nav" aria-label="Pessoas e capacidade">
     {links.map(([path, label]) => <Link key={path} to={linkTo(path)} aria-current={location.pathname === path ? 'page' : undefined}>{label}</Link>)}
   </nav>;
 }

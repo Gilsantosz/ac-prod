@@ -1,0 +1,50 @@
+/* Cores, tamanhos e medidas da tela de Células, Máquinas e Metas. Tudo que cellsLedger.css desenha sai daqui; as cores da
+   marca vêm do tema do LeoFlow e trocam sozinhas no modo escuro, e só as de estado têm valor próprio. */
+.cells-ledger {
+  --cl-ink: hsl(var(--foreground));
+  --cl-soft: hsl(var(--muted-foreground));
+  --cl-line: hsl(var(--border));
+  --cl-edge: hsl(var(--input));
+  --cl-surface: hsl(var(--card));
+  --cl-well: hsl(var(--secondary));
+  --cl-hover: hsl(var(--secondary) / .7);
+  --cl-accent: hsl(var(--primary));
+  --cl-on-accent: hsl(var(--primary-foreground));
+  --cl-picked: hsl(var(--accent));
+  --cl-picked-ink: hsl(var(--accent-foreground));
+  --cl-focus: hsl(var(--ring));
+  --cl-rail: hsl(var(--muted-foreground) / .38);
+  --cl-warn: hsl(32 90% 29%);
+  --cl-warn-wash: hsl(41 90% 94%);
+  --cl-complete: hsl(158 74% 32%);
+  --cl-done: hsl(160 84% 22%);
+  --cl-done-wash: hsl(152 60% 94%);
+  --cl-danger: hsl(4 74% 40%);
+  --cl-danger-wash: hsl(4 80% 96%);
+  --cl-float: 0 8px 24px hsl(203 58% 14% / .16);
+  --cl-xs: .75rem;
+  --cl-sm: .8125rem;
+  --cl-md: .875rem;
+  --cl-lg: 1rem;
+  --cl-figure: 1.75rem;
+  --cl-1: 4px;
+  --cl-2: 8px;
+  --cl-3: 12px;
+  --cl-4: 16px;
+  --cl-6: 24px;
+  --cl-control: 36px;
+  --cl-radius: 8px;
+  --cl-radius-panel: 12px;
+  --cl-station: 54px; /* centro do ícone da célula: por onde passa o trilho */
+  --cl-indent: 80px;  /* começo do nome da célula */
+}
+.dark .cells-ledger {
+  --cl-warn: hsl(41 95% 68%);
+  --cl-warn-wash: hsl(36 60% 16%);
+  --cl-complete: hsl(156 58% 52%);
+  --cl-done: hsl(156 62% 66%);
+  --cl-done-wash: hsl(160 50% 14%);
+  --cl-danger: hsl(4 90% 78%);
+  --cl-danger-wash: hsl(4 45% 18%);
+  --cl-float: 0 8px 24px hsl(203 60% 4% / .6);
+}

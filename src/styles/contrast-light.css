@@ -40,8 +40,7 @@
 
 /* 4. Texto cinza sobre o fundo da página (o cinza-500 só passa sobre branco). */
 :root:not(.dark) .leoflow-workspace .people-tabs button:not([aria-selected=true]),
-:root:not(.dark) .leoflow-workspace .cells-goals-page .cells-page-header p,
-:root:not(.dark) .leoflow-workspace .cells-goals-page .cells-tab:not([data-state=active]) { color: hsl(var(--muted-foreground)); }
+:root:not(.dark) .leoflow-workspace .cells-goals-page .cells-page-header p { color: hsl(var(--muted-foreground)); }
 :root:not(.dark) .lf-flow-caption.lf-flow-warn,
 :root:not(.dark) .mes-status-pill.is-active,
 :root:not(.dark) .mes-level-pill.is-warning { color: #8a5503; }

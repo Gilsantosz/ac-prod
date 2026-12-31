@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/AuthContext";
 import { canUserViewRoute } from "@/config/appRoutes";
+import { useScrollStrip } from "@/hooks/useScrollStrip";
 import { refreshCapacityConsumers } from "@/lib/capacityLinkRefresh";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { Notice, PeoplePageShell, PeopleScope } from "@/components/people/PeopleShared";
@@ -95,6 +96,7 @@ function CapacityEnginePage() {
   const available = { painel: configured, celulas: canViewCells, ausencias: calendarReady && Boolean(setup.data), maquinas: true, configurar: Boolean(setup.data) };
   const requestedTab = capacityTabFromSearch(searchParams);
   const tab = requestedTab && available[requestedTab] ? requestedTab : !setup.data ? "maquinas" : configured ? "painel" : "configurar";
+  const strip = useScrollStrip('[data-state="active"]', tab, Boolean(setup.data), engineMissing, calendarReady);
   const setTab = (value) => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     if (value === "painel") next.delete("aba");
@@ -161,12 +163,12 @@ function CapacityEnginePage() {
       )}
       {(setup.data || engineMissing || onCells) && (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="h-auto max-w-full flex-wrap justify-start">
-            <TabsTrigger value="painel" disabled={!configured}><Gauge className="mr-1 size-4" />Painel do turno</TabsTrigger>
-            {canViewCells && <TabsTrigger value="celulas"><Boxes className="mr-1 size-4" />Células, máquinas e metas</TabsTrigger>}
-            {available.ausencias && <TabsTrigger value="ausencias"><CalendarDays className="mr-1 size-4" />Calendário de ausências</TabsTrigger>}
-            <TabsTrigger value="maquinas"><Factory className="mr-1 size-4" />Produção por máquina</TabsTrigger>
-            {available.configurar && <TabsTrigger value="configurar"><Settings2 className="mr-1 size-4" />Configurar</TabsTrigger>}
+          <TabsList {...strip} className="capacity-tabs">
+            <TabsTrigger value="painel" disabled={!configured}><Gauge className="size-4" aria-hidden="true" />Painel do turno</TabsTrigger>
+            {canViewCells && <TabsTrigger value="celulas"><Boxes className="size-4" aria-hidden="true" />Células, máquinas e metas</TabsTrigger>}
+            {available.ausencias && <TabsTrigger value="ausencias"><CalendarDays className="size-4" aria-hidden="true" />Calendário de ausências</TabsTrigger>}
+            <TabsTrigger value="maquinas"><Factory className="size-4" aria-hidden="true" />Produção por máquina</TabsTrigger>
+            {available.configurar && <TabsTrigger value="configurar"><Settings2 className="size-4" aria-hidden="true" />Configurar</TabsTrigger>}
           </TabsList>
           {setup.data && !configured && tab === "configurar" && (
             <Notice

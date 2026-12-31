@@ -1,9 +1,6 @@
-import '@/components/users/adminDesignRevision.css';
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
-import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -21,46 +18,39 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import {
-  Boxes,
-  Target,
-  CalendarRange,
   Plus,
-  Trash2,
   ChevronLeft,
   ChevronRight,
-  Factory,
-  Cog,
   Pencil,
-  Users,
   Search,
-  RefreshCw,
   ExternalLink,
-  CheckCircle2,
   LayoutGrid,
   List,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import {
-  CellIcon,
-  CellLabel,
-  ShiftLabel,
-  UnitBadge,
-  DailyTableTitle,
-} from '@/components/daily/DailyTableElements';
+import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
 import '@/components/cells/cellsGoalsDesign.css';
+import '@/components/cells/tokens.css';
+import '@/components/cells/cellsLedger.css';
 import CellForm from '@/components/cells/CellForm';
+import CellCards from '@/components/cells/CellCards';
+import CellFigures from '@/components/cells/CellFigures';
+import CellGoalsTable from '@/components/cells/CellGoalsTable';
+import CellLinks from '@/components/cells/CellLinks';
 import CellsCatalogReference from '@/components/cells/CellsCatalogReference';
+import GoalRemoveDialog from '@/components/cells/GoalRemoveDialog';
+import { cellGoalCounts } from '@/components/cells/cellGoalLines';
 import ManualReportMachineImport from '@/components/cells/ManualReportMachineImport';
 import CellMachinesEditor from '@/components/cells/CellMachinesEditor';
-import MachineDialog, { fmtNumber, machineCapacity } from '@/components/cells/MachineDialog';
+import MachineDialog from '@/components/cells/MachineDialog';
 import MachineDeleteDialog from '@/components/cells/MachineDeleteDialog';
 import { fetchMachineGoals, hoursFromCapacity } from '@/lib/machineGoals';
 import '@/components/design/block3AdminReference.css';
 import DailyGoalEditor from '@/components/daily/DailyGoalEditor';
 import MachineGoalEditor from '@/components/daily/MachineGoalEditor';
 import MonthlyGoalsManager from '@/components/monthlygoals/MonthlyGoalsManager';
+import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import { format, addDays, subDays, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
@@ -104,14 +94,7 @@ const todayStr = () =>
 const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 const fmt = (value) => Number(value ?? 0).toLocaleString('pt-BR');
 const cellKey = (value) => getCanonicalCellKey(value);
-const initials = (value) =>
-  String(value || '')
-    .split(/[\s/]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
+const TABS = [['cells', 'Células e Máquinas'], ['goals', 'Metas Produtivas'], ['links', 'Vínculos']];
 
 /** Aba da Capacidade (`embedded`) ou página própria de quem só tem a permissão de células. */
 export default function CellsAndGoals({ embedded = false }) {
@@ -122,12 +105,16 @@ export default function CellsAndGoals({ embedded = false }) {
   const [searchParams,setSearchParams]=useSearchParams();
   const selectedCell = searchParams.get('cell') || 'all';
   const selectedShift = searchParams.get('shift') || 'all';
-  const setCatalogFilter = (key, value) => setSearchParams(current => { const next = new URLSearchParams(current); value === 'all' ? next.delete(key) : next.set(key, value); return next; });
+  const selectedUnit = searchParams.get('unit');
+  const setParam = (key, value, options) => setSearchParams(current => { const next = new URLSearchParams(current); if (value) next.set(key, value); else next.delete(key); return next; }, options);
+  const setCatalogFilter = (key, value) => setParam(key, value === 'all' ? null : value);
+  // A aba de dentro fica no endereço: recarregar a página ou mudar um filtro não tira a pessoa de onde ela está.
+  const activeTab = TABS.some(([id]) => id === searchParams.get('tab')) ? searchParams.get('tab') : 'cells';
+  const setActiveTab = (value) => setParam('tab', value === 'cells' ? null : value, { replace: true });
   const linkedDate=searchParams.get('date');
   const validLinkedDate=/^\d{4}-\d{2}-\d{2}$/.test(linkedDate||'')&&!Number.isNaN(Date.parse(`${linkedDate}T12:00:00Z`));
-  const [activeTab, setActiveTab] = useState(['goals', 'links'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'cells');
   const [date, setDate] = useState(validLinkedDate?linkedDate:todayStr());
-  useEffect(()=>{if(searchParams.get('tab')==='goals')setActiveTab('goals');if(validLinkedDate)setDate(linkedDate);},[searchParams,linkedDate,validLinkedDate]);
+  useEffect(()=>{if(validLinkedDate)setDate(linkedDate);},[linkedDate,validLinkedDate]);
 
   // Modais de Célula
   const [cellDialogOpen, setCellDialogOpen] = useState(false);
@@ -154,6 +141,7 @@ export default function CellsAndGoals({ embedded = false }) {
   const [gTarget, setGTarget] = useState('');
   const [gCapacity, setGCapacity] = useState('');
   const [gDate, setGDate] = useState('');
+  const [goalToRemove, setGoalToRemove] = useState(null);
 
   // Cadastro de máquina: MachineDialog
 
@@ -195,7 +183,6 @@ export default function CellsAndGoals({ embedded = false }) {
     queryKey: ['machines-admin-list'],
     queryFn: getWorkstations,
   });
-  const machinesWithCapacity = machines.filter((machine) => machineGoals.some((goal) => goal.machine_id === machine.id)).length;
 
   // Equipe por posto: a mesma lista (e o mesmo cache) da tela Operadores, só para quem pode alterá-la.
   const teamQuery = useQuery({
@@ -385,6 +372,7 @@ export default function CellsAndGoals({ embedded = false }) {
     mutationFn: guardMutation(deleteProductionGoal),
     onSuccess: async () => {
       await refreshGoals();
+      setGoalToRemove(null);
       toast.success('Meta diária removida com sucesso');
     },
     onError: (err) => toast.error(`Erro ao remover meta: ${friendlyErrorMessage(err)}`),
@@ -516,13 +504,8 @@ export default function CellsAndGoals({ embedded = false }) {
     setDate(format(d, 'yyyy-MM-dd'));
   };
 
-  const formattedDate = useMemo(() => {
-    try {
-      return format(parseISO(date), "EEEE, dd 'de' MMMM", { locale: ptBR });
-    } catch {
-      return date;
-    }
-  }, [date]);
+  const isToday = date === todayStr();
+  const weekday = format(parseISO(date), 'EEEE', { locale: ptBR });
 
   // ─── FILTROS DE LISTAGENS ──────────────────────────────────────────────────
 
@@ -562,652 +545,184 @@ export default function CellsAndGoals({ embedded = false }) {
   }, [cells, machines, cellSearch, machineSearch, cellStatusFilter, selectedCell]);
 
   const orphanMachines = useMemo(() => {
+    // Sem o cadastro de células em mãos (carregando ou com erro), todo posto pareceria órfão.
+    if (cellsLoading || cellsError) return [];
     const cellKeys = new Set(cells.map((c) => getCanonicalCellKey(c.name)));
     return machines.filter(
       (machine) =>
         machine.cell_name &&
         !cellKeys.has(getCanonicalCellKey(machine.cell_name)),
     );
-  }, [cells, machines]);
+  }, [cells, machines, cellsLoading, cellsError]);
 
   const machineName = useMemo(() => new Map(machines.map((machine) => [machine.id, machine.name])), [machines]);
   // Vínculos de operários por célula
   const operatorsByCell = useMemo(() => {
-    return groupOperatorsByCells(operators.filter(operator => selectedShift === 'all' || operator.shift === selectedShift), activeCells.filter(cell => selectedCell === 'all' || cell.id === selectedCell || cell.name === selectedCell));
+    const groups = groupOperatorsByCells(operators.filter(operator => selectedShift === 'all' || operator.shift === selectedShift), activeCells);
+    if (selectedCell === 'all') return groups;
+    // Agrupa com todas as células antes de recortar: quem é de outra célula não pode aparecer como sem célula.
+    return Object.fromEntries(activeCells.filter(cell => cell.id === selectedCell || cell.name === selectedCell).map(cell => [cell.name, groups[cell.name]]));
   }, [activeCells, operators, selectedCell, selectedShift]);
 
-  const visibleGoals = effectiveGoals.filter(goal => (selectedCell === 'all' || goal.cell_name === (cells.find(cell => cell.id === selectedCell)?.name || selectedCell)) && (selectedShift === 'all' || goal.shift === selectedShift));
+  const selectedCellName = selectedCell === 'all' ? 'all' : cells.find(cell => cell.id === selectedCell)?.name || selectedCell;
+  const visibleGoals = effectiveGoals.filter(goal => (selectedCell === 'all' || goal.cell_name === selectedCellName) && (selectedShift === 'all' || goal.shift === selectedShift));
+  // Link do planejamento pode pedir uma unidade: a tabela e o número do título seguem o mesmo recorte.
+  const tableGoals = selectedUnit ? visibleGoals.filter(goal => normalizeProductionUnit(goal.metric_unit, null) === normalizeProductionUnit(selectedUnit, null)) : visibleGoals;
   const summaryCells = cells.filter(cell => selectedCell === 'all' || cell.id === selectedCell || cell.name === selectedCell);
-  const goalCellKeys = new Set(visibleGoals.map(goal => cellKey(goal.cell_name || goal.area_name)));
-  const displaySummary = summary && !effectiveGoalsLoading && !cellsLoading && !machinesLoading && !cellsError && !machinesError && !goalsError && !summaryError ? { ...summary, totalCells: summaryCells.length, activeCells: summaryCells.filter(cell => cell.active !== false).length, totalMachines: machines.filter(machine => selectedCell === 'all' || cellKey(machine.cell_name) === cellKey(cells.find(cell => cell.id === selectedCell)?.name || selectedCell)).length, activeGoals: goalCellKeys.size, cellsWithoutGoal: summaryCells.filter(cell => cell.active !== false && !goalCellKeys.has(cellKey(cell.name))).length } : null;
+  const summaryMachines = machines.filter(machine => selectedCell === 'all' || cellKey(machine.cell_name) === cellKey(selectedCellName));
+  const machinesWithCapacity = summaryMachines.filter((machine) => machineGoals.some((goal) => goal.machine_id === machine.id)).length;
+  const displaySummary = summary && !effectiveGoalsLoading && !cellsLoading && !machinesLoading && !cellsError && !machinesError && !goalsError && !summaryError ? { ...summary, totalCells: summaryCells.length, totalMachines: summaryMachines.length, ...cellGoalCounts(summaryCells, { goals: visibleGoals, machines, machineGoals, shift: selectedShift, date }) } : null;
   const queryError =
     cellsError ||
     machinesError ||
     goalsError ||
     summaryError ||
     (activeTab === 'links' && operatorsError);
-  const dateControls = (
-    <div className="cells-date-controls">
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label="Dia anterior"
-        onClick={() => navigateDate(-1)}
-      >
-        <ChevronLeft className="size-5" />
-      </Button>
-      <Input
-        type="date"
-        aria-label="Data das metas"
-        value={date}
-        onChange={(e) => e.target.value && setDate(e.target.value)}
-      />
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label="Próximo dia"
-        onClick={() => navigateDate(1)}
-      >
-        <ChevronRight className="size-5" />
-      </Button>
-      <span className="capitalize text-sm text-muted-foreground">
-        {formattedDate}
-      </span>
-      {date !== todayStr() && (
-        <Button variant="ghost" onClick={() => setDate(todayStr())}>
-          Hoje
-        </Button>
-      )}
+  const filtered = Boolean(cellSearch || machineSearch || cellStatusFilter !== 'all' || selectedCell !== 'all');
+  const clearFilters = () => { setCellSearch(''); setMachineSearch(''); setCellStatusFilter('all'); if (selectedCell !== 'all') setCatalogFilter('cell', 'all'); };
+  const openCellEdit = (cell) => { setEditingCell(cell); setCellDialogOpen(true); };
+  const catalog = {
+    cells: filteredCells, machines, machineGoals, goals: visibleGoals, goalsLoading: effectiveGoalsLoading || Boolean(goalsError), machineSearch, canEdit, shift: selectedShift, date,
+    cellBusy: mutationToggleCellActive.isPending, machineBusy: mutationToggleMachineActive.isPending,
+    onDetail: setDetailCell, onEditCell: openCellEdit, onDeleteCell: openCellDelete, onToggleCell: (cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active }),
+    onNewMachine: openNewMachineDialog, onEditMachine: openEditMachineDialog, onDeleteMachine: openMachineDelete, onToggleMachine: (machine, active) => mutationToggleMachineActive.mutate({ ...machine, active }),
+  };
+  // Só depois de ler as máquinas do cadastro: antes disso todas pareceriam faltar e poderiam ser cadastradas em dobro.
+  const manualImport = !machinesLoading && !machinesError && !cellsLoading && !cellsError && (
+    <ManualReportMachineImport cells={activeCells} machines={machines} canEdit={canEdit} createMachine={guardMutation(createWorkstation)} onCreated={async () => { invalidateMachineQueries(); await refetchMachines(); refetchSummary(); }} />
+  );
+  const viewSwitch = (label) => (
+    <div role="group" aria-label={label} className="cl-segment">
+      <button type="button" aria-label="Lista" aria-pressed={cellView === 'list'} title="Ver em lista" onClick={() => setCellView('list')}><List className="size-4" aria-hidden="true" /></button>
+      <button type="button" aria-label="Cards" aria-pressed={cellView === 'cards'} title="Ver em cartões" onClick={() => setCellView('cards')}><LayoutGrid className="size-4" aria-hidden="true" /></button>
     </div>
   );
 
   return (
-    <div className={cn('cells-goals-page people-admin-cells b3-cells-reference', embedded && 'cells-goals-embedded')}>
-      <header className="cells-page-header">
-        {!embedded && <div className="flex min-w-0 items-center gap-4">
-          <span className="cells-header-icon">
-            <Cog aria-hidden="true" className="size-8" />
-          </span>
-          <div className="min-w-0">
-            <p className="b3-eyebrow">Produção</p><h1>Células, Máquinas e Metas</h1>
-          </div>
-        </div>}
-        <div className="b3-cells-header-controls"><div className="b3-cells-date-filters"><span className="b3-period-label">Dia</span><span className="b3-cells-native-date"><input aria-label="Data dos cadastros e metas" type="date" value={date} onChange={event => event.target.value && setDate(event.target.value)} /><span aria-hidden="true">{date.split('-').reverse().join('/')}</span></span><select aria-label="Filtrar cadastros por turno" value={selectedShift} onChange={event => setCatalogFilter('shift', event.target.value)}><option value="all">Todos os turnos</option>{SHIFTS.map(shift => <option key={shift} value={shift}>{shift}</option>)}</select><select aria-label="Filtrar cadastros por célula" value={selectedCell} onChange={event => setCatalogFilter('cell', event.target.value)}><option value="all">Todas as células</option>{cells.map(cell => <option key={cell.id} value={cell.id}>{cell.name}</option>)}</select></div><div className="cells-header-actions">
-          <Button
-            variant="outline"
-            onClick={() => openNewMachineDialog()}
-            disabled={!canEdit || activeCells.length === 0}
-            className="cells-outline-button"
-          >
-            <Plus className="size-5" /> Nova máquina/posto
-          </Button>
-          <Button
-            onClick={() => {
-              setEditingCell(null);
-              setCellDialogOpen(true);
-            }}
-            disabled={!canEdit}
-            className="cells-primary-button"
-          >
-            <Plus className="size-5" /> Nova Célula
-          </Button>
-        </div></div>
-      </header>
-
-
-      <div
-        className="cells-kpi-grid"
-        aria-label="Indicadores de células, máquinas e metas"
-      >
-        {[
-          ['Total de células', 'totalCells', Boxes, 'blue'],
-          ['Células ativas', 'activeCells', CheckCircle2, 'green'],
-          ['Máquinas e postos', 'totalMachines', Factory, 'slate'],
-          [
-            date === todayStr() ? 'Metas no dia' : 'Metas na data',
-            'activeGoals',
-            Target,
-            'blue',
-          ],
-          [
-            date === todayStr() ? 'Sem meta hoje' : 'Sem meta na data',
-            'cellsWithoutGoal',
-            Target,
-            'amber',
-          ],
-        ].map(([label, key, Icon, tone]) => (
-          <Card key={key} className="cells-kpi-card">
-            <span className={`cells-kpi-icon cells-tone-${tone}`}>
-              <Icon aria-hidden="true" className="size-7" />
-            </span>
-            <div>
-              <p>{label}</p>
-              <strong
-                className={
-                  tone === 'green'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : tone === 'amber'
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : ''
-                }
-              >
-                {summaryLoading || !displaySummary ? '—' : displaySummary[key]}
-              </strong><small className="b3-kpi-caption">{{totalCells:'células produtivas',activeCells:`de ${displaySummary?.totalCells ?? '—'} células`,totalMachines:`${machinesWithCapacity} com capacidade informada`,activeGoals:'células com meta',cellsWithoutGoal:'células sem meta vigente'}[key]}</small>
+    <div className={cn('cells-ledger', embedded && 'cells-ledger-embedded')}>
+      {!embedded && <header className="cl-page-head"><h1>Células, Máquinas e Metas</h1></header>}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="cl-stack">
+        <div className="cl-toolbar">
+          <TabsList aria-label="Gestão de células, metas e vínculos" className="cl-views">
+            {TABS.map(([id, label]) => <TabsTrigger key={id} value={id} className="cl-view">{label}</TabsTrigger>)}
+          </TabsList>
+          <div className="cl-scope">
+            <div className="cl-date" role="group" aria-label="Dia">
+              <Button variant="outline" size="icon" aria-label="Dia anterior" title="Dia anterior" onClick={() => navigateDate(-1)}><ChevronLeft className="size-4" /></Button>
+              <span className="b3-cells-native-date">
+                <input aria-label={activeTab === 'goals' ? 'Data das metas' : 'Data dos cadastros e metas'} type="date" value={date} onChange={event => event.target.value && setDate(event.target.value)} />
+                <span aria-hidden="true">{date.split('-').reverse().join('/')}</span>
+              </span>
+              <Button variant="outline" size="icon" aria-label="Próximo dia" title="Próximo dia" onClick={() => navigateDate(1)}><ChevronRight className="size-4" /></Button>
             </div>
-          </Card>
-        ))}
-      </div>
-      {queryError && (
-        <div
-          role="alert"
-          className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
-        >
-          Não foi possível carregar todos os cadastros: {queryError.message}
-          <Button
-            variant="outline"
-            className="ml-3"
-            onClick={() => queryClient.invalidateQueries()}
-          >
-            Tentar novamente
-          </Button>
+            <p className="cl-weekday"><span>{isToday ? `Hoje, ${weekday}` : weekday}</span>{!isToday && <Button variant="ghost" size="sm" onClick={() => setDate(todayStr())}>Hoje</Button>}</p>
+            <select aria-label="Filtrar cadastros por turno" value={selectedShift} onChange={event => setCatalogFilter('shift', event.target.value)}><option value="all">Todos os turnos</option>{SHIFTS.map(shift => <option key={shift} value={shift}>{shift}</option>)}</select>
+            <select aria-label="Filtrar cadastros por célula" value={selectedCell} onChange={event => setCatalogFilter('cell', event.target.value)}><option value="all">Todas as células</option>{cells.map(cell => <option key={cell.id} value={cell.id}>{cell.name}</option>)}</select>
+          </div>
         </div>
-      )}
 
-      <Tabs
-        value={activeTab}
-        onValueChange={setActiveTab}
-        className="space-y-6"
-      >
-        <TabsList
-          aria-label="Gestão de células, metas e vínculos"
-          className="cells-tabs"
-        >
-          {[
-            ['cells', 'Células e Máquinas', Boxes],
-            ['goals', 'Metas Produtivas', Target],
-            ['links', 'Vínculos', Users],
-          ].map(([id, label, Icon]) => (
-            <TabsTrigger key={id} value={id} className="cells-tab">
-              <Icon aria-hidden="true" className="size-5 shrink-0" />
-              <span>{label}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <CellFigures cells={summaryCells} summary={summaryLoading ? null : displaySummary} withCapacity={machinesWithCapacity} goalsLabel={isToday ? 'Com meta hoje' : 'Com meta na data'} />
 
-        <TabsContent value="cells" className="space-y-5">
-          <ManualReportMachineImport cells={activeCells} machines={machines} canEdit={canEdit} createMachine={guardMutation(createWorkstation)} onCreated={async () => { invalidateMachineQueries(); await refetchMachines(); refetchSummary(); }} />
-          <div className="b3-cells-catalog-filters"><div className="relative"><Search className="cells-search-icon" /><Input aria-label="Pesquisar células" placeholder="Buscar por célula, descrição ou máquina..." value={cellSearch} onChange={event => setCellSearch(event.target.value)} /></div><select aria-label="Filtrar por máquina" value={machineSearch} onChange={event => setMachineSearch(event.target.value)}><option value="">Todas as máquinas</option>{machines.map(machine => <option key={machine.id} value={machine.name}>{machine.name}</option>)}</select><select aria-label="Situação das células" value={cellStatusFilter} onChange={event => setCellStatusFilter(event.target.value)}><option value="all">Todos os status</option><option value="active">Ativas</option><option value="inactive">Inativas</option></select><span role="status">{filteredCells.length} células encontradas</span><div role="group" aria-label="Visualização das células"><Button variant="ghost" size="icon" aria-label="Cards" aria-pressed={cellView === 'cards'} onClick={() => setCellView('cards')}><LayoutGrid className="size-4" /></Button><Button variant="ghost" size="icon" aria-label="Lista" aria-pressed={cellView === 'list'} onClick={() => setCellView('list')}><List className="size-4" /></Button></div></div>
+        {queryError && (
+          <div role="alert" className="cl-note" data-tone="danger">
+            <span>Não foi possível carregar todos os cadastros. {friendlyErrorMessage(queryError)}</span>
+            <Button variant="outline" size="sm" onClick={() => queryClient.invalidateQueries()}>Tentar novamente</Button>
+          </div>
+        )}
+
+        <TabsContent value="cells" className="cl-stack">
+          <div className="cl-bar">
+            <div className="cl-search"><Search aria-hidden="true" /><Input aria-label="Pesquisar células" placeholder="Buscar por célula, descrição ou máquina" value={cellSearch} onChange={event => setCellSearch(event.target.value)} /></div>
+            <select aria-label="Filtrar por máquina" value={machineSearch} onChange={event => setMachineSearch(event.target.value)}><option value="">Todas as máquinas</option>{machines.map(machine => <option key={machine.id} value={machine.name}>{machine.name}</option>)}</select>
+            <select aria-label="Situação das células" value={cellStatusFilter} onChange={event => setCellStatusFilter(event.target.value)}><option value="all">Ativas e inativas</option><option value="active">Ativas</option><option value="inactive">Inativas</option></select>
+            <span role="status" className="cl-count">{!cellsLoading && !machinesLoading && !cellsError && `${filteredCells.length} ${filteredCells.length === 1 ? 'célula' : 'células'}`}</span>
+            {viewSwitch('Visualização das células')}
+            <div className="cl-bar-actions">
+              <Button variant="outline" onClick={() => openNewMachineDialog()} disabled={!canEdit || activeCells.length === 0}><Plus className="size-4" />Nova máquina/posto</Button>
+              <Button onClick={() => openCellEdit(null)} disabled={!canEdit}><Plus className="size-4" />Nova Célula</Button>
+            </div>
+          </div>
+          {!filtered && manualImport}
           {orphanMachines.length > 0 && (
-            <Card className="border-amber-500/30 bg-amber-500/10 p-4">
-              <p className="font-semibold">Postos com célula não encontrada</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Edite o vínculo destes postos para usar uma célula do cadastro
-                atual.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {orphanMachines.map((machine) => (
-                  <Button
-                    key={machine.id}
-                    variant="outline"
-                    disabled={!canEdit}
-                    onClick={() => openEditMachineDialog(machine)}
-                  >
-                    {machine.name} · {machine.cell_name}
-                  </Button>
-                ))}
-              </div>
-            </Card>
+            <div className="cl-note" data-tone="warning">
+              <span><strong>Postos com célula não encontrada.</strong> Edite o vínculo destes postos para usar uma célula do cadastro atual.</span>
+              {orphanMachines.map((machine) => (
+                <Button key={machine.id} variant="outline" size="sm" disabled={!canEdit} onClick={() => openEditMachineDialog(machine)}>
+                  {machine.name} ({machine.cell_name})
+                </Button>
+              ))}
+            </div>
           )}
           {cellsLoading || machinesLoading ? (
             <Loading label="Carregando células e postos..." />
-          ) : filteredCells.length === 0 ? (
-            <div className="cells-empty">
-              <Boxes className="size-10" />
+          ) : filteredCells.length === 0 ? (!cellsError && (
+            <div className="cl-empty">
               <h2>Nenhuma célula encontrada</h2>
-              <p>
-                Cadastre uma célula ou limpe os filtros para ver os cadastros.
-              </p>
-              {(cellSearch || machineSearch || cellStatusFilter !== 'all') && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setCellSearch('');
-                    setMachineSearch('');
-                    setCellStatusFilter('all');
-                  }}
-                >
-                  Limpar filtros
-                </Button>
-              )}
+              <p>{filtered ? 'Nenhum cadastro corresponde aos filtros escolhidos.' : 'Cadastre a primeira célula para organizar as máquinas e as metas do setor.'}</p>
+              {filtered
+                ? <Button variant="outline" onClick={clearFilters}>Limpar filtros</Button>
+                : canEdit && <Button variant="outline" onClick={() => openCellEdit(null)}><Plus className="size-4" />Cadastrar célula</Button>}
             </div>
-          ) : cellView === 'list' ? (
-            <CellsCatalogReference cells={filteredCells} machines={machines} operators={operators} canEditTeam={canEditTeam} openCell={openCell} machineGoals={machineGoals} goals={visibleGoals} goalsLoading={effectiveGoalsLoading || Boolean(goalsError)} machineSearch={machineSearch} shift={selectedShift} canEdit={canEdit} onDetail={setDetailCell} onEditCell={cell => { setEditingCell(cell); setCellDialogOpen(true); }} onDeleteCell={openCellDelete} onToggleCell={(cell, active) => mutationToggleCellActive.mutate({ id: cell.id, active })} cellBusy={mutationToggleCellActive.isPending} onNewMachine={openNewMachineDialog} onEditMachine={openEditMachineDialog} onDeleteMachine={openMachineDelete} onToggleMachine={(machine, active) => mutationToggleMachineActive.mutate({ ...machine, active })} machineBusy={mutationToggleMachineActive.isPending} />
+          )) : cellView === 'list' ? (
+            <CellsCatalogReference {...catalog} operators={operators} canEditTeam={canEditTeam} openCell={openCell} />
           ) : (
-            <div className="cells-card-grid">
-              {filteredCells.map((c) => {
-                const allMachines = machines.filter(
-                  (m) => cellKey(m.cell_name) === cellKey(c.name),
-                );
-                const query = machineSearch.trim().toLowerCase();
-                const shownMachines = allMachines.filter(
-                  (m) =>
-                    !query ||
-                    [m.name, m.station_name, m.metric_unit].some((v) =>
-                      String(v || '')
-                        .toLowerCase()
-                        .includes(query),
-                    ),
-                );
-                const cellGoals = visibleGoals.filter(
-                  (g) =>
-                    cellKey(g.cell_name || g.area_name) === cellKey(c.name),
-                );
-                return (
-                  <Card
-                    key={c.id}
-                    className="cells-catalog-card"
-                    data-testid="cell-card"
-                    aria-label={`Célula ${c.name}`}
-                  >
-                    <div className="cells-card-heading">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <CellIcon
-                          cell={c.name}
-                          className="size-12 rounded-full"
-                          iconClassName="size-6"
-                        />
-                        <div className="min-w-0">
-                          <h2>{c.name}</h2>
-                          {c.description && (
-                            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                              {c.description}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <Status active={c.active !== false} />
-                    </div>
-                    <div className="cells-card-stats">
-                      <div>
-                        <span>Postos</span>
-                        <strong>{allMachines.length}</strong>
-                      </div>
-                      <div>
-                        <span>
-                          {date === todayStr() ? 'Metas hoje' : 'Metas na data'}
-                        </span>
-                        <strong>
-                          {effectiveGoalsLoading ? '—' : cellGoals.length}
-                        </strong>
-                      </div>
-                      <div>
-                        <span>Horas por turno</span>
-                        <div className="cells-shift-hours">
-                          {SHIFTS.map((shift, i) => (
-                            <span
-                              key={shift}
-                              aria-label={`${shift}: ${fmt(c[`hoursShift${i + 1}`] ?? 8)} horas`}
-                            >
-                              {i + 1}º · {hoursFromCapacity(c) && !c[`hoursShift${i + 1}`] ? 'inativo' : `${fmt(c[`hoursShift${i + 1}`] ?? 8)}h`}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="cells-machine-list">
-                      <div className="cells-machine-heading">
-                        <span>
-                          <Factory className="size-5" aria-hidden="true" />{' '}
-                          Máquinas e postos
-                        </span>
-                        <Button
-                          variant="ghost"
-                          disabled={!canEdit}
-                          onClick={() => openNewMachineDialog(c.name)}
-                          aria-label={`Adicionar máquina em ${c.name}`}
-                        >
-                          <Plus className="size-4" /> Máquina/Posto
-                        </Button>
-                      </div>
-                      <div className="cells-machine-rows">
-                        {!shownMachines.length ? (
-                          <div className="cells-empty-machine">
-                            <Factory className="size-7" />
-                            <p>
-                              {allMachines.length
-                                ? 'Nenhuma máquina ou posto corresponde à busca'
-                                : 'Nenhuma máquina ou posto nesta célula'}
-                            </p>
-                          </div>
-                        ) : (
-                          shownMachines.map((machine) => (
-                            <div key={machine.id} className="cells-machine-row">
-                              <div className="min-w-0 flex-1">
-                                <h3 title={machine.name}>{machine.name}</h3>
-                                <p title={machine.station_name || undefined}>
-                                  {machine.station_name ? `Posto ${machine.station_name} · ` : ''}
-                                  {(() => {
-                                    const cap = machineCapacity(machine, c, machineGoals);
-                                    const unit = getUnitLabel(normalizeProductionUnit(machine.metric_unit || 'peças'));
-                                    return cap.configured
-                                      ? `Real ${fmtNumber(cap.perHour.capacity)}/h · nominal ${fmtNumber(cap.perHour.nominal)}/h · meta ${fmtNumber(cap.perHour.target)}/h ${unit}`
-                                      : `${unit} · capacidade não informada`;
-                                  })()}
-                                </p>
-                              </div>
-                              <Status
-                                active={machine.active !== false}
-                                machine
-                              />
-                              <Switch
-                                className="cells-switch"
-                                aria-label={`Máquina ${machine.name} ativa em ${c.name}`}
-                                checked={machine.active !== false}
-                                disabled={!canEdit || mutationToggleMachineActive.isPending}
-                                onCheckedChange={(checked) =>
-                                  mutationToggleMachineActive.mutate({
-                                    ...machine,
-                                    active: checked,
-                                  })
-                                }
-                              />
-                              <IconAction disabled={!canEdit}
-                                label={`Editar máquina ${machine.name} em ${c.name}`}
-                                onClick={() => openEditMachineDialog(machine)}
-                              >
-                                <Pencil className="size-4" />
-                              </IconAction>
-                              <IconAction disabled={!canEdit}
-                                label={`Excluir máquina ${machine.name} em ${c.name}`}
-                                destructive
-                                onClick={() => openMachineDelete(machine)}
-                              >
-                                <Trash2 className="size-4" />
-                              </IconAction>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                    <footer className="cells-card-footer">
-                      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Switch
-                          className="cells-switch"
-                          aria-label={`Célula ${c.name} ativa`}
-                          checked={c.active !== false}
-                          disabled={!canEdit || mutationToggleCellActive.isPending}
-                          onCheckedChange={(checked) =>
-                            mutationToggleCellActive.mutate({
-                              id: c.id,
-                              active: checked,
-                            })
-                          }
-                        />
-                        {c.active !== false ? 'Ativa' : 'Inativa'}
-                      </label>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          className="cells-details-button"
-                          onClick={() => setDetailCell(c)}
-                          aria-label={`Detalhes de ${c.name}`}
-                        >
-                          Detalhes <ChevronRight className="size-4" />
-                        </Button>
-                        <IconAction disabled={!canEdit}
-                          label={`Editar célula ${c.name}`}
-                          onClick={() => {
-                            setEditingCell(c);
-                            setCellDialogOpen(true);
-                          }}
-                        >
-                          <Pencil className="size-5" />
-                        </IconAction>
-                        <IconAction disabled={!canEdit}
-                          label={`Excluir célula ${c.name}`}
-                          destructive
-                          onClick={() => openCellDelete(c)}
-                        >
-                          <Trash2 className="size-5" />
-                        </IconAction>
-                      </div>
-                    </footer>
-                  </Card>
-                );
-              })}
-            </div>
+            <CellCards {...catalog} goalsLabel={isToday ? 'Metas hoje' : 'Metas na data'} />
           )}
+          {filtered && manualImport}
         </TabsContent>
 
-        <TabsContent value="goals" className="space-y-5">
-          {(searchParams.get('cell')||searchParams.get('shift')||searchParams.get('unit'))&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100"><span>Metas do recorte de planejamento · {cells.find(c=>c.id===searchParams.get('cell'))?.name||searchParams.get('cell')||'Todas as células'} · {searchParams.get('shift')||'Todos os turnos'} · {getUnitLabel(searchParams.get('unit'))}</span><Button size="sm" variant="outline" onClick={()=>setSearchParams(current=>{const next=new URLSearchParams(current);for(const key of ['cell','shift','unit'])next.delete(key);return next;})}>Mostrar todas as metas</Button></div>}
-          <DailyGoalEditor
-            date={date}
-            activeCells={activeCells.filter(cell => selectedCell === 'all' || cell.id === selectedCell || cell.name === selectedCell)}
-            onSaved={refreshGoals}
-            headerActions={dateControls}
-            appearance="management"
-          />
-          <MachineGoalEditor canEdit={canEdit} />
-          <Card className="cells-goals-table-card">
-            <header className="cells-section-heading">
-              <DailyTableTitle type="matrix">
-                Metas vigentes na data ({visibleGoals.length})
-              </DailyTableTitle>
-              <p>
-                Permanecem vigentes até uma nova revisão da mesma célula e
-                turno, inclusive quando a unidade muda.
-              </p>
-            </header>
-            {effectiveGoalsLoading ? (
-              <Loading label="Carregando metas..." />
-            ) : !visibleGoals.length ? (
-              <div className="cells-empty">
-                <Target className="size-9" />
-                <p>
-                  Nenhuma meta vigente para a data selecionada. Cadastre a
-                  primeira meta acima.
-                </p>
-              </div>
-            ) : (
-              <div
-                className="cells-table-scroll"
-                tabIndex={0}
-                role="region"
-                aria-label="Metas vigentes, tabela com rolagem horizontal"
-              >
-                <table className="cells-goals-table">
-                  <thead>
-                    <tr>
-                      {[
-                        'Célula / produto',
-                        'Turno',
-                        'Unidade',
-                        'Capacidade',
-                        'Meta',
-                        'Uso da capacidade',
-                        'Vigente desde',
-                        'Ações',
-                      ].map((label) => (
-                        <th key={label} scope="col">
-                          {label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleGoals.filter(g=>(!searchParams.get('cell')||g.cell_name===(cells.find(c=>c.id===searchParams.get('cell'))?.name||searchParams.get('cell'))) && (!searchParams.get('shift')||g.shift===searchParams.get('shift')) && (!searchParams.get('unit')||normalizeProductionUnit(g.metric_unit,null)===normalizeProductionUnit(searchParams.get('unit'),null))).map((g) => {
-                      const pct =
-                        g.capacity > 0
-                          ? Math.round((g.target / g.capacity) * 100)
-                          : null;
-                      return (
-                        <tr key={`${g.id}-${g.effective_date}`}>
-                          <th scope="row">
-                            <CellLabel cell={g.cell_name || g.area_name} />
-                          </th>
-                          <td>
-                            <ShiftLabel shift={g.shift} clock />
-                          </td>
-                          <td>
-                            <UnitBadge>
-                              {g.metric_unit_label ||
-                                getUnitLabel(
-                                  normalizeProductionUnit(g.metric_unit),
-                                )}
-                            </UnitBadge>
-                          </td>
-                          <td className="text-muted-foreground tabular-nums">
-                            {fmt(g.capacity)}
-                          </td>
-                          <td className="cells-target-number">
-                            {fmt(g.target)}
-                          </td>
-                          <td>
-                            <span className="cells-capacity-pill">
-                              {pct == null
-                                ? 'Sem capacidade'
-                                : `${pct}% da cap.`}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap text-muted-foreground">
-                            {String(g.date || g.inherited_from_date || '')
-                              .split('-')
-                              .reverse()
-                              .join('/')}
-                          </td>
-                          <td>
-                            <div className="flex">
-                              <IconAction disabled={!canEdit}
-                                label={`Editar meta de ${g.cell_name || g.area_name}, ${g.shift}`}
-                                onClick={() => openEditGoalDialog(g)}
-                              >
-                                <Pencil className="size-5" />
-                              </IconAction>
-                              <IconAction disabled={!canEdit}
-                                label={`Remover meta de ${g.cell_name || g.area_name}, ${g.shift}`}
-                                destructive
-                                onClick={() => {
-                                  if (
-                                    confirm(
-                                      `Deseja realmente excluir a meta da célula "${g.cell_name || g.area_name}" (${g.shift})?`,
-                                    )
-                                  )
-                                    mutationDeleteGoal.mutate(g);
-                                }}
-                              >
-                                <Trash2 className="size-5" />
-                              </IconAction>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-          <details className="cells-monthly-goals">
-            <summary>
-              <CalendarRange className="size-5" /> Metas e capacidades mensais
-            </summary>
-            <div className="p-4 sm:p-6">
-              <MonthlyGoalsManager />
+        <TabsContent value="goals" className="cl-stack">
+          {(selectedCell !== 'all' || selectedShift !== 'all' || selectedUnit) && (
+            <div className="cl-note" data-tone="info">
+              <span>Mostrando só as metas de {[selectedCell === 'all' ? null : selectedCellName, selectedShift === 'all' ? null : selectedShift, selectedUnit ? getUnitLabel(selectedUnit) : null].filter(Boolean).join(', ')}.</span>
+              <Button size="sm" variant="outline" onClick={() => setSearchParams(current => { const next = new URLSearchParams(current); for (const key of ['cell', 'shift', 'unit']) next.delete(key); return next; })}>Mostrar todas as metas</Button>
             </div>
+          )}
+          <div className="cl-goals-grid">
+            <DailyGoalEditor
+              date={date}
+              activeCells={activeCells.filter(cell => selectedCell === 'all' || cell.id === selectedCell || cell.name === selectedCell)}
+              onSaved={refreshGoals}
+            />
+            <section className="cl-panel">
+              <header className="cl-panel-head">
+                <h2>Metas vigentes na data ({tableGoals.length})</h2>
+                <p>Permanecem vigentes até uma nova revisão da mesma célula e turno, inclusive quando a unidade muda.</p>
+              </header>
+              {effectiveGoalsLoading ? (
+                <Loading label="Carregando metas..." />
+              ) : !tableGoals.length ? (!goalsError && (
+                <p className="cl-well-empty">Nenhuma meta vigente {selectedCell !== 'all' || selectedShift !== 'all' || selectedUnit ? 'neste recorte' : 'para a data selecionada'}. Cadastre a primeira meta no formulário.</p>
+              )) : (
+                <CellGoalsTable goals={tableGoals} canEdit={canEdit} onEdit={openEditGoalDialog} onRemove={setGoalToRemove} />
+              )}
+              {displaySummary?.summedCells.length > 0 && <p className="cl-foot">Com a meta somada das máquinas, em Metas por máquina: {displaySummary.summedCells.join(', ')}.</p>}
+            </section>
+          </div>
+          <MachineGoalEditor canEdit={canEdit} date={date} cellName={selectedCellName} shift={selectedShift} />
+          <details className="cl-panel cl-disclosure">
+            <summary><ChevronRight className="cl-chevron size-4" aria-hidden="true" />Metas e capacidades mensais</summary>
+            <div><MonthlyGoalsManager /></div>
           </details>
         </TabsContent>
 
-        <TabsContent value="links" className="space-y-5">
-          <div className="cells-links-banner">
-            <div className="flex items-center gap-4">
-              <span className="cells-header-icon size-12">
-                <Users className="size-6" />
-              </span>
-              <div>
-                <h2>Operadores e turnos</h2>
-                <p>
-                  Para alterar vínculos e turnos, acesse a Gestão de Operadores.
-                </p>
-              </div>
-            </div>
-            <Button asChild className="cells-primary-button">
-              <Link to="/operadores">
-                <ExternalLink className="size-4" /> Acessar Operadores
-              </Link>
-            </Button>
+        <TabsContent value="links" className="cl-stack">
+          <div className="cl-bar">
+            <p className="cl-lead">Para alterar vínculos e turnos, acesse a Gestão de Operadores.</p>
+            {viewSwitch('Visualização dos vínculos')}
+            <Button asChild variant="outline"><Link to="/operadores">Acessar Operadores<ExternalLink className="size-4" /></Link></Button>
           </div>
-          <div role="group" aria-label="Visualização dos vínculos" className="flex justify-end gap-2"><Button size="sm" variant={cellView === 'list' ? 'default' : 'outline'} aria-pressed={cellView === 'list'} onClick={() => setCellView('list')}><List className="size-4" />Lista</Button><Button size="sm" variant={cellView === 'cards' ? 'default' : 'outline'} aria-pressed={cellView === 'cards'} onClick={() => setCellView('cards')}><LayoutGrid className="size-4" />Cards</Button></div>
           {operatorsLoading || cellsLoading ? (
             <Loading label="Carregando operadores..." />
-          ) : !activeCells.length && !operators.length ? (
-            <div className="cells-empty">
-              <Users className="size-9" />
-              <p>Nenhuma célula ou operador cadastrado neste setor.</p>
-            </div>
-          ) : cellView === 'list' ? (
-            <div className="overflow-x-auto rounded-xl border border-border bg-card" role="region" aria-label="Vínculos de operadores por célula" tabIndex={0}><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Célula', 'Operador', 'Posto principal', 'Turno', 'Situação'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{Object.entries(operatorsByCell).flatMap(([cellName, ops]) => ops.length ? ops.map(op => <tr key={`${cellName}-${op.id}`} className="border-t border-border"><td className="p-3"><span className="flex items-center gap-2"><CellIcon cell={cellName} className="size-7 rounded-md" iconClassName="size-3.5" />{cellName}</span></td><td className="p-3"><strong>{op.name}</strong><small className="block text-muted-foreground">{op.corporate_id || op.login_name || 'Sem matrícula'}</small></td><td className="p-3">{machineName.get(op.primary_machine_id) || <span className="text-muted-foreground">Sem posto principal</span>}</td><td className="p-3"><ShiftLabel shift={op.shift} /></td><td className="p-3"><Status active={op.active !== false} /></td></tr>) : [<tr key={cellName} className="border-t border-border"><td className="p-3">{cellName}</td><td colSpan={4} className="p-3 text-muted-foreground">Nenhum operador vinculado.</td></tr>])}</tbody></table></div>
-          ) : (
-            <div className="cells-card-grid">
-              {Object.entries(operatorsByCell).map(([cellName, ops]) => {
-                if (!ops.length && cellName === 'Outros') return null;
-                return (
-                  <Card
-                    key={cellName}
-                    className="cells-links-card"
-                    aria-label={`Vínculos de ${cellName}`}
-                  >
-                    <header>
-                      <div className="flex min-w-0 items-center gap-3">
-                        <CellIcon
-                          cell={cellName}
-                          className="size-11 rounded-full"
-                          iconClassName="size-6"
-                        />
-                        <h2>
-                          {cellName === 'Outros'
-                            ? 'Sem célula vinculada'
-                            : cellName}
-                        </h2>
-                      </div>
-                      <Badge variant="outline">
-                        {ops.length}{' '}
-                        {ops.length === 1 ? 'operador' : 'operadores'}
-                      </Badge>
-                    </header>
-                    <div className="cells-operator-list">
-                      {!ops.length ? (
-                        <div className="cells-empty-operators">
-                          <Users className="size-8" />
-                          <p>Sem operadores vinculados</p>
-                        </div>
-                      ) : (
-                        ops.map((op) => (
-                          <div key={op.id} className="cells-operator-row">
-                            <span
-                              className="cells-operator-avatar"
-                              aria-hidden="true"
-                            >
-                              {initials(op.name)}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <h3 title={op.name}>{op.name}</h3>
-                              <p>
-                                Matrícula: {op.registration || 'Não informada'}
-                              </p>
-                            </div>
-                            <ShiftLabel shift={op.shift || 'Sem turno'} />
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
+          ) : !activeCells.length && !operators.length ? (!queryError && (
+            <div className="cl-empty"><h2>Nenhum vínculo para mostrar</h2><p>Nenhuma célula ou operador cadastrado neste setor.</p></div>
+          )) : (
+            <CellLinks groups={operatorsByCell} machineName={machineName} view={cellView} />
           )}
         </TabsContent>
       </Tabs>
+
+      <PeopleCoverageSummary from={date} compact />
 
       <Dialog
         open={Boolean(detailCell)}
@@ -1215,7 +730,7 @@ export default function CellsAndGoals({ embedded = false }) {
           if (!open) setDetailCell(null);
         }}
       >
-        <DialogContent className="cells-admin-dialog sm:max-w-xl">
+        <DialogContent className="leoflow-design-dialog cells-admin-dialog sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-3">
               <CellIcon cell={detailCell?.name} />
@@ -1227,8 +742,11 @@ export default function CellsAndGoals({ embedded = false }) {
           </DialogHeader>
           {detailCell && (
             <div className="space-y-4 text-sm">
-              <Status active={detailCell.active !== false} />
               <dl className="grid gap-3">
+                <div>
+                  <dt className="text-muted-foreground">Situação</dt>
+                  <dd>{detailCell.active !== false ? 'Ativa' : 'Inativa'}</dd>
+                </div>
                 <div>
                   <dt className="text-muted-foreground">Descrição</dt>
                   <dd>{detailCell.description || 'Não informada'}</dd>
@@ -1257,23 +775,12 @@ export default function CellsAndGoals({ embedded = false }) {
                 ))}
               </div>
               <p>
-                {
-                  machines.filter(
-                    (m) => cellKey(m.cell_name) === cellKey(detailCell.name),
-                  ).length
-                }{' '}
-                postos ·{' '}
-                {
-                  effectiveGoals.filter(
-                    (g) =>
-                      cellKey(g.cell_name || g.area_name) ===
-                      cellKey(detailCell.name),
-                  ).length
-                }{' '}
+                {machines.filter((m) => cellKey(m.cell_name) === cellKey(detailCell.name)).length}{' '}
+                postos e{' '}
+                {effectiveGoals.filter((g) => cellKey(g.cell_name || g.area_name) === cellKey(detailCell.name)).length}{' '}
                 metas vigentes em {date.split('-').reverse().join('/')}
               </p>
               <Button
-                className="cells-primary-button"
                 onClick={() => {
                   setEditingCell(detailCell);
                   setDetailCell(null);
@@ -1287,7 +794,9 @@ export default function CellsAndGoals({ embedded = false }) {
         </DialogContent>
       </Dialog>
 
-      <details className="user-sector-disclosure"><summary>Cobertura da equipe por célula</summary><PeopleCoverageSummary from={date} compact /></details>
+      <GoalRemoveDialog
+        target={canEdit && goalToRemove && { title: `Remover a meta de ${goalToRemove.cell_name || goalToRemove.area_name} no ${goalToRemove.shift}?`, text: `Saem todas as revisões em ${goalToRemove.metric_unit_label || getUnitLabel(normalizeProductionUnit(goalToRemove.metric_unit))} desta célula neste turno, inclusive as de outras datas. Não dá para desfazer.` }}
+        busy={mutationDeleteGoal.isPending} onClose={() => setGoalToRemove(null)} onConfirm={() => mutationDeleteGoal.mutate(goalToRemove)} />
 
       {/* DIÁLOGO MODAL: CADASTRAR/EDITAR CÉLULA */}
       <Dialog open={cellDialogOpen && canEdit} onOpenChange={setCellDialogOpen}>
@@ -1355,10 +864,11 @@ export default function CellsAndGoals({ embedded = false }) {
           <form onSubmit={handleGoalSubmit} className="space-y-4 pt-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-foreground">
+                <Label htmlFor="goal-date" className="text-xs font-bold text-foreground">
                   Data
                 </Label>
                 <Input
+                  id="goal-date"
                   type="date"
                   value={gDate}
                   onChange={(e) => setGDate(e.target.value)}
@@ -1367,11 +877,11 @@ export default function CellsAndGoals({ embedded = false }) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-foreground">
+                <Label htmlFor="goal-shift" className="text-xs font-bold text-foreground">
                   Turno
                 </Label>
                 <Select value={gShift} onValueChange={setGShift}>
-                  <SelectTrigger className="rounded-xl border-border/60 bg-transparent h-10 text-sm">
+                  <SelectTrigger id="goal-shift" className="rounded-xl border-border/60 bg-transparent h-10 text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
@@ -1384,11 +894,11 @@ export default function CellsAndGoals({ embedded = false }) {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-foreground">
+              <Label htmlFor="goal-cell" className="text-xs font-bold text-foreground">
                 Célula
               </Label>
               <Select value={gCell} onValueChange={setGCell}>
-                <SelectTrigger className="rounded-xl border-border/60 bg-transparent h-10 text-sm">
+                <SelectTrigger id="goal-cell" className="rounded-xl border-border/60 bg-transparent h-10 text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -1403,10 +913,11 @@ export default function CellsAndGoals({ embedded = false }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-foreground">
+                <Label htmlFor="goal-target" className="text-xs font-bold text-foreground">
                   Meta de Produção
                 </Label>
                 <Input
+                  id="goal-target"
                   type="number"
                   step="any"
                   value={gTarget}
@@ -1417,10 +928,11 @@ export default function CellsAndGoals({ embedded = false }) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-foreground">
+                <Label htmlFor="goal-capacity" className="text-xs font-bold text-foreground">
                   Capacidade Estimada
                 </Label>
                 <Input
+                  id="goal-capacity"
                   type="number"
                   step="any"
                   value={gCapacity}
@@ -1432,11 +944,11 @@ export default function CellsAndGoals({ embedded = false }) {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-foreground">
+              <Label htmlFor="goal-unit" className="text-xs font-bold text-foreground">
                 Unidade Métrica
               </Label>
               <Select value={gUnit} onValueChange={setGUnit}>
-                <SelectTrigger className="rounded-xl border-border/60 bg-transparent h-10 text-sm">
+                <SelectTrigger id="goal-unit" className="rounded-xl border-border/60 bg-transparent h-10 text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -1473,45 +985,12 @@ export default function CellsAndGoals({ embedded = false }) {
   );
 }
 
+/** O formato da lista já aparece enquanto ela carrega: a tela não pula quando os dados chegam. */
 function Loading({ label }) {
   return (
-    <div role="status" className="cells-empty">
-      <RefreshCw className="size-7 animate-spin text-blue-600" />
+    <div role="status" className="cl-loading">
       <p>{label}</p>
+      {[0, 1, 2, 3, 4].map((row) => <span key={row} aria-hidden="true"><i /><i /><i /></span>)}
     </div>
   );
 }
-function Status({ active, machine = false }) {
-  return (
-    <span
-      className={cn(
-        'cells-status',
-        active ? 'cells-status-active' : 'cells-status-inactive',
-      )}
-    >
-      {!machine && (
-        <span aria-hidden="true" className="size-2 rounded-full bg-current" />
-      )}
-      {machine ? (active ? 'Ativo' : 'Inativo') : active ? 'Ativa' : 'Inativa'}
-    </span>
-  );
-}
-function IconAction({ label, onClick, destructive = false, children, disabled = false }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      disabled={disabled}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        'cells-icon-action',
-        destructive && 'hover:text-destructive hover:bg-destructive/10',
-      )}
-    >
-      {children}
-    </Button>
-  );
-}
-import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
