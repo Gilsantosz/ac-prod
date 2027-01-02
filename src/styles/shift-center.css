@@ -135,6 +135,13 @@
 .lf-shift-handover-action:focus-visible { outline: 2px solid var(--mes-accent); outline-offset: 2px; }
 .lf-shift-handover-action > svg { width: 14px; height: 14px; }
 .lf-shift-handover-action[data-tone="whatsapp"] > svg { color: #1faa53; }
+.lf-handover-share-preview { margin: 0; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--muted) / .35); }
+.lf-handover-share-preview > img { display: block; width: 100%; max-height: min(56dvh, 560px); object-fit: contain; background: #fff; }
+.lf-handover-share-preview > [role="status"] { display: flex; min-height: 220px; align-items: center; justify-content: center; gap: 8px; margin: 0; color: hsl(var(--muted-foreground)); font-size: 13px; }
+.lf-handover-share-preview > figcaption { padding: 9px 12px; border-top: 1px solid hsl(var(--border)); font-size: 12.5px; line-height: 1.45; white-space: pre-line; }
+.lf-handover-share-notice { margin: 0; padding: 9px 12px; border-radius: 8px; background: hsl(var(--muted) / .5); font-size: 13px; line-height: 1.45; }
+.lf-handover-share-notice a { display: inline-flex; align-items: center; gap: 4px; color: hsl(var(--primary)); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.lf-handover-share-notice svg { width: 13px; height: 13px; }
 .lf-handover { display: grid; gap: 14px; color: var(--mes-text); }
 .lf-handover :is(.lf-handover-section, [data-tone]) { --tone: #289df2; --tone-text: #1f6fd1; }
 .lf-handover [data-tone="green"] { --tone: #19bf99; --tone-text: #0e8a6b; }

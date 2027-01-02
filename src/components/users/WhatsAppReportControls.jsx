@@ -17,6 +17,7 @@ import WhatsAppContactDialog from './WhatsAppContactDialog';
 import WhatsAppScheduleForm, { newWhatsAppSchedule, formatScheduledTime, scheduleFrequencyText } from './WhatsAppScheduleForm';
 import WhatsAppScheduleList from './WhatsAppScheduleList';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
+import { whatsappLink } from '@/lib/whatsappLink';
 import '@/styles/whatsapp-schedules.css';
 
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -339,7 +340,7 @@ export default function WhatsAppReportControls({ onManageContacts, onManageGroup
         {preview && <div className="report-preview-actions">
           {previews.some(item => item.id && item.hasProduction) && <Button className="report-primary-action" disabled={busy || sent || !ready} onClick={send}><Send aria-hidden="true"/>{sent ? 'Envio solicitado' : previews.length > 1 ? (activeTypes.length > 1 ? 'Enviar ' + previews.filter(item => item.hasProduction).length + ' mensagens' : 'Enviar para ' + previews.filter(item => item.hasProduction).length + ' contatos') : 'Enviar pelo LeoFlow'}</Button>}
           <Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(preview.text); toast.success('Relatório copiado.'); } catch { toast.error('Não foi possível copiar. Selecione o texto do relatório.'); } }}><Copy aria-hidden="true"/>Copiar relatório</Button>
-          {previews.length === 1 && preview.hasProduction && !preview.id && <a className="report-manual-share" href={'https://wa.me/' + preview.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(preview.text)} target="_blank" rel="noreferrer">Abrir WhatsApp para conferir</a>}
+          {previews.length === 1 && preview.hasProduction && !preview.id && <a className="report-manual-share" href={whatsappLink(preview.text, preview.phone)} target="_blank" rel="noreferrer">Abrir WhatsApp para conferir</a>}
           {!previews.some(item => item.hasProduction) && <Button className="report-primary-action" disabled>{currentLots || reportType === 'production_alerts' ? 'Nenhum conteúdo para enviar' : 'Nenhuma produção para enviar'}</Button>}
           {preview.id && !ready && <p className="report-empty-note">A conexão não está disponível. Atualize a conexão antes de confirmar o envio.</p>}
           {preview.hasProduction && !preview.id && <p className="report-field-help">Para enviar pelo LeoFlow, conecte o WhatsApp e habilite o recebimento do contato. Você pode conferir a mensagem no aplicativo.</p>}

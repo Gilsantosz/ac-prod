@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Mail, MessageCircle, Share2 } from 'lucide-react';
 import { plainAnswerText } from '@/lib/ai/answerText';
+import { whatsappLink } from '@/lib/whatsappLink';
 
 const button = 'inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -29,14 +30,14 @@ export default function AnswerActions({ message }) {
     catch (error) { if (error?.name !== 'AbortError') setOptions(true); }
   };
   // Endereços longos são recusados pelos aplicativos: o texto completo fica no botão Copiar.
-  const short = () => encodeURIComponent(plainAnswerText(message).slice(0, 1800));
+  const shortText = () => plainAnswerText(message).slice(0, 1800);
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1">
       <button type="button" className={button} onClick={copy} aria-label="Copiar resposta">{notice === 'Copiado' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}Copiar</button>
       <button type="button" className={button} onClick={share} aria-label="Compartilhar resposta" aria-expanded={options}><Share2 className="h-3.5 w-3.5" />Compartilhar</button>
       {options && <>
-        <a className={button} target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${short()}`}><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a>
-        <a className={button} href={`mailto:?subject=${encodeURIComponent('Resposta do Copilot Leo Flow')}&body=${short()}`}><Mail className="h-3.5 w-3.5" />E-mail</a>
+        <a className={button} target="_blank" rel="noopener noreferrer" href={whatsappLink(shortText())}><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a>
+        <a className={button} href={`mailto:?subject=${encodeURIComponent('Resposta do Copilot Leo Flow')}&body=${encodeURIComponent(shortText())}`}><Mail className="h-3.5 w-3.5" />E-mail</a>
       </>}
       <span role="status" className="text-xs text-muted-foreground">{notice}</span>
     </div>

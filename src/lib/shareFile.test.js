@@ -20,6 +20,10 @@ describe('Envio de arquivo para outro aplicativo', () => {
     expect(share).toHaveBeenCalledExactlyOnceWith({ files: [file], title: 'Relatório' });
     expect(await sending).toEqual({ outcome: 'shared' });
   });
+  it('com imagem, manda a legenda junto', async () => {
+    const share = device(vi.fn().mockResolvedValue(undefined)); await shareFiles([file], 'Passagem de turno', 'Legenda');
+    expect(share).toHaveBeenCalledExactlyOnceWith({ files: [file], title: 'Passagem de turno', text: 'Legenda' });
+  });
   it('no Android dá uma folga para o aparelho registrar o toque', async () => {
     vi.useFakeTimers(); agent(`${ANDROID} Chrome/159.0.0.0 Mobile Safari/537.36`);
     const share = device(vi.fn().mockResolvedValue(undefined)), sending = shareFiles([file], 'Relatório');

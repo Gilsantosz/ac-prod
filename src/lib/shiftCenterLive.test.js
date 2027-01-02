@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { currentShiftName, defaultShiftFor, formatHours, officialShiftTimes, shiftClock } from './shiftClock';
 import { buildCellPace, paceFor, unitProjection } from './shiftCenterPace';
-import { buildAttentionItems, buildHandoverSummary, buildHandoverText, formatHandoverText } from './shiftCenterAttention';
+import { buildAttentionItems, buildHandoverSummary, buildHandoverText, formatHandoverText, handoverCaption } from './shiftCenterAttention';
 import { handoverPrintHtml } from './shiftHandoverPrint';
 import { DONE_PIECE_STATUSES, summarizeStalledPieces } from './shiftCenter';
 
@@ -128,19 +128,24 @@ describe('atenção agora e passagem de turno', () => {
     ]);
     expect(summary.allClear).toBe(false);
   });
-  it('marca títulos em negrito e a situação com pontos coloridos na mensagem do WhatsApp', () => {
+  it('o texto copiado segue a ordem dos blocos da página e a legenda diz de onde e de quando é', () => {
     const attention = buildAttentionItems({ pace, clock, stalled });
     const summary = buildHandoverSummary({ sectorName: 'LSM', date: '2026-11-17', clock, pace, attention, generatedAt: NINE, unchecked: ['alertas'],
-      units: [{ label: 'Peças', produced: 20, target: 100, attainment: 20, projection: { attainment: 53.3, status: 'off_track' } }] });
-    const message = formatHandoverText(summary, { whatsapp: true });
-    expect(message.split('\n')[0]).toBe('*PASSAGEM DE TURNO* · LSM · 17/11/2026 · 1º Turno (06:00–14:45)');
-    expect(message.split('\n')[1]).toBe('_Gerado às 09:00 · faltam 4 h 45 min de produção_');
-    expect(message).toContain('⚠️ *NÃO CONFERIDO AGORA:* alertas. Confira antes de assumir.');
-    expect(message).toContain('🎯 *METAS*\n🔴 Peças: 20 de 100 (20%) · projeção 53,3%');
-    expect(message).toContain('🔴 Furação: abaixo do ritmo · 20 de 100 peças · precisa de 16,8 peças/h');
-    expect(message).toContain('📌 *PENDÊNCIAS*\n🟡 3 peça(s) sem movimento há mais de 24 h');
-    // O texto de copiar segue simples, sem marcações.
-    expect(formatHandoverText(summary)).not.toMatch(/[*🎯🔴]/u);
+      replacements: { open: 68, delayed: 3 }, units: [{ label: 'Peças', produced: 20, target: 100, attainment: 20, projection: { attainment: 53.3, status: 'off_track' } }],
+      lots: [{ id: 'b1', code: '16153', loaded: true, pieces: 1750, released: { percent: 100, pieces: 1750 }, production: { percent: 97.6 }, separated: { percent: 97.2 }, packed: { percent: 97.2 }, replacement: { pieces: 49, orders: 1 } }] });
+    const text = formatHandoverText(summary);
+    const order = ['NÃO CONFERIDO AGORA: alertas', 'SITUAÇÃO GERAL', 'METAS DO TURNO', 'CÉLULAS QUE PRECISAM DE ATENÇÃO', 'PENDÊNCIAS', 'LOTES ABERTOS'].map(title => text.indexOf(title));
+    expect(order.every(at => at > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(handoverCaption(summary)).toBe('*PASSAGEM DE TURNO* · LSM · 17/11/2026\n*1º Turno* 06:00–14:45 · Gerado às 09:00');
+  });
+  it('com vários dias na tela, a passagem diz o período das metas em vez de só a data de hoje', () => {
+    const summary = buildHandoverSummary({ sectorName: 'LSM', date: '2027-01-02', period: { from: '2026-12-27', to: '2027-01-02' }, clock: null, generatedAt: NINE,
+      units: [{ label: 'Peças', produced: 7501, target: 30000, attainment: 25 }] });
+    expect(formatHandoverText(summary)).toContain('PASSAGEM DE TURNO · LSM · 27/12/2026 a 02/01/2027');
+    expect(formatHandoverText(summary)).toContain('METAS DO PERÍODO\n- Peças: 7.501 de 30.000 (25%)');
+    expect(handoverCaption(summary)).toBe('*PASSAGEM DE TURNO* · LSM · 27/12/2026 a 02/01/2027\nGerado às 09:00');
+    expect(handoverPrintHtml(summary)).toContain('<h2>Metas do período</h2>');
   });
   it('imprime os mesmos blocos com barras e escapa o texto vindo dos cadastros', () => {
     const summary = buildHandoverSummary({ sectorName: 'LSM <b>', date: '2026-11-17', clock, pace, generatedAt: NINE,
