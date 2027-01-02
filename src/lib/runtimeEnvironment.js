@@ -8,7 +8,10 @@ export const LEGACY_PRODUCTION_PROJECT_REF = 'uozuzdfvnufsjsonswag';
 export function isProductionProjectRef(projectRef) {
   return projectRef === PRODUCTION_PROJECT_REF || projectRef === LEGACY_PRODUCTION_PROJECT_REF;
 }
-export const TEST_PROJECT_REF = 'smnsihksrhzbkhcbdjfu';
+// Teste: instância isolada no mesmo servidor da produção desde 02/01/2027 (docs/migracao-hostinger.md, seção 18).
+// Antes era o branch capacity-test (smnsihksrhzbkhcbdjfu) do Supabase gerenciado, já desligado.
+export const TEST_API_HOST = 'teste.189-12-103-2.sslip.io';
+export const TEST_PROJECT_REF = 'teste';
 export const TEST_ENVIRONMENT_STORAGE_KEY = 'ac-prod-runtime-environment';
 export const PRODUCTION_SITE_URL = 'https://leoflow.net/';
 
@@ -17,8 +20,9 @@ export const PRODUCTION_SITE_URL = 'https://leoflow.net/';
 const TEST_PUBLISHABLE_KEY = [
   'sb',
   'publishable',
-  'tlwxkijLdIPChVHTYr1qAQ',
-  'xlEEbkV7',
+  'p_',
+  'FLMgkkrtgQrpHgejFSy',
+  'zDNtn9Mj',
 ].join('_');
 
 const TEST_ENVIRONMENT = Object.freeze({
@@ -27,7 +31,7 @@ const TEST_ENVIRONMENT = Object.freeze({
   label: 'Ambiente de teste isolado',
   lockedByBuild: false,
   projectRef: TEST_PROJECT_REF,
-  supabaseUrl: `https://${TEST_PROJECT_REF}.supabase.co`,
+  supabaseUrl: `https://${TEST_API_HOST}`,
   supabaseAnonKey: TEST_PUBLISHABLE_KEY,
   isTest: true,
 });
