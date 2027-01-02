@@ -2,7 +2,7 @@
 // Nada é enviado ao servidor: o texto de cada página vai para o parser local. Este módulo e o pdfjs
 // só são baixados quando alguém carrega uma pasta (import dinâmico na página Ausências).
 import { getDocument, PDFWorker } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { mergeTimecards, parseTimecardPage } from './timecardParser.js';
+import { markUnreadFiles, mergeTimecards, parseTimecardPage } from './timecardParser.js';
 import { parseBankReport } from './bankReportParser.js';
 
 export const MAX_TIMECARD_FILES = 1500;
@@ -88,6 +88,6 @@ export async function readTimecardFiles(fileList, { onProgress, signal } = {}) {
     worker.destroy();
     port.terminate();
   }
-  const { cards, duplicates } = mergeTimecards(pages);
-  return { cards, duplicates, files };
+  const { cards, duplicates, unread } = mergeTimecards(pages);
+  return { cards, duplicates, files: markUnreadFiles(files, unread) };
 }

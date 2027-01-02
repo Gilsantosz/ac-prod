@@ -160,6 +160,9 @@ export function analyzeTimecard(card) {
   const discount = hasFooterDiscount ? (totals.absence || 0) + (totals.late || 0) : sumDays(card.days, 'absence_late');
   const warnings = [];
   if (!card.totals) warnings.push('O rodapé com os totais não foi encontrado: o saldo do banco de horas fica sem valor.');
+  else if (!bankOnly && balance == null) warnings.push('O saldo do banco de horas não foi lido no rodapé.');
+  if (!bankOnly && card.layout?.fromHeader === false)
+    warnings.push('O cabeçalho da tabela não foi reconhecido: as colunas foram lidas pela posição padrão. Confira os valores.');
   if (bankOnly && card.layout?.totalCheck === 'mismatch')
     warnings.push('A soma das linhas lidas não bate com o Total Geral do relatório: confira se todas as linhas foram lidas.');
   if (bankOnly && totals.bank_previous != null && change != null && balance != null && totals.bank_previous + change !== balance)

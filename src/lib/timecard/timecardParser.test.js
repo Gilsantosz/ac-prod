@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinutes, mergeTimecards, parseDuration, parseTimecardPage } from './timecardParser.js';
+import { formatMinutes, markUnreadFiles, mergeTimecards, parseDuration, parseTimecardPage } from './timecardParser.js';
 import { FULL_DAY, timecardPageItems } from '@/test/fixtures/timecardPage';
 
 const TOTALS = [
@@ -83,5 +83,26 @@ describe('mergeTimecards', () => {
     expect(cards[0].days).toHaveLength(8);
     expect(duplicates).toEqual([{ name: 'MARIA EXEMPLO DA SILVA', code: '900001', source: 'b.pdf' }]);
     expect(cards[1].employee.name).toBe('JOAO TESTE SOUZA');
+  });
+
+  it('tira da carga o cartão sem nenhum dia lido e diz em qual arquivo ele estava', () => {
+    // Sem o cabeçalho da tabela nenhum dia é lido: salvo assim, pareceria um mês sem faltas.
+    const broken = { ...parseTimecardPage(page({ header: false }), { pageNumber: 1 }), source: 'a.pdf' };
+    const good = { ...parseTimecardPage(page(), { pageNumber: 1 }), source: 'b.pdf' };
+    const other = { ...parseTimecardPage(page({ code: '900002', name: 'JOAO TESTE SOUZA' }), { pageNumber: 2 }), source: 'a.pdf' };
+    const missing = { name: 'MARIA EXEMPLO DA SILVA', code: '900001', source: 'a.pdf' };
+    expect(broken.days).toEqual([]);
+    expect(mergeTimecards([broken])).toEqual({ cards: [], duplicates: [], unread: [missing] });
+    // A leitura boa da mesma pessoa em outro arquivo é a que vale.
+    const merged = mergeTimecards([broken, other, good]);
+    expect(merged.cards.map(card => [card.employee.code, card.source])).toEqual([['900001', 'b.pdf'], ['900002', 'a.pdf']]);
+    expect(merged).toMatchObject({ duplicates: [], unread: [missing] });
+    // O saldo do relatório de banco de horas não é trocado por um cartão sem dias.
+    const bank = { ...good, kind: 'bank', days: [], source: 'banco.pdf' };
+    expect(mergeTimecards([bank, broken])).toMatchObject({ cards: [{ kind: 'bank' }], unread: [missing] });
+
+    expect(markUnreadFiles([{ name: 'a.pdf', status: 'ok', cards: 1 }, { name: 'b.pdf', status: 'ok', cards: 1 }], [missing]))
+      .toEqual([expect.objectContaining({ name: 'a.pdf', status: 'error', cards: 0, message: expect.stringMatching(/não foi reconhecida/) }), { name: 'b.pdf', status: 'ok', cards: 1 }]);
+    expect(markUnreadFiles([{ name: 'a.pdf', status: 'ok', cards: 2 }], [missing])[0]).toMatchObject({ status: 'ok', cards: 1, unread: [{ code: '900001' }] });
   });
 });

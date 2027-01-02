@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { compactCards, importKind, importSummary, resultFromImport, saveTimecardImport } from './timecardStore.js';
+import { compactCards, importKind, importSummary, replacementLoss, resultFromImport, saveTimecardImport } from './timecardStore.js';
 import { TIMECARD_COLUMNS } from './timecardParser.js';
 
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', async (importOriginal) => ({ ...(await importOriginal()), getWorkspaceContext: () => ({ id: 'LSM', generation: 1 }) }));
@@ -38,6 +38,18 @@ describe('cargas salvas no sistema', () => {
     expect(args.p_compact.cards[0].days).toHaveLength(1);
     const denied = { rpc: async () => ({ data: null, error: { message: 'HR_COMMAND_DENIED' } }) };
     await expect(saveTimecardImport(result, { client: denied })).rejects.toThrow(/Sem permissão/);
+  });
+
+  it('aponta o que se perde ao trocar a carga atual', () => {
+    const other = { ...card, id: '3', employee: { ...card.employee, code: '3', name: 'CARLA PROVA' } };
+    const later = { ...card, period: { from: '2026-12-16', to: '2027-01-15' } };
+    expect(replacementLoss(null, [card])).toBeNull();
+    expect(replacementLoss([card], [card, other])).toBeNull();
+    // Mês seguinte com as mesmas pessoas e matrícula com zero à esquerda: troca normal.
+    expect(replacementLoss([card], [{ ...later, employee: { ...card.employee, code: '0001' } }])).toBeNull();
+    expect(replacementLoss([card, other], [card])).toMatchObject({ missing: [{ code: '3', name: 'CARLA PROVA' }], losesDays: false, older: false, current: { people: 2 }, next: { people: 1 } });
+    expect(replacementLoss([card], [{ ...bank, employee: card.employee }])).toMatchObject({ missing: [], losesDays: true });
+    expect(replacementLoss([later], [card])).toMatchObject({ missing: [], older: true });
   });
 
   it('converte a carga salva para a tela, com lançamentos e histórico', () => {

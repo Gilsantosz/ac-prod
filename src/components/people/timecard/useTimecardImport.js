@@ -37,6 +37,8 @@ export function useTimecardImport(ownerKey, { persist = false } = {}) {
   const [progress, setProgress] = useState(null);
   const [failure, setFailure] = useState(null);
   const [notice, setNotice] = useState('');
+  // Carga lida que tiraria algo da atual: só é salva depois da confirmação.
+  const [replacement, setReplacement] = useState(null);
   const controllerRef = useRef(null);
   const resultRef = useRef(result);
   resultRef.current = result;
@@ -64,10 +66,37 @@ export function useTimecardImport(ownerKey, { persist = false } = {}) {
   useEffect(() => {
     setFailure(null);
     setNotice('');
+    setReplacement(null);
     setResult(readStored(storageKey));
     if (persist && storageKey) open();
   }, [storageKey, persist, open]);
   useEffect(() => () => controllerRef.current?.abort(), []);
+
+  /** Salva a carga lida como a atual do setor; se falhar, a análise fica neste navegador. */
+  const save = useCallback(async (next, { confirmed = false } = {}) => {
+    try {
+      const { fetchTimecardImports, replacementLoss, resultFromImport, saveTimecardImport } = await store();
+      if (!confirmed) {
+        const current = resultFromImport((await fetchTimecardImports())?.selected);
+        const loss = replacementLoss(current?.cards, next.cards);
+        if (loss) {
+          setReplacement({ next, loss });
+          return null;
+        }
+      }
+      const saved = await saveTimecardImport(next);
+      writeStored(storageKey, null);
+      const reopened = await open(saved.id);
+      if (reopened) return reopened;
+      setResult({ ...next, importId: saved.id, status: 'current', stored: true, savedAt: new Date().toISOString() });
+      return next;
+    } catch (error) {
+      setNotice(`${error.message} A análise ficou só neste navegador.`);
+    }
+    writeStored(storageKey, next);
+    setResult(next);
+    return next;
+  }, [storageKey, open]);
 
   const load = useCallback(async fileList => {
     const files = Array.from(fileList || []);
@@ -77,6 +106,7 @@ export function useTimecardImport(ownerKey, { persist = false } = {}) {
     controllerRef.current = controller;
     setFailure(null);
     setNotice('');
+    setReplacement(null);
     setProgress({ done: 0, total: files.length, current: '' });
     try {
       const { readTimecardFiles } = await import('@/lib/timecard/timecardPdfReader');
@@ -93,17 +123,7 @@ export function useTimecardImport(ownerKey, { persist = false } = {}) {
       const next = { cards: read.cards, files: read.files, duplicates: read.duplicates, loadedAt: new Date().toISOString() };
       if (persist) {
         setProgress({ done: files.length, total: files.length, current: 'Salvando no sistema…' });
-        try {
-          const { saveTimecardImport } = await store();
-          const saved = await saveTimecardImport(next);
-          writeStored(storageKey, null);
-          const reopened = await open(saved.id);
-          if (reopened) return reopened;
-          setResult({ ...next, importId: saved.id, status: 'current', stored: true, savedAt: new Date().toISOString() });
-          return next;
-        } catch (error) {
-          setNotice(`${error.message} A análise ficou só neste navegador.`);
-        }
+        return await save(next);
       }
       writeStored(storageKey, next);
       setResult(next);
@@ -119,7 +139,18 @@ export function useTimecardImport(ownerKey, { persist = false } = {}) {
         setProgress(null);
       }
     }
-  }, [storageKey, persist, open]);
+  }, [storageKey, persist, save]);
+
+  const confirmReplacement = useCallback(async () => {
+    if (!replacement) return;
+    setReplacement(null);
+    setProgress({ done: 1, total: 1, current: 'Salvando no sistema…' });
+    try { await save(replacement.next, { confirmed: true }); } finally { setProgress(null); }
+  }, [replacement, save]);
+  const cancelReplacement = useCallback(() => {
+    setReplacement(null);
+    setNotice('A carga nova não foi salva. A carga atual do setor continua como estava.');
+  }, []);
 
   // Lançamentos em Ausências, cadastros escolhidos à mão e jornada padrão ficam junto da carga (no sistema, se salva).
   const update = useCallback((key, patch) => {
@@ -155,6 +186,7 @@ export function useTimecardImport(ownerKey, { persist = false } = {}) {
   return {
     result, history, progress, failure, notice, loadingSaved, persisted: persist,
     busy: !!progress, load, cancel, clear, open, markLaunched, setLinks, setSettings,
+    replacement: replacement?.loss || null, confirmReplacement, cancelReplacement,
     dismissFailure: () => setFailure(null), dismissNotice: () => setNotice(''),
   };
 }

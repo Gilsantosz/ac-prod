@@ -75,6 +75,11 @@ describe('analyzeTimecard e summarizeTimecards', () => {
     expect(person.warnings[0]).toMatch(/rodapé/);
   });
 
+  it('avisa quando o saldo não foi lido ou as colunas vieram da posição padrão', () => {
+    const person = analyzeTimecard({ ...card('4', 'DIEGO', { balance: null, days: [day({ punches: ['14:30', '19:30', '20:00', '22:30'] })] }), layout: { fromHeader: false } });
+    expect(person.warnings).toEqual([expect.stringMatching(/saldo do banco de horas não foi lido/), expect.stringMatching(/cabeçalho da tabela não foi reconhecido/)]);
+  });
+
   it('agrupa por período, do mais recente para o mais antigo', () => {
     const older = { ...card('1', 'ANA', { balance: 10 }), id: 'a', period: { from: '2026-10-15', to: '2026-11-14' } };
     const newer = card('1', 'ANA', { balance: -10 });

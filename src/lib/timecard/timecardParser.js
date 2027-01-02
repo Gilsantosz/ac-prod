@@ -292,14 +292,19 @@ export function parseTimecardPage(items, { pageWidth = DEFAULT_PAGE_WIDTH, pageN
   return { pageNumber, period: { from, to }, employee, schedules, days, totals, layout: { fromHeader: columns.fromHeader } };
 }
 
+const withoutDays = card => card.kind !== 'bank' && !card.days.length;
+
 /**
  * Junta as páginas do mesmo colaborador e período (cartões longos podem ocupar mais de uma página)
- * e descarta cartões repetidos de arquivos diferentes.
+ * e descarta cartões repetidos de arquivos diferentes. Cartão de ponto sem nenhum dia lido (tabela não
+ * reconhecida) sai em `unread`: salvo, ele pareceria um mês sem faltas nem atrasos.
  */
 export function mergeTimecards(pages) {
   const cards = [];
   const byKey = new Map();
   const duplicates = [];
+  const unread = [];
+  const describe = card => ({ name: card.employee.name, code: card.employee.code, source: card.source });
   for (const page of pages) {
     if (!page) continue;
     const identity = page.employee.code || fold(page.employee.name);
@@ -314,13 +319,16 @@ export function mergeTimecards(pages) {
       previous.pages.push(page.pageNumber);
       continue;
     }
+    // Uma leitura boa vale mais que um cartão sem dias, venha antes ou depois dele.
+    if (previous?.kind === 'bank' && withoutDays(page)) { unread.push(describe(page)); continue; }
+    const replacesUnread = !!previous && withoutDays(previous) && !withoutDays(page);
     // O cartão de ponto (com os dias) vale mais que a linha do mesmo período num relatório só de banco de horas.
-    if (previous && previous.kind === 'bank' && page.kind !== 'bank') {
+    if (replacesUnread || (previous && previous.kind === 'bank' && page.kind !== 'bank')) {
       const card = { ...page, id: key, schedules: { ...page.schedules }, days: [...page.days], pages: [page.pageNumber] };
       delete card.pageNumber;
       cards[cards.indexOf(previous)] = card;
       byKey.set(key, card);
-      duplicates.push({ name: previous.employee.name, code: previous.employee.code, source: previous.source });
+      (replacesUnread ? unread : duplicates).push(describe(previous));
       continue;
     }
     if (previous) { duplicates.push({ name: page.employee.name, code: page.employee.code, source: page.source }); continue; }
@@ -329,5 +337,17 @@ export function mergeTimecards(pages) {
     byKey.set(key, card);
     cards.push(card);
   }
-  return { cards, duplicates };
+  unread.push(...cards.filter(withoutDays).map(describe));
+  return { cards: cards.filter(card => !withoutDays(card)), duplicates, unread };
+}
+
+/** Marca, na lista de arquivos, os cartões de ponto que ficaram de fora por não ter nenhum dia lido. */
+export function markUnreadFiles(files, unread) {
+  return files.map(file => {
+    const people = unread.filter(item => item.source === file.name);
+    if (!people.length) return file;
+    const cards = Math.max(0, (file.cards || 0) - people.length);
+    if (!cards) return { ...file, cards, status: 'error', message: 'A tabela de dias não foi reconhecida; o cartão não entrou na carga' };
+    return { ...file, cards, unread: people.map(({ name, code }) => ({ name, code })) };
+  });
 }

@@ -13,6 +13,7 @@ import { createTimecardReport } from "@/lib/timecard/timecardReport";
 import { WORKDAY_SOURCES, bankDays, buildWorkdays, formatDays, formatDecimalDays, parseWorkday } from "@/lib/timecard/timecardDays";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import TimecardLaunchDialog from "./TimecardLaunchDialog";
+import TimecardReplaceDialog from "./TimecardReplaceDialog";
 const TimecardScheduleDialog = lazy(() => import("./TimecardScheduleDialog"));
 const TimecardCompare = lazy(() => import("./TimecardCompare"));
 import { TIMECARD_KIND_LABELS, fetchTimeBank } from "@/lib/timecard/timecardStore";
@@ -284,8 +285,9 @@ function ReadingState({ progress, onCancel }) {
 }
 
 function FileIssues({ files, duplicates }) {
-  const issues = files.filter((file) => file.status !== "ok" || file.check === "mismatch")
-    .map((file) => (file.check === "mismatch" ? { ...file, message: "a soma das linhas não bate com o Total Geral do relatório; confira se todas as linhas foram lidas" } : file));
+  const issues = files.filter((file) => file.status !== "ok" || file.check === "mismatch" || file.unread?.length)
+    .map((file) => (file.unread?.length ? { ...file, message: `a tabela de dias não foi reconhecida e ficaram fora da carga: ${file.unread.map((item) => titleName(item.name) || item.code).join(", ")}` }
+      : file.check === "mismatch" ? { ...file, message: "a soma das linhas não bate com o Total Geral do relatório; confira se todas as linhas foram lidas" } : file));
   if (!issues.length && !duplicates.length) return null;
   return (
     <details className="timecard-files">
@@ -293,6 +295,20 @@ function FileIssues({ files, duplicates }) {
       <ul>
         {issues.map((file) => <li key={file.name}><strong>{file.name}</strong> · {file.message}</li>)}
         {duplicates.map((item, index) => <li key={`${item.code}-${index}`}><strong>{titleName(item.name) || item.code}</strong> · cartão repetido em {item.source}</li>)}
+      </ul>
+    </details>
+  );
+}
+
+/** Cartões lidos com ressalva: o aviso aparece na tela principal, sem precisar abrir cada cartão. */
+function ReadingWarnings({ people, onOpen }) {
+  const flagged = people.filter((person) => person.warnings.length);
+  if (!flagged.length) return null;
+  return (
+    <details className="timecard-files timecard-reading-warnings" open={flagged.length <= 5}>
+      <summary><AlertTriangle aria-hidden="true" />{flagged.length} cartão(ões) com aviso de leitura: confira antes de usar os números</summary>
+      <ul>
+        {flagged.map((person) => <li key={person.id}><button type="button" className="timecard-person-link" onClick={() => onOpen(person.id)}>{titleName(person.name)}</button> · {person.warnings.join(" ")}</li>)}
       </ul>
     </details>
   );
@@ -358,7 +374,18 @@ export function TimecardEmpty({ onPickFolder, onPickFiles, onDrop, failure, onDi
   );
 }
 
-export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onDrop, userName = "", workspace = null, onShowRecords = () => {}, onOpenRecord = null, openSchedules = false, onSchedulesOpened = () => {} }) {
+export default function TimecardPanel(props) {
+  const { timecard } = props;
+  return (
+    <>
+      <TimecardReplaceDialog loss={timecard.replacement} periodLabel={periodLabel} personLabel={(person) => titleName(person.name) || person.code}
+        onConfirm={timecard.confirmReplacement} onCancel={timecard.cancelReplacement} />
+      <TimecardAnalysis {...props} />
+    </>
+  );
+}
+
+function TimecardAnalysis({ timecard, onPickFolder, onPickFiles, onDrop, userName = "", workspace = null, onShowRecords = () => {}, onOpenRecord = null, openSchedules = false, onSchedulesOpened = () => {} }) {
   const result = timecard.result;
   const periods = useMemo(() => (result?.cards?.length ? buildTimecardPeriods(result.cards) : []), [result]);
   const [periodId, setPeriodId] = useState("");
@@ -487,6 +514,7 @@ export default function TimecardPanel({ timecard, onPickFolder, onPickFiles, onD
         </div>
       )}
       <FileIssues files={files} duplicates={result.duplicates || []} />
+      <ReadingWarnings key={`${result.importId || result.loadedAt}-${period.id}`} people={summary.people} onOpen={setOpenId} />
 
       <section className="timecard-kpis" data-compact={bankOnly || undefined} aria-label="Resumo do cartão de ponto">
         <Kpi tone="slate" icon={Users} label="Colaboradores" value={summary.employees} hint={periodLabel(period)} target="todos no banco de horas" active={shortcut === "all"} onClick={() => goBank("")} />
