@@ -1,0 +1,79 @@
+# Override do AMBIENTE DE TESTE (teste.leoflow.net) no mesmo servidor da produção.
+#
+# Ordem de merge (feita por `LF_INSTANCE=teste leoflow stack render`):
+#   docker-compose.yml (upstream da tag)  +  docker-compose.leoflow.yml (ajustes do kit)  +  ESTE arquivo
+# Sem o overlay do Caddy: a entrada pública do teste é o Caddy da PRODUÇÃO, que entra na rede deste projeto
+# (supabase-teste_default) e encaminha o host de teste para lfteste-envoy:8000 (leoflow-teste route on).
+#
+# Isolamento em relação à produção:
+#  1. Nomes próprios de contêiner (lfteste-*): nada colide com supabase-* e o monitor da produção não vê o teste.
+#  2. Nenhuma porta publicada no host (nem em loopback): só a rede interna do projeto.
+#  3. Limites de CPU e memória: o teste não pode tirar recurso da produção (que tem 4 vCPU e 16 GB).
+#  4. Postgres menor, sem proteção contra o OOM killer (a protegida é a produção) e sem envio de WAL
+#     (o spool do teste tem o arquivo PAUSED fixo: o archive_command só descarta).
+services:
+
+  db:
+    container_name: lfteste-db
+    oom_score_adj: 0
+    shm_size: 256mb
+    mem_limit: 3g
+    cpus: 1.5
+    volumes:
+      # mesmo destino (/wal-spool) do override do kit: este substitui o spool da produção pelo do teste
+      - /opt/leoflow/teste/wal-spool:/wal-spool
+
+  supavisor:
+    container_name: lfteste-pooler
+    ports: !reset []
+    mem_limit: 512m
+    cpus: 0.5
+
+  api-gw:
+    container_name: lfteste-envoy
+    ports: !reset []
+    mem_limit: 256m
+    cpus: 0.5
+
+  studio:
+    container_name: lfteste-studio
+
+  auth:
+    container_name: lfteste-auth
+    mem_limit: 256m
+    cpus: 0.5
+
+  rest:
+    container_name: lfteste-rest
+    mem_limit: 384m
+    cpus: 1
+
+  realtime:
+    container_name: lfteste-realtime
+    mem_limit: 384m
+    cpus: 0.5
+
+  storage:
+    container_name: lfteste-storage
+    mem_limit: 384m
+    cpus: 0.5
+
+  imgproxy:
+    container_name: lfteste-imgproxy
+    mem_limit: 256m
+    cpus: 0.5
+
+  meta:
+    container_name: lfteste-meta
+    mem_limit: 256m
+    cpus: 0.5
+
+  functions:
+    container_name: lfteste-edge-functions
+    mem_limit: 768m
+    cpus: 1
+
+  # O override do kit descreve o Caddy da produção; no teste ele nunca sobe (perfil que ninguém ativa).
+  caddy:
+    container_name: lfteste-caddy
+    profiles: ["nunca"]

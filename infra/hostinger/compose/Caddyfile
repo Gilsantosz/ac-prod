@@ -40,7 +40,9 @@
 	# Só as rotas públicas da API. Fora daqui NADA é exposto: sem Studio, sem /mcp, sem /sso.
 	@supabase_api path /auth/v1/* /rest/v1/* /graphql/v1 /realtime/v1/* /storage/v1/* /functions/v1/*
 	handle @supabase_api {
-		reverse_proxy api-gw:8000 {
+		# nome do CONTÊINER (único no Docker), não o do serviço: o Caddy também entra na rede do ambiente de teste,
+		# onde "api-gw" é o gateway DO TESTE; pelo nome do serviço a produção poderia ser mandada para o teste.
+		reverse_proxy supabase-envoy:8000 {
 			flush_interval -1
 		}
 	}
@@ -49,3 +51,6 @@
 		respond "Not Found" 404
 	}
 }
+
+# Sites extras no mesmo Caddy (hoje: a API do ambiente de teste, gravada por `leoflow-teste route on`).
+import /etc/caddy/sites.caddy

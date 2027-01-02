@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+#: leoflow-teste - AMBIENTE DE TESTE (teste.leoflow.net) no mesmo servidor da produção, isolado dela:
+#: pasta /docker/supabase-teste, rede supabase-teste_default, contêineres lfteste-*, segredos em /etc/leoflow-teste,
+#: sem portas publicadas e com limites de CPU/memória (compose/docker-compose.teste.yml). A entrada pública é o Caddy
+#: da produção, que entra na rede do teste e encaminha o host de teste para lfteste-envoy:8000.
+#:   install               cria a pilha de teste (mesma tag do Supabase da produção), gera segredos PRÓPRIOS, sobe e liga a rota
+#:   kit-apply             instala os modelos do kit na pilha de teste (LF_INSTANCE=teste leoflow kit apply chega aqui)
+#:   route on|off|ensure   rota pública do teste no Caddy da produção (ensure: religa a rede se o Caddy foi recriado)
+#:   status                contêineres do teste, rota e /healthz
+#:   keys                  URL e chaves PÚBLICAS do teste (para src/lib/runtimeEnvironment.js); nunca imprime segredo
+#: Os demais comandos valem para o teste com LF_INSTANCE=teste no job (sql, psql, stack, migrate, functions sync, log...).
+set -euo pipefail
+usage_text() { grep '^#:' "$0" | sed 's/^#: \{0,1\}//'; }
+export LF_INSTANCE=teste
+LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+source "$LF_BIN/lib.sh"
+LF_TAG=teste
+load_leoflow_env
+
+NET=$(basename "$LF_STACK")_default
+GW=$(ct envoy)
+SITES=$LF_PROD_STACK/leoflow/caddy/sites.caddy
+public_ip() { ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src")print $(i+1)}'; }
+teste_domain() {
+  local d=${LF_TESTE_DOMAIN:-$(env_get "$LF_ETC/install.env" LF_API_DOMAIN)}
+  [ -n "$d" ] || d="teste.$(public_ip | tr . -).sslip.io"
+  printf '%s' "$d"
+}
+
+kit_apply() {
+  local d=$LF_STACK/leoflow
+  mkdir -p "$d" "$LF_WORK" "$LF_LOGS" "$LF_SPOOL" "$LF_ETC"
+  chmod 700 "$LF_ETC"
+  # sem envio de WAL no teste: com PAUSED o archive_command da imagem só descarta o segmento
+  touch "$LF_SPOOL/PAUSED"; chown -R 100:101 "$LF_SPOOL"
+  install -m 0644 "$LF_HOME/compose/docker-compose.leoflow.yml" "$d/docker-compose.leoflow.yml"
+  install -m 0644 "$LF_HOME/compose/docker-compose.teste.yml" "$d/docker-compose.teste.yml"
+  install -m 0644 "$LF_HOME/compose/pg_hba.conf" "$d/pg_hba.conf"
+  log "modelos do kit aplicados em $d (instância de teste)"
+}
+
+router_patch() { # mesmo patch do instalador: verify_jwt por função (PUBLIC_FUNCTIONS)
+  local r=$LF_STACK/volumes/functions/main/index.ts
+  grep -q PUBLIC_FUNCTIONS "$r" && return 0
+  grep -q "^const VERIFY_JWT = Deno.env.get('VERIFY_JWT') === 'true'" "$r" || die "roteador de funções mudou: revise o patch"
+  sed -i "/^const VERIFY_JWT = Deno.env.get('VERIFY_JWT') === 'true'/a const PUBLIC_FUNCTIONS = new Set((Deno.env.get('PUBLIC_FUNCTIONS') ?? '').split(',').map((s) => s.trim()).filter(Boolean))" "$r"
+  sed -i "s/if (req.method !== 'OPTIONS' \&\& VERIFY_JWT) {/if (req.method !== 'OPTIONS' \&\& VERIFY_JWT \&\& !PUBLIC_FUNCTIONS.has(service_name)) {/" "$r"
+  [ "$(grep -c PUBLIC_FUNCTIONS "$r")" -ge 2 ] || die "patch do roteador não aplicou"
+}
+
+install_stack() {
+  need_root
+  local src=$LF_HOME/src/supabase head f dom prod_env=$LF_PROD_STACK/.env e
+  [ -d "$src/docker" ] || die "fonte do Supabase ausente em $src (a produção é instalada primeiro)"
+  head=$(git -C "$src" rev-parse HEAD)
+  [ "$head" = "$SUPABASE_DOCKER_COMMIT" ] || die "commit do Supabase ($head) difere do fixado ($SUPABASE_DOCKER_COMMIT)"
+  dom=$(teste_domain)
+  log "instalando o ambiente de teste em $LF_STACK (API: https://$dom)"
+  mkdir -p "$LF_STACK"
+  rsync -a --exclude '/.env' --exclude '/functions.env' --exclude '/docker-compose.yaml' --exclude '/leoflow/' \
+        --exclude '/volumes/db/data/' --exclude '/volumes/storage/' --exclude '/volumes/functions/' "$src/docker/" "$LF_STACK/"
+  [ -d "$LF_STACK/volumes/functions" ] || cp -a "$src/docker/volumes/functions" "$LF_STACK/volumes/functions"
+  mkdir -p "$LF_STACK/volumes/db/data" "$LF_STACK/volumes/storage"
+  find "$LF_STACK/volumes" \( -path "$LF_STACK/volumes/db/data" -o -path "$LF_STACK/volumes/storage" \) -prune -o -exec chmod go+rX {} +
+  kit_apply
+
+  f=$LF_STACK/.env
+  if [ ! -f "$f" ]; then
+    [ -z "$(ls -A "$LF_STACK/volumes/db/data" 2>/dev/null)" ] || die "há dados do Postgres de teste mas não há .env: NÃO regenero segredos"
+    (umask 077; cp "$LF_STACK/.env.example" "$f")
+    ( cd "$LF_STACK" && sh utils/generate-keys.sh --update-env >/dev/null && sh utils/add-new-auth-keys.sh --update-env >/dev/null )
+    rm -f "$LF_STACK"/.env.old "$LF_STACK"/docker-compose.yml.old
+    chmod 600 "$f"
+    log "segredos PRÓPRIOS do teste gerados (nenhum é compartilhado com a produção)"
+  else
+    log ".env do teste já existe: mantido"
+  fi
+  env_set "$f" SUPABASE_PUBLIC_URL "https://$dom"
+  env_set "$f" API_EXTERNAL_URL "https://$dom/auth/v1"
+  env_set "$f" SITE_URL "${LF_TESTE_SITE_URL:-https://teste.leoflow.net}"
+  env_set "$f" ADDITIONAL_REDIRECT_URLS "${LF_TESTE_REDIRECT_URLS:-https://teste.leoflow.net/**,http://localhost:5173/**}"
+  env_set "$f" PROXY_DOMAIN "\"$dom\""
+  env_set "$f" ACME_EMAIL ""
+  env_set "$f" PGRST_DB_SCHEMAS "public,graphql_public"
+  env_set "$f" FUNCTIONS_VERIFY_JWT "true"
+  env_set "$f" PUBLIC_FUNCTIONS "$(env_get "$prod_env" PUBLIC_FUNCTIONS)"
+  env_set "$f" DISABLE_SIGNUP "$(env_get "$prod_env" DISABLE_SIGNUP)"
+  env_set "$f" ENABLE_PHONE_SIGNUP "false"
+  env_set "$f" ENABLE_PHONE_AUTOCONFIRM "false"
+  env_set "$f" ENABLE_ANONYMOUS_USERS "false"
+  env_set "$f" COMPOSE_FILE "docker-compose.yaml"
+  # Postgres pequeno (o servidor é da produção): 768 MB de shared_buffers, 100 conexões, pool do PostgREST de 10
+  for e in PG_SHARED_BUFFERS=768MB PG_EFFECTIVE_CACHE_SIZE=2GB PG_WORK_MEM=8MB PG_MAINTENANCE_WORK_MEM=256MB \
+           PG_MAX_CONNECTIONS=100 PGRST_DB_POOL=10; do
+    [ -n "$(env_get "$f" "${e%%=*}")" ] || env_set "$f" "${e%%=*}" "${e#*=}"
+  done
+  router_patch
+  [ -f "$LF_STACK/functions.env" ] || install -m 0600 /dev/null "$LF_STACK/functions.env"
+  grep -q '^ALLOWED_ORIGINS=' "$LF_STACK/functions.env" || env_set "$LF_STACK/functions.env" ALLOWED_ORIGINS "https://teste.leoflow.net,http://localhost:5173"
+  env_set "$LF_ETC/install.env" LF_API_DOMAIN "$dom"
+  chmod 600 "$LF_ETC/install.env"
+
+  "$LF_BIN/leoflow" stack render
+  compose pull --quiet || true
+  compose up -d --remove-orphans
+  "$LF_BIN/leoflow" stack wait || warn "pilha de teste ainda não 100% saudável; confira: LF_INSTANCE=teste leoflow stack ps"
+  for e in "pg_stat_statements with schema extensions" "pg_trgm with schema extensions" "pgcrypto with schema extensions" \
+           "\"uuid-ossp\" with schema extensions" "pg_cron" "pg_net" "pgmq" "supabase_vault"; do
+    psql_new -qc "create extension if not exists $e" >/dev/null 2>&1 || warn "extensão $e não criada agora"
+  done
+  route_on
+  mkdir -p "$LF_VAR"; date -u +%FT%TZ >"$LF_VAR/INSTALL_OK"
+  log "ambiente de teste instalado: https://$dom (próximo: LF_INSTANCE=teste leoflow migrate ...)"
+}
+
+caddy_ok() { docker exec "$LF_PROD_CADDY" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; }
+caddy_reload() { docker exec "$LF_PROD_CADDY" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; }
+net_connected() { local n; n=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$LF_PROD_CADDY" 2>/dev/null || true); [[ " $n " == *" $NET "* ]]; }
+sites_off() { printf '%s\n' '# sem sites extras (leoflow-teste route on grava aqui a API do ambiente de teste)'; }
+
+route_on() {
+  local dom old
+  dom=$(teste_domain)
+  [ -f "$SITES" ] || die "$SITES ausente: rode 'leoflow kit apply' na produção (kit novo) antes"
+  grep -q 'supabase-envoy:8000' "$LF_PROD_STACK/leoflow/caddy/Caddyfile" ||
+    die "o Caddyfile da produção ainda usa 'api-gw': com a rede do teste ligada a produção poderia ir para o teste. Atualize o kit."
+  docker network inspect "$NET" >/dev/null 2>&1 || die "rede $NET não existe (a pilha de teste está de pé?)"
+  net_connected || docker network connect "$NET" "$LF_PROD_CADDY"
+  old=$(cat "$SITES")
+  cat >"$SITES.new" <<EOF
+# API do AMBIENTE DE TESTE (gerado por leoflow-teste route on). Só as rotas públicas, como na produção.
+$dom {
+	log {
+		output file /var/log/caddy/access-teste.log {
+			roll_size 20MiB
+			roll_keep 3
+		}
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-Lf-Admin-Token delete
+				request>headers>Apikey delete
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+	header -Server
+	handle /healthz {
+		respond "ok" 200
+	}
+	@supabase_api path /auth/v1/* /rest/v1/* /graphql/v1 /realtime/v1/* /storage/v1/* /functions/v1/*
+	handle @supabase_api {
+		reverse_proxy $GW:8000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond "Not Found" 404
+	}
+}
+EOF
+  chmod 644 "$SITES.new"; mv "$SITES.new" "$SITES"
+  if ! caddy_ok; then printf '%s\n' "$old" >"$SITES"; die "Caddyfile da produção inválido com a rota do teste: revertido (nada mudou)"; fi
+  caddy_reload || { printf '%s\n' "$old" >"$SITES"; caddy_reload || true; die "o Caddy não recarregou: rota revertida"; }
+  log "rota do teste LIGADA: https://$dom -> $GW:8000 (Caddy da produção na rede $NET)"
+}
+route_off() {
+  sites_off >"$SITES"
+  caddy_reload || warn "o Caddy não recarregou"
+  ! net_connected || docker network disconnect "$NET" "$LF_PROD_CADDY" || true
+  log "rota do teste DESLIGADA"
+}
+route_ensure() { # cron da produção (hosts-fix, a cada 15 min): o Caddy recriado perde a rede extra
+  grep -q "$GW:8000" "$SITES" 2>/dev/null || return 0
+  docker network inspect "$NET" >/dev/null 2>&1 || return 0
+  net_connected && return 0
+  docker network connect "$NET" "$LF_PROD_CADDY" && log "rede $NET religada ao Caddy da produção"
+}
+
+status() {
+  local dom; dom=$(teste_domain)
+  echo "== instalação: $(cat "$LF_VAR/INSTALL_OK" 2>/dev/null || echo 'NÃO instalada')  API: https://$dom"
+  echo "== contêineres"; docker ps -a --filter "name=$LF_CT-" --format '{{.Names}}\t{{.Status}}'
+  echo "== rota no Caddy da produção: $(grep -q "$GW:8000" "$SITES" 2>/dev/null && echo ligada || echo desligada); rede: $(net_connected && echo conectada || echo desconectada)"
+  echo "== /healthz: $(curl -fsS -m 10 "https://$dom/healthz" 2>&1 | head -c 80)"
+  local ids; mapfile -t ids < <(docker ps -q --filter "name=$LF_CT-")
+  echo "== memória (teste)"; [ "${#ids[@]}" -eq 0 ] || docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' "${ids[@]}" 2>/dev/null || true
+}
+keys() {
+  local f=$LF_STACK/.env
+  echo "API_URL=https://$(teste_domain)"
+  echo "SUPABASE_PUBLISHABLE_KEY=$(env_get "$f" SUPABASE_PUBLISHABLE_KEY)"
+}
+
+case ${1:-help} in
+  install)   install_stack ;;
+  kit-apply) kit_apply ;;
+  route)     case ${2:-} in on) route_on ;; off) route_off ;; ensure) route_ensure ;; *) usage_text; exit 2 ;; esac ;;
+  status)    status ;;
+  keys)      keys ;;
+  help|-h|--help) usage_text ;;
+  *) usage_text; exit 2 ;;
+esac

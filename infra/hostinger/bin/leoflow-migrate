@@ -237,7 +237,7 @@ copy_managed() {
 restore() {
   MIG_RESTORE_ROLE=${MIG_RESTORE_ROLE-postgres}   # objetos ficam do papel postgres (como na origem), não do superusuário
   [ -d "$DUMP" ] || die "sem dump em $DUMP (rode: leoflow migrate dump)"
-  t_start; local lf errs spool=$LF_HOME/wal-spool; lf=$LF_LOGS/restore-$(date +%Y%m%d-%H%M%S).log
+  t_start; local lf errs spool=$LF_SPOOL; lf=$LF_LOGS/restore-$(date +%Y%m%d-%H%M%S).log
   # Pausa o arquivamento de WAL durante a carga (o archive_command da linha de comando ignora ALTER SYSTEM; ele
   # obedece ao arquivo PAUSED). O PITR só vale a partir do `backup base` feito DEPOIS da migração.
   mkdir -p "$spool"; touch "$spool/PAUSED"
@@ -246,7 +246,8 @@ restore() {
   DST_PGOPTIONS="-c maintenance_work_mem=1GB -c synchronous_commit=off -c session_replication_role=replica -c timezone=UTC" \
     dst pg_restore -d postgres -j "$JOBS" --no-owner ${MIG_RESTORE_ROLE:+--role="$MIG_RESTORE_ROLE"} "$LF_WORKC/dump" >"$lf" 2>&1
   set -e
-  rm -f "$spool/PAUSED"
+  # teste: sem envio de WAL (não há R2 nem wal-ship para ela); o PAUSED fica e o archive_command só descarta
+  [ "$LF_INSTANCE" = teste ] || rm -f "$spool/PAUSED"
   errs=$(grep -c '^pg_restore: error' "$lf" || true)
   log "pg_restore terminou com $errs erro(s) registrados; distintos:"
   grep '^pg_restore: error' "$lf" | sed 's/^pg_restore: error: //' | cut -c1-200 | sort | uniq -c | sort -rn | head -25 >&2 || true
@@ -381,7 +382,7 @@ src_rclone() { # remote SRC por variáveis de ambiente; remote DST = Storage S3 
   [ -z "${SRC_S3_SESSION_TOKEN:-}" ] || export RCLONE_CONFIG_SRC_SESSION_TOKEN=$SRC_S3_SESSION_TOKEN
   local k sk reg; k=$(env_get "$LF_STACK/.env" S3_PROTOCOL_ACCESS_KEY_ID); sk=$(env_get "$LF_STACK/.env" S3_PROTOCOL_ACCESS_KEY_SECRET); reg=$(env_get "$LF_STACK/.env" REGION)
   export RCLONE_CONFIG_DST_TYPE=s3 RCLONE_CONFIG_DST_PROVIDER=Other RCLONE_CONFIG_DST_ACCESS_KEY_ID=$k RCLONE_CONFIG_DST_SECRET_ACCESS_KEY=$sk \
-         RCLONE_CONFIG_DST_ENDPOINT=http://127.0.0.1:8000/storage/v1/s3 RCLONE_CONFIG_DST_REGION=$reg RCLONE_CONFIG_DST_NO_CHECK_BUCKET=true
+         RCLONE_CONFIG_DST_ENDPOINT=$LF_API_LOCAL/storage/v1/s3 RCLONE_CONFIG_DST_REGION=$reg RCLONE_CONFIG_DST_NO_CHECK_BUCKET=true
 }
 # Limites por bucket (tipos permitidos, tamanho) valem também para a service_role: um objeto antigo, anterior a uma restrição,
 # seria recusado no upload. Durante a cópia o DESTINO fica sem limites; no fim eles são recopiados da ORIGEM.
@@ -474,7 +475,7 @@ lf_obj_copy() { # lf_obj_copy <pasta> <linha tsv>  (stdout: id copiado; stderr: 
     echo "DOWNLOAD $id $path" >&2; rm -f "$f"; return 0; fi
   got=$(stat -c %s "$f"); if [ -n "$sz" ] && [ "$got" != "$sz" ]; then echo "TAMANHO $id $path ($got != $sz)" >&2; rm -f "$f"; return 0; fi
   if curl -fsS -m 600 --retry 3 -K "$d/dst.cfg" -H "x-upsert: true" -H "Content-Type: ${mt:-application/octet-stream}" ${cc:+-H "cache-control: $cc"} \
-       --data-binary "@$f" -o /dev/null "http://127.0.0.1:8000/storage/v1/object/$path" 2>/dev/null; then echo "$id"; else echo "UPLOAD $id $path" >&2; fi
+       --data-binary "@$f" -o /dev/null "$LF_API_LOCAL/storage/v1/object/$path" 2>/dev/null; then echo "$id"; else echo "UPLOAD $id $path" >&2; fi
   rm -f "$f"
 }
 # O upload pela API troca version/eTag e pode apagar o dono (owner/owner_id): recopia da origem o que não depende do arquivo.
@@ -558,19 +559,19 @@ cron_enable() {
   missing=$(dq -c "select coalesce(string_agg(x::text, ','), '') from unnest(string_to_array('$ids', ',')::bigint[]) x where not exists (select 1 from cron.job j where j.jobid = x)")
   [ -z "$missing" ] || die "jobs inexistentes no destino: $missing"
   dx -c "select cron.alter_job(jobid, active := true) from cron.job where jobid = any(string_to_array('$ids', ',')::bigint[])" >/dev/null
-  date -u +%FT%TZ >/var/lib/leoflow/CUTOVER_DONE
+  mkdir -p "$LF_VAR"; date -u +%FT%TZ >"$LF_VAR/CUTOVER_DONE"
   log "cron ligado no destino: $(dq -c "select count(*) from cron.job where active") jobs ativos; marcador CUTOVER_DONE gravado"
 }
 
 reset() {
   [ "${CONFIRM_RESET:-}" = YES_ERASE_NEW_SERVER ] || die "defina CONFIRM_RESET=YES_ERASE_NEW_SERVER (apaga TODOS os dados do servidor novo)"
-  [ ! -f /var/lib/leoflow/CUTOVER_DONE ] || die "virada já concluída (marcador CUTOVER_DONE): reset recusado"
+  [ ! -f "$LF_VAR/CUTOVER_DONE" ] || die "virada já concluída (marcador CUTOVER_DONE): reset recusado"
   log "parando a pilha e apagando dados do Postgres e do Storage do DESTINO"
   compose down
   rm -rf "${LF_STACK:?}/volumes/db/data" "${LF_STACK:?}/volumes/storage"; mkdir -p "$LF_STACK/volumes/db/data" "$LF_STACK/volumes/storage"
   rm -rf "$DUMP" "$LF_WORK/storage-done.txt" "$LF_WORK/storage-rest"
   # WAL do cluster apagado: o novo recomeça em 000000010000000000000001 e o archive_command (que não sobrescreve) falharia
-  find /opt/leoflow/wal-spool -maxdepth 1 -type f \( -name '*.gz' -o -name '*.tmp' -o -name PAUSED \) -delete
+  find "$LF_SPOOL" -maxdepth 1 -type f \( -name '*.gz' -o -name '*.tmp' -o -name PAUSED \) -delete
   compose up -d --remove-orphans
   "$LF_BIN/leoflow" stack wait || true
   log "destino zerado (segredos e Vault root key preservados)"
