@@ -40,7 +40,7 @@ import { blockedFlowFromFeedback } from '@/lib/collectionBlockedFlow';
 import CollectionPieceTraceabilityDrawer from '@/components/collection/CollectionPieceTraceabilityDrawer';
 import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
 import CollectionPieceSearch, { CollectionPieceSearchField } from '@/components/collection/CollectionPieceSearch';
-import { canUserViewRoute } from '@/config/appRoutes';
+import { canUserViewRoute, hasUserPermission } from '@/config/appRoutes';
 import TraceabilityKpiCards from '@/components/traceability/TraceabilityKpiCards';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
 import DowntimeDialog from '@/components/collection/DowntimeDialog';
@@ -55,6 +55,7 @@ import CollectionVolumeEntryPanel from '@/components/collection/CollectionVolume
 import CollectionErrorBoundary from '@/components/ui/CollectionErrorBoundary';
 import { getActiveDowntime } from '@/lib/downtimeService';
 import { requestSessionActivity } from '@/lib/sessionActivity';
+import { useCollectionOrderLoad } from '@/hooks/useCollectionOrderLoad';
 import { useCollectionOperatorContext } from '@/hooks/useCollectionOperatorContext';
 import { useCollectionActiveContextSync } from '@/hooks/useCollectionActiveContextSync';
 import { getConfirmedOperatorContext } from '@/lib/operatorSessionService';
@@ -613,6 +614,10 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     activeContext: hasRealtimeActiveContextUpdate ? realtimeActiveContext : kpis.active_context,
     selectedPiece,
     preferActiveContext: activeContextPreferred,
+  });
+  const currentLoad = useCollectionOrderLoad({
+    batchId: currentGeneralLot.id, orderNumber: currentClientLotCode,
+    allowed: canConsultPieces || hasUserPermission(user, 'view_traceability'),
   });
   const currentClientLotProgressDisplay = useMemo(() => {
     if (currentClientLotProgress != null) return currentClientLotProgress;
@@ -1227,6 +1232,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           generalLot={currentGeneralLot}
           clientLotCode={currentClientLotCode}
           customerName={currentCustomerName}
+          load={currentLoad}
           clientLotProgress={currentClientLotProgressDisplay}
           cellStats={cellStats}
         />
@@ -1249,6 +1255,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     currentGeneralLot,
     currentClientLotCode,
     currentCustomerName,
+    currentLoad,
     currentClientLotProgressDisplay,
     cellStats,
     activeDowntime,
@@ -1396,6 +1403,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         generalLot={currentGeneralLot}
         clientLotCode={currentClientLotCode}
         customerName={currentCustomerName}
+        load={currentLoad}
         clientLotProgress={currentClientLotProgressDisplay}
         cellStats={cellStats}
         compact
@@ -1638,6 +1646,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           currentGeneralLot={currentGeneralLot}
           currentClientLotCode={currentClientLotCode}
           currentCustomerName={currentCustomerName}
+          currentLoad={currentLoad}
           currentClientLotProgress={currentClientLotProgressDisplay}
           activeDowntime={activeDowntime}
           refetchActiveDowntime={refetchActiveDowntime}

@@ -71,11 +71,30 @@
 
 .lf-focus-main { display: grid; place-items: center; min-width: 0; padding: 25px 24px clamp(24px, 6vh, 59px); }
 .lf-focus-console { display: grid; gap: 16px; width: min(860px, 100%); }
-.lf-focus-lot { display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; color: var(--focus-muted); }
-.lf-focus-lot div { display: flex; gap: 8px; align-items: baseline; padding: 2px 14px; }
-.lf-focus-lot div + div { border-left: 1px solid var(--focus-line); }
-.lf-focus-lot dt { font-size: 14px; }
-.lf-focus-lot dd { color: var(--focus-main); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Lote, pedido e carga: a fonte acompanha a largura do quadro, que muda com o painel fixo. */
+.lf-focus-lot { container-type: inline-size; min-width: 0; }
+.lf-focus-lot > div { display: grid; grid-template-columns: 1.08fr 1.08fr 1fr; padding-block: 14px; border: 1px solid var(--focus-line); border-radius: 13px; background: var(--focus-surface); }
+.lf-focus-lot-item { display: flex; align-items: flex-start; gap: 13px; min-width: 0; padding-inline: 18px; }
+.lf-focus-lot-item + .lf-focus-lot-item { border-left: 1px solid var(--focus-line); }
+.lf-focus-lot-item > div { min-width: 0; }
+.lf-focus-lot-icon { display: grid; flex: none; place-items: center; width: 50px; height: 52px; color: var(--focus-main); border: 1px solid var(--focus-line); border-radius: 10px; background: var(--focus-field); }
+.lf-focus-lot-icon svg { width: 27px; height: 27px; }
+.lf-focus-lot-item p, .lf-focus-lot-item small { display: block; color: var(--focus-muted); font-size: 15px; line-height: 1.25; }
+.lf-focus-lot-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-focus-lot-item strong { display: block; color: var(--focus-main); font-size: clamp(23px, 3.7cqi, 32px); font-weight: 800; line-height: 1.22; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lf-focus-lot-item strong[data-empty="true"] { color: var(--focus-muted); font-size: clamp(16px, 2.2cqi, 19px); font-weight: 650; line-height: clamp(28px, 4.5cqi, 39px); }
+@container (max-width: 680px) {
+  .lf-focus-lot-item { gap: 10px; padding-inline: 12px; }
+  .lf-focus-lot-icon { width: 40px; height: 42px; }
+  .lf-focus-lot-icon svg { width: 22px; height: 22px; }
+}
+@container (max-width: 560px) {
+  .lf-focus-lot-icon { display: none; }
+  .lf-focus-lot-item { padding-inline: 10px; }
+  .lf-focus-lot-item strong { font-size: clamp(16px, 5.4cqi, 26px); }
+  .lf-focus-lot-item strong[data-empty="true"] { font-size: 14px; line-height: 1.3; }
+  .lf-focus-lot-item p, .lf-focus-lot-item small { font-size: 13px; }
+}
 
 .lf-focus-result, .lf-collection-result {
   --result-bg: #ebf3fd;
@@ -195,7 +214,7 @@
 .lf-focus-block > header h3 { font-size: 15px; font-weight: 740; }
 .lf-focus-block > header span { font-size: 11px; color: var(--station-muted); }
 .lf-focus-note { font-size: 12px; color: var(--station-muted); }
-.lf-focus-progress { display: grid; gap: 5px; --progress: #1dc89b; }
+.lf-focus-progress { display: grid; align-content: start; gap: 5px; --progress: #1dc89b; }
 .lf-focus-progress[data-tone="blue"] { --progress: #289df2; }
 .lf-focus-progress > p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 620; }
 .lf-focus-progress > p strong { font-size: 14px; font-weight: 780; font-variant-numeric: tabular-nums; }
@@ -247,7 +266,7 @@
   .lf-focus-actions { gap: 6px; }
   .lf-focus-actions button { min-height: 36px; padding-inline: 8px; font-size: 12px; }
   .lf-focus-main { padding: 18px 16px 27px; }
-  .lf-focus-lot div { padding-inline: 8px; }
+  .lf-focus-lot > div { padding-block: 10px; }
   .lf-focus-result { min-height: 218px; }
   .lf-focus-result .lf-result-icon { width: 52px; height: 52px; }
   .lf-focus-result .lf-result-icon svg { width: 31px; height: 31px; }

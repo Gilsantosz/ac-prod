@@ -14,6 +14,7 @@ export default function CollectionLotBanner({
   generalLot,
   clientLotCode,
   customerName,
+  load,
   clientLotProgress,
   cellStats,
   focus = false,
@@ -27,18 +28,22 @@ export default function CollectionLotBanner({
       data-testid="collection-lot-banner"
       className={`lf-lot-banner rounded-xl border border-border/60 border-l-4 border-l-emerald-600 bg-secondary/15 px-5 py-3 text-foreground ${focus ? 'sm:px-6 sm:py-4' : ''} ${compact ? 'lf-lot-compact' : ''}`}
     >
-      <div className="grid gap-4 sm:grid-cols-[1.2fr_1fr_auto] sm:items-center">
+      <div data-load={Boolean(load)} className={`grid gap-4 sm:items-center ${load ? 'sm:grid-cols-[1.2fr_1fr_.7fr_auto]' : 'sm:grid-cols-[1.2fr_1fr_auto]'}`}>
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{compact ? 'Lote geral' : 'Lote'}</p>
-          <p className="mt-1 break-all font-mono text-2xl font-black leading-tight text-emerald-700 dark:text-emerald-300 sm:text-3xl">
+          <p data-empty={!generalLot?.general_lot_code} className="mt-1 break-all font-mono text-2xl font-black leading-tight text-emerald-700 dark:text-emerald-300 sm:text-3xl">
             {generalLot?.general_lot_code || 'Aguardando identificação'}
           </p>
         </div>
         <div className="border-border sm:border-l sm:pl-5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pedido</p>
-          <p className="mt-1 break-all font-mono text-2xl font-extrabold">{clientLotCode || 'Aguardando leitura'}</p>
+          <p data-empty={!clientLotCode} className="mt-1 break-all font-mono text-2xl font-extrabold">{clientLotCode || 'Aguardando leitura'}</p>
           {customerName && <p className="mt-1 text-xs font-medium text-muted-foreground">{customerName}</p>}
         </div>
+        {load && <div className="border-border sm:border-l sm:pl-5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Carga</p>
+          <p data-empty={!load.code} className="mt-1 break-all font-mono text-2xl font-extrabold">{load.code || load.text}</p>
+        </div>}
         <div className="border-border px-4 sm:border-l sm:text-right">
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{compact ? 'Atendimento do pedido na célula' : 'Atendimento do Pedido'}</p>
           <p className="mt-1 text-2xl font-black tabular-nums">

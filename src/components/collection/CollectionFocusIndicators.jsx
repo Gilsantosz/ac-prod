@@ -22,7 +22,7 @@ function Progress({ label, detail, percent, tone = 'green' }) {
  * e o pedido já aparecem acima do leitor, então ela mostra só o andamento.
  */
 export default function CollectionFocusIndicators({
-  generalLot, clientLotCode, customerName, clientLotProgress, cellStats = {}, shift, pinned = false,
+  generalLot, clientLotCode, customerName, load, clientLotProgress, cellStats = {}, shift, pinned = false,
 }) {
   const scoped = cellStats?.metrics_scope === 'cell_recorded_volume_v1';
   const metric = key => cellStats?.[key] ?? '—';
@@ -47,7 +47,7 @@ export default function CollectionFocusIndicators({
 
   return (
     <div className="lf-focus-indicators" data-pinned={pinned}>
-      {!pinned && <CollectionLotBanner compact generalLot={generalLot} clientLotCode={clientLotCode} customerName={customerName}
+      {!pinned && <CollectionLotBanner compact generalLot={generalLot} clientLotCode={clientLotCode} customerName={customerName} load={load}
         clientLotProgress={clientLotProgress} cellStats={cellStats} />}
       <section className="lf-focus-block" aria-label="Lote em coleta">
         <header><h3>Lote em coleta</h3>{lotCode && <span>Lote {lotCode}</span>}</header>

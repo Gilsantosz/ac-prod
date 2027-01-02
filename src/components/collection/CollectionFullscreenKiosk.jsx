@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import LeoLogo from '@/components/ui/LeoLogo';
 import TraceabilityScannerPanel from '@/components/traceability/TraceabilityScannerPanel';
 import CollectionRecentReadsPanel from '@/components/collection/CollectionRecentReadsPanel';
+import CollectionFocusIdentity from '@/components/collection/CollectionFocusIdentity';
 import CollectionFocusIndicators from '@/components/collection/CollectionFocusIndicators';
 import { CollectionPieceSearchField } from '@/components/collection/CollectionPieceSearch';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
@@ -37,6 +38,7 @@ export default function CollectionFullscreenKiosk({
   currentGeneralLot,
   currentClientLotCode,
   currentCustomerName,
+  currentLoad,
   currentClientLotProgress,
   activeDowntime,
   refetchActiveDowntime,
@@ -153,7 +155,7 @@ export default function CollectionFullscreenKiosk({
     refreshSignal: refreshReadsSignal, canReject, realtimeEnabled, periodicReconciliationEnabled, refetchOnMount: false, localResultGenerationRef,
   };
   const indicatorProps = {
-    generalLot: currentGeneralLot, clientLotCode: currentClientLotCode, customerName: currentCustomerName,
+    generalLot: currentGeneralLot, clientLotCode: currentClientLotCode, customerName: currentCustomerName, load: currentLoad,
     clientLotProgress: currentClientLotProgress, cellStats, shift,
   };
   const pinButton = <Button type="button" variant="outline" className="lf-focus-pin"
@@ -181,10 +183,8 @@ export default function CollectionFullscreenKiosk({
 
       <main className="lf-focus-main">
         <div className="lf-focus-console">
-          <dl className="lf-focus-lot" aria-label="Lote em coleta">
-            <div><dt>Lote geral</dt><dd>{currentGeneralLot?.general_lot_code || '—'}</dd></div>
-            <div><dt>Pedido</dt><dd>{currentClientLotCode || '—'}</dd></div>
-          </dl>
+          <CollectionFocusIdentity lotCode={currentGeneralLot?.general_lot_code} orderCode={currentClientLotCode}
+            customerName={currentCustomerName} load={currentLoad} />
           {activeDowntime && <ActiveDowntimeBanner activeDowntime={activeDowntime} onDowntimeFinished={() => {
             refetchActiveDowntime?.();
             refreshData?.();

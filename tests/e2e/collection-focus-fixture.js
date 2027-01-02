@@ -101,6 +101,7 @@ export async function installCollectionBackend(page, { settings = {}, history = 
       case 'active_traceability_pieces': case 'production_pieces': return rows(PIECES);
       case 'production_lots': return rows([{ id: LOT.id, lot_code: '143352', order_number: '143352', customer_name: 'Casa Modelo', production_order_id: LOT.order, pcp_import_batch_id: LOT.batch, general_lot_code: '26072640' }]);
       case 'production_orders': return rows([{ id: LOT.order, order_code: '143352', order_number: '143352', customer_name: 'Casa Modelo' }]);
+      case 'pcp_order_load_assignments': return rows(settings.load === null ? [] : [{ batch_id: LOT.batch, order_number: '143352', load_code: '158204' }]);
       case 'promob_import_batches': return rows([{ id: LOT.batch, general_lot_code: '26072640', file_name: 'plano_26072640.csv' }]);
       default: return json(['GET', 'HEAD'].includes(request.method()) ? (wantsObject ? null : []) : {});
     }

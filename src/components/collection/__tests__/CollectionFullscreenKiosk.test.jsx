@@ -57,6 +57,7 @@ describe('CollectionFullscreenKiosk Component', () => {
     },
     currentClientLotCode: 'LOTE-CLI-001',
     currentCustomerName: 'Cliente Exemplo LTDA',
+    currentLoad: { code: '158204', text: null },
     currentClientLotProgress: 42.5,
     activeDowntime: null,
     refetchActiveDowntime: vi.fn(),
@@ -81,13 +82,16 @@ describe('CollectionFullscreenKiosk Component', () => {
     // Kiosk Container
     expect(screen.getByTestId('collection-fullscreen-kiosk')).toBeInTheDocument();
 
-    // Só os identificadores do lote ficam expostos durante a bipagem.
-    expect(screen.getByText('26072640')).toBeInTheDocument();
-    expect(screen.getByText('LOTE-CLI-001')).toBeInTheDocument();
-    expect(screen.queryByText('Cliente Exemplo LTDA')).not.toBeInTheDocument();
+    // Durante a bipagem ficam expostos lote, pedido (com o cliente) e carga.
+    const identity = screen.getByRole('region', { name: 'Lote, pedido e carga em coleta' });
+    expect(within(identity).getByRole('group', { name: 'Lote geral' })).toHaveTextContent('26072640');
+    expect(within(identity).getByRole('group', { name: 'Pedido' })).toHaveTextContent('LOTE-CLI-001Cliente Exemplo LTDA');
+    expect(within(identity).getByRole('group', { name: 'Carga' })).toHaveTextContent('158204');
     expect(screen.queryByText('Previsto')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Indicadores' }));
-    expect(screen.getByText('Cliente Exemplo LTDA')).toBeInTheDocument();
+    const banner = within(screen.getByTestId('collection-lot-banner'));
+    expect(banner.getByText('Cliente Exemplo LTDA')).toBeInTheDocument();
+    expect(banner.getByText('158204')).toBeInTheDocument();
     expect(screen.getByText('42,5%')).toBeInTheDocument();
 
     // Os mesmos KPIs estão disponíveis sob demanda.

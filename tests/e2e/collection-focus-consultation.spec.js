@@ -33,6 +33,8 @@ for (const theme of ['light', 'dark']) test(`Coleta sem menu lateral, consulta d
   // A Coleta cobre o menu lateral: fica a logomarca, que abre o menu.
   await expect(page.getByTestId('desktop-sidebar-slot')).toHaveCount(0);
   expect((await page.getByTestId('app-content').boundingBox()).width).toBe(1440);
+  // Lote, pedido e carga na mesma faixa, com a carga vinda do vínculo do PCP.
+  await expect(page.getByTestId('collection-lot-banner').first()).toContainText('Carga158204');
   await shot(page, testInfo, `01-coleta-${theme}`);
   await page.getByRole('button', { name: 'Abrir menu', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Páginas do sistema' })).toBeVisible();
@@ -72,6 +74,10 @@ for (const theme of ['light', 'dark']) test(`Coleta sem menu lateral, consulta d
   await page.getByRole('button', { name: 'Modo Foco', exact: true }).click();
   const focus = page.getByTestId('collection-fullscreen-kiosk');
   await expect(focus.locator('.lf-production-input')).toBeFocused();
+  const identity = focus.getByRole('region', { name: 'Lote, pedido e carga em coleta' });
+  await expect(identity.getByRole('group', { name: 'Lote geral', exact: true })).toContainText('26072640');
+  await expect(identity.getByRole('group', { name: 'Pedido', exact: true })).toContainText('143352Casa Modelo');
+  await expect(identity.getByRole('group', { name: 'Carga', exact: true })).toContainText('158204');
   await shot(page, testInfo, `05-foco-${theme}`);
   await focus.getByRole('button', { name: 'Histórico', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'Histórico da coleta', exact: true });

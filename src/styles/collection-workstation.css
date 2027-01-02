@@ -59,14 +59,18 @@
 :is(.lf-collection-workstation, .lf-station-surface) .lf-lot-compact { min-height: 81px; padding: 5px 15px; border-color: var(--station-line); border-left-color: #1dc89b; background: var(--station-card); border-radius: 11px; box-shadow: 0 2px 6px #1b315207; display: grid; align-items: center; }
 .lf-lot-compact > div { gap: 0; }
 .lf-lot-compact > div > div { min-width: 0; }
-.lf-lot-compact > div > div > p:first-child { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 630; }
-.lf-lot-compact > div > div > p:nth-child(2) { margin-top: 2px; font-family: inherit; font-size: 23px; line-height: 1.1; overflow-wrap: anywhere; word-break: normal; }
-.lf-lot-compact > div > div:last-child { display: grid; grid-template-columns: auto minmax(35px, 1fr); gap: 3px 10px; align-items: center; text-align: left; padding-right: 0; }
+.lf-lot-compact > div > div > p:first-child { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 630; }
+.lf-lot-compact > div > div > p:nth-child(2) { margin-top: 2px; font-family: inherit; font-size: 27px; line-height: 1.1; overflow-wrap: anywhere; word-break: normal; }
+.lf-lot-compact > div > div > p:nth-child(2)[data-empty="true"] { font-size: 16px; font-weight: 640; line-height: 30px; color: var(--station-muted); }
+.lf-lot-compact > div > div > p:nth-child(3) { margin-top: 1px; font-size: 13px; line-height: 17px; }
+.lf-lot-compact > div > div:last-child { display: grid; grid-template-columns: auto minmax(35px, 1fr); gap: 0 10px; align-items: center; text-align: left; padding-right: 0; }
 .lf-lot-compact > div > div:last-child > p:first-child { grid-column: 1 / -1; }
 .lf-collection-lot-progress { height: 7px; background: var(--station-soft); border-radius: 8px; overflow: hidden; }
 .lf-collection-lot-progress i { display: block; height: 100%; border-radius: inherit; background: #1dc89b; }
 @media (min-width: 640px) {
-  :is(.lf-collection-workstation, .lf-station-surface) .lf-lot-compact > div { grid-template-columns: .79fr 1fr 1.12fr; }
+  :is(.lf-collection-workstation, .lf-station-surface) .lf-lot-compact > div { grid-template-columns: .79fr 1fr 1.12fr; align-items: start; }
+  :is(.lf-collection-workstation, .lf-station-surface) .lf-lot-compact > div[data-load="true"] { grid-template-columns: .8fr 1fr .66fr 1.2fr; }
+  .lf-lot-compact > div > div { align-self: stretch; align-content: start; }
   .lf-lot-compact > div > div:not(:first-child) { padding-left: 16px; }
 }
 
@@ -142,6 +146,11 @@
   .lf-collection-actions { gap: 6px; }
   .lf-collection-actions button { padding-inline: 8px; min-height: 35px; }
   .lf-lot-compact > div { gap: 8px; }
+  :is(.lf-collection-workstation, .lf-station-surface) .lf-lot-compact { padding-block: 10px; }
+  .lf-lot-compact > div[data-load="true"] { grid-template-columns: 1.15fr 1fr .85fr; gap: 6px 10px; }
+  .lf-lot-compact > div[data-load="true"] > div:last-child { grid-column: 1 / -1; }
+  .lf-lot-compact > div[data-load="true"] > div:not(:last-child) > p:nth-child(2) { font-size: 20px; }
+  .lf-lot-compact > div[data-load="true"] > div > p:nth-child(2)[data-empty="true"] { font-size: 13px; line-height: 1.25; }
   .lf-lot-compact > div > div:last-child { padding: 0; }
   .lf-selected-piece dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

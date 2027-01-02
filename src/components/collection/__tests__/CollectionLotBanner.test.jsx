@@ -51,4 +51,12 @@ describe('lotes em ambos os modos da coleta', () => {
     expect(screen.getByText('22,5%')).toBeInTheDocument();
     expect(screen.queryByText('—')).not.toBeInTheDocument();
   });
+
+  it('mostra a carga do pedido e explica quando ela falta', () => {
+    const { rerender } = render(<CollectionLotBanner compact clientLotCode="143352" load={{ code: '158204', text: null }} />);
+    expect(screen.getByText('Carga').nextSibling).toHaveTextContent('158204');
+    rerender(<CollectionLotBanner compact clientLotCode="143352" load={{ code: null, text: 'Não informada' }} />);
+    expect(screen.getByText('Carga').nextSibling).toHaveTextContent('Não informada');
+    expect(screen.getByText('Carga').nextSibling).toHaveAttribute('data-empty', 'true');
+  });
 });
