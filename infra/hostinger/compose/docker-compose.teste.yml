@@ -11,6 +11,10 @@
 #  3. Limites de CPU e memória: o teste não pode tirar recurso da produção (que tem 4 vCPU e 16 GB).
 #  4. Postgres menor, sem proteção contra o OOM killer (a protegida é a produção) e sem envio de WAL
 #     (o spool do teste tem o arquivo PAUSED fixo: o archive_command só descarta).
+# O docker-compose.yml oficial fixa "name: supabase": sem trocar o nome, o teste vira o MESMO projeto da produção
+# e o `up --remove-orphans` do teste apaga os contêineres da produção (incidente de 02/01/2027, ~4 min fora do ar).
+name: supabase-teste
+
 services:
 
   db:

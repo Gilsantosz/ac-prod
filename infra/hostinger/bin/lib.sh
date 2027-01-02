@@ -108,7 +108,10 @@ load_leoflow_env() {
 }
 
 # Compose do projeto (arquivo único renderizado por `leoflow stack render`)
-compose() { (cd "$LF_STACK" && docker compose --project-directory "$LF_STACK" -f "$LF_STACK/docker-compose.yaml" "$@"); }
+# -p explícito: o docker-compose.yml oficial fixa "name: supabase"; cada instância tem o SEU projeto e nunca enxerga
+# (nem apaga como órfãos) os contêineres da outra
+lf_project() { if [ "$LF_INSTANCE" = prod ]; then printf supabase; else printf 'supabase-%s' "$LF_INSTANCE"; fi; }
+compose() { (cd "$LF_STACK" && docker compose -p "$(lf_project)" --project-directory "$LF_STACK" -f "$LF_STACK/docker-compose.yaml" "$@"); }
 
 # Cliente PG17 da própria imagem do servidor (o host não tem psql). Variáveis PG* passam do ambiente.
 # Uso: PGHOST=... PGUSER=... PGPASSWORD=... pg17 pg_dump -Fd -f "$LF_WORKC/dump" ...   ($LF_WORKC = $LF_WORK dentro do contêiner)

@@ -102,8 +102,15 @@ install_stack() {
   chmod 600 "$LF_ETC/install.env"
 
   "$LF_BIN/leoflow" stack render
+  # trava antes de subir qualquer contêiner: projeto, rede e nomes TÊM de ser do teste
+  local proj names
+  proj=$(compose config --format json | jq -r .name)
+  [ "$proj" = supabase-teste ] || die "projeto do compose do teste é '$proj' (esperado supabase-teste): nada foi subido"
+  names=$(compose config --format json | jq -r '.services[].container_name' | grep -v '^lfteste-' || true)
+  [ -z "$names" ] || die "contêiner fora do padrão lfteste-* no teste: $names"
   compose pull --quiet || true
-  compose up -d --remove-orphans
+  # sem --remove-orphans: mesmo com o projeto próprio, o teste nunca apaga contêiner que não é dele
+  compose up -d
   "$LF_BIN/leoflow" stack wait || warn "pilha de teste ainda não 100% saudável; confira: LF_INSTANCE=teste leoflow stack ps"
   for e in "pg_stat_statements with schema extensions" "pg_trgm with schema extensions" "pgcrypto with schema extensions" \
            "\"uuid-ossp\" with schema extensions" "pg_cron" "pg_net" "pgmq" "supabase_vault"; do

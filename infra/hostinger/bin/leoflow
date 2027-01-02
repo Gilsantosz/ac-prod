@@ -59,7 +59,8 @@ stack() {
   local sub=${1:-ps}; shift || true
   case $sub in
     render)  stack_render ;;
-    up)      stack_render; compose up -d --remove-orphans ;;
+    up)      stack_render
+             if [ "$LF_INSTANCE" = prod ]; then compose up -d --remove-orphans; else compose up -d; fi ;;
     down)    compose down ;;
     restart) compose restart "$@" ;;
     ps)      compose ps ;;

@@ -64,6 +64,7 @@ bad += ['caddy'] if 'caddy' in d else []
 spool = [v for v in d['db'].get('volumes', []) if v.get('target') == '/wal-spool']
 bad += [] if len(spool) == 1 and spool[0]['source'] == '/opt/leoflow/teste/wal-spool' else ['wal-spool']
 bad += [n for n, s in d.items() if not s.get('mem_limit')]
+bad += [] if yaml.safe_load(open(sys.argv[1])).get('name') == 'supabase-teste' else ['nome do projeto (seria o mesmo da produção)']
 print('problemas no teste:', bad or 'nenhum')
 sys.exit(1 if bad else 0)
 PY
