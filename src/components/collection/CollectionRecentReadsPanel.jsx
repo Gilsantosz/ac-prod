@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { Fragment, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layers, RefreshCw, AlertCircle, Filter, Calendar, ChevronDown, History, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,28 @@ const TERMINAL_HISTORY_STATUSES = new Set([
 
 const HISTORY_FETCH_SIZE = 50;
 const COMPACT_PAGE_SIZE = 4;
+const STATUS_OPTIONS = [
+  ['all', 'Todas as situações', 'Todas'],
+  ['approved', 'Aprovadas', 'Aprovadas', 'green'],
+  ['approved_via_replacement', 'Via reposição', 'Via reposição', 'green'],
+  ['rejected', 'Reprovadas', 'Reprovadas', 'red'],
+  ['blocked', 'Bloqueadas', 'Bloqueadas', 'amber'],
+  ['duplicated', 'Duplicadas', 'Duplicadas', 'amber'],
+  ['not_found', 'Não localizadas', 'Não localizadas'],
+  ['error', 'Erros de sincronismo', 'Com erro', 'red'],
+];
+const PERIOD_OPTIONS = [['24h', 'Últimas 24h'], ['7days', 'Últimos 7 dias'], ['month', 'Últimos 30 dias'], ['all', 'Sem limites']];
+const EMPTY_PERIOD = { '24h': 'nas últimas 24 horas', '7days': 'nos últimos 7 dias', month: 'nos últimos 30 dias', all: 'até agora' };
+const options = list => list.map(([value, label]) => <option key={value} value={value}>{label}</option>);
+
+/** Hoje, Ontem ou a data: separa os dias na lista detalhada. */
+function readingDay(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(+date)) return 'Sem data';
+  const label = date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000);
+  return days === 0 ? `Hoje · ${label}` : days === 1 ? `Ontem · ${label}` : label;
+}
 
 function ReadingFilter({ label, value, onChange, icon: Icon, children, inline }) {
   return <label className={inline ? 'lf-history-inline-filter' : 'lf-history-filter-option'}>
@@ -257,10 +279,13 @@ export default function CollectionRecentReadsPanel({
   refetchOnMount = true,
   localResultGenerationRef,
   compact = false,
+  detailed = false,
+  pageSize = COMPACT_PAGE_SIZE,
+  onOpenPiece,
   onReadingDetailsOpenChange,
 }) {
   const [limit, setLimit] = useState(HISTORY_FETCH_SIZE);
-  const [visibleLimit, setVisibleLimit] = useState(COMPACT_PAGE_SIZE);
+  const [visibleLimit, setVisibleLimit] = useState(pageSize);
   const queryClient = useQueryClient();
   const ownGenerationRef = useRef(0);
   const generationRef = localResultGenerationRef || ownGenerationRef;
@@ -530,7 +555,7 @@ export default function CollectionRecentReadsPanel({
   const canLoadMore = visibleReadings.length < Math.max(readings.length, totalCount);
   const handleLoadMore = () => {
     if (compact) {
-      const nextVisible = visibleLimit + COMPACT_PAGE_SIZE;
+      const nextVisible = visibleLimit + pageSize;
       setVisibleLimit(nextVisible);
       if (readings.length >= nextVisible || readings.length >= totalCount) return;
     }
@@ -547,6 +572,8 @@ export default function CollectionRecentReadsPanel({
     onOpenTraceability={onOpenTraceability}
     canReject={canReject}
     compact={compact}
+    detailed={detailed}
+    onOpenPiece={onOpenPiece}
     onDetailsOpenChange={onReadingDetailsOpenChange}
   />;
 
@@ -562,12 +589,78 @@ export default function CollectionRecentReadsPanel({
     );
   }
 
+  const updateFilter = setter => value => {
+    setter(value);
+    setVisibleLimit(pageSize);
+    setLimit(HISTORY_FETCH_SIZE);
+  };
+
+  if (detailed) {
+    const shown = visibleReadings.length;
+    const filtered = statusFilter !== 'all' || operatorScope !== 'cell' || machineScope !== 'cell';
+    return (
+      <section className="lf-history-panel lf-history-detailed" aria-label="Histórico de leituras da célula" aria-busy={loading}>
+        <div className="lf-history-status-filter" role="group" aria-label="Situação das leituras">
+          {STATUS_OPTIONS.map(([value, , label, tone]) => <button key={value} type="button" data-tone={tone} aria-pressed={statusFilter === value} onClick={() => updateFilter(setStatusFilter)(value)}>{label}</button>)}
+        </div>
+        <div className="lf-history-detailed-filters">
+          <ReadingFilter label="Período das leituras" value={period} onChange={updateFilter(setPeriod)}>{options(PERIOD_OPTIONS)}</ReadingFilter>
+          <ReadingFilter label="Turno das leituras" value={shiftScope} onChange={updateFilter(setShiftScope)}>
+            <option value="current">{shift || 'Turno atual'}</option>
+            <option value="all">Todos os turnos</option>
+          </ReadingFilter>
+          <ReadingFilter label="Máquina das leituras" value={machineScope} onChange={updateFilter(setMachineScope)}>
+            <option value="cell">Todas as máquinas</option>
+            <option value="current" disabled={!workstationId}>Máquina selecionada</option>
+          </ReadingFilter>
+          <ReadingFilter label="Operador das leituras" value={operatorScope} onChange={updateFilter(setOperatorScope)}>
+            <option value="cell">Toda a célula</option>
+            <option value="mine" disabled={!operatorId}>Minhas coletas</option>
+          </ReadingFilter>
+          <Button type="button" variant="outline" className="lf-history-more-filters" disabled={loading} onClick={fetchReadings}>
+            <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : undefined} />Atualizar
+          </Button>
+        </div>
+        {error && shown > 0 && <p role="status" className="lf-history-error">{error} Exibindo a última lista confirmada.</p>}
+        {shown ? <div className="lf-history-table-wrap">
+          <table className="lf-history-table" aria-label="Histórico de leituras da célula">
+            <thead><tr className="lf-history-table-header">
+              <th scope="col">Hora</th><th scope="col">Código</th><th scope="col">Peça</th><th scope="col">Lote</th><th scope="col">Operador</th><th scope="col">Situação</th><th scope="col">Ações</th>
+            </tr></thead>
+            <tbody>
+              {visibleReadings.map((read, index) => {
+                const day = readingDay(read.created_at);
+                return <Fragment key={read.id || read.event_id}>
+                  {(!index || day !== readingDay(visibleReadings[index - 1].created_at)) && <tr className="lf-history-day"><th scope="rowgroup" colSpan={7}>{day}</th></tr>}
+                  {renderReading(read)}
+                </Fragment>;
+              })}
+            </tbody>
+          </table>
+        </div> : <div className="lf-history-empty">
+          <History aria-hidden="true" />
+          {loading ? <p role="status">Carregando leituras do banco...</p> : error ? <>
+            <p role="alert">{error}</p><Button type="button" variant="outline" onClick={fetchReadings}>Tentar novamente</Button>
+          </> : <>
+            <p role="status"><strong>Nenhuma leitura encontrada</strong>{` ${EMPTY_PERIOD[period]}${shiftScope === 'current' && shift ? ` no ${shift}` : ''}${filtered ? ' com os filtros escolhidos' : ''}.`}</p>
+            <div>
+              {filtered && <Button type="button" variant="outline" onClick={() => { updateFilter(setStatusFilter)('all'); setOperatorScope('cell'); setMachineScope('cell'); }}>Limpar filtros</Button>}
+              {period === '24h' && <Button type="button" variant="outline" onClick={() => updateFilter(setPeriod)('7days')}>Ver últimos 7 dias</Button>}
+              {shiftScope === 'current' && <Button type="button" variant="outline" onClick={() => updateFilter(setShiftScope)('all')}>Ver todos os turnos</Button>}
+            </div>
+          </>}
+        </div>}
+        {shown > 0 && <footer className="lf-history-footer">
+          <span role="status">Mostrando {shown.toLocaleString('pt-BR')} de {Math.max(shown, totalCount).toLocaleString('pt-BR')} {Math.max(shown, totalCount) === 1 ? 'leitura' : 'leituras'}</span>
+          {canLoadMore && <Button type="button" variant="link" disabled={loading} className="lf-history-load-more" onClick={handleLoadMore}>
+            Carregar mais<ChevronDown aria-hidden="true" />
+          </Button>}
+        </footer>}
+      </section>
+    );
+  }
+
   if (compact) {
-    const updateFilter = setter => value => {
-      setter(value);
-      setVisibleLimit(COMPACT_PAGE_SIZE);
-      setLimit(HISTORY_FETCH_SIZE);
-    };
     const moreFilters = period !== '24h' || operatorScope !== 'cell' || machineScope !== 'cell';
     const showCount = visibleReadings.length;
     return (
@@ -588,14 +681,7 @@ export default function CollectionRecentReadsPanel({
               <option value="all">Todos os turnos</option>
             </ReadingFilter>
             <ReadingFilter inline label="Status das leituras" value={statusFilter} onChange={updateFilter(setStatusFilter)}>
-              <option value="all">Todas as situações</option>
-              <option value="approved">Aprovadas</option>
-              <option value="approved_via_replacement">Via reposição</option>
-              <option value="rejected">Reprovadas</option>
-              <option value="blocked">Bloqueadas</option>
-              <option value="duplicated">Duplicadas</option>
-              <option value="not_found">Não localizadas</option>
-              <option value="error">Erros de sincronismo</option>
+              {options(STATUS_OPTIONS)}
             </ReadingFilter>
             <Popover>
               <PopoverTrigger asChild>
@@ -604,12 +690,7 @@ export default function CollectionRecentReadsPanel({
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="lf-history-filter-popover" aria-label="Mais filtros de leitura">
-                <ReadingFilter label="Período das leituras" value={period} onChange={updateFilter(setPeriod)} icon={Calendar}>
-                  <option value="24h">Últimas 24h</option>
-                  <option value="7days">Últimos 7 dias</option>
-                  <option value="month">Últimos 30 dias</option>
-                  <option value="all">Sem limites</option>
-                </ReadingFilter>
+                <ReadingFilter label="Período das leituras" value={period} onChange={updateFilter(setPeriod)} icon={Calendar}>{options(PERIOD_OPTIONS)}</ReadingFilter>
                 <ReadingFilter label="Máquina das leituras" value={machineScope} onChange={updateFilter(setMachineScope)}>
                   <option value="cell">Todas as máquinas</option>
                   <option value="current" disabled={!workstationId}>Máquina selecionada</option>

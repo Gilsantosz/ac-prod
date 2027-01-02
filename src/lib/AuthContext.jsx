@@ -9,7 +9,7 @@ import {
 import { base44 } from '@/lib/localDb';
 import { navTo } from '@/lib/navigation';
 import { getDefaultPermissions } from '@/config/appRoutes';
-import { clearOperatorSession, getOperatorSession } from '@/lib/operatorSessionService';
+import { clearOperatorSession, getOperatorSession, watchSuspendedOperatorSession } from '@/lib/operatorSessionService';
 import {
   clearSessionActivity, getLastSessionActivity, isSessionInactive, recordSessionActivity,
   requestSessionActivity, SESSION_ACTIVITY_EVENT, SESSION_ACTIVITY_STORAGE_KEY,
@@ -331,6 +331,8 @@ export const AuthProvider = ({ children }) => {
     const unsubscribe = subscribeSystemSettings(updateSettings);
     window.addEventListener(SESSION_ACTIVITY_EVENT, rejectUnauthenticatedCapture);
     window.addEventListener('operator-session-changed', updateOperator);
+    // Página recarregada fora da Coleta: o prazo do operador guardado continua contando.
+    watchSuspendedOperatorSession();
     return () => {
       unsubscribe();
       window.removeEventListener(SESSION_ACTIVITY_EVENT, rejectUnauthenticatedCapture);

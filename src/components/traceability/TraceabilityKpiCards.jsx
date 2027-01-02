@@ -22,7 +22,7 @@ export function stationShiftProduction(kpis = {}) {
   };
 }
 
-export default function TraceabilityKpiCards({ kpis = {}, compact = false }) {
+export default function TraceabilityKpiCards({ kpis = {}, compact = false, narrow = false }) {
   const production = stationShiftProduction(kpis);
   const unit = production.unit;
   const showUnit = unit && unit !== PIECES;
@@ -34,7 +34,7 @@ export default function TraceabilityKpiCards({ kpis = {}, compact = false }) {
   const items = [
     {
       key: 'produced_this_shift',
-      label: compact && !showUnit ? 'Produção no turno' : showUnit ? `Produzido no turno (${unit})` : 'Produzido no turno',
+      label: narrow ? `Produção${showUnit ? ` (${unit})` : ''}` : compact && !showUnit ? 'Produção no turno' : showUnit ? `Produzido no turno (${unit})` : 'Produzido no turno',
       value: formatQuantity(production.value, production.inUnit ? unit : PIECES),
       caption: productionCaption,
       icon: compact ? Activity : ScanLine,

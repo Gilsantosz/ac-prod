@@ -30,6 +30,7 @@ import RecordDateInput from '@/components/records/RecordDateInput';
 import TraceabilityCollection from '@/pages/TraceabilityCollection';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
+import { useOperatorSessionExit } from '@/hooks/useOperatorSessionExit';
 import { Button } from '@/components/ui/button';
 
 // Servicos
@@ -56,8 +57,7 @@ function RecentEntryPreview({ entries, onShowAll, onCorrect, onDuplicate }) {
 }
 
 export default function Entry() {
-  const { logout } = useOperatorSession();
-  useEffect(() => () => { logout(); }, [logout]);
+  useOperatorSessionExit();
   const directCollection = window.location.pathname.endsWith('/coleta');
   return <OperationalLoginGate {...(!directCollection ? {
     pageTitle: 'Apontamento MES', eyebrow: 'Produção', icon: Grid2X2, requireConfirmedPurpose: true,

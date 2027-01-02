@@ -1,4 +1,5 @@
-.lf-collection-workstation {
+/* As cores valem também para as janelas e painéis da coleta que abrem fora da página. */
+:is(.lf-collection-workstation, .lf-station-surface) {
   --station-bg: #edf4f7;
   --station-card: #fff;
   --station-line: #e1eaf0;
@@ -6,17 +7,19 @@
   --station-muted: #53657a;
   --station-soft: #f4f8fb;
   --station-action: #0d62e9;
+  color: var(--station-text);
+  font-family: Outfit, system-ui, sans-serif;
+}
+.lf-collection-workstation {
   display: grid;
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 26px clamp(17px, 1.48vw, 24px) 34px;
   min-height: 100%;
-  color: var(--station-text);
   background: var(--station-bg);
-  font-family: Outfit, system-ui, sans-serif;
 }
-.dark .lf-collection-workstation {
+.dark :is(.lf-collection-workstation, .lf-station-surface) {
   --station-bg: #171f26;
   --station-card: #222d35;
   --station-line: #34434d;
@@ -53,7 +56,7 @@
 .lf-context-icon { left: 12px; width: 14px; height: 14px; }
 .lf-context-lock { right: 13px; width: 12px; height: 12px; }
 .lf-collection-workstation .lf-context-field label { color: var(--station-muted); font-size: 10px; }
-.lf-collection-workstation .lf-lot-compact { min-height: 81px; padding: 5px 15px; border-color: var(--station-line); border-left-color: #1dc89b; background: var(--station-card); border-radius: 11px; box-shadow: 0 2px 6px #1b315207; display: grid; align-items: center; }
+:is(.lf-collection-workstation, .lf-station-surface) .lf-lot-compact { min-height: 81px; padding: 5px 15px; border-color: var(--station-line); border-left-color: #1dc89b; background: var(--station-card); border-radius: 11px; box-shadow: 0 2px 6px #1b315207; display: grid; align-items: center; }
 .lf-lot-compact > div { gap: 0; }
 .lf-lot-compact > div > div { min-width: 0; }
 .lf-lot-compact > div > div > p:first-child { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 630; }
@@ -63,7 +66,7 @@
 .lf-collection-lot-progress { height: 7px; background: var(--station-soft); border-radius: 8px; overflow: hidden; }
 .lf-collection-lot-progress i { display: block; height: 100%; border-radius: inherit; background: #1dc89b; }
 @media (min-width: 640px) {
-  .lf-collection-workstation .lf-lot-compact > div { grid-template-columns: .79fr 1fr 1.12fr; }
+  :is(.lf-collection-workstation, .lf-station-surface) .lf-lot-compact > div { grid-template-columns: .79fr 1fr 1.12fr; }
   .lf-lot-compact > div > div:not(:first-child) { padding-left: 16px; }
 }
 
@@ -82,14 +85,14 @@
 .lf-collection-metric-header > span { font-size: 10px; color: var(--station-muted); }
 .lf-collection-workstation [data-testid="collection-integrity-panel"] > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
 .lf-collection-metric-heading { font-weight: 710; font-size: 14px; }
-.lf-collection-workstation :is(.lf-lot-kpis, .lf-shift-kpis) { gap: 6px; }
-.lf-collection-workstation .lf-shift-kpis { border: 0; padding: 0; background: none; }
-.lf-collection-workstation :is(.lf-operation-kpi, .lf-shift-kpi) { position: relative; display: block; min-height: 82px; padding: 8px; border: 1px solid var(--station-line); border-radius: 8px; background: var(--station-card); }
-.lf-collection-workstation :is(.lf-operation-kpi, .lf-shift-kpi) > :first-child { position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; border-radius: 50%; color: var(--station-kpi-ink, #16364b); background: var(--station-kpi-tone, #289df2); }
-.lf-collection-workstation :is(.lf-operation-kpi, .lf-shift-kpi) > :first-child svg { width: 13px; height: 13px; }
-.lf-collection-workstation :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:first-child { display: flex; align-items: center; min-height: 20px; padding-right: 24px; white-space: normal; line-height: 1.15; font-size: 10px; font-weight: 610; }
-.lf-collection-workstation :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:nth-child(2) { margin-top: 2px; color: var(--station-text); font-size: clamp(21px, 1.85vw, 27px); font-weight: 800; line-height: 1.05; }
-.lf-collection-workstation :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:last-child { margin-top: 4px; font-size: 9px; line-height: 1.15; }
+:is(.lf-collection-workstation, .lf-station-surface) :is(.lf-lot-kpis, .lf-shift-kpis) { gap: 6px; }
+:is(.lf-collection-workstation, .lf-station-surface) .lf-shift-kpis { border: 0; padding: 0; background: none; }
+:is(.lf-collection-workstation, .lf-station-surface) :is(.lf-operation-kpi, .lf-shift-kpi) { position: relative; display: block; min-height: 82px; padding: 8px; border: 1px solid var(--station-line); border-radius: 8px; background: var(--station-card); }
+:is(.lf-collection-workstation, .lf-station-surface) :is(.lf-operation-kpi, .lf-shift-kpi) > :first-child { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--station-kpi-ink, #16364b) !important; background: var(--station-kpi-tone, #289df2); }
+:is(.lf-collection-workstation, .lf-station-surface) :is(.lf-operation-kpi, .lf-shift-kpi) > :first-child svg { width: 13px; height: 13px; }
+:is(.lf-collection-workstation, .lf-station-surface) :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:first-child { display: flex; align-items: center; min-height: 20px; padding-right: 24px; white-space: normal; line-height: 1.15; font-size: 10px; font-weight: 610; }
+:is(.lf-collection-workstation, .lf-station-surface) :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:nth-child(2) { margin-top: 2px; color: var(--station-text); font-size: clamp(21px, 1.85vw, 27px); font-weight: 800; line-height: 1.05; }
+:is(.lf-collection-workstation, .lf-station-surface) :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:last-child { margin-top: 4px; font-size: 9px; line-height: 1.15; }
 .lf-lot-kpis > :nth-child(2), .lf-shift-kpi[data-shift-metric="approved"] { --station-kpi-tone: #1dc89b; --station-kpi-ink: #073d31; }
 .lf-lot-kpis > :nth-child(3), .lf-shift-kpi[data-shift-metric="rejected"] { --station-kpi-tone: #ff4568; --station-kpi-ink: #42151b; }
 .lf-lot-kpis > :is(:nth-child(4), :nth-child(6)) { --station-kpi-tone: #ffc52c; --station-kpi-ink: #563f14; }

@@ -202,7 +202,7 @@ function ReplacementStation() {
       window.clearTimeout(scanTimerRef.current);
       const { flush: flushLatest, unsyncedCount: pendingLatest } = cleanupRef.current;
       if (navigator.onLine && pendingLatest > 0) flushLatest?.();
-      if (pendingLatest === 0) clearOperatorSession({ notifyServer: true });
+      if (pendingLatest === 0) clearOperatorSession({ notifyServer: true, keepSuspended: true });
       else detachOperatorSession();
       audioContextRef.current?.close?.();
       audioContextRef.current = null;
@@ -624,7 +624,7 @@ function FreshReplacementStation() {
 
   useEffect(() => {
     let active = true;
-    clearOperatorSession({ notifyServer: true }).finally(() => {
+    clearOperatorSession({ notifyServer: true, keepSuspended: true }).finally(() => {
       if (active) setReady(true);
     });
     return () => { active = false; };

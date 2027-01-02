@@ -43,6 +43,8 @@ export default function CollectionReadItem({
   onOpenTraceability,
   canReject = false,
   compact = false,
+  detailed = false,
+  onOpenPiece,
   onDetailsOpenChange,
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -77,7 +79,7 @@ export default function CollectionReadItem({
   const formatHour = (isoString) => {
     try {
       const d = new Date(isoString);
-      return Number.isFinite(+d) ? d.toTimeString().slice(0, compact ? 8 : 5) : read.hour || '—';
+      return Number.isFinite(+d) ? d.toTimeString().slice(0, compact || detailed ? 8 : 5) : read.hour || '—';
     } catch {
       return read.hour || '';
     }
@@ -113,7 +115,8 @@ export default function CollectionReadItem({
     return <Badge variant="outline" className="text-[10px]">{readingStatus}</Badge>;
   };
 
-  if (compact) {
+  if (compact || detailed) {
+    const opensPiece = Boolean(onOpenPiece && read.piece_id);
     const [label, tone] = isNotFound ? ['Não localizada', 'neutral']
       : isRework ? ['Retrabalho', 'purple']
       : isApprovedViaReplacement ? ['Aprovada via reposição', 'green']
@@ -121,9 +124,15 @@ export default function CollectionReadItem({
     return (
       <tr className="lf-history-row" data-tone={tone} data-selected={Boolean(isSelected)}>
         <td><time title={formatDate(read.created_at)} dateTime={read.created_at || undefined}>{formatHour(read.created_at)}</time></td>
-        <td><Button type="button" variant="link" className="lf-history-code" disabled={!read.piece_id} aria-pressed={Boolean(isSelected)}
-          aria-label={`Selecionar peça ${traceabilityCode}`} onClick={() => onSelect(read)}>{traceabilityCode}</Button></td>
+        <td>{opensPiece
+          ? <Button type="button" variant="link" className="lf-history-code" aria-label={`Abrir detalhes da peça ${traceabilityCode}`} onClick={() => onOpenPiece(read.piece_id)}>{traceabilityCode}</Button>
+          : <Button type="button" variant="link" className="lf-history-code" disabled={!read.piece_id} aria-pressed={Boolean(isSelected)}
+            aria-label={`Selecionar peça ${traceabilityCode}`} onClick={() => onSelect(read)}>{traceabilityCode}</Button>}</td>
         <td><span className="lf-history-piece-name" title={read.piece_name}>{read.piece_name || '—'}</span></td>
+        {detailed && <>
+          <td><span className="lf-history-piece-name">{read.pcp_batch_name || read.lot_code || '—'}</span><small>Pedido {read.order_number || '—'}</small></td>
+          <td><span className="lf-history-piece-name" title={read.operator_name}>{read.operator_name || '—'}</span>{(read.machine_name || read.station_name) && <small>{read.machine_name || read.station_name}</small>}</td>
+        </>}
         <td><span className="lf-history-status">{label}</span></td>
         <td><div className="lf-history-row-actions">
           <Dialog open={detailsOpen} onOpenChange={changeDetails}>
@@ -145,8 +154,9 @@ export default function CollectionReadItem({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => changeDetails(true)}>Ver detalhes</DropdownMenuItem>
-              {read.piece_id && <DropdownMenuItem onSelect={() => onSelect(read)}>Selecionar peça</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => changeDetails(true)}>{opensPiece ? 'Ver leitura' : 'Ver detalhes'}</DropdownMenuItem>
+              {opensPiece ? <DropdownMenuItem onSelect={() => onOpenPiece(read.piece_id)}>Detalhes da peça</DropdownMenuItem>
+                : read.piece_id && <DropdownMenuItem onSelect={() => onSelect(read)}>Selecionar peça</DropdownMenuItem>}
               {canReportOccurrence && <DropdownMenuItem onSelect={() => onCreateOccurrence(read)}>Registrar ocorrência</DropdownMenuItem>}
               {canRejectReading && <DropdownMenuItem onSelect={() => onReject(read)}>Reprovar peça</DropdownMenuItem>}
               {read.piece_id && onOpenTraceability && <DropdownMenuItem onSelect={() => onOpenTraceability(read)}>Rastreabilidade</DropdownMenuItem>}

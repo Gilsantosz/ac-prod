@@ -154,6 +154,21 @@
 .lf-wordmark { color: hsl(var(--foreground)); }
 .lf-wordmark > span { color: hsl(var(--primary)); }
 .leoflow-workspace .lf-workspace-topbar { background: hsl(var(--card) / .78); }
+.lf-topbar-brand { display: inline-flex; flex-shrink: 0; align-items: center; gap: 10px; margin-right: 10px; padding: 4px 10px 4px 4px; border-radius: 12px; font-family: 'Outfit', system-ui, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: -.02em; transition: background-color .15s; }
+.lf-topbar-brand:hover { background: hsl(var(--secondary)); }
+.lf-topbar-brand:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+/* Voltar e avançar: um par só, discreto, antes da trilha da página. */
+.lf-history-arrows { display: inline-flex; flex-shrink: 0; overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--card)); }
+.lf-history-arrows > button { display: grid; place-items: center; width: 34px; height: 30px; color: hsl(var(--muted-foreground)); transition: background-color .15s, color .15s; }
+.lf-history-arrows > button + button { border-left: 1px solid hsl(var(--border)); }
+.lf-history-arrows > button:not(:disabled) { color: hsl(var(--foreground)); }
+.lf-history-arrows > button:not(:disabled):hover { background: hsl(var(--primary) / .085); color: hsl(var(--primary)); }
+.lf-history-arrows > button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; border-radius: 8px; }
+.lf-history-arrows > button:disabled { cursor: default; }
+.lf-history-arrows > button:disabled > svg { opacity: .35; }
+.lf-history-arrows > button > svg { width: 15px; height: 15px; stroke-width: 2.1; }
+.lf-history-arrows > button:active:not(:disabled) > svg { transform: scale(.9); }
+@media (hover: none), (pointer: coarse) { .lf-history-arrows > button { width: 38px; height: 38px; } .lf-history-arrows > button > svg { width: 17px; height: 17px; } }
 .leoflow-navigation .lf-navigation-group { border-color: hsl(var(--border) / .65); padding-block: .4rem; }
 .leoflow-navigation .lf-navigation-link { height: 41px; margin-block: 2px; }
 .leoflow-navigation .lf-navigation-link[aria-current="page"] { background: hsl(var(--primary) / .085); color: hsl(var(--primary)); }

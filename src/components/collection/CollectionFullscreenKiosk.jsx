@@ -1,42 +1,22 @@
-import { cloneElement, isValidElement, useEffect, useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  Minimize2, 
-  AlertTriangle, 
-  CheckCircle2, 
-  XCircle, 
-  Clock, 
-  Activity,
-  ChartNoAxesColumnIncreasing,
-  History,
-  Wifi,
-  WifiOff
-} from 'lucide-react';
+import { AlertTriangle, ChartNoAxesColumnIncreasing, History, Minimize2, Pin, PinOff, Wifi, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import LeoLogo from '@/components/ui/LeoLogo';
 import TraceabilityScannerPanel from '@/components/traceability/TraceabilityScannerPanel';
 import CollectionRecentReadsPanel from '@/components/collection/CollectionRecentReadsPanel';
+import CollectionFocusIndicators from '@/components/collection/CollectionFocusIndicators';
+import { CollectionPieceSearchField } from '@/components/collection/CollectionPieceSearch';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
-import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
+import { projectScopedStorageKey } from '@/lib/runtimeEnvironment';
 import '@/styles/collection-focus.css';
 import '@/styles/operations-workspace.css';
 import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
-import { stationShiftProduction } from '@/components/traceability/TraceabilityKpiCards';
 
-const METRIC_TONES = {
-  slate: 'text-primary', emerald: 'text-emerald-600 dark:text-emerald-400',
-  rose: 'text-rose-600 dark:text-rose-400', amber: 'text-amber-600 dark:text-amber-400',
-  sky: 'text-primary', lime: 'text-emerald-600 dark:text-emerald-400',
-  red: 'text-rose-600 dark:text-rose-400', violet: 'text-amber-600 dark:text-amber-400',
-};
-
-function KioskMetricCard({ label, value, hint, icon: Icon, tone }) {
-  return <div className="lf-focus-metric flex min-w-0 items-start justify-between gap-3 px-3 py-2">
-    <div className="min-w-0"><p className="text-xs font-semibold text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-black tabular-nums">{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}</p>{hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}</div>
-    <span className={`lf-kpi-icon ${METRIC_TONES[tone] || METRIC_TONES.slate}`}><Icon className="h-5 w-5" /></span>
-  </div>;
-}
+const PINNED_KEY = projectScopedStorageKey('leoflow:collection-focus-pinned');
+const PINNED_HISTORY_SIZE = 15;
+const readPinned = () => { try { return localStorage.getItem(PINNED_KEY) === 'true'; } catch { return false; } };
 
 export default function CollectionFullscreenKiosk({
   open,
@@ -77,8 +57,18 @@ export default function CollectionFullscreenKiosk({
   localResultGenerationRef,
   modalOpen = false,
   volumeEntry,
+  onOpenPieceSearch,
+  onOpenPiece,
 }) {
   const [activePanel, setActivePanel] = useState(null);
+  const [readingOpen, setReadingOpen] = useState(false);
+  // Preferência do aparelho: cada posto decide se quer os números ao lado da bipagem.
+  const [pinned, setPinned] = useState(readPinned);
+  const asideRef = useRef(null);
+  const changePinned = value => {
+    setPinned(value);
+    try { localStorage.setItem(PINNED_KEY, String(value)); } catch { /* vale até fechar a página */ }
+  };
 
   useEffect(() => {
     if (!open) {
@@ -130,32 +120,7 @@ export default function CollectionFullscreenKiosk({
 
   if (!open) return null;
 
-  const lotExpected = cellStats?.expected ?? '—';
-  const lotApproved = cellStats?.approved ?? '—';
-  const lotRejected = cellStats?.rejected ?? '—';
-  const lotPending = cellStats?.pending ?? '—';
-  const producedInShift = cellStats?.shiftProduced ?? (cellStats?.shiftApproved != null && cellStats?.shiftRejected != null
-    && Number.isFinite(Number(cellStats.shiftApproved)) && Number.isFinite(Number(cellStats.shiftRejected))
-    ? Number(cellStats.shiftApproved) + Number(cellStats.shiftRejected) : '—');
-  const shiftApproved = cellStats?.shiftApproved ?? '—';
-  const shiftRejected = cellStats?.shiftRejected ?? '—';
-  const shiftBlocked = cellStats?.shiftBlocked ?? '—';
-  const shiftProduction = stationShiftProduction({
-    metric_unit_label: cellStats?.shiftUnitLabel,
-    approved_quantity: cellStats?.shiftQuantity,
-    produced_this_shift: Number.isFinite(Number(producedInShift)) ? Number(producedInShift) : 0,
-    shift_goal: cellStats?.shiftGoal,
-  });
-  const shiftInUnit = shiftProduction.inUnit || shiftProduction.goal != null;
-  const shiftProductionLabel = shiftProduction.inUnit ? `Produzido no turno (${shiftProduction.unit})` : 'Produção no turno';
-  const shiftProductionValue = shiftInUnit
-    ? shiftProduction.value.toLocaleString('pt-BR', { maximumFractionDigits: shiftProduction.inUnit ? 1 : 0 })
-    : producedInShift;
-  const shiftProductionHint = shiftProduction.goal != null
-    ? `Meta ${shiftProduction.goal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${shiftProduction.unit} · ${shiftProduction.percent}%`
-    : cellStats?.shiftOffShift ? 'Fora do turno cadastrado'
-      : shiftProduction.inUnit ? 'Aprovado na unidade da célula' : 'Aprov. + reprov.';
-
+  const focusScanner = () => document.querySelector('.lf-focus-workspace .lf-production-input:enabled')?.focus({ preventScroll: true });
   const returnToScanner = (event) => {
     if (mode !== 'scanner' || modalOpen || activeDowntime) return;
     event.preventDefault();
@@ -163,18 +128,48 @@ export default function CollectionFullscreenKiosk({
       // The frame can fire after the page (or a test environment) is gone.
       if (typeof document === 'undefined') return;
       if (document.querySelector('[role="dialog"][data-state="open"]')) return;
-      document.querySelector('.lf-focus-workspace .lf-production-input:enabled')?.focus({ preventScroll: true });
+      focusScanner();
     });
   };
+  // O painel fixo é só consulta: depois de usar um botão ou filtro dele, o leitor volta a receber.
+  const releaseAside = () => requestAnimationFrame(() => {
+    if (typeof document === 'undefined' || mode !== 'scanner') return;
+    if (!asideRef.current?.contains(document.activeElement)) return;
+    if (document.querySelector('[role="dialog"][data-state="open"], [data-ui-layer="popup"][data-state="open"]')) return;
+    focusScanner();
+  });
+  // Bipagem com o foco ainda em um botão do painel: a primeira tecla já vai para o leitor.
+  const redirectScan = event => {
+    if (mode !== 'scanner' || event.key.length !== 1 || event.key === ' ' || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest?.('button') && asideRef.current?.contains(event.target)) focusScanner();
+  };
+
+  const contextLabel = [cellName, machine?.name, shift].filter(Boolean).join(' · ');
+  const historyProps = {
+    cellId, cellName, workstationId: machine?.id, operatorId, shift, selectedPiece, onSelectPiece, onOpenPiece,
+    onRejectPiece: handleOpenRejectModal && (read => { setActivePanel(null); handleOpenRejectModal(read); }),
+    onCreateOccurrence: handleOpenReadingOccurrence && (read => { setActivePanel(null); handleOpenReadingOccurrence(read); }),
+    onOpenTraceability: handleOpenTraceabilityDrawer && (read => { setActivePanel(null); handleOpenTraceabilityDrawer(read); }),
+    refreshSignal: refreshReadsSignal, canReject, realtimeEnabled, periodicReconciliationEnabled, refetchOnMount: false, localResultGenerationRef,
+  };
+  const indicatorProps = {
+    generalLot: currentGeneralLot, clientLotCode: currentClientLotCode, customerName: currentCustomerName,
+    clientLotProgress: currentClientLotProgress, cellStats, shift,
+  };
+  const pinButton = <Button type="button" variant="outline" className="lf-focus-pin"
+    onClick={() => { changePinned(!pinned); if (!pinned) setActivePanel(null); }}>
+    {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}{pinned ? 'Tirar da tela' : 'Manter na tela'}
+  </Button>;
 
   const kioskMarkup = (
     <div className="leoflow-workspace lf-operations lf-focus-workspace fixed inset-0 z-[9999] h-[100dvh] w-[100dvw] overflow-y-auto overscroll-contain"
-      data-testid="collection-fullscreen-kiosk">
+      data-testid="collection-fullscreen-kiosk" data-pinned={pinned}>
       <header className="lf-focus-header">
         <div className="lf-focus-station">
           <LeoLogo size="sm" />
           <div><h1>Modo Foco</h1><p>{[cellName || 'Célula não selecionada', machine?.name, shift].filter(Boolean).join(' · ')}</p></div>
         </div>
+        {onOpenPieceSearch && <CollectionPieceSearchField onOpen={onOpenPieceSearch} />}
         <div className="lf-focus-actions">
           <span className={online ? 'lf-focus-online' : 'lf-focus-offline'}>{online ? <Wifi size={15} /> : <WifiOff size={15} />}{online ? 'Online' : 'Offline'}</span>
           <Button variant="outline" type="button" onClick={onOpenDowntime} className="lf-focus-stop"><AlertTriangle aria-hidden="true" />Registrar parada</Button>
@@ -206,84 +201,45 @@ export default function CollectionFullscreenKiosk({
             shift={shift}
             operator={operator}
             machine={machine}
-            modalOpen={modalOpen || Boolean(activePanel)}
+            modalOpen={modalOpen || Boolean(activePanel) || readingOpen}
             volumeEntry={isValidElement(volumeEntry) ? cloneElement(volumeEntry, { idPrefix: 'focus-volume' }) : volumeEntry}
             contextReady={contextReady}
             contextMessage={contextMessage}
             activeDowntime={activeDowntime}
           />
         </div>
+        {pinned && <aside ref={asideRef} className="lf-station-surface lf-focus-aside" aria-label="Indicadores e últimas leituras"
+          onClick={event => { if (event.target.closest('button')) releaseAside(); }} onChange={releaseAside} onKeyDown={redirectScan}>
+          <CollectionFocusIndicators pinned {...indicatorProps} />
+          <CollectionRecentReadsPanel compact pageSize={PINNED_HISTORY_SIZE} {...historyProps} onReadingDetailsOpenChange={setReadingOpen} />
+        </aside>}
       </main>
 
       <footer className="lf-focus-footer">
         <nav aria-label="Consulta rápida">
           <Dialog open={activePanel === 'history'} onOpenChange={value => setActivePanel(value ? 'history' : null)}>
             <DialogTrigger asChild><Button variant="ghost" type="button"><History aria-hidden="true" />Histórico</Button></DialogTrigger>
-            <DialogContent className="lf-focus-drawer" onCloseAutoFocus={returnToScanner}>
-              <DialogHeader><DialogTitle>Histórico da coleta</DialogTitle><DialogDescription>Leituras da célula e detalhes das peças.</DialogDescription></DialogHeader>
-              <CollectionRecentReadsPanel
-                cellId={cellId}
-                cellName={cellName}
-                workstationId={machine?.id}
-                operatorId={operatorId}
-                shift={shift}
-                selectedPiece={selectedPiece}
-                onSelectPiece={onSelectPiece}
-                onRejectPiece={handleOpenRejectModal && (read => { setActivePanel(null); handleOpenRejectModal(read); })}
-                onCreateOccurrence={handleOpenReadingOccurrence && (read => { setActivePanel(null); handleOpenReadingOccurrence(read); })}
-                onOpenTraceability={handleOpenTraceabilityDrawer && (read => { setActivePanel(null); handleOpenTraceabilityDrawer(read); })}
-                refreshSignal={refreshReadsSignal}
-                canReject={canReject}
-                realtimeEnabled={realtimeEnabled}
-                periodicReconciliationEnabled={periodicReconciliationEnabled}
-                refetchOnMount={false}
-                localResultGenerationRef={localResultGenerationRef}
-              />
+            <DialogContent className="lf-station-surface lf-focus-drawer lf-focus-history" onCloseAutoFocus={returnToScanner}>
+              <DialogHeader className="lf-focus-drawer-header">
+                <div><DialogTitle>Histórico da coleta</DialogTitle><DialogDescription>{contextLabel || 'Leituras da célula'}</DialogDescription></div>{pinButton}
+              </DialogHeader>
+              <CollectionRecentReadsPanel detailed {...historyProps} />
             </DialogContent>
           </Dialog>
           <Dialog open={activePanel === 'indicators'} onOpenChange={value => setActivePanel(value ? 'indicators' : null)}>
             <DialogTrigger asChild><Button variant="ghost" type="button"><ChartNoAxesColumnIncreasing aria-hidden="true" />Indicadores</Button></DialogTrigger>
-            <DialogContent className="lf-focus-drawer" onCloseAutoFocus={returnToScanner}>
-              <DialogHeader><DialogTitle>Indicadores da coleta</DialogTitle><DialogDescription>Produção do lote e do turno da estação.</DialogDescription></DialogHeader>
+            <DialogContent className="lf-station-surface lf-focus-drawer" onCloseAutoFocus={returnToScanner}>
+              <DialogHeader className="lf-focus-drawer-header">
+                <div><DialogTitle>Indicadores da coleta</DialogTitle><DialogDescription>{contextLabel || 'Produção do lote e do turno da estação'}</DialogDescription></div>{pinButton}
+              </DialogHeader>
               <CollectionTeamBanner team={team} operator={operator} cellName={cellName} machineName={machine?.name} />
-        <CollectionLotBanner
-          generalLot={currentGeneralLot}
-          clientLotCode={currentClientLotCode}
-          customerName={currentCustomerName}
-          clientLotProgress={currentClientLotProgress}
-          cellStats={cellStats}
-        />
-        <div className="grid gap-4 2xl:grid-cols-2">
-        {/* 2. Indicadores do lote geral em coleta */}
-        <section className="lf-panel space-y-3 border border-border/60 bg-card p-4">
-          <h3 className="border-b border-border/60 pb-3 text-sm font-bold">
-            Lote em coleta
-          </h3>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KioskMetricCard label="Previsto" value={lotExpected} hint="Total da célula" icon={Activity} tone="slate" />
-            <KioskMetricCard label="Aprovado" value={lotApproved} hint={cellStats?.metrics_scope === 'cell_recorded_volume_v1' ? 'Volume nesta célula' : 'Sucesso no lote'} icon={CheckCircle2} tone="emerald" />
-            <KioskMetricCard label="Reprovado" value={lotRejected} hint={cellStats?.metrics_scope === 'cell_recorded_volume_v1' ? 'Volume nesta célula' : 'NC do lote'} icon={XCircle} tone="rose" />
-            <KioskMetricCard label="Pendente" value={lotPending} hint="Aguardando bipagem" icon={Clock} tone="amber" />
-          </div>
-          {cellStats?.metrics_scope === 'cell_recorded_volume_v1' && <p className="text-xs text-muted-foreground">Volumes deste posto e célula. Previsto e pendente aguardam programação por célula.</p>}
-        </section>
-
-        {/* 3. Indicadores do turno da estação */}
-        <section className="lf-panel space-y-3 border border-border/60 bg-card p-4">
-          <h3 className="border-b border-border/60 pb-3 text-sm font-bold">
-            Turno da estação
-          </h3>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KioskMetricCard label={shiftProductionLabel} value={shiftProductionValue} hint={shiftProductionHint} icon={Activity} tone="sky" />
-            <KioskMetricCard label="Aprovadas no turno" value={shiftApproved} hint="Nesta estação" icon={CheckCircle2} tone="lime" />
-            <KioskMetricCard label="Reprovadas no turno" value={shiftRejected} hint="NC no turno" icon={XCircle} tone="red" />
-            <KioskMetricCard label="Bloqueadas no turno" value={shiftBlocked} hint="Bloqueios do turno" icon={Clock} tone="violet" />
-          </div>
-        </section>
-
-        </div>
+              <CollectionFocusIndicators {...indicatorProps} />
             </DialogContent>
           </Dialog>
+          <Button variant="ghost" type="button" data-active={pinned} title="Deixa os indicadores e as últimas leituras ao lado da bipagem"
+            onClick={event => { changePinned(!pinned); returnToScanner(event); }}>
+            {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}{pinned ? 'Tirar da tela' : 'Manter na tela'}
+          </Button>
         </nav>
       </footer>
     </div>

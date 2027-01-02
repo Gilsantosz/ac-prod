@@ -28,6 +28,7 @@ import {
   saveSystemSettings,
   DEFAULT_SYSTEM_SETTINGS,
 } from '@/lib/systemSettingsService';
+import { MAX_COLLECTION_EXIT_MINUTES } from '@/lib/sessionPolicy';
 import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import Automations from '@/pages/Automations';
 import PeopleConfiguration from '@/components/people/PeopleConfiguration';
@@ -76,6 +77,15 @@ function prepareSettings(draft) {
       'Aviso antes do logout: informe um número inteiro de 0 a 300 segundos.'
     );
   }
+  // Banco ainda sem a coluna: o campo não aparece e não é enviado.
+  const exitMinutes = draft.collection_exit_minutes == null ? {}
+    : { collection_exit_minutes: draft.collection_exit_minutes === '' ? NaN : Number(draft.collection_exit_minutes) };
+  if ('collection_exit_minutes' in exitMinutes && (!Number.isInteger(exitMinutes.collection_exit_minutes)
+    || exitMinutes.collection_exit_minutes < 0 || exitMinutes.collection_exit_minutes > MAX_COLLECTION_EXIT_MINUTES)) {
+    throw new Error(
+      `Saída da Coleta: informe um número inteiro de 0 a ${MAX_COLLECTION_EXIT_MINUTES} minutos.`
+    );
+  }
   const prepareRules = (rules, label) =>
     Object.fromEntries(
       Object.entries(rules || {})
@@ -109,6 +119,7 @@ function prepareSettings(draft) {
     ...draft,
     default_timeout_minutes: defaultTimeout,
     warning_seconds: warning,
+    ...exitMinutes,
     role_timeouts: prepareRules(
       draft.role_timeouts,
       'Tempo por nível de acesso'
@@ -413,6 +424,45 @@ function AdminSettings({ embedded = false }) {
                     </div>
                   </CardContent>
                 </Card>
+                {draft.collection_exit_minutes != null && (
+                  <Card className={PANEL_CLASS}>
+                    <CardHeader>
+                      <CardTitle>Saída da Coleta</CardTitle>
+                      <CardDescription>
+                        Defina por quanto tempo o operador pode ver outras telas e voltar à Coleta sem novo login.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="grid gap-6 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="collection-exit-minutes">Tempo fora da Coleta em minutos</Label>
+                        <div className="lf4-unit-input">
+                          <Input
+                            id="collection-exit-minutes"
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            max={MAX_COLLECTION_EXIT_MINUTES}
+                            step="1"
+                            required
+                            value={draft.collection_exit_minutes}
+                            onChange={(event) => edit({ collection_exit_minutes: event.target.value })}
+                            className="w-full"
+                            aria-describedby="collection-exit-hint"
+                          />
+                          <span aria-hidden="true">min</span>
+                        </div>
+                        <p id="collection-exit-hint" className="text-xs leading-relaxed text-muted-foreground">
+                          Use 0 para pedir o login sempre que sair. Limite: 0 a {MAX_COLLECTION_EXIT_MINUTES} minutos.
+                        </p>
+                      </div>
+                      <ul className="list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground">
+                        <li>Ao voltar dentro do prazo, a Coleta continua com o mesmo operador, célula e máquina.</li>
+                        <li>Passou do prazo: a identificação do operador é pedida de novo.</li>
+                        <li>“Trocar operador” e “Sair” encerram na hora.</li>
+                      </ul>
+                    </CardContent>
+                  </Card>
+                )}
                 <Card className={PANEL_CLASS}>
                   <CardHeader>
                     <CardTitle>Acesso rápido</CardTitle>
@@ -669,7 +719,7 @@ function AdminSettings({ embedded = false }) {
             <Button type="button" variant="outline" onClick={reload} disabled={saving || !dirty} title="Descartar as alterações e recarregar os dados salvos">Cancelar</Button>
             <span role="status" className="lf4-save-state">{dirty ? 'Alterações não salvas' : ''}</span>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={saving} onClick={() => edit({ default_timeout_minutes: DEFAULT_SYSTEM_SETTINGS.default_timeout_minutes, warning_seconds: DEFAULT_SYSTEM_SETTINGS.warning_seconds })}>Restaurar padrão</Button>
+              <Button type="button" variant="outline" disabled={saving} onClick={() => edit({ default_timeout_minutes: DEFAULT_SYSTEM_SETTINGS.default_timeout_minutes, warning_seconds: DEFAULT_SYSTEM_SETTINGS.warning_seconds, ...(draft.collection_exit_minutes != null && { collection_exit_minutes: DEFAULT_SYSTEM_SETTINGS.collection_exit_minutes }) })}>Restaurar padrão</Button>
               <Button type="submit" disabled={!dirty || saving}>
                 {saving ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

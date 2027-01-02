@@ -39,6 +39,7 @@ import CollectionBlockedPieceModal from '@/components/collection/CollectionBlock
 import { blockedFlowFromFeedback } from '@/lib/collectionBlockedFlow';
 import CollectionPieceTraceabilityDrawer from '@/components/collection/CollectionPieceTraceabilityDrawer';
 import PieceDetailDialog from '@/components/consultation/PieceDetailDialog';
+import CollectionPieceSearch, { CollectionPieceSearchField } from '@/components/collection/CollectionPieceSearch';
 import { canUserViewRoute } from '@/config/appRoutes';
 import TraceabilityKpiCards from '@/components/traceability/TraceabilityKpiCards';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
@@ -46,6 +47,7 @@ import DowntimeDialog from '@/components/collection/DowntimeDialog';
 import CollectionIdlePrompt from '@/components/collection/CollectionIdlePrompt';
 import CollectionFullscreenKiosk from '@/components/collection/CollectionFullscreenKiosk';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
+import CollectionMetric from '@/components/collection/CollectionMetric';
 import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
 import CollectionAbsenceNotice from '@/components/collection/CollectionAbsenceNotice';
 import { collectionFeedbackMessage, hasCollectionLotIdentity, mergeCollectionFeedback, normalizeCollectionFeedback, resolveCollectionLotContext, restoreCollectionFeedback } from '@/lib/collectionFeedback';
@@ -156,6 +158,17 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
   const [traceabilityCodeForDrawer, setTraceabilityCodeForDrawer] = useState(null);
   const [traceabilityOpen, setTraceabilityOpen] = useState(false);
   const [detailPieceId, setDetailPieceId] = useState(null);
+  const [pieceSearchOpen, setPieceSearchOpen] = useState(false);
+  // A mesma autorização da página de Lotes e Pedidos, de onde vem o detalhamento.
+  const canConsultPieces = canUserViewRoute(user, '/consulta-pedidos');
+  const openPieceSearch = canConsultPieces ? () => setPieceSearchOpen(true) : undefined;
+  const detailReturnRef = useRef(null);
+  // Aberto de dentro de uma janela (consulta ou histórico), o detalhamento devolve o foco para ela.
+  const openPieceDetail = pieceId => {
+    const from = document.activeElement;
+    detailReturnRef.current = from?.closest?.('[data-ui-layer="modal"]') ? from : null;
+    setDetailPieceId(pieceId);
+  };
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [pieceToReject, setPieceToReject] = useState(null);
   const [refreshReadsSignal, setRefreshReadsSignal] = useState(0);
@@ -1164,7 +1177,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
   const pageClass = embedded ? 'lf-operations lf-collection lf-collection-workstation' : 'lf-operations lf-collection p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4 sm:space-y-5';
 
   const [compactReadingOpen, setCompactReadingOpen] = useState(false);
-  const isAnyModalOpen = traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || kioskOpen || compactReadingOpen || Boolean(detailPieceId || blockedRead);
+  const isAnyModalOpen = traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || kioskOpen || compactReadingOpen || pieceSearchOpen || Boolean(detailPieceId || blockedRead);
 
   const scanner = useMemo(() => (
     <TraceabilityScannerPanel
@@ -1243,6 +1256,14 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     updateFeedback,
   ]);
 
+  // Fechou a consulta: o leitor volta a receber sem precisar clicar no campo.
+  const returnSearchToScanner = event => {
+    const field = [...document.querySelectorAll(kioskOpen ? '.lf-focus-workspace .lf-production-input' : '.lf-collection-workstation .lf-production-input')].at(-1);
+    if (!field || mode !== 'scanner') return;
+    event.preventDefault();
+    requestAnimationFrame(() => { if (field.isConnected && !field.disabled) field.focus({ preventScroll: true }); });
+  };
+
   const isCellLocked = Boolean(confirmedContext || (opSession && opSession.cells?.length <= 1));
 
   // Troca de operador, célula ou máquina recomeça a contagem do posto parado.
@@ -1263,6 +1284,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
     <div className={pageClass}>
       {embedded && <header className="lf-collection-header">
         <h1>Coleta / Bipagem</h1>
+        {openPieceSearch && <CollectionPieceSearchField onOpen={openPieceSearch} />}
         <div className="lf-collection-actions">
           <span className="lf-collection-connection" data-online={collectionOnline} title={collectionOnline ? 'Conexão ativa' : 'Leituras locais preservadas'}>
             {collectionOnline ? <Wifi size={16} aria-hidden="true" /> : <WifiOff size={16} aria-hidden="true" />}{collectionOnline ? 'Online' : 'Offline'}
@@ -1510,7 +1532,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
             loading={loadingPieceEvents}
             onReject={handleOpenRejectModal}
             onOpenTraceability={handleOpenTraceabilityDrawer}
-            onOpenDetails={canUserViewRoute(user, '/consulta-pedidos') ? piece => setDetailPieceId(piece.id) : undefined}
+            onOpenDetails={canConsultPieces ? piece => openPieceDetail(piece.id) : undefined}
             onRefresh={() => { refreshSelectedPieceTraceability({ refreshSignalWillChange: true }); setRefreshReadsSignal(prev => prev + 1); }}
             onReplacement={handleRequestReplacement}
             canReject={canRejectPiece}
@@ -1560,7 +1582,14 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         onReject={handleOpenRejectModal}
       />
 
-      <PieceDetailDialog pieceId={detailPieceId} onClose={() => setDetailPieceId(null)} />
+      <CollectionPieceSearch
+        open={pieceSearchOpen}
+        onOpenChange={setPieceSearchOpen}
+        onOpenPiece={openPieceDetail}
+        onReturnToScanner={returnSearchToScanner}
+        lotCode={currentGeneralLot?.general_lot_code}
+      />
+      <PieceDetailDialog pieceId={detailPieceId} returnFocus={detailReturnRef.current} onClose={() => setDetailPieceId(null)} />
 
       <OccurrenceQuickDialog
         open={readingOccurrenceOpen}
@@ -1591,7 +1620,7 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
         <CollectionFullscreenKiosk
           team={opSession?.team}
           open={kioskOpen}
-          modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || Boolean(blockedRead)}
+          modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || pieceSearchOpen || Boolean(detailPieceId || blockedRead)}
           volumeEntry={scanner.props.volumeEntry}
           onClose={() => setKioskOpen(false)}
           cellName={cellName}
@@ -1614,6 +1643,8 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
           refetchActiveDowntime={refetchActiveDowntime}
           refreshData={refreshData}
           onOpenDowntime={() => setDowntimeDialogOpen(true)}
+          onOpenPieceSearch={openPieceSearch}
+          onOpenPiece={canConsultPieces ? openPieceDetail : undefined}
           idlePrompt={idlePrompt}
           selectedPiece={selectedPiece}
           onSelectPiece={selectPieceByUser}
@@ -1631,12 +1662,4 @@ export default function TraceabilityCollection({ embedded = false, onChangeOpera
       </CollectionErrorBoundary>
     </div>
   );
-}
-
-
-function CollectionMetric({ icon: Icon, label, value, caption, tone }) {
-  return <div className="lf-operation-kpi flex items-start gap-3 rounded-lg border border-border/60 bg-card p-3">
-    <span className={`lf-kpi-icon ${tone}`}><Icon className="h-5 w-5" /></span>
-    <div className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-black tabular-nums">{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}</p><p className="mt-1 text-[10px] text-muted-foreground">{caption}</p></div>
-  </div>;
 }

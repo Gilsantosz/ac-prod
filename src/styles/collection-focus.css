@@ -21,6 +21,7 @@
   --focus-field-border: #155dde;
   --focus-halo: #d7e5ff;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: max-content minmax(min-content, 1fr) max-content;
   background: #edf4f7;
   color: var(--focus-main);
@@ -171,7 +172,75 @@
 .lf-focus-footer button { gap: 7px; font-weight: 610; color: var(--focus-muted); }
 .lf-focus-footer button + button { border-left: 1px solid var(--focus-line); border-radius: 0; }
 
-:root[data-collection-focus="true"] .lf-focus-drawer { max-width: min(800px, calc(100vw - 2rem)); }
+.lf-focus-footer button[data-active="true"] { color: var(--focus-field-border); }
+@media (max-width: 480px) { .lf-focus-footer { padding-inline: 8px; } .lf-focus-footer button { gap: 4px; padding-inline: 8px; font-size: 12px; } .lf-focus-footer svg { width: 14px; height: 14px; } }
+
+/* Histórico e Indicadores: mesmas cores e cartões da tela de Coleta. */
+:root[data-collection-focus="true"] .lf-focus-drawer { max-width: min(960px, calc(100vw - 2rem)); background: var(--station-card); }
+:root[data-collection-focus="true"] .lf-focus-history { display: flex; flex-direction: column; height: min(780px, calc(100dvh - 2rem)); overflow: hidden; }
+.lf-focus-history > .lf-history-detailed { flex: 1; }
+@media (max-width: 767px) { :root[data-collection-focus="true"] .lf-focus-history { overflow-y: auto; } .lf-focus-history > .lf-history-detailed { flex: none; } }
+.lf-focus-drawer-header { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding-right: 30px; text-align: left; }
+.lf-focus-drawer-header > div { min-width: 0; }
+.lf-focus-drawer-header h2 { font-size: 20px; font-weight: 760; }
+.lf-focus-drawer-header p { margin-top: 3px; color: var(--station-muted); }
+.lf-focus-pin { gap: 7px; min-height: 36px; border-color: var(--station-line); border-radius: 9px; background: var(--station-card); font-size: 12px; font-weight: 650; }
+.lf-focus-pin svg { width: 14px; height: 14px; }
+
+:root.dark .lf-station-surface :is(.lf-operation-kpi, .lf-shift-kpi, .lf-shift-kpis) { background: var(--station-card); box-shadow: none; }
+
+.lf-focus-indicators { display: grid; gap: 12px; min-width: 0; }
+.lf-focus-block { display: grid; gap: 11px; padding: 14px; border: 1px solid var(--station-line); border-radius: 11px; background: var(--station-card); }
+.lf-focus-block > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lf-focus-block > header h3 { font-size: 15px; font-weight: 740; }
+.lf-focus-block > header span { font-size: 11px; color: var(--station-muted); }
+.lf-focus-note { font-size: 12px; color: var(--station-muted); }
+.lf-focus-progress { display: grid; gap: 5px; --progress: #1dc89b; }
+.lf-focus-progress[data-tone="blue"] { --progress: #289df2; }
+.lf-focus-progress > p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 620; }
+.lf-focus-progress > p strong { font-size: 14px; font-weight: 780; font-variant-numeric: tabular-nums; }
+.lf-focus-progress > div { height: 8px; overflow: hidden; border-radius: 8px; background: color-mix(in srgb, var(--station-muted) 16%, var(--station-card)); }
+.lf-focus-progress > div i { display: block; height: 100%; border-radius: inherit; background: var(--progress); transition: width .3s ease-out; }
+.lf-focus-progress > small { font-size: 11px; color: var(--station-muted); font-variant-numeric: tabular-nums; }
+.lf-focus-indicators .lf-lot-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lf-focus-indicators .lf-shift-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 768px) {
+  .lf-focus-indicators[data-pinned="false"] .lf-lot-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .lf-focus-indicators[data-pinned="false"] .lf-shift-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.lf-station-surface .lf-focus-indicators :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:first-child { font-size: 11px; }
+.lf-station-surface .lf-focus-indicators :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:last-child { font-size: 10px; }
+
+/* Painel mantido na tela: ao lado da bipagem no monitor, abaixo dela no celular. */
+.lf-focus-progress-group { display: grid; gap: 10px 16px; }
+.lf-focus-progress-group:empty { display: none; }
+.lf-focus-aside { display: grid; align-content: start; gap: 10px; width: 100%; min-width: 0; }
+.lf-focus-aside .lf-focus-indicators { gap: 10px; }
+.lf-focus-aside .lf-focus-block { gap: 9px; padding: 12px; }
+.lf-focus-aside .lf-focus-progress-group { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.lf-focus-aside .lf-focus-indicators .lf-shift-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lf-focus-aside .lf-focus-indicators :is(.lf-lot-kpis, .lf-shift-kpis) { gap: 6px; }
+.lf-station-surface.lf-focus-aside :is(.lf-operation-kpi, .lf-shift-kpi) { min-height: 50px; padding: 6px 8px; }
+.lf-station-surface.lf-focus-aside :is(.lf-operation-kpi, .lf-shift-kpi) > :first-child { top: auto; bottom: 7px; width: 18px; height: 18px; }
+.lf-station-surface.lf-focus-aside :is(.lf-operation-kpi, .lf-shift-kpi) > :first-child svg { width: 11px; height: 11px; }
+.lf-station-surface.lf-focus-aside :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:first-child { min-height: 14px; padding-right: 0; white-space: nowrap; }
+.lf-station-surface.lf-focus-aside :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:nth-child(2) { font-size: 20px; }
+.lf-station-surface.lf-focus-aside :is(.lf-operation-kpi, .lf-shift-kpi) > :last-child p:last-child { display: none; }
+.lf-focus-aside > .lf-history-panel { display: flex; flex-direction: column; min-width: 0; min-height: 280px; overflow: hidden; border: 1px solid var(--station-line); border-radius: 11px; background: var(--station-card); }
+.lf-focus-aside .lf-history-row-actions { gap: 4px; }
+.lf-focus-aside .lf-history-table-header th:nth-child(4) { width: 22%; }
+.lf-focus-aside .lf-history-table-header th:nth-child(3) { width: 26%; }
+.lf-focus-aside .lf-history-table-header th:nth-child(5) { width: 18%; }
+.lf-focus-workspace[data-pinned="true"] .lf-focus-main { gap: 20px; }
+@media (max-width: 480px) { .lf-focus-aside .lf-focus-indicators .lf-shift-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) {
+  .lf-focus-workspace[data-pinned="true"] { grid-template-rows: max-content minmax(0, 1fr) max-content; overflow: hidden; }
+  .lf-focus-workspace[data-pinned="true"] .lf-focus-main { grid-template-columns: minmax(0, 1fr) clamp(400px, 32vw, 560px); align-items: stretch; gap: 24px; min-height: 0; padding-block: 16px; }
+  .lf-focus-workspace[data-pinned="true"] .lf-focus-console { align-self: center; justify-self: center; max-height: 100%; overflow-y: auto; padding: 4px; }
+  .lf-focus-workspace[data-pinned="true"] .lf-focus-result h2 { font-size: clamp(34px, 3.8vw, 64px); }
+  .lf-focus-aside { grid-template-rows: max-content minmax(270px, 1fr); align-content: stretch; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .lf-focus-aside > .lf-history-panel .lf-history-table-wrap { max-height: none; min-height: 0; }
+}
 
 @media (max-width: 639px) {
   .lf-focus-header { display: grid; padding-block: 10px; }

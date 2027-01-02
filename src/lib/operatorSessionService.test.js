@@ -11,7 +11,8 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase: {
 } }));
 
 import {
-  clearOperatorSession, getOperatorSession, heartbeatOperatorSession,
+  clearOperatorSession, getOperatorSession, getSuspendedOperatorSession, heartbeatOperatorSession,
+  resumeOperatorSession, suspendOperatorSession, watchSuspendedOperatorSession,
   isOperatorSessionSupersededError, loginOperator, setOperatorSessionContext, OPERATOR_CONTEXT_TIMEOUT_MS,
 } from '@/lib/operatorSessionService';
 
@@ -265,5 +266,100 @@ describe('operatorSessionService', () => {
     pending.resolve({ data: { success: true } });
     await logout;
     expect(getOperatorSession()).toMatchObject({ session_id: 'new-session' });
+  });
+
+  describe('saída da Coleta', () => {
+    const logouts = () => rpc.mock.calls.filter(([name]) => name === 'logout_operator_session');
+    const login = async (options) => {
+      rpc.mockResolvedValue({ data: { success: true } });
+      rpc.mockResolvedValueOnce(loginResult());
+      await loginOperator('operador', '123', options);
+    };
+
+    it('guarda o operador fora da Coleta e o devolve dentro do prazo, sem novo login', async () => {
+      await login();
+      await suspendOperatorSession(30);
+      expect(getOperatorSession()).toBeNull();
+      expect(getSuspendedOperatorSession()).toMatchObject({ session: { session_id: 'session-1' } });
+      expect(logouts()).toHaveLength(0);
+      expect(resumeOperatorSession()).toMatchObject({ name: 'Operador', session_id: 'session-1' });
+      expect(getOperatorSession()).toMatchObject({ session_id: 'session-1' });
+      expect(getSuspendedOperatorSession()).toBeNull();
+    });
+
+    it('encerra no servidor quando o prazo vence, mesmo sem ninguém voltar à Coleta', async () => {
+      vi.useFakeTimers();
+      await login();
+      await suspendOperatorSession(5);
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      expect(logouts()).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(logouts()).toEqual([['logout_operator_session', { p_session_token: 'token-session-1' }]]);
+      expect(resumeOperatorSession()).toBeNull();
+    });
+
+    it('continua contando o prazo depois de recarregar a página', async () => {
+      vi.useFakeTimers();
+      await login();
+      await suspendOperatorSession(5);
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      watchSuspendedOperatorSession();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(logouts()).toHaveLength(1);
+      expect(getSuspendedOperatorSession()).toBeNull();
+    });
+
+    it.each([0, null, undefined, 1.5, -1])('com prazo %s encerra na hora', async (minutes) => {
+      await login();
+      await suspendOperatorSession(minutes);
+      expect(getSuspendedOperatorSession()).toBeNull();
+      expect(logouts()).toHaveLength(1);
+    });
+
+    it('nunca passa da validade da sessão no servidor', async () => {
+      await login();
+      const { expires_at: expiresAt } = getOperatorSession();
+      await suspendOperatorSession(10_000);
+      expect(getSuspendedOperatorSession().resume_until).toBe(expiresAt);
+    });
+
+    it('sair da conta descarta também o operador guardado', async () => {
+      await login();
+      await suspendOperatorSession(30);
+      await clearOperatorSession();
+      expect(getSuspendedOperatorSession()).toBeNull();
+      expect(logouts()).toHaveLength(1);
+    });
+
+    it('a saída do Posto de Reposição preserva quem está fora da Coleta', async () => {
+      await login();
+      await suspendOperatorSession(30);
+      await clearOperatorSession({ keepSuspended: true });
+      expect(getSuspendedOperatorSession()).not.toBeNull();
+    });
+
+    it('não guarda a identificação do Posto de Reposição', async () => {
+      await login({ purpose: 'replacement' });
+      await suspendOperatorSession(30);
+      expect(getSuspendedOperatorSession()).toBeNull();
+    });
+
+    it('não devolve o operador se outro já entrou no posto', async () => {
+      await login();
+      await suspendOperatorSession(30);
+      rpc.mockResolvedValueOnce(loginResult('session-2'));
+      await loginOperator('outro', '321');
+      expect(resumeOperatorSession()).toBeNull();
+      expect(getOperatorSession()).toMatchObject({ session_id: 'session-2' });
+      expect(getSuspendedOperatorSession()).toBeNull();
+    });
+
+    it('encerra a coleta retomada se o servidor já tiver encerrado a sessão', async () => {
+      await login();
+      await suspendOperatorSession(30);
+      rpc.mockResolvedValue({ data: { success: false, error: 'Sessão encerrada.' } });
+      resumeOperatorSession();
+      await vi.waitFor(() => expect(getOperatorSession()).toBeNull());
+    });
   });
 });

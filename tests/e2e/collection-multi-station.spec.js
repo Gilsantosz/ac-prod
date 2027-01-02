@@ -534,7 +534,7 @@ async function expectIntegrityMetric(page, label, value) {
 }
 
 test('Coleta em 1416 px reproduz a referência e mantém leitura, histórico e foco operacionais', async ({ page, baseURL }, testInfo) => {
-  await page.setViewportSize({ width: 1480, height: 950 });
+  await page.setViewportSize({ width: 1416, height: 950 });
   await page.addInitScript(() => localStorage.setItem('theme', 'light'));
   const backend = createSharedBackend();
   const persona = PERSONAS.corte;
@@ -591,7 +591,7 @@ test('Coleta em 1416 px reproduz a referência e mantém leitura, histórico e f
   expect(geometry.scanner.height).toBe(geometry.history.height);
   await testInfo.attach('coleta-geometria-referencia', { body: JSON.stringify(geometry), contentType: 'application/json' });
 
-  await page.mouse.move(1478, 2);
+  await page.mouse.move(1414, 2);
   await workstation.screenshot({ path: testInfo.outputPath('coleta-referencia-1416-claro.png'), animations: 'disabled' });
   await page.evaluate(() => {
     localStorage.setItem('theme', 'dark');

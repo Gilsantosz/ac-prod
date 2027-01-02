@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import CollectionFullscreenKiosk from '../CollectionFullscreenKiosk';
 
 // Mock dependencies that rely on router or external state
@@ -26,6 +26,7 @@ vi.mock('@/components/collection/ActiveDowntimeBanner', () => ({
 }));
 
 describe('CollectionFullscreenKiosk Component', () => {
+  beforeEach(() => localStorage.clear());
   const defaultProps = {
     open: true,
     onClose: vi.fn(),
@@ -103,9 +104,9 @@ describe('CollectionFullscreenKiosk Component', () => {
     // KPIs do turno entram como bloco adicional
     expect(screen.getByText('Turno da estação')).toBeInTheDocument();
     expect(screen.getByText('Produção no turno')).toBeInTheDocument();
-    expect(screen.getByText('Aprovadas no turno')).toBeInTheDocument();
-    expect(screen.getByText('Reprovadas no turno')).toBeInTheDocument();
-    expect(screen.getByText('Bloqueadas no turno')).toBeInTheDocument();
+    expect(screen.getByText('Aprovadas')).toBeInTheDocument();
+    expect(screen.getByText('Reprovadas')).toBeInTheDocument();
+    expect(screen.getByText('Bloqueadas')).toBeInTheDocument();
     expect(screen.getByText('10')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
@@ -153,7 +154,9 @@ describe('CollectionFullscreenKiosk Component', () => {
 
     expect(screen.getByText('143352')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Indicadores' }));
-    expect(screen.getByText('22,5%')).toBeInTheDocument();
+    expect(within(screen.getByTestId('collection-lot-banner')).getByText('22,5%')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Lote nesta célula' })).toHaveAttribute('aria-valuenow', '23');
+    expect(screen.getByText('476 de 2.113 peças aprovadas · faltam 32')).toBeInTheDocument();
   });
 
   it('permite abrir o modal de parada e fechar o modo kiosk', () => {
@@ -196,5 +199,41 @@ describe('CollectionFullscreenKiosk Component', () => {
 
     expect(screen.getByText('LOTE-CLI-NOVO')).toBeInTheDocument();
     expect(screen.queryByText('Cliente do lote anterior')).not.toBeInTheDocument();
+  });
+
+  it('mantém indicadores e leituras na tela só quando o usuário pede, e lembra a escolha no aparelho', () => {
+    const { unmount } = render(<CollectionFullscreenKiosk {...defaultProps} />);
+    const panel = () => screen.queryByRole('complementary', { name: 'Indicadores e últimas leituras' });
+    expect(panel()).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Indicadores' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Indicadores da coleta' })).getByRole('button', { name: 'Manter na tela' }));
+    expect(screen.queryByRole('dialog', { name: 'Indicadores da coleta' })).not.toBeInTheDocument();
+    expect(within(panel()).getByText('Lote em coleta')).toBeInTheDocument();
+    expect(within(panel()).getByText('Turno da estação')).toBeInTheDocument();
+    expect(within(panel()).getByTestId('mock-recent-reads-panel')).toHaveAttribute('data-refetch-on-mount', 'false');
+    unmount();
+
+    render(<CollectionFullscreenKiosk {...defaultProps} />);
+    expect(panel()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tirar da tela' }));
+    expect(panel()).not.toBeInTheDocument();
+  });
+
+  it('oferece a consulta de peças no topo somente a quem pode consultar', () => {
+    const onOpenPieceSearch = vi.fn();
+    const { rerender } = render(<CollectionFullscreenKiosk {...defaultProps} />);
+    expect(screen.queryByRole('button', { name: 'Consultar peça' })).not.toBeInTheDocument();
+    rerender(<CollectionFullscreenKiosk {...defaultProps} onOpenPieceSearch={onOpenPieceSearch} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar peça' }));
+    expect(onOpenPieceSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('não inventa percentual quando o lote ainda não tem previsto nem turno confirmado', () => {
+    render(<CollectionFullscreenKiosk {...defaultProps} currentClientLotProgress={null}
+      cellStats={{ expected: '—', approved: 0, pending: '—', shiftApproved: '—' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Indicadores' }));
+    expect(screen.queryByRole('progressbar', { name: 'Lote nesta célula' })).not.toBeInTheDocument();
+    expect(screen.getByText('Indicadores do turno aguardando confirmação do servidor.')).toBeInTheDocument();
   });
 });

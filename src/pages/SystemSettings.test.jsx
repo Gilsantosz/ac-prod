@@ -7,7 +7,7 @@ import { loadSystemSettings, saveSystemSettings } from '@/lib/systemSettingsServ
 
 const auth = vi.hoisted(() => ({ user: { id: 'admin-1', role: 'admin' }, isLoadingAuth: false }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('@/lib/systemSettingsService', () => ({ loadSystemSettings: vi.fn(), saveSystemSettings: vi.fn(), DEFAULT_SYSTEM_SETTINGS: { default_timeout_minutes: 30, warning_seconds: 60 } }));
+vi.mock('@/lib/systemSettingsService', () => ({ loadSystemSettings: vi.fn(), saveSystemSettings: vi.fn(), DEFAULT_SYSTEM_SETTINGS: { default_timeout_minutes: 30, warning_seconds: 60, collection_exit_minutes: 30 } }));
 vi.mock('@/pages/SystemLogs',()=>({default:()=> <p>Conteúdo de auditoria do sistema</p>}));
 vi.mock('@/pages/DownloadsBackups',()=>({default:()=> <p>Conteúdo dos backups e Drive</p>}));
 vi.mock('@/pages/IntegrityLogs',()=>({default:()=> <p>Conteúdo dos logs de integridade</p>}));
@@ -96,6 +96,36 @@ describe('Configurações do sistema', () => {
     expect(saveSystemSettings).toHaveBeenCalledWith(expect.objectContaining({
       default_timeout_minutes: 30, warning_seconds: 60, role_timeouts: { operator: 10 }, version: 4,
     }));
+  });
+
+  it('define por quanto tempo o operador pode sair da Coleta, aceita 0 e recusa fora do limite', async () => {
+    loadSystemSettings.mockResolvedValueOnce({ ...initial, collection_exit_minutes: 30 });
+    renderWithProviders(<SystemSettings />);
+    const exit = await screen.findByLabelText('Tempo fora da Coleta em minutos');
+    expect(exit).toHaveValue(30);
+    await userEvent.clear(exit);
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('de 0 a 480 minutos');
+    await userEvent.type(exit, '481');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('de 0 a 480 minutos');
+    expect(saveSystemSettings).not.toHaveBeenCalled();
+    await userEvent.clear(exit);
+    await userEvent.type(exit, '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    await waitFor(() => expect(saveSystemSettings).toHaveBeenCalledWith(expect.objectContaining({ collection_exit_minutes: 0 })));
+  });
+
+  it('não mostra nem envia a saída da Coleta enquanto o banco não tiver o campo', async () => {
+    renderWithProviders(<SystemSettings />);
+    const timeout = await screen.findByLabelText('Tempo sem atividade em minutos');
+    expect(screen.queryByLabelText('Tempo fora da Coleta em minutos')).toBeNull();
+    await userEvent.clear(timeout);
+    await userEvent.type(timeout, '20');
+    await userEvent.click(screen.getByRole('button', { name: 'Restaurar padrão' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    await waitFor(() => expect(saveSystemSettings).toHaveBeenCalledTimes(1));
+    expect(saveSystemSettings.mock.calls[0][0]).not.toHaveProperty('collection_exit_minutes');
   });
 
   it('mantém a edição após conflito de versão e permite recarregar explicitamente', async () => {
