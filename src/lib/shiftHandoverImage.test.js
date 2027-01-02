@@ -17,12 +17,13 @@ describe('Imagem da passagem de turno', () => {
   it('traz os blocos da página, na mesma ordem, com os mesmos números', () => {
     const { canvas, words } = draw(summary({
       overview: [{ key: 'replacements', label: 'Reposições abertas', value: 49, detail: '49 há mais de 24 h', tone: 'rose' }, { key: 'onTrack', label: 'Células no ritmo', value: 3, of: 5, percent: 60, tone: 'amber' }],
-      goals: [{ key: 'p', label: 'Peças', produced: 7501, target: 30000, attainment: 25, projection: 53.3, tone: 'rose', totalStage: 'Embalagem' }],
+      goals: [{ key: 'p', label: 'Peças', produced: 7501, target: 30000, attainment: 25, projection: 53.3, tone: 'rose', totalStage: 'Embalagem' },
+        { key: 'c', label: 'Chapas', produced: 0, target: 250, attainment: null, projection: null, tone: 'blue' }],
       cells: [{ key: 'f', cell: 'Furação', status: 'off_track', statusLabel: 'Abaixo do ritmo', tone: 'rose', produced: 20, target: 100, unitLabel: 'peças', percent: 20, neededRate: 16.8 }],
       pending: [{ id: 's', tone: 'amber', title: '7.114+ peça(s) sem movimento', detail: 'Mais no lote 16189 (902).' }],
       lots: [lot('16153', { replacementPieces: 49 })],
     }));
-    for (const text of ['Passagem de turno', '2º Turno 14:15–23:00', 'Faltam 7 h 23 min de produção', '49 há mais de 24 h', '3 de 5', '7.501 de 30.000', 'Última etapa: Embalagem', 'Projeção do turno: 53,3%',
+    for (const text of ['Passagem de turno', '2º Turno 14:15–23:00', 'Faltam 7 h 23 min de produção', '49 há mais de 24 h', '3 de 5', '7.501 de 30.000', 'Última etapa: Embalagem. As etapas anteriores não somam.', 'Atingimento ainda não calculado.', 'Projeção do turno: 53,3%',
       'precisa de 16,8 peças/h', 'Mais no lote 16189 (902).', '49 pç em reposição Lote 16153', '100% pronto · 1.750 de 1.750 pç', '97,6% Produção', '100% Pronto p/ separar', '97,2% Separado', '97,2% Embalado']) expect(words).toContain(text);
     const tops = ['Situação', 'Metas', 'Células', 'Pendências', 'Lotes'].map(title => canvas.texts.filter(item => item.text === title && item.x === 40).map(item => item.y));
     expect(tops.map(list => list.length)).toEqual([1, 1, 1, 1, 1]);

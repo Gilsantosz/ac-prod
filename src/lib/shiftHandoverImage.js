@@ -126,7 +126,8 @@ function paint(pen, summary) {
       const taken = pen.right(pct(row.attainment), x + width, at, { size: 30, weight: 800, color: tone(row.tone)[1] });
       at += pen.write([bold(row.label, { size: 26 }), muted(`  ${fmt(row.produced)} de ${fmt(row.target)}`)], x, at, width - taken - 12) + 6;
       if (row.attainment != null) at += pen.bar(row.attainment, tone(row.tone)[0], x, at, width) + 8;
-      if (row.totalStage) at += pen.write(muted(`Última etapa: ${row.totalStage}`, { size: 21 }), x, at, width);
+      else at += pen.write(muted('Atingimento ainda não calculado.', { size: 21 }), x, at, width);
+      if (row.totalStage) at += pen.write(muted(`Última etapa: ${row.totalStage}. As etapas anteriores não somam.`, { size: 21 }), x, at, width);
       if (row.projection != null) at += pen.write([muted('Projeção do turno: ', { size: 21 }), bold(pct(row.projection), { size: 21 })], x, at, width);
       return at - top;
     }, { accent: row => tone(row.tone)[0] });
@@ -152,8 +153,8 @@ function paint(pen, summary) {
   }
   if (summary.lots.length) {
     title('Lotes abertos', summary.lots.length);
-    // Muitos lotes vão em três colunas para a imagem não ficar comprida demais para ler no celular.
-    const columns = summary.lots.length > 6 ? 3 : Math.min(2, summary.lots.length), narrow = columns === 3;
+    // Três lotes cabem lado a lado, e muitos lotes vão em três colunas para a imagem não ficar comprida demais no celular.
+    const count = summary.lots.length, columns = count === 3 || count > 6 ? 3 : Math.min(2, count), narrow = columns === 3;
     y = cards(pen, summary.lots, y, columns, (lot, x, top, width) => {
       let at = top;
       const amount = `${fmt(lot.released.pieces)} de ${fmt(lot.pieces)} pç`, note = { size: 21, color: tone('amber')[1] };
