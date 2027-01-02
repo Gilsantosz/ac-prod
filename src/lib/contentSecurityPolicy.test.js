@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LEGACY_PRODUCTION_PROJECT_REF, PRODUCTION_PROJECT_REF, TEST_PROJECT_REF } from '@/lib/runtimeEnvironment';
+import { LEGACY_PRODUCTION_PROJECT_REF, PRODUCTION_PROJECT_REF, TEST_API_HOST } from '@/lib/runtimeEnvironment';
 
 const indexHtml = readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
 
@@ -24,7 +24,7 @@ describe('Content Security Policy', () => {
   it.each([
     ['produção', `${PRODUCTION_PROJECT_REF}.hstgr.cloud`],
     ['produção anterior (prazo de rollback)', `${LEGACY_PRODUCTION_PROJECT_REF}.supabase.co`],
-    ['teste isolado', `${TEST_PROJECT_REF}.supabase.co`],
+    ['teste isolado (Hostinger)', TEST_API_HOST],
   ])('autoriza conexões HTTPS e Realtime do Supabase de %s', (_environment, host) => {
     const policy = contentSecurityPolicy();
 

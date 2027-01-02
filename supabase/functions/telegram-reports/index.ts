@@ -31,7 +31,9 @@ const registeredCellFilter = (requested: string[], permitted: { name: string }[]
 };
 const origins = new Set(['https://leoflow.net','https://www.leoflow.net','https://gilsantosz.github.io','https://ac-prod2.gilsantos-pereira.workers.dev','http://localhost:5173','http://127.0.0.1:5173']);
 // O site de teste só é aceito pela função publicada no banco de teste; na produção, continua recusado.
-if ((Deno.env.get('SUPABASE_URL') || '').includes('smnsihksrhzbkhcbdjfu')) origins.add('https://teste.leoflow.net');
+// Teste na Hostinger: o functions.env da instância de teste lista teste.leoflow.net em ALLOWED_ORIGINS (o da produção não).
+const testeOrigins = (Deno.env.get('ALLOWED_ORIGINS') || '').split(',').map(s => s.trim());
+if ((Deno.env.get('SUPABASE_URL') || '').includes('smnsihksrhzbkhcbdjfu') || testeOrigins.includes('https://teste.leoflow.net')) origins.add('https://teste.leoflow.net');
 
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
