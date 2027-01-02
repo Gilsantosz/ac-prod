@@ -73,6 +73,13 @@ PY
   rm -rf "$tmp"
 else echo "PULADO merge do compose (defina SB_DOCKER_DIR e tenha docker compose)"; fi
 
+# incidente de 02/01/2027: o leoflow da produção chamava o leoflow-teste, que herdava LF_STACK=/docker/supabase e
+# instalou o teste por cima da produção. Filho em outra instância recalcula tudo; teste na pasta da produção é recusado.
+child=$(LF_HOME=/tmp/lf-t bash -c 'source bin/lib.sh; LF_INSTANCE=teste bash -c "source bin/lib.sh; echo \$LF_STACK \$LF_SPOOL \$LF_ETC \$(ct db)"' 2>&1)
+forced=$(LF_INSTANCE=teste LF_STACK=/docker/supabase bash -c 'source bin/lib.sh; echo PASSOU' 2>&1)
+if [ "$child" = "/docker/supabase-teste /tmp/lf-t/teste/wal-spool /etc/leoflow-teste lfteste-db" ] && [[ $forced != *PASSOU* ]]
+then ok "teste não herda pastas da produção e é recusado em /docker/supabase"; else bad "instância de teste herdou a produção: $child | $forced"; fi
+
 # segredos: nenhum padrão de chave/token no kit
 if grep -rEn '(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|sb_(secret|publishable)_[A-Za-z0-9_-]{16,}|AGE-SECRET-KEY-|sbp_[a-f0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)' . ../../docs/migracao-hostinger.md --include='*' --exclude=run-tests.sh --exclude=post-install.sh 2>/dev/null; then
   bad "padrão de segredo encontrado"

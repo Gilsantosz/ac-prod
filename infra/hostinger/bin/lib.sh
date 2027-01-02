@@ -7,6 +7,12 @@
 # contêineres, segredos e spool próprios; sem portas publicadas; a rota pública passa pelo Caddy da produção).
 # Um job escolhe a instância com LF_INSTANCE=teste no environment; sem ela tudo continua apontando para a produção.
 LF_INSTANCE=${LF_INSTANCE:-prod}
+# Um processo que troca de instância (ex.: `leoflow` da produção chamando `leoflow-teste`) herda as variáveis
+# exportadas da outra: sem isto o teste rodava em /docker/supabase (incidente de 02/01/2027). Valores explícitos
+# só valem na mesma instância em que foram calculados.
+if [ -n "${LF_LIB_INSTANCE:-}" ] && [ "$LF_LIB_INSTANCE" != "$LF_INSTANCE" ]; then
+  unset LF_STACK LF_ETC LF_WORK LF_SPOOL LF_VAR LF_CT LF_NET LF_API_LOCAL
+fi
 case $LF_INSTANCE in
   prod)  _lf_stack=/docker/supabase       _lf_etc=/etc/leoflow       _lf_ct=supabase _lf_var=/var/lib/leoflow       _lf_sub= ;;
   teste) _lf_stack=/docker/supabase-teste _lf_etc=/etc/leoflow-teste _lf_ct=lfteste  _lf_var=/var/lib/leoflow-teste _lf_sub=/teste ;;
@@ -20,7 +26,12 @@ LF_WORK=${LF_WORK:-$LF_HOME$_lf_sub/work}
 LF_SPOOL=${LF_SPOOL:-$LF_HOME$_lf_sub/wal-spool}
 LF_VAR=${LF_VAR:-$_lf_var}
 LF_CT=${LF_CT:-$_lf_ct}
-export LF_INSTANCE LF_HOME LF_STACK LF_ETC LF_LOGS LF_WORK LF_SPOOL LF_VAR LF_CT
+LF_LIB_INSTANCE=$LF_INSTANCE
+export LF_INSTANCE LF_LIB_INSTANCE LF_HOME LF_STACK LF_ETC LF_LOGS LF_WORK LF_SPOOL LF_VAR LF_CT
+# trava: a instância de teste NUNCA opera na pasta da produção
+if [ "$LF_INSTANCE" != prod ] && [ "$LF_STACK" = "${LF_PROD_STACK:-/docker/supabase}" ]; then
+  printf 'recusado: instância %s apontando para a pasta da produção (%s)\n' "$LF_INSTANCE" "$LF_STACK" >&2; exit 2
+fi
 # Pilha da produção (o Caddy dela é a porta de entrada das duas instâncias)
 LF_PROD_STACK=${LF_PROD_STACK:-/docker/supabase}
 LF_PROD_CADDY=${LF_PROD_CADDY:-supabase-caddy}

@@ -17,6 +17,7 @@ leoflow psql   [args do psql]                       psql como supabase_admin no 
 leoflow sql                                         executa o SQL de $LF_SQL (ou do stdin) no Postgres NOVO
 leoflow ports | doctor | status                     auditoria de portas / saúde da pilha
 leoflow hosts-fix                                   domínio público -> IP público em /etc/hosts (contêineres chamam a própria URL)
+leoflow wal-resume                                  remove o PAUSED do spool de WAL da produção (retoma o arquivamento)
 leoflow secrets set                                 grava LF_SET_* do ambiente (nomes FN_* -> functions.env, STK_* -> .env da pilha)
 leoflow sqlgate on [horas] | off | status           canal SQL por HTTPS (desligado por padrão; 4 h padrão, máx. 12; expira sozinho)
 leoflow unban                                       desbane todos os IPs do fail2ban (ex.: a sessão errou o token do sqlgate 5 vezes)
@@ -302,7 +303,7 @@ job() {
   [ -n "$cmd" ] || { echo "LF_JOB_DONE rc=0 (sem LF_CMD)"; return 0; }
   read -r -a args <<<"$cmd"
   case ${args[0]} in
-    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|log|backup|wal-ship|monitor|restore-test|migrate|functions|smoke|unban|hosts-fix|teste) ;;
+    stack|kit|psql|sql|ports|doctor|status|secrets|sqlgate|domain|keys|age-key|log|backup|wal-ship|wal-resume|monitor|restore-test|migrate|functions|smoke|unban|hosts-fix|teste) ;;
     *) die "comando não permitido em job: ${args[0]}" ;;
   esac
   log "job: leoflow $cmd (log completo: $logf)"
@@ -353,6 +354,8 @@ main() {
     unban)     fail2ban-client unban --all && log "fail2ban: todos os IPs desbanidos" ;;
     log)       logs_show "$@" ;;
     job)       job ;;
+    wal-resume) [ "$LF_INSTANCE" = prod ] || die "só na produção"
+               rm -f "$LF_SPOOL/PAUSED"; log "arquivamento de WAL retomado (PAUSED removido de $LF_SPOOL)" ;;
     restore-test) exec "$LF_BIN/leoflow-backup" restore-test ;;
     backup|wal-ship|monitor|migrate|functions|smoke|teste)
                [ -x "$LF_BIN/leoflow-$cmd" ] || die "leoflow-$cmd ainda não existe neste kit"
