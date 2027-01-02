@@ -28,6 +28,6 @@ it('sem compartilhamento nativo, oferece WhatsApp e e-mail', () => {
   vi.stubGlobal('navigator', {});
   render(<AnswerActions message={message} />);
   fireEvent.click(screen.getByLabelText('Compartilhar resposta'));
-  expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=Resumo/);
+  expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/api\.whatsapp\.com\/send\?text=Resumo/);
   expect(screen.getByRole('link', { name: 'E-mail' }).getAttribute('href')).toMatch(/^mailto:\?subject=/);
 });

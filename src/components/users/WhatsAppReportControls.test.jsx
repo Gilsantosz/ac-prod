@@ -174,7 +174,7 @@ describe('WhatsApp report delivery', () => {
     expect(await screen.findByText('PRODUÇÃO POSITIVA 12 chapas')).toBeVisible();
     expect(mocks.manual).toHaveBeenCalledWith(expect.objectContaining({ action: 'preview_message', contactId: 'contact', cells: ['Corte'] }));
     expect(mocks.action).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Abrir WhatsApp para conferir' })).toHaveAttribute('href', expect.stringContaining('https://wa.me/551199998888?text='));
+    expect(screen.getByRole('link', { name: 'Abrir WhatsApp para conferir' })).toHaveAttribute('href', expect.stringContaining('https://api.whatsapp.com/send?phone=551199998888&text='));
     expect(screen.queryByRole('button', { name: 'Enviar pelo LeoFlow' })).toBeNull();
   });
 

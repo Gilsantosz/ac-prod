@@ -10,7 +10,8 @@ import { ReferencePanel } from '@/components/design/ReferencePage';
 import { MesStatusDonut } from '@/components/traceability/MesDashboardCharts';
 import ChartGradientStops from '@/components/ui/ChartGradientStops';
 import { formatHours } from '@/lib/shiftClock';
-import { formatHandoverText } from '@/lib/shiftCenterAttention';
+import HandoverShareDialog from '@/components/management/HandoverShareDialog';
+import { LOT_STAGES, formatHandoverText } from '@/lib/shiftCenterAttention';
 import { handoverPrintHtml } from '@/lib/shiftHandoverPrint';
 import { FlowBar } from '@/components/production/LotFlowPanels';
 
@@ -152,7 +153,6 @@ function printHtml(html) {
 const pct = value => (value == null ? '—' : `${fmt(value)}%`);
 const OVERVIEW_ICON = { onTrack: Gauge, route: Route, replacements: RotateCcw, alerts: BellRing };
 const CELL_STATUS_ICON = { off_track: TrendingDown, at_risk: AlertTriangle, missed: XCircle };
-const LOT_STAGES = [['production', 'Produção', 'blue'], ['released', 'Pronto para separar', 'blue'], ['separated', 'Separado', 'violet'], ['packed', 'Embalado', 'green']];
 
 /** Título de bloco da passagem: ícone tingido + nome em negrito (div com papel de título para não virar alça de arrastar o painel). */
 function HandoverSection({ icon: Icon, tone = 'blue', title, count, children }) {
@@ -194,7 +194,7 @@ export function HandoverSummary({ summary }) {
       </div>
     </HandoverSection>}
 
-    {goals.length > 0 && <HandoverSection icon={Target} tone="green" title="Metas do turno">
+    {goals.length > 0 && <HandoverSection icon={Target} tone="green" title={summary.goalsTitle}>
       <ul className="lf-handover-bars">
         {goals.map(row => <li key={row.key} data-tone={row.tone}>
           <div className="lf-handover-bar-head"><strong>{row.label}</strong><span>{fmt(row.produced)} de {fmt(row.target)}</span><b className="lf-handover-pct">{pct(row.attainment)}</b></div>
@@ -254,7 +254,8 @@ export function HandoverSummary({ summary }) {
 export function HandoverPanel({ summary, ready }) {
   const [copied, setCopied] = useState(false);
   const text = useMemo(() => (summary ? formatHandoverText(summary) : ''), [summary]);
-  const whatsapp = useMemo(() => (summary ? formatHandoverText(summary, { whatsapp: true }) : ''), [summary]);
+  // A página se atualiza sozinha; o envio guarda o resumo do momento do toque.
+  const [sharing, setSharing] = useState(null);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
   };
@@ -263,10 +264,11 @@ export function HandoverPanel({ summary, ready }) {
     description="Resumo gerado pela Central com as metas, as células que precisam de atenção e as pendências abertas. Copie, envie ou imprima para quem assume."
     actions={show ? <div className="flex flex-wrap gap-1.5">
       <button type="button" className="lf-shift-handover-action" onClick={copy}>{copied ? <Check aria-hidden="true" /> : <ClipboardCopy aria-hidden="true" />}{copied ? 'Copiado' : 'Copiar'}</button>
-      <a className="lf-shift-handover-action" data-tone="whatsapp" href={`https://wa.me/?text=${encodeURIComponent(whatsapp)}`} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" />WhatsApp</a>
+      <button type="button" className="lf-shift-handover-action" data-tone="whatsapp" aria-haspopup="dialog" onClick={() => setSharing(summary)}><MessageCircle aria-hidden="true" />WhatsApp</button>
       <button type="button" className="lf-shift-handover-action" onClick={() => printHtml(handoverPrintHtml(summary))}><Printer aria-hidden="true" />Imprimir</button>
     </div> : null}>
     {show ? <HandoverSummary summary={summary} />
       : <p className="text-sm text-muted-foreground" role="status">Montando o resumo do turno…</p>}
+    {sharing && <HandoverShareDialog summary={sharing} onClose={() => setSharing(null)} />}
   </ReferencePanel>;
 }

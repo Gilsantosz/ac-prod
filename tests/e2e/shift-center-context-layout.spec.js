@@ -134,6 +134,58 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
   });
 }
 
+test('passagem de turno vai para o WhatsApp como imagem: copiada no computador, compartilhada no celular', async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(90_000);
+  const caption = '*PASSAGEM DE TURNO* · LSM · 17/11/2026\n*1º Turno* 06:00–14:45 · Gerado às 09:00';
+  const open = async options => {
+    const context = await browser.newContext({ baseURL, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', ...options }), page = await context.newPage();
+    // Guarda o que sairia do sistema, sem abrir o WhatsApp nem a lista de aplicativos.
+    await page.addInitScript(() => {
+      window.sent = {};
+      window.open = url => { window.sent.url = url; return null; };
+      navigator.canShare = () => true;
+      navigator.share = async data => { window.sent.share = { text: data.text, files: data.files.map(file => ({ name: file.name, type: file.type, size: file.size })) }; };
+    });
+    const { state } = await setup(page, baseURL);
+    await page.getByRole('button', { name: 'WhatsApp', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Enviar passagem de turno', exact: true });
+    const preview = dialog.getByRole('img', { name: /^Imagem da passagem de turno de LSM/ });
+    await expect(preview).toBeVisible();
+    await expect.poll(() => preview.evaluate(node => node.naturalWidth)).toBe(1080);
+    return { context, page, dialog, state };
+  };
+
+  const desktop = await open({ viewport: { width: 1440, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await desktop.page.screenshot({ path: testInfo.outputPath('envio-computador.png') });
+  // A janela abre de dentro de um painel arrastável: mexer no título dela não pode arrastar o painel.
+  const heading = await desktop.dialog.getByRole('heading', { name: 'Enviar passagem de turno', exact: true }).boundingBox(), writes = desktop.state.writes.length;
+  await desktop.page.mouse.move(heading.x + 20, heading.y + 8); await desktop.page.mouse.down(); await desktop.page.mouse.move(heading.x + 20, heading.y - 60, { steps: 6 });
+  await expect(desktop.page.locator('.react-draggable-dragging, .react-grid-placeholder')).toHaveCount(0);
+  await desktop.page.mouse.up();
+  expect(desktop.state.writes.length).toBe(writes);
+  await desktop.dialog.getByRole('button', { name: 'Copiar e abrir o WhatsApp', exact: true }).click();
+  await expect(desktop.dialog.getByRole('status')).toContainText('Imagem copiada.');
+  const url = new URL(await desktop.page.evaluate(() => window.sent.url));
+  expect(url.origin + url.pathname).toBe('https://api.whatsapp.com/send');
+  expect(url.searchParams.get('text')).toBe(caption);
+  expect(await desktop.page.evaluate(async () => { const [item] = await navigator.clipboard.read(); return { types: item.types, size: (await item.getType('image/png')).size }; }))
+    .toEqual({ types: ['image/png'], size: expect.any(Number) });
+  const downloading = desktop.page.waitForEvent('download');
+  await desktop.dialog.getByRole('button', { name: 'Baixar imagem', exact: true }).click();
+  expect((await downloading).suggestedFilename()).toBe('passagem-de-turno-lsm-17-11-2026.png');
+  expect(desktop.state.errors).toEqual([]);
+  await desktop.context.close();
+
+  const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  for (const name of ['Compartilhar imagem', 'Baixar imagem']) await expect(phone.dialog.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  await phone.page.screenshot({ path: testInfo.outputPath('envio-celular.png') });
+  await phone.dialog.getByRole('button', { name: 'Compartilhar imagem', exact: true }).click();
+  await expect(phone.dialog).toHaveCount(0);
+  expect(await phone.page.evaluate(() => window.sent.share)).toEqual({ text: caption, files: [{ name: 'passagem-de-turno-lsm-17-11-2026.png', type: 'image/png', size: expect.any(Number) }] });
+  expect(phone.state.errors).toEqual([]);
+  await phone.context.close();
+});
+
 test('falha nas máquinas permanece visível e Atualizar recupera a leitura', async ({ page, baseURL }) => {
   const { state } = await setup(page, baseURL);
   await expect(panel(page, 'machines')).toContainText('PED-780025');

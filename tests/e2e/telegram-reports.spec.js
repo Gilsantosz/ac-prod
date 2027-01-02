@@ -138,7 +138,7 @@ test('três canais e WhatsApp pausado preservam o envio Telegram ativo',async({p
  await page.getByLabel('Contato do WhatsApp').selectOption('profile:member-fixture');
  await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
  await expect(page.locator('pre').filter({hasText:'12 chapas'})).toBeVisible();
- await expect(page.getByRole('link',{name:'Abrir WhatsApp para conferir'})).toHaveAttribute('href',/wa.me\/5511999999999/);
+ await expect(page.getByRole('link',{name:'Abrir WhatsApp para conferir'})).toHaveAttribute('href',/api\.whatsapp\.com\/send\?phone=5511999999999&text=/);
  await page.setViewportSize({width:390,height:844});
  await expect(page.getByRole('tab',{name:'WhatsApp',exact:true})).toBeVisible();
  const output=process.env.REPORT_CHANNEL_OUTPUT_DIR;

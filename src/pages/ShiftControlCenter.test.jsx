@@ -20,6 +20,7 @@ vi.mock('@/hooks/useSectors', () => ({ useSectors: vi.fn() }));
 vi.mock('@/hooks/useCells', () => ({ useCells: vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
+vi.mock('@/lib/shiftHandoverImage', () => ({ handoverImageFile: () => new Promise(() => {}) }));
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: vi.fn(), fetchDashboardGoalContext: vi.fn() }));
 vi.mock('@/lib/dashboardExternalCompletion', () => ({ fetchDashboardExternalCompletionMetrics: vi.fn() }));
 vi.mock('@/lib/shiftCenter', async importOriginal => ({ ...await importOriginal(), fetchShiftCenterSummary: vi.fn(), fetchLotRouteMetrics: vi.fn(),
@@ -108,10 +109,11 @@ describe('Central do Turno', () => {
     expect(handoverLots).toHaveTextContent('Lote 16002');
     expect(handoverLots).toHaveTextContent('0%pronto para separar · 0 de 2.964 pç');
     expect(handoverBar('Lote 16002 · Produção: 75%')).toHaveAttribute('aria-valuenow', '75');
-    // O texto enviado continua o mesmo resumo, com títulos em negrito para o WhatsApp.
-    const whatsapp = decodeURIComponent(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href').split('?text=')[1]);
-    expect(whatsapp).toContain('🎯 *METAS*');
-    expect(whatsapp).toContain('Peças (última etapa: Usinagem): 90 de 100 (90%)');
+    // O envio leva a imagem da própria passagem; a legenda diz o setor e a data.
+    fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }));
+    const sending = await screen.findByRole('dialog', { name: 'Enviar passagem de turno' });
+    expect(within(sending).getByRole('figure')).toHaveTextContent(`PASSAGEM DE TURNO · LSM · ${today.split('-').reverse().join('/')}`);
+    fireEvent.click(within(sending).getByRole('button', { name: /Fechar|Close/ }));
     expect(fetchDashboardProductionEntries).toHaveBeenCalledWith(today, 'disabled', expect.objectContaining({ cellNames: ['Borda', 'Corte', 'Usinagem'], period: expect.objectContaining({ from: today, to: today }) }));
     expect(fetchLotOrdersForBatches).toHaveBeenCalledWith(['b1', 'b2'], expect.anything());
     expect(useSectors).not.toHaveBeenCalled();

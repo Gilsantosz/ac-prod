@@ -245,7 +245,7 @@ function ShiftCenterContent({ scope, userId, user, authorizedCells = EMPTY }) {
   const unchecked = [analysisStatus === 'error' && 'metas', summary.isError && 'lotes e reposições', flow.machineSources.isError && 'máquinas',
     can.alerts && alerts.isError && 'alertas', can.lots && flow.stalledQuery.isError && 'peças paradas', can.lots && flow.routeErrors > 0 && 'roteiro de lotes'].filter(Boolean);
   const handoverReady = !attentionLoading;
-  const handover = handoverReady ? buildHandoverSummary({ sectorName: scope.name, date: today, clock, units: unitsWithProjection, pace: visiblePace, attention,
+  const handover = handoverReady ? buildHandoverSummary({ sectorName: scope.name, date: today, period: ranged ? range : null, clock, units: unitsWithProjection, pace: visiblePace, attention,
     replacements: can.replacements ? replacements : null, alerts: can.alerts ? alertCauses : null, lots: can.lots ? flows : null, unchecked, generatedAt: now }) : null;
   // Capacidade abre já no recorte da Central: um dia só vira o dia do painel e um turno, o turno do painel.
   const coverageParams = new URLSearchParams({ from: range.from, to: range.to, sector: scope.id });
