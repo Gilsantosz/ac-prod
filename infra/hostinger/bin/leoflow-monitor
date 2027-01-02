@@ -8,6 +8,8 @@ LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$LF_BIN/lib.sh"
 LF_TAG=monitor
 load_leoflow_env
+# backups, envio de WAL e monitor são só da produção: no teste gravariam no estado e nas pastas da produção
+[ "$LF_INSTANCE" = prod ] || die "leoflow-monitor é só da produção (LF_INSTANCE=$LF_INSTANCE)"
 STATE=$LF_HOME/state/monitor; mkdir -p "$STATE"
 now=$(date +%s)
 
