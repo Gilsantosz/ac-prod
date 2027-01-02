@@ -398,6 +398,7 @@ export function resumeOperatorSession({ notify = true } = {}) {
     return null;
   }
   forgetSuspended();
+  _sessionGeneration += 1; // um login pela metade em outra tela não pode tomar o lugar de quem voltou
   persistOperatorSession(saved.session);
   if (notify) notifySessionChange();
   void heartbeatOperatorSession();
@@ -426,6 +427,17 @@ export async function clearOperatorSession({ notifyServer = true, keepSuspended 
     }
   }
   await suspendedLogout;
+}
+
+/**
+ * Saiu de uma tela que pede identificação a cada entrada: encerra quem se identificou
+ * nela e cancela o login pela metade, sem tocar em quem a Coleta guarda ou já retomou
+ * (a tela nova retoma o operador antes de a anterior terminar de fechar).
+ */
+export function endOperatorSessionOf(token) {
+  const session = getOperatorSession();
+  if (session && session.token !== token) return Promise.resolve();
+  return clearOperatorSession({ keepSuspended: !session });
 }
 
 /**

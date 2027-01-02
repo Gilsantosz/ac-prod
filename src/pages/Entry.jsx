@@ -1,6 +1,6 @@
 import '@/components/entry/mesEntryRevision.css';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -30,7 +30,7 @@ import RecordDateInput from '@/components/records/RecordDateInput';
 import TraceabilityCollection from '@/pages/TraceabilityCollection';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
-import { useOperatorSessionExit } from '@/hooks/useOperatorSessionExit';
+import { endOperatorSessionOf } from '@/lib/operatorSessionService';
 import { Button } from '@/components/ui/button';
 
 // Servicos
@@ -57,7 +57,11 @@ function RecentEntryPreview({ entries, onShowAll, onCorrect, onDuplicate }) {
 }
 
 export default function Entry() {
-  useOperatorSessionExit();
+  // O prazo de saída é só da Coleta: o Apontamento pede identificação a cada entrada.
+  const { session } = useOperatorSession();
+  const identified = useRef(null);
+  useEffect(() => { if (session?.token) identified.current = session.token; }, [session]);
+  useEffect(() => () => { void endOperatorSessionOf(identified.current); }, []);
   const directCollection = window.location.pathname.endsWith('/coleta');
   return <OperationalLoginGate {...(!directCollection ? {
     pageTitle: 'Apontamento MES', eyebrow: 'Produção', icon: Grid2X2, requireConfirmedPurpose: true,

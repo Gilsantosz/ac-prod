@@ -152,8 +152,8 @@ test('sair da Coleta para outra tela e voltar não pede novo login; setas voltam
   await shot(page, testInfo, '09-setas-outra-tela');
   await back.click();
   await expect(page).toHaveURL(/coleta$/);
-  await expect(page.getByLabel('Identificação produtiva')).toBeEnabled();
   await expect(page.getByText('Coleta retomada com Ana Souza')).toBeVisible();
+  await expect(page.getByLabel('Identificação produtiva')).toBeEnabled();
   expect(state.logins).toBe(1);
   expect(state.logouts).toBe(0);
   await expect(forward).toBeEnabled();
@@ -186,6 +186,34 @@ test('Configurações define o tempo fora da Coleta', async ({ page }, testInfo)
   await shot(page, testInfo, '10-configuracao-saida');
   await page.getByRole('button', { name: 'Salvar configurações', exact: true }).click();
   await expect.poll(() => state.saved?.collection_exit_minutes).toBe(45);
+});
+
+test('o prazo de saída é só da Coleta: o Apontamento continua pedindo identificação', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await install(page);
+  await loginSystem(page);
+  await loginOperator(page);
+  const visit = async path => { await page.evaluate(to => { window.history.pushState({}, '', to); window.dispatchEvent(new PopStateEvent('popstate')); }, `/ac-prod/${path}`); };
+  const identification = page.getByLabel('Matrícula');
+
+  // Olhar o Apontamento não entra em nome da operadora da Coleta nem a encerra.
+  await visit('entrada');
+  await expect(identification).toBeVisible();
+  await visit('coleta');
+  await expect(page.getByLabel('Identificação produtiva')).toBeEnabled({ timeout: 15_000 });
+  expect(state.logins).toBe(1);
+
+  // Quem se identifica no Apontamento sai dele ao trocar de tela, e a Coleta pede novo login.
+  await visit('entrada');
+  await page.getByLabel('Nome/Login do operador').fill('ana');
+  await identification.fill('0001');
+  await page.getByRole('button', { name: 'Entrar na Produção' }).click();
+  await expect(identification).toBeHidden({ timeout: 15_000 });
+  await visit('coleta');
+  await expect(identification).toBeVisible();
+  await visit('entrada');
+  await expect(identification).toBeVisible();
+  expect(state.logins).toBe(2);
 });
 
 test('no celular o campo, o Modo Foco e o painel cabem sem rolagem lateral', async ({ page }, testInfo) => {

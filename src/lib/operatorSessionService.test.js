@@ -12,7 +12,7 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase: {
 
 import {
   clearOperatorSession, getOperatorSession, getSuspendedOperatorSession, heartbeatOperatorSession,
-  resumeOperatorSession, suspendOperatorSession, watchSuspendedOperatorSession,
+  endOperatorSessionOf, resumeOperatorSession, suspendOperatorSession, watchSuspendedOperatorSession,
   isOperatorSessionSupersededError, loginOperator, setOperatorSessionContext, OPERATOR_CONTEXT_TIMEOUT_MS,
 } from '@/lib/operatorSessionService';
 
@@ -285,6 +285,34 @@ describe('operatorSessionService', () => {
       expect(resumeOperatorSession()).toMatchObject({ name: 'Operador', session_id: 'session-1' });
       expect(getOperatorSession()).toMatchObject({ session_id: 'session-1' });
       expect(getSuspendedOperatorSession()).toBeNull();
+    });
+
+    it('sair do Apontamento encerra só quem se identificou nele', async () => {
+      await login();
+      await suspendOperatorSession(30);
+      // Só olhou o Apontamento: a Coleta já retomou a operadora quando ele fecha.
+      await endOperatorSessionOf(null);
+      expect(getSuspendedOperatorSession()).toMatchObject({ session: { session_id: 'session-1' } });
+      resumeOperatorSession();
+      await endOperatorSessionOf(null);
+      expect(getOperatorSession()).toMatchObject({ session_id: 'session-1' });
+      expect(logouts()).toHaveLength(0);
+      // Identificou-se no Apontamento: sai dele ao trocar de tela.
+      await endOperatorSessionOf('token-session-1');
+      expect(getOperatorSession()).toBeNull();
+      expect(logouts()).toHaveLength(1);
+    });
+
+    it('um login pela metade em outra tela não toma o lugar de quem voltou à Coleta', async () => {
+      await login();
+      await suspendOperatorSession(30);
+      let answer;
+      rpc.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+      const pending = loginOperator('outro', '456');
+      resumeOperatorSession();
+      answer(loginResult('session-2'));
+      await expect(pending).rejects.toThrow();
+      expect(getOperatorSession()).toMatchObject({ session_id: 'session-1' });
     });
 
     it('encerra no servidor quando o prazo vence, mesmo sem ninguém voltar à Coleta', async () => {
