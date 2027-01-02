@@ -2,6 +2,9 @@ import { getSystemRoleLabel, normalizeSystemRole } from '@/lib/roleProfiles';
 
 export const DEFAULT_SESSION_TIMEOUT_MINUTES = 30;
 const DEFAULT_WARNING_SECONDS = 60;
+// A sessão do operador vale 8 horas no servidor: guardar por mais tempo não teria efeito.
+export const DEFAULT_COLLECTION_EXIT_MINUTES = 30;
+export const MAX_COLLECTION_EXIT_MINUTES = 480;
 
 function boundedInteger(value, minimum, maximum) {
   if (typeof value !== 'number' && typeof value !== 'string') return null;
@@ -12,6 +15,11 @@ function boundedInteger(value, minimum, maximum) {
 
 function timeoutMinutes(value) {
   return boundedInteger(value, 1, 1440);
+}
+
+/** Minutos em que o operador continua identificado depois de sair da Coleta; 0 encerra na hora. */
+export function collectionExitMinutes(settings) {
+  return boundedInteger(settings?.collection_exit_minutes, 0, MAX_COLLECTION_EXIT_MINUTES) ?? DEFAULT_COLLECTION_EXIT_MINUTES;
 }
 
 function identifier(value) {

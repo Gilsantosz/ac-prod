@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
+import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { Eye, PlusCircle } from 'lucide-react';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
+import { useOperatorSessionExit } from '@/hooks/useOperatorSessionExit';
 import { useAuth } from '@/lib/AuthContext';
 import { canUserViewRoute, hasUserPermission } from '@/config/appRoutes';
 import { ReferencePage, ReferencePageHeader, ReferencePanel } from '@/components/design/ReferencePage';
@@ -16,16 +18,17 @@ const CONSULTATION_LINKS = [
 ];
 
 export default function CollectionPage() {
+  const resumed = useOperatorSessionExit();
   const { isLoggedIn, logout } = useOperatorSession();
   const { user } = useAuth();
   const canCollect = hasUserPermission(user, 'traceability_collect');
 
-  // Ao sair da página (desmontar o componente), o login deve ser pedido novamente
+  // Posto compartilhado: quem volta confere em nome de quem a coleta continua.
   useEffect(() => {
-    return () => {
-      logout();
-    };
-  }, [logout]);
+    if (resumed) toast.success(`Coleta retomada com ${resumed.name}`, {
+      id: 'collection-resumed', description: 'Para outra pessoa coletar, use Trocar operador / equipe.',
+    });
+  }, [resumed]);
 
   // Quem vê a coleta mas não registra leituras não deve receber a identificação do posto.
   if (!canCollect && !isLoggedIn) {

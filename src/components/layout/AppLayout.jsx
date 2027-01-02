@@ -6,6 +6,7 @@ import { KioskProvider, useKiosk } from '@/lib/KioskContext';
 import { useAuth } from '@/lib/AuthContext';
 import { useTheme } from '@/hooks/useTheme';
 import LeoLogo from '@/components/ui/LeoLogo';
+import HistoryArrows from '@/components/layout/HistoryArrows';
 import NotificationCenter from '@/components/layout/NotificationCenter';
 import LeoAssistantChat from '@/components/assistant/LeoAssistantChat';
 import { SectorSwitcher } from '@/components/sectors/SectorWorkspace';
@@ -18,6 +19,8 @@ import { activeSidebarPath, buildSidebarGroups, readSidebarPreferences, writeSid
 
 const DESKTOP_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
 const SIDEBAR_CLOSE_DELAY_MS = 180;
+// Telas de posto usam a largura toda: no lugar do menu lateral fica só a logomarca, que o abre.
+const FULL_WIDTH_PATHS = new Set(['/coleta']);
 const GROUP_ICONS = { operation: LayoutGrid, consultation: FolderSearch, management: ChartNoAxesCombined, people: UsersRound, admin: Settings2 };
 const ROLE_LABELS = { admin: 'Administrador', manager: 'Gestor', supervisor: 'Supervisor', operator: 'Operador', viewer: 'Visualizador', user: 'Operador' };
 
@@ -66,7 +69,10 @@ function AppShell() {
   const [groupState, setGroupState] = useState(() => ({ userId, values: initialPreferences() }));
   const openGroups = groupState.userId === userId ? groupState.values : initialPreferences();
   const desktopNavigation = desktopPointer && desktopWidth;
-  const expanded = desktopNavigation && isDesktopSidebarExpanded({
+  const fullWidth = desktopNavigation && FULL_WIDTH_PATHS.has(location.pathname.replace(/\/+$/, ''));
+  const sidebarVisible = desktopNavigation && !fullWidth;
+  const drawerNavigation = !sidebarVisible;
+  const expanded = sidebarVisible && isDesktopSidebarExpanded({
     hovered, focused, profileOpen, searching: searchFocused || Boolean(search.trim()),
   });
 
@@ -99,15 +105,15 @@ function AppShell() {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (desktopNavigation || kiosk) setMobileOpen(false);
-    if (!desktopNavigation || kiosk) {
+    if (sidebarVisible || kiosk) setMobileOpen(false);
+    if (!sidebarVisible || kiosk) {
       pointerInsideRef.current = false;
       suppressHoverRef.current = false;
       setHovered(false);
       setFocused(false);
       setProfileOpen(false);
     }
-  }, [desktopNavigation, kiosk]);
+  }, [sidebarVisible, kiosk]);
 
   useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
   useSwipeBackNavigation({ rootRef: workspaceRef, indicatorRef: swipeIndicatorRef, enabled: !kiosk });
@@ -170,7 +176,7 @@ function AppShell() {
       event.preventDefault();
       event.stopPropagation();
       setSearch('');
-    } else if (desktopNavigation) {
+    } else if (sidebarVisible) {
       event.preventDefault();
       event.stopPropagation();
       closeAfterNavigate();
@@ -192,7 +198,7 @@ function AppShell() {
     <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
       <div ref={workspaceRef} className="leoflow-workspace relative flex h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full overflow-clip bg-background" data-theme={theme}>
         <div ref={swipeIndicatorRef} aria-hidden="true" data-testid="swipe-back-indicator" data-ready="false" style={{ opacity: 0, transform: 'translate(-56px, -50%)' }} className="pointer-events-none fixed left-0 top-1/2 z-[70] flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-lg transition-colors data-[ready=true]:border-primary data-[ready=true]:bg-primary data-[ready=true]:text-primary-foreground"><ArrowLeft className="h-5 w-5" /></div>
-        {!kiosk && desktopNavigation && (
+        {!kiosk && sidebarVisible && (
           <div className={cn('relative z-30 hidden h-full shrink-0 md:block', expanded ? 'w-[296px]' : 'w-[64px]')} data-testid="desktop-sidebar-slot">
             <aside
               ref={sidebarRef}
@@ -234,8 +240,16 @@ function AppShell() {
 
         <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-clip', kiosk && 'w-full')}>
           {!kiosk && desktopNavigation && (
-            <header className="lf-workspace-topbar flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/70 px-6">
+            <header className={cn('lf-workspace-topbar flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/70', fullWidth ? 'pl-4 pr-6' : 'px-6')}>
               <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                {fullWidth && (
+                  <SheetTrigger asChild>
+                    <button type="button" aria-label="Abrir menu" title="Abrir menu" className="lf-topbar-brand">
+                      <NavigationLogo /><span className="lf-wordmark">Leo<span>Flow</span></span>
+                    </button>
+                  </SheetTrigger>
+                )}
+                <HistoryArrows className="mr-2" />
                 <span className="shrink-0 font-medium">{currentGroup?.label || 'Seu espaço de produção'}</span>
                 {activePage && <><ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /><span className="truncate font-semibold text-foreground">{activePage.sidebarLabel || activePage.label}</span></>}
               </div>
@@ -247,6 +261,7 @@ function AppShell() {
               <div className="flex min-w-0 items-center gap-2">
                 <SheetTrigger asChild><button type="button" aria-label="Abrir menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-card transition-colors hover:bg-secondary"><Menu className="h-5 w-5" /></button></SheetTrigger>
                 <Link to="/" onClick={closeAfterNavigate} aria-label="Leo Flow" className="flex items-center gap-2"><NavigationLogo /><span className="hidden font-display text-base font-extrabold sm:inline">LeoFlow</span></Link>
+                <HistoryArrows />
               </div>
               <div className="flex min-w-0 items-center gap-2">
                 <SectorSwitcher compact />
@@ -255,7 +270,7 @@ function AppShell() {
             </header>
           )}
 
-          {!kiosk && !desktopNavigation && (
+          {!kiosk && drawerNavigation && (
             <SheetContent side="left" aria-label="Menu móvel" overlayClassName="z-[80]" onEscapeKeyDown={event => {
               if (search) { event.preventDefault(); setSearch(''); }
             }} className="leoflow-navigation z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pt-[env(safe-area-inset-top,0px)] sm:max-w-[320px] [&>button]:hidden">

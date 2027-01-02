@@ -30,6 +30,7 @@ vi.mock('@/lib/localDb', () => ({ base44: { auth: { register: vi.fn() } } }));
 vi.mock('@/lib/navigation', () => ({ navTo: mocks.navTo }));
 vi.mock('@/lib/operatorSessionService', () => ({
   getOperatorSession: () => mocks.operator, clearOperatorSession: mocks.clearOperator,
+  watchSuspendedOperatorSession: vi.fn(),
 }));
 vi.mock('@/lib/systemSettingsService', () => ({
   getCachedSystemSettings: () => mocks.settings,

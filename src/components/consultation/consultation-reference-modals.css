@@ -30,7 +30,7 @@ all production behavior stays in the hosts. */
 }
 .piece-reference-identifiers{
   display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1.35fr);
+  grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1.04fr) minmax(0,1.1fr) minmax(0,1.34fr);
   gap:0;
   border:1px solid var(--modal-line);
   border-radius:11px;
@@ -874,6 +874,24 @@ all production behavior stays in the hosts. */
 }
 .dark .piece-reference-route .is-complete>span:last-child{
   color:#45dc9c
+}
+/* Tablet: os códigos de lote, pedido e carga cabem inteiros, sem quebrar no meio do número. */
+@media(min-width:768px) and (max-width:1000px){
+  .piece-reference-identifier{
+    gap:7px;
+    padding:0 8px
+  }
+  .piece-reference-identity-icon{
+    width:31px;
+    height:34px
+  }
+  .piece-reference-identity-icon svg{
+    width:19px;
+    height:19px
+  }
+  .piece-reference-identifier strong{
+    font-size:15px
+  }
 }
 @media(max-width:767px){
   .consultation-piece-dialog{

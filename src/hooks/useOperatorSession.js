@@ -34,6 +34,8 @@ export function useOperatorSession({ purpose = 'production' } = {}) {
       setSession(getOperatorSession());
     };
     window.addEventListener('operator-session-changed', handleSessionChange);
+    // A tela anterior pode ter encerrado o operador entre o primeiro render e este aviso.
+    setSession(shown => (getOperatorSession()?.token === shown?.token ? shown : getOperatorSession()));
     return () => {
       window.removeEventListener('operator-session-changed', handleSessionChange);
     };

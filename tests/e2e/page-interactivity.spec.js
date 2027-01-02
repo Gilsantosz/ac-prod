@@ -57,7 +57,9 @@ test('todas as páginas operacionais e administrativas renderizam o componente r
       await page.goto(path.slice(1)||'./',{waitUntil:'domcontentloaded'});
       await expect(page.getByRole('heading',{name:heading,exact:typeof heading==='string'}).first()).toBeVisible({timeout:12_000});
       await expect(page.getByText('Acesso Restrito',{exact:true})).toHaveCount(0);
-      if(!['/quiosque','/consulta-mobile/guia'].includes(path)) await expect(page.getByRole('complementary',{name:'Navegação principal'})).toBeVisible();
+      // A Coleta ocupa a tela inteira: no lugar do menu lateral fica a logomarca, que o abre.
+      if(path==='/coleta') await expect(page.getByRole('button',{name:'Abrir menu',exact:true})).toBeVisible();
+      else if(!['/quiosque','/consulta-mobile/guia'].includes(path)) await expect(page.getByRole('complementary',{name:'Navegação principal'})).toBeVisible();
       // Exercise a real text field where the page has one. No submit, barcode
       // collection, approval, send, delete or production mutation is triggered.
       const field=page.locator('main input:is([type="text"],[type="search"],:not([type])):enabled:visible:not([readonly])').first();

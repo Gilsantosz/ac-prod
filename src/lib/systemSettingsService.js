@@ -1,10 +1,12 @@
 import { supabase } from '@/lib/supabaseClient';
+import { DEFAULT_COLLECTION_EXIT_MINUTES } from '@/lib/sessionPolicy';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 const CACHE_KEY = 'acprod_system_settings_v1';
 const CACHE_TTL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
-const SETTINGS_FIELDS = 'id,default_timeout_minutes,warning_seconds,role_timeouts,cell_timeouts,sectors,version,updated_at';
+// `*` mantém as configurações legíveis num banco que ainda não recebeu uma coluna nova.
+const SETTINGS_FIELDS = '*';
 const listeners = new Set();
 let cached = null;
 let fetchedAt = 0;
@@ -17,6 +19,7 @@ export const DEFAULT_SYSTEM_SETTINGS = Object.freeze({
   cell_timeouts: {},
   sectors: [],
   cell_catalog: [],
+  collection_exit_minutes: DEFAULT_COLLECTION_EXIT_MINUTES,
   version: 0,
 });
 
@@ -120,6 +123,7 @@ export async function saveSystemSettings(settings) {
     role_timeouts: settings.role_timeouts,
     cell_timeouts: settings.cell_timeouts,
     sectors: settings.sectors,
+    ...(Number.isInteger(settings.collection_exit_minutes) ? { collection_exit_minutes: settings.collection_exit_minutes } : {}),
   };
   const { data, error } = await supabase.rpc('save_system_settings', {
     p_settings: payload,

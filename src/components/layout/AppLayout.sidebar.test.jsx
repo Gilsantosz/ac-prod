@@ -48,6 +48,27 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+describe('Coleta ocupa a tela inteira', () => {
+  it('esconde o menu lateral, deixa a logomarca e abre o menu por ela', async () => {
+    const user = userEvent.setup(); app('/coleta');
+    expect(screen.queryByTestId('desktop-sidebar-slot')).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Navegação principal' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Abrir menu', exact: true }));
+    const menu = within(await screen.findByRole('dialog'));
+    await user.type(menu.getByRole('searchbox', { name: 'Buscar no menu' }), 'lotes e pedidos');
+    await user.click(menu.getByRole('link', { name: 'Consulta de Lotes e Pedidos', exact: true }));
+    expect(screen.getByTestId('destination')).toHaveTextContent('/consulta-pedidos');
+    expect(screen.getByTestId('desktop-sidebar-slot')).toBeInTheDocument();
+  });
+  it('mostra as setas de voltar e avançar em todas as telas', () => {
+    for (const path of ['/', '/coleta', '/configuracoes']) {
+      app(path);
+      expect(screen.getByRole('group', { name: 'Navegar entre as telas visitadas' })).toBeInTheDocument();
+      cleanup();
+    }
+  });
+});
+
 describe('menu lateral com grupos, busca e abertura automática', () => {
   it('destaca Alertas MES quando o Dashboard MES está aberto', async () => {
     const user = userEvent.setup(); app('/alertas-mes/dashboard'); openDesktop();

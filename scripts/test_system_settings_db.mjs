@@ -22,6 +22,7 @@ const requireRuntime = createRequire(runtime ? path.resolve(runtime, '../package
 const wasm = process.argv.includes('--wasm');
 const fixture = await readFile(path.join(root, 'supabase/tests/fixtures/system_settings_fixture.sql'), 'utf8');
 const migration = await readFile(path.join(root, 'supabase/migrations/20260905025625_admin_session_settings.sql'), 'utf8');
+const exitMigration = await readFile(path.join(root, 'supabase/migrations/20270102090000_collection_exit_minutes_v1.sql'), 'utf8');
 const temp = await mkdtemp(path.join(tmpdir(), 'acprod-session-db-'));
 
 // Drop privileges only for this disposable process, without creating OS users.
@@ -189,6 +190,42 @@ try {
     const final = (await db.query('select * from public.system_settings')).rows[0];
     ok(Number(final.version) === 2 && final.default_timeout_minutes === 45, 'Stale save leaves current settings unchanged');
   }
+
+  // Saída da Coleta: coluna nova sobre configurações já salvas, sem perder nenhuma delas.
+  const beforeExit = (await db.query('select * from public.system_settings')).rows[0];
+  // Como no banco real: o isolamento por setor já trocou as leituras da função por sector_workspace.
+  const execute = sql => wasm ? lite.exec(sql) : db.query(sql);
+  await execute(`create schema sector_workspace;
+    create view sector_workspace.profiles with (security_barrier, security_invoker) as select * from public.profiles;
+    create view sector_workspace.cells with (security_barrier, security_invoker) as select * from public.cells;
+    do $do$ begin execute regexp_replace(pg_get_functiondef('public.save_system_settings(jsonb,bigint)'::regprocedure),
+      '(from )public\\.(profiles|cells)', '\\1sector_workspace.\\2', 'gi'); end $do$;`);
+  const saveBody = async () => (await db.query("select prosrc, proacl::text acl from pg_proc where oid='public.save_system_settings(jsonb,bigint)'::regprocedure")).rows[0];
+  const sectorReads = body => (body.match(/from sector_workspace\.(profiles|cells)/g) || []).length;
+  const beforeBody = await saveBody();
+  ok(sectorReads(beforeBody.prosrc) === 3, 'Fixture reproduces the sector-scoped reads');
+  await execute(exitMigration);
+  const afterBody = await saveBody();
+  ok(sectorReads(afterBody.prosrc) === 3 && !/from public\.(profiles|cells)/.test(afterBody.prosrc), 'Exit-time migration keeps the sector-scoped reads');
+  ok(afterBody.acl === beforeBody.acl, 'Exit-time migration keeps the function grants');
+  await execute(exitMigration);
+  ok((await saveBody()).prosrc === afterBody.prosrc, 'Applying the migration again changes nothing');
+  const afterExit = (await db.query('select * from public.system_settings')).rows[0];
+  ok(afterExit.collection_exit_minutes === 30 && Number(afterExit.version) === Number(beforeExit.version)
+    && afterExit.default_timeout_minutes === beforeExit.default_timeout_minutes, 'Exit time starts at 30 and keeps saved settings');
+  const exitVersion = Number(afterExit.version);
+  for (const minutes of [-1, 481, 1.5, '30', null]) {
+    await rejects(db, admin, saveSql, [{ ...base, collection_exit_minutes: minutes }, exitVersion], '22023', `Exit time ${minutes} rejected`);
+  }
+  for (const id of [operator, manager, inactive]) {
+    await rejects(db, id, saveSql, [{ ...base, collection_exit_minutes: 10 }, exitVersion], '42501', 'Non-admin exit time save denied');
+  }
+  await db.query('begin');
+  await actor(db, admin);
+  const exitSaved = (await db.query(saveSql, [{ ...base, collection_exit_minutes: 0 }, exitVersion])).rows[0];
+  const exitKept = (await db.query(saveSql, [base, exitVersion + 1])).rows[0];
+  await db.query('commit');
+  ok(exitSaved.collection_exit_minutes === 0 && exitKept.collection_exit_minutes === 0, 'Older screens that omit the field keep the saved exit time');
 
   const catalog = await db.query(`select
     (select count(*)::int from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('system_settings','system_settings_audit') and c.relrowsecurity) as rls_tables,

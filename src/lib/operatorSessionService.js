@@ -9,11 +9,16 @@ import { supabase } from '@/lib/supabaseClient';
 import { projectScopedStorageKey } from '@/lib/runtimeEnvironment';
 
 const SESSION_KEY = projectScopedStorageKey('acprod_operator_session');
+// Operador que saiu da Coleta para ver outra tela: fica guardado à parte, e as
+// demais páginas continuam se comportando como se não houvesse operador.
+const SUSPENDED_KEY = projectScopedStorageKey('acprod_operator_session_away');
 export const OPERATOR_CONTEXT_TIMEOUT_MS = 15_000;
 
 // Fallback em memória quando sessionStorage está bloqueado
 let _memorySession = null;
 let _memoryDeviceId = null;
+let _memorySuspended = null;
+let _suspendedTimer = null;
 let _sessionGeneration = 0;
 let _contextRevision = 0;
 // As RPCs alteram a mesma linha no servidor. Ignorar uma resposta antiga no
@@ -92,7 +97,7 @@ export function getDeviceId() {
   }
 }
 
-function notifySessionChange() {
+export function notifySessionChange() {
   try {
     window.dispatchEvent(new CustomEvent('operator-session-changed'));
   } catch (_) { /* ignore */ }
@@ -311,11 +316,102 @@ export function isOperatorLoggedIn() {
   return getOperatorSession() !== null;
 }
 
+function notifyServerLogout(token) {
+  return Promise.resolve(supabase.rpc('logout_operator_session', { p_session_token: token }))
+    .catch(error => console.warn('Erro ao notificar logout no servidor:', error));
+}
+
+function readSuspended() {
+  if (_memorySuspended) return _memorySuspended;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SUSPENDED_KEY));
+    return saved?.session?.token && Number.isFinite(saved.resume_until) ? saved : null;
+  } catch (_) { return null; }
+}
+
+function forgetSuspended() {
+  clearTimeout(_suspendedTimer);
+  _suspendedTimer = null;
+  _memorySuspended = null;
+  try { sessionStorage.removeItem(SUSPENDED_KEY); } catch (_) { /* ignore */ }
+}
+
+/** Encerra de vez o operador que estava fora da Coleta. */
+export async function discardSuspendedOperatorSession({ notifyServer = true, notify = true } = {}) {
+  const saved = readSuspended();
+  if (!saved) return;
+  forgetSuspended();
+  if (notify) notifySessionChange();
+  if (notifyServer) await notifyServerLogout(saved.session.token);
+}
+
+/** Recoloca o relógio do prazo de volta; chamado também depois de recarregar a página. */
+export function watchSuspendedOperatorSession() {
+  clearTimeout(_suspendedTimer);
+  _suspendedTimer = null;
+  const saved = readSuspended();
+  if (!saved) return;
+  const remaining = saved.resume_until - Date.now();
+  if (remaining <= 0) { void discardSuspendedOperatorSession(); return; }
+  _suspendedTimer = setTimeout(watchSuspendedOperatorSession, Math.min(remaining, 60_000));
+}
+
+/** Operador que pode voltar à Coleta sem novo login, ou null. */
+export function getSuspendedOperatorSession() {
+  const saved = readSuspended();
+  return saved && saved.resume_until > Date.now() ? saved : null;
+}
+
+/**
+ * Saiu da Coleta para outra tela. Com prazo, o operador fica guardado e volta ao
+ * mesmo posto; com 0, a sessão termina na hora.
+ */
+export function suspendOperatorSession(minutes) {
+  const session = getOperatorSession();
+  if (!session?.token) return Promise.resolve();
+  const allowed = Number.isInteger(minutes) && minutes > 0 && session.purpose !== 'replacement';
+  if (!allowed) return clearOperatorSession();
+  const now = Date.now();
+  const saved = { session, left_at: now, resume_until: Math.min(now + minutes * 60_000, session.expires_at) };
+  _sessionGeneration += 1;
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (_) { /* ignore */ }
+  _memorySession = null;
+  try {
+    sessionStorage.setItem(SUSPENDED_KEY, JSON.stringify(saved));
+    _memorySuspended = null;
+  } catch (_) { _memorySuspended = saved; }
+  watchSuspendedOperatorSession();
+  notifySessionChange();
+  return Promise.resolve();
+}
+
+/**
+ * Voltou à Coleta dentro do prazo: retoma o operador e confere a sessão no servidor.
+ * `notify: false` serve ao primeiro render, que não pode avisar outros componentes.
+ */
+export function resumeOperatorSession({ notify = true } = {}) {
+  const saved = readSuspended();
+  if (!saved) return null;
+  // Outro operador entrou enquanto isso: o servidor já encerrou o anterior.
+  if (getOperatorSession() || saved.resume_until <= Date.now()) {
+    void discardSuspendedOperatorSession({ notify });
+    return null;
+  }
+  forgetSuspended();
+  _sessionGeneration += 1; // um login pela metade em outra tela não pode tomar o lugar de quem voltou
+  persistOperatorSession(saved.session);
+  if (notify) notifySessionChange();
+  void heartbeatOperatorSession();
+  return saved.session;
+}
+
 /**
  * Limpa a sessão localmente e notifica o encerramento ao servidor.
+ * `keepSuspended` preserva o operador que saiu da Coleta por alguns minutos.
  */
-export async function clearOperatorSession({ notifyServer = true } = {}) {
+export async function clearOperatorSession({ notifyServer = true, keepSuspended = false } = {}) {
   const session = getOperatorSession();
+  const suspendedLogout = keepSuspended ? null : discardSuspendedOperatorSession({ notifyServer });
   _sessionGeneration += 1;
   try { sessionStorage.removeItem(SESSION_KEY); } catch (_) { /* ignore */ }
   _memorySession = null;
@@ -330,6 +426,18 @@ export async function clearOperatorSession({ notifyServer = true } = {}) {
       console.warn('Erro ao notificar logout no servidor:', e);
     }
   }
+  await suspendedLogout;
+}
+
+/**
+ * Saiu de uma tela que pede identificação a cada entrada: encerra quem se identificou
+ * nela e cancela o login pela metade, sem tocar em quem a Coleta guarda ou já retomou
+ * (a tela nova retoma o operador antes de a anterior terminar de fechar).
+ */
+export function endOperatorSessionOf(token) {
+  const session = getOperatorSession();
+  if (session && session.token !== token) return Promise.resolve();
+  return clearOperatorSession({ keepSuspended: !session });
 }
 
 /**

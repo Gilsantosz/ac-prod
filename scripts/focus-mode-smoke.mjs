@@ -71,6 +71,11 @@ async function visibleDialog(page,name) {
   assert.ok(geometry.opacity>=0.99,'Dialog must be opaque after its opening animation');
   return dialog;
 }
+// Cada leitura do histórico reúne suas ações no menu da linha, acima da janela do Modo Foco.
+async function readingAction(page,history,label) {
+  await history.getByRole('button',{name:/^Mais ações da leitura/}).first().click();
+  await page.getByRole('menuitem',{name:label,exact:true}).click();
+}
 async function snapshot(page,name) {
   await page.screenshot({path:path.join(artifacts,`${name}.png`),fullPage:false,animations:'disabled'});
 }
@@ -134,17 +139,17 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.fixture.finishes),['stop-1']);
     await focus.getByRole('button',{name:'Histórico',exact:true}).click();
     let recent=await visibleDialog(page,'Histórico da coleta');
-    await recent.getByRole('button',{name:'Histórico',exact:true}).click();dialog=await visibleDialog(page,'Histórico de Rastreabilidade MES');await dialog.getByText('Peça sintética',{exact:true}).waitFor();
+    await readingAction(page,recent,'Rastreabilidade');dialog=await visibleDialog(page,'Histórico de Rastreabilidade MES');await dialog.getByText('Peça sintética',{exact:true}).waitFor();
     await snapshot(page,`${name}-history`);await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await focus.count(),1,'Escape must close the history, not focus mode');
     assert.deepEqual(await page.evaluate(()=>window.fixture.historyCodes),['09950001']);
     await focus.getByRole('button',{name:'Histórico',exact:true}).click();
     recent=await visibleDialog(page,'Histórico da coleta');
-    await recent.getByRole('button',{name:'Ocorrência',exact:true}).click();dialog=await visibleDialog(page,'Registrar Ocorrência de Qualidade / Refugo');
+    await readingAction(page,recent,'Registrar ocorrência');dialog=await visibleDialog(page,'Registrar Ocorrência de Qualidade / Refugo');
     await dialog.getByLabel('Detalhamento / Ação Corretiva',{exact:true}).fill('Ocorrência sintética');await dialog.getByRole('button',{name:'Confirmar Ocorrência',exact:true}).click();await dialog.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>window.fixture.occurrences.length),1);
     await focus.getByRole('button',{name:'Histórico',exact:true}).click();
     recent=await visibleDialog(page,'Histórico da coleta');
-    await recent.getByRole('button',{name:'Reprovar',exact:true}).click();dialog=await visibleDialog(page,'Reprovar Peça de Produção');await dialog.getByLabel('Motivo do Defeito (Catálogo 6M) *',{exact:true}).selectOption('defect-1');await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await focus.count(),1);
+    await readingAction(page,recent,'Reprovar peça');dialog=await visibleDialog(page,'Reprovar Peça de Produção');await dialog.getByLabel('Motivo do Defeito (Catálogo 6M) *',{exact:true}).selectOption('defect-1');await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.equal(await focus.count(),1);
     assert.equal(await page.evaluate(()=>window.fixture.rejections.length),0,'Cancelling must not reject the piece');
     await focus.getByRole('button',{name:'Modo de leitura',exact:true}).click();
     await page.getByRole('menuitemradio',{name:'Baixa por volume',exact:true}).click();const volume=focus.getByTestId('collection-volume-entry');await volume.waitFor();

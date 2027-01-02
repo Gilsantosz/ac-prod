@@ -76,6 +76,16 @@ describe('systemSettingsService', () => {
     unsubscribe();
   });
 
+  it('sends the collection exit time only when the database already has it', async () => {
+    const current = await service.loadSystemSettings();
+    db.rpc.mockResolvedValue({ data: { ...settings(2), collection_exit_minutes: 0 } });
+    await service.saveSystemSettings(current);
+    expect(db.rpc.mock.calls[0][1].p_settings).not.toHaveProperty('collection_exit_minutes');
+    const saved = await service.saveSystemSettings({ ...current, collection_exit_minutes: 0 });
+    expect(db.rpc.mock.calls[1][1].p_settings.collection_exit_minutes).toBe(0);
+    expect(saved.collection_exit_minutes).toBe(0);
+  });
+
   it('reports conflicts and leaves the confirmed cache unchanged', async () => {
     const current = await service.loadSystemSettings();
     db.rpc.mockResolvedValue({ error: { code: '40001' } });
