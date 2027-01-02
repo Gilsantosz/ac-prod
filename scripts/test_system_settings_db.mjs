@@ -193,7 +193,23 @@ try {
 
   // Saída da Coleta: coluna nova sobre configurações já salvas, sem perder nenhuma delas.
   const beforeExit = (await db.query('select * from public.system_settings')).rows[0];
-  if (wasm) await lite.exec(exitMigration); else await db.query(exitMigration);
+  // Como no banco real: o isolamento por setor já trocou as leituras da função por sector_workspace.
+  const execute = sql => wasm ? lite.exec(sql) : db.query(sql);
+  await execute(`create schema sector_workspace;
+    create view sector_workspace.profiles with (security_barrier, security_invoker) as select * from public.profiles;
+    create view sector_workspace.cells with (security_barrier, security_invoker) as select * from public.cells;
+    do $do$ begin execute regexp_replace(pg_get_functiondef('public.save_system_settings(jsonb,bigint)'::regprocedure),
+      '(from )public\\.(profiles|cells)', '\\1sector_workspace.\\2', 'gi'); end $do$;`);
+  const saveBody = async () => (await db.query("select prosrc, proacl::text acl from pg_proc where oid='public.save_system_settings(jsonb,bigint)'::regprocedure")).rows[0];
+  const sectorReads = body => (body.match(/from sector_workspace\.(profiles|cells)/g) || []).length;
+  const beforeBody = await saveBody();
+  ok(sectorReads(beforeBody.prosrc) === 3, 'Fixture reproduces the sector-scoped reads');
+  await execute(exitMigration);
+  const afterBody = await saveBody();
+  ok(sectorReads(afterBody.prosrc) === 3 && !/from public\.(profiles|cells)/.test(afterBody.prosrc), 'Exit-time migration keeps the sector-scoped reads');
+  ok(afterBody.acl === beforeBody.acl, 'Exit-time migration keeps the function grants');
+  await execute(exitMigration);
+  ok((await saveBody()).prosrc === afterBody.prosrc, 'Applying the migration again changes nothing');
   const afterExit = (await db.query('select * from public.system_settings')).rows[0];
   ok(afterExit.collection_exit_minutes === 30 && Number(afterExit.version) === Number(beforeExit.version)
     && afterExit.default_timeout_minutes === beforeExit.default_timeout_minutes, 'Exit time starts at 30 and keeps saved settings');
