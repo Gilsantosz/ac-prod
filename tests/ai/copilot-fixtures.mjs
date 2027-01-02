@@ -9,6 +9,11 @@ const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const brtDate = (now, days = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
   .format(new Date(now.getTime() - days * 86400000));
 const minutesBefore = (now, minutes) => new Date(now.getTime() - minutes * 60000).toISOString();
+// "Hoje" em Brasília: recua até `minutes`, sem atravessar a meia-noite local (o CI roda a qualquer hora).
+const todayBefore = (now, minutes) => {
+  const midnight = new Date(`${brtDate(now)}T00:00:00-03:00`).getTime();
+  return new Date(Math.max(now.getTime() - minutes * 60000, Math.min(midnight + 60000, now.getTime()))).toISOString();
+};
 
 /** Dados fictícios relativos a `now` (hoje, ontem e últimos dias no horário de Brasília). */
 export function buildFixtures(now = new Date()) {
@@ -37,7 +42,7 @@ export function buildFixtures(now = new Date()) {
     { id: 3, date: brtDate(now, 2), shift: '2º Turno', cell: 'Bordo', reason: 'Manutenção corretiva', reason_category: 'maintenance', duration_minutes: 95, status: 'resolved', created_at: minutesBefore(now, 3000) },
   ];
   const nonconformities = [
-    { id: 1, nc_code: 'NC-0091', cell_name: 'Usinagem CNC', defect_name: 'Furação fora de posição', quantity: 6, status: 'open', created_at: minutesBefore(now, 120) },
+    { id: 1, nc_code: 'NC-0091', cell_name: 'Usinagem CNC', defect_name: 'Furação fora de posição', quantity: 6, status: 'open', created_at: todayBefore(now, 120) },
     { id: 2, nc_code: 'NC-0090', cell_name: 'Bordo', defect_name: 'Fita descolando', quantity: 4, status: 'closed', created_at: minutesBefore(now, 2900) },
   ];
   const scans = [

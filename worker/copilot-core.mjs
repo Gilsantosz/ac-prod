@@ -65,12 +65,9 @@ export function scopeCells(profile, cells, requested = '') {
 }
 export function publicApiKey(key) {
   if (typeof key !== 'string' || key.length > 2048) return false;
-  if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return true;
-  try {
-    const part = key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '=')));
-    return claims.role === 'anon' && claims.ref === 'uozuzdfvnufsjsonswag';
-  } catch { return false; }
+  // Produção (Hostinger, desde 05/12/2026) usa só a sb_publishable_. A anon JWT do projeto gerenciado antigo
+  // (uozuzdfvnufsjsonswag, pausado) deixou de ser aceita.
+  return /^sb_publishable_[A-Za-z0-9_-]+$/.test(key);
 }
 const number = (value) => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
 export function metricUnit(row) {
