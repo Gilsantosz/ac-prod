@@ -84,9 +84,9 @@ db() {
   "$LF_BIN/leoflow" ports >/dev/null 2>&1 && pass "só 22/80/443 expostos" || fail "porta exposta além de 22/80/443"
 }
 case ${1:-all} in
-  local)  run_http "http://127.0.0.1:8000" local; db ;;
+  local)  run_http "$LF_API_LOCAL" local; db ;;
   public) run_http "https://$host" public; login "https://$host" ;;
-  all)    run_http "http://127.0.0.1:8000" local; run_http "https://$host" public; login "https://$host"; db ;;
+  all)    run_http "$LF_API_LOCAL" local; run_http "https://$host" public; login "https://$host"; db ;;
 esac
 [ $fails -eq 0 ] && echo "SMOKE: TUDO OK" || echo "SMOKE: $fails FALHA(S)"
 exit $((fails > 0))

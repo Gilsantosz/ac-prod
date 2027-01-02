@@ -3,12 +3,40 @@
 # Regras: nada aqui imprime segredo; valores sensíveis só trafegam por variável de ambiente, arquivo 0600 ou stdin.
 # shellcheck shell=bash
 
+# Instância: "prod" (padrão, a produção) ou "teste" (ambiente de teste no MESMO servidor, isolado: pasta, rede,
+# contêineres, segredos e spool próprios; sem portas publicadas; a rota pública passa pelo Caddy da produção).
+# Um job escolhe a instância com LF_INSTANCE=teste no environment; sem ela tudo continua apontando para a produção.
+LF_INSTANCE=${LF_INSTANCE:-prod}
+# Um processo que troca de instância (ex.: `leoflow` da produção chamando `leoflow-teste`) herda as variáveis
+# exportadas da outra: sem isto o teste rodava em /docker/supabase (incidente de 02/01/2027). Valores explícitos
+# só valem na mesma instância em que foram calculados.
+if [ -n "${LF_LIB_INSTANCE:-}" ] && [ "$LF_LIB_INSTANCE" != "$LF_INSTANCE" ]; then
+  unset LF_STACK LF_ETC LF_WORK LF_SPOOL LF_VAR LF_CT LF_NET LF_API_LOCAL
+fi
+case $LF_INSTANCE in
+  prod)  _lf_stack=/docker/supabase       _lf_etc=/etc/leoflow       _lf_ct=supabase _lf_var=/var/lib/leoflow       _lf_sub= ;;
+  teste) _lf_stack=/docker/supabase-teste _lf_etc=/etc/leoflow-teste _lf_ct=lfteste  _lf_var=/var/lib/leoflow-teste _lf_sub=/teste ;;
+  *) printf 'LF_INSTANCE inválida: %s (use prod ou teste)\n' "$LF_INSTANCE" >&2; exit 2 ;;
+esac
 LF_HOME=${LF_HOME:-/opt/leoflow}
-LF_STACK=${LF_STACK:-/docker/supabase}
-LF_ETC=${LF_ETC:-/etc/leoflow}
+LF_STACK=${LF_STACK:-$_lf_stack}
+LF_ETC=${LF_ETC:-$_lf_etc}
 LF_LOGS=${LF_LOGS:-$LF_HOME/logs}
-LF_WORK=${LF_WORK:-$LF_HOME/work}
-export LF_HOME LF_STACK LF_ETC LF_LOGS LF_WORK
+LF_WORK=${LF_WORK:-$LF_HOME$_lf_sub/work}
+LF_SPOOL=${LF_SPOOL:-$LF_HOME$_lf_sub/wal-spool}
+LF_VAR=${LF_VAR:-$_lf_var}
+LF_CT=${LF_CT:-$_lf_ct}
+LF_LIB_INSTANCE=$LF_INSTANCE
+export LF_INSTANCE LF_LIB_INSTANCE LF_HOME LF_STACK LF_ETC LF_LOGS LF_WORK LF_SPOOL LF_VAR LF_CT
+# trava: a instância de teste NUNCA opera na pasta da produção
+if [ "$LF_INSTANCE" != prod ] && [ "$LF_STACK" = "${LF_PROD_STACK:-/docker/supabase}" ]; then
+  printf 'recusado: instância %s apontando para a pasta da produção (%s)\n' "$LF_INSTANCE" "$LF_STACK" >&2; exit 2
+fi
+# Pilha da produção (o Caddy dela é a porta de entrada das duas instâncias)
+LF_PROD_STACK=${LF_PROD_STACK:-/docker/supabase}
+LF_PROD_CADDY=${LF_PROD_CADDY:-supabase-caddy}
+# ct SERVIÇO -> nome do contêiner nesta instância (prod: supabase-db, supabase-edge-functions; teste: lfteste-db, ...)
+ct() { printf '%s-%s' "$LF_CT" "$1"; }
 
 log()  { printf '%s [%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${LF_TAG:-leoflow}" "$*" >&2; }
 warn() { log "AVISO: $*"; }
@@ -72,10 +100,18 @@ load_leoflow_env() {
   load_env "$LF_HOME/VERSIONS"
   load_env "$LF_ETC/install.env"
   load_env "$LF_ETC/secrets.env"
+  # gateway "local" da instância: a produção publica o Envoy em 127.0.0.1:8000; o teste não publica porta nenhuma
+  # e é alcançado pela própria URL pública (Caddy da produção). NUNCA usar 127.0.0.1:8000 fora da produção.
+  if [ "$LF_INSTANCE" = prod ]; then LF_API_LOCAL=${LF_API_LOCAL:-http://127.0.0.1:8000}
+  else LF_API_LOCAL=${LF_API_LOCAL:-https://${LF_API_DOMAIN:-sem-dominio.invalid}}; fi
+  export LF_API_LOCAL
 }
 
 # Compose do projeto (arquivo único renderizado por `leoflow stack render`)
-compose() { (cd "$LF_STACK" && docker compose --project-directory "$LF_STACK" -f "$LF_STACK/docker-compose.yaml" "$@"); }
+# -p explícito: o docker-compose.yml oficial fixa "name: supabase"; cada instância tem o SEU projeto e nunca enxerga
+# (nem apaga como órfãos) os contêineres da outra
+lf_project() { if [ "$LF_INSTANCE" = prod ]; then printf supabase; else printf 'supabase-%s' "$LF_INSTANCE"; fi; }
+compose() { (cd "$LF_STACK" && docker compose -p "$(lf_project)" --project-directory "$LF_STACK" -f "$LF_STACK/docker-compose.yaml" "$@"); }
 
 # Cliente PG17 da própria imagem do servidor (o host não tem psql). Variáveis PG* passam do ambiente.
 # Uso: PGHOST=... PGUSER=... PGPASSWORD=... pg17 pg_dump -Fd -f "$LF_WORKC/dump" ...   ($LF_WORKC = $LF_WORK dentro do contêiner)
@@ -85,14 +121,14 @@ pg17() {
   mkdir -p "$LF_WORK"
   if [ "${LF_NATIVE:-0}" = 1 ]; then "${LF_PGBIN:-/usr/lib/postgresql/16/bin}/$tool" "$@"; return; fi
   load_env "$LF_HOME/VERSIONS"
-  docker run --rm -i --user 0:0 --network "${LF_NET:-supabase_default}" \
+  docker run --rm -i --user 0:0 --network "${LF_NET:-$(basename "$LF_STACK")_default}" \
     -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE -e PGAPPNAME -e PGOPTIONS -e PGCONNECT_TIMEOUT \
     -v "$LF_WORK:/work" --entrypoint "$tool" "$PG_IMAGE" "$@"
 }
 if [ "${LF_NATIVE:-0}" = 1 ]; then LF_WORKC=$LF_WORK; else LF_WORKC=/work; fi
 
 # psql no Postgres NOVO como superusuário local (socket do contêiner, sem senha); aceita SQL no stdin
-psql_new() { docker exec -i supabase-db psql -U supabase_admin -d "${LF_DB:-postgres}" -X -v ON_ERROR_STOP=1 "$@"; }
+psql_new() { docker exec -i "$(ct db)" psql -U supabase_admin -d "${LF_DB:-postgres}" -X -v ON_ERROR_STOP=1 "$@"; }
 
 # psql na ORIGEM (projeto gerenciado) com a role temporária de leitura. Credenciais vêm de secrets.env.
 psql_src() {
@@ -134,7 +170,7 @@ proxy_domains() {
 r2_ready() { [ -n "${R2_ACCOUNT_ID:-}" ] && [ -n "${R2_ACCESS_KEY_ID:-}" ] && [ -n "${R2_SECRET_ACCESS_KEY:-}" ] && [ -n "${R2_BUCKET:-}" ]; }
 # identificador do cluster: cada `migrate reset` cria um cluster novo e os nomes de WAL recomeçam do 1; separar por cluster
 # evita misturar o WAL do ensaio com o da produção no R2
-pg_sysid() { docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select system_identifier from pg_control_system()" 2>/dev/null; }
+pg_sysid() { docker exec "$(ct db)" psql -U supabase_admin -d postgres -Atc "select system_identifier from pg_control_system()" 2>/dev/null; }
 
 # Trava de execução única (uma por nome)
 lf_lock() { exec {LF_LOCKFD}>"/run/lock/leoflow-$1.lock" && flock -n "$LF_LOCKFD" || die "já há outra execução de '$1'"; }

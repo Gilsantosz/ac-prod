@@ -476,6 +476,30 @@ completa (servidor perdido -> novo com os dados) **não** foi ensaiada: `recreat
 3. Só se o DNS do nome da Hostinger falhar: criar `api.leoflow.net` A `189.12.103.2` (nuvem cinza).
 4. Depois: segredos de terceiros (seção 12) e R2 em até 1 semana.
 
+## 18. Ambiente de teste no mesmo servidor (desde 02/01/2027)
+
+O banco do site de teste (teste.leoflow.net) saiu do branch `capacity-test` do Supabase gerenciado e roda neste servidor
+como uma **segunda instância**, isolada da produção:
+
+| | Produção | Teste |
+|---|---|---|
+| Pasta / projeto Docker | `/docker/supabase` / `supabase` | `/docker/supabase-teste` / `supabase-teste` |
+| Contêineres | `supabase-*` | `lfteste-*` (o monitor da produção não os vê) |
+| Segredos | `/etc/leoflow` | `/etc/leoflow-teste` (chaves JWT, senha do banco e publishable **próprias**) |
+| Portas no host | 80/443 (Caddy) e loopback | **nenhuma** |
+| Entrada pública | Caddy da produção | o mesmo Caddy, host `teste.189-12-103-2.sslip.io` -> `lfteste-envoy:8000` |
+| Recursos | sem limite | CPU e memória limitadas (`compose/docker-compose.teste.yml`); Postgres com 768 MB |
+| WAL / backups | spool + R2 / diários | sem envio de WAL (spool próprio com `PAUSED`) e sem backups |
+
+- **Como operar:** o mesmo job `lf-*`, com `LF_INSTANCE=teste` no `environment` (ex.: `LF_INSTANCE=teste` + `LF_CMD=sql`).
+  `LF_CMD=teste status|install|keys|route on|off` é o script `bin/leoflow-teste`.
+- **Por que o Caddy usa `supabase-envoy:8000`:** o Caddy da produção entra na rede do teste, e lá o nome de serviço `api-gw` é o
+  gateway DO TESTE. Pelo nome do contêiner (único no Docker) não há como a produção cair no teste. O teste do kit confere isso.
+- **Se o Caddy da produção for recriado** (`stack up`), ele perde a rede extra; o `hosts-fix` (cron a cada 15 min) religa.
+  Para religar na hora: `LF_CMD=teste route on`.
+- **Edge Functions do teste:** não há publicação automática (o cron do `functions auto` é só da produção); use
+  `LF_INSTANCE=teste` + `LF_CMD=functions sync repo <ramo>`.
+
 ## Apêndice A. Comandos `leoflow` (uso em jobs: `LF_CMD=<comando>`)
 
 `stack render|up|down|restart|ps|logs|pull|wait` | `kit apply|update` | `psql` `sql` | `ports` `doctor` `status` `hosts-fix` | `log [linhas] [prefixo]` | `secrets set` |

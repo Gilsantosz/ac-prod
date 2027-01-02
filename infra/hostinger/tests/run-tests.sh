@@ -49,9 +49,37 @@ sys.exit(1 if bad else 0)
 PY
     then ok "só 80/443 públicos no compose"; else bad "porta pública inesperada no compose"; fi
     grep -q 'archive_command=' /tmp/lf-merged.yaml && ok "archive_command presente" || bad "archive_command ausente"
+    grep -q 'reverse_proxy supabase-envoy:8000' compose/Caddyfile && ! grep -q 'reverse_proxy api-gw' compose/Caddyfile &&
+      ok "Caddy da produção usa o nome do contêiner (sem ambiguidade com a rede do teste)" || bad "Caddyfile ainda usa api-gw"
+    # instância de teste: sem Caddy, sem NENHUMA porta publicada, contêineres lfteste-*, spool próprio
+    cp compose/docker-compose.teste.yml "$tmp/leoflow/"
+    if (cd "$tmp" && docker compose --project-directory . -f docker-compose.yml -f leoflow/docker-compose.leoflow.yml -f leoflow/docker-compose.teste.yml config >/tmp/lf-teste.yaml 2>/tmp/lf-teste.err); then
+      ok "docker compose config (teste) válido"
+      if python3 -I - /tmp/lf-teste.yaml <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))['services']
+bad = [n for n, s in d.items() if s.get('ports')]
+bad += [n for n, s in d.items() if not str(s.get('container_name', '')).startswith('lfteste-')]
+bad += ['caddy'] if 'caddy' in d else []
+spool = [v for v in d['db'].get('volumes', []) if v.get('target') == '/wal-spool']
+bad += [] if len(spool) == 1 and spool[0]['source'] == '/opt/leoflow/teste/wal-spool' else ['wal-spool']
+bad += [n for n, s in d.items() if not s.get('mem_limit')]
+bad += [] if yaml.safe_load(open(sys.argv[1])).get('name') == 'supabase-teste' else ['nome do projeto (seria o mesmo da produção)']
+print('problemas no teste:', bad or 'nenhum')
+sys.exit(1 if bad else 0)
+PY
+      then ok "teste: sem portas, sem Caddy, lfteste-*, spool e memória próprios"; else bad "isolamento do teste"; fi
+    else bad "docker compose config (teste) falhou: $(head -3 /tmp/lf-teste.err)"; fi
   else bad "docker compose config falhou: $(head -3 /tmp/lf-merge.err)"; fi
   rm -rf "$tmp"
 else echo "PULADO merge do compose (defina SB_DOCKER_DIR e tenha docker compose)"; fi
+
+# incidente de 02/01/2027: o leoflow da produção chamava o leoflow-teste, que herdava LF_STACK=/docker/supabase e
+# instalou o teste por cima da produção. Filho em outra instância recalcula tudo; teste na pasta da produção é recusado.
+child=$(LF_HOME=/tmp/lf-t bash -c 'source bin/lib.sh; LF_INSTANCE=teste bash -c "source bin/lib.sh; echo \$LF_STACK \$LF_SPOOL \$LF_ETC \$(ct db)"' 2>&1)
+forced=$(LF_INSTANCE=teste LF_STACK=/docker/supabase bash -c 'source bin/lib.sh; echo PASSOU' 2>&1)
+if [ "$child" = "/docker/supabase-teste /tmp/lf-t/teste/wal-spool /etc/leoflow-teste lfteste-db" ] && [[ $forced != *PASSOU* ]]
+then ok "teste não herda pastas da produção e é recusado em /docker/supabase"; else bad "instância de teste herdou a produção: $child | $forced"; fi
 
 # segredos: nenhum padrão de chave/token no kit
 if grep -rEn '(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|sb_(secret|publishable)_[A-Za-z0-9_-]{16,}|AGE-SECRET-KEY-|sbp_[a-f0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)' . ../../docs/migracao-hostinger.md --include='*' --exclude=run-tests.sh --exclude=post-install.sh 2>/dev/null; then
@@ -125,7 +153,7 @@ hin=$'127.0.0.1 localhost\n127.0.1.1 srv1.hstgr.cloud srv1\n::1 localhost ip6-lo
 hout=$(printf '%s\n' "$hin" | awk -v doms="srv1.hstgr.cloud,1-2-3-4.sslip.io" -v ip=1.2.3.4 "$hprog")
 hout2=$(printf '%s\n' "$hout" | awk -v doms="srv1.hstgr.cloud,1-2-3-4.sslip.io" -v ip=1.2.3.4 "$hprog")
 if printf '%s\n' "$hout" | grep -qx '127.0.1.1 srv1' && printf '%s\n' "$hout" | grep -qx '1.2.3.4 srv1.hstgr.cloud 1-2-3-4.sslip.io # leoflow-hosts' \
-  && ! printf '%s\n' "$hout" | grep -q '^127.*hstgr' && [ "$hout" = "$hout2" ] && grep -q '^  hosts_fix$' bin/leoflow && grep -q 'unban|hosts-fix) ;;' bin/leoflow
+  && ! printf '%s\n' "$hout" | grep -q '^127.*hstgr' && [ "$hout" = "$hout2" ] && grep -q '^  hosts_fix$' bin/leoflow && grep -qE 'unban\|hosts-fix(\|teste)?\) ;;' bin/leoflow
 then ok "domínio público fora de 127.0.1.1 no /etc/hosts (idempotente, no kit apply e em job)"; else bad "hosts_fix não tira o domínio de 127.0.1.1 (pg_net chama o próprio loopback)"; fi
 
 # Segredos pelo formulário do Docker Manager: um campo LF_SET_* deixado vazio não pode apagar o segredo que já existe.

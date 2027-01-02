@@ -15,6 +15,8 @@ LF_BIN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$LF_BIN/lib.sh"
 LF_TAG=backup
 load_leoflow_env
+# backups, envio de WAL e monitor são só da produção: no teste gravariam no estado e nas pastas da produção
+[ "$LF_INSTANCE" = prod ] || die "leoflow-backup é só da produção (LF_INSTANCE=$LF_INSTANCE)"
 STATE=$LF_HOME/state; mkdir -p "$STATE" "$LF_HOME/backups"
 mark() { date +%s >"$STATE/$1"; }
 fail() { lf_notify "BACKUP FALHOU ($1): $2"; die "$1: $2"; }
@@ -28,8 +30,8 @@ secrets_bundle() { # .env da pilha + functions.env + chave raiz do Vault (pgsodi
   tmp=$(mktemp -d); chmod 700 "$tmp"
   cp "$LF_STACK/.env" "$tmp/stack.env"
   [ -f "$LF_STACK/functions.env" ] && cp "$LF_STACK/functions.env" "$tmp/functions.env"
-  docker exec supabase-db sh -c 'cat /etc/postgresql-custom/pgsodium_root.key' >"$tmp/pgsodium_root.key" 2>/dev/null || warn "pgsodium_root.key não encontrado"
-  docker exec supabase-db pg_dumpall -U supabase_admin --globals-only >"$tmp/globals.sql"
+  docker exec "$(ct db)" sh -c 'cat /etc/postgresql-custom/pgsodium_root.key' >"$tmp/pgsodium_root.key" 2>/dev/null || warn "pgsodium_root.key não encontrado"
+  docker exec "$(ct db)" pg_dumpall -U supabase_admin --globals-only >"$tmp/globals.sql"
   tar -C "$tmp" -cf - . | age -r "$rcp" -o "$dir/secrets.tar.age"
   rm -rf "$tmp"
 }
@@ -38,11 +40,11 @@ daily() {
   lf_lock backup
   local ts dir; ts=$(date -u +%Y%m%dT%H%M%SZ); dir=$LF_HOME/backups/daily-$ts; mkdir -p "$dir"
   log "dump lógico -> $dir/db.dump"
-  docker exec supabase-db pg_dump -U supabase_admin -d postgres -Fc -Z gzip:6 \
+  docker exec "$(ct db)" pg_dump -U supabase_admin -d postgres -Fc -Z gzip:6 \
     --exclude-table-data='cron.job_run_details' --exclude-table-data='net._http_response' \
     --exclude-table-data='realtime.messages*' >"$dir/db.dump" || fail daily "pg_dump"
   [ -s "$dir/db.dump" ] || fail daily "dump vazio"
-  docker exec -i supabase-db pg_restore -l <"$dir/db.dump" >/dev/null || fail daily "pg_restore -l não leu o dump"
+  docker exec -i "$(ct db)" pg_restore -l <"$dir/db.dump" >/dev/null || fail daily "pg_restore -l não leu o dump"
   secrets_bundle "$dir" || true
   (cd "$dir" && sha256sum ./* >SHA256SUMS)
   if r2_ready; then
@@ -62,7 +64,7 @@ base() {
   lf_lock backup-base
   local ts dir; ts=$(date -u +%Y%m%dT%H%M%SZ); dir=$LF_HOME/backups/base-$ts; mkdir -p "$dir"
   log "pg_basebackup -> $dir"
-  docker exec supabase-db pg_basebackup -U supabase_admin -D - -Ft -X fetch -z -c fast >"$dir/base.tar.gz" || fail base "pg_basebackup"
+  docker exec "$(ct db)" pg_basebackup -U supabase_admin -D - -Ft -X fetch -z -c fast >"$dir/base.tar.gz" || fail base "pg_basebackup"
   [ -s "$dir/base.tar.gz" ] || fail base "base vazia"
   pg_sysid >"$dir/SYSTEM_IDENTIFIER"   # o WAL desta base fica em wal/<system_identifier>/
   (cd "$dir" && sha256sum base.tar.gz SYSTEM_IDENTIFIER >SHA256SUMS)
@@ -107,18 +109,18 @@ restore_test() { # restaura o dump diário mais recente num banco descartável e
     mkdir -p "$LF_WORK/rt"; rc copyto "$(r2_path "daily/${last%/}/db.dump")" "$LF_WORK/rt/db.dump"; dump=$LF_WORK/rt/db.dump
   fi
   log "restore-test com $dump"
-  docker exec supabase-db psql -U supabase_admin -d postgres -qc "drop database if exists lf_restore_test" -c "create database lf_restore_test"
+  docker exec "$(ct db)" psql -U supabase_admin -d postgres -qc "drop database if exists lf_restore_test" -c "create database lf_restore_test"
   # pg_restore -j NÃO lê da entrada padrão ("parallel restore from standard input is not supported"): copia o arquivo
-  docker cp "$dump" supabase-db:/tmp/lf_restore_test.dump >/dev/null
-  docker exec supabase-db pg_restore -U supabase_admin -d lf_restore_test --no-owner --no-acl -j 2 /tmp/lf_restore_test.dump >/dev/null 2>"$LF_WORK/restore-test.err" || true
-  docker exec supabase-db rm -f /tmp/lf_restore_test.dump
-  for t in $(docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select format('%I.%I',schemaname,relname) from pg_stat_user_tables where schemaname in ('public','private') order by n_live_tup desc limit 8"); do
-    n=$(docker exec supabase-db psql -U supabase_admin -d lf_restore_test -Atc "select count(*) from $t" 2>/dev/null || echo -1)
-    m=$(docker exec supabase-db psql -U supabase_admin -d postgres -Atc "select count(*) from $t")
+  docker cp "$dump" "$(ct db)":/tmp/lf_restore_test.dump >/dev/null
+  docker exec "$(ct db)" pg_restore -U supabase_admin -d lf_restore_test --no-owner --no-acl -j 2 /tmp/lf_restore_test.dump >/dev/null 2>"$LF_WORK/restore-test.err" || true
+  docker exec "$(ct db)" rm -f /tmp/lf_restore_test.dump
+  for t in $(docker exec "$(ct db)" psql -U supabase_admin -d postgres -Atc "select format('%I.%I',schemaname,relname) from pg_stat_user_tables where schemaname in ('public','private') order by n_live_tup desc limit 8"); do
+    n=$(docker exec "$(ct db)" psql -U supabase_admin -d lf_restore_test -Atc "select count(*) from $t" 2>/dev/null || echo -1)
+    m=$(docker exec "$(ct db)" psql -U supabase_admin -d postgres -Atc "select count(*) from $t")
     log "  $t restaurado=$n atual=$m"
     [ "$n" -gt 0 ] && [ $((n * 100)) -ge $((m * 90)) ] || bad=1
   done
-  docker exec supabase-db psql -U supabase_admin -d postgres -qc "drop database if exists lf_restore_test"
+  docker exec "$(ct db)" psql -U supabase_admin -d postgres -qc "drop database if exists lf_restore_test"
   rm -rf "$LF_WORK/rt"
   [ "$bad" -eq 0 ] || fail restore-test "contagens fora do esperado (veja $LF_WORK/restore-test.err)"
   mark last-restore-test; lf_notify "restore-test mensal OK"
